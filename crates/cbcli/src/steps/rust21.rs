@@ -998,7 +998,10 @@ fn cli_error(
     let fields = Canon::Map(vec![
         (Canon::Str("command".into()), Canon::Str(command.into())),
         (Canon::Str("error".into()), Canon::Str(class.into())),
-        (Canon::Str("via".into()), Canon::Str(ctx.env.caps.via.into())),
+        (
+            Canon::Str("via".into()),
+            Canon::Str(ctx.env.caps.via.into()),
+        ),
     ]);
     let _ = careerbrew_vault::events::emit(
         &vault.root,

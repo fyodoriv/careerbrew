@@ -576,7 +576,13 @@ fn drill_answer_matches_python() {
             cli: &[],
             files: &[PLAIN],
         },
-        &["drill", "answer", "arrays-two-pointers-1", "--met", "clarify"],
+        &[
+            "drill",
+            "answer",
+            "arrays-two-pointers-1",
+            "--met",
+            "clarify",
+        ],
         "drill.answer grade",
     );
     refuses(
@@ -619,7 +625,13 @@ fn drill_speak_matches_python() {
     );
     assert_same(
         &home,
-        &["drill", "speak", "arrays-two-pointers-1", "--audio", "answer.wav"],
+        &[
+            "drill",
+            "speak",
+            "arrays-two-pointers-1",
+            "--audio",
+            "answer.wav",
+        ],
         true,
         "drill.speak audio with no engine",
     );
@@ -654,7 +666,13 @@ fn drill_speak_matches_python() {
             cli: &[],
             files: &[PLAIN, ("settings.yaml", "stt_command: false {audio}\n")],
         },
-        &["drill", "speak", "arrays-two-pointers-1", "--audio", "answer.wav"],
+        &[
+            "drill",
+            "speak",
+            "arrays-two-pointers-1",
+            "--audio",
+            "answer.wav",
+        ],
         "drill.speak engine set",
     );
 }

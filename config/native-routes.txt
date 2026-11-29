@@ -68,7 +68,6 @@ exercises.list native
 exercises.sync native
 exercises.submit native
 import.notion native
-||||||| 605ab211
 library.list native
 library.show native
 drill.next native

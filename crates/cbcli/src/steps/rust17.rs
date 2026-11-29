@@ -1242,7 +1242,9 @@ mod learnw {
         let body = text.strip_prefix('/').unwrap_or(text);
         !body.is_empty()
             && !text.starts_with('~')
-            && body.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
+            && body
+                .split('/')
+                .all(|part| !part.is_empty() && part != "." && part != "..")
             && Path::new(text)
                 .components()
                 .all(|c| matches!(c, Component::Normal(_) | Component::RootDir))
@@ -1473,7 +1475,10 @@ mod learnw {
                     other => other,
                 };
                 let key = format!("{kind}:{tail}");
-                if specs.iter().any(|known| known.key == key || known.src == *path) {
+                if specs
+                    .iter()
+                    .any(|known| known.key == key || known.src == *path)
+                {
                     return None;
                 }
                 specs.push(Spec {
@@ -1597,13 +1602,17 @@ mod learnw {
         touch_dirs(root, std::slice::from_ref(&folder))?;
         for (spec, same) in writes {
             if !same {
-                store.write_text(&folder.join(&spec.file), &spec.text).ok()?;
+                store
+                    .write_text(&folder.join(&spec.file), &spec.text)
+                    .ok()?;
             }
             if consume {
                 std::fs::remove_file(&spec.src).ok()?;
             }
         }
-        store.write_json(&folder.join("manifest.json"), &record).ok()?;
+        store
+            .write_json(&folder.join("manifest.json"), &record)
+            .ok()?;
         emit(
             ctx,
             "learn.start",
@@ -1743,7 +1752,8 @@ mod learnw {
             }
             let label = str_of(source, "label")?;
             let path = str_of(source, "path")?;
-            if repos.iter().any(|(l, _)| *l == label) || !path.starts_with('/') || !plain_path(path) {
+            if repos.iter().any(|(l, _)| *l == label) || !path.starts_with('/') || !plain_path(path)
+            {
                 return None;
             }
             repos.push((label, path));
