@@ -639,3 +639,166 @@ fn impact_comparison_detects_a_planted_difference() {
     assert_eq!(first.stdout, second.stdout);
     assert_ne!(first.files, second.files);
 }
+
+// ---------- wave 10b: work feed pull and work review-ask with no sources ----------
+
+fn empty_home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
+    prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files,
+    })
+}
+
+#[test]
+fn work_feed_pull_matches_python_with_no_sources() {
+    strict(NOW);
+    // "work.feed.pull": no sources or connectors anywhere.
+    let plain = empty_home("feed-pull-plain", &[(".plaintext", "")]);
+    assert!(check(
+        &plain,
+        &["work", "feed", "pull"],
+        true,
+        "work.feed.pull: no sources"
+    ));
+    let bare = empty_home("feed-pull-bare", &[]);
+    assert!(check(
+        &bare,
+        &["work", "feed", "pull"],
+        true,
+        "work.feed.pull: no sources, default home"
+    ));
+    // A sources file (even empty of feed kinds) is left to Python.
+    let sources = empty_home(
+        "feed-pull-sources",
+        &[(".plaintext", ""), ("work/sources.yaml", "sources: []\n")],
+    );
+    assert!(!check(
+        &sources,
+        &["work", "feed", "pull"],
+        false,
+        "work.feed.pull: sources file refused"
+    ));
+    let connectors = empty_home(
+        "feed-pull-connectors",
+        &[
+            (".plaintext", ""),
+            ("work/connectors.yaml", "connectors: []\n"),
+        ],
+    );
+    assert!(!check(
+        &connectors,
+        &["work", "feed", "pull"],
+        false,
+        "work.feed.pull: connectors file refused"
+    ));
+}
+
+#[test]
+fn work_review_ask_matches_python_without_a_connector() {
+    strict(NOW);
+    let home = empty_home("review-ask-plain", &[(".plaintext", "")]);
+    // "work.review-ask": every case stops before any network read.
+    let served: Vec<(Vec<&str>, &str)> = vec![
+        (
+            vec!["work", "review-ask", "https://example.com/acme/shop/pull/7"],
+            "no github connector",
+        ),
+        (
+            vec![
+                "work",
+                "review-ask",
+                "https://example.com/acme/shop/pull/7",
+                "--reviewer",
+                "pat",
+            ],
+            "with a reviewer",
+        ),
+        (
+            vec!["work", "review-ask", "http://example.com/a.b/c_d/pull/12/files"],
+            "prefix match",
+        ),
+        (vec!["work", "review-ask", "not a link"], "not a link"),
+        (
+            vec!["work", "review-ask", "https://example.com/acme/shop/pulls/7"],
+            "wrong path",
+        ),
+        (
+            vec!["work", "review-ask", "https://example.com/acme/shop/pull/x"],
+            "no number",
+        ),
+        (
+            vec!["work", "review-ask", "https://example.com/ac+me/shop/pull/7"],
+            "bad owner",
+        ),
+        (
+            vec![
+                "work",
+                "review-ask",
+                "https://example.com/acme/shop/pull/7/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            ],
+            "long link",
+        ),
+        (
+            vec![
+                "work",
+                "review-ask",
+                "xttps://example.com/acme/shop/pull/7/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            ],
+            "long bad link is cut at 80",
+        ),
+        (
+            vec!["work", "review-ask", " https://example.com/acme/shop/pull/7 "],
+            "spaces around",
+        ),
+    ];
+    for (words, label) in &served {
+        assert!(check(&home, words, true, label), "{label}");
+    }
+    // --check reads a file and then the network: Python runs it.
+    assert!(!check(
+        &home,
+        &[
+            "work",
+            "review-ask",
+            "not a link",
+            "--check",
+            "/nonexistent/draft.txt"
+        ],
+        false,
+        "work.review-ask: --check refused"
+    ));
+    let sources = empty_home(
+        "review-ask-sources",
+        &[(".plaintext", ""), ("work/sources.yaml", "sources: []\n")],
+    );
+    assert!(!check(
+        &sources,
+        &["work", "review-ask", "not a link"],
+        false,
+        "work.review-ask: sources file refused"
+    ));
+    assert!(!check(
+        &home,
+        &["work", "review-ask", "caf\u{e9}"],
+        false,
+        "work.review-ask: non-ASCII link refused"
+    ));
+}
+
+/// Negative control: a link and a non-link print different lines, so a
+/// wrong branch could not pass as equal.
+#[test]
+fn review_ask_comparison_detects_a_planted_difference() {
+    strict(NOW);
+    let home = empty_home("review-ask-control", &[(".plaintext", "")]);
+    let link = observe(
+        &home,
+        &["work", "review-ask", "https://example.com/acme/shop/pull/7"],
+        &Side::Native,
+    );
+    let other = observe(&home, &["work", "review-ask", "nope"], &Side::Python);
+    assert_eq!(link.code, Some(2));
+    assert_eq!(other.code, Some(2));
+    assert_ne!(link.stdout, other.stdout);
+}

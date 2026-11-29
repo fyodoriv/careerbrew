@@ -103,7 +103,7 @@ work.priority.show native
 work.priority.set native
 work.priority.remove native
 work.feed.show native
-work.feed.pull python
+work.feed.pull native
 work.feed.add native
 work.feed.transcript native
 work.feed.cycle native
@@ -141,7 +141,7 @@ work.team.remove native
 work.team.list native
 work.team.feed native
 work.standup native
-work.review-ask python
+work.review-ask native
 work.focus python
 work.note native
 work.promo native
