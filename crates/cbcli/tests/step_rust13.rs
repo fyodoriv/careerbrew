@@ -796,3 +796,251 @@ fn a_kept_inbox_lists_differently() {
     let b = observe(&kept, &["day", "inbox"], &Side::Native);
     assert_ne!(a.stdout, b.stdout);
 }
+
+// ---------- wave 9: "work.task" (an agent's proposal) ----------
+
+const ADD_FIRST: &[&str] = &["work", "task", "First synthetic task", "--why", "seeded"];
+
+#[test]
+fn work_task_matches_python() {
+    strict(NOW);
+    let fresh = plain("task-fresh", &[]);
+    let served: [&[&str]; 6] = [
+        &[
+            "work",
+            "task",
+            "Ship the parser",
+            "--why",
+            "  a synthetic reason  ",
+        ],
+        &[
+            "work",
+            "task",
+            "Ship  the  linker",
+            "--source",
+            "agent",
+            "--why",
+            "see spec",
+            "--impact",
+            "4",
+            "--urgency",
+            "2",
+            "--hours",
+            "1.5",
+            "--competencies",
+            "design,,impact",
+            "--due",
+            "2026-12-01",
+            "--link",
+            "https://example.test/a?b=c",
+            "--link",
+            "notes.txt",
+            "--link",
+            "spec=https://example.test/b",
+        ],
+        &["work", "task", "No why", "--why", "   "],
+        &["work", "task", "No why", "--link", "plain-note"],
+        &["work", "task", "Mine", "--source", "user"],
+        &["work", "task", "Empty due", "--why", "x", "--due", ""],
+    ];
+    for args in served {
+        assert_same(&fresh, args, true, "work.task");
+    }
+    let many: Vec<String> = (0..9)
+        .map(|i| format!("https://example.test/{i}"))
+        .collect();
+    let mut args = vec!["work", "task", "Many links", "--why", "x"];
+    for link in &many {
+        args.extend(["--link", link.as_str()]);
+    }
+    assert_same(&fresh, &args, true, "work.task many links");
+    // A second task: the next id, and the first proposal kept.
+    let second = plain("task-second", &[ADD_FIRST]);
+    assert_same(
+        &second,
+        &["work", "task", "Second", "--why", "y"],
+        true,
+        "work.task second",
+    );
+    // The same inbox id already open (new words) or already dismissed.
+    const OPEN: &str = r#"{"items": [{"id": "agent-task-91bd8eea", "type": "proposal", "kind": "agent-task", "text": "old", "why": "old", "data": {}, "status": "open", "created_at": "2026-11-01T09:00:00+00:00"}]}"#;
+    const DISMISSED: &str = r#"{"items": [{"id": "agent-task-91bd8eea", "type": "proposal", "kind": "agent-task", "text": "old", "why": "old", "data": {}, "status": "dismissed"}]}"#;
+    const OFFERS: [(&str, [(&str, &str); 2]); 2] = [
+        ("task-open", [PLAIN, ("day/inbox.json", OPEN)]),
+        ("task-dismissed", [PLAIN, ("day/inbox.json", DISMISSED)]),
+    ];
+    for (id, files) in &OFFERS {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_same(
+            &home,
+            &["work", "task", "Again", "--why", "z"],
+            true,
+            "work.task offer",
+        );
+    }
+    // The `--source user` refusal reads nothing, so a sealed folder serves it.
+    let sealed = empty("task-sealed-user");
+    assert_same(
+        &sealed,
+        &["work", "task", "Mine", "--source", "user"],
+        true,
+        "work.task user",
+    );
+}
+
+#[test]
+fn work_task_refuses_what_it_cannot_repeat() {
+    strict(NOW);
+    // A sealed folder: the written task would differ on every run.
+    let sealed = empty("task-sealed");
+    assert!(!assert_same(
+        &sealed,
+        &["work", "task", "T", "--why", "x"],
+        false,
+        "work.task sealed"
+    ));
+    let fresh = plain("task-refuse", &[]);
+    let refused: [&[&str]; 5] = [
+        &["work", "task", "T", "--why", "x", "--due", "20261201"],
+        &["work", "task", "T", "--why", "x", "--due", "tomorrow"],
+        &[
+            "work",
+            "task",
+            "T",
+            "--why",
+            "x",
+            "--link",
+            "javascript:alert",
+        ],
+        &["work", "task", "T", "--why", "x", "--hours", "500"],
+        &["work", "task", "Caf\u{e9}", "--why", "x"],
+    ];
+    for args in refused {
+        assert!(
+            !assert_same(&fresh, args, false, "work.task refused"),
+            "{args:?}"
+        );
+    }
+    // Python prints through `privacy.redact`, which reads the profile.
+    let profile = prepare_setup(&Setup {
+        id: "task-profile",
+        cli: &[],
+        files: &[PLAIN, ("profile.yaml", "name: Synthetic Person\n")],
+    });
+    assert!(!assert_same(
+        &profile,
+        &["work", "task", "T", "--why", "x"],
+        false,
+        "work.task profile"
+    ));
+    // A tasks file in another form than `safe_dump` writes.
+    let hand = prepare_setup(&Setup {
+        id: "task-hand",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("work/tasks.yaml", "tasks: [{id: t001, title: x}]\n"),
+        ],
+    });
+    assert!(!assert_same(
+        &hand,
+        &["work", "task", "T", "--why", "x"],
+        false,
+        "work.task hand"
+    ));
+}
+
+#[test]
+fn a_second_task_gets_another_id() {
+    strict(NOW);
+    let none = plain("task-control-none", &[]);
+    let one = plain("task-control-one", &[ADD_FIRST]);
+    let args = ["work", "task", "Next", "--why", "x"];
+    let got = observe(&none, &args, &Side::Native);
+    let want = observe(&one, &args, &Side::Python);
+    assert_ne!(got.stdout, want.stdout);
+}
+
+// ---------- wave 9: "work.promo" (its ladder errors) ----------
+
+#[test]
+fn work_promo_ladder_errors_match_python() {
+    strict(NOW);
+    let fresh = empty("promo-errors");
+    let served: [&[&str]; 4] = [
+        &["work", "promo", "--ladder", "no-such-ladder"],
+        &["work", "promo", "--level", "wizard"],
+        &[
+            "work",
+            "promo",
+            "--ladder",
+            "generic-swe",
+            "--level",
+            "wizard",
+            "--show",
+        ],
+        &[
+            "work",
+            "promo",
+            "--ladder",
+            "",
+            "--level",
+            "principal-wizard",
+        ],
+    ];
+    for args in served {
+        assert_same(&fresh, args, true, "work.promo");
+    }
+    let set = prepare_setup(&Setup {
+        id: "promo-settings",
+        cli: &[],
+        files: &[("settings.yaml", "ladder: synthetic-missing\n")],
+    });
+    assert_same(&set, &["work", "promo"], true, "work.promo setting");
+}
+
+#[test]
+fn work_promo_refuses_what_it_cannot_repeat() {
+    strict(NOW);
+    // A known ladder and level: the document's summary may come from a model.
+    let fresh = plain("promo-doc", &[]);
+    assert!(!assert_same(
+        &fresh,
+        &["work", "promo"],
+        false,
+        "work.promo doc"
+    ));
+    // A ladder setting that is not text.
+    let odd = prepare_setup(&Setup {
+        id: "promo-odd",
+        cli: &[],
+        files: &[("settings.yaml", "ladder: 5\n")],
+    });
+    assert!(!assert_same(
+        &odd,
+        &["work", "promo"],
+        false,
+        "work.promo odd"
+    ));
+}
+
+#[test]
+fn another_level_gives_another_ladder_error() {
+    strict(NOW);
+    let home = empty("promo-control");
+    let got = observe(
+        &home,
+        &["work", "promo", "--level", "wizard"],
+        &Side::Native,
+    );
+    let want = observe(
+        &home,
+        &["work", "promo", "--level", "sorcerer"],
+        &Side::Python,
+    );
+    assert_ne!(got.stdout, want.stdout);
+}

@@ -144,13 +144,13 @@ work.standup native
 work.review-ask python
 work.focus python
 work.note native
-work.promo python
+work.promo native
 work.gaps native
 work.plan native
 work.linkedin python
 work.task-set native
 work.impact native
-work.task python
+work.task native
 work.done native
 ladder.list native
 ladder.import native
