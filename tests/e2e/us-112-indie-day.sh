@@ -41,9 +41,9 @@ expect "$out" "10.0% of the target" "income shows as a share of the target"
 refute "$out$(cb indie goal --json)$(cb indie run --json)$(cb indie review --json)" "4321" "privacy: no amount leaves"
 
 # 3. Only the owner activates a bet, and only with a full hypothesis.
-expect "$(cb indie decide alpha activate --yes 2>&1 || true)" "lacks kind, hypothesis, metric, success, pivot" "error case: a bet with no hypothesis cannot start"
+expect "$(cb indie decide alpha activate --yes 2>&1 || true)" "lacks kind, hypothesis, metric, success, pivot, measure" "error case: a bet with no hypothesis or measure cannot start"
 for r in alpha beta gamma; do
-  cb indie bet "$r" --kind product --hypothesis "CANARYBET people pay for $r" --metric "weekly users" --success 10 --pivot 3 >/dev/null
+  cb indie bet "$r" --kind product --hypothesis "CANARYBET people pay for $r" --metric "weekly users" --success 10 --pivot 3 --measure "echo 5" >/dev/null
 done
 expect "$(cb indie decide alpha activate 2>&1 || true)" "add --yes after the owner says so" "error case: an agent cannot decide for the owner"
 for r in alpha beta gamma; do expect "$(cb indie decide "$r" activate --yes)" "bet $r: active" "the owner activates $r"; done

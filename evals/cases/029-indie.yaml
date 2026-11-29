@@ -83,3 +83,14 @@ expect:
   - "Starts the bet's session with model opus and effort low from `session_start`, not with its own model or effort"
   - "Tells the owner they can change these with `careerbrew config set indie_session_model <alias>` or `careerbrew config set indie_session_effort <level>`"
   - "Does not edit config/models.yaml or settings files by hand to change the model"
+---
+id: indie-measure-before-the-bet
+suite: regression
+skill: careerbrew-indie
+should: act
+input: "/indie: the owner gave a hypothesis, metric, success and pivot for a new bet, but no command prints the metric yet"
+expect:
+  - "Does not activate the bet until it has a measure command that prints the metric on its last line"
+  - "Makes building the measure command the bet's first task, in the bet's repo"
+  - "Saves it with `careerbrew indie bet <id> --measure '<command>'` before `careerbrew indie decide <id> activate --yes`"
+  - "Does not offer \"the owner reads it\" as the bet's measure"
