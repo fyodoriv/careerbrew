@@ -8,8 +8,8 @@ time.baseline native
 telemetry.status native
 telemetry.on native
 telemetry.off native
-telemetry.send python
-telemetry.record-install python
+telemetry.send native
+telemetry.record-install native
 actions native
 start python
 checklist native
