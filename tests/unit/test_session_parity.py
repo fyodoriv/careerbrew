@@ -114,6 +114,8 @@ def test_a_session_goes_soon_working_now_then_done(session):
     questions.close(q["id"], "merge")
     assert session()["attention"] == "working"  # the ask was answered
     sessions.write_handoff("sess-a", "merged; nothing left")
+    assert session()["attention"] == "working"  # handed off, but it still holds the claim
+    sessions.release("pr:example/app#1", "sess-a")
     assert session()["attention"] == "done"
     assert sessions.title(session()) == "⚪ alpha"
 
@@ -123,6 +125,20 @@ def test_a_running_agent_event_is_working(session):
 
     agents.record("synthetic-agent", "synthetic step", "running", project="alpha", run="sess-a")
     assert session()["attention"] == "working"
+
+
+def test_a_handoff_with_newer_work_in_flight_is_still_working(session, monkeypatch):
+    from careerbrew.work import agents
+
+    sessions.write_handoff("sess-a", "PR 1 merged")
+    assert session()["attention"] == "done"
+    sessions.take("pr:example/app#2", "sess-a")  # a newer PR, claimed while its CI runs
+    assert session()["attention"] == "working", "a merged PR alone never means done"
+    sessions.release("pr:example/app#2", "sess-a")
+    assert session()["attention"] == "done"
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-11-19T11:00+00:00")
+    agents.record("synthetic-agent", "newer step", "done", project="alpha", run="sess-a")
+    assert session()["attention"] == "working", "activity newer than the handoff is not done"
 
 
 def test_the_public_row_keeps_the_attention_and_no_name(session, monkeypatch, capsys):

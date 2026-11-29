@@ -573,13 +573,17 @@ SHARED_CONTRACT = (
 
 
 def attention(row: dict[str, Any]) -> str:
-    """How much a `listing()` row needs the owner, worst first: an open ask, then handed off, then working, else idle."""
+    """How much a `listing()` row needs the owner: an open ask, then work in flight, then done, else idle.
+    Done needs a handoff with nothing after it: no claim, no running event, no event newer than the handoff.
+    A merged PR alone never means done; a newer PR in CI keeps the session working."""
     if row["questions"]:
         return "now"
+    act = row["activity"]
+    newer = bool(row["handoff_at"] and act["at"] and act["at"] > row["handoff_at"])
+    if not row["ended"] and (act["status"] == "running" or row["claims"] or newer):
+        return "working"
     if row["ended"] or row["has_handoff"]:
         return "done"
-    if row["activity"]["status"] == "running" or row["claims"]:
-        return "working"
     return "soon"
 
 
