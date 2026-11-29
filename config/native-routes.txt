@@ -29,7 +29,7 @@ jobs.rate native
 jobs.learn native
 jobs.strategy native
 jobs.log native
-cards.review python
+cards.review native
 cards.next native
 cards.grade python
 cards.add native
@@ -67,7 +67,7 @@ exercises.check python
 exercises.list native
 exercises.sync python
 exercises.submit python
-import.notion python
+import.notion native
 library.list native
 library.show native
 drill.next native
