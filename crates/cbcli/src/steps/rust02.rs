@@ -6,9 +6,79 @@ use crate::Outcome;
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust02.rs`.
-pub const COMMANDS: &[&str] = &[];
+pub const COMMANDS: &[&str] = &["telemetry.send", "telemetry.record-install"];
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
-pub fn run(_name: &str, _args: &Parsed, _ctx: &Ctx) -> Option<Outcome> {
-    None
+/// Only the cases where an off switch makes Python return at once are
+/// served: nothing is read, written or sent there.
+pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // `say` redacts through the sensitive-terms files.
+    if ctx.redact_inputs_present() {
+        return None;
+    }
+    let why = env_off()?;
+    let line = match name {
+        // `telemetry.send()` returns `off` on `env_off()` first, before any
+        // lock, file or network. `--dry-run` reads the queue: refuse.
+        "telemetry.send" => {
+            if args.flag("dry_run") || args.flag("json") {
+                return None;
+            }
+            format!("nothing sent: {}\n", why?)
+        }
+        // `record_install` returns None at once when a switch is set or
+        // `CAREERBREW_EVENTS=off`.
+        "telemetry.record-install" => {
+            args.int("started")?;
+            if !matches!(args.text("ok"), Some("true" | "false")) {
+                return None;
+            }
+            if why.is_none() && ctx.env.caps.events_on {
+                return None;
+            }
+            "install numbers not recorded (an off switch is set)\n".to_owned()
+        }
+        _ => return None,
+    };
+    Some(Outcome {
+        stdout: line,
+        stderr: String::new(),
+        code: 0,
+        emit_event: true,
+    })
+}
+
+/// `telemetry.env_off()`: Some(Some(why)) when a switch is set, Some(None)
+/// when none is, and None (refuse) when a value is not plain ASCII, where
+/// Python's `str.strip` may differ.
+fn env_off() -> Option<Option<&'static str>> {
+    let var = |key: &str| -> Option<Option<String>> {
+        match std::env::var_os(key) {
+            None => Some(None),
+            Some(raw) => {
+                let text = raw.into_string().ok()?;
+                text.is_ascii().then_some(Some(text))
+            }
+        }
+    };
+    // ASCII whitespace as `str.strip` sees it, \x1c to \x1f included.
+    let strip = |value: &String| -> String {
+        value
+            .trim_matches(|c: char| {
+                c.is_ascii_whitespace() || c == '\x0b' || ('\x1c'..='\x1f').contains(&c)
+            })
+            .to_owned()
+    };
+    let dnt = var("DO_NOT_TRACK")?.map(|v| strip(&v));
+    let tel = var("CAREERBREW_TELEMETRY")?.map(|v| strip(&v));
+    if dnt.is_some_and(|v| !v.is_empty() && v != "0") {
+        return Some(Some("DO_NOT_TRACK is set"));
+    }
+    if tel.as_deref() == Some("0") {
+        return Some(Some("CAREERBREW_TELEMETRY=0 is set"));
+    }
+    if std::env::var_os("CI").is_some() {
+        return Some(Some("CI is set"));
+    }
+    Some(None)
 }
