@@ -12,8 +12,8 @@ Checks (exit 1 on any failure, one line per problem with the fix):
   deck), and a coverage level; covered and partial need evidence: a repo path
   and a regex that matches a line there (a page title is never evidence);
 - a reason stays short (<= 160 characters), so no handbook text is pasted in;
-- the follow-up import task named by `follow_up_task` is in TASKS.md and points
-  at the coverage file.
+- the follow-up import task is named: `follow_up_task` (its id) and
+  `follow_up_issue` (its GitHub issue URL; tasks live in GitHub issues).
 
 Offline and read-only. `--gaps` prints the included items that are not covered yet.
 """
@@ -54,11 +54,7 @@ def evidence_ok(root: Path, path: str, pattern: str) -> bool:
     return any(rx.search(f.read_text(encoding="utf-8", errors="replace")) for f in files)
 
 
-def task_block(tasks: str, task_id: str) -> str | None:
-    for block in re.split(r"\n(?=- \[[ x]\] )", tasks):
-        if re.search(rf"^\s+- \*\*ID\*\*: {re.escape(task_id)}\s*$", block, re.M):
-            return block
-    return None
+ISSUE_URL = re.compile(r"https://github\.com/fyodoriv/careerbrew/issues/[1-9][0-9]*")
 
 
 def check(root: Path = ROOT) -> tuple[list[str], dict]:
@@ -143,13 +139,10 @@ def check(root: Path = ROOT) -> tuple[list[str], dict]:
             problems.append(f"{COVERAGE} {iid}: listed {count} times (fix: keep one entry)")
     for iid in sorted(set(by_id) - set(seen)):
         problems.append(f"{COVERAGE}: manifest item {iid} has no entry (fix: add it with a decision and a reason)")
-    task_id = str(cov.get("follow_up_task") or "")
-    tasks = root / "TASKS.md"
-    block = task_block(tasks.read_text(encoding="utf-8"), task_id) if task_id and tasks.exists() else None
-    if block is None:
-        problems.append(f"TASKS.md: follow-up task {task_id or '<follow_up_task unset>'} is missing (fix: add the import task)")
-    elif COVERAGE not in block:
-        problems.append(f"TASKS.md: task {task_id} does not name {COVERAGE}")
+    if not re.fullmatch(r"[a-z0-9-]+", str(cov.get("follow_up_task") or "")):
+        problems.append(f"{COVERAGE}: follow_up_task must name the import task id (fix: add the task)")
+    if not ISSUE_URL.fullmatch(str(cov.get("follow_up_issue") or "")):
+        problems.append(f"{COVERAGE}: follow_up_issue must be the import task's issue URL (fix: gh issue create, then paste its URL)")
     return problems, {"cov": items, "man": by_id}
 
 

@@ -34,8 +34,8 @@ gen = _load("gen-handbook-manifest")
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    """A scratch repo with the real coverage, manifest, TASKS.md and the folders evidence reads."""
-    for rel in (COV, MAN, "TASKS.md"):
+    """A scratch repo with the real coverage, manifest and the folders evidence reads."""
+    for rel in (COV, MAN):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / rel, tmp_path / rel)
     for rel in ("skills", "knowledge/cards", "knowledge/exercises", "knowledge/interview", "knowledge/rubrics", "knowledge/ladders", "knowledge/companies"):
@@ -147,13 +147,11 @@ def test_a_revision_that_differs_from_the_manifest_fails(repo: Path):
     assert any("differs from the manifest" in p for p in check_mod.check(repo)[0])
 
 
-def test_the_follow_up_import_task_must_exist_and_name_the_coverage_file(repo: Path):
-    tasks = repo / "TASKS.md"
-    text = tasks.read_text(encoding="utf-8")
-    tasks.write_text(text.replace(COV, "knowledge/elsewhere.yaml"), encoding="utf-8")
-    assert any("does not name" in p for p in check_mod.check(repo)[0])
-    tasks.write_text(text.replace("- **ID**: handbook-interview-import", "- **ID**: something-else"), encoding="utf-8")
-    assert any("follow-up task handbook-interview-import is missing" in p for p in check_mod.check(repo)[0])
+def test_the_follow_up_import_task_and_its_issue_must_be_named(repo: Path):
+    _edit(repo, lambda d: d.update(follow_up_issue="https://example.com/issues/1"))
+    assert any("follow_up_issue must be" in p for p in check_mod.check(repo)[0])
+    _edit(repo, lambda d: d.pop("follow_up_task"))
+    assert any("follow_up_task must name" in p for p in check_mod.check(repo)[0])
 
 
 def test_the_manifest_holds_ids_paths_and_urls_only():

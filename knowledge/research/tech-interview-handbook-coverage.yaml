@@ -23,6 +23,7 @@ source:
   access_terms: public GitHub repository and public website; automated reads of the tree and front matter are allowed by the MIT license, and careerbrew stores ids, paths, URLs and blob ids only
   checked: 2026-11-29
 follow_up_task: handbook-interview-import
+follow_up_issue: https://github.com/fyodoriv/careerbrew/issues/373
 
 items:
 # --- Introduction
