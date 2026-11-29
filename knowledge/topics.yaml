@@ -45,3 +45,97 @@ items:
     rubric: behavioral
     teach: Pick the project with the largest scope you personally drove. Quantify the result and name the trade-offs.
     prompt: Tell me about the project you are proudest of and your specific contribution.
+  # Staff+ system design: one worked example, then the same problem with steps faded,
+  # then a new problem alone (worked examples to faded practice; see docs/practice.md).
+  - id: sd-staff-feed-worked-1
+    topic: staff system design
+    round: system-design
+    rubric: staff-system-design
+    stage: worked
+    teach: "Worked example, news feed for 50M daily users. 1 Scope: home feed read and post write; ads and search out of scope. 2 Numbers: 50M DAU x 20 reads = ~12k read QPS, 600 write QPS; 1 KB per post = ~50 GB a day. 3 Design: post service writes to a sharded store and a queue; a fan-out worker pushes post ids into each follower's feed list in a cache; reads take the cached list and hydrate posts. 4 Trade-off: fan-out on write is fast to read but slow for accounts with 10M followers, so those use fan-out on read and merge at request time. 5 At 10x: shard feed lists by user id, move hot accounts to a pull path, migrate with dual writes behind a flag. 6 Operations: SLO on feed p99 under 200 ms; alert on queue lag; the feed team owns fan-out, the post team owns storage."
+    prompt: "Close the lesson. From memory, retell the news feed design in its six steps: scope, numbers, design, trade-off, 10x and migration, operations. Then say which step you would cut first in a 35-minute round, and why."
+  - id: sd-staff-feed-faded-2
+    topic: staff system design
+    round: system-design
+    rubric: staff-system-design
+    stage: faded
+    teach: "Faded example, same news feed. Given: scope (home feed read and post write) and numbers (12k read QPS, 600 write QPS, 50 GB a day). You supply the rest."
+    prompt: "Design the news feed from the given scope and numbers: the design with API and data model, one trade-off with its cost, how it changes at 10x and how you migrate, and how it is run (SLO, alerts, owning teams)."
+  - id: sd-staff-feed-faded-3
+    topic: staff system design
+    round: system-design
+    rubric: staff-system-design
+    stage: faded
+    teach: "Faded further. Given only: a home feed for 50M daily users. Every step is yours, including scope and numbers."
+    prompt: "Design a home feed for 50M daily users end to end: cut scope out loud, do the numbers, then design, trade-offs, 10x and migration, and operations."
+  - id: sd-staff-notify-solo-1
+    topic: staff system design
+    round: system-design
+    rubric: staff-system-design
+    stage: solo
+    teach: "Alone: no steps given. Use the same six steps you practiced on the news feed."
+    prompt: "Design a notification platform that many product teams use to send email, push, and SMS to 200M users, with per-user preferences and rate limits."
+  - id: sd-staff-migration-1
+    topic: staff system design
+    round: system-design
+    rubric: staff-system-design
+    stage: solo
+    teach: "Staff rounds often ask how you get from today's system to the new one. Name the phases, the rollback at each phase, and how you prove the new path is correct (shadow reads, dual writes, a backfill check)."
+    prompt: "A single Postgres database for orders is at 80% CPU at peak and grows 3x a year. Plan the move to a sharded store over two quarters without downtime: phases, rollback, correctness checks, and which teams must change their code."
+  - id: sd-staff-platform-1
+    topic: staff system design
+    round: system-design
+    rubric: staff-system-design
+    stage: solo
+    teach: "A platform design is judged on its users (other teams): the contract, the paved road, the escape hatch, and the cost of running it."
+    prompt: "Design an internal feature-flag service for 300 engineers across 40 services: the API and SDK contract, how flags reach services fast and safely, audit, cleanup of old flags, and who owns what."
+  # Staff+ behavioral signals: scope, ambiguity, influence, multiplier, reflection.
+  - id: beh-staff-scope-1
+    topic: staff behavioral
+    round: behavioral
+    rubric: staff-behavioral
+    teach: "Staff scope means the problem crossed team lines. Say how many teams or users, what you owned, and the number that changed."
+    prompt: "Tell me about the widest-reaching technical change you drove: how many teams it touched, what you personally did, and the result."
+  - id: beh-staff-ambiguity-1
+    topic: staff behavioral
+    round: behavioral
+    rubric: staff-behavioral
+    teach: "Show the move from 'nobody knows what to do' to a written plan: how you framed the problem, the options, and the decision."
+    prompt: "Tell me about a time a problem had no clear owner or definition. How did you frame it, and what happened?"
+  - id: beh-staff-influence-1
+    topic: staff behavioral
+    round: behavioral
+    rubric: staff-behavioral
+    teach: "Influence without authority: name who disagreed, what you wrote or showed to move them, and what you gave up."
+    prompt: "Tell me about a time you got several teams you did not manage to adopt your technical direction."
+  - id: beh-staff-multiplier-1
+    topic: staff behavioral
+    round: behavioral
+    rubric: staff-behavioral
+    teach: "A multiplier makes other engineers faster: a tool, a standard, mentoring. Count the people it helped and how."
+    prompt: "Tell me about something you built or did that made other engineers more effective. How did you measure it?"
+  - id: beh-staff-failure-1
+    topic: staff behavioral
+    round: behavioral
+    rubric: staff-behavioral
+    teach: "A good failure story owns the mistake, shows the fix, and names the change you made so it does not happen again."
+    prompt: "Tell me about a technical decision you made that turned out wrong at scale. What did you do, and what changed afterward?"
+  # The project deep-dive round: one past project, end to end, then probed.
+  - id: deep-dive-overview-1
+    topic: project deep-dive
+    round: behavioral
+    rubric: deep-dive
+    teach: "Open with one minute of context: the problem, why it mattered, the constraints. Then the architecture, your part, and the numbers before and after."
+    prompt: "Pick your strongest project. In five minutes, walk me through it: the problem, the design, your part, and the result in numbers."
+  - id: deep-dive-decisions-1
+    topic: project deep-dive
+    round: behavioral
+    rubric: deep-dive
+    teach: "Interviewers probe the decisions. For each one, name the options you rejected and the reason, and what it cost."
+    prompt: "In that same project, name the two most important design decisions. For each: the alternatives, why you chose as you did, and what it cost."
+  - id: deep-dive-hindsight-1
+    topic: project deep-dive
+    round: behavioral
+    rubric: deep-dive
+    teach: "Hindsight shows judgment. Say what broke or what you would change now, and why you could not see it then."
+    prompt: "What broke in that project, or what would you design differently today? What signal would have told you earlier?"
