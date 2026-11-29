@@ -18,10 +18,10 @@ config.set native
 config.unset native
 signals native
 checkup python
-jobs.scan python
+jobs.scan native
 jobs.choose native
 jobs.unchoose native
-jobs.linkedin-import python
+jobs.linkedin-import native
 jobs.interview-gaps native
 jobs.preset native
 jobs.list native
@@ -180,12 +180,12 @@ report.public native
 serve python
 web.rotate-token native
 changes native
-research.page python
+research.page native
 research.stale native
 interview-patterns native
 prep.check native
 prep.story native
-mail.scan python
+mail.scan native
 secret.set python
 connectors.list native
 machine.show native
