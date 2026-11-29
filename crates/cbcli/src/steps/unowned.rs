@@ -2043,11 +2043,11 @@ fn review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// `report.CSS`, byte for byte.
 const PAGE_CSS: &str = r##"
 :root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;
---good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--good-bg:#e9f5e9;--bad-bg:#fbeaea}
+--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;
---muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--good-bg:#1f2e1f;--bad-bg:#3a2424}}
+--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}
 :root[data-theme="dark"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;
---good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--good-bg:#1f2e1f;--bad-bg:#3a2424}
+--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,"Segoe UI",sans-serif}
 main{max-width:860px;margin:0 auto;padding:24px 16px 48px}
@@ -2069,5 +2069,8 @@ pre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0
 .blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}
 .empty{color:var(--muted);margin:0}
 details{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}
+.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+th{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}
 footer{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
 "##;
