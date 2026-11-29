@@ -2,7 +2,7 @@
 //! each served route key runs in fresh synthetic homes on both sides, plus
 //! cases the handler must refuse and one negative control per command.
 mod common;
-use common::{assert_same, prepare_setup, strict, Setup};
+use common::{assert_refused, assert_same, prepare_setup, strict, Setup};
 
 const NOW: &str = "2026-11-20T09:00:00";
 const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
