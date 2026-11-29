@@ -39,7 +39,7 @@ A bet with no hypothesis gets no agent time: it becomes a question for you. Only
 ## The day
 
 1. `careerbrew indie run --json` ranks the active bets and names who gets a session (at most `work_session_cap`, and at most one `enabler`). Each bet's next action is the first unblocked task in its repo's `TASKS.md`.
-2. Each ranked bet gets one project session (`careerbrew work session open <bet>`), which delivers that task in full.
+2. Each ranked bet gets one project session (`careerbrew work session open <bet>`), which delivers that task in full. Each session starts on the model and effort in the plan's `session_start` (default: `opus`, which is `claude-opus-5-5`, at `low` effort). Change them with `careerbrew config set indie_session_model sonnet` (an alias from `session_models` in `config/models.yaml`) and `careerbrew config set indie_session_effort medium` (low, medium, high, xhigh, or max).
 3. `careerbrew indie measure <bet>` reads the metric: `KEEP`, `WATCH`, or `PIVOT`. Two `PIVOT` readings in a row hold the bet until you decide.
 4. `careerbrew indie end` records the day's agent-hours and asks per bet.
 5. `careerbrew indie review` shows each week: outcomes, agent-hours per outcome, and asks per outcome.
