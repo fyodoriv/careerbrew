@@ -31,6 +31,7 @@ MENTIONS = {
     ("scripts/metrics.sh", "RECURRING.md"): "a comment",
     ("scripts/checkup.sh", "RECURRING.md"): "a comment",
     ("scripts/learnings-table.py", "docs/learnings"): "run by the learnings step and test_learnings_table.py (unit), which read every file; no story runs it",
+    ("src/careerbrew/judge.py", "TASKS.md"): "comments and a message that name a task",
     ("src/careerbrew/indie.py", "TASKS.md"): "reads the TASKS.md of a bet's own repo (the path the owner's scan found), never this repo's",
     ("tests/e2e/us-112-indie-day.sh", "TASKS.md"): "writes a TASKS.md into its own scratch repos; it never reads this repo's",
     (".github/workflows/ci.yml", "docs/learnings"): "the step names `docs learnings` in a CHECK_STEPS list, not the folder",

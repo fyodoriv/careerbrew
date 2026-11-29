@@ -53,7 +53,7 @@ VERDICTS = ("PASS", "FAIL", "UNKNOWN")
 LABELS = ("pass", "fail")
 TARGET = 0.85  # the judge is trusted at or above this agreement with the owner...
 MIN_LABELS = 20  # ...on at least this many labels
-PIVOT = 0.70  # below this, switch to code graders per criterion (task llm-evals)
+PIVOT = 0.70  # below this, switch to code graders per criterion (TASKS.md llm-evals)
 TIMEOUT_S = 300  # a local model on a busy machine can take minutes per answer
 ANSWER_TOKENS = 1024  # enough to say which commands to run and what to tell the user
 JUDGE_TOKENS = 256  # one verdict and one sentence
@@ -444,7 +444,7 @@ class Agreement:
         if self.rate >= TARGET:
             return f"KEEP: the judge is trusted (>= {TARGET:.0%} on >= {MIN_LABELS} labels); judged regression failures now fail the run"
         if self.rate < PIVOT:
-            return f"PIVOT: below {PIVOT:.0%}; switch to code graders per criterion (task llm-evals)"
+            return f"PIVOT: below {PIVOT:.0%}; switch to code graders per criterion (TASKS.md llm-evals)"
         return f"CALIBRATE: between {PIVOT:.0%} and {TARGET:.0%}; read the disagreements, fix the judge prompt or the criteria wording, and run again"
 
 

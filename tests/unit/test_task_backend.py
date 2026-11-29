@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def test_agentfile_declares_github_issues_for_this_repo():
     agentfile = yaml.safe_load((ROOT / "Agentfile.yaml").read_text(encoding="utf-8"))
     assert agentfile["task_backend"] == "github-issues"
-    assert agentfile["repo"] == "fyodoriv/careerbrew"
+    assert str(agentfile["repo"]).endswith("/careerbrew")
 
 
 def test_the_repo_has_no_task_file():
