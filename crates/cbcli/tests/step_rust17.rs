@@ -768,8 +768,9 @@ fn learn_answer_pretest_matches_python() {
 fn learn_answer_refuses_what_it_cannot_match() {
     strict(NOW);
     let home = learn_studied("answer-refuse", PLAIN);
-    // Any mode but pretest grades a spaced-review card.
-    refuses(
+    // Any mode but pretest grades a spaced-review card. Python's card write
+    // differs between two Python runs, so check only the native refusal.
+    assert_refused(
         &home,
         &[
             "learn",
