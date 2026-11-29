@@ -63,10 +63,10 @@ approvals.decide native
 teach.next native
 teach.improvements native
 teach.feedback native
-exercises.check python
+exercises.check native
 exercises.list native
-exercises.sync python
-exercises.submit python
+exercises.sync native
+exercises.submit native
 import.notion python
 library.list native
 library.show native
