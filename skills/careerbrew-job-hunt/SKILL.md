@@ -14,6 +14,7 @@ The constraint that shapes everything: each company gives about one interview lo
 3. **Ask for ratings** (1–5) on at least 8 postings, mixing high and low scores. Record each with `jobs rate`. Then run `uv run careerbrew jobs learn` and report the agreement before and after.
 4. `uv run careerbrew jobs strategy`. Explain the phase, the gates, and the practice companies chosen for skill transfer. Gaps became drill items.
 5. Keep the funnel honest: after each real interview stage, `uv run careerbrew jobs log <company> <tier> <stage>`.
+6. **Measure the search against the last one (US-116).** Once: `uv run careerbrew jobs search-start --date <week 1> --baseline-hours <h> --baseline-weeks <w>` (the owner's own numbers; default 234 h and 39 weeks), then `uv run careerbrew jobs plan` for the dated 13-week plan (at most 8 h a week). Each week: the owner logs hours careerbrew did not time with `uv run careerbrew jobs hours <h> --kind <kind>` (cards and drills time themselves), and you show `uv run careerbrew jobs week`. Say each primary number as a % change against the baseline, and name every pivot line crossed with its rule. One number for `indie measure`: `uv run careerbrew jobs metric <name>` (the last line is the number).
 
 Rules:
 - Never apply or message anyone for the user. Draft only.

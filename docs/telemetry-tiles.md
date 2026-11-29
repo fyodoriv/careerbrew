@@ -135,6 +135,24 @@ GROUP BY week, stage
 ORDER BY week, stage
 ```
 
+## Job-search hours per offer
+
+- **Question**: is careerbrew making a job search cheaper? Hours logged and shown per install against offers, by week (US-116).
+- **Reads**: `search.hours` (`hours`), `search.week` (`hours`, `offers`, `applied`, `screen`, `onsite`, `lines`).
+- **Empty until**: an install that said yes logs job-search hours with `careerbrew jobs hours` or opens `careerbrew jobs week`.
+
+```sql
+SELECT toStartOfWeek(timestamp, 1) AS week,
+       count(DISTINCT distinct_id) AS installs,
+       median(toFloat(properties.hours)) AS median_hours_so_far,
+       sum(toInt(properties.offers)) AS offers_seen,
+       countIf(toInt(properties.lines) > 0) AS pages_with_a_pivot_line
+FROM events
+WHERE event = 'search.week' AND timestamp > now() - INTERVAL 26 WEEK
+GROUP BY week
+ORDER BY week
+```
+
 ## Web views used per week
 
 - **Question**: which web app views do installs open?

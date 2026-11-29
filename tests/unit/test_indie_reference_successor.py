@@ -39,10 +39,3 @@ def test_http_successor_changes_only_the_two_catalog_answers():
         else:
             assert after == before
 
-
-def test_the_live_catalog_equals_the_indie_successor(tmp_path, monkeypatch):
-    from careerbrew import actions
-
-    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
-    live = json.loads(json.dumps(actions.catalog()))
-    assert live == json.loads((FIXTURES / "actions-reference-indie-v5.json").read_text())

@@ -2,7 +2,7 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 252
+  "rows": 257
  },
  "notes": {
   "terminal_only": {
@@ -810,6 +810,199 @@
       "withdrawn"
      ],
      "required": true,
+     "many": false,
+     "help": "",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "jobs.search-start",
+   "command": "careerbrew jobs search-start",
+   "help": "start the job-search clock (week 1) and set the baseline: your last search's hours and weeks to an offer",
+   "args": [
+    {
+     "name": "date",
+     "flag": "--date",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the first day of week 1, YYYY-MM-DD (default today)",
+     "default": null
+    },
+    {
+     "name": "baseline_hours",
+     "flag": "--baseline-hours",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "hours your last search took to an offer (default 234)",
+     "default": null
+    },
+    {
+     "name": "baseline_weeks",
+     "flag": "--baseline-weeks",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "calendar weeks your last search took to an offer (default 39)",
+     "default": null
+    },
+    {
+     "name": "hours_per_week",
+     "flag": "--hours-per-week",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the planned pace, at most 8 (default 6)",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "jobs.hours",
+   "command": "careerbrew jobs hours",
+   "help": "log job-search hours careerbrew did not time (cards and drills time themselves)",
+   "args": [
+    {
+     "name": "hours",
+     "flag": null,
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "",
+     "default": null
+    },
+    {
+     "name": "kind",
+     "flag": "--kind",
+     "kind": "choice",
+     "choices": [
+      "apply",
+      "referral",
+      "research",
+      "prep",
+      "interview",
+      "negotiate",
+      "other"
+     ],
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": "other"
+    },
+    {
+     "name": "date",
+     "flag": "--date",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the day, YYYY-MM-DD (default today)",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "jobs.metric",
+   "command": "careerbrew jobs metric",
+   "help": "print one job-search number against your last search; the last line is the number (for indie measure)",
+   "args": [
+    {
+     "name": "name",
+     "flag": null,
+     "kind": "choice",
+     "choices": [
+      "hours-per-offer",
+      "weeks-to-offer",
+      "hours-total",
+      "hours-week",
+      "applied-to-screen",
+      "screen-to-onsite",
+      "onsite-to-offer",
+      "drill-score",
+      "card-retention"
+     ],
+     "required": true,
+     "many": false,
+     "help": "",
+     "default": null
+    },
+    {
+     "name": "json",
+     "flag": "--json",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "jobs.week",
+   "command": "careerbrew jobs week",
+   "help": "the weekly job-search page: hours, funnel and practice against your last search, with pivot lines",
+   "args": [
+    {
+     "name": "json",
+     "flag": "--json",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "jobs.plan",
+   "command": "careerbrew jobs plan",
+   "help": "write the dated week-by-week job-search plan (13 weeks, at most 8 h a week) to your private data",
+   "args": [
+    {
+     "name": "start",
+     "flag": "--start",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "restart week 1 on this day, YYYY-MM-DD",
+     "default": null
+    },
+    {
+     "name": "json",
+     "flag": "--json",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
      "many": false,
      "help": "",
      "default": null
@@ -8649,7 +8842,7 @@
   "config unset": "usage: careerbrew config unset [-h] key\n\npositional arguments:\n  key\n\noptions:\n  -h, --help  show this help message and exit\n",
   "signals": "usage: careerbrew signals [-h] [--json] [{reset}] [kind] [source]\n\npositional arguments:\n  {reset}     reset: forget one signal's decisions so far\n  kind        with reset: the kind, as `careerbrew signals` names it (plugin,\n              impact, competency...)\n  source      with reset: the source, as `careerbrew signals` names it\n              (plugin:acme, github, project:billing...)\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "checkup": "usage: careerbrew checkup [-h] [--offline]\n\noptions:\n  -h, --help  show this help message and exit\n  --offline   skip the network evidence collect\n",
-  "jobs": "usage: careerbrew jobs [-h]\n                       {scan,choose,unchoose,linkedin-import,interview-gaps,preset,list,rate,learn,strategy,log}\n                       ...\n\npositional arguments:\n  {scan,choose,unchoose,linkedin-import,interview-gaps,preset,list,rate,learn,strategy,log}\n    scan                fetch postings from your job sources\n    choose              choose a posting you want, and its tier (careerbrew\n                        never chooses for you)\n    unchoose            remove a posting from your chosen jobs\n    linkedin-import     import your LinkedIn data export (zip)\n    interview-gaps      pipeline companies that still lack a sourced interview\n                        loop\n    preset              write the remote-first job source and region preset\n    list                postings that pass your criteria, by Want score\n    rate                rate a posting 1-5\n    learn               refit Want weights to your ratings\n    strategy            build the season plan\n    log                 log an application stage\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "jobs": "usage: careerbrew jobs [-h]\n                       {scan,choose,unchoose,linkedin-import,interview-gaps,preset,list,rate,learn,strategy,log,search-start,hours,metric,week,plan}\n                       ...\n\npositional arguments:\n  {scan,choose,unchoose,linkedin-import,interview-gaps,preset,list,rate,learn,strategy,log,search-start,hours,metric,week,plan}\n    scan                fetch postings from your job sources\n    choose              choose a posting you want, and its tier (careerbrew\n                        never chooses for you)\n    unchoose            remove a posting from your chosen jobs\n    linkedin-import     import your LinkedIn data export (zip)\n    interview-gaps      pipeline companies that still lack a sourced interview\n                        loop\n    preset              write the remote-first job source and region preset\n    list                postings that pass your criteria, by Want score\n    rate                rate a posting 1-5\n    learn               refit Want weights to your ratings\n    strategy            build the season plan\n    log                 log an application stage\n    search-start        start the job-search clock (week 1) and set the\n                        baseline: your last search's hours and weeks to an\n                        offer\n    hours               log job-search hours careerbrew did not time (cards\n                        and drills time themselves)\n    metric              print one job-search number against your last search;\n                        the last line is the number (for indie measure)\n    week                the weekly job-search page: hours, funnel and practice\n                        against your last search, with pivot lines\n    plan                write the dated week-by-week job-search plan (13\n                        weeks, at most 8 h a week) to your private data\n\noptions:\n  -h, --help            show this help message and exit\n",
   "jobs scan": "usage: careerbrew jobs scan [-h] [--no-cache]\n\noptions:\n  -h, --help  show this help message and exit\n  --no-cache\n",
   "jobs choose": "usage: careerbrew jobs choose [-h] posting {dream,target,practice}\n\npositional arguments:\n  posting\n  {dream,target,practice}\n\noptions:\n  -h, --help            show this help message and exit\n",
   "jobs unchoose": "usage: careerbrew jobs unchoose [-h] posting\n\npositional arguments:\n  posting\n\noptions:\n  -h, --help  show this help message and exit\n",
@@ -8661,6 +8854,11 @@
   "jobs learn": "usage: careerbrew jobs learn [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "jobs strategy": "usage: careerbrew jobs strategy [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "jobs log": "usage: careerbrew jobs log [-h]\n                           company {practice,target,dream}\n                           {applied,screen,onsite,offer,rejected,withdrawn}\n\npositional arguments:\n  company\n  {practice,target,dream}\n  {applied,screen,onsite,offer,rejected,withdrawn}\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "jobs search-start": "usage: careerbrew jobs search-start [-h] [--date DATE]\n                                    [--baseline-hours BASELINE_HOURS]\n                                    [--baseline-weeks BASELINE_WEEKS]\n                                    [--hours-per-week HOURS_PER_WEEK]\n\noptions:\n  -h, --help            show this help message and exit\n  --date DATE           the first day of week 1, YYYY-MM-DD (default today)\n  --baseline-hours BASELINE_HOURS\n                        hours your last search took to an offer (default 234)\n  --baseline-weeks BASELINE_WEEKS\n                        calendar weeks your last search took to an offer\n                        (default 39)\n  --hours-per-week HOURS_PER_WEEK\n                        the planned pace, at most 8 (default 6)\n",
+  "jobs hours": "usage: careerbrew jobs hours [-h]\n                             [--kind {apply,referral,research,prep,interview,negotiate,other}]\n                             [--date DATE]\n                             hours\n\npositional arguments:\n  hours\n\noptions:\n  -h, --help            show this help message and exit\n  --kind {apply,referral,research,prep,interview,negotiate,other}\n  --date DATE           the day, YYYY-MM-DD (default today)\n",
+  "jobs metric": "usage: careerbrew jobs metric [-h] [--json]\n                              {hours-per-offer,weeks-to-offer,hours-total,hours-week,applied-to-screen,screen-to-onsite,onsite-to-offer,drill-score,card-retention}\n\npositional arguments:\n  {hours-per-offer,weeks-to-offer,hours-total,hours-week,applied-to-screen,screen-to-onsite,onsite-to-offer,drill-score,card-retention}\n\noptions:\n  -h, --help            show this help message and exit\n  --json\n",
+  "jobs week": "usage: careerbrew jobs week [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
+  "jobs plan": "usage: careerbrew jobs plan [-h] [--start START] [--json]\n\noptions:\n  -h, --help     show this help message and exit\n  --start START  restart week 1 on this day, YYYY-MM-DD\n  --json\n",
   "cards": "usage: careerbrew cards [-h]\n                        {review,next,grade,add,stats,unsuspend,explain-queue,publish,public-check}\n                        ...\n\npositional arguments:\n  {review,next,grade,add,stats,unsuspend,explain-queue,publish,public-check}\n    review              review due and new cards: recall, reveal, grade\n    next                show the queue\n    grade               grade one card\n    add                 add your own card\n    stats               due, new, retention, streak, topics\n    unsuspend           put a leech back in the queue\n    explain-queue       cards the public study deck should explain or rewrite\n                        next\n    publish             lint, privacy-check, and merge generated cards into\n                        knowledge/cards/\n    public-check        check every public card against the bar\n\noptions:\n  -h, --help            show this help message and exit\n",
   "cards review": "usage: careerbrew cards review [-h] [--count COUNT]\n\noptions:\n  -h, --help     show this help message and exit\n  --count COUNT\n",
   "cards next": "usage: careerbrew cards next [-h] [--count COUNT] [--json]\n\noptions:\n  -h, --help     show this help message and exit\n  --count COUNT\n  --json\n",
