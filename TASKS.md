@@ -517,6 +517,16 @@ written before the work starts. Calendar work lives in `RECURRING.md`.
 
 ## P2
 
+- [ ] Warn when the saved indie session model alias is gone
+  - **ID**: indie-session-model-alias-gone
+  - **Details**: PR 274 review: `indie_session_model` is validated against `session_models` in `config/models.yaml` only at `config set`. If that alias is later removed from `models.yaml`, `indie.session_start()` (`src/careerbrew/indie.py`) returns an empty `model_id` with no warning, and `/indie` may start a bet session on the host's default model.
+  - **Files**: src/careerbrew/indie.py; tests/unit/test_indie.py; docs/indie.md
+  - **Hypothesis**: falling back to the default alias with a `warning` field in `session_start` makes 100% of plans carry a non-empty `model_id`.
+  - **Measurement**: a unit test in `tests/unit/test_indie.py` that saves an alias, removes it from a synthetic `models.yaml`, and reads `indie.plan()["session_start"]`; hosted CI.
+  - **Success**: `model_id` is non-empty and `warning` names the missing alias in that test.
+  - **Pivot**: if a fallback hides the owner's choice, refuse the plan with a fix line instead.
+  - **Anchor**: Basili, Caldiera, Rombach 1994 (GQM).
+
 - [ ] xtask observer test flake: the fake docker script cannot start
   - **ID**: flake-observer-fake-docker-exec
   - **Details**: PR 264 run 46118985093 (job 140899067936, ubuntu-24.04, 2026-11-28) failed `observer_probe::repair_controls::transport_t01_empty_cp_is_not_complete_evidence` at `xtask/src/observer_probe.rs:1020` with `cannot execute capture child` (`capture_actions.rs:750`, a spawn error); 110 of 111 tests passed and the PR changed only `TASKS.md`. The likely cause is Linux `ETXTBSY`: a test writes its fake docker script and runs it while a parallel test thread still holds a write handle from its own fork.
