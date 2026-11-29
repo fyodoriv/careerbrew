@@ -229,7 +229,7 @@ def test_changed_content_reruns_every_step(repo, change):
     assert not any(after.values()), f"{change}: a changed tree must miss the cache: {after}"
 
 
-@pytest.mark.parametrize("note", ["TASKS.md", "RECURRING.md", "docs/learnings/" + "2026-10-28-x.md"])
+@pytest.mark.parametrize("note", ["RECURRING.md", "docs/learnings/" + "2026-10-28-x.md"])
 def test_a_notes_only_change_keeps_safe_scope_and_reruns_e2e(repo, note):
     # E2E and exercise runtime inputs are not qualified for cross-run reuse.
     repo.env["CHECK_OFFLINE"] = "1"

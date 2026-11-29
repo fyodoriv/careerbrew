@@ -16,6 +16,8 @@ commands/careerbrew.md
 skills/careerbrew-corporate-setup/SKILL.md
 # The package root: the project's own repository and contact address, and nothing else but the version.
 src/careerbrew/__init__.py
+# The agent config: its task backend names this project's own repository for the issue queue.
+Agentfile.yaml
 
 # Rule lines for other surfaces: `<surface> <key> <reason>`. A line with no reason, or one that
 # matches nothing, is an error.

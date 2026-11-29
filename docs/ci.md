@@ -386,7 +386,7 @@ timestamps and cargo's `Finished` lines:
   cache between hosted runs").
 - The time goes to `cargo test --all` running its test binaries one after
   another. The fix is to run them in parallel: task `ci-rust-test-parallel`
-  in `TASKS.md`.
+  (a task issue).
 
 The free options, scored:
 
