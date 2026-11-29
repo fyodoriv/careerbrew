@@ -29,7 +29,6 @@ MENTIONS = {
     ("scripts/check.sh", "*"): "the gate itself: its docs, learnings, leaks, and tasks steps read every file",
     ("scripts/input-key.sh", "TASKS.md"): "a comment: an example pathspec",
     ("scripts/metrics.sh", "RECURRING.md"): "a comment",
-    ("scripts/checkup.sh", "TASKS.md"): "reads TASKS.md of the repo it runs in; tests and stories run it only in a temp repo with its own TASKS.md",
     ("scripts/checkup.sh", "RECURRING.md"): "a comment",
     ("scripts/learnings-table.py", "docs/learnings"): "run by the learnings step and test_learnings_table.py (unit), which read every file; no story runs it",
     ("src/careerbrew/judge.py", "TASKS.md"): "comments and a message that name a task",

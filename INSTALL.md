@@ -135,7 +135,7 @@ If Git cannot read its configuration, setup stops and asks you to repair it;
 it does not assume the hook path is absent.
 
 Then point the person at [AGENTS.md](AGENTS.md) (the rules every change
-follows) and `TASKS.md` (open work). Never push from a corporate machine.
+follows) and the task issues (open work: `gh issue list --label tasks.md --state open`). Never push from a corporate machine.
 
 ### 4c. Optional artifact-source developer tools
 

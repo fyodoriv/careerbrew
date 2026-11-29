@@ -107,9 +107,9 @@ Run every command from the repo root.
 | Add a dependency | the manifest, plus a check in `scripts/doctor.sh` | `README.md` if setup changes |
 | Record a decision that is hard to undo | a new `docs/decisions/NNNN-*.md` | none |
 | Plan a change bigger than one PR | `docs/plans/YYYY-MM-DD-<topic>.md` | none |
-| Work on a Rust migration step (`rust-00` to `rust-28` in `TASKS.md`) | follow its step in [`docs/rust-migration.md`](docs/rust-migration.md): measurement protocol, activation rule, inputs, outputs and gate; new code inventory rows go in a fragment `docs/plans/rust-inventory.d/<name>.csv` (same columns, no header), never in the main CSV, so parallel step PRs do not conflict; a crate that starts to ship goes on `scripts/rust-shipped-crates.txt` (`tests/unit/test_rust_shipped_crates.py`) | that page's "Current state" and owner map; the code inventory and activation tables per its source-map refresh rule |
+| Work on a Rust migration step (`rust-00` to `rust-28`, GitHub issues with the `tasks.md` label) | follow its step in [`docs/rust-migration.md`](docs/rust-migration.md): measurement protocol, activation rule, inputs, outputs and gate; new code inventory rows go in a fragment `docs/plans/rust-inventory.d/<name>.csv` (same columns, no header), never in the main CSV, so parallel step PRs do not conflict; a crate that starts to ship goes on `scripts/rust-shipped-crates.txt` (`tests/unit/test_rust_shipped_crates.py`) | that page's "Current state" and owner map; the code inventory and activation tables per its source-map refresh rule |
 | Record what a shipped change taught us | the pull request body, under Predicted / Observed / Lesson (no new file in the learnings folder: the public tree leaves it out) | none |
-| Add or close a task | `TASKS.md` | none |
+| Add or close a task | a GitHub issue: `gh issue create --label tasks.md --label priority/P2` with the template body (see `## Task Management`); close it with `Closes #N` in the PR body | none |
 | Add an assistant feature | `skills/<feature>/SKILL.md` and a case in `evals/cases/` | `README.md` |
 | Change assistant behavior | `prompts/` or the skill, then run the evals | `evals/rubric.md` if the bar moves |
 | Change a model or provider | `config/models.yaml` | `docs/privacy.md` if data leaves the machine |
@@ -161,7 +161,7 @@ Run every command from the repo root.
 1. A change is done when the hosted checks of its pull request are green: `gate (ubuntu-24.04)`, `gate (macos-15)` and `public-readiness` ([`docs/ci.md`](docs/ci.md)). Show the `gh pr checks <pr>` output. Tests run on hosted CI only: run lint, format and type checks while you work, push, and read `gh pr checks <pr>`. The `hooks/block-local-tests.sh` hook blocks local test runs (opt-out: `CAREERBREW_ALLOW_LOCAL_TESTS=1` exported before the agent starts).
 2. A bug fix starts with a failing test that reproduces it.
 3. Each change updates its docs in the same commit (see `## Docs upkeep`).
-4. Touch only what the task needs. Note other problems as tasks in `TASKS.md`.
+4. Touch only what the task needs. Note other problems as task issues (`## Task Management`).
 5. Never commit secrets. Real values go in `.env` (ignored); names go in `.env.example`.
 6. Prefer a maintained library or tool to new code. Wrap it behind a small adapter.
 7. Every user story has an e2e test per case in `tests/e2e/`, named after its id. Every CLI action runs in one too (`cb <command>` in a story; a browser spec does not count): `test_every_action_has_an_e2e.py` fails on a new command until a story runs it. A story that runs `open` or `notify open` calls `fake_browser` and stops the server with `web_stop` (`tests/e2e/lib.sh`).
@@ -470,8 +470,14 @@ A trap that cost time gets a dated row here, or becomes a check.
 
 ## Task Management
 
-Tasks live in `TASKS.md` ([tasks.md format](https://github.com/tasksmd/tasks.md)).
-Before you pick a task, run `scripts/open-work.sh` (also part of `scripts/checkup.sh`). Continue any open PR or unmerged branch first: get it green and mergeable, or wrap it up as a draft PR that lists what is pending, with its task in `TASKS.md`. Only then pick the highest-priority unblocked task, claim it, and remove its block when it is done.
+Tasks live in GitHub issues, one source only. `Agentfile.yaml` declares `task_backend: github-issues`. There is no `TASKS.md`; the `tasks` gate step fails if one comes back.
+
+- List: `gh issue list --label tasks.md --state open`. Order by the `priority/P0` to `priority/P3` label.
+- Add: `gh issue create --title "<title>" --body-file <body>.md --label tasks.md --label priority/P2`. The body holds the [tasks.md](https://github.com/tasksmd/tasks.md) field lines: `- **ID**: …`, `- **Details**: …`, `- **Hypothesis**: …`, `- **Measurement**: …`, `- **Success**: …`, `- **Pivot**: …`, `- **Anchor**: …`. Run `uv run careerbrew privacy scan --file <body>.md` first; post only at `0 finding(s)`.
+- Claim: `gh issue edit <N> --add-assignee @me`. Skip an issue that has an assignee or the `blocked` label.
+- Done: put `Closes #<N>` in the PR body. The merge closes the issue.
+
+Before you pick a task, run `scripts/open-work.sh` (also part of `scripts/checkup.sh`). Continue any open PR or unmerged branch first: get it green and mergeable, or wrap it up as a draft PR that lists what is pending, with a task issue for it. Only then pick the highest-priority unblocked issue and claim it.
 
 ## Docs upkeep
 

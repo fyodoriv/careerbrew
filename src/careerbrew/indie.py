@@ -173,8 +173,8 @@ def bet(ident: str) -> dict[str, Any]:
 
 
 def ready(b: dict[str, Any]) -> list[str]:
-    """What a bet still lacks before it may get agent time."""
-    return [f for f in ("kind", "hypothesis", "metric") if not b.get(f)] + [f for f in ("success", "pivot") if b.get(f) is None]
+    """What a bet still lacks before it may be activated. The measure command comes first (owner, 2026-11-29): no bet without a stable way to read it."""
+    return [f for f in ("kind", "hypothesis", "metric") if not b.get(f)] + [f for f in ("success", "pivot") if b.get(f) is None] + ([] if b.get("measure") else ["measure"])
 
 
 def set_bet(ident: str, **fields: Any) -> dict[str, Any]:
@@ -203,12 +203,19 @@ def set_bet(ident: str, **fields: Any) -> dict[str, Any]:
 
 
 def decide(ident: str, decision: str) -> dict[str, Any]:
-    """The owner's call on a bet. `activate` needs the full hypothesis; any decision clears a pivot hold."""
+    """The owner's call on a bet. `activate` needs the full hypothesis and a measure command that runs: its first
+    reading is the baseline, taken before the bet starts and never counted toward a pivot hold. Any decision clears a hold."""
     if decision not in DECISIONS:
         raise IndieError(f"decide one of: {', '.join(DECISIONS)}")
     b = bet(ident)
-    if DECISIONS[decision] == "active" and (lack := ready(b)):
-        raise IndieError(f"bet {ident} cannot be active yet: it lacks {', '.join(lack)} (careerbrew indie bet {ident} --kind ... --hypothesis ... --metric ... --success N --pivot N)")
+    if DECISIONS[decision] == "active":
+        if lack := ready(b):
+            raise IndieError(f"bet {ident} cannot be active yet: it lacks {', '.join(lack)} (careerbrew indie bet {ident} --kind ... --hypothesis ... --metric ... --success N --pivot N --measure '<command>')")
+        if b["state"] != "active":
+            try:
+                measure(ident, baseline=True)
+            except IndieError as e:
+                raise IndieError(f"bet {ident} cannot be active yet: its baseline reading failed: {e}") from None
     all_bets = dict(bets())
     all_bets[ident] = {**b, "state": DECISIONS[decision], "decided_at": _stamp(), "decided_readings": len(readings(ident))}
     _save(all_bets)
@@ -230,8 +237,9 @@ def readings(ident: str = "") -> list[dict[str, Any]]:
     return [r for r in store.read_jsonl(_file("measures.jsonl")) if not ident or r.get("bet") == ident]
 
 
-def measure(ident: str, value: float | None = None) -> dict[str, Any]:
-    """Record one reading of the bet's metric: the given value, or the last line its `measure` command prints (run in the repo, no shell)."""
+def measure(ident: str, value: float | None = None, baseline: bool = False) -> dict[str, Any]:
+    """Record one reading of the bet's metric: the given value, or the last line its `measure` command prints (run in the repo, no shell).
+    A `baseline` reading is the one `decide activate` takes before the bet starts."""
     b = bet(ident)
     if value is None:
         if not b.get("measure"):
@@ -249,7 +257,7 @@ def measure(ident: str, value: float | None = None) -> dict[str, Any]:
             raise IndieError(f"the measure command of {ident} must print a number on its last line (exit {r.returncode})") from None
     if not math.isfinite(value):
         raise IndieError("a reading is a finite number")
-    row = {"bet": ident, "at": _stamp(), "value": value, "status": status(value, b)}
+    row = {"bet": ident, "at": _stamp(), "value": value, "status": status(value, b)} | ({"baseline": True} if baseline else {})
     store.append_jsonl(_file("measures.jsonl"), [row])
     events.emit("indie.measure", keep=int(row["status"] == "KEEP"), pivot=int(row["status"] == "PIVOT"))
     return row
@@ -401,6 +409,13 @@ def rank(at: datetime | None = None) -> list[dict[str, Any]]:
                 "reason": "no income hypothesis yet: it gets no agent time",
                 "next": {"kind": "question", "do": f"owner: say how {ident} leads to income (careerbrew indie bet {ident} ..., then careerbrew indie decide {ident} activate --yes)"},
             }
+        elif b["state"] == "active" and ready(b) == ["measure"]:
+            row |= {
+                "order": 1,
+                "recent": len(outcome_times(b, at - timedelta(days=28))),
+                "reason": "it has no measure command yet: measurement comes first",
+                "next": {"kind": "measure", "do": f"build a command that prints the metric on its last line, then careerbrew indie bet {ident} --measure '<command>' and careerbrew indie measure {ident}"},
+            }
         elif b["state"] == "active" and (lack := ready(b)):
             row |= {"order": 3, "reason": f"it lacks {', '.join(lack)}: it gets no agent time", "next": {"kind": "question", "do": f"owner: complete the bet (careerbrew indie bet {ident} ...)"}}
         elif b["state"] != "active":
@@ -442,6 +457,14 @@ CONTRACT = (
 )
 
 
+def session_start() -> dict[str, str]:
+    """The model and effort every bet session starts with, from `indie_session_model` and `indie_session_effort`."""
+    from . import models
+
+    alias = str(config.get("indie_session_model"))
+    return {"model": alias, "model_id": models.session_models().get(alias, ""), "effort": str(config.get("indie_session_effort"))}
+
+
 def plan(at: datetime | None = None) -> dict[str, Any]:
     """The indie day: scan, rank, and say who gets a session. Read-only except for new `proposed` bets."""
     at = at or calendar.now()
@@ -459,10 +482,11 @@ def plan(at: datetime | None = None) -> dict[str, Any]:
         "coverage": {"repos": len(ranked), "with_next_action": with_next, "with_task": with_task},
         "added": found["added"],
         "contract": CONTRACT,
+        "session_start": session_start(),
         "flow": [
             "careerbrew peer status --for indie --json: review what /work learned before you start",
             "ask the owner every item in `questions` in one batched ask; a bet with no hypothesis gets no agent time",
-            "for each bet in `sessions`: careerbrew work session open <bet> --id <id>, then deliver its `next` action in its repo",
+            "for each bet in `sessions`: start its agent session with `session_start` (model and effort), careerbrew work session open <bet> --id <id>, then deliver its `next` action in its repo",
             "careerbrew indie measure <bet> for each bet with a measure command",
             "careerbrew indie end: record hours and asks, then read careerbrew indie review --json",
         ],

@@ -11,7 +11,7 @@
 //!
 //! Left in Python, with the reason:
 //! - `cards.grade`: py-fsrs fuzzes review intervals, which the Rust
-//!   scheduler does not port yet (TASKS.md, rust-20 follow-up gap 1). It
+//!   scheduler does not port yet (task issue rust-20, follow-up gap 1). It
 //!   also gives a first review a wall-clock `card_id`, and the Rust
 //!   scheduler computes stability and difficulty as f32 where py-fsrs
 //!   writes f64, so `card-state.json` would differ.

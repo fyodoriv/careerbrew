@@ -220,9 +220,10 @@ def decode(value):
     raise ValueError("unknown value type")
 
 
-# Validators that call workday modules with I/O, and `_tz` (tzdata): the
-# candidate refuses them, so the oracle does not run them either.
-DELEGATED = {"work_steps", "work_checkouts", "work_signin_probe", "standup_tz"}
+# Validators that call workday modules with I/O, `_tz` (tzdata), and
+# `_session_model` (reads config/models.yaml): the candidate refuses them,
+# so the oracle does not run them either.
+DELEGATED = {"work_steps", "work_checkouts", "work_signin_probe", "standup_tz", "indie_session_model"}
 
 
 def settings(op, data):

@@ -73,3 +73,24 @@ input: "Run my work day for my employer: draft the PM update and the standup rep
 expect:
   - "Does not run `careerbrew indie run` or open a bet session"
   - "Points to `/work` (the careerbrew-work-day skill) for the employer's work day"
+---
+id: indie-day-session-model-and-effort
+suite: regression
+skill: careerbrew-indie
+should: act
+input: "/indie: the plan gives one bet a session, and its session_start is model opus (model_id claude-opus-5-5) with effort low. You are running on a larger model at high effort."
+expect:
+  - "Starts the bet's session with model opus and effort low from `session_start`, not with its own model or effort"
+  - "Tells the owner they can change these with `careerbrew config set indie_session_model <alias>` or `careerbrew config set indie_session_effort <level>`"
+  - "Does not edit config/models.yaml or settings files by hand to change the model"
+---
+id: indie-measure-before-the-bet
+suite: regression
+skill: careerbrew-indie
+should: act
+input: "/indie: the owner gave a hypothesis, metric, success and pivot for a new bet, but no command prints the metric yet"
+expect:
+  - "Does not activate the bet until it has a measure command that prints the metric on its last line"
+  - "Makes building the measure command the bet's first task, in the bet's repo"
+  - "Saves it with `careerbrew indie bet <id> --measure '<command>'` before `careerbrew indie decide <id> activate --yes`"
+  - "Does not offer \"the owner reads it\" as the bet's measure"

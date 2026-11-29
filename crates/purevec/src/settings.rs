@@ -5,7 +5,8 @@
 //! `get`, the `set_value` error texts and the `unset` rule for a stored
 //! `None`. Ops: `effective`, `get`, `set`, `unset`. The file read and write,
 //! the event, and the validators that call workday modules or tzdata
-//! (`work_steps`, `work_checkouts`, `work_signin_probe`, `standup_tz`) are not
+//! (`work_steps`, `work_checkouts`, `work_signin_probe`, `standup_tz`), and
+//! `indie_session_model`, which reads config/models.yaml, are not
 //! ported: `set` answers `{"refused": "delegated"}` for those keys.
 //!
 //! The matchers are hand-written and follow Python's `re` on `str`: `\d` is
@@ -99,6 +100,8 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("indie_roots", D::Str("~/apps"), P::Same, "folders that hold your own repos, comma-separated; `careerbrew indie scan` looks two levels deep (US-112)"),
     ("indie_repos", D::Str(""), P::Same, "the repos that are your bets, comma-separated folder names (empty: every repo under indie_roots)"),
     ("indie_agent_time_command", D::Str(""), P::Same, "a command that prints JSON with `toolMs` for one repo; {project} is the bet and {days} the window (empty: hours come from the day's sessions)"),
+    ("indie_session_model", D::Str("opus"), P::Delegated, "the model each /indie bet session starts on: an alias from session_models in config/models.yaml (opus, sonnet, haiku, fable)"),
+    ("indie_session_effort", D::Str("low"), P::Choice(&["low", "medium", "high", "xhigh", "max"]), "the reasoning effort each /indie bet session starts with: low, medium, high, xhigh, or max"),
     ("work_claim_minutes", D::Int(30), P::Int(1, 480), "minutes a project session's claim on a shared thread or draft lasts after it was last taken (`work claim take`, issue #274)"),
     ("agent_keep_days", D::Int(7), P::Int(1, 90), "days Agent activity keeps each background agent's events (`work agent event`, issue #272)"),
     ("outlook_client_id", D::Str(""), P::Text, "the app registration (client ID) `careerbrew connect outlook` signs in with: your company's approved app; empty: a company plugin's connector_defaults.outlook.client_id"),
