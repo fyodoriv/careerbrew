@@ -53,7 +53,7 @@ learn.tour.add python
 learn.tour.approve native
 learn.tour.export native
 goals.show native
-goals.set python
+goals.set native
 goals.add-long-term native
 approvals.request python
 approvals.list native
@@ -71,9 +71,9 @@ import.notion python
 library.list native
 library.show native
 drill.next native
-drill.answer python
-drill.speak python
-drill.session python
+drill.answer native
+drill.speak native
+drill.session native
 drill.progress native
 drill.list native
 work.collect python

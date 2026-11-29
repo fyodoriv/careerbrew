@@ -486,3 +486,225 @@ fn teach_next_output_follows_the_data() {
         "next: That is today's study time. Well done.\nwhy: You used your 10 minutes for Learn graphs.\n"
     );
 }
+
+const PLAIN: (&str, &str) = (".plaintext", "");
+const GAP: (&str, &str) = (
+    "tutor/gap-items.yaml",
+    "items:\n- id: gap-synthetic-skill-1\n  topic: synthetic skill\n  round: skill\n  rubric: skill\n  prompt: Explain the synthetic skill.\n",
+);
+
+#[test]
+fn goals_set_matches_python() {
+    strict(NOW);
+    // Route key: "goals.set". With no terminal this is the agent's refusal.
+    let home = prepare_setup(&Setup {
+        id: "goals-set",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    assert_same(&home, &["goals", "set", "Mock loop"], true, "goals.set");
+    assert_same(
+        &home,
+        &[
+            "goals",
+            "set",
+            "Learn graphs",
+            "--kind",
+            "learn",
+            "--date",
+            "2026-12-24",
+            "--minutes",
+            "30",
+        ],
+        true,
+        "goals.set options",
+    );
+    refuses(
+        &Setup {
+            id: "goals-set-terms",
+            cli: &[],
+            files: &[PLAIN, TERMS],
+        },
+        &["goals", "set", "Mock loop"],
+        "goals.set redaction",
+    );
+}
+
+#[test]
+fn drill_answer_matches_python() {
+    strict(NOW);
+    // Route key: "drill.answer": only the errors raised before any write.
+    let home = prepare_setup(&Setup {
+        id: "drill-answer",
+        cli: &[],
+        files: &[PLAIN, GAP],
+    });
+    assert_same(
+        &home,
+        &["drill", "answer", "no-such-item"],
+        true,
+        "drill.answer unknown item",
+    );
+    assert_same(
+        &home,
+        &["drill", "answer", "it's-missing", "--met", "a"],
+        true,
+        "drill.answer unknown item with a quote",
+    );
+    assert_same(
+        &home,
+        &[
+            "drill",
+            "answer",
+            "arrays-two-pointers-1",
+            "--met",
+            "zz,clarify,aa,zz",
+        ],
+        true,
+        "drill.answer unknown criteria",
+    );
+    assert_same(
+        &home,
+        &["drill", "answer", "gap-synthetic-skill-1", "--met", "nope"],
+        true,
+        "drill.answer unknown criteria on a gap item",
+    );
+    // Negative control: a valid grade writes FSRS cards, which stay Python.
+    refuses(
+        &Setup {
+            id: "drill-answer-grade",
+            cli: &[],
+            files: &[PLAIN],
+        },
+        &["drill", "answer", "arrays-two-pointers-1", "--met", "clarify"],
+        "drill.answer grade",
+    );
+    refuses(
+        &Setup {
+            id: "drill-answer-corp",
+            cli: &[],
+            files: &[PLAIN, CORPORATE],
+        },
+        &["drill", "answer", "no-such-item"],
+        "drill.answer corporate",
+    );
+}
+
+#[test]
+fn drill_speak_matches_python() {
+    strict(NOW);
+    // Route key: "drill.speak": errors only, never speech or grading.
+    let home = prepare_setup(&Setup {
+        id: "drill-speak",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    assert_same(
+        &home,
+        &["drill", "speak", "no-such-item"],
+        true,
+        "drill.speak unknown item",
+    );
+    assert_same(
+        &home,
+        &["drill", "speak", "arrays-two-pointers-1"],
+        true,
+        "drill.speak no answer",
+    );
+    assert_same(
+        &home,
+        &["drill", "speak", "arrays-two-pointers-1", "--text", " \t "],
+        true,
+        "drill.speak blank answer",
+    );
+    assert_same(
+        &home,
+        &["drill", "speak", "arrays-two-pointers-1", "--audio", "answer.wav"],
+        true,
+        "drill.speak audio with no engine",
+    );
+    // Negative controls: a typed answer is graded and recorded; aloud speaks.
+    refuses(
+        &Setup {
+            id: "drill-speak-text",
+            cli: &[],
+            files: &[PLAIN],
+        },
+        &[
+            "drill",
+            "speak",
+            "arrays-two-pointers-1",
+            "--text",
+            "two pointers",
+        ],
+        "drill.speak typed answer",
+    );
+    refuses(
+        &Setup {
+            id: "drill-speak-aloud",
+            cli: &[],
+            files: &[PLAIN],
+        },
+        &["drill", "speak", "arrays-two-pointers-1", "--aloud"],
+        "drill.speak aloud",
+    );
+    refuses(
+        &Setup {
+            id: "drill-speak-engine",
+            cli: &[],
+            files: &[PLAIN, ("settings.yaml", "stt_command: false {audio}\n")],
+        },
+        &["drill", "speak", "arrays-two-pointers-1", "--audio", "answer.wav"],
+        "drill.speak engine set",
+    );
+}
+
+#[test]
+fn drill_session_matches_python() {
+    strict(NOW);
+    // Route key: "drill.session". The harness gives stdin `/dev/null`, so
+    // input ends at the first prompt and nothing is graded.
+    let home = prepare_setup(&Setup {
+        id: "drill-session",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    assert_same(&home, &["drill", "session"], true, "drill.session closed");
+    assert_same(
+        &home,
+        &["drill", "session", "--count", "0"],
+        true,
+        "drill.session none",
+    );
+    assert_same(
+        &home,
+        &["drill", "session", "--count", "3"],
+        true,
+        "drill.session three",
+    );
+    let gap = prepare_setup(&Setup {
+        id: "drill-session-gap",
+        cli: &[],
+        files: &[PLAIN, GAP],
+    });
+    assert_same(&gap, &["drill", "session"], true, "drill.session gap");
+    // Negative control: a saved card makes mastery read FSRS state.
+    refuses(
+        &Setup {
+            id: "drill-session-cards",
+            cli: &[],
+            files: &[PLAIN, ("tutor/attempts.jsonl", "")],
+        },
+        &["drill", "session"],
+        "drill.session attempts",
+    );
+    refuses(
+        &Setup {
+            id: "drill-session-terms",
+            cli: &[],
+            files: &[PLAIN, TERMS],
+        },
+        &["drill", "session"],
+        "drill.session redaction",
+    );
+}
