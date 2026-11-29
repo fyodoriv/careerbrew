@@ -40,6 +40,7 @@ A bet with no hypothesis gets no agent time: it becomes a question for you. Only
 
 1. `careerbrew indie run --json` ranks the active bets and names who gets a session (at most `work_session_cap`, and at most one `enabler`). Each bet's next action is the first unblocked task in its repo's `TASKS.md`.
 2. Each ranked bet gets one project session (`careerbrew work session open <bet>`), which delivers that task in full.
+   The plan's `session_colors` gives each session a title with a color emoji, for example `🟠 alpha`, so you can tell the sessions apart. The color comes from a hash of the bet id: the same bet keeps the same color every day. With seven colors, two bets can share one; the bet id in the title still tells them apart.
 3. `careerbrew indie measure <bet>` reads the metric: `KEEP`, `WATCH`, or `PIVOT`. Two `PIVOT` readings in a row hold the bet until you decide.
 4. `careerbrew indie end` records the day's agent-hours and asks per bet.
 5. `careerbrew indie review` shows each week: outcomes, agent-hours per outcome, and asks per outcome.

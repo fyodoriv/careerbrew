@@ -104,6 +104,28 @@ def test_an_active_bet_gets_a_session_and_its_first_unblocked_task():
     assert top["next"]["id"] == "open-alpha" and top["next"]["priority"] == "P1"
 
 
+def test_each_session_gets_a_color_title_that_stays_with_its_bet_every_day(monkeypatch):
+    indie.scan()
+    for name in ("alpha", "beta", "gamma"):
+        _activate(name)
+    config.set_value("work_session_cap", "3")
+    p = _plan()
+    assert set(p["session_colors"]) == set(p["sessions"]) == {"alpha", "beta", "gamma"}
+    emojis = {e for _, e in indie.COLORS}
+    for bet, c in p["session_colors"].items():
+        assert c["emoji"] in emojis and c["title"] == f"{c['emoji']} {bet}" and (c["color"], c["emoji"]) in indie.COLORS
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-11-26T10:00+00:00")  # a week later, the same bet keeps its color
+    assert _plan()["session_colors"] == p["session_colors"]
+    script = "from careerbrew import indie; print(indie.color('alpha')['color'])"
+    other = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=True, env=os.environ | {"PYTHONHASHSEED": "7"})
+    assert other.stdout.strip() == p["session_colors"]["alpha"]["color"]  # stable across processes, not Python's per-process hash
+
+
+def test_a_bet_with_no_session_gets_no_color_title():
+    indie.scan()
+    assert _plan()["session_colors"] == {}
+
+
 def test_ranking_moves_sessions_toward_the_bet_whose_work_pays_back():
     indie.scan()
     for name in ("alpha", "beta", "gamma"):
