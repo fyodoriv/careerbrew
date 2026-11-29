@@ -160,3 +160,31 @@ def test_a_reader_report_sends_the_card_back_and_a_rewrite_clears_it(deck):
     assert public.flags() == {} and public.explain_queue() == []
     with pytest.raises(KeyError):
         public.flag("kb-nope", "x")
+
+
+def test_a_company_named_why_card_is_not_published_and_the_generic_card_is(deck, home):
+    # Issue 344: a private "Why <company>?" card must not reach the public deck again.
+    with pytest.raises(public.PublishError, match="Why <company>") as e:
+        public.publish([card("Why do you want to join Zentrovia?", topic="behavioural")])
+    assert public.GENERIC_WHY in str(e.value) and "Zentrovia" not in str(e.value), "the fix names the generic card, never the company"
+    assert public.load() == [], "0 company-named cards published"
+    assert public.publish([card("Why Stripe?", topic="behavioural")])["published"] == 1, "a sample company in knowledge/companies/ may be named"
+    assert public.publish([card('How do you answer "Why this company?" in an interview?', topic="behavioural")])["published"] == 1
+
+
+def test_a_card_naming_an_applied_company_is_blocked_by_whole_word(deck, home):
+    from careerbrew.jobs import strategy
+
+    store.append_jsonl(strategy.applications_path(), [{"company": "Quillbox", "tier": "practice", "stage": "applied", "at": "2026-11-01T10:00:00+00:00"}])
+    with pytest.raises(public.PublishError, match="from your applications") as e:
+        public.publish([card("What does Quillbox's interview loop look like?")])
+    assert "Quillbox" not in str(e.value)
+    assert public.publish([card("What is a Quillboxes-free design?")])["published"] == 1, "only a whole-word match counts"
+
+
+def test_public_check_fails_on_a_planted_company_named_card(deck):
+    deck.mkdir(parents=True)
+    bad = {"id": "kb-planted", "question": "Why Zentrovia?", "answer": "Because of its products and values.", "topic": "behavioural", "tags": [], "explanation": EXPLANATION, "match": []}
+    (deck / "behavioural.yaml").write_text(yaml.safe_dump({"cards": [bad]}), encoding="utf-8")
+    public._load.cache_clear()
+    assert any(p.startswith("kb-planted: names a company") for p in public.check())

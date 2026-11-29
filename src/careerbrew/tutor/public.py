@@ -143,6 +143,39 @@ def personal_hits(card: dict[str, Any]) -> list[str]:
     return privacy.find_leaks(text, _personal_terms())
 
 
+# "Why <Name>?" and "Why do you want to join <Name>?" name one company; the generic card says "this company".
+WHY_COMPANY = re.compile(r"\b[Ww]hy (?:do you want to (?:work (?:at|for|with) |join )|would you join |)(?P<name>[A-Z][A-Za-z0-9.'-]*(?: [A-Z][A-Za-z0-9.'-]*)*)")
+GENERIC_WHY = "kb-182800cfcc4c"  # "Why this company?": a company-named card is a rewrite of it, so its reviews carry over
+
+
+def _sample_companies() -> set[str]:
+    """The sample companies a public card may name: one file each in knowledge/companies/."""
+    out = set()
+    for f in (paths.REPO_ROOT / "knowledge" / "companies").glob("*.yaml"):
+        d = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
+        out |= {f.stem.casefold(), str(d.get("name") or "").casefold()}
+    return out - {""}
+
+
+def _applied_companies() -> set[str]:
+    """Companies in the owner's application log: none may name a public card (read locally, never printed)."""
+    from ..jobs import strategy
+
+    return {str(r.get("company") or "").strip() for r in store.read_jsonl(strategy.applications_path())} - {""}
+
+
+def company_hits(card: dict[str, Any]) -> list[str]:
+    """Why the card's question names a company outside the samples. Content-free: never the name itself."""
+    q, samples, out = str(card.get("question") or ""), _sample_companies(), []
+    m = WHY_COMPANY.search(q)
+    if m and m.group("name").casefold() not in samples:
+        out.append("names a company in a 'Why <company>?' question")
+    names = [c for c in _applied_companies() if c.casefold() not in samples and len(c) >= 3]
+    if any(re.search(rf"(?<![\w-]){re.escape(c)}(?![\w-])", q, re.IGNORECASE) for c in names):
+        out.append("names a company from your applications")
+    return out
+
+
 def _private_path() -> Path:
     """Explanations for personal cards: same bar, never public, encrypted at rest with the rest of the data root."""
     return paths.sub("tutor", "private-explanations.yaml")
@@ -287,6 +320,8 @@ def publish(rows: list[dict[str, Any]], dry_run: bool = False) -> dict[str, Any]
         hits = personal_hits(card)
         if hits:
             bad.append(f"personal data ({', '.join(hits)})")
+        if company_hits(card):
+            bad.append(f'{"; ".join(company_hits(card))} (fix: ask it as "Why this company?" with `rewrite: {GENERIC_WHY}`, or skip it as personal)')
         if bad:
             problems.append(f"card {n}: {'; '.join(bad)}")
             continue
@@ -323,6 +358,7 @@ def check() -> list[str]:
             problems.append(f"{c.get('id')}: duplicate id")
         seen.add(c.get("id"))
         problems += [f"{c.get('id')}: {p}" for p in lint(c)]
+        problems += [f"{c.get('id')}: {p} (fix: reword it to 'this company' or remove the card)" for p in company_hits(c)]
     return problems
 
 
