@@ -6,6 +6,16 @@ written before the work starts. Calendar work lives in `RECURRING.md`.
 
 ## P0
 
+- [ ] Count active careerbrew users with one command, the careerbrew bet's measure
+  - **ID**: indie-careerbrew-users-measure
+  - **Details**: The owner set the careerbrew bet's metric on 2026-11-29: distinct installs active in the last 28 days, public and corporate. Measurement comes before the bet, so build the measure first. Add `careerbrew telemetry users --days 28`. It asks the PostHog query API (read-only, a personal API key the owner types with `careerbrew secret set`) for `count(DISTINCT distinct_id)` of `cli.run` events in the window, and prints that one number on its last line. It prints no ids, events or key. Corporate installs count only where the company plugin allows telemetry (`policy.telemetry`). The command says so in one line on stderr and never reads company data. Then the owner saves it with `careerbrew indie bet careerbrew --measure 'careerbrew telemetry users --days 28'`.
+  - **Files**: src/careerbrew/telemetry.py; src/careerbrew/cli.py (then `scripts/gen-registry.py`); tests/unit/test_telemetry.py with a recorded PostHog query fixture in tests/fixtures/http/; an e2e story case; docs/observability.md; docs/privacy.md exits table; docs/indie.md
+  - **Hypothesis**: one stable command makes the careerbrew bet readable every week. Today it has no measure command, so its readings are 0 per week; after this, 1 or more per week.
+  - **Measurement**: `uv run careerbrew telemetry users --days 28` prints a non-negative integer on its last line against the fixture (hosted CI), and `careerbrew indie measure careerbrew` records a reading on this Mac after 2026-12-17.
+  - **Success**: the command passes its fixture tests, prints only the number plus a one-line coverage note on stderr, and the first real reading is recorded on or after 2026-12-17.
+  - **Pivot**: if the PostHog query API needs a paid plan or a key scope the owner declines, count `careerbrew.install` plus `cli.run` from the events the app already sends through a saved PostHog insight export instead, and stop the API route.
+  - **Anchor**: Basili, Caldiera, Rombach 1994 (GQM); PostHog query API docs (https://posthog.com/docs/api/queries).
+
 - [ ] Research every Tech Interview Handbook content area for interview preparation
   - **ID**: handbook-interview-coverage
   - **Details**: Read the official repository at https://github.com/yangshun/tech-interview-handbook and its current license/access terms before automated collection. Build `knowledge/research/tech-interview-handbook-coverage.yaml` at a pinned source revision. Inventory every official content item, including coding practice, algorithms, system design, behavioral answers, resume, interview process, and language-specific guides. Give each item its source URL, section, access status, and an included/excluded decision with a reason. Map included items to careerbrew's interview-coach, teacher, and public/private card boundaries. Do not copy licensed text into the repo or treat a page title as proof of coverage.
