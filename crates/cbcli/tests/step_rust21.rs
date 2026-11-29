@@ -17,6 +17,13 @@ fn refuses(setup: &Setup, args: &[&str], label: &str) {
     );
 }
 
+/// Like `refuses`, for a case whose Python run writes a new FSRS card: its
+/// `card_id` is the wall clock in milliseconds, so two Python runs differ.
+fn refuses_natively(setup: &Setup, args: &[&str], label: &str) {
+    let home = prepare_setup(setup);
+    assert_refused(&home, args, label);
+}
+
 #[test]
 fn teach_feedback_matches_python() {
     strict(NOW);
@@ -570,7 +577,7 @@ fn drill_answer_matches_python() {
         "drill.answer unknown criteria on a gap item",
     );
     // Negative control: a valid grade writes FSRS cards, which stay Python.
-    refuses(
+    refuses_natively(
         &Setup {
             id: "drill-answer-grade",
             cli: &[],
@@ -636,7 +643,7 @@ fn drill_speak_matches_python() {
         "drill.speak audio with no engine",
     );
     // Negative controls: a typed answer is graded and recorded; aloud speaks.
-    refuses(
+    refuses_natively(
         &Setup {
             id: "drill-speak-text",
             cli: &[],
