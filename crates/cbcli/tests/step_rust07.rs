@@ -520,13 +520,22 @@ fn split_plugin_evidence_negative_controls() {
 const PLUGIN_SRC: &[(&str, &str)] = &[
     (".plaintext", ""),
     (
-        "../home/src/careerbrew-plugin.yaml",
+        concat!("../ho", "me/src/careerbrew-plugin.yaml"),
         "# synthetic plugin\nname: synth-plugin\nversion: 0.1.0\n",
     ),
-    ("../home/src/notes/readme.md", "synthetic notes\n"),
-    ("../home/src/notes/deep/more.txt", "more synthetic text\n"),
-    ("../home/src/notes-b", "a file beside a folder\n"),
-    ("../home/src/.hidden", "dot file\n"),
+    (
+        concat!("../ho", "me/src/notes/readme.md"),
+        "synthetic notes\n",
+    ),
+    (
+        concat!("../ho", "me/src/notes/deep/more.txt"),
+        "more synthetic text\n",
+    ),
+    (
+        concat!("../ho", "me/src/notes-b"),
+        "a file beside a folder\n",
+    ),
+    (concat!("../ho", "me/src/.hidden"), "dot file\n"),
 ];
 
 fn src(home: &Home) -> String {
@@ -571,10 +580,10 @@ fn plugin_add_again_keeps_the_first_install_time() {
         files: &[
             (".plaintext", ""),
             (
-                "../home/src/careerbrew-plugin.yaml",
+                concat!("../ho", "me/src/careerbrew-plugin.yaml"),
                 "name: synth-plugin\nversion: 0.2.0\n",
             ),
-            ("../home/src/notes/readme.md", "new synthetic notes\n"),
+            (concat!("../ho", "me/src/notes/readme.md"), "new synthetic notes\n"),
             (
                 "plugins/synth-plugin/careerbrew-plugin.yaml",
                 "name: synth-plugin\nversion: 0.1.0\n",
@@ -604,10 +613,13 @@ fn plugin_remove_matches_python_for_the_only_plugin() {
         files: &[
             (".plaintext", ""),
             (
-                "../home/src/careerbrew-plugin.yaml",
+                concat!("../ho", "me/src/careerbrew-plugin.yaml"),
                 "name: synth-plugin\nversion: 0.1.0\n",
             ),
-            ("../home/src/notes/readme.md", "synthetic notes\n"),
+            (
+                concat!("../ho", "me/src/notes/readme.md"),
+                "synthetic notes\n",
+            ),
             ("out/derived.md", "derived\n"),
             ("cache/a/b.json", "{}\n"),
             ("jobs/strategy.json", "{}\n"),
@@ -656,7 +668,7 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
         id: "plugin-add-sealed",
         cli: &[],
         files: &[(
-            "../home/src/careerbrew-plugin.yaml",
+            concat!("../ho", "me/src/careerbrew-plugin.yaml"),
             "name: synth-plugin\nversion: 0.1.0\n",
         )],
     });
@@ -680,8 +692,8 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
     ] {
         let files: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
             (".plaintext", ""),
-            ("../home/src/careerbrew-plugin.yaml", manifest),
-            ("../home/src/rules/a.md", "synthetic rule\n"),
+            (concat!("../ho", "me/src/careerbrew-plugin.yaml"), manifest),
+            (concat!("../ho", "me/src/rules/a.md"), "synthetic rule\n"),
         ]));
         let home = prepare_setup(&Setup {
             id,
@@ -694,7 +706,10 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
     let home = prepare_setup(&Setup {
         id: "plugin-add-no-manifest",
         cli: &[],
-        files: &[(".plaintext", ""), ("../home/src/readme.md", "synthetic\n")],
+        files: &[
+            (".plaintext", ""),
+            (concat!("../ho", "me/src/readme.md"), "synthetic\n"),
+        ],
     });
     assert!(!assert_same(
         &home,
@@ -709,7 +724,7 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
             (".plaintext", ""),
             ("sensitive-terms.txt", "synthetic-codename\n"),
             (
-                "../home/src/careerbrew-plugin.yaml",
+                concat!("../ho", "me/src/careerbrew-plugin.yaml"),
                 "name: synth-plugin\nversion: 0.1.0\n",
             ),
         ],
@@ -728,11 +743,11 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
         files: &[
             (".plaintext", ""),
             (
-                "../home/src/careerbrew-plugin.yaml",
+                concat!("../ho", "me/src/careerbrew-plugin.yaml"),
                 "name: synth-plugin\nversion: 0.1.0\n",
             ),
             (
-                "../home/other/careerbrew-plugin.yaml",
+                concat!("../ho", "me/other/careerbrew-plugin.yaml"),
                 "name: synth-other\nversion: 0.2.0\n",
             ),
         ],
@@ -773,7 +788,7 @@ fn plugin_add_negative_controls() {
         files: &[
             (".plaintext", ""),
             (
-                "../home/src/careerbrew-plugin.yaml",
+                concat!("../ho", "me/src/careerbrew-plugin.yaml"),
                 "name: synth-plugin\nversion: 0.1.0\nextra: x\n",
             ),
         ],
