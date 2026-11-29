@@ -15,7 +15,7 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 2. **Draft 8 candidates.** Cover at least 3 of the kinds (`product`, `sponsors`, `audience`, `consulting`, `enabler`). Each candidate has:
    - **kind** and a one-line **hypothesis**: who pays or what it unlocks, and why this project.
    - **metric**: one number an agent or the owner can read today. Start from today's value.
-   - **measure**: the exact command that prints the metric, or "owner reads it from <place>".
+   - **measure**: the exact command that prints the metric on its last line. Measurement comes before the bet: "owner reads it from <place>" is not a measure. When no command exists yet, name the command to build, and make building it the first task.
    - **success** and **pivot**: two numbers with a date, at most 8 weeks out. Pivot is under success.
    - **first task**: the first piece of work the bet needs.
    - **traffic** and **first reading**: where the people come from (a form with no stated traffic source reads zero whether or not demand exists), and the date of the first pivot reading, so a metric that starts at zero does not hold the bet in week 1.
@@ -23,7 +23,7 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 3. **Five judges, fresh context each.** Start five subagents at once. Give each the facts, all candidates, and one role. Each judge returns `PASS` or `FAIL` per candidate with one reason, and the fix that would make a fail pass.
    - **Demand judge**: is there public evidence that someone wants this and pays for things like it? Cites a source per claim.
    - **Income judge**: can this path reach a full-time income for one person? Shows the arithmetic with public prices; no owner amounts.
-   - **Measure judge**: is the metric readable today, hard to game, and are success and pivot numeric, dated, and reachable from today's value?
+   - **Measure judge**: is there a runnable command that prints the metric (or a named command the first task builds), is it hard to game, and are success and pivot numeric, dated, and reachable from today's value? `FAIL` for a number only a person reads by hand.
    - **Solo judge**: can one person with agents get the first reading in 8 weeks, without a team, an employer's resources, or a conflict with the owner's rules (vendors, privacy, employer)?
    - **Skeptic**: the strongest reason this fails. `FAIL` when that reason has no answer.
 4. **Fix once, then cut.** Revise each failed candidate with the judges' fixes and send the revised set back to all five judges, as the final round for those candidates. A candidate that still fails any judge is cut.
