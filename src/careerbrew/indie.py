@@ -457,6 +457,14 @@ CONTRACT = (
 )
 
 
+def session_start() -> dict[str, str]:
+    """The model and effort every bet session starts with, from `indie_session_model` and `indie_session_effort`."""
+    from . import models
+
+    alias = str(config.get("indie_session_model"))
+    return {"model": alias, "model_id": models.session_models().get(alias, ""), "effort": str(config.get("indie_session_effort"))}
+
+
 def plan(at: datetime | None = None) -> dict[str, Any]:
     """The indie day: scan, rank, and say who gets a session. Read-only except for new `proposed` bets."""
     at = at or calendar.now()
@@ -474,10 +482,11 @@ def plan(at: datetime | None = None) -> dict[str, Any]:
         "coverage": {"repos": len(ranked), "with_next_action": with_next, "with_task": with_task},
         "added": found["added"],
         "contract": CONTRACT,
+        "session_start": session_start(),
         "flow": [
             "careerbrew peer status --for indie --json: review what /work learned before you start",
             "ask the owner every item in `questions` in one batched ask; a bet with no hypothesis gets no agent time",
-            "for each bet in `sessions`: careerbrew work session open <bet> --id <id>, then deliver its `next` action in its repo",
+            "for each bet in `sessions`: start its agent session with `session_start` (model and effort), careerbrew work session open <bet> --id <id>, then deliver its `next` action in its repo",
             "careerbrew indie measure <bet> for each bet with a measure command",
             "careerbrew indie end: record hours and asks, then read careerbrew indie review --json",
         ],
