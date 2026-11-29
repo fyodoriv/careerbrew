@@ -414,3 +414,123 @@ fn the_comparison_detects_a_planted_difference() {
     assert_eq!((passed.code, failed.code), (Some(0), Some(1)));
     assert_ne!(passed.events, failed.events);
 }
+
+// ---------- wave 10b: approvals request, data edit, secret set ----------
+
+fn wave_home() -> Home {
+    prepare_setup(&Setup {
+        id: "wave10b",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("goals.yaml", "long_term: []\n"),
+            ("work/notes.md", "synthetic\n"),
+        ],
+    })
+}
+
+/// "approvals.request" with a blank title: an error line, exit 2 and one
+/// `cli.error` row; a real title (random id) must refuse.
+#[test]
+fn approvals_request_blank_title_matches_python() {
+    strict(NOW);
+    let home = wave_home();
+    for title in ["", " ", "\t \n"] {
+        assert_same(
+            &home,
+            &["approvals", "request", title],
+            true,
+            "approvals.request",
+        );
+    }
+    assert_same(
+        &home,
+        &["approvals", "request", " ", "--detail", "d", "--by", "x"],
+        true,
+        "approvals.request",
+    );
+    let real = ["approvals", "request", "Synthetic ask"];
+    assert_eq!(observe(&home, &real, &Side::Native).code, Some(64));
+}
+
+/// "data.edit": a missing file, a folder, a file under a file, and an
+/// existing file with no terminal; odd names must refuse.
+#[test]
+fn data_edit_without_a_terminal_matches_python() {
+    strict(NOW);
+    let home = wave_home();
+    for name in [
+        "missing.yaml",
+        "work",
+        "work/missing.md",
+        "goals.yaml/x",
+        "goals.yaml",
+        "work/notes.md",
+    ] {
+        assert_same(&home, &["data", "edit", name], true, "data.edit");
+    }
+    for name in [
+        "./goals.yaml",
+        "../goals.yaml",
+        "work//notes.md",
+        "/etc/hosts",
+        "",
+    ] {
+        let argv = ["data", "edit", name];
+        assert_eq!(
+            observe(&home, &argv, &Side::Native).code,
+            Some(64),
+            "{name:?}"
+        );
+        assert_same(&home, &argv, false, "data.edit");
+    }
+}
+
+/// "secret.set" from a pipe: the refusal line and exit 3, nothing stored.
+#[test]
+fn secret_set_from_a_pipe_matches_python() {
+    strict(NOW);
+    let home = wave_home();
+    assert_same(
+        &home,
+        &["secret", "set", "synthetic-service"],
+        true,
+        "secret.set",
+    );
+}
+
+/// The wave-10b handlers refuse when a redaction input exists.
+#[test]
+fn wave10b_refuses_with_a_redaction_input() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "wave10b-redact",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("profile.yaml", "name: Synthetic Person\n"),
+        ],
+    });
+    for argv in [
+        &["approvals", "request", " "][..],
+        &["data", "edit", "missing.yaml"],
+        &["secret", "set", "synthetic-service"],
+    ] {
+        assert_eq!(
+            observe(&home, argv, &Side::Native).code,
+            Some(64),
+            "{argv:?}"
+        );
+    }
+}
+
+/// Negative control: a missing and an existing data file differ in output.
+#[test]
+fn the_data_edit_comparison_detects_a_planted_difference() {
+    strict(NOW);
+    let home = wave_home();
+    let a = observe(&home, &["data", "edit", "missing.yaml"], &Side::Native);
+    let b = observe(&home, &["data", "edit", "goals.yaml"], &Side::Python);
+    assert_eq!((a.code, b.code), (Some(1), Some(1)));
+    assert_ne!(a.stdout, b.stdout);
+}
