@@ -11,7 +11,7 @@
 //!
 //! Left in Python, with the reason:
 //! - `cards.grade`: py-fsrs fuzzes review intervals, which the Rust
-//!   scheduler does not port yet (TASKS.md, rust-20 follow-up gap 1).
+//!   scheduler does not port yet (task issue rust-20, follow-up gap 1).
 //! - `cards.stats` is served here, not through the domain crate's `stats`:
 //!   Python orders tied topics by first card in deck-file order and keeps
 //!   microseconds in its 30-day bound (gaps 8 and 9), so this module counts

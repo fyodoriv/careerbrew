@@ -108,13 +108,13 @@ if command -v gitleaks >/dev/null 2>&1 && git rev-parse -q --verify HEAD >/dev/n
   step secrets gitleaks git --no-banner --redact -l warn --log-opts=-20
   key="$content_key"
 fi
-if [ -f TASKS.md ] && command -v npx >/dev/null 2>&1 && [ "${CHECK_OFFLINE:-0}" != 1 ]; then
-  if npx --no-install @tasks-md/lint --help >/dev/null 2>&1 || npm view @tasks-md/lint version >/dev/null 2>&1; then
-    step tasks npx -y @tasks-md/lint TASKS.md
-  else
-    echo "check.sh: tasks lint skipped (offline and not cached)"
-  fi
-fi
+# One task source: tasks are GitHub issues (Agentfile.yaml task_backend: github-issues), so a TASKS.md is a second queue.
+no_task_file() {
+  [ ! -e TASKS.md ] && return 0
+  echo "TASKS.md found: tasks live in GitHub issues (label tasks.md). Move each task to an issue, then delete the file (AGENTS.md, Task Management)"
+  return 1
+}
+step tasks no_task_file
 
 if [ -f package.json ]; then
   pm=npm; [ -f pnpm-lock.yaml ] && pm=pnpm

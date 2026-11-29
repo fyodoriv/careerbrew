@@ -1,5 +1,10 @@
 # Agent dependencies for careerbrew. Preview: `agentbrew sync --dry-run`. Apply: `agentbrew sync`.
 # Generated per-agent files (.claude/, .codex/) are outputs; edit this file instead.
+
+# One task source: tasks are GitHub issues with the `tasks.md` label, never a task file in the repo.
+task_backend: github-issues
+repo: fyodoriv/careerbrew
+
 skills:
   - test-driven-development
   - verification-before-completion

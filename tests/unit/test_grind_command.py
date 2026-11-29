@@ -30,7 +30,8 @@ def test_checkup_page_is_shown_and_stays_local():
 
 def test_watch_mode_polls_issues_and_tasks_every_5_minutes_with_a_fallback():
     text = _text()
-    assert "every 5 minutes" in text and "TASKS.md" in text
+    assert "every 5 minutes" in text and "`tasks.md` label" in text
+    assert "gh issue list --label tasks.md --state open" in text, "tasks are GitHub issues (Agentfile.yaml task_backend)"
     assert "/loop 5m" in text
 
 

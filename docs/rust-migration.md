@@ -2,8 +2,8 @@
 
 This page is the complete plan to move careerbrew's code outside the UI from
 Python and shell to Rust. It is the one public source for the Rust tasks
-`rust-00` to `rust-28` in [`TASKS.md`](../TASKS.md). A worker with only this
-repository can do any step from this page and the task block.
+`rust-00` to `rust-28`, tracked as GitHub issues with the `tasks.md` label. A
+worker with only this repository can do any step from this page and the task issue.
 
 - **Status:** in progress. One Rust command runs by default: `careerbrew
   actions` routes to `careerbrew-native` since `rust-03` activated
@@ -12,7 +12,7 @@ repository can do any step from this page and the task block.
 - **Next task:** `rust-14` (live listening, review asks and notifications).
   `rust-00` through `rust-13` have their recorded preparation or component
   results; only the `rust-03` action catalog is active in production. Follow-ups
-  and later activation closure remain tasks in `TASKS.md`.
+  and later activation closure remain task issues (label `tasks.md`).
 - **How to read it:** the [goal](#goal-and-vision) and [decision](#decision-and-rejected-alternatives),
   then the [measurement protocol](#measurement-protocol-for-every-step), then
   [build order versus production activation](#build-order-versus-production-activation),
@@ -1044,7 +1044,7 @@ value exits 64, so Python runs and keeps its own behavior.
 
 #### Sub-steps (2026-11-19)
 
-rust-04 ships as six tasks in `TASKS.md`. Preparation tasks may land
+rust-04 ships as six task issues. Preparation tasks may land
 before `rust-03`. Candidate tasks wait for `rust-02` and `rust-03`.
 
 | Task | Kind | What it does |
@@ -3193,7 +3193,7 @@ the crate until the rust-05 and rust-07 closure is native, so
   fail as expected. Baseline and measure: pending the batched hosted run
   (owner decision 2026-11-27). Production dispatch, `config/native-routes.txt`
   and `scripts/rust-shipped-crates.txt` are unchanged. Known gaps are
-  `rust-followup` items in `TASKS.md`: HTTPS transport, chunked and redirect
+  `rust-followup` task issues: HTTPS transport, chunked and redirect
   replies, NaN JSON, non-UTF-8 engine output, `--aloud` (`say`), the exact
   Python `repr` of float, list and dict evidence, the `evals/run.py`
   orchestration (`rust-27d`), and the native `Practice` provider (rust-21).
@@ -3685,7 +3685,7 @@ paths, and `migration self-test` (17 controls) and `inventory --check` pass in
 the hosted gate on `main` (run 44284505238, after #131). The real noise-floor
 values are deferred follow-ups, not part of the gate. Complete descendant
 coverage remains a documented limit, not an activation claim. The open items
-below either have their own tasks in `TASKS.md`
+below either have their own task issues
 (`rust-00-measure-noise-floors`, `rust-00-inventory-process-observation`) or
 say why they block nothing; none blocks `rust-01`.
 
@@ -3980,7 +3980,7 @@ came from. The OS is the baseline record's `os`; another OS is refused.
   margin is at least the spread. Ceiling = floor x 1.10, so the two rules
   meet at the floor. CPU uses `tree_cpu_us`, RSS uses `tree_max_rss_bytes`.
 - `rust-03` is `unmeasured` on both OSes. No number is invented here: the
-  hosted baseline runs come first (task in `TASKS.md`).
+  hosted baseline runs come first (a task issue).
   The hosted runs come from `.github/workflows/noise-floor.yml`.
 
 **Normalization registry** (`xtask/src/normalize.rs`). One list of rule ids
@@ -4537,7 +4537,7 @@ row stays, but it means the **dispatcher**, not the handlers:
 
 ## Keep this page true
 
-- This page is the plan. A Rust task block in [`TASKS.md`](../TASKS.md) holds
+- This page is the plan. A Rust task issue (label `tasks.md`) holds
   the task's own Hypothesis, Measurement, Success, Pivot and Anchor. When they
   differ, fix both in the same pull request.
 - A step that lands updates [Current state](#current-state), its row in the
