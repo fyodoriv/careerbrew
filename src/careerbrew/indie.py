@@ -458,11 +458,31 @@ CONTRACT = (
 
 
 def session_start() -> dict[str, str]:
-    """The model and effort every bet session starts with, from `indie_session_model` and `indie_session_effort`."""
+    """The model and effort every bet session starts with, from `indie_session_model` and `indie_session_effort`.
+
+    `config set` checks both, but settings.yaml can be edited by hand and an alias can leave config/models.yaml
+    later. A value that is no longer valid falls back to its default, and `warning` names the setting to fix,
+    so a session never starts with an empty model id or an unknown effort.
+    """
     from . import models
 
-    alias = str(config.get("indie_session_model"))
-    return {"model": alias, "model_id": models.session_models().get(alias, ""), "effort": str(config.get("indie_session_effort"))}
+    known = models.session_models()
+    alias, effort = str(config.get("indie_session_model")), str(config.get("indie_session_effort"))
+    warnings: list[str] = []
+    if alias not in known:
+        default = str(config.DEFAULTS["indie_session_model"][0])
+        if default not in known:
+            raise IndieError(f"config/models.yaml has no session_models alias {default!r}; add `{default}: <model id>` under session_models")
+        warnings.append(f"indie_session_model {alias!r} is not in session_models in config/models.yaml; using {default} (fix: careerbrew config set indie_session_model <alias>)")
+        alias = default
+    if effort not in config.SESSION_EFFORTS:
+        default = str(config.DEFAULTS["indie_session_effort"][0])
+        warnings.append(f"indie_session_effort {effort!r} is not one of {', '.join(config.SESSION_EFFORTS)}; using {default} (fix: careerbrew config set indie_session_effort <level>)")
+        effort = default
+    out = {"model": alias, "model_id": known[alias], "effort": effort}
+    if warnings:
+        out["warning"] = "; ".join(warnings)
+    return out
 
 
 def plan(at: datetime | None = None) -> dict[str, Any]:
