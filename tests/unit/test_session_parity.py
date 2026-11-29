@@ -15,7 +15,8 @@ from careerbrew.work import projects, sessions
 from careerbrew.workday import plan as workday_plan
 
 ROOT = Path(__file__).resolve().parents[2]
-FILES = ("commands/work.md", "commands/indie.md", "skills/careerbrew-work-day/SKILL.md", "skills/careerbrew-indie/SKILL.md")
+FILES = ("skills/careerbrew-work-day/SKILL.md", "skills/careerbrew-indie/SKILL.md")
+COMMANDS = ("commands/work.md", "commands/indie.md")
 BLOCK = re.compile(r"<!-- careerbrew:shared-sessions:start -->\n(.*?)<!-- careerbrew:shared-sessions:end -->", re.S)
 
 
@@ -38,9 +39,14 @@ def test_the_shared_block_is_the_same_in_work_and_indie():
     assert len(set(texts.values())) == 1, f"the shared sessions block differs; copy one version into all of {FILES}"
 
 
+def test_both_commands_load_the_skill_that_holds_the_block():
+    for command, skill in zip(COMMANDS, FILES, strict=True):
+        assert f"skills/{Path(skill).parent.name}/SKILL.md" in (ROOT / command).read_text(encoding="utf-8")
+
+
 def test_a_changed_block_on_one_side_fails_the_check(tmp_path):
     work, indie_text = ((ROOT / f).read_text(encoding="utf-8") for f in FILES[:2])
-    edited = indie_text.replace("Never pick a color yourself.", "Pick any color.")
+    edited = indie_text.replace("Never pick a color yourself", "Pick any color")
     assert edited != indie_text
     assert BLOCK.findall(work)[0] != BLOCK.findall(edited)[0]  # the drift the parity test above catches
 

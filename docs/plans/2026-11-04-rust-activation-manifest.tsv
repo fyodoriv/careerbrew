@@ -7,7 +7,7 @@ node	backup.load_key	rust-05	src/careerbrew/backup.py	36
 node	calendar.local_tz	rust-02	src/careerbrew/calendar.py	43
 node	calendar.now	rust-02	src/careerbrew/calendar.py	48
 node	calendar.now_utc	rust-02	src/careerbrew/calendar.py	57
-node	cli.main	rust-26	src/careerbrew/cli.py	5076
+node	cli.main	rust-26	src/careerbrew/cli.py	5077
 node	cli.may_show_business	rust-26	src/careerbrew/cli.py	56
 node	config._file	rust-05	src/careerbrew/config.py	269
 node	config.effective	rust-05	src/careerbrew/config.py	279

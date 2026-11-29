@@ -16,18 +16,6 @@ Run careerbrew from anywhere as `careerbrew …` (the launcher `scripts/setup.sh
 5. `careerbrew indie measure <bet>` for each bet that has a measure command (or `--value N` for a number the owner gives). A bet under its pivot line twice in a row is held: ask the owner to choose `careerbrew indie decide <bet> persevere|pivot|kill --yes`.
 6. End of day: `careerbrew indie end` records hours and asks per bet (`--hours BET=H` for a bet with no session clock). Then `careerbrew indie review --json` shows outcomes per week and agent-hours per outcome; `careerbrew indie review` (no `--json`) writes the page: open it with `careerbrew open --report latest` and ask which next action to take.
 
-<!-- careerbrew:shared-sessions:start -->
-## Sessions (shared by `/work` and `/indie`)
-
-This block is the same in `/work` and `/indie` (both commands and both skills). Change it in all four files at once: `tests/unit/test_session_parity.py` fails when they differ.
-
-- One session per project (`/work`) or bet (`/indie`), reused all day: `careerbrew work session open <name> --id <id>`. At most `work_session_cap` are live.
-- Name each agent session with its title from the plan's `session_colors` (a color emoji and the name, such as `🟠 alpha`). The color comes from the name, so it is the same every day. Pass it as the new session's title, or rename the session right after it starts. Never pick a color yourself. A name missing from `session_colors` (business data the output may not show) gets a title with the name only.
-- Give the session the plan's contract (`sessions` in `/work`, `contract` in `/indie`). Both start with the same shared rules.
-- A session delivers in full (branch, tests, docs, PR, green checks, merge), saves each ask with `careerbrew work session ask`, claims a shared PR with `careerbrew work claim take`, and ends with `careerbrew work session handoff`.
-- A change to how sessions open, look, or report goes in both modes: `sessions.look` and `sessions.SHARED_CONTRACT` in `src/careerbrew/work/sessions.py` serve both plans.
-<!-- careerbrew:shared-sessions:end -->
-
 Rules:
 
 - The owner types the income goal and each month's income: `careerbrew indie goal --monthly N --by YYYY-MM-DD`, `careerbrew indie income --month YYYY-MM --amount N`. Never ask for these numbers in chat; you see only a percentage.

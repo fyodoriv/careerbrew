@@ -35,18 +35,6 @@ careerbrew owns `/work`: every work-day feature lives in careerbrew because it i
 
 Usage counts: after a yes, each `day update` and `day end` records content-free step outcomes (status, failure class, counts; never step names), which leave in the once-a-day send; read them in the PostHog tiles "Work days by version" and "Work-day step failures by class".
 
-<!-- careerbrew:shared-sessions:start -->
-## Sessions (shared by `/work` and `/indie`)
-
-This block is the same in `/work` and `/indie` (both commands and both skills). Change it in all four files at once: `tests/unit/test_session_parity.py` fails when they differ.
-
-- One session per project (`/work`) or bet (`/indie`), reused all day: `careerbrew work session open <name> --id <id>`. At most `work_session_cap` are live.
-- Name each agent session with its title from the plan's `session_colors` (a color emoji and the name, such as `🟠 alpha`). The color comes from the name, so it is the same every day. Pass it as the new session's title, or rename the session right after it starts. Never pick a color yourself. A name missing from `session_colors` (business data the output may not show) gets a title with the name only.
-- Give the session the plan's contract (`sessions` in `/work`, `contract` in `/indie`). Both start with the same shared rules.
-- A session delivers in full (branch, tests, docs, PR, green checks, merge), saves each ask with `careerbrew work session ask`, claims a shared PR with `careerbrew work claim take`, and ends with `careerbrew work session handoff`.
-- A change to how sessions open, look, or report goes in both modes: `sessions.look` and `sessions.SHARED_CONTRACT` in `src/careerbrew/work/sessions.py` serve both plans.
-<!-- careerbrew:shared-sessions:end -->
-
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract
 
