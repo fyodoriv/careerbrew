@@ -31,6 +31,18 @@ After the first-turn source refresh and reload, at each turn start, including go
 
 The user can move today’s wrap-up with `careerbrew day wrap --at HH:MM` (the clock end moves by the same amount), or pause automatic wrap-up and ending with `careerbrew day wrap --hold`. `--at` resumes it; both the moved wrap-up and end must stay before midnight because records are day-scoped. For later work, hold it and explicitly end when ready. An explicit `careerbrew day end` ends now even while held. At wrap-up send each project session one graceful note: finish its current step, save work, update drafts, write its handoff, then report. Keep it running until that report arrives. The core records each request and refuses to archive a session until its handoff timestamp is newer than the request. Read the report before `careerbrew work session end <id>`. Repeated day end calls keep listing sessions that have not finished.
 
+<!-- careerbrew:shared-sessions:start -->
+## Sessions (shared by `/work` and `/indie`)
+
+This block is the same in `/work` and `/indie` (both commands and both skills). Change it in all four files at once: `tests/unit/test_session_parity.py` fails when they differ.
+
+- One session per project (`/work`) or bet (`/indie`), reused all day: `careerbrew work session open <name> --id <id>`. At most `work_session_cap` are live.
+- Name each agent session with its title from the plan's `session_colors` (a color emoji and the name, such as `🟠 alpha`). The color comes from the name, so it is the same every day. Pass it as the new session's title, or rename the session right after it starts. Never pick a color yourself. A name missing from `session_colors` (business data the output may not show) gets a title with the name only.
+- Give the session the plan's contract (`sessions` in `/work`, `contract` in `/indie`). Both start with the same shared rules.
+- A session delivers in full (branch, tests, docs, PR, green checks, merge), saves each ask with `careerbrew work session ask`, claims a shared PR with `careerbrew work claim take`, and ends with `careerbrew work session handoff`.
+- A change to how sessions open, look, or report goes in both modes: `sessions.look` and `sessions.SHARED_CONTRACT` in `src/careerbrew/work/sessions.py` serve both plans.
+<!-- careerbrew:shared-sessions:end -->
+
 ## Project sessions
 
 The main session runs only the work process: stages, rows, the watch loop, and the one batched ask. Project work goes to project sessions, so project detail stays out of the main session's context (issue #274; the plan's `sessions` field).

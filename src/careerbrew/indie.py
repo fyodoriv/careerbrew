@@ -10,7 +10,6 @@ never an income amount, never a hypothesis (the owner reads those with `careerbr
 
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 import os
@@ -35,8 +34,6 @@ MAX_SESSION_HOURS = 12.0
 _ID = re.compile(r"[^a-z0-9]+")
 _TASK = re.compile(r"^- \[ \] (?P<title>.+)$")
 _PRIORITY = re.compile(r"^## (P[0-9])\b")
-# One color per bet so the owner can tell its session apart at a glance; picked from the bet id, so the same bet keeps it every day.
-COLORS = (("red", "🔴"), ("orange", "🟠"), ("yellow", "🟡"), ("green", "🟢"), ("blue", "🔵"), ("purple", "🟣"), ("brown", "🟤"))
 
 
 class IndieError(ValueError):
@@ -453,21 +450,19 @@ def rank(at: datetime | None = None) -> list[dict[str, Any]]:
     return [{k: v for k, v in r.items() if k not in ("order", "recent")} for r in scored]
 
 
-def color(ident: str) -> dict[str, str]:
-    """The bet's session color and title. A stable hash (not `hash()`, which changes per process) keeps it the same every day."""
-    name, emoji = COLORS[int(hashlib.sha256(ident.encode()).hexdigest(), 16) % len(COLORS)]
-    return {"color": name, "emoji": emoji, "title": f"{emoji} {ident}"}
+def _contract() -> str:
+    from .work import sessions
+
+    return "You are the session for one bet. Work only in its repo and deliver its next action. " + sessions.SHARED_CONTRACT + "An outcome is a merged feat, fix or perf change; a plan is not an outcome."
 
 
-CONTRACT = (
-    "You are the session for one bet. Work only in its repo. Deliver its next action in full: branch, tests, docs, PR, green checks, merge. "
-    "Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). "
-    'End with `careerbrew work session handoff <id> "<status and next step>"`. An outcome is a merged feat, fix or perf change; a plan is not an outcome.'
-)
+CONTRACT = _contract()
 
 
 def plan(at: datetime | None = None) -> dict[str, Any]:
     """The indie day: scan, rank, and say who gets a session. Read-only except for new `proposed` bets."""
+    from .work import sessions
+
     at = at or calendar.now()
     found = scan()
     ranked = rank(at)
@@ -479,7 +474,7 @@ def plan(at: datetime | None = None) -> dict[str, Any]:
         "cap": int(config.get("work_session_cap")),
         "bets": ranked,
         "sessions": [r["bet"] for r in ranked if r["slot"]],
-        "session_colors": {r["bet"]: color(r["bet"]) for r in ranked if r["slot"]},
+        "session_colors": {r["bet"]: sessions.look(r["bet"]) for r in ranked if r["slot"]},
         "questions": [r["bet"] for r in ranked if r["next"]["kind"] in ("question", "decide")],
         "coverage": {"repos": len(ranked), "with_next_action": with_next, "with_task": with_task},
         "added": found["added"],

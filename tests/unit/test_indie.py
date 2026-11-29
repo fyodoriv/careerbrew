@@ -111,14 +111,12 @@ def test_each_session_gets_a_color_title_that_stays_with_its_bet_every_day(monke
     config.set_value("work_session_cap", "3")
     p = _plan()
     assert set(p["session_colors"]) == set(p["sessions"]) == {"alpha", "beta", "gamma"}
-    emojis = {e for _, e in indie.COLORS}
+    emojis = {e for _, e in sessions.COLORS}
     for bet, c in p["session_colors"].items():
-        assert c["emoji"] in emojis and c["title"] == f"{c['emoji']} {bet}" and (c["color"], c["emoji"]) in indie.COLORS
+        assert c["emoji"] in emojis and c["title"] == f"{c['emoji']} {bet}" and (c["color"], c["emoji"]) in sessions.COLORS
     monkeypatch.setenv("CAREERBREW_NOW", "2026-11-26T10:00+00:00")  # a week later, the same bet keeps its color
     assert _plan()["session_colors"] == p["session_colors"]
-    script = "from careerbrew import indie; print(indie.color('alpha')['color'])"
-    other = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=True, env=os.environ | {"PYTHONHASHSEED": "7"})
-    assert other.stdout.strip() == p["session_colors"]["alpha"]["color"]  # stable across processes, not Python's per-process hash
+    assert p["session_colors"]["alpha"]["color"] == "brown"  # a pinned value: sha256, never Python's per-process hash
 
 
 def test_a_bet_with_no_session_gets_no_color_title():

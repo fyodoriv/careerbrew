@@ -551,3 +551,20 @@ def public(row: dict[str, Any]) -> dict[str, Any]:
         "activity": {k: v for k, v in row["activity"].items() if k != "title"},
         "claims": len(row["claims"]),
     }
+
+
+# Shared by /work and /indie (one session per project or bet). Changing one side's session model changes both:
+# tests/unit/test_session_parity.py fails when the two plans, contracts or skill blocks drift apart.
+COLORS = (("red", "🔴"), ("orange", "🟠"), ("yellow", "🟡"), ("green", "🟢"), ("blue", "🔵"), ("purple", "🟣"), ("brown", "🟤"))
+SHARED_CONTRACT = (
+    "Name the agent session with its `session_colors` title (a color emoji and the name, the same color every day); never pick a color yourself. "
+    "Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. "
+    "Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). "
+    'End with `careerbrew work session handoff <id> "<status and next step>"`. '
+)
+
+
+def look(name: str) -> dict[str, str]:
+    """A session's color and title, picked from its project or bet name. sha256, not `hash()` (per process), so it is the same every day."""
+    color, emoji = COLORS[int(hashlib.sha256(name.encode()).hexdigest(), 16) % len(COLORS)]
+    return {"color": color, "emoji": emoji, "title": f"{emoji} {name}"}

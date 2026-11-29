@@ -118,7 +118,8 @@ def build(day: date | None = None, *, lookup: start.CheckoutLookup | None = None
         "end_of_day": list(END_OF_DAY),
         "wrap_up": end.view(),
         "pm_promises": pm_promises.view(day),
-        "sessions": sessions.CONTRACT,  # one long-lived session per project, through the store (issue #274)
+        "sessions": sessions.SHARED_CONTRACT + sessions.CONTRACT,  # one long-lived session per project, through the store (issue #274); the shared part is /indie's too
+        "session_colors": {name: sessions.look(name) for name in _session_projects()},  # shared with /indie (test_session_parity.py)
         "dashboard": {
             "title": title(day),
             "statuses": list(status.STATUSES),
@@ -129,3 +130,11 @@ def build(day: date | None = None, *, lookup: start.CheckoutLookup | None = None
             "render": "careerbrew day render",
         },
     }
+
+
+def _session_projects() -> list[str]:
+    """Projects that may get a session today: every saved project not in a quiet period."""
+    from ..work import projects
+
+    every = projects.records()
+    return sorted(name for name in every if not projects.quiet(name, records=every))
