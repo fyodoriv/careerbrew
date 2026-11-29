@@ -210,7 +210,7 @@ day.dismiss native
 day.answer native
 day.suggest native
 day.suggestions native
-day.watch python
+day.watch native
 day.results native
 day.plan native
 day.next native
