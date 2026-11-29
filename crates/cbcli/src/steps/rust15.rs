@@ -23,11 +23,16 @@
 //! makes the two lock files `plan.build` leaves behind. A verify command, a
 //! plugin, a sign-in record, a command recheck and any form Python could read
 //! differently stay with Python.
+//!
+//! Wave 9 adds `day question recheck` (links and empty rechecks only: no
+//! command runs, nothing closes), `day render` with `run_pages` off (the
+//! summary line, no page) and `day end` on a day that already ended (one
+//! line, no loop). Each reuses the plan home checks above.
 use super::rust14::{
     cli_error, event_version_ok, get, inputs_ok, int, iso, list, printable, read_json, read_yaml,
     string, written,
 };
-use super::rust16::{day_form, out, pin_clock, Value};
+use super::rust16::{business_hidden, day_form, out, pin_clock, py_json, Value};
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
@@ -45,6 +50,9 @@ pub const COMMANDS: &[&str] = &[
     "day.check",
     "day.update",
     "day.question.add",
+    "day.question.recheck",
+    "day.render",
+    "day.end",
 ];
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
@@ -60,6 +68,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.check" => day_check(args, ctx),
         "day.update" => day_update(args, ctx),
         "day.question.add" => question_add(args, ctx),
+        "day.question.recheck" => question_recheck(args, ctx),
+        "day.render" => day_render(ctx),
+        "day.end" => day_end(args, ctx),
         _ => None,
     }
 }
@@ -807,12 +818,14 @@ fn work_step_ok(item: &Value) -> bool {
         })
 }
 
-fn plan_settings_ok(settings: &Value) -> bool {
+fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
     let Some(map) = settings.as_object() else {
         return settings.is_null();
     };
     map.iter().all(|(key, value)| match key.as_str() {
         "timezone" => true,
+        // `day render` writes no page only with `run_pages` off.
+        "run_pages" => opts.pages_off && value.as_bool() == Some(false),
         "work_step_timeout" => value.as_i64().is_some_and(|n| (1..=1440).contains(&n)),
         "work_steps" => value
             .as_array()
@@ -883,7 +896,7 @@ fn question_ok(question: &Value) -> bool {
 
 /// One `day/work-<day>.json` in the shape careerbrew writes, with no start
 /// record (a failed sign-in probe changes the stages).
-fn day_file_shape_ok(data: &Value) -> bool {
+fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
     let Some(map) = data.as_object() else {
         return false;
     };
@@ -905,6 +918,8 @@ fn day_file_shape_ok(data: &Value) -> bool {
             .as_array()
             .is_some_and(|items| items.iter().all(question_ok)),
         "start" => value.as_object().is_some_and(|start| start.is_empty()),
+        // `day end`'s records: only the commands that read them allow them.
+        "end" | "wrapup" => opts.ended && value.is_object(),
         "wrap_control" => value.as_object().is_some_and(|control| {
             control.iter().all(|(key, value)| match key.as_str() {
                 "at" => value
@@ -958,6 +973,20 @@ struct Plan {
 /// Builds the plan's steps as Python does, or None when Python could read
 /// the home differently. Writes nothing (it pins the clock variables).
 fn plan(ctx: &Ctx) -> Option<Plan> {
+    plan_with(ctx, Opts::default())
+}
+
+/// What a command lets `plan_with` accept beyond `plan`'s home.
+#[derive(Clone, Copy, Default)]
+struct Opts {
+    /// Day files may hold `day end`'s `end` and `wrapup` records.
+    ended: bool,
+    /// The settings may hold `run_pages: false`.
+    pages_off: bool,
+}
+
+/// `plan`, with the extra records `opts` names.
+fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     let root = ctx.root.as_path();
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     if context.store().encryption_enabled() || !root.join(".plaintext").is_file() {
@@ -965,7 +994,7 @@ fn plan(ctx: &Ctx) -> Option<Plan> {
     }
     plan_home_ok(root, root)?;
     let settings = pin_clock(root)?;
-    if !plan_settings_ok(&settings) {
+    if !plan_settings_ok(&settings, opts) {
         return None;
     }
     let day = careerbrew_workday::today();
@@ -975,7 +1004,7 @@ fn plan(ctx: &Ctx) -> Option<Plan> {
         if root.join(&rel).exists() {
             let empty = Value::Object(Default::default());
             let data = careerbrew_workday::read_json(root, &rel, empty).ok()?;
-            if !day_file_shape_ok(&data) {
+            if !day_file_shape_ok(&data, opts) {
                 return None;
             }
         }
@@ -1349,4 +1378,321 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         )
     };
     Some(out(line, 0))
+}
+
+// ---------- wave 9: day question recheck, day render, day end ----------
+
+/// Today's day file and the `CARRY_DAYS` before it, each in the shape
+/// `day_file_shape_ok` accepts (with `day end`'s records): the files
+/// `questions.open_records` reads.
+fn carried_days_ok(root: &Path) -> Option<()> {
+    let opts = Opts {
+        ended: true,
+        pages_off: false,
+    };
+    let mut at = careerbrew_workday::today();
+    for n in 0..=CARRY_DAYS {
+        let rel = format!("day/work-{at}.json");
+        if root.join(&rel).exists() {
+            let empty = Value::Object(Default::default());
+            let data = careerbrew_workday::read_json(root, &rel, empty).ok()?;
+            if !day_file_shape_ok(&data, opts) {
+                return None;
+            }
+        }
+        if n < CARRY_DAYS {
+            at = at.pred_opt()?;
+        }
+    }
+    Some(())
+}
+
+/// `questions.public(q)` of one asked record (with its `state` and `why`),
+/// as `json.dumps` spells it.
+fn asked_json(q: &Value, state: &str, why: &str, text: &mut String) -> Option<()> {
+    fn key(name: &str, first: &mut bool, text: &mut String) {
+        if !*first {
+            text.push_str(", ");
+        }
+        *first = false;
+        crate::render::py_string(name, text);
+        text.push_str(": ");
+    }
+    text.push('{');
+    let mut first = true;
+    for name in [
+        "id",
+        "step",
+        "steps",
+        "source",
+        "createdAt",
+        "day",
+        "closed",
+        "closedAt",
+        "age",
+    ] {
+        if let Some(value) = q.get(name) {
+            key(name, &mut first, text);
+            match value.as_str() {
+                Some(source) if name == "source" && source.starts_with("plugin:") => {
+                    crate::render::py_string("plugin", text)
+                }
+                _ => py_json(value, text)?,
+            }
+        }
+    }
+    key("state", &mut first, text);
+    crate::render::py_string(state, text);
+    key("why", &mut first, text);
+    crate::render::py_string(why, text);
+    key("recheck", &mut first, text);
+    let recheck = q.get("recheck").and_then(Value::as_str).unwrap_or("");
+    crate::render::py_string(&careerbrew_workday::questions::kind(recheck), text);
+    key("options", &mut first, text);
+    let options = q
+        .get("options")
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
+    text.push_str(&options.to_string());
+    text.push('}');
+    Some(())
+}
+
+/// `day question recheck` while business data is hidden, when every open
+/// record's recheck is empty or a link: `check_one` runs nothing for
+/// those and closes none, so the only write is the `workday.recheck` row.
+/// A command, sign-in or review recheck, a project session's question and
+/// any home `plan` does not accept stay with Python.
+fn question_recheck(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if !business_hidden(ctx) {
+        return None;
+    }
+    let root = ctx.root.as_path();
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if context.store().encryption_enabled() || !root.join(".plaintext").is_file() {
+        return None;
+    }
+    plan_home_ok(root, root)?;
+    pin_clock(root)?;
+    carried_days_ok(root)?;
+    let day = careerbrew_workday::today();
+    let open = careerbrew_workday::questions::open_records(root, day).ok()?;
+    let mut ask = Vec::new();
+    for q in &open {
+        let text = |key: &str| q.get(key).and_then(Value::as_str);
+        let (id, step, age) = (text("id")?, text("step")?, text("age")?);
+        if step.starts_with("session:") || !text("createdAt").is_some_and(aware_stamp) {
+            return None;
+        }
+        let (state, why) = match careerbrew_workday::questions::kind(text("recheck")?).as_str() {
+            "none" => ("open", "no recheck: close it by hand"),
+            "url" => (
+                "agent",
+                "an agent checks the link, then closes the item when it is done",
+            ),
+            _ => return None,
+        };
+        ask.push((q, id, step, age, state, why));
+    }
+    let agent: Vec<&str> = ask
+        .iter()
+        .filter(|item| item.4 == "agent")
+        .map(|item| item.1)
+        .collect();
+    let count = |n: usize| Canon::Int((n as u64).into());
+    careerbrew_feed::emit(
+        root,
+        "workday.recheck",
+        vec![
+            ("checked", count(ask.len())),
+            ("ask", count(ask.len())),
+            ("dropped", count(0)),
+            ("agent", count(agent.len())),
+            ("unknown", count(0)),
+        ],
+    )
+    .ok()?;
+    let mut text = String::new();
+    if args.flag("json") {
+        text.push_str(&format!("{{\"checked\": {}, \"ask\": [", ask.len()));
+        for (i, (q, _, _, _, state, why)) in ask.iter().enumerate() {
+            if i > 0 {
+                text.push_str(", ");
+            }
+            asked_json(q, state, why, &mut text)?;
+        }
+        text.push_str("], \"dropped\": [], \"agent\": ");
+        let names: Vec<String> = agent.iter().map(|id| (*id).to_owned()).collect();
+        json_names(&names, &mut text);
+        text.push_str(", \"deferred\": []}\n");
+        return Some(out(text, 0));
+    }
+    for (_, id, step, age, state, _) in &ask {
+        let tag = if *state == "open" {
+            String::new()
+        } else {
+            format!(" [{state}]")
+        };
+        text.push_str(&format!("  {id}  {step}  {age} old{tag}  (text hidden)\n"));
+    }
+    if !agent.is_empty() {
+        text.push_str(&format!(
+            "  check each [agent] item's link yourself, then: careerbrew day question close <id> ({} item(s))\n",
+            agent.len()
+        ));
+    }
+    text.push_str(&format!(
+        "questions: {} to ask, 0 dropped as closed, {} for an agent to check\n",
+        ask.len(),
+        agent.len()
+    ));
+    Some(out(text, 0))
+}
+
+/// `runs.MAX_NEXT`.
+const MAX_NEXT: usize = 12;
+
+/// `day render` with `run_pages` off: `report.finish` writes no page and
+/// the command prints `runs.work_day`'s summary line. With pages on (the
+/// default) it writes a page with a new id: Python runs it.
+fn day_render(ctx: &Ctx) -> Option<Outcome> {
+    let root = ctx.root.as_path();
+    let settings = pin_clock(root)?;
+    if settings.get("run_pages").and_then(Value::as_bool) != Some(false) {
+        return None;
+    }
+    let plan = plan_with(
+        ctx,
+        Opts {
+            ended: false,
+            pages_off: true,
+        },
+    )?;
+    let day = careerbrew_workday::today();
+    let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
+    let flags = careerbrew_workexec::timing::flags(root, &rows, day).ok()?;
+    let open = careerbrew_workday::questions::open_records(root, day).ok()?;
+    let field = |row: &Value, key: &str| row.get(key).and_then(Value::as_str).map(str::to_owned);
+    let mut done = 0usize;
+    let mut blockers = 0usize;
+    // Each next item's command, in `work_day`'s order.
+    let mut next: Vec<String> = Vec::new();
+    for row in &rows {
+        match field(row, "status")?.as_str() {
+            "done" => done += 1,
+            "blocked" | "failed" => blockers += 1,
+            _ => {}
+        }
+    }
+    for q in &open {
+        if field(q, "id")? == "signin" {
+            next.push("careerbrew day start".to_owned());
+        }
+    }
+    for q in &open {
+        if field(q, "id")? == "signin" || field(q, "source").as_deref() == Some("row") {
+            continue;
+        }
+        field(q, "step")?;
+        next.push("careerbrew day question recheck".to_owned());
+    }
+    for row in &rows {
+        let step = field(row, "step")?;
+        let status = field(row, "status")?;
+        if !field(row, "needs_you")?.is_empty() && status != "blocked" && status != "failed" {
+            next.push(format!("careerbrew day update {step} --status done"));
+        }
+    }
+    for row in &rows {
+        let step = field(row, "step")?;
+        let status = field(row, "status")?;
+        if (status == "waiting" || status == "running") && field(row, "needs_you")?.is_empty() {
+            next.push(step);
+        }
+    }
+    if next.len() > MAX_NEXT {
+        next.truncate(MAX_NEXT - 1);
+        next.push("careerbrew day run".to_owned());
+    }
+    let counts = careerbrew_workday::status::counts(&rows);
+    let count = |key: &str| counts.get(key).copied();
+    let mut slow = 0usize;
+    let mut spent = 0i64;
+    for row in &rows {
+        let step = field(row, "step")?;
+        if flags.get(&step)?.get("slow")?.as_bool()? {
+            slow += 1;
+        }
+        match row.get("seconds") {
+            None => {}
+            Some(seconds) if seconds.is_null() => {}
+            Some(seconds) => spent += seconds.as_i64()?,
+        }
+    }
+    let mut headline = format!(
+        "work day {day}: {} done, {} running, {} waiting, {} blocked, {} failed, {} need(s) you, {slow} slow",
+        count("done")?,
+        count("running")?,
+        count("waiting")?,
+        count("blocked")?,
+        count("failed")?,
+        count("needs_you")?,
+    );
+    if spent != 0 {
+        let shown = careerbrew_workexec::timing::shown(Some(spent));
+        headline.push_str(&format!(", {shown} of steps"));
+    }
+    let status = if blockers > 0 { "blocked" } else { "ok" };
+    let first = next
+        .first()
+        .map(|command| format!("; next: {command}"))
+        .unwrap_or_default();
+    plan_locks(root, &plan)?;
+    Some(out(
+        format!(
+            "work-day: {status}: {headline}; {done} done, {blockers} blocker(s), {} next action(s){first} (no page: run_pages is off; careerbrew config set run_pages true)\n",
+            next.len()
+        ),
+        0,
+    ))
+}
+
+/// `day end` on a day that already ended, with no loop running, while
+/// business data is hidden: `finish` finds the `end` record under the day
+/// file's lock and changes nothing, and the command prints one line. A
+/// first end (it saves the day log, reads the PM draft and writes a page)
+/// and `--json` stay with Python.
+fn day_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if args.flag("json") || !business_hidden(ctx) {
+        return None;
+    }
+    let root = ctx.root.as_path();
+    let plan = plan_with(
+        ctx,
+        Opts {
+            ended: true,
+            pages_off: false,
+        },
+    )?;
+    let day = careerbrew_workday::today();
+    let rel = format!("day/work-{day}.json");
+    if !root.join(&rel).is_file() {
+        return None;
+    }
+    let data = careerbrew_workday::read_json(root, &rel, Value::Object(Default::default())).ok()?;
+    let end = data.get("end")?.as_object()?;
+    let at = end.get("at")?.as_str()?;
+    let by = end.get("by")?.as_str()?;
+    // `plan_home_ok` holds no loop store: `watch.status()` has no loop.
+    if end.is_empty() || !printable(at) || !printable(by) {
+        return None;
+    }
+    lock_beside(root, "day", &format!("work-{day}.json"))?;
+    plan_locks(root, &plan)?;
+    Some(out(
+        format!(
+            "end of day: already ended at {at} (by {by}); nothing changed. The PM draft is on the Dashboard: careerbrew open --view dashboard\n"
+        ),
+        0,
+    ))
 }

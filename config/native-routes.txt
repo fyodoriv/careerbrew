@@ -220,12 +220,12 @@ day.update native
 day.check native
 day.start python
 day.history native
-day.render python
-day.end python
+day.render native
+day.end native
 day.wrap native
 day.question.add native
 day.question.list native
-day.question.recheck python
+day.question.recheck native
 day.question.close native
 day.loop native
 notify.status native
