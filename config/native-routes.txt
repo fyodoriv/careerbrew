@@ -223,6 +223,7 @@ day.history native
 day.render python
 day.end python
 day.wrap native
+day.sessions-page python
 day.question.add native
 day.question.list native
 day.question.recheck python
