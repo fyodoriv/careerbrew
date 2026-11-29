@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -67,7 +68,7 @@ def test_both_plans_take_colors_from_one_function(tmp_path):
     subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
     config.set_value("indie_roots", str(tmp_path / "apps"))
     indie.scan()
-    indie.set_bet("alpha", kind="product", hypothesis="synthetic", metric="weekly users", success=10, pivot=3)
+    indie.set_bet("alpha", kind="product", hypothesis="synthetic", metric="weekly users", success=10, pivot=3, measure=f'{sys.executable} -c "print(5)"')
     assert cli.main(["indie", "decide", "alpha", "activate", "--yes"]) == 0
     assert indie.plan()["session_colors"]["alpha"] == work["alpha"]  # one name, one color, in both modes
 
