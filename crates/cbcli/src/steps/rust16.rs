@@ -12,7 +12,10 @@
 //! that would write one goes to Python), and (wave 8) the next-day
 //! handoff (`day handoff show`, with text hidden and the live promise
 //! items; `add` and `done` in a plaintext data folder, and their errors;
-//! `done promise-<name>` closes the promise as `work promise done` does).
+//! `done promise-<name>` closes the promise as `work promise done` does),
+//! and (wave 9) `day next` and `day plan` in a plaintext home that holds
+//! only settings, logs and that day's plan: no calendar, task, project,
+//! goal, evidence, feed or result file (see `planner_home`).
 //!
 //! Each handler calls the `careerbrew_workexec` / `careerbrew_workday`
 //! component and prints what `cli.py` prints. It refuses (exit 64, Python
@@ -54,6 +57,8 @@ pub const COMMANDS: &[&str] = &[
     "day.accept-all",
     "day.dismiss-all",
     "day.handoff",
+    "day.next",
+    "day.plan",
 ];
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
@@ -88,6 +93,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.suggestions" => inbox_suggestions(args, ctx),
         "day.accept-all" | "day.dismiss-all" => inbox_group(args, ctx),
         "day.handoff" => handoff(args, ctx),
+        "day.next" => day_next(ctx),
+        "day.plan" => day_plan(args, ctx, started),
         _ => None,
     }
 }
@@ -2899,4 +2906,314 @@ fn handoff_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     Some(out(stdout, 0))
+}
+
+// ---------- day next and day plan (wave 9) ----------
+
+/// The data-root files `day next` and `day plan` may meet: with nothing
+/// else, `planner.build` finds no calendar (`day/calendars.yaml`, an
+/// outlook connector in `work/sources.yaml` or `work/connectors.yaml`, a
+/// plugin), no task, project, goal, evidence or metric, and no plan of the
+/// day before, so it places nothing and its calibration is 1.0; and
+/// `next_step` finds no meeting, stale source, result or open ask.
+fn planner_home(root: &Path, dir: &Path, plan: &str) -> Option<()> {
+    for entry in std::fs::read_dir(dir).ok()? {
+        let path = entry.ok()?.path();
+        let kind = std::fs::symlink_metadata(&path).ok()?.file_type();
+        let rel = path.strip_prefix(root).ok()?.to_str()?.to_owned();
+        if kind.is_symlink() {
+            return None;
+        }
+        if kind.is_dir() {
+            planner_home(root, &path, plan)?;
+            continue;
+        }
+        let known = rel.starts_with("logs/")
+            || rel == ".plaintext"
+            || rel == "settings.yaml"
+            || rel == plan;
+        if !known {
+            return None;
+        }
+    }
+    Some(())
+}
+
+/// What both commands read before the day: the store, the local now and
+/// the work hours.
+struct PlanCtx {
+    context: careerbrew_vault::transfer::Context,
+    /// Microseconds since the epoch, and the local UTC offset.
+    now: i64,
+    offset: i64,
+    today: String,
+    /// Work start and end as microseconds of the local day.
+    start: i64,
+    end: i64,
+    run_pages_off: bool,
+}
+
+const SECOND: i64 = 1_000_000;
+const MINUTE: i64 = 60 * SECOND;
+
+fn hhmm_seconds(text: &str) -> i64 {
+    let b = text.as_bytes();
+    let n = |i: usize| i64::from(b[i] - b'0');
+    (n(0) * 10 + n(1)) * 3600 + (n(3) * 10 + n(4)) * 60
+}
+
+/// The checks both commands share: no redaction input, a naive (or no)
+/// clock pin that `pin_clock` accepts, a plaintext data
+/// folder, and only settings the planner reads the same way.
+fn plan_ctx(ctx: &Ctx) -> Option<PlanCtx> {
+    // `say` redacts every line; `may_show_business` reads a plugin lock.
+    if ctx.redact_inputs_present() {
+        return None;
+    }
+    let root = ctx.root.as_path();
+    // An aware pin keeps its own offset, which `_at` does not use.
+    if let Ok(pin) = std::env::var("CAREERBREW_NOW") {
+        if !pin.is_empty() && stamp_form(&pin)? {
+            return None;
+        }
+    }
+    if !root.join(".plaintext").is_file() {
+        return None;
+    }
+    let settings = pin_clock(root)?;
+    let mut start = "09:00".to_owned();
+    let mut end = "17:30".to_owned();
+    let mut run_pages_off = false;
+    if let Some(map) = settings.as_object() {
+        for (key, value) in map {
+            match key.as_str() {
+                "timezone" => {}
+                "work_start" | "work_end" => {
+                    let text = value.as_str()?;
+                    if !clock_form(text) {
+                        return None;
+                    }
+                    if key == "work_start" {
+                        start = text.to_owned();
+                    } else {
+                        end = text.to_owned();
+                    }
+                }
+                "run_pages" => run_pages_off = !value.as_bool()?,
+                _ => return None,
+            }
+        }
+    }
+    let at = careerbrew_workday::now();
+    let context = inbox_vault()?;
+    if context.store().encryption_enabled() {
+        return None;
+    }
+    Some(PlanCtx {
+        context,
+        now: at.timestamp_micros(),
+        offset: i64::from(at.offset().local_minus_utc()) * SECOND,
+        today: at.date_naive().to_string(),
+        start: hhmm_seconds(&start) * SECOND,
+        end: hhmm_seconds(&end) * SECOND,
+        run_pages_off,
+    })
+}
+
+impl PlanCtx {
+    /// Today's local midnight in microseconds since the epoch (the offset
+    /// holds all day: `pin_clock` refuses a day where it changes).
+    fn midnight(&self) -> i64 {
+        let local = self.now + self.offset;
+        local - local.rem_euclid(86_400 * SECOND) - self.offset
+    }
+
+    /// `free_blocks` with no events: the minutes from work start (or
+    /// `now`, when later) to work end. The day's offset is constant, so
+    /// another day's work hours last as long as today's.
+    fn free_minutes(&self, now: Option<i64>) -> i64 {
+        let (mut start, end) = (self.midnight() + self.start, self.midnight() + self.end);
+        if let Some(now) = now {
+            if now > start {
+                start = now.max(start).min(end);
+            }
+        }
+        if start < end {
+            let minutes = (end - start) / MINUTE;
+            if minutes >= 1 {
+                return minutes;
+            }
+        }
+        0
+    }
+}
+
+/// The plan file `build` writes in a home `planner_home` allows
+/// (`json.dumps(indent=2, sort_keys=True)`, no newline at the end).
+fn empty_plan(day: &str, free: i64) -> String {
+    format!(
+        "{{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"{day}\",\n  \"focus_minutes\": {},\n  \"free_minutes\": {free},\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}}",
+        focus(free)
+    )
+}
+
+/// `int(free * 0.8)`: 0.8 as a float is a little above 0.8, and 4n/5 is
+/// never within 0.2 below an integer, so both floor to the same integer.
+fn focus(free: i64) -> i64 {
+    free * 4 / 5
+}
+
+/// Appends one event row: `head` holds the keys that sort before `ts`,
+/// `tail` those after `v`, as `events.emit` writes it.
+fn plan_event(ctx: &Ctx, head: &str, tail: &str) {
+    use std::io::Write;
+    if !ctx.env.caps.events_on {
+        return;
+    }
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let mut line = String::from(head);
+    line.push_str("\"ts\": ");
+    crate::render::py_string(&crate::events::stamp(secs), &mut line);
+    line.push_str(", \"v\": ");
+    crate::render::py_string(crate::events::version(), &mut line);
+    line.push_str(tail);
+    line.push_str("}\n");
+    let logs = ctx.root.join("logs");
+    if std::fs::create_dir_all(&logs).is_err() {
+        return;
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(logs.join("events.jsonl"))
+    {
+        let _ = file.write_all(line.as_bytes());
+    }
+}
+
+const DAY_PLAN_EVENT: &str =
+    "{\"event\": \"day.plan\", \"meetings\": 0, \"status\": \"ok\", \"tasks\": 0, ";
+
+/// What a stored plan file means to `next_step`: Some(true) when it is
+/// used as is (a dict with an empty or no schedule), Some(false) when it
+/// is built again (missing, or `{}`), None for anything else.
+fn stored_plan(store: &careerbrew_vault::store::Store, path: &Path) -> Option<bool> {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return Some(false);
+    };
+    if !meta.is_file() {
+        return None;
+    }
+    let data = store.read_json(path, Canon::Null, true).ok()?;
+    let Canon::Map(pairs) = data else {
+        return None;
+    };
+    if pairs.is_empty() {
+        return Some(false);
+    }
+    let mut seen: Vec<&str> = Vec::new();
+    for (key, _) in &pairs {
+        let Canon::Str(key) = key else {
+            return None;
+        };
+        if seen.contains(&key.as_str()) {
+            return None;
+        }
+        seen.push(key);
+    }
+    match pget(&pairs, "schedule").ok()? {
+        None => Some(true),
+        Some(Canon::List(items)) if items.is_empty() => Some(true),
+        _ => None,
+    }
+}
+
+/// `day next`: "Work hours are over" from a minute before work end, else
+/// "<n> min free and nothing fits" (building and saving today's empty plan
+/// first when there is none): the only answers `next_step` gives in a
+/// home `planner_home` allows.
+fn day_next(ctx: &Ctx) -> Option<Outcome> {
+    let plan = plan_ctx(ctx)?;
+    let rel = format!("day/plan-{}.json", plan.today);
+    let root = ctx.root.as_path();
+    planner_home(root, root, &rel)?;
+    let end = plan.midnight() + plan.end;
+    // `int(td.total_seconds() // 60)`: a float of whole microseconds,
+    // exact enough at this size that its floor is the integer floor.
+    let window = (end - plan.now).div_euclid(MINUTE);
+    if window <= 0 {
+        return Some(out(
+            "next: Work hours are over. Run `careerbrew day results` to review the day.\n"
+                .to_owned(),
+            0,
+        ));
+    }
+    let store = plan.context.store();
+    let path = root.join(&rel);
+    if !stored_plan(&store, &path)? {
+        let text = empty_plan(&plan.today, plan.free_minutes(Some(plan.now)));
+        store.write_text_if_changed(&path, &text).ok()?;
+        plan_event(ctx, DAY_PLAN_EVENT, "");
+    }
+    Some(out(
+        format!("next: {window} min free and nothing fits: review a PR or clear your inbox.\n"),
+        0,
+    ))
+}
+
+/// `day plan [--date D]` with run pages off: builds and saves the day's
+/// empty plan and prints its one line. `cli.main` logs this command with
+/// `saves=day_plan`, so the `cli.run` row is written here.
+fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Outcome> {
+    let plan = plan_ctx(ctx)?;
+    if !plan.run_pages_off {
+        return None;
+    }
+    let day = match args.get("date") {
+        crate::args::Value::Missing => plan.today.clone(),
+        crate::args::Value::Text(text) if text.is_empty() => plan.today.clone(),
+        crate::args::Value::Text(text) if day_form(text) && real_day(text) => text.clone(),
+        _ => return None,
+    };
+    // Another day's work hours use that day's offset: only a zone with one
+    // offset all year gives the same minutes.
+    if day != plan.today {
+        let zone = careerbrew_tutor::local_zone(&ctx.root);
+        if !matches!(zone.name(), "UTC" | "Etc/UTC") || plan.offset != 0 {
+            return None;
+        }
+    }
+    let rel = format!("day/plan-{day}.json");
+    let root = ctx.root.as_path();
+    planner_home(root, root, &rel)?;
+    let path = root.join(&rel);
+    if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
+        return None;
+    }
+    let free = plan.free_minutes(None);
+    let text = empty_plan(&day, free);
+    plan.context
+        .store()
+        .write_text_if_changed(&path, &text)
+        .ok()?;
+    plan_event(ctx, DAY_PLAN_EVENT, "");
+    let ms = started.elapsed().as_millis() as u64;
+    let mut head = String::from("{\"command\": \"day.plan\", \"event\": \"cli.run\", \"ms\": ");
+    head.push_str(&ms.to_string());
+    head.push_str(", \"saves\": \"day_plan\", \"status\": \"ok\", ");
+    let mut tail = String::from(", \"via\": ");
+    crate::render::py_string(ctx.env.caps.via, &mut tail);
+    plan_event(ctx, &head, &tail);
+    Some(Outcome {
+        emit_event: false,
+        ..out(
+            format!(
+                "plan for {day}: 0 meeting(s), {free} free min, {} focus min, estimates x1.0\n",
+                focus(free)
+            ),
+            0,
+        )
+    })
 }

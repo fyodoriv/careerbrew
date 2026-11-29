@@ -212,8 +212,8 @@ day.suggest native
 day.suggestions native
 day.watch python
 day.results native
-day.plan python
-day.next python
+day.plan native
+day.next native
 day.handoff native
 day.run python
 day.update native
