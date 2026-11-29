@@ -19,6 +19,14 @@
 //! split only counts the entries of `work/sources.yaml` and
 //! `work/connectors.yaml`. Any plugin, base evidence folder or entry shape
 //! Python could fail on goes to Python.
+//!
+//! `plugin add <folder> [--allow-exec]` and `plugin remove <name>` are
+//! served in a plaintext home with no `profile.yaml` or
+//! `sensitive-terms.txt`, no agent command fragment, and at most this one
+//! plugin in the lock (owning no command). `add` takes only a local folder
+//! of plain files whose manifest holds just `name` and `version`, under a
+//! pinned UTC clock (`installed_at`); `remove` refuses `--purge-data`.
+//! Git URLs, sealed homes, richer manifests and other plugins go to Python.
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
@@ -33,6 +41,8 @@ pub const COMMANDS: &[&str] = &[
     "machine.set",
     "plugin.refresh",
     "machine.split-plugin-evidence",
+    "plugin.add",
+    "plugin.remove",
 ];
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
@@ -42,6 +52,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "machine.set" => machine_set(args.text("role")?, args, ctx),
         "plugin.refresh" => plugin_refresh(ctx),
         "machine.split-plugin-evidence" => split_plugin_evidence(args.flag("dry_run"), ctx),
+        "plugin.add" => plugin_add(args, ctx),
+        "plugin.remove" => plugin_remove(args, ctx),
         _ => None,
     }
 }
@@ -560,6 +572,498 @@ fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     }
     Some(Outcome {
         stdout,
+        stderr: String::new(),
+        code: 0,
+        emit_event: true,
+    })
+}
+
+/// `plugins._NAME`: `^[a-z][a-z0-9-]{1,39}$`, and not a YAML 1.1 word
+/// PyYAML would read as a bool or null.
+fn plugin_name(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    (2..=40).contains(&bytes.len())
+        && bytes[0].is_ascii_lowercase()
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
+        && !["yes", "no", "on", "off", "true", "false", "null"].contains(&text)
+}
+
+/// A version PyYAML reads as this same text: `<digits>.<digits>.<digits>`
+/// (two dots, so neither an int nor a float).
+fn plain_version(text: &str) -> bool {
+    let parts: Vec<&str> = text.split('.').collect();
+    parts.len() == 3
+        && parts.iter().all(|part| {
+            !part.is_empty() && part.len() <= 9 && part.bytes().all(|b| b.is_ascii_digit())
+        })
+}
+
+/// The `name` and `version` of a manifest whose text is only
+/// `name: <name>` and `version: <x.y.z>` lines (each once), blank lines and
+/// `#` comment lines. PyYAML reads that as a mapping of those two strings,
+/// which every check of `validate_manifest` passes. Anything else is None.
+fn strict_manifest(text: &str) -> Option<(String, String)> {
+    if odd_text(text) || text.starts_with("gAAAAA") || text.starts_with("CBV1") {
+        return None;
+    }
+    let mut name = None;
+    let mut version = None;
+    for line in text.split('\n') {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let (key, value) = line.split_once(": ")?;
+        match key {
+            "name" if name.is_none() && plugin_name(value) => name = Some(value.to_owned()),
+            "version" if version.is_none() && plain_version(value) => {
+                version = Some(value.to_owned())
+            }
+            _ => return None,
+        }
+    }
+    Some((name?, version?))
+}
+
+/// What is at `path`, without following a final link.
+enum Kind {
+    Absent,
+    Dir,
+    File,
+    Other,
+}
+
+fn kind(path: &Path) -> Option<Kind> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => Some(Kind::Other),
+        Ok(meta) if meta.is_dir() => Some(Kind::Dir),
+        Ok(meta) if meta.is_file() => Some(Kind::File),
+        Ok(_) => Some(Kind::Other),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(Kind::Absent),
+        Err(_) => None,
+    }
+}
+
+/// True when `path` is absent or a real folder whose whole tree holds only
+/// folders and regular files: `shutil.rmtree(ignore_errors=True)` and
+/// `remove_dir_all` then remove the same things.
+fn removable_tree(path: &Path) -> Option<bool> {
+    match kind(path)? {
+        Kind::Absent => Some(true),
+        Kind::Dir => {
+            for entry in std::fs::read_dir(path).ok()? {
+                let entry = entry.ok()?;
+                match kind(&entry.path())? {
+                    Kind::File => {}
+                    Kind::Dir => {
+                        if !removable_tree(&entry.path())? {
+                            return Some(false);
+                        }
+                    }
+                    _ => return Some(false),
+                }
+            }
+            Some(true)
+        }
+        _ => Some(false),
+    }
+}
+
+/// Every entry under `dir` (relative to `base`), each folder before its
+/// contents. None on a link, a special file, a non-UTF-8 name, a `.git`
+/// entry (which `copytree`'s ignore and `tree_hash` treat apart) or a read
+/// error.
+fn plugin_tree(base: &Path, dir: &Path, out: &mut Vec<(PathBuf, bool)>) -> Option<()> {
+    let mut entries: Vec<PathBuf> = Vec::new();
+    for entry in std::fs::read_dir(dir).ok()? {
+        entries.push(entry.ok()?.path());
+    }
+    entries.sort();
+    for path in entries {
+        let file_name = path.file_name()?.to_str()?;
+        if file_name == ".git" {
+            return None;
+        }
+        let relative = path.strip_prefix(base).ok()?.to_path_buf();
+        match kind(&path)? {
+            Kind::Dir => {
+                out.push((relative, true));
+                plugin_tree(base, &path, out)?;
+            }
+            Kind::File => out.push((relative, false)),
+            _ => return None,
+        }
+    }
+    Some(())
+}
+
+/// `calendar.now_utc().isoformat(timespec="seconds")` for a pinned
+/// `CAREERBREW_NOW` in UTC (`...+00:00` or `...Z`); None for any other form
+/// (an unpinned clock differs between two runs).
+fn pinned_utc() -> Option<String> {
+    let now = std::env::var("CAREERBREW_NOW").ok()?;
+    let body = now
+        .strip_suffix("+00:00")
+        .or_else(|| now.strip_suffix('Z'))?;
+    let b = body.as_bytes();
+    if b.len() != 19
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || b[10] != b'T'
+        || b[13] != b':'
+        || b[16] != b':'
+    {
+        return None;
+    }
+    let num = |from: usize, to: usize| -> Option<u32> {
+        let text = &body[from..to];
+        if text.bytes().all(|c| c.is_ascii_digit()) {
+            text.parse().ok()
+        } else {
+            None
+        }
+    };
+    let (year, month, day) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
+    let (hour, minute, second) = (num(11, 13)?, num(14, 16)?, num(17, 19)?);
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return None,
+    };
+    if year < 1 || day < 1 || day > days || hour > 23 || minute > 59 || second > 59 {
+        return None;
+    }
+    Some(format!("{body}+00:00"))
+}
+
+/// One `events.emit(event, status="ok", **fields)` row, keys sorted;
+/// `fields` are rendered JSON values keyed by names that sort between
+/// `event` and `status`.
+fn plugin_event(root: &Path, event: &str, fields: &[(&str, &str)]) {
+    if std::env::var("CAREERBREW_EVENTS").as_deref() == Ok("off") {
+        return;
+    }
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let mut row = String::from("{\"event\": ");
+    crate::render::py_string(event, &mut row);
+    for (key, value) in fields {
+        row.push_str(&format!(", \"{key}\": {value}"));
+    }
+    row.push_str(", \"status\": \"ok\", \"ts\": ");
+    crate::render::py_string(&crate::events::stamp(secs), &mut row);
+    row.push_str(", \"v\": ");
+    crate::render::py_string(crate::events::version(), &mut row);
+    row.push_str("}\n");
+    let logs = root.join("logs");
+    if std::fs::create_dir_all(&logs).is_ok() {
+        if let Ok(mut log) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(logs.join("events.jsonl"))
+        {
+            use std::io::Write;
+            let _ = log.write_all(row.as_bytes());
+        }
+    }
+}
+
+/// A plaintext data root (no sealed write can be made identical) that the
+/// vault context reads as Python does, with no redaction input but the
+/// plugin lock: `privacy.sensitive_terms` then reads only plugin terms.
+fn plain_plugin_home(ctx: &Ctx) -> Option<careerbrew_vault::transfer::Context> {
+    if !env_is_plain() {
+        return None;
+    }
+    for file in ["sensitive-terms.txt", "profile.yaml"] {
+        if !absent(&ctx.root.join(file))? {
+            return None;
+        }
+    }
+    let root_text = ctx.root.to_str()?;
+    if !root_text.starts_with('/')
+        || !plain_path(root_text)
+        || !root_text.is_ascii()
+        || ctx.root.components().any(|part| part.as_os_str() == ".git")
+    {
+        return None;
+    }
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != ctx.root || vault.store().encryption_enabled() {
+        return None;
+    }
+    // Python's `plugins._sync_command_sources` rewrites an existing agent
+    // fragment and runs agentbrew.
+    if !absent(&ctx.root.join("agentbrew/Agentfile.yaml"))? {
+        return None;
+    }
+    Some(vault)
+}
+
+/// The plugin lock when it is `{"plugins": {}}` or `{"plugins": {<name>:
+/// entry}}` with an entry that owns no command; None for any other shape
+/// (another plugin, other keys, a sealed or unreadable file). Holds the
+/// prior entry, if any.
+type Entry = Vec<(Canon, Canon)>;
+
+fn plugin_lock(
+    store: &careerbrew_vault::store::Store,
+    root: &Path,
+    name: &str,
+) -> Option<Option<Entry>> {
+    let path = root.join("plugins.lock.json");
+    match kind(&path)? {
+        Kind::Absent => return Some(None),
+        Kind::File => {}
+        _ => return None,
+    }
+    let text = store.read_text(&path, None, false).ok()??;
+    if text.starts_with("gAAAAA") || text.starts_with("CBV1") {
+        return None;
+    }
+    let Canon::Map(top) = careerbrew_vault::json_yaml::json_read(&text).ok()? else {
+        return None;
+    };
+    let [(Canon::Str(key), Canon::Map(plugins))] = top.as_slice() else {
+        return None;
+    };
+    if key != "plugins" || plugins.len() > 1 {
+        return None;
+    }
+    let Some((Canon::Str(installed), Canon::Map(entry))) = plugins.first() else {
+        return if plugins.is_empty() { Some(None) } else { None };
+    };
+    if installed != name {
+        return None;
+    }
+    let mut seen: Vec<&str> = Vec::new();
+    for (key, value) in entry {
+        let Canon::Str(key) = key else {
+            return None;
+        };
+        if seen.contains(&key.as_str()) {
+            return None;
+        }
+        seen.push(key);
+        if key == "commands" && !matches!(value, Canon::List(items) if items.is_empty()) {
+            return None;
+        }
+    }
+    Some(Some(entry.clone()))
+}
+
+fn entry_get<'a>(entry: &'a [(Canon, Canon)], key: &str) -> Option<&'a Canon> {
+    entry
+        .iter()
+        .find(|(name, _)| matches!(name, Canon::Str(name) if name == key))
+        .map(|(_, value)| value)
+}
+
+/// `plugins.add(source, allow_exec)` for a local folder holding a plain
+/// manifest (`strict_manifest`) and plain files, into a plaintext home
+/// with no other plugin, under a pinned clock. Git URLs, sealed homes,
+/// other plugins and any manifest beyond `name` and `version` go to Python.
+fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let vault = plain_plugin_home(ctx)?;
+    let store = vault.store();
+    let now = pinned_utc()?;
+    let allow_exec = args.flag("allow_exec");
+    let source = args.text("source")?;
+    let expanded = crate::events::expand_user(source, std::env::var("HOME").ok())?;
+    if !expanded.starts_with('/') {
+        return None;
+    }
+    let source_path = PathBuf::from(&expanded);
+    // Not a folder: Python runs `git clone`.
+    if !matches!(kind(&source_path)?, Kind::Dir) {
+        return None;
+    }
+    let local_path = std::fs::canonicalize(&source_path).ok()?;
+    let local_text = local_path.to_str()?.to_owned();
+    if !local_text.is_ascii() {
+        return None;
+    }
+    let real_root = std::fs::canonicalize(&ctx.root).ok()?;
+    if real_root.starts_with(&local_path) || local_path.starts_with(&real_root) {
+        return None;
+    }
+    let mut tree = Vec::new();
+    plugin_tree(&source_path, &source_path, &mut tree)?;
+    let manifest_file = source_path.join("careerbrew-plugin.yaml");
+    if !matches!(kind(&manifest_file)?, Kind::File) {
+        return None;
+    }
+    let (name, version) = strict_manifest(&std::fs::read_to_string(&manifest_file).ok()?)?;
+    let prior = plugin_lock(&store, &ctx.root, &name)?;
+    let first = match &prior {
+        None => now.clone(),
+        Some(entry) => {
+            let mut first = None;
+            for key in ["first_installed_at", "installed_at"] {
+                match entry_get(entry, key) {
+                    None | Some(Canon::Null) => {}
+                    Some(Canon::Str(text)) if text.is_empty() => {}
+                    Some(Canon::Str(text)) if text.is_ascii() => {
+                        first = Some(text.clone());
+                        break;
+                    }
+                    Some(_) => return None,
+                }
+            }
+            first.unwrap_or_else(|| now.clone())
+        }
+    };
+    let plugins = ctx.root.join("plugins");
+    if !matches!(kind(&plugins)?, Kind::Absent | Kind::Dir) {
+        return None;
+    }
+    let staging = plugins.join(".staging");
+    let dest = plugins.join(&name);
+    if !removable_tree(&staging)? || !removable_tree(&dest)? {
+        return None;
+    }
+    // `_migrate_legacy_commands` reads the old manifest when it is a file.
+    let old_manifest = dest.join("careerbrew-plugin.yaml");
+    match kind(&old_manifest)? {
+        Kind::Absent => {}
+        Kind::File => {
+            strict_manifest(&std::fs::read_to_string(&old_manifest).ok()?)?;
+        }
+        _ => return None,
+    }
+    // Writes start here, in Python's order.
+    std::fs::create_dir_all(&plugins).ok()?;
+    let _ = std::fs::remove_dir_all(&staging);
+    std::fs::create_dir(&staging).ok()?;
+    for (relative, is_dir) in &tree {
+        let target = staging.join(relative);
+        if *is_dir {
+            std::fs::create_dir(&target).ok()?;
+        } else {
+            std::fs::copy(source_path.join(relative), &target).ok()?;
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dest);
+    std::fs::rename(&staging, &dest).ok()?;
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o700)).ok()?;
+    let tree_sha = careerbrew_setup::plugins::tree_hash(&dest).ok()?;
+    let s = |text: &str| Canon::Str(text.to_owned());
+    let entry = Canon::Map(vec![
+        (s("name"), s(&name)),
+        (s("version"), s(&version)),
+        (s("source"), s("local-folder")),
+        (s("local_path"), s(&local_text)),
+        (s("tree_sha256"), s(&tree_sha)),
+        (s("installed_at"), s(&now)),
+        (s("first_installed_at"), s(&first)),
+        (s("exec_allowed"), Canon::Bool(allow_exec)),
+        (s("extends"), Canon::Null),
+        (s("commands"), Canon::List(Vec::new())),
+        (s("origin"), s(&format!("plugin:{name}"))),
+    ]);
+    let lock = Canon::Map(vec![(s("plugins"), Canon::Map(vec![(s(&name), entry)]))]);
+    store
+        .write_json(&ctx.root.join("plugins.lock.json"), &lock)
+        .ok()?;
+    plugin_event(&ctx.root, "plugin.add", &[]);
+    Some(Outcome {
+        stdout: format!(
+            "added plugin {name} {version} (plugin:{name}), exec_allowed={}\n",
+            if allow_exec { "True" } else { "False" }
+        ),
+        stderr: String::new(),
+        code: 0,
+        emit_event: true,
+    })
+}
+
+/// `plugins.remove(name)` without `--purge-data`, when `name` is the only
+/// plugin installed and owns no command: its folder goes, the lock keeps
+/// no plugin, and the derived outputs (`out/`, `cache/`,
+/// `jobs/strategy.json`) are deleted.
+fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if args.flag("purge_data") {
+        return None;
+    }
+    let name = args.text("name")?;
+    if !plugin_name(name) {
+        return None;
+    }
+    let vault = plain_plugin_home(ctx)?;
+    let store = vault.store();
+    // Not installed: Python prints its error.
+    plugin_lock(&store, &ctx.root, name)??;
+    let plugins = ctx.root.join("plugins");
+    if !matches!(kind(&plugins)?, Kind::Absent | Kind::Dir) {
+        return None;
+    }
+    let folder = plugins.join(name);
+    if !removable_tree(&folder)? {
+        return None;
+    }
+    // `installed(check=False)` and `_migrate_legacy_commands` read the
+    // manifest; it must parse as a mapping that does not extend itself.
+    let manifest = folder.join("careerbrew-plugin.yaml");
+    match kind(&manifest)? {
+        Kind::Absent => {}
+        Kind::File => {
+            let text = store.read_text(&manifest, None, false).ok()??;
+            if odd_text(&text) || text.starts_with("gAAAAA") || text.starts_with("CBV1") {
+                return None;
+            }
+            match careerbrew_vault::json_yaml::yaml_read(&text).ok()? {
+                Canon::Null => {}
+                Canon::Map(items) => {
+                    let mut seen: Vec<&str> = Vec::new();
+                    for (key, value) in &items {
+                        let Canon::Str(key) = key else {
+                            return None;
+                        };
+                        if seen.contains(&key.as_str()) {
+                            return None;
+                        }
+                        seen.push(key);
+                        if key == "extends" && matches!(value, Canon::Str(base) if base == name) {
+                            return None;
+                        }
+                    }
+                }
+                _ => return None,
+            }
+        }
+        _ => return None,
+    }
+    for derived in ["out", "cache"] {
+        if !removable_tree(&ctx.root.join(derived))? {
+            return None;
+        }
+    }
+    let strategy = ctx.root.join("jobs/strategy.json");
+    if matches!(kind(&strategy)?, Kind::Dir) {
+        return None;
+    }
+    std::fs::create_dir_all(&plugins).ok()?;
+    let _ = std::fs::remove_dir_all(&folder);
+    let lock = Canon::Map(vec![(
+        Canon::Str("plugins".to_owned()),
+        Canon::Map(Vec::new()),
+    )]);
+    store
+        .write_json(&ctx.root.join("plugins.lock.json"), &lock)
+        .ok()?;
+    for derived in ["out", "cache"] {
+        let _ = std::fs::remove_dir_all(ctx.root.join(derived));
+    }
+    let _ = std::fs::remove_file(&strategy);
+    plugin_event(&ctx.root, "plugin.remove", &[("purged", "0")]);
+    Some(Outcome {
+        stdout: format!("removed plugin {name}; purged 0 record(s)\n"),
         stderr: String::new(),
         code: 0,
         emit_event: true,
