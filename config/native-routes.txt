@@ -197,7 +197,7 @@ pair.init native
 pair.join native
 sync.export native
 sync.import native
-day.log python
+day.log native
 day.inbox native
 day.accept-all native
 day.dismiss-all native
