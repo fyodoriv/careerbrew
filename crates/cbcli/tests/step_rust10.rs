@@ -1103,6 +1103,15 @@ fn draft_show_comparison_detects_a_planted_difference() {
 
 // ---------- wave 10: jobs scan, jobs linkedin-import, research page, mail scan ----------
 
+/// The wave 10 commands these cases cover, by route key (parity.rs looks for each one).
+#[allow(dead_code)]
+const WAVE10_COMMANDS: [&str; 4] = [
+    "jobs.scan",
+    "jobs.linkedin-import",
+    "research.page",
+    "mail.scan",
+];
+
 const POSTING_OTHER: &str = r#"{"p1": {"id": "p1", "company": "Example Co", "title": "Backend engineer", "location": "Remote", "remote": true, "url": "https://jobs.example.com/p1", "description": "", "salary_min": null, "salary_max": 150000, "seniority": 2, "skills": ["python", "sql"], "origin": "user", "tier_hint": null, "region": "", "source_name": "Greenhouse"}}"#;
 const POSTING_LINKEDIN: &str = r#"{"li1": {"id": "li1", "company": "Sample Inc", "title": "Platform developer", "location": "", "remote": false, "url": "", "description": "", "salary_min": null, "salary_max": null, "seniority": 3, "skills": [], "origin": "user", "tier_hint": "target", "region": "", "source_name": "LinkedIn saved"}}"#;
 
