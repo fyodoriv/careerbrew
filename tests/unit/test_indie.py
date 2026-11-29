@@ -53,8 +53,11 @@ def apps(tmp_path, monkeypatch):
 
 
 def _activate(name: str, kind: str = "product") -> None:
-    indie.set_bet(name, kind=kind, hypothesis=f"{CANARY} people pay for {name}", metric="weekly users", success=10, pivot=3)
+    indie.set_bet(name, kind=kind, hypothesis=f"{CANARY} people pay for {name}", metric="weekly users", success=10, pivot=3, measure=BASELINE)
     assert cli.main(["indie", "decide", name, "activate", "--yes"]) == 0
+
+
+BASELINE = f'{sys.executable} -c "print(5)"'
 
 
 def _plan() -> dict:
@@ -85,7 +88,7 @@ def test_only_the_owner_activates_a_bet_and_only_with_a_full_hypothesis(capsys):
     assert cli.main(["indie", "decide", "alpha", "activate"]) == 2
     assert "add --yes after the owner says so" in capsys.readouterr().out
     assert cli.main(["indie", "decide", "alpha", "activate", "--yes"]) == 2
-    assert "lacks kind, hypothesis, metric, success, pivot" in capsys.readouterr().out
+    assert "lacks kind, hypothesis, metric, success, pivot, measure" in capsys.readouterr().out
     _activate("alpha")
     assert indie.bets()["alpha"]["state"] == "active"
     assert "alpha" in projects._load()  # noqa: SLF001 (a session needs the project record)
@@ -285,7 +288,7 @@ def test_a_failed_measure_command_records_no_reading(apps):
     indie.set_bet("alpha", measure=f'{sys.executable} -c "print(0); raise SystemExit(3)"')
     with pytest.raises(indie.IndieError, match="failed .exit 3.: no reading recorded"):
         indie.measure("alpha")
-    assert indie.readings("alpha") == []
+    assert [r.get("baseline") for r in indie.readings("alpha")] == [True]  # only the baseline that activation took
     with pytest.raises(indie.IndieError, match="unbalanced quote"):
         indie.set_bet("alpha", measure="echo 'open")
 
@@ -312,3 +315,28 @@ def test_the_trend_is_total_cost_over_total_outcomes():
     assert indie.plan()["coverage"]["with_task"] == 0
     with pytest.raises(indie.IndieError, match="--by is a date"):
         indie.set_goal(100, "soon")
+
+
+def test_measurement_comes_before_the_bet(capsys):
+    """Owner, 2026-11-29: a bet is activated only with a measure command that runs; its first reading is the baseline."""
+    indie.scan()
+    indie.set_bet("alpha", kind="product", hypothesis=f"{CANARY} people pay", metric="weekly users", success=10, pivot=3)
+    assert cli.main(["indie", "decide", "alpha", "activate", "--yes"]) == 2
+    assert "lacks measure" in capsys.readouterr().out
+    indie.set_bet("alpha", measure=f'{sys.executable} -c "raise SystemExit(4)"')
+    with pytest.raises(indie.IndieError, match="baseline reading failed"):
+        indie.decide("alpha", "activate")
+    assert indie.bets()["alpha"]["state"] == "proposed" and indie.readings("alpha") == []
+    indie.set_bet("alpha", measure=f'{sys.executable} -c "print(1)"')
+    assert indie.decide("alpha", "activate")["state"] == "active"
+    assert [(r["value"], r.get("baseline")) for r in indie.readings("alpha")] == [(1.0, True)]
+    indie.measure("alpha", 1)  # one PIVOT reading after the baseline: the baseline never counts toward a hold
+    assert not indie.held("alpha", indie.bets()["alpha"])
+
+
+def test_an_active_bet_with_no_measure_command_builds_it_first():
+    indie.scan()
+    _activate("alpha")
+    indie.set_bet("alpha", measure="")
+    row = next(b for b in _plan()["bets"] if b["bet"] == "alpha")
+    assert row["slot"] and row["next"]["kind"] == "measure" and "measurement comes first" in row["reason"]

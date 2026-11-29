@@ -22,7 +22,7 @@ git -C "$SCRATCH/apps/alpha" -c user.name=t -c user.email=t@example.com -c commi
 cb config set indie_roots "$SCRATCH/apps" >/dev/null
 cb indie scan >/dev/null
 expect "$(cb indie run --json)" '"questions": ["alpha"]' "no hypothesis yet: a question"
-cb indie bet alpha --kind sponsors --hypothesis "CANARYOPTION teams fund the tool" --metric "sponsors" --success 5 --pivot 1 >/dev/null
+cb indie bet alpha --kind sponsors --hypothesis "CANARYOPTION teams fund the tool" --metric "sponsors" --success 5 --pivot 1 --measure "echo 0" >/dev/null
 expect "$(cb indie run --json)" '"questions": ["alpha"]' "a saved option is still a question until the owner activates it"
 expect "$(cb indie decide alpha activate 2>&1 || true)" "add --yes after the owner says so" "error case: an agent cannot activate an option"
 expect "$(cb indie decide alpha activate --yes)" "bet alpha: active" "the owner's yes activates the picked option"

@@ -11,6 +11,7 @@ Process rules of `/indie` (the founder), and its verdicts on the lessons of `/wo
 - [L-indie-1] Give an untried bet one session before you rank it by its return (simulation, 200 seeds: 38.5% fewer agent-hours per outcome than round-robin by week 8)
 - [L-indie-2] Hold a bet after two readings under its pivot line until the owner decides
 - [L-indie-3] Batch every hypothesis question into one ask; a bet with no hypothesis gets no agent time
+- [L-indie-4] Measurement comes before the bet: activation needs a measure command that runs, and its first reading is the baseline (owner rule)
 
 ## Verdicts on /work lessons
 
@@ -18,4 +19,4 @@ Process rules of `/indie` (the founder), and its verdicts on the lessons of `/wo
 - [L-work-2] adopted: a session saves each ask and the owner gets one batched ask
 - [L-work-3] adopted: one session per bet, reused all day, with claims on shared pull requests
 
-Peer source reviewed at: 125e6f64
+Peer source reviewed at: 64bc41ac

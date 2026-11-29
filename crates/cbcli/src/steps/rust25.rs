@@ -721,7 +721,8 @@ fn no_bet(ident: &str) -> String {
     format!("no bet {ident} (careerbrew indie bets; careerbrew indie scan finds new repos)")
 }
 
-/// `indie.ready(b)`: what a bet lacks before it may get agent time.
+/// `indie.ready(b)`: what a bet lacks before it may be activated. The
+/// measure command comes first: no bet without a stable way to read it.
 fn ready(b: &Canon) -> Vec<String> {
     let mut out = Vec::new();
     for key in ["kind", "hypothesis", "metric"] {
@@ -733,6 +734,9 @@ fn ready(b: &Canon) -> Vec<String> {
         if matches!(get(b, key), None | Some(Canon::Null)) {
             out.push(key.to_owned());
         }
+    }
+    if get(b, "measure").is_none_or(falsy) {
+        out.push("measure".to_owned());
     }
     out
 }
@@ -872,7 +876,7 @@ fn indie_decide(args: &Parsed, files: &Files) -> Option<Outcome> {
     let lack = ready(&b);
     if active && !lack.is_empty() {
         files.touch("indie")?;
-        return indie_error(&format!("bet {ident} cannot be active yet: it lacks {} (careerbrew indie bet {ident} --kind ... --hypothesis ... --metric ... --success N --pivot N)", lack.join(", ")));
+        return indie_error(&format!("bet {ident} cannot be active yet: it lacks {} (careerbrew indie bet {ident} --kind ... --hypothesis ... --metric ... --success N --pivot N --measure '<command>')", lack.join(", ")));
     }
     None
 }
