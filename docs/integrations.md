@@ -319,6 +319,15 @@ More than 20 new refs in one change: the rest are proposed (`work project show`)
 
 `careerbrew exercises sync --leetcode <username>` reads the recent accepted submissions of a public LeetCode profile through LeetCode's public GraphQL endpoint (no login, no cookies; an unofficial endpoint that LeetCode may change; personal use). Only the ~20 most recent solves are public, so run it now and then; matches accumulate. `careerbrew exercises sync <slug> ...` marks problems solved without any network call. For a full sync of every solved problem (LeetCode shows per-problem history only to the logged-in user), copy the `LEETCODE_SESSION` and `csrftoken` cookies from your browser on leetcode.com into `.env` as `LEETCODE_SESSION` and `LEETCODE_CSRF`; they never leave your machine except to leetcode.com. The cookie expires after a few weeks; refresh it then. The full sync uses an unofficial endpoint with your own session cookie, it may be against the site's terms, it is off by default, and manual marking (`careerbrew exercises sync <slug> ...`) is the safe way.
 
+## Tech Interview Handbook (research source, read-only)
+
+careerbrew tracks how much of the [Tech Interview Handbook](https://github.com/yangshun/tech-interview-handbook) it teaches. Nothing runs at app time; this is a repo research source.
+
+- **License and access terms**: the repository is public under the MIT license (its `LICENSE` at the pinned commit). Reading the tree and the page front matter with a script is allowed. careerbrew stores only ids, paths, URLs and git blob ids, never page text.
+- **Pinned source**: `knowledge/research/tech-interview-handbook-manifest.json` lists every Markdown file at one commit. Rebuild it with `uv run python scripts/gen-handbook-manifest.py` (network: one GitHub API call plus one raw read per published page; `GITHUB_TOKEN` raises the rate limit). `--check` exits 1 when the committed manifest differs from the source. `--ref <sha>` moves the pin.
+- **Decisions**: `knowledge/research/tech-interview-handbook-coverage.yaml` gives each file its URL, section, access (`public`, `unlisted`, `repo-only`), an include or exclude decision with a reason, and for included items the consumer skills, the card boundary (`public` deck, `private` owner answers, or `none`) and the coverage level with evidence.
+- **Check**: `uv run python scripts/check-handbook-coverage.py` (gate step `handbook`, offline). `--gaps` lists the included items careerbrew does not cover yet; task `handbook-interview-import` in `TASKS.md` imports them.
+
 ## Notion
 
 careerbrew does not sync with Notion. The `notion-import` skill reads your Notion career pages through the agent's Notion connector, writes a bundle to `<data root>/imports/notion/`, and runs `careerbrew import notion`. Nothing is ever written to Notion. Re-run the skill after you edit Notion; the import replaces what the last import wrote and keeps your practice history.

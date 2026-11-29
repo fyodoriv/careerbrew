@@ -1,0 +1,667 @@
+{
+  "source": "https://github.com/yangshun/tech-interview-handbook",
+  "revision": "e1d28e8886c0b6ff3e50da991ce0e895134ddc59",
+  "license": "MIT (repository LICENSE at this revision)",
+  "scope": "every .md and .mdx file in the repository tree at the revision",
+  "generated_by": "scripts/gen-handbook-manifest.py",
+  "count": 73,
+  "items": [
+    {
+      "id": "tih-agents",
+      "path": "AGENTS.md",
+      "blob": "f190a523475bd20cd0b048490449019dc2af17ef",
+      "kind": "meta",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/AGENTS.md",
+      "site_url": null,
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-code-of-conduct",
+      "path": "CODE_OF_CONDUCT.md",
+      "blob": "13483ded2c795cd49170834c79616252851ad088",
+      "kind": "meta",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/CODE_OF_CONDUCT.md",
+      "site_url": null,
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-contributing",
+      "path": "CONTRIBUTING.md",
+      "blob": "138aafd2c18fc915051cfc1d8a804b3ca6a48a78",
+      "kind": "meta",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/CONTRIBUTING.md",
+      "site_url": null,
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-readme",
+      "path": "README.md",
+      "blob": "fd6916d7b061a112b3e0698c7e6ebdb4d2d3d763",
+      "kind": "meta",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/README.md",
+      "site_url": null,
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-algorithms-readme",
+      "path": "algorithms/README.md",
+      "blob": "bda76ae69006dd65663da3fab241a8f88e9051c9",
+      "kind": "meta",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/algorithms/README.md",
+      "site_url": null,
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-apps-portal-readme",
+      "path": "apps/portal/README.md",
+      "blob": "e37ef87fa2e95f7a71b3a578d63dac7a1cd8ee9a",
+      "kind": "meta",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/portal/README.md",
+      "site_url": null,
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-apps-website-readme",
+      "path": "apps/website/README.md",
+      "blob": "911e946e3dba5b719f73635b23c6cb6ebbe2d5c9",
+      "kind": "meta",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/README.md",
+      "site_url": null,
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-blog-2019-11-03-are-front-end-development-enough-for-a-career",
+      "path": "apps/website/blog/2019-11-03-are-front-end-development-enough-for-a-career.md",
+      "blob": "e1afefaca502205ac30d5c7fde60e469a31af87c",
+      "kind": "blog",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/blog/2019-11-03-are-front-end-development-enough-for-a-career.md",
+      "site_url": "https://www.techinterviewhandbook.org/blog/are-front-end-development-skills-enough-for-a-career/",
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-blog-2020-05-28-summing-root-to-leaf-numbers",
+      "path": "apps/website/blog/2020-05-28-summing-root-to-leaf-numbers.md",
+      "blob": "deb531e53b8c683faabb830e986bd0bfd5ed994f",
+      "kind": "blog",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/blog/2020-05-28-summing-root-to-leaf-numbers.md",
+      "site_url": "https://www.techinterviewhandbook.org/blog/summing-root-to-leaf-numbers/",
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-blog-2021-04-12-importance-of-communicating-effectively-as-an-engineer",
+      "path": "apps/website/blog/2021-04-12-importance-of-communicating-effectively-as-an-engineer.md",
+      "blob": "cb7ba9314f9290301c2ae215f4b0af1b130c4b7f",
+      "kind": "blog",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/blog/2021-04-12-importance-of-communicating-effectively-as-an-engineer.md",
+      "site_url": "https://www.techinterviewhandbook.org/blog/importance-of-communicating-effectively-as-engineers/",
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-blog-2021-08-19-facebook-career-questions-and-answers",
+      "path": "apps/website/blog/2021-08-19-facebook-career-questions-and-answers.md",
+      "blob": "cb3cf9ca9355999e296fd4e296c739cbb41e826e",
+      "kind": "blog",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/blog/2021-08-19-facebook-career-questions-and-answers.md",
+      "site_url": "https://www.techinterviewhandbook.org/blog/facebook-career-questions-and-answers/",
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-blog-2021-08-28-front-end-career-questions",
+      "path": "apps/website/blog/2021-08-28-front-end-career-questions.md",
+      "blob": "be8273c60445f23e9d868fab114fa0b7b846229d",
+      "kind": "blog",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/blog/2021-08-28-front-end-career-questions.md",
+      "site_url": "https://www.techinterviewhandbook.org/blog/front-end-career-questions/",
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-blog-2021-08-29-resume-improvement-case-study",
+      "path": "apps/website/blog/2021-08-29-resume-improvement-case-study.md",
+      "blob": "c00e5c2031b95d41d3bc1a63759584e6b26a8a49",
+      "kind": "blog",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/blog/2021-08-29-resume-improvement-case-study.md",
+      "site_url": "https://www.techinterviewhandbook.org/blog/resume-improvement-case-study/",
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-blog-2021-08-30-a-glimpse-into-front-end-interviews",
+      "path": "apps/website/blog/2021-08-30-a-glimpse-into-front-end-interviews.md",
+      "blob": "bbf5a91a0a73653d56b1fef0445887b26f71837a",
+      "kind": "blog",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/blog/2021-08-30-a-glimpse-into-front-end-interviews.md",
+      "site_url": "https://www.techinterviewhandbook.org/blog/a-glimpse-into-front-end-interviews/",
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-blog-2021-10-30-my-experience-working-as-a-meta-engineer",
+      "path": "apps/website/blog/2021-10-30-my-experience-working-as-a-meta-engineer.md",
+      "blob": "19ae1fef2d9ec6c9e012f880c37cfe11a56eb9b0",
+      "kind": "blog",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/blog/2021-10-30-my-experience-working-as-a-meta-engineer.md",
+      "site_url": "https://www.techinterviewhandbook.org/blog/my-experience-working-as-a-meta-facebook-engineer/",
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-blog-2021-12-23-front-end-vs-back-end-system-design-interviews",
+      "path": "apps/website/blog/2021-12-23-front-end-vs-back-end-system-design-interviews.md",
+      "blob": "2966cad8390b28fa259135d82f17b1a3cf9e1bc9",
+      "kind": "blog",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/blog/2021-12-23-front-end-vs-back-end-system-design-interviews.md",
+      "site_url": "https://www.techinterviewhandbook.org/blog/front-end-vs-back-end-system-design-interviews/",
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-blog-2022-04-20-take-control-over-your-coding-interview",
+      "path": "apps/website/blog/2022-04-20-take-control-over-your-coding-interview.md",
+      "blob": "06c7db1333be1a742da62b923e0c6beb98cf8355",
+      "kind": "blog",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/blog/2022-04-20-take-control-over-your-coding-interview.md",
+      "site_url": "https://www.techinterviewhandbook.org/blog/take-control-over-your-coding-interview/",
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-blog-2022-04-21-why-you-should-include-debugging-in-the-interview-process",
+      "path": "apps/website/blog/2022-04-21-why-you-should-include-debugging-in-the-interview-process.md",
+      "blob": "3c712561e65fa140f13963c00d6fbfda2f3ea205",
+      "kind": "blog",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/blog/2022-04-21-why-you-should-include-debugging-in-the-interview-process.md",
+      "site_url": "https://www.techinterviewhandbook.org/blog/why-you-should-include-debugging-in-the-interview-process/",
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-blog-2022-07-09-getting-a-tech-job-as-an-undergraduate",
+      "path": "apps/website/blog/2022-07-09-getting-a-tech-job-as-an-undergraduate.md",
+      "blob": "5d375354c26883f55e032c0d27cc5c4b19f73de4",
+      "kind": "blog",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/blog/2022-07-09-getting-a-tech-job-as-an-undergraduate.md",
+      "site_url": "https://www.techinterviewhandbook.org/blog/getting-a-tech-job-as-an-undergraduate/",
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-blog-2023-05-17-how-to-have-successful-software-engineering-internship",
+      "path": "apps/website/blog/2023-05-17-how-to-have-successful-software-engineering-internship.md",
+      "blob": "098d5384f6879051be38f5b8302143eace1cc767",
+      "kind": "blog",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/blog/2023-05-17-how-to-have-successful-software-engineering-internship.md",
+      "site_url": "https://www.techinterviewhandbook.org/blog/how-to-have-successful-software-engineering-internship/",
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-courses-algorithmcourses",
+      "path": "apps/website/contents/_courses/AlgorithmCourses.md",
+      "blob": "976ccb70510273c7934532f8a5fb7b581248ec36",
+      "kind": "partial",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/_courses/AlgorithmCourses.md",
+      "site_url": null,
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-algorithms-template",
+      "path": "apps/website/contents/algorithms/__template__.md",
+      "blob": "c203c5d02c56087844f7550a7e43516008356cbd",
+      "kind": "partial",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/__template__.md",
+      "site_url": null,
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-algorithms-array",
+      "path": "apps/website/contents/algorithms/array.md",
+      "blob": "c9e354bb74c2400e0f82dbe1b8c52e8d171bafcb",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/array.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/array/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-algorithms-binary",
+      "path": "apps/website/contents/algorithms/binary.md",
+      "blob": "4ae7202469bfc1ea10a92895a7243cd569f56c37",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/binary.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/binary/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-algorithms-dynamic-programming",
+      "path": "apps/website/contents/algorithms/dynamic-programming.md",
+      "blob": "ed5bbfc0132755deeb8bece182882be5102981bd",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/dynamic-programming.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/dynamic-programming/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-algorithms-geometry",
+      "path": "apps/website/contents/algorithms/geometry.md",
+      "blob": "dff02f4c27753599517d961d493b3208e96ac6cb",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/geometry.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/geometry/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-algorithms-graph",
+      "path": "apps/website/contents/algorithms/graph.md",
+      "blob": "77fab1b3aa5d2618336035a391fe3961bf4abe96",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/graph.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/graph/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-algorithms-hash-table",
+      "path": "apps/website/contents/algorithms/hash-table.md",
+      "blob": "e6a4f1758b188baed89efb461ec5f9785ec518c4",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/hash-table.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/hash-table/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-algorithms-heap",
+      "path": "apps/website/contents/algorithms/heap.md",
+      "blob": "9e5a6606e7e4b7626a8975e6edfb737d203600f3",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/heap.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/heap/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-algorithms-interval",
+      "path": "apps/website/contents/algorithms/interval.md",
+      "blob": "f3cbb82838f622480d44b96ee6dea7a99b34c3a6",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/interval.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/interval/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-algorithms-linked-list",
+      "path": "apps/website/contents/algorithms/linked-list.md",
+      "blob": "38dd9d7eda4f22bc0ecdab18952bb3271c195780",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/linked-list.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/linked-list/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-algorithms-math",
+      "path": "apps/website/contents/algorithms/math.md",
+      "blob": "683514650470e60de470a035354fcf6ed98ece33",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/math.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/math/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-algorithms-matrix",
+      "path": "apps/website/contents/algorithms/matrix.md",
+      "blob": "58128fec9e034eb9f9efac341c7bcaab4603ef67",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/matrix.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/matrix/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-algorithms-oop",
+      "path": "apps/website/contents/algorithms/oop.md",
+      "blob": "cd6244ab09c539bccbfc9f5898fde4f4bd380eb3",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/oop.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/oop/",
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-algorithms-queue",
+      "path": "apps/website/contents/algorithms/queue.md",
+      "blob": "3d3309b286b9ae01512c9757460d9fa51bbe6035",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/queue.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/queue/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-algorithms-recursion",
+      "path": "apps/website/contents/algorithms/recursion.md",
+      "blob": "94bc6dcc03759c4ee82949c34beb0e546f5a783d",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/recursion.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/recursion/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-algorithms-sorting-searching",
+      "path": "apps/website/contents/algorithms/sorting-searching.md",
+      "blob": "ab01716642fb376bfecb3fd76741657ac514303c",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/sorting-searching.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/sorting-searching/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-algorithms-stack",
+      "path": "apps/website/contents/algorithms/stack.md",
+      "blob": "1b2f8935f2b8822cc356bc0296f4e4468948b022",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/stack.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/stack/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-algorithms-string",
+      "path": "apps/website/contents/algorithms/string.md",
+      "blob": "77d8adc854bc6268b90f470457afae81d33ba08d",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/string.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/string/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-algorithms-study-cheatsheet",
+      "path": "apps/website/contents/algorithms/study-cheatsheet.md",
+      "blob": "e1cc3bc5b730ecf63cc104cdf48b793c4a37d789",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/study-cheatsheet.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/study-cheatsheet/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-algorithms-tree",
+      "path": "apps/website/contents/algorithms/tree.md",
+      "blob": "66a1ee4db5f4ba2643bc2c09bd0d91731521a9ab",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/tree.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/tree/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-algorithms-trie",
+      "path": "apps/website/contents/algorithms/trie.md",
+      "blob": "3e70298b6fb8ccb8c3983f527bb954bd310da0d1",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/trie.md",
+      "site_url": "https://www.techinterviewhandbook.org/algorithms/trie/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-behavioral-interview-questions",
+      "path": "apps/website/contents/behavioral-interview-questions.md",
+      "blob": "cabbd9d5abc925f15f30ea0e6244aaa2b3a504a3",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/behavioral-interview-questions.md",
+      "site_url": "https://www.techinterviewhandbook.org/behavioral-interview-questions/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-behavioral-interview-rubrics",
+      "path": "apps/website/contents/behavioral-interview-rubrics.md",
+      "blob": "a464b91929cd2d76efcb6615fe026510cbabc0b7",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/behavioral-interview-rubrics.md",
+      "site_url": "https://www.techinterviewhandbook.org/behavioral-interview-rubrics/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-behavioral-interview-senior-candidates",
+      "path": "apps/website/contents/behavioral-interview-senior-candidates.md",
+      "blob": "8f7b74ce40b3f2e6ac7307bb7222dbcfc3aae07f",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/behavioral-interview-senior-candidates.md",
+      "site_url": "https://www.techinterviewhandbook.org/behavioral-interview-senior-candidates/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-behavioral-interview",
+      "path": "apps/website/contents/behavioral-interview.md",
+      "blob": "4f0d91a866d94e6edcfe1bf7ac5b9ff87b7e61bf",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/behavioral-interview.md",
+      "site_url": "https://www.techinterviewhandbook.org/behavioral-interview/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-best-coding-interview-courses",
+      "path": "apps/website/contents/best-coding-interview-courses.md",
+      "blob": "dcbac3c8af5397e3af3053ae4785179baa18eecc",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/best-coding-interview-courses.md",
+      "site_url": "https://www.techinterviewhandbook.org/best-coding-interview-courses/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-best-practice-questions",
+      "path": "apps/website/contents/best-practice-questions.md",
+      "blob": "d6f3fed35bc0f19628da296add140f9beaea1031",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/best-practice-questions.md",
+      "site_url": "https://www.techinterviewhandbook.org/best-practice-questions/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-career-growth",
+      "path": "apps/website/contents/career-growth.md",
+      "blob": "79bda0b046eca32b13f3451d0588237a8d7ba881",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/career-growth.md",
+      "site_url": "https://www.techinterviewhandbook.org/career-growth/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-choosing-between-companies",
+      "path": "apps/website/contents/choosing-between-companies.md",
+      "blob": "6784935ca0ca8d20c8422770e6567f204e5b32e9",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/choosing-between-companies.md",
+      "site_url": "https://www.techinterviewhandbook.org/choosing-between-companies/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-coding-interview-cheatsheet",
+      "path": "apps/website/contents/coding-interview-cheatsheet.md",
+      "blob": "c15363c2c8e00b917eedfdaabae927c2aef52f45",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/coding-interview-cheatsheet.md",
+      "site_url": "https://www.techinterviewhandbook.org/coding-interview-cheatsheet/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-coding-interview-prep",
+      "path": "apps/website/contents/coding-interview-prep.md",
+      "blob": "1b0138ce53d424a01d9e0a2d2f83fb4f679eb9cb",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/coding-interview-prep.md",
+      "site_url": "https://www.techinterviewhandbook.org/coding-interview-prep/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-coding-interview-rubrics",
+      "path": "apps/website/contents/coding-interview-rubrics.md",
+      "blob": "23c4faa9e996082b5e1b23e7a75c57d488f07b78",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/coding-interview-rubrics.md",
+      "site_url": "https://www.techinterviewhandbook.org/coding-interview-rubrics/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-coding-interview-study-plan",
+      "path": "apps/website/contents/coding-interview-study-plan.md",
+      "blob": "ce1b4f004b4a1d445092a157d95acdcff4f91aba",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/coding-interview-study-plan.md",
+      "site_url": "https://www.techinterviewhandbook.org/coding-interview-study-plan/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-coding-interview-techniques",
+      "path": "apps/website/contents/coding-interview-techniques.md",
+      "blob": "4184a281fe7326a609eb3f973918c7f7c5591b54",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/coding-interview-techniques.md",
+      "site_url": "https://www.techinterviewhandbook.org/coding-interview-techniques/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-engineering-levels",
+      "path": "apps/website/contents/engineering-levels.md",
+      "blob": "2e5392067961b5eb76fb5eec319d454f7fb54d6d",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/engineering-levels.md",
+      "site_url": "https://www.techinterviewhandbook.org/engineering-levels/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-final-questions",
+      "path": "apps/website/contents/final-questions.md",
+      "blob": "3709735044a8eb15897c6e8d19b8c39a1a5f896f",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/final-questions.md",
+      "site_url": "https://www.techinterviewhandbook.org/final-questions/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-interview-formats-top-companies",
+      "path": "apps/website/contents/interview-formats-top-companies.md",
+      "blob": "5eb061ce2770024f58c6f056b9c401134988aea9",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/interview-formats-top-companies.md",
+      "site_url": "https://www.techinterviewhandbook.org/interview-formats-top-companies/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-interviewer-cheatsheet",
+      "path": "apps/website/contents/interviewer-cheatsheet.md",
+      "blob": "33fd3be2c23567a0d80d5cb359fb50ac471ac0c5",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/interviewer-cheatsheet.md",
+      "site_url": "https://www.techinterviewhandbook.org/interviewer-cheatsheet/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-landscape",
+      "path": "apps/website/contents/landscape.md",
+      "blob": "3b4dbf23731d87b2062ebcef7296b0f06019557c",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/landscape.md",
+      "site_url": "https://www.techinterviewhandbook.org/landscape/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-mock-interviews",
+      "path": "apps/website/contents/mock-interviews.md",
+      "blob": "5c248ef0b1f4cca62163f0e25038a8df0c2a0363",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/mock-interviews.md",
+      "site_url": "https://www.techinterviewhandbook.org/mock-interviews/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-negotiation-rules",
+      "path": "apps/website/contents/negotiation-rules.md",
+      "blob": "b01a68988f8dfdce01837a5837300cb32d3363d8",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/negotiation-rules.md",
+      "site_url": "https://www.techinterviewhandbook.org/negotiation-rules/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-negotiation",
+      "path": "apps/website/contents/negotiation.md",
+      "blob": "d98a6abd083862ec14d5d361ddf813b0987dc7ce",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/negotiation.md",
+      "site_url": "https://www.techinterviewhandbook.org/negotiation/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-programming-languages-for-coding-interviews",
+      "path": "apps/website/contents/programming-languages-for-coding-interviews.md",
+      "blob": "b9a4eafb1d23e4c9f8634206aaa32320dcfd90e1",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/programming-languages-for-coding-interviews.md",
+      "site_url": "https://www.techinterviewhandbook.org/programming-languages-for-coding-interviews/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-resume-old",
+      "path": "apps/website/contents/resume-old.md",
+      "blob": "8775be5ce5641a365d4dbc8878ff1035f476695c",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/resume-old.md",
+      "site_url": "https://www.techinterviewhandbook.org/resume-overview/",
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-resume",
+      "path": "apps/website/contents/resume.md",
+      "blob": "25a6487f7630be14f4bf98ec89e8afedd04fe3cc",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/resume.md",
+      "site_url": "https://www.techinterviewhandbook.org/resume/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-self-introduction",
+      "path": "apps/website/contents/self-introduction.md",
+      "blob": "e7b2b99a6099ac1e105ce58e610977ddfe2a34f5",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/self-introduction.md",
+      "site_url": "https://www.techinterviewhandbook.org/self-introduction/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-software-engineering-interview-guide",
+      "path": "apps/website/contents/software-engineering-interview-guide.md",
+      "blob": "7f316a6b9b67577153079485070a5a3010612c36",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/software-engineering-interview-guide.md",
+      "site_url": "https://www.techinterviewhandbook.org/software-engineering-interview-guide/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-system-design",
+      "path": "apps/website/contents/system-design.md",
+      "blob": "4a3cbb5fdda808eccdc8e622f57fc0bf0f611604",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/system-design.md",
+      "site_url": "https://www.techinterviewhandbook.org/system-design/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-understanding-compensation",
+      "path": "apps/website/contents/understanding-compensation.md",
+      "blob": "4c0a811dd1edf855132c79a8c40101de85c562bb",
+      "kind": "guide",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/understanding-compensation.md",
+      "site_url": "https://www.techinterviewhandbook.org/understanding-compensation/",
+      "in_sidebar": true
+    },
+    {
+      "id": "tih-experimental-front-end-readme",
+      "path": "apps/website/experimental/front-end/README.md",
+      "blob": "8374975de095e2e1d33928ae7597e258517b55df",
+      "kind": "draft",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/experimental/front-end/README.md",
+      "site_url": null,
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-experimental-topics",
+      "path": "apps/website/experimental/topics.md",
+      "blob": "e8e4753fc42fe2ccbed2ce40cc832550b6aa8a7b",
+      "kind": "draft",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/experimental/topics.md",
+      "site_url": null,
+      "in_sidebar": false
+    },
+    {
+      "id": "tih-src-pages-advertise",
+      "path": "apps/website/src/pages/advertise.md",
+      "blob": "4d72eb153c6044d373e2b466efa971b4ae8e91f5",
+      "kind": "meta",
+      "github_url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/src/pages/advertise.md",
+      "site_url": null,
+      "in_sidebar": false
+    }
+  ]
+}

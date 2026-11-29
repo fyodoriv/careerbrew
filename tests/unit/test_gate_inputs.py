@@ -31,6 +31,7 @@ MENTIONS = {
     ("scripts/metrics.sh", "RECURRING.md"): "a comment",
     ("scripts/checkup.sh", "TASKS.md"): "reads TASKS.md of the repo it runs in; tests and stories run it only in a temp repo with its own TASKS.md",
     ("scripts/checkup.sh", "RECURRING.md"): "a comment",
+    ("scripts/check-handbook-coverage.py", "TASKS.md"): "run only by the handbook step (no inputs_of line, so it reads every file) and its unit test; no story runs it",
     ("scripts/learnings-table.py", "docs/learnings"): "run by the learnings step and test_learnings_table.py (unit), which read every file; no story runs it",
     ("src/careerbrew/judge.py", "TASKS.md"): "comments and a message that name a task",
     ("src/careerbrew/indie.py", "TASKS.md"): "reads the TASKS.md of a bet's own repo (the path the owner's scan found), never this repo's",
