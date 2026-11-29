@@ -285,6 +285,7 @@ RUST_CARGO_VECTORS = {
 RUST_UV_VECTORS = (
     ("run", "--quiet", "python", "scripts/learnings-table.py", "--check"),
     ("run", "--quiet", "python", "scripts/check-sources.py"),
+    ("run", "--quiet", "python", "scripts/check-handbook-coverage.py"),
     ("run", "--quiet", "python", "scripts/check-stories.py"),
     ("run", "ruff", "format", "--check", "."),
     ("run", "ruff", "check", "."),
