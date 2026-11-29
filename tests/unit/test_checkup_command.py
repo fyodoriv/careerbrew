@@ -59,7 +59,7 @@ def test_it_searches_for_a_duplicate_before_it_files():
     search = step.find("Search for a duplicate first")
     assert -1 < search < step.find("gh issue create") and search < step.find("agentbrew report")
     assert f'gh issue list -R {REPO} --state all --search "<2-4 key words>"' in step and "; rc=$?" in step
-    assert "TASKS.md" in step
+    assert "`tasks.md` label, so this search covers them" in step, "tasks are GitHub issues: one search finds both"
 
 
 def test_a_failed_search_is_never_no_duplicate():
@@ -99,13 +99,14 @@ def test_other_tools_and_company_plugins_go_to_their_own_repos():
 
 def test_it_reports_one_id_per_problem():
     step = _last_step()
-    for outcome in ["`filed #<N>`", "`duplicate of #<N>`", "`task <ID>`", "`not filed: <reason>`"]:
+    for outcome in ["`filed #<N>`", "`duplicate of #<N>`", "`not filed: <reason>`"]:
         assert outcome in step, outcome
 
 
-def test_the_owner_fallback_is_a_task_in_the_task_backend():
+def test_the_owner_fallback_keeps_the_draft_and_never_writes_tasks_md():
     step = _last_step()
-    assert "add a task to `TASKS.md` instead" in step
+    assert "keep the draft outside `private/` and file it later" in step
+    assert "never write a `TASKS.md`" in step and "`not filed: GitHub out of reach`" in step
 
 
 def test_read_only_lookups_need_no_prompt():

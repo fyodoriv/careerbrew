@@ -76,7 +76,7 @@ date. These three counts are exclusive. `duplicate_days` counts eligible days
 with multiple sent rows; the last stored row still decides coverage. A covered
 duplicate day keeps coverage credit but fails the later zero-duplicate criterion.
 
-The two-week real-use coverage check is still pending (`pm-sent-edits-and-dms`
-in `TASKS.md`). Use the content-free coverage audit for this observation;
+The two-week real-use coverage check is still pending (`pm-sent-edits-and-dms`,
+a task issue). Use the content-free coverage audit for this observation;
 current signal summaries and data key names do not measure that coverage.
 An unchanged sent draft remains a no-op and creates no empty lesson.

@@ -321,14 +321,19 @@ def _stub_repo(tmp_path: Path, checkup_sh: str | None = None) -> Path:
         (repo / "scripts" / name).write_text("#!/usr/bin/env bash\n" + body + "\n")
         (repo / "scripts" / name).chmod(0o755)
     (repo / ".venv").symlink_to(ROOT / ".venv")
-    (repo / "TASKS.md").write_text("# Tasks\n\n## P0\n\n- [ ] Fix the broken export story\n  - **ID**: export-fix\n\n## P1\n")
+    # Tasks are GitHub issues: a fake gh lists one P0 task issue (FAKE_GH_FAIL=1 makes the listing fail).
+    fake = tmp_path / "stub-bin" / "gh"
+    fake.parent.mkdir(exist_ok=True)
+    fake.write_text('#!/usr/bin/env bash\n[ "${FAKE_GH_FAIL:-0}" = 1 ] && { echo "error connecting to api.github.com" >&2; exit 1; }\ncase " $* " in *" priority/P0 "*) echo "- #7 Fix the broken export story" ;; esac\n')
+    fake.chmod(0o755)
     (repo / ".metrics").mkdir()
     (repo / ".metrics" / "events.jsonl").write_text('{"event":"x","ok":false,"story":"us-07"}\n' * 2)
     return repo
 
 
-def _checkup_sh(repo: Path, tmp_path: Path) -> subprocess.CompletedProcess[str]:
-    env = {**os.environ, "WRAP_UP_SKILL": str(tmp_path / "none"), "NEW_PROJECT_SKILL": str(tmp_path / "none")}
+def _checkup_sh(repo: Path, tmp_path: Path, extra: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    env = {**os.environ, "WRAP_UP_SKILL": str(tmp_path / "none"), "NEW_PROJECT_SKILL": str(tmp_path / "none"), **(extra or {})}
+    env["PATH"] = f"{tmp_path / 'stub-bin'}{os.pathsep}{env.get('PATH', '')}"
     return subprocess.run(["bash", str(repo / "scripts" / "checkup.sh")], capture_output=True, text=True, env=env, check=False, timeout=120)
 
 
@@ -345,13 +350,24 @@ def test_checkup_sh_writes_its_page_and_prints_the_path_and_one_summary_line(hom
     blockers = {b["label"]: b for b in s["blockers"]}
     assert blockers["Health: gitleaks missing"]["command"] == "brew install gitleaks"
     assert "Story us-07 is broken" in blockers and "1 open pull request(s) to finish first" in blockers
-    assert any(x["label"] == "P0 task: Fix the broken export story" and x["command"] == "/next-task" for x in s["next"])
+    assert any(x["label"] == "P0 task: #7 Fix the broken export story" and x["command"] == "/next-task" for x in s["next"])
     assert {d["label"] for d in s["done"]} >= {"Gate passed", "No open work", "Speed report"}
     assert "scripts/doctor.sh" in s["commands"] and s["counts"]["exit_code"] == 1
     page = Path(lines[0][6:]).read_text()
     assert "hosted-gate: main 0123abcd passed" in page and "<summary>Gate (the hosted checks on main)" in page, "each section's text is folded under Details"
     assert "check.sh: full gate passed" not in page, "the checkup runs no full gate here: the hosted checks are the gate (docs/ci.md)"
     assert (tmp_path / "repo" / ".metrics" / "checkup.html").read_text() == page, "a copy stays at .metrics/checkup.html"
+
+
+def test_checkup_sh_lists_p0_task_issues_and_a_failed_listing_is_a_blocker(home, tmp_path):
+    """Tasks are GitHub issues (Agentfile.yaml task_backend: github-issues): a failed gh listing is never "No open P0 tasks"."""
+    r = _checkup_sh(_stub_repo(tmp_path), tmp_path, {"FAKE_GH_FAIL": "1"})
+    assert r.returncode == 1, r.stderr
+    s = report.latest("repo-checkup")
+    blockers = {b["label"]: b for b in s["blockers"]}
+    assert blockers["P0 tasks could not be listed"]["command"] == "gh issue list --label tasks.md --label priority/P0 --state open"
+    assert "No open P0 tasks" not in {d["label"] for d in s["done"]}
+    assert not any(x["label"].startswith("P0 task:") for x in s["next"])
 
 
 # The wrap-up skill's open-work.sh prints the repo path, then one `  <kind>     <text>` line per item

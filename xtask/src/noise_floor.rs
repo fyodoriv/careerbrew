@@ -28,7 +28,7 @@ pub struct Entry {
 }
 
 /// rust-02, rust-03 and rust-04 wait for hosted baseline runs on each OS
-/// (tasks in TASKS.md).
+/// (task issues).
 pub const REGISTRY: &[Entry] = &[
     Entry {
         step: "rust-02",

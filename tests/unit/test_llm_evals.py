@@ -12,7 +12,7 @@ from careerbrew import judge, paths
 from .conftest import CANARIES
 
 FAIL_WORD = "exactly one"  # the fake judge FAILs a criterion that holds these words
-MODEL = "fixture-judge:1b"  # the tests' own local model: the owner may change the repo's (TASKS.md llm-evals step 1)
+MODEL = "fixture-judge:1b"  # the tests' own local model: the owner may change the repo's (task llm-evals, step 1)
 MODELS_YAML = f"""routes:
   - name: local
     provider: ollama

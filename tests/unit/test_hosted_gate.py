@@ -89,6 +89,7 @@ def test_without_gh_the_fix_is_the_local_gate(tmp_path):
 
 def _checkup(repo: Path, tmp_path: Path, **extra: str) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "WRAP_UP_SKILL": str(tmp_path / "none"), "NEW_PROJECT_SKILL": str(tmp_path / "none"), **extra}
+    env["PATH"] = f"{tmp_path / 'stub-bin'}{os.pathsep}{env.get('PATH', '')}"  # _stub_repo's fake gh lists the P0 task issues
     return subprocess.run(["bash", str(repo / "scripts/checkup.sh")], capture_output=True, text=True, env=env, check=False, timeout=120)
 
 
