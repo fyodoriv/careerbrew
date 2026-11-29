@@ -164,8 +164,8 @@ data.show native
 backup.create python
 backup.verify native
 backup.restore native
-plugin.add python
-plugin.remove python
+plugin.add native
+plugin.remove native
 plugin.list native
 plugin.refresh native
 plugin.new python

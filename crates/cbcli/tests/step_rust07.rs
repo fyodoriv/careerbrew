@@ -1,6 +1,6 @@
 //! Parity cases for the rust-07 native handlers: `"init"`,
-//! `"machine.set"`, `"plugin.refresh"` and
-//! `"machine.split-plugin-evidence"`.
+//! `"machine.set"`, `"plugin.refresh"`,
+//! `"machine.split-plugin-evidence"`, `"plugin.add"` and `"plugin.remove"`.
 //!
 //! Each case builds a synthetic home with the Python CLI, then compares the
 //! native binary and the console script with Python (stdout, exit code,
@@ -511,4 +511,288 @@ fn split_plugin_evidence_negative_controls() {
     let extra = observe(&empty, &["plugin", "refresh", "extra"], &Side::Native);
     assert_eq!(extra.code, Some(64));
     assert!(extra.events.is_empty());
+}
+
+// ---- "plugin.add" and "plugin.remove" ----
+
+/// A synthetic plugin folder outside the data root (under the test HOME),
+/// so both sides copy, hash and record the same source path.
+const PLUGIN_SRC: &[(&str, &str)] = &[
+    (".plaintext", ""),
+    (
+        "../home/src/careerbrew-plugin.yaml",
+        "# synthetic plugin\nname: synth-plugin\nversion: 0.1.0\n",
+    ),
+    ("../home/src/notes/readme.md", "synthetic notes\n"),
+    ("../home/src/notes/deep/more.txt", "more synthetic text\n"),
+    ("../home/src/notes-b", "a file beside a folder\n"),
+    ("../home/src/.hidden", "dot file\n"),
+];
+
+fn src(home: &Home) -> String {
+    format!("{}/src", home.home.display())
+}
+
+#[test]
+fn plugin_add_matches_python_on_a_first_install() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "plugin-add-first",
+        cli: &[],
+        files: PLUGIN_SRC,
+    });
+    let source = src(&home);
+    assert!(assert_same(
+        &home,
+        &["plugin", "add", &source],
+        true,
+        "plugin.add"
+    ));
+    assert!(assert_same(
+        &home,
+        &["plugin", "add", &source, "--allow-exec"],
+        true,
+        "plugin.add"
+    ));
+    assert!(assert_same(
+        &home,
+        &["plugin", "add", "~/src"],
+        true,
+        "plugin.add"
+    ));
+}
+
+#[test]
+fn plugin_add_again_keeps_the_first_install_time() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "plugin-add-again",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "../home/src/careerbrew-plugin.yaml",
+                "name: synth-plugin\nversion: 0.2.0\n",
+            ),
+            ("../home/src/notes/readme.md", "new synthetic notes\n"),
+            (
+                "plugins/synth-plugin/careerbrew-plugin.yaml",
+                "name: synth-plugin\nversion: 0.1.0\n",
+            ),
+            ("plugins/synth-plugin/old.md", "old synthetic notes\n"),
+            (
+                "plugins.lock.json",
+                "{\n  \"plugins\": {\n    \"synth-plugin\": {\n      \"commands\": [],\n      \"exec_allowed\": true,\n      \"first_installed_at\": \"2026-11-01T08:00:00+00:00\",\n      \"installed_at\": \"2026-11-02T08:00:00+00:00\",\n      \"name\": \"synth-plugin\",\n      \"version\": \"0.1.0\"\n    }\n  }\n}",
+            ),
+        ],
+    });
+    let source = src(&home);
+    assert!(assert_same(
+        &home,
+        &["plugin", "add", &source],
+        true,
+        "plugin.add"
+    ));
+}
+
+#[test]
+fn plugin_remove_matches_python_for_the_only_plugin() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "plugin-remove",
+        cli: &[&["plugin", "add", "~/src"]],
+        files: &[
+            (".plaintext", ""),
+            (
+                "../home/src/careerbrew-plugin.yaml",
+                "name: synth-plugin\nversion: 0.1.0\n",
+            ),
+            ("../home/src/notes/readme.md", "synthetic notes\n"),
+            ("out/derived.md", "derived\n"),
+            ("cache/a/b.json", "{}\n"),
+            ("jobs/strategy.json", "{}\n"),
+            ("jobs/kept.yaml", "kept: true\n"),
+        ],
+    });
+    assert!(assert_same(
+        &home,
+        &["plugin", "remove", "synth-plugin"],
+        true,
+        "plugin.remove"
+    ));
+}
+
+#[test]
+fn plugin_add_then_remove_then_add_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "plugin-readd",
+        cli: &[
+            &["plugin", "add", "~/src"],
+            &["plugin", "remove", "synth-plugin"],
+        ],
+        files: PLUGIN_SRC,
+    });
+    assert!(assert_same(
+        &home,
+        &["plugin", "add", "~/src"],
+        true,
+        "plugin.add"
+    ));
+    // Nothing is installed now: Python prints its error.
+    assert!(!assert_same(
+        &home,
+        &["plugin", "remove", "synth-plugin"],
+        false,
+        "plugin.remove"
+    ));
+}
+
+#[test]
+fn plugin_add_and_remove_refuse_what_python_must_run() {
+    strict(NOW);
+    // A sealed home: the lock would be a new ciphertext on every run.
+    let sealed = prepare_setup(&Setup {
+        id: "plugin-add-sealed",
+        cli: &[],
+        files: &[(
+            "../home/src/careerbrew-plugin.yaml",
+            "name: synth-plugin\nversion: 0.1.0\n",
+        )],
+    });
+    assert!(!assert_same(
+        &sealed,
+        &["plugin", "add", "~/src"],
+        false,
+        "sealed"
+    ));
+    // A manifest beyond name and version, a bad name and a float version.
+    for (id, manifest) in [
+        (
+            "plugin-add-provides",
+            "name: synth-plugin\nversion: 0.1.0\nprovides:\n  rules: rules\n",
+        ),
+        ("plugin-add-bad-name", "name: Synth\nversion: 0.1.0\n"),
+        (
+            "plugin-add-float-version",
+            "name: synth-plugin\nversion: 1.0\n",
+        ),
+    ] {
+        let files: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
+            (".plaintext", ""),
+            ("../home/src/careerbrew-plugin.yaml", manifest),
+            ("../home/src/rules/a.md", "synthetic rule\n"),
+        ]));
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert!(!assert_same(&home, &["plugin", "add", "~/src"], false, id));
+    }
+    // No manifest, a relative path and a redaction input.
+    let home = prepare_setup(&Setup {
+        id: "plugin-add-no-manifest",
+        cli: &[],
+        files: &[(".plaintext", ""), ("../home/src/readme.md", "synthetic\n")],
+    });
+    assert!(!assert_same(
+        &home,
+        &["plugin", "add", "~/src"],
+        false,
+        "no manifest"
+    ));
+    let terms = prepare_setup(&Setup {
+        id: "plugin-add-terms",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("sensitive-terms.txt", "synthetic-codename\n"),
+            (
+                "../home/src/careerbrew-plugin.yaml",
+                "name: synth-plugin\nversion: 0.1.0\n",
+            ),
+        ],
+    });
+    assert!(!assert_same(
+        &terms,
+        &["plugin", "add", "~/src"],
+        false,
+        "terms"
+    ));
+    // Remove: a second plugin left behind, a plugin that is not installed,
+    // and `--purge-data` go to Python.
+    let two = prepare_setup(&Setup {
+        id: "plugin-remove-two",
+        cli: &[&["plugin", "add", "~/src"], &["plugin", "add", "~/other"]],
+        files: &[
+            (".plaintext", ""),
+            (
+                "../home/src/careerbrew-plugin.yaml",
+                "name: synth-plugin\nversion: 0.1.0\n",
+            ),
+            (
+                "../home/other/careerbrew-plugin.yaml",
+                "name: synth-other\nversion: 0.2.0\n",
+            ),
+        ],
+    });
+    assert!(!assert_same(
+        &two,
+        &["plugin", "remove", "synth-plugin"],
+        false,
+        "two plugins"
+    ));
+    assert!(!assert_same(
+        &two,
+        &["plugin", "remove", "synth-missing"],
+        false,
+        "not installed"
+    ));
+    let one = prepare_setup(&Setup {
+        id: "plugin-remove-purge",
+        cli: &[&["plugin", "add", "~/src"]],
+        files: PLUGIN_SRC,
+    });
+    assert!(!assert_same(
+        &one,
+        &["plugin", "remove", "synth-plugin", "--purge-data"],
+        false,
+        "purge"
+    ));
+}
+
+/// Negative controls: a refused add writes nothing natively, and the
+/// comparison sees the difference `--allow-exec` makes.
+#[test]
+fn plugin_add_negative_controls() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "plugin-add-control",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "../home/src/careerbrew-plugin.yaml",
+                "name: synth-plugin\nversion: 0.1.0\nextra: x\n",
+            ),
+        ],
+    });
+    let refused = observe(&home, &["plugin", "add", "~/src"], &Side::Native);
+    assert_eq!(refused.code, Some(64));
+    assert!(refused.stdout.is_empty() && refused.events.is_empty());
+    assert_eq!(refused.files, vec![file_line(".plaintext", b"")]);
+    let plain = prepare_setup(&Setup {
+        id: "plugin-add-control-exec",
+        cli: &[],
+        files: PLUGIN_SRC,
+    });
+    let without = observe(&plain, &["plugin", "add", "~/src"], &Side::Native);
+    let with = observe(
+        &plain,
+        &["plugin", "add", "~/src", "--allow-exec"],
+        &Side::Python,
+    );
+    assert_ne!(without.stdout, with.stdout);
+    assert_ne!(without.files, with.files);
 }
