@@ -11,7 +11,17 @@
 //!
 //! Left in Python, with the reason:
 //! - `cards.grade`: py-fsrs fuzzes review intervals, which the Rust
-//!   scheduler does not port yet (TASKS.md, rust-20 follow-up gap 1).
+//!   scheduler does not port yet (TASKS.md, rust-20 follow-up gap 1). It
+//!   also gives a first review a wall-clock `card_id`, and the Rust
+//!   scheduler computes stability and difficulty as f32 where py-fsrs
+//!   writes f64, so `card-state.json` would differ.
+//! - `cards.review` is served only where no answer can be read: `--count`
+//!   of 0 or less, an empty queue, or standard input at `/dev/null` (the
+//!   first prompt reads end of file and the session stops). Any other
+//!   input may grade a card, which Python does.
+//! - `import.notion` is served with `--check` only (it reads the bundle
+//!   and the stores); the import itself writes many stores, the sensitive
+//!   terms list, and seals the bundle.
 //! - `cards.stats` is served here, not through the domain crate's `stats`:
 //!   Python orders tied topics by first card in deck-file order and keeps
 //!   microseconds in its 30-day bound (gaps 8 and 9), so this module counts
@@ -25,7 +35,6 @@
 //!   `explain_queue`: that one keeps cards in id order and JSON keys sorted,
 //!   while Python keeps deck-file order and insertion key order. A prompt
 //!   file with a carriage return (Python's universal newlines) refuses.
-//! - `import.notion`: it writes many files and the sensitive terms list.
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
@@ -46,6 +55,8 @@ pub const COMMANDS: &[&str] = &[
     "library.show",
     "drill.list",
     "drill.next",
+    "cards.review",
+    "import.notion",
 ];
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
@@ -58,7 +69,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() {
+    // `import.notion --check` prints fixed words and counts only: it reads
+    // the redaction terms itself and refuses when one would match.
+    if name != "import.notion" && ctx.redact_inputs_present() {
         return None;
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -106,6 +119,14 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "drill.next" => {
             files.personal()?;
             drill_next(args, &files)
+        }
+        "cards.review" => {
+            files.personal()?;
+            cards_review(args, &files)
+        }
+        "import.notion" => {
+            files.personal()?;
+            import_notion(args, &files)
         }
         _ => None,
     }
@@ -469,22 +490,7 @@ impl Files<'_> {
 
 fn cards_next(args: &Parsed, files: &Files) -> Option<Outcome> {
     let count = usize::try_from(args.int("count")?).ok()?;
-    let public = public_dir()?;
-    files.decks_ok()?;
-    files.public_ok(&public)?;
-    files.meta()?;
-    files.reviews_ok()?;
-    files.settings_ok()?;
-    let at = careerbrew_tutor::now();
-    let queue = careerbrew_tutor::cards::queue(&files.root, &public, at, None, count, &[]).ok()?;
-    let mut rows = Vec::new();
-    for card in &queue {
-        let get = |key: &str| match careerbrew_tutor::field(card, key) {
-            Some(value) if value.is_string() => Some(careerbrew_tutor::text(Some(value))),
-            _ => None,
-        };
-        rows.push([get("id")?, get("topic")?, get("mode")?, get("question")?]);
-    }
+    let rows = queue_rows(files, count)?;
     let mut out = String::new();
     if args.flag("json") {
         if rows.is_empty() {
@@ -519,6 +525,71 @@ fn cards_next(args: &Parsed, files: &Files) -> Option<Outcome> {
         ));
     }
     ok(out, 0)
+}
+
+/// True when standard input is `/dev/null`: then Python's `input()` reads
+/// end of file at once, so no answer can arrive. Nothing is read here.
+fn stdin_is_dev_null() -> bool {
+    use std::os::fd::AsFd;
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    let Ok(fd) = std::io::stdin().as_fd().try_clone_to_owned() else {
+        return false;
+    };
+    let file = std::fs::File::from(fd);
+    let (Ok(mine), Ok(null)) = (file.metadata(), std::fs::metadata("/dev/null")) else {
+        return false;
+    };
+    mine.file_type().is_char_device()
+        && null.file_type().is_char_device()
+        && mine.rdev() == null.rdev()
+}
+
+/// `cmd_cards_review` for the runs that read no answer: `--count` of 0 or
+/// less, an empty queue, or standard input at `/dev/null` (the first
+/// prompt reads end of file, and the session stops with no review). Any
+/// other input could grade a card, which Python does.
+fn cards_review(args: &Parsed, files: &Files) -> Option<Outcome> {
+    let count = args.int("count")?;
+    let mut out = String::new();
+    if count > 0 {
+        let rows = queue_rows(files, 1)?;
+        if let Some([id, topic, mode, question]) = rows.first() {
+            if !stdin_is_dev_null() {
+                return None;
+            }
+            out.push_str(&format!("[{mode}] {topic}  ({id})\nQ: {question}\n"));
+            // `input()`'s prompt goes to stdout with no newline; the
+            // `EOFError` branch then prints an empty line.
+            out.push_str("Answer from memory (out loud or on paper), then press Enter to see the answer (q quits)... \n");
+        }
+    }
+    let (_, due_now, reviewed_today) = stats(files)?;
+    out.push_str(&format!(
+        "session done: 0 card(s); due now {due_now}, reviewed today {reviewed_today}\n"
+    ));
+    ok(out, 0)
+}
+
+/// `cards.queue(limit=count)` as `[id, topic, mode, question]` rows, after
+/// every file it reads is checked.
+fn queue_rows(files: &Files, count: usize) -> Option<Vec<[String; 4]>> {
+    let public = public_dir()?;
+    files.decks_ok()?;
+    files.public_ok(&public)?;
+    files.meta()?;
+    files.reviews_ok()?;
+    files.settings_ok()?;
+    let at = careerbrew_tutor::now();
+    let queue = careerbrew_tutor::cards::queue(&files.root, &public, at, None, count, &[]).ok()?;
+    let mut rows = Vec::new();
+    for card in &queue {
+        let get = |key: &str| match careerbrew_tutor::field(card, key) {
+            Some(value) if value.is_string() => Some(careerbrew_tutor::text(Some(value))),
+            _ => None,
+        };
+        rows.push([get("id")?, get("topic")?, get("mode")?, get("question")?]);
+    }
+    Some(rows)
 }
 
 struct NowClock;
@@ -724,6 +795,13 @@ fn micros_of(stamp: &str) -> Option<i64> {
 /// is checked first; a shape where Python would crash or read differently
 /// refuses.
 fn cards_stats(files: &Files) -> Option<Outcome> {
+    let (out, _, _) = stats(files)?;
+    ok(out, 0)
+}
+
+/// `cards.stats()` as `cmd_cards_stats` prints it, with the `due_now` and
+/// `reviewed_today` counts `cmd_cards_review` prints.
+fn stats(files: &Files) -> Option<(String, usize, usize)> {
     let public = public_dir()?;
     files.decks_ok()?;
     files.public_ok(&public)?;
@@ -907,7 +985,7 @@ fn cards_stats(files: &Files) -> Option<Outcome> {
             left(topic, 24)
         ));
     }
-    ok(out, 0)
+    Some((out, due_now, reviewed_today))
 }
 
 /// `public.check()`: every committed card passes lint and ids are unique.
@@ -1802,4 +1880,352 @@ fn drill_item(args: &Parsed, repo: &Path, id: &str, item: &Canon) -> Option<Stri
         "grade with: careerbrew drill answer {id} --met <criterion,ids>\n"
     ));
     Some(out)
+}
+
+// ---------- notion import check ----------
+
+/// `notion_import.KINDS` with each kind's `REQUIRED` keys.
+const NOTION_KINDS: &[(&str, &[&str])] = &[
+    ("pages", &["id", "title"]),
+    ("jobs", &["id", "title"]),
+    ("flashcards", &["id"]),
+    ("plan", &["id", "goal"]),
+    ("skills", &["id", "name"]),
+    ("stories", &["id", "title"]),
+    ("past_job", &["id", "title"]),
+];
+
+/// A falsy document read as `x or []` / `x or {}`.
+fn empty_doc(value: &Canon) -> bool {
+    matches!(value, Canon::Null)
+        || matches!(value, Canon::List(items) if items.is_empty())
+        || matches!(value, Canon::Map(pairs) if pairs.is_empty())
+}
+
+/// `notion_import.load(folder)` when it raises nothing, with every row in
+/// the shape `check` reads the same way here: a map with each required
+/// key and a text `id`. None for any error (Python prints it).
+fn notion_bundle(files: &Files, folder: &Path) -> Option<Vec<Vec<Canon>>> {
+    let read = |name: &str| {
+        files
+            .vault
+            .store()
+            .read_json(&folder.join(name), Canon::Null, false)
+            .ok()
+    };
+    let manifest = read("manifest.json")?;
+    if !plain_map(&manifest) {
+        return None;
+    }
+    let counts = get(&manifest, "counts")?;
+    if !plain_map(counts) {
+        return None;
+    }
+    let mut out = Vec::new();
+    for (kind, required) in NOTION_KINDS {
+        // A whole count only: `want != len(rows)` reads `True` or `2.0`
+        // as numbers too.
+        let Some(Canon::Int(want)) = get(counts, kind) else {
+            return None;
+        };
+        let want: i64 = want.to_string().parse().ok()?;
+        let name = format!("{kind}.json");
+        if want != 0 && !folder.join(&name).exists() {
+            return None;
+        }
+        let rows = match read(&name)? {
+            // A file that holds `null` is not a list: Python raises.
+            Canon::Null if folder.join(&name).exists() => return None,
+            Canon::Null => Vec::new(),
+            Canon::List(items) => items,
+            _ => return None,
+        };
+        for row in &rows {
+            if !plain_map(row) || required.iter().any(|key| get(row, key).is_none()) {
+                return None;
+            }
+            text(row, "id")?;
+        }
+        if usize::try_from(want).ok()? != rows.len() {
+            return None;
+        }
+        out.push(rows);
+    }
+    Some(out)
+}
+
+/// A list of maps with a text `id` (`library()`, `jobs_board()`), read as
+/// `x or []`.
+fn id_rows(value: Canon) -> Option<Vec<Canon>> {
+    if empty_doc(&value) {
+        return Some(Vec::new());
+    }
+    let Canon::List(items) = value else {
+        return None;
+    };
+    for item in &items {
+        if !plain_map(item) {
+            return None;
+        }
+        text(item, "id")?;
+    }
+    Some(items)
+}
+
+/// The ids `cards.all_cards()` files under the `notion` deck: the last deck
+/// file that holds an id names its deck, and a public card the owner does
+/// not have replaces it with `public`.
+fn notion_deck_ids(files: &Files) -> Option<std::collections::BTreeSet<String>> {
+    let public = public_dir()?;
+    files.decks_ok()?;
+    files.public_ok(&public)?;
+    let mut deck: std::collections::HashMap<String, (String, String)> = Default::default();
+    for path in yaml_files(&files.root.join("tutor/decks"))? {
+        let stem = path.file_stem()?.to_str()?.to_owned();
+        for card in rows_of(&files.yaml_at(&path)?, "cards")? {
+            let id = text(&card, "id")?.to_owned();
+            deck.insert(id, (stem.clone(), text(&card, "question")?.to_owned()));
+        }
+    }
+    let mine: std::collections::BTreeSet<String> = deck
+        .values()
+        .map(|(_, question)| careerbrew_tutor::public::qhash(question))
+        .collect();
+    for path in yaml_files(&public)? {
+        for card in rows_of(&repo_yaml(&path)?, "cards")? {
+            let question = text(&card, "question")?;
+            let mut hashes = texts(&card, "match");
+            hashes.push(careerbrew_tutor::public::qhash(question));
+            if hashes.iter().all(|hash| !mine.contains(hash)) {
+                deck.insert(
+                    text(&card, "id")?.to_owned(),
+                    ("public".into(), question.to_owned()),
+                );
+            }
+        }
+    }
+    Some(
+        deck.into_iter()
+            .filter(|(_, (name, _))| name == "notion")
+            .map(|(id, _)| id)
+            .collect(),
+    )
+}
+
+/// The casefolded skill names of `profile.yaml`, read as
+/// `(profile or {}).get("skills") or {}` with text keys only.
+fn profile_skills(files: &Files) -> Option<std::collections::BTreeSet<String>> {
+    let profile = files.yaml("profile.yaml")?;
+    let mut skills = std::collections::BTreeSet::new();
+    if empty_doc(&profile) {
+        return Some(skills);
+    }
+    if !plain_map(&profile) {
+        return None;
+    }
+    let Some(value) = get(&profile, "skills").filter(|value| !falsy(value)) else {
+        return Some(skills);
+    };
+    if !plain_map(value) {
+        return None;
+    }
+    let Canon::Map(pairs) = value else {
+        return None;
+    };
+    for (key, _) in pairs {
+        let Canon::Str(key) = key else {
+            return None;
+        };
+        skills.insert(careerbrew_tutor::casefold(key));
+    }
+    Some(skills)
+}
+
+/// The ids of `prep.stories()` with `origin: notion`.
+fn notion_story_ids(files: &Files) -> Option<std::collections::BTreeSet<String>> {
+    let doc = files.yaml("prep/stories.yaml")?;
+    let mut ids = std::collections::BTreeSet::new();
+    if empty_doc(&doc) {
+        return Some(ids);
+    }
+    if !plain_map(&doc) {
+        return None;
+    }
+    let list = match get(&doc, "stories") {
+        None => Vec::new(),
+        Some(Canon::List(items)) => items.clone(),
+        Some(_) => return None,
+    };
+    for story in &list {
+        if !plain_map(story) {
+            return None;
+        }
+        let id = text(story, "id")?;
+        if matches!(get(story, "origin"), Some(Canon::Str(origin)) if origin == "notion") {
+            ids.insert(id.to_owned());
+        }
+    }
+    Some(ids)
+}
+
+/// `cmd_import_notion --check`: `notion_import.check(folder)` as one line,
+/// exit 0 when every item is present, else 1. The import itself writes
+/// many stores and seals the bundle: Python runs it.
+fn import_notion(args: &Parsed, files: &Files) -> Option<Outcome> {
+    if !args.flag("check") {
+        return None;
+    }
+    let given = args.text("dir").filter(|dir| !dir.is_empty());
+    let folder = match given {
+        Some(dir) => PathBuf::from(dir),
+        None => files.root.join("imports/notion"),
+    };
+    let bundle = notion_bundle(files, &folder)?;
+    let library = id_rows(files.json("library/notion/index.json")?)?;
+    let deck = notion_deck_ids(files)?;
+    let board = id_rows(files.json("jobs/notion-board.json")?)?;
+    let skills = profile_skills(files)?;
+    let stories = notion_story_ids(files)?;
+
+    // `str(c.get("question") or "").strip()` for text or null only.
+    let mut blank = 0usize;
+    let mut filled = Vec::new();
+    for card in &bundle[2] {
+        let question = match get(card, "question") {
+            None | Some(Canon::Null) => "",
+            Some(Canon::Str(question)) if !odd_space(question) => question.as_str(),
+            Some(_) => return None,
+        };
+        if question.trim().is_empty() {
+            blank += 1;
+        } else {
+            filled.push(text(card, "id")?.to_owned());
+        }
+    }
+    let mut names = Vec::new();
+    for skill in &bundle[4] {
+        names.push(careerbrew_tutor::casefold(text(skill, "name")?));
+    }
+
+    let lib_ids: std::collections::BTreeSet<&str> =
+        library.iter().filter_map(|e| text(e, "id")).collect();
+    let board_ids: std::collections::BTreeSet<&str> =
+        board.iter().filter_map(|e| text(e, "id")).collect();
+    let in_set = |rows: &[Canon], set: &std::collections::BTreeSet<&str>| {
+        rows.iter()
+            .filter(|row| text(row, "id").is_some_and(|id| set.contains(id)))
+            .count()
+    };
+    let notion_in = |rows: &[String], set: &std::collections::BTreeSet<String>| {
+        rows.iter()
+            .filter(|id| set.contains(&format!("notion-{id}")))
+            .count()
+    };
+    let story_ids: Vec<String> = bundle[5]
+        .iter()
+        .filter_map(|row| text(row, "id").map(str::to_owned))
+        .collect();
+    let present = [
+        in_set(&bundle[0], &lib_ids),
+        in_set(&bundle[1], &board_ids),
+        notion_in(&filled, &deck),
+        in_set(&bundle[3], &lib_ids),
+        names.iter().filter(|name| skills.contains(*name)).count(),
+        notion_in(&story_ids, &stories),
+        in_set(&bundle[6], &lib_ids),
+    ];
+    let mut expected: Vec<usize> = bundle.iter().map(Vec::len).collect();
+    expected[2] -= blank;
+    let have: usize = present.iter().sum();
+    let want: usize = expected.iter().sum();
+    let by_kind: Vec<String> = NOTION_KINDS
+        .iter()
+        .enumerate()
+        .map(|(at, (kind, _))| format!("{kind} {}/{}", present[at], expected[at]))
+        .collect();
+    let line = format!(
+        "notion import: {have}/{want} items present ({}); blank cards skipped: {blank}",
+        by_kind.join(", ")
+    );
+    // `say` redacts: serve only a line no term matches.
+    let terms = sensitive_terms(files)?;
+    if careerbrew_policy::redact(&line, &terms) != line {
+        return None;
+    }
+    // `paths.sub` makes each store's parent folder as `check` reads it.
+    let mut dirs = vec!["library", "tutor", "jobs", "prep"];
+    if given.is_none() {
+        dirs.insert(0, "imports");
+    }
+    for dir in dirs {
+        std::fs::create_dir_all(files.root.join(dir)).ok()?;
+    }
+    ok(format!("{line}\n"), i32::from(have != want))
+}
+
+/// `privacy.sensitive_terms()` (in no set order) when every input reads the
+/// way Python reads it; None refuses. An installed plugin's term file is not
+/// read here: a plugin lock refuses.
+fn sensitive_terms(files: &Files) -> Option<Vec<String>> {
+    if files.root.join("plugins.lock.json").exists() {
+        return None;
+    }
+    let mut terms = Vec::new();
+    let path = files.root.join("sensitive-terms.txt");
+    if path.exists() {
+        let raw = files.vault.store().read_text(&path, None, false).ok()??;
+        // `str.splitlines` also splits on these; a file with one goes to
+        // Python.
+        let odd = |ch: char| {
+            matches!(
+                ch,
+                '\r' | '\u{b}'
+                    | '\u{c}'
+                    | '\u{1c}'
+                    | '\u{1d}'
+                    | '\u{1e}'
+                    | '\u{85}'
+                    | '\u{2028}'
+                    | '\u{2029}'
+            )
+        };
+        if raw.chars().any(odd) {
+            return None;
+        }
+        for line in raw.split_terminator('\n') {
+            let line = line.trim_matches(careerbrew_policy::text::is_space);
+            if !line.is_empty() && !line.starts_with('#') && line.chars().count() >= 3 {
+                terms.push(line.to_owned());
+            }
+        }
+    }
+    let profile = files.yaml("profile.yaml")?;
+    if empty_doc(&profile) {
+        return Some(terms);
+    }
+    if !plain_map(&profile) {
+        return None;
+    }
+    for key in ["name", "employer", "email"] {
+        if let Some(Canon::Str(value)) = get(&profile, key) {
+            if value.chars().count() >= 3 && value != "Your Name" && value != "Your Employer" {
+                terms.push(value.clone());
+            }
+        }
+    }
+    match get(&profile, "sensitive") {
+        None => {}
+        Some(value) if falsy(value) => {}
+        Some(Canon::List(items)) => {
+            for item in items {
+                if let Canon::Str(value) = item {
+                    if value.chars().count() >= 3 {
+                        terms.push(value.clone());
+                    }
+                }
+            }
+        }
+        Some(_) => return None,
+    }
+    Some(terms)
 }
