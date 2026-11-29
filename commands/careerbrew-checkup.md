@@ -40,7 +40,7 @@ Skip a problem that is already tracked: an open PR, a branch, or a task that the
 For each other problem, in this order:
 
 1. **Pick the repo.** A careerbrew problem (its code, docs, checks, or fix lines) goes to this repo, `fyodoriv/careerbrew`. A problem in another tool (agentbrew, dotfiles, a skill) goes to that tool's repo through the `report-upstream` skill, which does the rest. A problem in a company plugin goes to the plugin's own repo, never here. You are the owner when `gh api user -q .login` prints the same name as `gh repo view fyodoriv/careerbrew --json owner -q .owner.login`.
-2. **Search for a duplicate first.** Run `gh issue list -R fyodoriv/careerbrew --state all --search "<2-4 key words>" --limit 10 --json number,title,state,url > <file>; rc=$?`, and `rg -n -i "<key word>" TASKS.md`.
+2. **Search for a duplicate first.** Run `gh issue list -R fyodoriv/careerbrew --state all --search "<2-4 key words>" --limit 10 --json number,title,state,url > <file>; rc=$?`. Tasks are issues with the `tasks.md` label, so this search covers them.
    - A nonzero `rc` is a failed search, not "no duplicate". `gh` often fails in the sandbox with a TLS error, so rerun it once outside the sandbox. If it fails again, GitHub is out of reach: use the fallback in step 5.
    - An open issue or task matches: do not file a new one. Report its id. If this run adds a fact it lacks (a new error line, another machine), send that fact as a comment through steps 3 to 5 (`gh issue comment <N> -R fyodoriv/careerbrew --body-file <draft>.md`).
    - Only a closed issue matches: the problem came back. File a new one whose body starts with `Came back after #<N>.`
@@ -49,6 +49,6 @@ For each other problem, in this order:
 5. **File it.**
    - The owner: `gh issue create -R fyodoriv/careerbrew --title "<title>" --body-file <draft>.md`. `/careerbrew-grind` works through the owner's issues.
    - Anyone else: follow the `report-upstream` skill. Run `agentbrew report --title "<title>" --body-file <draft>.md --repo fyodoriv/careerbrew` (no `--yes`), show the user the safety checklist and the exact text, and post only after they say yes. A comment on a duplicate needs their yes too.
-   - GitHub out of reach (the search or the post failed twice): the owner must add a task to `TASKS.md` instead, in its format (ID, Details, Hypothesis, Measurement, Success, Pivot, Anchor), with "check for a duplicate issue first" in Details. Leave it uncommitted and say so. Anyone else saves the draft with `agentbrew report` (no `--yes`).
+   - GitHub out of reach (the search or the post failed twice): keep the draft outside `private/` and file it later. Tasks live only in GitHub issues, so never write a `TASKS.md`. The owner reports `not filed: GitHub out of reach` with the draft path. Anyone else saves the draft with `agentbrew report` (no `--yes`).
 
-Then report one line per problem, with its id: `filed #<N>`, `duplicate of #<N>`, `task <ID>`, or `not filed: <reason>` with the draft path (for example `not filed: could not search for duplicates`).
+Then report one line per problem, with its id: `filed #<N>`, `duplicate of #<N>`, or `not filed: <reason>` with the draft path (for example `not filed: could not search for duplicates`).

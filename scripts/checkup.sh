@@ -91,9 +91,14 @@ telemetry() { "${py[@]}" -c 'from careerbrew import telemetry; print(telemetry.b
 
 open_work() { scripts/open-work.sh; }
 
+# Tasks are GitHub issues (Agentfile.yaml task_backend: github-issues). A failed listing is never "no P0 tasks".
 p0_tasks() {
-  [ -f TASKS.md ] || return 0
-  awk '/^## P0/{f=1; next} /^## /{f=0} f && /^- \[ \]/' TASKS.md | sed 's/^- \[ \] /- /'
+  local out
+  if ! out="$(gh issue list --label tasks.md --label priority/P0 --state open --limit 100 --json number,title --jq '.[] | "- #\(.number) \(.title)"' 2>&1)"; then
+    echo "could not list P0 task issues: ${out%%$'\n'*}"
+    return 1
+  fi
+  [ -z "$out" ] || printf '%s\n' "$out"
 }
 
 audit() {
@@ -120,7 +125,7 @@ section broken-stories "Broken stories (failed events by story)" "grep '\"ok\":f
 section speed "Speed" "scripts/metrics.sh" speed || true
 section telemetry "Telemetry on this machine" "telemetry.brief() (the telemetry status summary line; no id, no endpoint)" telemetry || true
 section open-work "Open work (PRs, branches, unpushed or uncommitted changes)" "scripts/open-work.sh" open_work || true
-section p0 "Open P0 tasks" "TASKS.md, section P0" p0_tasks || true
+section p0 "Open P0 tasks" "gh issue list --label tasks.md --label priority/P0 --state open" p0_tasks || true
 section audit "Monthly requirements audit" "new-project skill: scripts/audit-due.sh" audit || true
 
 record_run

@@ -51,6 +51,12 @@ def routes() -> list[Route]:
     return out
 
 
+def session_models() -> dict[str, str]:
+    """Alias to model id for agent sessions careerbrew asks a host to start (`session_models` in models.yaml)."""
+    cfg = store.read_yaml(paths.config_dir() / "models.yaml", {}) or {}
+    return {str(k): str(v) for k, v in (cfg.get("session_models") or {}).items()}
+
+
 def _on_this_machine(r: Route) -> bool:
     host = urllib.parse.urlparse(r.base_url).hostname or ""
     return host in ("localhost", "127.0.0.1", "::1")

@@ -317,6 +317,26 @@ def test_the_trend_is_total_cost_over_total_outcomes():
         indie.set_goal(100, "soon")
 
 
+def test_each_bet_session_starts_on_the_default_model_and_effort():
+    assert indie.plan()["session_start"] == {"model": "opus", "model_id": "claude-opus-5-5", "effort": "low"}
+
+
+def test_a_changed_session_model_and_effort_show_in_the_plan():
+    config.set_value("indie_session_model", "sonnet")
+    config.set_value("indie_session_effort", "medium")
+    assert indie.plan()["session_start"] == {"model": "sonnet", "model_id": "claude-sonnet-5-5", "effort": "medium"}
+    rows = {r["key"]: r for r in config.effective()}
+    assert rows["indie_session_effort"]["source"] == "settings.yaml" and rows["indie_session_effort"]["default"] == "low"
+
+
+def test_a_bad_session_effort_or_model_is_refused_and_the_old_value_stays():
+    with pytest.raises(ValueError, match="use one of low, medium, high, xhigh, max"):
+        config.set_value("indie_session_effort", "turbo")
+    with pytest.raises(ValueError, match="use one of"):
+        config.set_value("indie_session_model", "claude-opus-5-5")  # the id lives in config/models.yaml; the setting names its alias
+    assert config.get("indie_session_effort") == "low" and config.get("indie_session_model") == "opus"
+
+
 def test_measurement_comes_before_the_bet(capsys):
     """Owner, 2026-11-29: a bet is activated only with a measure command that runs; its first reading is the baseline."""
     indie.scan()

@@ -495,7 +495,10 @@ def repo_checkup(logs: Path, rc: int, title: str = "careerbrew checkup") -> Run:
             r.done.append(Item("Speed report", id="speed", evidence=last, command=cmd))
         elif sid == "p0":
             tasks = _lines(text, "- ")
-            if not tasks:
+            if code != 0:
+                # A failed issue listing is never "no P0 tasks".
+                r.blockers.append(Item("P0 tasks could not be listed", id="p0", why=last, command=cmd))
+            elif not tasks:
                 r.done.append(Item("No open P0 tasks", id="p0", command=cmd))
             later += [Item(f"P0 task: {x}", id=f"p0-{n}", command="/next-task") for n, x in enumerate(tasks, 1)]
         elif sid == "audit":
