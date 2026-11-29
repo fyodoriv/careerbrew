@@ -35,6 +35,7 @@ pub const COMMANDS: &[&str] = &[
     "ladder.import",
     "work.plan",
     "work.standup",
+    "day.log",
 ];
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
@@ -50,6 +51,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "ladder.import" => ladder_import(args, ctx),
         "work.plan" => work_plan(args, ctx),
         "work.standup" => work_standup(args, ctx),
+        "day.log" => day_log(args, ctx),
         _ => None,
     }
 }
@@ -1635,4 +1637,143 @@ fn standup_emit(ctx: &Ctx, fields: Vec<(&str, String)>) {
     {
         let _ = file.write_all(line.as_bytes());
     }
+}
+
+/// `paths.sub("day", ...)`: Python makes the `day` folder even for a read.
+/// None when it exists as anything but a folder (Python's `mkdir` fails);
+/// false when it is missing (the caller makes it after its last refusal).
+fn day_dir(ctx: &Ctx) -> Option<(std::path::PathBuf, bool)> {
+    let dir = ctx.root.join("day");
+    if std::fs::symlink_metadata(&dir).is_err() {
+        return Some((dir, false));
+    }
+    std::fs::metadata(&dir)
+        .ok()?
+        .is_dir()
+        .then_some((dir, true))
+}
+
+/// `date.fromisoformat` for the plain `YYYY-MM-DD` form of a valid date
+/// only; any other form Python may read (or reject) goes to Python.
+fn iso_day(text: &str) -> Option<()> {
+    let b = text.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return None;
+    }
+    if ![0..4, 5..7, 8..10]
+        .into_iter()
+        .all(|r| b[r].iter().all(u8::is_ascii_digit))
+    {
+        return None;
+    }
+    let year: u32 = text[0..4].parse().ok()?;
+    let month: u32 = text[5..7].parse().ok()?;
+    let day: u32 = text[8..10].parse().ok()?;
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+    let last = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return None,
+    };
+    (year >= 1 && (1..=last).contains(&day)).then_some(())
+}
+
+/// `daylog.history()`: the kept log days, newest first, at most 60. A name
+/// Python could match or print differently (not UTF-8, a control character,
+/// a case variant of the pattern, a symlink) goes to Python.
+fn log_history(dir: &Path) -> Option<Vec<String>> {
+    let mut days = Vec::new();
+    for entry in std::fs::read_dir(dir).ok()? {
+        let entry = entry.ok()?;
+        let name = entry.file_name().into_string().ok()?;
+        if name.chars().any(char::is_control) {
+            return None;
+        }
+        let lower = name.to_lowercase();
+        let near = lower.starts_with("log-") && lower.ends_with(".md");
+        let exact = name.len() >= 7 && name.starts_with("log-") && name.ends_with(".md");
+        if near != exact {
+            return None;
+        }
+        if !exact {
+            continue;
+        }
+        if entry.file_type().ok()?.is_symlink() {
+            return None;
+        }
+        days.push(name["log-".len()..name.len() - ".md".len()].to_owned());
+    }
+    days.sort();
+    days.reverse();
+    days.truncate(60);
+    Some(days)
+}
+
+/// `day log`: only `--list`, and `--date` for a day whose log is already
+/// kept (no rebuild: `daylog.save` builds the plan and stays Python). With
+/// `--show`, only the hidden-text line when stdout is not a terminal (no
+/// plugin lock is present: `run` refused on redaction inputs).
+fn day_log(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let started = std::time::Instant::now();
+    let (dir, there) = day_dir(ctx)?;
+    let out = if args.flag("list") {
+        let days = if there {
+            log_history(&dir)?
+        } else {
+            Vec::new()
+        };
+        let mut out = format!("{} kept log(s)", days.len());
+        if !days.is_empty() {
+            let head: Vec<&str> = days.iter().take(14).map(String::as_str).collect();
+            out.push_str(": ");
+            out.push_str(&head.join(", "));
+        }
+        out.push('\n');
+        out
+    } else {
+        let date = args.text("date")?;
+        iso_day(date)?;
+        if !there || (args.flag("show") && ctx.env.stdout_is_terminal) {
+            return None;
+        }
+        let path = dir.join(format!("log-{date}.md"));
+        if !path.exists() {
+            return None;
+        }
+        let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
+        store_ctx.store().read_text(&path, None, false).ok()??;
+        if args.flag("show") {
+            "log text hidden: stdout is not a terminal and no plugin policy allows agents to read business data (open it in the web app)\n".to_owned()
+        } else {
+            String::new()
+        }
+    };
+    // The last refusal is above: `paths.sub` makes the folder from here on.
+    std::fs::create_dir_all(&dir).ok()?;
+    let quote = |text: &str| {
+        let mut out = String::new();
+        crate::render::py_string(text, &mut out);
+        out
+    };
+    // `cli.run` with `saves` (`time_saved.COMMAND_ACTION`), as for
+    // `work standup`: the shared row has no field for it.
+    standup_emit(
+        ctx,
+        vec![
+            ("command", quote("day.log")),
+            ("event", quote("cli.run")),
+            ("ms", started.elapsed().as_millis().to_string()),
+            ("saves", quote("day_log")),
+            ("status", quote("ok")),
+            ("via", quote(ctx.env.caps.via)),
+        ],
+    );
+    Some(Outcome {
+        stdout: out,
+        stderr: String::new(),
+        code: 0,
+        emit_event: false,
+    })
 }
