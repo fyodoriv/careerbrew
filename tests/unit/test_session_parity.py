@@ -62,7 +62,7 @@ def test_both_plans_take_colors_from_one_function(tmp_path):
     projects.add("quiet-one")
     projects.edit("quiet-one", quiet_until="2026-12-01")
     work = workday_plan.build()["session_colors"]
-    assert work == {"alpha": sessions.look("alpha")}  # a quiet project gets no session today
+    assert work["alpha"] == sessions.look("alpha") and "quiet-one" not in work  # a quiet project gets no session today
     repo = tmp_path / "apps" / "alpha"
     repo.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
@@ -79,7 +79,8 @@ def test_a_color_is_the_same_every_day_and_every_process():
 
 
 def test_restricted_output_shows_no_project_names(monkeypatch, capsys):
-    projects.add("alpha")
+    projects.add("restricted-one")
     monkeypatch.setattr(cli, "may_show_business", lambda: False)
     assert cli.main(["day", "run", "--json"]) == 0
-    assert '"session_colors": {}' in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert '"session_colors": {}' in out and "restricted-one" not in out
