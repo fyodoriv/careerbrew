@@ -5,8 +5,8 @@ metrics.weekly python
 metrics.time-saved native
 metrics.field python
 time.baseline native
-telemetry.status python
-telemetry.on python
+telemetry.status native
+telemetry.on native
 telemetry.off native
 telemetry.send python
 telemetry.record-install python
@@ -240,7 +240,7 @@ indie.bets native
 indie.bet native
 indie.decide native
 indie.measure native
-indie.review python
+indie.review native
 indie.run python
 indie.end native
 peer.status python
