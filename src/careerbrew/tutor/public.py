@@ -158,10 +158,12 @@ def _sample_companies() -> set[str]:
 
 
 def _applied_companies() -> set[str]:
-    """Companies in the owner's application log: none may name a public card (read locally, never printed)."""
-    from ..jobs import strategy
+    """Companies in the owner's application log: none may name a public card (read locally, never printed).
 
-    return {str(r.get("company") or "").strip() for r in store.read_jsonl(strategy.applications_path())} - {""}
+    Reads the path without `paths.sub`, which would create the jobs folder: a check never writes.
+    """
+    path = paths.data_root() / "jobs" / "applications.jsonl"
+    return {str(r.get("company") or "").strip() for r in store.read_jsonl(path)} - {""} if path.exists() else set()
 
 
 def company_hits(card: dict[str, Any]) -> list[str]:

@@ -188,3 +188,9 @@ def test_public_check_fails_on_a_planted_company_named_card(deck):
     (deck / "behavioural.yaml").write_text(yaml.safe_dump({"cards": [bad]}), encoding="utf-8")
     public._load.cache_clear()
     assert any(p.startswith("kb-planted: names a company") for p in public.check())
+
+
+def test_the_company_check_creates_no_folder(deck, home):
+    # rust-20 parity counts every write: a publish must not create the jobs folder.
+    public.publish([card()])
+    assert not (home / "jobs").exists()
