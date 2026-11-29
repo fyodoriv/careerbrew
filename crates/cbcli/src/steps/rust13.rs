@@ -32,6 +32,10 @@
 //! the ladders exists: the goal proposal for the top promotion gap, the
 //! decided and expired items kept, and the `day.inbox` event row.
 //!
+//! Wave 9 adds `work task` for an agent's proposal (its inbox offer, the
+//! `--source user` refusal and the missing `--why` error), and the
+//! `LadderError` lines of `work promo`.
+//!
 //! Every case also refuses when Python's `privacy.redact` would read an
 //! input (`Ctx::redact_inputs_present`).
 use super::Ctx;
@@ -62,6 +66,8 @@ pub const COMMANDS: &[&str] = &[
     "work.feed.transcript",
     "work.feed.cycle",
     "day.inbox",
+    "work.task",
+    "work.promo",
 ];
 
 const HIDDEN: &str =
@@ -95,6 +101,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.feed.transcript" => feed_transcript(args, ctx),
         "work.feed.cycle" => feed_cycle(args, ctx),
         "day.inbox" => day_inbox(args, ctx),
+        "work.task" => work_task(args, ctx),
+        "work.promo" => work_promo(args, ctx),
         _ => None,
     }
 }
@@ -1475,4 +1483,434 @@ fn day_inbox(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ],
     );
     done(stdout)
+}
+
+// ---------- wave 9: work task (an agent's proposal) ----------
+
+/// A `--link` value as `priorities.parse_link` reads it: (label, url, web).
+/// None for any form whose `urlsplit` reading this module does not repeat:
+/// only `http(s)://host[/...]` with a plain lowercase host, `LABEL=` that
+/// address, or a plain text with no `:` (never a web address).
+fn task_link(value: &str) -> Option<(String, String, bool)> {
+    if value.is_empty()
+        || value.len() > 300
+        || !printable(value)
+        || value.contains([' ', '\'', '"', '\\'])
+    {
+        return None;
+    }
+    let web = |text: &str| -> bool {
+        let rest = text
+            .strip_prefix("https://")
+            .or_else(|| text.strip_prefix("http://"));
+        let Some(rest) = rest else {
+            return false;
+        };
+        let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+        !host.is_empty()
+            && host
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
+            && !rest.contains(['[', ']'])
+    };
+    if web(value) {
+        return Some((String::new(), value.to_owned(), true));
+    }
+    if value.starts_with("http") {
+        return None;
+    }
+    if let Some((label, rest)) = value.split_once('=') {
+        let label_ok = !label.is_empty()
+            && label.len() <= 80
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+        if label_ok && web(rest) {
+            return Some((label.to_owned(), rest.to_owned(), true));
+        }
+        return None;
+    }
+    if value.contains(':') {
+        return None;
+    }
+    Some((String::new(), value.to_owned(), false))
+}
+
+/// A `YYYY-MM-DD` that `date.fromisoformat` reads.
+fn plain_date(text: &str) -> bool {
+    let b = text.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return false;
+    }
+    let num = |from: usize, to: usize| -> Option<u32> {
+        let part = &text[from..to];
+        if !part.bytes().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        part.parse().ok()
+    };
+    let (Some(y), Some(m), Some(d)) = (num(0, 4), num(5, 7), num(8, 10)) else {
+        return false;
+    };
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let len = match m {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => return false,
+    };
+    y >= 1 && (1..=len).contains(&d)
+}
+
+type Pairs = Vec<(Canon, Canon)>;
+
+/// `priorities.load()` in a plaintext data root (copied from `rust09`,
+/// which keeps it private): the tasks when the file is absent, or its text
+/// is exactly what `safe_dump` writes for the value it reads, a mapping
+/// whose `tasks` is a list of mappings, each with an `id` and no old `link`
+/// (which `_migrate` would rewrite).
+fn task_list(store: &Store, path: &Path) -> Option<Vec<Pairs>> {
+    use super::rust10::work;
+    let Some(raw) = work::read_text(store, path)? else {
+        return Some(Vec::new());
+    };
+    let value = careerbrew_vault::json_yaml::yaml_read(&raw).ok()?;
+    if crate::pyyaml::safe_dump(&value)? != raw {
+        return None;
+    }
+    let Canon::Map(top) = value else {
+        return None;
+    };
+    if !work::keys_unique(&top) {
+        return None;
+    }
+    match work::get(&top, "tasks") {
+        None => Some(Vec::new()),
+        Some(Canon::List(items)) => {
+            let mut out = Vec::new();
+            for item in items {
+                let Canon::Map(t) = item else { return None };
+                if !work::keys_unique(t)
+                    || work::get(t, "id").is_none()
+                    || work::get(t, "link").is_some()
+                {
+                    return None;
+                }
+                out.push(t.clone());
+            }
+            Some(out)
+        }
+        Some(_) => None,
+    }
+}
+
+/// `inbox._offer(item)` on `items`: the new items and the status, with
+/// `created_at` on a new item.
+fn offer(
+    items: &[Canon],
+    item: &[(Canon, Canon)],
+    id: &str,
+    at: String,
+) -> Option<(Vec<Canon>, &'static str)> {
+    let mut items = items.to_vec();
+    let Some(pos) = items.iter().position(|i| cstr(i, "id") == Some(id)) else {
+        let mut new = item.to_vec();
+        new.push((ctext("status"), ctext("open")));
+        new.push((ctext("created_at"), Canon::Str(at)));
+        items.push(Canon::Map(new));
+        return Some((items, "new"));
+    };
+    if cstr(&items[pos], "status")? != "open" {
+        return Some((items, "decided"));
+    }
+    let Canon::Map(pairs) = &mut items[pos] else {
+        return None;
+    };
+    for (key, value) in item {
+        let Canon::Str(key) = key else { return None };
+        set_key(pairs, key, value.clone());
+    }
+    Some((items, "updated"))
+}
+
+fn done_code(stdout: String, code: i32) -> Option<Outcome> {
+    Some(Outcome {
+        stdout,
+        stderr: String::new(),
+        code,
+        emit_event: true,
+    })
+}
+
+/// `work task TITLE ...` (`cmd_work_task`) when the caller is not the
+/// owner (stdin is not a terminal, no `CAREERBREW_TEST_OWNER=1`): an agent
+/// proposal (`priorities.add` with `source="agent"`, then
+/// `inbox.offer_task`), the `--source user` refusal, and the missing
+/// `--why` error. A write needs a plaintext data folder, and every text
+/// must be printable ASCII. Anything else refuses before any write.
+fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use super::rust10::work;
+    use std::io::IsTerminal;
+    if std::io::stdin().is_terminal()
+        || std::env::var("CAREERBREW_TEST_OWNER").as_deref() == Ok("1")
+    {
+        return None;
+    }
+    let source = args.text("source").unwrap_or("agent");
+    if source == "user" {
+        return done_code(
+            "only you add tasks directly: agents pass --source agent --why \"...\" and the task waits in your inbox\n".into(),
+            3,
+        );
+    }
+    if source != "agent" {
+        return None;
+    }
+    let title = args.text("title")?;
+    let competencies = args.text("competencies").unwrap_or("");
+    let due = args.text("due");
+    let why = args.text("why").unwrap_or("");
+    if ![title, competencies, why].iter().all(|t| printable(t)) {
+        return None;
+    }
+    let (Some(impact), Some(urgency)) = (args.int("impact"), args.int("urgency")) else {
+        return None;
+    };
+    let crate::args::Value::Number(hours) = args.get("hours") else {
+        return None;
+    };
+    let hours: f64 = hours.parse().ok()?;
+    if !(hours.is_finite() && (0.05..=200.0).contains(&hours)) {
+        return None;
+    }
+    if due.is_some_and(|d| !d.is_empty() && !plain_date(d)) {
+        return None;
+    }
+    let given = args.list("link");
+    let mut links = Vec::new();
+    let mut stdout = String::new();
+    for value in given {
+        let (label, url, web) = task_link(value)?;
+        if !web {
+            stdout.push_str(&format!(
+                "warning: --link '{value}' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\n"
+            ));
+        }
+        links.push((label, url, web));
+    }
+    if given.len() > 8 {
+        stdout.push_str(&format!(
+            "warning: a task keeps 8 links; the last {} were left out\n",
+            given.len() - 8
+        ));
+    }
+    links.truncate(8);
+    let context = vault_context()?;
+    let store = context.store();
+    let root = ctx.root.as_path();
+    if !dirs_ok(root, &["work"]) || !dirs_ok(root, &["day"]) {
+        return None;
+    }
+    let tasks_path = root.join("work/tasks.yaml");
+    if std::fs::symlink_metadata(&tasks_path).is_ok_and(|m| !m.is_file()) {
+        return None;
+    }
+    let mut tasks = task_list(&store, &tasks_path)?;
+    let why = why.trim_matches(' ');
+    if why.is_empty() {
+        make_dirs(root, &["work"])?;
+        let mut out = cli_error(
+            ctx,
+            "work.task",
+            "valueerror",
+            "an agent-added task needs --why (what made you add it)",
+        )?;
+        out.stdout = stdout + &out.stdout;
+        return Some(out);
+    }
+    if store.encryption_enabled() {
+        return None;
+    }
+    let settings = work::read_map_yaml(&store, &root.join("settings.yaml"))?;
+    let added_at = careerbrew_career::when::iso_seconds(&work::clock(&settings)?.at);
+    let tid = format!("t{:03}", tasks.len() + 1);
+    let why: String = why.chars().take(300).collect();
+    let link_list: Vec<Canon> = links
+        .iter()
+        .map(|(label, url, _)| {
+            Canon::Map(vec![
+                (ctext("label"), ctext(label)),
+                (ctext("url"), ctext(url)),
+            ])
+        })
+        .collect();
+    let comps: Vec<Canon> = if competencies.is_empty() {
+        Vec::new()
+    } else {
+        competencies.split(',').map(ctext).collect()
+    };
+    tasks.push(vec![
+        (ctext("id"), ctext(&tid)),
+        (ctext("title"), ctext(title)),
+        (ctext("impact"), Canon::Int(impact.into())),
+        (ctext("urgency"), Canon::Int(urgency.into())),
+        (ctext("estimate_h"), Canon::Float(hours)),
+        (ctext("competencies"), Canon::List(comps)),
+        (ctext("due"), due.map_or(Canon::Null, ctext)),
+        (ctext("status"), ctext("proposed")),
+        (ctext("source"), ctext("agent")),
+        (ctext("added_at"), Canon::Str(added_at)),
+        (ctext("why"), Canon::Str(why.clone())),
+        (ctext("links"), Canon::List(link_list)),
+    ]);
+    let tasks_text = crate::pyyaml::safe_dump(&Canon::Map(vec![(
+        ctext("tasks"),
+        Canon::List(tasks.into_iter().map(Canon::Map).collect()),
+    )]))?;
+    // `inbox._agent_task_item(t)`: `_full` is one line, at most 500 chars.
+    let short = |text: &str| -> String { one_line(text).chars().take(500).collect() };
+    let why_full = short(&why);
+    let why_full = if why_full.is_empty() {
+        "no reason given".to_owned()
+    } else {
+        why_full
+    };
+    let digest = careerbrew_vault::helpers::digest(&[ctext("agent-task"), ctext(&tid)]).ok()?;
+    let iid = format!("agent-task-{}", digest.get(..8)?);
+    let item = vec![
+        (ctext("id"), ctext(&iid)),
+        (ctext("type"), ctext("proposal")),
+        (ctext("kind"), ctext("agent-task")),
+        (
+            ctext("text"),
+            Canon::Str(format!(
+                "Plan {tid}: {} (added by agent: {why_full})",
+                short(title)
+            )),
+        ),
+        (
+            ctext("why"),
+            Canon::Str(format!("an agent added it: {why_full}")),
+        ),
+        (
+            ctext("data"),
+            Canon::Map(vec![
+                (ctext("task"), ctext(&tid)),
+                (ctext("title"), Canon::Str(short(title))),
+                (ctext("source"), ctext("agent")),
+                (ctext("why"), Canon::Str(why_full.clone())),
+            ]),
+        ),
+    ];
+    let inbox = root.join("day/inbox.json");
+    let lock = root.join("day/inbox.lock");
+    if !plain_or_absent(&lock) {
+        return None;
+    }
+    inbox_items(&store, &inbox)?;
+    let web_links = links.iter().filter(|l| l.2).count();
+    make_dirs(root, &["work"])?;
+    make_dirs(root, &["day"])?;
+    // The inbox is read and checked again under its lock before the task
+    // is saved, so a changed inbox Python could not read refuses with no
+    // write but the lock file (which Python makes too).
+    let status = careerbrew_vault::lock::with_exact_lock(&lock, || -> Option<&'static str> {
+        let (_, stored) = inbox_items(&store, &inbox)?;
+        let created = careerbrew_career::when::iso_seconds(&work::clock(&settings)?.at);
+        let (items, status) = offer(&stored, &item, &iid, created)?;
+        let body = careerbrew_vault::json_yaml::json_write(&Canon::Map(vec![(
+            ctext("items"),
+            Canon::List(items),
+        )]))
+        .ok()?;
+        store.write_text(&tasks_path, &tasks_text).ok()?;
+        emit(
+            ctx,
+            "work.task",
+            &[
+                ("links", Field::Int(links.len())),
+                ("source_kind", Field::Id("agent")),
+                ("status", Field::Id("proposed")),
+                ("story", Field::Id("us-70")),
+                ("web_links", Field::Int(web_links)),
+            ],
+        );
+        if status != "decided" {
+            store.write_text(&inbox, &body).ok()?;
+        }
+        Some(status)
+    })
+    .ok()??;
+    emit(
+        ctx,
+        "day.inbox.suggest",
+        &[
+            ("source_kind", Field::Id("agent")),
+            ("status", Field::Id(status)),
+        ],
+    );
+    if status == "decided" {
+        stdout.push_str(&format!(
+            "proposed {tid} (added by agent): inbox {iid} was already decided\n"
+        ));
+    } else {
+        stdout.push_str(&format!(
+            "proposed {tid} (added by agent): it waits in the inbox until the owner accepts it (inbox {iid}; owner: careerbrew day accept {iid})\n"
+        ));
+    }
+    done(stdout)
+}
+
+// ---------- wave 9: work promo (its ladder errors) ----------
+
+/// `work promo` (`cmd_work_promo`) when `promo.assess` raises a
+/// `LadderError` before it reads any evidence: an unknown ladder, or a
+/// level the ladder lacks. `cli.main` then prints `error: <message>`, logs
+/// `cli.error` and exits 2, with no write. Every other case (the document,
+/// whose summary may come from a model, and the chart) refuses.
+fn work_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_career::{promo, py};
+    if !super::rust18::same_repo() {
+        return None;
+    }
+    let settings = super::rust18::read_map_yaml(&ctx.root.join("settings.yaml"))?;
+    let pick = |flag: &str, key: &str, default: &str| -> Option<String> {
+        if let Some(text) = args.text(flag).filter(|t| !t.is_empty()) {
+            return Some(text.to_owned());
+        }
+        match settings.get(key) {
+            None => Some(default.to_owned()),
+            Some(value) => value.as_str().map(str::to_owned),
+        }
+    };
+    let ladder = pick("ladder", "ladder", "generic-swe")?;
+    let level = pick("level", "target_level", "senior")?;
+    if !printable(&ladder) || !printable(&level) {
+        return None;
+    }
+    let lads = promo::ladders().ok()?;
+    let mut ids = Vec::new();
+    for (id, lad) in &lads {
+        if lad.get("id")?.as_str()? != id || !printable(id) {
+            return None;
+        }
+        ids.push(id.clone());
+    }
+    let message = match lads.get(&ladder) {
+        None => format!("unknown ladder {ladder}; have {}", py::list_repr(&ids)),
+        Some(lad) => {
+            let levels: Vec<String> = lad
+                .get("levels")?
+                .as_array()?
+                .iter()
+                .map(|v| v.as_str().filter(|t| printable(t)).map(str::to_owned))
+                .collect::<Option<_>>()?;
+            if levels.contains(&level) {
+                return None;
+            }
+            format!("level {level} not in {}", py::list_repr(&levels))
+        }
+    };
+    cli_error(ctx, "work.promo", "laddererror", &message)
 }
