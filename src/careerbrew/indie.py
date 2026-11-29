@@ -474,7 +474,7 @@ def plan(at: datetime | None = None) -> dict[str, Any]:
         "cap": int(config.get("work_session_cap")),
         "bets": ranked,
         "sessions": [r["bet"] for r in ranked if r["slot"]],
-        "session_colors": {r["bet"]: sessions.look(r["bet"]) for r in ranked if r["slot"]},
+        "attention": sessions.ATTENTION,
         "questions": [r["bet"] for r in ranked if r["next"]["kind"] in ("question", "decide")],
         "coverage": {"repos": len(ranked), "with_next_action": with_next, "with_task": with_task},
         "added": found["added"],
@@ -482,7 +482,7 @@ def plan(at: datetime | None = None) -> dict[str, Any]:
         "flow": [
             "careerbrew peer status --for indie --json: review what /work learned before you start",
             "ask the owner every item in `questions` in one batched ask; a bet with no hypothesis gets no agent time",
-            "for each bet in `sessions`: careerbrew work session open <bet> --id <id>, name the agent session with its `session_colors` title, then deliver its `next` action in its repo",
+            "for each bet in `sessions`: careerbrew work session open <bet> --id <id>, title the agent session with its `attention` emoji and the bet (re-title on each state change), then deliver its `next` action in its repo",
             "careerbrew indie measure <bet> for each bet with a measure command",
             "careerbrew indie end: record hours and asks, then read careerbrew indie review --json",
         ],

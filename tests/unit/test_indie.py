@@ -104,24 +104,13 @@ def test_an_active_bet_gets_a_session_and_its_first_unblocked_task():
     assert top["next"]["id"] == "open-alpha" and top["next"]["priority"] == "P1"
 
 
-def test_each_session_gets_a_color_title_that_stays_with_its_bet_every_day(monkeypatch):
+def test_the_plan_carries_the_attention_legend_and_no_name_colors():
     indie.scan()
-    for name in ("alpha", "beta", "gamma"):
-        _activate(name)
-    config.set_value("work_session_cap", "3")
+    _activate("alpha")
     p = _plan()
-    assert set(p["session_colors"]) == set(p["sessions"]) == {"alpha", "beta", "gamma"}
-    emojis = {e for _, e in sessions.COLORS}
-    for bet, c in p["session_colors"].items():
-        assert c["emoji"] in emojis and c["title"] == f"{c['emoji']} {bet}" and (c["color"], c["emoji"]) in sessions.COLORS
-    monkeypatch.setenv("CAREERBREW_NOW", "2026-11-26T10:00+00:00")  # a week later, the same bet keeps its color
-    assert _plan()["session_colors"] == p["session_colors"]
-    assert p["session_colors"]["alpha"]["color"] == "brown"  # a pinned value: sha256, never Python's per-process hash
-
-
-def test_a_bet_with_no_session_gets_no_color_title():
-    indie.scan()
-    assert _plan()["session_colors"] == {}
+    assert p["attention"] == sessions.ATTENTION and "session_colors" not in p
+    assert [v["emoji"] for v in p["attention"].values()] == ["🔴", "🟡", "🟢", "⚪"]
+    assert "re-title" in " ".join(p["flow"]) and "re-title it each time" in p["contract"]
 
 
 def test_ranking_moves_sessions_toward_the_bet_whose_work_pays_back():

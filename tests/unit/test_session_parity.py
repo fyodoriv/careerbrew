@@ -60,7 +60,7 @@ def test_the_shared_block_is_once_in_each_skill_and_the_same_in_both():
 @pytest.mark.parametrize(
     ("edit", "why"),
     [
-        (lambda t: t.replace("Never pick a color yourself", "Pick any color"), "differs"),
+        (lambda t: t.replace("Re-title on every state change", "Keep the first title"), "differs"),
         (lambda t: BLOCK.sub("", t), "0 time(s)"),
         (lambda t: t + "\n<!-- careerbrew:shared-sessions:start -->\nextra\n<!-- careerbrew:shared-sessions:end -->\n", "2 time(s)"),
     ],
@@ -83,31 +83,55 @@ def test_both_contracts_hold_the_shared_rules():
     assert rust and rust.group(1).replace('\\"', '"') == sessions.CONTRACT  # the work contract keeps matching its Rust copy
 
 
-def test_both_cli_plans_name_each_session_with_the_same_color(tmp_path, monkeypatch, capsys):
+def test_both_plans_show_the_same_attention_legend_and_no_name_colors(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "may_show_business", lambda: True)  # an owner terminal; restricted output is tested below
     projects.add("alpha")
-    projects.add("quiet-one")
-    projects.edit("quiet-one", quiet_until="2026-12-01")
     _bet(tmp_path, "alpha")
-    _bet(tmp_path, "beta", active=False)  # a proposed bet holds no session slot
     capsys.readouterr()
     assert cli.main(["day", "run", "--json"]) == 0
-    work = json.loads(capsys.readouterr().out)["session_colors"]
+    work = json.loads(capsys.readouterr().out)
     assert cli.main(["indie", "run", "--json"]) == 0
-    mine = json.loads(capsys.readouterr().out)["session_colors"]
-    assert work["alpha"] == mine["alpha"] == sessions.look("alpha")  # one name, one color, in both modes
-    assert "quiet-one" not in work and "beta" not in mine  # a quiet project and a bet with no slot get no title
+    mine = json.loads(capsys.readouterr().out)
+    assert work["attention"] == mine["attention"] == sessions.ATTENTION  # one legend, in both modes
+    assert "session_colors" not in work and "session_colors" not in mine  # no color is picked from a name
 
 
-def test_a_color_is_the_same_every_day_and_every_process():
-    assert sessions.look("alpha") == {"color": "brown", "emoji": "🟤", "title": "🟤 alpha"}  # pinned: sha256, never hash()
-    assert {sessions.look(f"name-{n}")["color"] for n in range(100)} == {c for c, _ in sessions.COLORS}  # every color is reachable
-    assert sessions.look("")["title"] == f"{sessions.look('')['emoji']} "  # names are checked before; an empty one still gets a color
+@pytest.fixture
+def session():
+    projects.add("alpha")
+    sessions.open_session("alpha", "sess-a")
+    return lambda: next(r for r in sessions.listing(include_ended=True) if r["id"] == "sess-a")
 
 
-def test_restricted_output_shows_no_project_names(monkeypatch, capsys):
-    projects.add("restricted-one")
+def test_a_session_goes_soon_working_now_then_done(session):
+    assert session()["attention"] == "soon"  # open, no ask, no running event: idle with open work
+    sessions.take("pr:example/app#1", "sess-a")
+    assert session()["attention"] == "working"  # it holds a claim: busy, nothing needed from the owner
+    q = sessions.ask("sess-a", "Merge the synthetic PR?")
+    assert session()["attention"] == "now"  # an open ask beats everything
+    from careerbrew.workday import questions
+
+    questions.close(q["id"], "merge")
+    assert session()["attention"] == "working"  # the ask was answered
+    sessions.write_handoff("sess-a", "merged; nothing left")
+    assert session()["attention"] == "done"
+    assert sessions.title(session()) == "⚪ alpha"
+
+
+def test_a_running_agent_event_is_working(session):
+    from careerbrew.work import agents
+
+    agents.record("synthetic-agent", "synthetic step", "running", project="alpha", run="sess-a")
+    assert session()["attention"] == "working"
+
+
+def test_the_public_row_keeps_the_attention_and_no_name(session, monkeypatch, capsys):
     monkeypatch.setattr(cli, "may_show_business", lambda: False)
-    assert cli.main(["day", "run", "--json"]) == 0
+    assert cli.main(["work", "session", "list", "--json"]) == 0
     out = capsys.readouterr().out
-    assert '"session_colors": {}' in out and "restricted-one" not in out
+    assert '"attention": "soon"' in out and "alpha" not in out
+
+
+def test_every_state_has_one_emoji_and_meaning():
+    assert list(sessions.ATTENTION) == ["now", "soon", "working", "done"]
+    assert len({v["emoji"] for v in sessions.ATTENTION.values()}) == 4 and all(v["means"] for v in sessions.ATTENTION.values())

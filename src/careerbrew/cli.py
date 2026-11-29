@@ -3161,7 +3161,6 @@ def cmd_day_run(a: argparse.Namespace) -> int:
             from .workday import questions as workday_questions
 
             out["pm_promises"] = pm_promises.public(out["pm_promises"])
-            out["session_colors"] = {}  # project names are business data: title sessions by name only here
             out["question_records"] = [workday_questions.public(q) for q in p["question_records"]]  # a question's text is business data (#261)
             out = workday_start.redact(out, workday_start.labels(p["steps"], lookup=lookup))  # a plugin's folder name may name the company (#260)
         print(json.dumps(out))

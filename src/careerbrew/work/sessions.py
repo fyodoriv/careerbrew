@@ -539,6 +539,7 @@ def listing(include_ended: bool = False) -> list[dict[str, Any]]:
                 "has_handoff": _fresh_handoff(s),
             }
         )
+        out[-1]["attention"] = attention(out[-1])
     return out
 
 
@@ -547,7 +548,7 @@ def public(row: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": row["id"],
         "project": hashlib.sha256(row["project"].encode()).hexdigest()[:8],
-        **{k: row[k] for k in ("day", "started", "ended", "state", "questions", "has_handoff", "wrap_requested_at", "handoff_at")},
+        **{k: row[k] for k in ("day", "started", "ended", "state", "questions", "has_handoff", "wrap_requested_at", "handoff_at", "attention")},
         "activity": {k: v for k, v in row["activity"].items() if k != "title"},
         "claims": len(row["claims"]),
     }
@@ -555,16 +556,32 @@ def public(row: dict[str, Any]) -> dict[str, Any]:
 
 # Shared by /work and /indie (one session per project or bet). Changing one side's session model changes both:
 # tests/unit/test_session_parity.py fails when the two plans, contracts or skill blocks drift apart.
-COLORS = (("red", "🔴"), ("orange", "🟠"), ("yellow", "🟡"), ("green", "🟢"), ("blue", "🔵"), ("purple", "🟣"), ("brown", "🟤"))
+# A session's title emoji says how much it needs the owner, from what careerbrew already records (asks, handoff, claims, agent events).
+ATTENTION = {
+    "now": {"emoji": "🔴", "means": "needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in"},
+    "soon": {"emoji": "🟡", "means": "needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review"},
+    "working": {"emoji": "🟢", "means": "working: running, or waiting only on CI or a job it holds a claim or watcher for"},
+    "done": {"emoji": "⚪", "means": "done: it handed off, and its PR merged or nothing is left"},
+}
 SHARED_CONTRACT = (
-    "Name the agent session with its `session_colors` title (a color emoji and the name, the same color every day); never pick a color yourself. "
+    "Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: "
+    "when you save an ask, when it is answered, when you go idle, and when you hand off. "
     "Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. "
     "Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). "
     'End with `careerbrew work session handoff <id> "<status and next step>"`. '
 )
 
 
-def look(name: str) -> dict[str, str]:
-    """A session's color and title, picked from its project or bet name. sha256, not `hash()` (per process), so it is the same every day."""
-    color, emoji = COLORS[int(hashlib.sha256(name.encode()).hexdigest(), 16) % len(COLORS)]
-    return {"color": color, "emoji": emoji, "title": f"{emoji} {name}"}
+def attention(row: dict[str, Any]) -> str:
+    """How much a `listing()` row needs the owner, worst first: an open ask, then handed off, then working, else idle."""
+    if row["questions"]:
+        return "now"
+    if row["ended"] or row["has_handoff"]:
+        return "done"
+    if row["activity"]["status"] == "running" or row["claims"]:
+        return "working"
+    return "soon"
+
+
+def title(row: dict[str, Any]) -> str:
+    return f"{ATTENTION[attention(row)]['emoji']} {row['project']}"

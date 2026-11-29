@@ -37,7 +37,7 @@ The user can move today’s wrap-up with `careerbrew day wrap --at HH:MM` (the c
 Keep this block the same in both skills (`tests/unit/test_session_parity.py`).
 
 - One session per project or bet, reused all day: `careerbrew work session open <name> --id <id>`.
-- Title it with its `session_colors` entry (color emoji and name, same color every day). Never pick a color yourself; a name not listed gets the name only.
+- Title it `<emoji> <name>`; the emoji says how much it needs the owner: 🔴 an open ask or blocked on the owner, 🟡 idle with open work or a PR ready for review, 🟢 working or waiting on watched CI, ⚪ handed off and done. Take it from `attention` in `careerbrew work session list --json` (legend: the plan's `attention`). Re-title on every state change: an ask saved or answered, going idle, handing off.
 - Give it the plan's contract; both contain `sessions.SHARED_CONTRACT` (`/work`'s starts with it). It delivers in full, saves asks with `careerbrew work session ask`, and ends with `careerbrew work session handoff`.
 <!-- careerbrew:shared-sessions:end -->
 
