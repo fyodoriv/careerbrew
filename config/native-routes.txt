@@ -84,11 +84,11 @@ drill.list native
 work.collect python
 work.project.add native
 work.project.set native
-work.project.import python
+work.project.import native
 work.project.source native
 work.project.check native
 work.project.reference native
-work.project.absorb python
+work.project.absorb native
 work.project.memory native
 work.project.rules native
 work.project.rules-set native
@@ -152,7 +152,7 @@ work.note native
 work.promo native
 work.gaps native
 work.plan native
-work.linkedin python
+work.linkedin native
 work.task-set native
 work.impact native
 work.task native
