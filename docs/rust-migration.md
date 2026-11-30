@@ -3499,6 +3499,12 @@ output depends only on the clock. Any other home, a terminal stdout, a
 exit 64 and run in Python. The full planner, day log, focus and ladder grade
 port is still open under `rust-28c`.
 
+**rust-28e work group (#390):** `work.project.import`, `work.project.absorb` and
+`work.linkedin` route `native` (`crates/cbcli/src/steps/rust28ework.rs`). The
+binary serves the `ProjectError` lines import and absorb raise before any
+project write; every write, a Google Sheets read, and all of `work linkedin`
+(a model call and a fresh Fernet token) exit 64, so Python runs them.
+
 **What still needs Python, even for native commands:**
 
 1. The launcher. `careerbrew` is a Python console script; `cli._native_route`
