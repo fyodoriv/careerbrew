@@ -130,17 +130,17 @@ fn the_sessions_page_matches_python() {
     let off = home("page-off", &[PAGES_OFF, PLAIN]);
     same_in(&off, HOST, "pages off");
     // An open ask for a host session lifts it to "now".
-    let asked = prepare_setup(&Setup {
-        id: "page-asked",
-        cli: &[&[
-            "day",
-            "question",
-            "add",
-            "session:syn-c",
-            "Pick a synthetic name",
-        ]],
-        files: &[SETTINGS, PLAIN],
-    });
+    let asked = home(
+        "page-asked",
+        &[
+            SETTINGS,
+            PLAIN,
+            (
+                "day/work-2026-11-30.json",
+                "{\"day\": \"2026-11-30\", \"handled\": {}, \"rows\": [], \"questions\": [{\"id\": \"q-syn-1\", \"step\": \"session:syn-c\", \"text\": \"Pick a synthetic name\", \"options\": [], \"pick\": \"\", \"createdAt\": \"2026-11-30T08:00:00+00:00\", \"recheck\": \"\", \"source\": \"agent\"}]}",
+            ),
+        ],
+    );
     same_in(&asked, HOST, "open ask");
     // A page from an earlier day gives the merged change.
     let before = home(
