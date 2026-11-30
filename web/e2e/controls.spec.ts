@@ -195,6 +195,7 @@ const VISITS: Visit[] = [
     }),
   },
   { view: "Week", state: "as seeded", hash: "week", ready: heading("Plan ahead") },
+  { view: "Command center", state: "as seeded", hash: "search", ready: heading("Next 3 actions"), personal: true },
   { view: "Job hunt", state: "as seeded", hash: "jobs", ready: heading("Season strategy"), personal: true },
   {
     view: "Job hunt", state: "a chosen dream job", hash: "jobs", ready: heading("Season strategy"), personal: true,

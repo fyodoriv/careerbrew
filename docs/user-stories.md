@@ -2194,3 +2194,24 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | plan, hours from the log and the clocks, funnel, metric last line, pivot lines, refusals, corporate refusal, privacy | `tests/e2e/us-116-job-search-measure.sh` | `search.start`, `search.hours`, `search.plan`, `search.week` |
+
+## US-117: See my whole job search on one page, with the next 3 actions
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job search
+- **As** a programmer looking for my next job, **I want** one private page with my target and its timeline, my ranked target companies, the latest matching openings, this week's job news, my pipeline with its pass rates, my hours against the plan, and the next 3 actions, **so that** I open one page each day instead of five, and always know what moves the search most.
+- **Acceptance criteria**:
+  - Given a job-search goal with a date (the day the new job starts), when I open Command center, then Target and timeline shows the role and milestones planned back from that day (applications, first screens, last onsites, offer and notice, the longest gap I accept), each as "Tue Mar 12" with how many days away, and the next one marked. The lead times come from `jobs/target.yaml`; a bad value falls back to its default and the page names the key, never the value.
+  - Given postings from `careerbrew jobs scan` (any source in `jobs/sources.yaml`, the Hacker News "Who is hiring?" thread included), when I open it, then Latest openings shows the best 8 that pass my criteria, best Want first, each with its source and a link that opens in a new tab, and a company already spent this season goes last.
+  - Given applications logged with `careerbrew jobs log`, when I open it, then Pipeline shows the funnel, the stage pass rates, any crossed pivot line, and each live application with its last change; one with no change for 7 days or more gets a follow-up action.
+  - Given a newest `out/reports/job-trends-<date>.html` page, when I open it, then This week's job news shows its title and the first items of each section as plain text (no script runs).
+  - Given any data folder, even an empty one, when I open it, then every block shows, an empty block names the command that fills it, and Next 3 actions lists at most 3 actions, most urgent first, each with why and its command.
+  - Given the page is open, when it loads, then it changes no file and sends no write: `/api/changes` does not move.
+  - Given a corporate-role machine, when the page or `/api/jobs/search` is asked for, then it is refused like every job-hunt view.
+- **Metric**: views the owner opens per day to decide the next job-search action (Command center alone, against Job hunt, Interviews, Goals, and the CLI pages). **Target**: 1 (from `web.view` events with route `jobs.search`); the pivot line is under 3 opens a week after 4 weeks.
+- **Skill**: `skills/careerbrew-job-hunt`
+- **Web views**: Command center
+
+| Case | Test | Log event |
+|---|---|---|
+| timeline from the goal and `jobs/target.yaml`, openings by source, news page, follow-ups, next 3 actions, empty folder, read writes nothing, corporate refusal; the page on the seed and with a target | `tests/e2e/us-117-job-search-center.sh` | `web.view` |

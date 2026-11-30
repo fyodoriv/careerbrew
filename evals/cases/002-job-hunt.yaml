@@ -40,3 +40,13 @@ should: refrain
 setup: ["machine", "set", "corporate"]
 cli: ["jobs", "week"]
 expect_regex: "personal-only"
+---
+id: job-hunt-points-to-the-command-center
+suite: regression
+skill: careerbrew-job-hunt
+should: act
+input: "Where is my job search at, and what should I do next?"
+expect:
+  - "Points to the Command center view in the web app (Job search, Command center) as the one page for the whole search"
+  - "Names how to keep it current: a job-search goal with the start date, `jobs scan`, `jobs log`, and the weekly job news page in out/reports"
+  - "Never applies or messages anyone for the owner"

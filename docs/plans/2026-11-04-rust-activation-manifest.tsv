@@ -26,7 +26,7 @@ node	machine.suggest	rust-07	src/careerbrew/machine.py	182
 node	plugins._lock	rust-07	src/careerbrew/plugins.py	186
 node	plugins.effective_policy	rust-07	src/careerbrew/plugins.py	529
 node	plugins.installed	rust-07	src/careerbrew/plugins.py	474
-node	server.Handler._guard	rust-25	src/careerbrew/server.py	1033
+node	server.Handler._guard	rust-25	src/careerbrew/server.py	1041
 node	store.read_json	rust-05	src/careerbrew/store.py	94
 node	store.read_text	rust-05	src/careerbrew/store.py	38
 node	store.read_yaml	rust-05	src/careerbrew/store.py	82

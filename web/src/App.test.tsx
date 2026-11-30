@@ -55,7 +55,7 @@ describe("sidebar groups follow the blocked views (issue #65)", () => {
     answer("corporate");
     expect(await screen.findByRole("link", { name: "Today" })).toBeInTheDocument();
     expect(navLabels()).toEqual(["Plan", "System"]);
-    for (const name of ["Job hunt", "Interviews", "Practice", "Library"]) expect(screen.queryByRole("link", { name })).toBeNull();
+    for (const name of ["Command center", "Job hunt", "Interviews", "Practice", "Library"]) expect(screen.queryByRole("link", { name })).toBeNull();
     expect(screen.getByText(/job-hunt views are personal-only/)).toBeInTheDocument();
     expect(calls.some((c) => /\/api\/(jobs|interviews|cards|library|explanations|exercises|drill)/.test(c))).toBe(false);
   });
