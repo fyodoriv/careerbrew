@@ -722,8 +722,10 @@ fn run_mode(root: &Path, python: &Path, output: &Path, fault: &str) -> Result<()
             .map_err(|_| "HTTP reference missing")?
             != HISTORICAL_REFERENCE.as_bytes()
         || shared::digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
-        || fs::read(root.join("xtask/tests/fixtures/capture/http-reference-telemetry-users-v8.json"))
-            .map_err(|_| "current HTTP reference missing")?
+        || fs::read(
+            root.join("xtask/tests/fixtures/capture/http-reference-telemetry-users-v8.json"),
+        )
+        .map_err(|_| "current HTTP reference missing")?
             != REFERENCE.as_bytes()
     {
         return Err("HTTP reference changed".into());
