@@ -3,7 +3,7 @@
 init native
 metrics.weekly python
 metrics.time-saved native
-metrics.field python
+metrics.field native
 time.baseline native
 telemetry.status native
 telemetry.on native

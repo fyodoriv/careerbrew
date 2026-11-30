@@ -3489,6 +3489,8 @@ binary (90.1%). The other 25 stay `python`, each with a reason and an issue:
 | `rust-28e` | time budget only | metrics.weekly, metrics.field, work.project.import, work.project.absorb, work.linkedin |
 | **Total** | 5 issues | **25 commands** |
 
+`rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` stays `python`: its `collect` runs `review.run`, which reads job, tutor and interview data and appends a sealed `review.jsonl` row.
+
 **What still needs Python, even for native commands:**
 
 1. The launcher. `careerbrew` is a Python console script; `cli._native_route`
