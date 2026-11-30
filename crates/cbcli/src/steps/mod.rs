@@ -62,6 +62,7 @@ pub mod rust22;
 pub mod rust23;
 pub mod rust24;
 pub mod rust25;
+pub mod rust28c_policy;
 pub mod unowned;
 
 /// What a handler may read: the run's environment, the resolved data root
@@ -198,6 +199,11 @@ pub const STEPS: &[Step] = &[
         id: "rust-25",
         commands: rust25::COMMANDS,
         run: rust25::run,
+    },
+    Step {
+        id: "rust-28c",
+        commands: rust28c_policy::COMMANDS,
+        run: rust28c_policy::run,
     },
     Step {
         id: "unowned",

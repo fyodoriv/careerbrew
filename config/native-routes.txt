@@ -173,10 +173,10 @@ plugin.add native
 plugin.remove native
 plugin.list native
 plugin.refresh native
-plugin.new python
+plugin.new native
 plugin.verify native
 privacy.scan native
-connect python
+connect native
 interview native
 open python
 report.latest native

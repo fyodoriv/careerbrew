@@ -3489,6 +3489,18 @@ binary (90.1%). The other 25 stay `python`, each with a reason and an issue:
 | `rust-28e` | time budget only | metrics.weekly, metrics.field, work.project.import, work.project.absorb, work.linkedin |
 | **Total** | 5 issues | **25 commands** |
 
+**rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
+`native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
+`crates/cbcli/tests/step_rust28c_policy.rs`). `connect` runs the shared
+`careerbrew_setup::plugins::effective_policy` first, then serves the pipe
+cases with no plugin (token guide plus a missing field, exit 2, or the pipe
+refusal, exit 3). `plugin.new` serves its two argument errors (no plugin
+name; unknown tools with a new `--dir` outside the data root), each with its
+`cli.error` row. Both exit 64 for `--ref`, the outlook device sign-in, a
+terminal, a GitHub `--api` host, an installed plugin and any run that creates
+a plugin. `machine.ready` stays `python`: its last row runs
+`privacy.scan_repo` over the staged tree, which no native crate ports yet.
+
 **What still needs Python, even for native commands:**
 
 1. The launcher. `careerbrew` is a Python console script; `cli._native_route`
