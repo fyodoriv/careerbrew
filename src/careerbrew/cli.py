@@ -5335,7 +5335,8 @@ def _native_route(argv: list[str]) -> int | None:
         if piped is not None:
             import io
 
-            sys.stdin = io.TextIOWrapper(io.BytesIO(piped), encoding=sys.stdin.encoding, errors=sys.stdin.errors)
+            old = sys.stdin
+            sys.stdin = io.TextIOWrapper(io.BytesIO(piped), encoding=getattr(old, "encoding", None), errors=getattr(old, "errors", None))
         return None
     sys.stdout.buffer.write(done.stdout)
     sys.stdout.flush()
