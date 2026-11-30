@@ -101,7 +101,7 @@ pub(super) fn as_map(value: &Value) -> Option<Map> {
 /// `TZ`, else the `/etc/localtime` link. None when Python would raise or fall
 /// back to UTC with a warning, or when the name is not one the Rust zone
 /// table holds.
-fn zone_name(ctx: &Ctx) -> Option<String> {
+pub(super) fn zone_name(ctx: &Ctx) -> Option<String> {
     let settings = read_map_yaml(&ctx.root.join("settings.yaml"))?;
     let setting = settings.get("timezone");
     let name = if careerbrew_career::truthy(setting) {
