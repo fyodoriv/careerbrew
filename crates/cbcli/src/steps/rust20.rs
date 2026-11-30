@@ -2391,7 +2391,7 @@ fn factor() -> f64 {
 }
 
 fn clamp_difficulty(value: f64) -> f64 {
-    value.max(1.0).min(10.0)
+    value.clamp(1.0, 10.0)
 }
 
 fn clamp_stability(value: f64) -> f64 {
@@ -2418,7 +2418,7 @@ fn round_even(value: f64) -> i64 {
 
 fn next_interval(stability: f64) -> i64 {
     let days = (stability / factor()) * (pow(0.9, 1.0 / decay()) - 1.0);
-    round_even(days).max(1).min(MAX_INTERVAL)
+    round_even(days).clamp(1, MAX_INTERVAL)
 }
 
 fn short_term_stability(stability: f64, rating: i64) -> f64 {
