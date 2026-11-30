@@ -29,11 +29,11 @@ jobs.rate native
 jobs.learn native
 jobs.strategy native
 jobs.log native
-jobs.search-start python
-jobs.hours python
-jobs.metric python
-jobs.week python
-jobs.plan python
+jobs.search-start native
+jobs.hours native
+jobs.metric native
+jobs.week native
+jobs.plan native
 cards.review native
 cards.next native
 cards.grade python

@@ -3397,6 +3397,12 @@ the crate until the rust-05 and rust-07 closure is native, so
     | rust-25 | 4 | 0 | `start`, `open`, `serve`, `web.rotate-token`: not merged |
     | no owner | 12 | 0 | `indie.*`, `peer.*`: their handlers (`cmd_indie`, `cmd_peer`) are in no step's handler list; a plan change must assign them |
 
+  - rust-28f (issue 401): `jobs.search-start`, `jobs.hours`, `jobs.metric`,
+    `jobs.week` and `jobs.plan` route native (`steps/rust28f.rs`). Still
+    Python: `jobs week` and `jobs plan` without `--json` (they end with a
+    run page), any folder with a `tutor/` file (card and drill clocks), every
+    error path, and a date Python reads in a compact or week form.
+
 ### rust-27: Port developer tools, test harnesses, installers and release checks
 
 - **Depends on:** `rust-00` to start. Each sub-step names what it waits for.
