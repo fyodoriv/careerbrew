@@ -201,7 +201,7 @@ pub const STEPS: &[Step] = &[
         run: rust25::run,
     },
     Step {
-        id: "rust-28c",
+        id: "rust-28c_policy",
         commands: rust28c_policy::COMMANDS,
         run: rust28c_policy::run,
     },
