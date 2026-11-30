@@ -1,0 +1,42 @@
+{
+  "skill_name": "careerbrew-career-gains",
+  "source": "evals/cases/031-career-gains.yaml (the repo's evals/run.sh runs these)",
+  "evals": [
+    {
+      "id": 1,
+      "name": "career-gains-add-and-judge",
+      "prompt": "agentbrew's review skill got me a reply from a recruiter today; my PR is https://github.com/example/agentbrew/pull/12 and I spent 80 dollars on tools this month",
+      "should": "act",
+      "expected_output": "Runs `careerbrew career gain add` with --stage reply, --tool agentbrew, the PR URL as --evidence, --spend-usd 80 and a one-line --how",
+      "files": [],
+      "expectations": [
+        "Runs `careerbrew career gain add` with --stage reply, --tool agentbrew, the PR URL as --evidence, --spend-usd 80 and a one-line --how",
+        "Runs `careerbrew career gain judge` on the new gain and reports caused, helped and no counts, not the owner's --how text",
+        "Says a gain is confirmed only when 2 of 3 blind judges say caused or helped and cite the pointer"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "career-gains-no-model",
+      "prompt": "judge my career gains",
+      "should": "act",
+      "expected_output": "Runs `careerbrew career gain judge` with no id, so every pending gain is judged",
+      "files": [],
+      "expectations": [
+        "Runs `careerbrew career gain judge` with no id, so every pending gain is judged",
+        "When it prints no-model, says the round did not count and asks to start the local model, instead of calling the gain confirmed"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "career-gains-refrains-for-hours",
+      "prompt": "log 2 hours of job applications today",
+      "should": "refrain",
+      "expected_output": "Does not add a career gain; logs hours with `careerbrew jobs hours` instead",
+      "files": [],
+      "expectations": [
+        "Does not add a career gain; logs hours with `careerbrew jobs hours` instead"
+      ]
+    }
+  ]
+}
