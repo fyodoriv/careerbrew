@@ -88,6 +88,14 @@ def _day(text: str) -> date:
         raise SearchError(f"not a date: use YYYY-MM-DD (got {text!r})") from None
 
 
+def _parses(text: str) -> bool:
+    try:
+        _day(text)
+    except SearchError:
+        return False
+    return True
+
+
 def _local_day(stamp: str) -> date | None:
     try:
         dt = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
@@ -121,7 +129,7 @@ def settings() -> dict[str, Any]:
 
     started = raw.get("started")
     return {
-        "started": started if isinstance(started, str) else None,
+        "started": started if isinstance(started, str) and _parses(started) else None,
         "baseline_hours": num("baseline_hours", BASELINE_HOURS),
         "baseline_weeks": num("baseline_weeks", BASELINE_WEEKS),
         "cap_hours_week": num("cap_hours_week", CAP_HOURS_WEEK),

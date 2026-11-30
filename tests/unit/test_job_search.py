@@ -112,7 +112,7 @@ def test_hours_logged_before_the_search_start_is_set_still_count():
     assert got["values"]["hours-total"] == 2.0
 
 
-@pytest.mark.parametrize("raw", [["not", "a", "dict"], {"baseline_hours": "abc", "cap_hours_week": "nan", "started": 5}])
+@pytest.mark.parametrize("raw", [["not", "a", "dict"], {"baseline_hours": "abc", "cap_hours_week": "nan", "started": 5}, {"started": "not-a-date"}])
 def test_an_odd_settings_file_falls_back_to_the_defaults(raw):
     store.write_json(search._settings_path(), raw)
     s = search.settings()
