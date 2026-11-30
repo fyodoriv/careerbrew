@@ -10,6 +10,8 @@ pub const EVENT_NAMES: &[&str] = &[
     "cards.add",
     "cards.publish",
     "cards.review",
+    "career.gain",
+    "career.judge",
     "careerbrew.install",
     "careerbrew.upgrade",
     "careerbrew.week",

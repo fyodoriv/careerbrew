@@ -182,6 +182,9 @@ uv run careerbrew jobs strategy        # the season plan -> private/out/strategy
 uv run careerbrew jobs plan            # the dated 13-week search plan (at most 8 h a week) and its run page
 uv run careerbrew jobs week            # hours, funnel and practice against your last search, with pivot lines
 uv run careerbrew jobs metric hours-per-offer   # one number; the last line is the number (for indie measure)
+uv run careerbrew career gain add --stage screen --tool careerbrew --how "..." --evidence <pointer> --spend-usd 80   # a career gain one of your tools led to
+uv run careerbrew career gain judge    # 3 blind judges: would it have happened in the same time without the tool?
+uv run careerbrew career gains --tool careerbrew --confirmed   # confirmed gains; the last line is the count (the enabler bets' measure)
 uv run careerbrew drill session        # interactive drill (or `drill next` / `drill answer`)
 uv run careerbrew drill speak <item> --audio answer.wav   # voice answer, transcribed locally (or --text)
 uv run careerbrew drill progress       # charts -> private/out/progress.html

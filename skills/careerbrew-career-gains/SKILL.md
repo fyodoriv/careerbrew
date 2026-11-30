@@ -1,0 +1,42 @@
+---
+name: careerbrew-career-gains
+description: Records a career gain (a reply, a screen, a passed round, an offer, staff-level evidence) that one of the owner's tools (careerbrew, agentbrew, dotfiles, tasks-md) led to, and has three blind judges decide whether the tool caused it. Confirmed gains are the measure of the four `/indie` enabler bets. Use when the owner says "this tool got me a reply", "log a career gain", "did agentbrew help with that screen?", "judge my gains", or when `/indie` reads an enabler bet. Don't use to log job-search hours or application stages (use careerbrew-job-hunt) or to pick a bet's hypothesis (use careerbrew-bet-options).
+---
+
+# Career gains
+
+First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+The owner's four tools serve one goal: a remote staff+ job by 2027-08-01. A tool's bet counts only gains that blind judges confirm the tool caused, with no extra job-search hours and no tool spend over $100 a month.
+
+## Steps
+
+1. **Record the gain.** Ask the owner for the stage, the tool, one line on how the tool led to it, the month's tool spend, and one evidence pointer. Then run:
+   `careerbrew career gain add --stage <reply|screen|round-passed|offer|staff-evidence> --tool <careerbrew|agentbrew|dotfiles|tasks-md> --how "<one line>" --evidence <pointer> --spend-usd <N> [--day YYYY-MM-DD]`
+   - A pointer is a public PR or commit URL, an event id `event:<name>@<ts>` from `logs/events.jsonl`, or a drill score id `drill:<item>@<at>`.
+   - The `--how` text is the owner's. It stays in private data. Never repeat it in a PR, an issue, or telemetry.
+2. **Judge it.** Run `careerbrew career gain judge <id>` (no id: every pending gain). Three judges, each one fresh model call with no other judge's answer, answer: "would this gain have happened in the same time without this tool?" with caused, helped or no, and cite the pointer.
+   - Confirmed: 2 of 3 say caused or helped and cite the gain's pointer.
+   - Rejected before any model call: job-search hours in the 7 days to the gain passed the baseline pace (`careerbrew jobs metric hours-week`), or spend over $100.
+   - `no-model`: no judge answered. The round does not count. Start the local model and run it again.
+   - At most 2 rounds. After 2 unconfirmed rounds the gain stays unconfirmed and a task is proposed in the owner's inbox.
+3. **Read the measure.** `careerbrew career gains --tool <t> --confirmed --since 2026-12-01` prints the count on its last line. Each enabler bet uses it as its `--measure`.
+
+## Rules
+
+- **Judges are blind.** They see the content-free record and public evidence only: never `--how`, never the spend amount, never another judge's verdict.
+- **One pointer per gain.** For stronger evidence, add a new gain with the new pointer; do not edit a judged one.
+- **Never invent a gain.** Record only what the owner names, with a pointer that exists.
+- **Owner decides bets.** Never run `careerbrew indie decide <id> activate --yes` without the owner's yes.
+
+<!-- careerbrew:dual-host-shared-memory -->
+## Agent host contract
+
+Use `careerbrew where` to locate this source checkout, then read
+`docs/agent-hosts.md` before this workflow. Both Claude Code and ChatGPT Work/Codex
+use its native-control/sequential fallback and shared-memory bootstrap, search
+and session-record rules. Keep career records local under the plugin privacy policy.
+
+## Iterate
+
+After each judged gain, note in the PR or task (never with the owner's text) how many judges cited the pointer and why a gain failed. If the behavior should change, update this skill and add a case in `evals/cases/`.

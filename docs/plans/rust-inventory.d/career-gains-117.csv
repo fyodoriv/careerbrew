@@ -1,0 +1,4 @@
+src/careerbrew/career_gains.py,port,rust-19,Career gain ledger and attribution judges (US-117); runtime capability
+tests/unit/test_career_gains.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/unit/test_career_gains_reference_successor.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/e2e/us-117-career-gains.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

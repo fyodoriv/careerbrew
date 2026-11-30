@@ -4257,6 +4257,52 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
     raise indie.IndieError("unknown indie command (careerbrew indie --help)")
 
 
+# ---------- career gains (US-117) ----------
+def cmd_career(a: argparse.Namespace) -> int:
+    """Career gains the owner's tools caused, confirmed by 3 blind judges. Prints ids, stages, tools, counts and verdicts; never the owner's --how."""
+    from . import career_gains as cg
+
+    machine.guard("jobs")
+    try:
+        return _career(a, cg)
+    except cg.GainError as e:
+        say(f"error: {e} (breaks {cg.STORY})")
+        return 2
+
+
+def _career(a: argparse.Namespace, cg: Any) -> int:
+    if a.sub == "gains":
+        rows = [cg.public(g) for g in cg.gains() if (not a.tool or g["tool"] == a.tool) and (not a.confirmed or g["state"] == "confirmed") and (not a.since or g["day"] >= a.since)]
+        n = cg.count(a.tool or "", a.confirmed, a.since)
+        if a.json:
+            print(json.dumps({"gains": rows, "count": n}, sort_keys=True))
+            return 0
+        for r in rows:
+            say(f"  {r['id']}  {r['day']}  {r['tool']:<10} {r['stage']:<14} {r['state']:<11} rounds {r['rounds']}")
+        say(f"career gains: {n}" + (" confirmed" if a.confirmed else "") + (f" for {a.tool}" if a.tool else "") + (f" since {a.since}" if a.since else ""))
+        print(n)
+        return 0
+    if a.action == "add":
+        g = cg.add(a.stage, a.tool, a.how, a.evidence, a.spend_usd, a.day)
+        if a.json:
+            print(json.dumps(cg.public(g), sort_keys=True))
+        else:
+            say(f"gain {g['id']} added: {g['tool']} {g['stage']} on {g['day']} ({g['evidence_kind']} evidence); next: careerbrew career gain judge {g['id']}")
+        return 0
+    ids = [a.id] if a.id else cg.pending()
+    out = [cg.judge(i) for i in ids]
+    if a.json:
+        print(json.dumps({"results": out}, sort_keys=True))
+        return 0
+    for r in out:
+        v = r.get("votes") or {}
+        budget = "" if "hours_ok" not in r else f"; hours {'ok' if r['hours_ok'] else 'over'} ({r['hours_week']:g} of {r['hours_limit']:g} h a week), spend {'ok' if r['spend_ok'] else 'over $100'}"
+        votes = f": caused {v.get('caused', 0)}, helped {v.get('helped', 0)}, no {v.get('no', 0)}, cited {r.get('cited', 0)}" if v else ""
+        say(f"gain {r['gain']}: {r['result']} after {r['rounds']} round(s){votes}{budget}")
+    say(f"judged: {len(out)} gain(s), {sum(r['result'] == 'confirmed' for r in out)} confirmed" + ("; no model answered: start the local model (config/models.yaml) and run it again" if any(r["result"] == "no-model" for r in out) else ""))
+    return 0
+
+
 def cmd_peer(a: argparse.Namespace) -> int:
     """How `/indie` and `/work` improve each other: what a side has not reviewed of its peer, and one trial at a time."""
     from . import peers
@@ -5155,6 +5201,25 @@ def build_parser() -> argparse.ArgumentParser:
     add(ind, "run", cmd_indie, "today's indie day: every bet ranked, who gets a session, each next action, the questions for you").add_argument("--json", action="store_true")
     sp = add(ind, "end", cmd_indie, "end the indie day: record each bet's agent-hours and asks from its session")
     sp.add_argument("--hours", action="append", metavar="BET=HOURS", help="override the clock for one bet (repeat)")
+    sp.add_argument("--json", action="store_true")
+
+    cr = sub.add_parser("career", help="career gains your tools caused, confirmed by 3 blind judges; the measure of the /indie enabler bets (US-117)").add_subparsers(dest="sub", required=True)
+    gn = cr.add_parser("gain", help="add a career gain or judge it").add_subparsers(dest="action", required=True)
+    sp = add(gn, "add", cmd_career, "record a career gain one of your tools led to (reply, screen, passed round, offer, staff evidence) with one evidence pointer")
+    sp.add_argument("--stage", required=True, choices=["reply", "screen", "round-passed", "offer", "staff-evidence"])
+    sp.add_argument("--tool", required=True, choices=["careerbrew", "agentbrew", "dotfiles", "tasks-md"])
+    sp.add_argument("--how", required=True, help="how the tool led to it, one line (stays in your private data; judges never see it)")
+    sp.add_argument("--evidence", required=True, help="a public PR or commit URL, an event id (event:<name>@<ts>), or a drill score id (drill:<item>@<at>)")
+    sp.add_argument("--spend-usd", dest="spend_usd", required=True, type=float, help="the month's tool spend in USD (over 100: the gain does not count)")
+    sp.add_argument("--day", default=None, help="the day of the gain, YYYY-MM-DD (default today)")
+    sp.add_argument("--json", action="store_true")
+    sp = add(gn, "judge", cmd_career, "run 3 blind judges on a gain (default: every pending gain): would it have happened in the same time without the tool? 2 rounds at most")
+    sp.add_argument("id", nargs="?")
+    sp.add_argument("--json", action="store_true")
+    sp = add(cr, "gains", cmd_career, "list career gains; the last line is the count (for indie measure)")
+    sp.add_argument("--tool", choices=["careerbrew", "agentbrew", "dotfiles", "tasks-md"])
+    sp.add_argument("--confirmed", action="store_true", help="only gains the judges confirmed")
+    sp.add_argument("--since", default=None, help="gains on or after this day, YYYY-MM-DD")
     sp.add_argument("--json", action="store_true")
 
     pe = sub.add_parser("peer", help="how /indie and /work improve each other: unreviewed peer lessons and source changes, one trial at a time (US-113)").add_subparsers(dest="sub", required=True)

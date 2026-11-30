@@ -2,7 +2,7 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 258
+  "rows": 261
  },
  "notes": {
   "terminal_only": {
@@ -8455,6 +8455,185 @@
    "agent_note": null
   },
   {
+   "name": "career.gain.add",
+   "command": "careerbrew career gain add",
+   "help": "record a career gain one of your tools led to (reply, screen, passed round, offer, staff evidence) with one evidence pointer",
+   "args": [
+    {
+     "name": "stage",
+     "flag": "--stage",
+     "kind": "choice",
+     "choices": [
+      "reply",
+      "screen",
+      "round-passed",
+      "offer",
+      "staff-evidence"
+     ],
+     "required": true,
+     "many": false,
+     "help": "",
+     "default": null
+    },
+    {
+     "name": "tool",
+     "flag": "--tool",
+     "kind": "choice",
+     "choices": [
+      "careerbrew",
+      "agentbrew",
+      "dotfiles",
+      "tasks-md"
+     ],
+     "required": true,
+     "many": false,
+     "help": "",
+     "default": null
+    },
+    {
+     "name": "how",
+     "flag": "--how",
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "how the tool led to it, one line (stays in your private data; judges never see it)",
+     "default": null
+    },
+    {
+     "name": "evidence",
+     "flag": "--evidence",
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "a public PR or commit URL, an event id (event:<name>@<ts>), or a drill score id (drill:<item>@<at>)",
+     "default": null
+    },
+    {
+     "name": "spend_usd",
+     "flag": "--spend-usd",
+     "kind": "number",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "the month's tool spend in USD (over 100: the gain does not count)",
+     "default": null
+    },
+    {
+     "name": "day",
+     "flag": "--day",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the day of the gain, YYYY-MM-DD (default today)",
+     "default": null
+    },
+    {
+     "name": "json",
+     "flag": "--json",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "career.gain.judge",
+   "command": "careerbrew career gain judge",
+   "help": "run 3 blind judges on a gain (default: every pending gain): would it have happened in the same time without the tool? 2 rounds at most",
+   "args": [
+    {
+     "name": "id",
+     "flag": null,
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    },
+    {
+     "name": "json",
+     "flag": "--json",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "career.gains",
+   "command": "careerbrew career gains",
+   "help": "list career gains; the last line is the count (for indie measure)",
+   "args": [
+    {
+     "name": "tool",
+     "flag": "--tool",
+     "kind": "choice",
+     "choices": [
+      "careerbrew",
+      "agentbrew",
+      "dotfiles",
+      "tasks-md"
+     ],
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    },
+    {
+     "name": "confirmed",
+     "flag": "--confirmed",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "only gains the judges confirmed",
+     "default": null
+    },
+    {
+     "name": "since",
+     "flag": "--since",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "gains on or after this day, YYYY-MM-DD",
+     "default": null
+    },
+    {
+     "name": "json",
+     "flag": "--json",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
    "name": "peer.status",
    "command": "careerbrew peer status",
    "help": "for each side: its peer's lessons with no verdict, peer source commits since its last review, both sides' numbers, what to do next",
@@ -8851,7 +9030,7 @@
   }
  ],
  "help": {
-  "": "usage: careerbrew [-h] [--no-watch] [--no-web] [--no-refresh] [--version]\n                  {init,metrics,time,telemetry,actions,start,checklist,config,signals,checkup,jobs,cards,learn,goals,approvals,teach,exercises,import,library,drill,work,ladder,data,backup,plugin,privacy,connect,interview,open,report,serve,web,changes,research,interview-patterns,prep,mail,secret,connectors,machine,pair,sync,day,notify,indie,peer,review,draft}\n                  ...\n\nPrivate, local-first career assistant for programmers. With no command: start\neverything (watcher, web app, refresh) and show what matters now.\n\npositional arguments:\n  {init,metrics,time,telemetry,actions,start,checklist,config,signals,checkup,jobs,cards,learn,goals,approvals,teach,exercises,import,library,drill,work,ladder,data,backup,plugin,privacy,connect,interview,open,report,serve,web,changes,research,interview-patterns,prep,mail,secret,connectors,machine,pair,sync,day,notify,indie,peer,review,draft}\n    init                create the private data folder from examples\n    metrics             opt-in weekly aggregate metrics (numbers only)\n    time                your manual time per action, for time saved\n    telemetry           anonymous usage counts to PostHog EU (no content; only\n                        after you say yes)\n    actions             every action, for agents and people: CLI command,\n                        arguments, and how the web app runs it\n    start               start everything (the default with no command):\n                        watcher, web app, refresh, then what matters now\n    checklist           getting started: the first steps for a new user, each\n                        done or with the command that does it\n    config              settings with defaults: show, set, unset (people and\n                        agents)\n    signals             what each of your decisions changed: ranks, the\n                        question budget, what plugins learn; reset <kind>\n                        <source> forgets one\n    checkup             one pass/fail line per step: pull-only clone, venv,\n                        plugins, readiness, privacy, collect, promo coverage\n    jobs                job-hunt mode\n    cards               flashcards with spaced repetition (FSRS)\n    learn               learn a project: sources, cited concepts, mastery,\n                        spaced reviews (skills/careerbrew-learn-project)\n    goals               your long-term goals and the upcoming goal (only you\n                        set them)\n    approvals           actions waiting for your approval\n    teach               teacher mode: one step at a time (best in the web app)\n    exercises           coding exercises in curriculum order\n    import              import from other tools\n    library             imported notes and guides\n    drill               interview tutor\n    work                current-job mode\n    ladder              promotion ladders\n    data                encryption at rest for the data root\n    backup              encrypted backups\n    plugin              corporate plugins\n    privacy             leak checks\n    connect             register a work-tool connector (token goes to the\n                        Keychain)\n    interview           the interview loop for a company: every step, tips,\n                        traps, sources\n    open                open the web app in your default browser (starts it if\n                        needed; never prints the token)\n    report              run pages: what each long run did, its blockers, and\n                        what to do next\n    serve               open the local web app (127.0.0.1 only)\n    web                 the web app's sign-in: one token that lasts across\n                        restarts\n    changes             detect ladder, plugin, company, and source changes and\n                        pivot\n    research            fresh public information\n    interview-patterns  what interview loops share across companies (steps,\n                        order, AI policy)\n    prep                interactive interview preparation check\n    mail                read-only mail metadata: Outlook, Fastmail, Proton\n    secret              store a secret in the macOS Keychain\n    connectors          configured connectors\n    machine             corporate or personal machine role\n    pair                pair a corporate and a personal machine\n    sync                encrypted bundles between paired machines\n    day                 your day: watcher, results, plan, next step\n    notify              notifications about important new events: pages, DMs,\n                        review requests, mentions, suggestions (opt-in)\n    indie               independent mode: your own repos as income bets; rank\n                        them, measure outcomes per agent-hour, review weekly\n                        (US-112)\n    peer                how /indie and /work improve each other: unreviewed\n                        peer lessons and source changes, one trial at a time\n                        (US-113)\n    review              measure outcomes; KEEP / WATCH / PIVOT\n    draft               reply drafts that fit the thread's newest state, saved\n                        safely (issue #269)\n\noptions:\n  -h, --help            show this help message and exit\n  --no-watch            with no command: do not turn the day watcher on\n  --no-web              with no command: do not start the web app\n  --no-refresh          with no command: skip the first refresh\n  --version             show program's version number and exit\n",
+  "": "usage: careerbrew [-h] [--no-watch] [--no-web] [--no-refresh] [--version]\n                  {init,metrics,time,telemetry,actions,start,checklist,config,signals,checkup,jobs,cards,learn,goals,approvals,teach,exercises,import,library,drill,work,ladder,data,backup,plugin,privacy,connect,interview,open,report,serve,web,changes,research,interview-patterns,prep,mail,secret,connectors,machine,pair,sync,day,notify,indie,career,peer,review,draft}\n                  ...\n\nPrivate, local-first career assistant for programmers. With no command: start\neverything (watcher, web app, refresh) and show what matters now.\n\npositional arguments:\n  {init,metrics,time,telemetry,actions,start,checklist,config,signals,checkup,jobs,cards,learn,goals,approvals,teach,exercises,import,library,drill,work,ladder,data,backup,plugin,privacy,connect,interview,open,report,serve,web,changes,research,interview-patterns,prep,mail,secret,connectors,machine,pair,sync,day,notify,indie,career,peer,review,draft}\n    init                create the private data folder from examples\n    metrics             opt-in weekly aggregate metrics (numbers only)\n    time                your manual time per action, for time saved\n    telemetry           anonymous usage counts to PostHog EU (no content; only\n                        after you say yes)\n    actions             every action, for agents and people: CLI command,\n                        arguments, and how the web app runs it\n    start               start everything (the default with no command):\n                        watcher, web app, refresh, then what matters now\n    checklist           getting started: the first steps for a new user, each\n                        done or with the command that does it\n    config              settings with defaults: show, set, unset (people and\n                        agents)\n    signals             what each of your decisions changed: ranks, the\n                        question budget, what plugins learn; reset <kind>\n                        <source> forgets one\n    checkup             one pass/fail line per step: pull-only clone, venv,\n                        plugins, readiness, privacy, collect, promo coverage\n    jobs                job-hunt mode\n    cards               flashcards with spaced repetition (FSRS)\n    learn               learn a project: sources, cited concepts, mastery,\n                        spaced reviews (skills/careerbrew-learn-project)\n    goals               your long-term goals and the upcoming goal (only you\n                        set them)\n    approvals           actions waiting for your approval\n    teach               teacher mode: one step at a time (best in the web app)\n    exercises           coding exercises in curriculum order\n    import              import from other tools\n    library             imported notes and guides\n    drill               interview tutor\n    work                current-job mode\n    ladder              promotion ladders\n    data                encryption at rest for the data root\n    backup              encrypted backups\n    plugin              corporate plugins\n    privacy             leak checks\n    connect             register a work-tool connector (token goes to the\n                        Keychain)\n    interview           the interview loop for a company: every step, tips,\n                        traps, sources\n    open                open the web app in your default browser (starts it if\n                        needed; never prints the token)\n    report              run pages: what each long run did, its blockers, and\n                        what to do next\n    serve               open the local web app (127.0.0.1 only)\n    web                 the web app's sign-in: one token that lasts across\n                        restarts\n    changes             detect ladder, plugin, company, and source changes and\n                        pivot\n    research            fresh public information\n    interview-patterns  what interview loops share across companies (steps,\n                        order, AI policy)\n    prep                interactive interview preparation check\n    mail                read-only mail metadata: Outlook, Fastmail, Proton\n    secret              store a secret in the macOS Keychain\n    connectors          configured connectors\n    machine             corporate or personal machine role\n    pair                pair a corporate and a personal machine\n    sync                encrypted bundles between paired machines\n    day                 your day: watcher, results, plan, next step\n    notify              notifications about important new events: pages, DMs,\n                        review requests, mentions, suggestions (opt-in)\n    indie               independent mode: your own repos as income bets; rank\n                        them, measure outcomes per agent-hour, review weekly\n                        (US-112)\n    career              career gains your tools caused, confirmed by 3 blind\n                        judges; the measure of the /indie enabler bets\n                        (US-117)\n    peer                how /indie and /work improve each other: unreviewed\n                        peer lessons and source changes, one trial at a time\n                        (US-113)\n    review              measure outcomes; KEEP / WATCH / PIVOT\n    draft               reply drafts that fit the thread's newest state, saved\n                        safely (issue #269)\n\noptions:\n  -h, --help            show this help message and exit\n  --no-watch            with no command: do not turn the day watcher on\n  --no-web              with no command: do not start the web app\n  --no-refresh          with no command: skip the first refresh\n  --version             show program's version number and exit\n",
   "init": "usage: careerbrew init [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "metrics": "usage: careerbrew metrics [-h] {weekly,time-saved,field} ...\n\npositional arguments:\n  {weekly,time-saved,field}\n    weekly              write this week's numbers-only metrics file (when\n                        metrics_share is on); --dry-run shows it\n    time-saved          minutes careerbrew saved you per week: your manual\n                        baseline minus your time (web app: up to copy, send,\n                        or accept; CLI: run time), per action (numbers only)\n    field               this machine's real-use totals (runs, success rate,\n                        run time, time saved) under a salted-hash label; local\n                        only\n\noptions:\n  -h, --help            show this help message and exit\n",
   "metrics weekly": "usage: careerbrew metrics weekly [-h] [--dry-run]\n\noptions:\n  -h, --help  show this help message and exit\n  --dry-run\n",
@@ -9146,6 +9325,11 @@
   "indie review": "usage: careerbrew indie review [-h] [--weeks 1..26] [--json]\n\noptions:\n  -h, --help     show this help message and exit\n  --weeks 1..26\n  --json\n",
   "indie run": "usage: careerbrew indie run [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "indie end": "usage: careerbrew indie end [-h] [--hours BET=HOURS] [--json]\n\noptions:\n  -h, --help         show this help message and exit\n  --hours BET=HOURS  override the clock for one bet (repeat)\n  --json\n",
+  "career": "usage: careerbrew career [-h] {gain,gains} ...\n\npositional arguments:\n  {gain,gains}\n    gain        add a career gain or judge it\n    gains       list career gains; the last line is the count (for indie\n                measure)\n\noptions:\n  -h, --help    show this help message and exit\n",
+  "career gain": "usage: careerbrew career gain [-h] {add,judge} ...\n\npositional arguments:\n  {add,judge}\n    add        record a career gain one of your tools led to (reply, screen,\n               passed round, offer, staff evidence) with one evidence pointer\n    judge      run 3 blind judges on a gain (default: every pending gain):\n               would it have happened in the same time without the tool? 2\n               rounds at most\n\noptions:\n  -h, --help   show this help message and exit\n",
+  "career gain add": "usage: careerbrew career gain add [-h] --stage\n                                  {reply,screen,round-passed,offer,staff-evidence}\n                                  --tool\n                                  {careerbrew,agentbrew,dotfiles,tasks-md}\n                                  --how HOW --evidence EVIDENCE --spend-usd\n                                  SPEND_USD [--day DAY] [--json]\n\noptions:\n  -h, --help            show this help message and exit\n  --stage {reply,screen,round-passed,offer,staff-evidence}\n  --tool {careerbrew,agentbrew,dotfiles,tasks-md}\n  --how HOW             how the tool led to it, one line (stays in your\n                        private data; judges never see it)\n  --evidence EVIDENCE   a public PR or commit URL, an event id\n                        (event:<name>@<ts>), or a drill score id\n                        (drill:<item>@<at>)\n  --spend-usd SPEND_USD\n                        the month's tool spend in USD (over 100: the gain does\n                        not count)\n  --day DAY             the day of the gain, YYYY-MM-DD (default today)\n  --json\n",
+  "career gain judge": "usage: careerbrew career gain judge [-h] [--json] [id]\n\npositional arguments:\n  id\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
+  "career gains": "usage: careerbrew career gains [-h]\n                               [--tool {careerbrew,agentbrew,dotfiles,tasks-md}]\n                               [--confirmed] [--since SINCE] [--json]\n\noptions:\n  -h, --help            show this help message and exit\n  --tool {careerbrew,agentbrew,dotfiles,tasks-md}\n  --confirmed           only gains the judges confirmed\n  --since SINCE         gains on or after this day, YYYY-MM-DD\n  --json\n",
   "peer": "usage: careerbrew peer [-h] {status,experiment} ...\n\npositional arguments:\n  {status,experiment}\n    status             for each side: its peer's lessons with no verdict, peer\n                       source commits since its last review, both sides'\n                       numbers, what to do next\n    experiment         trial one process change on a side's own metric:\n                       --start, then --close after 3 days or more for KEEP,\n                       REVERT, or NEUTRAL; no flag lists trials\n\noptions:\n  -h, --help           show this help message and exit\n",
   "peer status": "usage: careerbrew peer status [-h] [--for {indie,work}] [--json]\n\noptions:\n  -h, --help          show this help message and exit\n  --for {indie,work}\n  --json\n",
   "peer experiment": "usage: careerbrew peer experiment [-h] [--side {indie,work}] [--start CHANGE]\n                                  [--metric METRIC] [--lesson LESSON]\n                                  [--close] [--json]\n\noptions:\n  -h, --help           show this help message and exit\n  --side {indie,work}\n  --start CHANGE       one line: the change this side makes\n  --metric METRIC      indie: hours_per_outcome, asks_per_outcome,\n                       outcomes_per_week; work: step_fail_rate,\n                       step_blocked_rate, step_minutes\n  --lesson LESSON      the peer lesson this trial tries, like L-work-1\n  --close\n  --json\n",
