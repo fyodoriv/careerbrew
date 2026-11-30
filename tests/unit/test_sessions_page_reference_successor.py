@@ -40,4 +40,3 @@ def test_http_successor_changes_only_the_two_catalog_answers():
             assert after == expected
         else:
             assert after == before
-
