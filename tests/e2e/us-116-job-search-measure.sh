@@ -60,7 +60,19 @@ json="$(cb jobs metric weeks-to-offer --json)"
 refute "$json" '"change_pct": null' "with an offer, weeks to offer has a % change"
 expect "$(tail -n1 <<<"$(cb jobs metric hours-per-offer)")" "22" "hours per offer: 22 h for 1 offer"
 
-# 8. A corporate-role machine refuses these job-hunt commands.
+# 8. Income per hour: yearly pay / (hours a week x 48 weeks), from the owner's private preferences file.
+expect "$(cb jobs metric income-per-hour 2>&1 || true)" "no jobs/preferences-2027.yaml" "error case: no preferences file"
+cb jobs metric income-per-hour >/dev/null 2>&1 && fail "a missing preferences file must exit nonzero"
+printf 'current_pay_cad_year: [90000, 110000]\ncurrent_hours_week: 40\n' | data_write jobs/preferences-2027.yaml
+expect "$(tail -n1 <<<"$(cb jobs metric income-per-hour)")" "52.08" "a pay pair counts its midpoint: 100000 / 1920 h"
+printf 'current_pay_cad_year: lots\ncurrent_hours_week: 40\n' | data_write jobs/preferences-2027.yaml
+expect "$(cb jobs metric income-per-hour 2>&1 || true)" "current_pay_cad_year must be a number" "error case: a malformed pay"
+printf 'current_pay_cad_year: 95000\ncurrent_hours_week: 0\n' | data_write jobs/preferences-2027.yaml
+bad="$(cb jobs metric income-per-hour 2>&1 || true)"
+expect "$bad" "current_hours_week is 0" "error case: zero hours"
+refute "$bad" "95000" "privacy: an error never echoes the pay"
+
+# 9. A corporate-role machine refuses these job-hunt commands.
 corp="$SCRATCH/corp"
 mkdir -p "$corp"
 CAREERBREW_HOME="$corp" cb init >/dev/null

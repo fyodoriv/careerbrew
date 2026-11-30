@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/rust28c.rs,keep-native,rust-00,native CLI handlers owned by step rust28c (work focus and the PM grade and send for a home with no career data)
+crates/cbcli/tests/step_rust28c.rs,keep-native,rust-00,native CLI parity cases for the rust28c focus and PM grade and send handlers: an empty home at several clocks; refused homes and sends
