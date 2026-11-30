@@ -47,7 +47,10 @@ EARLY_LINES = (
     ("no-onsite", 10, "by week 10, no onsite: change the target list or the loop prep"),
     ("past-target", 14, f"past week {BASELINE_WEEKS / TARGET_FACTOR:g} with no offer: the 3x target is missed"),
     ("past-pivot", 20, f"past week {BASELINE_WEEKS / PIVOT_FACTOR:g} with no offer: under 2x better, pivot the approach"),
+    ("past-target-hours", 1, f"over {BASELINE_HOURS / TARGET_FACTOR:g} h with no offer: the 3x hours target is missed"),
+    ("past-pivot-hours", 1, f"over {BASELINE_HOURS / PIVOT_FACTOR:g} h with no offer: under 2x better, pivot the approach"),
 )
+PIVOT_LINES = ("past-pivot", "past-pivot-hours")  # a crossed pivot line sets status "pivot"; any other crossed line sets "watch"
 METRICS = {
     "hours-per-offer": ("hours", "hours of job-search work per offer; with no offer yet, hours so far (a lower bound)"),
     "weeks-to-offer": ("weeks", "calendar weeks from the search start to the first offer; with no offer yet, weeks so far (a lower bound)"),
@@ -266,7 +269,7 @@ def compute(at: date | None = None) -> dict[str, Any]:
         "card-retention": round(float(ret), 3) if isinstance(ret, int | float) else 0.0,
     }
     bh, bw = s["baseline_hours"], s["baseline_weeks"]
-    lines = _lines(weeks, f, offer_day is not None, s["cap_hours_week"], bw)
+    lines = _lines(weeks, f, offer_day is not None, s["cap_hours_week"], bw, total, bh)
     return {
         "started": since.isoformat(),
         "set": s["started"] is not None,
@@ -284,11 +287,11 @@ def compute(at: date | None = None) -> dict[str, Any]:
         "sources": {src: round(sum(r["hours"] for r in rows if r["source"] == src), 2) for src in ("log", "cards", "drills")},
         "weeks": weeks,
         "lines": lines,
-        "status": "offer" if offer_day else ("pivot" if any(x["tripped"] and x["id"] == "past-pivot" for x in lines) else "on-track" if not any(x["tripped"] for x in lines) else "watch"),
+        "status": "offer" if offer_day else ("pivot" if any(x["tripped"] and x["id"] in PIVOT_LINES for x in lines) else "on-track" if not any(x["tripped"] for x in lines) else "watch"),
     }
 
 
-def _lines(weeks: list[dict[str, Any]], f: dict[str, int], has_offer: bool, cap: float, base_weeks: float) -> list[dict[str, Any]]:
+def _lines(weeks: list[dict[str, Any]], f: dict[str, int], has_offer: bool, cap: float, base_weeks: float, hours: float, base_hours: float) -> list[dict[str, Any]]:
     n = len(weeks)
     over = [w["hours"] > cap for w in weeks[:-1]]  # whole weeks only: the current one is still running
     tripped = {
@@ -297,6 +300,8 @@ def _lines(weeks: list[dict[str, Any]], f: dict[str, int], has_offer: bool, cap:
         "no-onsite": n >= 10 and f["onsite"] == 0,
         "past-target": not has_offer and n > base_weeks / TARGET_FACTOR,
         "past-pivot": not has_offer and n > base_weeks / PIVOT_FACTOR,
+        "past-target-hours": not has_offer and hours > base_hours / TARGET_FACTOR,
+        "past-pivot-hours": not has_offer and hours > base_hours / PIVOT_FACTOR,
     }
     return [{"id": i, "from_week": w, "rule": rule, "tripped": bool(tripped[i])} for i, w, rule in EARLY_LINES]
 

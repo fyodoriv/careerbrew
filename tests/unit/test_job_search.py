@@ -78,10 +78,48 @@ def test_pivot_lines_cross_on_their_preregistered_rules():
     search.log_hours(9, "apply", "2026-12-08")
     _apps(*[(f"c{i}", "applied", "2026-12-02T10:00:00+00:00") for i in range(10)])
     lines = {x["id"]: x["tripped"] for x in search.compute(date(2027, 4, 20))["lines"]}
-    assert lines == {"over-cap": True, "few-screens": True, "no-onsite": True, "past-target": True, "past-pivot": True}
+    assert lines == {"over-cap": True, "few-screens": True, "no-onsite": True, "past-target": True, "past-pivot": True, "past-target-hours": False, "past-pivot-hours": False}
     early = {x["id"]: x["tripped"] for x in search.compute(date(2026, 12, 9))["lines"]}
     assert early["over-cap"] is False, "the running week is not a whole week yet"
     assert not any(early.values())
+
+
+def test_hours_over_the_target_and_the_pivot_trip_their_own_lines():
+    """Issue 399: 126.4 h with no offer said "watch", because only weeks were checked."""
+    search.start("2026-09-07")
+    for i in range(16):
+        search.log_hours(7.9, "prep", date.fromordinal(date(2026, 9, 7).toordinal() + 7 * i).isoformat())
+    got = search.compute(date(2026, 12, 27))
+    lines = {x["id"]: x["tripped"] for x in got["lines"]}
+    assert got["values"]["hours-total"] == pytest.approx(126.4)
+    assert lines["past-pivot-hours"] is True and lines["past-target-hours"] is True and lines["past-pivot"] is False
+    assert got["status"] == "pivot"
+    assert any(i.label == "Pivot line crossed: past-pivot-hours" for i in runs_blockers(got))
+
+
+def test_hours_over_the_target_alone_is_a_watch_not_a_pivot():
+    search.start("2026-09-07")
+    for i in range(12):
+        search.log_hours(7.9, "prep", date.fromordinal(date(2026, 9, 7).toordinal() + 7 * i).isoformat())
+    got = search.compute(date(2026, 11, 29))
+    lines = {x["id"]: x["tripped"] for x in got["lines"]}
+    assert lines["past-target-hours"] is True and lines["past-pivot-hours"] is False
+    assert got["status"] == "watch"
+
+
+def test_an_offer_clears_the_hours_lines():
+    search.start("2026-09-07")
+    for i in range(10):  # one entry is at most 16 h
+        search.log_hours(13, "prep", f"2026-09-{8 + i:02d}")
+    _apps(("a", "offer", "2026-09-20T10:00:00+00:00"))
+    lines = {x["id"]: x["tripped"] for x in search.compute(date(2026, 9, 27))["lines"]}
+    assert lines["past-target-hours"] is False and lines["past-pivot-hours"] is False
+
+
+def runs_blockers(data):
+    from careerbrew import runs
+
+    return runs.search_week(data).blockers
 
 
 def test_metric_names_are_the_cli_choices_and_unknown_is_refused():
