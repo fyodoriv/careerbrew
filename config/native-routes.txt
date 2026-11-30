@@ -228,7 +228,7 @@ day.history native
 day.render native
 day.end native
 day.wrap native
-day.sessions-page python
+day.sessions-page native
 day.question.add native
 day.question.list native
 day.question.recheck native
