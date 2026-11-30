@@ -69,7 +69,8 @@ p a:hover, li > a:not(.tree a):not(.report-list a):hover, dd a:hover { text-deco
 .app { display: grid; grid-template-columns: 216px minmax(0, 1fr); min-height: 100vh; }
 /* paint the sidebar column on the shell too, so it reaches the bottom of long pages */
 .app { background: linear-gradient(to right, var(--side) 215px, var(--line) 215px 216px, transparent 216px); }
-.side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5) var(--space-3); background: var(--side); border-right: 1px solid var(--line); }
+/* the sidebar scrolls on a short screen (its links pass 720 px); no scrollbar, so the layout keeps its width */
+.side { position: sticky; top: 0; height: 100vh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5) var(--space-3); background: var(--side); border-right: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-half) var(--space-2); font-weight: 600; letter-spacing: -0.01em; color: var(--text); }
 .brand:hover { text-decoration: none; }
 .brand-mark { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-control); background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; }
