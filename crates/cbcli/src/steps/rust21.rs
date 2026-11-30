@@ -12,9 +12,6 @@
 //! could read differently, and any goal value Python would format, compare
 //! or parse differently. Python reads no machine role for `goals`.
 //!
-//! Left in Python, with the reason:
-//! - `goals.set`: it replans the day (`day.planner.build`, rust-24).
-//!
 //! Served only in part, with the reason:
 //! - `teach.next`: only the text form, and only for three steps: an
 //!   approval an agent waits on, no upcoming goal, and today's study time
@@ -22,9 +19,20 @@
 //!   field is the wall clock. Every other step source (cards, lessons,
 //!   exercises, retries, card checks, resumes) and an interview goal with a
 //!   company (rust-19 loops) stay in Python too.
-//! - `goals.add-long-term`: only the refusal for a caller with no terminal
-//!   (agents). The owner's own write goes through `goals.set_long_term`,
-//!   which replans the day; that stays in Python.
+//! - `goals.add-long-term` and `goals.set`: only the refusal for a caller
+//!   with no terminal (agents). The owner's own write replans the day
+//!   (`day.planner.build`, rust-24); that stays in Python.
+//! - `drill.answer`: only the two errors `tutor.record` raises before any
+//!   write (an unknown item, unknown criteria). A graded attempt writes
+//!   FSRS cards: py-fsrs takes a new card's id from the wall clock, fuzzes
+//!   review intervals and computes in f64, so those writes stay in Python.
+//! - `drill.speak`: only an unknown item, a missing answer, and audio with
+//!   no speech-to-text engine set. Speaking aloud, transcribing and grading
+//!   (which records an attempt) stay in Python.
+//! - `drill.session`: only a count of 0 or less, and a closed input (stdin
+//!   is `/dev/null`) while no item has a card or an attempt: the first
+//!   question prints, input ends, and nothing is recorded. Any answer read
+//!   from stdin stays in Python.
 //! - `teach.improvements`: only when no step, attempt, mistake, feedback or
 //!   card file exists, so the list is empty and the output is its footer.
 //!   Every proposal rule stays in Python.
@@ -46,6 +54,10 @@ pub const COMMANDS: &[&str] = &[
     "teach.improvements",
     "goals.add-long-term",
     "goals.show",
+    "goals.set",
+    "drill.answer",
+    "drill.speak",
+    "drill.session",
 ];
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
@@ -72,7 +84,10 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "teach.feedback" => feedback(args, &vault),
         "teach.improvements" => improvements(&vault),
         "teach.next" => teach_next(args, &vault),
-        "goals.add-long-term" => not_owner(),
+        "goals.add-long-term" | "goals.set" => not_owner(),
+        "drill.answer" => drill_answer(args, ctx, &vault),
+        "drill.speak" => drill_speak(args, &vault),
+        "drill.session" => drill_session(args, &vault),
         _ => None,
     }
 }
@@ -782,4 +797,429 @@ fn teach_next(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Opt
         "That is today's study time. Well done.",
         &format!("You used your {budget} minutes for {}.", goal.title),
     )
+}
+
+// ---------- drill answer, speak, session ----------
+//
+// Private copies of `rust20.rs`'s item and rubric readers: step modules may
+// not share code outside their own file.
+
+/// `jobs.strategy.CORE_TOPICS`.
+const CORE_TOPICS: &[&str] = &["data structures", "system design", "behavioral"];
+
+/// A repo file Python reads with a plain YAML load (no vault).
+fn repo_yaml(path: &Path) -> Option<Canon> {
+    let raw = match std::fs::read(path) {
+        Ok(raw) => raw,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(Canon::Null),
+        Err(_) => return None,
+    };
+    if raw.starts_with(careerbrew_vault::MAGIC) {
+        return None;
+    }
+    careerbrew_vault::json_yaml::yaml_read(&String::from_utf8(raw).ok()?).ok()
+}
+
+/// `(data or {}).get(key, [])` for a document that must be a map: the list
+/// of maps under `key`, or None when Python would crash on it.
+fn rows_of(data: &Canon, key: &str) -> Option<Vec<Canon>> {
+    let empty = match data {
+        Canon::Null => true,
+        Canon::List(items) => items.is_empty(),
+        Canon::Str(text) => text.is_empty(),
+        _ => false,
+    };
+    if empty {
+        return Some(Vec::new());
+    }
+    if !plain_map(data) {
+        return None;
+    }
+    match get(data, key) {
+        None => Some(Vec::new()),
+        Some(Canon::List(items)) if items.iter().all(plain_map) => Some(items.clone()),
+        _ => None,
+    }
+}
+
+/// `mapping[key] = value`: replace in place, else append.
+fn set_key(pairs: &mut Vec<(Canon, Canon)>, key: &str, value: Canon) {
+    match pairs
+        .iter_mut()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
+    {
+        Some((_, old)) => *old = value,
+        None => pairs.push((Canon::Str(key.into()), value)),
+    }
+}
+
+/// `tutor.items()` in insertion order: base topics, then generated gap
+/// items, each with a text `id` and `topic`. A plugin knowledge folder goes
+/// to Python (installed plugins are a redaction input, refused earlier).
+fn drill_items(
+    repo: &Path,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<Vec<(String, Canon)>> {
+    if repo.join("knowledge/knowledge").exists() {
+        return None;
+    }
+    let generated = vault
+        .store()
+        .read_yaml(&vault.root.join("tutor/gap-items.yaml"), Canon::Null, false)
+        .ok()?;
+    let sources = [
+        (
+            rows_of(&repo_yaml(&repo.join("knowledge/topics.yaml"))?, "items")?,
+            "base",
+        ),
+        (rows_of(&generated, "items")?, "generated"),
+    ];
+    let mut items: Vec<(String, Canon)> = Vec::new();
+    for (rows, origin) in sources {
+        for item in rows {
+            let id = text(&item, "id")?.to_owned();
+            text(&item, "topic")?;
+            let Canon::Map(mut pairs) = item else {
+                return None;
+            };
+            set_key(&mut pairs, "origin", Canon::Str(origin.into()));
+            let item = Canon::Map(pairs);
+            match items.iter_mut().find(|(known, _)| *known == id) {
+                Some((_, old)) => *old = item,
+                None => items.push((id, item)),
+            }
+        }
+    }
+    Some(items)
+}
+
+/// `tutor.rubrics()` from the checkout's `knowledge/rubrics/`: id to
+/// rubric, the last file wins.
+fn drill_rubrics(repo: &Path) -> Option<Vec<(String, Canon)>> {
+    let dir = repo.join("knowledge/rubrics");
+    let mut out: Vec<(String, Canon)> = Vec::new();
+    if !dir.is_dir() {
+        return Some(out);
+    }
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(&dir).ok()? {
+        let entry = entry.ok()?;
+        let name = entry.file_name().into_string().ok()?;
+        if !(name.ends_with(".yaml") || name.ends_with(".yml")) {
+            continue;
+        }
+        // A hidden name's suffix differs in `pathlib`: Python owns it.
+        if name.starts_with('.') {
+            return None;
+        }
+        if entry.path().is_file() {
+            names.push(name);
+        }
+    }
+    names.sort();
+    for name in names {
+        let data = repo_yaml(&dir.join(&name))?;
+        let data = if falsy(&data) {
+            Canon::Map(Vec::new())
+        } else if plain_map(&data) {
+            data
+        } else {
+            return None;
+        };
+        let stem = name
+            .rsplit_once('.')
+            .map_or(name.as_str(), |(stem, _)| stem);
+        let id = match get(&data, "id") {
+            None => stem.to_owned(),
+            Some(Canon::Str(id)) => id.clone(),
+            Some(_) => return None,
+        };
+        match out.iter_mut().find(|(known, _)| *known == id) {
+            Some((_, old)) => *old = data,
+            None => out.push((id, data)),
+        }
+    }
+    Some(out)
+}
+
+/// The criteria of an item's rubric as `(id, text)`, or None where Python
+/// raises (no rubric, no criteria) or reads a value this does not.
+fn criteria(repo: &Path, item: &Canon) -> Option<Vec<(String, String)>> {
+    let rubric_id = text(item, "rubric")?;
+    let rubrics = drill_rubrics(repo)?;
+    let (_, rubric) = rubrics.iter().find(|(known, _)| known == rubric_id)?;
+    let Some(Canon::List(list)) = get(rubric, "criteria") else {
+        return None;
+    };
+    let mut out = Vec::new();
+    for criterion in list {
+        if !plain_map(criterion) {
+            return None;
+        }
+        out.push((
+            text(criterion, "id")?.to_owned(),
+            text(criterion, "text")?.to_owned(),
+        ));
+    }
+    Some(out)
+}
+
+/// Python's `repr()` of text, for printable ASCII with at most one kind of
+/// quote and no backslash; None for anything else.
+fn py_repr(value: &str) -> Option<String> {
+    if !value.chars().all(|ch| (' '..='~').contains(&ch)) || value.contains('\\') {
+        return None;
+    }
+    match (value.contains('\''), value.contains('"')) {
+        (false, _) => Some(format!("'{value}'")),
+        (true, false) => Some(format!("\"{value}\"")),
+        (true, true) => None,
+    }
+}
+
+/// Python's `repr()` of a list of text.
+fn py_list_repr(values: &[String]) -> Option<String> {
+    let parts = values
+        .iter()
+        .map(|value| py_repr(value))
+        .collect::<Option<Vec<_>>>()?;
+    Some(format!("[{}]", parts.join(", ")))
+}
+
+/// `cli.main` on a caught error: one `cli.error` row, `error: <message>`,
+/// exit 2, and no `cli.run` row.
+fn cli_error(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    command: &str,
+    class: &str,
+    message: &str,
+) -> Option<Outcome> {
+    let fields = Canon::Map(vec![
+        (Canon::Str("command".into()), Canon::Str(command.into())),
+        (Canon::Str("error".into()), Canon::Str(class.into())),
+        (
+            Canon::Str("via".into()),
+            Canon::Str(ctx.env.caps.via.into()),
+        ),
+    ]);
+    let _ = careerbrew_vault::events::emit(
+        &vault.root,
+        std::env::var("CAREERBREW_EVENTS").ok().as_deref(),
+        "cli.error",
+        &fields,
+        &NowClock,
+    );
+    Some(Outcome {
+        stdout: format!("error: {message}\n"),
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
+    })
+}
+
+/// `paths.sub("tutor", ...)`, which `tutor.items()` calls: the folder
+/// exists afterwards. Called after every check.
+fn tutor_dir(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
+    std::fs::create_dir_all(vault.root.join("tutor")).ok()
+}
+
+/// `careerbrew drill answer`, only where `tutor.record` raises before it
+/// writes: an unknown item (`KeyError`) or unknown criteria (`ValueError`).
+fn drill_answer(
+    args: &Parsed,
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<Outcome> {
+    let item_id = args.text("item")?;
+    let met_arg = match args.get("met") {
+        crate::args::Value::Text(met) => met.as_str(),
+        crate::args::Value::Missing => "",
+        _ => return None,
+    };
+    let met: Vec<String> = met_arg
+        .split(',')
+        .filter(|m| !m.is_empty())
+        .map(str::to_owned)
+        .collect();
+    // `record` reads the clock first.
+    today(vault)?;
+    let repo = repo()?;
+    let items = drill_items(&repo, vault)?;
+    let Some((_, item)) = items.iter().find(|(id, _)| id == item_id) else {
+        let message = py_repr(&format!(
+            "unknown item {item_id} (see `careerbrew drill list`)"
+        ))?;
+        tutor_dir(vault)?;
+        return cli_error(ctx, vault, "drill.answer", "keyerror", &message);
+    };
+    let ids: Vec<String> = criteria(&repo, item)?
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    let bad: Vec<String> = met
+        .iter()
+        .filter(|m| !ids.contains(m))
+        .cloned()
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    if bad.is_empty() {
+        // A graded attempt writes FSRS cards: Python owns it.
+        return None;
+    }
+    let message = format!(
+        "unknown criteria {}; this rubric has {}",
+        py_list_repr(&bad)?,
+        py_list_repr(&ids)?
+    );
+    tutor_dir(vault)?;
+    cli_error(ctx, vault, "drill.answer", "valueerror", &message)
+}
+
+/// `voice.stt_command()` is empty: no `stt_command` and no `stt_model`
+/// setting (with a model, `whisper-cli` on PATH decides; Python owns it).
+fn no_stt(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
+    let settings = vault
+        .store()
+        .read_yaml(&vault.root.join("settings.yaml"), Canon::Null, false)
+        .ok()?;
+    if falsy(&settings) {
+        return Some(());
+    }
+    if !plain_map(&settings) {
+        return None;
+    }
+    for key in ["stt_command", "stt_model"] {
+        match get(&settings, key) {
+            None => {}
+            Some(Canon::Str(value)) if value.is_empty() => {}
+            Some(_) => return None,
+        }
+    }
+    Some(())
+}
+
+/// `careerbrew drill speak`, for the cases that print an error and record
+/// nothing: an unknown item, audio with no engine, no answer.
+fn drill_speak(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
+    let item_id = args.text("item")?;
+    // `Path(a.audio) if a.audio else None`: an empty value is no audio.
+    let audio = match args.get("audio") {
+        crate::args::Value::Missing => None,
+        crate::args::Value::Text(audio) => Some(audio.as_str()).filter(|a| !a.is_empty()),
+        _ => return None,
+    };
+    let answer = match args.get("text") {
+        crate::args::Value::Missing => None,
+        crate::args::Value::Text(answer) => Some(answer.as_str()),
+        _ => return None,
+    };
+    let repo = repo()?;
+    let items = drill_items(&repo, vault)?;
+    let Some((_, item)) = items.iter().find(|(id, _)| id == item_id) else {
+        tutor_dir(vault)?;
+        return ok(
+            format!("unknown item {item_id} (see `careerbrew drill list`)\n"),
+            1,
+        );
+    };
+    let prompt = text(item, "prompt")?;
+    // Reading the question aloud runs the system voice: Python owns it.
+    if args.flag("aloud") {
+        return None;
+    }
+    let error = if let Some(audio) = audio {
+        // `Path.expanduser` can raise on `~user`: Python owns that case.
+        if audio.starts_with('~') {
+            return None;
+        }
+        no_stt(vault)?;
+        "no local speech-to-text engine: install whisper.cpp and run `careerbrew config set stt_model <path to ggml model>`, or type your answer with --text"
+    } else {
+        // `text and text.strip()`: only ASCII space reads the same way on
+        // both sides; any other answer is graded and recorded in Python.
+        let blank = answer.is_none_or(|a| a.chars().all(|ch| " \t\n\r\x0b\x0c".contains(ch)));
+        if !blank {
+            return None;
+        }
+        "give an answer: --audio <file> or --text <answer>"
+    };
+    tutor_dir(vault)?;
+    ok(format!("Question: {prompt}\nerror: {error}\n"), 1)
+}
+
+/// True when stdin is `/dev/null`, so Python's `input()` reads end of file
+/// at once and nothing this binary does consumes an answer.
+fn stdin_is_null() -> bool {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    let (Ok(stdin), Ok(null)) = (
+        std::fs::metadata("/dev/fd/0"),
+        std::fs::metadata("/dev/null"),
+    ) else {
+        return false;
+    };
+    stdin.file_type().is_char_device() && stdin.rdev() == null.rdev()
+}
+
+/// `_print_item` for a new item (`mode` learn).
+fn print_item(repo: &Path, id: &str, item: &Canon) -> Option<String> {
+    let topic = text(item, "topic")?;
+    let round = text(item, "round")?;
+    let prompt = text(item, "prompt")?;
+    let teach = match get(item, "teach") {
+        None | Some(Canon::Null) => None,
+        Some(Canon::Str(teach)) if teach.is_empty() => None,
+        Some(Canon::Str(teach)) => Some(teach.as_str()),
+        Some(_) => return None,
+    };
+    let parts: Vec<String> = criteria(repo, item)?
+        .into_iter()
+        .map(|(id, words)| format!("{id}: {words}"))
+        .collect();
+    let mut out = format!("[learn] {id} \u{b7} topic: {topic} \u{b7} round: {round}\n");
+    if let Some(teach) = teach {
+        out.push_str(&format!("Lesson: {teach}\n"));
+    }
+    out.push_str(&format!("Question: {prompt}\n"));
+    out.push_str(&format!("Rubric (binary): {}\n", parts.join("; ")));
+    Some(out)
+}
+
+/// `careerbrew drill session` with nothing to grade: a count of 0 or less,
+/// or input that ends at the first prompt while no item has a card yet.
+fn drill_session(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
+    let count = args.int("count")?;
+    let done = "session done: 0 item(s). Progress: careerbrew drill progress\n";
+    if count <= 0 {
+        return ok(done.to_owned(), 0);
+    }
+    if !stdin_is_null() {
+        return None;
+    }
+    // `next_item` reads the clock first.
+    today(vault)?;
+    for name in ["tutor/cards.json", "tutor/attempts.jsonl"] {
+        if vault.root.join(name).symlink_metadata().is_ok() {
+            return None;
+        }
+    }
+    let repo = repo()?;
+    let items = drill_items(&repo, vault)?;
+    // No card: every mastery is 0, so the next item is the new focus item
+    // with the smallest id (or any item when none is in focus).
+    let in_focus = |item: &Canon| text(item, "topic").is_some_and(|t| CORE_TOPICS.contains(&t));
+    let pool: Vec<&(String, Canon)> = if items.iter().any(|(_, item)| in_focus(item)) {
+        items.iter().filter(|(_, item)| in_focus(item)).collect()
+    } else {
+        items.iter().collect()
+    };
+    let mut out = String::new();
+    if let Some((id, item)) = pool.into_iter().min_by(|a, b| a.0.cmp(&b.0)) {
+        out.push_str(&print_item(&repo, id, item)?);
+        out.push_str("Answer out loud or on paper, then press Enter to grade... \n");
+    }
+    out.push_str(done);
+    tutor_dir(vault)?;
+    ok(out, 0)
 }

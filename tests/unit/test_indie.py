@@ -104,6 +104,15 @@ def test_an_active_bet_gets_a_session_and_its_first_unblocked_task():
     assert top["next"]["id"] == "open-alpha" and top["next"]["priority"] == "P1"
 
 
+def test_the_plan_carries_the_attention_legend_and_no_name_colors():
+    indie.scan()
+    _activate("alpha")
+    p = _plan()
+    assert p["attention"] == sessions.ATTENTION and "session_colors" not in p
+    assert [v["emoji"] for v in p["attention"].values()] == ["🔴", "🟡", "🟢", "⚪"]
+    assert "re-title" in " ".join(p["flow"]) and "re-title it each time" in p["contract"]
+
+
 def test_ranking_moves_sessions_toward_the_bet_whose_work_pays_back():
     indie.scan()
     for name in ("alpha", "beta", "gamma"):
@@ -360,3 +369,29 @@ def test_an_active_bet_with_no_measure_command_builds_it_first():
     indie.set_bet("alpha", measure="")
     row = next(b for b in _plan()["bets"] if b["bet"] == "alpha")
     assert row["slot"] and row["next"]["kind"] == "measure" and "measurement comes first" in row["reason"]
+
+
+def _hand_written_settings(**values) -> None:
+    from careerbrew import config_io
+
+    config_io.write_settings(config_io.read_settings() | values)
+
+
+def test_a_hand_edited_bad_model_or_effort_falls_back_with_a_warning():
+    _hand_written_settings(indie_session_model="gone", indie_session_effort="Low")
+    got = indie.plan()["session_start"]
+    assert (got["model"], got["model_id"], got["effort"]) == ("opus", "claude-opus-5-5", "low")
+    assert "indie_session_model 'gone'" in got["warning"] and "indie_session_effort 'Low'" in got["warning"]
+
+
+def test_a_valid_choice_has_no_warning():
+    config.set_value("indie_session_model", "haiku")
+    assert "warning" not in indie.session_start()
+
+
+def test_no_session_models_in_models_yaml_is_a_clear_error(monkeypatch):
+    from careerbrew import models
+
+    monkeypatch.setattr(models, "session_models", lambda: {})
+    with pytest.raises(indie.IndieError, match="config/models.yaml has no session_models alias 'opus'"):
+        indie.session_start()

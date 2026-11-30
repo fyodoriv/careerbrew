@@ -450,23 +450,47 @@ def rank(at: datetime | None = None) -> list[dict[str, Any]]:
     return [{k: v for k, v in r.items() if k not in ("order", "recent")} for r in scored]
 
 
-CONTRACT = (
-    "You are the session for one bet. Work only in its repo. Deliver its next action in full: branch, tests, docs, PR, green checks, merge. "
-    "Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). "
-    'End with `careerbrew work session handoff <id> "<status and next step>"`. An outcome is a merged feat, fix or perf change; a plan is not an outcome.'
-)
+def _contract() -> str:
+    from .work import sessions
+
+    return "You are the session for one bet. Work only in its repo and deliver its next action. " + sessions.SHARED_CONTRACT + "An outcome is a merged feat, fix or perf change; a plan is not an outcome."
+
+
+CONTRACT = _contract()
 
 
 def session_start() -> dict[str, str]:
-    """The model and effort every bet session starts with, from `indie_session_model` and `indie_session_effort`."""
+    """The model and effort every bet session starts with, from `indie_session_model` and `indie_session_effort`.
+
+    `config set` checks both, but settings.yaml can be edited by hand and an alias can leave config/models.yaml
+    later. A value that is no longer valid falls back to its default, and `warning` names the setting to fix,
+    so a session never starts with an empty model id or an unknown effort.
+    """
     from . import models
 
-    alias = str(config.get("indie_session_model"))
-    return {"model": alias, "model_id": models.session_models().get(alias, ""), "effort": str(config.get("indie_session_effort"))}
+    known = models.session_models()
+    alias, effort = str(config.get("indie_session_model")), str(config.get("indie_session_effort"))
+    warnings: list[str] = []
+    if alias not in known:
+        default = str(config.DEFAULTS["indie_session_model"][0])
+        if default not in known:
+            raise IndieError(f"config/models.yaml has no session_models alias {default!r}; add `{default}: <model id>` under session_models")
+        warnings.append(f"indie_session_model {alias!r} is not in session_models in config/models.yaml; using {default} (fix: careerbrew config set indie_session_model <alias>)")
+        alias = default
+    if effort not in config.SESSION_EFFORTS:
+        default = str(config.DEFAULTS["indie_session_effort"][0])
+        warnings.append(f"indie_session_effort {effort!r} is not one of {', '.join(config.SESSION_EFFORTS)}; using {default} (fix: careerbrew config set indie_session_effort <level>)")
+        effort = default
+    out = {"model": alias, "model_id": known[alias], "effort": effort}
+    if warnings:
+        out["warning"] = "; ".join(warnings)
+    return out
 
 
 def plan(at: datetime | None = None) -> dict[str, Any]:
     """The indie day: scan, rank, and say who gets a session. Read-only except for new `proposed` bets."""
+    from .work import sessions
+
     at = at or calendar.now()
     found = scan()
     ranked = rank(at)
@@ -478,6 +502,7 @@ def plan(at: datetime | None = None) -> dict[str, Any]:
         "cap": int(config.get("work_session_cap")),
         "bets": ranked,
         "sessions": [r["bet"] for r in ranked if r["slot"]],
+        "attention": sessions.ATTENTION,
         "questions": [r["bet"] for r in ranked if r["next"]["kind"] in ("question", "decide")],
         "coverage": {"repos": len(ranked), "with_next_action": with_next, "with_task": with_task},
         "added": found["added"],
@@ -486,7 +511,7 @@ def plan(at: datetime | None = None) -> dict[str, Any]:
         "flow": [
             "careerbrew peer status --for indie --json: review what /work learned before you start",
             "ask the owner every item in `questions` in one batched ask; a bet with no hypothesis gets no agent time",
-            "for each bet in `sessions`: start its agent session with `session_start` (model and effort), careerbrew work session open <bet> --id <id>, then deliver its `next` action in its repo",
+            "for each bet in `sessions`: start its agent session with `session_start` (model and effort), careerbrew work session open <bet> --id <id>, title the agent session with its `attention` emoji and the bet (re-title on each state change), then deliver its `next` action in its repo",
             "careerbrew indie measure <bet> for each bet with a measure command",
             "careerbrew indie end: record hours and asks, then read careerbrew indie review --json",
         ],

@@ -31,6 +31,16 @@ After the first-turn source refresh and reload, at each turn start, including go
 
 The user can move today’s wrap-up with `careerbrew day wrap --at HH:MM` (the clock end moves by the same amount), or pause automatic wrap-up and ending with `careerbrew day wrap --hold`. `--at` resumes it; both the moved wrap-up and end must stay before midnight because records are day-scoped. For later work, hold it and explicitly end when ready. An explicit `careerbrew day end` ends now even while held. At wrap-up send each project session one graceful note: finish its current step, save work, update drafts, write its handoff, then report. Keep it running until that report arrives. The core records each request and refuses to archive a session until its handoff timestamp is newer than the request. Read the report before `careerbrew work session end <id>`. Repeated day end calls keep listing sessions that have not finished.
 
+<!-- careerbrew:shared-sessions:start -->
+## Sessions (shared by `/work` and `/indie`)
+
+Keep this block the same in both skills (`tests/unit/test_session_parity.py`).
+
+- One session per project or bet, reused all day: `careerbrew work session open <name> --id <id>`.
+- Title it `<emoji> <name>`; the emoji says how much it needs the owner: 🔴 an open ask or blocked on the owner, 🟡 idle with open work or a PR ready for review, 🟢 working or waiting on watched CI, ⚪ handed off with nothing newer in flight (a merged PR alone is never done). Take it from `attention` in `careerbrew work session list --json` (legend: the plan's `attention`). Re-title on every state change: an ask saved or answered, going idle, handing off.
+- Give it the plan's contract; both contain `sessions.SHARED_CONTRACT` (`/work`'s starts with it). It delivers in full, saves asks with `careerbrew work session ask`, and ends with `careerbrew work session handoff`.
+<!-- careerbrew:shared-sessions:end -->
+
 ## Project sessions
 
 The main session runs only the work process: stages, rows, the watch loop, and the one batched ask. Project work goes to project sessions, so project detail stays out of the main session's context (issue #274; the plan's `sessions` field).

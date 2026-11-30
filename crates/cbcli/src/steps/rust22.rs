@@ -1,5 +1,6 @@
 //! Native CLI handlers owned by `rust-22` (see `steps/mod.rs`): the
-//! exercise list.
+//! exercise list, plus the cases of `check`, `sync` and `submit` that run
+//! no learner or reference code.
 //!
 //! `exercises list` reads the exercise catalog (plain YAML in the repo, or
 //! `CAREERBREW_EXERCISES`), the owner's attempts and the synced solved list.
@@ -8,8 +9,13 @@
 //! or non-file `*.yaml`, an order that is not a whole number, a text field
 //! that is not text), and an attempt row Python would crash on.
 //!
-//! Left in Python: `exercises run`, `submit`, `grade` and `sync` run learner
-//! code or reach an account; they have no parity cases in this step.
+//! `exercises check` is served only when no reference solution would run:
+//! an empty catalog, rows that each miss a required field (Python's
+//! `validate` returns before it starts the child), or a missing file.
+//! `exercises sync <slug>...` (no `--leetcode`, which reaches the network)
+//! is served in a plaintext home with a pinned clock. `exercises submit` is
+//! served only for a missing solution file or an unknown exercise id; a
+//! known id runs the learner's code in a limited child, left to Python.
 //!
 //! The small value helpers here are private copies of the ones in
 //! `rust20.rs`: step modules may not share code outside their own file.
@@ -17,31 +23,44 @@ use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust22.rs`.
-pub const COMMANDS: &[&str] = &["exercises.list"];
+pub const COMMANDS: &[&str] = &[
+    "exercises.list",
+    "exercises.check",
+    "exercises.sync",
+    "exercises.submit",
+];
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
-pub fn run(name: &str, _args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serve(name, ctx)))
+pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serve(name, args, ctx)))
         .ok()
         .flatten()
 }
 
-fn serve(name: &str, ctx: &Ctx) -> Option<Outcome> {
-    if name != "exercises.list" || ctx.redact_inputs_present() {
+fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if ctx.redact_inputs_present() {
         return None;
+    }
+    if name == "exercises.check" {
+        return check(args, ctx);
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
     }
     personal(&vault)?;
-    list(&vault)
+    match name {
+        "exercises.list" => list(&vault),
+        "exercises.sync" => sync(args, &vault),
+        "exercises.submit" => submit(args, ctx),
+        _ => None,
+    }
 }
 
 fn get<'a>(value: &'a Canon, key: &str) -> Option<&'a Canon> {
@@ -255,4 +274,445 @@ fn list(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
         code: 0,
         emit_event: true,
     })
+}
+
+/// `exercises.REQUIRED`, in Python's order.
+const REQUIRED: &[&str] = &[
+    "id",
+    "order",
+    "pattern",
+    "difficulty",
+    "title",
+    "statement",
+    "function",
+    "signature",
+    "tests",
+    "solution",
+    "hints",
+    "lesson",
+];
+
+/// `exercises.load()` as raw rows: every catalog file a plain mapping with
+/// a whole-number `order`, stably sorted by it.
+fn load_maps() -> Option<Vec<Canon>> {
+    let dir = exercises_dir()?;
+    if !dir.is_dir() {
+        return Some(Vec::new());
+    }
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(&dir).ok()? {
+        let entry = entry.ok()?;
+        let name = entry.file_name().into_string().ok()?;
+        if !name.ends_with(".yaml") {
+            continue;
+        }
+        if name.starts_with('.') || !entry.path().is_file() {
+            return None;
+        }
+        names.push(name);
+    }
+    names.sort();
+    let mut out = Vec::new();
+    for name in names {
+        let raw = std::fs::read(dir.join(name)).ok()?;
+        if raw.starts_with(careerbrew_vault::MAGIC) || raw.contains(&b'\r') {
+            return None;
+        }
+        let data = careerbrew_vault::json_yaml::yaml_read(&String::from_utf8(raw).ok()?).ok()?;
+        if !plain_map(&data) {
+            return None;
+        }
+        let order: i64 = match get(&data, "order")? {
+            Canon::Int(order) => order.to_string().parse().ok()?,
+            _ => return None,
+        };
+        out.push((order, data));
+    }
+    out.sort_by_key(|(order, _)| *order);
+    Some(out.into_iter().map(|(_, data)| data).collect())
+}
+
+/// `str(e.get("id"))` for the values this prints the way Python does.
+fn id_text(row: &Canon) -> Option<String> {
+    match get(row, "id") {
+        None | Some(Canon::Null) => Some("None".to_owned()),
+        Some(Canon::Str(id)) => Some(id.clone()),
+        Some(Canon::Int(id)) => Some(id.to_string()),
+        Some(_) => None,
+    }
+}
+
+/// `validate(e)` when it stops at missing fields; None when every field is
+/// there (the reference solution would run in a child).
+fn missing(row: &Canon) -> Option<Vec<String>> {
+    let found: Vec<String> = REQUIRED
+        .iter()
+        .filter(|key| get(row, key).is_none())
+        .map(|key| format!("missing {key}"))
+        .collect();
+    (!found.is_empty()).then_some(found)
+}
+
+/// Printable ASCII with no quote or backslash: `repr` shows it in single
+/// quotes, unchanged.
+fn plain_ascii(text: &str) -> bool {
+    text.bytes()
+        .all(|b| (0x20..0x7f).contains(&b) && b != b'\'' && b != b'\\')
+}
+
+/// A path `pathlib.Path` prints exactly as typed.
+fn plain_path(path: &str) -> bool {
+    !path.is_empty()
+        && plain_ascii(path)
+        && (path == "/" || !path.ends_with('/'))
+        && !path.contains("//")
+        && path.split('/').all(|part| part != ".")
+}
+
+enum Read {
+    Text,
+    /// The `FileNotFoundError` message `cli.main` prints.
+    Missing(String),
+}
+
+/// `Path(path).read_text(encoding="utf-8")`: readable text, the
+/// missing-file error, or None for any other outcome.
+fn read_file(path: &str) -> Option<(Read, String)> {
+    if !plain_path(path) {
+        return None;
+    }
+    match std::fs::read(path) {
+        Ok(bytes) if !bytes.contains(&b'\r') => {
+            String::from_utf8(bytes).ok().map(|text| (Read::Text, text))
+        }
+        Ok(_) => None,
+        Err(e) if e.raw_os_error() == Some(2) => Some((
+            Read::Missing(format!("[Errno 2] No such file or directory: '{path}'")),
+            String::new(),
+        )),
+        Err(_) => None,
+    }
+}
+
+fn quote(text: &str) -> String {
+    let mut out = String::new();
+    crate::render::py_string(text, &mut out);
+    out
+}
+
+/// One `events.emit` row; each value is already a JSON token. A private
+/// copy of `rust10::work::emit`.
+fn emit(ctx: &Ctx, event: &str, fields: &[(&str, String)]) {
+    use std::io::Write;
+    if !ctx.env.caps.events_on {
+        return;
+    }
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let mut pairs: Vec<(&str, String)> = vec![
+        ("event", quote(event)),
+        ("ts", quote(&crate::events::stamp(secs))),
+        ("v", quote(crate::events::version())),
+    ];
+    pairs.extend(fields.iter().cloned());
+    pairs.sort_by(|a, b| a.0.cmp(b.0));
+    let mut line = String::from("{");
+    for (i, (key, value)) in pairs.iter().enumerate() {
+        if i > 0 {
+            line.push_str(", ");
+        }
+        line.push_str(&quote(key));
+        line.push_str(": ");
+        line.push_str(value);
+    }
+    line.push_str("}\n");
+    let logs = ctx.root.join("logs");
+    if std::fs::create_dir_all(&logs).is_err() {
+        return;
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(logs.join("events.jsonl"))
+    {
+        let _ = file.write_all(line.as_bytes());
+    }
+}
+
+/// `cli.main` on a caught error: `error: <message>`, exit 2, one
+/// `cli.error` row and no `cli.run` row.
+fn cli_error(ctx: &Ctx, command: &str, class: &str, message: &str) -> Option<Outcome> {
+    emit(
+        ctx,
+        "cli.error",
+        &[
+            ("command", quote(command)),
+            ("error", quote(class)),
+            ("via", quote(ctx.env.caps.via)),
+        ],
+    );
+    Some(Outcome {
+        stdout: format!("error: {message}\n"),
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
+    })
+}
+
+fn done(lines: &[String], code: i32) -> Option<Outcome> {
+    let mut stdout = String::new();
+    for line in lines {
+        stdout.push_str(line);
+        stdout.push('\n');
+    }
+    Some(Outcome {
+        stdout,
+        stderr: String::new(),
+        code,
+        emit_event: true,
+    })
+}
+
+/// `cmd_exercises_check`, for the cases no reference solution runs in.
+fn check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let mut problems = Vec::new();
+    let n = match args.text("file") {
+        Some(file) if !file.is_empty() => {
+            let (read, text) = read_file(file)?;
+            if let Read::Missing(message) = read {
+                return cli_error(ctx, "exercises.check", "filenotfounderror", &message);
+            }
+            let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+            let rows = match data {
+                Canon::List(items) => items,
+                other => vec![other],
+            };
+            for row in &rows {
+                if !plain_map(row) {
+                    return None;
+                }
+                let id = id_text(row)?;
+                problems.extend(missing(row)?.into_iter().map(|p| format!("{id}: {p}")));
+            }
+            rows.len()
+        }
+        Some(_) | None => {
+            let rows = load_maps()?;
+            let mut ids: Vec<Option<String>> = Vec::new();
+            let mut orders: Vec<String> = Vec::new();
+            for row in &rows {
+                let id = match get(row, "id") {
+                    None | Some(Canon::Null) => None,
+                    Some(Canon::Str(id)) => Some(id.clone()),
+                    Some(_) => return None,
+                };
+                let order = match get(row, "order")? {
+                    Canon::Int(order) => order.to_string(),
+                    _ => return None,
+                };
+                let shown = id.clone().unwrap_or_else(|| "None".to_owned());
+                if ids.contains(&id) {
+                    problems.push(format!("{shown}: duplicate id"));
+                }
+                if orders.contains(&order) {
+                    problems.push(format!("{shown}: duplicate order {order}"));
+                }
+                ids.push(id);
+                orders.push(order);
+                problems.extend(missing(row)?.into_iter().map(|p| format!("{shown}: {p}")));
+            }
+            rows.len()
+        }
+    };
+    let code = i32::from(!problems.is_empty());
+    let summary = format!("exercises: {n} checked, {} problem(s)", problems.len());
+    problems.push(summary);
+    done(&problems, code)
+}
+
+/// A stamp `YYYY-MM-DDTHH:MM:SS` with an optional `+HH:MM`/`-HH:MM`
+/// offset, which `fromisoformat` and the domain crates read alike.
+fn pinned_ok(text: &str) -> bool {
+    let b = text.as_bytes();
+    let digit = |i: usize| b.get(i).is_some_and(u8::is_ascii_digit);
+    let base = b.len() >= 19
+        && (0..4).all(digit)
+        && b[4] == b'-'
+        && (5..7).all(digit)
+        && b[7] == b'-'
+        && (8..10).all(digit)
+        && b[10] == b'T'
+        && (11..13).all(digit)
+        && b[13] == b':'
+        && (14..16).all(digit)
+        && b[16] == b':'
+        && (17..19).all(digit)
+        && b[17] <= b'5';
+    base && match b.len() {
+        19 => true,
+        25 => {
+            (b[19] == b'+' || b[19] == b'-')
+                && (20..22).all(digit)
+                && b[22] == b':'
+                && (23..25).all(digit)
+        }
+        _ => false,
+    }
+}
+
+/// `calendar.now_utc().isoformat(timespec="seconds")` for a pinned clock;
+/// None for the wall clock or a `timezone` setting the crates could read
+/// another way.
+fn pinned_utc(vault: &careerbrew_vault::transfer::Context) -> Option<String> {
+    let pinned = std::env::var("CAREERBREW_NOW").ok()?;
+    if !pinned_ok(&pinned) {
+        return None;
+    }
+    let settings = vault
+        .store()
+        .read_yaml(&vault.root.join("settings.yaml"), Canon::Null, false)
+        .ok()?;
+    match &settings {
+        Canon::Null => {}
+        data if plain_map(data) => match get(data, "timezone") {
+            None | Some(Canon::Null) => {}
+            Some(Canon::Str(name)) if name.is_empty() => {}
+            Some(Canon::Str(name)) if careerbrew_feed::local_zone().name() == name => {}
+            Some(_) => return None,
+        },
+        _ => return None,
+    }
+    Some(
+        careerbrew_feed::now_utc()
+            .format("%Y-%m-%dT%H:%M:%S+00:00")
+            .to_string(),
+    )
+}
+
+/// Python truthiness for the values `x or {}` may see.
+fn falsy(value: &Canon) -> bool {
+    match value {
+        Canon::Null => true,
+        Canon::Bool(b) => !b,
+        Canon::Int(n) => n.to_string() == "0",
+        Canon::Float(f) => *f == 0.0,
+        Canon::Str(s) => s.is_empty(),
+        Canon::List(items) => items.is_empty(),
+        Canon::Map(pairs) => pairs.is_empty(),
+        Canon::Date(_) | Canon::DateTime(_) => false,
+    }
+}
+
+/// `cmd_exercises_sync` without `--leetcode`: `exercises.mark_solved`.
+fn sync(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
+    match args.get("username") {
+        crate::args::Value::Missing => {}
+        crate::args::Value::Text(name) if name.is_empty() => {}
+        _ => return None,
+    }
+    let store = vault.store();
+    // A sealed write differs on every run; leave it to Python.
+    if store.encryption_enabled() {
+        return None;
+    }
+    let at = pinned_utc(vault)?;
+    let rows = load_maps()?;
+    // `{e.get("leetcode"): e["id"] ...} | {e["id"]: e["id"] ...}`
+    let mut by_slug: BTreeMap<String, String> = BTreeMap::new();
+    let mut ids = Vec::new();
+    for row in &rows {
+        let id = text(row, "id")?.to_owned();
+        match get(row, "leetcode") {
+            None => {}
+            Some(Canon::Str(slug)) if !slug.is_empty() => {
+                by_slug.insert(slug.clone(), id.clone());
+            }
+            Some(value) if falsy(value) => {}
+            Some(_) => return None,
+        }
+        ids.push(id);
+    }
+    for id in ids {
+        by_slug.insert(id.clone(), id);
+    }
+    let path = vault.root.join("tutor/synced-solved.json");
+    let data = store.read_json(&path, Canon::Map(Vec::new()), false).ok()?;
+    let mut have: BTreeSet<String> = BTreeSet::new();
+    if !falsy(&data) {
+        if !plain_map(&data) {
+            return None;
+        }
+        match get(&data, "exercises") {
+            None => {}
+            Some(Canon::List(items)) => {
+                for item in items {
+                    let Canon::Str(id) = item else {
+                        return None;
+                    };
+                    have.insert(id.clone());
+                }
+            }
+            Some(_) => return None,
+        }
+    }
+    let solved = args.list("solved");
+    let matched: BTreeSet<String> = solved
+        .iter()
+        .filter_map(|slug| by_slug.get(slug).cloned())
+        .collect();
+    let unknown = solved.iter().filter(|s| !by_slug.contains_key(*s)).count();
+    let new = matched.difference(&have).count();
+    let all: BTreeSet<String> = have.union(&matched).cloned().collect();
+    let total = all.len();
+    let value = Canon::Map(vec![
+        (
+            Canon::Str("exercises".to_owned()),
+            Canon::List(all.into_iter().map(Canon::Str).collect()),
+        ),
+        (
+            Canon::Str("source".to_owned()),
+            Canon::Str("manual".to_owned()),
+        ),
+        (Canon::Str("at".to_owned()), Canon::Str(at)),
+    ]);
+    store.write_json(&path, &value).ok()?;
+    let tail = if unknown > 0 {
+        format!(" · not in the curriculum: {unknown}")
+    } else {
+        String::new()
+    };
+    done(
+        &[format!(
+            "marked solved: {} exercise(s) ({new} new; {total} total){tail}",
+            matched.len()
+        )],
+        0,
+    )
+}
+
+/// `cmd_exercises_submit` up to the point where the learner's code would
+/// run: a missing file, or an id the catalog does not hold.
+fn submit(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let id = args.text("id")?;
+    let file = args.text("file")?;
+    if let (Read::Missing(message), _) = read_file(file)? {
+        return cli_error(ctx, "exercises.submit", "filenotfounderror", &message);
+    }
+    for row in load_maps()? {
+        match get(&row, "id")? {
+            Canon::Str(known) if known == id => return None,
+            Canon::Str(_) => {}
+            _ => return None,
+        }
+    }
+    if !plain_ascii(id) {
+        return None;
+    }
+    cli_error(
+        ctx,
+        "exercises.submit",
+        "keyerror",
+        &format!("'unknown exercise {id}'"),
+    )
 }

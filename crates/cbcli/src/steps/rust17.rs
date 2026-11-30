@@ -28,6 +28,12 @@ pub const COMMANDS: &[&str] = &[
     "work.promise.outcomes",
     "work.promise.stats",
     "work.promise.accept",
+    "learn.answer",
+    "learn.start",
+    "learn.tour.add",
+    "learn.replay.list",
+    "learn.replay.start",
+    "learn.replay.check",
 ];
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
@@ -40,6 +46,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.promise.outcomes" => logged("work.promise", outcomes_cmd(args, ctx)?, ctx, started),
         "work.promise.stats" => logged("work.promise", stats_cmd(args, ctx)?, ctx, started),
         "work.promise.accept" => logged("work.promise", accept_cmd(args, ctx)?, ctx, started),
+        "learn.answer" | "learn.start" | "learn.tour.add" | "learn.replay.list"
+        | "learn.replay.start" | "learn.replay.check" => learnw::run(name, args, ctx),
         _ => None,
     }
 }
@@ -891,4 +899,1109 @@ fn accept_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "PM promise acceptance needs owner confirmation\n".to_owned(),
         2,
     ))
+}
+
+// ---------- wave 10: learn answer, start, tour add, replay errors ----------
+
+/// Wave 10 (`src/careerbrew/learn/`): `learn answer` for a pretest (no
+/// spaced-review card is touched), `learn start` with fetched-text sources
+/// only (a repo source asks git), `learn tour add`, and the replay commands'
+/// errors before any git call (no staged repo, no replay task).
+///
+/// Every write needs a plaintext data folder (a sealed write differs on
+/// every run). Each handler checks all it reads first and refuses before
+/// any write; helpers copied from `rust12` are private here.
+mod learnw {
+    use super::super::rust16::pin_clock;
+    use super::super::Ctx;
+    use super::{odd_breaks, Canon};
+    use crate::args::{Parsed, Value as Arg};
+    use crate::{events, Outcome};
+    use careerbrew_learn::project as lp;
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Component, Path, PathBuf};
+
+    const BLOOM: &[&str] = &[
+        "remember",
+        "understand",
+        "apply",
+        "analyze",
+        "evaluate",
+        "create",
+    ];
+    const RESULTS: &[&str] = &["correct", "partial", "wrong", "dontknow"];
+    const CONFIDENCE: &[&str] = &["low", "medium", "high"];
+    const MODES: &[&str] = &[
+        "pretest", "teach", "quiz", "recall", "review", "retest", "task",
+    ];
+    const KINDS: &[&str] = &["mcq", "open", "task"];
+
+    pub(super) fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+        // Python prints through `privacy.redact`.
+        if ctx.redact_inputs_present() || !ctx.root.is_absolute() {
+            return None;
+        }
+        match name {
+            "learn.answer" => answer(args, ctx),
+            "learn.start" => start(args, ctx),
+            "learn.tour.add" => tour_add(args, ctx),
+            "learn.replay.list" | "learn.replay.start" => no_repo(args, ctx),
+            "learn.replay.check" => no_task(args, ctx),
+            _ => None,
+        }
+    }
+
+    fn done(stdout: String) -> Option<Outcome> {
+        Some(Outcome {
+            stdout,
+            stderr: String::new(),
+            code: 0,
+            emit_event: true,
+        })
+    }
+
+    enum F<'a> {
+        S(&'a str),
+        I(i64),
+    }
+
+    /// Appends one row as `events.emit` writes it: `ts`, `v`, `event` and
+    /// the fields, keys sorted, Python's `json.dumps` spelling.
+    fn emit(ctx: &Ctx, event: &str, fields: &[(&str, F)]) {
+        if !ctx.env.caps.events_on {
+            return;
+        }
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let stamp = events::stamp(secs);
+        let mut rows: Vec<(&str, String)> = Vec::new();
+        let quote = |text: &str| {
+            let mut out = String::new();
+            crate::render::py_string(text, &mut out);
+            out
+        };
+        rows.push(("event", quote(event)));
+        rows.push(("ts", quote(&stamp)));
+        rows.push(("v", quote(events::version())));
+        for (key, value) in fields {
+            rows.push((
+                key,
+                match value {
+                    F::S(text) => quote(text),
+                    F::I(n) => n.to_string(),
+                },
+            ));
+        }
+        rows.sort_by(|a, b| a.0.cmp(b.0));
+        let mut line = String::from("{");
+        for (i, (key, value)) in rows.iter().enumerate() {
+            if i > 0 {
+                line.push_str(", ");
+            }
+            line.push_str(&quote(key));
+            line.push_str(": ");
+            line.push_str(value);
+        }
+        line.push_str("}\n");
+        let logs = ctx.root.join("logs");
+        if std::fs::create_dir_all(&logs).is_err() {
+            return;
+        }
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(logs.join("events.jsonl"))
+        {
+            let _ = file.write_all(line.as_bytes());
+        }
+    }
+
+    /// `cli.main` on a caught error: a `cli.error` row, `error: <message>`,
+    /// exit 2, and no `cli.run` row.
+    fn fail(ctx: &Ctx, command: &str, class: &str, message: &str) -> Option<Outcome> {
+        emit(
+            ctx,
+            "cli.error",
+            &[
+                ("command", F::S(command)),
+                ("error", F::S(class)),
+                ("via", F::S(ctx.env.caps.via)),
+            ],
+        );
+        Some(Outcome {
+            stdout: format!("error: {message}\n"),
+            stderr: String::new(),
+            code: 2,
+            emit_event: false,
+        })
+    }
+
+    /// Text whose Python `repr` is the text in single quotes.
+    fn repr_plain(text: &str) -> bool {
+        text.chars().all(|c| (' '..='~').contains(&c)) && !text.contains(['\'', '\\'])
+    }
+
+    /// `paths.data_root()` and `paths.sub`: the root (mode 0700), then each
+    /// folder.
+    fn touch_dirs(root: &Path, dirs: &[PathBuf]) -> Option<()> {
+        std::fs::create_dir_all(root).ok()?;
+        let _ = std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o700));
+        for dir in dirs {
+            std::fs::create_dir_all(dir).ok()?;
+        }
+        Some(())
+    }
+
+    /// True when every part of `root/parts` is absent or a plain folder.
+    fn dirs_ok(root: &Path, parts: &[&str]) -> bool {
+        let mut at = root.to_path_buf();
+        for part in parts {
+            at = at.join(part);
+            if let Ok(meta) = std::fs::symlink_metadata(&at) {
+                if !meta.is_dir() {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    fn context() -> Option<careerbrew_vault::transfer::Context> {
+        careerbrew_vault::transfer::Context::from_env().ok()
+    }
+
+    fn sealed() -> Option<bool> {
+        Some(context()?.store().encryption_enabled())
+    }
+
+    /// A string `str.strip` and `str::trim` read the same way and that the
+    /// JSON and YAML readers of both sides read alike: no control character
+    /// but `\n` and `\t`, no BOM.
+    fn plain_text(text: &str) -> bool {
+        !text
+            .chars()
+            .any(|c| (c < ' ' && c != '\n' && c != '\t') || c == '\u{7f}' || c == '\u{feff}')
+    }
+
+    /// No float (its spelling could part), every string plain, every map
+    /// with unique string keys.
+    fn tidy(value: &Canon) -> bool {
+        match value {
+            Canon::Float(_) => false,
+            Canon::Str(text) => plain_text(text),
+            Canon::List(items) => items.iter().all(tidy),
+            Canon::Map(pairs) => {
+                let mut seen: Vec<&str> = Vec::new();
+                for (k, v) in pairs {
+                    let Canon::Str(key) = k else {
+                        return false;
+                    };
+                    if seen.contains(&key.as_str()) || !plain_text(key) || !tidy(v) {
+                        return false;
+                    }
+                    seen.push(key);
+                }
+                true
+            }
+            _ => true,
+        }
+    }
+
+    fn pairs(value: &Canon) -> Option<&[(Canon, Canon)]> {
+        match value {
+            Canon::Map(pairs) => Some(pairs),
+            _ => None,
+        }
+    }
+
+    fn get<'a>(pairs: &'a [(Canon, Canon)], key: &str) -> Option<&'a Canon> {
+        pairs
+            .iter()
+            .find(|(k, _)| matches!(k, Canon::Str(name) if name == key))
+            .map(|(_, v)| v)
+    }
+
+    fn s(text: &str) -> Canon {
+        Canon::Str(text.to_owned())
+    }
+
+    /// Python falsiness of a JSON or YAML value.
+    fn falsy(value: &Canon) -> bool {
+        match value {
+            Canon::Null => true,
+            Canon::Bool(b) => !b,
+            Canon::Int(n) => n.to_string() == "0",
+            Canon::Float(f) => *f == 0.0,
+            Canon::Str(t) | Canon::Date(t) | Canon::DateTime(t) => t.is_empty(),
+            Canon::List(items) => items.is_empty(),
+            Canon::Map(pairs) => pairs.is_empty(),
+        }
+    }
+
+    /// `store.read_json(path, {}) or {}` as a map (empty when missing or
+    /// falsy); None for any other shape or a read error.
+    fn read_map(path: &Path) -> Option<Vec<(Canon, Canon)>> {
+        let value = context()?
+            .store()
+            .read_json(path, Canon::Null, false)
+            .ok()?;
+        if !tidy(&value) {
+            return None;
+        }
+        if falsy(&value) {
+            return Some(Vec::new());
+        }
+        pairs(&value).map(<[_]>::to_vec)
+    }
+
+    /// The project's manifest sources (`_manifest(project).get("sources",
+    /// [])`): maps with a string `kind`.
+    fn manifest_sources(manifest: &[(Canon, Canon)]) -> Option<Vec<&[(Canon, Canon)]>> {
+        let mut out = Vec::new();
+        match get(manifest, "sources") {
+            None => {}
+            Some(Canon::List(items)) => {
+                for item in items {
+                    let p = pairs(item)?;
+                    if !matches!(get(p, "kind"), Some(Canon::Str(_))) {
+                        return None;
+                    }
+                    out.push(p);
+                }
+            }
+            Some(_) => return None,
+        }
+        Some(out)
+    }
+
+    /// `lp.concepts(project)`: a list of maps, each with a string `id`.
+    fn concept_rows(folder: &Path) -> Option<Vec<Vec<(Canon, Canon)>>> {
+        let doc = context()?
+            .store()
+            .read_yaml(&folder.join("concepts.yaml"), Canon::Null, false)
+            .ok()?;
+        if !tidy(&doc) {
+            return None;
+        }
+        let items = match &doc {
+            Canon::Null => return Some(Vec::new()),
+            Canon::Map(p) if p.is_empty() => return Some(Vec::new()),
+            Canon::Map(p) => match get(p, "concepts") {
+                None => return Some(Vec::new()),
+                Some(Canon::List(items)) => items,
+                Some(_) => return None,
+            },
+            _ => return None,
+        };
+        let mut out = Vec::new();
+        for item in items {
+            let p = pairs(item)?;
+            if !matches!(get(p, "id"), Some(Canon::Str(_))) {
+                return None;
+            }
+            out.push(p.to_vec());
+        }
+        Some(out)
+    }
+
+    fn str_of<'a>(p: &'a [(Canon, Canon)], key: &str) -> Option<&'a str> {
+        match get(p, key) {
+            Some(Canon::Str(text)) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// `calendar.now_utc()` with the pin read as Python reads it, then the
+    /// environment put back: the stamp, and the stamps one and seven days
+    /// later (`isoformat(timespec="seconds")` in UTC).
+    fn stamps(root: &Path) -> Option<[String; 3]> {
+        let pin = std::env::var("CAREERBREW_NOW").ok();
+        let ok = pin_clock(root).is_some();
+        let at = careerbrew_learn::now();
+        match &pin {
+            Some(value) => std::env::set_var("CAREERBREW_NOW", value),
+            None => std::env::remove_var("CAREERBREW_NOW"),
+        }
+        if !ok {
+            return None;
+        }
+        let day = careerbrew_learn::parse_at("2026-01-02T00:00:00+00:00").ok()?
+            - careerbrew_learn::parse_at("2026-01-01T00:00:00+00:00").ok()?;
+        Some([
+            careerbrew_learn::stamp_at(at),
+            careerbrew_learn::stamp_at(at + day),
+            careerbrew_learn::stamp_at(at + day * 7),
+        ])
+    }
+
+    /// Path text Python's `pathlib` keeps as is: no empty, `.` or `..` part,
+    /// no trailing slash.
+    fn plain_path(text: &str) -> bool {
+        let body = text.strip_prefix('/').unwrap_or(text);
+        !body.is_empty()
+            && !text.starts_with('~')
+            && body
+                .split('/')
+                .all(|part| !part.is_empty() && part != "." && part != "..")
+            && Path::new(text)
+                .components()
+                .all(|c| matches!(c, Component::Normal(_) | Component::RootDir))
+    }
+
+    // ---------- learn answer (pretest) ----------
+
+    /// `_counts` then `_mastered` over one concept's rows, each
+    /// `[mode, result, confidence, level]`; None where `BLOOM.index` raises.
+    fn mastered(rows: &[[&str; 4]]) -> Option<bool> {
+        let last_miss = rows.iter().rposition(|r| {
+            matches!(r[0], "retest" | "review") && matches!(r[1], "wrong" | "dontknow")
+        });
+        let tail = match last_miss {
+            Some(i) => &rows[i + 1..],
+            None => rows,
+        };
+        let good: Vec<&[&str; 4]> = tail
+            .iter()
+            .filter(|r| r[0] != "pretest" && r[1] == "correct" && r[2] != "low")
+            .collect();
+        let mut high = false;
+        for r in &good {
+            let at = BLOOM.iter().position(|b| *b == r[3])?;
+            high |= at >= 2;
+        }
+        Some(good.len() >= 2 && high)
+    }
+
+    /// `learn answer ... --mode pretest`: the model and log writes, no card.
+    fn answer(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+        let project = args.text("project")?;
+        let concept = args.text("concept")?;
+        let result = args.text("result")?;
+        let confidence = args.text("confidence")?;
+        let level = args.text("level")?;
+        let mode = args.text("mode")?;
+        let kind = args.text("kind")?;
+        if !RESULTS.contains(&result)
+            || !CONFIDENCE.contains(&confidence)
+            || !BLOOM.contains(&level)
+            || !MODES.contains(&mode)
+            || !KINDS.contains(&kind)
+        {
+            return None;
+        }
+        // Every other mode grades a spaced-review card (FSRS): Python.
+        if mode != "pretest" {
+            return None;
+        }
+        let seconds = match args.get("seconds") {
+            Arg::Missing => Canon::Null,
+            Arg::Int(n) => Canon::Int((*n).into()),
+            _ => return None,
+        };
+        if sealed()? || !plain_text(project) || !plain_text(concept) {
+            return None;
+        }
+        let root = ctx.root.as_path();
+        let slug = lp::slug(project);
+        if !dirs_ok(root, &["learn", &slug]) {
+            return None;
+        }
+        let folder = root.join("learn").join(&slug);
+        let concepts = concept_rows(&folder)?;
+        // `{c["id"]: c for c in ...}`: the last row with that id wins.
+        let row = concepts
+            .iter()
+            .rev()
+            .find(|c| str_of(c, "id") == Some(concept));
+        let Some(row) = row else {
+            if !repr_plain(concept) || !repr_plain(project) {
+                return None;
+            }
+            touch_dirs(root, std::slice::from_ref(&folder))?;
+            return fail(
+                ctx,
+                "learn.answer",
+                "keyerror",
+                &format!(
+                    "'unknown concept {concept} in {project}; see `careerbrew learn status {project}`'"
+                ),
+            );
+        };
+        let section = str_of(row, "section")?.to_owned();
+        let model_path = folder.join("model.json");
+        let mut model = read_map(&model_path)?;
+        match get(&model, "retests") {
+            None => model.push((s("retests"), Canon::Map(Vec::new()))),
+            Some(Canon::Map(_)) => {}
+            Some(_) => return None,
+        }
+        let log_path = folder.join("log.jsonl");
+        let text = context()?
+            .store()
+            .read_text(&log_path, Some(""), false)
+            .ok()??;
+        if odd_breaks(&text) || !plain_text(&text) {
+            return None;
+        }
+        let parsed: Vec<Canon> = text
+            .split('\n')
+            .filter(|line| !line.trim().is_empty())
+            .map(|line| careerbrew_vault::json_yaml::json_read(line).ok())
+            .collect::<Option<_>>()?;
+        let mut rows: Vec<[&str; 4]> = Vec::new();
+        for value in &parsed {
+            let p = pairs(value)?;
+            // `r["concept"]` reads every row.
+            let this = get(p, "concept")?;
+            if !tidy(value) {
+                return None;
+            }
+            if matches!(this, Canon::Str(c) if c == concept) {
+                rows.push([
+                    str_of(p, "mode")?,
+                    str_of(p, "result")?,
+                    str_of(p, "confidence")?,
+                    str_of(p, "level")?,
+                ]);
+            }
+        }
+        rows.push([mode, result, confidence, level]);
+        let is_mastered = mastered(&rows)?;
+        let [stamp, plus1, plus7] = stamps(root)?;
+        if is_mastered {
+            let (_, retests) = model
+                .iter_mut()
+                .find(|(k, _)| matches!(k, Canon::Str(n) if n == "retests"))?;
+            let Canon::Map(retests) = retests else {
+                return None;
+            };
+            if get(retests, concept).is_none() {
+                let due = |kind: &str, at: &str| {
+                    Canon::Map(vec![(s("kind"), s(kind)), (s("due"), s(at))])
+                };
+                retests.push((
+                    s(concept),
+                    Canon::List(vec![due("+1d", &plus1), due("+7d", &plus7)]),
+                ));
+            }
+        }
+        let new_row = Canon::Map(vec![
+            (s("concept"), s(concept)),
+            (s("section"), Canon::Str(section)),
+            (s("result"), s(result)),
+            (s("confidence"), s(confidence)),
+            (s("level"), s(level)),
+            (s("mode"), s(mode)),
+            (s("kind"), s(kind)),
+            (s("at"), Canon::Str(stamp)),
+            (s("seconds"), seconds),
+            (s("mastered"), Canon::Bool(is_mastered)),
+        ]);
+        let context = context()?;
+        let store = context.store();
+        touch_dirs(root, std::slice::from_ref(&folder))?;
+        store.write_json(&model_path, &Canon::Map(model)).ok()?;
+        store.append_jsonl(&log_path, &[new_row]).ok()?;
+        emit(ctx, "learn.answer", &[("status", F::S(result))]);
+        let mut out = format!("{concept}: {result}");
+        if is_mastered {
+            out.push_str("; mastered (retests at +1 and +7 days)");
+        }
+        if confidence == "high" && result == "wrong" {
+            out.push_str(" misconception: high confidence and wrong; drill it first");
+        }
+        out.push('\n');
+        done(out)
+    }
+
+    // ---------- learn start (fetched-text sources) ----------
+
+    /// `PurePath.suffix` of a plain file name.
+    fn suffix(name: &str) -> &str {
+        match name.rfind('.') {
+            Some(i) if i > 0 && i < name.len() - 1 => &name[i..],
+            _ => "",
+        }
+    }
+
+    struct Spec {
+        kind: &'static str,
+        label: String,
+        key: String,
+        file: String,
+        src: String,
+        text: String,
+        hash: String,
+    }
+
+    fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+        let project = args.text("project")?;
+        // A repo source asks git for its commit: Python.
+        if !args.list("repo").is_empty() || !plain_text(project) {
+            return None;
+        }
+        let consume = args.flag("consume");
+        let root = ctx.root.as_path();
+        let slug = lp::slug(project);
+        if !dirs_ok(root, &["learn", &slug]) {
+            return None;
+        }
+        let folder = root.join("learn").join(&slug);
+        let manifest = read_map(&folder.join("manifest.json"))?;
+        let mut specs: Vec<Spec> = Vec::new();
+        for kind in ["doc", "web", "context", "file"] {
+            for spec in args.list(kind) {
+                let split = if kind == "web" {
+                    spec.rsplit_once(':')
+                } else {
+                    spec.split_once(':')
+                };
+                // A bad spec is a `ValueError` with its repr: Python.
+                let (label, path) = split?;
+                if label.is_empty() || path.is_empty() || !plain_text(label) || !plain_path(path) {
+                    return None;
+                }
+                let meta = std::fs::metadata(path).ok()?;
+                if !meta.is_file() {
+                    return None;
+                }
+                let text = String::from_utf8(std::fs::read(path).ok()?).ok()?;
+                let name = Path::new(path).file_name()?.to_str()?;
+                let tail = lp::slug(label);
+                let ext = match suffix(name) {
+                    "" => ".md",
+                    other => other,
+                };
+                let key = format!("{kind}:{tail}");
+                if specs
+                    .iter()
+                    .any(|known| known.key == key || known.src == *path)
+                {
+                    return None;
+                }
+                specs.push(Spec {
+                    kind,
+                    label: label.to_owned(),
+                    file: format!("inputs/{kind}/{tail}{ext}"),
+                    key,
+                    src: path.to_owned(),
+                    hash: careerbrew_day::sha256_hex(&text),
+                    text,
+                });
+            }
+        }
+        if specs.is_empty() && manifest.is_empty() {
+            touch_dirs(root, std::slice::from_ref(&folder))?;
+            return fail(
+                ctx,
+                "learn.start",
+                "valueerror",
+                "name at least one source: --repo PATH, --doc LABEL:FILE, --web URL:FILE, --context LABEL:FILE, or --file LABEL:FILE",
+            );
+        }
+        if sealed()? {
+            return None;
+        }
+        // `old`: the stored sources by key (unique string keys).
+        let mut new: Vec<(String, Canon)> = Vec::new();
+        for source in manifest_sources(&manifest)? {
+            let key = str_of(source, "key")?;
+            if new.iter().any(|(k, _)| k == key) {
+                return None;
+            }
+            new.push((key.to_owned(), Canon::Map(source.to_vec())));
+        }
+        let old_keys: Vec<String> = new.iter().map(|(k, _)| k.clone()).collect();
+        let mut stale: Vec<String> = Vec::new();
+        match get(&manifest, "stale") {
+            None => {}
+            Some(Canon::List(items)) => {
+                for item in items {
+                    let Canon::Str(text) = item else {
+                        return None;
+                    };
+                    stale.push(text.clone());
+                }
+            }
+            Some(_) => return None,
+        }
+        let [stamp, _, _] = stamps(root)?;
+        let mut changed: Vec<String> = Vec::new();
+        let mut unchanged: Vec<String> = Vec::new();
+        let mut writes: Vec<(&Spec, bool)> = Vec::new();
+        for spec in &specs {
+            let at = new.iter().position(|(k, _)| *k == spec.key);
+            let same = at.is_some_and(|i| {
+                pairs(&new[i].1)
+                    .and_then(|p| get(p, "hash"))
+                    .is_some_and(|h| matches!(h, Canon::Str(t) if *t == spec.hash))
+            });
+            if same {
+                unchanged.push(spec.key.clone());
+            } else {
+                changed.push(spec.key.clone());
+            }
+            writes.push((spec, same));
+            let entry = if same {
+                let mut kept = pairs(&new[at?].1)?.to_vec();
+                match kept
+                    .iter_mut()
+                    .find(|(k, _)| matches!(k, Canon::Str(n) if n == "staged_at"))
+                {
+                    Some((_, v)) => *v = s(&stamp),
+                    None => kept.push((s("staged_at"), s(&stamp))),
+                }
+                Canon::Map(kept)
+            } else {
+                Canon::Map(vec![
+                    (s("key"), s(&spec.key)),
+                    (s("kind"), s(spec.kind)),
+                    (s("label"), s(&spec.label)),
+                    (s("file"), s(&spec.file)),
+                    (s("hash"), s(&spec.hash)),
+                    (s("staged_at"), s(&stamp)),
+                ])
+            };
+            match at {
+                Some(i) => new[i].1 = entry,
+                None => new.push((spec.key.clone(), entry)),
+            }
+        }
+        for key in &changed {
+            if old_keys.contains(key) && !stale.contains(key) {
+                stale.push(key.clone());
+            }
+        }
+        stale.sort();
+        stale.dedup();
+        let mut sources = new.clone();
+        sources.sort_by(|a, b| a.0.cmp(&b.0));
+        let strings = |items: &[String]| Canon::List(items.iter().map(|t| s(t)).collect());
+        let record = Canon::Map(vec![
+            (s("project"), s(project)),
+            (
+                s("sources"),
+                Canon::List(sources.into_iter().map(|(_, v)| v).collect()),
+            ),
+            (
+                s("freshness"),
+                Canon::Map(vec![
+                    (s("changed"), strings(&changed)),
+                    (s("unchanged"), strings(&unchanged)),
+                ]),
+            ),
+            (s("stale"), strings(&stale)),
+        ]);
+        if !tidy(&record) {
+            return None;
+        }
+        let context = context()?;
+        let store = context.store();
+        touch_dirs(root, std::slice::from_ref(&folder))?;
+        for (spec, same) in writes {
+            if !same {
+                store
+                    .write_text(&folder.join(&spec.file), &spec.text)
+                    .ok()?;
+            }
+            if consume {
+                std::fs::remove_file(&spec.src).ok()?;
+            }
+        }
+        store
+            .write_json(&folder.join("manifest.json"), &record)
+            .ok()?;
+        emit(
+            ctx,
+            "learn.start",
+            &[
+                ("changed", F::I(changed.len() as i64)),
+                ("sources", F::I(new.len() as i64)),
+                ("status", F::S("ok")),
+            ],
+        );
+        done(format!(
+            "{project}: {} source(s) staged; changed: {}; unchanged: {}\nnext: write notes (careerbrew learn note {project} <section>/<note>.md --set FILE), then careerbrew learn concepts {project} FILE\n",
+            new.len(),
+            if changed.is_empty() {
+                "none".to_owned()
+            } else {
+                changed.join(", ")
+            },
+            unchanged.len()
+        ))
+    }
+
+    // ---------- learn tour add ----------
+
+    /// `re.fullmatch(r"[a-z0-9][a-z0-9-]*", name)`.
+    fn tour_name(name: &str) -> bool {
+        let b = name.as_bytes();
+        !b.is_empty()
+            && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
+            && b.iter()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
+    }
+
+    /// `len(text.splitlines())` after universal newlines (`read_text`).
+    fn line_count(text: &str) -> usize {
+        let mut count = 0;
+        let mut open = false;
+        let mut chars = text.chars().peekable();
+        while let Some(c) = chars.next() {
+            let brk = matches!(
+                c,
+                '\n' | '\r'
+                    | '\u{0b}'
+                    | '\u{0c}'
+                    | '\u{1c}'
+                    | '\u{1d}'
+                    | '\u{1e}'
+                    | '\u{85}'
+                    | '\u{2028}'
+                    | '\u{2029}'
+            );
+            if brk {
+                if c == '\r' && chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+                count += 1;
+                open = false;
+            } else {
+                open = true;
+            }
+        }
+        count + usize::from(open)
+    }
+
+    /// True when no JSON object in `text` names a key twice; None (refuse)
+    /// for a key with an escape, or text this scan cannot follow.
+    fn unique_keys(text: &str) -> Option<bool> {
+        // One frame per open bracket: Some(keys) for an object.
+        let mut frames: Vec<Option<Vec<String>>> = Vec::new();
+        let mut expect_key = false;
+        let mut chars = text.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '{' => {
+                    frames.push(Some(Vec::new()));
+                    expect_key = true;
+                }
+                '[' => {
+                    frames.push(None);
+                    expect_key = false;
+                }
+                '}' | ']' => {
+                    frames.pop()?;
+                    expect_key = false;
+                }
+                ',' => expect_key = matches!(frames.last(), Some(Some(_))),
+                '"' => {
+                    let mut body = String::new();
+                    loop {
+                        match chars.next()? {
+                            '"' => break,
+                            '\\' => {
+                                if expect_key {
+                                    return None;
+                                }
+                                body.push('\\');
+                                body.push(chars.next()?);
+                            }
+                            other => body.push(other),
+                        }
+                    }
+                    if expect_key {
+                        let Some(Some(keys)) = frames.last_mut() else {
+                            return None;
+                        };
+                        if keys.contains(&body) {
+                            return Some(false);
+                        }
+                        keys.push(body);
+                        expect_key = false;
+                    }
+                }
+                _ => {}
+            }
+        }
+        frames.is_empty().then_some(true)
+    }
+
+    /// `str(tour.get(key, ""))` for an absent, null or string value; None
+    /// (refuse) for any other type.
+    fn text_of<'a>(p: &'a [(Canon, Canon)], key: &str) -> Option<&'a str> {
+        match get(p, key) {
+            None => Some(""),
+            Some(Canon::Null) => Some("None"),
+            Some(Canon::Str(text)) => Some(text),
+            Some(_) => None,
+        }
+    }
+
+    /// `tour.check`: the problems, or None when Python could read the
+    /// tour or its project differently.
+    fn tour_problems(folder: &Path, tour: &[(Canon, Canon)]) -> Option<Vec<String>> {
+        let manifest = read_map(&folder.join("manifest.json"))?;
+        let mut repos: Vec<(&str, &str)> = Vec::new();
+        for source in manifest_sources(&manifest)? {
+            if str_of(source, "kind") != Some("repo") {
+                continue;
+            }
+            let label = str_of(source, "label")?;
+            let path = str_of(source, "path")?;
+            if repos.iter().any(|(l, _)| *l == label) || !path.starts_with('/') || !plain_path(path)
+            {
+                return None;
+            }
+            repos.push((label, path));
+        }
+        let known: Vec<String> = concept_rows(folder)?
+            .iter()
+            .map(|c| str_of(c, "id").map(str::to_owned))
+            .collect::<Option<_>>()?;
+        let repo = text_of(tour, "repo")?;
+        let Some((_, path)) = repos.iter().find(|(l, _)| *l == repo) else {
+            let mut labels: Vec<&str> = repos.iter().map(|(l, _)| *l).collect();
+            labels.sort();
+            let named = if labels.is_empty() {
+                "none staged".to_owned()
+            } else {
+                labels.join(", ")
+            };
+            return Some(vec![format!("repo must be a staged repo: {named}")]);
+        };
+        let repo_dir = Path::new(path);
+        let repo_name = repo_dir.file_name()?.to_str()?;
+        let mut problems = Vec::new();
+        if text_of(tour, "title")?.trim().is_empty() {
+            problems.push("a tour needs a title".to_owned());
+        }
+        let steps: &[Canon] = match get(tour, "steps") {
+            None => &[],
+            Some(Canon::List(items)) => items,
+            Some(_) => return None,
+        };
+        if steps.is_empty() {
+            problems.push("a tour needs at least one step".to_owned());
+        }
+        for (i, step) in steps.iter().enumerate() {
+            let i = i + 1;
+            let step = pairs(step)?;
+            let file = match get(step, "file") {
+                None | Some(Canon::Null) => None,
+                Some(Canon::Str(text)) => Some(text.as_str()),
+                Some(_) => return None,
+            };
+            let target = match file {
+                Some(text) if !text.is_empty() => {
+                    if !plain_path(text) {
+                        return None;
+                    }
+                    let joined = repo_dir.join(text);
+                    match std::fs::metadata(&joined) {
+                        Ok(meta) => meta.is_file().then_some(joined),
+                        // `Path.is_file` reads these as "no"; it raises on
+                        // other errors.
+                        Err(error)
+                            if matches!(
+                                error.kind(),
+                                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                            ) =>
+                        {
+                            None
+                        }
+                        Err(_) => return None,
+                    }
+                }
+                _ => None,
+            };
+            let Some(target) = target else {
+                problems.push(format!(
+                    "step {i}: no file {} in {repo_name}",
+                    file.unwrap_or("None")
+                ));
+                continue;
+            };
+            let bytes = std::fs::read(&target).ok()?;
+            let lines = line_count(&String::from_utf8_lossy(&bytes));
+            let line_ok = match get(step, "line") {
+                Some(Canon::Int(n)) => {
+                    let n = i64::try_from(n).ok();
+                    n.is_some_and(|n| n >= 1 && n <= lines as i64)
+                }
+                // `isinstance(True, int)`: a bool is 1 or 0.
+                Some(Canon::Bool(b)) => *b && lines >= 1,
+                _ => false,
+            };
+            if !line_ok {
+                problems.push(format!("step {i}: line must be 1 to {lines}"));
+            }
+            if text_of(step, "description")?.trim().is_empty() {
+                problems.push(format!("step {i}: needs a description"));
+            }
+            match get(step, "concept") {
+                None | Some(Canon::Null) => {}
+                Some(Canon::Str(c)) if c.is_empty() => {}
+                Some(Canon::Str(c)) => {
+                    if !known.contains(c) {
+                        problems.push(format!("step {i}: concept {c} is not imported"));
+                    }
+                }
+                Some(_) => return None,
+            }
+        }
+        Some(problems)
+    }
+
+    fn tour_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+        let project = args.text("project")?;
+        let name = args.text("name")?;
+        let file = args.text("file")?;
+        let consume = args.flag("consume");
+        if !plain_text(project) || file.is_empty() {
+            return None;
+        }
+        let meta = std::fs::metadata(file).ok()?;
+        if !meta.is_file() {
+            return None;
+        }
+        let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
+        if text.contains('\r') || text.starts_with('\u{feff}') {
+            return None;
+        }
+        // The JSON reader keeps one value of a repeated key; `json.loads`
+        // keeps the last one at the first one's place.
+        if !unique_keys(&text)? {
+            return None;
+        }
+        let doc = careerbrew_vault::json_yaml::json_read(&text).ok()?;
+        if !tidy(&doc) {
+            return None;
+        }
+        let tour = pairs(&doc)?;
+        let root = ctx.root.as_path();
+        let slug = lp::slug(project);
+        if !dirs_ok(root, &["learn", &slug, "tours"]) {
+            return None;
+        }
+        let folder = root.join("learn").join(&slug);
+        let problems = tour_problems(&folder, tour)?;
+        if !problems.is_empty() {
+            touch_dirs(root, std::slice::from_ref(&folder))?;
+            return fail(
+                ctx,
+                "learn.tour",
+                "valueerror",
+                &format!("tour not added:\n  {}", problems.join("\n  ")),
+            );
+        }
+        if !tour_name(name) {
+            touch_dirs(root, std::slice::from_ref(&folder))?;
+            return fail(
+                ctx,
+                "learn.tour",
+                "valueerror",
+                "a tour name is lowercase letters, digits, and hyphens",
+            );
+        }
+        if sealed()? {
+            return None;
+        }
+        let mut record = tour.to_vec();
+        match record
+            .iter_mut()
+            .find(|(k, _)| matches!(k, Canon::Str(n) if n == "approved"))
+        {
+            Some((_, v)) => *v = Canon::Null,
+            None => record.push((s("approved"), Canon::Null)),
+        }
+        let steps = match get(tour, "steps") {
+            Some(Canon::List(items)) => items.len(),
+            _ => return None,
+        };
+        let context = context()?;
+        let store = context.store();
+        touch_dirs(root, std::slice::from_ref(&folder))?;
+        store
+            .write_json(
+                &folder.join("tours").join(format!("{name}.json")),
+                &Canon::Map(record),
+            )
+            .ok()?;
+        emit(
+            ctx,
+            "learn.tour",
+            &[("action", F::S("add")), ("steps", F::I(steps as i64))],
+        );
+        if consume {
+            std::fs::remove_file(file).ok()?;
+        }
+        done(format!(
+            "tour {name}: {steps} step(s), not yet approved; a maintainer runs: careerbrew learn tour approve {project} {name} --by NAME\n"
+        ))
+    }
+
+    // ---------- learn replay: the errors before any git call ----------
+
+    /// `replay list` and `replay start` without `--repo` in a project with
+    /// no staged repo: `_repo`'s `ValueError`. Any other case runs git.
+    fn no_repo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+        let project = args.text("project")?;
+        if !matches!(args.get("repo"), Arg::Missing) || !plain_text(project) {
+            return None;
+        }
+        let root = ctx.root.as_path();
+        let slug = lp::slug(project);
+        if !dirs_ok(root, &["learn", &slug]) {
+            return None;
+        }
+        let folder = root.join("learn").join(&slug);
+        let manifest = read_map(&folder.join("manifest.json"))?;
+        if manifest_sources(&manifest)?
+            .iter()
+            .any(|source| str_of(source, "kind") == Some("repo"))
+        {
+            return None;
+        }
+        touch_dirs(root, std::slice::from_ref(&folder))?;
+        fail(
+            ctx,
+            "learn.replay",
+            "valueerror",
+            &format!(
+                "{project} has no staged repo: pass --repo PATH or run `careerbrew learn start {project} --repo PATH`"
+            ),
+        )
+    }
+
+    /// `replay check` with no task file: `check`'s `KeyError`. A task that
+    /// is there runs its tests.
+    fn no_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+        let project = args.text("project")?;
+        let pr = args.int("pr")?;
+        if !repr_plain(project) {
+            return None;
+        }
+        let root = ctx.root.as_path();
+        let slug = lp::slug(project);
+        if !dirs_ok(root, &["learn", &slug, "replay"]) {
+            return None;
+        }
+        let folder = root.join("learn").join(&slug);
+        if std::fs::symlink_metadata(folder.join("replay").join(format!("{pr}.json"))).is_ok() {
+            return None;
+        }
+        touch_dirs(root, std::slice::from_ref(&folder))?;
+        fail(
+            ctx,
+            "learn.replay",
+            "keyerror",
+            &format!(
+                "'no replay task #{pr} in {project}; start it with `careerbrew learn replay start {project} {pr}`'"
+            ),
+        )
+    }
 }

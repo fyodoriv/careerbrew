@@ -1100,3 +1100,183 @@ fn draft_show_comparison_detects_a_planted_difference() {
     assert_eq!(one.code, Some(0));
     assert!(one.stdout.starts_with("draft chat:a1:"));
 }
+
+// ---------- wave 10: jobs scan, jobs linkedin-import, research page, mail scan ----------
+
+/// The wave 10 commands these cases cover, by route key (parity.rs looks for each one).
+#[allow(dead_code)]
+const WAVE10_COMMANDS: [&str; 4] = [
+    "jobs.scan",
+    "jobs.linkedin-import",
+    "research.page",
+    "mail.scan",
+];
+
+const POSTING_OTHER: &str = r#"{"p1": {"id": "p1", "company": "Example Co", "title": "Backend engineer", "location": "Remote", "remote": true, "url": "https://jobs.example.com/p1", "description": "", "salary_min": null, "salary_max": 150000, "seniority": 2, "skills": ["python", "sql"], "origin": "user", "tier_hint": null, "region": "", "source_name": "Greenhouse"}}"#;
+const POSTING_LINKEDIN: &str = r#"{"li1": {"id": "li1", "company": "Sample Inc", "title": "Platform developer", "location": "", "remote": false, "url": "", "description": "", "salary_min": null, "salary_max": null, "seniority": 3, "skills": [], "origin": "user", "tier_hint": "target", "region": "", "source_name": "LinkedIn saved"}}"#;
+
+fn hunt_home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
+    prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files,
+    })
+}
+
+#[test]
+fn wave10_hunt_commands_match_python() {
+    strict(NOW);
+    let empty = hunt_home("hunt-empty", &[(".plaintext", "")]);
+    let missing = empty.home.join("no-such-export.zip").display().to_string();
+    let cases: Vec<(Vec<&str>, &str)> = vec![
+        (vec!["jobs", "scan"], "jobs.scan: no source, no postings"),
+        (
+            vec!["jobs", "scan", "--no-cache"],
+            "jobs.scan: --no-cache with no source",
+        ),
+        (vec!["mail", "scan"], "mail.scan: no account"),
+        (
+            vec!["mail", "scan", "--days", "3"],
+            "mail.scan: no account, three days",
+        ),
+        (
+            vec!["jobs", "linkedin-import", &missing],
+            "jobs.linkedin-import: a missing export",
+        ),
+        (
+            vec!["research", "page", "http://example.com/page"],
+            "research.page: a plain http URL",
+        ),
+        (
+            vec!["research", "page", "ftp-example"],
+            "research.page: not a URL",
+        ),
+    ];
+    for (words, label) in &cases {
+        check(&empty, words, true, label);
+    }
+    // A saved posting that is not LinkedIn's: the scan drops it, the mail
+    // scan saves it back in Python's JSON form.
+    let other = hunt_home(
+        "hunt-other",
+        &[
+            (".plaintext", ""),
+            ("jobs/postings.json", POSTING_OTHER),
+            ("jobs/sources.yaml", "sources: []\n"),
+            ("mail.yaml", "accounts: []\n"),
+        ],
+    );
+    check(
+        &other,
+        &["jobs", "scan"],
+        true,
+        "jobs.scan: drops other postings",
+    );
+    check(&other, &["mail", "scan"], true, "mail.scan: keeps postings");
+    // A LinkedIn posting: the mail scan keeps it; the scan's filter is Python's.
+    let linked = hunt_home(
+        "hunt-linkedin",
+        &[(".plaintext", ""), ("jobs/postings.json", POSTING_LINKEDIN)],
+    );
+    check(
+        &linked,
+        &["mail", "scan"],
+        true,
+        "mail.scan: keeps LinkedIn",
+    );
+    assert!(
+        !check(
+            &linked,
+            &["jobs", "scan"],
+            false,
+            "jobs.scan: LinkedIn kept"
+        ),
+        "jobs.scan with a LinkedIn posting served"
+    );
+    // A corporate machine: the guard, and no job-hunt mail.
+    let corp = hunt_home(
+        "hunt-corporate",
+        &[(".plaintext", ""), ("machine.yaml", "role: corporate\n")],
+    );
+    check(&corp, &["jobs", "scan"], true, "jobs.scan: corporate guard");
+    check(
+        &corp,
+        &["jobs", "linkedin-import", &missing],
+        true,
+        "jobs.linkedin-import: corporate guard",
+    );
+    check(&corp, &["mail", "scan"], true, "mail.scan: corporate");
+}
+
+#[test]
+fn wave10_hunt_commands_refuse_what_they_do_not_port() {
+    strict(NOW);
+    let criteria = hunt_home(
+        "hunt-criteria",
+        &[
+            (".plaintext", ""),
+            ("jobs/criteria.yaml", "remote: required\n"),
+            ("in/not-a-zip.zip", "plain text\n"),
+        ],
+    );
+    let not_zip = criteria.data.join("in/not-a-zip.zip").display().to_string();
+    let refused: Vec<(Vec<&str>, &str)> = vec![
+        (vec!["jobs", "scan"], "jobs.scan: a criteria file"),
+        (
+            vec!["jobs", "linkedin-import", &not_zip],
+            "jobs.linkedin-import: a file that is not a zip",
+        ),
+    ];
+    for (words, label) in refused {
+        assert!(!check(&criteria, &words, false, label), "{label}: served");
+    }
+    // A mail account (an unknown kind: Python reads no network) and a job
+    // source go to Python.
+    let account = hunt_home(
+        "hunt-account",
+        &[
+            (".plaintext", ""),
+            ("mail.yaml", "accounts:\n- kind: none\n  name: box\n"),
+            ("jobs/sources.yaml", "sources:\n- kind: none\n  board: b\n"),
+        ],
+    );
+    assert!(!check(
+        &account,
+        &["mail", "scan"],
+        false,
+        "mail.scan: an account"
+    ));
+    // An encrypted data root: the posting save is not ported.
+    let sealed = hunt_home("hunt-sealed", &[]);
+    assert!(!check(
+        &sealed,
+        &["jobs", "scan"],
+        false,
+        "jobs.scan: sealed"
+    ));
+    assert!(!check(
+        &sealed,
+        &["mail", "scan"],
+        false,
+        "mail.scan: sealed"
+    ));
+    // An https page is a fetch: only the native side runs here (no network).
+    let page = observe(
+        &criteria,
+        &["research", "page", "https://example.com/page"],
+        &Side::Native,
+    );
+    assert_eq!(page.code, Some(64), "research.page: https served");
+    assert!(page.stdout.is_empty() && page.events.is_empty());
+}
+
+#[test]
+fn wave10_comparison_detects_a_planted_difference() {
+    strict(NOW);
+    let home = hunt_home("hunt-plant", &[(".plaintext", "")]);
+    let one = observe(&home, &["mail", "scan", "--days", "3"], &Side::Native);
+    let two = observe(&home, &["mail", "scan"], &Side::Python);
+    assert_ne!(one, two);
+    assert_eq!(one.code, Some(0));
+    assert!(one.stdout.starts_with("mail: 0 message(s)"));
+}

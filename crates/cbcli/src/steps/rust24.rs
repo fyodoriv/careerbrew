@@ -48,6 +48,16 @@
 //!   no plugin is installed, so sources and effects are hidden; `signals
 //!   reset` of an inbox key or a PM label in a plaintext folder.
 //!
+//! - wave 9: `telemetry status` when `CAREERBREW_POSTHOG_KEY` is set (no
+//!   Keychain read), the state file already holds an install id, no
+//!   endpoint override is set, and nothing can be pending (no yes time or
+//!   no event log); `telemetry on` when the answer is already yes with its
+//!   time (no new stamp), no install event would leave, and the settings
+//!   write is plaintext. Neither one ever sends anything.
+//! - wave 9: `indie review --json` when no bet is active (so no `git`
+//!   runs) and the day rows have the shape Python reads; the text form
+//!   writes a run page and goes to Python.
+//!
 //! Every other form refuses (exit 64, Python runs it) before any write: a
 //! redaction input, any read error, a write of project data, any text that
 //! is not printable ASCII, a clock or zone Python could read differently,
@@ -94,6 +104,9 @@ pub const COMMANDS: &[&str] = &[
     "work.project.sync",
     "drill.progress",
     "signals",
+    "telemetry.status",
+    "telemetry.on",
+    "indie.review",
 ];
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
@@ -134,6 +147,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.project.sync" => project_sync(ctx),
         "drill.progress" => drill_progress(ctx),
         "signals" => signals(args, ctx),
+        "telemetry.status" => telemetry_status(ctx),
+        "telemetry.on" => telemetry_on(ctx),
+        // The domain crates panic on a pinned clock they cannot parse.
+        "indie.review" => {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| indie_review(args, ctx)))
+                .ok()
+                .flatten()
+        }
         _ => None,
     }
 }
@@ -3824,6 +3845,563 @@ fn signals_reset_done(ctx: &Ctx, kind: &str, source: &str, n: i64, pm: bool) -> 
     };
     said(
         format!("{kind} {source}: {n} decision(s) forgotten; {tail}\n"),
+        0,
+    )
+}
+
+// ---------- telemetry (wave 9) ----------
+
+const TELEMETRY_WHAT: &str = "the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id";
+const TELEMETRY_NEVER: &str = "content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile";
+const TELEMETRY_WHERE: &str =
+    "PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians";
+const TELEMETRY_NO_KEY: &str = "no key: set one with `careerbrew secret set posthog_key`";
+const TELEMETRY_ENDPOINT: &str = "https://eu.i.posthog.com/batch/";
+
+/// An environment value in printable ASCII, where Python's `str.strip`
+/// and a space trim agree; None refuses (another value, or not UTF-8).
+fn env_plain(key: &str) -> Option<Option<String>> {
+    match std::env::var(key) {
+        Ok(value) => printable(&value).then_some(Some(value)),
+        Err(std::env::VarError::NotPresent) => Some(None),
+        Err(_) => None,
+    }
+}
+
+/// `telemetry.env_off()`: the switch that is set, or "".
+fn telemetry_env_off() -> Option<&'static str> {
+    let dnt = env_plain("DO_NOT_TRACK")?;
+    if dnt
+        .as_deref()
+        .is_some_and(|value| !matches!(value.trim_matches(' '), "" | "0"))
+    {
+        return Some("DO_NOT_TRACK is set");
+    }
+    let switch = env_plain("CAREERBREW_TELEMETRY")?;
+    if switch
+        .as_deref()
+        .is_some_and(|value| value.trim_matches(' ') == "0")
+    {
+        return Some("CAREERBREW_TELEMETRY=0 is set");
+    }
+    if std::env::var_os("CI").is_some() {
+        return Some("CI is set");
+    }
+    Some("")
+}
+
+/// `telemetry.resolve_key()` from `CAREERBREW_POSTHOG_KEY`: whether it
+/// holds a key, and its source. None when the variable is unset (Python
+/// then asks the Keychain, a subprocess) or is not UTF-8.
+fn telemetry_key() -> Option<(bool, &'static str)> {
+    let value = std::env::var_os("CAREERBREW_POSTHOG_KEY")?;
+    let value = value.to_str()?;
+    // `re.match(r"^phc_[A-Za-z0-9]+$")`: `$` also matches before one final
+    // line break.
+    let body = value.strip_suffix('\n').unwrap_or(value);
+    let ok = body
+        .strip_prefix("phc_")
+        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric()));
+    Some(if ok { (true, "env") } else { (false, "none") })
+}
+
+/// A data file read as YAML; `Null` when nothing is there.
+fn yaml_or_null(store: &Store, path: &Path) -> Option<Canon> {
+    if absent(path) {
+        return Some(Canon::Null);
+    }
+    store.read_yaml(path, Canon::Null, false).ok()
+}
+
+/// `telemetry.consent()`. None refuses: a saved yes with no time makes
+/// Python write one (`_accept`), and a machine file it may read otherwise.
+fn telemetry_consent(
+    store: &Store,
+    root: &Path,
+    settings: &Pairs,
+    state: &Pairs,
+) -> Option<&'static str> {
+    match get(settings, "telemetry_consent") {
+        Some(Canon::Str(answer)) if answer == "yes" => {
+            return get(state, "telemetry_consent_time")
+                .is_some_and(truthy)
+                .then_some("yes");
+        }
+        Some(Canon::Str(answer)) if answer == "no" => return Some("no"),
+        _ => {}
+    }
+    if matches!(get(settings, "telemetry"), Some(Canon::Bool(false))) {
+        return Some("no");
+    }
+    let info = yaml_or_null(store, &root.join("machine.yaml"))?;
+    let corporate = if !truthy(&info) {
+        false
+    } else {
+        matches!(get(plain_map(&info)?, "role"), Some(Canon::Str(role)) if role == "corporate")
+    };
+    Some(if corporate { "no" } else { "unset" })
+}
+
+/// `telemetry.blocked()` with no plugin installed (a plugin lock is a
+/// redaction input, refused in `run`). None refuses: an endpoint override
+/// Python would parse and check.
+fn telemetry_blocked(consent: &str) -> Option<&'static str> {
+    let off = telemetry_env_off()?;
+    if !off.is_empty() {
+        return Some(off);
+    }
+    match consent {
+        "no" => return Some("you said no; turn on: careerbrew telemetry on"),
+        "yes" => {}
+        _ => return Some("not answered yet; turn on: careerbrew telemetry on"),
+    }
+    // The default host is a valid name and, with no plugin policy, allowed.
+    std::env::var_os("CAREERBREW_TELEMETRY_URL")
+        .is_none()
+        .then_some("")
+}
+
+/// A state value printed with `or <fallback>`: a text, or a falsy value.
+fn state_text(state: &Pairs, key: &str, fallback: &str) -> Option<String> {
+    match get(state, key) {
+        None => Some(fallback.to_owned()),
+        Some(value) if !truthy(value) => Some(fallback.to_owned()),
+        Some(Canon::Str(text)) if printable(text) => Some(text.clone()),
+        Some(_) => None,
+    }
+}
+
+/// `telemetry status`: read only. Refuses when Python would read the
+/// Keychain, write a random install id or a consent time, parse an
+/// endpoint override, or count pending events from the log.
+fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
+    let (has_key, source) = telemetry_key()?;
+    if std::env::var_os("CAREERBREW_TELEMETRY_URL").is_some() {
+        return None;
+    }
+    let vault = vault_context()?;
+    let store = vault.store();
+    let settings = stored_settings(&store)?;
+    let settings = plain_map(&settings)?.clone();
+    let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
+    let consent = telemetry_consent(&store, &ctx.root, &settings, &state)?;
+    let blocked = telemetry_blocked(consent)?;
+    let (on, why) = if !blocked.is_empty() {
+        (false, blocked)
+    } else if !has_key {
+        (false, TELEMETRY_NO_KEY)
+    } else {
+        (true, "on")
+    };
+    // `install_id()` writes a new random id unless one is saved.
+    let install = match get(&state, "install_id") {
+        Some(Canon::Str(id))
+            if id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) =>
+        {
+            id.clone()
+        }
+        _ => return None,
+    };
+    // `pending()`: `int(state.get("offset") or 0)` first, then nothing is
+    // pending with no log or no yes time; otherwise it reads the log.
+    match get(&state, "offset") {
+        None | Some(Canon::Int(_) | Canon::Bool(_)) => {}
+        Some(value) if !truthy(value) => {}
+        Some(_) => return None,
+    }
+    let log = ctx.root.join("logs").join("events.jsonl");
+    let log_exists = match std::fs::metadata(&log) {
+        Ok(_) => true,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(_) => return None,
+    };
+    if log_exists && get(&state, "telemetry_consent_time").is_some_and(truthy) {
+        return None;
+    }
+    let since = match state_text(&state, "telemetry_consent_time", "")? {
+        text if text.is_empty() => String::new(),
+        text => format!(" since {text}"),
+    };
+    let last = state_text(&state, "last_send_day", "never")?;
+    // `events.log_path()` makes the `logs` folder.
+    make_dirs(&ctx.root, &["logs"])?;
+    let out = format!(
+        "telemetry: {} ({why})\nconsent: {consent}{since}  key: {source}\nendpoint: {TELEMETRY_ENDPOINT}  install id: {install} (random)\npending: 0 event(s); last send: {last}\nsee exactly what would be sent: careerbrew telemetry send --dry-run\n",
+        if on { "on" } else { "off" }
+    );
+    said(out, 0)
+}
+
+/// `telemetry on` when the answer is already yes with its time: the
+/// settings write (`config.set_value`), then the fixed lines and one note.
+/// A new yes stamps the wall clock, and saved install numbers emit an
+/// install event: both go to Python.
+fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
+    let vault = vault_context()?;
+    let store = vault.store();
+    // A sealed write differs on every run.
+    if store.encryption_enabled() {
+        return None;
+    }
+    let stored = stored_settings(&store)?;
+    let settings = plain_map(&stored)?.clone();
+    if !matches!(get(&settings, "telemetry_consent"), Some(Canon::Str(answer)) if answer == "yes") {
+        return None;
+    }
+    let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
+    if !get(&state, "telemetry_consent_time").is_some_and(truthy) {
+        return None;
+    }
+    let off = telemetry_env_off()?;
+    let install_left = !get(&state, "install_sent").is_some_and(truthy)
+        && matches!(get(&state, "install"), Some(Canon::Map(_)))
+        && off.is_empty()
+        && ctx.env.caps.events_on;
+    if install_left {
+        return None;
+    }
+    let note = if !off.is_empty() {
+        format!("note: nothing is sent while {off}\n")
+    } else {
+        if std::env::var_os("CAREERBREW_TELEMETRY_URL").is_some() {
+            return None;
+        }
+        let (has_key, _) = telemetry_key()?;
+        if has_key {
+            String::new()
+        } else {
+            format!("note: nothing is sent yet ({TELEMETRY_NO_KEY}); events are recorded locally until then\n")
+        }
+    };
+    let plan = |store: &Store| -> Option<String> {
+        let settings = stored_settings(store)?;
+        match set_plan(&settings, "telemetry_consent", "yes")? {
+            SetPlan::Write(_, written) => written_yaml(&written),
+            SetPlan::Raised(..) => None,
+        }
+    };
+    plan(&store)?;
+    let lock = ctx.root.join(".settings.yaml.lock");
+    careerbrew_vault::lock::with_exact_lock(&lock, || -> Option<()> {
+        let text = plan(&store)?;
+        store
+            .write_text(&ctx.root.join("settings.yaml"), &text)
+            .ok()
+    })
+    .ok()??;
+    emit(ctx, "config.set", &[("status", "ok")]);
+    said(
+        format!(
+            "telemetry on: careerbrew sends {TELEMETRY_WHAT}; never {TELEMETRY_NEVER}\nwhere: {TELEMETRY_WHERE}; see the exact request: careerbrew telemetry send --dry-run\n{note}"
+        ),
+        0,
+    )
+}
+
+// ---------- indie review (wave 9) ----------
+
+/// `YYYY-MM-DDTHH:MM[:SS]`, with `Z` or `+HH:MM` only after seconds: the
+/// pinned clock forms Python and the domain crate read the same way.
+/// Returns whether it carries an offset (copied from `rust25`).
+fn pin_shape(pin: &str) -> Option<bool> {
+    let b = pin.as_bytes();
+    let digits = |range: std::ops::Range<usize>| b[range].iter().all(u8::is_ascii_digit);
+    if b.len() < 16
+        || !(digits(0..4)
+            && b[4] == b'-'
+            && digits(5..7)
+            && b[7] == b'-'
+            && digits(8..10)
+            && b[10] == b'T'
+            && digits(11..13)
+            && b[13] == b':'
+            && digits(14..16))
+    {
+        return None;
+    }
+    let seconds = b.len() >= 19 && b[16] == b':' && digits(17..19);
+    let tail = &b[if seconds { 19 } else { 16 }..];
+    match tail {
+        [] => Some(false),
+        _ if !seconds => None,
+        [b'Z'] => Some(true),
+        [sign, h1, h2, b':', m1, m2]
+            if matches!(sign, b'+' | b'-')
+                && [h1, h2, m1, m2].iter().all(|d| d.is_ascii_digit()) =>
+        {
+            Some(true)
+        }
+        _ => None,
+    }
+}
+
+/// A zone name Python's `ZoneInfo` and the domain crate both resolve to
+/// the same zone (copied from `rust25`).
+fn zone_ok(name: &str, resolved: &str) -> bool {
+    let plain = !name.is_empty()
+        && !name.starts_with('/')
+        && name.split('/').all(|part| {
+            !part.is_empty()
+                && part != "."
+                && part != ".."
+                && part
+                    .chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || "_-+".contains(ch))
+        });
+    plain && resolved == name && Path::new("/usr/share/zoneinfo").join(name).is_file()
+}
+
+/// `calendar.now().date()` as (year, month, day), when a pinned clock or
+/// the zone setting reads the same on both sides (copied from `rust25`'s
+/// `clock_ok`). None refuses.
+fn indie_today(store: &Store, root: &Path) -> Option<(i64, u32, u32)> {
+    let zone_read = match std::env::var("CAREERBREW_NOW") {
+        Err(std::env::VarError::NotPresent) => true,
+        Ok(pin) => !pin_shape(&pin)?,
+        Err(_) => return None,
+    };
+    if zone_read {
+        let settings = yaml_or_null(store, &root.join("settings.yaml"))?;
+        let configured = if !truthy(&settings) {
+            None
+        } else {
+            match get(plain_map(&settings)?, "timezone") {
+                None | Some(Canon::Null) => None,
+                Some(Canon::Str(name)) if name.is_empty() => None,
+                Some(Canon::Str(name)) => Some(name.clone()),
+                Some(_) => return None,
+            }
+        };
+        match configured {
+            Some(name) => {
+                if !zone_ok(&name, careerbrew_tutor::local_zone(root).name()) {
+                    return None;
+                }
+            }
+            None => {
+                let tz = std::env::var("TZ").unwrap_or_default();
+                let name = tz.trim_start_matches(':');
+                if !name.is_empty() && !zone_ok(name, careerbrew_tutor::system_zone().name()) {
+                    return None;
+                }
+            }
+        }
+    }
+    let day = careerbrew_teacher::today(root).to_string();
+    let b = day.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return None;
+    }
+    Some((
+        day[..4].parse().ok()?,
+        day[5..7].parse().ok()?,
+        day[8..10].parse().ok()?,
+    ))
+}
+
+/// `store.read_jsonl`, refused on a line break or space Python's
+/// `splitlines`/`strip` read differently (copied from `rust25`).
+fn jsonl_rows(store: &Store, path: &Path) -> Option<Vec<Canon>> {
+    if std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file()) {
+        return None;
+    }
+    let text = store.read_text(path, None, false).ok()?.unwrap_or_default();
+    if text.chars().any(|ch| {
+        matches!(
+            ch,
+            '\r' | '\u{b}' | '\u{c}' | '\u{1c}'..='\u{1f}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+        )
+    }) {
+        return None;
+    }
+    text.split('\n')
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| careerbrew_vault::json_yaml::json_read(line).ok())
+        .collect()
+}
+
+/// A Python `float()` of a stored number that converts exactly the same
+/// way (copied from `rust25`).
+fn indie_number(value: &Canon) -> Option<f64> {
+    match value {
+        Canon::Float(value) if value.is_finite() => Some(*value),
+        Canon::Int(value) => {
+            let n: i64 = value.to_string().parse().ok()?;
+            (n.unsigned_abs() <= 1 << 53).then_some(n as f64)
+        }
+        _ => None,
+    }
+}
+
+/// `round(value, 1)`, or None at an exact tie (copied from `rust25`).
+fn indie_round1(value: f64) -> Option<f64> {
+    let quarter = value * 4.0;
+    if quarter.fract() == 0.0 && quarter.abs() < 9.0e15 && (quarter as i64) % 2 != 0 {
+        return None;
+    }
+    let out = careerbrew_reports::py_round(value, 1);
+    out.is_finite().then_some(out)
+}
+
+fn opt_float(value: Option<f64>) -> String {
+    value.map_or("null".to_owned(), careerbrew_reports::py_repr)
+}
+
+/// `json.dumps(indie.progress(at))` for this year and month (copied from
+/// `rust25`'s `progress`).
+fn indie_progress_json(store: &Store, root: &Path, year: i64, month: u32) -> Option<String> {
+    let goal = yaml_or_null(store, &root.join("indie").join("goal.yaml"))?;
+    let goal = if truthy(&goal) {
+        plain_map(&goal)?.clone()
+    } else {
+        Vec::new()
+    };
+    let target = match get(&goal, "monthly") {
+        None => 0.0,
+        Some(Canon::Bool(_)) => return None,
+        Some(value) if !truthy(value) => 0.0,
+        Some(value) => indie_number(value)?,
+    };
+    let by = match get(&goal, "by") {
+        None => quoted(""),
+        Some(Canon::Null) => "null".to_owned(),
+        Some(Canon::Str(by)) => quoted(by),
+        Some(_) => return None,
+    };
+    let back = |(y, m): (i64, u32)| if m == 1 { (y - 1, 12) } else { (y, m - 1) };
+    let last = back((year, month));
+    let prev = back(last);
+    if !(1..=9999).contains(&prev.0) {
+        return None;
+    }
+    let label = |(y, m): (i64, u32)| format!("{y:04}-{m:02}");
+    let mut by_month: Vec<(String, f64)> = Vec::new();
+    for row in jsonl_rows(store, &root.join("indie").join("income.jsonl"))? {
+        let row = plain_map(&row)?;
+        let Some(Canon::Str(month)) = get(row, "month") else {
+            return None;
+        };
+        let amount = indie_number(get(row, "amount")?)?;
+        match by_month.iter_mut().find(|(m, _)| m == month) {
+            Some((_, sum)) => *sum += amount,
+            None => by_month.push((month.clone(), 0.0 + amount)),
+        }
+    }
+    let pct = |month: &str| -> Option<Option<f64>> {
+        if target == 0.0 {
+            return Some(None);
+        }
+        match by_month.iter().find(|(m, _)| m == month) {
+            None => Some(None),
+            Some((_, sum)) => indie_round1(100.0 * sum / target).map(Some),
+        }
+    };
+    Some(format!(
+        "{{\"set\": {}, \"by\": {by}, \"month\": {}, \"percent\": {}, \"previous_percent\": {}, \"months_recorded\": {}}}",
+        target != 0.0,
+        quoted(&label(last)),
+        opt_float(pct(&label(last))?),
+        opt_float(pct(&label(prev))?),
+        by_month.len()
+    ))
+}
+
+/// True when `indie.bets()` holds no active bet: every bet is killed, or
+/// names an absolute folder that does not exist, so Python runs no `git`.
+/// None refuses (another shape, or an active bet).
+fn no_active_bet(store: &Store, root: &Path) -> Option<()> {
+    let data = yaml_or_null(store, &root.join("indie").join("bets.yaml"))?;
+    if !truthy(&data) {
+        return Some(());
+    }
+    let Some(all) = get(plain_map(&data)?, "bets") else {
+        return Some(());
+    };
+    for (_, bet) in plain_map(all)? {
+        let bet = plain_map(bet)?;
+        if matches!(get(bet, "state")?, Canon::Str(state) if state == "killed") {
+            continue;
+        }
+        let Some(Canon::Str(path)) = get(bet, "path") else {
+            return None;
+        };
+        if !path.starts_with('/') || path.contains('\0') {
+            return None;
+        }
+        match std::fs::metadata(path) {
+            Ok(meta) if !meta.is_dir() => {}
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                ) => {}
+            _ => return None,
+        }
+    }
+    Some(())
+}
+
+/// `indie review --json` with no active bet: every week has no outcome and
+/// no recorded hours, there is no bet row, and the trend has only zeros
+/// and nulls. The text form writes a run page: Python runs it.
+fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if !args.flag("json") {
+        return None;
+    }
+    let weeks: i64 = match args.get("weeks") {
+        Value::Missing => 4,
+        Value::Text(text) | Value::Number(text) => text.parse().ok()?,
+        Value::Int(n) => *n,
+        _ => return None,
+    };
+    if !(1..=26).contains(&weeks) {
+        return None;
+    }
+    let vault = vault_context()?;
+    let store = vault.store();
+    personal_role(&store, &ctx.root)?;
+    let (year, month, day) = indie_today(&store, &ctx.root)?;
+    no_active_bet(&store, &ctx.root)?;
+    // `r["bet"] in active` for every day row: a hashable value.
+    for row in jsonl_rows(&store, &ctx.root.join("indie").join("days.jsonl"))? {
+        match get(plain_map(&row)?, "bet")? {
+            Canon::List(_) | Canon::Map(_) => return None,
+            _ => {}
+        }
+    }
+    jsonl_rows(&store, &ctx.root.join("indie").join("measures.jsonl"))?;
+    let settings = stored_settings(&store)?;
+    let source = if get(plain_map(&settings)?, "indie_agent_time_command").is_some_and(truthy) {
+        "adapter"
+    } else {
+        "sessions"
+    };
+    let goal = indie_progress_json(&store, &ctx.root, year, month)?;
+    let today = civil_days(year, month, day)?;
+    let mut rows = Vec::new();
+    for k in (0..weeks).rev() {
+        let end = u64::try_from(today - 7 * k).ok()?;
+        let stamp = events::stamp(end * 86_400);
+        rows.push(format!(
+            "{{\"week_ending\": {}, \"outcomes\": 0, \"agent_hours\": null, \"asks\": 0, \"hours_per_outcome\": null, \"asks_per_outcome\": null}}",
+            quoted(&stamp[..10])
+        ));
+    }
+    make_dirs(&ctx.root, &["indie"])?;
+    emit_json(
+        ctx,
+        "indie.review",
+        &[
+            ("weeks", weeks.to_string()),
+            ("outcomes", "0".to_owned()),
+            ("bets", "0".to_owned()),
+        ],
+    );
+    said(
+        format!(
+            "{{\"weeks\": [{}], \"bets\": [], \"trend\": {{\"outcomes\": {{\"earlier\": 0.0, \"recent\": 0.0}}, \"hours_per_outcome\": {{\"earlier\": null, \"recent\": null}}, \"asks_per_outcome\": {{\"earlier\": null, \"recent\": null}}}}, \"goal\": {goal}, \"hours_source\": \"{source}\"}}\n",
+            rows.join(", ")
+        ),
         0,
     )
 }

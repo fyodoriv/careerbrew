@@ -852,3 +852,308 @@ fn cards_explain_queue_output_follows_the_decks() {
     assert!(a.stdout.starts_with("explain queue: 0 card(s)  · prompt "));
     assert!(b.stdout.contains("new: "));
 }
+
+#[test]
+fn cards_review_matches_python() {
+    strict(NOW);
+    // Route key: "cards.review". The harness gives every run `/dev/null` as
+    // standard input, so the first prompt reads end of file.
+    let home = prepare_setup(&Setup {
+        id: "review",
+        cli: SEED,
+        files: &[PLAIN],
+    });
+    assert_same(
+        &home,
+        &["cards", "review"],
+        true,
+        "cards.review stops at EOF",
+    );
+    assert_same(
+        &home,
+        &["cards", "review", "--count", "0"],
+        true,
+        "cards.review count 0",
+    );
+    let graded = prepare_setup(&Setup {
+        id: "review-graded",
+        cli: &[
+            &["cards", "add", "What is a heap?", "A tree with order"],
+            &["cards", "grade", PUBLIC_ID, "good"],
+        ],
+        files: &[PLAIN],
+    });
+    assert_same(
+        &graded,
+        &["cards", "review", "--count", "3"],
+        true,
+        "cards.review after a grade",
+    );
+    let quiet = prepare_setup(&Setup {
+        id: "review-quiet",
+        cli: &[],
+        files: &[PLAIN, ("settings.yaml", "cards_new_per_day: 0\n")],
+    });
+    assert_same(
+        &quiet,
+        &["cards", "review"],
+        true,
+        "cards.review empty queue",
+    );
+    let sealed = prepare_setup(&Setup {
+        id: "review-sealed",
+        cli: SEED,
+        files: &[],
+    });
+    assert_same(
+        &sealed,
+        &["cards", "review"],
+        true,
+        "cards.review sealed home",
+    );
+    let corporate = Setup {
+        id: "review-corp",
+        cli: &[],
+        files: &[PLAIN, CORPORATE],
+    };
+    refuses(&corporate, &["cards", "review"], "cards.review corporate");
+    let terms = Setup {
+        id: "review-terms",
+        cli: &[],
+        files: &[PLAIN, TERMS],
+    };
+    refuses(&terms, &["cards", "review"], "cards.review redaction");
+    // Negative control: a deck card with no topic is a Python KeyError.
+    let topicless = Setup {
+        id: "review-topicless",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "tutor/decks/mine.yaml",
+                "cards:\n- id: m-1\n  question: Q\n",
+            ),
+        ],
+    };
+    refuses(
+        &topicless,
+        &["cards", "review"],
+        "cards.review card without topic",
+    );
+}
+
+#[test]
+fn cards_review_refuses_a_readable_stdin() {
+    strict(NOW);
+    // Route key: "cards.review": an answer on a pipe could grade a card.
+    let home = prepare_setup(&Setup {
+        id: "review-pipe",
+        cli: SEED,
+        files: &[PLAIN],
+    });
+    common::restore(&home);
+    let mut cmd = std::process::Command::new(common::BIN);
+    cmd.args(["cards", "review"]);
+    common::base(&mut cmd, &home);
+    let mut child = cmd
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        use std::io::Write;
+        let mut stdin = child.stdin.take().unwrap();
+        stdin.write_all(b"\n3\n").unwrap();
+    }
+    let done = child.wait_with_output().unwrap();
+    assert_eq!(done.status.code(), Some(64), "{done:?}");
+    assert!(done.stdout.is_empty());
+    assert!(!home.data.join("tutor/card-reviews.jsonl").exists());
+}
+
+const NOTION_MANIFEST: (&str, &str) = (
+    "imports/notion/manifest.json",
+    r#"{"counts": {"pages": 1, "jobs": 1, "flashcards": 2, "plan": 1, "skills": 2, "stories": 1, "past_job": 0}}"#,
+);
+const NOTION_ROWS: &[(&str, &str)] = &[
+    NOTION_MANIFEST,
+    (
+        "imports/notion/pages.json",
+        r#"[{"id": "p1aaaaaaaaaa", "title": "Synthetic notes", "markdown": "Some notes."}]"#,
+    ),
+    (
+        "imports/notion/jobs.json",
+        r#"[{"id": "j1bbbbbbbbbb", "title": "Examplecorp: engineer", "stage": "HR stage", "markdown": ""}]"#,
+    ),
+    (
+        "imports/notion/flashcards.json",
+        r#"[{"id": "f1", "question": "What is a queue?", "answer": "First in, first out."}, {"id": "f2", "question": "  "}]"#,
+    ),
+    (
+        "imports/notion/plan.json",
+        r#"[{"id": "g1cccccccccc", "goal": "Learn graphs", "status": "open", "markdown": ""}]"#,
+    ),
+    (
+        "imports/notion/skills.json",
+        r#"[{"id": "s1", "name": "Rust", "years": 3}, {"id": "s2", "name": "Graphs", "years": 1}]"#,
+    ),
+    (
+        "imports/notion/stories.json",
+        r#"[{"id": "t1", "title": "Fixed a flaky test", "markdown": "It was slow."}]"#,
+    ),
+];
+const IMPORT: &[&[&str]] = &[&["import", "notion"]];
+
+fn with(extra: &[(&'static str, &'static str)]) -> Vec<(&'static str, &'static str)> {
+    let mut out = NOTION_ROWS.to_vec();
+    for (name, text) in extra {
+        out.retain(|(known, _)| known != name);
+        out.push((name, text));
+    }
+    out
+}
+
+#[test]
+fn import_notion_check_matches_python() {
+    strict(NOW);
+    // Route key: "import.notion" (with `--check` only).
+    let mut fresh_files = with(&[]);
+    fresh_files.push(PLAIN);
+    let fresh_files: &'static [(&str, &str)] = Box::leak(fresh_files.into_boxed_slice());
+    let fresh = prepare_setup(&Setup {
+        id: "notion-fresh",
+        cli: &[],
+        files: fresh_files,
+    });
+    assert_same(
+        &fresh,
+        &["import", "notion", "--check"],
+        true,
+        "import.notion check before the import",
+    );
+    let dir = format!("{}/imports/notion", fresh.data.display());
+    assert_same(
+        &fresh,
+        &["import", "notion", "--check", "--dir", &dir],
+        true,
+        "import.notion check with a folder",
+    );
+    let done = prepare_setup(&Setup {
+        id: "notion-done",
+        cli: IMPORT,
+        files: fresh_files,
+    });
+    assert_same(
+        &done,
+        &["import", "notion", "--check"],
+        true,
+        "import.notion check after the import",
+    );
+    let sealed_files: &'static [(&str, &str)] = Box::leak(with(&[]).into_boxed_slice());
+    let sealed = prepare_setup(&Setup {
+        id: "notion-sealed",
+        cli: IMPORT,
+        files: sealed_files,
+    });
+    assert_same(
+        &sealed,
+        &["import", "notion", "--check"],
+        true,
+        "import.notion check of a sealed bundle",
+    );
+    // The import itself writes many stores: Python runs it.
+    refuses(
+        &Setup {
+            id: "notion-run",
+            cli: &[],
+            files: fresh_files,
+        },
+        &["import", "notion"],
+        "import.notion run",
+    );
+    refuses(
+        &Setup {
+            id: "notion-none",
+            cli: &[],
+            files: &[PLAIN],
+        },
+        &["import", "notion", "--check"],
+        "import.notion check without a bundle",
+    );
+    let mut short = with(&[(
+        "imports/notion/skills.json",
+        r#"[{"id": "s1", "name": "Rust"}]"#,
+    )]);
+    short.push(PLAIN);
+    refuses(
+        &Setup {
+            id: "notion-short",
+            cli: &[],
+            files: Box::leak(short.into_boxed_slice()),
+        },
+        &["import", "notion", "--check"],
+        "import.notion check with a short file",
+    );
+    let mut corporate = with(&[]);
+    corporate.extend([PLAIN, CORPORATE]);
+    refuses(
+        &Setup {
+            id: "notion-corp",
+            cli: &[],
+            files: Box::leak(corporate.into_boxed_slice()),
+        },
+        &["import", "notion", "--check"],
+        "import.notion check corporate",
+    );
+    let mut terms = with(&[]);
+    terms.extend([PLAIN, TERMS]);
+    let quiet_terms = prepare_setup(&Setup {
+        id: "notion-terms",
+        cli: &[],
+        files: Box::leak(terms.into_boxed_slice()),
+    });
+    assert_same(
+        &quiet_terms,
+        &["import", "notion", "--check"],
+        true,
+        "import.notion check with a term the line lacks",
+    );
+    // A term in the line itself (`pages`, in any case): `say` redacts.
+    let mut matching = with(&[]);
+    matching.extend([PLAIN, ("sensitive-terms.txt", "# mine\nPaGes\n")]);
+    refuses(
+        &Setup {
+            id: "notion-match",
+            cli: &[],
+            files: Box::leak(matching.into_boxed_slice()),
+        },
+        &["import", "notion", "--check"],
+        "import.notion check redaction",
+    );
+    let mut locked = with(&[]);
+    locked.extend([PLAIN, ("plugins.lock.json", "{\"plugins\": {}}")]);
+    refuses(
+        &Setup {
+            id: "notion-plugins",
+            cli: &[],
+            files: Box::leak(locked.into_boxed_slice()),
+        },
+        &["import", "notion", "--check"],
+        "import.notion check with a plugin lock",
+    );
+    // Negative control: a count of `true` equals 1 in Python's compare.
+    let mut truthy = with(&[(
+        "imports/notion/manifest.json",
+        r#"{"counts": {"pages": true, "jobs": 1, "flashcards": 2, "plan": 1, "skills": 2, "stories": 1, "past_job": 0}}"#,
+    )]);
+    truthy.push(PLAIN);
+    refuses(
+        &Setup {
+            id: "notion-truthy",
+            cli: &[],
+            files: Box::leak(truthy.into_boxed_slice()),
+        },
+        &["import", "notion", "--check"],
+        "import.notion check with a boolean count",
+    );
+}

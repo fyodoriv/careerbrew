@@ -7,7 +7,8 @@
 //! "work.project.reference", "work.project.memory", "work.project.set",
 //! "work.project.explain", "metrics.time-saved", "cards.publish",
 //! "work.project.add", "work.project.show", "work.project.sync",
-//! "drill.progress" and "signals".
+//! "drill.progress", "signals", "telemetry.status", "telemetry.on" and
+//! "indie.review".
 mod common;
 
 use common::*;
@@ -1758,4 +1759,451 @@ fn the_signals_comparison_detects_a_planted_difference() {
     );
     assert_eq!(reset.code, Some(0));
     assert_ne!(before.files, reset.files);
+}
+
+// ---------- wave 9: telemetry and indie review ----------
+
+/// `observe` with extra environment variables on every side (the shared
+/// harness clears the environment; telemetry reads `DO_NOT_TRACK` and
+/// `CAREERBREW_POSTHOG_KEY`). Copied from `step_rust05.rs`.
+fn observe_env(home: &Home, args: &[&str], side: &Side, extra: &[(&str, &str)]) -> Observed {
+    restore(home);
+    let mut cmd = match side {
+        Side::Python => {
+            let mut cmd = python(home, args);
+            cmd.env("CAREERBREW_NATIVE", "off");
+            cmd
+        }
+        Side::Console => {
+            let mut cmd = python(home, args);
+            cmd.env("CAREERBREW_NATIVE_BIN", BIN);
+            cmd
+        }
+        Side::Native => {
+            let mut cmd = std::process::Command::new(BIN);
+            cmd.args(args);
+            base(&mut cmd, home);
+            cmd
+        }
+    };
+    for (key, value) in extra {
+        cmd.env(key, value);
+    }
+    let output = cmd.output().unwrap();
+    let mut files = Vec::new();
+    walk(&home.data, &home.data, &mut files);
+    files.sort();
+    let events = std::fs::read_to_string(home.data.join("logs/events.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .map(normalize)
+        .collect();
+    Observed {
+        code: output.status.code(),
+        stdout: String::from_utf8(output.stdout).unwrap(),
+        files,
+        events,
+    }
+}
+
+/// `assert_same` with extra environment variables.
+fn same_env(
+    home: &Home,
+    args: &[&str],
+    extra: &[(&str, &str)],
+    must_serve: bool,
+    label: &str,
+) -> bool {
+    let want = observe_env(home, args, &Side::Python, extra);
+    let direct = observe_env(home, args, &Side::Native, extra);
+    let served = direct.code != Some(64);
+    if must_serve {
+        assert!(served, "{label}: {args:?} refused natively");
+    }
+    if served {
+        assert_eq!(direct, want, "{label}: {args:?} natively");
+    } else {
+        assert!(
+            direct.stdout.is_empty() && direct.events.is_empty(),
+            "{label}: {args:?}"
+        );
+    }
+    let mut console = observe_env(home, args, &Side::Console, extra);
+    if !served {
+        if let Some(at) = console
+            .events
+            .iter()
+            .position(|row| row.contains("cli.native_unsupported"))
+        {
+            console.events.remove(at);
+        }
+    }
+    assert_eq!(console, want, "{label}: {args:?} via the console script");
+    served
+}
+
+const INSTALL_ID: &str = "0123456789abcdef0123456789abcdef";
+const NO_KEY: &[(&str, &str)] = &[("CAREERBREW_POSTHOG_KEY", "")];
+const TRACK_NO_KEY: &[(&str, &str)] = &[("CAREERBREW_POSTHOG_KEY", ""), ("DO_NOT_TRACK", "0")];
+const TRACK_KEY: &[(&str, &str)] = &[
+    ("CAREERBREW_POSTHOG_KEY", "phc_synthetic0key"),
+    ("DO_NOT_TRACK", "0"),
+];
+const TRACK_BAD_KEY: &[(&str, &str)] = &[
+    ("CAREERBREW_POSTHOG_KEY", "not-a-key"),
+    ("DO_NOT_TRACK", "0"),
+];
+
+fn files(list: Vec<(&'static str, &'static str)>) -> &'static [(&'static str, &'static str)] {
+    Box::leak(list.into_boxed_slice())
+}
+
+fn state(extra: &str) -> &'static str {
+    Box::leak(format!("{{\"install_id\": \"{INSTALL_ID}\"{extra}}}").into_boxed_str())
+}
+
+fn telemetry_home(id: &'static str, settings: &'static str, state_json: &'static str) -> Home {
+    prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            ("settings.yaml", settings),
+            ("telemetry.json", state_json),
+        ]),
+    })
+}
+
+const YES: &str = "telemetry_consent: 'yes'\n";
+const YES_TIME: &str = ", \"telemetry_consent_time\": \"2026-11-01T09:00:00Z\"";
+
+#[test]
+fn telemetry_status_matches_python() {
+    strict(NOW);
+    // Route key: "telemetry.status".
+    let unset = telemetry_home("tel-unset", "{}\n", state(""));
+    same_env(
+        &unset,
+        &["telemetry", "status"],
+        NO_KEY,
+        true,
+        "telemetry.status unset off",
+    );
+    same_env(
+        &unset,
+        &["telemetry", "status"],
+        TRACK_NO_KEY,
+        true,
+        "telemetry.status unset",
+    );
+    let said_no = telemetry_home(
+        "tel-no",
+        "telemetry_consent: 'no'\n",
+        state(", \"last_send_day\": \"2026-11-19\""),
+    );
+    same_env(
+        &said_no,
+        &["telemetry", "status"],
+        TRACK_KEY,
+        true,
+        "telemetry.status no",
+    );
+    let legacy = telemetry_home(
+        "tel-legacy",
+        "telemetry: false\n",
+        state(", \"last_send_day\": \"\""),
+    );
+    same_env(
+        &legacy,
+        &["telemetry", "status"],
+        TRACK_KEY,
+        true,
+        "telemetry.status old false",
+    );
+    let yes = telemetry_home("tel-yes", YES, state(YES_TIME));
+    for (extra, label) in [
+        (TRACK_KEY, "telemetry.status on"),
+        (TRACK_BAD_KEY, "telemetry.status bad key"),
+        (TRACK_NO_KEY, "telemetry.status no key"),
+        (NO_KEY, "telemetry.status yes but switch"),
+        (
+            &[
+                ("CAREERBREW_POSTHOG_KEY", ""),
+                ("DO_NOT_TRACK", "0"),
+                ("CAREERBREW_TELEMETRY", " 0 "),
+            ][..],
+            "telemetry.status switch",
+        ),
+        (
+            &[
+                ("CAREERBREW_POSTHOG_KEY", "phc_x\n"),
+                ("DO_NOT_TRACK", "0"),
+                ("CI", ""),
+            ][..],
+            "telemetry.status ci",
+        ),
+    ] {
+        same_env(&yes, &["telemetry", "status"], extra, true, label);
+    }
+    let corporate = prepare_setup(&Setup {
+        id: "tel-corporate",
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            ("machine.yaml", "role: corporate\n"),
+            ("telemetry.json", state(", \"offset\": 12")),
+        ]),
+    });
+    same_env(
+        &corporate,
+        &["telemetry", "status"],
+        TRACK_NO_KEY,
+        true,
+        "telemetry.status corporate",
+    );
+}
+
+#[test]
+fn telemetry_status_refuses_what_it_cannot_prove() {
+    strict(NOW);
+    let unset = telemetry_home("tel-refuse", "{}\n", state(""));
+    // No key variable: Python asks the Keychain (never run here).
+    let direct = observe_env(&unset, &["telemetry", "status"], &Side::Native, &[]);
+    assert_eq!(direct.code, Some(64), "telemetry.status keychain");
+    // An endpoint override Python parses.
+    assert!(!same_env(
+        &unset,
+        &["telemetry", "status"],
+        &[
+            ("CAREERBREW_POSTHOG_KEY", ""),
+            ("CAREERBREW_TELEMETRY_URL", "https://example.test")
+        ],
+        false,
+        "telemetry.status endpoint"
+    ));
+    // No install id: Python writes a random one.
+    let fresh = telemetry_home("tel-fresh", "{}\n", "{}");
+    let direct = observe_env(&fresh, &["telemetry", "status"], &Side::Native, NO_KEY);
+    assert_eq!(direct.code, Some(64), "telemetry.status random id");
+    // A yes with no time: Python stamps the wall clock.
+    let stamp = telemetry_home("tel-stamp", YES, state(""));
+    let direct = observe_env(
+        &stamp,
+        &["telemetry", "status"],
+        &Side::Native,
+        TRACK_NO_KEY,
+    );
+    assert_eq!(direct.code, Some(64), "telemetry.status consent stamp");
+    // A redaction input.
+    let terms = prepare_setup(&Setup {
+        id: "tel-terms",
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            ("telemetry.json", state("")),
+            ("sensitive-terms.txt", "synthetic\n"),
+        ]),
+    });
+    assert!(!same_env(
+        &terms,
+        &["telemetry", "status"],
+        NO_KEY,
+        false,
+        "telemetry.status terms"
+    ));
+}
+
+#[test]
+fn telemetry_on_matches_python() {
+    strict(NOW);
+    // Route key: "telemetry.on".
+    let yes = telemetry_home("on-yes", YES, state(YES_TIME));
+    for (extra, label) in [
+        (&[][..], "telemetry.on again"),
+        (TRACK_KEY, "telemetry.on with key"),
+        (TRACK_NO_KEY, "telemetry.on no key"),
+        (TRACK_BAD_KEY, "telemetry.on bad key"),
+    ] {
+        same_env(&yes, &["telemetry", "on"], extra, true, label);
+    }
+    // Saved install numbers stay put while a switch is set.
+    let install = telemetry_home(
+        "on-install",
+        "ladder: generic-swe\ntelemetry_consent: 'yes'\n",
+        state(", \"install\": {\"duration_ms\": 5, \"ok\": true}, \"telemetry_consent_time\": \"2026-11-01T09:00:00Z\""),
+    );
+    same_env(
+        &install,
+        &["telemetry", "on"],
+        &[],
+        true,
+        "telemetry.on install held",
+    );
+    let sent = telemetry_home(
+        "on-sent",
+        YES,
+        state(", \"install\": {\"duration_ms\": 5, \"ok\": true}, \"install_sent\": true, \"telemetry_consent_time\": \"2026-11-01T09:00:00Z\""),
+    );
+    same_env(
+        &sent,
+        &["telemetry", "on"],
+        TRACK_NO_KEY,
+        true,
+        "telemetry.on install sent",
+    );
+}
+
+#[test]
+fn telemetry_on_refuses_before_any_write() {
+    strict(NOW);
+    for (home, extra, label) in [
+        // A new yes stamps the wall clock.
+        (telemetry_home("on-new", "{}\n", state("")), NO_KEY, "telemetry.on new yes"),
+        (telemetry_home("on-notime", YES, state("")), NO_KEY, "telemetry.on no time"),
+        // The install event would leave now.
+        (
+            telemetry_home(
+                "on-emit",
+                YES,
+                state(", \"install\": {\"duration_ms\": 5, \"ok\": true}, \"telemetry_consent_time\": \"2026-11-01T09:00:00Z\""),
+            ),
+            TRACK_NO_KEY,
+            "telemetry.on install event",
+        ),
+        // A key from the Keychain.
+        (telemetry_home("on-keychain", YES, state(YES_TIME)), &[("DO_NOT_TRACK", "0")][..], "telemetry.on keychain"),
+    ] {
+        let mut before = Vec::new();
+        restore(&home);
+        walk(&home.data, &home.data, &mut before);
+        before.sort();
+        let direct = observe_env(&home, &["telemetry", "on"], &Side::Native, extra);
+        assert_eq!(direct.code, Some(64), "{label}");
+        assert_eq!(direct.files, before, "{label}: wrote before refusing");
+    }
+    // A sealed data folder (no plaintext marker).
+    let sealed = prepare_setup(&Setup {
+        id: "on-sealed",
+        cli: &[&["config", "set", "telemetry_consent", "yes"]],
+        files: &[],
+    });
+    let direct = observe_env(&sealed, &["telemetry", "on"], &Side::Native, NO_KEY);
+    assert_eq!(direct.code, Some(64), "telemetry.on sealed");
+}
+
+/// Bets Python reads with no active one: killed, or a folder that is not
+/// there.
+const IDLE_BETS: (&str, &str) = (
+    "indie/bets.yaml",
+    "bets:\n  alpha:\n    path: /nonexistent/alpha\n    state: active\n  beta:\n    path: ''\n    state: killed\n",
+);
+
+#[test]
+fn indie_review_matches_python() {
+    strict(NOW);
+    // Route key: "indie.review".
+    let empty = prepare_setup(&Setup {
+        id: "review-empty",
+        cli: &[],
+        files: &[],
+    });
+    for (args, label) in [
+        (vec!["indie", "review", "--json"], "indie.review empty"),
+        (
+            vec!["indie", "review", "--json", "--weeks", "1"],
+            "indie.review one week",
+        ),
+        (
+            vec!["indie", "review", "--weeks", "26", "--json"],
+            "indie.review 26 weeks",
+        ),
+    ] {
+        same(&empty, &args, label);
+    }
+    let income = prepare_setup(&Setup {
+        id: "review-income",
+        cli: &[
+            &["indie", "goal", "--monthly", "1000", "--by", "2027-06-30"],
+            &["indie", "income", "--month", "2026-10", "--amount", "250"],
+            &["indie", "income", "--month", "2026-09", "--amount", "333"],
+        ],
+        files: &[IDLE_BETS],
+    });
+    same(
+        &income,
+        &["indie", "review", "--json", "--weeks", "3"],
+        "indie.review goal",
+    );
+    let adapter = prepare_setup(&Setup {
+        id: "review-adapter",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("settings.yaml", "indie_agent_time_command: synthetic-hours\n"),
+            IDLE_BETS,
+            (
+                "indie/days.jsonl",
+                "{\"id\": \"2026-11-19:alpha\", \"day\": \"2026-11-19\", \"bet\": \"alpha\", \"hours\": 1.5, \"asks\": 2, \"session\": \"\"}\n",
+            ),
+            (
+                "indie/measures.jsonl",
+                "{\"at\": \"2026-11-02T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"KEEP\", \"value\": 12.0}\n",
+            ),
+        ],
+    });
+    same(
+        &adapter,
+        &["indie", "review", "--json"],
+        "indie.review adapter",
+    );
+}
+
+#[test]
+fn indie_review_refuses_what_it_cannot_prove() {
+    strict(NOW);
+    let empty = prepare_setup(&Setup {
+        id: "review-text",
+        cli: &[],
+        files: &[],
+    });
+    // The text form writes a run page.
+    refused(&empty, &["indie", "review"], "indie.review text");
+    // An active bet runs git.
+    let live = prepare_setup(&Setup {
+        id: "review-live",
+        cli: &[],
+        files: &[(
+            "indie/bets.yaml",
+            "bets:\n  alpha:\n    path: /usr\n    state: active\n",
+        )],
+    });
+    refused(
+        &live,
+        &["indie", "review", "--json"],
+        "indie.review active bet",
+    );
+    let corporate = prepare_setup(&Setup {
+        id: "review-corporate",
+        cli: &[],
+        files: &[("machine.yaml", "role: corporate\n")],
+    });
+    refused(
+        &corporate,
+        &["indie", "review", "--json"],
+        "indie.review corporate",
+    );
+}
+
+#[test]
+fn the_wave9_comparison_detects_a_planted_difference() {
+    strict(NOW);
+    let home = telemetry_home("tel-plant", YES, state(YES_TIME));
+    let python_side = observe_env(&home, &["telemetry", "status"], &Side::Python, NO_KEY);
+    let mut native = observe_env(&home, &["telemetry", "status"], &Side::Native, NO_KEY);
+    assert_eq!(native, python_side);
+    native.stdout.push('x');
+    assert_ne!(
+        native, python_side,
+        "the comparison must see a changed line"
+    );
 }

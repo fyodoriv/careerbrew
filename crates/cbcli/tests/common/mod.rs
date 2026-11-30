@@ -133,6 +133,19 @@ pub fn prepare_setup(setup: &Setup) -> Home {
     })
 }
 
+/// Checks only that the native binary refuses one argv (exit 64, no output,
+/// no events). For a case whose Python run writes different bytes on each
+/// run, so the console script cannot be compared with a second Python run.
+#[allow(dead_code)]
+pub fn assert_refused(home: &Home, args: &[&str], label: &str) {
+    let direct = observe(home, args, &Side::Native);
+    assert_eq!(direct.code, Some(64), "{label}: {args:?} served natively");
+    assert!(
+        direct.stdout.is_empty() && direct.events.is_empty(),
+        "{label}: {args:?}"
+    );
+}
+
 /// Checks one argv in a prepared home: the native binary must serve it
 /// (when `must_serve`) and match Python, and the console script with the
 /// committed routes must match Python too. Returns true when it served.

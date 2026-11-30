@@ -1279,6 +1279,16 @@ fn session_json(cap: i64, rows: &[Row]) -> Option<String> {
             out.push_str(&format!(", \"{key}\": "));
             py_string(string(s, key).unwrap_or(""), &mut out);
         }
+        // `sessions.attention`: this route sees no asks and no agent events.
+        let attention = if row.state != "ended" && row.claims > 0 {
+            "working"
+        } else if row.state == "ended" || row.fresh {
+            "done"
+        } else {
+            "soon"
+        };
+        out.push_str(", \"attention\": ");
+        py_string(attention, &mut out);
         out.push_str(
             ", \"activity\": {\"status\": \"none\", \"at\": \"\", \"events\": 0}, \"claims\": ",
         );
