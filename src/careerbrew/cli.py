@@ -4417,7 +4417,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--kind", default="other", choices=["apply", "referral", "research", "prep", "interview", "negotiate", "other"])
     sp.add_argument("--date", default=None, help="the day, YYYY-MM-DD (default today)")
     sp = add(jobs, "metric", cmd_jobs_metric, "print one job-search number against your last search; the last line is the number (for indie measure)")
-    sp.add_argument("name", choices=["hours-per-offer", "weeks-to-offer", "hours-total", "hours-week", "applied-to-screen", "screen-to-onsite", "onsite-to-offer", "drill-score", "card-retention"])
+    sp.add_argument("name", choices=["hours-per-offer", "weeks-to-offer", "hours-total", "hours-week", "applied-to-screen", "screen-to-onsite", "onsite-to-offer", "drill-score", "card-retention", "income-per-hour"])
     sp.add_argument("--json", action="store_true")
     add(jobs, "week", cmd_jobs_week, "the weekly job-search page: hours, funnel and practice against your last search, with pivot lines").add_argument("--json", action="store_true")
     sp = add(jobs, "plan", cmd_jobs_plan, "write the dated week-by-week job-search plan (13 weeks, at most 8 h a week) to your private data")
