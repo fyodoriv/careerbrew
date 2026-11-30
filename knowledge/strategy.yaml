@@ -40,7 +40,7 @@ rules:
   - doi-kornell-bjork-2008-learning-concepts
   - rohrer-taylor-2007-interleaving
 - id: drill-deliberate
-  text: The next drill comes from your weakest topic and is graded on binary criteria at once.
+  text: After due reviews, the next new drill comes from your weakest topic and is graded on binary criteria at once.
   sources:
   - doi-ericsson-krampe-tesch-roemer-1993-th
   - doi-hattie-timperley-2007-the-power-of-f

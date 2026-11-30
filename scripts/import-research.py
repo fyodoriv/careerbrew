@@ -46,7 +46,7 @@ RULES = [
     ("drill-retrieval", "Drills ask before they show: retrieval practice beats re-reading.", ["retrieval-practice"]),
     ("drill-spacing", "Reviews are spaced over days, not massed.", ["spacing-effect"]),
     ("drill-interleave", "The weekly plan rotates rounds and topics instead of finishing one topic first.", ["interleaving", "rohrer-taylor-2007-interleaving"]),
-    ("drill-deliberate", "The next drill comes from your weakest topic and is graded on binary criteria at once.", ["deliberate-practice", "effective-feedback"]),
+    ("drill-deliberate", "After due reviews, the next new drill comes from your weakest topic and is graded on binary criteria at once.", ["deliberate-practice", "effective-feedback"]),
     ("drill-fading", "System design practice goes from a full worked example to faded steps to solving alone.", ["faded-worked-examples", "worked-examples"]),
     ("weekly-calibration", "Each week, compare your own ready rating with your scored drills and mocks, and study where they differ.", ["calibration"]),
     ("drill-fsrs", "FSRS schedules each review from your rating.", ["fsrs-scheduler"]),

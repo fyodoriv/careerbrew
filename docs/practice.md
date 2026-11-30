@@ -51,7 +51,7 @@ Why it is built this way. Each line is a rule in `knowledge/strategy.yaml` with 
 | `drill-retrieval` | answer before you see the model answer | Roediger & Karpicke 2006 |
 | `drill-spacing` | reviews spread over days | Cepeda et al. 2006 |
 | `drill-interleave` | the weekly plan rotates rounds and topics | Kornell & Bjork 2008 (categories); Rohrer & Taylor 2007 (choosing a method); Dunlosky et al. 2013 rate it moderate evidence |
-| `drill-deliberate` | the next drill comes from your weakest topic and is graded on binary criteria at once | Ericsson, Krampe & Tesch-Roemer 1993; Macnamara et al. 2014 (it explains part of skill, not all); Hattie & Timperley 2007 |
+| `drill-deliberate` | after due reviews, the next new drill comes from your weakest topic and is graded on binary criteria at once | Ericsson, Krampe & Tesch-Roemer 1993; Macnamara et al. 2014 (it explains part of skill, not all); Hattie & Timperley 2007 |
 | `drill-fading` | system design goes worked, faded, then alone | Renkl & Atkinson 2003; Atkinson et al. 2000 |
 | `weekly-calibration` | each week, compare your "ready" rating with your scored drills and mocks | Dunlosky & Rawson 2012 (overconfidence leads to less study; the weekly check is careerbrew's response, not their finding) |
 
