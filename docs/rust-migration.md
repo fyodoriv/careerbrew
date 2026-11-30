@@ -3485,7 +3485,7 @@ binary (90.1%). The other 25 stay `python`, each with a reason and an issue:
 | `rust-28a` | starts processes or a browser | start, serve, open, notify.open, checkup |
 | `rust-28b` | runs git, gh or pytest | learn.replay.measure, peer.status, day.start, day.run, indie.run, machine.new-user, work.collect |
 | `rust-28c` | shared Python logic not ported (day log build, plugin policy) | day.send, day.pm-grade, work.focus, connect, plugin.new, machine.ready |
-| `rust-28d` | random output on each run | cards.grade, backup.create |
+| `rust-28d` | random output on each run | cards.grade, backup.create (native since rust-28d: an f64 port of py-fsrs with its own fuzz draw, and a native backup; their tests compare the fuzzed due by py-fsrs's range and the backup by its decrypted files) |
 | `rust-28e` | time budget only | metrics.weekly, metrics.field, work.project.import, work.project.absorb, work.linkedin |
 | **Total** | 5 issues | **25 commands** |
 

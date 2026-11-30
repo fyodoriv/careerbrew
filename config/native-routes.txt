@@ -36,7 +36,7 @@ jobs.week python
 jobs.plan python
 cards.review native
 cards.next native
-cards.grade python
+cards.grade native
 cards.add native
 cards.stats native
 cards.unsuspend native
@@ -166,7 +166,7 @@ data.decrypt native
 data.edit native
 data.set native
 data.show native
-backup.create python
+backup.create native
 backup.verify native
 backup.restore native
 plugin.add native
