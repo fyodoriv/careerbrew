@@ -53,6 +53,20 @@ def test_staff_system_design_goes_from_worked_to_faded_to_solo():
     assert all(step in worked for step in ("Scope", "Numbers", "Design", "Trade-off", "10x", "Operations")), "the worked example shows every step"
 
 
+def test_a_new_learner_is_served_the_worked_example_before_the_faded_ones(home):
+    # Review of #368: new items are served by (topic mastery, id), so the ids must keep the fading order.
+    from careerbrew.tutor import engine
+
+    order = []
+    for _ in range(3):
+        it = engine.next_item(focus_topics=["staff system design"])
+        assert it is not None
+        order.append(it["id"])
+        engine.record(it["id"], [])
+    stages = {x["id"]: x.get("stage") for x in _items()}
+    assert [stages[i] for i in order] == ["worked", "faded", "faded"], order
+
+
 def test_the_staff_loop_is_covered():
     by_rubric: dict[str, int] = {}
     for it in _items():

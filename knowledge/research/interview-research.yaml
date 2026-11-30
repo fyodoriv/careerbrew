@@ -679,7 +679,7 @@ claims:
         url: "https://doi.org/10.1177/0956797614535810"
 
   - claim_id: interleaving
-    claim: "Mixing problem types in one session (interleaving) helps learners tell categories apart and pick the right method, though it feels harder than blocked practice."
+    claim: "Mixing examples of different categories (interleaving) helps learners tell the categories apart, though it feels harder than blocked practice and learners judge it worse."
     sources:
       - title: "Kornell & Bjork (2008), Learning concepts and categories: Is spacing the enemy of induction?, Psychological Science"
         url: "https://doi.org/10.1111/j.1467-9280.2008.02127.x"
@@ -691,7 +691,7 @@ claims:
         url: "https://doi.org/10.1207/S15326985EP3801_3"
 
   - claim_id: calibration
-    claim: "Learners often judge their own learning as better than it is, and that overconfidence makes them stop studying too early. Checking judgments against a scored test corrects it."
+    claim: "Learners often judge their own learning as better than it is, and that overconfidence makes them stop studying too early and remember less."
     sources:
       - title: "Dunlosky & Rawson (2012), Overconfidence produces underachievement: Inaccurate self evaluations undermine students' learning and retention, Learning and Instruction"
         url: "https://doi.org/10.1016/j.learninstruc.2011.08.003"
