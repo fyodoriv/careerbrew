@@ -1,6 +1,6 @@
 //! rust-18 native handlers: parity with the Python CLI in synthetic homes
 //! for "work.note", "work.gaps", "ladder.list", "ladder.levels",
-//! "ladder.import", "work.plan" and "work.standup".
+//! "ladder.import", "work.plan", "work.standup" and "day.log".
 mod common;
 
 use common::*;
@@ -557,4 +557,152 @@ fn work_standup_comparison_detects_a_planted_difference() {
     assert_ne!(a, b);
     assert!(a.stdout.contains("10:00"));
     assert!(b.stdout.contains("08:00"));
+}
+
+const LOG_A: (&str, &str) = (
+    "day/log-2026-11-19.md",
+    "# Work log 2026-11-19\n\n## Done today\n\n- Synthetic thing\n",
+);
+const LOG_B: (&str, &str) = ("day/log-2026-11-18.md", "# Work log 2026-11-18\n");
+
+/// "day.log": `--list` and kept days are served; a day with no kept log
+/// (Python builds and writes it) and other date forms refuse.
+#[test]
+fn day_log_matches_python() {
+    strict(NOW);
+    let empty = prepare_setup(&Setup {
+        id: "daylog-empty",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    same(&empty, &["day", "log", "--list"], "day.log --list empty");
+    let kept = prepare_setup(&Setup {
+        id: "daylog-kept",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            LOG_A,
+            LOG_B,
+            ("day/log-.md", "x"),
+            ("day/other.md", "x"),
+            ("day/log-x.txt", "x"),
+        ],
+    });
+    same(&kept, &["day", "log", "--list"], "day.log --list kept");
+    same(
+        &kept,
+        &["day", "log", "--list", "--date", "bad", "--show"],
+        "day.log --list wins",
+    );
+    same(
+        &kept,
+        &["day", "log", "--date", "2026-11-19"],
+        "day.log kept day",
+    );
+    same(
+        &kept,
+        &["day", "log", "--date", "2026-11-19", "--show"],
+        "day.log kept day --show hidden",
+    );
+    refused(
+        &kept,
+        &["day", "log", "--date", "2026-11-17"],
+        "day.log day with no log",
+    );
+    refused(&kept, &["day", "log"], "day.log today");
+    refused(
+        &kept,
+        &["day", "log", "--date", "20261119"],
+        "day.log basic date form",
+    );
+    refused(
+        &kept,
+        &["day", "log", "--date", "2026-02-30"],
+        "day.log invalid date",
+    );
+    let many = prepare_setup(&Setup {
+        id: "daylog-many",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("day/log-2026-10-01.md", "a"),
+            ("day/log-2026-10-02.md", "a"),
+            ("day/log-2026-10-03.md", "a"),
+            ("day/log-2026-10-04.md", "a"),
+            ("day/log-2026-10-05.md", "a"),
+            ("day/log-2026-10-06.md", "a"),
+            ("day/log-2026-10-07.md", "a"),
+            ("day/log-2026-10-08.md", "a"),
+            ("day/log-2026-10-09.md", "a"),
+            ("day/log-2026-10-10.md", "a"),
+            ("day/log-2026-10-11.md", "a"),
+            ("day/log-2026-10-12.md", "a"),
+            ("day/log-2026-10-13.md", "a"),
+            ("day/log-2026-10-14.md", "a"),
+            ("day/log-2026-10-15.md", "a"),
+            ("day/log-2026-10-16.md", "a"),
+        ],
+    });
+    same(&many, &["day", "log", "--list"], "day.log --list over 14");
+    let encrypted = prepare_setup(&Setup {
+        id: "daylog-encrypted",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: &[ZONE, LOG_A],
+    });
+    same(
+        &encrypted,
+        &["day", "log", "--date", "2026-11-19", "--show"],
+        "day.log encrypted kept day",
+    );
+    same(
+        &encrypted,
+        &["day", "log", "--list"],
+        "day.log encrypted --list",
+    );
+    let case = prepare_setup(&Setup {
+        id: "daylog-case",
+        cli: &[],
+        files: &[ZONE, PLAIN, ("day/LOG-2026-11-19.md", "x")],
+    });
+    refused(
+        &case,
+        &["day", "log", "--list"],
+        "day.log case variant name",
+    );
+    let redact = prepare_setup(&Setup {
+        id: "daylog-redact",
+        cli: &[],
+        files: &[ZONE, PLAIN, LOG_A, ("sensitive-terms.txt", "synthetic\n")],
+    });
+    refused(
+        &redact,
+        &["day", "log", "--list"],
+        "day.log redaction input",
+    );
+}
+
+/// Negative control for "day.log": another kept day changes the listing,
+/// and the comparison sees it.
+#[test]
+fn day_log_comparison_detects_a_planted_difference() {
+    strict(NOW);
+    let one = prepare_setup(&Setup {
+        id: "daylog-control-one",
+        cli: &[],
+        files: &[ZONE, PLAIN, LOG_A],
+    });
+    let two = prepare_setup(&Setup {
+        id: "daylog-control-two",
+        cli: &[],
+        files: &[ZONE, PLAIN, LOG_A, LOG_B],
+    });
+    let args = ["day", "log", "--list"];
+    let a = observe(&one, &args, &Side::Native);
+    let b = observe(&two, &args, &Side::Python);
+    assert_eq!(a.code, Some(0));
+    assert_ne!(a, b);
+    assert!(a.stdout.starts_with("1 kept log(s)"));
+    assert!(b.stdout.starts_with("2 kept log(s)"));
 }

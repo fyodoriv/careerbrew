@@ -884,3 +884,230 @@ fn the_work_day_comparison_detects_a_planted_difference() {
     assert_ne!(one.stdout, two.stdout);
     assert_ne!(one.files, two.files);
 }
+
+// ---------- wave 9: day question recheck, day render, day end ----------
+
+const RECHECK: &str = "day.question.recheck";
+const RENDER: &str = "day.render";
+const END: &str = "day.end";
+
+const LINKED: &[&[&str]] = &[
+    &["day", "question", "add", "/careerbrew", "pick a reviewer"],
+    &[
+        "day",
+        "question",
+        "add",
+        "/careerbrew",
+        "is the page up?",
+        "--recheck",
+        "https://example.com/x",
+    ],
+];
+
+/// An open question saved two days back: `open_records` carries it.
+const CARRIED: &[(&str, &str)] = &[
+    (".plaintext", ""),
+    (
+        "day/work-2026-11-18.json",
+        "{\"day\": \"2026-11-18\", \"handled\": {}, \"rows\": [], \"questions\": [{\"id\": \"q-synth001\", \"step\": \"/careerbrew\", \"text\": \"synth ask\", \"options\": [\"a\", \"b\"], \"pick\": \"a\", \"createdAt\": \"2026-11-18T08:00:00+00:00\", \"recheck\": \"\", \"source\": \"plugin:synth\", \"closed\": \"\", \"closedAt\": \"\"}]}",
+    ),
+];
+
+#[test]
+fn day_question_recheck_matches_python() {
+    strict(NOW);
+    let empty = prepare_setup(&Setup {
+        id: "recheck-empty",
+        cli: &[],
+        files: PLAIN,
+    });
+    let linked = prepare_setup(&Setup {
+        id: "recheck-linked",
+        cli: LINKED,
+        files: PLAIN,
+    });
+    let blocked = prepare_setup(&Setup {
+        id: "recheck-row",
+        cli: BLOCKED,
+        files: PLAIN,
+    });
+    let carried = prepare_setup(&Setup {
+        id: "recheck-carried",
+        cli: &[],
+        files: CARRIED,
+    });
+    for (label, at) in [
+        ("empty", &empty),
+        ("linked", &linked),
+        ("row", &blocked),
+        ("carried", &carried),
+    ] {
+        for argv in [
+            &["day", "question", "recheck"][..],
+            &["day", "question", "recheck", "--json"][..],
+        ] {
+            assert_same(at, argv, true, &format!("{RECHECK} {label}"));
+        }
+    }
+}
+
+const PAGES_OFF: &[(&str, &str)] = &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")];
+
+const PAGES_OFF_STEPS: &[(&str, &str)] = &[
+    (".plaintext", ""),
+    (
+        "settings.yaml",
+        "run_pages: false\nwork_steps:\n- /synth-review\n- step: /synth-ship\n  after: /synth-review\n",
+    ),
+];
+
+const MIXED: &[&[&str]] = &[
+    &["day", "update", "/synth-review", "--status", "running"],
+    &["day", "update", "/synth-review", "--status", "done"],
+    &[
+        "day",
+        "update",
+        "/synth-ship",
+        "--status",
+        "failed",
+        "--error-class",
+        "tool",
+    ],
+    &["day", "update", "/careerbrew", "--needs-you", "pick one"],
+    &["day", "question", "add", "/careerbrew", "another ask"],
+];
+
+#[test]
+fn day_render_matches_python() {
+    strict(NOW);
+    let empty = prepare_setup(&Setup {
+        id: "render-empty",
+        cli: &[],
+        files: PAGES_OFF,
+    });
+    let blocked = prepare_setup(&Setup {
+        id: "render-blocked",
+        cli: BLOCKED,
+        files: PAGES_OFF,
+    });
+    let mixed = prepare_setup(&Setup {
+        id: "render-mixed",
+        cli: MIXED,
+        files: PAGES_OFF_STEPS,
+    });
+    for (label, at) in [("empty", &empty), ("blocked", &blocked), ("mixed", &mixed)] {
+        assert_same(at, &["day", "render"], true, &format!("{RENDER} {label}"));
+    }
+}
+
+const ENDED: &[(&str, &str)] = &[
+    (".plaintext", ""),
+    (
+        "day/work-2026-11-20.json",
+        "{\"day\": \"2026-11-20\", \"handled\": {}, \"rows\": [], \"end\": {\"at\": \"2026-11-20T08:30+00:00\", \"by\": \"owner\", \"handoff\": {\"prs\": 0, \"questions\": 0, \"other\": 0}, \"page\": \"\"}}",
+    ),
+];
+
+const ENDED_BY_CLOCK: &[(&str, &str)] = &[
+    (".plaintext", ""),
+    (
+        "day/work-2026-11-20.json",
+        "{\"day\": \"2026-11-20\", \"handled\": {}, \"rows\": [], \"wrapup\": {\"at\": \"2026-11-20T08:00+00:00\", \"reminded\": \"\"}, \"end\": {\"at\": \"2026-11-20T08:45+00:00\", \"by\": \"clock\"}}",
+    ),
+];
+
+#[test]
+fn day_end_on_an_ended_day_matches_python() {
+    strict(NOW);
+    let owner = prepare_setup(&Setup {
+        id: "end-owner",
+        cli: &[],
+        files: ENDED,
+    });
+    let clock = prepare_setup(&Setup {
+        id: "end-clock",
+        cli: &[],
+        files: ENDED_BY_CLOCK,
+    });
+    for (label, at) in [("owner", &owner), ("clock", &clock)] {
+        assert_same(at, &["day", "end"], true, &format!("{END} {label}"));
+    }
+}
+
+#[test]
+fn wave_nine_refuses_what_it_cannot_copy() {
+    strict(NOW);
+    let command = prepare_setup(&Setup {
+        id: "wave9-refuse-command",
+        cli: &[&[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "q",
+            "--recheck",
+            "true",
+        ]],
+        files: PLAIN,
+    });
+    let pages = prepare_setup(&Setup {
+        id: "wave9-refuse-pages",
+        cli: &[],
+        files: PLAIN,
+    });
+    let ended = prepare_setup(&Setup {
+        id: "wave9-refuse-ended",
+        cli: &[],
+        files: ENDED,
+    });
+    let project = prepare_setup(&Setup {
+        id: "wave9-refuse-project",
+        cli: &[&["work", "project", "add", "synth-proj"]],
+        files: PAGES_OFF,
+    });
+    let sealed = prepare_setup(&Setup {
+        id: "wave9-refuse-sealed",
+        cli: ASKED,
+        files: &[],
+    });
+    let cases: &[(&str, &Home, &[&str])] = &[
+        ("sealed recheck", &sealed, &["day", "question", "recheck"]),
+        (
+            "a command recheck",
+            &command,
+            &["day", "question", "recheck"],
+        ),
+        ("a project file", &project, &["day", "question", "recheck"]),
+        ("run pages on", &pages, &["day", "render"]),
+        ("a project file", &project, &["day", "render"]),
+        ("end --json", &ended, &["day", "end", "--json"]),
+    ];
+    for (label, at, argv) in cases {
+        assert!(
+            !assert_same(at, argv, false, &format!("wave 9 {label}")),
+            "{label} must refuse"
+        );
+    }
+}
+
+/// Negative control: an owner's end and a clock's end print different
+/// lines, so the comparison would see a wrong end-of-day answer.
+#[test]
+fn the_ended_day_comparison_detects_a_planted_difference() {
+    strict(NOW);
+    let owner = prepare_setup(&Setup {
+        id: "end-control-owner",
+        cli: &[],
+        files: ENDED,
+    });
+    let clock = prepare_setup(&Setup {
+        id: "end-control-clock",
+        cli: &[],
+        files: ENDED_BY_CLOCK,
+    });
+    let one = observe(&owner, &["day", "end"], &Side::Native);
+    let two = observe(&clock, &["day", "end"], &Side::Python);
+    assert_eq!(one.code, Some(0));
+    assert_eq!(two.code, Some(0));
+    assert_ne!(one.stdout, two.stdout);
+}

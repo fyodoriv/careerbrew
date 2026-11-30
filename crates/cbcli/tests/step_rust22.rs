@@ -69,3 +69,270 @@ fn exercises_list_matches_python() {
     };
     refuses(&terms, &["exercises", "list"], "exercises.list redaction");
 }
+
+const PLAIN: (&str, &str) = (".plaintext", "");
+
+/// Rows that each miss a required field: `validate` stops before it runs
+/// the reference solution.
+const PARTIAL: &str = concat!(
+    "- id: half-done\n",
+    "  order: 7\n",
+    "  pattern: two pointers\n",
+    "  title: Half\n",
+    "- order: 8\n",
+    "  title: No id\n",
+    "- id: 42\n",
+);
+
+/// Every required field, with a solution that does not parse.
+const FULL: &str = concat!(
+    "id: broken-ref\n",
+    "order: 1\n",
+    "pattern: arrays and hashing\n",
+    "difficulty: easy\n",
+    "title: Broken\n",
+    "statement: s\n",
+    "function: f\n",
+    "signature: 'def f(x):'\n",
+    "tests:\n",
+    "  - {args: [1], expected: 1}\n",
+    "solution: 'def f(x) return'\n",
+    "hints: [a, b]\n",
+    "lesson: l\n",
+);
+
+fn data_path(home: &common::Home, rel: &str) -> String {
+    home.data.join(rel).display().to_string()
+}
+
+#[test]
+fn exercises_check_matches_python() {
+    strict(NOW);
+    // Route key: "exercises.check".
+    let setup = Setup {
+        id: "exercises-check",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("rows.yaml", PARTIAL),
+            ("one.yaml", "id: lonely\nlesson: l\n"),
+            ("empty-list.yaml", "[]\n"),
+            ("full.yaml", FULL),
+            ("scalar.yaml", "just text\n"),
+        ],
+    };
+    let home = prepare_setup(&setup);
+    for rel in ["rows.yaml", "one.yaml", "empty-list.yaml"] {
+        let path = data_path(&home, rel);
+        assert_same(
+            &home,
+            &["exercises", "check", &path],
+            true,
+            &format!("exercises.check {rel}"),
+        );
+    }
+    let gone = data_path(&home, "gone.yaml");
+    assert_same(
+        &home,
+        &["exercises", "check", &gone],
+        true,
+        "exercises.check missing absolute file",
+    );
+    assert_same(
+        &home,
+        &["exercises", "check", "no-such-exercise-file.yaml"],
+        true,
+        "exercises.check missing relative file",
+    );
+    // A full row runs its reference solution in a child: Python's.
+    let full = data_path(&home, "full.yaml");
+    assert!(
+        !assert_same(&home, &["exercises", "check", &full], false, "full row"),
+        "exercises.check full row served"
+    );
+    // Negative control: a row Python cannot read as a mapping.
+    let scalar = data_path(&home, "scalar.yaml");
+    assert!(
+        !assert_same(&home, &["exercises", "check", &scalar], false, "scalar"),
+        "exercises.check scalar served"
+    );
+    // A path pathlib would print another way.
+    assert!(
+        !assert_same(
+            &home,
+            &["exercises", "check", "./no-such-exercise-file.yaml"],
+            false,
+            "dot path"
+        ),
+        "exercises.check dot path served"
+    );
+}
+
+#[test]
+fn exercises_sync_matches_python() {
+    strict(NOW);
+    // Route key: "exercises.sync".
+    let fresh = Setup {
+        id: "exercises-sync",
+        cli: &[],
+        files: &[PLAIN],
+    };
+    let home = prepare_setup(&fresh);
+    assert_same(
+        &home,
+        &[
+            "exercises",
+            "sync",
+            "contains-duplicate",
+            "two-sum",
+            "no-such-slug",
+            "no-such-slug",
+        ],
+        true,
+        "exercises.sync fresh",
+    );
+    assert_same(
+        &home,
+        &["exercises", "sync"],
+        true,
+        "exercises.sync nothing",
+    );
+    let had = Setup {
+        id: "exercises-sync-had",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "tutor/synced-solved.json",
+                "{\"exercises\": [\"zz-old\", \"two-sum\"], \"source\": \"leetcode\", \"at\": \"x\", \"extra\": 1}",
+            ),
+        ],
+    };
+    let home = prepare_setup(&had);
+    assert_same(
+        &home,
+        &["exercises", "sync", "two-sum", "valid-anagram"],
+        true,
+        "exercises.sync merge",
+    );
+    let empty = Setup {
+        id: "exercises-sync-empty",
+        cli: &[],
+        files: &[PLAIN, ("tutor/synced-solved.json", "[]")],
+    };
+    let home = prepare_setup(&empty);
+    assert_same(
+        &home,
+        &["exercises", "sync", "two-sum"],
+        true,
+        "exercises.sync empty list file",
+    );
+    // A sealed home: the write differs on every run.
+    let sealed = Setup {
+        id: "exercises-sync-sealed",
+        cli: &[],
+        files: &[],
+    };
+    refuses(&sealed, &["exercises", "sync", "two-sum"], "sync sealed");
+    // Negative control: a corporate machine refuses (RoleError in Python).
+    let corporate = Setup {
+        id: "exercises-sync-corporate",
+        cli: &[],
+        files: &[PLAIN, ("machine.yaml", "role: corporate\n")],
+    };
+    refuses(
+        &corporate,
+        &["exercises", "sync", "two-sum"],
+        "sync corporate",
+    );
+    let bad = Setup {
+        id: "exercises-sync-bad",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "tutor/synced-solved.json",
+                "{\"exercises\": [1, \"two-sum\"]}",
+            ),
+        ],
+    };
+    refuses(&bad, &["exercises", "sync", "two-sum"], "sync odd list");
+}
+
+#[test]
+fn exercises_submit_matches_python() {
+    strict(NOW);
+    // Route key: "exercises.submit".
+    let setup = Setup {
+        id: "exercises-submit",
+        cli: &[],
+        files: &[PLAIN, ("answer.py", "def f(x):\n    return x\n")],
+    };
+    let home = prepare_setup(&setup);
+    assert_same(
+        &home,
+        &["exercises", "submit", "two-sum", "no-such-answer.py"],
+        true,
+        "exercises.submit missing file",
+    );
+    let answer = data_path(&home, "answer.py");
+    assert_same(
+        &home,
+        &["exercises", "submit", "no-such-exercise", &answer],
+        true,
+        "exercises.submit unknown id",
+    );
+    assert_same(
+        &home,
+        &[
+            "exercises",
+            "submit",
+            "no-such-exercise",
+            &answer,
+            "--seconds",
+            "30",
+        ],
+        true,
+        "exercises.submit unknown id with seconds",
+    );
+    // An id with a quote: KeyError's repr quotes it another way.
+    assert!(
+        !assert_same(
+            &home,
+            &["exercises", "submit", "it's", &answer],
+            false,
+            "quoted id"
+        ),
+        "exercises.submit quoted id served"
+    );
+    let terms = Setup {
+        id: "exercises-submit-terms",
+        cli: &[],
+        files: &[PLAIN, TERMS],
+    };
+    refuses(
+        &terms,
+        &[
+            "exercises",
+            "submit",
+            "no-such-exercise",
+            "no-such-answer.py",
+        ],
+        "submit redaction",
+    );
+    let corporate = Setup {
+        id: "exercises-submit-corporate",
+        cli: &[],
+        files: &[PLAIN, ("machine.yaml", "role: corporate\n")],
+    };
+    refuses(
+        &corporate,
+        &[
+            "exercises",
+            "submit",
+            "no-such-exercise",
+            "no-such-answer.py",
+        ],
+        "submit corporate",
+    );
+}

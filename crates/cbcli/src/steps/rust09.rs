@@ -36,6 +36,8 @@ pub const COMMANDS: &[&str] = &[
     "work.priority.set",
     "work.priority.remove",
     "work.impact",
+    "work.feed.pull",
+    "work.review-ask",
 ];
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
@@ -48,6 +50,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.task-set" => task_set(args, ctx),
         "work.done" => done(args, ctx),
         "work.impact" => impact::run(args, ctx),
+        "work.feed.pull" => no_sources::feed_pull(ctx),
+        "work.review-ask" => no_sources::review_ask(args, ctx),
         "work.priority.show" | "work.priority.set" | "work.priority.remove" => {
             priority::run(name, args, ctx)
         }
@@ -1023,5 +1027,127 @@ mod priority {
             ],
         );
         served(format!("{SAVED}{}", summary_text(&after, &counts)), 0)
+    }
+}
+
+/// `work feed pull` and `work review-ask` where Python never reaches the
+/// network: no plugin, no base evidence files, and neither
+/// `work/sources.yaml` nor `work/connectors.yaml` exists, so
+/// `evidence.sources_list()` is empty.
+/// - `work feed pull` prints its "no feed connectors" line after one
+///   `work.feed.pull` row with zero counts.
+/// - `work review-ask URL` (no `--check`) stops at `parse_url` or at
+///   `_connector` ("no github connector"), exit 2.
+mod no_sources {
+    use super::work::{self, plain, quote, served};
+    use super::Ctx;
+    use crate::args::{Parsed, Value};
+    use crate::Outcome;
+    use std::path::{Path, PathBuf};
+
+    fn absent(path: &Path) -> Option<bool> {
+        match std::fs::symlink_metadata(path) {
+            Ok(_) => Some(false),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(true),
+            Err(_) => None,
+        }
+    }
+
+    // Copied from `rust07::repo_root` (private there).
+    fn repo_root() -> Option<PathBuf> {
+        match std::env::var("CAREERBREW_NATIVE_REPO") {
+            Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
+            Ok(_) => None,
+            Err(_) => Some(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))),
+        }
+    }
+
+    /// True only when `evidence.sources_list()` is surely empty and no
+    /// plugin policy applies.
+    fn nothing(ctx: &Ctx) -> Option<()> {
+        if ctx.redact_inputs_present() || !ctx.root.to_str()?.starts_with('/') {
+            return None;
+        }
+        let empty = [
+            ctx.root.join("plugins.lock.json"),
+            ctx.root.join("plugins"),
+            ctx.root.join("agentbrew"),
+            ctx.root.join("work/sources.yaml"),
+            ctx.root.join("work/connectors.yaml"),
+            repo_root()?.join("knowledge/evidence_sources"),
+        ];
+        for path in &empty {
+            if !absent(path)? {
+                return None;
+            }
+        }
+        Some(())
+    }
+
+    pub(super) fn feed_pull(ctx: &Ctx) -> Option<Outcome> {
+        nothing(ctx)?;
+        work::emit(
+            ctx,
+            "work.feed.pull",
+            &[
+                ("errors", "0".to_owned()),
+                ("new", "0".to_owned()),
+                ("sources", "0".to_owned()),
+                ("status", quote("ok")),
+            ],
+        );
+        served(
+            "no feed connectors: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull\n"
+                .to_owned(),
+            0,
+        )
+    }
+
+    /// `[\w.-]+` on ASCII text.
+    fn word(text: &str) -> bool {
+        !text.is_empty()
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.' || b == b'-')
+    }
+
+    /// `review_ask.PR_URL.match(url.strip())` on printable ASCII.
+    fn is_pr_url(url: &str) -> bool {
+        let url = url.trim_matches(' ');
+        let Some(rest) = url
+            .strip_prefix("https://")
+            .or_else(|| url.strip_prefix("http://"))
+        else {
+            return false;
+        };
+        let parts: Vec<&str> = rest.splitn(5, '/').collect();
+        if parts.len() < 5 || parts[0].is_empty() || parts[3] != "pull" {
+            return false;
+        }
+        if !word(parts[1]) || !word(parts[2]) {
+            return false;
+        }
+        // `\d+` then anything (`match`, not `fullmatch`).
+        parts[4].bytes().next().is_some_and(|b| b.is_ascii_digit())
+    }
+
+    pub(super) fn review_ask(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+        if !matches!(args.get("check"), Value::Missing) {
+            return None;
+        }
+        let url = args.text("url")?;
+        if !plain(url) {
+            return None;
+        }
+        nothing(ctx)?;
+        let message = if is_pr_url(url) {
+            "no github connector (fix: careerbrew connect github)".to_owned()
+        } else {
+            let head: String = url.chars().take(80).collect();
+            format!(
+                "not a pull request link: {head} (fix: pass https://<host>/<owner>/<repo>/pull/<number>)"
+            )
+        };
+        served(format!("error: {message} (breaks US-90)\n"), 2)
     }
 }

@@ -156,9 +156,10 @@ fn production_route_and_shipped_inventory_stay_untouched_by_the_component() {
         .filter(|record| record[0].starts_with("learn."))
         .collect::<Vec<_>>();
     assert_eq!(learn.len(), 14);
-    // The CLI step module rust12 serves these seven through careerbrew-native
-    // (`crates/cbcli/src/steps/rust12.rs`); every other learn command stays on Python.
-    const NATIVE: [&str; 7] = [
+    // The CLI step modules rust12 (the first seven) and rust17 (the last six)
+    // serve these through careerbrew-native (`crates/cbcli/src/steps/`);
+    // only learn.replay.measure stays on Python.
+    const NATIVE: [&str; 13] = [
         "learn.list",
         "learn.note",
         "learn.status",
@@ -166,6 +167,12 @@ fn production_route_and_shipped_inventory_stay_untouched_by_the_component() {
         "learn.tour.approve",
         "learn.tour.export",
         "learn.concepts",
+        "learn.start",
+        "learn.answer",
+        "learn.replay.list",
+        "learn.replay.start",
+        "learn.replay.check",
+        "learn.tour.add",
     ];
     for record in &learn {
         let expected = if NATIVE.contains(&record[0]) {
