@@ -39,4 +39,4 @@ and session-record rules. Keep career records local under the plugin privacy pol
 
 ## Iterate
 
-After each judged gain, note in the PR or task (never with the owner's text) how many judges cited the pointer and why a gain failed. If the behavior should change, update this skill and add a case in `evals/cases/`.
+After each judged gain, add one line to `skills/careerbrew-career-gains/LESSONS.md`: how many judges cited the pointer, the result, and why a gain failed (never the owner's text). If the behavior should change, update this skill and add a case in `evals/cases/`.
