@@ -68,7 +68,7 @@ expect "$(cb telemetry send)" "you said no" "off sends nothing"
 cb telemetry on >/dev/null
 CAREERBREW_TELEMETRY_URL="http://127.0.0.1:9" cb day watch once >/dev/null || fail "the watcher survives a dead endpoint"
 # Reading the count back (issue #365): one number on stdout from a recorded PostHog answer, a coverage note on stderr.
-readkey="phx_syntheticE2Eread"  # a made-up value of the personal key shape, never a real key
+readkey="phx_fakeE2Eread"  # a made-up value of the personal key shape (short: S22 flags 16+ characters), never a real key
 err="$SCRATCH/users.err"
 out="$(CAREERBREW_HTTP_FIXTURES="$FIX/http" CAREERBREW_POSTHOG_PERSONAL_KEY="$readkey" cb telemetry users --days 28 2>"$err")" || fail "telemetry users exits 0 on a recorded answer"
 [ "$out" = 42 ] || fail "telemetry users prints only the count (got $out)"

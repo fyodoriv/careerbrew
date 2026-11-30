@@ -1062,7 +1062,7 @@ def test_the_sign_in_result_reaches_the_local_log_as_an_id(home, monkeypatch):
 
 
 # ---------- telemetry users (issue #365): the careerbrew bet's measure ----------
-READ_KEY = "phx_synthetic0read0key"  # a made-up value of the personal key shape, never a real key
+READ_KEY = "phx_fake0read0k"  # a made-up value of the personal key shape (short: S22 flags 16+ characters), never a real key
 FIXTURES_HTTP = ROOT / "tests" / "fixtures" / "http"
 
 
