@@ -395,3 +395,21 @@ def test_no_session_models_in_models_yaml_is_a_clear_error(monkeypatch):
     monkeypatch.setattr(models, "session_models", lambda: {})
     with pytest.raises(indie.IndieError, match="config/models.yaml has no session_models alias 'opus'"):
         indie.session_start()
+
+
+@pytest.mark.parametrize("raw", [{"opus": ""}, {"opus": None}, {"opus": "  "}, ["opus"], "opus"])
+def test_a_blank_or_malformed_session_model_is_never_passed_on(monkeypatch, raw):
+    from careerbrew import models, store
+
+    real = store.read_yaml
+    monkeypatch.setattr(store, "read_yaml", lambda path, default=None: {"session_models": raw} if path.name == "models.yaml" else real(path, default))
+    assert models.session_models() == {}
+    with pytest.raises(indie.IndieError, match="session_models"):
+        indie.session_start()
+
+
+def test_the_shipped_models_yaml_has_the_default_session_alias():
+    from careerbrew import config, models
+
+    known = models.session_models()
+    assert known[str(config.DEFAULTS["indie_session_model"][0])].startswith("claude-")

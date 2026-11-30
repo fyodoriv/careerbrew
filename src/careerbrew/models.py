@@ -54,7 +54,11 @@ def routes() -> list[Route]:
 def session_models() -> dict[str, str]:
     """Alias to model id for agent sessions careerbrew asks a host to start (`session_models` in models.yaml)."""
     cfg = store.read_yaml(paths.config_dir() / "models.yaml", {}) or {}
-    return {str(k): str(v) for k, v in (cfg.get("session_models") or {}).items()}
+    raw = cfg.get("session_models") if isinstance(cfg, dict) else None
+    if not isinstance(raw, dict):
+        return {}
+    # A blank or non-text id is left out, so a session never starts with "" or "None" as its model.
+    return {str(k): v.strip() for k, v in raw.items() if isinstance(v, str) and v.strip()}
 
 
 def _on_this_machine(r: Route) -> bool:
