@@ -27,9 +27,10 @@ refute "$out" "CedarCo" "old Adzuna posting is not reported as freshly fetched"
 expect "$(cb jobs preset 2>&1 || true)" "--force" "error case: preset never overwrites silently"
 # levels.fyi through its official free MCP server (issue #317), on recorded synthetic replies: open jobs with
 # their pay, the apply link, and a company's staff-level median for a posting that names no pay.
-printf 'sources:\n  - kind: levels\n    query: staff software engineer\n' | data_write jobs/sources.yaml
+# Pay by level needs the user's own levels.fyi sign-in: `token` is a reference to it (a synthetic value here).
+printf 'sources:\n  - kind: levels\n    query: staff software engineer\n    token: env:LEVELS_FYI_TOKEN\n' | data_write jobs/sources.yaml
 printf 'remote: required\nregions_ok: [global, us]\nmin_salary: 250000\n' | data_write jobs/criteria.yaml
-out="$(cb jobs scan --no-cache)"
+out="$(LEVELS_FYI_TOKEN=synthetic-levels-token cb jobs scan --no-cache)"
 expect "$out" "scanned 3 posting(s) from 1 source(s); 2 pass your criteria; by source: levels.fyi 3" "levels.fyi postings are counted in the summary"
 expect "$out" "not-remote=1" "an office job is filtered when remote is required"
 out="$(cb jobs list --top 5 --json)"

@@ -23,11 +23,17 @@ def _sse(result: dict) -> str:
     return f"event: message\ndata: {json.dumps(reply)}\n\n"
 
 
+TOKEN_ENV = "CAREERBREW_TEST_LEVELS_TOKEN"
+TOKEN_REF = f"env:{TOKEN_ENV}"
+STUB_TOKENS: list[str | None] = []  # module scope, cleared by each `stub`: the token the stub saw on each call
+
+
 @pytest.fixture
 def levels_home(home, monkeypatch):
     monkeypatch.setenv("CAREERBREW_HTTP_FIXTURES", str(FIXTURES / "http"))
+    monkeypatch.setenv(TOKEN_ENV, "synthetic-levels-token")  # a stand-in for the user's own sign-in token
     (home / "jobs").mkdir(parents=True, exist_ok=True)
-    (home / "jobs" / "sources.yaml").write_text(yaml.safe_dump({"sources": [{"kind": "levels", "query": "staff software engineer"}]}))
+    (home / "jobs" / "sources.yaml").write_text(yaml.safe_dump({"sources": [{"kind": "levels", "query": "staff software engineer", "token": TOKEN_REF}]}))
     (home / "jobs" / "criteria.yaml").write_text(yaml.safe_dump({"remote": "required", "min_salary": 250000, "regions_ok": ["global", "us"]}))
     return home
 
@@ -38,13 +44,15 @@ def stub(monkeypatch):
     calls: list[tuple[str, dict]] = []
     replies: dict[str, list[dict]] = {}
 
-    def fake(tool, arguments, *, timeout=levels.TIMEOUT_S):
+    def fake(tool, arguments, *, timeout=levels.TIMEOUT_S, token=None):
         calls.append((tool, arguments))
+        STUB_TOKENS.append(token)
         queue = replies.get(tool) or [{}]
         return queue.pop(0) if len(queue) > 1 else queue[0]
 
     monkeypatch.delenv("CAREERBREW_HTTP_FIXTURES", raising=False)
     monkeypatch.setattr(levels, "call", fake)
+    STUB_TOKENS.clear()
     return calls, replies
 
 
@@ -107,6 +115,7 @@ def test_a_live_call_posts_json_rpc_and_waits_its_turn(monkeypatch):
     assert url == "https://mcp.levels.fyi/" and timeout == levels.TIMEOUT_S
     assert body == {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "search-jobs", "arguments": {"query": "staff engineer"}}}
     assert headers["Accept"] == "application/json, text/event-stream"
+    assert "Authorization" not in headers, "no sign-in header without the user's own token"
     assert sleeps == [pytest.approx(levels.MIN_GAP_S - 1.0)], "the second call waits so a scan stays under 20 calls a minute"
     assert levels.CALLS_PER_MINUTE < 20
 
@@ -115,6 +124,7 @@ def test_a_live_call_posts_json_rpc_and_waits_its_turn(monkeypatch):
     "exc, words",
     [
         (urllib.error.HTTPError("https://mcp.levels.fyi/", 429, "Too Many Requests", {}, None), "rate limit"),  # type: ignore[arg-type]
+        (urllib.error.HTTPError("https://mcp.levels.fyi/", 401, "Unauthorized", {}, None), "did not accept the sign-in token"),  # type: ignore[arg-type]
         (urllib.error.HTTPError("https://mcp.levels.fyi/", 503, "Unavailable", {}, None), "HTTP 503"),  # type: ignore[arg-type]
         (TimeoutError("timed out"), "did not answer in 30 s"),
         (urllib.error.URLError(OSError("no route")), "unreachable"),
@@ -130,6 +140,22 @@ def test_network_failures_are_clear_errors(exc, words, monkeypatch):
     monkeypatch.setattr(levels.connectors, "open_url", boom)
     with pytest.raises(levels.LevelsError, match=words):
         levels.call("search-jobs", {})
+
+
+def test_the_users_own_token_goes_only_in_the_bearer_header(monkeypatch):
+    monkeypatch.delenv("CAREERBREW_HTTP_FIXTURES", raising=False)
+    monkeypatch.setattr(levels.time, "sleep", lambda _s: None)
+    seen: list = []
+
+    def fake_open(req, timeout):
+        seen.append((req.data, dict(req.header_items())))
+        return _Reply(_sse({"companies": []}).encode())
+
+    monkeypatch.setattr(levels.connectors, "open_url", fake_open)
+    levels.call("get-salaries-by-company-level", {"companySlugs": ["exampleco"]}, token="synthetic-levels-token")
+    data, headers = seen[0]
+    assert headers["Authorization"] == "Bearer synthetic-levels-token"
+    assert b"synthetic-levels-token" not in data, "the token is never in the request body"
 
 
 def test_the_host_policy_applies(monkeypatch):
@@ -193,9 +219,11 @@ def test_level_pay_is_looked_up_five_companies_a_call_for_postings_with_no_pay(l
     calls, replies = stub
     jobs = [{"jobId": f"j{i}", "title": "Staff Software Engineer", "company": f"Co {i}", "companySlug": f"co-{i}", "workArrangement": "remote", "locations": []} for i in range(7)]
     replies["search-jobs"] = [{"jobs": jobs, "nextOffset": None}]
-    store.write_yaml(levels_home / "jobs" / "sources.yaml", {"sources": [{"kind": "levels", "pay_band_companies": 6}]})
+    store.write_yaml(levels_home / "jobs" / "sources.yaml", {"sources": [{"kind": "levels", "pay_band_companies": 6, "token": TOKEN_REF}]})
     sources.scan()
     bands = [args for tool, args in calls if tool == "get-salaries-by-company-level"]
+    sent = {tool: token for (tool, _), token in zip(calls, STUB_TOKENS, strict=True)}
+    assert sent == {"search-jobs": None, "get-salaries-by-company-level": "synthetic-levels-token"}, "the token goes only with the pay call"
     assert [b["companySlugs"] for b in bands] == [["co-0", "co-1", "co-2", "co-3", "co-4"], ["co-5"]], "at most 5 a call, capped at 6"
     assert all(b["jobFamilySlug"] == "software-engineer" and b["locationSlug"] == "united-states" for b in bands)
 
@@ -242,10 +270,36 @@ def test_jobs_found_before_a_failure_are_kept(levels_home, stub, monkeypatch):
     replies["search-jobs"] = [{"jobs": [{"jobId": "a", "title": "Staff Engineer", "company": "ExampleCo", "companySlug": "exampleco", "workArrangement": "remote"}], "nextOffset": 25}]
     real = levels.call
 
-    def second_page_fails(tool, arguments, *, timeout=levels.TIMEOUT_S):
+    def second_page_fails(tool, arguments, *, timeout=levels.TIMEOUT_S, token=None):
         if arguments.get("offset"):
             raise levels.LevelsError("levels.fyi rate limit reached")
-        return real(tool, arguments, timeout=timeout)
+        return real(tool, arguments, timeout=timeout, token=token)
 
     monkeypatch.setattr(levels, "call", second_page_fails)
     assert [p.id for p in sources.scan()] == ["levels:a"]
+
+
+@pytest.mark.parametrize("with_ref", [False, True])
+def test_without_a_sign_in_the_jobs_come_in_and_no_pay_is_asked_for(levels_home, stub, monkeypatch, with_ref):
+    """levels.fyi answers pay by level only for a signed-in user: no token, or one that does not resolve, skips it."""
+    calls, replies = stub
+    replies["search-jobs"] = [{"jobs": [{"jobId": "a", "title": "Staff Engineer", "company": "ExampleCo", "companySlug": "exampleco", "workArrangement": "remote"}]}]
+    monkeypatch.delenv(TOKEN_ENV, raising=False)
+    store.write_yaml(levels_home / "jobs" / "sources.yaml", {"sources": [{"kind": "levels", "token": TOKEN_REF} if with_ref else {"kind": "levels"}]})
+    assert [p.id for p in sources.scan()] == ["levels:a"]
+    assert [tool for tool, _ in calls] == ["search-jobs"]
+
+
+def test_a_sign_in_refusal_keeps_the_jobs(levels_home, stub, monkeypatch):
+    _calls, replies = stub
+    replies["search-jobs"] = [{"jobs": [{"jobId": "a", "title": "Staff Engineer", "company": "ExampleCo", "companySlug": "exampleco", "workArrangement": "remote"}]}]
+    fake = levels.call
+    refusal = 'event: message\ndata: {"jsonrpc":"2.0","id":1,"result":{"isError":true,"content":[{"type":"text","text":"Sign in to Levels.fyi (free) to use get-salaries-by-company-level."}]}}\n'
+
+    def refuse_pay(tool, arguments, *, timeout=levels.TIMEOUT_S, token=None):
+        if tool == "get-salaries-by-company-level":
+            return levels._parse(refusal)
+        return fake(tool, arguments, timeout=timeout, token=token)
+
+    monkeypatch.setattr(levels, "call", refuse_pay)
+    assert [p.id for p in sources.scan()] == ["levels:a"], "an expired or refused sign-in never drops the jobs"

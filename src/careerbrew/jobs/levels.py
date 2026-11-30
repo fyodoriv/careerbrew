@@ -12,6 +12,12 @@ What leaves the machine: the search filters only (role words, a location slug, w
 floor, company slugs). Never a name, a resume, or your own pay. `ALLOWED_TOOLS` is the only list of tools
 code may call; `add-salary-submission`, `upload-resume`, `get-profile` and `send-feedback` are never on it.
 
+Pay by company level (`get-salaries-by-company-level`) needs a signed-in levels.fyi account; without one the
+tool answers "Sign in to Levels.fyi (free)". A user who signs in with their own free account may give the levels
+source a `token:` secret reference (keychain:, op:// or env:) to their own OAuth access token; careerbrew sends it
+only on that call, as `Authorization: Bearer`, and never stores, logs or prints it. levels.fyi grants free access
+for personal, non-commercial use only, so careerbrew ships no shared token and no client secret.
+
 Tests and e2e runs set `CAREERBREW_HTTP_FIXTURES=<dir>`. Then a call reads the recorded reply
 `<dir>/mcp.levels.fyi/<tool>.sse` instead of the network.
 """
@@ -82,8 +88,10 @@ def _wait_turn() -> None:
     _LAST_CALL[0] = time.monotonic()
 
 
-def call(tool: str, arguments: dict[str, Any], *, timeout: float = TIMEOUT_S) -> Any:
-    """Call one read-only levels.fyi tool and return its parsed JSON result."""
+def call(tool: str, arguments: dict[str, Any], *, timeout: float = TIMEOUT_S, token: str | None = None) -> Any:
+    """Call one read-only levels.fyi tool and return its parsed JSON result.
+
+    `token` is the user's own levels.fyi access token, sent as a bearer header; it is never logged or cached."""
     if tool not in ALLOWED_TOOLS:
         raise LevelsError(f"careerbrew never calls the levels.fyi tool {tool}")
     connectors.check_host(ENDPOINT)
@@ -93,11 +101,10 @@ def call(tool: str, arguments: dict[str, Any], *, timeout: float = TIMEOUT_S) ->
             raise LevelsError(f"no fixture for levels.fyi {tool}")
         return _parse(fixture.read_text(encoding="utf-8"))
     body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}
-    req = urllib.request.Request(
-        ENDPOINT,
-        data=json.dumps(body).encode(),
-        headers={"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "User-Agent": f"careerbrew/0.2 (personal job search; contact via {CONTACT})"},
-    )
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "User-Agent": f"careerbrew/0.2 (personal job search; contact via {CONTACT})"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(ENDPOINT, data=json.dumps(body).encode(), headers=headers)
     _wait_turn()
     try:
         with connectors.open_url(req, timeout=timeout) as resp:
@@ -108,6 +115,8 @@ def call(tool: str, arguments: dict[str, Any], *, timeout: float = TIMEOUT_S) ->
                 raw = exc.partial
             text = raw.decode("utf-8", "replace")
     except urllib.error.HTTPError as exc:
+        if exc.code == 401:
+            raise LevelsError("levels.fyi did not accept the sign-in token (it lasts one hour); sign in again and update the token") from exc
         if exc.code == 429:
             raise LevelsError("levels.fyi rate limit reached (20 calls a minute without a sign-in); try again in a minute") from exc
         raise LevelsError(f"levels.fyi answered HTTP {exc.code}") from exc
@@ -118,11 +127,12 @@ def call(tool: str, arguments: dict[str, Any], *, timeout: float = TIMEOUT_S) ->
     return _parse(text)
 
 
-def cached_call(tool: str, arguments: dict[str, Any], ttl_seconds: float, no_cache: bool = False) -> Any:
+def cached_call(tool: str, arguments: dict[str, Any], ttl_seconds: float, no_cache: bool = False, token: str | None = None) -> Any:
     """`call`, cached by the tool and its arguments (AGENTS.md rule 10): the same search never runs twice in `ttl_seconds`."""
     if no_cache:
-        return call(tool, arguments)
-    value, _hit = store.cached(["levels", tool, json.dumps(arguments, sort_keys=True)], lambda: call(tool, arguments), ttl_seconds=ttl_seconds)
+        return call(tool, arguments, token=token)
+    # The token is not part of the key: the answer depends on the filters only, and a key never holds a secret.
+    value, _hit = store.cached(["levels", tool, json.dumps(arguments, sort_keys=True)], lambda: call(tool, arguments, token=token), ttl_seconds=ttl_seconds)
     return value
 
 
@@ -158,13 +168,15 @@ def save_bands(reply: dict[str, Any], location: str, family: str, names: dict[st
     return n
 
 
-def lookup_bands(names: dict[str, str], *, location: str, family: str, no_cache: bool = False) -> int:
-    """Fetch the level pay of each company (slug -> plain name), five per call, and save them. Returns the companies with levels."""
+def lookup_bands(names: dict[str, str], *, location: str, family: str, no_cache: bool = False, token: str | None = None) -> int:
+    """Fetch the level pay of each company (slug -> plain name), five per call, and save them. Returns the companies with levels.
+
+    levels.fyi answers this tool only for a signed-in user, so it needs `token` (see the module docstring)."""
     found = 0
     unique = [s for s in names if s]
     for i in range(0, len(unique), BATCH):
         args = {"jobFamilySlug": family, "locationSlug": location, "companySlugs": unique[i : i + BATCH]}
-        found += save_bands(cached_call("get-salaries-by-company-level", args, BANDS_TTL, no_cache) or {}, location, family, names)
+        found += save_bands(cached_call("get-salaries-by-company-level", args, BANDS_TTL, no_cache, token) or {}, location, family, names)
     return found
 
 

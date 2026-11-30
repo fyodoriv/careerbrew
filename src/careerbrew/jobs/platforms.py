@@ -223,7 +223,8 @@ def levels(src: dict[str, Any], no_cache: bool, vocab, origin: str) -> list[Post
     levels, for example [mid_staff, principal]), `location` (a levels.fyi location slug), `posted_within_days` (30),
     `pages` (2; each page holds up to 2 jobs from each of 25 companies), and for pay bands `pay_location`
     (united-states), `job_family` (software-engineer) and `pay_band_companies` (10: how many companies with no posted
-    pay get their level pay looked up). From the criteria: `remote: required` asks only for remote jobs, and
+    pay get their level pay looked up; levels.fyi answers that only with `token`, a secret reference to the user's own
+    sign-in token, and without it the jobs still come in with no band). From the criteria: `remote: required` asks only for remote jobs, and
     `min_salary` is the floor for the top of a posting's base pay range.
     """
     from . import criteria
@@ -267,8 +268,13 @@ def levels(src: dict[str, Any], no_cache: bool, vocab, origin: str) -> list[Post
                 break
         # Pay bands for companies whose postings name no pay: want.features uses their level median (jobs/levels.py).
         cap = int(src.get("pay_band_companies", 10))
-        if cap > 0 and slugs:
-            lv.lookup_bands(dict(list(slugs.items())[:cap]), location=str(src.get("pay_location") or "united-states"), family=str(src.get("job_family") or "software-engineer"), no_cache=no_cache)
+        if cap > 0 and slugs and src.get("token"):
+            try:
+                token = secrets.resolve(str(src["token"]))
+            except secrets.MissingSecretError:
+                token = None  # the jobs need no sign-in; only the bands wait for one
+            if token:
+                lv.lookup_bands(dict(list(slugs.items())[:cap]), location=str(src.get("pay_location") or "united-states"), family=str(src.get("job_family") or "software-engineer"), no_cache=no_cache, token=token)
     except lv.LevelsError as exc:
         if not out:
             raise SourceUnavailableError(str(exc)) from exc
