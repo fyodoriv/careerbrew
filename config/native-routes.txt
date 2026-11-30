@@ -147,7 +147,7 @@ work.team.list native
 work.team.feed native
 work.standup native
 work.review-ask native
-work.focus python
+work.focus native
 work.note native
 work.promo native
 work.gaps native
@@ -207,9 +207,9 @@ day.inbox native
 day.accept-all native
 day.dismiss-all native
 day.reopen native
-day.send python
+day.send native
 day.pm-sent native
-day.pm-grade python
+day.pm-grade native
 day.accept native
 day.dismiss native
 day.answer native

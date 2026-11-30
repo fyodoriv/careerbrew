@@ -3484,10 +3484,20 @@ binary (90.1%). The other 25 stay `python`, each with a reason and an issue:
 | --- | --- | --- |
 | `rust-28a` | starts processes or a browser | start, serve, open, notify.open, checkup |
 | `rust-28b` | runs git, gh or pytest | learn.replay.measure, peer.status, day.start, day.run, indie.run, machine.new-user, work.collect |
-| `rust-28c` | shared Python logic not ported (day log build, plugin policy) | day.send, day.pm-grade, work.focus, connect, plugin.new, machine.ready |
+| `rust-28c` | shared Python logic not ported (day log build, plugin policy) | connect, plugin.new, machine.ready; day.send, day.pm-grade and work.focus are native for a home with no career data only (see below) |
 | `rust-28d` | random output on each run | cards.grade, backup.create (native since rust-28d: an f64 port of py-fsrs with its own fuzz draw, and a native backup; their tests compare the fuzzed due by py-fsrs's range and the backup by its decrypted files) |
 | `rust-28e` | time budget only | metrics.weekly, metrics.field, work.project.import, work.project.absorb, work.linkedin |
 | **Total** | 5 issues | **25 commands** |
+
+**rust-28c, first slice (`crates/cbcli/src/steps/rust28c.rs`):** `work focus`,
+`day pm-grade` and `day send` route `native`, but the native binary serves
+them only for a data folder with no career data yet (no settings, tasks,
+results, calendar, projects, feed or evidence). There the planner places
+nothing and the ladder is the built-in `generic-swe` at `senior`, so every
+output depends only on the clock. Any other home, a terminal stdout, a
+`CAREERBREW_NOW` pin with an offset, `day send --yes` and `day send --text`
+exit 64 and run in Python. The full planner, day log, focus and ladder grade
+port is still open under `rust-28c`.
 
 **What still needs Python, even for native commands:**
 
