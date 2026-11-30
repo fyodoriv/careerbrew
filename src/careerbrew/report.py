@@ -3,7 +3,7 @@
 The page is self-contained: inline CSS (light and dark), no network, no JavaScript. It has three
 sections, what needs you first: Blockers (why, and the fix), Next (each action with its exact
 command), and Done (with evidence: counts, ids, PRs, the commands run). Long runs: `scripts/checkup.sh`, `careerbrew` with
-no command, `review`, `work collect`, `day plan`, `day render`, `checkup`, `machine ready`, `machine new-user`,
+no command, `review`, `day sessions-page`, `work collect`, `day plan`, `day render`, `checkup`, `machine ready`, `machine new-user`,
 and `plugin new` (`runs.py`). With pages on, a run prints only the page path and one summary line
 (its key counts first); `careerbrew report latest` prints the page's items as text.
 
@@ -26,7 +26,7 @@ import json
 import re
 import shutil
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -50,6 +50,20 @@ class Item:
     detail: str = ""  # page only: may hold business text (a task title), never in the summary
 
 
+Cell = str | tuple[str, str]  # text, or (text, https link)
+
+
+@dataclass
+class Table:
+    """A page-only table: every cell is escaped, a link cell keeps only an http(s) href. Never in the summary."""
+
+    title: str
+    headers: list[str]
+    rows: Sequence[Sequence[Cell]] = field(default_factory=list)
+    foot: Sequence[Cell] = field(default_factory=list)  # a totals row
+    empty: str = "Nothing here."
+
+
 @dataclass
 class Run:
     run: str  # short id: repo-checkup, start, review, work-collect, day-plan, checkup, machine-ready, machine-new-user, plugin-new
@@ -61,6 +75,7 @@ class Run:
     counts: dict[str, int | float] = field(default_factory=dict)
     commands: list[str] = field(default_factory=list)
     logs: list[tuple[str, str]] = field(default_factory=list)  # page only: (title, text) shown folded under Details
+    tables: list[Table] = field(default_factory=list)  # page only: shown before the sections; empty sections are then left out
     verdict: str = ""  # one line at the top; empty: careerbrew's own words for the status
     headline: str = ""  # the run's key fact in counts (e.g. "corporate readiness: 7/9"): in the summary line, never business text
     failed: bool = False  # blocked even with no blocker item (a run that exited non-zero)
@@ -91,11 +106,11 @@ def folder() -> Path:
 
 CSS = """
 :root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;
---good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--good-bg:#e9f5e9;--bad-bg:#fbeaea}
+--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;
---muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--good-bg:#1f2e1f;--bad-bg:#3a2424}}
+--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}
 :root[data-theme="dark"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;
---good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--good-bg:#1f2e1f;--bad-bg:#3a2424}
+--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,"Segoe UI",sans-serif}
 main{max-width:860px;margin:0 auto;padding:24px 16px 48px}
@@ -117,6 +132,9 @@ pre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0
 .blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}
 .empty{color:var(--muted);margin:0}
 details{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}
+.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+th{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}
 footer{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
 """
 
@@ -143,6 +161,30 @@ def _section(title: str, kind: str, items: list[Item], empty: str) -> str:
     tag = "ol" if kind == "next" else "ul"
     body = f'<{tag} class="items">' + "".join(_item_html(it, kind) for it in items) + f"</{tag}>" if items else f'<p class="empty">{esc(empty)}</p>'
     return f'<section class="{kind}" aria-labelledby="h-{kind}"><h2 id="h-{kind}">{esc(title)} <span class="count">({len(items)})</span></h2>{body}</section>'
+
+
+def _cell(c: Cell, tag: str = "td") -> str:
+    if isinstance(c, tuple):
+        text, href = c
+        if re.match(r"^https?://", href):
+            return f'<{tag}><a href="{esc(href)}" target="_blank" rel="noopener">{esc(text)}</a></{tag}>'
+        c = text
+    return f"<{tag}>{esc(c)}</{tag}>"
+
+
+def _slug(title: str) -> str:
+    return "t-" + (re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "table")
+
+
+def _table(t: Table) -> str:
+    head = "".join(f'<th scope="col">{esc(h)}</th>' for h in t.headers)
+    if not t.rows:
+        body = f'<p class="empty">{esc(t.empty)}</p>'
+    else:
+        rows = "".join("<tr>" + "".join(_cell(c) for c in row) + "</tr>" for row in t.rows)
+        foot = "<tfoot><tr>" + "".join(_cell(c) for c in t.foot) + "</tr></tfoot>" if t.foot else ""
+        body = f'<div class="tbl"><table><thead><tr>{head}</tr></thead><tbody>{rows}</tbody>{foot}</table></div>'
+    return f'<section aria-labelledby="{_slug(t.title)}"><h2 id="{_slug(t.title)}">{esc(t.title)} <span class="count">({len(t.rows)})</span></h2>{body}</section>'
 
 
 _ISO_DAY = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b(?![T\d])")
@@ -189,17 +231,19 @@ def render(r: Run) -> str:
         who = "Holds the run's own output. Keep it on this machine; do not publish it."
     logs = "".join(f"<details><summary>{esc(t)}</summary><pre>{esc(text.rstrip()) or '(no output)'}</pre></details>" for t, text in r.logs)
     commands = "".join(f"<li><code>{esc(c)}</code></li>" for c in r.commands)
+    sections = [("Blockers", "blockers", r.blockers, "No blockers."), ("Next", "next", r.next, "Nothing to do next."), ("Done", "done", r.done, "Nothing finished in this run.")]
+    links = [(_slug(t.title), t.title, len(t.rows)) for t in r.tables] + [(f"h-{k}", t, len(items)) for t, k, items, _ in sections if items or not r.tables]
+    jump = " · ".join(f'<a href="#{esc(i)}">{esc(t)} ({n})</a>' for i, t, n in links)
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         f"<title>{esc(_words(r.title))}</title><style>{CSS}</style></head><body><main>"
         f'<h1>{esc(_words(r.title))}</h1><p class="muted small">{esc(_when(r.at))}' + (f" · run <code>{esc(r.id)}</code>" if r.id else "") + "</p>"
         f'<p class="status status-{r.status}" role="status"><strong>Verdict:</strong> {esc(verdict)}</p>'
         + (f'<p class="headline">{esc(_words(r.headline))}</p>' if r.headline else "")
-        + f'<p class="small jump"><a href="#h-blockers">Blockers ({len(r.blockers)})</a> · <a href="#h-next">Next ({len(r.next)})</a> · <a href="#h-done">Done ({len(r.done)})</a></p>'
+        + f'<p class="small jump">{jump}</p>'
         + (f'<ul class="kpis">{kpis}</ul>' if kpis else "")
-        + _section("Blockers", "blockers", r.blockers, "No blockers.")
-        + _section("Next", "next", r.next, "Nothing to do next.")
-        + _section("Done", "done", r.done, "Nothing finished in this run.")
+        + "".join(_table(t) for t in r.tables)
+        + "".join(_section(t, k, items, e) for t, k, items, e in sections if items or not r.tables)
         + (f'<section class="commands" aria-labelledby="h-commands"><h2 id="h-commands">Commands run</h2><ul class="items">{commands}</ul></section>' if commands else "")
         + (f'<section aria-labelledby="h-details"><h2 id="h-details">Details</h2>{logs}</section>' if logs else "")
         + f"<footer><p>{who}</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew {esc(__version__)}.</p></footer>"

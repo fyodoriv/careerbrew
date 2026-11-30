@@ -2157,6 +2157,25 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 |---|---|---|
 | five judges named, no padding, the owner picks, a saved option stays a question, privacy | `tests/e2e/us-114-bet-options.sh` | `indie.decide` |
 
+## US-115: See what was done today and what each session is working on
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: platform
+- **As** an owner who runs many agent sessions at once, **I want** the main `/work` or `/indie` session to keep one page of the day, **so that** I see in one place what needs me, what each session is doing, and what merged today.
+- **Acceptance criteria**:
+  - Given the host's session list as JSON on stdin, when the main session runs `careerbrew day sessions-page`, then one run page shows totals, Needed from you (every open ask), Sessions sorted 🔴 🟡 🟢 ⚪ with a totals row, and Done today (merged `feat`, `fix`, `perf` PRs and decisions).
+  - Given a session careerbrew also records, when the page is built, then careerbrew's attention wins, and a host `running: true` lifts it to working unless an ask is open; a host-only session is working when running, else soon.
+  - Given an unknown key, a wrong type, or an over-long string, when the command reads its input, then it exits non-zero with the field's name and never its value.
+  - Given the page, when an agent reads `careerbrew report latest --json` or the summary line, then it holds no session title, status line, ask, or PR name.
+  - Given a published page on `/indie`, when the main session saves its link with `--save-url`, then `--show-url` gives the same link back all day.
+- **Metric**: open asks on the page that the owner first saw there, of all asks answered that day. **Target**: every ask of the day is on the page before the owner answers it.
+- **Skill**: `skills/careerbrew-work-day`, `skills/careerbrew-indie`
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| order by attention, merge rules, strict input, no text in the summary, the day's artifact link | `tests/e2e/us-115-day-sessions-page.sh` | `report.write` |
+
 ## US-116: Measure my job search against my last one, and plan it week by week
 
 - **Host contract**: dual-host-shared-memory

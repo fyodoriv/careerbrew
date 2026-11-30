@@ -48,6 +48,7 @@ TERMINAL_ONLY = {
     "draft.check": "it reads two text files on your machine; the agent that saved the draft runs it",
     "draft.route": "it reads an ask file and a channel directory on your machine; the agent that handles the access ask runs it",
     "draft.judge": "it reads a draft file and a channel directory on your machine; the judge step runs it before the draft is saved",
+    "day.sessions-page": "it reads the host's session list as JSON on stdin; the main /work or /indie agent session runs it",
     "day.loop": "`run` keeps going until end of day and a pass can run for many minutes; the /work agent runs it in its own session",
 }
 CONFIRM = {

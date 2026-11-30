@@ -32,7 +32,7 @@ node	day.watch.running	rust-17	src/careerbrew/day/watch.py	140
 node	day.watch.start	rust-17	src/careerbrew/day/watch.py	488
 node	day.watch.stop	rust-17	src/careerbrew/day/watch.py	531
 node	notify.remind	rust-14	src/careerbrew/notify.py	680
-node	report.write	rust-24	src/careerbrew/report.py	248
+node	report.write	rust-24	src/careerbrew/report.py	292
 node	runs.work_day	rust-24	src/careerbrew/runs.py	175
 node	work.live.stop	rust-14	src/careerbrew/work/live.py	241
 node	work.sessions.request_wrap	rust-10	src/careerbrew/work/sessions.py	447

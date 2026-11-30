@@ -3707,6 +3707,43 @@ def cmd_day_history(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_day_sessions_page(a: argparse.Namespace) -> int:
+    """The main session's day page (US-115): the host pipes its session list as JSON on stdin; one run page."""
+    from . import report, runs
+    from .calendar import now
+    from .work import daypage, sessions
+    from .workday import questions
+
+    day = now().date().isoformat()
+    try:
+        if a.save_url:
+            daypage.save_url(day, a.save_url)
+            say(f"sessions page: artifact link saved for {day}")
+            return 0
+        if a.show_url:
+            url = daypage.read_url(day)
+            if not url:
+                say(f"sessions page: no artifact link saved for {day}")
+                return 1
+            print(url)
+            return 0
+        host = daypage.parse(sys.stdin.read())
+    except daypage.PageInputError as e:
+        say(f"error: {e} (US-115)")
+        return 2
+    try:
+        rows = sessions.listing()
+    except sessions.SessionError as e:
+        say(f"error: {e} (US-115)")
+        return 1
+    model = daypage.build(host, rows, questions.open_records())
+    before = next((s for s in report.all_summaries() if s.get("run") == "day-sessions" and str(s.get("at", ""))[:10] < day), None)
+    r = runs.day_sessions(model, day, int(before["counts"].get("prs_merged", 0)) if before else None)
+    if report.finish(r) is None:
+        say(report.summary_line(r))
+    return 0
+
+
 def cmd_day_render(_a: argparse.Namespace) -> int:
     from . import report, runs
     from .workday import plan as workday_plan
@@ -5043,6 +5080,9 @@ def build_parser() -> argparse.ArgumentParser:
     wrap.add_argument("--at", help="move today's wrap-up to local HH:MM; wrap-up and clock end must both stay before midnight; clears hold")
     wrap.add_argument("--hold", action="store_true", help="hold automatic wrap-up and clock ending until --at resumes it")
     sp.add_argument("--json", action="store_true", help="today's wrap-up time, hold and phase, without business text")
+    sp = add(dy, "sessions-page", cmd_day_sessions_page, "the main session's day page: what was done today and what each session is working on (host session list as JSON on stdin)")
+    sp.add_argument("--save-url", dest="save_url", help="save today's published artifact link for the page (https)")
+    sp.add_argument("--show-url", dest="show_url", action="store_true", help="print today's saved artifact link (exit 1 when none)")
     dq = dy.add_parser("question", help="the work day's question records: a step saves each ask (never asks mid-run); recheck drops closed ones before the one batched ask").add_subparsers(dest="action")
     sp = dq.add_parser("add", help="save a step's question for the batched ask: the ask, its options, your pick, and a recheck that says whether it is still open")
     sp.add_argument("step", help="the step that raises it, for example /careerbrew (see `careerbrew day run`)")

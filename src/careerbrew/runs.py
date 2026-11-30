@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from . import REPO, privacy
-from .report import Item, Run
+from .report import Item, Run, Table
 from .workday.timing import shown
 
 MAX_NEXT = 12
@@ -608,6 +608,58 @@ def indie_review(got: dict[str, Any]) -> Run:
     r.counts = {"weeks": len(got["weeks"]), "outcomes": sum(w["outcomes"] for w in got["weeks"]), "bets": len(got["bets"])}
     r.headline = f"indie review: {r.counts['outcomes']} outcome(s) in {len(got['weeks'])} week(s); agent-hours per outcome {t['earlier'] if t['earlier'] is not None else 'no-data'} -> {t['recent'] if t['recent'] is not None else 'no-data'}"
     r.commands = ["careerbrew indie review"]
+    return r
+
+
+def day_sessions(model: dict[str, Any], day: str, before_merged: int | None = None) -> Run:
+    """The main session's day page (US-115): totals, every open ask, each session by attention, and what merged today.
+
+    Session titles, status lines, asks and PR names are business text: they go into the page's tables only."""
+    from .work.sessions import ATTENTION
+
+    r = Run("day-sessions", f"Sessions for {day}")
+    c = model["counts"]
+    merged = model["merged"]
+    r.counts = {k: c[k] for k in ("now", "soon", "working", "done")}
+    r.counts["sessions"] = len(model["sessions"])
+    r.counts["open_asks"] = len(model["asks"])
+    r.counts["prs_merged"] = len(merged)
+    change = ""
+    if before_merged:  # % change only where a before number exists (the last page of an earlier day)
+        r.counts["merged_change_pct"] = round(100 * (len(merged) - before_merged) / before_merged)
+        change = f" ({r.counts['merged_change_pct']:+d}% vs {before_merged})"
+    names = {s["id"]: s["title"] for s in model["sessions"]}
+    asks = []
+    for q in model["asks"]:
+        step = str(q.get("step", ""))
+        who = names.get(step.removeprefix("session:"), step)
+        asks.append([q.get("text", ""), who, f"careerbrew day question close {q.get('id', '')} (after you answer)"])
+    r.tables.append(Table("Needed from you", ["Ask", "From", "Where to act"], asks, empty="Nothing needs you now."))
+    rows = []
+    for s in model["sessions"]:
+        pr: Any = ("#" + s["pr"].rstrip("/").rsplit("/", 1)[-1], s["pr"]) if s["pr"] else "no PR"
+        branch = s["branch"] or "-"
+        ci = f"CI {s['ci']}" if s["ci"] and s["ci"] != "none" else ""
+        repo = s["cwd"].rstrip("/").rsplit("/", 1)[-1] if s["cwd"] else "-"
+        waits = " until ".join(x for x in (s["waits"], s["deadline"]) if x) or "-"
+        rows.append([f"{ATTENTION[s['attention']]['emoji']} {s['title']}", repo, f"{branch} {ci}".strip(), pr, s["doing"] or "-", waits, s["ask"] or "-"])
+    foot = [
+        f"{len(rows)} session(s)",
+        f"{len({row[1] for row in rows if row[1] != '-'})} repo(s)",
+        "",
+        f"{sum(1 for s in model['sessions'] if s['pr'])} PR(s)",
+        "",
+        f"{sum(1 for s in model['sessions'] if s['waits'])} waiting",
+        f"{sum(s['asks'] for s in model['sessions'])} ask(s)",
+    ]
+    r.tables.append(Table("Sessions", ["Session", "Repo", "Branch and CI", "PR", "Doing now", "Waits on (deadline)", "Open ask"], rows, foot if rows else [], empty="No sessions today."))
+    done = [[m["repo"], (f"#{m['number']}", m["url"]), m["kind"]] for m in sorted(merged, key=lambda m: (m["repo"].lower(), m["number"]))]
+    r.tables.append(Table("Done today", ["Repo", "PR", "Kind"], done, [f"{len({m['repo'] for m in merged})} repo(s)", f"{len(merged)} PR(s)", ""] if done else [], empty="No feat, fix or perf PR merged today."))
+    r.tables.append(Table("Decisions", ["Decision"], [[d] for d in model["decisions"]], empty="No decisions recorded today."))
+    if c["now"]:
+        r.verdict = f"{c['now']} session(s) need you now"
+    r.headline = f"sessions {day}: {c['now']} now, {c['soon']} soon, {c['working']} working, {c['done']} done; {len(model['asks'])} open ask(s); {len(merged)} PR(s) merged{change}"
+    r.commands = ["careerbrew day sessions-page"]
     return r
 
 
