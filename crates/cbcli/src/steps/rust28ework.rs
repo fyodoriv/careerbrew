@@ -110,7 +110,7 @@ fn csv_without_name(path: &Path, ctx: &Ctx) -> Option<String> {
     }
     if header
         .split(',')
-        .any(|cell| cell.trim().to_ascii_lowercase() == "name")
+        .any(|cell| cell.trim().eq_ignore_ascii_case("name"))
     {
         return None;
     }
