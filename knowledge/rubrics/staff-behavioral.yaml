@@ -1,0 +1,10 @@
+id: staff-behavioral
+# Staff+ behavioral signals: scope beyond one team, ambiguity turned into a plan,
+# influence without authority, and a multiplier effect on other engineers.
+criteria:
+  - {id: scope, text: "The story spans more than one team or a whole system, and says how big (teams, users, money, or time)", cues: [teams, org, across, company-wide, cross-team, organization, systems, users, revenue]}
+  - {id: ambiguity, text: "Started from an unclear problem and said how they framed it into a plan", cues: [unclear, ambiguous, no one owned, framed, defined the problem, proposal, rfc, design doc, options]}
+  - {id: influence, text: "Moved people they did not manage (aligned, persuaded, wrote it down, got buy-in)", cues: [aligned, convinced, persuaded, buy-in, stakeholders, influenced, consensus, disagreed and committed]}
+  - {id: multiplier, text: "Made other engineers better or faster (mentoring, tools, standards, a paved road)", cues: [mentored, unblocked, standard, tooling, paved, template, onboarded, enabled, other engineers]}
+  - {id: result, text: "Gave a measurable business or engineering result", cues: ["%", percent, reduced, increased, saved, cut, latency, cost, incidents, revenue]}
+  - {id: reflection, text: "Named a mistake or a trade-off and what they would do differently", cues: [mistake, trade-off, tradeoff, "next time", differently, learned, regret]}

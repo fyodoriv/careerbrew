@@ -1,0 +1,9 @@
+id: deep-dive
+# The project deep-dive round: one past project explained end to end, then probed.
+criteria:
+  - {id: context, text: "Gave the problem, why it mattered, and the constraints in under a minute", cues: [problem, why, constraint, deadline, budget, goal was]}
+  - {id: architecture, text: "Explained the design with its main parts and data flow", cues: [architecture, service, database, queue, api, flow, component, diagram]}
+  - {id: decisions, text: "Named two or more decisions with the options they rejected and why", cues: [chose, instead of, rejected, alternative, option, trade-off, tradeoff]}
+  - {id: own-role, text: "Made their own part clear, separate from the team's", cues: ["i designed", "i built", "i led", "i decided", "i wrote", "my part"]}
+  - {id: metrics, text: "Gave numbers before and after (latency, cost, reliability, adoption)", cues: ["%", ms, p99, latency, cost, uptime, adoption, errors, before, after]}
+  - {id: hindsight, text: "Said what failed or what they would change now", cues: [failed, broke, incident, "would change", differently, hindsight, lesson]}

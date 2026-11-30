@@ -1,8 +1,9 @@
 # Recurring tasks
 
-Work that fires on a cadence instead of waiting in `TASKS.md`. When a task
+Work that fires on a cadence instead of waiting in the task issues
+(label `tasks.md`). When a task
 fires, do it, then bump its `**Last-fired**:` date in the same commit. These
-tasks never close. Each one ends by filing tasks in `TASKS.md`, not by fixing
+tasks never close. Each one ends by filing task issues (`AGENTS.md` "Task Management"), not by fixing
 everything at once.
 
 ## P1

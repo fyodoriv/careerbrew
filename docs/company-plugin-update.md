@@ -1,6 +1,6 @@
 # Company plugin update plan: adopt the 2026-11 core
 
-**Task**: `company-plugin-adopt-core-2026-11` in [TASKS.md](../TASKS.md) (P0).
+**Task**: `company-plugin-adopt-core-2026-11`, a task issue (labels `tasks.md`, `priority/P0`).
 **Who runs it**: a person or agent on a company machine, in the company
 plugin repo (`careerbrew-<org-overlay>`). The personal Mac never touches that
 repo. Nothing company-specific ever comes back into this public repo.
@@ -67,7 +67,7 @@ Read from the code at `480acf34`. Only these fields exist. Any other key in
 | `metrics_share` | `src/careerbrew/metrics_share.py:39` | any `false` forbids the weekly file |
 
 **Not a field**: `policy.telemetry_sink`. It exists only as the P0 task
-`telemetry-plugin-sink` in `TASKS.md`. `src/careerbrew/telemetry.py:255`
+`telemetry-plugin-sink` (a task issue). `src/careerbrew/telemetry.py:255`
 says so in a comment. Do not add it to a plugin yet.
 
 ## Before you start

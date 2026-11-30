@@ -32,6 +32,31 @@ Full citations and URLs are in `knowledge/sources.yaml`.
 
 In the terminal, type `q` (or press Ctrl-D) at any prompt to end a session.
 
+## Staff+ interview drills
+
+The drill bank (`knowledge/topics.yaml`, run with `careerbrew drill next` or `careerbrew drill session`) covers the staff+ loop. Each round has a binary rubric in `knowledge/rubrics/`.
+
+| Round | Items | Rubric | How it is built |
+|---|---|---|---|
+| System design at staff scope | 6 (`sd-staff-*`) | `staff-system-design`: scoping, numbers, design, trade-offs, 10x and migration, operations | one worked example (news feed), the same problem with steps faded twice, then new problems alone (`stage: worked`, `faded`, `solo`) |
+| Staff behavioral signals | 5 (`beh-staff-*`) | `staff-behavioral`: scope, ambiguity, influence, multiplier, result, reflection | one prompt per signal |
+| Project deep-dive | 3 (`deep-dive-*`) | `deep-dive`: context, architecture, decisions, own role, metrics, hindsight | overview, then decisions, then hindsight on the same project |
+| Coding | the graded exercises in `knowledge/exercises/` | `coding` plus tests and a complexity check | timed, checked by running your code |
+| **Total** | **14 new items, plus the coding exercises** | **3 new rubrics** | |
+
+Why it is built this way. Each line is a rule in `knowledge/strategy.yaml` with its source:
+
+| Rule | What you do | Source |
+|---|---|---|
+| `drill-retrieval` | answer before you see the model answer | Roediger & Karpicke 2006 |
+| `drill-spacing` | reviews spread over days | Cepeda et al. 2006 |
+| `drill-interleave` | a session mixes rounds and topics | Kornell & Bjork 2008; Rohrer & Taylor 2007 |
+| `drill-deliberate` | each drill targets a weak rubric criterion and grades it at once | Ericsson, Krampe & Tesch-Roemer 1993; Macnamara et al. 2014 (it explains part of skill, not all); Hattie & Timperley 2007 |
+| `drill-fading` | system design goes worked, faded, then alone | Renkl & Atkinson 2003; Atkinson et al. 2000 |
+| `weekly-calibration` | each week, compare your "ready" rating with your scored drills and mocks | Dunlosky & Rawson 2012 |
+
+Self-test methods (retrieval, spacing) rank highest in Dunlosky et al. 2013. `careerbrew jobs plan` (US-116) schedules these drills, timed mocks, and the weekly calibration over the 13-week search.
+
 ## The public study deck
 
 Every card can have a full explanation: the idea in plain words, how it works, an example, common mistakes, and what to say in the interview. Explanations live in `knowledge/cards/`, are public, and are shared by everyone who uses careerbrew; your own cards stay private and simply show the matching explanation. Questions that are personal (they name an employer or your own work) get an explanation too, but it is saved only in `private/` (encrypted) and never published. In the web app, open **Explanation** after you reveal the answer, or read a whole topic in **Library → Interview knowledge**.

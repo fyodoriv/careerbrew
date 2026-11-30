@@ -1,0 +1,9 @@
+id: staff-system-design
+# System design at staff scope: the base round plus scoping, evolution, and org cost.
+criteria:
+  - {id: scoping, text: "Asked what matters most and cut scope out loud before designing", cues: [scope, out of scope, priority, most important, assume, clarify, non-goal]}
+  - {id: estimates, text: "Did numbers that drive a decision (QPS, storage, cost)", cues: [qps, per second, storage, terabytes, cost, estimate, budget]}
+  - {id: design, text: "Gave a coherent design with API, data model, and main flow", cues: [api, schema, data model, service, database, cache, queue, flow]}
+  - {id: trade-offs, text: "Compared two or more options with a clear choice and its cost", cues: [trade-off, tradeoff, instead of, option, consistency, availability, latency, cost]}
+  - {id: evolution, text: "Said how the design changes at 10x and how to migrate without downtime", cues: [10x, migrate, migration, phase, rollout, backfill, dual write, version]}
+  - {id: operations, text: "Covered failure modes, monitoring, and who runs it (teams, on-call, ownership)", cues: [failure, monitoring, alert, slo, on-call, ownership, team, runbook]}

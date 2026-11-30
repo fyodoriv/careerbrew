@@ -34,6 +34,25 @@ rules:
   text: Reviews are spaced over days, not massed.
   sources:
   - doi-cepeda-pashler-vul-wixted-rohrer-200
+- id: drill-interleave
+  text: A drill session mixes rounds and topics instead of blocking one topic.
+  sources:
+  - doi-kornell-bjork-2008-learning-concepts
+- id: drill-deliberate
+  text: Each drill targets a weak rubric criterion and grades it at once.
+  sources:
+  - doi-ericsson-krampe-tesch-roemer-1993-th
+  - doi-hattie-timperley-2007-the-power-of-f
+  - doi-macnamara-hambrick-oswald-2014-delib
+- id: drill-fading
+  text: System design practice goes from a full worked example to faded steps to solving alone.
+  sources:
+  - doi-atkinson-derry-renkl-wortham-2000-le
+  - doi-renkl-atkinson-2003-structuring-the-
+- id: weekly-calibration
+  text: Each week, compare your own ready rating with your scored drills and mocks, and study where they differ.
+  sources:
+  - doi-dunlosky-rawson-2012-overconfidence-
 - id: drill-fsrs
   text: FSRS schedules each review from your rating.
   sources:
@@ -84,6 +103,15 @@ claims:
   - doi-hattie-timperley-2007-the-power-of-f
   spacing-effect:
   - doi-cepeda-pashler-vul-wixted-rohrer-200
+  deliberate-practice:
+  - doi-ericsson-krampe-tesch-roemer-1993-th
+  - doi-macnamara-hambrick-oswald-2014-delib
+  interleaving:
+  - doi-kornell-bjork-2008-learning-concepts
+  faded-worked-examples:
+  - doi-renkl-atkinson-2003-structuring-the-
+  calibration:
+  - doi-dunlosky-rawson-2012-overconfidence-
   fsrs-scheduler:
   - github-abc-of-fsrs-open-spaced-repetitio
   - github-free-spaced-repetition-scheduler-
