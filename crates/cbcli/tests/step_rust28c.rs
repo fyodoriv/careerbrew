@@ -23,7 +23,11 @@ const FORMS: &[&[&str]] = &[
 ];
 
 fn served_everywhere(id: &'static str, cli: &'static [&'static [&'static str]]) {
-    let home = prepare_setup(&Setup { id, cli, files: &[] });
+    let home = prepare_setup(&Setup {
+        id,
+        cli,
+        files: &[],
+    });
     for args in FORMS {
         assert!(assert_same(&home, args, true, id));
     }
