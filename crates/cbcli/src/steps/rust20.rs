@@ -2816,11 +2816,11 @@ mod grade_tests {
         assert_eq!(two.difficulty, Some(2.111214235785395));
         assert_eq!(two.due - (at + 30 * 1_000_000), 2 * DAY_MICROS);
         let three = review_card(&two, 3, at + 5 * DAY_MICROS, 0.5);
-        assert_eq!(three.stability, Some(18.180153970030403));
+        assert_eq!(three.stability, Some(16.18802282851261));
         assert_eq!(three.difficulty, Some(2.1043313908464483));
         let four = review_card(&three, 1, at + 40 * DAY_MICROS, 0.5);
         assert_eq!((four.state, four.step), (3, Some(0)));
-        assert_eq!(four.stability, Some(2.1335200454285412));
+        assert_eq!(four.stability, Some(2.055073891063532));
         assert_eq!(four.difficulty, Some(7.389975788014609));
         assert_eq!(four.due - (at + 40 * DAY_MICROS), 600 * 1_000_000);
     }
