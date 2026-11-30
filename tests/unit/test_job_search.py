@@ -1,0 +1,129 @@
+"""US-116: the job-search plan and measure (careerbrew.jobs.search). Synthetic data only."""
+
+import json
+from datetime import date
+
+import pytest
+
+from careerbrew import events, store, telemetry
+from careerbrew.jobs import search, strategy
+
+START = "2026-11-30"
+
+
+def _apps(*rows: tuple[str, str, str]) -> None:
+    store.append_jsonl(strategy.applications_path(), [{"company": c, "tier": "practice", "stage": s, "at": at, "origin": "user"} for c, s, at in rows])
+
+
+def test_the_plan_is_13_dated_weeks_under_the_cap_and_3x_faster():
+    plan = search.build_plan(START)
+    assert [w["week"] for w in plan["weeks"]] == list(range(1, 14))
+    assert plan["weeks"][0]["from"] == START and plan["weeks"][-1]["to"] == "2027-02-28"
+    assert plan["max_week_hours"] <= search.CAP_HOURS_WEEK
+    assert plan["total_hours"] <= search.BASELINE_HOURS / search.TARGET_FACTOR
+    assert {w["phase"] for w in plan["weeks"]} == {"positioning", "target list", "applications and referrals", "interview loops", "negotiation"}
+    assert all(w["outcome"] and all(s["command"].startswith("careerbrew ") for s in w["steps"]) for w in plan["weeks"])
+    assert search.plan() == plan, "the plan is saved in the private data folder"
+
+
+def test_hours_add_the_owners_log_and_careerbrews_clocks():
+    search.start(START)
+    search.log_hours(2, "apply", "2026-12-01")
+    search.log_hours(1, "research", "2026-11-29")  # before the start: not this search
+    store.append_jsonl(search.tutor._attempts_path(), [{"item": "x", "score": 0.5, "seconds": 1800, "at": "2026-12-02T15:00:00+00:00"}])
+    got = search.compute(date(2026, 12, 3))
+    assert got["values"]["hours-total"] == 2.5
+    assert got["sources"] == {"log": 2.0, "cards": 0.0, "drills": 0.5}
+    assert got["values"]["drill-score"] == 0.5
+
+
+@pytest.mark.parametrize(("hours", "kind", "day", "why"), [(0, "apply", None, "between"), (17, "apply", None, "between"), ("nan", "apply", None, "between"), (1, "lunch", None, "kind"), (1, "apply", "2026-02-30", "date")])
+def test_a_bad_entry_is_refused_and_records_nothing(hours, kind, day, why):
+    with pytest.raises(search.SearchError, match=why):
+        search.log_hours(hours, kind, day)
+    assert store.read_jsonl(search._hours_path()) == []
+
+
+def test_the_funnel_counts_companies_and_a_later_stage_counts_the_earlier_ones():
+    search.start(START)
+    _apps(("a", "applied", "2026-12-01T10:00:00+00:00"), ("a", "onsite", "2026-12-10T10:00:00+00:00"), ("b", "applied", "2026-12-02T10:00:00+00:00"), ("old", "offer", "2026-01-05T10:00:00+00:00"))
+    got = search.compute(date(2026, 12, 20))
+    assert got["funnel"] == {"applied": 2, "screen": 1, "onsite": 1, "offer": 0}
+    assert got["baseline_funnel"]["offer"] == 1, "rows before the start are the last search"
+    assert got["values"]["applied-to-screen"] == 0.5 and got["values"]["screen-to-onsite"] == 1.0
+
+
+def test_with_no_offer_the_primary_numbers_are_lower_bounds_with_no_percent_change():
+    search.start(START)
+    search.log_hours(3, "apply", "2026-12-01")
+    got = search.compute(date(2026, 12, 13))
+    assert got["values"]["hours-per-offer"] == 3 and got["values"]["weeks-to-offer"] == 2.0
+    assert got["change_pct"]["hours-per-offer"] is None and got["change_pct"]["weeks-to-offer"] is None
+    assert got["used_pct"] == {"hours": round(3 / 234 * 100, 1), "weeks": round(2 / 39 * 100, 1)}
+
+
+def test_an_offer_turns_the_primary_numbers_into_a_percent_change():
+    search.start(START)
+    search.log_hours(10, "apply", "2026-12-01")
+    _apps(("a", "offer", "2026-12-13T10:00:00+00:00"))
+    got = search.compute(date(2026, 12, 20))
+    assert got["values"]["hours-per-offer"] == 10 and got["values"]["weeks-to-offer"] == 2.0
+    assert got["change_pct"]["hours-per-offer"] == round((10 - 234) / 234 * 100, 1)
+    assert got["status"] == "offer"
+
+
+def test_pivot_lines_cross_on_their_preregistered_rules():
+    search.start(START)
+    search.log_hours(9, "apply", "2026-12-01")
+    search.log_hours(9, "apply", "2026-12-08")
+    _apps(*[(f"c{i}", "applied", "2026-12-02T10:00:00+00:00") for i in range(10)])
+    lines = {x["id"]: x["tripped"] for x in search.compute(date(2027, 4, 20))["lines"]}
+    assert lines == {"over-cap": True, "few-screens": True, "no-onsite": True, "past-target": True, "past-pivot": True}
+    early = {x["id"]: x["tripped"] for x in search.compute(date(2026, 12, 9))["lines"]}
+    assert early["over-cap"] is False, "the running week is not a whole week yet"
+    assert not any(early.values())
+
+
+def test_metric_names_are_the_cli_choices_and_unknown_is_refused():
+    from careerbrew import actions
+
+    (row,) = [r for r in actions.catalog() if r["name"] == "jobs.metric"]
+    assert next(x["choices"] for x in row["args"] if x["name"] == "name") == list(search.METRICS)
+    with pytest.raises(search.SearchError):
+        search.metric("salary")
+
+
+def test_the_week_event_leaves_only_counts(monkeypatch, home):
+    monkeypatch.setenv("CAREERBREW_EVENTS", "on")
+    search.start(START)
+    search.log_hours(1, "apply", "2026-12-01")
+    rows = [json.loads(line) for line in events.log_path().read_text().splitlines()]
+    sent = [telemetry.to_event(r, "id") for r in rows]
+    assert [e["event"] for e in sent if e] == ["search.start", "search.hours"]
+    for e in filter(None, sent):
+        assert all(isinstance(v, int | float | bool) or k in {"action", "app_version", "os", "arch", "runtime"} for k, v in e["properties"].items())
+
+
+def test_hours_logged_before_the_search_start_is_set_still_count():
+    # Review of #367: with no start set, the search starts at the first logged hour, not today.
+    search.log_hours(2, "apply", "2026-11-20")
+    got = search.compute(date(2026, 11, 25))
+    assert got["started"] == "2026-11-20" and got["set"] is False
+    assert got["values"]["hours-total"] == 2.0
+
+
+@pytest.mark.parametrize("raw", [["not", "a", "dict"], {"baseline_hours": "abc", "cap_hours_week": "nan", "started": 5}, {"started": "not-a-date"}])
+def test_an_odd_settings_file_falls_back_to_the_defaults(raw):
+    store.write_json(search._settings_path(), raw)
+    s = search.settings()
+    assert s["started"] is None
+    assert (s["baseline_hours"], s["cap_hours_week"]) == (search.BASELINE_HOURS, search.CAP_HOURS_WEEK)
+
+
+def test_the_weekly_page_shows_the_owners_own_pace_and_cap():
+    from careerbrew import runs
+
+    search.start(START, hours_per_week=5)
+    page = runs.search_week(search.compute(date(2026, 12, 3)))
+    [pace] = [i for i in page.done if i.id == "pace"]
+    assert "(plan 5, cap 8)" in pace.label

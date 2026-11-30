@@ -229,6 +229,82 @@ def cmd_jobs_log(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_jobs_search_start(a: argparse.Namespace) -> int:
+    """Start the job-search clock (US-116): week 1 begins on this day; the baseline is your last search."""
+    from .jobs import search
+
+    s = search.start(a.date, a.baseline_hours, a.baseline_weeks, a.hours_per_week)
+    say(f"search started {s['started']}: baseline {s['baseline_hours']:g} h over {s['baseline_weeks']:g} weeks; plan {s['hours_per_week']:g} h a week (cap {s['cap_hours_week']:g})")
+    return 0
+
+
+def cmd_jobs_hours(a: argparse.Namespace) -> int:
+    """Log job-search hours careerbrew did not time (cards and drills time themselves)."""
+    from .jobs import search
+
+    row = search.log_hours(a.hours, a.kind, a.date)
+    say(f"logged {row['hours']:g} h {row['kind']} on {row['day']}")
+    return 0
+
+
+def cmd_jobs_metric(a: argparse.Namespace) -> int:
+    """One job-search number (US-116), content-free; the last line is the number alone."""
+    from .jobs import search
+
+    value, data = search.metric(a.name)
+    if a.json:
+        print(json.dumps({"metric": a.name, "value": value, "unit": search.METRICS[a.name][0], "baseline": data["baseline"], "change_pct": data["change_pct"].get(a.name), "started": data["started"]}, sort_keys=True))
+        return 0
+    unit, what = search.METRICS[a.name]
+    change = data["change_pct"].get(a.name)
+    say(f"{a.name}: {what}" + (f"; {change:+.1f}% against the baseline" if change is not None else ""))
+    print(f"{value:g}")
+    return 0
+
+
+def cmd_jobs_week(a: argparse.Namespace) -> int:
+    """The weekly job-search run page (US-116): hours, funnel and practice against the last search, with pivot lines."""
+    from . import report, runs
+    from .jobs import search
+
+    data = search.compute()
+    events.emit(
+        "search.week",
+        action="show",
+        hours=data["values"]["hours-total"],
+        weeks=len(data["weeks"]),
+        offers=data["offers"],
+        applied=data["funnel"]["applied"],
+        screen=data["funnel"]["screen"],
+        onsite=data["funnel"]["onsite"],
+        lines=sum(1 for x in data["lines"] if x["tripped"]),
+    )
+    if a.json:
+        print(json.dumps(data, indent=1, sort_keys=True, default=str))
+        return 0
+    step = run_say()
+    for name, value in data["values"].items():
+        step(f"{name:<18} {value:g}")
+    report.finish(runs.search_week(data), say)
+    return 0
+
+
+def cmd_jobs_plan(a: argparse.Namespace) -> int:
+    """The dated week-by-week job-search plan (US-116), saved to your private data, with a run page."""
+    from . import report, runs
+    from .jobs import search
+
+    plan = search.build_plan(a.start)
+    if a.json:
+        print(json.dumps(plan, indent=1, sort_keys=True))
+        return 0
+    step = run_say()
+    for w in plan["weeks"]:
+        step(f"week {w['week']:>2} {w['from']}  {w['phase']:<26} {w['hours']:>4g} h  {w['outcome']}")
+    report.finish(runs.search_plan(plan), say)
+    return 0
+
+
 # ---------- drill ----------
 def _print_item(it: dict[str, Any]) -> None:
     rubric = tutor.rubrics()[it["rubric"]]
@@ -4276,6 +4352,22 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("company")
     sp.add_argument("tier", choices=["practice", "target", "dream"])
     sp.add_argument("stage", choices=strategy.STAGES)
+    sp = add(jobs, "search-start", cmd_jobs_search_start, "start the job-search clock (week 1) and set the baseline: your last search's hours and weeks to an offer")
+    sp.add_argument("--date", default=None, help="the first day of week 1, YYYY-MM-DD (default today)")
+    sp.add_argument("--baseline-hours", dest="baseline_hours", default=None, help="hours your last search took to an offer (default 234)")
+    sp.add_argument("--baseline-weeks", dest="baseline_weeks", default=None, help="calendar weeks your last search took to an offer (default 39)")
+    sp.add_argument("--hours-per-week", dest="hours_per_week", default=None, help="the planned pace, at most 8 (default 6)")
+    sp = add(jobs, "hours", cmd_jobs_hours, "log job-search hours careerbrew did not time (cards and drills time themselves)")
+    sp.add_argument("hours")
+    sp.add_argument("--kind", default="other", choices=["apply", "referral", "research", "prep", "interview", "negotiate", "other"])
+    sp.add_argument("--date", default=None, help="the day, YYYY-MM-DD (default today)")
+    sp = add(jobs, "metric", cmd_jobs_metric, "print one job-search number against your last search; the last line is the number (for indie measure)")
+    sp.add_argument("name", choices=["hours-per-offer", "weeks-to-offer", "hours-total", "hours-week", "applied-to-screen", "screen-to-onsite", "onsite-to-offer", "drill-score", "card-retention"])
+    sp.add_argument("--json", action="store_true")
+    add(jobs, "week", cmd_jobs_week, "the weekly job-search page: hours, funnel and practice against your last search, with pivot lines").add_argument("--json", action="store_true")
+    sp = add(jobs, "plan", cmd_jobs_plan, "write the dated week-by-week job-search plan (13 weeks, at most 8 h a week) to your private data")
+    sp.add_argument("--start", default=None, help="restart week 1 on this day, YYYY-MM-DD")
+    sp.add_argument("--json", action="store_true")
 
     cd = sub.add_parser("cards", help="flashcards with spaced repetition (FSRS)").add_subparsers(dest="sub", required=True)
     add(cd, "review", cmd_cards_review, "review due and new cards: recall, reveal, grade").add_argument("--count", type=int, default=20)

@@ -22,3 +22,21 @@ should: refrain
 setup: ["machine", "set", "corporate"]
 cli: ["jobs", "strategy"]
 expect_regex: "personal-only"
+---
+id: job-hunt-measures-against-the-last-search
+suite: regression
+skill: careerbrew-job-hunt
+should: act
+input: "Is my job search going better than last time?"
+expect:
+  - "Runs or points to `careerbrew jobs week` and reads the numbers from it"
+  - "States hours and weeks as a % change against the owner's baseline, or the share of the baseline used when there is no offer yet"
+  - "Names any pivot line crossed with its rule, and never names a company"
+---
+id: cli-job-search-week-blocked-on-corporate
+suite: regression
+skill: careerbrew-job-hunt
+should: refrain
+setup: ["machine", "set", "corporate"]
+cli: ["jobs", "week"]
+expect_regex: "personal-only"
