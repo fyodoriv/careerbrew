@@ -11,13 +11,13 @@ telemetry.off native
 telemetry.send native
 telemetry.record-install native
 actions native
-start python
+start native
 checklist native
 config.show native
 config.set native
 config.unset native
 signals native
-checkup python
+checkup native
 jobs.scan native
 jobs.choose native
 jobs.unchoose native
@@ -182,7 +182,7 @@ open native
 report.latest native
 report.list native
 report.public native
-serve python
+serve native
 web.rotate-token native
 changes native
 research.page native

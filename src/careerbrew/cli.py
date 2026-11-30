@@ -5253,6 +5253,8 @@ def ran_via() -> str:
 NATIVE_ROUTES = Path(__file__).resolve().parents[2] / "config" / "native-routes.txt"
 NATIVE_BIN = Path(__file__).resolve().parents[2] / "target" / "release" / "careerbrew-native"
 NATIVE_UNSUPPORTED = 64  # careerbrew-native's exit code for argv outside its pilot surface
+# Routes careerbrew-native hands over to Python (`exec`): long or live runs, so they share this process's streams.
+NATIVE_HANDOFF = frozenset({"start", "serve", "checkup"})
 
 
 def _native_routes() -> dict[str, str]:
@@ -5310,9 +5312,22 @@ def _native_route(argv: list[str]) -> int | None:
     import subprocess
 
     sys.stdout.flush()
+    # The binary cannot find this package's repo, so it gets it here for the default `private/` data root.
+    child_env = {**os.environ, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
+    if name in NATIVE_HANDOFF:  # it hands the process to Python (rust-28a): shared streams, so output stays live
+        child_env |= {"CAREERBREW_NATIVE_HANDOFF": "1", "CAREERBREW_NATIVE_PYTHON": sys.executable}
+        try:
+            rc = subprocess.run([str(binary), *argv], check=False, env=child_env).returncode
+        except KeyboardInterrupt:
+            return 130
+        except OSError:
+            events.emit("cli.native_fallback", command=name, via=ran_via())
+            return None
+        if rc == NATIVE_UNSUPPORTED:  # it refuses before printing anything
+            events.emit("cli.native_unsupported", command=name, via=ran_via())
+            return None
+        return 128 - rc if rc < 0 else rc
     try:  # careerbrew-native buffers its whole output until exit, so capturing both streams delays nothing
-        # The binary cannot find this package's repo, so it gets it here for the default `private/` data root.
-        child_env = {**os.environ, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
         done = subprocess.run([str(binary), *argv], capture_output=True, check=False, env=child_env)
     except KeyboardInterrupt:
         return 130  # Ctrl-C reached the child too; exit as a shell would, with no traceback

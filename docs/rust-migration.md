@@ -3521,18 +3521,20 @@ opener. They refuse (exit 64) when no server answers (Python starts one),
 for `open --report`, and for `notify open <id>` (it marks the notification
 read first). Tests: `crates/cbcli/tests/step_rust28a.rs` starts the Python
 server on a free port, uses a fake browser, and stops the server on drop.
-Three stay `python`, with reasons:
-
-- `serve` runs until it is stopped. The console script captures the native
-  binary's output until exit (`cli._native_route`), so a native `serve`
-  would hide the readiness line that `start_background`, Playwright and the
-  native front wait for. It needs a streaming route first.
-- `start` runs `init`, the watcher, the web start, a refresh, the day log
-  save, the inbox, promises and the checklist, then writes a run page. No
-  part of it is a small native case yet.
-- `checkup` runs about ten Python steps (privacy scan, plugin verify,
-  corporate readiness, evidence collect) and writes a run page. It does not
-  run `scripts/checkup.sh`, contrary to the issue text.
+`start`, `serve` and `checkup` route native too (232 of 252), as a
+hand-over: the binary reads the parsed arguments, rebuilds the argv, and
+`exec`s the checkout's Python (`CAREERBREW_NATIVE_PYTHON`, else
+`.venv/bin/python` in `CAREERBREW_NATIVE_REPO`) with `CAREERBREW_NATIVE=off`.
+The console script runs these three routes with shared streams
+(`cli.NATIVE_HANDOFF`, `CAREERBREW_NATIVE_HANDOFF=1`), so the server's
+readiness line, the watcher and the checkup steps print live, and the exit
+code is Python's. Python still does the work: the bodies of `start` (init,
+watcher, web start, refresh, day log, inbox, run page) and `checkup` (about
+ten Python steps and a run page) are not ported yet. A missing Python refuses
+(exit 64) before any output, and the binary keeps its refusal line off the
+shared stderr. Tests: `step_rust28a.rs` compares `start` with its three
+`--no-*` flags and `checkup --offline` with Python (`assert_same`), the first
+`serve` lines on two free ports, and the refusal with a missing Python.
 
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
 `native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
