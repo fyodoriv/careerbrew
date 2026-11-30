@@ -2858,8 +2858,14 @@ def cmd_time(a: argparse.Namespace) -> int:
     return 0
 
 
+def _users_days(v: str) -> int:
+    if not v.isdigit() or not 1 <= int(v) <= 365:
+        raise argparse.ArgumentTypeError("use a whole number of days from 1 to 365")
+    return int(v)
+
+
 def cmd_telemetry(a: argparse.Namespace) -> int:
-    """Anonymous usage counts to PostHog EU (US-89): status, on, off, send [--dry-run [--json]], record-install."""
+    """Anonymous usage counts to PostHog EU (US-89): status, on, off, send [--dry-run [--json]], users, record-install."""
     from . import telemetry
 
     if a.sub == "on":
@@ -2874,6 +2880,15 @@ def cmd_telemetry(a: argparse.Namespace) -> int:
     if a.sub == "off":
         telemetry.set_consent("no")
         say("telemetry off: nothing is sent")
+        return 0
+    if a.sub == "users":
+        print(f"{telemetry.USERS_NOTE} (last {a.days} days)", file=sys.stderr)
+        try:
+            count = telemetry.users(a.days, a.project)
+        except telemetry.UsersError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2 if str(exc) == telemetry.READ_NO_KEY else 1
+        print(count)
         return 0
     if a.sub == "record-install":
         try:
@@ -4340,6 +4355,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add(tl, "send", cmd_telemetry, "send the waiting events now; --dry-run prints the exact JSON and sends nothing")
     sp.add_argument("--dry-run", dest="dry_run", action="store_true")
     sp.add_argument("--json", action="store_true", help="with --dry-run: print only the JSON")
+    sp = add(tl, "users", cmd_telemetry, "distinct installs active in the last N days, read from PostHog with your personal key (public installs only; prints one number)")
+    sp.add_argument("--days", type=_users_days, default=28, help="the window in days, 1 to 365 (default 28)")
+    sp.add_argument("--project", default="@current", help="the PostHog project id (default: your key's current project)")
     sp = add(tl, "record-install", cmd_telemetry, "used by setup: save how long setup took and whether it passed, locally; it leaves only after a yes")
     sp.add_argument("--started", type=int, required=True, help="setup start, epoch milliseconds")
     sp.add_argument("--ok", choices=("true", "false"), required=True, help="true when setup finished and the doctor passed")

@@ -1059,3 +1059,121 @@ def test_the_sign_in_result_reaches_the_local_log_as_an_id(home, monkeypatch):
     events.emit("workday.start", signin="no probe".replace(" ", "-"), source="row", recheck="none")
     line = json.loads(events.log_path().read_text().splitlines()[-1])
     assert (line["signin"], line["source"], line["recheck"]) == ("no-probe", "row", "none")
+
+
+# ---------- telemetry users (issue #365): the careerbrew bet's measure ----------
+READ_KEY = "phx_synthetic0read0key"  # a made-up value of the personal key shape, never a real key
+FIXTURES_HTTP = ROOT / "tests" / "fixtures" / "http"
+
+
+def _users(capsys, *argv: str) -> tuple[int, str, str]:
+    code = cli.main(["telemetry", "users", *argv])
+    out = capsys.readouterr()
+    return code, out.out, out.err
+
+
+def test_users_prints_only_the_count_from_the_recorded_answer(home, monkeypatch, capsys):
+    monkeypatch.setenv("CAREERBREW_HTTP_FIXTURES", str(FIXTURES_HTTP))
+    monkeypatch.setenv("CAREERBREW_POSTHOG_PERSONAL_KEY", READ_KEY)
+    code, out, err = _users(capsys, "--days", "28")
+    assert code == 0
+    assert out == "42\n", "stdout holds the one number and nothing else"
+    assert err.count("\n") == 1 and "public installs only" in err and "corporate use never reaches PostHog" in err
+    assert READ_KEY not in out + err
+
+
+def test_users_asks_for_distinct_cli_run_installs_in_the_window_with_the_key_as_a_bearer(home, monkeypatch, capsys):
+    from careerbrew import connectors
+
+    monkeypatch.setenv("CAREERBREW_POSTHOG_PERSONAL_KEY", READ_KEY)
+    seen = []
+    monkeypatch.setattr(connectors, "http_json", lambda url, headers, body=None, **kw: seen.append((url, headers, body, kw)) or {"results": [[7]]})
+    code, out, _ = _users(capsys, "--days", "7", "--project", "12345")
+    assert (code, out) == (0, "7\n")
+    url, headers, body, kw = seen[0]
+    assert url == "https://eu.posthog.com/api/projects/12345/query/"
+    assert headers["Authorization"] == f"Bearer {READ_KEY}"
+    assert body == {"query": {"kind": "HogQLQuery", "query": "SELECT count(DISTINCT distinct_id) FROM events WHERE event = 'cli.run' AND timestamp >= now() - INTERVAL 7 DAY"}}
+    assert kw["timeout"] == telemetry.READ_TIMEOUT_S
+
+
+def test_users_with_no_read_key_names_the_fix_and_prints_no_number(home, monkeypatch, capsys):
+    monkeypatch.setenv("CAREERBREW_HTTP_FIXTURES", str(FIXTURES_HTTP))
+    monkeypatch.setenv("CAREERBREW_POSTHOG_KEY", FAKE_KEY)  # the write-only project key is not a read key
+    code, out, err = _users(capsys)
+    assert code == 2 and out == ""
+    assert "careerbrew secret set posthog_personal_key" in err
+    assert FAKE_KEY not in err
+
+
+def test_the_read_key_lookup_order_and_shape(home, monkeypatch):
+    from careerbrew import secrets
+
+    monkeypatch.setattr(secrets, "resolve", lambda ref: "phx_fromkeychain" if ref == "keychain:posthog_personal_key" else "")
+    monkeypatch.delenv("CAREERBREW_POSTHOG_PERSONAL_KEY")
+    assert telemetry.read_key() == "phx_fromkeychain"
+    monkeypatch.setenv("CAREERBREW_POSTHOG_PERSONAL_KEY", "")
+    assert telemetry.read_key() == "", "an empty variable means no key, never the Keychain"
+    for bad in ("phc_projectkey", "phx_two words", "phx_", "token"):
+        monkeypatch.setenv("CAREERBREW_POSTHOG_PERSONAL_KEY", bad)
+        assert telemetry.read_key() == ""
+
+    def no_tool(ref):
+        raise FileNotFoundError("security")
+
+    monkeypatch.delenv("CAREERBREW_POSTHOG_PERSONAL_KEY")
+    monkeypatch.setattr(secrets, "resolve", no_tool)
+    assert telemetry.read_key() == "", "a system with no Keychain tool reads as no key"
+
+
+@pytest.mark.parametrize(
+    ("answer", "why"),
+    [
+        ({"results": []}, "no count"),
+        ({"results": [["42"]]}, "not a whole number"),
+        ({"results": [[-1]]}, "not a whole number"),
+        ({"results": [[True]]}, "not a whole number"),
+        ({"error": "x"}, "no count"),
+    ],
+)
+def test_users_refuses_an_answer_with_no_whole_count(home, monkeypatch, capsys, answer, why):
+    from careerbrew import connectors
+
+    monkeypatch.setenv("CAREERBREW_POSTHOG_PERSONAL_KEY", READ_KEY)
+    monkeypatch.setattr(connectors, "http_json", lambda *a, **kw: answer)
+    code, out, err = _users(capsys)
+    assert code == 1 and out == "" and why in err
+
+
+def test_users_names_a_refused_key_without_printing_it(home, monkeypatch, capsys, tmp_path):
+    fixtures = tmp_path / "http" / "eu.posthog.com"
+    fixtures.mkdir(parents=True)
+    (fixtures / "api_projects_current_query.json").write_text('{"__status": 403}')
+    monkeypatch.setenv("CAREERBREW_HTTP_FIXTURES", str(tmp_path / "http"))
+    monkeypatch.setenv("CAREERBREW_POSTHOG_PERSONAL_KEY", READ_KEY)
+    code, out, err = _users(capsys)
+    assert code == 1 and out == ""
+    assert "PostHog answered 403" in err and "query:read" in err
+    assert READ_KEY not in err
+
+
+def test_users_is_refused_by_a_host_policy_that_leaves_out_posthog(home, monkeypatch, capsys):
+    from careerbrew import plugins
+
+    monkeypatch.setenv("CAREERBREW_POSTHOG_PERSONAL_KEY", READ_KEY)
+    monkeypatch.setattr(plugins, "effective_policy", lambda: {"allowed_hosts": ["example.com"]})
+    code, out, err = _users(capsys)
+    assert code == 1 and out == "" and "eu.posthog.com" in err
+
+
+@pytest.mark.parametrize("argv", [["--days", "0"], ["--days", "366"], ["--days", "7.5"]])
+def test_users_refuses_a_window_out_of_range(home, capsys, argv):
+    with pytest.raises(SystemExit):
+        cli.main(["telemetry", "users", *argv])
+    assert "1 to 365" in capsys.readouterr().err
+
+
+def test_users_refuses_a_project_that_is_not_an_id(home, monkeypatch, capsys):
+    monkeypatch.setenv("CAREERBREW_POSTHOG_PERSONAL_KEY", READ_KEY)
+    code, out, err = _users(capsys, "--project", "../admin")
+    assert code == 1 and out == "" and "project id" in err

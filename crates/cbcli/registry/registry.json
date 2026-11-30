@@ -2,7 +2,7 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 258
+  "rows": 259
  },
  "notes": {
   "terminal_only": {
@@ -272,6 +272,37 @@
    "ui": true,
    "terminal_only": null,
    "confirm": "sends the waiting anonymous usage counts to PostHog EU (try --dry-run first)",
+   "agent_note": null
+  },
+  {
+   "name": "telemetry.users",
+   "command": "careerbrew telemetry users",
+   "help": "distinct installs active in the last N days, read from PostHog with your personal key (public installs only; prints one number)",
+   "args": [
+    {
+     "name": "days",
+     "flag": "--days",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the window in days, 1 to 365 (default 28)",
+     "default": 28
+    },
+    {
+     "name": "project",
+     "flag": "--project",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the PostHog project id (default: your key's current project)",
+     "default": "@current"
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
    "agent_note": null
   },
   {
@@ -8859,11 +8890,12 @@
   "metrics field": "usage: careerbrew metrics field [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "time": "usage: careerbrew time [-h] {baseline} ...\n\npositional arguments:\n  {baseline}\n    baseline  record how many minutes an action takes you by hand (0 returns\n              to the labeled estimate)\n\noptions:\n  -h, --help  show this help message and exit\n",
   "time baseline": "usage: careerbrew time baseline [-h]\n                                {pm_update,standup,day_log,day_plan,evidence,promo_doc,job_scan,inbox}\n                                minutes\n\npositional arguments:\n  {pm_update,standup,day_log,day_plan,evidence,promo_doc,job_scan,inbox}\n  minutes\n\noptions:\n  -h, --help            show this help message and exit\n",
-  "telemetry": "usage: careerbrew telemetry [-h] {status,on,off,send,record-install} ...\n\npositional arguments:\n  {status,on,off,send,record-install}\n    status              on or off and why, your answer, where the key comes\n                        from (never its value), the endpoint, the random\n                        install id, and how many events wait\n    on                  answer yes: send anonymous usage counts from now on\n                        (nothing recorded before the yes is sent)\n    off                 answer no: nothing is sent\n    send                send the waiting events now; --dry-run prints the\n                        exact JSON and sends nothing\n    record-install      used by setup: save how long setup took and whether it\n                        passed, locally; it leaves only after a yes\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "telemetry": "usage: careerbrew telemetry [-h] {status,on,off,send,users,record-install} ...\n\npositional arguments:\n  {status,on,off,send,users,record-install}\n    status              on or off and why, your answer, where the key comes\n                        from (never its value), the endpoint, the random\n                        install id, and how many events wait\n    on                  answer yes: send anonymous usage counts from now on\n                        (nothing recorded before the yes is sent)\n    off                 answer no: nothing is sent\n    send                send the waiting events now; --dry-run prints the\n                        exact JSON and sends nothing\n    users               distinct installs active in the last N days, read from\n                        PostHog with your personal key (public installs only;\n                        prints one number)\n    record-install      used by setup: save how long setup took and whether it\n                        passed, locally; it leaves only after a yes\n\noptions:\n  -h, --help            show this help message and exit\n",
   "telemetry status": "usage: careerbrew telemetry status [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "telemetry on": "usage: careerbrew telemetry on [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "telemetry off": "usage: careerbrew telemetry off [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "telemetry send": "usage: careerbrew telemetry send [-h] [--dry-run] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --dry-run\n  --json      with --dry-run: print only the JSON\n",
+  "telemetry users": "usage: careerbrew telemetry users [-h] [--days DAYS] [--project PROJECT]\n\noptions:\n  -h, --help         show this help message and exit\n  --days DAYS        the window in days, 1 to 365 (default 28)\n  --project PROJECT  the PostHog project id (default: your key's current\n                     project)\n",
   "telemetry record-install": "usage: careerbrew telemetry record-install [-h] --started STARTED --ok\n                                           {true,false}\n\noptions:\n  -h, --help         show this help message and exit\n  --started STARTED  setup start, epoch milliseconds\n  --ok {true,false}  true when setup finished and the doctor passed\n",
   "actions": "usage: careerbrew actions [-h] [--json] [name]\n\npositional arguments:\n  name        one action or group, e.g. day or day.send\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "start": "usage: careerbrew start [-h] [--no-watch] [--no-web] [--no-refresh]\n\noptions:\n  -h, --help    show this help message and exit\n  --no-watch\n  --no-web\n  --no-refresh\n",
