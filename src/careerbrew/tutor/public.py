@@ -147,7 +147,7 @@ def personal_hits(card: dict[str, Any]) -> list[str]:
 # A capitalised word after a plain "Why" is often a technology ("Why Kafka over RabbitMQ?"), so only these forms count.
 _NAME = r"[A-Z][\w.&-]*(?: [A-Z][\w.&-]*)*?"
 WHY_COMPANY = re.compile(
-    r"\b[Ww]hy (?:do you want to (?:work (?:at|for|with)|join)|would you (?:like to )?join|did you apply (?:to|at)"
+    r"\b[Ww]hy (?:do you want to (?:work (?:at|for)|join)|would you (?:like to )?join|did you apply (?:to|at)"
     r"|are you interested in (?:joining |working (?:at|for) )?)\s*(?P<asked>" + _NAME + r")(?:'s)?\b"
     r"|^\s*[Ww]hy (?P<bare>" + _NAME + r")(?:'s)?\s*\?\s*$"
 )
@@ -176,13 +176,13 @@ def _applied_companies() -> set[str]:
     A check never writes: no data root, folder, or key is created, and an unreadable or odd log counts as empty.
     """
     path = paths.data_root(create=False) / "jobs" / "applications.jsonl"
-    if not path.exists():
-        return set()
     try:
+        if not path.exists():
+            return set()
         rows = store.read_jsonl(path, create_key=False)
     except (ValueError, OSError, vault.VaultError):
         return set()
-    names = {_SUFFIX.sub("", str(r.get("company") or "")).strip() for r in rows if isinstance(r, dict)}
+    names = {_SUFFIX.sub("", str(r.get("company") or "").strip()).strip() for r in rows if isinstance(r, dict)}
     return names - {""}
 
 

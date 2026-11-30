@@ -192,3 +192,32 @@ fn notion_plain_text_and_rating_boundaries_match_the_contract() {
         .collect::<Vec<_>>();
     assert_eq!(names, [1, 2, 2, 3, 3, 4, 4]);
 }
+
+#[test]
+fn public_company_check_matches_the_python_rule() {
+    // Issue 344: the native `cards public-check` refuses a "Why <company>?" card outside the samples.
+    let samples: std::collections::BTreeSet<String> = ["stripe", "google"]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+    let hit = |q: &str| !public::company_hits(&json!({"question": q}), &samples).is_empty();
+    for q in [
+        "Why do you want to join Zentrovia?",
+        "Why Zentrovia?",
+        "Why did you apply to Zentrovia?",
+        "Why are you interested in working at Zentrovia?",
+    ] {
+        assert!(hit(q), "{q}");
+    }
+    for q in [
+        "Why Kafka over RabbitMQ?",
+        "Why do you want to join Stripe's team?",
+        "Why do you want to join Google Cloud?",
+        "Why do you want to work with Kubernetes?",
+        "Why this company?",
+    ] {
+        assert!(!hit(q), "{q}");
+    }
+    let message = public::company_hits(&json!({"question": "Why Zentrovia?"}), &samples).join(" ");
+    assert!(!message.contains("Zentrovia"), "content-free");
+}

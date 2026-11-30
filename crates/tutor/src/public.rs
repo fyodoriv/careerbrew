@@ -705,7 +705,71 @@ pub fn publish(
     Ok(result)
 }
 
+/// `public.WHY_COMPANY`: a question that asks why one named company (never a technology question).
+fn why_company() -> &'static Regex {
+    static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    RE.get_or_init(|| {
+        let name = r"[A-Z][\w.&-]*(?: [A-Z][\w.&-]*)*?";
+        Regex::new(&format!(
+            r"\b[Ww]hy (?:do you want to (?:work (?:at|for)|join)|would you (?:like to )?join|did you apply (?:to|at)|are you interested in (?:joining |working (?:at|for) )?)\s*(?P<asked>{name})(?:'s)?\b|^\s*[Ww]hy (?P<bare>{name})(?:'s)?\s*\?\s*$"
+        ))
+        .expect("why company regex")
+    })
+}
+
+/// `public._sample_companies()`: the file stems and `name:` lines in knowledge/companies/, case-folded.
+pub fn sample_companies(companies_dir: &Path) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for entry in std::fs::read_dir(companies_dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let path = entry.path();
+        if path.extension().is_none_or(|extension| extension != "yaml") {
+            continue;
+        }
+        if let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) {
+            out.insert(casefold(stem));
+        }
+        let body = std::fs::read_to_string(&path).unwrap_or_default();
+        if let Some(name) = body.lines().find_map(|line| line.strip_prefix("name:")) {
+            out.insert(casefold(
+                name.trim().trim_matches(|c| c == '"' || c == '\''),
+            ));
+        }
+    }
+    out.remove("");
+    out
+}
+
+/// `public.company_hits(card, samples)`: content-free, never the name itself.
+pub fn company_hits(card: &Value, samples: &BTreeSet<String>) -> Vec<String> {
+    let question = text(field(card, "question"));
+    let Some(found) = why_company().captures(&question) else {
+        return Vec::new();
+    };
+    let Some(name) = found.name("asked").or_else(|| found.name("bare")) else {
+        return Vec::new();
+    };
+    let folded = casefold(name.as_str());
+    let first = folded.split(' ').next().unwrap_or_default();
+    if samples.contains(&folded) || samples.contains(first) {
+        return Vec::new();
+    }
+    vec!["names a company in a 'Why <company>?' question".to_owned()]
+}
+
 pub fn check(public_dir: &Path) -> Result<Vec<String>> {
+    let companies = public_dir
+        .parent()
+        .map(|parent| parent.join("companies"))
+        .unwrap_or_default();
+    check_with(public_dir, &sample_companies(&companies))
+}
+
+/// The gate check with the repo's sample companies (`public.check()`).
+pub fn check_with(public_dir: &Path, samples: &BTreeSet<String>) -> Result<Vec<String>> {
     let mut problems = Vec::new();
     let mut seen = BTreeSet::new();
     for card in load(public_dir)? {
@@ -718,6 +782,9 @@ pub fn check(public_dir: &Path) -> Result<Vec<String>> {
                 .into_iter()
                 .map(|problem| format!("{id}: {problem}")),
         );
+        problems.extend(company_hits(&card, samples).into_iter().map(|problem| {
+            format!("{id}: {problem} (fix: reword it to 'this company' or remove the card)")
+        }));
     }
     Ok(problems)
 }
