@@ -185,6 +185,7 @@ uv run careerbrew jobs metric hours-per-offer   # one number; the last line is t
 uv run careerbrew career gain add --stage screen --tool careerbrew --how "..." --evidence <pointer> --spend-usd 80   # a career gain one of your tools led to
 uv run careerbrew career gain judge    # 3 blind judges: would it have happened in the same time without the tool?
 uv run careerbrew career gains --tool careerbrew --confirmed   # confirmed gains; the last line is the count (the enabler bets' measure)
+uv run careerbrew jobs metric income-per-hour   # yearly pay / (hours a week x 48 weeks), from private/jobs/preferences-2027.yaml; higher is better
 uv run careerbrew drill session        # interactive drill (or `drill next` / `drill answer`)
 uv run careerbrew drill speak <item> --audio answer.wav   # voice answer, transcribed locally (or --text)
 uv run careerbrew drill progress       # charts -> private/out/progress.html

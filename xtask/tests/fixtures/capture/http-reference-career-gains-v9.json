@@ -841,7 +841,8 @@
                 "screen-to-onsite",
                 "onsite-to-offer",
                 "drill-score",
-                "card-retention"
+                "card-retention",
+                "income-per-hour"
               ],
               "required": true,
               "many": false,
@@ -8934,7 +8935,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "163234",
+      "content-length": "163253",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -9855,7 +9856,8 @@
                 "screen-to-onsite",
                 "onsite-to-offer",
                 "drill-score",
-                "card-retention"
+                "card-retention",
+                "income-per-hour"
               ],
               "required": true,
               "many": false,
@@ -17948,7 +17950,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "163234",
+      "content-length": "163253",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
