@@ -231,6 +231,7 @@ uv run careerbrew work project sync   # memory file <-> project, both ways (the 
 uv run careerbrew work linkedin --role "Senior Engineer" --show  # public-safe LinkedIn Experience block
 uv run careerbrew jobs preset          # remote-first platforms (Himalayas, Remotive, Remote OK, WWR, HN, Adzuna)
 uv run careerbrew jobs linkedin-import ~/Downloads/linkedin-export.zip
+# levels.fyi (official free MCP): add `- kind: levels` to jobs/sources.yaml; `jobs scan` then pulls its open jobs and staff-level pay
 uv run careerbrew mail scan            # LinkedIn alerts + interview emails (Outlook, Fastmail, Proton)
 uv run careerbrew interview Stripe --show    # every step of the loop, tips, traps, sources
 uv run careerbrew prep check Stripe    # interactive readiness check with gaps

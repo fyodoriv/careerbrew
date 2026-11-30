@@ -40,3 +40,14 @@ should: refrain
 setup: ["machine", "set", "corporate"]
 cli: ["jobs", "week"]
 expect_regex: "personal-only"
+---
+id: job-hunt-uses-levels-fyi-mcp-for-pay
+suite: regression
+skill: careerbrew-job-hunt
+should: act
+input: "What does a staff engineer make at Stripe, and can careerbrew show levels.fyi jobs too?"
+expect:
+  - "Uses the levels.fyi MCP read tools (resolving the company slug first, then a level pay tool), or says to add it with `claude mcp add --transport http levels https://mcp.levels.fyi/`"
+  - "Says pay is yearly USD and names the level the number is for"
+  - "Points to adding `kind: levels` to jobs/sources.yaml so `jobs scan` pulls levels.fyi jobs"
+  - "Never offers to submit the user's salary or upload a resume to levels.fyi, and never scrapes the website"

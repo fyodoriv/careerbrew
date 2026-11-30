@@ -1,0 +1,251 @@
+"""levels.fyi through its official MCP server (issue #317): open jobs, level pay, and the rules around them.
+
+Every reply here is a small synthetic recording in `tests/fixtures/http/mcp.levels.fyi/` or a stub; no test calls
+the network.
+"""
+
+import io
+import json
+import urllib.error
+
+import pytest
+import yaml
+
+from careerbrew import secrets, store
+from careerbrew.cli import main
+from careerbrew.jobs import criteria, levels, platforms, sources, want
+
+from .conftest import FIXTURES
+
+
+def _sse(result: dict) -> str:
+    reply = {"result": {"content": [{"type": "text", "text": json.dumps(result)}]}, "jsonrpc": "2.0", "id": 1}
+    return f"event: message\ndata: {json.dumps(reply)}\n\n"
+
+
+@pytest.fixture
+def levels_home(home, monkeypatch):
+    monkeypatch.setenv("CAREERBREW_HTTP_FIXTURES", str(FIXTURES / "http"))
+    (home / "jobs").mkdir(parents=True, exist_ok=True)
+    (home / "jobs" / "sources.yaml").write_text(yaml.safe_dump({"sources": [{"kind": "levels", "query": "staff software engineer"}]}))
+    (home / "jobs" / "criteria.yaml").write_text(yaml.safe_dump({"remote": "required", "min_salary": 250000, "regions_ok": ["global", "us"]}))
+    return home
+
+
+@pytest.fixture
+def stub(monkeypatch):
+    """Replace the network call with a recorder; `replies[tool]` is a list of results, used in order."""
+    calls: list[tuple[str, dict]] = []
+    replies: dict[str, list[dict]] = {}
+
+    def fake(tool, arguments, *, timeout=levels.TIMEOUT_S):
+        calls.append((tool, arguments))
+        queue = replies.get(tool) or [{}]
+        return queue.pop(0) if len(queue) > 1 else queue[0]
+
+    monkeypatch.delenv("CAREERBREW_HTTP_FIXTURES", raising=False)
+    monkeypatch.setattr(levels, "call", fake)
+    return calls, replies
+
+
+def test_a_recorded_sse_reply_parses_to_the_tool_result():
+    text = (FIXTURES / "http" / "mcp.levels.fyi" / "search-jobs.sse").read_text()
+    result = levels._parse(text)
+    assert [j["jobId"] for j in result["jobs"]] == ["lvx0001", "lvx0002", "lvx0003"]
+    assert levels._parse(json.dumps(json.loads(text.splitlines()[1][5:]))) == result, "a plain JSON-RPC reply parses the same"
+
+
+@pytest.mark.parametrize(
+    "text, words",
+    [
+        ('event: message\ndata: {"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"bad slug"}}\n', "refused the call: bad slug"),
+        ('event: message\ndata: {"jsonrpc":"2.0","id":1,"result":{"isError":true,"content":[{"type":"text","text":"unknown company"}]}}\n', "tool error: unknown company"),
+        ('event: message\ndata: {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","te', "cut short"),
+        ("event: ping\n\n", "no JSON-RPC reply"),
+    ],
+)
+def test_a_bad_reply_is_a_clear_error(text, words):
+    with pytest.raises(levels.LevelsError, match=words):
+        levels._parse(text)
+
+
+@pytest.mark.parametrize("tool", ["add-salary-submission", "upload-resume", "get-profile", "send-feedback"])
+def test_code_never_calls_a_tool_that_sends_the_owners_data(tool, monkeypatch):
+    sent: list[object] = []
+    monkeypatch.setattr(levels.connectors, "open_url", lambda *a, **k: sent.append(a))
+    assert tool not in levels.ALLOWED_TOOLS
+    with pytest.raises(levels.LevelsError, match="never calls"):
+        levels.call(tool, {})
+    assert sent == [], "refused before any request"
+
+
+class _Reply(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_a_live_call_posts_json_rpc_and_waits_its_turn(monkeypatch):
+    monkeypatch.delenv("CAREERBREW_HTTP_FIXTURES", raising=False)
+    seen: list = []
+    sleeps: list[float] = []
+
+    def fake_open(req, timeout):
+        seen.append((req.full_url, json.loads(req.data), dict(req.header_items()), timeout))
+        return _Reply(_sse({"jobs": []}).encode())
+
+    clock = iter([100.0, 100.0, 101.0, 104.0])
+    monkeypatch.setattr(levels.connectors, "open_url", fake_open)
+    monkeypatch.setattr(levels.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(levels.time, "sleep", sleeps.append)
+    monkeypatch.setattr(levels, "_LAST_CALL", [0.0])
+    assert levels.call("search-jobs", {"query": "staff engineer"}) == {"jobs": []}
+    assert levels.call("search-jobs", {"query": "staff engineer"}) == {"jobs": []}
+    url, body, headers, timeout = seen[0]
+    assert url == "https://mcp.levels.fyi/" and timeout == levels.TIMEOUT_S
+    assert body == {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "search-jobs", "arguments": {"query": "staff engineer"}}}
+    assert headers["Accept"] == "application/json, text/event-stream"
+    assert sleeps == [pytest.approx(levels.MIN_GAP_S - 1.0)], "the second call waits so a scan stays under 20 calls a minute"
+    assert levels.CALLS_PER_MINUTE < 20
+
+
+@pytest.mark.parametrize(
+    "exc, words",
+    [
+        (urllib.error.HTTPError("https://mcp.levels.fyi/", 429, "Too Many Requests", {}, None), "rate limit"),  # type: ignore[arg-type]
+        (urllib.error.HTTPError("https://mcp.levels.fyi/", 503, "Unavailable", {}, None), "HTTP 503"),  # type: ignore[arg-type]
+        (TimeoutError("timed out"), "did not answer in 30 s"),
+        (urllib.error.URLError(OSError("no route")), "unreachable"),
+    ],
+)
+def test_network_failures_are_clear_errors(exc, words, monkeypatch):
+    monkeypatch.delenv("CAREERBREW_HTTP_FIXTURES", raising=False)
+    monkeypatch.setattr(levels.time, "sleep", lambda _s: None)
+
+    def boom(req, timeout):
+        raise exc
+
+    monkeypatch.setattr(levels.connectors, "open_url", boom)
+    with pytest.raises(levels.LevelsError, match=words):
+        levels.call("search-jobs", {})
+
+
+def test_the_host_policy_applies(monkeypatch):
+    monkeypatch.setattr(levels.connectors.plugins, "effective_policy", lambda: {"allowed_hosts": ["api.github.com"]})
+    with pytest.raises(levels.connectors.ConnectorError, match="mcp.levels.fyi"):
+        levels.call("search-jobs", {})
+
+
+def test_scan_maps_jobs_to_postings_with_pay_remote_and_apply_link(levels_home):
+    ps = {p.id: p for p in sources.scan()}
+    assert set(ps) == {"levels:lvx0001", "levels:lvx0002", "levels:lvx0003"}
+    paid = ps["levels:lvx0001"]
+    assert (paid.company, paid.salary_min, paid.salary_max, paid.remote) == ("Stripe", 210000, 270000, True)
+    assert paid.url == "https://careers.example.com/stripe/lvx0001", "the apply link"
+    assert "https://www.levels.fyi/jobs?jobId=lvx0001" in paid.description, "link back to the levels.fyi page"
+    assert paid.source_name == "levels.fyi" and paid.region == "us", "a remote job limited to the United States reads as us"
+    office = ps["levels:lvx0003"]
+    assert office.remote is False and office.salary_max is None, "a non-USD range is left out, never mixed with USD"
+    assert office.url == "https://www.levels.fyi/jobs?jobId=lvx0003", "no apply link: the levels.fyi page"
+    kept, rejected = criteria.apply(list(ps.values()))
+    assert {p.id for p in kept} == {"levels:lvx0001", "levels:lvx0002"} and rejected["not-remote"] == 1
+    assert sources.by_source_note(list(ps.values())) == "; by source: levels.fyi 3"
+
+
+def test_the_scan_summary_counts_levels_postings(levels_home, capsys):
+    assert main(["jobs", "scan"]) == 0
+    out = capsys.readouterr().out
+    assert "scanned 3 posting(s) from 1 source(s); 2 pass your criteria; by source: levels.fyi 3" in out
+
+
+def test_search_arguments_come_from_criteria_and_the_source(levels_home, stub):
+    calls, replies = stub
+    replies["search-jobs"] = [{"jobs": [], "nextOffset": 50}, {"jobs": [], "nextOffset": 100}, {"jobs": [], "nextOffset": 150}]
+    store.write_yaml(levels_home / "jobs" / "sources.yaml", {"sources": [{"kind": "levels", "query": "platform engineer", "levels": ["mid_staff", "principal"], "location": "united-states", "pages": 2}]})
+    sources.scan()
+    assert [tool for tool, _ in calls] == ["search-jobs", "search-jobs"], "pages caps the calls even when more pages exist"
+    first, second = calls[0][1], calls[1][1]
+    assert first == {
+        "query": "platform engineer",
+        "sortBy": "date_published",
+        "limit": 25,
+        "workArrangements": ["remote"],
+        "minBaseCompensation": 250000,
+        "standardLevels": ["mid_staff", "principal"],
+        "locationSlug": "united-states",
+        "postedWithinDays": 30,
+    }
+    assert second == {**first, "offset": 50}
+
+
+def test_a_search_with_no_criteria_floor_sends_no_salary_or_arrangement(home, stub):
+    calls, _replies = stub
+    (home / "jobs").mkdir(parents=True, exist_ok=True)
+    store.write_yaml(home / "jobs" / "sources.yaml", {"sources": [{"kind": "levels"}]})
+    sources.scan()
+    args = calls[0][1]
+    assert args["query"] == "software engineer" and "minBaseCompensation" not in args and "workArrangements" not in args
+
+
+def test_level_pay_is_looked_up_five_companies_a_call_for_postings_with_no_pay(levels_home, stub):
+    calls, replies = stub
+    jobs = [{"jobId": f"j{i}", "title": "Staff Software Engineer", "company": f"Co {i}", "companySlug": f"co-{i}", "workArrangement": "remote", "locations": []} for i in range(7)]
+    replies["search-jobs"] = [{"jobs": jobs, "nextOffset": None}]
+    store.write_yaml(levels_home / "jobs" / "sources.yaml", {"sources": [{"kind": "levels", "pay_band_companies": 6}]})
+    sources.scan()
+    bands = [args for tool, args in calls if tool == "get-salaries-by-company-level"]
+    assert [b["companySlugs"] for b in bands] == [["co-0", "co-1", "co-2", "co-3", "co-4"], ["co-5"]], "at most 5 a call, capped at 6"
+    assert all(b["jobFamilySlug"] == "software-engineer" and b["locationSlug"] == "united-states" for b in bands)
+
+
+def test_a_company_level_median_fills_the_comp_feature_when_a_posting_has_no_range(levels_home):
+    ps = {p.id: p for p in sources.scan()}
+    crit = criteria.load()
+    no_pay = ps["levels:lvx0002"]
+    assert no_pay.salary_max is None and no_pay.seniority == 4
+    assert levels.level_median("ExampleCo", 4) == 410000, "staff posting: the level levels.fyi names Staff"
+    assert levels.level_median("ExampleCo", 5) == 560000 and levels.level_median("ExampleCo", 3) == 260000
+    assert levels.level_median("ExampleCo", 2) is None, "no named level for an unknown seniority: no guess"
+    assert levels.level_median("Stripe", 4) is None, "no saved band: no guess"
+    assert want.features(no_pay, {}, crit)["comp"] == 1.0, "410k median against a 250k floor"
+    (levels_home / "jobs" / "pay-bands.json").unlink()
+    assert want.features(no_pay, {}, crit)["comp"] == 0.5, "without a band the comp feature is neutral, as before"
+
+
+def test_pay_bands_are_cached_by_their_inputs(levels_home, stub):
+    calls, replies = stub
+    replies["search-jobs"] = [{"jobs": [{"jobId": "a", "title": "Staff Engineer", "company": "ExampleCo", "companySlug": "exampleco", "workArrangement": "remote"}]}]
+    replies["get-salaries-by-company-level"] = [levels._parse((FIXTURES / "http" / "mcp.levels.fyi" / "get-salaries-by-company-level.sse").read_text())]
+    sources.scan()
+    sources.scan()
+    assert [tool for tool, _ in calls] == ["search-jobs", "get-salaries-by-company-level"], "the second scan reads both from the cache"
+    sources.scan(no_cache=True)
+    assert len(calls) == 4
+
+
+def test_an_unavailable_levels_source_is_skipped_with_the_reason(home, monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("CAREERBREW_HTTP_FIXTURES", str(tmp_path / "no-replies"))
+    (home / "jobs").mkdir(parents=True, exist_ok=True)
+    store.write_yaml(home / "jobs" / "sources.yaml", {"sources": [{"kind": "levels"}]})
+    with pytest.raises(platforms.SourceUnavailableError):
+        platforms.fetch({"kind": "levels"})
+    lines: list[str] = []
+    with pytest.raises(secrets.MissingSecretError, match="did not answer"):
+        sources.scan(on_skip=lines.append)
+    assert lines == ["skipped levels: no fixture for levels.fyi search-jobs; fix: run careerbrew jobs scan again later"]
+
+
+def test_jobs_found_before_a_failure_are_kept(levels_home, stub, monkeypatch):
+    calls, replies = stub
+    replies["search-jobs"] = [{"jobs": [{"jobId": "a", "title": "Staff Engineer", "company": "ExampleCo", "companySlug": "exampleco", "workArrangement": "remote"}], "nextOffset": 25}]
+    real = levels.call
+
+    def second_page_fails(tool, arguments, *, timeout=levels.TIMEOUT_S):
+        if arguments.get("offset"):
+            raise levels.LevelsError("levels.fyi rate limit reached")
+        return real(tool, arguments, timeout=timeout)
+
+    monkeypatch.setattr(levels, "call", second_page_fails)
+    assert [p.id for p in sources.scan()] == ["levels:a"]

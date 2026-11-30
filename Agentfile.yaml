@@ -15,6 +15,13 @@ skills:
 skillDirectories:
   - ./skills
 
+# levels.fyi's official free MCP server (issue #317): salary bands, company levels and open jobs for the
+# job-hunt and interview-coach skills. No account needed (20 calls a minute); paid plans are for employers.
+mcp:
+  - name: levels
+    url: https://mcp.levels.fyi/
+    type: http
+
 # Slash commands (/careerbrew-corporate, /careerbrew-checkup, /careerbrew-grind) deploy from here.
 commands:
   - ./commands

@@ -186,6 +186,25 @@ Bundles are encrypted with the pairing key (Fernet). A changed file or a wrong k
 | We Work Remotely RSS | none | 1 h | link to the job |
 | HN "Who is hiring" | none | 24 h | posts that mention remote (set `must_mention` for your own places) |
 | Adzuna (`country` required; optional `where`) | free `app_id` + `app_key` (`careerbrew secret set careerbrew.adzuna.id` / `.key`) | 6 h | personal research use |
+| levels.fyi (`kind: levels`; opt-in) | none | 6 h jobs, 7 days pay bands | official free MCP (`https://mcp.levels.fyi/`); no scraping of the website; rate limit 20 per minute without sign-in (careerbrew stays at 18) |
+
+### levels.fyi
+
+careerbrew reads levels.fyi only through its official free MCP server ([levels.fyi/mcp](https://www.levels.fyi/mcp/)), never the website (it refuses scripts, and scraping is not allowed). Add it to `jobs/sources.yaml`:
+
+```yaml
+sources:
+  - kind: levels
+    query: staff software engineer   # role words; default "software engineer"
+    levels: [mid_staff, principal]   # optional levels.fyi standard levels
+    pages: 2                         # each page: up to 2 jobs from each of 25 companies
+```
+
+- **Open jobs**: `jobs scan` calls `search-jobs`. `remote: required` in `jobs/criteria.yaml` asks for remote jobs only; `min_salary` is the floor for the top of the posted base range. Each posting keeps its pay range (USD only), its remote flag, the apply link, and the levels.fyi page in its description. A remote job limited to the United States reads as region `us`. The scan summary counts postings by source (`by source: levels.fyi 22, ...`).
+- **Pay bands**: for up to `pay_band_companies` (10) companies whose postings name no pay, the scan calls `get-salaries-by-company-level` (5 companies a call, `pay_location` `united-states`, `job_family` `software-engineer`) and saves each level's median yearly total pay in `jobs/pay-bands.json`. The Want score's comp feature then uses the company's Staff level median (Principal, then Staff, for a principal posting; Senior for a senior one) when a posting has no range. A company with no named level gets no guess.
+- **Limits**: one process waits at least 60/18 s between calls; a call times out after 30 s; a 429 says "rate limit reached". When levels.fyi does not answer, the scan skips it with the reason and keeps the other sources; jobs already fetched in that scan are kept.
+- **Never called by code**: `add-salary-submission`, `upload-resume`, `get-profile`, `send-feedback`. `jobs/levels.py` allows only read tools (`ALLOWED_TOOLS`).
+- **Agents**: the `levels` MCP server is declared in `Agentfile.yaml` (`agentbrew sync` registers it). Without agentbrew: `claude mcp add --transport http levels https://mcp.levels.fyi/`. The job-hunt and interview-coach skills say when to use it.
 
 The built-in region labels (`us`, `americas`, `europe`, `asia`, `global`) drop remote roles limited to regions you did not allow in `regions_ok`. No country label is built in: add your own label to `regions_ok` (for example `examplia`), and it matches a posting whose location holds that name as a whole word. To match more words, add `region_words: {examplia: [examplian]}` to `jobs/criteria.yaml`; your own labels are checked before the built-in ones. A criteria file that already lists a country label needs no edit: the label keeps matching by its name, and `region_words` adds its other word forms. A remote posting whose location is only a country name reads as `global` unless that country is one of your labels. LinkedIn, Indeed, Glassdoor, Wellfound, and Welcome to the Jungle have no usable public API and forbid scraping.
 
