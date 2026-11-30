@@ -3505,6 +3505,8 @@ binary serves the `ProjectError` lines import and absorb raise before any
 project write; every write, a Google Sheets read, and all of `work linkedin`
 (a model call and a fresh Fernet token) exit 64, so Python runs them.
 
+`rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` stays `python`: its `collect` runs `review.run`, which reads job, tutor and interview data and appends a sealed `review.jsonl` row.
+
 **What still needs Python, even for native commands:**
 
 1. The launcher. `careerbrew` is a Python console script; `cli._native_route`
