@@ -160,3 +160,83 @@ def test_a_reader_report_sends_the_card_back_and_a_rewrite_clears_it(deck):
     assert public.flags() == {} and public.explain_queue() == []
     with pytest.raises(KeyError):
         public.flag("kb-nope", "x")
+
+
+def test_a_company_named_why_card_is_not_published_and_the_generic_card_is(deck, home):
+    # Issue 344: a private "Why <company>?" card must not reach the public deck again.
+    with pytest.raises(public.PublishError, match="Why <company>") as e:
+        public.publish([card("Why do you want to join Zentrovia?", topic="behavioural")])
+    assert public.GENERIC_WHY in str(e.value) and "Zentrovia" not in str(e.value), "the fix names the generic card, never the company"
+    assert public.load() == [], "0 company-named cards published"
+    assert public.publish([card("Why Stripe?", topic="behavioural")])["published"] == 1, "a sample company in knowledge/companies/ may be named"
+    assert public.publish([card('How do you answer "Why this company?" in an interview?', topic="behavioural")])["published"] == 1
+
+
+def test_a_card_naming_an_applied_company_is_blocked_by_whole_word(deck, home):
+    from careerbrew.jobs import strategy
+
+    store.append_jsonl(strategy.applications_path(), [{"company": "Quillbox", "tier": "practice", "stage": "applied", "at": "2026-11-01T10:00:00+00:00"}])
+    with pytest.raises(public.PublishError, match="from your applications") as e:
+        public.publish([card("What does Quillbox's interview loop look like?")])
+    assert "Quillbox" not in str(e.value)
+    assert public.publish([card("What is a Quillboxes-free design?")])["published"] == 1, "only a whole-word match counts"
+
+
+def test_public_check_fails_on_a_planted_company_named_card(deck):
+    deck.mkdir(parents=True)
+    bad = {"id": "kb-planted", "question": "Why Zentrovia?", "answer": "Because of its products and values.", "topic": "behavioural", "tags": [], "explanation": EXPLANATION, "match": []}
+    (deck / "behavioural.yaml").write_text(yaml.safe_dump({"cards": [bad]}), encoding="utf-8")
+    public._load.cache_clear()
+    assert any(p.startswith("kb-planted: names a company") for p in public.check())
+
+
+def test_the_company_check_creates_no_folder(deck, home):
+    # rust-20 parity counts every write: a publish must not create the jobs folder.
+    public.publish([card()])
+    assert not (home / "jobs").exists()
+
+
+def test_a_technology_question_is_not_a_company_question(deck, home):
+    # Review of #369: "Why Kafka over RabbitMQ?" is a design question, and a sample's possessive still counts as the sample.
+    samples = public._sample_companies()
+    for q in ("Why Kafka over RabbitMQ?", "Why TCP uses a three-way handshake?", "Why do you want to join Stripe's team?", "Why do you want to join Google Cloud?"):
+        assert public.company_hits({"question": q}, samples) == [], q
+    for q in ("Why did you apply to Zentrovia?", "Why are you interested in working at Zentrovia?"):
+        assert public.company_hits({"question": q}, samples), q
+
+
+def test_an_applied_company_matches_its_own_spelling_only(deck, home):
+    from careerbrew.jobs import strategy
+
+    store.append_jsonl(strategy.applications_path(), [{"company": "Linear", "stage": "applied"}, {"company": "Quillbox, Inc.", "stage": "applied"}])
+    samples, applied = public._sample_companies(), public._applied_companies()
+    assert public.company_hits({"question": "What is linear search?"}, samples, applied) == [], "a common word in lower case is not the company"
+    assert public.company_hits({"question": "How does Linear plan its cycles?"}, samples, applied)
+    assert public.company_hits({"question": "What does Quillbox ship?"}, samples, applied), "the legal suffix is dropped"
+
+
+def test_the_gate_check_never_reads_the_application_log(deck, home):
+    # cli.REPO_CHECKS: public-check gives one answer on every machine, whatever the owner applied to.
+    from careerbrew.jobs import strategy
+
+    deck.mkdir(parents=True)
+    named = {"id": "kb-q", "question": "What does Quillbox ship?", "answer": "Synthetic.", "topic": "general", "tags": [], "explanation": EXPLANATION, "match": []}
+    (deck / "general.yaml").write_text(yaml.safe_dump({"cards": [named]}), encoding="utf-8")
+    public._load.cache_clear()
+    store.append_jsonl(strategy.applications_path(), [{"company": "Quillbox", "stage": "applied"}])
+    assert not any("from your applications" in p for p in public.check())
+
+
+def test_an_odd_application_log_counts_as_empty(deck, home):
+    path = home / "jobs" / "applications.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text('["not a row"]\n{"company": "Quillbox"}\n', encoding="utf-8")
+    assert public._applied_companies() == {"Quillbox"}, "a non-object row is skipped"
+    path.write_text("{broken\n", encoding="utf-8")
+    assert public._applied_companies() == set(), "an unreadable log never crashes publish"
+
+
+def test_the_generic_why_card_exists_in_the_deck():
+    # conftest points the public deck at an empty folder, so read the committed deck files directly.
+    ids = {c.get("id") for f in public.REPO_CARDS.glob("*.yaml") for c in (yaml.safe_load(f.read_text(encoding="utf-8")) or {}).get("cards", [])}
+    assert public.GENERIC_WHY in ids, "the fix hint must point at a real card"

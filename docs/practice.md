@@ -63,6 +63,14 @@ Every card can have a full explanation: the idea in plain words, how it works, a
 
 The deck keeps improving: the `card-explainer` skill writes cards with `prompts/card-explainer.md`, `careerbrew cards publish` checks each card against the bar and for personal data, and `careerbrew cards explain-queue` brings cards back when the prompt improves, a card fails the bar, or learners keep grading it "again", or you report a problem with it ("Report a problem with this explanation" under every explanation in Practice and Library; reports stay in `private/`).
 
+### Company names in public cards
+
+- `cards publish` refuses a card whose question asks why one company, when that company is not a sample in `knowledge/companies/`. The forms it checks: "Why do you want to join X?", "Why did you apply to X?", "Why are you interested in X?", and a whole question "Why X?".
+- It also refuses a question that names a company from your application log, spelled as you logged it ("Linear" blocks "Linear", not "linear search"). This check runs only on your machine and prints no name.
+- Ask such a card as "Why this company?" instead.
+- `cards public-check` (a gate step, native and Python alike) checks only the first rule, so it gives the same answer on every machine.
+- Known limit: a whole question "Why Redux?" also counts as a company question; ask it as "Why use Redux?".
+
 ## Measures
 
 - `careerbrew cards stats`: due now, new, reviewed today, 30-day retention, streak, leeches, per-topic counts.
