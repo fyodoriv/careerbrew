@@ -148,6 +148,7 @@ fn canonical_unicode_write_readiness_privacy_and_lock_controls() {
     let projected = work_session::public(&raw);
     assert_eq!(projected["project"], "0c95c7ec");
     assert_eq!(projected["claims"], 1);
+    assert_eq!(work_session::attention(&raw), "now"); // an open ask beats a running event and a claim
     assert!(projected["activity"].get("title").is_none());
     assert!(!projected.to_string().contains("SYNTHCANARY"));
 

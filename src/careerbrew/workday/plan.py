@@ -118,7 +118,8 @@ def build(day: date | None = None, *, lookup: start.CheckoutLookup | None = None
         "end_of_day": list(END_OF_DAY),
         "wrap_up": end.view(),
         "pm_promises": pm_promises.view(day),
-        "sessions": sessions.CONTRACT,  # one long-lived session per project, through the store (issue #274)
+        "sessions": sessions.SHARED_CONTRACT + sessions.CONTRACT,  # one long-lived session per project, through the store (issue #274); the shared part is /indie's too
+        "attention": sessions.ATTENTION,  # shared with /indie: one title emoji per session state
         "dashboard": {
             "title": title(day),
             "statuses": list(status.STATUSES),
