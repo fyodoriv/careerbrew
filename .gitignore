@@ -288,7 +288,8 @@ __pycache__/
 !/xtask/tests/fixtures/capture/actions-reference-indie-v5.json
 !/xtask/tests/fixtures/capture/actions-reference-search-v6.json
 !/xtask/tests/fixtures/capture/actions-reference-sessions-page-v7.json
-!/xtask/tests/fixtures/capture/actions-reference-indie-dashboard-v8.json
+!/xtask/tests/fixtures/capture/actions-reference-income-v8.json
+!/xtask/tests/fixtures/capture/actions-reference-indie-dashboard-v9.json
 !/xtask/tests/fixtures/capture/observer/
 /xtask/tests/fixtures/capture/observer/*
 !/xtask/tests/fixtures/capture/observer/sitecustomize.py
@@ -307,7 +308,8 @@ __pycache__/
 !/xtask/tests/fixtures/capture/http-reference-indie-v5.json
 !/xtask/tests/fixtures/capture/http-reference-search-v6.json
 !/xtask/tests/fixtures/capture/http-reference-sessions-page-v7.json
-!/xtask/tests/fixtures/capture/http-reference-indie-dashboard-v8.json
+!/xtask/tests/fixtures/capture/http-reference-income-v8.json
+!/xtask/tests/fixtures/capture/http-reference-indie-dashboard-v9.json
 
 !/xtask/tests/capture_data.rs
 !/xtask/tests/capture_data_cli.rs

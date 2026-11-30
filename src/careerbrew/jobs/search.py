@@ -27,6 +27,8 @@ import math
 from datetime import date, datetime, timedelta
 from typing import Any
 
+import yaml
+
 from .. import calendar, events, paths, store
 from ..tutor import cards
 from ..tutor import engine as tutor
@@ -61,7 +63,11 @@ METRICS = {
     "onsite-to-offer": ("ratio", "companies that made an offer per company onsite"),
     "drill-score": ("ratio", "mean rubric score of drill attempts in the last 14 days (0 to 1)"),
     "card-retention": ("ratio", "share of card reviews in the last 30 days recalled (0 to 1)"),
+    "income-per-hour": ("CAD per hour", "yearly pay divided by yearly hours worked (hours a week x working weeks); higher is better"),
 }
+# income-per-hour reads two owner-typed keys (and an optional third) from this private file.
+PREFERENCES_FILE = ("jobs", "preferences-2027.yaml")
+WORKING_WEEKS = 48.0  # working weeks a year when `working_weeks_year` is not set
 
 
 class SearchError(ValueError):
@@ -306,9 +312,60 @@ def _lines(weeks: list[dict[str, Any]], f: dict[str, int], has_offer: bool, cap:
     return [{"id": i, "from_week": w, "rule": rule, "tripped": bool(tripped[i])} for i, w, rule in EARLY_LINES]
 
 
+def _preferences_path():
+    return paths.sub(*PREFERENCES_FILE)
+
+
+def _pay(value: Any) -> float:
+    """A yearly pay: a number, or a [low, high] pair whose midpoint counts."""
+    if isinstance(value, list | tuple):
+        if len(value) != 2:
+            raise SearchError("current_pay_cad_year must be a number or a [low, high] pair")
+        low, high = (_plain_number(v, "current_pay_cad_year", 0, 100_000_000) for v in value)
+        if low > high:
+            raise SearchError("current_pay_cad_year: the low end is above the high end")
+        return (low + high) / 2
+    return _plain_number(value, "current_pay_cad_year", 0, 100_000_000)
+
+
+def _plain_number(value: Any, name: str, low: float, high: float) -> float:
+    """Like `_number`, but a YAML `true` or a text such as "120k" is refused, not read as 1 or an error later."""
+    if isinstance(value, bool) or not isinstance(value, int | float | str):
+        raise SearchError(f"{name} must be a number")
+    return _number(value, name, low, high)
+
+
+def income_per_hour() -> tuple[float, dict[str, Any]]:
+    """Yearly pay / (hours a week x working weeks), read from the owner's private preferences file.
+
+    Only the ratio leaves this function; error messages name keys, never values.
+    """
+    where = "/".join(PREFERENCES_FILE)
+    try:
+        prefs = store.read_yaml(_preferences_path(), None)
+    except yaml.YAMLError:
+        raise SearchError(f"income-per-hour: {where} is not valid YAML") from None
+    if prefs is None:
+        raise SearchError(f"income-per-hour: no {where} in your data folder; set current_pay_cad_year and current_hours_week there (careerbrew data edit {where})")
+    if not isinstance(prefs, dict):
+        raise SearchError(f"income-per-hour: {where} must hold keys and values")
+    for key in ("current_pay_cad_year", "current_hours_week"):
+        if prefs.get(key) is None:
+            raise SearchError(f"income-per-hour: {key} is missing in {where}")
+    pay = _pay(prefs["current_pay_cad_year"])
+    hours_week = _plain_number(prefs["current_hours_week"], "current_hours_week", 0, 168)
+    weeks = WORKING_WEEKS if prefs.get("working_weeks_year") is None else _plain_number(prefs["working_weeks_year"], "working_weeks_year", 1, 52)
+    if hours_week <= 0:
+        raise SearchError("income-per-hour: current_hours_week is 0; hours worked must be above 0")
+    value = round(pay / (hours_week * weeks), 2)
+    return value, {"values": {"income-per-hour": value}, "change_pct": {}, "baseline": None, "started": None}
+
+
 def metric(name: str, at: date | None = None) -> tuple[float, dict[str, Any]]:
     if name not in METRICS:
         raise SearchError(f"metric must be one of {', '.join(METRICS)}")
+    if name == "income-per-hour":
+        return income_per_hour()
     data = compute(at)
     return float(data["values"][name]), data
 

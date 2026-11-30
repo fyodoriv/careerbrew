@@ -19,9 +19,9 @@ const HISTORICAL_REFERENCE: &str =
 const HISTORICAL_REFERENCE_SHA256: &str =
     "99cc30068c2264989d166acc38f114494b6252d0a4860a32506af25a53ccbba0";
 const REFERENCE: &str =
-    include_str!("../tests/fixtures/capture/actions-reference-indie-dashboard-v8.json");
+    include_str!("../tests/fixtures/capture/actions-reference-indie-dashboard-v9.json");
 const OBSERVER: &str = include_str!("../tests/fixtures/capture/observer/sitecustomize.py");
-const REFERENCE_SHA256: &str = "3fae6362d5bff15465096330bab297be0f5a968c9191061420d7a2d709dba3c7";
+const REFERENCE_SHA256: &str = "9e20b0c223d72b380fcd762f1c384d48261b4a2f4fbc13018615689779b49238";
 const LIMIT: u64 = 4 * 1024 * 1024;
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
@@ -110,8 +110,10 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         "xtask/tests/fixtures/capture/http-reference-search-v6.json",
         "xtask/tests/fixtures/capture/actions-reference-sessions-page-v7.json",
         "xtask/tests/fixtures/capture/http-reference-sessions-page-v7.json",
-        "xtask/tests/fixtures/capture/actions-reference-indie-dashboard-v8.json",
-        "xtask/tests/fixtures/capture/http-reference-indie-dashboard-v8.json",
+        "xtask/tests/fixtures/capture/actions-reference-income-v8.json",
+        "xtask/tests/fixtures/capture/http-reference-income-v8.json",
+        "xtask/tests/fixtures/capture/actions-reference-indie-dashboard-v9.json",
+        "xtask/tests/fixtures/capture/http-reference-indie-dashboard-v9.json",
         // rust-03: `careerbrew actions` and /api/actions read their rows from this file.
         "crates/cbcli/registry/registry.json",
     ] {
@@ -166,12 +168,20 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
             "e96c5005e659689d95456300b044192526ccd82877a29d9543b8daa1203ad699",
         ),
         (
-            "xtask/tests/fixtures/capture/actions-reference-indie-dashboard-v8.json",
+            "xtask/tests/fixtures/capture/actions-reference-income-v8.json",
+            "2f30c375b2cc2fe56d0b8ef22ac00e29e02eac94092594aacf6eec3b55d81d33",
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-income-v8.json",
+            "b1dce73ba91898d5c6dea1897667cfe50349c02b167c4f031dc39f27d02e7791",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-indie-dashboard-v9.json",
             REFERENCE_SHA256,
         ),
         (
-            "xtask/tests/fixtures/capture/http-reference-indie-dashboard-v8.json",
-            "b395f4cf06e8c93d75698a00fdadd2d020940687034bdfcc78a5d8c1a40ccc37",
+            "xtask/tests/fixtures/capture/http-reference-indie-dashboard-v9.json",
+            "5185ddc7fbf43859c7cb04010bf93369e37fe28884723ab6f9971d7064c78783",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-rules-promise-v3.json",
@@ -1183,12 +1193,12 @@ pub fn validate(receipt: &Value) -> Result<(), String> {
             != HISTORICAL_REFERENCE.as_bytes()
         || digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
         || fs::read(
-            root.join("xtask/tests/fixtures/capture/actions-reference-indie-dashboard-v8.json"),
+            root.join("xtask/tests/fixtures/capture/actions-reference-indie-dashboard-v9.json"),
         )
         .map_err(|_| "current action reference missing")?
             != REFERENCE.as_bytes()
         || receipt["reference_sha256"] != REFERENCE_SHA256
-        || receipt["reference_revision"] != "indie-dashboard-v8"
+        || receipt["reference_revision"] != "indie-dashboard-v9"
         || receipt["historical_reference_sha256"] != HISTORICAL_REFERENCE_SHA256
         || receipt["observer_sha256"] != digest(OBSERVER.as_bytes())
     {
@@ -1295,7 +1305,7 @@ fn capture_mode(
         "source_revision": source_revision.trim(),
         "capture_executable_sha256": digest(&fs::read(observer_executable).map_err(|_| "cannot hash capture executable")?),
         "fixture_sha256": digest(CASE.as_bytes()),
-        "reference_sha256": REFERENCE_SHA256, "reference_revision":"indie-dashboard-v8", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
+        "reference_sha256": REFERENCE_SHA256, "reference_revision":"indie-dashboard-v9", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
         "sources_before": source_before, "sources_after": sources(root)?,
         "python_before": python_before, "python_after": identity()?,
         "executions": [first, second],

@@ -841,7 +841,8 @@
                 "screen-to-onsite",
                 "onsite-to-offer",
                 "drill-score",
-                "card-retention"
+                "card-retention",
+                "income-per-hour"
               ],
               "required": true,
               "many": false,
@@ -8143,76 +8144,6 @@
               "default": null
             },
             {
-              "name": "deadline",
-              "flag": "--deadline",
-              "kind": "text",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "the date the bet must show its result by, YYYY-MM-DD",
-              "default": null
-            },
-            {
-              "name": "goal",
-              "flag": "--goal",
-              "kind": "text",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "the project's strategic next goal, one line (else the dashboard reads VISION.md)",
-              "default": null
-            },
-            {
-              "name": "users",
-              "flag": "--users",
-              "kind": "number",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "the project's user count, typed by you (a --users-command reading wins)",
-              "default": null
-            },
-            {
-              "name": "users_command",
-              "flag": "--users-command",
-              "kind": "text",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "a command that prints the user count on its last line (PostHog, D1, a script)",
-              "default": null
-            },
-            {
-              "name": "mrr",
-              "flag": "--mrr",
-              "kind": "number",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "monthly recurring revenue, typed by you (stays local)",
-              "default": null
-            },
-            {
-              "name": "mrr_command",
-              "flag": "--mrr-command",
-              "kind": "text",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "a command that prints the MRR on its last line (a read-only payment script)",
-              "default": null
-            },
-            {
-              "name": "mrr_stripe",
-              "flag": "--mrr-stripe",
-              "kind": "text",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "read MRR from Stripe with a read-only key: a secret reference such as keychain:<item>",
-              "default": null
-            },
-            {
               "name": "json",
               "flag": "--json",
               "kind": "flag",
@@ -8379,37 +8310,6 @@
           "command": "careerbrew indie run",
           "help": "today's indie day: every bet ranked, who gets a session, each next action, the questions for you",
           "args": [
-            {
-              "name": "json",
-              "flag": "--json",
-              "kind": "flag",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "",
-              "default": null
-            }
-          ],
-          "ui": true,
-          "terminal_only": null,
-          "confirm": null,
-          "agent_note": null
-        },
-        {
-          "name": "indie.dashboard",
-          "command": "careerbrew indie dashboard",
-          "help": "every personal project on one page: users, revenue, open source, license, CI, Rust, tasks, bet, next goal",
-          "args": [
-            {
-              "name": "refresh",
-              "flag": "--refresh",
-              "kind": "flag",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "read gh, the user and MRR commands and Stripe again (else a cache of up to 6 hours)",
-              "default": null
-            },
             {
               "name": "json",
               "flag": "--json",
@@ -8856,7 +8756,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "162261",
+      "content-length": "160185",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -9777,7 +9677,8 @@
                 "screen-to-onsite",
                 "onsite-to-offer",
                 "drill-score",
-                "card-retention"
+                "card-retention",
+                "income-per-hour"
               ],
               "required": true,
               "many": false,
@@ -17079,76 +16980,6 @@
               "default": null
             },
             {
-              "name": "deadline",
-              "flag": "--deadline",
-              "kind": "text",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "the date the bet must show its result by, YYYY-MM-DD",
-              "default": null
-            },
-            {
-              "name": "goal",
-              "flag": "--goal",
-              "kind": "text",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "the project's strategic next goal, one line (else the dashboard reads VISION.md)",
-              "default": null
-            },
-            {
-              "name": "users",
-              "flag": "--users",
-              "kind": "number",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "the project's user count, typed by you (a --users-command reading wins)",
-              "default": null
-            },
-            {
-              "name": "users_command",
-              "flag": "--users-command",
-              "kind": "text",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "a command that prints the user count on its last line (PostHog, D1, a script)",
-              "default": null
-            },
-            {
-              "name": "mrr",
-              "flag": "--mrr",
-              "kind": "number",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "monthly recurring revenue, typed by you (stays local)",
-              "default": null
-            },
-            {
-              "name": "mrr_command",
-              "flag": "--mrr-command",
-              "kind": "text",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "a command that prints the MRR on its last line (a read-only payment script)",
-              "default": null
-            },
-            {
-              "name": "mrr_stripe",
-              "flag": "--mrr-stripe",
-              "kind": "text",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "read MRR from Stripe with a read-only key: a secret reference such as keychain:<item>",
-              "default": null
-            },
-            {
               "name": "json",
               "flag": "--json",
               "kind": "flag",
@@ -17315,37 +17146,6 @@
           "command": "careerbrew indie run",
           "help": "today's indie day: every bet ranked, who gets a session, each next action, the questions for you",
           "args": [
-            {
-              "name": "json",
-              "flag": "--json",
-              "kind": "flag",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "",
-              "default": null
-            }
-          ],
-          "ui": true,
-          "terminal_only": null,
-          "confirm": null,
-          "agent_note": null
-        },
-        {
-          "name": "indie.dashboard",
-          "command": "careerbrew indie dashboard",
-          "help": "every personal project on one page: users, revenue, open source, license, CI, Rust, tasks, bet, next goal",
-          "args": [
-            {
-              "name": "refresh",
-              "flag": "--refresh",
-              "kind": "flag",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "read gh, the user and MRR commands and Stripe again (else a cache of up to 6 hours)",
-              "default": null
-            },
             {
               "name": "json",
               "flag": "--json",
@@ -17792,7 +17592,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "162261",
+      "content-length": "160185",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",

@@ -838,7 +838,8 @@
      "screen-to-onsite",
      "onsite-to-offer",
      "drill-score",
-     "card-retention"
+     "card-retention",
+     "income-per-hour"
     ],
     "required": true,
     "many": false,
