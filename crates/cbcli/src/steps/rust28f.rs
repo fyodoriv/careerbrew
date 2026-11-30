@@ -302,6 +302,10 @@ struct Io<'a> {
 }
 
 impl Io<'_> {
+    fn store(&self) -> careerbrew_vault::store::Store<'_> {
+        self.ctx.store()
+    }
+
     /// `paths.sub("jobs", name)`: the parent folder is made even for a read.
     fn jobs(&self, name: &str) -> Option<PathBuf> {
         let dir = self.root.join("jobs");
@@ -1137,8 +1141,7 @@ fn write_start(ctx: &Ctx, io: &Io, s: &Start) -> Option<()> {
         ("cap_hours_week", J::Float(st.cap_hours_week)),
         ("hours_per_week", J::Float(st.hours_per_week)),
     ]);
-    io.ctx
-        .store()
+    io.store()
         .write_json(&io.jobs("search.json")?, &value.canon())
         .ok()?;
     emit(
@@ -1193,7 +1196,7 @@ fn hours(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         ("at", J::Str(at)),
     ]);
     let path = io.jobs("search-hours.jsonl")?;
-    io.ctx.store().append_jsonl(&path, &[row.canon()]).ok()?;
+    io.store().append_jsonl(&path, &[row.canon()]).ok()?;
     emit(
         ctx,
         "search.hours",
@@ -1342,8 +1345,7 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     if let Some(st) = &start {
         write_start(ctx, io, st)?;
     }
-    io.ctx
-        .store()
+    io.store()
         .write_json(&io.jobs("search-plan.json")?, &value.canon())
         .ok()?;
     emit(
