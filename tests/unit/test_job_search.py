@@ -102,3 +102,28 @@ def test_the_week_event_leaves_only_counts(monkeypatch, home):
     assert [e["event"] for e in sent if e] == ["search.start", "search.hours"]
     for e in filter(None, sent):
         assert all(isinstance(v, int | float | bool) or k in {"action", "app_version", "os", "arch", "runtime"} for k, v in e["properties"].items())
+
+
+def test_hours_logged_before_the_search_start_is_set_still_count():
+    # Review of #367: with no start set, the search starts at the first logged hour, not today.
+    search.log_hours(2, "apply", "2026-11-20")
+    got = search.compute(date(2026, 11, 25))
+    assert got["started"] == "2026-11-20" and got["set"] is False
+    assert got["values"]["hours-total"] == 2.0
+
+
+@pytest.mark.parametrize("raw", [["not", "a", "dict"], {"baseline_hours": "abc", "cap_hours_week": "nan", "started": 5}])
+def test_an_odd_settings_file_falls_back_to_the_defaults(raw):
+    store.write_json(search._settings_path(), raw)
+    s = search.settings()
+    assert s["started"] is None
+    assert (s["baseline_hours"], s["cap_hours_week"]) == (search.BASELINE_HOURS, search.CAP_HOURS_WEEK)
+
+
+def test_the_weekly_page_shows_the_owners_own_pace_and_cap():
+    from careerbrew import runs
+
+    search.start(START, hours_per_week=5)
+    page = runs.search_week(search.compute(date(2026, 12, 3)))
+    [pace] = [i for i in page.done if i.id == "pace"]
+    assert "(plan 5, cap 8)" in pace.label

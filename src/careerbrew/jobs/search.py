@@ -109,12 +109,23 @@ def _number(value: Any, name: str, low: float, high: float) -> float:
 def settings() -> dict[str, Any]:
     """The search settings: start day (or None), baseline, and the weekly cap."""
     raw = store.read_json(_settings_path(), {}) or {}
+    raw = raw if isinstance(raw, dict) else {}
+
+    def num(key: str, default: float) -> float:
+        # A hand-edited or odd value falls back to the default instead of breaking every search command.
+        try:
+            n = float(raw.get(key) or default)
+        except (TypeError, ValueError):
+            return default
+        return n if math.isfinite(n) and n > 0 else default
+
+    started = raw.get("started")
     return {
-        "started": raw.get("started"),
-        "baseline_hours": float(raw.get("baseline_hours") or BASELINE_HOURS),
-        "baseline_weeks": float(raw.get("baseline_weeks") or BASELINE_WEEKS),
-        "cap_hours_week": float(raw.get("cap_hours_week") or CAP_HOURS_WEEK),
-        "hours_per_week": float(raw.get("hours_per_week") or HOURS_PER_WEEK),
+        "started": started if isinstance(started, str) else None,
+        "baseline_hours": num("baseline_hours", BASELINE_HOURS),
+        "baseline_weeks": num("baseline_weeks", BASELINE_WEEKS),
+        "cap_hours_week": num("cap_hours_week", CAP_HOURS_WEEK),
+        "hours_per_week": num("hours_per_week", HOURS_PER_WEEK),
     }
 
 
@@ -145,8 +156,20 @@ def log_hours(hours: Any, kind: str = "other", day: str | None = None) -> dict[s
 
 
 def _started() -> date:
+    """The search start: the set day, else the first logged hour, else today (so hours logged first still count)."""
     s = settings()["started"]
-    return _day(s) if s else _today()
+    if s:
+        try:
+            return _day(s)
+        except SearchError:
+            pass
+    days = []
+    for r in store.read_jsonl(_hours_path()):
+        try:
+            days.append(_day(str(r.get("day"))))
+        except SearchError:
+            continue
+    return min([*days, _today()])
 
 
 def hour_rows(since: date | None = None) -> list[dict[str, Any]]:
@@ -241,6 +264,7 @@ def compute(at: date | None = None) -> dict[str, Any]:
         "set": s["started"] is not None,
         "today": today.isoformat(),
         "weeks_elapsed": weeks_elapsed,
+        "pace": {"plan": s["hours_per_week"], "cap": s["cap_hours_week"]},
         "offers": f["offer"],
         "funnel": f,
         "baseline_funnel": funnel(None, since),

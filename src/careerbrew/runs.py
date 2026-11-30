@@ -626,7 +626,7 @@ def search_week(got: dict[str, Any]) -> Run:
         )
     )
     r.done.append(Item(f"Weeks so far: {v['weeks-to-offer']} (baseline {b['weeks']:g}, target {b['target_weeks']:g}, pivot over {b['pivot_weeks']:g})", id="weeks", evidence=weeks_vs))
-    r.done.append(Item(f"This week: {v['hours-week']} h (plan 6, cap 8)", id="pace", evidence=f"{pct['hours-week']:+.1f}% against the baseline's {b['hours'] / b['weeks']:.1f} h a week"))
+    r.done.append(Item(f"This week: {v['hours-week']} h (plan {got['pace']['plan']:g}, cap {got['pace']['cap']:g})", id="pace", evidence=f"{pct['hours-week']:+.1f}% against the baseline's {b['hours'] / b['weeks']:.1f} h a week"))
     f = got["funnel"]
     r.done.append(
         Item(
