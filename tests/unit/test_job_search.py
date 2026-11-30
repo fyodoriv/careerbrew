@@ -109,7 +109,8 @@ def test_hours_over_the_target_alone_is_a_watch_not_a_pivot():
 
 def test_an_offer_clears_the_hours_lines():
     search.start("2026-09-07")
-    search.log_hours(130, "prep", "2026-09-08")
+    for i in range(10):  # one entry is at most 16 h
+        search.log_hours(13, "prep", f"2026-09-{8 + i:02d}")
     _apps(("a", "offer", "2026-09-20T10:00:00+00:00"))
     lines = {x["id"]: x["tripped"] for x in search.compute(date(2026, 9, 27))["lines"]}
     assert lines["past-target-hours"] is False and lines["past-pivot-hours"] is False
