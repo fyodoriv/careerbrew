@@ -2271,13 +2271,6 @@ impl FsrsCard {
         let float = |value: Option<f64>| value.map_or(Canon::Null, Canon::Float);
         Canon::Map(vec![
             (Canon::Str("card_id".into()), self.card_id.clone()),
-            (Canon::Str("state".into()), Canon::Int(self.state.into())),
-            (
-                Canon::Str("step".into()),
-                self.step
-                    .map_or(Canon::Null, |step| Canon::Int(step.into())),
-            ),
-            (Canon::Str("stability".into()), float(self.stability)),
             (Canon::Str("difficulty".into()), float(self.difficulty)),
             (Canon::Str("due".into()), Canon::Str(utc_iso(self.due))),
             (
@@ -2285,24 +2278,31 @@ impl FsrsCard {
                 self.last_review
                     .map_or(Canon::Null, |at| Canon::Str(utc_iso(at))),
             ),
+            (Canon::Str("stability".into()), float(self.stability)),
+            (Canon::Str("state".into()), Canon::Int(self.state.into())),
+            (
+                Canon::Str("step".into()),
+                self.step
+                    .map_or(Canon::Null, |step| Canon::Int(step.into())),
+            ),
         ])
     }
 
     /// `Card.from_dict` for a state `to_dict` writes back unchanged: the
-    /// seven keys in order, UTC stamps, and no value `from_dict` would
-    /// change (a zero, a whole-number stability, a text id). None refuses.
+    /// seven keys in the sorted order careerbrew saves, UTC stamps, and no
+    /// value `from_dict` would change (a zero, a whole-number stability, a text id). None refuses.
     fn from_canon(value: &Canon) -> Option<Self> {
         let Canon::Map(pairs) = value else {
             return None;
         };
         let keys = [
             "card_id",
-            "state",
-            "step",
-            "stability",
             "difficulty",
             "due",
             "last_review",
+            "stability",
+            "state",
+            "step",
         ];
         if pairs.len() != keys.len()
             || pairs
@@ -2317,7 +2317,7 @@ impl FsrsCard {
             Canon::Int(id) if id.to_string().parse::<u64>().is_ok() => field(0).clone(),
             _ => return None,
         };
-        let state = match field(1) {
+        let state = match field(5) {
             Canon::Int(state) => state
                 .to_string()
                 .parse::<i64>()
@@ -2325,7 +2325,7 @@ impl FsrsCard {
                 .filter(|s| (1..=3).contains(s))?,
             _ => return None,
         };
-        let step = match field(2) {
+        let step = match field(6) {
             Canon::Null => None,
             Canon::Int(step) => Some(step.to_string().parse::<i64>().ok().filter(|s| *s >= 0)?),
             _ => return None,
@@ -2342,8 +2342,8 @@ impl FsrsCard {
                 _ => None,
             }
         };
-        let stability = number(3)?;
-        let difficulty = number(4)?;
+        let stability = number(4)?;
+        let difficulty = number(1)?;
         // Review and Relearning need both; py-fsrs asserts them.
         if state != 1 && (stability.is_none() || difficulty.is_none()) {
             return None;
@@ -2355,8 +2355,8 @@ impl FsrsCard {
             let micros = micros_of(text)?;
             (utc_iso(micros) == *text).then_some(micros)
         };
-        let due = stamp(field(5))?;
-        let last_review = match field(6) {
+        let due = stamp(field(2))?;
+        let last_review = match field(3) {
             Canon::Null => None,
             value => Some(stamp(value)?),
         };

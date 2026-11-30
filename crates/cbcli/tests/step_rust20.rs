@@ -1415,7 +1415,7 @@ fn cards_grade_refuses_what_python_must_run() {
             PLAIN,
             (
                 "tutor/card-state.json",
-                "{\"kb-b34d21ae5816\": {\"card_id\": 1, \"state\": 2, \"step\": null, \"stability\": 3, \"difficulty\": 5.0, \"due\": \"2026-11-19T09:00:00+00:00\", \"last_review\": \"2026-11-16T09:00:00+00:00\"}}",
+                "{\"kb-b34d21ae5816\": {\"card_id\": 1, \"difficulty\": 5.0, \"due\": \"2026-11-19T09:00:00+00:00\", \"last_review\": \"2026-11-16T09:00:00+00:00\", \"stability\": 3, \"state\": 2, \"step\": null}}",
             ),
         ],
     };
