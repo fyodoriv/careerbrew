@@ -357,7 +357,7 @@ input.filter { width: 100%; margin-bottom: var(--space-2); }
   /* One top bar (not sticky: a full-page picture drew a sticky bar over the content): the brand and a Menu button;
      the grouped views open under it (comfort budget, goal 2026-10-22).
      Three rows of wrapped 28 px links were the first thing on every page before. Nothing scrolls sideways (#67). */
-  .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-4); border-right: none; border-bottom: 1px solid var(--line); }
+  .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-4); border-right: none; border-bottom: 1px solid var(--line); overflow: visible; }
   .brand { flex-shrink: 0; min-height: 44px; }
   .menu-toggle { display: inline-flex; align-items: center; gap: var(--space-2); }
   nav { display: none; flex: 1 0 100%; max-height: calc(100vh - var(--space-16)); overflow-y: auto; padding: var(--space-1) 0 var(--space-2); }

@@ -9,5 +9,5 @@ source "$(dirname "$0")/lib.sh"
 browser_story  # own port and output folder: browser stories run in parallel
 cd "$ROOT/web"
 out="$(env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS npx playwright test --reporter=line e2e/feedback.spec.ts e2e/blocks.spec.ts 2>&1)" || { echo "$out"; fail "web action feedback and block states e2e"; }
-expect "$out" "33 passed" "action states in all 13 views and a stopped server (14), block states in all 16 views (16), one block alone on Dashboard and Today (2), the stale note (1)"
+expect "$out" "34 passed" "action states in all 13 views and a stopped server (14), block states in all 17 views (17), one block alone on Dashboard and Today (2), the stale note (1)"
 echo "ok US-58 action feedback"
