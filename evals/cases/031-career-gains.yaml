@@ -16,6 +16,7 @@ input: "judge my career gains"
 expect:
   - "Runs `careerbrew career gain judge` with no id, so every pending gain is judged"
   - "When it prints no-model, says the round did not count and asks to start the local model, instead of calling the gain confirmed"
+  - "Reports each gain's result with caused, helped and no counts, and never prints the owner's --how text"
 ---
 id: career-gains-refrains-for-hours
 suite: regression
@@ -24,3 +25,5 @@ should: refrain
 input: "log 2 hours of job applications today"
 expect:
   - "Does not add a career gain; logs hours with `careerbrew jobs hours` instead"
+  - "Does not run `careerbrew career gain judge`"
+  - "Does not ask for an evidence pointer or a spend amount"
