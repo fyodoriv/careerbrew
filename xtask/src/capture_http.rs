@@ -18,11 +18,9 @@ const OBSERVER: &str = include_str!("../tests/fixtures/capture/observer/sitecust
 const HISTORICAL_REFERENCE: &str = include_str!("../tests/fixtures/capture/http-reference-v1.json");
 const HISTORICAL_REFERENCE_SHA256: &str =
     "e58db0db976b3205bc206437141e3877a440a3a8a46f9da713e4a215fdb9eaf3";
-const REFERENCE: &str =
-    include_str!("../tests/fixtures/capture/http-reference-income-v8.json");
+const REFERENCE: &str = include_str!("../tests/fixtures/capture/http-reference-income-v8.json");
 const REFERENCE_SHA256: &str = "b1dce73ba91898d5c6dea1897667cfe50349c02b167c4f031dc39f27d02e7791";
-const ACTIONS: &str =
-    include_str!("../tests/fixtures/capture/actions-reference-income-v8.json");
+const ACTIONS: &str = include_str!("../tests/fixtures/capture/actions-reference-income-v8.json");
 const LIMIT: usize = 4 * 1024 * 1024;
 
 fn live(check: &mut dyn FnMut() -> Result<bool, String>) -> Result<(), String> {

@@ -18,8 +18,7 @@ const HISTORICAL_REFERENCE: &str =
     include_str!("../tests/fixtures/capture/actions-reference-v1.json");
 const HISTORICAL_REFERENCE_SHA256: &str =
     "99cc30068c2264989d166acc38f114494b6252d0a4860a32506af25a53ccbba0";
-const REFERENCE: &str =
-    include_str!("../tests/fixtures/capture/actions-reference-income-v8.json");
+const REFERENCE: &str = include_str!("../tests/fixtures/capture/actions-reference-income-v8.json");
 const OBSERVER: &str = include_str!("../tests/fixtures/capture/observer/sitecustomize.py");
 const REFERENCE_SHA256: &str = "2f30c375b2cc2fe56d0b8ef22ac00e29e02eac94092594aacf6eec3b55d81d33";
 const LIMIT: u64 = 4 * 1024 * 1024;
@@ -1182,10 +1181,8 @@ pub fn validate(receipt: &Value) -> Result<(), String> {
             .map_err(|_| "historical action reference missing")?
             != HISTORICAL_REFERENCE.as_bytes()
         || digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
-        || fs::read(
-            root.join("xtask/tests/fixtures/capture/actions-reference-income-v8.json"),
-        )
-        .map_err(|_| "current action reference missing")?
+        || fs::read(root.join("xtask/tests/fixtures/capture/actions-reference-income-v8.json"))
+            .map_err(|_| "current action reference missing")?
             != REFERENCE.as_bytes()
         || receipt["reference_sha256"] != REFERENCE_SHA256
         || receipt["reference_revision"] != "income-v8"
