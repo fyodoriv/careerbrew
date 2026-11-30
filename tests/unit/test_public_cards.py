@@ -194,3 +194,48 @@ def test_the_company_check_creates_no_folder(deck, home):
     # rust-20 parity counts every write: a publish must not create the jobs folder.
     public.publish([card()])
     assert not (home / "jobs").exists()
+
+
+def test_a_technology_question_is_not_a_company_question(deck, home):
+    # Review of #369: "Why Kafka over RabbitMQ?" is a design question, and a sample's possessive still counts as the sample.
+    samples = public._sample_companies()
+    for q in ("Why Kafka over RabbitMQ?", "Why TCP uses a three-way handshake?", "Why do you want to join Stripe's team?", "Why do you want to join Google Cloud?"):
+        assert public.company_hits({"question": q}, samples) == [], q
+    for q in ("Why did you apply to Zentrovia?", "Why are you interested in working at Zentrovia?"):
+        assert public.company_hits({"question": q}, samples), q
+
+
+def test_an_applied_company_matches_its_own_spelling_only(deck, home):
+    from careerbrew.jobs import strategy
+
+    store.append_jsonl(strategy.applications_path(), [{"company": "Linear", "stage": "applied"}, {"company": "Quillbox, Inc.", "stage": "applied"}])
+    samples, applied = public._sample_companies(), public._applied_companies()
+    assert public.company_hits({"question": "What is linear search?"}, samples, applied) == [], "a common word in lower case is not the company"
+    assert public.company_hits({"question": "How does Linear plan its cycles?"}, samples, applied)
+    assert public.company_hits({"question": "What does Quillbox ship?"}, samples, applied), "the legal suffix is dropped"
+
+
+def test_the_gate_check_never_reads_the_application_log(deck, home):
+    # cli.REPO_CHECKS: public-check gives one answer on every machine, whatever the owner applied to.
+    from careerbrew.jobs import strategy
+
+    deck.mkdir(parents=True)
+    named = {"id": "kb-q", "question": "What does Quillbox ship?", "answer": "Synthetic.", "topic": "general", "tags": [], "explanation": EXPLANATION, "match": []}
+    (deck / "general.yaml").write_text(yaml.safe_dump({"cards": [named]}), encoding="utf-8")
+    public._load.cache_clear()
+    store.append_jsonl(strategy.applications_path(), [{"company": "Quillbox", "stage": "applied"}])
+    assert not any("from your applications" in p for p in public.check())
+
+
+def test_an_odd_application_log_counts_as_empty(deck, home):
+    path = home / "jobs" / "applications.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text('["not a row"]\n{"company": "Quillbox"}\n', encoding="utf-8")
+    assert public._applied_companies() == {"Quillbox"}, "a non-object row is skipped"
+    path.write_text("{broken\n", encoding="utf-8")
+    assert public._applied_companies() == set(), "an unreadable log never crashes publish"
+
+
+def test_the_generic_why_card_exists_in_the_deck():
+    public._load.cache_clear()
+    assert public.GENERIC_WHY in {c["id"] for c in public.load()}, "the fix hint must point at a real card"
