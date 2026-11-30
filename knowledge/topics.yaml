@@ -47,21 +47,21 @@ items:
     prompt: Tell me about the project you are proudest of and your specific contribution.
   # Staff+ system design: one worked example, then the same problem with steps faded,
   # then a new problem alone (worked examples to faded practice; see docs/practice.md).
-  - id: sd-staff-feed-worked-1
+  - id: sd-staff-feed-1-worked
     topic: staff system design
     round: system-design
     rubric: staff-system-design
     stage: worked
     teach: "Worked example, news feed for 50M daily users. 1 Scope: home feed read and post write; ads and search out of scope. 2 Numbers: 50M DAU x 20 reads = ~12k read QPS, 600 write QPS; 1 KB per post = ~50 GB a day. 3 Design: post service writes to a sharded store and a queue; a fan-out worker pushes post ids into each follower's feed list in a cache; reads take the cached list and hydrate posts. 4 Trade-off: fan-out on write is fast to read but slow for accounts with 10M followers, so those use fan-out on read and merge at request time. 5 At 10x: shard feed lists by user id, move hot accounts to a pull path, migrate with dual writes behind a flag. 6 Operations: SLO on feed p99 under 200 ms; alert on queue lag; the feed team owns fan-out, the post team owns storage."
     prompt: "Close the lesson. From memory, retell the news feed design in its six steps: scope, numbers, design, trade-off, 10x and migration, operations. Then say which step you would cut first in a 35-minute round, and why."
-  - id: sd-staff-feed-faded-2
+  - id: sd-staff-feed-2-faded
     topic: staff system design
     round: system-design
     rubric: staff-system-design
     stage: faded
     teach: "Faded example, same news feed. Given: scope (home feed read and post write) and numbers (12k read QPS, 600 write QPS, 50 GB a day). You supply the rest."
     prompt: "Design the news feed from the given scope and numbers: the design with API and data model, one trade-off with its cost, how it changes at 10x and how you migrate, and how it is run (SLO, alerts, owning teams)."
-  - id: sd-staff-feed-faded-3
+  - id: sd-staff-feed-3-faded
     topic: staff system design
     round: system-design
     rubric: staff-system-design
