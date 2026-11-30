@@ -84,6 +84,23 @@ The two runners have two personalities. `/indie` is the founder: bold, it counts
 
 Lessons hold process rules only. A corporate machine never pushes, so a `/work` lesson learned there reaches the repo when you add its line from a personal machine.
 
+## See every project at once
+
+The Indie view in the web app (`careerbrew open --view indie`) and `careerbrew indie dashboard` show every bet that is not killed, the ones that need you first: a deadline passed, CI red, a held bet, or a folder that is gone. A table with a totals footer comes first, then one card per project. Each fact names its source, or says Unknown, why, and the command that fills it.
+
+| Fact | Source | When it is missing |
+|---|---|---|
+| Users | `careerbrew indie bet <id> --users-command '<cmd>'` (PostHog, D1, any command whose last line is a number; run in the repo with no shell), else a value you type with `--users N` | Unknown, with the two commands |
+| MRR | `--mrr-stripe keychain:<item>` (a restricted read-only Stripe key, by reference only), `--mrr-command '<cmd>'`, else `--mrr N` | Unknown, with the three commands |
+| Revenue | last month's `careerbrew indie income` for the bet | Unknown, with the `indie income` command |
+| Open source, license, CI, Rust, stars, open PRs, outside issue authors, last release | one `gh api graphql` call per repo; without gh: the LICENSE file, `.github/workflows`, `Cargo.toml` | Unknown: gh is missing or signed out, or origin is not a GitHub repo |
+| Task backend and open tasks | agentbrew's order: `Agentfile.yaml`, `.agents/tasks.config.yaml`, `.tasksmd.json`, then `TASKS.md`; open tasks from `TASKS.md` or the `tasks.md` issue label | Unknown for Jira, or for issues in another repo |
+| Bet and deadline | `bets.yaml` (`--deadline YYYY-MM-DD`) | the bet waits for its fields; no deadline |
+| Next goal | the bet's `--goal`, else `VISION.md` or `ROADMAP.md` | Unknown, with the `--goal` command |
+| Last commit, outcomes, agent hours | git, and `careerbrew indie end` | no commits; no session in 28 days |
+
+Users and MRR show their % change against the newest reading of an earlier day; revenue against the month before. Repo facts are cached for 6 hours, keyed by the repo's head, origin, and sources; **Refresh** (or `--refresh`) reads them again.
+
 ## Privacy
 
-Bets, goal, income, readings, and day rows live encrypted in `private/indie/`; trials live in `private/peer/`. `careerbrew indie` refuses a corporate-role machine. A bet's measure command and the agent-time command run on your machine with no shell; careerbrew reads one number from their output. Details: [privacy.md](privacy.md).
+Bets, goal, income, readings, and day rows live encrypted in `private/indie/`; trials live in `private/peer/`. `careerbrew indie` refuses a corporate-role machine. A bet's measure command and the agent-time command run on your machine with no shell; careerbrew reads one number from their output. The Indie dashboard shows user counts, MRR, and revenue only in your own terminal and browser; an agent's `--json` sees only whether each is known, and its event logs counts. Details: [privacy.md](privacy.md).

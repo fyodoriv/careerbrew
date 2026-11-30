@@ -19,6 +19,7 @@ const VIEWS = [
   { id: "interviews", name: "Interviews", ready: /Typical order/ },
   { id: "practice", name: "Practice", ready: /Due now/ },
   { id: "library", name: "Library", ready: /How to/ },
+  { id: "indie", name: "Indie", ready: /careerbrew indie scan/ },
   { id: "work", name: "Work", ready: /What is missing/ },
   { id: "review", name: "Review", ready: /estimate_ratio/ },
   { id: "reports", name: "Reports", ready: / done, / },

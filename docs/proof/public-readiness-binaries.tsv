@@ -52,6 +52,10 @@ web/visual/__screenshots__/us-110-pm-promise-outcomes.spec.ts/promise-outcome-co
 web/visual/__screenshots__/us-110-pm-promise-outcomes.spec.ts/promise-outcome-confirmation-desktop-linux.png	generated	eb5b393123714e59d0072ffbda065bfa6f3566a47ef9d6fcc052a12f22657a5e	web/visual/us-110-pm-promise-outcomes.spec.ts
 web/visual/__screenshots__/us-110-pm-promise-outcomes.spec.ts/promise-outcome-confirmation-phone-darwin.png	generated	a270820d2fbeed4662dbe0361650be4e36547afce30a89b5796a6b3d738dd42f	web/visual/us-110-pm-promise-outcomes.spec.ts
 web/visual/__screenshots__/us-110-pm-promise-outcomes.spec.ts/promise-outcome-confirmation-phone-linux.png	generated	8e632eefac8e59f3177fcc38b21ab249a40bb9e9ffe0d128931b2f9bd8f79564	web/visual/us-110-pm-promise-outcomes.spec.ts
+web/visual/__screenshots__/us-117-indie-dashboard.spec.ts/indie-projects-desktop-darwin.png	generated	11de5ad106ea03457766aca843d357b056bf4ce017e9798ed606cf738c850059	web/visual/us-117-indie-dashboard.spec.ts
+web/visual/__screenshots__/us-117-indie-dashboard.spec.ts/indie-projects-phone-darwin.png	generated	0c9c248e5a394c5a2f8f0c5ee1737ced483aea9a79d854756a5ff4e24efa7e98	web/visual/us-117-indie-dashboard.spec.ts
+web/visual/__screenshots__/us-117-indie-dashboard.spec.ts/indie-summary-desktop-darwin.png	generated	1666682b94abd175360f33b763386000f9b2e9cb09bdcc51d432625dc6cd5797	web/visual/us-117-indie-dashboard.spec.ts
+web/visual/__screenshots__/us-117-indie-dashboard.spec.ts/indie-summary-phone-darwin.png	generated	219ecee842c601d35b9ddb62d4cb4e6feab3266ad763f5e18d70b222df5576d2	web/visual/us-117-indie-dashboard.spec.ts
 web/visual/__screenshots__/us-12-plugin.spec.ts/plugins-desktop-darwin.png	generated	ea17d6d1d7f1afe20f0f7b60847a530e12a0e788cee37cfb72598e69d39b39a1	web/visual/us-12-plugin.spec.ts
 web/visual/__screenshots__/us-12-plugin.spec.ts/plugins-desktop-linux.png	generated	024648d48bb2e10467926a4b055c53906c8c1b4f64c60da7ab1b21fdd145ffe8	web/visual/us-12-plugin.spec.ts
 web/visual/__screenshots__/us-12-plugin.spec.ts/plugins-phone-darwin.png	generated	ee6751fd9955a31aa6261d16edb58b390b0a7dd77337cd17d54c670a3d5f0705	web/visual/us-12-plugin.spec.ts

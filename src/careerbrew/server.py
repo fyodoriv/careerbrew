@@ -46,7 +46,8 @@ from urllib.parse import SplitResult, parse_qs, unquote, urlsplit
 from . import config, events, machine, paths, plugins, store, telemetry
 
 DIST = paths.REPO_ROOT / "web" / "dist"
-JOB_PATHS = ("/api/jobs", "/api/interviews", "/api/cards", "/api/library", "/api/explanations", "/api/exercises", "/api/drill")
+# Personal-only reads: a corporate-role machine answers 403 (job-hunt data and the indie dashboard, US-117).
+JOB_PATHS = ("/api/jobs", "/api/interviews", "/api/cards", "/api/library", "/api/explanations", "/api/exercises", "/api/drill", "/api/indie")
 
 
 class ApiError(Exception):
@@ -455,6 +456,17 @@ def time_saved_view() -> dict[str, Any]:
     return time_saved.compute()
 
 
+def indie_view() -> dict[str, Any]:
+    """The Indie view (US-117): every personal project on one page, from the cache unless it is older than
+    `indie_dashboard.CACHE_HOURS`. The owner's own browser sees user counts and money; nothing else does."""
+    from . import indie_dashboard
+
+    try:
+        return indie_dashboard.board()
+    except indie_dashboard.DashboardError as e:
+        raise ApiError(HTTPStatus.FORBIDDEN, str(e)) from None
+
+
 def promises_view() -> dict[str, Any]:
     """Dashboard's Commitments block (issue #268): open promises you made, overdue first, each with its link and next step.
     A link that is not http(s) is dropped, so a plugin's event cannot put a `javascript:` link on the page."""
@@ -833,6 +845,7 @@ def view(url: SplitResult, cache: ResponseCache | None = None) -> Any:
         "/api/reports": reports_view,
         "/api/time-saved": time_saved_view,
         "/api/promises": promises_view,
+        "/api/indie": indie_view,
     }
     if url.path == "/api/week":
         return week(int(q.get("days", ["7"])[0]))

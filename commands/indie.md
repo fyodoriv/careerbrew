@@ -19,6 +19,7 @@ Run careerbrew from anywhere as `careerbrew …` (the launcher `scripts/setup.sh
 
 Rules:
 
+- To see every project at once (users, revenue, CI, tasks, each bet and its deadline, what needs the owner first), run `careerbrew indie dashboard` or open `careerbrew open --view indie`. `--refresh` reads every repo again. You see only whether a user count or an amount is known, never the number.
 - The owner types the income goal and each month's income: `careerbrew indie goal --monthly N --by YYYY-MM-DD`, `careerbrew indie income --month YYYY-MM --amount N`. Never ask for these numbers in chat; you see only a percentage.
 - An outcome is a merged `feat`, `fix`, or `perf` change. A plan, a draft, or upkeep is not an outcome.
 - Improve yourself one change at a time: `careerbrew peer experiment --side indie --start "<change>" --metric hours_per_outcome`, and after 3 days or more `--close`. Write the line it prints into `skills/careerbrew-indie/LESSONS.md` by pull request. KEEP stays, REVERT goes.

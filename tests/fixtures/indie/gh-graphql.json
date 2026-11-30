@@ -1,0 +1,12 @@
+{"data": {"repository": {
+  "visibility": "PUBLIC",
+  "stargazerCount": 7,
+  "licenseInfo": {"spdxId": "MIT"},
+  "defaultBranchRef": {"name": "main", "target": {"statusCheckRollup": {"state": "FAILURE"}}},
+  "languages": {"totalSize": 1000, "edges": [{"size": 250, "node": {"name": "Rust"}}, {"size": 750, "node": {"name": "Python"}}]},
+  "latestRelease": {"tagName": "v0.3.0", "publishedAt": "2026-11-10T12:00:00Z"},
+  "pullRequests": {"totalCount": 2},
+  "issues": {"totalCount": 3, "nodes": [{"author": {"login": "synthetic-owner"}}, {"author": {"login": "outside-one"}}, {"author": {"login": "outside-two"}}]},
+  "taskIssues": {"totalCount": 4},
+  "workflows": {"entries": [{"name": "ci.yml"}]}
+}}}

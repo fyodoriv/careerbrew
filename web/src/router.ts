@@ -15,6 +15,7 @@ export const VIEWS = [
   { id: "interviews", label: "Interviews", group: "Job search", personalOnly: true, hint: "How each company interviews, with sourced tips and AI rules." },
   { id: "practice", label: "Practice", group: "Job search", personalOnly: true, hint: "Recall first, then grade. Spaced repetition picks the cards." },
   { id: "library", label: "Library", group: "Job search", personalOnly: true, hint: "Your notes imported from Notion." },
+  { id: "indie", label: "Indie", group: "Plan", personalOnly: true, hint: "Every personal project at once: users, revenue, CI, tasks, its bet, and what needs you first." },
   { id: "work", label: "Work", group: "Plan", hint: "Your promotion case: coverage, gaps, and the evidence behind it." },
   { id: "review", label: "Review", group: "System", hint: "Is careerbrew working? Every outcome metric against its bar." },
   { id: "reports", label: "Reports", group: "System", hint: "One page per long run: what it did, what blocks you, and what to do next." },

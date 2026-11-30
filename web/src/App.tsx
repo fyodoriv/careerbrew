@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import { ActionsView } from "./actions";
+import { IndieView } from "./indie";
 import { api, captureToken } from "./api";
 import { startLiveRefresh } from "./live";
 import { ReportsView } from "./reports";
@@ -41,6 +42,7 @@ export default function App() {
     interviews: <InterviewsView company={route.param} />,
     practice: <PracticeView />,
     library: <LibraryView pageId={route.param} />,
+    indie: <IndieView />,
     work: <WorkView />,
     review: <ReviewView />,
     reports: <ReportsView id={route.param} />,

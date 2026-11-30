@@ -37,6 +37,7 @@ pub const JOB_PATHS: &[&str] = &[
     "/api/explanations",
     "/api/exercises",
     "/api/drill",
+    "/api/indie",
 ];
 pub const VOICE_MAX_BYTES: i64 = 12_000_000;
 pub const POST_MAX_BYTES: i64 = 64_000;
@@ -138,6 +139,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/goals", Python("rust-21")),
     get("/api/mistakes", Python("rust-21")),
     get("/api/exercises", Python("rust-22")),
+    get("/api/indie", Python("rust-24")),
     post_prefix("/api/inbox/", Python("rust-17")),
     post_prefix("/api/inbox-group/", Python("rust-17")),
     post("/api/pm/draft", Python("rust-17")),

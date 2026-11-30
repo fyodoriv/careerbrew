@@ -219,7 +219,8 @@ tbody tr:last-child td { border-bottom: none; }
 tbody tr:hover { background: var(--sunken); }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; overflow-wrap: normal; }
 @container (max-width: 560px) {
-  .table-wrap table, .table-wrap tbody, .table-wrap tr, .table-wrap td { display: block; }
+  .table-wrap table, .table-wrap tbody, .table-wrap tfoot, .table-wrap tr, .table-wrap td, .table-wrap tfoot th { display: block; }
+  .table-wrap tfoot th { border-bottom: none; }
   /* the column names stay for screen readers, off screen; each cell shows its own name */
   .table-wrap thead { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
   .table-wrap tr { padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
@@ -528,3 +529,18 @@ li[data-notification] > .quick-add > * { flex: 0 0 auto; }
 .block-head { display: grid; gap: var(--space-1); }
 .block-head h2 { font-size: var(--fs-h2); }
 .block-head .about { margin: 0; }
+
+/* US-117 Indie dashboard: one card per project, facts as label and value pairs that wrap, never spill. */
+.tag-watch { color: var(--watch); background: var(--watch-soft); border-color: transparent; }
+.indie-change { margin-left: var(--space-1); }
+.indie-cards { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+.indie-card { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-4); background: var(--card); min-width: 0; }
+.indie-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.indie-card-head h3 { margin: 0; overflow-wrap: anywhere; }
+.indie-reasons { margin: var(--space-2) 0; padding-left: var(--space-4); color: var(--pivot); }
+.indie-next { margin: var(--space-2) 0; overflow-wrap: anywhere; }
+.indie-facts { display: grid; grid-template-columns: minmax(0, min(38%, 11rem)) minmax(0, 1fr); gap: var(--space-1) var(--space-3); margin: 0; }
+.indie-fact { display: contents; }
+.indie-fact dt { color: var(--muted); }
+.indie-fact dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
+.indie-why { display: block; }

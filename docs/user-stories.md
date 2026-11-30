@@ -2194,3 +2194,24 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | plan, hours from the log and the clocks, funnel, metric last line, pivot lines, refusals, corporate refusal, privacy | `tests/e2e/us-116-job-search-measure.sh` | `search.start`, `search.hours`, `search.plan`, `search.week` |
+
+## US-117: See every personal project at once, with what needs me first
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: platform
+- **As** an owner who runs several personal projects as income bets, **I want** one page that shows all of them at once with every useful fact (users, revenue, open source, license, free CI, Rust, the task backend, the bet and its deadline, the next goal), each with its source or why it is unknown, **so that** I see in one look which project needs me now and what to fill in next.
+- **Acceptance criteria**:
+  - Given personal repos under `indie_roots` with bets, when I open the Indie view or run `careerbrew indie dashboard`, then every bet that is not killed shows, the ones that need me now first (deadline passed, red CI, held, folder gone), with a totals footer.
+  - Given a fact careerbrew cannot read (no source, no gh, no license file), when the page shows it, then it says Unknown, why, and the command that fills it.
+  - Given a users command, a read-only Stripe key reference, or a value I typed, when the page shows users or MRR, then it names the source and the % change against the newest reading of an earlier day; last month's revenue comes from `careerbrew indie income` with its % change.
+  - Given the task backend, when it is read, then the order is agentbrew's: `Agentfile.yaml`, `.agents/tasks.config.yaml`, `.tasksmd.json`, then `TASKS.md`.
+  - Given a second read within 6 hours, when the page opens, then gh, the users command, and Stripe are not called again; Refresh reads them again.
+  - Given an agent (not a terminal, not the owner's browser), when it runs `careerbrew indie dashboard --json`, then user counts, MRR, revenue, and the bet's words show only as known or unknown; the event log holds only counts.
+  - Given a corporate-role machine, when the page or the command runs, then it is refused and the view is hidden.
+- **Metric**: facts per project shown with a value or an unknown reason, out of 17. **Target**: 17 of 17 for every project, and 0 gh calls on a cached read.
+- **Skill**: `skills/careerbrew-indie`
+- **Web views**: Indie
+
+| Case | Test | Log event |
+|---|---|---|
+| every fact or its reason, task backend order, user and money privacy, bad input, corporate refusal | `tests/e2e/us-117-indie-dashboard.sh` | `indie.dashboard` |
