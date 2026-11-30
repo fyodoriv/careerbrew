@@ -3513,6 +3513,27 @@ project write; every write, a Google Sheets read, and all of `work linkedin`
 
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` stays `python`: its `collect` runs `review.run`, which reads job, tutor and interview data and appends a sealed `review.jsonl` row.
 
+**rust-28a (2026-11-30):** `open` and `notify.open` route native
+(229 of 252). They serve the common case natively: the tracked web app already
+runs and answers to the stored, unexpired token. Under `day/web.lock` the
+binary pings it and hands the signed-in link to `BROWSER`, then the platform
+opener. They refuse (exit 64) when no server answers (Python starts one),
+for `open --report`, and for `notify open <id>` (it marks the notification
+read first). Tests: `crates/cbcli/tests/step_rust28a.rs` starts the Python
+server on a free port, uses a fake browser, and stops the server on drop.
+Three stay `python`, with reasons:
+
+- `serve` runs until it is stopped. The console script captures the native
+  binary's output until exit (`cli._native_route`), so a native `serve`
+  would hide the readiness line that `start_background`, Playwright and the
+  native front wait for. It needs a streaming route first.
+- `start` runs `init`, the watcher, the web start, a refresh, the day log
+  save, the inbox, promises and the checklist, then writes a run page. No
+  part of it is a small native case yet.
+- `checkup` runs about ten Python steps (privacy scan, plugin verify,
+  corporate readiness, evidence collect) and writes a run page. It does not
+  run `scripts/checkup.sh`, contrary to the issue text.
+
 **What still needs Python, even for native commands:**
 
 1. The launcher. `careerbrew` is a Python console script; `cli._native_route`

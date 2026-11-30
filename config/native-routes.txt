@@ -178,7 +178,7 @@ plugin.verify native
 privacy.scan native
 connect python
 interview native
-open python
+open native
 report.latest native
 report.list native
 report.public native
@@ -238,7 +238,7 @@ notify.status native
 notify.check native
 notify.list native
 notify.act native
-notify.open python
+notify.open native
 indie.goal native
 indie.income native
 indie.scan native
