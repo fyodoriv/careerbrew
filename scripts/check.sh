@@ -101,6 +101,7 @@ content_key="$key"; key=""
 step leaks scripts/leak-check.sh
 key="$content_key"
 step sources uv run --quiet python scripts/check-sources.py
+step handbook uv run --quiet python scripts/check-handbook-coverage.py
 step stories uv run --quiet python scripts/check-stories.py
 if command -v gitleaks >/dev/null 2>&1 && git rev-parse -q --verify HEAD >/dev/null; then
   # gitleaks reads commits, not files: key it by HEAD too, so every new commit is scanned.

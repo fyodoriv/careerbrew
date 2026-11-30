@@ -1,0 +1,3 @@
+scripts/check-handbook-coverage.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+scripts/gen-handbook-manifest.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/unit/test_handbook_coverage.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
