@@ -49,6 +49,14 @@ fn plant(home: &Home, rel: &str, text: &str) {
     }
 }
 
+/// A planted log row is itself an event row, so only the exit code and
+/// stdout show the refusal.
+fn refused_with_log(home: &Home, label: &str) {
+    let native = observe(home, &["metrics", "field"], &Side::Native);
+    assert_eq!(native.code, Some(64), "{label}: served natively");
+    assert!(native.stdout.is_empty(), "{label}");
+}
+
 fn same(home: &Home, args: &[&str], label: &str) {
     assert_same(home, args, true, label);
 }
@@ -106,7 +114,7 @@ fn metrics_field_refuses_what_it_cannot_prove() {
         "logs/events.jsonl",
         "{\"event\": \"cli.run\", \"status\": \"ok\", \"ms\": NaN, \"ts\": \"2026-11-17T10:00:00Z\"}\n",
     );
-    assert_refused(&home, &["metrics", "field"], "metrics.field NaN");
+    refused_with_log(&home, "metrics.field NaN");
     // A bool run time counts as a number in Python.
     let home = field_home("field-bool", false);
     plant(
@@ -114,7 +122,7 @@ fn metrics_field_refuses_what_it_cannot_prove() {
         "logs/events.jsonl",
         "{\"event\": \"cli.run\", \"status\": \"ok\", \"ms\": true, \"ts\": \"2026-11-17T10:00:00Z\"}\n",
     );
-    assert_refused(&home, &["metrics", "field"], "metrics.field bool ms");
+    refused_with_log(&home, "metrics.field bool ms");
     // A run with no stamp: Python raises a KeyError.
     let home = field_home("field-no-ts", false);
     plant(
@@ -122,7 +130,7 @@ fn metrics_field_refuses_what_it_cannot_prove() {
         "logs/events.jsonl",
         "{\"event\": \"cli.error\", \"command\": \"day\"}\n",
     );
-    assert_refused(&home, &["metrics", "field"], "metrics.field no stamp");
+    refused_with_log(&home, "metrics.field no stamp");
 }
 
 /// Negative control: an empty log and a full log differ in what is printed.
