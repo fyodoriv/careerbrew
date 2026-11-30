@@ -21,6 +21,7 @@ provides:                       # every path must exist and stay inside the plug
   prompts: prompts/
   skills: skills/
   commands: commands/           # command sources (*.md): agentbrew deploys the exact selection to both agent hosts
+  proofs: proofs.yaml           # accomplishment rows for the proof pack (`work linkedin --pack`): see "Proof rows"
 sensitive_terms: sensitive-terms.txt   # codenames, customers, people: blocked from every exit
 checkup:                        # extra `careerbrew checkup` steps; run only with `plugin add --allow-exec`
   - {name: vpn, run: [scripts/check-vpn.sh]}
@@ -55,6 +56,31 @@ policy:
 | Commands never clobber | a plugin command never overwrites owner files; removal prunes only its fragment-owned command sources |
 | Removal | each JSONL record a plugin source stores carries `origin: plugin:<name>`; `plugin remove --purge-data` deletes those records, the inbox items they made, and the derived outputs (`out/`, `cache/`, strategy). It does not delete what you or the live cycle built from them: reply and review drafts, and project updates in `work/projects.yaml`. Delete those by hand, or delete the data folder |
 | No company content in the base repo | `careerbrew privacy scan` runs in the gate with every installed plugin's terms |
+
+## Proof rows
+
+Any plugin can add accomplishment rows to the proof pack (US-117). `provides.proofs` names one or more YAML files in the plugin. careerbrew only reads them: no plugin code runs.
+
+```yaml
+# proofs.yaml
+proofs:
+  - title: Cut checkout p99 latency 40%     # required
+    impact: fewer abandoned carts          # optional
+    metric: p99 latency -40%               # optional; else careerbrew reads the numbers in the title and impact
+    at: 2026-10-01                         # optional, YYYY-MM-DD
+    tags: [impact]                         # careerbrew's tag words only (impact, design, leadership, ...); other tags are dropped
+    ticket: PROJ-123                       # optional; always held back
+    links:                                 # proof links
+      - https://github.com/example/open-tool/pull/12
+      - {url: https://github.com/example/open-tool/pull/30, public: true}
+```
+
+`careerbrew work linkedin --pack` reads these rows and the evidence log, then applies the owner's public-facts filter to all of them:
+
+- It keeps numbers, role titles and public product names.
+- It drops internal project names (your sensitive terms and every plugin's `sensitive_terms`), ticket keys, internal URLs and private repo names.
+- A link stays only when it is an https link on `github.com` or `gitlab.com` and its `owner/repo` is in `public_repos` in your `profile.yaml`, or the plugin marks it `public: true`. A leak check runs on it either way.
+- Each dropped item shows on the page as "held back: internal", with no text. A row that is not a mapping with a `title` is skipped and counted as a blocker.
 
 ## Live feed sources and roster
 

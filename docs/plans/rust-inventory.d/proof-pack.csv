@@ -1,0 +1,4 @@
+src/careerbrew/work/proofs.py,port,rust-18,Runtime capability; tests port with the capability
+tests/unit/test_proof_pack.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/unit/test_proof_pack_reference_successor.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/e2e/us-117-proof-pack.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

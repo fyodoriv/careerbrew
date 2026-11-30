@@ -18,9 +18,10 @@ const HISTORICAL_REFERENCE: &str =
     include_str!("../tests/fixtures/capture/actions-reference-v1.json");
 const HISTORICAL_REFERENCE_SHA256: &str =
     "99cc30068c2264989d166acc38f114494b6252d0a4860a32506af25a53ccbba0";
-const REFERENCE: &str = include_str!("../tests/fixtures/capture/actions-reference-income-v8.json");
+const REFERENCE: &str =
+    include_str!("../tests/fixtures/capture/actions-reference-proof-pack-v9.json");
 const OBSERVER: &str = include_str!("../tests/fixtures/capture/observer/sitecustomize.py");
-const REFERENCE_SHA256: &str = "2f30c375b2cc2fe56d0b8ef22ac00e29e02eac94092594aacf6eec3b55d81d33";
+const REFERENCE_SHA256: &str = "a27dc270b60cd9162bf2ea922be13f4e0672fb277d844eb77f669466fbe42af3";
 const LIMIT: u64 = 4 * 1024 * 1024;
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
@@ -111,6 +112,8 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         "xtask/tests/fixtures/capture/http-reference-sessions-page-v7.json",
         "xtask/tests/fixtures/capture/actions-reference-income-v8.json",
         "xtask/tests/fixtures/capture/http-reference-income-v8.json",
+        "xtask/tests/fixtures/capture/actions-reference-proof-pack-v9.json",
+        "xtask/tests/fixtures/capture/http-reference-proof-pack-v9.json",
         // rust-03: `careerbrew actions` and /api/actions read their rows from this file.
         "crates/cbcli/registry/registry.json",
     ] {
@@ -166,11 +169,19 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         ),
         (
             "xtask/tests/fixtures/capture/actions-reference-income-v8.json",
-            REFERENCE_SHA256,
+            "2f30c375b2cc2fe56d0b8ef22ac00e29e02eac94092594aacf6eec3b55d81d33",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-income-v8.json",
             "b1dce73ba91898d5c6dea1897667cfe50349c02b167c4f031dc39f27d02e7791",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-proof-pack-v9.json",
+            REFERENCE_SHA256,
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-proof-pack-v9.json",
+            "8284174ad54a3988d7664ded440eae2ea3d2d61ae4a0087a8de9567ad363cdbc",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-rules-promise-v3.json",
@@ -1181,11 +1192,11 @@ pub fn validate(receipt: &Value) -> Result<(), String> {
             .map_err(|_| "historical action reference missing")?
             != HISTORICAL_REFERENCE.as_bytes()
         || digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
-        || fs::read(root.join("xtask/tests/fixtures/capture/actions-reference-income-v8.json"))
+        || fs::read(root.join("xtask/tests/fixtures/capture/actions-reference-proof-pack-v9.json"))
             .map_err(|_| "current action reference missing")?
             != REFERENCE.as_bytes()
         || receipt["reference_sha256"] != REFERENCE_SHA256
-        || receipt["reference_revision"] != "income-v8"
+        || receipt["reference_revision"] != "proof-pack-v9"
         || receipt["historical_reference_sha256"] != HISTORICAL_REFERENCE_SHA256
         || receipt["observer_sha256"] != digest(OBSERVER.as_bytes())
     {
@@ -1292,7 +1303,7 @@ fn capture_mode(
         "source_revision": source_revision.trim(),
         "capture_executable_sha256": digest(&fs::read(observer_executable).map_err(|_| "cannot hash capture executable")?),
         "fixture_sha256": digest(CASE.as_bytes()),
-        "reference_sha256": REFERENCE_SHA256, "reference_revision":"income-v8", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
+        "reference_sha256": REFERENCE_SHA256, "reference_revision":"proof-pack-v9", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
         "sources_before": source_before, "sources_after": sources(root)?,
         "python_before": python_before, "python_after": identity()?,
         "executions": [first, second],

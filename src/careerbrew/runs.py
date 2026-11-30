@@ -718,3 +718,45 @@ def search_plan(plan: dict[str, Any]) -> Run:
     r.headline = f"job search plan from {plan['started']}: {len(plan['weeks'])} weeks ({pct['weeks']:+.1f}%), {plan['total_hours']:g} h ({pct['hours']:+.1f}%) against the baseline; at most {plan['max_week_hours']:g} h a week"
     r.commands = ["careerbrew jobs plan", "careerbrew jobs week"]
     return r
+
+
+def proof_pack(pack: dict[str, Any]) -> Run:
+    """The private proof pack (US-117): each accomplishment with its proofs, and a suggested LinkedIn profile.
+
+    Only text that passed the public-facts filter (`work.proofs`) reaches the page's tables; a dropped item
+    shows as "held back: internal" with no text. Labels, counts and the headline are careerbrew's own words."""
+    from .work.proofs import HELD
+
+    r = Run("proof-pack", "Proof pack: your accomplishments, their proofs, and a LinkedIn draft")
+    rows = pack["rows"]
+    held = pack["held"]
+    kept = sum(1 for row in rows if row["text"])
+    links_kept = sum(len(row["links"]) for row in rows)
+    table: list[list[Any]] = []
+    for n, row in enumerate(rows, 1):
+        proofs: list[Any] = [(f"proof {i}", url) for i, url in enumerate(row["links"], 1)]
+        proofs += [HELD] * (row["held_links"] + row["tickets"])
+        table.append([str(n), row["text"] or HELD, row["metric"] or "-", proofs[0] if proofs else "-", row["source"], row["at"] or "-"])
+        table.extend(["", "", "", extra, "", ""] for extra in proofs[1:])
+    foot = [f"{len(rows)} row(s)", f"{kept} kept, {held['text']} held back", f"{sum(1 for row in rows if row['metric'])} with numbers", f"{links_kept} link(s) kept, {held['links'] + held['tickets']} held back", "", ""]
+    r.tables.append(
+        Table("Accomplishments and proofs", ["#", "Accomplishment", "Numbers", "Proof", "Source", "Day"], table, foot if table else [], empty="No accomplishments yet: run careerbrew work collect, or add one with careerbrew work note.")
+    )
+    s = pack["suggestion"]
+    suggested = [["Headline", s["headline"]], ["About", s["about"]], *[[f"Role bullet {i}", b] for i, b in enumerate(s["bullets"], 1)]]
+    r.tables.append(Table("Suggested LinkedIn profile (a draft: you paste it yourself)", ["Part", "Suggested text"], suggested))
+    r.done.append(Item(f"Read {len(rows)} accomplishment(s) from the evidence log and {pack['plugins']} plugin(s)", id="rows", evidence=f"{kept} kept, {held['text']} held back as internal"))
+    r.done.append(Item(f"Public-facts filter: {held['links']} link(s) and {held['tickets']} ticket key(s) held back", id="filter", evidence=f"{links_kept} public link(s) kept"))
+    r.done.append(Item(f"Suggested a headline, an about text and {len(s['bullets'])} role bullet(s)", id="suggestion"))
+    if pack["skipped"]:
+        r.blockers.append(Item(f"{pack['skipped']} plugin proof row(s) skipped", id="skipped", why="a proofs file holds `proofs:` with a list of rows, each with a title", command="careerbrew plugin list"))
+    if not rows:
+        r.next.append(Item("Collect your work results first", id="collect", command="careerbrew work collect"))
+    if held["links"]:
+        r.next.append(Item("List your public repos in profile.yaml (public_repos) to keep their PR links", id="public-repos", command="careerbrew data edit profile.yaml"))
+    r.next.append(Item("Paste the suggested profile into LinkedIn yourself (careerbrew never posts)", id="paste", command="careerbrew open --report latest"))
+    _cap(r)
+    r.counts = {"rows": len(rows), "kept": kept, "held_text": held["text"], "held_links": held["links"], "held_tickets": held["tickets"], "links_kept": links_kept, "plugins": pack["plugins"]}
+    r.headline = f"proof pack: {len(rows)} accomplishment(s), {kept} kept, {held['text'] + held['links'] + held['tickets']} item(s) held back as internal"
+    r.commands = ["careerbrew work linkedin --pack"]
+    return r

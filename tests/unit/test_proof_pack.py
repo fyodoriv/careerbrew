@@ -1,0 +1,146 @@
+"""US-117: the private proof pack (`careerbrew work linkedin --pack`). Synthetic data and a synthetic plugin only."""
+
+import json
+
+import pytest
+
+from careerbrew import plugins, privacy, runs, store
+from careerbrew.cli import main
+from careerbrew.work import evidence, proofs
+
+from .conftest import CANARIES
+
+INTERNAL = CANARIES[2]  # a planted internal project name, listed only in the plugin's own terms file
+INTERNAL_HOST = "wiki.canary-internal.example"
+
+
+def _seed(home):
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "profile.yaml").write_text(f"name: {CANARIES[0]}\nemployer: {CANARIES[1]}\npublic_repos: [example/open-tool]\n")
+    store.append_jsonl(
+        evidence.evidence_path(),
+        [
+            {"id": "pr:1", "kind": "pr", "repo": "example/open-tool", "title": "perf: cut p99 latency 40% in the parser", "url": "https://github.com/example/open-tool/pull/12", "at": "2026-09-01", "tags": ["impact"], "origin": "user"},
+            {"id": "pr:2", "kind": "pr", "repo": "corp/billing-core", "title": "PROJ-77: migrate billing to the new queue", "url": "https://github.com/corp/billing-core/pull/9", "at": "2026-09-02", "tags": ["impact"], "origin": "user"},
+            {"id": "note:1", "kind": "note", "title": f"Led the {INTERNAL} incident review", "impact": "MTTR down from 3 hours to 40 minutes", "at": "2026-09-20", "tags": ["ownership"], "origin": "user"},
+            {"id": "slack:1", "kind": "slack", "title": "Recognition in #eng-wins", "at": "2026-09-21", "tags": ["collaboration"], "origin": "user"},
+        ],
+    )
+
+
+def _plugin(tmp_path, proofs_yaml: str):
+    p = tmp_path / "plugin-proofs"
+    p.mkdir()
+    (p / "careerbrew-plugin.yaml").write_text("name: proofs-demo\nversion: 1.0.0\nprovides:\n  proofs: proofs.yaml\nsensitive_terms: terms.txt\n")
+    (p / "terms.txt").write_text(f"{INTERNAL}\n")
+    (p / "proofs.yaml").write_text(proofs_yaml)
+    plugins.add(str(p))
+    return p
+
+
+PLUGIN_ROWS = (
+    "proofs:\n"
+    f"  - title: Shipped the {INTERNAL} rollout to 3 regions\n"
+    "    metric: error rate -25%\n"
+    "    ticket: PROJ-5\n"
+    f"    links: [https://{INTERNAL_HOST}/rollout]\n"
+    "    tags: [impact]\n"
+    "  - title: Mentored four engineers to promotion\n"
+    f"    tags: [leadership, {INTERNAL}]\n"
+    "    links: [{url: 'https://github.com/example/open-tool/pull/30', public: true}]\n"
+)
+
+
+def _blob(pack) -> str:
+    return json.dumps(pack)
+
+
+def test_the_pack_keeps_public_facts_and_holds_back_internal_ones(home, tmp_path):
+    _seed(home)
+    _plugin(tmp_path, PLUGIN_ROWS)
+    pack = proofs.build(role="Staff Software Engineer")
+    blob = _blob(pack)
+    for bad in [*CANARIES, "PROJ-77", "PROJ-5", "billing-core", INTERNAL_HOST, "#eng-wins"]:
+        assert bad not in blob, bad
+    assert "40%" in blob and "40 minutes" in blob and "-25%" in blob, "numbers are kept"
+    assert pack["role"] == "Staff Software Engineer", "role titles are kept"
+    links = [u for r in pack["rows"] for u in r["links"]]
+    assert sorted(links) == ["https://github.com/example/open-tool/pull/12", "https://github.com/example/open-tool/pull/30"], "only listed or marked public repos"
+    assert pack["held"] == {"text": 0, "links": 2, "tickets": 2}, "the private repo PR, the internal wiki, and two ticket keys"
+    assert pack["plugins"] == 1 and len(pack["rows"]) == 5, "the slack signal is not an accomplishment"
+    assert proofs.leaks(pack) == []
+
+
+def test_a_row_whose_text_is_mostly_internal_is_held_back_with_no_text(home):
+    home.mkdir(parents=True, exist_ok=True)
+    store.append_jsonl(evidence.evidence_path(), [{"id": "n1", "kind": "note", "title": "PROJ-9 https://jira.example.com/browse/PROJ-9 fooBarService", "at": "2026-09-01", "tags": [], "origin": "user"}])
+    [row] = proofs.build()["rows"]
+    assert row["text"] == "" and row["tickets"] == 1
+
+
+def test_a_suggestion_uses_only_kept_rows(home, tmp_path):
+    _seed(home)
+    _plugin(tmp_path, PLUGIN_ROWS)
+    s = proofs.build(role="Staff Software Engineer")["suggestion"]
+    assert s["headline"].startswith("Staff Software Engineer | ")
+    assert s["bullets"] and all(b.endswith(".") for b in s["bullets"])
+    assert INTERNAL not in s["about"] and "Recent results: " in s["about"] and "40%" in s["about"]
+
+
+def test_a_malformed_plugin_row_is_skipped_and_counted(home, tmp_path):
+    _seed(home)
+    _plugin(tmp_path, "proofs:\n  - just text\n  - {title: Wrote the public design guide}\n")
+    pack = proofs.build()
+    assert pack["skipped"] == 1 and pack["plugins"] == 1
+
+
+def test_the_final_leak_check_blocks_the_page(home, tmp_path, monkeypatch, capsys):
+    _seed(home)
+    _plugin(tmp_path, PLUGIN_ROWS)
+    monkeypatch.setattr(proofs.linkedin, "_clean", lambda t, *a: t)  # simulate a scrub bug
+    monkeypatch.setattr(proofs, "_safe", lambda text, terms: True)  # and a filter bug
+    with pytest.raises(privacy.PrivacyError, match="proof pack blocked"):
+        proofs_page_or_raise()
+    assert main(["work", "linkedin", "--pack"]) == 2
+    got = capsys.readouterr()
+    assert "proof pack blocked" in got.err + got.out
+    assert INTERNAL not in got.out + got.err
+    assert list(home.glob("out/reports/proof-pack-*.html")) == [], "no page is written"
+
+
+def proofs_page_or_raise():
+    from careerbrew import cli
+
+    cli._proof_pack(cli.build_parser().parse_args(["work", "linkedin", "--pack"]))
+
+
+def test_the_cli_writes_a_private_page_and_prints_counts_only(home, tmp_path, capsys):
+    _seed(home)
+    _plugin(tmp_path, PLUGIN_ROWS)
+    assert main(["work", "linkedin", "--pack", "--role", "Staff Software Engineer"]) == 0
+    out = capsys.readouterr().out
+    assert "proof-pack: " in out and "page: " in out
+    for bad in [*CANARIES, "PROJ-", "Mentored", "billing"]:
+        assert bad not in out, bad
+    page = next((home / "out" / "reports").glob("proof-pack-*.html")).read_text()
+    assert page.count(proofs.HELD) == 4 and "Mentored four engineers to promotion." in page
+    assert all(c not in page for c in CANARIES)
+
+
+def test_proofs_is_a_plugin_resource_kind():
+    assert "proofs" in plugins.RESOURCE_KINDS
+
+
+def test_the_run_page_builder_keeps_text_out_of_the_labels():
+    pack = {
+        "rows": [{"text": "Cut p99 latency 40%.", "links": ["https://github.com/example/open-tool/pull/12"], "held_links": 1, "tickets": 1, "metric": "40%", "tags": ["impact"], "source": "evidence", "at": "2026-09-01"}],
+        "held": {"text": 0, "links": 1, "tickets": 1},
+        "skipped": 0,
+        "role": "",
+        "suggestion": {"headline": "Software engineer | impact", "about": "I focus on impact.", "bullets": ["Cut p99 latency 40%."]},
+        "plugins": 0,
+    }
+    r = runs.proof_pack(pack)
+    labels = " ".join(i.label + i.evidence + i.why for i in r.done + r.blockers + r.next) + r.headline
+    assert "Cut p99" not in labels
+    assert r.counts["held_links"] == 1 and r.counts["links_kept"] == 1
