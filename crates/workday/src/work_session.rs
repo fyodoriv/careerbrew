@@ -408,6 +408,7 @@ pub fn public(row: &Value) -> Value {
         "has_handoff",
         "wrap_requested_at",
         "handoff_at",
+        "attention",
     ] {
         out.insert(
             key.into(),
@@ -433,6 +434,33 @@ pub fn public(row: &Value) -> Value {
             .map_or(0, Vec::len)),
     );
     Value::Object(out)
+}
+
+/// `sessions.attention`: how much a listing row needs the owner. An open ask, then work in flight,
+/// then done (a handoff with nothing newer), else idle.
+pub fn attention(row: &Value) -> &'static str {
+    if field(row, "questions").and_then(Value::as_u64).unwrap_or(0) > 0 {
+        return "now";
+    }
+    let activity = field(row, "activity").cloned().unwrap_or_else(|| json!({}));
+    let at = text(field(&activity, "at"));
+    let handoff_at = text(field(row, "handoff_at"));
+    let newer = !handoff_at.is_empty() && !at.is_empty() && at > handoff_at;
+    let ended = !text(field(row, "ended")).is_empty();
+    let claims = field(row, "claims")
+        .and_then(Value::as_array)
+        .is_some_and(|c| !c.is_empty());
+    if !ended && (text(field(&activity, "status")) == "running" || claims || newer) {
+        return "working";
+    }
+    if ended
+        || field(row, "has_handoff")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    {
+        return "done";
+    }
+    "soon"
 }
 
 pub fn listing(root: &Path, include_ended: bool) -> Result<Vec<Value>> {
@@ -487,6 +515,7 @@ pub fn listing(root: &Path, include_ended: bool) -> Result<Vec<Value>> {
         ] {
             row[key] = session.get(key).cloned().unwrap_or_else(|| json!(""));
         }
+        row["attention"] = json!(attention(&row));
         out.push(row);
     }
     Ok(out)

@@ -104,6 +104,15 @@ def test_an_active_bet_gets_a_session_and_its_first_unblocked_task():
     assert top["next"]["id"] == "open-alpha" and top["next"]["priority"] == "P1"
 
 
+def test_the_plan_carries_the_attention_legend_and_no_name_colors():
+    indie.scan()
+    _activate("alpha")
+    p = _plan()
+    assert p["attention"] == sessions.ATTENTION and "session_colors" not in p
+    assert [v["emoji"] for v in p["attention"].values()] == ["🔴", "🟡", "🟢", "⚪"]
+    assert "re-title" in " ".join(p["flow"]) and "re-title it each time" in p["contract"]
+
+
 def test_ranking_moves_sessions_toward_the_bet_whose_work_pays_back():
     indie.scan()
     for name in ("alpha", "beta", "gamma"):

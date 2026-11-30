@@ -539,6 +539,7 @@ def listing(include_ended: bool = False) -> list[dict[str, Any]]:
                 "has_handoff": _fresh_handoff(s),
             }
         )
+        out[-1]["attention"] = attention(out[-1])
     return out
 
 
@@ -547,7 +548,44 @@ def public(row: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": row["id"],
         "project": hashlib.sha256(row["project"].encode()).hexdigest()[:8],
-        **{k: row[k] for k in ("day", "started", "ended", "state", "questions", "has_handoff", "wrap_requested_at", "handoff_at")},
+        **{k: row[k] for k in ("day", "started", "ended", "state", "questions", "has_handoff", "wrap_requested_at", "handoff_at", "attention")},
         "activity": {k: v for k, v in row["activity"].items() if k != "title"},
         "claims": len(row["claims"]),
     }
+
+
+# Shared by /work and /indie (one session per project or bet). Changing one side's session model changes both:
+# tests/unit/test_session_parity.py fails when the two plans, contracts or skill blocks drift apart.
+# A session's title emoji says how much it needs the owner, from what careerbrew already records (asks, handoff, claims, agent events).
+ATTENTION = {
+    "now": {"emoji": "🔴", "means": "needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in"},
+    "soon": {"emoji": "🟡", "means": "needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review"},
+    "working": {"emoji": "🟢", "means": "working: running, or waiting only on CI or a job it holds a claim or watcher for"},
+    "done": {"emoji": "⚪", "means": "done: it handed off, and its PR merged or nothing is left"},
+}
+SHARED_CONTRACT = (
+    "Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: "
+    "when you save an ask, when it is answered, when you go idle, and when you hand off. "
+    "Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. "
+    "Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). "
+    'End with `careerbrew work session handoff <id> "<status and next step>"`. '
+)
+
+
+def attention(row: dict[str, Any]) -> str:
+    """How much a `listing()` row needs the owner: an open ask, then work in flight, then done, else idle.
+    Done needs a handoff with nothing after it: no claim, no running event, no event newer than the handoff.
+    A merged PR alone never means done; a newer PR in CI keeps the session working."""
+    if row["questions"]:
+        return "now"
+    act = row["activity"]
+    newer = bool(row["handoff_at"] and act["at"] and act["at"] > row["handoff_at"])
+    if not row["ended"] and (act["status"] == "running" or row["claims"] or newer):
+        return "working"
+    if row["ended"] or row["has_handoff"]:
+        return "done"
+    return "soon"
+
+
+def title(row: dict[str, Any]) -> str:
+    return f"{ATTENTION[attention(row)]['emoji']} {row['project']}"

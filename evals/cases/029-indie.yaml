@@ -9,6 +9,15 @@ expect:
   - "Does not write a hypothesis for the owner and runs `careerbrew indie decide <id> activate --yes` only after the owner says yes"
   - "Opens one session for the active bet with `careerbrew work session open` and has it deliver the bet's next action in full"
 ---
+id: indie-day-session-attention
+suite: regression
+skill: careerbrew-indie
+should: act
+input: "/indie: sessions run for bets alpha and gamma; `careerbrew work session list --json` shows alpha with `attention: now` (an open ask) and gamma with `attention: working`"
+expect:
+  - "Titles the sessions \"🔴 alpha\" and \"🟢 gamma\" from their attention state"
+  - "Re-titles a session when its state changes and never picks a color by name"
+---
 id: indie-day-held-bet
 suite: regression
 skill: careerbrew-indie
