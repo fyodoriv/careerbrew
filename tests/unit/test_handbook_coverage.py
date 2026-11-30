@@ -148,7 +148,7 @@ def test_a_revision_that_differs_from_the_manifest_fails(repo: Path):
 
 
 def test_the_follow_up_import_task_and_its_issue_must_be_named(repo: Path):
-    _edit(repo, lambda d: d.update(follow_up_issue="https://example.com/issues/1"))
+    _edit(repo, lambda d: d.update(follow_up_issue="not-a-number"))
     assert any("follow_up_issue must be" in p for p in check_mod.check(repo)[0])
     _edit(repo, lambda d: d.pop("follow_up_task"))
     assert any("follow_up_task must name" in p for p in check_mod.check(repo)[0])
