@@ -1,0 +1,422 @@
+"""Measure a job search against the owner's last one (US-116).
+
+The main question: is careerbrew making the search cheaper? Two primary numbers answer it:
+
+- hours of job-search work per offer;
+- calendar weeks from the search start to the first offer.
+
+Both compare with a baseline the owner sets once (default: the last search, about 6 h a week
+for 39 weeks, 234 hours). The target is 3x better (78 hours, 13 weeks). The pivot line is 2x
+(117 hours, 19.5 weeks): below 2x, the approach changes, not only the plan.
+
+Leading numbers: the funnel (applied -> screen -> onsite -> offer, by company), drill scores
+over time, and card retention. Hours come from two clocks, added together:
+
+- the owner's log (`careerbrew jobs hours`): work outside careerbrew (applications, calls, research);
+- careerbrew's own clocks: seconds recorded on card reviews and drill attempts.
+
+So log only work careerbrew did not time. Every number here is a count, a duration, or a ratio:
+no company name or text leaves this module (the run page shows only careerbrew's own words).
+Data: `jobs/search.json` (settings), `jobs/search-hours.jsonl` (the owner's log),
+`jobs/search-plan.json` (the week plan), all through `store`.
+"""
+
+from __future__ import annotations
+
+import math
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from .. import calendar, events, paths, store
+from ..tutor import cards
+from ..tutor import engine as tutor
+from . import strategy
+
+BASELINE_HOURS = 234.0  # the owner's last search: about 6 h a week for about 39 weeks
+BASELINE_WEEKS = 39.0
+TARGET_FACTOR = 3.0  # success: 3x better than the baseline
+PIVOT_FACTOR = 2.0  # pivot: worse than 2x better
+HOURS_PER_WEEK = 6.0  # the planned pace
+CAP_HOURS_WEEK = 8.0  # never plan more than this
+KINDS = ("apply", "referral", "research", "prep", "interview", "negotiate", "other")
+FUNNEL = ("applied", "screen", "onsite", "offer")
+# Leading pivot lines, pre-registered (US-116): (id, week from which it counts, the rule in plain words).
+EARLY_LINES = (
+    ("over-cap", 1, f"two weeks in a row over {CAP_HOURS_WEEK:g} h: cut scope, do not add hours"),
+    ("few-screens", 6, "by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals"),
+    ("no-onsite", 10, "by week 10, no onsite: change the target list or the loop prep"),
+    ("past-target", 14, f"past week {BASELINE_WEEKS / TARGET_FACTOR:g} with no offer: the 3x target is missed"),
+    ("past-pivot", 20, f"past week {BASELINE_WEEKS / PIVOT_FACTOR:g} with no offer: under 2x better, pivot the approach"),
+    ("past-target-hours", 1, f"over {BASELINE_HOURS / TARGET_FACTOR:g} h with no offer: the 3x hours target is missed"),
+    ("past-pivot-hours", 1, f"over {BASELINE_HOURS / PIVOT_FACTOR:g} h with no offer: under 2x better, pivot the approach"),
+)
+PIVOT_LINES = ("past-pivot", "past-pivot-hours")  # a crossed pivot line sets status "pivot"; any other crossed line sets "watch"
+METRICS = {
+    "hours-per-offer": ("hours", "hours of job-search work per offer; with no offer yet, hours so far (a lower bound)"),
+    "weeks-to-offer": ("weeks", "calendar weeks from the search start to the first offer; with no offer yet, weeks so far (a lower bound)"),
+    "hours-total": ("hours", "job-search hours since the start (owner log + careerbrew clocks)"),
+    "hours-week": ("hours", "job-search hours in the last 7 days"),
+    "applied-to-screen": ("ratio", "companies that reached a screen per company applied to"),
+    "screen-to-onsite": ("ratio", "companies that reached an onsite per company screened"),
+    "onsite-to-offer": ("ratio", "companies that made an offer per company onsite"),
+    "drill-score": ("ratio", "mean rubric score of drill attempts in the last 14 days (0 to 1)"),
+    "card-retention": ("ratio", "share of card reviews in the last 30 days recalled (0 to 1)"),
+}
+
+
+class SearchError(ValueError):
+    """A value careerbrew cannot record (a bad date, hours out of range)."""
+
+
+def _settings_path():
+    return paths.sub("jobs", "search.json")
+
+
+def _hours_path():
+    return paths.sub("jobs", "search-hours.jsonl")
+
+
+def _plan_path():
+    return paths.sub("jobs", "search-plan.json")
+
+
+def _today() -> date:
+    return calendar.now().date()
+
+
+def _day(text: str) -> date:
+    try:
+        return date.fromisoformat(text)
+    except (TypeError, ValueError):
+        raise SearchError(f"not a date: use YYYY-MM-DD (got {text!r})") from None
+
+
+def _parses(text: str) -> bool:
+    try:
+        _day(text)
+    except SearchError:
+        return False
+    return True
+
+
+def _local_day(stamp: str) -> date | None:
+    try:
+        dt = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (dt if dt.tzinfo else dt.replace(tzinfo=calendar.local_tz())).astimezone(calendar.local_tz()).date()
+
+
+def _number(value: Any, name: str, low: float, high: float) -> float:
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        raise SearchError(f"{name} must be a number") from None
+    if not math.isfinite(n) or not low <= n <= high:
+        raise SearchError(f"{name} must be between {low:g} and {high:g}")
+    return n
+
+
+def settings() -> dict[str, Any]:
+    """The search settings: start day (or None), baseline, and the weekly cap."""
+    raw = store.read_json(_settings_path(), {}) or {}
+    raw = raw if isinstance(raw, dict) else {}
+
+    def num(key: str, default: float) -> float:
+        # A hand-edited or odd value falls back to the default instead of breaking every search command.
+        try:
+            n = float(raw.get(key) or default)
+        except (TypeError, ValueError):
+            return default
+        return n if math.isfinite(n) and n > 0 else default
+
+    started = raw.get("started")
+    return {
+        "started": started if isinstance(started, str) and _parses(started) else None,
+        "baseline_hours": num("baseline_hours", BASELINE_HOURS),
+        "baseline_weeks": num("baseline_weeks", BASELINE_WEEKS),
+        "cap_hours_week": num("cap_hours_week", CAP_HOURS_WEEK),
+        "hours_per_week": num("hours_per_week", HOURS_PER_WEEK),
+    }
+
+
+def start(day: str | None = None, baseline_hours: Any = None, baseline_weeks: Any = None, hours_per_week: Any = None) -> dict[str, Any]:
+    """Set the search start (default today) and, optionally, the baseline and the planned pace."""
+    cur = settings()
+    new = {
+        "started": (_day(day) if day else _today()).isoformat(),
+        "baseline_hours": _number(baseline_hours, "baseline hours", 1, 5000) if baseline_hours is not None else cur["baseline_hours"],
+        "baseline_weeks": _number(baseline_weeks, "baseline weeks", 1, 260) if baseline_weeks is not None else cur["baseline_weeks"],
+        "cap_hours_week": cur["cap_hours_week"],
+        "hours_per_week": _number(hours_per_week, "hours per week", 0.5, CAP_HOURS_WEEK) if hours_per_week is not None else cur["hours_per_week"],
+    }
+    store.write_json(_settings_path(), new)
+    events.emit("search.start", action="start", baseline_hours=new["baseline_hours"], baseline_weeks=new["baseline_weeks"], hours_per_week=new["hours_per_week"])
+    return new
+
+
+def log_hours(hours: Any, kind: str = "other", day: str | None = None) -> dict[str, Any]:
+    """Log job-search hours careerbrew did not time (an application, a call, research)."""
+    if kind not in KINDS:
+        raise SearchError(f"kind must be one of {', '.join(KINDS)}")
+    h = _number(hours, "hours", 0.05, 16)
+    row = {"day": (_day(day) if day else _today()).isoformat(), "hours": round(h, 2), "kind": kind, "at": calendar.now_utc().isoformat(timespec="seconds")}
+    store.append_jsonl(_hours_path(), [row])
+    events.emit("search.hours", action="add", hours=row["hours"])
+    return row
+
+
+def _started() -> date:
+    """The search start: the set day, else the first logged hour, else today (so hours logged first still count)."""
+    s = settings()["started"]
+    if s:
+        try:
+            return _day(s)
+        except SearchError:
+            pass
+    days = []
+    for r in store.read_jsonl(_hours_path()):
+        try:
+            days.append(_day(str(r.get("day"))))
+        except SearchError:
+            continue
+    return min([*days, _today()])
+
+
+def hour_rows(since: date | None = None) -> list[dict[str, Any]]:
+    """Every hour entry since the start: the owner's log plus careerbrew's clocks (cards, drills), by local day."""
+    since = since or _started()
+    out: list[dict[str, Any]] = []
+    for r in store.read_jsonl(_hours_path()):
+        try:
+            d = _day(str(r.get("day")))
+            h = float(r.get("hours") or 0)
+        except (SearchError, TypeError, ValueError):
+            continue
+        if d >= since and math.isfinite(h) and h > 0:
+            out.append({"day": d, "hours": h, "source": "log"})
+    for source, rows in (("cards", cards.reviews()), ("drills", tutor.attempts())):
+        for r in rows:
+            sec = r.get("seconds")
+            d = _local_day(str(r.get("at") or ""))
+            if isinstance(sec, int | float) and not isinstance(sec, bool) and math.isfinite(sec) and 0 < sec <= 4 * 3600 and d and d >= since:
+                out.append({"day": d, "hours": sec / 3600, "source": source})
+    return out
+
+
+def funnel(since: date | None = None, before: date | None = None) -> dict[str, int]:
+    """Companies that reached each stage (a later stage counts as reaching the earlier ones), within the window."""
+    reached: dict[str, set[str]] = {}
+    for r in store.read_jsonl(strategy.applications_path()):
+        d = _local_day(str(r.get("at") or ""))
+        if d is None or (since and d < since) or (before and d >= before):
+            continue
+        stage = r.get("stage")
+        company = str(r.get("company") or "").casefold()
+        if not company or stage not in strategy.STAGES:
+            continue
+        got = reached.setdefault(company, {"applied"})
+        if stage in FUNNEL:
+            got.update(FUNNEL[: FUNNEL.index(stage) + 1])
+    return {s: sum(1 for v in reached.values() if s in v) for s in FUNNEL}
+
+
+def _first_offer_day(since: date) -> date | None:
+    days = [d for r in store.read_jsonl(strategy.applications_path()) if r.get("stage") == "offer" and (d := _local_day(str(r.get("at") or ""))) and d >= since]
+    return min(days) if days else None
+
+
+def _ratio(n: int, d: int) -> float:
+    return round(n / d, 3) if d else 0.0
+
+
+def _pct(value: float, base: float) -> float:
+    """The % change against the baseline (negative is fewer hours or weeks)."""
+    return round((value - base) / base * 100, 1) if base else 0.0
+
+
+def compute(at: date | None = None) -> dict[str, Any]:
+    """Every search number for `at` (default today), with the baseline comparison and the pivot lines."""
+    s = settings()
+    today = at or _today()
+    since = _started()
+    rows = [r for r in hour_rows(since) if r["day"] <= today]
+    total = round(sum(r["hours"] for r in rows), 2)
+    week = round(sum(r["hours"] for r in rows if r["day"] > today - timedelta(days=7)), 2)
+    f = funnel(since)
+    offer_day = _first_offer_day(since)
+    weeks_elapsed = round(max((today - since).days + 1, 0) / 7, 2)
+    weeks_to_offer = round(((offer_day - since).days + 1) / 7, 2) if offer_day else weeks_elapsed
+    hours_per_offer = round(total / f["offer"], 2) if f["offer"] else total
+    recent = [a for a in tutor.attempts() if (d := _local_day(str(a.get("at") or ""))) and today - timedelta(days=14) < d <= today]
+    drill = round(sum(float(a.get("score") or 0) for a in recent) / len(recent), 3) if recent else 0.0
+    ret = cards.stats().get("retention_30d")
+    weeks = []
+    for i in range(max(math.ceil(((today - since).days + 1) / 7), 0)):
+        lo = since + timedelta(days=7 * i)
+        hi = lo + timedelta(days=7)
+        wf = funnel(lo, hi)
+        weeks.append({"week": i + 1, "from": lo.isoformat(), "hours": round(sum(r["hours"] for r in rows if lo <= r["day"] < hi), 2), "applied": wf["applied"], "screen": wf["screen"], "onsite": wf["onsite"], "offer": wf["offer"]})
+    values = {
+        "hours-per-offer": hours_per_offer,
+        "weeks-to-offer": weeks_to_offer,
+        "hours-total": total,
+        "hours-week": week,
+        "applied-to-screen": _ratio(f["screen"], f["applied"]),
+        "screen-to-onsite": _ratio(f["onsite"], f["screen"]),
+        "onsite-to-offer": _ratio(f["offer"], f["onsite"]),
+        "drill-score": drill,
+        "card-retention": round(float(ret), 3) if isinstance(ret, int | float) else 0.0,
+    }
+    bh, bw = s["baseline_hours"], s["baseline_weeks"]
+    lines = _lines(weeks, f, offer_day is not None, s["cap_hours_week"], bw, total, bh)
+    return {
+        "started": since.isoformat(),
+        "set": s["started"] is not None,
+        "today": today.isoformat(),
+        "weeks_elapsed": weeks_elapsed,
+        "pace": {"plan": s["hours_per_week"], "cap": s["cap_hours_week"]},
+        "offers": f["offer"],
+        "funnel": f,
+        "baseline_funnel": funnel(None, since),
+        "values": values,
+        "baseline": {"hours": bh, "weeks": bw, "target_hours": round(bh / TARGET_FACTOR, 1), "target_weeks": round(bw / TARGET_FACTOR, 1), "pivot_hours": round(bh / PIVOT_FACTOR, 1), "pivot_weeks": round(bw / PIVOT_FACTOR, 1)},
+        # With no offer yet the primary numbers are lower bounds, so a % change would flatter them: show the share used instead.
+        "change_pct": {"hours-per-offer": _pct(hours_per_offer, bh) if offer_day else None, "weeks-to-offer": _pct(weeks_to_offer, bw) if offer_day else None, "hours-week": _pct(week, bh / bw)},
+        "used_pct": {"hours": round(total / bh * 100, 1), "weeks": round(weeks_elapsed / bw * 100, 1)},
+        "sources": {src: round(sum(r["hours"] for r in rows if r["source"] == src), 2) for src in ("log", "cards", "drills")},
+        "weeks": weeks,
+        "lines": lines,
+        "status": "offer" if offer_day else ("pivot" if any(x["tripped"] and x["id"] in PIVOT_LINES for x in lines) else "on-track" if not any(x["tripped"] for x in lines) else "watch"),
+    }
+
+
+def _lines(weeks: list[dict[str, Any]], f: dict[str, int], has_offer: bool, cap: float, base_weeks: float, hours: float, base_hours: float) -> list[dict[str, Any]]:
+    n = len(weeks)
+    over = [w["hours"] > cap for w in weeks[:-1]]  # whole weeks only: the current one is still running
+    tripped = {
+        "over-cap": any(a and b for a, b in zip(over, over[1:], strict=False)),
+        "few-screens": n >= 6 and f["applied"] >= 10 and f["screen"] * 5 < f["applied"],
+        "no-onsite": n >= 10 and f["onsite"] == 0,
+        "past-target": not has_offer and n > base_weeks / TARGET_FACTOR,
+        "past-pivot": not has_offer and n > base_weeks / PIVOT_FACTOR,
+        "past-target-hours": not has_offer and hours > base_hours / TARGET_FACTOR,
+        "past-pivot-hours": not has_offer and hours > base_hours / PIVOT_FACTOR,
+    }
+    return [{"id": i, "from_week": w, "rule": rule, "tripped": bool(tripped[i])} for i, w, rule in EARLY_LINES]
+
+
+def metric(name: str, at: date | None = None) -> tuple[float, dict[str, Any]]:
+    if name not in METRICS:
+        raise SearchError(f"metric must be one of {', '.join(METRICS)}")
+    data = compute(at)
+    return float(data["values"][name]), data
+
+
+# ---------- the week plan ----------
+
+# The plan template: careerbrew's own words. Each block: (phase, outcome, [(hours, step, command)]).
+DAILY = [(1.25, "cards: 15 min a day, 5 days (spaced retrieval, mixed topics)", "careerbrew cards review --count 20"), (0.25, "weekly calibration: score yourself, then compare with the rubric and the funnel", "careerbrew jobs week")]
+PHASES: list[tuple[range, str, str, list[tuple[float, str, str]]]] = [
+    (
+        range(1, 2),
+        "positioning",
+        "profile and headline drafted; 6 STAR stories with numbers; search started",
+        [
+            (1.5, "LinkedIn headline, about and top 3 roles for staff+ remote (draft only)", "careerbrew work linkedin"),
+            (1.5, "story bank: 6 stories (scope, ambiguity, influence, conflict, failure, mentoring)", "careerbrew prep story <title>"),
+            (1.0, "first staff system design drill with the worked example", "careerbrew drill next"),
+            (0.5, "set the interview goal and the daily minutes", "careerbrew goals set"),
+        ],
+    ),
+    (
+        range(2, 3),
+        "target list",
+        "30 remote staff+ companies tiered practice / target / dream; pay band checked",
+        [
+            (1.5, "scan sources and rate the top postings", "careerbrew jobs scan"),
+            (1.5, "research the top 10 companies' loops", "careerbrew research page <url>"),
+            (1.0, "tier the list and read the season plan", "careerbrew jobs strategy"),
+            (0.5, "story bank: fill the numbers in each story", "careerbrew prep story <title>"),
+        ],
+    ),
+    (
+        range(3, 6),
+        "applications and referrals",
+        "5 to 8 applications a week (practice tier first); 2 referral asks drafted a week",
+        [
+            (2.0, "apply: practice tier first, then target when the gates pass", "careerbrew jobs log <company> <tier> applied"),
+            (0.75, "draft 2 referral asks (you send them)", "careerbrew jobs list"),
+            (1.0, "2 drills: one coding, one staff system design (faded example)", "careerbrew drill session"),
+            (0.5, "log any hours careerbrew did not time", "careerbrew jobs hours <hours> --kind apply"),
+        ],
+    ),
+    (
+        range(6, 11),
+        "interview loops",
+        "every screen and onsite prepped; one timed mock a week; drill score rising",
+        [
+            (1.5, "prep the next loop step for each live company", "careerbrew prep check <company>"),
+            (1.0, "one timed mock: 45 min, then the rubric", "careerbrew drill session"),
+            (1.0, "project deep-dive and behavioral drills (staff signals)", "careerbrew drill next"),
+            (0.75, "keep 3 to 5 applications a week flowing (target, then dream)", "careerbrew jobs log <company> <tier> applied"),
+        ],
+    ),
+    (
+        range(11, 14),
+        "negotiation",
+        "offers compared on base, equity, level and remote terms; counter drafted",
+        [
+            (1.5, "research the pay band for each live offer", "careerbrew prep check <company>"),
+            (1.5, "draft the counter and the questions (you send them)", "careerbrew interview <company>"),
+            (1.0, "keep one loop warm in case an offer falls through", "careerbrew drill session"),
+            (0.5, "log the outcome of each stage", "careerbrew jobs log <company> <tier> offer"),
+        ],
+    ),
+]
+
+
+def build_plan(start_day: str | None = None) -> dict[str, Any]:
+    """The dated week plan (13 weeks: 3x faster than the baseline), saved to the private data folder."""
+    if start_day:
+        start(start_day)
+    elif not settings()["started"]:
+        start()
+    s = settings()
+    since = _started()
+    weeks = []
+    for phase_weeks, phase, outcome, steps in PHASES:
+        for n in phase_weeks:
+            blocks = steps + DAILY
+            hours = round(sum(h for h, _, _ in blocks), 2)
+            lo = since + timedelta(days=7 * (n - 1))
+            weeks.append(
+                {
+                    "week": n,
+                    "from": lo.isoformat(),
+                    "to": (lo + timedelta(days=6)).isoformat(),
+                    "phase": phase,
+                    "outcome": outcome,
+                    "hours": hours,
+                    "steps": [{"hours": h, "do": d, "command": c} for h, d, c in blocks],
+                }
+            )
+    total = round(sum(w["hours"] for w in weeks), 1)
+    plan = {
+        "started": since.isoformat(),
+        "weeks": weeks,
+        "total_hours": total,
+        "max_week_hours": max(w["hours"] for w in weeks),
+        "cap_hours_week": s["cap_hours_week"],
+        "baseline": {"hours": s["baseline_hours"], "weeks": s["baseline_weeks"]},
+        "change_pct": {"hours": _pct(total, s["baseline_hours"]), "weeks": _pct(len(weeks), s["baseline_weeks"])},
+    }
+    if plan["max_week_hours"] > s["cap_hours_week"]:
+        raise SearchError(f"a plan week needs {plan['max_week_hours']} h, over the {s['cap_hours_week']:g} h cap")
+    store.write_json(_plan_path(), plan)
+    events.emit("search.plan", action="set", weeks=len(weeks), hours=total)
+    return plan
+
+
+def plan() -> dict[str, Any] | None:
+    return store.read_json(_plan_path(), None)

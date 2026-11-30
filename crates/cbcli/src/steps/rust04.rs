@@ -38,7 +38,14 @@ use careerbrew_policy::Rules;
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust04.rs`.
-pub const COMMANDS: &[&str] = &["draft.route", "draft.judge", "privacy.scan"];
+pub const COMMANDS: &[&str] = &[
+    "draft.route",
+    "draft.judge",
+    "privacy.scan",
+    "approvals.request",
+    "data.edit",
+    "secret.set",
+];
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -49,6 +56,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "draft.route" => draft_route(args),
         "draft.judge" => draft_judge(args),
         "privacy.scan" => privacy_scan(args, ctx),
+        "approvals.request" => approvals_request(args, ctx),
+        "data.edit" => data_edit(args, ctx),
+        "secret.set" => secret_set(),
         _ => None,
     }
 }
@@ -486,4 +496,135 @@ fn privacy_scan(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         findings.len()
     ));
     served(out, i32::from(!findings.is_empty()))
+}
+
+// ---------- wave 10b: approvals request, data edit, secret set ----------
+//
+// Each serves only the cases that read no terminal, run no editor, make
+// no id and write nothing but the event row:
+// - `approvals request` with a blank title: `approvals.request` raises
+//   `ValueError` before any write, so `cli.main` prints `error: ...`,
+//   writes one `cli.error` row and exits 2. Any other title goes to Python
+//   (it makes a random id).
+// - `data edit` when the named file is not a file under the data root, or
+//   when it is one and stdin is not a terminal (both print a fixed line and
+//   exit 1 before `.edit/` is made). Names with `.`, `..`, empty or
+//   absolute parts, a backslash, non-ASCII text, or any symlink on the way
+//   go to Python.
+// - `secret set` when stdin is not a terminal (fixed line, exit 3).
+
+/// A blank title, read the same by Python's `str.split` and this check.
+fn blank_title(title: &str) -> bool {
+    title.chars().all(|c| matches!(c, ' ' | '\t' | '\n'))
+}
+
+/// Appends one `cli.error` row, as `cli.main` writes it on a `ValueError`.
+fn error_row(ctx: &Ctx, command: &str, error: &str) {
+    use std::io::Write;
+    if !ctx.env.caps.events_on {
+        return;
+    }
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let mut out = String::from("{\"command\": ");
+    crate::render::py_string(command, &mut out);
+    out.push_str(", \"error\": ");
+    crate::render::py_string(error, &mut out);
+    out.push_str(", \"event\": \"cli.error\", \"ts\": ");
+    crate::render::py_string(&crate::events::stamp(secs), &mut out);
+    out.push_str(", \"v\": ");
+    crate::render::py_string(crate::events::version(), &mut out);
+    out.push_str(", \"via\": ");
+    crate::render::py_string(ctx.env.caps.via, &mut out);
+    out.push_str("}\n");
+    let logs = ctx.root.join("logs");
+    if std::fs::create_dir_all(&logs).is_err() {
+        return;
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(logs.join("events.jsonl"))
+    {
+        let _ = file.write_all(out.as_bytes());
+    }
+}
+
+fn approvals_request(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let title = args.text("title")?;
+    if !blank_title(title) {
+        return None;
+    }
+    error_row(ctx, "approvals.request", "valueerror");
+    Some(Outcome {
+        stdout: "error: an approval request needs a title\n".to_owned(),
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
+    })
+}
+
+/// What `cli._data_file` finds: Some(true) a regular file, Some(false)
+/// none, None when the answer is not certain.
+fn data_file_found(root: &std::path::Path, name: &str) -> Option<bool> {
+    if name.is_empty()
+        || name.starts_with('/')
+        || !name
+            .bytes()
+            .all(|b| (b' '..=b'~').contains(&b) && b != b'\\')
+    {
+        return None;
+    }
+    let parts: Vec<&str> = name.split('/').collect();
+    if parts
+        .iter()
+        .any(|p| p.is_empty() || *p == "." || *p == "..")
+    {
+        return None;
+    }
+    let mut at = root.canonicalize().ok()?;
+    for (i, part) in parts.iter().enumerate() {
+        at.push(part);
+        match std::fs::symlink_metadata(&at) {
+            Ok(meta) if meta.file_type().is_symlink() => return None,
+            Ok(meta) if i + 1 == parts.len() => return Some(meta.is_file()),
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => return Some(false),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(false),
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+fn data_edit(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use std::io::IsTerminal;
+    let name = args.text("file")?;
+    if !data_file_found(&ctx.root, name)? {
+        return served(
+            format!(
+                "no such data file: {name} (paths are relative to the data root, e.g. profile.yaml)\n"
+            ),
+            1,
+        );
+    }
+    if std::io::stdin().is_terminal() {
+        return None;
+    }
+    served(
+        "data edit needs a terminal: it opens your $EDITOR\n".to_owned(),
+        1,
+    )
+}
+
+fn secret_set() -> Option<Outcome> {
+    use std::io::IsTerminal;
+    if std::io::stdin().is_terminal() {
+        return None;
+    }
+    served(
+        "refusing to read a secret from a pipe; run this in your terminal\n".to_owned(),
+        3,
+    )
 }

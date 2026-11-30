@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# US-116: plan a job search week by week and measure it against the last one (234 h, 39 weeks).
+# Synthetic data only; the company name is a canary that must never print.
+source "$(dirname "$0")/lib.sh"
+export CAREERBREW_NOW="2026-12-21T10:00+00:00"
+cb init >/dev/null
+
+# 1. Before the start: a metric still prints a number on its last line.
+out="$(cb jobs metric hours-per-offer)"
+expect "$(tail -n1 <<<"$out")" "0" "no data: the last line is 0"
+
+# 2. The plan: 13 dated weeks, at most 8 h each, saved to private data, with a % change against the baseline.
+cb jobs search-start --date 2026-11-30 --baseline-hours 234 --baseline-weeks 39 >/dev/null
+plan="$(cb jobs plan --json)"
+expect "$plan" '"week": 13' "the plan has 13 weeks"
+expect "$plan" '"from": "2026-11-30"' "week 1 starts on the start day"
+refute "$plan" '"week": 14' "the plan stops at 13 weeks (3x the baseline)"
+"$ROOT/.venv/bin/python" -c 'import json,sys; p=json.load(sys.stdin); assert p["max_week_hours"] <= 8, p["max_week_hours"]; assert p["change_pct"]["weeks"] < -60' <<<"$plan" || fail "a plan week is over 8 h, or the plan is not 3x faster"
+expect "$(data_cat jobs/search-plan.json)" '"phase": "negotiation"' "the plan is saved in the private data folder"
+page="$(cb jobs plan)"
+expect "$page" "job-search-plan: ok" "the plan ends with a run page"
+expect "$page" "against the baseline" "the run page shows the change against the baseline"
+
+# 3. Hours: the owner's log plus careerbrew's own clocks (a timed drill attempt).
+cb jobs hours 2 --kind apply --date 2026-11-30 >/dev/null
+cb jobs hours 1.5 --kind referral --date 2026-12-08 >/dev/null
+cb drill answer hashmap-counting-1 --met complexity --seconds 1800 >/dev/null
+expect "$(tail -n1 <<<"$(cb jobs metric hours-total)")" "4" "hours: 2 + 1.5 logged + 0.5 drill"
+expect "$(cb jobs hours 99 2>&1 || true)" "between 0.05 and 16" "error case: hours out of range"
+expect "$(cb jobs hours 1 --date 2026-13-01 2>&1 || true)" "not a date" "error case: a bad date"
+expect "$(tail -n1 <<<"$(cb jobs metric hours-total)")" "4" "a refused entry records nothing"
+
+# 4. The funnel: a later stage counts the earlier ones; the metric's last line is a ratio.
+cb jobs log CANARY-EMPLOYER-3X practice applied >/dev/null
+cb jobs log CANARY-EMPLOYER-3X practice screen >/dev/null
+cb jobs log other-co practice applied >/dev/null
+expect "$(tail -n1 <<<"$(cb jobs metric applied-to-screen)")" "0.5" "1 screen of 2 applied"
+json="$(cb jobs metric weeks-to-offer --json)"
+expect "$json" '"change_pct": null' "no offer yet: no flattering % change"
+expect "$json" '"target_weeks": 13.0' "the target is 3x the baseline"
+
+# 5. The weekly page: hours, funnel, the share of the baseline used, and pivot lines.
+week="$(cb jobs week)"
+expect "$week" "job-search-week: ok" "the weekly page is a run page"
+expect "$week" "of the baseline's weeks used" "the page shows the share of the baseline used"
+report="$(cb report latest)"
+expect "$report" "Funnel: 2 applied, 1 screen, 0 onsite, 0 offer" "the funnel counts companies"
+refute "$week$report$plan$json" "CANARY-EMPLOYER-3X" "privacy: a company name never prints"
+refute "$(cat "$CAREERBREW_HOME/logs/events.jsonl")" "CANARY-EMPLOYER-3X" "privacy: a company name never reaches the event log"
+
+# 6. A pivot line: two whole weeks over the 8 h cap.
+cb jobs hours 9 --kind apply --date 2026-12-01 >/dev/null
+cb jobs hours 9 --kind apply --date 2026-12-09 >/dev/null
+cb jobs week >/dev/null
+expect "$(cb report latest)" "Pivot line crossed: over-cap" "two weeks over the cap is a pivot line"
+
+# 7. An offer: the primary numbers become a real % change.
+cb jobs log CANARY-EMPLOYER-3X practice offer >/dev/null
+json="$(cb jobs metric weeks-to-offer --json)"
+refute "$json" '"change_pct": null' "with an offer, weeks to offer has a % change"
+expect "$(tail -n1 <<<"$(cb jobs metric hours-per-offer)")" "22" "hours per offer: 22 h for 1 offer"
+
+# 8. A corporate-role machine refuses these job-hunt commands.
+corp="$SCRATCH/corp"
+mkdir -p "$corp"
+CAREERBREW_HOME="$corp" cb init >/dev/null
+CAREERBREW_HOME="$corp" cb machine set corporate >/dev/null
+expect "$(CAREERBREW_HOME="$corp" cb jobs week 2>&1 || true)" "corporate" "error case: refused on a corporate machine"
+
+event_seen search.start
+event_seen search.hours
+event_seen search.plan
+event_seen search.week
+echo "ok US-116"

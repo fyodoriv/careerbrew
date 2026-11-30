@@ -2175,3 +2175,22 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | order by attention, merge rules, strict input, no text in the summary, the day's artifact link | `tests/e2e/us-115-day-sessions-page.sh` | `report.write` |
+
+## US-116: Measure my job search against my last one, and plan it week by week
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job search
+- **As** an owner who took about 234 hours over 39 weeks to get the last offer, **I want** careerbrew to plan the next search week by week and to count my hours, my funnel, and my practice against that baseline, **so that** I can see each week whether the search is 3x cheaper, and change the approach when a pivot line is crossed.
+- **Acceptance criteria**:
+  - Given a start day, when I run `careerbrew jobs plan`, then a dated 13-week plan with phases (positioning, target list, applications and referrals, interview loops, negotiation) is saved to my private data; every week names its hours (never over 8) and its outcome, and the run page shows the total against the baseline as a % change.
+  - Given hours I logged with `careerbrew jobs hours` and timed card reviews and drill attempts, when I run `careerbrew jobs metric <name>`, then it prints a content-free line and, on its last line, the number alone, so `careerbrew indie measure` can read it.
+  - Given application stages logged with `careerbrew jobs log`, when I run `careerbrew jobs week`, then the page shows each week's hours and funnel, the conversions, the share of the baseline used, and every pivot line crossed (two weeks over the cap, few screens by week 6, no onsite by week 10, past week 13 or 19.5 with no offer, over 78 h or 117 h with no offer). A crossed 19.5-week or 117 h line sets status `pivot`.
+  - Given hours out of range, a bad date, or an unknown kind, when I log them, then the command refuses and records nothing.
+  - Given a corporate-role machine, when any of these commands runs, then it is refused like every job-hunt command.
+- **Metric**: hours of job-search work per offer, and calendar weeks from the start to the first offer, against the owner's baseline (234 h, 39 weeks). **Target**: 78 h or fewer and 13 weeks or fewer (3x); the pivot line is 117 h or 19.5 weeks (2x).
+- **Skill**: `skills/careerbrew-job-hunt`
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| plan, hours from the log and the clocks, funnel, metric last line, pivot lines, refusals, corporate refusal, privacy | `tests/e2e/us-116-job-search-measure.sh` | `search.start`, `search.hours`, `search.plan`, `search.week` |

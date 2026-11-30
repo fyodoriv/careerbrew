@@ -50,10 +50,10 @@ Why it is built this way. Each line is a rule in `knowledge/strategy.yaml` with 
 |---|---|---|
 | `drill-retrieval` | answer before you see the model answer | Roediger & Karpicke 2006 |
 | `drill-spacing` | reviews spread over days | Cepeda et al. 2006 |
-| `drill-interleave` | a session mixes rounds and topics | Kornell & Bjork 2008; Rohrer & Taylor 2007 |
-| `drill-deliberate` | each drill targets a weak rubric criterion and grades it at once | Ericsson, Krampe & Tesch-Roemer 1993; Macnamara et al. 2014 (it explains part of skill, not all); Hattie & Timperley 2007 |
+| `drill-interleave` | the weekly plan rotates rounds and topics | Kornell & Bjork 2008 (categories); Rohrer & Taylor 2007 (choosing a method); Dunlosky et al. 2013 rate it moderate evidence |
+| `drill-deliberate` | after due reviews, the next new drill comes from your weakest topic and is graded on binary criteria at once | Ericsson, Krampe & Tesch-Roemer 1993; Macnamara et al. 2014 (it explains part of skill, not all); Hattie & Timperley 2007 |
 | `drill-fading` | system design goes worked, faded, then alone | Renkl & Atkinson 2003; Atkinson et al. 2000 |
-| `weekly-calibration` | each week, compare your "ready" rating with your scored drills and mocks | Dunlosky & Rawson 2012 |
+| `weekly-calibration` | each week, compare your "ready" rating with your scored drills and mocks | Dunlosky & Rawson 2012 (overconfidence leads to less study; the weekly check is careerbrew's response, not their finding) |
 
 Self-test methods (retrieval, spacing) rank highest in Dunlosky et al. 2013. `careerbrew jobs plan` (US-116) schedules these drills, timed mocks, and the weekly calibration over the 13-week search.
 
@@ -62,6 +62,14 @@ Self-test methods (retrieval, spacing) rank highest in Dunlosky et al. 2013. `ca
 Every card can have a full explanation: the idea in plain words, how it works, an example, common mistakes, and what to say in the interview. Explanations live in `knowledge/cards/`, are public, and are shared by everyone who uses careerbrew; your own cards stay private and simply show the matching explanation. Questions that are personal (they name an employer or your own work) get an explanation too, but it is saved only in `private/` (encrypted) and never published. In the web app, open **Explanation** after you reveal the answer, or read a whole topic in **Library → Interview knowledge**.
 
 The deck keeps improving: the `card-explainer` skill writes cards with `prompts/card-explainer.md`, `careerbrew cards publish` checks each card against the bar and for personal data, and `careerbrew cards explain-queue` brings cards back when the prompt improves, a card fails the bar, or learners keep grading it "again", or you report a problem with it ("Report a problem with this explanation" under every explanation in Practice and Library; reports stay in `private/`).
+
+### Company names in public cards
+
+- `cards publish` refuses a card whose question asks why one company, when that company is not a sample in `knowledge/companies/`. The forms it checks: "Why do you want to join X?", "Why did you apply to X?", "Why are you interested in X?", and a whole question "Why X?".
+- It also refuses a question that names a company from your application log, spelled as you logged it ("Linear" blocks "Linear", not "linear search"). This check runs only on your machine and prints no name.
+- Ask such a card as "Why this company?" instead.
+- `cards public-check` (a gate step, native and Python alike) checks only the first rule, so it gives the same answer on every machine.
+- Known limit: a whole question "Why Redux?" also counts as a company question; ask it as "Why use Redux?".
 
 ## Measures
 

@@ -661,3 +661,60 @@ def day_sessions(model: dict[str, Any], day: str, before_merged: int | None = No
     r.headline = f"sessions {day}: {c['now']} now, {c['soon']} soon, {c['working']} working, {c['done']} done; {len(model['asks'])} open ask(s); {len(merged)} PR(s) merged{change}"
     r.commands = ["careerbrew day sessions-page"]
     return r
+
+
+def search_week(got: dict[str, Any]) -> Run:
+    """The weekly job-search page (US-116): each week's hours and funnel, the two primary numbers against the baseline, and the pivot lines."""
+    r = Run("job-search-week", "Job search: this week against the last search")
+    b, v, pct = got["baseline"], got["values"], got["change_pct"]
+    used = got["used_pct"]
+    hours_vs = f"{pct['hours-per-offer']:+.1f}% against the baseline" if pct["hours-per-offer"] is not None else f"no offer yet: {used['hours']:g}% of the baseline's hours used"
+    weeks_vs = f"{pct['weeks-to-offer']:+.1f}% against the baseline" if pct["weeks-to-offer"] is not None else f"no offer yet: {used['weeks']:g}% of the baseline's weeks used"
+    r.done.append(
+        Item(
+            f"Hours so far: {v['hours-total']} (baseline {b['hours']:g} per offer, target {b['target_hours']:g}, pivot over {b['pivot_hours']:g})",
+            id="hours",
+            evidence=f"hours per offer {v['hours-per-offer']} ({hours_vs}); {got['offers']} offer(s)",
+        )
+    )
+    r.done.append(Item(f"Weeks so far: {v['weeks-to-offer']} (baseline {b['weeks']:g}, target {b['target_weeks']:g}, pivot over {b['pivot_weeks']:g})", id="weeks", evidence=weeks_vs))
+    r.done.append(Item(f"This week: {v['hours-week']} h (plan {got['pace']['plan']:g}, cap {got['pace']['cap']:g})", id="pace", evidence=f"{pct['hours-week']:+.1f}% against the baseline's {b['hours'] / b['weeks']:.1f} h a week"))
+    f = got["funnel"]
+    r.done.append(
+        Item(
+            f"Funnel: {f['applied']} applied, {f['screen']} screen, {f['onsite']} onsite, {f['offer']} offer",
+            id="funnel",
+            evidence=f"applied to screen {v['applied-to-screen']:.0%}, screen to onsite {v['screen-to-onsite']:.0%}, onsite to offer {v['onsite-to-offer']:.0%}",
+        )
+    )
+    r.done.append(Item(f"Practice: drill score {v['drill-score']:.0%} (14 days), card retention {v['card-retention']:.0%} (30 days)", id="practice", command="careerbrew drill progress"))
+    for w in got["weeks"]:
+        r.done.append(Item(f"Week {w['week']} from {w['from']}: {w['hours']} h", id=f"week-{w['week']}", evidence=f"{w['applied']} applied, {w['screen']} screen, {w['onsite']} onsite, {w['offer']} offer"))
+    for line in got["lines"]:
+        if line["tripped"]:
+            r.blockers.append(Item(f"Pivot line crossed: {line['id']}", id=f"line-{line['id']}", why=line["rule"], command="careerbrew jobs plan"))
+    if not got["set"]:
+        r.next.append(Item("Start the search clock (it sets week 1)", id="start", command="careerbrew jobs search-start --date YYYY-MM-DD"))
+    r.next.append(Item("Log hours careerbrew did not time", id="log-hours", command="careerbrew jobs hours <hours> --kind apply"))
+    r.next.append(Item("Log each application stage", id="log-stage", command="careerbrew jobs log <company> <tier> <stage>"))
+    _cap(r)
+    r.counts = {"weeks": len(got["weeks"]), "hours": v["hours-total"], "offers": got["offers"], "lines_crossed": sum(1 for x in got["lines"] if x["tripped"])}
+    r.headline = f"job search week {len(got['weeks'])}: {v['hours-total']} h, {got['offers']} offer(s); {hours_vs}; {weeks_vs}; status {got['status']}"
+    r.commands = ["careerbrew jobs week"]
+    return r
+
+
+def search_plan(plan: dict[str, Any]) -> Run:
+    """The dated job-search plan (US-116): one item per week with its phase, hours and outcome; steps on the page."""
+    r = Run("job-search-plan", "Job search plan: 3x faster than the last search")
+    for w in plan["weeks"]:
+        steps = "; ".join(f"{s['do']} ({s['hours']:g} h: {s['command']})" for s in w["steps"])
+        r.done.append(Item(f"Week {w['week']} ({w['from']} to {w['to']}): {w['phase']}, {w['hours']:g} h", id=f"week-{w['week']}", evidence=w["outcome"], detail=steps))
+    first = plan["weeks"][0]
+    r.next.extend(Item(s["do"], id=f"step-{i}", command=s["command"]) for i, s in enumerate(first["steps"], 1))
+    _cap(r)
+    pct = plan["change_pct"]
+    r.counts = {"weeks": len(plan["weeks"]), "hours": plan["total_hours"], "max_week_hours": plan["max_week_hours"]}
+    r.headline = f"job search plan from {plan['started']}: {len(plan['weeks'])} weeks ({pct['weeks']:+.1f}%), {plan['total_hours']:g} h ({pct['hours']:+.1f}%) against the baseline; at most {plan['max_week_hours']:g} h a week"
+    r.commands = ["careerbrew jobs plan", "careerbrew jobs week"]
+    return r

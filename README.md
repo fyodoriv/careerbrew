@@ -179,6 +179,9 @@ uv run careerbrew jobs scan            # fetch private/jobs/sources.yaml; skip m
 uv run careerbrew jobs list            # postings that pass your criteria, by Want score
 uv run careerbrew jobs rate <id> 4     # teach it what you want (5+ ratings, then `jobs learn`)
 uv run careerbrew jobs strategy        # the season plan -> private/out/strategy.md
+uv run careerbrew jobs plan            # the dated 13-week search plan (at most 8 h a week) and its run page
+uv run careerbrew jobs week            # hours, funnel and practice against your last search, with pivot lines
+uv run careerbrew jobs metric hours-per-offer   # one number; the last line is the number (for indie measure)
 uv run careerbrew drill session        # interactive drill (or `drill next` / `drill answer`)
 uv run careerbrew drill speak <item> --audio answer.wav   # voice answer, transcribed locally (or --text)
 uv run careerbrew drill progress       # charts -> private/out/progress.html

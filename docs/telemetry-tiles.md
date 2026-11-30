@@ -8,7 +8,7 @@ What the events hold, and what they never hold, is in [`observability.md`](obser
 
 An install counts as active only on a `cli.run` event whose `command` is one a person runs. Background work never counts: the watcher, `telemetry send`, the web app's reads (`web.api`), and loops. The list is `telemetry.USER_COMMANDS` in `src/careerbrew/telemetry.py`; keep this copy equal to it:
 
-`start`, `open`, `review`, `checklist`, `day.log`, `day.plan`, `day.start`, `day.end`, `day.send`, `day.check`, `day.next`, `cards.review`, `cards.grade`, `drill.session`, `drill.answer`, `exercises.submit`, `teach`, `teach.next`, `jobs.scan`, `jobs.log`, `jobs.choose`, `work.task`, `work.collect`, `work.standup`, `work.note`, `work.promo`, `learn.start`, `prep.check`.
+`start`, `open`, `review`, `checklist`, `day.log`, `day.plan`, `day.start`, `day.end`, `day.send`, `day.check`, `day.next`, `cards.review`, `cards.grade`, `drill.session`, `drill.answer`, `exercises.submit`, `teach`, `teach.next`, `jobs.scan`, `jobs.log`, `jobs.choose`, `jobs.hours`, `jobs.week`, `jobs.plan`, `work.task`, `work.collect`, `work.standup`, `work.note`, `work.promo`, `learn.start`, `prep.check`.
 
 The queries below write it as `USER_COMMANDS`; paste the list in its place as `('start', 'open', ...)`. In the same way, `WEB_ACTS` stands for `telemetry.WEB_ACTS`, pasted as an array: `['inbox.accept', 'inbox.dismiss', ...]`.
 
@@ -133,6 +133,24 @@ FROM events
 WHERE event = 'jobs.application' AND timestamp > now() - INTERVAL 26 WEEK
 GROUP BY week, stage
 ORDER BY week, stage
+```
+
+## Job-search hours per offer
+
+- **Question**: is careerbrew making a job search cheaper? Hours logged and shown per install against offers, by week (US-116).
+- **Reads**: `search.hours` (`hours`), `search.week` (`hours`, `offers`, `applied`, `screen`, `onsite`, `lines`).
+- **Empty until**: an install that said yes logs job-search hours with `careerbrew jobs hours` or opens `careerbrew jobs week`.
+
+```sql
+SELECT toStartOfWeek(timestamp, 1) AS week,
+       count(DISTINCT distinct_id) AS installs,
+       median(toFloat(properties.hours)) AS median_hours_so_far,
+       sum(toInt(properties.offers)) AS offers_seen,
+       countIf(toInt(properties.lines) > 0) AS pages_with_a_pivot_line
+FROM events
+WHERE event = 'search.week' AND timestamp > now() - INTERVAL 26 WEEK
+GROUP BY week
+ORDER BY week
 ```
 
 ## Web views used per week

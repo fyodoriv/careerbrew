@@ -1,0 +1,747 @@
+# Tech Interview Handbook coverage, one entry per Markdown file at the pinned revision.
+# Researched 2026-11-29 from the official repository tree; the item list comes from
+# tech-interview-handbook-manifest.json (scripts/gen-handbook-manifest.py).
+# Every reason and note is written in our own words: no handbook text is copied here.
+# Checked by scripts/check-handbook-coverage.py (gate step `handbook`).
+#
+# Fields per item:
+#   id        manifest id (exactly once)
+#   url       the page URL (site_url for a published page, else github_url at the revision)
+#   section   where the page sits: its sidebar category, or the repository area
+#   access    public (in the site sidebar or blog) | unlisted (built, not in the sidebar) | repo-only (not built into the site)
+#   decision  include | exclude, with a reason
+#   included items also carry:
+#     consumers  careerbrew skills that use it (skills/<name>/SKILL.md)
+#     cards      public (a deck in knowledge/cards/) | private (the owner's own answers, kept in private/) | none
+#     deck       the public deck file stem when cards is public
+#     coverage   covered | partial | gap: what careerbrew already teaches today
+#     evidence   for covered or partial: repo paths plus a regex that must match there (a title is not evidence)
+source:
+  repo: https://github.com/yangshun/tech-interview-handbook
+  revision: e1d28e8886c0b6ff3e50da991ce0e895134ddc59
+  license: MIT (LICENSE at the revision; the README states the code license comes from the author personally)
+  access_terms: public GitHub repository and public website; automated reads of the tree and front matter are allowed by the MIT license, and careerbrew stores ids, paths, URLs and blob ids only
+  checked: 2026-11-29
+follow_up_task: handbook-interview-import
+follow_up_issue: 373
+
+items:
+# --- Introduction
+- id: tih-software-engineering-interview-guide
+  url: https://www.techinterviewhandbook.org/software-engineering-interview-guide/
+  section: Introduction
+  access: public
+  decision: include
+  reason: overview of the whole interview process; maps to the shared interview steps
+  consumers: [careerbrew-interview-coach]
+  cards: none
+  coverage: partial
+  evidence:
+  - {path: knowledge/interview/steps.yaml, match: '^  (recruiter-screen|coding-onsite|offer-negotiation):$'}
+
+# --- Getting an interview
+- id: tih-resume
+  url: https://www.techinterviewhandbook.org/resume/
+  section: Getting an interview
+  access: public
+  decision: include
+  reason: resume guidance; careerbrew builds resume proof only from the owner's private evidence
+  consumers: [careerbrew-job-hunt, careerbrew-linkedin-profile]
+  cards: private
+  coverage: gap
+- id: tih-resume-old
+  url: https://www.techinterviewhandbook.org/resume-overview/
+  section: Getting an interview (unlisted)
+  access: unlisted
+  decision: exclude
+  reason: older resume page left out of the sidebar; the current resume page supersedes it
+
+# --- Coding interview preparation
+- id: tih-coding-interview-prep
+  url: https://www.techinterviewhandbook.org/coding-interview-prep/
+  section: Coding interview preparation
+  access: public
+  decision: include
+  reason: how to prepare for coding rounds; careerbrew already cites it in the coding step tips
+  consumers: [careerbrew-interview-coach, careerbrew-interview-drill]
+  cards: none
+  coverage: partial
+  evidence:
+  - {path: knowledge/interview/steps.yaml, match: 'techinterviewhandbook-tech-interview-han-7$'}
+- id: tih-programming-languages-for-coding-interviews
+  url: https://www.techinterviewhandbook.org/programming-languages-for-coding-interviews/
+  section: Coding interview preparation
+  access: public
+  decision: include
+  reason: choosing an interview language; careerbrew exercises use Python only today
+  consumers: [careerbrew-teacher]
+  cards: public
+  deck: computer-science
+  coverage: gap
+- id: tih-coding-interview-study-plan
+  url: https://www.techinterviewhandbook.org/coding-interview-study-plan/
+  section: Coding interview preparation
+  access: public
+  decision: include
+  reason: a time-boxed study plan; careerbrew orders exercises by pattern but has no week plan
+  consumers: [careerbrew-teacher, careerbrew-day-planner]
+  cards: none
+  coverage: partial
+  evidence:
+  - {path: knowledge/exercises/001-contains-duplicate.yaml, match: '^order: 1$'}
+- id: tih-coding-interview-cheatsheet
+  url: https://www.techinterviewhandbook.org/coding-interview-cheatsheet/
+  section: Coding interview preparation
+  access: public
+  decision: include
+  reason: do and don't list for the coding round; cited by the coding step
+  consumers: [careerbrew-interview-coach, careerbrew-interview-drill]
+  cards: public
+  deck: leetcode
+  coverage: partial
+  evidence:
+  - {path: knowledge/interview/steps.yaml, match: 'techinterviewhandbook-tech-interview-han-4$'}
+- id: tih-coding-interview-techniques
+  url: https://www.techinterviewhandbook.org/coding-interview-techniques/
+  section: Coding interview preparation
+  access: public
+  decision: include
+  reason: problem-solving techniques for the round; cited by the coding step
+  consumers: [careerbrew-teacher, careerbrew-interview-drill]
+  cards: public
+  deck: leetcode
+  coverage: partial
+  evidence:
+  - {path: knowledge/interview/steps.yaml, match: 'techinterviewhandbook-tech-interview-han-6$'}
+- id: tih-mock-interviews
+  url: https://www.techinterviewhandbook.org/mock-interviews/
+  section: Coding interview preparation
+  access: public
+  decision: include
+  reason: why and how to run mock interviews; the drill skill runs mocks
+  consumers: [careerbrew-interview-drill]
+  cards: none
+  coverage: partial
+  evidence:
+  - {path: skills/careerbrew-interview-drill/SKILL.md, match: '(?i)mock interview'}
+- id: tih-coding-interview-rubrics
+  url: https://www.techinterviewhandbook.org/coding-interview-rubrics/
+  section: Coding interview preparation
+  access: public
+  decision: include
+  reason: how coding rounds are graded; careerbrew has its own binary coding rubric
+  consumers: [careerbrew-interview-drill]
+  cards: none
+  coverage: covered
+  evidence:
+  - {path: knowledge/rubrics/coding.yaml, match: '\S'}
+  - {path: knowledge/interview/steps.yaml, match: 'techinterviewhandbook-tech-interview-han-5$'}
+
+# --- System design interview preparation
+- id: tih-system-design
+  url: https://www.techinterviewhandbook.org/system-design/
+  section: System design interview preparation
+  access: public
+  decision: include
+  reason: system design round overview; careerbrew has a step, a rubric and a public deck
+  consumers: [careerbrew-interview-coach, careerbrew-interview-drill]
+  cards: public
+  deck: system-design
+  coverage: covered
+  evidence:
+  - {path: knowledge/rubrics/system-design.yaml, match: '\S'}
+  - {path: knowledge/interview/steps.yaml, match: 'techinterviewhandbook-tech-interview-han-8$'}
+
+# --- Behavioral interview preparation
+- id: tih-behavioral-interview
+  url: https://www.techinterviewhandbook.org/behavioral-interview/
+  section: Behavioral interview preparation
+  access: public
+  decision: include
+  reason: behavioral round overview; feeds the STAR story bank
+  consumers: [careerbrew-interview-coach]
+  cards: private
+  coverage: covered
+  evidence:
+  - {path: knowledge/strategy.yaml, match: 'techinterviewhandbook-tech-interview-han-3$'}
+  - {path: knowledge/rubrics/behavioral.yaml, match: '\S'}
+- id: tih-behavioral-interview-rubrics
+  url: https://www.techinterviewhandbook.org/behavioral-interview-rubrics/
+  section: Behavioral interview preparation
+  access: public
+  decision: include
+  reason: how behavioral answers are graded; careerbrew has a behavioral rubric but does not cite this page
+  consumers: [careerbrew-interview-drill]
+  cards: none
+  coverage: partial
+  evidence:
+  - {path: knowledge/rubrics/behavioral.yaml, match: '\S'}
+- id: tih-behavioral-interview-questions
+  url: https://www.techinterviewhandbook.org/behavioral-interview-questions/
+  section: Behavioral interview preparation
+  access: public
+  decision: include
+  reason: common behavioral questions; generic questions go to the public deck, the owner's answers stay private
+  consumers: [careerbrew-interview-drill, careerbrew-card-explainer]
+  cards: public
+  deck: behavioural
+  coverage: partial
+  evidence:
+  - {path: knowledge/cards/behavioural.yaml, match: '^  - star$'}
+- id: tih-behavioral-interview-senior-candidates
+  url: https://www.techinterviewhandbook.org/behavioral-interview-senior-candidates/
+  section: Behavioral interview preparation
+  access: public
+  decision: include
+  reason: what senior candidates are expected to show; careerbrew has leadership cards but no senior-specific guidance
+  consumers: [careerbrew-interview-coach]
+  cards: public
+  deck: leadership
+  coverage: gap
+- id: tih-self-introduction
+  url: https://www.techinterviewhandbook.org/self-introduction/
+  section: Behavioral interview preparation
+  access: public
+  decision: include
+  reason: the opening pitch; the owner's own pitch stays private
+  consumers: [careerbrew-interview-coach]
+  cards: private
+  coverage: partial
+  evidence:
+  - {path: knowledge/interview/steps.yaml, match: 'techinterviewhandbook-tech-interview-han$'}
+- id: tih-final-questions
+  url: https://www.techinterviewhandbook.org/final-questions/
+  section: Behavioral interview preparation
+  access: public
+  decision: include
+  reason: questions to ask the interviewer; cited by the hiring manager step
+  consumers: [careerbrew-interview-coach]
+  cards: none
+  coverage: partial
+  evidence:
+  - {path: knowledge/interview/steps.yaml, match: 'techinterviewhandbook-tech-interview-han-2$'}
+
+# --- Salary and offer negotiation preparation
+- id: tih-understanding-compensation
+  url: https://www.techinterviewhandbook.org/understanding-compensation/
+  section: Salary and offer negotiation preparation
+  access: public
+  decision: include
+  reason: parts of a tech offer; cited by the offer step
+  consumers: [careerbrew-interview-coach, careerbrew-job-hunt]
+  cards: public
+  deck: business-product
+  coverage: partial
+  evidence:
+  - {path: knowledge/interview/steps.yaml, match: 'techinterviewhandbook-tech-interview-han-10$'}
+- id: tih-negotiation
+  url: https://www.techinterviewhandbook.org/negotiation/
+  section: Salary and offer negotiation preparation
+  access: public
+  decision: include
+  reason: negotiation process; careerbrew has an offer step but does not cite this page
+  consumers: [careerbrew-interview-coach]
+  cards: none
+  coverage: partial
+  evidence:
+  - {path: knowledge/interview/steps.yaml, match: '^  offer-negotiation:$'}
+- id: tih-negotiation-rules
+  url: https://www.techinterviewhandbook.org/negotiation-rules/
+  section: Salary and offer negotiation preparation
+  access: public
+  decision: include
+  reason: negotiation rules; cited by a strategy rule and the offer step
+  consumers: [careerbrew-interview-coach]
+  cards: none
+  coverage: covered
+  evidence:
+  - {path: knowledge/strategy.yaml, match: 'techinterviewhandbook-tech-interview-han-9$'}
+- id: tih-choosing-between-companies
+  url: https://www.techinterviewhandbook.org/choosing-between-companies/
+  section: Salary and offer negotiation preparation
+  access: public
+  decision: include
+  reason: comparing offers; the job hunt has Want scores but no offer comparison
+  consumers: [careerbrew-job-hunt]
+  cards: none
+  coverage: gap
+
+# --- Algorithms study cheatsheets
+- id: tih-algorithms-study-cheatsheet
+  url: https://www.techinterviewhandbook.org/algorithms/study-cheatsheet/
+  section: Algorithms study cheatsheets
+  access: public
+  decision: include
+  reason: index and complexity reference for the topic pages; careerbrew has complexity cards
+  consumers: [careerbrew-teacher]
+  cards: public
+  deck: computer-science
+  coverage: partial
+  evidence:
+  - {path: knowledge/cards/computer-science.yaml, match: '(?i)big[- ]o'}
+- id: tih-algorithms-array
+  url: https://www.techinterviewhandbook.org/algorithms/array/
+  section: Algorithms study cheatsheets / Basics
+  access: public
+  decision: include
+  reason: array techniques and corner cases; exercises cover the pattern, the corner-case list is not taught
+  consumers: [careerbrew-teacher, careerbrew-interview-drill]
+  cards: public
+  deck: leetcode
+  coverage: partial
+  evidence:
+  - {path: knowledge/exercises/001-contains-duplicate.yaml, match: '^pattern: arrays and hashing$'}
+- id: tih-algorithms-string
+  url: https://www.techinterviewhandbook.org/algorithms/string/
+  section: Algorithms study cheatsheets / Basics
+  access: public
+  decision: include
+  reason: string techniques; anagram and window exercises cover part of it
+  consumers: [careerbrew-teacher, careerbrew-interview-drill]
+  cards: public
+  deck: leetcode
+  coverage: partial
+  evidence:
+  - {path: knowledge/exercises/002-valid-anagram.yaml, match: '^id: valid-anagram$'}
+- id: tih-algorithms-hash-table
+  url: https://www.techinterviewhandbook.org/algorithms/hash-table/
+  section: Algorithms study cheatsheets / Basics
+  access: public
+  decision: include
+  reason: hash table use; covered by the arrays and hashing exercises
+  consumers: [careerbrew-teacher, careerbrew-interview-drill]
+  cards: public
+  deck: computer-science
+  coverage: covered
+  evidence:
+  - {path: knowledge/exercises/003-two-sum.yaml, match: '^pattern: arrays and hashing$'}
+- id: tih-algorithms-recursion
+  url: https://www.techinterviewhandbook.org/algorithms/recursion/
+  section: Algorithms study cheatsheets / Basics
+  access: public
+  decision: include
+  reason: recursion basics; backtracking exercises practice it
+  consumers: [careerbrew-teacher, careerbrew-interview-drill]
+  cards: public
+  deck: computer-science
+  coverage: partial
+  evidence:
+  - {path: knowledge/exercises, match: '^pattern: backtracking$'}
+- id: tih-algorithms-sorting-searching
+  url: https://www.techinterviewhandbook.org/algorithms/sorting-searching/
+  section: Algorithms study cheatsheets / Basics
+  access: public
+  decision: include
+  reason: sorting and searching; binary search exercises exist, sorting algorithms are not taught
+  consumers: [careerbrew-teacher, careerbrew-interview-drill]
+  cards: public
+  deck: computer-science
+  coverage: partial
+  evidence:
+  - {path: knowledge/exercises, match: '^pattern: binary search$'}
+- id: tih-algorithms-matrix
+  url: https://www.techinterviewhandbook.org/algorithms/matrix/
+  section: Algorithms study cheatsheets / Data structures
+  access: public
+  decision: include
+  reason: grid traversal and transforms; rotate, spiral and zero-setting exercises exist
+  consumers: [careerbrew-teacher, careerbrew-interview-drill]
+  cards: public
+  deck: leetcode
+  coverage: covered
+  evidence:
+  - {path: knowledge/exercises, match: '^id: (rotate-image|spiral-matrix|set-matrix-zeroes)$'}
+- id: tih-algorithms-linked-list
+  url: https://www.techinterviewhandbook.org/algorithms/linked-list/
+  section: Algorithms study cheatsheets / Data structures
+  access: public
+  decision: include
+  reason: linked list techniques; covered by the linked list exercises
+  consumers: [careerbrew-teacher, careerbrew-interview-drill]
+  cards: public
+  deck: computer-science
+  coverage: covered
+  evidence:
+  - {path: knowledge/exercises, match: '^pattern: linked list$'}
+- id: tih-algorithms-queue
+  url: https://www.techinterviewhandbook.org/algorithms/queue/
+  section: Algorithms study cheatsheets / Data structures
+  access: public
+  decision: include
+  reason: queues; breadth-first graph exercises use one, but no exercise or card teaches the queue itself
+  consumers: [careerbrew-teacher]
+  cards: public
+  deck: computer-science
+  coverage: partial
+  evidence:
+  - {path: knowledge/exercises, match: '^id: rotting-oranges$'}
+- id: tih-algorithms-stack
+  url: https://www.techinterviewhandbook.org/algorithms/stack/
+  section: Algorithms study cheatsheets / Data structures
+  access: public
+  decision: include
+  reason: stacks; covered by the stack exercises
+  consumers: [careerbrew-teacher, careerbrew-interview-drill]
+  cards: public
+  deck: computer-science
+  coverage: covered
+  evidence:
+  - {path: knowledge/exercises, match: '^pattern: stack$'}
+- id: tih-algorithms-interval
+  url: https://www.techinterviewhandbook.org/algorithms/interval/
+  section: Algorithms study cheatsheets / Data structures
+  access: public
+  decision: include
+  reason: interval problems; covered by the intervals exercises
+  consumers: [careerbrew-teacher, careerbrew-interview-drill]
+  cards: public
+  deck: leetcode
+  coverage: covered
+  evidence:
+  - {path: knowledge/exercises, match: '^pattern: intervals$'}
+- id: tih-algorithms-tree
+  url: https://www.techinterviewhandbook.org/algorithms/tree/
+  section: Algorithms study cheatsheets / Advanced data structures
+  access: public
+  decision: include
+  reason: trees and traversals; covered by the trees exercises
+  consumers: [careerbrew-teacher, careerbrew-interview-drill]
+  cards: public
+  deck: computer-science
+  coverage: covered
+  evidence:
+  - {path: knowledge/exercises, match: '^pattern: trees$'}
+- id: tih-algorithms-graph
+  url: https://www.techinterviewhandbook.org/algorithms/graph/
+  section: Algorithms study cheatsheets / Advanced data structures
+  access: public
+  decision: include
+  reason: graph search; covered by the graphs and advanced graphs exercises
+  consumers: [careerbrew-teacher, careerbrew-interview-drill]
+  cards: public
+  deck: computer-science
+  coverage: covered
+  evidence:
+  - {path: knowledge/exercises, match: '^pattern: (graphs|advanced graphs)$'}
+- id: tih-algorithms-heap
+  url: https://www.techinterviewhandbook.org/algorithms/heap/
+  section: Algorithms study cheatsheets / Advanced data structures
+  access: public
+  decision: include
+  reason: heaps and top-k; covered by the heap exercises
+  consumers: [careerbrew-teacher, careerbrew-interview-drill]
+  cards: public
+  deck: computer-science
+  coverage: covered
+  evidence:
+  - {path: knowledge/exercises, match: '^pattern: heap$'}
+- id: tih-algorithms-trie
+  url: https://www.techinterviewhandbook.org/algorithms/trie/
+  section: Algorithms study cheatsheets / Advanced data structures
+  access: public
+  decision: include
+  reason: tries; covered by the tries exercises
+  consumers: [careerbrew-teacher, careerbrew-interview-drill]
+  cards: public
+  deck: computer-science
+  coverage: covered
+  evidence:
+  - {path: knowledge/exercises, match: '^pattern: tries$'}
+- id: tih-algorithms-dynamic-programming
+  url: https://www.techinterviewhandbook.org/algorithms/dynamic-programming/
+  section: Algorithms study cheatsheets / Additional
+  access: public
+  decision: include
+  reason: dynamic programming; covered by the 1-d and 2-d exercises
+  consumers: [careerbrew-teacher, careerbrew-interview-drill]
+  cards: public
+  deck: leetcode
+  coverage: covered
+  evidence:
+  - {path: knowledge/exercises, match: '^pattern: (1-d|2-d) dynamic programming$'}
+- id: tih-algorithms-binary
+  url: https://www.techinterviewhandbook.org/algorithms/binary/
+  section: Algorithms study cheatsheets / Additional
+  access: public
+  decision: include
+  reason: bit manipulation; covered by the bit manipulation exercises
+  consumers: [careerbrew-teacher, careerbrew-interview-drill]
+  cards: public
+  deck: computer-science
+  coverage: covered
+  evidence:
+  - {path: knowledge/exercises, match: '^pattern: bit manipulation$'}
+- id: tih-algorithms-math
+  url: https://www.techinterviewhandbook.org/algorithms/math/
+  section: Algorithms study cheatsheets / Additional
+  access: public
+  decision: include
+  reason: math tricks; math and geometry exercises cover part of it
+  consumers: [careerbrew-teacher, careerbrew-interview-drill]
+  cards: public
+  deck: math
+  coverage: partial
+  evidence:
+  - {path: knowledge/exercises, match: '^id: (powx-n|happy-number|multiply-strings)$'}
+- id: tih-algorithms-geometry
+  url: https://www.techinterviewhandbook.org/algorithms/geometry/
+  section: Algorithms study cheatsheets / Additional
+  access: public
+  decision: include
+  reason: geometry; only the closest-points and squares exercises touch it
+  consumers: [careerbrew-teacher, careerbrew-interview-drill]
+  cards: public
+  deck: math
+  coverage: partial
+  evidence:
+  - {path: knowledge/exercises, match: '^id: (k-closest-points|detect-squares)$'}
+- id: tih-algorithms-oop
+  url: https://www.techinterviewhandbook.org/algorithms/oop/
+  section: Algorithms study cheatsheets (unlisted)
+  access: unlisted
+  decision: exclude
+  reason: short unlisted page left out of the sidebar; object-oriented design is not a handbook topic yet
+- id: tih-algorithms-template
+  url: https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/__template__.md
+  section: Algorithms study cheatsheets (template)
+  access: repo-only
+  decision: exclude
+  reason: authoring template for new topic pages; the site does not build it and it holds no lesson
+- id: tih-courses-algorithmcourses
+  url: https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/_courses/AlgorithmCourses.md
+  section: Algorithms study cheatsheets (partial)
+  access: repo-only
+  decision: exclude
+  reason: course list partial embedded in the topic pages; careerbrew does not recommend paid courses
+
+# --- Beyond the interview
+- id: tih-interview-formats-top-companies
+  url: https://www.techinterviewhandbook.org/interview-formats-top-companies/
+  section: Beyond the interview
+  access: public
+  decision: include
+  reason: loop formats per company; careerbrew company files hold sourced loops for some companies
+  consumers: [careerbrew-company-research, careerbrew-interview-coach]
+  cards: none
+  coverage: partial
+  evidence:
+  - {path: knowledge/companies, match: '^loop:'}
+- id: tih-landscape
+  url: https://www.techinterviewhandbook.org/landscape/
+  section: Beyond the interview
+  access: public
+  decision: exclude
+  reason: an overview of other interview prep resources; careerbrew does not curate third-party products
+- id: tih-engineering-levels
+  url: https://www.techinterviewhandbook.org/engineering-levels/
+  section: Beyond the interview
+  access: public
+  decision: include
+  reason: what each level means; careerbrew has a generic engineering ladder
+  consumers: [careerbrew-promo-research, careerbrew-job-hunt]
+  cards: none
+  coverage: partial
+  evidence:
+  - {path: knowledge/ladders/generic-swe.yaml, match: '^levels: '}
+- id: tih-career-growth
+  url: https://www.techinterviewhandbook.org/career-growth/
+  section: Beyond the interview
+  access: public
+  decision: include
+  reason: growing after the offer; the work companion and promotion docs already serve this
+  consumers: [careerbrew-work-companion, careerbrew-promo-research]
+  cards: none
+  coverage: partial
+  evidence:
+  - {path: knowledge/ladders/generic-swe.yaml, match: '^  - id: impact$'}
+- id: tih-interviewer-cheatsheet
+  url: https://www.techinterviewhandbook.org/interviewer-cheatsheet/
+  section: Beyond the interview
+  access: public
+  decision: exclude
+  reason: guidance for running interviews as the interviewer, not for preparing as a candidate
+- id: tih-best-coding-interview-courses
+  url: https://www.techinterviewhandbook.org/best-coding-interview-courses/
+  section: Beyond the interview
+  access: public
+  decision: exclude
+  reason: paid course recommendations; careerbrew does not recommend paid courses
+- id: tih-best-practice-questions
+  url: https://www.techinterviewhandbook.org/best-practice-questions/
+  section: Beyond the interview
+  access: public
+  decision: include
+  reason: a curated question list; compare it with the 150 exercises to find missing problems
+  consumers: [careerbrew-teacher]
+  cards: none
+  coverage: partial
+  evidence:
+  - {path: knowledge/exercises, match: '^leetcode: '}
+
+# --- Blog
+- id: tih-blog-2019-11-03-are-front-end-development-enough-for-a-career
+  url: https://www.techinterviewhandbook.org/blog/are-front-end-development-skills-enough-for-a-career/
+  section: Blog
+  access: public
+  decision: exclude
+  reason: career essay on front-end work, not interview preparation
+- id: tih-blog-2020-05-28-summing-root-to-leaf-numbers
+  url: https://www.techinterviewhandbook.org/blog/summing-root-to-leaf-numbers/
+  section: Blog
+  access: public
+  decision: include
+  reason: a worked tree problem; careerbrew has no exercise for it yet
+  consumers: [careerbrew-teacher]
+  cards: none
+  coverage: gap
+- id: tih-blog-2021-04-12-importance-of-communicating-effectively-as-an-engineer
+  url: https://www.techinterviewhandbook.org/blog/importance-of-communicating-effectively-as-engineers/
+  section: Blog
+  access: public
+  decision: include
+  reason: communication habits; applies to thinking aloud in every round
+  consumers: [careerbrew-interview-drill]
+  cards: public
+  deck: behavioural
+  coverage: gap
+- id: tih-blog-2021-08-19-facebook-career-questions-and-answers
+  url: https://www.techinterviewhandbook.org/blog/facebook-career-questions-and-answers/
+  section: Blog
+  access: public
+  decision: exclude
+  reason: answers about one company's career paths, not preparation material
+- id: tih-blog-2021-08-28-front-end-career-questions
+  url: https://www.techinterviewhandbook.org/blog/front-end-career-questions/
+  section: Blog
+  access: public
+  decision: exclude
+  reason: career questions and answers, not preparation material
+- id: tih-blog-2021-08-29-resume-improvement-case-study
+  url: https://www.techinterviewhandbook.org/blog/resume-improvement-case-study/
+  section: Blog
+  access: public
+  decision: include
+  reason: a worked resume review; use as a checklist against the owner's private resume
+  consumers: [careerbrew-job-hunt]
+  cards: private
+  coverage: gap
+- id: tih-blog-2021-08-30-a-glimpse-into-front-end-interviews
+  url: https://www.techinterviewhandbook.org/blog/a-glimpse-into-front-end-interviews/
+  section: Blog
+  access: public
+  decision: include
+  reason: front-end round types; careerbrew has a front-end deck
+  consumers: [careerbrew-interview-coach, careerbrew-interview-drill]
+  cards: public
+  deck: frontend-dev
+  coverage: partial
+  evidence:
+  - {path: knowledge/cards/frontend-dev.yaml, match: '^- id: kb-'}
+- id: tih-blog-2021-10-30-my-experience-working-as-a-meta-engineer
+  url: https://www.techinterviewhandbook.org/blog/my-experience-working-as-a-meta-facebook-engineer/
+  section: Blog
+  access: public
+  decision: exclude
+  reason: personal work memoir, not preparation material
+- id: tih-blog-2021-12-23-front-end-vs-back-end-system-design-interviews
+  url: https://www.techinterviewhandbook.org/blog/front-end-vs-back-end-system-design-interviews/
+  section: Blog
+  access: public
+  decision: include
+  reason: how front-end system design differs; the system design deck is back-end leaning
+  consumers: [careerbrew-interview-drill]
+  cards: public
+  deck: system-design
+  coverage: gap
+- id: tih-blog-2022-04-20-take-control-over-your-coding-interview
+  url: https://www.techinterviewhandbook.org/blog/take-control-over-your-coding-interview/
+  section: Blog
+  access: public
+  decision: include
+  reason: steering the coding round; overlaps the coding techniques page
+  consumers: [careerbrew-interview-drill]
+  cards: none
+  coverage: gap
+- id: tih-blog-2022-04-21-why-you-should-include-debugging-in-the-interview-process
+  url: https://www.techinterviewhandbook.org/blog/why-you-should-include-debugging-in-the-interview-process/
+  section: Blog
+  access: public
+  decision: include
+  reason: debugging rounds; careerbrew has no debugging exercise
+  consumers: [careerbrew-teacher, careerbrew-interview-coach]
+  cards: none
+  coverage: gap
+- id: tih-blog-2022-07-09-getting-a-tech-job-as-an-undergraduate
+  url: https://www.techinterviewhandbook.org/blog/getting-a-tech-job-as-an-undergraduate/
+  section: Blog
+  access: public
+  decision: exclude
+  reason: written for students; careerbrew targets working programmers
+- id: tih-blog-2023-05-17-how-to-have-successful-software-engineering-internship
+  url: https://www.techinterviewhandbook.org/blog/how-to-have-successful-software-engineering-internship/
+  section: Blog
+  access: public
+  decision: exclude
+  reason: written for interns; careerbrew targets working programmers
+
+# --- Not built into the site
+- id: tih-experimental-front-end-readme
+  url: https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/experimental/front-end/README.md
+  section: Experimental drafts
+  access: repo-only
+  decision: exclude
+  reason: unpublished draft folder note with no lesson
+- id: tih-experimental-topics
+  url: https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/experimental/topics.md
+  section: Experimental drafts
+  access: repo-only
+  decision: exclude
+  reason: unpublished topic draft; recheck when the author publishes it
+- id: tih-src-pages-advertise
+  url: https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/src/pages/advertise.md
+  section: Website pages
+  access: repo-only
+  decision: exclude
+  reason: advertising page for sponsors, not interview content
+- id: tih-readme
+  url: https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/README.md
+  section: Repository meta
+  access: repo-only
+  decision: exclude
+  reason: repository readme that points to the website pages listed above
+- id: tih-algorithms-readme
+  url: https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/algorithms/README.md
+  section: Repository meta
+  access: repo-only
+  decision: exclude
+  reason: short pointer to the website algorithm pages
+- id: tih-apps-portal-readme
+  url: https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/portal/README.md
+  section: Repository meta
+  access: repo-only
+  decision: exclude
+  reason: setup notes for a separate web app, not interview content
+- id: tih-apps-website-readme
+  url: https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/README.md
+  section: Repository meta
+  access: repo-only
+  decision: exclude
+  reason: website build notes, not interview content
+- id: tih-agents
+  url: https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/AGENTS.md
+  section: Repository meta
+  access: repo-only
+  decision: exclude
+  reason: contributor notes for coding agents, not interview content
+- id: tih-contributing
+  url: https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/CONTRIBUTING.md
+  section: Repository meta
+  access: repo-only
+  decision: exclude
+  reason: contribution guide, not interview content
+- id: tih-code-of-conduct
+  url: https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/CODE_OF_CONDUCT.md
+  section: Repository meta
+  access: repo-only
+  decision: exclude
+  reason: community conduct rules, not interview content

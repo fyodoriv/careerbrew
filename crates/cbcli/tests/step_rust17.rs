@@ -633,3 +633,422 @@ fn the_wave8_comparison_detects_a_planted_difference() {
     );
     assert_ne!(few.stdout, many.stdout);
 }
+
+// ---------- wave 10: "learn.answer", "learn.start", "learn.tour.add",
+// "learn.replay.list", "learn.replay.start", "learn.replay.check" ----------
+
+const LEARN_CONCEPTS: &str = "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n";
+
+const LEARN_START: &[&str] = &["learn", "start", "alpha", "--file", "readme:README.md"];
+
+const PLAIN: &[(&str, &str)] = &[(".plaintext", "")];
+
+/// Writes files under the home's HOME, runs more Python setup, and takes
+/// the snapshot again.
+fn learn_extend(home: &Home, files: &[(&str, &str)], steps: &[Vec<String>]) {
+    for (name, text) in files {
+        let path = home.home.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    for args in steps {
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let done = python(home, &args)
+            .env("CAREERBREW_NATIVE", "off")
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "setup {args:?}: {done:?}");
+    }
+    let _ = std::fs::remove_file(home.data.join("logs/events.jsonl"));
+    let live = home.home.parent().unwrap().to_path_buf();
+    let snap = live.with_file_name("snap");
+    std::fs::remove_dir_all(&snap).unwrap();
+    copy_tree(&live, &snap);
+}
+
+fn owned(args: &[&str]) -> Vec<String> {
+    args.iter().map(|arg| (*arg).to_owned()).collect()
+}
+
+fn home_path(home: &Home, name: &str) -> String {
+    home.home.join(name).to_str().unwrap().to_owned()
+}
+
+fn answer_args<'a>(
+    concept: &'a str,
+    result: &'a str,
+    confidence: &'a str,
+    level: &'a str,
+    mode: &'a str,
+) -> Vec<String> {
+    owned(&[
+        "learn",
+        "answer",
+        "alpha",
+        concept,
+        "--result",
+        result,
+        "--confidence",
+        confidence,
+        "--level",
+        level,
+        "--mode",
+        mode,
+    ])
+}
+
+/// A started project with imported concepts and some answers.
+fn learn_studied(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
+    let home = prepare_setup(&Setup {
+        id,
+        cli: &[LEARN_START],
+        files,
+    });
+    let concepts = home_path(&home, "in/concepts.yaml");
+    learn_extend(
+        &home,
+        &[("in/concepts.yaml", LEARN_CONCEPTS)],
+        &[
+            owned(&["learn", "concepts", "alpha", &concepts]),
+            answer_args("queue", "correct", "high", "understand", "teach"),
+            answer_args("queue", "correct", "medium", "apply", "quiz"),
+            answer_args("worker", "wrong", "high", "apply", "teach"),
+        ],
+    );
+    home
+}
+
+#[test]
+fn learn_answer_pretest_matches_python() {
+    strict(NOW);
+    let home = learn_studied("answer-plain", PLAIN);
+    let pre = |concept: &'static str, result: &'static str, confidence: &'static str| {
+        vec![
+            "learn",
+            "answer",
+            "alpha",
+            concept,
+            "--result",
+            result,
+            "--confidence",
+            confidence,
+            "--level",
+            "understand",
+            "--mode",
+            "pretest",
+        ]
+    };
+    let cases: Vec<(&str, Vec<&str>)> = vec![
+        ("learn.answer", pre("deploy", "dontknow", "low")),
+        ("learn.answer misconception", pre("deploy", "wrong", "high")),
+        // Mastered before: the pretest schedules its retests.
+        ("learn.answer mastered", pre("queue", "partial", "medium")),
+        ("learn.answer worker", pre("worker", "correct", "high")),
+        (
+            "learn.answer seconds",
+            [
+                pre("deploy", "correct", "low"),
+                vec!["--seconds", "12", "--kind", "mcq"],
+            ]
+            .concat(),
+        ),
+        ("learn.answer unknown", pre("nothing", "correct", "low")),
+        ("learn.answer new project", {
+            let mut args = pre("queue", "correct", "low");
+            args[2] = "Beta Two";
+            args
+        }),
+    ];
+    for (label, args) in cases {
+        assert_same(&home, &args, true, label);
+    }
+}
+
+#[test]
+fn learn_answer_refuses_what_it_cannot_match() {
+    strict(NOW);
+    let home = learn_studied("answer-refuse", PLAIN);
+    // Any mode but pretest grades a spaced-review card. Python's card write
+    // differs between two Python runs, so check only the native refusal.
+    assert_refused(
+        &home,
+        &[
+            "learn",
+            "answer",
+            "alpha",
+            "queue",
+            "--result",
+            "correct",
+            "--confidence",
+            "high",
+            "--level",
+            "apply",
+            "--mode",
+            "quiz",
+        ],
+        "learn.answer quiz",
+    );
+    // A sealed data folder: the writes differ on every run.
+    let sealed = learn_studied("answer-sealed", &[]);
+    refuses(
+        &sealed,
+        &[
+            "learn",
+            "answer",
+            "alpha",
+            "deploy",
+            "--result",
+            "correct",
+            "--confidence",
+            "high",
+            "--level",
+            "apply",
+            "--mode",
+            "pretest",
+        ],
+        "learn.answer sealed",
+    );
+}
+
+#[test]
+fn learn_start_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "start-plain",
+        cli: &[LEARN_START],
+        files: PLAIN,
+    });
+    learn_extend(
+        &home,
+        &[
+            ("in/notes.txt", "Synthetic notes.\nSecond line.\n"),
+            ("in/page", "Synthetic page.\n"),
+            ("in/gone.md", "Synthetic, to be consumed.\n"),
+        ],
+        &[],
+    );
+    let notes = home_path(&home, "in/notes.txt");
+    let page = home_path(&home, "in/page");
+    let gone = home_path(&home, "in/gone.md");
+    let doc = format!("guide:{notes}");
+    let web = format!("https://example.com/a:{page}");
+    let ctx = format!("ticket:{gone}");
+    let changed = format!("readme:{notes}");
+    let cases: Vec<(&str, Vec<&str>)> = vec![
+        (
+            "learn.start",
+            vec!["learn", "start", "alpha", "--doc", &doc, "--web", &web],
+        ),
+        (
+            "learn.start same",
+            vec!["learn", "start", "alpha", "--file", "readme:README.md"],
+        ),
+        (
+            "learn.start changed",
+            vec!["learn", "start", "alpha", "--file", &changed],
+        ),
+        ("learn.start no sources", vec!["learn", "start", "alpha"]),
+        (
+            "learn.start new",
+            vec!["learn", "start", "Beta Two", "--file", "readme:README.md"],
+        ),
+        (
+            "learn.start consume",
+            vec!["learn", "start", "alpha", "--context", &ctx, "--consume"],
+        ),
+        ("learn.start none at all", vec!["learn", "start", "gamma"]),
+    ];
+    for (label, args) in cases {
+        assert_same(&home, &args, true, label);
+    }
+    // No sources and no project: the error, in a sealed folder too.
+    let sealed = prepare_setup(&Setup {
+        id: "start-sealed",
+        cli: &[LEARN_START],
+        files: &[],
+    });
+    assert_same(
+        &sealed,
+        &["learn", "start", "gamma"],
+        true,
+        "learn.start sealed error",
+    );
+    refuses(&sealed, LEARN_START, "learn.start sealed write");
+    // A repo source asks git for its commit.
+    let repo = repo();
+    let repo = repo.to_str().unwrap();
+    refuses(
+        &home,
+        &["learn", "start", "alpha", "--repo", repo],
+        "learn.start repo",
+    );
+    refuses(
+        &home,
+        &["learn", "start", "alpha", "--file", "nolabel"],
+        "learn.start bad spec",
+    );
+}
+
+const TOUR_OK: &str = r#"{"repo": "src", "title": "A tour", "steps": [{"file": "main.txt", "line": 2, "description": "Synthetic step.", "concept": "queue"}, {"file": "main.txt", "line": 1, "description": "Another step."}]}"#;
+
+const TOUR_BAD: &str = r#"{"repo": "src", "title": " ", "steps": [{"file": "none.txt", "line": 1, "description": "x"}, {"file": "main.txt", "line": 9, "description": "", "concept": "nothing"}, {"line": 1}, {"file": "main.txt", "line": true, "description": "x"}]}"#;
+
+#[test]
+fn learn_tour_add_matches_python() {
+    strict(NOW);
+    let home = learn_studied("tour-add", PLAIN);
+    let src = home_path(&home, "src");
+    learn_extend(
+        &home,
+        &[
+            ("src/main.txt", "first\r\nsecond\rthird\u{2028}fourth\n"),
+            ("in/ok.json", TOUR_OK),
+            ("in/bad.json", TOUR_BAD),
+            ("in/other.json", r#"{"repo": "elsewhere", "steps": []}"#),
+            (
+                "in/approved.json",
+                r#"{"approved": {"by": "x"}, "repo": "src", "title": "T", "steps": [{"file": "main.txt", "line": 1, "description": "d"}]}"#,
+            ),
+        ],
+        &[owned(&["learn", "start", "alpha", "--repo", &src])],
+    );
+    let file = |name: &str| home_path(&home, &format!("in/{name}.json"));
+    let (ok, bad, other, approved) = (file("ok"), file("bad"), file("other"), file("approved"));
+    let cases: Vec<(&str, Vec<&str>)> = vec![
+        (
+            "learn.tour.add",
+            vec!["learn", "tour", "add", "alpha", "intro", &ok],
+        ),
+        (
+            "learn.tour.add problems",
+            vec!["learn", "tour", "add", "alpha", "intro", &bad],
+        ),
+        (
+            "learn.tour.add other repo",
+            vec!["learn", "tour", "add", "alpha", "intro", &other],
+        ),
+        (
+            "learn.tour.add no repo",
+            vec!["learn", "tour", "add", "Beta Two", "intro", &ok],
+        ),
+        (
+            "learn.tour.add bad name",
+            vec!["learn", "tour", "add", "alpha", "Bad_Name", &ok],
+        ),
+        (
+            "learn.tour.add approved",
+            vec![
+                "learn",
+                "tour",
+                "add",
+                "alpha",
+                "two",
+                &approved,
+                "--consume",
+            ],
+        ),
+    ];
+    for (label, args) in cases {
+        assert_same(&home, &args, true, label);
+    }
+}
+
+#[test]
+fn learn_tour_add_refuses_what_it_cannot_match() {
+    strict(NOW);
+    let home = learn_studied("tour-refuse", PLAIN);
+    learn_extend(
+        &home,
+        &[
+            ("in/dup.json", r#"{"repo": "a", "repo": "b", "steps": []}"#),
+            ("in/float.json", r#"{"repo": "a", "steps": [], "x": 1.5}"#),
+            ("in/list.json", "[]"),
+        ],
+        &[],
+    );
+    for name in ["dup", "float", "list"] {
+        let file = home_path(&home, &format!("in/{name}.json"));
+        refuses(
+            &home,
+            &["learn", "tour", "add", "alpha", "intro", &file],
+            "learn.tour.add odd",
+        );
+    }
+}
+
+#[test]
+fn learn_replay_errors_match_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "replay-errors",
+        cli: &[LEARN_START],
+        files: &[],
+    });
+    let cases: [(&str, &[&str]); 5] = [
+        ("learn.replay.list", &["learn", "replay", "list", "alpha"]),
+        (
+            "learn.replay.list new",
+            &["learn", "replay", "list", "Beta Two", "--json"],
+        ),
+        (
+            "learn.replay.start",
+            &["learn", "replay", "start", "alpha", "7"],
+        ),
+        (
+            "learn.replay.check",
+            &["learn", "replay", "check", "alpha", "7"],
+        ),
+        (
+            "learn.replay.check new",
+            &["learn", "replay", "check", "gamma", "3"],
+        ),
+    ];
+    for (label, args) in cases {
+        assert_same(&home, args, true, label);
+    }
+    // Any `--repo`, a staged repo, or a task that is there runs git or tests.
+    let repo = repo();
+    let repo = repo.to_str().unwrap();
+    refuses(
+        &home,
+        &["learn", "replay", "list", "alpha", "--repo", repo],
+        "learn.replay.list repo",
+    );
+    refuses(
+        &home,
+        &["learn", "replay", "check", "alpha", "1", "--bogus"],
+        "learn.replay.check flag",
+    );
+    let task = prepare_setup(&Setup {
+        id: "replay-task",
+        cli: &[LEARN_START],
+        files: &[(".plaintext", ""), ("learn/alpha/replay/7.json", "{}\n")],
+    });
+    refuses(
+        &task,
+        &["learn", "replay", "check", "alpha", "7"],
+        "learn.replay.check task",
+    );
+}
+
+/// Negative control: the comparison sees a difference when one exists.
+#[test]
+fn a_different_learn_home_gives_a_different_observation() {
+    strict(NOW);
+    let empty = prepare_setup(&Setup {
+        id: "learn-control-empty",
+        cli: &[],
+        files: PLAIN,
+    });
+    let staged = prepare_setup(&Setup {
+        id: "learn-control-staged",
+        cli: &[LEARN_START],
+        files: PLAIN,
+    });
+    let args = ["learn", "start", "alpha"];
+    let want = observe(&empty, &args, &Side::Python);
+    let got = observe(&staged, &args, &Side::Native);
+    assert_eq!(got.code, Some(0));
+    assert_ne!(got.stdout, want.stdout);
+    assert_ne!(got.files, want.files);
+}

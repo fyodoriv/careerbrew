@@ -3470,6 +3470,47 @@ the crate until the rust-05 and rust-07 closure is native, so
   cases and the whole-repo gates pass. The final manifest shows no application
   or developer-tool Python requirement and no unassigned executable code.
 
+#### rust-28 first cut (2026-11-29)
+
+**Decision: keep Rust.** The owner decided on 2026-11-29 to keep the native
+binary and move on. Commands move one at a time behind
+`config/native-routes.txt`; Python stays as the fallback until each command
+is native.
+
+**State on `main` `7c093489`:** 227 of 252 commands route to the native
+binary (90.1%). The other 25 stay `python`, each with a reason and an issue:
+
+| Task issue | Blocker | Commands |
+| --- | --- | --- |
+| `rust-28a` | starts processes or a browser | start, serve, open, notify.open, checkup |
+| `rust-28b` | runs git, gh or pytest | learn.replay.measure, peer.status, day.start, day.run, indie.run, machine.new-user, work.collect |
+| `rust-28c` | shared Python logic not ported (day log build, plugin policy) | day.send, day.pm-grade, work.focus, connect, plugin.new, machine.ready |
+| `rust-28d` | random output on each run | cards.grade, backup.create |
+| `rust-28e` | time budget only | metrics.weekly, metrics.field, work.project.import, work.project.absorb, work.linkedin |
+| **Total** | 5 issues | **25 commands** |
+
+**What still needs Python, even for native commands:**
+
+1. The launcher. `careerbrew` is a Python console script; `cli._native_route`
+   reads the route table and starts the native binary.
+2. The fallbacks. A native command exits 64 on a case it does not serve
+   (`cli.native_unsupported`), and Python then runs it.
+3. The web server. The native web front forwards every route except the host
+   check, the token, `/api/session`, `/api/changes`, `/api/tab-key` and static
+   files to a Python server.
+4. The gate tools: pytest, the e2e stories, `scripts/*.py`, `gen-registry.py`.
+
+**Retirement plan (in order):**
+
+1. Serve the 25 commands (task issues `rust-28a` to `rust-28e`).
+2. Count exit-64 fallbacks in real use: `cli.native_unsupported` events per
+   command over two weeks. Port each refused case that shows up.
+3. Make the native binary the entry point (the installer links it as
+   `careerbrew`), with Python as an explicit fallback binary.
+4. Move the remaining web routes native, then the gate tools.
+5. Only then delete the Python code, per the rust-28 gate above, with an
+   immutable last-Python release for rollback.
+
 ## Rollout, rollback, security and regression coverage
 
 **Rollout:**

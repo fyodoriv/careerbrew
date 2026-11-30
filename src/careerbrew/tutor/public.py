@@ -26,7 +26,7 @@ from typing import Any
 
 import yaml
 
-from .. import paths, privacy, store
+from .. import paths, privacy, store, vault
 
 SECTIONS = ("## In plain words", "## How it works", "## Example", "## Common mistakes", "## In the interview")
 PERSONAL_TOPICS = {"behavioural", "behavioral", "leadership", "tech lead", "business/product"}
@@ -143,6 +143,65 @@ def personal_hits(card: dict[str, Any]) -> list[str]:
     return privacy.find_leaks(text, _personal_terms())
 
 
+# A question that asks why one named company: "Why do you want to join <Name>?", or the whole question "Why <Name>?".
+# A capitalised word after a plain "Why" is often a technology ("Why Kafka over RabbitMQ?"), so only these forms count.
+_NAME = r"[A-Z][\w.&-]*(?: [A-Z][\w.&-]*)*?"
+WHY_COMPANY = re.compile(
+    r"\b[Ww]hy (?:do you want to (?:work (?:at|for)|join)|would you (?:like to )?join|did you apply (?:to|at)"
+    r"|are you interested in (?:joining |working (?:at|for) )?)\s*(?P<asked>" + _NAME + r")(?:'s)?\b"
+    r"|^\s*[Ww]hy (?P<bare>" + _NAME + r")(?:'s)?\s*\?\s*$"
+)
+GENERIC_WHY = "kb-182800cfcc4c"  # "Why this company?": a company-named card is a rewrite of it, so its reviews carry over
+_SUFFIX = re.compile(r",?\s+(?:inc|corp|corporation|llc|ltd|gmbh|co)\.?$", re.IGNORECASE)
+
+
+def _sample_companies() -> set[str]:
+    """The sample companies a public card may name: one file each in knowledge/companies/."""
+    out = set()
+    for f in (paths.REPO_ROOT / "knowledge" / "companies").glob("*.yaml"):
+        d = yaml.safe_load(f.read_text(encoding="utf-8"))
+        out |= {f.stem.casefold(), str((d if isinstance(d, dict) else {}).get("name") or "").casefold()}
+    return out - {""}
+
+
+def _is_sample(name: str, samples: set[str]) -> bool:
+    """A sample by its full name or its first word ("Google Cloud" is the sample "google")."""
+    folded = name.casefold()
+    return folded in samples or folded.split(" ")[0] in samples
+
+
+def _applied_companies() -> set[str]:
+    """Companies in the owner's application log, as written, without a legal suffix. Read locally, never printed.
+
+    A check never writes: no data root, folder, or key is created, and an unreadable or odd log counts as empty.
+    """
+    path = paths.data_root(create=False) / "jobs" / "applications.jsonl"
+    try:
+        if not path.exists():
+            return set()
+        rows = store.read_jsonl(path, create_key=False)
+    except (ValueError, OSError, vault.VaultError):
+        return set()
+    names = {_SUFFIX.sub("", str(r.get("company") or "").strip()).strip() for r in rows if isinstance(r, dict)}
+    return names - {""}
+
+
+def company_hits(card: dict[str, Any], samples: set[str], applied: frozenset[str] | set[str] = frozenset()) -> list[str]:
+    """Why the card's question names a company outside the samples. Content-free: never the name itself.
+
+    `applied` names match case-sensitively as whole words, so an application to "Linear" never blocks "linear search".
+    """
+    q, out = str(card.get("question") or ""), []
+    m = WHY_COMPANY.search(q)
+    name = m and (m.group("asked") or m.group("bare"))
+    if name and not _is_sample(name, samples):
+        out.append("names a company in a 'Why <company>?' question")
+    names = [c for c in applied if not _is_sample(c, samples) and len(c) >= 3]
+    if any(re.search(rf"(?<![\w-]){re.escape(c)}(?![\w-])", q) for c in names):
+        out.append("names a company from your applications")
+    return out
+
+
 def _private_path() -> Path:
     """Explanations for personal cards: same bar, never public, encrypted at rest with the rest of the data root."""
     return paths.sub("tutor", "private-explanations.yaml")
@@ -256,6 +315,7 @@ def publish(rows: list[dict[str, Any]], dry_run: bool = False) -> dict[str, Any]
     new_private: dict[str, dict[str, Any]] = {}
     problems: list[str] = []
     n_skip = 0
+    samples, applied = _sample_companies(), _applied_companies()
     for n, r in enumerate(rows, 1):
         src = str(r.get("source_id") or "")
         if r.get("skip"):
@@ -287,6 +347,9 @@ def publish(rows: list[dict[str, Any]], dry_run: bool = False) -> dict[str, Any]
         hits = personal_hits(card)
         if hits:
             bad.append(f"personal data ({', '.join(hits)})")
+        named = company_hits(card, samples, applied)
+        if named:
+            bad.append(f'{"; ".join(named)} (fix: ask it as "Why this company?" with `rewrite: {GENERIC_WHY}`, or skip it as personal)')
         if bad:
             problems.append(f"card {n}: {'; '.join(bad)}")
             continue
@@ -316,13 +379,14 @@ def publish(rows: list[dict[str, Any]], dry_run: bool = False) -> dict[str, Any]
 
 
 def check() -> list[str]:
-    """Gate: every committed card passes lint and ids are unique."""
-    problems, seen = [], set()
+    """Gate: every committed card passes lint and ids are unique. Reads the repo only, never the data root (cli.REPO_CHECKS)."""
+    problems, seen, samples = [], set(), _sample_companies()
     for c in load():
         if c.get("id") in seen:
             problems.append(f"{c.get('id')}: duplicate id")
         seen.add(c.get("id"))
         problems += [f"{c.get('id')}: {p}" for p in lint(c)]
+        problems += [f"{c.get('id')}: {p} (fix: reword it to 'this company' or remove the card)" for p in company_hits(c, samples)]
     return problems
 
 

@@ -19,9 +19,9 @@ const HISTORICAL_REFERENCE: &str =
 const HISTORICAL_REFERENCE_SHA256: &str =
     "99cc30068c2264989d166acc38f114494b6252d0a4860a32506af25a53ccbba0";
 const REFERENCE: &str =
-    include_str!("../tests/fixtures/capture/actions-reference-sessions-page-v6.json");
+    include_str!("../tests/fixtures/capture/actions-reference-sessions-page-v7.json");
 const OBSERVER: &str = include_str!("../tests/fixtures/capture/observer/sitecustomize.py");
-const REFERENCE_SHA256: &str = "f92822144313abbc61a2e0ded140611ba61dd02ec7caf7b64ddbc56a5d4334f4";
+const REFERENCE_SHA256: &str = "1e504e6801f1c772a668e05fa6f2493e637b2c4d16e2e5c44978b5c174152dc8";
 const LIMIT: u64 = 4 * 1024 * 1024;
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
@@ -106,8 +106,10 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         "xtask/tests/fixtures/capture/http-reference-telemetry-v4.json",
         "xtask/tests/fixtures/capture/actions-reference-indie-v5.json",
         "xtask/tests/fixtures/capture/http-reference-indie-v5.json",
-        "xtask/tests/fixtures/capture/actions-reference-sessions-page-v6.json",
-        "xtask/tests/fixtures/capture/http-reference-sessions-page-v6.json",
+        "xtask/tests/fixtures/capture/actions-reference-search-v6.json",
+        "xtask/tests/fixtures/capture/http-reference-search-v6.json",
+        "xtask/tests/fixtures/capture/actions-reference-sessions-page-v7.json",
+        "xtask/tests/fixtures/capture/http-reference-sessions-page-v7.json",
         // rust-03: `careerbrew actions` and /api/actions read their rows from this file.
         "crates/cbcli/registry/registry.json",
     ] {
@@ -142,16 +144,24 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
             "342e0a4c7445c846781576f67b348317a7f47ab955d596f3f6bf6f417c5f55c3",
         ),
         (
-            "xtask/tests/fixtures/capture/actions-reference-sessions-page-v6.json",
+            "xtask/tests/fixtures/capture/http-reference-indie-v5.json",
+            "6f48e7a934d5d9feb008638eb4443d9a9166528e03058fd61e774cdc90e4e4ba",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-search-v6.json",
+            "8e5b216b6f060850d7fc4f93b3f5225c62269a8eea5930f1e9c3d15f6962fdde",
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-search-v6.json",
+            "e4e349a750b8e9549f16f98c30eed9fc0577be288d551df40dd23d072ff5ee72",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-sessions-page-v7.json",
             REFERENCE_SHA256,
         ),
         (
-            "xtask/tests/fixtures/capture/http-reference-sessions-page-v6.json",
-            "52ec7c3dca9ef98de5dd6b8863c67fee40d49da22333ce29b6810003afc5e4ed",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-indie-v5.json",
-            "6f48e7a934d5d9feb008638eb4443d9a9166528e03058fd61e774cdc90e4e4ba",
+            "xtask/tests/fixtures/capture/http-reference-sessions-page-v7.json",
+            "e96c5005e659689d95456300b044192526ccd82877a29d9543b8daa1203ad699",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-rules-promise-v3.json",
@@ -1163,12 +1173,12 @@ pub fn validate(receipt: &Value) -> Result<(), String> {
             != HISTORICAL_REFERENCE.as_bytes()
         || digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
         || fs::read(
-            root.join("xtask/tests/fixtures/capture/actions-reference-sessions-page-v6.json"),
+            root.join("xtask/tests/fixtures/capture/actions-reference-sessions-page-v7.json"),
         )
         .map_err(|_| "current action reference missing")?
             != REFERENCE.as_bytes()
         || receipt["reference_sha256"] != REFERENCE_SHA256
-        || receipt["reference_revision"] != "sessions-page-v6"
+        || receipt["reference_revision"] != "sessions-page-v7"
         || receipt["historical_reference_sha256"] != HISTORICAL_REFERENCE_SHA256
         || receipt["observer_sha256"] != digest(OBSERVER.as_bytes())
     {
@@ -1275,7 +1285,7 @@ fn capture_mode(
         "source_revision": source_revision.trim(),
         "capture_executable_sha256": digest(&fs::read(observer_executable).map_err(|_| "cannot hash capture executable")?),
         "fixture_sha256": digest(CASE.as_bytes()),
-        "reference_sha256": REFERENCE_SHA256, "reference_revision":"sessions-page-v6", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
+        "reference_sha256": REFERENCE_SHA256, "reference_revision":"sessions-page-v7", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
         "sources_before": source_before, "sources_after": sources(root)?,
         "python_before": python_before, "python_after": identity()?,
         "executions": [first, second],

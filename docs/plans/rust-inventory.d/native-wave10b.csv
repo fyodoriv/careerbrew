@@ -1,0 +1,2 @@
+crates/cbcli/tests/step_rust02.rs,keep-native,rust-00,native CLI parity tests for step rust02 handlers: the telemetry send and record-install no-op cases; refused inputs
+crates/cbcli/tests/step_rust23.rs,keep-native,rust-00,native CLI parity tests for step rust23 handlers: the watcher status with no state; refused actions

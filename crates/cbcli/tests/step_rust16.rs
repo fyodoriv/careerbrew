@@ -6,7 +6,8 @@
 //! "day.dismiss", "day.answer", "day.reopen", "day.suggest",
 //! "day.suggestions", "day.accept-all" and "day.dismiss-all" (the cases
 //! that touch only the inbox), and the next-day handoff: "day.handoff"
-//! (show, add and done, with live promises).
+//! (show, add and done, with live promises), and the planner in a home
+//! with nothing to place: "day.next" and "day.plan".
 //!
 //! Each served case runs Python and the native binary in the same fresh
 //! synthetic home and compares stdout, exit code, data-root files (with
@@ -1573,4 +1574,258 @@ fn the_handoff_comparison_detects_a_planted_difference() {
         &Side::Python,
     );
     assert_ne!(shown.stdout, json.stdout);
+}
+
+// ---------- day next and day plan (wave 9) ----------
+
+/// The plan `day plan` builds at NOW in a home with default work hours.
+const BUILT_PLAN: &str = "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}";
+
+const PLAN_LATE: Setup = Setup {
+    id: "plan-late",
+    cli: &[],
+    files: &[(".plaintext", ""), ("settings.yaml", "work_end: '08:30'\n")],
+};
+
+const PLAN_AT_END: Setup = Setup {
+    id: "plan-at-end",
+    cli: &[],
+    files: &[(".plaintext", ""), ("settings.yaml", "work_end: '09:00'\n")],
+};
+
+const PLAN_ONE_MINUTE: Setup = Setup {
+    id: "plan-one-minute",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        (
+            "settings.yaml",
+            "work_end: '09:01'\nrun_pages: false\ntimezone: Etc/UTC\n",
+        ),
+    ],
+};
+
+const PLAN_STARTED: Setup = Setup {
+    id: "plan-started",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        ("settings.yaml", "work_start: '07:45'\nwork_end: '16:10'\n"),
+    ],
+};
+
+const PLAN_STORED: Setup = Setup {
+    id: "plan-stored",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        (
+            "day/plan-2026-11-20.json",
+            "{\"day\": \"2026-11-20\", \"schedule\": []}",
+        ),
+    ],
+};
+
+const PLAN_EMPTY_FILE: Setup = Setup {
+    id: "plan-empty-file",
+    cli: &[],
+    files: &[(".plaintext", ""), ("day/plan-2026-11-20.json", "{}")],
+};
+
+const PLAN_SAME: Setup = Setup {
+    id: "plan-same",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        ("settings.yaml", "run_pages: false\n"),
+        ("day/plan-2026-11-20.json", BUILT_PLAN),
+    ],
+};
+
+const PLAN_PAGES_OFF: Setup = Setup {
+    id: "plan-pages-off",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        ("settings.yaml", "run_pages: false\ntimezone: Etc/UTC\n"),
+    ],
+};
+
+const PLAN_NO_ROOM: Setup = Setup {
+    id: "plan-no-room",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        (
+            "settings.yaml",
+            "work_start: '10:00'\nwork_end: '09:30'\nrun_pages: false\n",
+        ),
+    ],
+};
+
+const PLAN_ZONE: Setup = Setup {
+    id: "plan-zone",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        (
+            "settings.yaml",
+            "run_pages: false\ntimezone: America/New_York\n",
+        ),
+    ],
+};
+
+const PLAN_TASKS: Setup = Setup {
+    id: "plan-tasks",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        ("settings.yaml", "run_pages: false\n"),
+        (
+            "work/tasks.yaml",
+            "tasks:\n- id: t1\n  title: synthetic task\n  estimate_h: 1\n",
+        ),
+    ],
+};
+
+const PLAN_SCHEDULED: Setup = Setup {
+    id: "plan-scheduled",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        (
+            "day/plan-2026-11-20.json",
+            "{\"day\": \"2026-11-20\", \"schedule\": [{\"task\": \"t9\", \"title\": \"x\", \"reason\": \"y\"}]}",
+        ),
+    ],
+};
+
+const PLAN_OTHER_SETTING: Setup = Setup {
+    id: "plan-other-setting",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        (
+            "settings.yaml",
+            "run_pages: false\nproject_priority: [alpha]\n",
+        ),
+    ],
+};
+
+const PLAN_SEXAGESIMAL: Setup = Setup {
+    id: "plan-sexagesimal",
+    cli: &[],
+    files: &[(".plaintext", ""), ("settings.yaml", "work_end: 17:30\n")],
+};
+
+const PLAN_SEALED: Setup = Setup {
+    id: "plan-sealed",
+    cli: &[],
+    files: &[],
+};
+
+#[test]
+fn day_next_matches_python() {
+    strict(NOW);
+    let label = "day.next";
+    for setup in [
+        &PLAIN,
+        &PLAN_LATE,
+        &PLAN_AT_END,
+        &PLAN_ONE_MINUTE,
+        &PLAN_STARTED,
+        &PLAN_STORED,
+        &PLAN_EMPTY_FILE,
+        &PLAN_SAME,
+        &PLAN_NO_ROOM,
+        &PLAN_ZONE,
+    ] {
+        let home = prepare_setup(setup);
+        assert_same(
+            &home,
+            &["day", "next"],
+            true,
+            &format!("{label} in {}", setup.id),
+        );
+    }
+}
+
+#[test]
+fn day_next_refuses_what_it_cannot_match() {
+    strict(NOW);
+    let label = "day.next";
+    for setup in [
+        &REDACTION,
+        &PLAN_TASKS,
+        &PLAN_SCHEDULED,
+        &PLAN_OTHER_SETTING,
+        &PLAN_SEXAGESIMAL,
+    ] {
+        refuses(&prepare_setup(setup), &["day", "next"], label);
+    }
+    // Python writes the plan sealed, which differs on every run.
+    native_refuses(&prepare_setup(&PLAN_SEALED), &["day", "next"], label);
+}
+
+#[test]
+fn day_plan_matches_python() {
+    strict(NOW);
+    let label = "day.plan";
+    for setup in [
+        &PLAN_PAGES_OFF,
+        &PLAN_ONE_MINUTE,
+        &PLAN_SAME,
+        &PLAN_NO_ROOM,
+        &PLAN_ZONE,
+    ] {
+        let home = prepare_setup(setup);
+        for args in [
+            &["day", "plan"][..],
+            &["day", "plan", "--date", "2026-11-20"],
+            &["day", "plan", "--date", ""],
+        ] {
+            assert_same(&home, args, true, &format!("{label} in {}", setup.id));
+        }
+    }
+    // Another day in a zone with one offset.
+    let utc = prepare_setup(&PLAN_PAGES_OFF);
+    assert_same(&utc, &["day", "plan", "--date", "2026-11-23"], true, label);
+    assert_same(&utc, &["day", "plan", "--date", "2026-02-28"], true, label);
+}
+
+#[test]
+fn day_plan_refuses_what_it_cannot_match() {
+    strict(NOW);
+    let label = "day.plan";
+    // Run pages on (the default): the page holds the run's lines.
+    native_refuses(&prepare_setup(&PLAIN), &["day", "plan"], label);
+    native_refuses(&prepare_setup(&PLAN_SEALED), &["day", "plan"], label);
+    for setup in [&PLAN_TASKS, &PLAN_OTHER_SETTING] {
+        refuses(&prepare_setup(setup), &["day", "plan"], label);
+    }
+    let zone = prepare_setup(&PLAN_ZONE);
+    refuses(&zone, &["day", "plan", "--date", "2026-11-23"], label);
+    // `date.fromisoformat` reads a basic form; an impossible day raises.
+    let utc = prepare_setup(&PLAN_PAGES_OFF);
+    native_refuses(&utc, &["day", "plan", "--date", "20261121"], label);
+    native_refuses(&utc, &["day", "plan", "--date", "2026-02-30"], label);
+}
+
+/// The comparison sees a difference the handlers must not hide: an
+/// answer after work end and one with free minutes differ in stdout, and
+/// a stored plan and a built one differ in files and events.
+#[test]
+fn the_planner_comparison_detects_a_planted_difference() {
+    strict(NOW);
+    let late = observe(&prepare_setup(&PLAN_LATE), &["day", "next"], &Side::Native);
+    let open = observe(&prepare_setup(&PLAIN), &["day", "next"], &Side::Python);
+    assert_ne!(late.stdout, open.stdout);
+    let stored = observe(
+        &prepare_setup(&PLAN_STORED),
+        &["day", "next"],
+        &Side::Native,
+    );
+    assert_eq!(stored.stdout, open.stdout);
+    assert_ne!(stored.files, open.files);
+    assert_ne!(stored.events, open.events);
 }
