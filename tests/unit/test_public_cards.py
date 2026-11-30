@@ -237,5 +237,6 @@ def test_an_odd_application_log_counts_as_empty(deck, home):
 
 
 def test_the_generic_why_card_exists_in_the_deck():
-    public._load.cache_clear()
-    assert public.GENERIC_WHY in {c["id"] for c in public.load()}, "the fix hint must point at a real card"
+    # conftest points the public deck at an empty folder, so read the committed deck files directly.
+    ids = {c.get("id") for f in public.REPO_CARDS.glob("*.yaml") for c in (yaml.safe_load(f.read_text(encoding="utf-8")) or {}).get("cards", [])}
+    assert public.GENERIC_WHY in ids, "the fix hint must point at a real card"
