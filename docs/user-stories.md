@@ -2186,6 +2186,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given hours I logged with `careerbrew jobs hours` and timed card reviews and drill attempts, when I run `careerbrew jobs metric <name>`, then it prints a content-free line and, on its last line, the number alone, so `careerbrew indie measure` can read it.
   - Given application stages logged with `careerbrew jobs log`, when I run `careerbrew jobs week`, then the page shows each week's hours and funnel, the conversions, the share of the baseline used, and every pivot line crossed (two weeks over the cap, few screens by week 6, no onsite by week 10, past week 13 or 19.5 with no offer, over 78 h or 117 h with no offer). A crossed 19.5-week or 117 h line sets status `pivot`.
   - Given hours out of range, a bad date, or an unknown kind, when I log them, then the command refuses and records nothing.
+  - Given `current_pay_cad_year` (a number, or a `[low, high]` pair whose midpoint counts) and `current_hours_week` in my private `jobs/preferences-2027.yaml`, when I run `careerbrew jobs metric income-per-hour`, then its last line is yearly pay divided by yearly hours (hours a week x `working_weeks_year`, default 48), so an indie bet can track it with higher as better. A missing file, a missing or malformed value, or 0 hours is refused with a message that names the key, never its value.
   - Given a corporate-role machine, when any of these commands runs, then it is refused like every job-hunt command.
 - **Metric**: hours of job-search work per offer, and calendar weeks from the start to the first offer, against the owner's baseline (234 h, 39 weeks). **Target**: 78 h or fewer and 13 weeks or fewer (3x); the pivot line is 117 h or 19.5 weeks (2x).
 - **Skill**: `skills/careerbrew-job-hunt`
@@ -2193,7 +2194,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 | Case | Test | Log event |
 |---|---|---|
-| plan, hours from the log and the clocks, funnel, metric last line, pivot lines, refusals, corporate refusal, privacy | `tests/e2e/us-116-job-search-measure.sh` | `search.start`, `search.hours`, `search.plan`, `search.week` |
+| plan, hours from the log and the clocks, funnel, metric last line, pivot lines, refusals, income per hour (missing file, pair midpoint, malformed value, 0 hours), corporate refusal, privacy | `tests/e2e/us-116-job-search-measure.sh` | `search.start`, `search.hours`, `search.plan`, `search.week` |
 
 ## US-117: See my whole job search on one page, with the next 3 actions
 

@@ -1,0 +1,535 @@
+//! Native CLI handlers owned by `rust-28c` (see `steps/mod.rs`).
+//!
+//! `work focus`, `day pm-grade` and `day send` all start from the planner
+//! (`day/planner.py`: `next_step`, `build`, `plan_week`) and, for the last
+//! two, the day log (`day/log.py`: `save`, `pm_report`). This port serves
+//! them for a data folder that holds no career data yet: no settings, no
+//! tasks, no results, no calendar, no projects, no feed, no evidence. Then
+//! the planner places nothing, the ladder is the built-in `generic-swe` at
+//! `senior` with no evidence, and every output depends only on the clock.
+//!
+//! It refuses (exit 64, Python then runs it) before any write when:
+//! - the data folder holds any file other than the event log, empty lock
+//!   files, and today's plan, log and shown-draft files (a plan must be a
+//!   map with no scheduled item);
+//! - stdout is a terminal (Python's `may_show_business()` could be true);
+//! - `CAREERBREW_EXTRA_KNOWLEDGE` is set (it can add ladders);
+//! - `CAREERBREW_NOW` is a form this port does not read, or has an offset
+//!   (the work hours are read in the local zone);
+//! - `day send --yes` (posts to Slack) or `day send --text` (free text).
+use super::Ctx;
+use crate::args::Parsed;
+use crate::events;
+use crate::Outcome;
+use careerbrew_vault::canon::Canon;
+use careerbrew_vault::store::Store;
+use std::io::Write;
+use std::path::Path;
+
+/// The route keys this module serves. Each one must be routed `native` in
+/// `config/native-routes.txt` and have a parity case in
+/// `crates/cbcli/tests/step_rust28c.rs`.
+pub const COMMANDS: &[&str] = &["work.focus", "day.pm-grade", "day.send"];
+
+/// The built-in ladder's competencies (`generic-swe`), in ladder order.
+const COMPETENCIES: &[(&str, &str)] = &[
+    ("delivery", "Delivery and execution"),
+    ("quality", "Code quality and reliability"),
+    ("impact", "Measurable impact"),
+    ("design", "Technical design"),
+    ("ownership", "Ownership and operations"),
+    ("leadership", "Leadership and mentoring"),
+    ("collaboration", "Collaboration and communication"),
+];
+
+/// The draft `pm_report` builds when nothing is recorded.
+const EMPTY_DRAFT: &str = "Nothing recorded yet.";
+
+/// `work focus` for a non-owner: each horizon's top ref, never its title.
+const FOCUS_TEXT: &str = "Right now: see the web app
+  why: run in your terminal or open the Dashboard view
+Today: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.
+This week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.
+This month: nothing yet. No task is due within 31 days or bigger than a day.
+This quarter: delivery
+  why: run in your terminal or open the Dashboard view
+This year: impact
+  why: run in your terminal or open the Dashboard view
+This company: delivery
+  why: run in your terminal or open the Dashboard view
+";
+
+/// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
+pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if ctx.env.stdout_is_terminal || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
+        return None;
+    }
+    if name == "day.send" && (args.flag("yes") || args.text("text").is_some()) {
+        return None;
+    }
+    let started = std::time::Instant::now();
+    let via = match args.text("via") {
+        None | Some("slack") => "slack",
+        Some("email") => "email",
+        Some(_) => return None,
+    };
+    let day_plan = DayPlan::new(local_now(&ctx.root)?);
+    let day = day_plan.day;
+    let plan = empty_home(&ctx.root, day)?;
+    let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = store_ctx.store();
+    match name {
+        "work.focus" => {
+            focus(ctx, &store, &day_plan, plan)?;
+            emit(
+                ctx,
+                "work.focus",
+                &[("horizons", F::I(4)), ("status", F::S("ok"))],
+            );
+            Some(done(FOCUS_TEXT.to_string(), 0, true))
+        }
+        "day.pm-grade" => {
+            save_log(ctx, &store, &day_plan, plan)?;
+            grade_event(ctx);
+            let stdout = if args.flag("json") {
+                grade_json()
+            } else {
+                let mut out = String::from(
+                    "ladder generic-swe, next level senior (for you only: never part of the sent update)\n",
+                );
+                for (_, title) in COMPETENCIES {
+                    out.push_str(&format!("  none   {title} (0 line(s))\n"));
+                }
+                if args.flag("record") {
+                    out.push_str("recorded 0 tagged line(s) as evidence\n");
+                }
+                out
+            };
+            Some(done(stdout, 0, true))
+        }
+        "day.send" => {
+            save_log(ctx, &store, &day_plan, plan)?;
+            let (stdout, code) = if via == "email" {
+                (
+                    format!(
+                        "mailto:?subject=Daily%20update%20{day}&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
+                    ),
+                    0,
+                )
+            } else {
+                (
+                    "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+                        .to_string(),
+                    2,
+                )
+            };
+            // `cli.main` adds `saves` for this command (time_saved.COMMAND_ACTION).
+            let ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(0);
+            emit(
+                ctx,
+                "cli.run",
+                &[
+                    ("command", F::S("day.send")),
+                    ("ms", F::I(ms)),
+                    ("saves", F::S("pm_update")),
+                    ("status", F::S(if code == 0 { "ok" } else { "fail" })),
+                    ("via", F::S(ctx.env.caps.via)),
+                ],
+            );
+            Some(done(stdout, code, false))
+        }
+        _ => None,
+    }
+}
+
+fn done(stdout: String, code: i32, emit_event: bool) -> Outcome {
+    Outcome {
+        stdout,
+        stderr: String::new(),
+        code,
+        emit_event,
+    }
+}
+
+/// `calendar.now()` as local wall-clock microseconds since the epoch, or
+/// None when the pin cannot be read (it panics) or is a form this port does
+/// not serve.
+fn local_now(root: &Path) -> Option<i64> {
+    if let Ok(pin) = std::env::var("CAREERBREW_NOW") {
+        if !plain_pin(&pin) {
+            return None;
+        }
+    }
+    let hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+    let got = std::panic::catch_unwind(|| {
+        let at = careerbrew_teacher::now_local(root);
+        at.timestamp_micros() + i64::from(at.offset().local_minus_utc()) * 1_000_000
+    })
+    .ok();
+    std::panic::set_hook(hook);
+    got
+}
+
+/// `YYYY-MM-DDTHH:MM[:SS]` with no offset: a form both Python's
+/// `fromisoformat` and `careerbrew_teacher::now_local` read alike.
+fn plain_pin(pin: &str) -> bool {
+    let b = pin.as_bytes();
+    let digits =
+        |from: usize, to: usize| (from..to).all(|i| b.get(i).is_some_and(u8::is_ascii_digit));
+    let head = b.len() >= 16
+        && digits(0, 4)
+        && b[4] == b'-'
+        && digits(5, 7)
+        && b[7] == b'-'
+        && digits(8, 10)
+        && b[10] == b'T'
+        && digits(11, 13)
+        && b[13] == b':'
+        && digits(14, 16);
+    if !head {
+        return false;
+    }
+    let mut rest = &b[16..];
+    if rest.first() == Some(&b':') {
+        if rest.len() < 3 || !rest[1].is_ascii_digit() || !rest[2].is_ascii_digit() {
+            return false;
+        }
+        rest = &rest[3..];
+    }
+    // A pin with an offset keeps that offset, while the work hours use the
+    // local zone: serve only naive pins, which read in the local zone.
+    rest.is_empty()
+}
+
+const DAY_US: i64 = 86_400_000_000;
+
+/// A local day as days since 1970-01-01.
+#[derive(Clone, Copy, PartialEq)]
+struct Day(i64);
+
+impl Day {
+    /// Monday to Friday (`settings.work_days` default).
+    fn workday(self) -> bool {
+        (self.0 + 3).rem_euclid(7) < 5
+    }
+
+    fn add(self, n: i64) -> Day {
+        Day(self.0 + n)
+    }
+}
+
+impl std::fmt::Display for Day {
+    /// ISO `YYYY-MM-DD` (Howard Hinnant's `civil_from_days`).
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let z = self.0 + 719_468;
+        let era = z.div_euclid(146_097);
+        let doe = z - era * 146_097;
+        let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let d = doy - (153 * mp + 2) / 5 + 1;
+        let m = if mp < 10 { mp + 3 } else { mp - 9 };
+        let y = yoe + era * 400 + i64::from(m <= 2);
+        write!(f, "{y:04}-{m:02}-{d:02}")
+    }
+}
+
+/// The state of today's saved plan file in an empty home.
+#[derive(Clone, Copy, PartialEq)]
+enum Plan {
+    Missing,
+    /// A map with no scheduled item: `next_step` reads it and builds none.
+    Kept,
+}
+
+/// Checks that the data folder holds no career data; returns today's plan
+/// file state, or None to refuse.
+fn empty_home(root: &Path, day: Day) -> Option<Plan> {
+    if !root.exists() {
+        return Some(Plan::Missing);
+    }
+    let mut files = Vec::new();
+    walk(root, root, &mut files)?;
+    let mut plan = Plan::Missing;
+    for rel in files {
+        let size = std::fs::symlink_metadata(root.join(&rel)).ok()?.len();
+        let empty_lock = size == 0
+            && (rel == "work/feed/.lock"
+                || (rel.starts_with("day/.pm-sent-") && rel.ends_with(".lock")));
+        if rel.starts_with("logs/") || empty_lock {
+            continue;
+        }
+        if rel == format!("day/log-{day}.md") || rel == format!("day/pm-shown-{day}.json") {
+            continue;
+        }
+        if rel == format!("day/plan-{day}.json") {
+            plan = Plan::Kept;
+            continue;
+        }
+        return None;
+    }
+    if plan == Plan::Kept {
+        let ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
+        let path = root.join(format!("day/plan-{day}.json"));
+        let Canon::Map(pairs) = ctx.store().read_json(&path, Canon::Null, false).ok()? else {
+            return None;
+        };
+        if pairs.is_empty() {
+            return None;
+        }
+        for (key, value) in &pairs {
+            if matches!(key, Canon::Str(k) if k == "schedule")
+                && !matches!(value, Canon::List(items) if items.is_empty())
+            {
+                return None;
+            }
+        }
+    }
+    Some(plan)
+}
+
+/// Every regular file under `dir`, relative to `root`; None on a symlink
+/// or an unreadable folder.
+fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) -> Option<()> {
+    for entry in std::fs::read_dir(dir).ok()? {
+        let path = entry.ok()?.path();
+        let meta = std::fs::symlink_metadata(&path).ok()?;
+        if meta.is_dir() {
+            walk(root, &path, out)?;
+        } else if meta.is_file() {
+            out.push(path.strip_prefix(root).ok()?.to_str()?.to_string());
+        } else {
+            return None;
+        }
+    }
+    Some(())
+}
+
+/// `planner.next_step` and `planner.build` for a home with no tasks or
+/// calendar: the day's work hours are 09:00 to 17:30 (the defaults).
+struct DayPlan {
+    /// Local wall-clock microseconds since the epoch.
+    now: i64,
+    day: Day,
+}
+
+impl DayPlan {
+    fn new(now: i64) -> Self {
+        DayPlan {
+            now,
+            day: Day(now.div_euclid(DAY_US)),
+        }
+    }
+
+    fn at(&self, hh: i64, mm: i64) -> i64 {
+        self.day.0 * DAY_US + (hh * 60 + mm) * 60_000_000
+    }
+
+    /// Python's `int(td.total_seconds() // 60)`.
+    fn minutes(span_us: i64) -> i64 {
+        span_us.div_euclid(60_000_000)
+    }
+
+    /// `free_blocks(day, [], now)`: the free minutes left today.
+    fn free_minutes(&self) -> i64 {
+        let (mut start, end) = (self.at(9, 0), self.at(17, 30));
+        if self.now > start {
+            start = self.now.max(start).min(end);
+        }
+        Self::minutes(end - start).max(0)
+    }
+
+    /// The `next_step` work window, in minutes.
+    fn window(&self) -> i64 {
+        Self::minutes(self.at(17, 30) - self.now)
+    }
+
+    fn plan(&self) -> Canon {
+        let free = self.free_minutes();
+        #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+        let focus = (free as f64 * 0.8) as i64;
+        let s = |t: &str| Canon::Str(t.to_string());
+        Canon::Map(vec![
+            (s("calendar_connected"), Canon::Bool(false)),
+            (s("calendar_errors"), Canon::List(vec![])),
+            (s("calibration"), Canon::Float(1.0)),
+            (s("day"), s(&self.day.to_string())),
+            (s("focus_minutes"), Canon::Int(focus.into())),
+            (s("free_minutes"), Canon::Int(free.into())),
+            (s("meetings"), Canon::List(vec![])),
+            (s("schedule"), Canon::List(vec![])),
+            (s("unplaced"), Canon::List(vec![])),
+        ])
+    }
+}
+
+/// `focus.build(now)`: `next_step` builds and keeps today's plan when it
+/// is missing and work hours are not over, then the Today horizon builds
+/// one in memory. Each build emits one `day.plan` row.
+fn focus(ctx: &Ctx, store: &Store, day_plan: &DayPlan, plan: Plan) -> Option<()> {
+    if day_plan.window() > 0 && plan == Plan::Missing {
+        let path = ctx.root.join(format!("day/plan-{}.json", day_plan.day));
+        store.write_json_if_changed(&path, &day_plan.plan()).ok()?;
+        plan_event(ctx);
+    }
+    plan_event(ctx);
+    Some(())
+}
+
+fn plan_event(ctx: &Ctx) {
+    emit(
+        ctx,
+        "day.plan",
+        &[
+            ("meetings", F::I(0)),
+            ("status", F::S("ok")),
+            ("tasks", F::I(0)),
+        ],
+    );
+}
+
+fn grade_event(ctx: &Ctx) {
+    emit(
+        ctx,
+        "work.ladder_grade",
+        &[
+            ("lines", F::I(1)),
+            ("none", F::I(7)),
+            ("status", F::S("ok")),
+            ("strong", F::I(0)),
+        ],
+    );
+}
+
+/// `daylog.save()` then `daylog.pm_report()` for an empty home.
+fn save_log(ctx: &Ctx, store: &Store, day_plan: &DayPlan, plan: Plan) -> Option<()> {
+    let day = day_plan.day;
+    // `feed.personal_ids` reads the feed under its lock.
+    touch(&ctx.root.join("work/feed/.lock"))?;
+    focus(ctx, store, day_plan, plan)?;
+    let tomorrow = (1..=7)
+        .map(|n| day.add(n))
+        .find(|d| d.workday())
+        .unwrap_or(day.add(1));
+    let log = format!(
+        "# Work log {day}\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for {tomorrow}\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n"
+    );
+    store
+        .write_text_if_changed(&ctx.root.join(format!("day/log-{day}.md")), &log)
+        .ok()?;
+    emit(
+        ctx,
+        "day.log",
+        &[("items", F::I(0)), ("status", F::S("ok"))],
+    );
+    // `pm_promises.report_lines` reads the previous workday's sent text under its lock.
+    let prior = (1..=7)
+        .map(|n| day.add(-n))
+        .find(|d| d.workday())
+        .unwrap_or(day.add(-1));
+    touch(&ctx.root.join(format!("day/.pm-sent-{prior}.lock")))?;
+    let s = |t: &str| Canon::Str(t.to_string());
+    store
+        .write_json_if_changed(
+            &ctx.root.join(format!("day/pm-shown-{day}.json")),
+            &Canon::Map(vec![
+                (s("raw"), s(EMPTY_DRAFT)),
+                (s("shown"), s(EMPTY_DRAFT)),
+            ]),
+        )
+        .ok()?;
+    // `pm_report` grades the draft against the ladder once.
+    grade_event(ctx);
+    Some(())
+}
+
+fn touch(path: &Path) -> Option<()> {
+    std::fs::create_dir_all(path.parent()?).ok()?;
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .ok()?;
+    Some(())
+}
+
+/// `day pm-grade --json` for a non-owner: line text and hints left out.
+fn grade_json() -> String {
+    let mut out = String::from(
+        "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n",
+    );
+    let n = COMPETENCIES.len();
+    for (i, (id, title)) in COMPETENCIES.iter().enumerate() {
+        out.push_str(&format!(
+            "    {{\n      \"id\": \"{id}\",\n      \"name\": \"{title}\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }}{}\n",
+            if i + 1 < n { "," } else { "" }
+        ));
+    }
+    out.push_str("  ],\n  \"suggestions\": [\n");
+    for (i, (id, _)) in COMPETENCIES.iter().enumerate() {
+        out.push_str(&format!(
+            "    {{\n      \"id\": \"{id}\"\n    }}{}\n",
+            if i + 1 < n { "," } else { "" }
+        ));
+    }
+    out.push_str("  ],\n  \"recorded\": 0\n}\n");
+    out
+}
+
+enum F<'a> {
+    S(&'a str),
+    I(i64),
+}
+
+/// Appends one row as `events.emit` writes it: `ts`, `v`, `event` and the
+/// fields, keys sorted, Python's `json.dumps` spelling.
+fn emit(ctx: &Ctx, event: &str, fields: &[(&str, F)]) {
+    if !ctx.env.caps.events_on {
+        return;
+    }
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let quote = |text: &str| {
+        let mut out = String::new();
+        crate::render::py_string(text, &mut out);
+        out
+    };
+    let mut rows: Vec<(&str, String)> = vec![
+        ("event", quote(event)),
+        ("ts", quote(&events::stamp(secs))),
+        ("v", quote(events::version())),
+    ];
+    for (key, value) in fields {
+        rows.push((
+            key,
+            match value {
+                F::S(text) => quote(text),
+                F::I(n) => n.to_string(),
+            },
+        ));
+    }
+    rows.sort_by(|a, b| a.0.cmp(b.0));
+    let mut line = String::from("{");
+    for (i, (key, value)) in rows.iter().enumerate() {
+        if i > 0 {
+            line.push_str(", ");
+        }
+        line.push_str(&quote(key));
+        line.push_str(": ");
+        line.push_str(value);
+    }
+    line.push_str("}\n");
+    let logs = ctx.root.join("logs");
+    if std::fs::create_dir_all(&logs).is_err() {
+        return;
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(logs.join("events.jsonl"))
+    {
+        let _ = file.write_all(line.as_bytes());
+    }
+}
