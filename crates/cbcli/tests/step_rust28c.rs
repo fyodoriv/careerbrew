@@ -94,4 +94,129 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
         files: &[],
     });
     assert_refused(&home, &["work", "focus"], "rust28c-offset");
+
+    a_home_with_tasks_is_served_for_work_focus();
+}
+
+/// A synthetic task list: a tagged task, untagged ones the ladder reads by
+/// title, due dates near, far and past, a task too big for one day, one
+/// that never fits, a done task, and legacy values that fall back.
+const TASKS: &str = "tasks:
+- id: t001
+  title: Ship the synthetic billing export
+  impact: 5
+  urgency: 3
+  estimate_h: 2
+  competencies: [delivery]
+  due: '2026-12-01'
+  status: open
+- id: t002
+  title: Write a design doc for the synthetic cache
+  impact: 4
+  urgency: 2
+  estimate_h: 1.5
+  competencies: []
+  status: open
+- id: t003
+  title: Mentor a synthetic teammate on code review
+  impact: 3
+  estimate_h: 0.5
+  status: open
+- id: t004
+  title: Migrate the synthetic queue
+  impact: 4
+  urgency: 4
+  estimate_h: 6
+  due: '2026-12-20'
+  status: open
+- id: t005
+  title: Rewrite the synthetic monolith
+  impact: 2
+  estimate_h: 40
+  status: open
+- id: t006
+  title: Finished synthetic chore
+  impact: 3
+  estimate_h: 1
+  status: done
+- id: t007
+  title: Old synthetic task with a bad estimate
+  estimate_h: -3
+  due: '2026-11-01'
+- id: t008
+  title: Small synthetic fix
+  impact: 2
+  urgency: 5
+  estimate_h: 0.25
+  competencies: [quality, nosuch]
+  status: open
+";
+
+/// Called from the one test above: `strict` sets the clock for the whole
+/// test binary.
+fn a_home_with_tasks_is_served_for_work_focus() {
+    // Monday in work hours, near the end, after them, before them, a
+    // Saturday, and a Friday (the week runs past the weekend).
+    for now in [
+        "2026-11-30T10:00:00",
+        "2026-11-30T16:50:00",
+        "2026-11-30T18:00:00",
+        "2026-11-30T07:30:00",
+        "2026-12-05T12:00:00",
+        "2026-12-04T09:20",
+    ] {
+        strict(now);
+        let home = prepare_setup(&Setup {
+            id: "rust28c-tasks",
+            cli: &[],
+            files: &[("work/tasks.yaml", TASKS)],
+        });
+        assert!(assert_same(
+            &home,
+            &["work", "focus"],
+            true,
+            "rust28c-tasks"
+        ));
+    }
+
+    strict("2026-11-30T10:00:00");
+    // A second run reads the plan the first one kept.
+    let home = prepare_setup(&Setup {
+        id: "rust28c-tasks-kept",
+        cli: &[&["work", "focus"]],
+        files: &[("work/tasks.yaml", TASKS)],
+    });
+    assert!(assert_same(
+        &home,
+        &["work", "focus"],
+        true,
+        "rust28c-tasks-kept"
+    ));
+    // The PM grade and send still need the day log port.
+    for args in &FORMS[1..] {
+        assert!(!assert_same(&home, args, false, "rust28c-tasks-kept"));
+    }
+
+    // Values this port could read differently go to Python.
+    for (id, tasks) in [
+        (
+            "rust28c-tasks-float-impact",
+            "tasks:\n- id: t001\n  title: Synthetic\n  impact: 3.5\n",
+        ),
+        (
+            "rust28c-tasks-datetime-due",
+            "tasks:\n- id: t001\n  title: Synthetic\n  due: 2026-12-01 10:00\n",
+        ),
+        (
+            "rust28c-tasks-null-competencies",
+            "tasks:\n- id: t001\n  title: Synthetic\n  competencies:\n",
+        ),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[("work/tasks.yaml", tasks)],
+        });
+        assert_refused(&home, &["work", "focus"], id);
+    }
 }

@@ -3500,7 +3500,7 @@ binary (90.1%). The other 25 stay `python`, each with a reason and an issue:
 | --- | --- | --- |
 | `rust-28a` | starts processes or a browser | start, serve, open, notify.open, checkup |
 | `rust-28b` | runs git, gh or pytest | learn.replay.measure, peer.status, day.start, day.run, indie.run, machine.new-user, work.collect (day.start and machine.new-user now native, see below) |
-| `rust-28c` | shared Python logic not ported (day log build, plugin policy) | connect, plugin.new, machine.ready; day.send, day.pm-grade and work.focus are native for a home with no career data only (see below) |
+| `rust-28c` | shared Python logic not ported (day log build, plugin policy) | connect, plugin.new, machine.ready; day.send and day.pm-grade are native for a home with no career data only, work.focus also for a home whose only career data is its task list (see below) |
 | `rust-28d` | random output on each run | cards.grade, backup.create (native since rust-28d: an f64 port of py-fsrs with its own fuzz draw, and a native backup; their tests compare the fuzzed due by py-fsrs's range and the backup by its decrypted files) |
 | `rust-28e` | time budget only | metrics.weekly, metrics.field, work.project.import, work.project.absorb, work.linkedin |
 | **Total** | 5 issues | **25 commands** |
@@ -3514,6 +3514,20 @@ output depends only on the clock. Any other home, a terminal stdout, a
 `CAREERBREW_NOW` pin with an offset, `day send --yes` and `day send --text`
 exit 64 and run in Python. The full planner, day log, focus and ladder grade
 port is still open under `rust-28c`.
+
+**rust-28c, planner (`crates/cbcli/src/steps/rust28c_plan.rs`):** a native
+port of `planner.py` (`rank` with the ladder bonus, `free_blocks`, `build`,
+`plan_week`, `next_step`) and the task horizons of `focus.py`. `work focus`
+now runs in Rust for a home whose only career data is `work/tasks.yaml`, at
+any clock, with today's plan missing or kept: it writes the same plan file
+and the same `day.plan` and `work.focus` rows. It refuses (exit 64) a task
+value Python could read another way (a non-string id or title, a duplicate
+id, a non-integer impact, a non-number urgency or estimate, a due that is not
+`YYYY-MM-DD`, a `competencies` value that is not a list of strings), a kept
+plan with a gate or goal block, and every other career file (settings,
+calendar, metrics, projects, goals, feed, evidence, results), as before.
+`day send` and `day pm-grade` still need the day log port and serve only the
+empty home.
 
 **rust-28e work group (#390):** `work.project.import`, `work.project.absorb` and
 `work.linkedin` route `native` (`crates/cbcli/src/steps/rust28ework.rs`). The
