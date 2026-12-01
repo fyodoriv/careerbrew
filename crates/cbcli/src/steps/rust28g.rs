@@ -1,0 +1,465 @@
+//! Native CLI handlers owned by `rust-28g` (see `steps/mod.rs`): commands
+//! added to `main` after the rust-28 ports, served where the Rust side can
+//! match Python byte for byte.
+//!
+//! - `telemetry users` (`cmd_telemetry`, `telemetry.users`): the argument
+//!   checks and the "no read key" answer. A key that may be valid, or the
+//!   Keychain lookup (no `CAREERBREW_POSTHOG_PERSONAL_KEY` in the
+//!   environment), or a `CAREERBREW_POSTHOG_API_URL` override, refuses:
+//!   the PostHog query stays Python.
+//! - `career gains` (`career_gains.gains` and `count`): the whole list, text
+//!   and `--json`, when every row has the plain shape `public` reads.
+//! - `career gain judge`: "no pending gain" and "no such gain" only; a judge
+//!   round calls a model and stays Python.
+//! - `career gain add`: the argument errors that come before any read (an
+//!   empty or too long `--how`, an evidence pointer of no known kind); a
+//!   valid gain is written by Python.
+//! - `indie dashboard` without `--json`, when the `indie/` folder holds no
+//!   file (no bets, no goal): the totals line and its event. Projects read
+//!   gh, git and Stripe and stay Python; `--json` carries the goal block and
+//!   a stamp and stays Python.
+//!
+//! Refused (exit 64, Python runs them): a corporate machine or one with no
+//! `machine.yaml`, any redaction input, any value outside printable ASCII,
+//! and every case not listed above. Every refusal comes before any write.
+use super::Ctx;
+use crate::args::{Parsed, Value};
+use crate::Outcome;
+use careerbrew_vault::canon::Canon;
+
+/// The route keys this module serves. Each one must be routed `native` in
+/// `config/native-routes.txt` and have a parity case in
+/// `crates/cbcli/tests/step_rust28g.rs`.
+pub const COMMANDS: &[&str] = &[
+    "telemetry.users",
+    "indie.dashboard",
+    "career.gain.add",
+    "career.gain.judge",
+    "career.gains",
+];
+
+const STORY: &str = "US-120";
+const MAX_HOW: usize = 400;
+const USERS_NOTE: &str = "counts public installs only: distinct installs that sent cli.run to PostHog EU in the window; corporate use never reaches PostHog";
+const READ_NO_KEY: &str = "no read key: set a PostHog personal API key (scope query:read) with `careerbrew secret set posthog_personal_key`";
+const BAD_PROJECT: &str = "the project must be a PostHog project id (digits) or @current";
+const BAD_EVIDENCE: &str = "the evidence is a public PR or commit URL (https://github.com/<owner>/<repo>/pull/N), an event id (event:<name>@<ts>, from logs/events.jsonl), or a drill score id (drill:<item>@<at>)";
+
+/// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
+pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if ctx.redact_inputs_present() || !ctx.root.is_absolute() {
+        return None;
+    }
+    match name {
+        "telemetry.users" => users(args),
+        "indie.dashboard" if personal(ctx) && !args.flag("json") => dashboard(args, ctx),
+        "career.gains" if personal(ctx) => gains(args, ctx),
+        "career.gain.judge" if personal(ctx) => judge(args, ctx),
+        "career.gain.add" if personal(ctx) => add(args),
+        _ => None,
+    }
+}
+
+/// `machine.guard("jobs")` passes (as `rust28f::personal`).
+fn personal(ctx: &Ctx) -> bool {
+    super::rust18::read_map_yaml(&ctx.root.join("machine.yaml")).is_some()
+        && careerbrew_setup::machine::role().is_ok_and(|role| role != "corporate")
+}
+
+fn printable(text: &str) -> bool {
+    text.chars().all(|c| (' '..='~').contains(&c))
+}
+
+fn out(stdout: String, stderr: String, code: i32) -> Option<Outcome> {
+    Some(Outcome {
+        stdout,
+        stderr,
+        code,
+        emit_event: true,
+    })
+}
+
+/// `say(f"error: {e} (breaks US-120)")`, exit 2.
+fn gain_error(message: &str) -> Option<Outcome> {
+    out(
+        format!("error: {message} (breaks {STORY})\n"),
+        String::new(),
+        2,
+    )
+}
+
+fn quote(text: &str) -> String {
+    let mut s = String::new();
+    crate::render::py_string(text, &mut s);
+    s
+}
+
+// ---------- telemetry users ----------
+
+fn users(args: &Parsed) -> Option<Outcome> {
+    // `_users_days`: whole ASCII digits from 1 to 365 (argparse refuses others).
+    let days = match args.get("days") {
+        Value::Text(text) | Value::Number(text) => text.as_str(),
+        _ => return None,
+    };
+    if days.is_empty() || days.len() > 6 || !days.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let days: u32 = days.parse().ok()?;
+    if !(1..=365).contains(&days) {
+        return None;
+    }
+    let project = args.text("project")?;
+    if !printable(project) {
+        return None;
+    }
+    let note = format!("{USERS_NOTE} (last {days} days)\n");
+    let valid = project == "@current"
+        || (!project.is_empty()
+            && project.len() <= 12
+            && project.bytes().all(|b| b.is_ascii_digit()));
+    if !valid {
+        return out(String::new(), format!("{note}error: {BAD_PROJECT}\n"), 1);
+    }
+    if std::env::var_os("CAREERBREW_POSTHOG_API_URL").is_some() {
+        return None;
+    }
+    // Absent: Python asks the Keychain. A `phx_` value may be a key.
+    let key = std::env::var("CAREERBREW_POSTHOG_PERSONAL_KEY").ok()?;
+    if key.starts_with("phx_") {
+        return None;
+    }
+    out(String::new(), format!("{note}error: {READ_NO_KEY}\n"), 2)
+}
+
+// ---------- indie dashboard ----------
+
+fn dashboard(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    super::rust18::py_now(ctx)?;
+    let dir = ctx.root.join("indie");
+    if dir.exists() && (!dir.is_dir() || std::fs::read_dir(&dir).ok()?.next().is_some()) {
+        return None;
+    }
+    let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
+    // `paths.sub("indie", ...)` makes the folder; the reads find no file.
+    std::fs::create_dir_all(&dir).ok()?;
+    let rows = store_ctx
+        .store()
+        .read_jsonl(&dir.join("measures.jsonl"), true)
+        .ok()?;
+    if !rows.is_empty() {
+        return None;
+    }
+    let refresh = i64::from(args.flag("refresh"));
+    emit(
+        ctx,
+        "indie.dashboard",
+        &[
+            ("cached", 0),
+            ("projects", 0),
+            ("refresh", refresh),
+            ("unknown", 0),
+        ],
+    );
+    out(
+        "indie dashboard: 0 project(s), 0 need you now, 0 with green CI, 0 open task(s); web: careerbrew open --view indie\n".to_owned(),
+        String::new(),
+        0,
+    )
+}
+
+/// `events.emit(event, **fields)` with whole-number fields, keys sorted.
+fn emit(ctx: &Ctx, event: &str, fields: &[(&str, i64)]) {
+    use std::io::Write;
+    if !ctx.env.caps.events_on {
+        return;
+    }
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let mut pairs: Vec<(&str, String)> = vec![
+        ("event", quote(event)),
+        ("ts", quote(&crate::events::stamp(secs))),
+        ("v", quote(crate::events::version())),
+    ];
+    pairs.extend(fields.iter().map(|(k, v)| (*k, v.to_string())));
+    pairs.sort_by(|a, b| a.0.cmp(b.0));
+    let body: Vec<String> = pairs
+        .iter()
+        .map(|(k, v)| format!("{}: {v}", quote(k)))
+        .collect();
+    let line = format!("{{{}}}\n", body.join(", "));
+    let logs = ctx.root.join("logs");
+    if std::fs::create_dir_all(&logs).is_err() {
+        return;
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(logs.join("events.jsonl"))
+    {
+        let _ = file.write_all(line.as_bytes());
+    }
+}
+
+// ---------- career gains ----------
+
+/// One ledger row as `career_gains.public` returns it.
+struct Gain {
+    id: String,
+    stage: String,
+    tool: String,
+    day: String,
+    kind: String,
+    state: String,
+    rounds: usize,
+    votes: Vec<(String, i64)>,
+    task: String,
+}
+
+fn get<'a>(pairs: &'a [(Canon, Canon)], key: &str) -> Option<&'a Canon> {
+    pairs
+        .iter()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
+        .map(|(_, v)| v)
+}
+
+fn plain_str(value: Option<&Canon>) -> Option<String> {
+    match value {
+        Some(Canon::Str(text)) if printable(text) => Some(text.clone()),
+        _ => None,
+    }
+}
+
+fn small_int(value: &Canon) -> Option<i64> {
+    let Canon::Int(n) = value else {
+        return None;
+    };
+    let n: i64 = n.to_string().parse().ok()?;
+    (n.abs() < (1_i64 << 53)).then_some(n)
+}
+
+fn unique_str_keys(pairs: &[(Canon, Canon)]) -> bool {
+    pairs.iter().enumerate().all(|(i, (key, _))| {
+        matches!(key, Canon::Str(_)) && pairs[..i].iter().all(|(other, _)| other != key)
+    })
+}
+
+fn gain_of(row: &Canon) -> Option<Gain> {
+    let Canon::Map(pairs) = row else {
+        return None;
+    };
+    if !unique_str_keys(pairs) {
+        return None;
+    }
+    let rounds = match get(pairs, "rounds") {
+        None => Vec::new(),
+        Some(Canon::List(items)) => items.clone(),
+        Some(_) => return None,
+    };
+    let mut votes = Vec::new();
+    if let Some(last) = rounds.last() {
+        let Canon::Map(round) = last else {
+            return None;
+        };
+        if !unique_str_keys(round) {
+            return None;
+        }
+        match get(round, "votes") {
+            None => {}
+            Some(Canon::Map(found)) => {
+                if !unique_str_keys(found) {
+                    return None;
+                }
+                for (k, v) in found {
+                    let Canon::Str(k) = k else { return None };
+                    if !printable(k) {
+                        return None;
+                    }
+                    votes.push((k.clone(), small_int(v)?));
+                }
+                votes.sort();
+            }
+            Some(_) => return None,
+        }
+    }
+    let task = match get(pairs, "task") {
+        None => String::new(),
+        found => plain_str(found)?,
+    };
+    Some(Gain {
+        id: plain_str(get(pairs, "id"))?,
+        stage: plain_str(get(pairs, "stage"))?,
+        tool: plain_str(get(pairs, "tool"))?,
+        day: plain_str(get(pairs, "day"))?,
+        kind: plain_str(get(pairs, "evidence_kind"))?,
+        state: plain_str(get(pairs, "state"))?,
+        rounds: rounds.len(),
+        votes,
+        task,
+    })
+}
+
+/// A real `YYYY-MM-DD` day (the only form both `>=` on text and
+/// `date.fromisoformat` order the same way here).
+fn iso_day(text: &str) -> bool {
+    let b = text.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return false;
+    }
+    let digits = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
+    if !(digits(0..4) && digits(5..7) && digits(8..10)) {
+        return false;
+    }
+    let year: u32 = text[0..4].parse().unwrap_or(0);
+    let month: u32 = text[5..7].parse().unwrap_or(0);
+    let day: u32 = text[8..10].parse().unwrap_or(0);
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+    let last = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    year >= 1 && (1..=last).contains(&day)
+}
+
+/// The ledger, read as `gains()` reads it (`paths.sub` makes `career/`).
+fn ledger(ctx: &Ctx) -> Option<Vec<Gain>> {
+    let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let dir = ctx.root.join("career");
+    std::fs::create_dir_all(&dir).ok()?;
+    let rows = store_ctx
+        .store()
+        .read_jsonl(&dir.join("gains.jsonl"), true)
+        .ok()?;
+    rows.iter().map(gain_of).collect()
+}
+
+fn gains(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let tool = args.text("tool").filter(|t| !t.is_empty());
+    let confirmed = args.flag("confirmed");
+    let since = match args.get("since") {
+        Value::Missing => None,
+        Value::Text(text) if text.is_empty() => None,
+        Value::Text(text) if iso_day(text) => Some(text.as_str()),
+        _ => return None,
+    };
+    let all = ledger(ctx)?;
+    if since.is_some() && !all.iter().all(|g| iso_day(&g.day)) {
+        return None;
+    }
+    let rows: Vec<&Gain> = all
+        .iter()
+        .filter(|g| tool.is_none_or(|t| g.tool == t))
+        .filter(|g| !confirmed || g.state == "confirmed")
+        .filter(|g| since.is_none_or(|s| g.day.as_str() >= s))
+        .collect();
+    let n = rows.len();
+    if args.flag("json") {
+        let items: Vec<String> = rows.iter().map(|g| public_json(g)).collect();
+        return out(
+            format!("{{\"count\": {n}, \"gains\": [{}]}}\n", items.join(", ")),
+            String::new(),
+            0,
+        );
+    }
+    let mut text = String::new();
+    for g in &rows {
+        text.push_str(&format!(
+            "  {}  {}  {:<10} {:<14} {:<11} rounds {}\n",
+            g.id, g.day, g.tool, g.stage, g.state, g.rounds
+        ));
+    }
+    text.push_str(&format!("career gains: {n}"));
+    if confirmed {
+        text.push_str(" confirmed");
+    }
+    if let Some(t) = tool {
+        text.push_str(&format!(" for {t}"));
+    }
+    if let Some(s) = since {
+        text.push_str(&format!(" since {s}"));
+    }
+    text.push_str(&format!("\n{n}\n"));
+    out(text, String::new(), 0)
+}
+
+/// `json.dumps(public(g), sort_keys=True)`.
+fn public_json(g: &Gain) -> String {
+    let votes: Vec<String> = g
+        .votes
+        .iter()
+        .map(|(k, v)| format!("{}: {v}", quote(k)))
+        .collect();
+    format!(
+        "{{\"day\": {}, \"evidence_kind\": {}, \"id\": {}, \"rounds\": {}, \"stage\": {}, \"state\": {}, \"task\": {}, \"tool\": {}, \"votes\": {{{}}}}}",
+        quote(&g.day),
+        quote(&g.kind),
+        quote(&g.id),
+        g.rounds,
+        quote(&g.stage),
+        quote(&g.state),
+        quote(&g.task),
+        quote(&g.tool),
+        votes.join(", ")
+    )
+}
+
+fn judge(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let id = match args.get("id") {
+        Value::Missing => None,
+        Value::Text(text) if text.is_empty() => None,
+        Value::Text(text) if printable(text) => Some(text.clone()),
+        _ => return None,
+    };
+    let all = ledger(ctx)?;
+    if let Some(id) = id {
+        if all.iter().any(|g| g.id == id) {
+            return None;
+        }
+        return gain_error(&format!("no gain {id} (careerbrew career gains)"));
+    }
+    if all.iter().any(|g| g.state == "pending") {
+        return None;
+    }
+    if args.flag("json") {
+        return out("{\"results\": []}\n".to_owned(), String::new(), 0);
+    }
+    out(
+        "judged: 0 gain(s), 0 confirmed\n".to_owned(),
+        String::new(),
+        0,
+    )
+}
+
+fn add(args: &Parsed) -> Option<Outcome> {
+    let how = args.text("how")?;
+    let evidence = args.text("evidence")?;
+    if !printable(how) || !printable(evidence) || !matches!(args.get("spend_usd"), Value::Number(_))
+    {
+        return None;
+    }
+    let how = how
+        .split(' ')
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if how.is_empty() {
+        return gain_error(
+            "--how says how the tool led to the gain (it stays in your private data)",
+        );
+    }
+    if how.chars().count() > MAX_HOW {
+        return gain_error(&format!("keep --how under {MAX_HOW} characters"));
+    }
+    let evidence = evidence.trim_matches(' ');
+    if ["https://", "event:", "drill:"]
+        .iter()
+        .any(|lead| evidence.starts_with(lead))
+    {
+        return None;
+    }
+    gain_error(BAD_EVIDENCE)
+}

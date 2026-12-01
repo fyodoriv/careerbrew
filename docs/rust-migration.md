@@ -3402,6 +3402,16 @@ the crate until the rust-05 and rust-07 closure is native, so
     Python: `jobs week` and `jobs plan` without `--json` (they end with a
     run page), any folder with a `tutor/` file (card and drill clocks), every
     error path, and a date Python reads in a compact or week form.
+  - rust-28g: `telemetry.users`, `indie.dashboard`, `career.gain.add`,
+    `career.gain.judge` and `career.gains` route native (`steps/rust28g.rs`).
+    Served: `telemetry users` argument errors and the "no read key" answer;
+    `indie dashboard` (text) when the `indie/` folder holds no file;
+    `career gains` (text and `--json`); `career gain judge` with no pending
+    gain or an unknown id; `career gain add` errors for an empty or too long
+    `--how` and an evidence pointer of no known kind. Still Python (exit 64):
+    the PostHog query (a `phx_` key, the Keychain, an API address override),
+    a dashboard with any project or goal file and `--json`, a judge round
+    (model calls), a valid gain write, and any non-ASCII value.
 
 ### rust-27: Port developer tools, test harnesses, installers and release checks
 

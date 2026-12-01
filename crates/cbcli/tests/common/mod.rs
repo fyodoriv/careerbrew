@@ -82,6 +82,11 @@ pub fn base(cmd: &mut Command, home: &Home) {
     if let Some(now) = pinned_now() {
         cmd.env("CAREERBREW_NOW", now);
     }
+    // A step test that needs a PostHog read key value (empty: no key) sets
+    // `CAREERBREW_TEST_POSTHOG_PERSONAL_KEY`; both sides then see it.
+    if let Ok(key) = std::env::var("CAREERBREW_TEST_POSTHOG_PERSONAL_KEY") {
+        cmd.env("CAREERBREW_POSTHOG_PERSONAL_KEY", key);
+    }
 }
 
 /// Step tests that compare written files pin the clock for both sides with

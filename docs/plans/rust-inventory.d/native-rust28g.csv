@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/rust28g.rs,keep-native,rust-00,native CLI handlers owned by step rust-28g: telemetry users argument and no-key answers; indie dashboard with no project; career gains list; career gain judge with nothing to judge; career gain add argument errors
+crates/cbcli/tests/step_rust28g.rs,keep-native,rust-00,native CLI parity cases for rust-28g telemetry users and indie dashboard and career gain commands; refused network and model and writer cases; negative controls
