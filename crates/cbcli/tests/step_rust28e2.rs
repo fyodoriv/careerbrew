@@ -1,0 +1,289 @@
+//! rust-28e2 native handlers: parity with the Python CLI in synthetic homes
+//! for "day.sessions-page" (the host document on stdin, `--save-url` and
+//! `--show-url`). Every host value is synthetic.
+mod common;
+
+use common::*;
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+/// One clock for every test in this binary (the variable is process-wide).
+const NOW: &str = "2026-11-30T09:00:00";
+
+/// The marker that keeps a data folder plaintext (`Store::encryption_enabled`).
+const PLAIN: (&str, &str) = (".plaintext", "");
+const SETTINGS: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
+const PAGES_OFF: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+
+const HOST: &str = r#"{"sessions": [
+ {"id": "syn-a", "title": "Synthetic alpha", "cwd": "/tmp/work/alpha", "branch": "feat/a", "pr": "https://github.example.com/o/alpha/pull/7", "ci": "pass", "running": true, "last": "writing <tests> & docs"},
+ {"id": "syn-b", "title": "beta \"quoted\"", "cwd": "/tmp/work/beta/", "ci": "none", "waits": "CI", "deadline": "10:30"},
+ {"id": "syn-c", "title": "Gamma", "running": false},
+ {"id": "syn-d", "title": "Delta 🟢", "pr": "https://github.example.com/o/delta/pull/12/", "ci": "pending", "running": true}
+],
+"merged": [
+ {"repo": "zeta", "number": 3, "url": "https://github.example.com/o/zeta/pull/3", "kind": "fix"},
+ {"repo": "Alpha", "number": 9, "url": "", "kind": "feat"},
+ {"repo": "alpha", "number": 2, "url": "https://github.example.com/o/alpha/pull/2", "kind": "perf"}
+],
+"decisions": ["keep the synthetic plan", "ship 'it' later"]}"#;
+
+fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
+    prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files,
+    })
+}
+
+/// `observe` with `input` on stdin.
+fn observe_in(home: &Home, args: &[&str], side: &Side, input: &str) -> Observed {
+    restore(home);
+    let mut cmd = match side {
+        Side::Python => {
+            let mut cmd = python(home, args);
+            cmd.env("CAREERBREW_NATIVE", "off");
+            cmd
+        }
+        Side::Console => {
+            let mut cmd = python(home, args);
+            cmd.env("CAREERBREW_NATIVE_BIN", BIN);
+            cmd
+        }
+        Side::Native => {
+            let mut cmd = Command::new(BIN);
+            cmd.args(args);
+            base(&mut cmd, home);
+            cmd
+        }
+    };
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    let mut files = Vec::new();
+    walk(&home.data, &home.data, &mut files);
+    files.sort();
+    let events = std::fs::read_to_string(home.data.join("logs/events.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .map(normalize)
+        .collect();
+    Observed {
+        code: output.status.code(),
+        stdout: String::from_utf8(output.stdout).unwrap(),
+        files,
+        events,
+    }
+}
+
+const ARGS: &[&str] = &["day", "sessions-page"];
+
+/// The native run serves `input` and matches Python; the console script
+/// matches Python too.
+fn same_in(home: &Home, input: &str, label: &str) {
+    let want = observe_in(home, ARGS, &Side::Python, input);
+    let direct = observe_in(home, ARGS, &Side::Native, input);
+    assert_ne!(direct.code, Some(64), "{label}: refused natively");
+    assert_eq!(direct, want, "{label}: natively");
+    let console = observe_in(home, ARGS, &Side::Console, input);
+    assert_eq!(console, want, "{label}: via the console script");
+}
+
+/// The native run refuses `input`; the console script hands the same
+/// stdin to Python, which prints its own result.
+fn refused_in(home: &Home, input: &str, label: &str) {
+    let direct = observe_in(home, ARGS, &Side::Native, input);
+    assert_eq!(direct.code, Some(64), "{label}: served natively");
+    assert!(
+        direct.stdout.is_empty() && direct.events.is_empty(),
+        "{label}"
+    );
+    let want = observe_in(home, ARGS, &Side::Python, input);
+    let mut console = observe_in(home, ARGS, &Side::Console, input);
+    if let Some(at) = console
+        .events
+        .iter()
+        .position(|row| row.contains("cli.native_unsupported"))
+    {
+        console.events.remove(at);
+    }
+    assert_eq!(console, want, "{label}: via the console script");
+}
+
+#[test]
+fn the_sessions_page_matches_python() {
+    strict(NOW);
+    // Route key: "day.sessions-page".
+    let empty = home("page-empty", &[SETTINGS, PLAIN]);
+    same_in(&empty, "{\"sessions\": []}", "empty page");
+    same_in(&empty, HOST, "full page");
+    let off = home("page-off", &[PAGES_OFF, PLAIN]);
+    same_in(&off, HOST, "pages off");
+    // An open ask for a host session lifts it to "now".
+    let asked = home(
+        "page-asked",
+        &[
+            SETTINGS,
+            PLAIN,
+            (
+                "day/work-2026-11-30.json",
+                "{\"day\": \"2026-11-30\", \"handled\": {}, \"rows\": [], \"questions\": [{\"id\": \"q-syn-1\", \"step\": \"session:syn-c\", \"text\": \"Pick a synthetic name\", \"options\": [], \"pick\": \"\", \"createdAt\": \"2026-11-30T08:00:00+00:00\", \"recheck\": \"\", \"source\": \"agent\"}]}",
+            ),
+        ],
+    );
+    same_in(&asked, HOST, "open ask");
+    // A page from an earlier day gives the merged change.
+    let before = home(
+        "page-before",
+        &[
+            SETTINGS,
+            PLAIN,
+            (
+                "out/reports/day-sessions-20261129-090000.json",
+                "{\n \"at\": \"2026-11-29T09:00:00+00:00\",\n \"counts\": {\n  \"prs_merged\": 2\n },\n \"run\": \"day-sessions\",\n \"seq\": 4\n}",
+            ),
+        ],
+    );
+    same_in(&before, HOST, "merged change");
+}
+
+#[test]
+fn bad_host_documents_print_pythons_error() {
+    strict(NOW);
+    let home = home("page-errors", &[SETTINGS, PLAIN]);
+    for (doc, label) in [
+        ("", "empty input"),
+        ("[]", "not an object"),
+        ("{\"sessions\": [], \"bad\": 1}", "unknown key"),
+        ("{\"merged\": []}", "missing sessions"),
+        ("{\"sessions\": {}}", "sessions not a list"),
+        ("{\"sessions\": [{\"id\": \"a b\", \"title\": \"t\"}]}", "bad id"),
+        (
+            "{\"sessions\": [{\"id\": \"a\", \"title\": \"t\"}, {\"id\": \"a\", \"title\": \"u\"}]}",
+            "id twice",
+        ),
+        ("{\"sessions\": [{\"id\": \"a\", \"title\": \"  \"}]}", "empty title"),
+        ("{\"sessions\": [{\"id\": \"a\", \"title\": \"t\", \"ci\": \"red\"}]}", "bad ci"),
+        ("{\"sessions\": [{\"id\": \"a\", \"title\": \"t\", \"pr\": \"http://x\"}]}", "http pr"),
+        ("{\"sessions\": [{\"id\": \"a\", \"title\": \"t\", \"running\": 1}]}", "running not bool"),
+        ("{\"sessions\": [{\"id\": \"a\", \"title\": 5}]}", "title not a string"),
+        ("{\"sessions\": [{\"id\": \"a\", \"title\": \"a\\nb\"}]}", "two lines"),
+        (
+            "{\"sessions\": [], \"merged\": [{\"repo\": \"r\", \"number\": 0, \"url\": \"\", \"kind\": \"fix\"}]}",
+            "number zero",
+        ),
+        (
+            "{\"sessions\": [], \"merged\": [{\"repo\": \"r\", \"number\": 1.5, \"url\": \"\", \"kind\": \"fix\"}]}",
+            "number float",
+        ),
+        (
+            "{\"sessions\": [], \"merged\": [{\"repo\": \"r\", \"number\": 1, \"url\": \"\", \"kind\": \"docs\"}]}",
+            "bad kind",
+        ),
+        ("{\"sessions\": [], \"merged\": [{\"repo\": \"r\"}]}", "merged missing"),
+        ("{\"sessions\": [], \"decisions\": [\" \"]}", "empty decision"),
+    ] {
+        same_in(&home, doc, label);
+    }
+}
+
+#[test]
+fn the_artifact_link_matches_python() {
+    strict(NOW);
+    let empty = home("url-empty", &[SETTINGS, PLAIN]);
+    assert_same(
+        &empty,
+        &["day", "sessions-page", "--show-url"],
+        true,
+        "no link",
+    );
+    assert_same(
+        &empty,
+        &[
+            "day",
+            "sessions-page",
+            "--save-url",
+            "https://claude.example.com/artifact/syn-1",
+        ],
+        true,
+        "save",
+    );
+    assert_same(
+        &empty,
+        &[
+            "day",
+            "sessions-page",
+            "--save-url",
+            "http://not-https.example",
+        ],
+        true,
+        "save http",
+    );
+    let saved = prepare_setup(&Setup {
+        id: "url-saved",
+        cli: &[&[
+            "day",
+            "sessions-page",
+            "--save-url",
+            "https://claude.example.com/artifact/syn-2",
+        ]],
+        files: &[SETTINGS, PLAIN],
+    });
+    assert_same(
+        &saved,
+        &["day", "sessions-page", "--show-url"],
+        true,
+        "show",
+    );
+}
+
+#[test]
+fn the_sessions_page_refuses_what_it_cannot_prove() {
+    strict(NOW);
+    let redact = home(
+        "page-redact",
+        &[SETTINGS, PLAIN, ("sensitive-terms.txt", "synthetic\n")],
+    );
+    refused_in(&redact, HOST, "redaction inputs");
+    let home = home("page-odd", &[SETTINGS, PLAIN]);
+    // Python's json reads these; the native reader never guesses.
+    refused_in(
+        &home,
+        "{\"sessions\": [{\"id\": \"a\", \"title\": \"\\ud83d\\udfe2\"}]}",
+        "surrogate escape",
+    );
+    refused_in(
+        &home,
+        "{\"sessions\": [], \"sessions\": []}",
+        "duplicate key",
+    );
+    refused_in(
+        &home,
+        "{\"sessions\": [{\"id\": \"a\", \"title\": \"t\\u001c\"}]}",
+        "file separator",
+    );
+    refused_in(&home, "{\"sessions\": [], \"b'ad\": 1}", "quoted key repr");
+}
+
+/// Negative control: two host documents give different pages.
+#[test]
+fn the_page_comparison_detects_a_planted_difference() {
+    strict(NOW);
+    let home = home("page-control", &[SETTINGS, PLAIN]);
+    let a = observe_in(&home, ARGS, &Side::Native, "{\"sessions\": []}");
+    let b = observe_in(&home, ARGS, &Side::Native, HOST);
+    assert_eq!(a.code, Some(0));
+    assert_eq!(b.code, Some(0));
+    assert_ne!(a.stdout, b.stdout);
+    assert_ne!(a.files, b.files);
+}

@@ -248,21 +248,21 @@ fn round_trips(value: &Json) -> bool {
     }
 }
 
-struct Summary {
+pub(crate) struct Summary {
     json: Json,
-    seq: i64,
-    at: String,
+    pub(crate) seq: i64,
+    pub(crate) at: String,
 }
 
 impl Summary {
-    fn get(&self, key: &str) -> Option<&Json> {
+    pub(crate) fn get(&self, key: &str) -> Option<&Json> {
         self.json.get(key)
     }
 }
 
 /// `report.all_summaries()`: every kept summary, newest first. None when
 /// Python could read, keep or order one differently.
-fn summaries(folder: &Path) -> Option<Vec<Summary>> {
+pub(crate) fn summaries(folder: &Path) -> Option<Vec<Summary>> {
     let mut rows = Vec::new();
     let entries = match std::fs::read_dir(folder) {
         Ok(entries) => entries,
