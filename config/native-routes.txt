@@ -12,13 +12,13 @@ telemetry.send native
 telemetry.users python
 telemetry.record-install native
 actions native
-start python
+start native
 checklist native
 config.show native
 config.set native
 config.unset native
 signals native
-checkup python
+checkup native
 jobs.scan native
 jobs.choose native
 jobs.unchoose native
@@ -249,6 +249,7 @@ indie.decide native
 indie.measure native
 indie.review native
 indie.run python
+indie.dashboard python
 indie.end native
 peer.status python
 peer.experiment native

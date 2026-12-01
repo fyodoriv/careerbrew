@@ -33,6 +33,8 @@
     "Interviews: button Open loop": "app.spec.ts › Interviews: any company opens a derived loop with shared AI guidance",
     "Interviews: button Read question aloud": "inputs.spec.ts › Interviews: Open loop waits for a name, Read question aloud speaks the prompt, Next question clears the graded answer",
     "Interviews: button Record answer": "app.spec.ts › Interviews: practice by voice records an answer, transcribes it locally, and grades it",
+    "Indie: button Refresh": "indie.spec.ts › Indie: Refresh reads every repo again and shows the fresh answer",
+    "Indie: button Retry": "blocks.spec.ts › Indie: loading label at once, an error with Retry, the last data on a reload, gaps between cards",
     "Interviews: button Retry": "blocks.spec.ts › Interviews: loading label at once, an error with Retry, the last data on a reload, gaps between cards",
     "Interviews: button Stop and grade": "app.spec.ts › Interviews: practice by voice records an answer, transcribes it locally, and grades it",
     "Interviews: form submits \"Grade typed answer\"": "app.spec.ts › Interviews: practice by voice records an answer, transcribes it locally, and grades it",
