@@ -1,5 +1,5 @@
 //! rust-28e native handlers: parity with the Python CLI in synthetic homes
-//! for "metrics.field" (`metrics weekly` stays on Python).
+//! for "metrics.field" (`metrics weekly` is in `step_rust28e3.rs`).
 mod common;
 
 use common::*;
