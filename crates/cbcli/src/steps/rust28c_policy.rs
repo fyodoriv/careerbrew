@@ -18,8 +18,7 @@
 //!   A run that would create the plugin goes to Python (it writes the
 //!   plugin, installs it and writes a run page).
 //!
-//! `machine ready` stays Python: its last row runs `privacy.scan_repo` over
-//! the staged tree (blobs, PNG pixels), which no native crate ports yet.
+//! `machine ready` is served by `rust28c_ready.rs`.
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;

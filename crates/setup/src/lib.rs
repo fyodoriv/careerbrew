@@ -4,6 +4,7 @@
 //! invocation's synthetic data root; credential values never enter reports.
 
 pub mod cli;
+pub mod leak_check;
 pub mod machine;
 pub mod oauth;
 pub mod plugins;
@@ -11,6 +12,10 @@ pub mod preflight;
 pub mod synthetic;
 pub mod value;
 pub mod workflow;
+
+/// Re-exported so the native CLI can build readiness facts without its own
+/// copy of the dependency.
+pub use serde_json;
 
 use std::path::{Path, PathBuf};
 
