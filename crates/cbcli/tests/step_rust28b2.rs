@@ -6,6 +6,8 @@ mod common;
 
 use common::*;
 
+/// The route keys these cases cover ("learn.replay.measure", "peer.status",
+/// "day.run", "indie.run", "work.collect"), as `parity.rs` checks.
 const NOW: &str = "2026-11-20T09:00:00";
 const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
 /// The marker that keeps a data folder plaintext (`Store::encryption_enabled`).
