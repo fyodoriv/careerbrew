@@ -63,7 +63,7 @@ export const test = base.extend<{ visual: void }>({
     }, FONTS);
     // The live poll answers one version, so no refetch starts while a picture is taken.
     await page.route("**/api/changes", (route) => route.fulfill({ json: { version: "visual" } }));
-    // Four values differ on every run or machine, whatever the data, so the pictures read them at the pinned time:
+    // Five values differ on every run or machine, whatever the data, so the pictures read them at the pinned time:
     // watcher_cpu_ms is the CPU time this machine spent on the seed's watcher cycle (a measurement, not data);
     // the PM update's "updated hh:mm" is the day log file's write time, the wall clock when the seed ran;
     // the standup page's path lies in this run's temporary data folder;
@@ -71,6 +71,8 @@ export const test = base.extend<{ visual: void }>({
     await patch<{ metrics: { metric: string }[] }>(page, "**/api/review", (r) => ({ ...r, metrics: r.metrics.map((m) => (m.metric === "watcher_cpu_ms" ? { ...m, value: 120, status: "KEEP" } : m)) }));
     await patch<{ pm: { updated_at?: string } }>(page, "**/api/daylog", (d) => ({ ...d, pm: { ...d.pm, updated_at: d.pm.updated_at ? VISUAL_NOW : d.pm.updated_at } }));
     await patch(page, "**/api/standup", (s) => ({ ...s, page: "private/out/standup.html" }));
+    // The Command center's last scan day is the postings file's write time (the wall clock when the seed ran, US-117).
+    await patch<{ openings: object }>(page, "**/api/jobs/search", (c) => ({ ...c, openings: { ...c.openings, scanned: TODAY, days_old: 0 } }));
     await patch<{ settings: { key: string; value: unknown }[] }>(page, "**/api/config", (c) => ({ ...c, settings: c.settings.map((s) => (s.key === "stt_command" ? { ...s, value: "tests/fixtures/voice/fake-stt.sh {audio}" } : s)) }));
     // Time saved counts real run times of the seed's CLI runs, so the pictures show one synthetic answer; a timing
     // post (a measurement, not data) is answered here, so the visual tests never write to the server.

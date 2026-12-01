@@ -31,6 +31,7 @@ If careerbrew saves you time, you can [sponsor its author on GitHub](https://git
 
 ## Features
 
+- **Job search command center:** one private page with your target and its timeline, ranked target companies, the latest matching openings by source, this week's job news, your pipeline with pass rates, hours against your plan, and the next 3 actions.
 - **Job hunt:** job board scan, your criteria, a Want score you teach by rating, tiers (dream, target, practice), and a season strategy.
 - **Interview prep:** spaced-repetition flashcards with public explanations, graded coding exercises, voice drills transcribed locally, readiness charts, and a teacher that plans each day toward your next goal.
 - **Promotion:** evidence from git, GitHub, and plugins; ladder matching; a promotion doc and chart; gaps by priority; each PM update graded against your next ladder level (`careerbrew day pm-grade`, for you only), and the same ladder grading ranks your plan; a public-safe LinkedIn block.
@@ -153,7 +154,7 @@ Every action runs three ways: the CLI, agents (`careerbrew actions --json`), and
 
 `uv run careerbrew open` opens your browser (or run `uv run careerbrew serve`, then open the printed URL).
 
-- **Views:** Dashboard, Today, Notifications, Week (plan ahead), Job hunt, Interviews, Work, Review, Reports (run pages), and Setup.
+- **Views:** Dashboard, Today, Notifications, Week (plan ahead), Command center, Job hunt, Interviews, Work, Review, Reports (run pages), and Setup.
 - **Dashboard:** the best work action now, today, this week, month, quarter, year, and at this company, each with why (CLI: `careerbrew work focus`).
 - **Sign-in:** local only, token-guarded. Tabs and bookmarks stay signed in across restarts (`careerbrew web rotate-token` signs them out).
 - **Fresh data:** open views refresh by themselves when new data arrives. A view you open again shows at once from the server's memory until its data changes (`web_cache_seconds`).

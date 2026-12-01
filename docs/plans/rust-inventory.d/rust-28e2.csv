@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/rust28e2.rs,keep-native,rust-00,native CLI handlers owned by step rust28e2: day sessions-page parse; build; run page
+crates/cbcli/tests/step_rust28e2.rs,keep-native,rust-00,native CLI parity cases for the rust28e2 day sessions-page handler: served cases; error messages; refused inputs; negative control

@@ -280,6 +280,7 @@ pub const VIEW_ROUTES: &[&str] = &[
     "interviews",
     "interviews.company",
     "jobs",
+    "jobs.search",
     "library",
     "library.page",
     "mistakes",

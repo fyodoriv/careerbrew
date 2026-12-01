@@ -38,6 +38,25 @@ export interface TierRow { company: string; title: string; want: number; p_offer
 export interface Strategy { phase?: string; readiness?: number; steps?: string[]; tiers?: Record<"dream" | "target" | "practice", TierRow[]>; skill_gaps?: [string, number][]; used_this_season?: string[] }
 export interface BoardJob { id: string; company: string; role: string; stage: string | null; want: number | null; salary: number | null; location: string[] | null; remote: string | null; url: string | null; reason_no: string | null; last_their_contact: string | null; created: string | null }
 export interface Jobs { strategy: Strategy & { suggested?: Record<"dream" | "target" | "practice", TierRow[]> }; postings: Posting[]; rejected: Record<string, number>; board: BoardJob[] }
+// US-117: the job-search command center (`/api/jobs/search`, careerbrew.jobs.center). Dates are "YYYY-MM-DD".
+export interface SearchAction { id: string; do: string; why: string; command: string | null; link: string | null; date?: string; skill?: string }
+export interface SearchMilestone { id: string; label: string; date: string; days: number; state: "done" | "next" | "later" }
+export interface SearchCompany { company: string; tier: "dream" | "target" | "practice"; title: string | null; want: number | null; ev: number | null; url: string | null; stage: string | null }
+export interface SearchOpening { id: string; company: string; title: string; where: string; remote: boolean; pay: [number | null, number | null] | null; want: number; url: string; source: string; chosen: string | null; spent: boolean }
+export interface SearchLive { company: string; stage: string; at: string | null; tier: string | null; quiet_days: number | null; follow_up: boolean }
+export interface JobSearch {
+  today: string;
+  target: { role: string | null; start: string | null; weeks_left: number | null; settings: Record<string, number>; problems: string[]; milestones: SearchMilestone[]; plan_end: string | null; plan_late_days: number };
+  companies: SearchCompany[];
+  companies_chosen: boolean;
+  picked: number;
+  phase: string | null;
+  openings: { scanned: string | null; days_old: number | null; total: number; by_source: Record<string, number>; rows: SearchOpening[] };
+  news: { date: string; days_old: number | null; title: string; sections: { heading: string; items: string[] }[]; file: string } | null;
+  pipeline: { funnel: Record<string, number>; rates: Record<string, number | null>; status: string; lines: { id: string; rule: string }[]; live: SearchLive[] };
+  hours: { week: number; plan: number; cap: number; total: number; target_total: number; used_pct: number | null; weeks_elapsed: number; started: string | null; set: boolean; income_per_hour: { value: number | null; why: string | null } };
+  next: SearchAction[];
+}
 export interface Flashcard { id: string; question: string; answer: string; explanation?: string; explanation_id?: string; topic: string; tags: string[]; deck: string; mode: "review" | "new" }
 export interface CardStats { total: number; new: number; due_now: number; due_today: number; reviewed_today: number; retention_30d: number | null; suspended: string[]; streak_days: number; new_per_day: number; by_topic: Record<string, { total: number; due: number; new: number; retention: number | null }> }
 export interface Cards { queue: Flashcard[]; stats: CardStats }
@@ -252,6 +271,7 @@ export const api = {
   feedAsksUpTo: (limit: number | null) => call<FeedAsks>(`/api/feed/asks${limit ? `?limit=${limit}` : ""}`),
   week: (days = 7) => call<Week>(`/api/week?days=${days}`),
   jobs: view<Jobs>("/api/jobs"),
+  jobSearch: view<JobSearch>("/api/jobs/search"),
   interviews: view<Interviews>("/api/interviews"),
   interview: (company: string) => call<InterviewDetail>(`/api/interviews/${encodeURIComponent(company)}`),
   work: view<Work>("/api/work"),
