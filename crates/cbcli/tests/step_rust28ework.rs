@@ -1,6 +1,7 @@
 //! rust-28e (work group) native handlers: parity with the Python CLI in
 //! synthetic homes for "work.project.import" and "work.project.absorb"
-//! (their `ProjectError` lines before any project write), and the refusal
+//! (their `ProjectError` lines before any project write, and since #452 a
+//! plain CSV import that adds and updates records), and the refusal
 //! of "work.linkedin" (a model call and a fresh Fernet token).
 mod common;
 
@@ -65,9 +66,14 @@ fn work_project_import_refuses_writes_and_network_reads() {
             "work",
             "project",
             "import",
-            "tests/fixtures/rust28e/with-name.csv",
-            "--dry-run",
+            "tests/fixtures/rust28e/import-duplicate.csv",
         ][..],
+        &[
+            "work",
+            "project",
+            "import",
+            "tests/fixtures/rust28e/import-bad-link.csv",
+        ],
         &[
             "work",
             "project",
@@ -125,4 +131,120 @@ fn work_linkedin_always_refuses() {
     let h = home("rust28e-linkedin", &[ZONE, PLAIN]);
     assert_refused(&h, &["work", "linkedin"], "work.linkedin");
     assert_refused(&h, &["work", "linkedin", "--show"], "work.linkedin show");
+}
+
+/// Two saved projects with fixed identities (#452).
+const SAVED: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  alpha:\n    incarnation_id: '00000000000000000000000000000000'\n    created_at: '2026-11-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  beta:\n    incarnation_id: '11111111111111111111111111111111'\n    created_at: '2026-11-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n",
+);
+
+/// A CSV import that only changes saved records writes the same bytes, and
+/// a dry run writes nothing but the lock: compared byte for byte.
+#[test]
+fn work_project_import_updates_and_dry_runs_natively() {
+    strict(NOW);
+    let h = home("rust28e-import-update", &[ZONE, PLAIN, SAVED]);
+    for args in [
+        &[
+            "work",
+            "project",
+            "import",
+            "tests/fixtures/rust28e/import-update.csv",
+        ][..],
+        &[
+            "work",
+            "project",
+            "import",
+            "tests/fixtures/rust28e/import-update.csv",
+            "--dry-run",
+        ],
+        &[
+            "work",
+            "project",
+            "import",
+            "tests/fixtures/rust28e/import-new.csv",
+            "--dry-run",
+        ],
+        &[
+            "work",
+            "project",
+            "import",
+            "tests/fixtures/rust28e/with-name.csv",
+            "--dry-run",
+        ],
+    ] {
+        assert_same(&h, args, true, "work.project.import update");
+    }
+}
+
+/// New records hold a fresh `uuid4().hex`: in a plaintext folder the saved
+/// text matches once each 32-hex identity is masked; every other output
+/// (lines, events, file list) matches exactly.
+#[test]
+fn work_project_import_adds_records_natively() {
+    strict(NOW);
+    let mask = |h: &Home| -> String {
+        let text = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
+        text.lines()
+            .map(
+                |line| match line.trim_start().strip_prefix("incarnation_id: ") {
+                    Some(id) if id.trim_matches('\'').len() == 32 => "    incarnation_id: <id>",
+                    _ => line,
+                },
+            )
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let names = |o: &Observed| -> Vec<String> {
+        o.files
+            .iter()
+            .map(|f| f.split(' ').next().unwrap().to_owned())
+            .collect()
+    };
+    for (id, files) in [
+        ("rust28e-import-new", &[ZONE, PLAIN][..]),
+        ("rust28e-import-new-saved", &[ZONE, PLAIN, SAVED][..]),
+    ] {
+        let h = home(id, files);
+        let args = &[
+            "work",
+            "project",
+            "import",
+            "tests/fixtures/rust28e/import-new.csv",
+        ];
+        let want = observe(&h, args, &Side::Python);
+        let want_text = mask(&h);
+        let got = observe(&h, args, &Side::Native);
+        let got_text = mask(&h);
+        assert_eq!(got.code, want.code, "{id}");
+        assert_eq!(got.stdout, want.stdout, "{id}");
+        assert_eq!(got.events, want.events, "{id}");
+        assert_eq!(names(&got), names(&want), "{id}");
+        assert_eq!(got_text, want_text, "{id}");
+        assert!(want_text.contains("checkout-analytics:"), "{id}");
+    }
+}
+
+/// In a sealed folder the import writes a Fernet token: compared by size
+/// (the identity and the IV are random, their lengths are not).
+#[test]
+fn work_project_import_adds_records_to_a_sealed_folder() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "rust28e-import-sealed",
+        cli: &[&["config", "set", "timezone", "Etc/UTC"]],
+        files: &[],
+    });
+    assert_same(
+        &h,
+        &[
+            "work",
+            "project",
+            "import",
+            "tests/fixtures/rust28e/import-new.csv",
+        ],
+        true,
+        "work.project.import sealed",
+    );
 }

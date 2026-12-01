@@ -3518,8 +3518,14 @@ port is still open under `rust-28c`.
 **rust-28e work group (#390):** `work.project.import`, `work.project.absorb` and
 `work.linkedin` route `native` (`crates/cbcli/src/steps/rust28ework.rs`). The
 binary serves the `ProjectError` lines import and absorb raise before any
-project write; every write, a Google Sheets read, and all of `work linkedin`
-(a model call and a fresh Fernet token) exit 64, so Python runs them.
+project write. Since #452 it also runs `work project import <file.csv>`
+(with or without `--dry-run`) for a plain CSV file outside the data root
+(printable ASCII, no quotes) whose rows all pass Python's checks: it adds
+and updates the records (a new one gets a fresh `incarnation_id`), saves
+`work/projects.yaml` in a plaintext or a sealed folder, and writes the same
+lines and `work.project` row. A row problem, a JSON file, a quoted CSV, a
+Google Sheets read, every absorb write, and all of `work linkedin` (a model
+call and a fresh Fernet token) still exit 64, so Python runs them.
 
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
 
@@ -3563,8 +3569,14 @@ a plugin. `machine.ready` stays `python`: its last row runs
 **rust-28e work group (#390):** `work.project.import`, `work.project.absorb` and
 `work.linkedin` route `native` (`crates/cbcli/src/steps/rust28ework.rs`). The
 binary serves the `ProjectError` lines import and absorb raise before any
-project write; every write, a Google Sheets read, and all of `work linkedin`
-(a model call and a fresh Fernet token) exit 64, so Python runs them.
+project write. Since #452 it also runs `work project import <file.csv>`
+(with or without `--dry-run`) for a plain CSV file outside the data root
+(printable ASCII, no quotes) whose rows all pass Python's checks: it adds
+and updates the records (a new one gets a fresh `incarnation_id`), saves
+`work/projects.yaml` in a plaintext or a sealed folder, and writes the same
+lines and `work.project` row. A row problem, a JSON file, a quoted CSV, a
+Google Sheets read, every absorb write, and all of `work linkedin` (a model
+call and a fresh Fernet token) still exit 64, so Python runs them.
 
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` stays `python`: its `collect` runs `review.run`, which reads job, tutor and interview data and appends a sealed `review.jsonl` row.
 
@@ -3606,8 +3618,14 @@ a plugin. `machine.ready` stays `python`: its last row runs
 **rust-28e work group (#390):** `work.project.import`, `work.project.absorb` and
 `work.linkedin` route `native` (`crates/cbcli/src/steps/rust28ework.rs`). The
 binary serves the `ProjectError` lines import and absorb raise before any
-project write; every write, a Google Sheets read, and all of `work linkedin`
-(a model call and a fresh Fernet token) exit 64, so Python runs them.
+project write. Since #452 it also runs `work project import <file.csv>`
+(with or without `--dry-run`) for a plain CSV file outside the data root
+(printable ASCII, no quotes) whose rows all pass Python's checks: it adds
+and updates the records (a new one gets a fresh `incarnation_id`), saves
+`work/projects.yaml` in a plaintext or a sealed folder, and writes the same
+lines and `work.project` row. A row problem, a JSON file, a quoted CSV, a
+Google Sheets read, every absorb write, and all of `work linkedin` (a model
+call and a fresh Fernet token) still exit 64, so Python runs them.
 
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` stays `python`: its `collect` runs `review.run`, which reads job, tutor and interview data and appends a sealed `review.jsonl` row.
 
@@ -3663,8 +3681,14 @@ a plugin. `machine.ready` stays `python`: its last row runs
 **rust-28e work group (#390):** `work.project.import`, `work.project.absorb` and
 `work.linkedin` route `native` (`crates/cbcli/src/steps/rust28ework.rs`). The
 binary serves the `ProjectError` lines import and absorb raise before any
-project write; every write, a Google Sheets read, and all of `work linkedin`
-(a model call and a fresh Fernet token) exit 64, so Python runs them.
+project write. Since #452 it also runs `work project import <file.csv>`
+(with or without `--dry-run`) for a plain CSV file outside the data root
+(printable ASCII, no quotes) whose rows all pass Python's checks: it adds
+and updates the records (a new one gets a fresh `incarnation_id`), saves
+`work/projects.yaml` in a plaintext or a sealed folder, and writes the same
+lines and `work.project` row. A row problem, a JSON file, a quoted CSV, a
+Google Sheets read, every absorb write, and all of `work linkedin` (a model
+call and a fresh Fernet token) still exit 64, so Python runs them.
 
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` stays `python`: its `collect` runs `review.run`, which reads job, tutor and interview data and appends a sealed `review.jsonl` row.
 
@@ -3752,8 +3776,14 @@ Tests: `crates/cbcli/tests/step_rust28b2.rs`.
 **rust-28e work group (#390):** `work.project.import`, `work.project.absorb` and
 `work.linkedin` route `native` (`crates/cbcli/src/steps/rust28ework.rs`). The
 binary serves the `ProjectError` lines import and absorb raise before any
-project write; every write, a Google Sheets read, and all of `work linkedin`
-(a model call and a fresh Fernet token) exit 64, so Python runs them.
+project write. Since #452 it also runs `work project import <file.csv>`
+(with or without `--dry-run`) for a plain CSV file outside the data root
+(printable ASCII, no quotes) whose rows all pass Python's checks: it adds
+and updates the records (a new one gets a fresh `incarnation_id`), saves
+`work/projects.yaml` in a plaintext or a sealed folder, and writes the same
+lines and `work.project` row. A row problem, a JSON file, a quoted CSV, a
+Google Sheets read, every absorb write, and all of `work linkedin` (a model
+call and a fresh Fernet token) still exit 64, so Python runs them.
 
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` stays `python`: its `collect` runs `review.run`, which reads job, tutor and interview data and appends a sealed `review.jsonl` row.
 

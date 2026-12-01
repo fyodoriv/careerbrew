@@ -161,7 +161,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 // ---------- outcomes and event rows ----------
 
-fn said(stdout: String, code: i32) -> Option<Outcome> {
+pub(super) fn said(stdout: String, code: i32) -> Option<Outcome> {
     Some(Outcome {
         stdout,
         stderr: String::new(),
@@ -267,7 +267,7 @@ fn project_error(ctx: &Ctx, message: &str) -> Option<Outcome> {
 
 /// The vault context from the environment, when it resolves the key path
 /// as Python's `keyfile.key_path` does (copied from `rust05`).
-fn vault_context() -> Option<Context> {
+pub(super) fn vault_context() -> Option<Context> {
     if std::env::var("HOME").map_or(true, |home| home.is_empty()) {
         return None;
     }
@@ -293,11 +293,11 @@ fn truthy(value: &Canon) -> bool {
     }
 }
 
-type Pairs = Vec<(Canon, Canon)>;
+pub(super) type Pairs = Vec<(Canon, Canon)>;
 
 /// A map whose keys are distinct strings (PyYAML keeps the last of a
 /// repeated key; such a file goes to Python).
-fn plain_map(value: &Canon) -> Option<&Pairs> {
+pub(super) fn plain_map(value: &Canon) -> Option<&Pairs> {
     match value {
         Canon::Map(pairs)
             if pairs.iter().enumerate().all(|(i, (key, _))| {
@@ -310,7 +310,7 @@ fn plain_map(value: &Canon) -> Option<&Pairs> {
     }
 }
 
-fn get<'a>(pairs: &'a Pairs, key: &str) -> Option<&'a Canon> {
+pub(super) fn get<'a>(pairs: &'a Pairs, key: &str) -> Option<&'a Canon> {
     pairs
         .iter()
         .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
@@ -318,7 +318,7 @@ fn get<'a>(pairs: &'a Pairs, key: &str) -> Option<&'a Canon> {
 }
 
 /// True when nothing (not even a dangling link) is at `path`.
-fn absent(path: &Path) -> bool {
+pub(super) fn absent(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_err()
 }
 
@@ -393,12 +393,18 @@ fn simple_now(text: &str) -> bool {
 /// True when `calendar.now()` cannot raise: a pinned clock in a form
 /// `fromisoformat` reads, and a `timezone` setting that is empty or names a
 /// zone file `ZoneInfo` loads from the system zone folder.
-fn clock_safe(settings: &Pairs) -> bool {
+pub(super) fn clock_safe(settings: &Pairs) -> bool {
     if let Ok(pinned) = std::env::var("CAREERBREW_NOW") {
         if !pinned.is_empty() && !simple_now(&pinned) {
             return false;
         }
     }
+    zone_safe(settings)
+}
+
+/// True when `calendar.local_tz()` cannot raise: a `timezone` setting that
+/// is empty or names a zone file `ZoneInfo` loads from the system folder.
+pub(super) fn zone_safe(settings: &Pairs) -> bool {
     match get(settings, "timezone") {
         Some(value) if truthy(value) => {
             let Canon::Str(zone) = value else {
@@ -420,7 +426,7 @@ fn clock_safe(settings: &Pairs) -> bool {
 
 /// `projects._load()`: `(store.read_yaml(path(), {}) or {}).get("projects",
 /// {}) or {}` as (name, record) pairs; None for any other shape or error.
-fn load_projects(store: &Store, root: &Path) -> Option<Vec<(String, Canon)>> {
+pub(super) fn load_projects(store: &Store, root: &Path) -> Option<Vec<(String, Canon)>> {
     let top = read_map(store, &root.join("work").join("projects.yaml"))?;
     let projects = match get(&top, "projects") {
         None => return Some(Vec::new()),
