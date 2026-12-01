@@ -172,21 +172,23 @@ fn start_and_checkup_hand_over_to_python_with_the_same_output() {
         cli: &[],
         files: &[ZONE, PLAIN],
     });
-    assert_same(
+    // A run page's name holds the wall-clock second, so each side's stamp
+    // is masked before comparing.
+    same_unstamped(
         &h,
         &["start", "--no-watch", "--no-web", "--no-refresh"],
-        true,
         "start",
     );
-    // The run page's name holds the wall-clock second ("checkup" written
-    // with the case name), so each side's stamp is masked before comparing.
-    let args = ["checkup", "--offline"];
-    let want = stamp_free(observe(&h, &args, &Side::Python));
-    let direct = stamp_free(observe(&h, &args, &Side::Native));
-    assert_ne!(direct.code, Some(64), "checkup refused natively");
-    assert_eq!(direct, want, "checkup natively");
-    let console = stamp_free(observe(&h, &args, &Side::Console));
-    assert_eq!(console, want, "checkup via the console script");
+    same_unstamped(&h, &["checkup", "--offline"], "checkup");
+}
+
+fn same_unstamped(h: &Home, args: &[&str], label: &str) {
+    let want = stamp_free(observe(h, args, &Side::Python));
+    let direct = stamp_free(observe(h, args, &Side::Native));
+    assert_ne!(direct.code, Some(64), "{label}: refused natively");
+    assert_eq!(direct, want, "{label}: natively");
+    let console = stamp_free(observe(h, args, &Side::Console));
+    assert_eq!(console, want, "{label}: via the console script");
 }
 
 /// Replaces each `-YYYYMMDD-HHMMSS` run page stamp with `-STAMP`.
