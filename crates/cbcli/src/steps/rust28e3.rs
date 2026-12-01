@@ -438,6 +438,13 @@ fn measure(r: &Reader, clock: &Clock, repo: &Path) -> Option<Vec<(&'static str, 
         str_of(attempt, "item")?;
         need_number(get(attempt, "score"))?;
     }
+    // Check every stamp and rating before readiness runs, so a refusal
+    // comes before any work the tutor engine does.
+    let reviews = r.rows(&r.path("tutor/card-reviews.jsonl"))?;
+    for row in attempts.iter().chain(&reviews) {
+        aware(str_of(row, "at")?)?;
+        get(row, "rating")?;
+    }
     let readiness = if attempts.is_empty() {
         None
     } else {
@@ -448,7 +455,6 @@ fn measure(r: &Reader, clock: &Clock, repo: &Path) -> Option<Vec<(&'static str, 
     };
     out.push(("readiness", readiness));
 
-    let reviews = r.rows(&r.path("tutor/card-reviews.jsonl"))?;
     let since = clock.minus_days(30)?;
     let mut recent = 0_i64;
     let mut kept = 0_i64;

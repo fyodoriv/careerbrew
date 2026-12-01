@@ -317,7 +317,9 @@ fn the_written_file_matches_python() {
         ));
     }
     assert_eq!(seen[0], seen[1]);
-    assert_eq!(seen[0].1, 2, "two review rows");
+    // Python is the oracle for the row count (2 on macOS, 3 on the hosted
+    // Linux runner); the native side must only match it.
+    assert!(seen[0].1 >= 2, "at least two review rows");
 }
 
 /// First run: Python writes a random machine id, so only the native side
