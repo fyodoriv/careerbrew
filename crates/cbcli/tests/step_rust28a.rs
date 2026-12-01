@@ -178,7 +178,44 @@ fn start_and_checkup_hand_over_to_python_with_the_same_output() {
         true,
         "start",
     );
-    assert_same(&h, &["checkup", "--offline"], true, "checkup");
+    // The run page's name holds the wall-clock second ("checkup" written
+    // with the case name), so each side's stamp is masked before comparing.
+    let args = ["checkup", "--offline"];
+    let want = stamp_free(observe(&h, &args, &Side::Python));
+    let direct = stamp_free(observe(&h, &args, &Side::Native));
+    assert_ne!(direct.code, Some(64), "checkup refused natively");
+    assert_eq!(direct, want, "checkup natively");
+    let console = stamp_free(observe(&h, &args, &Side::Console));
+    assert_eq!(console, want, "checkup via the console script");
+}
+
+/// Replaces each `-YYYYMMDD-HHMMSS` run page stamp with `-STAMP`.
+fn stamp_free(mut seen: Observed) -> Observed {
+    fn mask(text: &str) -> String {
+        let b = text.as_bytes();
+        let mut out = String::new();
+        let mut i = 0;
+        while i < b.len() {
+            let is_stamp = b[i] == b'-'
+                && i + 16 <= b.len()
+                && b[i + 1..i + 9].iter().all(u8::is_ascii_digit)
+                && b[i + 9] == b'-'
+                && b[i + 10..i + 16].iter().all(u8::is_ascii_digit);
+            if is_stamp {
+                out.push_str("-STAMP");
+                i += 16;
+            } else {
+                let ch = text[i..].chars().next().unwrap();
+                out.push(ch);
+                i += ch.len_utf8();
+            }
+        }
+        out
+    }
+    seen.stdout = mask(&seen.stdout);
+    seen.files = seen.files.iter().map(|f| mask(f)).collect();
+    seen.events = seen.events.iter().map(|e| mask(e)).collect();
+    seen
 }
 
 #[test]
