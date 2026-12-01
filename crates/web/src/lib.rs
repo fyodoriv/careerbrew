@@ -9,3 +9,4 @@ pub mod mime;
 pub mod server;
 pub mod token;
 pub mod version;
+pub mod views;

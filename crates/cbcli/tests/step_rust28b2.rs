@@ -56,17 +56,57 @@ fn replay_measure_with_no_squash_merged_pr() {
     assert_same(&h, &empty, true, "replay empty log");
 }
 
+/// A fake git for real squash-merged PRs: five small ones, one too big and
+/// one with no PR number. `clone` makes the folder; `checkout -q --detach X`
+/// records X in `.at` for the fake test runner.
+const PR_GIT: &str = r#"if [ "$1" = clone ]; then mkdir -p "$6"; exit 0; fi
+case "$3" in
+log) printf 'cccc\tfeat: a (#7)\ndddd\tfix: b (#6)\neeee\tchore: c (#5)\nffff\tfeat: d (#4)\ngggg\tfeat: e  (#3)\nhhhh\tfeat: big (#2)\niiii\tdocs: no pr\n' ;;
+rev-parse) echo "parent-of-$4" | tr -d '^' ;;
+checkout) if [ "$4" = -q ]; then printf '%s' "$6" > "$2/.at"; fi ;;
+show)
+  case "$4:$6$7" in
+  --numstat:cccc) printf '3\t1\ttests/test_a.py\n2\t0\tsrc/a.py\n' ;;
+  --name-status:*cccc) printf 'A\ttests/test_a.py\nM\tsrc/a.py\n' ;;
+  --numstat:dddd) printf '1\t1\tREADME.md\n4\t0\ttests/test_b.py\n' ;;
+  --numstat:eeee) printf '5\t5\tsrc/c.py\n-\t-\tdocs/c.png\n' ;;
+  --numstat:ffff) printf '1\t0\ttests/unit/test_d.py\n1\t0\tsrc/d.py\n1\t0\ttests/conftest.py\n' ;;
+  --numstat:gggg) printf '1\t0\te_test.py\n1\t0\tsrc/e.py\n' ;;
+  --numstat:hhhh) printf '400\t200\ttests/test_h.py\n' ;;
+  esac ;;
+*) exit 1 ;;
+esac"#;
+
+/// A fake `python -m pytest`: passes on PR `cccc` and on `gggg`'s parent,
+/// else fails with trailing spaces after its last line.
+const PR_PYTHON: &str = r#"at=$(cat .at)
+if [ "$at" = cccc ] || [ "$at" = parent-of-gggg ]; then echo '1 passed'; exit 0; fi
+printf 'FAILED tests/x.py::test_x\n1 failed in 0.01s  \n'; exit 1"#;
+
 #[test]
-fn replay_measure_refuses_a_pr_or_a_git_failure() {
+fn replay_measure_runs_real_prs() {
     strict(NOW);
-    let mut h = home("rust28b2-replay-pr", &[ZONE, PLAIN]);
-    fake_tools(&mut h, &[("git", &git("aaaa\\tfeat: x (#12)\\n", true))]);
+    let mut h = home("rust28b2-replay-prs", &[ZONE, PLAIN]);
+    fake_tools(&mut h, &[("git", PR_GIT), ("py", PR_PYTHON)]);
     let repo = h.home.display().to_string();
-    assert_refused(
-        &h,
-        &["learn", "replay", "measure", "--repo", &repo],
-        "replay pr",
-    );
+    let py = h._dir.path().join("fake-bin/py").display().to_string();
+    let args = [
+        "learn", "replay", "measure", "--repo", &repo, "--python", &py,
+    ];
+    assert_same(&h, &args, true, "replay prs text");
+    let args = [
+        "learn", "replay", "measure", "--repo", &repo, "--python", &py, "--json",
+    ];
+    assert_same(&h, &args, true, "replay prs json");
+    let args = [
+        "learn", "replay", "measure", "--repo", &repo, "--python", &py, "--limit", "1",
+    ];
+    assert_same(&h, &args, true, "replay prs limit");
+}
+
+#[test]
+fn replay_measure_refuses_a_git_failure() {
+    strict(NOW);
     let mut h = home("rust28b2-replay-fail", &[ZONE, PLAIN]);
     fake_tools(
         &mut h,

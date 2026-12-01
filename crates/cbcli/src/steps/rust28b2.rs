@@ -98,8 +98,363 @@ fn git(args: &[&str], strip_git_env: bool) -> Option<Result<String, ()>> {
     })
 }
 
-/// `learn replay measure`: served when `git log` lists no squash-merged PR
-/// subject, so no `git show`, clone or test run follows.
+/// `replay.PY_TEST.search(path)`: a test file under `test/` or `tests/`,
+/// `test_*.py`, or `*_test.py` (each after the start or a `/`).
+fn py_test(path: &str) -> bool {
+    let starts = std::iter::once(0).chain(path.match_indices('/').map(|(i, _)| i + 1));
+    for start in starts {
+        let rest = &path[start..];
+        for prefix in ["test/", "tests/"] {
+            if let Some(tail) = rest.strip_prefix(prefix) {
+                if tail.len() >= 4 && tail.ends_with(".py") {
+                    return true;
+                }
+            }
+        }
+        if !rest.contains('/') {
+            if rest.starts_with("test_") && rest.len() >= 9 && rest.ends_with(".py") {
+                return true;
+            }
+            if rest.len() >= 9 && rest.ends_with("_test.py") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// `replay.PR.search(subject)`: the PR number of a subject ending `(#N)`.
+fn pr_number(subject: &str) -> Option<u64> {
+    let body = subject.strip_suffix(')')?;
+    let at = body.rfind("(#")?;
+    let digits = &body[at + 2..];
+    if digits.is_empty() || digits.len() > 18 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+struct Candidate {
+    pr: u64,
+    sha: String,
+    tests: Vec<String>,
+    sources: Vec<String>,
+}
+
+/// `replay._git(repo, ...)` with `check=True`: None on a failure (Python
+/// raises there).
+fn repo_git(repo: &str, args: &[&str]) -> Option<String> {
+    let mut all = vec!["-C", repo];
+    all.extend_from_slice(args);
+    git(&all, false)?.ok()
+}
+
+/// A `--numstat` count: digits, else 0 (`-` for a binary file).
+fn count(text: &str) -> Option<u64> {
+    if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) {
+        if text.len() > 18 {
+            return None;
+        }
+        text.parse().ok()
+    } else {
+        Some(0)
+    }
+}
+
+/// `replay._changes`: (path, changed lines, status) in `--numstat` order.
+fn changes(repo: &str, sha: &str) -> Option<Vec<(String, u64, String)>> {
+    let mut stats: Vec<(String, u64)> = Vec::new();
+    let numstat = repo_git(repo, &["show", "--numstat", "--format=", sha])?;
+    for line in plain_lines(&numstat)? {
+        let mut parts = line.splitn(3, '\t');
+        let (add, delete, path) = (parts.next()?, parts.next()?, parts.next()?);
+        let n = count(add)? + count(delete)?;
+        match stats.iter_mut().find(|(p, _)| p == path) {
+            Some(row) => row.1 = n,
+            None => stats.push((path.to_owned(), n)),
+        }
+    }
+    let mut status: Vec<(String, String)> = Vec::new();
+    let names = repo_git(
+        repo,
+        &["show", "--name-status", "--format=", "--no-renames", sha],
+    )?;
+    for line in plain_lines(&names)? {
+        if let Some((code, path)) = line.split_once('\t') {
+            match status.iter_mut().find(|(p, _)| p == path) {
+                Some(row) => row.1 = code.to_owned(),
+                None => status.push((path.to_owned(), code.to_owned())),
+            }
+        }
+    }
+    Some(
+        stats
+            .into_iter()
+            .map(|(p, n)| {
+                let code = status
+                    .iter()
+                    .find(|(q, _)| *q == p)
+                    .map_or_else(|| "M".to_owned(), |(_, c)| c.clone());
+                (p, n, code)
+            })
+            .collect(),
+    )
+}
+
+/// `replay.candidates(repo, limit)`.
+fn candidates(repo: &str, limit: i64) -> Option<Vec<Candidate>> {
+    let log = repo_git(
+        repo,
+        &["log", "--first-parent", "--format=%H%x09%s", "HEAD"],
+    )?;
+    let mut out = Vec::new();
+    for line in plain_lines(&log)? {
+        let (sha, subject) = line.split_once('\t').unwrap_or((line, ""));
+        let Some(pr) = pr_number(subject) else {
+            continue;
+        };
+        let files = changes(repo, sha)?;
+        if files.len() > 12 || files.iter().map(|f| f.1).sum::<u64>() > 500 {
+            continue;
+        }
+        let mut tests: Vec<String> = files
+            .iter()
+            .filter(|(p, _, s)| py_test(p) && s != "D" && !p.ends_with("conftest.py"))
+            .map(|(p, _, _)| p.clone())
+            .collect();
+        tests.sort();
+        let mut sources: Vec<String> = files
+            .iter()
+            .filter(|(p, _, _)| !tests.contains(p))
+            .map(|(p, _, _)| p.clone())
+            .collect();
+        sources.sort();
+        out.push(Candidate {
+            pr,
+            sha: sha.to_owned(),
+            tests,
+            sources,
+        });
+        if out.len() as i64 >= limit {
+            break;
+        }
+    }
+    Some(out)
+}
+
+/// Python's `str.isspace` for one character.
+fn py_space(c: char) -> bool {
+    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
+}
+
+/// Python's `str.splitlines` boundaries.
+fn py_break(c: char) -> bool {
+    matches!(
+        c,
+        '\n' | '\r'
+            | '\u{b}'
+            | '\u{c}'
+            | '\u{1c}'
+            | '\u{1d}'
+            | '\u{1e}'
+            | '\u{85}'
+            | '\u{2028}'
+            | '\u{2029}'
+    )
+}
+
+/// The last line of `(stdout + stderr).strip().splitlines()`, or "".
+fn last_line(text: &str) -> String {
+    let body = text.trim_matches(py_space);
+    match body.rfind(py_break) {
+        Some(at) => {
+            let len = body[at..].chars().next().map_or(1, char::len_utf8);
+            body[at + len..].to_owned()
+        }
+        None => body.to_owned(),
+    }
+}
+
+/// Python's `text=True` decoding: UTF-8 with universal newlines.
+fn decode(bytes: Vec<u8>) -> Option<String> {
+    let text = String::from_utf8(bytes).ok()?;
+    Some(text.replace("\r\n", "\n").replace('\r', "\n"))
+}
+
+/// `replay.TEST_TIMEOUT`: seconds for one test run.
+const TEST_TIMEOUT: u64 = 300;
+
+/// `replay._run(folder, cmd)`. None when the run cannot start or its output
+/// is not UTF-8 (Python raises there).
+fn run_tests(folder: &Path, cmd: &[String]) -> Option<(bool, String)> {
+    use std::io::Read;
+    use std::process::Stdio;
+    let mut command = Command::new(&cmd[0]);
+    command
+        .args(&cmd[1..])
+        .current_dir(folder)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for (key, _) in std::env::vars_os() {
+        let key = key.to_string_lossy().into_owned();
+        if key.starts_with("CAREERBREW_") && key != "CAREERBREW_NOW" {
+            command.env_remove(key);
+        }
+    }
+    let folder_text = folder.to_str()?;
+    command.env("PYTHONPATH", format!("{folder_text}/src:{folder_text}"));
+    let mut child = command.spawn().ok()?;
+    let mut out = child.stdout.take()?;
+    let mut err = child.stderr.take()?;
+    let out_reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = out.read_to_end(&mut buf);
+        buf
+    });
+    let err_reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = err.read_to_end(&mut buf);
+        buf
+    });
+    let start = std::time::Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().ok()? {
+            break Some(status);
+        }
+        if start.elapsed().as_secs() >= TEST_TIMEOUT {
+            let _ = child.kill();
+            let _ = child.wait();
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    let stdout = out_reader.join().ok()?;
+    let stderr = err_reader.join().ok()?;
+    let Some(status) = status else {
+        return Some((false, format!("timed out after {TEST_TIMEOUT} s")));
+    };
+    let text = decode(stdout)? + &decode(stderr)?;
+    Some((status.success(), last_line(&text)))
+}
+
+/// A fresh private folder, as `tempfile.TemporaryDirectory`; removed on drop.
+struct TempDir(std::path::PathBuf);
+
+impl TempDir {
+    fn new() -> Option<Self> {
+        use std::os::unix::fs::DirBuilderExt;
+        let base = std::env::temp_dir();
+        for attempt in 0..100u32 {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?
+                .subsec_nanos();
+            let path = base.join(format!(
+                "careerbrew-replay-{}-{nanos:x}-{attempt}",
+                std::process::id()
+            ));
+            if std::fs::DirBuilder::new().mode(0o700).create(&path).is_ok() {
+                return Some(Self(path));
+            }
+        }
+        None
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// `replay._clone`: a shared clone at `parent` with only the PR's tests.
+fn clone_at(repo: &str, dest: &Path, parent: &str, sha: &str, tests: &[String]) -> Option<()> {
+    let dest_text = dest.to_str()?;
+    git(
+        &["clone", "-q", "--shared", "--no-checkout", repo, dest_text],
+        false,
+    )?
+    .ok()?;
+    repo_git(dest_text, &["checkout", "-q", "--detach", parent])?;
+    let mut args = vec!["checkout", sha, "--"];
+    args.extend(tests.iter().map(String::as_str));
+    repo_git(dest_text, &args)?;
+    Some(())
+}
+
+/// True when `replay.runnable` reaches the test runs.
+fn runs_tests(c: &Candidate) -> bool {
+    !c.tests.is_empty() && c.sources.iter().any(|s| !s.ends_with(".md"))
+}
+
+/// `replay.runnable`: (runnable, why). None refuses (a git step failed).
+fn runnable(repo: &str, c: &Candidate, python: &str) -> Option<(bool, String)> {
+    if c.tests.is_empty() {
+        return Some((false, "no Python test file".into()));
+    }
+    if !runs_tests(c) {
+        return Some((false, "only docs changed besides the tests".into()));
+    }
+    let parent_out = repo_git(repo, &["rev-parse", &format!("{}^", c.sha)])?;
+    let parent = parent_out.trim_matches(py_space);
+    let tmp = TempDir::new()?;
+    let dest = tmp.0.join("clone");
+    clone_at(repo, &dest, parent, &c.sha, &c.tests)?;
+    let mut cmd: Vec<String> = [
+        python,
+        "-m",
+        "pytest",
+        "-q",
+        "-x",
+        "-p",
+        "no:cacheprovider",
+        "-p",
+        "no:xdist",
+    ]
+    .iter()
+    .map(|s| (*s).to_owned())
+    .collect();
+    cmd.extend(c.tests.iter().cloned());
+    let (before, _) = run_tests(&dest, &cmd)?;
+    if before {
+        return Some((false, "the tests already pass before the PR".into()));
+    }
+    repo_git(dest.to_str()?, &["checkout", "-q", "--detach", &c.sha])?;
+    let (after, last) = run_tests(&dest, &cmd)?;
+    Some(if after {
+        (true, "fails before, passes after".into())
+    } else {
+        let cut: String = last.chars().take(80).collect();
+        (false, format!("the tests fail on the PR itself: {cut}"))
+    })
+}
+
+/// The interpreter for the test runs: `--python`, else the one Python's
+/// `sys.executable` names (the checkout's, `rust28a::checkout_python`).
+fn replay_python(args: &Parsed) -> Option<String> {
+    if let Some(p) = args.text("python") {
+        return Some(p.to_owned());
+    }
+    let path = super::rust28a::checkout_python()?;
+    Some(path.to_str()?.to_owned())
+}
+
+/// `repr(float)` for a share in [0, 1].
+fn share_repr(x: f64) -> Option<String> {
+    if !(0.0..=1.0).contains(&x) {
+        return None;
+    }
+    let text = format!("{x}");
+    Some(if text.contains('.') {
+        text
+    } else {
+        text + ".0"
+    })
+}
+
+/// `learn replay measure`: `replay.measure`, with every git step, clone and
+/// test run done here. Refuses (exit 64) a `~` repo, a git failure, no
+/// interpreter, or test output that is not UTF-8, each before any event.
 fn replay_measure(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let repo = args.text("repo")?;
     if repo.starts_with('~') {
@@ -107,36 +462,80 @@ fn replay_measure(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let resolved = std::fs::canonicalize(repo).ok()?;
     let resolved = resolved.to_str()?;
-    let log = git(
-        &[
-            "-C",
-            resolved,
-            "log",
-            "--first-parent",
-            "--format=%H%x09%s",
-            "HEAD",
-        ],
-        false,
-    )?
-    .ok()?;
-    // Any subject that could end in `(#N)` is a candidate: Python runs it.
-    if plain_lines(&log)?.iter().any(|line| line.contains("(#")) {
-        return None;
+    let limit = args.int("limit").unwrap_or(50);
+    let found = candidates(resolved, limit)?;
+    let python = if found.iter().any(runs_tests) {
+        replay_python(args)?
+    } else {
+        String::new()
+    };
+    let mut rows: Vec<(u64, bool, String)> = Vec::new();
+    for c in &found {
+        let (ok, why) = runnable(resolved, c, &python)?;
+        rows.push((c.pr, ok, why));
     }
+    let good = rows.iter().filter(|r| r.1).count();
+    let share = if rows.is_empty() {
+        None
+    } else {
+        Some(super::rust28f::py_round(good as f64 / rows.len() as f64, 3))
+    };
+    let share_text = match share {
+        None => "None".to_owned(),
+        Some(x) => share_repr(x)?,
+    };
+    // `share or 0`: a 0.0 share is logged as the int 0.
+    let share_event = match share {
+        Some(x) if x != 0.0 => Canon::Float(x),
+        _ => int(0),
+    };
     let _ = careerbrew_feed::emit(
         &ctx.root,
         "learn.replay",
         vec![
             ("action", Canon::Str("measure".into())),
-            ("prs", int(0)),
-            ("share", int(0)),
+            ("prs", int(rows.len())),
+            ("share", share_event),
         ],
     );
-    let stdout = if args.flag("json") {
-        "{\n  \"prs\": 0,\n  \"runnable\": 0,\n  \"share\": null,\n  \"rows\": []\n}\n".to_owned()
+    let mut stdout = String::new();
+    if args.flag("json") {
+        let share_json = if share.is_some() {
+            share_text.clone()
+        } else {
+            "null".to_owned()
+        };
+        stdout.push_str(&format!(
+            "{{\n  \"prs\": {},\n  \"runnable\": {good},\n  \"share\": {share_json},\n  \"rows\": ",
+            rows.len()
+        ));
+        if rows.is_empty() {
+            stdout.push_str("[]");
+        } else {
+            stdout.push('[');
+            for (i, (pr, ok, why)) in rows.iter().enumerate() {
+                if i > 0 {
+                    stdout.push(',');
+                }
+                stdout.push_str(&format!(
+                    "\n    {{\n      \"pr\": {pr},\n      \"runnable\": {ok},\n      \"why\": "
+                ));
+                crate::render::py_string(why, &mut stdout);
+                stdout.push_str("\n    }");
+            }
+            stdout.push_str("\n  ]");
+        }
+        stdout.push_str("\n}\n");
     } else {
-        "replay coverage: 0/0 small PRs make a runnable task (None)\n".to_owned()
-    };
+        for (pr, ok, why) in &rows {
+            let mark = if *ok { "yes" } else { "no " };
+            stdout.push_str(&format!("  #{pr:<5} {mark}  {why}\n"));
+        }
+        stdout.push_str(&format!(
+            "replay coverage: {good}/{} small PRs make a runnable task ({share_text})\n",
+            rows.len()
+        ));
+    }
     done(stdout, 0)
 }
 

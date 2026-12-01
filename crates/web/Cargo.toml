@@ -11,6 +11,7 @@ publish = false
 # explicit per-route table. Opt-in only (`careerbrew config set web_server native`).
 
 [dependencies]
+careerbrew-purevec = { path = "../purevec" }
 careerbrew-vault = { path = "../vault" }
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }
 chrono = { version = "=0.4.45", default-features = false, features = ["std", "clock"] }
