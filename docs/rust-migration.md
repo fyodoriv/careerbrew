@@ -3493,17 +3493,38 @@ binary and move on. Commands move one at a time behind
 `config/native-routes.txt`; Python stays as the fallback until each command
 is native.
 
-**State on `main` `7c093489`:** 227 of 252 commands route to the native
-binary (90.1%). The other 25 stay `python`, each with a reason and an issue:
+**State on `main` `9c980b96` (2026-12-01):** all 263 commands route to the
+native binary; `git show origin/main:config/native-routes.txt | grep -c ' python$'`
+prints 0. A `native` route does not mean the whole command is ported. Each
+route is one of three kinds:
 
-| Task issue | Blocker | Commands |
+| Kind | What the binary does | Commands |
 | --- | --- | --- |
-| `rust-28a` | starts processes or a browser | start, serve, open, notify.open, checkup |
-| `rust-28b` | runs git, gh or pytest | learn.replay.measure, peer.status, day.start, day.run, indie.run, machine.new-user, work.collect (day.start and machine.new-user now native, see below) |
-| `rust-28c` | shared Python logic not ported (day log build, plugin policy) | connect, plugin.new, machine.ready; day.send and day.pm-grade are native for a home with no career data only, work.focus also for a home whose only career data is its task list (see below) |
-| `rust-28d` | random output on each run | cards.grade, backup.create (native since rust-28d: an f64 port of py-fsrs with its own fuzz draw, and a native backup; their tests compare the fuzzed due by py-fsrs's range and the backup by its decrypted files) |
-| `rust-28e` | time budget only | metrics.weekly, metrics.field, work.project.import, work.project.absorb, work.linkedin |
-| **Total** | 5 issues | **25 commands** |
+| Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 242 of 263 (every route not listed below) |
+| Hand-over | rebuilds the argv and `exec`s the checkout's Python, which does all the work | start, checkup, serve |
+| Narrow native | serves only error lines, an empty data folder or one common case; every other run exits 64 and Python runs it | learn.replay.measure, peer.status, day.run, indie.run, work.collect, work.linkedin, work.project.import, work.project.absorb, connect, plugin.new, day.send, day.pm-grade, work.focus, machine.new-user, day.start, open, notify.open, machine.ready |
+| **Total** | | **263** (242 wide, 3 hand-over, 18 narrow) |
+
+The hand-over and narrow rows are the work left (retirement plan step 1
+below). The per-step notes that follow say which cases each one serves.
+
+**Evidence, read 2026-12-01:**
+
+- Issues 386, 387, 388, 389, 390 and 401 are closed
+  (`gh issue view <n> --json state`).
+- Every rust-28 port PR merged with `gate (ubuntu-24.04)`, `gate (macos-15)`
+  and `public-readiness` passing: 432, 433, 434, 435, 447, 448 and 449
+  (`gh pr checks <pr>`).
+- Final hosted measurement: `migration-measure.yml` run 46692624727 on
+  `main`, 24 of 24 steps `verify=pass decide=activate`
+  (`scripts/migration-records.sh fetch 46692624727`). Summed warm-regime
+  wall-time medians: Python 22,101.9 ms, Rust 10,343.4 ms, **−53.2%**. The
+  per-step table with % change and totals is on the status page
+  (artifact `FWMQQJYS8DNxUyUGGLJwRh`).
+
+History: on `main` `7c093489` (2026-11-29) 227 of 252 commands were native,
+and 25 stayed `python` under issues 386 to 390 (`rust-28a` to `rust-28e`).
+The notes below record how each group moved.
 
 **rust-28c, first slice (`crates/cbcli/src/steps/rust28c.rs`):** `work focus`,
 `day pm-grade` and `day send` route `native`, but the native binary serves
@@ -3549,90 +3570,6 @@ opener. They refuse (exit 64) when no server answers (Python starts one),
 for `open --report`, and for `notify open <id>` (it marks the notification
 read first). Tests: `crates/cbcli/tests/step_rust28a.rs` starts the Python
 server on a free port, uses a fake browser, and stops the server on drop.
-Three stay `python`, with reasons:
-
-- `serve` runs until it is stopped. The console script captures the native
-  binary's output until exit (`cli._native_route`), so a native `serve`
-  would hide the readiness line that `start_background`, Playwright and the
-  native front wait for. It needs a streaming route first.
-- `start` runs `init`, the watcher, the web start, a refresh, the day log
-  save, the inbox, promises and the checklist, then writes a run page. No
-  part of it is a small native case yet.
-- `checkup` runs about ten Python steps (privacy scan, plugin verify,
-  corporate readiness, evidence collect) and writes a run page. It does not
-  run `scripts/checkup.sh`, contrary to the issue text.
-
-**rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
-`native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
-`crates/cbcli/tests/step_rust28c_policy.rs`). `connect` runs the shared
-`careerbrew_setup::plugins::effective_policy` first, then serves the pipe
-cases with no plugin (token guide plus a missing field, exit 2, or the pipe
-refusal, exit 3). `plugin.new` serves its two argument errors (no plugin
-name; unknown tools with a new `--dir` outside the data root), each with its
-`cli.error` row. Both exit 64 for `--ref`, the outlook device sign-in, a
-terminal, a GitHub `--api` host, an installed plugin and any run that creates
-a plugin. `machine.ready` stays `python`: its last row runs
-`privacy.scan_repo` over the staged tree, which no native crate ports yet.
-
-**rust-28e work group (#390):** `work.project.import`, `work.project.absorb` and
-`work.linkedin` route `native` (`crates/cbcli/src/steps/rust28ework.rs`). The
-binary serves the `ProjectError` lines import and absorb raise before any
-project write; every write, a Google Sheets read, and all of `work linkedin`
-(a model call and a fresh Fernet token) exit 64, so Python runs them.
-
-`rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` stays `python`: its `collect` runs `review.run`, which reads job, tutor and interview data and appends a sealed `review.jsonl` row.
-
-**rust-28e2 (`crates/cbcli/src/steps/rust28e2.rs`):** `day.sessions-page` (US-115) routes native, in all three forms: the host session list on stdin, `--save-url` and `--show-url`. It ports `daypage.parse` (every error message), `daypage.build` over `careerbrew_workday`'s session listing and open questions, `runs.day_sessions`, and the run page writer (`report.render`, the summary JSON, `latest.*`, pruning and the `report.write` event). The console script reads a piped stdin before it starts the binary and hands the same bytes to Python on a refusal (`NATIVE_STDIN` in `cli.py`). It refuses (exit 64) a redaction input, a host document Python's `json` could read another way (a surrogate escape, a duplicate key, a raw or odd control character, a malformed number), a non-ASCII unknown key, a session or question value of an unexpected type, and a non-boolean `run_pages`. Parity cases: `crates/cbcli/tests/step_rust28e2.rs`. `metrics.weekly` still stays `python` (reason above).
-
-**rust-28a (2026-11-30):** `open` and `notify.open` route native
-(229 of 252). They serve the common case natively: the tracked web app already
-runs and answers to the stored, unexpired token. Under `day/web.lock` the
-binary pings it and hands the signed-in link to `BROWSER`, then the platform
-opener. They refuse (exit 64) when no server answers (Python starts one),
-for `open --report`, and for `notify open <id>` (it marks the notification
-read first). Tests: `crates/cbcli/tests/step_rust28a.rs` starts the Python
-server on a free port, uses a fake browser, and stops the server on drop.
-Three stay `python`, with reasons:
-
-- `serve` runs until it is stopped. The console script captures the native
-  binary's output until exit (`cli._native_route`), so a native `serve`
-  would hide the readiness line that `start_background`, Playwright and the
-  native front wait for. It needs a streaming route first.
-- `start` runs `init`, the watcher, the web start, a refresh, the day log
-  save, the inbox, promises and the checklist, then writes a run page. No
-  part of it is a small native case yet.
-- `checkup` runs about ten Python steps (privacy scan, plugin verify,
-  corporate readiness, evidence collect) and writes a run page. It does not
-  run `scripts/checkup.sh`, contrary to the issue text.
-
-**rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
-`native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
-`crates/cbcli/tests/step_rust28c_policy.rs`). `connect` runs the shared
-`careerbrew_setup::plugins::effective_policy` first, then serves the pipe
-cases with no plugin (token guide plus a missing field, exit 2, or the pipe
-refusal, exit 3). `plugin.new` serves its two argument errors (no plugin
-name; unknown tools with a new `--dir` outside the data root), each with its
-`cli.error` row. Both exit 64 for `--ref`, the outlook device sign-in, a
-terminal, a GitHub `--api` host, an installed plugin and any run that creates
-a plugin. `machine.ready` stays `python`: its last row runs
-`privacy.scan_repo` over the staged tree, which no native crate ports yet.
-
-**rust-28e work group (#390):** `work.project.import`, `work.project.absorb` and
-`work.linkedin` route `native` (`crates/cbcli/src/steps/rust28ework.rs`). The
-binary serves the `ProjectError` lines import and absorb raise before any
-project write; every write, a Google Sheets read, and all of `work linkedin`
-(a model call and a fresh Fernet token) exit 64, so Python runs them.
-
-`rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` stays `python`: its `collect` runs `review.run`, which reads job, tutor and interview data and appends a sealed `review.jsonl` row.
-
-**rust-28a (2026-11-30):** `open` and `notify.open` route native
-(229 of 252). They serve the common case natively: the tracked web app already
-runs and answers to the stored, unexpired token. Under `day/web.lock` the
-binary pings it and hands the signed-in link to `BROWSER`, then the platform
-opener. They refuse (exit 64) when no server answers (Python starts one),
-for `open --report`, and for `notify open <id>` (it marks the notification
-read first). Tests: `crates/cbcli/tests/step_rust28a.rs` starts the Python
-server on a free port, uses a fake browser, and stops the server on drop.
 `start` and `checkup` route native too (231 of 252), as a hand-over: the
 binary reads the parsed arguments, rebuilds the argv, and `exec`s the
 checkout's Python (`CAREERBREW_NATIVE_PYTHON`, else `.venv/bin/python` in
@@ -3661,47 +3598,6 @@ in Python. Tests: `serve_hands_over_in_place_and_keeps_the_pid` in
 and `test_serve_execs_the_binary_in_place_so_the_started_pid_is_the_one_that_listens`
 in `tests/unit/test_native_route.py` (the console script's pid survives both
 `exec`s). US-37, US-71 and US-72 run the real chain on hosted CI.
-
-**rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
-`native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
-`crates/cbcli/tests/step_rust28c_policy.rs`). `connect` runs the shared
-`careerbrew_setup::plugins::effective_policy` first, then serves the pipe
-cases with no plugin (token guide plus a missing field, exit 2, or the pipe
-refusal, exit 3). `plugin.new` serves its two argument errors (no plugin
-name; unknown tools with a new `--dir` outside the data root), each with its
-`cli.error` row. Both exit 64 for `--ref`, the outlook device sign-in, a
-terminal, a GitHub `--api` host, an installed plugin and any run that creates
-a plugin. `machine.ready` stays `python`: its last row runs
-`privacy.scan_repo` over the staged tree, which no native crate ports yet.
-
-**rust-28e work group (#390):** `work.project.import`, `work.project.absorb` and
-`work.linkedin` route `native` (`crates/cbcli/src/steps/rust28ework.rs`). The
-binary serves the `ProjectError` lines import and absorb raise before any
-project write; every write, a Google Sheets read, and all of `work linkedin`
-(a model call and a fresh Fernet token) exit 64, so Python runs them.
-
-`rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` stays `python`: its `collect` runs `review.run`, which reads job, tutor and interview data and appends a sealed `review.jsonl` row.
-
-**rust-28a (2026-11-30):** `open` and `notify.open` route native
-(229 of 252). They serve the common case natively: the tracked web app already
-runs and answers to the stored, unexpired token. Under `day/web.lock` the
-binary pings it and hands the signed-in link to `BROWSER`, then the platform
-opener. They refuse (exit 64) when no server answers (Python starts one),
-for `open --report`, and for `notify open <id>` (it marks the notification
-read first). Tests: `crates/cbcli/tests/step_rust28a.rs` starts the Python
-server on a free port, uses a fake browser, and stops the server on drop.
-Three stay `python`, with reasons:
-
-- `serve` runs until it is stopped. The console script captures the native
-  binary's output until exit (`cli._native_route`), so a native `serve`
-  would hide the readiness line that `start_background`, Playwright and the
-  native front wait for. It needs a streaming route first.
-- `start` runs `init`, the watcher, the web start, a refresh, the day log
-  save, the inbox, promises and the checklist, then writes a run page. No
-  part of it is a small native case yet.
-- `checkup` runs about ten Python steps (privacy scan, plugin verify,
-  corporate readiness, evidence collect) and writes a run page. It does not
-  run `scripts/checkup.sh`, contrary to the issue text.
 
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
 `native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
@@ -3763,47 +3659,6 @@ narrow case and refuses (exit 64) every other:
 
 Tests: `crates/cbcli/tests/step_rust28b2.rs`.
 
-**rust-28e work group (#390):** `work.project.import`, `work.project.absorb` and
-`work.linkedin` route `native` (`crates/cbcli/src/steps/rust28ework.rs`). The
-binary serves the `ProjectError` lines import and absorb raise before any
-project write; every write, a Google Sheets read, and all of `work linkedin`
-(a model call and a fresh Fernet token) exit 64, so Python runs them.
-
-`rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` stays `python`: its `collect` runs `review.run`, which reads job, tutor and interview data and appends a sealed `review.jsonl` row.
-
-**rust-28a (2026-11-30):** `open` and `notify.open` route native
-(229 of 252). They serve the common case natively: the tracked web app already
-runs and answers to the stored, unexpired token. Under `day/web.lock` the
-binary pings it and hands the signed-in link to `BROWSER`, then the platform
-opener. They refuse (exit 64) when no server answers (Python starts one),
-for `open --report`, and for `notify open <id>` (it marks the notification
-read first). Tests: `crates/cbcli/tests/step_rust28a.rs` starts the Python
-server on a free port, uses a fake browser, and stops the server on drop.
-Three stay `python`, with reasons:
-
-- `serve` runs until it is stopped. The console script captures the native
-  binary's output until exit (`cli._native_route`), so a native `serve`
-  would hide the readiness line that `start_background`, Playwright and the
-  native front wait for. It needs a streaming route first.
-- `start` runs `init`, the watcher, the web start, a refresh, the day log
-  save, the inbox, promises and the checklist, then writes a run page. No
-  part of it is a small native case yet.
-- `checkup` runs about ten Python steps (privacy scan, plugin verify,
-  corporate readiness, evidence collect) and writes a run page. It does not
-  run `scripts/checkup.sh`, contrary to the issue text.
-
-**rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
-`native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
-`crates/cbcli/tests/step_rust28c_policy.rs`). `connect` runs the shared
-`careerbrew_setup::plugins::effective_policy` first, then serves the pipe
-cases with no plugin (token guide plus a missing field, exit 2, or the pipe
-refusal, exit 3). `plugin.new` serves its two argument errors (no plugin
-name; unknown tools with a new `--dir` outside the data root), each with its
-`cli.error` row. Both exit 64 for `--ref`, the outlook device sign-in, a
-terminal, a GitHub `--api` host, an installed plugin and any run that creates
-a plugin. `machine.ready` stays `python`: its last row runs
-`privacy.scan_repo` over the staged tree, which no native crate ports yet.
-
 **What still needs Python, even for native commands:**
 
 1. The launcher. `careerbrew` is a Python console script; `cli._native_route`
@@ -3817,7 +3672,8 @@ a plugin. `machine.ready` stays `python`: its last row runs
 
 **Retirement plan (in order):**
 
-1. Serve the 25 commands (task issues `rust-28a` to `rust-28e`).
+1. Port the real runs of the hand-over and narrow-native routes in the table
+   under "State on `main`" above.
 2. Count exit-64 fallbacks in real use: `cli.native_unsupported` events per
    command over two weeks. Port each refused case that shows up.
 3. Make the native binary the entry point (the installer links it as
@@ -3920,9 +3776,10 @@ Anchor: Basili, Caldiera and Rombach 1994 (Goal Question Metric).
 Read from the code on 2026-11-15, at `main` `ecbbb7fc`. Check it again with
 the commands in each row before you rely on it.
 
-**Summary:** the Rust code is measurement preparation and two disconnected
-component experiments. No CLI command, HTTP route or watcher calls Rust. The
-app runs on Python. `rust-00`, `rust-01` and `rust-02` are done (2026-11-18). For
+**Summary (updated 2026-12-01):** every CLI command now routes to the native
+binary (see "State on `main`" under rust-28 for which are wide, hand-over or
+narrow). The tables below are the 2026-11-15 snapshot and their "Production
+use" column predates the command move. On 2026-11-15: `rust-00`, `rust-01` and `rust-02` are done (2026-11-18). For
 `rust-01`, six dependency vector sets (`calendar`, `code-parse`, `fernet`,
 `fsrs`, `json-yaml`, `runtime`) agree with the Python oracle on every vector,
 and each set's planted wrong vector fails. For `rust-02`, see
