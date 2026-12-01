@@ -1604,6 +1604,8 @@ def cmd_work_project(a: argparse.Namespace) -> int:
 
 
 def cmd_work_linkedin(a: argparse.Namespace) -> int:
+    if a.pack:
+        return _proof_pack(a)
     r = linkedin.build(role=a.role or "", max_bullets=a.max, since=a.since)
     say(f"LinkedIn block: {r['bullets']} bullet(s), {r['chars']}/{linkedin.LIMIT} chars, public metrics {'kept' if r['public_metrics'] else 'removed by policy'}")
     say(f"file: {r['path']}  (careerbrew never posts; paste it into LinkedIn > Experience yourself)")
@@ -1614,6 +1616,21 @@ def cmd_work_linkedin(a: argparse.Namespace) -> int:
         # Public-safe text (it passed the leak check), so it may print even to an agent.
         say("")
         say(r["text"])
+    return 0
+
+
+def _proof_pack(a: argparse.Namespace) -> int:
+    """The private proof pack (US-118): a run page only; stdout holds the page path and counts, never the text."""
+    from . import report, runs
+    from .work import proofs
+
+    pack = proofs.build(role=a.role or "", since=a.since)
+    found = proofs.leaks(pack)
+    if found:
+        raise privacy.PrivacyError(f"proof pack blocked: {len(found)} item(s) would be shown ({', '.join(found)})")
+    r = runs.proof_pack(pack)
+    if report.finish(r, say) is None:
+        say(report.summary_line(r))
     return 0
 
 
@@ -4848,6 +4865,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--max", type=int, default=6)
     sp.add_argument("--since", help="only evidence on or after YYYY-MM-DD")
     sp.add_argument("--show", action="store_true")
+    sp.add_argument("--pack", action="store_true", help="write a private proof pack page: accomplishments, public proof links, and a suggested LinkedIn headline, about text and bullets (public facts only)")
     sp = add(work, "task-set", cmd_work_task_set, "change a task's impact, urgency, or hours (an accepted task starts at 3, 3, 1h)")
     sp.add_argument("task")
     sp.add_argument("--impact", type=int, help="1 to 5")
@@ -5271,6 +5289,7 @@ def ran_via() -> str:
 NATIVE_ROUTES = Path(__file__).resolve().parents[2] / "config" / "native-routes.txt"
 NATIVE_BIN = Path(__file__).resolve().parents[2] / "target" / "release" / "careerbrew-native"
 NATIVE_UNSUPPORTED = 64  # careerbrew-native's exit code for argv outside its pilot surface
+NATIVE_STDIN = {"day.sessions-page"}  # native actions that read stdin: the console script reads it first (_native_route)
 
 
 def _native_routes() -> dict[str, str]:
@@ -5328,10 +5347,20 @@ def _native_route(argv: list[str]) -> int | None:
     import subprocess
 
     sys.stdout.flush()
+    # An action that reads a piped stdin gets it read here first: a refusal (exit 64) then hands the same text to Python.
+    # A flag form (--save-url, --show-url) and a terminal never read stdin, so a pipe that stays open cannot hang them.
+    piped = None
+    if name in NATIVE_STDIN and not any(arg.startswith("--s") for arg in rest) and sys.stdin is not None and not sys.stdin.isatty():
+        if getattr(sys.stdin, "buffer", None) is None:
+            return None  # a text-only stdin (a test's StringIO) has no bytes to hand over: Python reads it
+        piped = sys.stdin.buffer.read()
     try:  # careerbrew-native buffers its whole output until exit, so capturing both streams delays nothing
         # The binary cannot find this package's repo, so it gets it here for the default `private/` data root.
         child_env = {**os.environ, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
-        done = subprocess.run([str(binary), *argv], capture_output=True, check=False, env=child_env)
+        if piped is None:
+            done = subprocess.run([str(binary), *argv], capture_output=True, check=False, env=child_env)
+        else:
+            done = subprocess.run([str(binary), *argv], input=piped, capture_output=True, check=False, env=child_env)
     except KeyboardInterrupt:
         return 130  # Ctrl-C reached the child too; exit as a shell would, with no traceback
     except OSError:  # present and executable, but it cannot start (wrong architecture, bad interpreter)
@@ -5339,6 +5368,11 @@ def _native_route(argv: list[str]) -> int | None:
         return None
     if done.returncode == NATIVE_UNSUPPORTED:  # nothing it printed is shown, so Python never runs after native output
         events.emit("cli.native_unsupported", command=name, via=ran_via())
+        if piped is not None:
+            import io
+
+            old = sys.stdin
+            sys.stdin = io.TextIOWrapper(io.BytesIO(piped), encoding=getattr(old, "encoding", None), errors=getattr(old, "errors", None))
         return None
     sys.stdout.buffer.write(done.stdout)
     sys.stdout.flush()
