@@ -25,6 +25,17 @@
 //! `tarfile` also sets each file's modification time from the archive; the
 //! vault reader does not expose it, so restored files keep the time of the
 //! write (file bytes, names and modes match).
+//!
+//! `backup create` writes an encrypted backup of the data root to each
+//! target, as Python's `backup.create` does (rust-28d). Python's bundle is
+//! random on every run (Fernet's IV, a wall-clock name), so its parity test
+//! decrypts both sides' bundles and compares the archived files, and checks
+//! the name pattern. It is served only on a personal machine with no plugin
+//! (so no policy limits the targets), no iCloud target, targets that are
+//! plain absolute paths outside the data root, and a data root that holds
+//! only regular files and folders (Python's `rglob` and the native walk
+//! then pick the same files). The member order and gzip header may differ
+//! from Python's; `backup verify` and `backup restore` read either.
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
@@ -36,7 +47,12 @@ use std::path::{Path, PathBuf};
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust06.rs`.
-pub const COMMANDS: &[&str] = &["sync.export", "sync.import", "backup.restore"];
+pub const COMMANDS: &[&str] = &[
+    "sync.export",
+    "sync.import",
+    "backup.restore",
+    "backup.create",
+];
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -44,6 +60,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "sync.export" => export(args.text("file")?, ctx),
         "sync.import" => import(args.text("file")?, ctx),
         "backup.restore" => restore(args.text("file")?, args.text("dest")?, ctx),
+        "backup.create" => create(ctx),
         _ => None,
     }
 }
@@ -860,6 +877,183 @@ fn restore(file: &str, dest: &str, ctx: &Ctx) -> Option<Outcome> {
         stdout: format!(
             "restored {count} file(s) to {dest}\nthe machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`\n"
         ),
+        stderr: String::new(),
+        code: 0,
+        emit_event: true,
+    })
+}
+
+/// The `backup.create` row Python's `events.emit` appends, keys sorted.
+fn create_row(targets: usize) -> String {
+    let mut out = format!(
+        "{{\"event\": \"backup.create\", \"status\": \"ok\", \"targets\": {targets}, \"ts\": "
+    );
+    crate::render::py_string(&crate::events::stamp(now_secs()), &mut out);
+    out.push_str(", \"v\": ");
+    crate::render::py_string(crate::events::version(), &mut out);
+    out.push_str("}\n");
+    out
+}
+
+/// `backup.configured_targets()` for the forms this port reads: the
+/// `CAREERBREW_BACKUP_DIRS` list, else `settings.yaml`'s `backup_targets`
+/// (a list of text), else `~/Backups/careerbrew`. Every target must be a
+/// plain absolute path; `backup_icloud: true` refuses.
+fn backup_targets(store: &careerbrew_vault::store::Store, root: &Path) -> Option<Vec<String>> {
+    let settings = store
+        .read_yaml(&root.join("settings.yaml"), Canon::Null, true)
+        .ok()?;
+    let settings = match settings {
+        Canon::Null => Vec::new(),
+        Canon::List(items) if items.is_empty() => Vec::new(),
+        other => mapping(other)?,
+    };
+    let field = |name: &str| {
+        settings
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value)
+    };
+    match field("backup_icloud") {
+        None | Some(Canon::Bool(false)) | Some(Canon::Null) => {}
+        _ => return None,
+    }
+    let mut out: Vec<String> = match field("backup_targets") {
+        None | Some(Canon::Null) => Vec::new(),
+        Some(Canon::List(items)) => items
+            .iter()
+            .map(|item| match item {
+                Canon::Str(text) => Some(text.clone()),
+                _ => None,
+            })
+            .collect::<Option<_>>()?,
+        Some(_) => return None,
+    };
+    if out.is_empty() {
+        out = vec![format!(
+            "{}/Backups/careerbrew",
+            std::env::var("HOME").ok()?
+        )];
+    }
+    match std::env::var("CAREERBREW_BACKUP_DIRS") {
+        Ok(value) if !value.is_empty() => {
+            out = value.split(':').map(str::to_owned).collect();
+        }
+        Ok(_) | Err(std::env::VarError::NotPresent) => {}
+        Err(_) => return None,
+    }
+    for (at, target) in out.iter().enumerate() {
+        if !plain_absolute(target) || out[..at].contains(target) {
+            return None;
+        }
+    }
+    Some(out)
+}
+
+/// The UTC wall clock as Python's `strftime("%Y%m%dT%H%M%S%fZ")`.
+fn wall_stamp() -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let secs = now.as_secs() as i64;
+    let micros = now.subsec_micros();
+    let days = secs.div_euclid(86_400);
+    let rest = secs.rem_euclid(86_400);
+    // Civil date from days since 1970-01-01 (H. Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}{month:02}{day:02}T{:02}{:02}{:02}{micros:06}Z",
+        rest / 3600,
+        rest % 3600 / 60,
+        rest % 60
+    )
+}
+
+/// True when nothing is at `path` (not even a link); None on a read error.
+fn absent_path(path: &Path) -> Option<bool> {
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => Some(false),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(true),
+        Err(_) => None,
+    }
+}
+
+fn create(ctx: &Ctx) -> Option<Outcome> {
+    // The output lines go through `privacy.redact`; a plugin's policy may
+    // limit the targets (and its lock is a redaction input).
+    if ctx.redact_inputs_present() || !env_is_plain() {
+        return None;
+    }
+    if !absent_path(&ctx.root.join("plugins.lock.json"))?
+        || !absent_path(&ctx.root.join("plugins"))?
+    {
+        return None;
+    }
+    if !plain_absolute(ctx.root.to_str()?) {
+        return None;
+    }
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != ctx.root {
+        return None;
+    }
+    let store = vault.store();
+    // A corporate machine checks for cloud-synced folders: Python runs it.
+    if !personal(&store, &ctx.root)? {
+        return None;
+    }
+    let targets = backup_targets(&store, &ctx.root)?;
+    let root = std::fs::canonicalize(&ctx.root).ok()?;
+    let mut paths = Vec::new();
+    for target in &targets {
+        let resolved = resolve_plain(Path::new(target))?;
+        // Inside the data root is Python's error; a data root inside a
+        // target is left to Python too.
+        if resolved.starts_with(&root) || root.starts_with(&resolved) {
+            return None;
+        }
+        match std::fs::symlink_metadata(&resolved) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => return None,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
+        paths.push(PathBuf::from(target));
+    }
+    // Only regular files and folders with text names: a link or a special
+    // file could be walked or skipped otherwise.
+    let mut files = Vec::new();
+    tree_files(&root, &root, &mut files)?;
+    let written =
+        careerbrew_vault::backup::create(&ctx.root, &vault.key_file, &paths, &wall_stamp()).ok()?;
+    if std::env::var("CAREERBREW_EVENTS").as_deref() != Ok("off") {
+        let logs = ctx.root.join("logs");
+        if std::fs::create_dir_all(&logs).is_ok() {
+            if let Ok(mut log) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(logs.join("events.jsonl"))
+            {
+                let _ = log.write_all(create_row(written.len()).as_bytes());
+            }
+        }
+    }
+    let mut stdout = String::new();
+    for path in &written {
+        stdout.push_str(&format!(
+            "backup written and verified: {}\n",
+            path.display()
+        ));
+    }
+    Some(Outcome {
+        stdout,
         stderr: String::new(),
         code: 0,
         emit_event: true,

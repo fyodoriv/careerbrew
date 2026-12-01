@@ -756,3 +756,200 @@ fn backup_restore_negative_controls() {
     assert!(extra.events.is_empty());
     assert!(!a.data.join("restored").exists());
 }
+
+// ---------- "backup.create" (rust-28d) ----------
+
+/// The bundles in the scenario's default target, `~/Backups/careerbrew`.
+fn bundles(home: &Home) -> Vec<std::path::PathBuf> {
+    let dir = home.home.join("Backups/careerbrew");
+    let mut found: Vec<_> = std::fs::read_dir(&dir)
+        .map(|entries| {
+            entries
+                .map(|entry| entry.unwrap().path())
+                .filter(|path| path.extension().is_some_and(|ext| ext == "cbk"))
+                .collect()
+        })
+        .unwrap_or_default();
+    found.sort();
+    found
+}
+
+/// True for `careerbrew-<YYYYMMDD>T<HHMMSS><micros>Z-<12 hex>.cbk`.
+fn bundle_name(name: &str) -> bool {
+    let Some(body) = name
+        .strip_prefix("careerbrew-")
+        .and_then(|rest| rest.strip_suffix(".cbk"))
+    else {
+        return false;
+    };
+    let b = body.as_bytes();
+    b.len() == 8 + 1 + 12 + 1 + 1 + 12
+        && b[..8].iter().all(u8::is_ascii_digit)
+        && b[8] == b'T'
+        && b[9..21].iter().all(u8::is_ascii_digit)
+        && b[21] == b'Z'
+        && b[22] == b'-'
+        && b[23..]
+            .iter()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c))
+}
+
+/// One `backup create` run on `side`: its observation, and the files its
+/// bundle holds (decrypted with the scenario's key and restored into a
+/// scratch folder), each with its mode and bytes.
+fn created(home: &Home, side: &Side) -> (Observed, Vec<String>) {
+    let seen = observe(home, &["backup", "create"], side);
+    let found = bundles(home);
+    assert_eq!(found.len(), 1, "{found:?}");
+    let bundle = &found[0];
+    assert!(
+        bundle_name(&bundle.file_name().unwrap().to_string_lossy()),
+        "{bundle:?}"
+    );
+    assert_eq!(
+        seen.stdout,
+        format!("backup written and verified: {}\n", bundle.display())
+    );
+    let scratch = tempfile::tempdir().unwrap();
+    let dest = scratch.path().join("out");
+    careerbrew_vault::backup::restore(
+        bundle,
+        &dest,
+        Path::new(&home.key),
+        &home.data,
+        careerbrew_vault::backup::Role::Personal,
+    )
+    .unwrap();
+    (seen, tree(&dest))
+}
+
+/// The bundle is random on every run (Fernet's IV, a wall-clock name), so
+/// both sides' bundles are decrypted and their files compared: names,
+/// modes and bytes. The data-root files and event rows must match too.
+#[test]
+fn backup_create_matches_python_by_its_decrypted_files() {
+    strict(NOW);
+    // Route key: "backup.create". The key exists before the run.
+    let keyed = prepare_setup(&Setup {
+        id: "create-keyed",
+        cli: &[&["backup", "create"]],
+        files: BACKUP_FILES,
+    });
+    // The backup the setup wrote is removed, so each run writes the only one.
+    for dir in [
+        keyed.home.join("Backups"),
+        in_snapshot(&keyed, &keyed.home.join("Backups")),
+    ] {
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    // The key does not exist yet: each side creates one.
+    let fresh = prepare_setup(&Setup {
+        id: "create-fresh",
+        cli: &[],
+        files: BACKUP_FILES,
+    });
+    for home in [&keyed, &fresh] {
+        let (want, want_files) = created(home, &Side::Python);
+        for side in [Side::Native, Side::Console] {
+            let (got, got_files) = created(home, &side);
+            assert_eq!(got.code, want.code);
+            assert_eq!(got.files, want.files);
+            assert_eq!(got.events, want.events);
+            assert_eq!(got_files, want_files);
+        }
+        assert!(want_files
+            .iter()
+            .any(|line| line.starts_with("notes/synthetic.md ")));
+    }
+    // A native run must serve, not fall back.
+    let direct = observe(&fresh, &["backup", "create"], &Side::Native);
+    assert_eq!(direct.code, Some(0));
+    assert!(direct
+        .events
+        .iter()
+        .any(|row| row.starts_with("event\": \"backup.create")));
+}
+
+/// Negative control: the comparison sees a file that only one side's
+/// bundle holds.
+#[test]
+fn backup_create_comparison_detects_a_missing_file() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "create-control",
+        cli: &[],
+        files: BACKUP_FILES,
+    });
+    let (_, want_files) = created(&home, &Side::Python);
+    let extra = home.data.join("notes/extra.md");
+    let snap = in_snapshot(&home, &extra);
+    std::fs::write(&snap, "synthetic extra\n").unwrap();
+    let (_, got_files) = created(&home, &Side::Native);
+    assert_ne!(got_files, want_files);
+}
+
+/// Python's errors and every case the port does not read the same way
+/// refuse natively, before any write.
+#[test]
+fn backup_create_refuses_what_python_must_run() {
+    strict(NOW);
+    // A target inside the data root is Python's error (exit 2).
+    let inside = prepare_setup(&Setup {
+        id: "create-inside",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "backup_targets:\n- ~/../data/backups\n"),
+        ],
+    });
+    assert!(!assert_same(
+        &inside,
+        &["backup", "create"],
+        false,
+        "backup.create"
+    ));
+    // Output Python writes at random: only the native refusal is checked.
+    for (id, files) in [
+        (
+            "create-icloud",
+            &[
+                (".plaintext", ""),
+                ("settings.yaml", "backup_icloud: true\n"),
+            ][..],
+        ),
+        (
+            "create-terms",
+            &[
+                (".plaintext", ""),
+                ("sensitive-terms.txt", "synthetic-codename\n"),
+            ][..],
+        ),
+        (
+            "create-corporate",
+            &[(".plaintext", ""), ("machine.yaml", "role: corporate\n")][..],
+        ),
+        (
+            "create-link",
+            &[
+                (".plaintext", ""),
+                ("notes/synthetic.md", "synthetic note\n"),
+            ][..],
+        ),
+    ] {
+        let home = prepare(&Scenario {
+            id,
+            cli: &[],
+            files,
+            serves: &[],
+            must_refuse: false,
+            odd_key_path: false,
+        });
+        if id == "create-link" {
+            for root in [home.data.clone(), in_snapshot(&home, &home.data)] {
+                std::os::unix::fs::symlink("notes/synthetic.md", root.join("linked.md")).unwrap();
+            }
+        }
+        assert_refused(&home, &["backup", "create"], id);
+        assert!(bundles(&home).is_empty(), "{id}");
+    }
+}

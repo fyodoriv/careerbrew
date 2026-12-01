@@ -10,11 +10,11 @@ cd "$ROOT/web"
 #    (error case: free text and junk keys are dropped), filter, focus page, and fold hold.
 out="$(npx vitest run src/order.test.ts src/pager.test.tsx src/router.test.ts 2>&1)" || { echo "$out"; fail "order and pager unit tests"; }
 expect "$out" "3 passed" "the order table, the pager, and the hash state"
-# 2. The browser, on its own seeded data root: each of the 16 views starts with its first block and keeps the order;
+# 2. The browser, on its own seeded data root: each of the 17 views starts with its first block and keeps the order;
 #    a long list pages and keeps its page and filter across a reload; a page past the end shows the last page and
 #    typed text never lands in the URL (error case); Closed and Housekeeping fold with their counts; Week keeps its days;
 #    per view with paged lists (7), every list longer than its page shows one page, "Showing", and Next.
 out="$(env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS npx playwright test --reporter=line e2e/order-paging.spec.ts 2>&1)" || { echo "$out"; fail "order and paging e2e"; }
-expect "$out" "27 passed" "16 views in order, paging across a reload, the error case, folds with counts, Week's days, 7 views' long lists"
+expect "$out" "28 passed" "17 views in order, paging across a reload, the error case, folds with counts, Week's days, 7 views' long lists"
 for s in order-today order-dashboard paging; do [ -s "$CAREERBREW_E2E_OUT/$s.png" ] || fail "screenshot $s"; done
 echo "ok US-73 page order and paging"

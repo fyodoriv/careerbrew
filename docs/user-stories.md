@@ -1081,7 +1081,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given any view, when I open it, then within 100 ms every block that waits for data shows a visible "Loading <what>…" label, and once it takes 3 s or more, the seconds it has waited (issue #142).
   - Given a block whose data fails to load, when the server answers with an error, then that block alone shows the error with its fix command and a Retry button, the other blocks stay, and Retry loads it again; a block that already shows data keeps it, marked "not refreshed" (test: `web/e2e/blocks.spec.ts` "one block waits and fails alone" on Dashboard and Today, `web/src/blocks.test.tsx`).
   - Given the Dashboard or Today, when I open it, then its blocks are fetched at once from their own endpoints (each Dashboard horizon, Tomorrow, the stale sources; Today's plan, open asks, day log, and inbox), and each one shows as soon as its data arrives (test: `web/e2e/blocks.spec.ts` "one block waits and fails alone": the other blocks show their data while one read is held).
-- **Metric**: views whose action shows both the loading and the error state in the Playwright suite (`web/e2e/feedback.spec.ts`), and views whose every block shows a loading label within 100 ms, an error with Retry, and gaps between cards (`web/e2e/blocks.spec.ts`). **Target**: 12 of 12 (Dashboard, Today, Week, Goals, Teach me, Job hunt, Interviews, Practice, Library, Actions, Setup, Reports), and 16 of 16 views.
+- **Metric**: views whose action shows both the loading and the error state in the Playwright suite (`web/e2e/feedback.spec.ts`), and views whose every block shows a loading label within 100 ms, an error with Retry, and gaps between cards (`web/e2e/blocks.spec.ts`). **Target**: 12 of 12 (Dashboard, Today, Week, Goals, Teach me, Job hunt, Interviews, Practice, Library, Actions, Setup, Reports), and 17 of 17 views.
 - **Skill**: `skills/careerbrew-start-session`
 - **Web views**: Today, Dashboard, Week
 
@@ -1385,12 +1385,12 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: platform
 - **As** an owner with a busy work feed (100+ suggestions, many asks, a long day log), **I want** each web view to start with the block I act on first and to show long lists one page at a time, **so that** the PM update, the next step, and the asks that need me stay above the fold on any day.
 - **Acceptance criteria**:
-  - Given any of the 16 views, when it opens, then its blocks show top to bottom in the order docs/web.md lists ("Block order and paging"); on Today that is Copy update, the PM update draft, Next step, open asks, questions, suggestions, the plan, the day log, earlier days (tests: `web/e2e/order-paging.spec.ts` per view, `web/src/order.test.ts` for docs and code).
+  - Given any of the 17 views, when it opens, then its blocks show top to bottom in the order docs/web.md lists ("Block order and paging"); on Today that is Copy update, the PM update draft, Next step, open asks, questions, suggestions, the plan, the day log, earlier days (tests: `web/e2e/order-paging.spec.ts` per view, `web/src/order.test.ts` for docs and code).
   - Given a list of live data longer than its page (suggestions, questions, open asks, results, the day log's lists, stale sources, notifications, standup rows, Work's tasks, projects, and evidence, Job hunt's suggestions, the jobs board, postings, run pages), when it shows, then it shows one page, "Showing 1–10 of N", and Previous and Next, most important rows first (by priority where a row has one, then by time); a list that fits shows neither.
   - Given a page or a filter I chose, when I reload, then the view keeps it: the hash holds it after `?` (`#/today?suggestions=2&suggestions-filter=goal`), and a link to a view starts on page 1.
   - Given a hand-edited link with a page past the end or text that is not a bare token, when it opens, then the list shows its last page, and the app never writes typed text or a non-token value into the URL (error case).
   - Given a folded block (Notifications' Closed, Today's Housekeeping), when it is folded, then its header shows the count ("Closed (12)"); a notification link opens the fold and the page that hold it.
-- **Metric**: views whose first block and block order match docs/web.md, and long lists that show one page with "Showing" and keep their place across a reload (`us-73-page-order-and-paging.sh`). **Target**: 16 of 16 views; 0 lists that grow the page past one page of rows.
+- **Metric**: views whose first block and block order match docs/web.md, and long lists that show one page with "Showing" and keep their place across a reload (`us-73-page-order-and-paging.sh`). **Target**: 17 of 17 views; 0 lists that grow the page past one page of rows.
 - **Skill**: `skills/careerbrew-start-session`
 - **Web views**: Today, Notifications
 
@@ -2197,3 +2197,24 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | plan, hours from the log and the clocks, funnel, metric last line, pivot lines, refusals, income per hour (missing file, pair midpoint, malformed value, 0 hours), corporate refusal, privacy | `tests/e2e/us-116-job-search-measure.sh` | `search.start`, `search.hours`, `search.plan`, `search.week` |
+
+## US-117: See my whole job search on one page, with the next 3 actions
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job search
+- **As** a programmer looking for my next job, **I want** one private page with my target and its timeline, my ranked target companies, the latest matching openings, this week's job news, my pipeline with its pass rates, my hours against the plan, and the next 3 actions, **so that** I open one page each day instead of five, and always know what moves the search most.
+- **Acceptance criteria**:
+  - Given a job-search goal with a date (the day the new job starts), when I open Command center, then Target and timeline shows the role and milestones planned back from that day (applications, first screens, last onsites, offer and notice, the longest gap I accept), each as "Tue Mar 12" with how many days away, and the next one marked. The lead times come from `jobs/target.yaml`; a bad value falls back to its default and the page names the key, never the value.
+  - Given postings from `careerbrew jobs scan` (any source in `jobs/sources.yaml`, the Hacker News "Who is hiring?" thread included), when I open it, then Latest openings shows the best 8 that pass my criteria, best Want first, each with its source and a link that opens in a new tab, and a company already spent this season goes last.
+  - Given applications logged with `careerbrew jobs log`, when I open it, then Pipeline shows the funnel, the stage pass rates, any crossed pivot line, and each live application with its last change; one with no change for 7 days or more gets a follow-up action.
+  - Given a newest `out/reports/job-trends-<date>.html` page, when I open it, then This week's job news shows its title and the first items of each section as plain text (no script runs).
+  - Given any data folder, even an empty one, when I open it, then every block shows, an empty block names the command that fills it, and Next 3 actions lists at most 3 actions, most urgent first, each with why and its command.
+  - Given the page is open, when it loads, then it changes no file and sends no write: `/api/changes` does not move.
+  - Given a corporate-role machine, when the page or `/api/jobs/search` is asked for, then it is refused like every job-hunt view.
+- **Metric**: views the owner opens per day to decide the next job-search action (Command center alone, against Job hunt, Interviews, Goals, and the CLI pages). **Target**: 1 (from `web.view` events with route `jobs.search`); the pivot line is under 3 opens a week after 4 weeks.
+- **Skill**: `skills/careerbrew-job-hunt`
+- **Web views**: Command center
+
+| Case | Test | Log event |
+|---|---|---|
+| timeline from the goal and `jobs/target.yaml`, openings by source, news page, follow-ups, next 3 actions, empty folder, read writes nothing, corporate refusal; the page on the seed and with a target | `tests/e2e/us-117-job-search-center.sh` | `web.view` |
