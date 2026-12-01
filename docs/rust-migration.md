@@ -3516,10 +3516,10 @@ route is one of three kinds:
 
 | Kind | What the binary does | Commands |
 | --- | --- | --- |
-| Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 242 of 263 (every route not listed below) |
+| Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 243 of 263 (every route not listed below) |
 | Hand-over | rebuilds the argv and `exec`s the checkout's Python, which does all the work | start, checkup, serve |
-| Narrow native | serves only error lines, an empty data folder or one common case; every other run exits 64 and Python runs it | learn.replay.measure, peer.status, day.run, indie.run, work.collect, work.linkedin, work.project.import, work.project.absorb, connect, plugin.new, day.send, day.pm-grade, work.focus, machine.new-user, day.start, open, notify.open, machine.ready |
-| **Total** | | **263** (242 wide, 3 hand-over, 18 narrow) |
+| Narrow native | serves only error lines, an empty data folder or one common case; every other run exits 64 and Python runs it | peer.status, day.run, indie.run, work.collect, work.linkedin, work.project.import, work.project.absorb, connect, plugin.new, day.send, day.pm-grade, work.focus, machine.new-user, day.start, open, notify.open, machine.ready |
+| **Total** | | **263** (243 wide, 3 hand-over, 17 narrow) |
 
 The hand-over and narrow rows are the work left (retirement plan step 1
 below). The per-step notes that follow say which cases each one serves.
@@ -3551,6 +3551,11 @@ output depends only on the clock. Any other home, a terminal stdout, a
 `CAREERBREW_NOW` pin with an offset, `day send --yes` and `day send --text`
 exit 64 and run in Python. The full planner, day log, focus and ladder grade
 port is still open under `rust-28c`.
+
+**rust-28b3 (2026-12-01, #452).** `learn.replay.measure` now runs its real
+cases in Rust: Python is no longer the orchestrator. The other four keep the
+narrow forms above. Test: `replay_measure_runs_real_prs` (a fake git and a fake
+test runner on `PATH`).
 
 **rust-28e work group (#390):** `work.project.import`, `work.project.absorb` and
 `work.linkedin` route `native` (`crates/cbcli/src/steps/rust28ework.rs`). The
@@ -3653,7 +3658,7 @@ narrow case and refuses (exit 64) every other:
 
 | Command | Served natively | Refused (Python runs it) |
 | --- | --- | --- |
-| learn.replay.measure | `git log` succeeds and lists no subject with `(#`: `0/0`, text or `--json` | a PR subject (`git show`, clone, tests follow), a git failure, a missing or `~` repo |
+| learn.replay.measure | every real run since rust-28b3: `git log`, `git show` per squash-merged PR, the shared clone in a temp folder, both test runs (`--python`, else the checkout's `.venv/bin/python`, as `sys.executable`), text or `--json`, and the `learn.replay` row | a git failure, a missing or `~` repo, no interpreter, test output that is not UTF-8 (each before any event) |
 | peer.status | `CAREERBREW_PEER_ROOT` set, each asked side's marker known to `git rev-parse`, no trial, work-day history or `indie/` records (every metric null) | no peer root (the checkout's own lessons), no or unknown marker (the 30-day clock window), any record |
 | day.run | the `work_steps` setting is set and neither empty nor a list: the `StepError` line, exit 2 | every real plan |
 | indie.run | no `indie/` records, every `indie_roots` folder absent, `work_session_cap` a word: the scan row, then `ValueError`, exit 2 | every real scan, rank and run page |

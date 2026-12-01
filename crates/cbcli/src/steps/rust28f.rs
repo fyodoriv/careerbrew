@@ -482,7 +482,7 @@ fn dumps(value: &J, indent: Option<usize>) -> Option<String> {
 }
 
 /// Python `round(x, n)` on a float: the exact binary value, ties to even.
-fn py_round(x: f64, n: usize) -> f64 {
+pub(crate) fn py_round(x: f64, n: usize) -> f64 {
     if !x.is_finite() {
         return x;
     }
