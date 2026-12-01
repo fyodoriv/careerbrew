@@ -531,7 +531,7 @@ li[data-notification] > .quick-add > * { flex: 0 0 auto; }
 .block-head h2 { font-size: var(--fs-h2); }
 .block-head .about { margin: 0; }
 
-/* US-118 Indie dashboard: one card per project, facts as label and value pairs that wrap, never spill. */
+/* US-119 Indie dashboard: one card per project, facts as label and value pairs that wrap, never spill. */
 .tag-watch { color: var(--watch); background: var(--watch-soft); border-color: transparent; }
 .indie-change { margin-left: var(--space-1); }
 .indie-cards { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }

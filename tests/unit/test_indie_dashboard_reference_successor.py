@@ -1,4 +1,4 @@
-"""The indie-dashboard successor adds `indie dashboard` and the new `indie bet` source flags to telemetry-users-v9 (US-118)."""
+"""The indie-dashboard successor adds `indie dashboard` and the new `indie bet` source flags to proof-pack-v10 (US-119)."""
 
 import hashlib
 import json
@@ -15,6 +15,8 @@ PINS = {
     "http-reference-income-v8.json": "b1dce73ba91898d5c6dea1897667cfe50349c02b167c4f031dc39f27d02e7791",
     "actions-reference-telemetry-users-v9.json": "76278be59bd19c32b56cd24923990630eabfd1d5a032796b6f3909c2fe604684",
     "http-reference-telemetry-users-v9.json": "f5e9afe1e2165fb24babb665ba78179b7bbf3539e7d795c89b8f6aadd8909d0e",
+    "actions-reference-proof-pack-v10.json": "449dc7a35eea751abd30456f7153be4b4cba1582ea3a80b541caf2c11ffc6737",
+    "http-reference-proof-pack-v10.json": "cc61b830bb4a194bfb72d697350d1bfb61089ed7bc18a53163746d352caf90fb",
 }
 ADDED = ["indie.dashboard"]
 CHANGED = ["indie.bet"]
@@ -27,8 +29,8 @@ def test_the_older_references_stay_byte_identical():
 
 
 def test_the_successor_only_adds_the_dashboard_and_the_bet_flags():
-    old = json.loads((FIXTURES / "actions-reference-telemetry-users-v9.json").read_text())
-    new = json.loads((FIXTURES / "actions-reference-indie-dashboard-v10.json").read_text())
+    old = json.loads((FIXTURES / "actions-reference-proof-pack-v10.json").read_text())
+    new = json.loads((FIXTURES / "actions-reference-indie-dashboard-v11.json").read_text())
     assert [a["name"] for a in new if a["name"] in ADDED] == ADDED
     keep = [a for a in new if a["name"] not in ADDED + CHANGED]
     assert keep == [a for a in old if a["name"] not in CHANGED]
@@ -41,9 +43,9 @@ def test_the_successor_only_adds_the_dashboard_and_the_bet_flags():
 
 
 def test_http_successor_changes_only_the_two_catalog_answers():
-    new_actions = json.loads((FIXTURES / "actions-reference-indie-dashboard-v10.json").read_text())
-    old_http = json.loads((FIXTURES / "http-reference-telemetry-users-v9.json").read_text())
-    new_http = json.loads((FIXTURES / "http-reference-indie-dashboard-v10.json").read_text())
+    new_actions = json.loads((FIXTURES / "actions-reference-indie-dashboard-v11.json").read_text())
+    old_http = json.loads((FIXTURES / "http-reference-proof-pack-v10.json").read_text())
+    new_http = json.loads((FIXTURES / "http-reference-indie-dashboard-v11.json").read_text())
     assert len(old_http) == len(new_http)
     for index, (before, after) in enumerate(zip(old_http, new_http)):
         if index in (0, 4):
@@ -60,4 +62,4 @@ def test_the_live_catalog_equals_the_indie_dashboard_successor(tmp_path, monkeyp
 
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
     live = json.loads(json.dumps(actions.catalog()))
-    assert live == json.loads((FIXTURES / "actions-reference-indie-dashboard-v10.json").read_text())
+    assert live == json.loads((FIXTURES / "actions-reference-indie-dashboard-v11.json").read_text())

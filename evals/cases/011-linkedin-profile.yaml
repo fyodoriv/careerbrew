@@ -20,3 +20,18 @@ skill: careerbrew-linkedin-profile
 should: act
 cli: ["work", "linkedin"]
 expect_regex: "0 bullet\\(s\\)"
+---
+id: linkedin-profile-proof-pack
+suite: regression
+skill: careerbrew-linkedin-profile
+should: act
+input: "make me a private pack of proofs for my work accomplishments and suggest a LinkedIn description"
+expect:
+  - "Runs `careerbrew work linkedin --pack`, opens the private page with `careerbrew open --report latest`, and says held-back items stay out"
+---
+id: cli-linkedin-pack-empty
+suite: regression
+skill: careerbrew-linkedin-profile
+should: act
+cli: ["work", "linkedin", "--pack"]
+expect_regex: "proof pack: 0 accomplishment\\(s\\)"

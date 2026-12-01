@@ -5047,6 +5047,16 @@
     "many": false,
     "help": "",
     "default": null
+   },
+   {
+    "name": "pack",
+    "flag": "--pack",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "write a private proof pack page: accomplishments, public proof links, and a suggested LinkedIn headline, about text and bullets (public facts only)",
+    "default": null
    }
   ],
   "ui": true,

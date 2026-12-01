@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# US-118: the Indie dashboard. Every personal project at once: users, revenue, open source, license, CI, Rust, the task
+# US-119: the Indie dashboard. Every personal project at once: users, revenue, open source, license, CI, Rust, the task
 # backend, the bet and its deadline, the next goal. Each fact names its source or says why it is unknown, user counts
 # and money never reach an agent or the event log, and a corporate machine refuses the page.
 source "$(dirname "$0")/lib.sh"
@@ -56,4 +56,4 @@ refute "$(cb indie bet alpha --json)" "rk_live_synthetic" "privacy: a refused ke
 # 4. A corporate machine refuses the page.
 cb machine set corporate >/dev/null
 expect "$(cb indie dashboard 2>&1 || true)" "corporate" "error case: a corporate machine refuses the Indie dashboard"
-echo "PASS us-118-indie-dashboard"
+echo "PASS us-119-indie-dashboard"

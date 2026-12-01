@@ -1,4 +1,4 @@
-"""Indie dashboard (US-118): every personal project of this user on one page, one row per project.
+"""Indie dashboard (US-119): every personal project of this user on one page, one row per project.
 
 The projects are the user's own indie bets (`indie_roots`, `careerbrew indie scan`); nothing about any one person's
 repos lives in code. Each fact carries its `source` and, when it is unknown, a `why` that names the fix.
@@ -28,7 +28,7 @@ import yaml
 
 from . import calendar, events, indie, machine, store
 
-STORY = "US-118"
+STORY = "US-119"
 CACHE_HOURS = 6.0
 WINDOW_DAYS = 28
 MONEY = ("users", "mrr", "revenue")  # the owner's numbers: never in an agent's JSON, an event, or a run page

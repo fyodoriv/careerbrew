@@ -5148,6 +5148,16 @@
      "many": false,
      "help": "",
      "default": null
+    },
+    {
+     "name": "pack",
+     "flag": "--pack",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "write a private proof pack page: accomplishments, public proof links, and a suggested LinkedIn headline, about text and bullets (public facts only)",
+     "default": null
     }
    ],
    "ui": true,
@@ -9164,7 +9174,7 @@
   "work promo": "usage: careerbrew work promo [-h] [--ladder LADDER] [--level LEVEL] [--show]\n\noptions:\n  -h, --help       show this help message and exit\n  --ladder LADDER\n  --level LEVEL\n  --show\n",
   "work gaps": "usage: careerbrew work gaps [-h] [--ladder LADDER] [--level LEVEL]\n\noptions:\n  -h, --help       show this help message and exit\n  --ladder LADDER\n  --level LEVEL\n",
   "work plan": "usage: careerbrew work plan [-h] [--ladder LADDER] [--level LEVEL]\n                            [--hours HOURS]\n\noptions:\n  -h, --help       show this help message and exit\n  --ladder LADDER\n  --level LEVEL\n  --hours HOURS\n",
-  "work linkedin": "usage: careerbrew work linkedin [-h] [--role ROLE] [--max MAX] [--since SINCE]\n                                [--show]\n\noptions:\n  -h, --help     show this help message and exit\n  --role ROLE    e.g. \"Senior Software Engineer, Payments\"\n  --max MAX\n  --since SINCE  only evidence on or after YYYY-MM-DD\n  --show\n",
+  "work linkedin": "usage: careerbrew work linkedin [-h] [--role ROLE] [--max MAX] [--since SINCE]\n                                [--show] [--pack]\n\noptions:\n  -h, --help     show this help message and exit\n  --role ROLE    e.g. \"Senior Software Engineer, Payments\"\n  --max MAX\n  --since SINCE  only evidence on or after YYYY-MM-DD\n  --show\n  --pack         write a private proof pack page: accomplishments, public\n                 proof links, and a suggested LinkedIn headline, about text\n                 and bullets (public facts only)\n",
   "work task-set": "usage: careerbrew work task-set [-h] [--impact IMPACT] [--urgency URGENCY]\n                                [--hours HOURS]\n                                task\n\npositional arguments:\n  task\n\noptions:\n  -h, --help         show this help message and exit\n  --impact IMPACT    1 to 5\n  --urgency URGENCY  1 to 5\n  --hours HOURS      your estimate in hours\n",
   "work impact": "usage: careerbrew work impact [-h] [--expect EXPECT] [--who WHO]\n                              [--metric METRIC] [--result RESULT]\n                              [--evidence EVIDENCE] [--not-sure]\n                              task\n\npositional arguments:\n  task\n\noptions:\n  -h, --help           show this help message and exit\n  --expect EXPECT      at the start: the hypothesis, what should change\n  --who WHO            at the start: who benefits\n  --metric METRIC      at the start: the metric that will show it\n  --result RESULT      at delivery: the measured result, a number when you\n                       have one\n  --evidence EVIDENCE  at delivery: a link to a PR, dashboard, or message\n                       (repeatable)\n  --not-sure           the result cannot be checked: it is kept as 'Not sure:\n                       ...'\n",
   "work task": "usage: careerbrew work task [-h] [--impact IMPACT] [--urgency URGENCY]\n                            [--hours HOURS] [--competencies COMPETENCIES]\n                            [--due DUE] [--source {user,agent}] [--why WHY]\n                            [--link LINK]\n                            title\n\npositional arguments:\n  title\n\noptions:\n  -h, --help            show this help message and exit\n  --impact IMPACT\n  --urgency URGENCY\n  --hours HOURS\n  --competencies COMPETENCIES\n  --due DUE\n  --source {user,agent}\n                        who adds it; agents must pass agent (default: user in\n                        a terminal, agent otherwise)\n  --why WHY             why it was added (required for agents); URLs in it\n                        become links in the web app\n  --link LINK           a full https:// link to what the task needs (a file, a\n                        ticket, a channel), or LABEL=URL; repeat for more\n",

@@ -23,6 +23,7 @@ pub const RESOURCE_KINDS: &[&str] = &[
     "knowledge",
     "rubrics",
     "commands",
+    "proofs",
 ];
 const LIST_POLICY: &[&str] = &[
     "allowed_routes",

@@ -114,6 +114,7 @@ const RESOURCE_KINDS: &[&str] = &[
     "knowledge",
     "rubrics",
     "commands",
+    "proofs",
 ];
 
 fn plugin_error() -> TransferError {

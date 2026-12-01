@@ -1,6 +1,6 @@
 import type { IndieBoard, IndieProject } from "../src/api";
 
-// US-118: a synthetic Indie board for the browser and visual tests. The seed has no personal repos (they would
+// US-119: a synthetic Indie board for the browser and visual tests. The seed has no personal repos (they would
 // need git repos and gh), so the tests answer /api/indie with this board. Dates come from the test clock.
 
 const shift = (today: string, days: number): string => {

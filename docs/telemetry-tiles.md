@@ -169,7 +169,7 @@ ORDER BY week, installs DESC
 
 ## Indie dashboard use per week
 
-- **Question**: do owners open the Indie dashboard (US-118), in the web app or the CLI?
+- **Question**: do owners open the Indie dashboard (US-119), in the web app or the CLI?
 - **Reads**: `web.view` with `route` `indie`, and `cli.run` with `command` `indie.dashboard`. Never a user count, an amount, or a project name: neither event carries one.
 - **Empty until**: an install that said yes opens the Indie view or runs `careerbrew indie dashboard`.
 

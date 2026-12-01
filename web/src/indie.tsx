@@ -6,7 +6,7 @@ import { friendlyDay } from "./dates";
 import { useData } from "./useData";
 import { DataTable, Empty, Section, State } from "./views";
 
-// US-118: every personal project on one page. The summary table first (attention order, one row per project, a
+// US-119: every personal project on one page. The summary table first (attention order, one row per project, a
 // totals footer), then one card per project with every fact, its source, and why a fact is unknown. Money and
 // user numbers show only here, on the owner's own page.
 

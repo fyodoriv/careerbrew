@@ -46,7 +46,7 @@ from urllib.parse import SplitResult, parse_qs, unquote, urlsplit
 from . import config, events, machine, paths, plugins, store, telemetry
 
 DIST = paths.REPO_ROOT / "web" / "dist"
-# Personal-only reads: a corporate-role machine answers 403 (job-hunt data and the indie dashboard, US-118).
+# Personal-only reads: a corporate-role machine answers 403 (job-hunt data and the indie dashboard, US-119).
 JOB_PATHS = ("/api/jobs", "/api/interviews", "/api/cards", "/api/library", "/api/explanations", "/api/exercises", "/api/drill", "/api/indie")
 
 
@@ -463,7 +463,7 @@ def time_saved_view() -> dict[str, Any]:
 
 
 def indie_view() -> dict[str, Any]:
-    """The Indie view (US-118): every personal project on one page, from the cache unless it is older than
+    """The Indie view (US-119): every personal project on one page, from the cache unless it is older than
     `indie_dashboard.CACHE_HOURS`. The owner's own browser sees user counts and money; nothing else does."""
     from . import indie_dashboard
 
