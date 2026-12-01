@@ -326,6 +326,25 @@ def test_level_median_skips_senior_staff_on_a_ladder_listed_high_to_low(home):
     assert levels.level_median("LadderCo", 3) == 250000, "senior staff is not senior"
 
 
+def test_level_median_is_none_when_no_level_has_the_wanted_name(home):
+    """A band whose levels are all named otherwise ("Lead Engineer") has no staff, senior or principal median."""
+    _band([("L4", "Lead Engineer", 350000), ("L5", "Distinguished Engineer", 500000)])
+    assert [levels.level_median("LadderCo", s) for s in (3, 4, 5)] == [None, None, None]
+
+
+def test_level_median_is_none_for_a_bands_file_that_is_not_a_map(home):
+    store.write_json(levels.bands_path(), [{"ladderco": {}}])
+    assert levels.level_median("LadderCo", 4) is None
+
+
+def test_level_median_skips_a_true_or_false_median(home):
+    _band([("L6", "Staff Engineer", 400000)])
+    bands = store.read_json(levels.bands_path(), {})
+    bands["ladderco"]["levels"].insert(0, {"level": "L6", "name": "Staff", "median": True})
+    store.write_json(levels.bands_path(), bands)
+    assert levels.level_median("LadderCo", 4) == 400000, "a bool is not a pay number"
+
+
 @pytest.mark.parametrize(
     "text",
     [
