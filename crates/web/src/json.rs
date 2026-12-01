@@ -7,7 +7,10 @@ pub enum J {
     Null,
     Bool(bool),
     Int(i64),
+    /// An integer of any size, as its decimal text.
+    Num(String),
     Str(String),
+    List(Vec<J>),
     Obj(Vec<(String, J)>),
 }
 
@@ -52,7 +55,18 @@ fn write(out: &mut String, value: &J) {
         J::Bool(true) => out.push_str("true"),
         J::Bool(false) => out.push_str("false"),
         J::Int(v) => out.push_str(&v.to_string()),
+        J::Num(v) => out.push_str(v),
         J::Str(v) => string(out, v),
+        J::List(items) => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                write(out, item);
+            }
+            out.push(']');
+        }
         J::Obj(items) => {
             out.push('{');
             for (i, (key, item)) in items.iter().enumerate() {
@@ -93,6 +107,14 @@ mod tests {
             r#"{"signed_in": true, "days_left": 10, "cookie": false, "note": "caf\u00e9 \"q\" \ud83d\ude00\n", "none": null}"#
         );
         assert_eq!(dumps(&J::Obj(vec![])), "{}");
+        assert_eq!(
+            dumps(&J::List(vec![
+                J::Num("12345678901234567890".into()),
+                J::Null
+            ])),
+            "[12345678901234567890, null]"
+        );
+        assert_eq!(dumps(&J::List(vec![])), "[]");
         assert_eq!(dumps(&s("\u{7f}")), "\"\\u007f\"");
     }
 }

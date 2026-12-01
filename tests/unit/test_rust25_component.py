@@ -83,7 +83,9 @@ def test_forwarded_routes_reach_the_python_handler_unchanged(candidate: Path, tm
                 row[side]["headers"] = [h for h in row[side]["headers"] if h[0] != "content-length"]
         assert row["python"] == row["native"], row["case"]
     statuses = {r["case"]: r["native"]["status"] for r in rows}
-    assert statuses["forward-config"] == 200
+    assert statuses["config-get"] == 200
+    assert statuses["config-post-ok"] == 200
+    assert statuses["config-post-unknown-key"] == 400
     assert statuses["forward-post-not-object"] == 400
     assert statuses["forward-put"] == 501
 

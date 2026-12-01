@@ -3,11 +3,14 @@
 //! Native here: the host check, the token and its sign-in cookie
 //! (`/api/session`), the corporate job-path guard, the response headers (CSP
 //! and the rest), the error envelopes, `/api/changes`, `/api/tab-key`, unknown
-//! GET routes and the built web files. Every other route is forwarded to the
+//! GET routes and the built web files. A route marked `Ported` is answered by
+//! `views` when its input has a shape the native view serves, and forwarded
+//! otherwise. Every other route is forwarded to the
 //! Python handler (`careerbrew serve` on a private port) through `ROUTES`,
 //! which names the migration step that owns each one. The Python handler keeps
 //! its response cache, its warmer and its POST cache clears for the routes it
-//! answers, so cached views behave exactly as before.
+//! answers, so cached views behave exactly as before; a native POST asks it
+//! to clear its cache too (`clear_python_cache`).
 
 use crate::http::{self, Request, Response};
 use crate::json::{self, J};
@@ -50,6 +53,9 @@ type SessionResult = Result<(J, Vec<(String, String)>), Result<ApiError, String>
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Owner {
     Native,
+    /// Answered by `views` once the named step has merged; a shape the view
+    /// does not serve is forwarded to the Python handler.
+    Ported(&'static str),
     Python(&'static str),
 }
 
@@ -94,7 +100,7 @@ const fn post_prefix(path: &'static str, owner: Owner) -> Route {
     }
 }
 
-use Owner::{Native, Python};
+use Owner::{Native, Ported, Python};
 
 /// Every API route of `server.py`, with its owner. `/api/session*` and the
 /// static files are handled before this table, natively.
@@ -128,7 +134,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/reports", Python("rust-24")),
     get_prefix("/api/reports/", Python("rust-24")),
     get("/api/time-saved", Python("rust-24")),
-    get("/api/config", Python("rust-02")),
+    get("/api/config", Ported("rust-02")),
     get("/api/actions", Python("rust-26")),
     get("/api/setup", Python("rust-07")),
     get("/api/cards", Python("rust-20")),
@@ -152,7 +158,7 @@ pub const ROUTES: &[Route] = &[
     post_prefix("/api/tasks/", Python("rust-09")),
     post_prefix("/api/actions/", Python("rust-26")),
     post("/api/timing", Python("rust-24")),
-    post("/api/config", Python("rust-02")),
+    post("/api/config", Ported("rust-02")),
     post("/api/drill/voice", Python("rust-23")),
     post("/api/teach/complete", Python("rust-21")),
     post("/api/teach/draft", Python("rust-21")),
@@ -651,6 +657,7 @@ impl State {
 
     fn native_get(&self, path: &str) -> Option<J> {
         match path {
+            "/api/config" => crate::views::config_get(&self.ctx),
             "/api/changes" => Some(json::obj(vec![(
                 "version",
                 json::s(version::files_version(self.root(), version::CHANGE_DIRS)),
@@ -680,9 +687,17 @@ impl State {
                 if let Err(e) = self.guard(req, &path) {
                     return Outcome::Answer(send_json(e.status, &json::error(e.message), &[]));
                 }
-                match owner("GET", &path) {
-                    Some(Native) => {
-                        let data = self.native_get(&path).expect("native GET route");
+                let native = match owner("GET", &path) {
+                    Some(Native) => Some(self.native_get(&path).expect("native GET route")),
+                    Some(Ported(step)) => match self.native_get(&path) {
+                        Some(data) => Some(data),
+                        None => return Outcome::Forward(step),
+                    },
+                    Some(Python(step)) => return Outcome::Forward(step),
+                    None => None,
+                };
+                match native {
+                    Some(data) => {
                         emit(
                             self.root(),
                             "web.api",
@@ -695,7 +710,6 @@ impl State {
                         );
                         Outcome::Answer(send_json(200, &data, &[]))
                     }
-                    Some(Python(step)) => Outcome::Forward(step),
                     None => Outcome::Answer(send_json(404, &json::error("no such endpoint"), &[])),
                 }
             }
@@ -707,6 +721,9 @@ impl State {
                     return Outcome::Answer(send_json(e.status, &json::error(e.message), &[]));
                 }
                 match owner("POST", &path) {
+                    Some(Ported(step)) => self
+                        .native_post(req, &path, body)
+                        .unwrap_or(Outcome::Forward(step)),
                     Some(Python(step)) => Outcome::Forward(step),
                     _ => Outcome::Answer(send_json(404, &json::error("no such endpoint"), &[])),
                 }
@@ -714,6 +731,92 @@ impl State {
             // Other methods: the Python handler's own 501 page.
             _ => Outcome::Forward("rust-25"),
         }
+    }
+}
+
+impl State {
+    /// `Handler.do_POST` for a ported route, after the guard: the length
+    /// check, a JSON object body, the view, the cache clear and `web.act`.
+    /// None forwards the request: a bad length or body keeps Python's own
+    /// error text, and a shape the view does not serve keeps Python's answer.
+    fn native_post(&self, req: &Request, path: &str, body: &[u8]) -> Option<Outcome> {
+        let t0 = Instant::now();
+        let length = content_length(req).ok()?;
+        if !(0..=POST_MAX_BYTES).contains(&length) || length as usize != body.len() {
+            return None;
+        }
+        let parsed: serde_json::Value = if body.is_empty() {
+            serde_json::Value::Object(Default::default())
+        } else {
+            serde_json::from_slice(body).ok()?
+        };
+        let answer = match path {
+            "/api/config" => crate::views::config_post(&self.ctx, &parsed)?,
+            _ => return None,
+        };
+        // Python clears its response cache in a `finally`, after any answer.
+        self.clear_python_cache(req);
+        let status = if answer.is_ok() { "ok" } else { "refused" };
+        emit(
+            self.root(),
+            "web.act",
+            vec![
+                ("route", Canon::Str(act_route(path))),
+                ("status", Canon::Str(status.into())),
+                ("ms", int(t0.elapsed().as_millis() as i64)),
+            ],
+        );
+        Some(Outcome::Answer(match answer {
+            Ok(data) => send_json(200, &data, &[]),
+            Err((code, message)) => send_json(code, &json::error(message), &[]),
+        }))
+    }
+
+    /// The owner acted natively: the Python handler's cached views must
+    /// rebuild too. Any POST it answers clears its cache, even one it refuses
+    /// with 404, so send it one to a path it does not know. Best effort: with
+    /// no handler there is no cache.
+    fn clear_python_cache(&self, req: &Request) {
+        let port = self.backend.load(Ordering::SeqCst);
+        if port == 0 {
+            return;
+        }
+        let token = req.header("X-Careerbrew-Token").unwrap_or("");
+        let raw = format!(
+            "POST {CACHE_CLEAR_PATH} HTTP/1.0\r\nX-Careerbrew-Token: {token}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nHost: 127.0.0.1:{port}\r\n\r\n{{}}"
+        );
+        let Ok(mut up) = TcpStream::connect(("127.0.0.1", port)) else {
+            return;
+        };
+        let _ = up.set_read_timeout(Some(Duration::from_secs(30)));
+        if up.write_all(raw.as_bytes()).is_ok() {
+            let mut sink = Vec::new();
+            let _ = up.read_to_end(&mut sink);
+        }
+    }
+}
+
+/// The path a native POST sends to clear the Python handler's cache. It is no
+/// route, so Python answers 404 and changes nothing else.
+pub const CACHE_CLEAR_PATH: &str = "/api/rust25/cache-clear";
+
+/// `_act_route`: the fixed name of a data-changing control; an id never leaves.
+pub fn act_route(path: &str) -> String {
+    let trimmed = path.strip_prefix("/api/").unwrap_or(path).trim_matches('/');
+    let parts: Vec<&str> = trimmed.split('/').collect();
+    if parts[0] == "actions" {
+        return "actions.run".into();
+    }
+    let name = if parts.len() >= 3 {
+        format!("{}.{}", parts[0], parts[parts.len() - 1])
+    } else {
+        parts.join(".")
+    };
+    let name: String = name.chars().take(48).collect();
+    if name.is_empty() {
+        "api".into()
+    } else {
+        name
     }
 }
 
@@ -907,6 +1010,9 @@ mod tests {
         assert_eq!(owner("GET", "/api/nope"), None);
         assert_eq!(owner("POST", "/api/nope"), Some(Python("rust-25")));
         assert_eq!(owner("POST", "/api/tasks/t1/done"), Some(Python("rust-09")));
+        assert_eq!(owner("GET", "/api/config"), Some(Ported("rust-02")));
+        assert_eq!(owner("POST", "/api/config"), Some(Ported("rust-02")));
+        assert_eq!(owner("POST", CACHE_CLEAR_PATH), Some(Python("rust-25")));
         let mut seen = std::collections::HashSet::new();
         for r in ROUTES {
             assert!(
@@ -922,6 +1028,14 @@ mod tests {
         assert_eq!(route_name("/api/library/secret-page"), "library.page");
         assert_eq!(route_name("/api/feed/asks"), "feed.asks");
         assert_eq!(route_name("/api/"), "api");
+    }
+
+    #[test]
+    fn act_routes_follow_python() {
+        assert_eq!(act_route("/api/config"), "config");
+        assert_eq!(act_route("/api/actions/x.y"), "actions.run");
+        assert_eq!(act_route("/api/promises/p1/done"), "promises.done");
+        assert_eq!(act_route("/api/"), "api");
     }
 
     #[test]
