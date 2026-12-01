@@ -181,62 +181,6 @@ fn start_and_checkup_hand_over_to_python_with_the_same_output() {
     assert_same(&h, &["checkup", "--offline"], true, "checkup");
 }
 
-/// The first lines `serve` prints, up to its stop hint; the server is then
-/// stopped. Python and the native hand-over print the same lines.
-fn serve_lines(home: &Home, port: &str, native: bool) -> Vec<String> {
-    use std::io::BufRead;
-    let mut cmd = if native {
-        let mut cmd = Command::new(BIN);
-        cmd.args(["serve", "--port", port]);
-        base(&mut cmd, home);
-        cmd
-    } else {
-        let mut cmd = python(home, &["serve", "--port", port]);
-        cmd.env("CAREERBREW_NATIVE", "off");
-        cmd
-    };
-    let mut child = cmd
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .unwrap();
-    let reader = std::io::BufReader::new(child.stdout.take().unwrap());
-    let mut out = Vec::new();
-    for line in reader.lines() {
-        let line = line.unwrap();
-        let last = line.contains("Ctrl-C stops it");
-        out.push(line);
-        if last {
-            break;
-        }
-    }
-    let _ = child.kill();
-    let _ = child.wait();
-    out
-}
-
-#[test]
-fn serve_hands_over_to_the_python_server() {
-    let h = prepare_setup(&Setup {
-        id: "rust28a-serve",
-        cli: &[],
-        files: &[ZONE, PLAIN],
-    });
-    let want_port = free_port().to_string();
-    let want = serve_lines(&h, &want_port, false);
-    let port = free_port().to_string();
-    let got = serve_lines(&h, &port, true);
-    assert!(!got.is_empty(), "serve: no output natively");
-    let normalize = |lines: &[String], port: &str| -> Vec<String> {
-        lines.iter().map(|l| l.replace(port, "PORT")).collect()
-    };
-    assert_eq!(
-        normalize(&want, &want_port),
-        normalize(&got, &port),
-        "serve"
-    );
-}
-
 #[test]
 fn a_missing_python_refuses_the_hand_over() {
     let h = prepare_setup(&Setup {
@@ -244,11 +188,7 @@ fn a_missing_python_refuses_the_hand_over() {
         cli: &[],
         files: &[ZONE, PLAIN],
     });
-    for args in [
-        vec!["start", "--no-watch"],
-        vec!["serve"],
-        vec!["checkup", "--offline"],
-    ] {
+    for args in [vec!["start", "--no-watch"], vec!["checkup", "--offline"]] {
         let mut cmd = Command::new(BIN);
         cmd.args(&args);
         base(&mut cmd, &h);

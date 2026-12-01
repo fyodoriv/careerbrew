@@ -7,10 +7,10 @@
 //! would start, stop or replace a server, write a notification, or open a run
 //! page refuses (exit 64), and Python runs it.
 //!
-//! `start`, `serve` and `checkup` are long or streaming runs: the native
+//! `start` and `checkup` are long or streaming runs: the native
 //! binary checks its arguments, then hands the process over (`exec`) to the
-//! checkout's Python with `CAREERBREW_NATIVE=off`, so the web server, the
-//! watcher and the checkup steps print live, to the same terminal, with the
+//! checkout's Python with `CAREERBREW_NATIVE=off`, so the watcher and the
+//! checkup steps print live, to the same terminal, with the
 //! same exit code. The console script starts these routes with inherited
 //! streams (`cli.NATIVE_HANDOFF`). A missing Python refuses (exit 64).
 use super::Ctx;
@@ -29,7 +29,7 @@ use std::time::Duration;
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust28a.rs`.
-pub const COMMANDS: &[&str] = &["open", "notify.open", "start", "serve", "checkup"];
+pub const COMMANDS: &[&str] = &["open", "notify.open", "start", "checkup"];
 
 /// `serve_port`'s default in `config.py`.
 const DEFAULT_PORT: i64 = 8765;
@@ -39,7 +39,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
         "open" => open(args, ctx),
         "notify.open" => notify_open(args, ctx),
-        "start" | "serve" | "checkup" => handoff(name, args),
+        "start" | "checkup" => handoff(name, args),
         _ => None,
     }
 }
@@ -211,11 +211,6 @@ impl Drop for Held {
 fn handoff_argv(name: &str, args: &Parsed) -> Option<Vec<String>> {
     let mut argv = vec![name.to_owned()];
     match name {
-        "serve" => {
-            let port = args.int("port").unwrap_or(DEFAULT_PORT);
-            argv.push("--port".into());
-            argv.push(port.to_string());
-        }
         "start" => {
             for (dest, flag) in [
                 ("no_watch", "--no-watch"),

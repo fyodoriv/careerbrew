@@ -1,2 +1,2 @@
-crates/cbcli/src/steps/rust28a.rs,keep-native,rust-00,native CLI handlers owned by step rust28a: open and notify open against the running web app; start and serve and checkup hand the process over to Python
-crates/cbcli/tests/step_rust28a.rs,keep-native,rust-00,native CLI parity tests for step rust28a with a process-level harness (free port; Python-started server; fake browser; stop guard); start and checkup and serve hand-over cases; refused cases
+crates/cbcli/src/steps/rust28a.rs,keep-native,rust-00,native CLI handlers owned by step rust28a: open and notify open against the running web app; start and checkup hand the process over to Python
+crates/cbcli/tests/step_rust28a.rs,keep-native,rust-00,native CLI parity tests for step rust28a with a process-level harness (free port; Python-started server; fake browser; stop guard); start and checkup hand-over cases; refused cases

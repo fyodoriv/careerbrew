@@ -183,7 +183,7 @@ open native
 report.latest native
 report.list native
 report.public native
-serve native
+serve python
 web.rotate-token native
 changes native
 research.page native

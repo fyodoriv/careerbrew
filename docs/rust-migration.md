@@ -3521,20 +3521,25 @@ opener. They refuse (exit 64) when no server answers (Python starts one),
 for `open --report`, and for `notify open <id>` (it marks the notification
 read first). Tests: `crates/cbcli/tests/step_rust28a.rs` starts the Python
 server on a free port, uses a fake browser, and stops the server on drop.
-`start`, `serve` and `checkup` route native too (232 of 252), as a
-hand-over: the binary reads the parsed arguments, rebuilds the argv, and
-`exec`s the checkout's Python (`CAREERBREW_NATIVE_PYTHON`, else
-`.venv/bin/python` in `CAREERBREW_NATIVE_REPO`) with `CAREERBREW_NATIVE=off`.
-The console script runs these three routes with shared streams
-(`cli.NATIVE_HANDOFF`, `CAREERBREW_NATIVE_HANDOFF=1`), so the server's
-readiness line, the watcher and the checkup steps print live, and the exit
-code is Python's. Python still does the work: the bodies of `start` (init,
-watcher, web start, refresh, day log, inbox, run page) and `checkup` (about
-ten Python steps and a run page) are not ported yet. A missing Python refuses
-(exit 64) before any output, and the binary keeps its refusal line off the
-shared stderr. Tests: `step_rust28a.rs` compares `start` with its three
-`--no-*` flags and `checkup --offline` with Python (`assert_same`), the first
-`serve` lines on two free ports, and the refusal with a missing Python.
+`start` and `checkup` route native too (231 of 252), as a hand-over: the
+binary reads the parsed arguments, rebuilds the argv, and `exec`s the
+checkout's Python (`CAREERBREW_NATIVE_PYTHON`, else `.venv/bin/python` in
+`CAREERBREW_NATIVE_REPO`) with `CAREERBREW_NATIVE=off`. The console script
+runs these routes with shared streams (`cli.NATIVE_HANDOFF`,
+`CAREERBREW_NATIVE_HANDOFF=1`), so the watcher and the checkup steps print
+live, and the exit code is Python's. Python still does the work: the bodies
+of `start` and `checkup` are not ported yet. A missing Python refuses (exit
+64) before any output. Tests: `step_rust28a.rs` compares `start` with its
+three `--no-*` flags and `checkup --offline` with Python, and the refusal
+with a missing Python.
+
+`serve` stays `python`. `server.start_background` records the pid of the
+`careerbrew serve` process it starts and checks it against the port's
+listener. Through the hand-over that listener is a grandchild (console
+script, native binary, then Python), so the tracked pid and the listener
+differ, and US-37, US-71 and US-72 failed on hosted CI ("untracked server on
+the port"). A native `serve` needs the native server itself, or a start that
+runs the binary directly.
 
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
 `native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
