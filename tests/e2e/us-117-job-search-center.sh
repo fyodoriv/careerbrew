@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# e2e: weight: 40  (usual seconds on a hosted runner; scripts/e2e.sh E2E_SHARD)
+# US-117: the job-search command center. One read-only page from the data careerbrew already keeps: the target and
+# its timeline, the openings by source, the job news page, the pipeline, hours, and the next 3 actions.
+source "$(dirname "$0")/lib.sh"
+browser_story  # own port and output folder: browser stories run in parallel
+cb init >/dev/null
+# 1. The builder and the endpoint on synthetic data: the timeline, openings, news, follow-ups, the empty folder,
+#    a read that writes nothing, and the corporate refusal.
+out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_job_search_center.py 2>&1)" || { echo "$out"; fail "command center tests"; }
+expect "$out" " passed" "timeline, openings by source, news, follow-ups, next 3 actions, read-only, corporate refusal"
+# 2. The CLI feeds the page: a job-search goal is the target the timeline plans back from.
+expect "$(cb goals set "Staff engineer, remote" --kind job-search --date 2027-04-05)" "Staff engineer, remote" "a job-search goal sets the target"
+# 3. The web app on the shared seed: every block shows, the openings name their source, nothing is written.
+cd "$ROOT/web"
+out="$(env -u CAREERBREW_HOME -u CAREERBREW_NOW npx playwright test --reporter=line e2e/job-search.spec.ts 2>&1)" || { echo "$out"; fail "command center e2e"; }
+expect "$out" "2 passed" "Command center shows every block from the seed, and a target with its milestones and a follow-up"
+[ -s "$CAREERBREW_E2E_OUT/job-search-center.png" ] || fail "screenshot of the Command center"
+echo "ok US-117 job search command center"
