@@ -17,9 +17,7 @@
 //! It writes `out/field.json` (a plaintext-by-design folder) only when the
 //! text changed, as `store.write_json_if_changed` does.
 //!
-//! `metrics weekly` stays on Python: its `collect` runs `review.run`, which
-//! reads the job, tutor and interview data and appends a sealed
-//! `review.jsonl` row.
+//! `metrics weekly` is served by `rust28e3.rs`.
 //!
 //! The helpers below are private copies of the ones in `rust24.rs`.
 use super::Ctx;
