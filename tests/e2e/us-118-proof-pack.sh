@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# US-117: a private proof pack of work accomplishments with a LinkedIn draft; public facts only.
+# US-118: a private proof pack of work accomplishments with a LinkedIn draft; public facts only.
 # Synthetic data and a synthetic plugin only. CANARYZEBRA9 is a planted internal project name
 # that only the plugin's own terms file lists: it must never print or reach the page.
 source "$(dirname "$0")/lib.sh"
@@ -53,4 +53,4 @@ for bad in "$INTERNAL" "PROJ-77" "PROJ-5" "billing-core" "canary-internal" "$CAN
 done
 refute "$out$summary" "Mentored" "stdout and the summary hold counts only"
 event_seen report.write
-echo "ok US-117"
+echo "ok US-118"

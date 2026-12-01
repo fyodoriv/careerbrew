@@ -59,7 +59,7 @@ policy:
 
 ## Proof rows
 
-Any plugin can add accomplishment rows to the proof pack (US-117). `provides.proofs` names one or more YAML files in the plugin. careerbrew only reads them: no plugin code runs.
+Any plugin can add accomplishment rows to the proof pack (US-118). `provides.proofs` names one or more YAML files in the plugin. careerbrew only reads them: no plugin code runs.
 
 ```yaml
 # proofs.yaml

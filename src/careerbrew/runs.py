@@ -721,7 +721,7 @@ def search_plan(plan: dict[str, Any]) -> Run:
 
 
 def proof_pack(pack: dict[str, Any]) -> Run:
-    """The private proof pack (US-117): each accomplishment with its proofs, and a suggested LinkedIn profile.
+    """The private proof pack (US-118): each accomplishment with its proofs, and a suggested LinkedIn profile.
 
     Only text that passed the public-facts filter (`work.proofs`) reaches the page's tables; a dropped item
     shows as "held back: internal" with no text. Labels, counts and the headline are careerbrew's own words."""

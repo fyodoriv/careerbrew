@@ -1620,7 +1620,7 @@ def cmd_work_linkedin(a: argparse.Namespace) -> int:
 
 
 def _proof_pack(a: argparse.Namespace) -> int:
-    """The private proof pack (US-117): a run page only; stdout holds the page path and counts, never the text."""
+    """The private proof pack (US-118): a run page only; stdout holds the page path and counts, never the text."""
     from . import report, runs
     from .work import proofs
 

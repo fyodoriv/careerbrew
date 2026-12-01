@@ -1,4 +1,4 @@
-"""The proof-pack successors only add the `--pack` flag to `work linkedin` (US-117).
+"""The proof-pack successors only add the `--pack` flag to `work linkedin` (US-118).
 
 v9 added it to the frozen income-v8 reference; v10 adds it to telemetry-users-v9,
 which main gained in parallel (#365).

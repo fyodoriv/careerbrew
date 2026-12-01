@@ -1,4 +1,4 @@
-"""US-117: the private proof pack (`careerbrew work linkedin --pack`). Synthetic data and a synthetic plugin only."""
+"""US-118: the private proof pack (`careerbrew work linkedin --pack`). Synthetic data and a synthetic plugin only."""
 
 import json
 

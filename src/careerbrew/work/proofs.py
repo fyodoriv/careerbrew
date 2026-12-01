@@ -1,4 +1,4 @@
-"""A private proof pack (US-117): accomplishments, their proof links, and a suggested LinkedIn profile.
+"""A private proof pack (US-118): accomplishments, their proof links, and a suggested LinkedIn profile.
 
 Rows come from the evidence log and from every installed plugin that `provides: {proofs: <files>}`.
 A plugin proof file is YAML: `proofs: [{title, impact, at, tags, metric, ticket, links}]`, where each
