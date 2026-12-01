@@ -9,6 +9,7 @@ telemetry.status native
 telemetry.on native
 telemetry.off native
 telemetry.send native
+telemetry.users python
 telemetry.record-install native
 actions native
 start python

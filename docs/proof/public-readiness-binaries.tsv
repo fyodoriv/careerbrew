@@ -39,11 +39,11 @@ web/visual/__screenshots__/us-102-work-day-start.spec.ts/github-repair-form-phon
 web/visual/__screenshots__/us-107-standing-rules.spec.ts/rules-read-desktop-darwin.png	generated	8d3c47ee23104ece193c46704e78967859cf5736814d85a790e6202cb63f84eb	web/visual/us-107-standing-rules.spec.ts
 web/visual/__screenshots__/us-107-standing-rules.spec.ts/rules-read-desktop-linux.png	generated	71b5a48fe8a34383c62091de716c9d9c172bc7093833f1a1747379ffdd2d6b34	web/visual/us-107-standing-rules.spec.ts
 web/visual/__screenshots__/us-107-standing-rules.spec.ts/rules-read-phone-darwin.png	generated	1b23d531efb9b38271a4416f888f24a274f16256f9c80b63b73f22a373f4ad75	web/visual/us-107-standing-rules.spec.ts
-web/visual/__screenshots__/us-107-standing-rules.spec.ts/rules-read-phone-linux.png	generated	f1e795ffa14c8c0dc0d58a06f414cb028071025cf4fe3a5b9f5817b58252ce61	web/visual/us-107-standing-rules.spec.ts
+web/visual/__screenshots__/us-107-standing-rules.spec.ts/rules-read-phone-linux.png	generated	fe3726579255af7d4590c048fb75a2a9c70efe2b3786c7bb3b72091b8efa103e	web/visual/us-107-standing-rules.spec.ts
 web/visual/__screenshots__/us-107-standing-rules.spec.ts/rules-write-desktop-darwin.png	generated	66f8885c7d9afe3c17bb85b1385ce222bc7f1a37056b9f52335e328f28f75fdc	web/visual/us-107-standing-rules.spec.ts
 web/visual/__screenshots__/us-107-standing-rules.spec.ts/rules-write-desktop-linux.png	generated	36dd2634791291302c87519700d231a100468a7daa36117b43998c7f7de47895	web/visual/us-107-standing-rules.spec.ts
 web/visual/__screenshots__/us-107-standing-rules.spec.ts/rules-write-phone-darwin.png	generated	480e0f369f0b0bb8c353ef85f09afead9ca6ce9b6df75484234690527499576a	web/visual/us-107-standing-rules.spec.ts
-web/visual/__screenshots__/us-107-standing-rules.spec.ts/rules-write-phone-linux.png	generated	7426da175ed88b7e5e386dc691845308c0871a78878a697eb5909a3e9537c55e	web/visual/us-107-standing-rules.spec.ts
+web/visual/__screenshots__/us-107-standing-rules.spec.ts/rules-write-phone-linux.png	generated	ebbbe61c6be4db26b980173398bb1e5bfefc017b97e2b1049cfbcc6c12f2a194	web/visual/us-107-standing-rules.spec.ts
 web/visual/__screenshots__/us-11-review.spec.ts/outcome-metrics-desktop-darwin.png	generated	650d746131d67df33a56509d12477e69169cbde4ff012de9268eea06f543cb3f	web/visual/us-11-review.spec.ts
 web/visual/__screenshots__/us-11-review.spec.ts/outcome-metrics-desktop-linux.png	generated	32004071499c2db313bee7105709542f5f980a210e7ddd506a4095fa502a7451	web/visual/us-11-review.spec.ts
 web/visual/__screenshots__/us-11-review.spec.ts/outcome-metrics-phone-darwin.png	generated	2c72f67f56a18fd9ad5e93b919d9681f6a4cd596335e40566ba7fe76f9fc49c4	web/visual/us-11-review.spec.ts
@@ -109,7 +109,7 @@ web/visual/__screenshots__/us-33-patterns.spec.ts/shared-patterns-desktop-linux.
 web/visual/__screenshots__/us-33-patterns.spec.ts/shared-patterns-phone-darwin.png	generated	7cb2723fbe8ed94e02140628f00c46246ac9271c6e04426fc923566b3245f0c3	web/visual/us-33-patterns.spec.ts
 web/visual/__screenshots__/us-33-patterns.spec.ts/shared-patterns-phone-linux.png	generated	70215e9b87826f8a98e4200616178b9790b818255883112b1ad9f6f8aebabd47	web/visual/us-33-patterns.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-actions-desktop-darwin.png	generated	a399ccf9348437fd970b94cd960028fc25c3416bca42b31f333c8e9d5374da96	web/visual/us-35-web-app.spec.ts
-web/visual/__screenshots__/us-35-web-app.spec.ts/view-actions-desktop-linux.png	generated	21657476ca573ef02fe7b0152581de30331801fa4e19cb0f41fc4c45f29b640a	web/visual/us-35-web-app.spec.ts
+web/visual/__screenshots__/us-35-web-app.spec.ts/view-actions-desktop-linux.png	generated	cd16e782aba71b828736907ae09f835a55a4316df3ba12df973722b558690ac5	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-actions-phone-darwin.png	generated	31eeb20216aa7ffdab0adfd4973a40ede93653473005916db2a1f7b272d6d6fb	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-actions-phone-linux.png	generated	780d02ee8e28c527cae2c69d49b2fc69d389fe945d3620631ec5ebfe37aaac7b	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-dashboard-desktop-darwin.png	generated	b018bf7083266cecbc36192161c249f945109f87d29e8c7ef5d829986a4a51b4	web/visual/us-35-web-app.spec.ts
