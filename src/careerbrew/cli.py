@@ -1604,6 +1604,16 @@ def cmd_work_project(a: argparse.Namespace) -> int:
 
 
 def cmd_work_linkedin(a: argparse.Namespace) -> int:
+    if a.since:
+        from datetime import date as _date
+
+        try:
+            ok = bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", a.since)) and _date.fromisoformat(a.since) is not None
+        except ValueError:
+            ok = False
+        if not ok:
+            say("--since takes a date as YYYY-MM-DD, such as 2026-09-01")
+            return 2
     if a.pack:
         return _proof_pack(a)
     r = linkedin.build(role=a.role or "", max_bullets=a.max, since=a.since)

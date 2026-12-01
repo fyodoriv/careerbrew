@@ -144,3 +144,60 @@ def test_the_run_page_builder_keeps_text_out_of_the_labels():
     labels = " ".join(i.label + i.evidence + i.why for i in r.done + r.blockers + r.next) + r.headline
     assert "Cut p99" not in labels
     assert r.counts["held_links"] == 1 and r.counts["links_kept"] == 1
+
+
+# ---------- robustness: common plugin YAML shapes and bad input never crash the pack ----------
+
+PUBLIC_ROW = "  - {title: Wrote the public design guide for the parser, at: '2026-09-02', impact: cut review time 30%, tags: [design]}\n"
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        "  - {title: Cut build time in half for the parser, at: 2026-09-01}\n",  # an unquoted date next to a quoted one
+        "  - {title: Cut build time in half for the parser, impact: 40}\n",  # a number, not text
+        "  - title: Cut build time in half for the parser\n    tags:\n",  # an empty tags list
+        "  - {title: Cut build time in half for the parser, tags: [[impact]]}\n",  # a list inside the tags
+    ],
+    ids=["date-at", "int-impact", "empty-tags", "nested-tags"],
+)
+def test_a_common_plugin_row_shape_never_crashes_the_pack(home, tmp_path, capsys, row):
+    home.mkdir(parents=True, exist_ok=True)
+    _plugin(tmp_path, "proofs:\n" + PUBLIC_ROW + row)
+    assert main(["work", "linkedin", "--pack"]) == 0
+    got = capsys.readouterr()
+    assert "proof-pack: " in got.out
+    assert "Traceback" not in got.out + got.err
+    assert len(proofs.build()["rows"]) == 2, "both rows are read; none is lost to the bad type"
+
+
+def test_a_malformed_link_is_held_back_not_a_crash(home, tmp_path, capsys):
+    home.mkdir(parents=True, exist_ok=True)
+    _plugin(tmp_path, "proofs:\n  - {title: Wrote the public design guide for the parser, links: ['https://[bad/x/y']}\n")
+    pack = proofs.build()
+    assert pack["held"]["links"] == 1 and pack["rows"][0]["links"] == []
+    assert main(["work", "linkedin", "--pack"]) == 0
+    assert "Invalid IPv6" not in capsys.readouterr().out
+
+
+def test_a_proofs_file_with_invalid_yaml_is_skipped_and_counted(home, tmp_path, capsys):
+    home.mkdir(parents=True, exist_ok=True)
+    _plugin(tmp_path, "proofs: [unclosed, {title: x\n")
+    assert proofs.build()["skipped"] == 1
+    assert main(["work", "linkedin", "--pack"]) == 0
+    got = capsys.readouterr()
+    assert "proof-pack: " in got.out and "Traceback" not in got.out + got.err
+
+
+@pytest.mark.parametrize("since", ["yesterday", "2026-13-01", "2026-9-1"])
+def test_since_must_be_an_iso_date(home, capsys, since):
+    home.mkdir(parents=True, exist_ok=True)
+    assert main(["work", "linkedin", "--pack", "--since", since]) == 2
+    assert "--since takes a date as YYYY-MM-DD" in capsys.readouterr().out
+    assert list(home.glob("out/reports/proof-pack-*.html")) == [], "no page is written"
+
+
+def test_an_iso_since_is_accepted(home, capsys):
+    home.mkdir(parents=True, exist_ok=True)
+    assert main(["work", "linkedin", "--pack", "--since", "2026-09-01"]) == 0
+    assert "proof-pack: " in capsys.readouterr().out
