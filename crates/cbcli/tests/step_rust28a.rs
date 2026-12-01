@@ -164,3 +164,78 @@ fn open_and_notify_open_refuse_when_they_would_start_or_write() {
     assert_refused(&h, &["open", "--report", "latest"], "open --report");
     assert_refused(&h, &["notify", "open", "n1"], "notify.open id");
 }
+
+#[test]
+fn start_and_checkup_hand_over_to_python_with_the_same_output() {
+    let h = prepare_setup(&Setup {
+        id: "rust28a-handoff",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    // A run page's name holds the wall-clock second, so each side's stamp
+    // is masked before comparing.
+    same_unstamped(
+        &h,
+        &["start", "--no-watch", "--no-web", "--no-refresh"],
+        "start",
+    );
+    same_unstamped(&h, &["checkup", "--offline"], "checkup");
+}
+
+fn same_unstamped(h: &Home, args: &[&str], label: &str) {
+    let want = stamp_free(observe(h, args, &Side::Python));
+    let direct = stamp_free(observe(h, args, &Side::Native));
+    assert_ne!(direct.code, Some(64), "{label}: refused natively");
+    assert_eq!(direct, want, "{label}: natively");
+    let console = stamp_free(observe(h, args, &Side::Console));
+    assert_eq!(console, want, "{label}: via the console script");
+}
+
+/// Replaces each `-YYYYMMDD-HHMMSS` run page stamp with `-STAMP`.
+fn stamp_free(mut seen: Observed) -> Observed {
+    fn mask(text: &str) -> String {
+        let b = text.as_bytes();
+        let mut out = String::new();
+        let mut i = 0;
+        while i < b.len() {
+            let is_stamp = b[i] == b'-'
+                && i + 16 <= b.len()
+                && b[i + 1..i + 9].iter().all(u8::is_ascii_digit)
+                && b[i + 9] == b'-'
+                && b[i + 10..i + 16].iter().all(u8::is_ascii_digit);
+            if is_stamp {
+                out.push_str("-STAMP");
+                i += 16;
+            } else {
+                let ch = text[i..].chars().next().unwrap();
+                out.push(ch);
+                i += ch.len_utf8();
+            }
+        }
+        out
+    }
+    seen.stdout = mask(&seen.stdout);
+    seen.files = seen.files.iter().map(|f| mask(f)).collect();
+    seen.events = seen.events.iter().map(|e| mask(e)).collect();
+    seen
+}
+
+#[test]
+fn a_missing_python_refuses_the_hand_over() {
+    let h = prepare_setup(&Setup {
+        id: "rust28a-nopython",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    for args in [vec!["start", "--no-watch"], vec!["checkup", "--offline"]] {
+        let mut cmd = Command::new(BIN);
+        cmd.args(&args);
+        base(&mut cmd, &h);
+        let out = cmd
+            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(64), "{args:?}");
+        assert!(out.stdout.is_empty(), "{args:?}");
+    }
+}

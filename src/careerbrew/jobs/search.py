@@ -346,6 +346,8 @@ def income_per_hour() -> tuple[float, dict[str, Any]]:
     except yaml.YAMLError:
         raise SearchError(f"income-per-hour: {where} is not valid YAML") from None
     if prefs is None:
+        if store.read_text(_preferences_path()) is not None:
+            raise SearchError(f"income-per-hour: {where} is empty; set current_pay_cad_year and current_hours_week there (careerbrew data edit {where})")
         raise SearchError(f"income-per-hour: no {where} in your data folder; set current_pay_cad_year and current_hours_week there (careerbrew data edit {where})")
     if not isinstance(prefs, dict):
         raise SearchError(f"income-per-hour: {where} must hold keys and values")
@@ -355,8 +357,10 @@ def income_per_hour() -> tuple[float, dict[str, Any]]:
     pay = _pay(prefs["current_pay_cad_year"])
     hours_week = _plain_number(prefs["current_hours_week"], "current_hours_week", 0, 168)
     weeks = WORKING_WEEKS if prefs.get("working_weeks_year") is None else _plain_number(prefs["working_weeks_year"], "working_weeks_year", 1, 52)
-    if hours_week <= 0:
-        raise SearchError("income-per-hour: current_hours_week is 0; hours worked must be above 0")
+    if hours_week < 1:
+        raise SearchError("income-per-hour: current_hours_week is below 1; hours worked a week must be 1 or more")
+    if pay <= 0:
+        raise SearchError("income-per-hour: current_pay_cad_year is 0; yearly pay must be above 0")
     value = round(pay / (hours_week * weeks), 2)
     return value, {"values": {"income-per-hour": value}, "change_pct": {}, "baseline": None, "started": None}
 

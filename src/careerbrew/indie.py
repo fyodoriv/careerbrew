@@ -187,16 +187,24 @@ def set_bet(ident: str, **fields: Any) -> dict[str, Any]:
             raise IndieError(f"a bet's kind is one of: {', '.join(KINDS)}")
         if k in ("success", "pivot") and not math.isfinite(float(v)):
             raise IndieError(f"{k} is a number")
-        if k in ("hypothesis", "metric", "measure"):
+        if k in ("hypothesis", "metric", "measure", "goal", "users_command", "mrr_command"):
             v = " ".join(str(v).split())
             if len(v) > 400:
                 raise IndieError(f"keep the {k} under 400 characters")
+        if k == "deadline" and v:
+            try:
+                date.fromisoformat(v)
+            except ValueError:
+                raise IndieError("--deadline is a date like 2027-03-31") from None
+        if k == "mrr_stripe" and v and not str(v).startswith(("keychain:", "op://", "env:")):
+            raise IndieError("--mrr-stripe takes a secret reference (keychain:<item>, op://vault/item/field, or env:NAME), never the key itself")
         b[k] = v
-    if b.get("measure"):
-        try:
-            shlex.split(b["measure"])
-        except ValueError:
-            raise IndieError("the measure command has an unbalanced quote") from None
+    for k in ("measure", "users_command", "mrr_command"):
+        if b.get(k):
+            try:
+                shlex.split(b[k])
+            except ValueError:
+                raise IndieError(f"the {k.replace('_', ' ')} has an unbalanced quote") from None
     all_bets[ident] = b
     _save(all_bets)
     return b

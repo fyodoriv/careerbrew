@@ -19,9 +19,9 @@ const HISTORICAL_REFERENCE: &str =
 const HISTORICAL_REFERENCE_SHA256: &str =
     "99cc30068c2264989d166acc38f114494b6252d0a4860a32506af25a53ccbba0";
 const REFERENCE: &str =
-    include_str!("../tests/fixtures/capture/actions-reference-telemetry-users-v9.json");
+    include_str!("../tests/fixtures/capture/actions-reference-indie-dashboard-v11.json");
 const OBSERVER: &str = include_str!("../tests/fixtures/capture/observer/sitecustomize.py");
-const REFERENCE_SHA256: &str = "76278be59bd19c32b56cd24923990630eabfd1d5a032796b6f3909c2fe604684";
+const REFERENCE_SHA256: &str = "5b321c255bd8495896b4f5e35988728591e6ac7be2da286c09c0fd72a42cb71b";
 const LIMIT: u64 = 4 * 1024 * 1024;
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
@@ -116,6 +116,12 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         "xtask/tests/fixtures/capture/http-reference-income-v8.json",
         "xtask/tests/fixtures/capture/actions-reference-telemetry-users-v9.json",
         "xtask/tests/fixtures/capture/http-reference-telemetry-users-v9.json",
+        "xtask/tests/fixtures/capture/actions-reference-proof-pack-v9.json",
+        "xtask/tests/fixtures/capture/http-reference-proof-pack-v9.json",
+        "xtask/tests/fixtures/capture/actions-reference-proof-pack-v10.json",
+        "xtask/tests/fixtures/capture/http-reference-proof-pack-v10.json",
+        "xtask/tests/fixtures/capture/actions-reference-indie-dashboard-v11.json",
+        "xtask/tests/fixtures/capture/http-reference-indie-dashboard-v11.json",
         // rust-03: `careerbrew actions` and /api/actions read their rows from this file.
         "crates/cbcli/registry/registry.json",
     ] {
@@ -187,11 +193,35 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         ),
         (
             "xtask/tests/fixtures/capture/actions-reference-telemetry-users-v9.json",
-            REFERENCE_SHA256,
+            "76278be59bd19c32b56cd24923990630eabfd1d5a032796b6f3909c2fe604684",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-telemetry-users-v9.json",
             "f5e9afe1e2165fb24babb665ba78179b7bbf3539e7d795c89b8f6aadd8909d0e",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-proof-pack-v9.json",
+            "a27dc270b60cd9162bf2ea922be13f4e0672fb277d844eb77f669466fbe42af3",
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-proof-pack-v9.json",
+            "8284174ad54a3988d7664ded440eae2ea3d2d61ae4a0087a8de9567ad363cdbc",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-proof-pack-v10.json",
+            "449dc7a35eea751abd30456f7153be4b4cba1582ea3a80b541caf2c11ffc6737",
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-proof-pack-v10.json",
+            "cc61b830bb4a194bfb72d697350d1bfb61089ed7bc18a53163746d352caf90fb",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-indie-dashboard-v11.json",
+            REFERENCE_SHA256,
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-indie-dashboard-v11.json",
+            "e97869c2cc31bab7eed12ca96195d3ae39661702f73ef79229fded122716df3d",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-rules-promise-v3.json",
@@ -1203,12 +1233,12 @@ pub fn validate(receipt: &Value) -> Result<(), String> {
             != HISTORICAL_REFERENCE.as_bytes()
         || digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
         || fs::read(
-            root.join("xtask/tests/fixtures/capture/actions-reference-telemetry-users-v9.json"),
+            root.join("xtask/tests/fixtures/capture/actions-reference-indie-dashboard-v11.json"),
         )
         .map_err(|_| "current action reference missing")?
             != REFERENCE.as_bytes()
         || receipt["reference_sha256"] != REFERENCE_SHA256
-        || receipt["reference_revision"] != "telemetry-users-v9"
+        || receipt["reference_revision"] != "indie-dashboard-v11"
         || receipt["historical_reference_sha256"] != HISTORICAL_REFERENCE_SHA256
         || receipt["observer_sha256"] != digest(OBSERVER.as_bytes())
     {
@@ -1315,7 +1345,7 @@ fn capture_mode(
         "source_revision": source_revision.trim(),
         "capture_executable_sha256": digest(&fs::read(observer_executable).map_err(|_| "cannot hash capture executable")?),
         "fixture_sha256": digest(CASE.as_bytes()),
-        "reference_sha256": REFERENCE_SHA256, "reference_revision":"telemetry-users-v9", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
+        "reference_sha256": REFERENCE_SHA256, "reference_revision":"indie-dashboard-v11", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
         "sources_before": source_before, "sources_after": sources(root)?,
         "python_before": python_before, "python_after": identity()?,
         "executions": [first, second],
