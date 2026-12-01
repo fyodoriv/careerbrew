@@ -1,0 +1,8 @@
+{
+  "columns": ["count(DISTINCT distinct_id)"],
+  "types": [["count(DISTINCT distinct_id)", "UInt64"]],
+  "results": [[42]],
+  "hogql": "SELECT count(DISTINCT distinct_id) FROM events WHERE and(equals(event, 'cli.run'), greaterOrEquals(timestamp, minus(now(), toIntervalDay(28)))) LIMIT 100",
+  "is_cached": false,
+  "query_status": null
+}
