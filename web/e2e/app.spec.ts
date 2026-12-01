@@ -28,6 +28,7 @@ const views = [
   { name: "Standup", heading: "Order export", text: /^Since \w{3} \w{3} \d{1,2}, 10:00 \(\w{3} \w{3} \d{1,2} standup\) until / },
   { name: "Notifications", heading: /^Open \(\d+\)$/, text: /PagerDuty: a page is assigned to you/ },
   { name: "Week", heading: "Plan ahead", text: /Mon/ },
+  { name: "Command center", heading: "Target and timeline", text: /Next 3 actions/ },
   { name: "Job hunt", heading: "Season strategy", text: /Postings that pass your criteria/ },
   { name: "Interviews", heading: /Shared patterns across \d+ companies/, text: /Typical order/ },
   { name: "Practice", heading: "Progress", text: /Due now/ },
@@ -198,9 +199,9 @@ test("corporate machine: the Job search group never shows and its endpoints are 
   release();
   await expect(nav.getByRole("link", { name: "Today", exact: true })).toBeVisible();
   await expect(nav.locator(".nav-label")).toHaveText(["Plan", "System"]);
-  for (const name of ["Job hunt", "Interviews", "Practice", "Library"]) await expect(nav.getByRole("link", { name, exact: true })).toHaveCount(0);
+  for (const name of ["Command center", "Job hunt", "Interviews", "Practice", "Library"]) await expect(nav.getByRole("link", { name, exact: true })).toHaveCount(0);
   await page.screenshot({ path: `${OUT}/corporate-sidebar.png`, fullPage: true });
-  for (const [id, label] of [["jobs", "Job hunt"], ["interviews", "Interviews"], ["practice", "Practice"], ["library", "Library"]]) {
+  for (const [id, label] of [["search", "Command center"], ["jobs", "Job hunt"], ["interviews", "Interviews"], ["practice", "Practice"], ["library", "Library"]]) {
     await page.evaluate((h) => (window.location.hash = h), `#/${id}`);
     await expect(page.getByRole("heading", { level: 1, name: label })).toBeVisible();
     await expect(page.getByRole("status").filter({ hasText: "job-hunt views are personal-only" })).toBeVisible();
@@ -213,7 +214,7 @@ test("sidebar groups: Work under Plan, Review under System, and Actions says wha
   await expect(nav.locator(".nav-label")).toHaveText(["Plan", "Job search", "System"]);
   const links = (group: string) => nav.locator(".nav-group").filter({ has: page.locator(".nav-label", { hasText: group }) }).getByRole("link");
   await expect(links("Plan")).toHaveText(["Dashboard", "Teach me", "Today", "Standup", "Notifications", "Goals", "Week", "Work"]);
-  await expect(links("Job search")).toHaveText(["Job hunt", "Interviews", "Practice", "Library"]);
+  await expect(links("Job search")).toHaveText(["Command center", "Job hunt", "Interviews", "Practice", "Library"]);
   await expect(links("System")).toHaveText(["Review", "Reports", "Actions", "Setup"]);
   await page.screenshot({ path: `${OUT}/sidebar-groups.png` });
   await nav.getByRole("link", { name: "Actions", exact: true }).click();

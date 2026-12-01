@@ -3558,6 +3558,49 @@ project write; every write, a Google Sheets read, and all of `work linkedin`
 
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` stays `python`: its `collect` runs `review.run`, which reads job, tutor and interview data and appends a sealed `review.jsonl` row.
 
+**rust-28e2 (`crates/cbcli/src/steps/rust28e2.rs`):** `day.sessions-page` (US-115) routes native, in all three forms: the host session list on stdin, `--save-url` and `--show-url`. It ports `daypage.parse` (every error message), `daypage.build` over `careerbrew_workday`'s session listing and open questions, `runs.day_sessions`, and the run page writer (`report.render`, the summary JSON, `latest.*`, pruning and the `report.write` event). The console script reads a piped stdin before it starts the binary and hands the same bytes to Python on a refusal (`NATIVE_STDIN` in `cli.py`). It refuses (exit 64) a redaction input, a host document Python's `json` could read another way (a surrogate escape, a duplicate key, a raw or odd control character, a malformed number), a non-ASCII unknown key, a session or question value of an unexpected type, and a non-boolean `run_pages`. Parity cases: `crates/cbcli/tests/step_rust28e2.rs`. `metrics.weekly` still stays `python` (reason above).
+
+**rust-28a (2026-11-30):** `open` and `notify.open` route native
+(229 of 252). They serve the common case natively: the tracked web app already
+runs and answers to the stored, unexpired token. Under `day/web.lock` the
+binary pings it and hands the signed-in link to `BROWSER`, then the platform
+opener. They refuse (exit 64) when no server answers (Python starts one),
+for `open --report`, and for `notify open <id>` (it marks the notification
+read first). Tests: `crates/cbcli/tests/step_rust28a.rs` starts the Python
+server on a free port, uses a fake browser, and stops the server on drop.
+Three stay `python`, with reasons:
+
+- `serve` runs until it is stopped. The console script captures the native
+  binary's output until exit (`cli._native_route`), so a native `serve`
+  would hide the readiness line that `start_background`, Playwright and the
+  native front wait for. It needs a streaming route first.
+- `start` runs `init`, the watcher, the web start, a refresh, the day log
+  save, the inbox, promises and the checklist, then writes a run page. No
+  part of it is a small native case yet.
+- `checkup` runs about ten Python steps (privacy scan, plugin verify,
+  corporate readiness, evidence collect) and writes a run page. It does not
+  run `scripts/checkup.sh`, contrary to the issue text.
+
+**rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
+`native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
+`crates/cbcli/tests/step_rust28c_policy.rs`). `connect` runs the shared
+`careerbrew_setup::plugins::effective_policy` first, then serves the pipe
+cases with no plugin (token guide plus a missing field, exit 2, or the pipe
+refusal, exit 3). `plugin.new` serves its two argument errors (no plugin
+name; unknown tools with a new `--dir` outside the data root), each with its
+`cli.error` row. Both exit 64 for `--ref`, the outlook device sign-in, a
+terminal, a GitHub `--api` host, an installed plugin and any run that creates
+a plugin. `machine.ready` stays `python`: its last row runs
+`privacy.scan_repo` over the staged tree, which no native crate ports yet.
+
+**rust-28e work group (#390):** `work.project.import`, `work.project.absorb` and
+`work.linkedin` route `native` (`crates/cbcli/src/steps/rust28ework.rs`). The
+binary serves the `ProjectError` lines import and absorb raise before any
+project write; every write, a Google Sheets read, and all of `work linkedin`
+(a model call and a fresh Fernet token) exit 64, so Python runs them.
+
+`rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` stays `python`: its `collect` runs `review.run`, which reads job, tutor and interview data and appends a sealed `review.jsonl` row.
+
 **rust-28a (2026-11-30):** `open` and `notify.open` route native
 (229 of 252). They serve the common case natively: the tracked web app already
 runs and answers to the stored, unexpired token. Under `day/web.lock` the
