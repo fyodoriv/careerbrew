@@ -389,6 +389,13 @@ fn metrics_weekly_refuses_what_it_cannot_prove() {
             !home.data.join("review.jsonl").exists(),
             "{id}: a refusal wrote a review row"
         );
+        // After a Python run, a native refusal must still leave nothing.
+        let python = observe(&home, &["metrics", "weekly"], &Side::Python);
+        let again = observe(&home, &["metrics", "weekly"], &Side::Native);
+        assert!(
+            again.code == Some(64) && again.stdout.is_empty() && again.events.is_empty(),
+            "{id}: after python {python:?}, native {again:?}"
+        );
         assert_same(&home, &["metrics", "weekly"], false, id);
     }
 }
