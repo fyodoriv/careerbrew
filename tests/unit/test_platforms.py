@@ -77,7 +77,8 @@ def test_adzuna_cache_key_never_holds_the_api_key(preset):
 def test_preset_command_and_credits_in_list(home, monkeypatch, capsys):
     assert main(["jobs", "preset"]) == 0
     data = store.read_yaml(home / "jobs" / "sources.yaml")
-    assert {s["kind"] for s in data["sources"]} == set(platforms.KINDS)
+    # levels.fyi is opt-in: its free MCP allows 20 calls a minute, so the preset leaves it out (docs/integrations.md).
+    assert {s["kind"] for s in data["sources"]} == set(platforms.KINDS) - {"levels"}
     assert main(["jobs", "preset"]) == 1, "never overwrites without --force"
     out = capsys.readouterr().out
     assert "careerbrew secret set careerbrew.adzuna.id" in out

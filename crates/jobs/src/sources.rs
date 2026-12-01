@@ -22,7 +22,15 @@ pub const ENDPOINTS: &[(&str, &str)] = &[
     ),
 ];
 /// `platforms.KINDS`: the job platforms, ported in a later rust-19 slice.
-pub const PLATFORM_KINDS: &[&str] = &["adzuna", "remoteok", "remotive", "himalayas", "hn", "wwr"];
+pub const PLATFORM_KINDS: &[&str] = &[
+    "adzuna",
+    "remoteok",
+    "remotive",
+    "himalayas",
+    "hn",
+    "wwr",
+    "levels",
+];
 const SENIORITY: &[(&str, i64)] = &[
     ("principal", 5),
     ("staff", 4),

@@ -279,6 +279,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a missing optional source credential, when I run `jobs scan`, then it warns and saves available sources; if none completes, it fails and preserves previous postings.
   - Given remote roles limited to regions I did not allow, when criteria apply, then they are rejected with reason "region".
   - Given an existing sources file, when I run `jobs preset` again, then it refuses without `--force`.
+  - Given a `kind: levels` source (levels.fyi's official free MCP, issue #317), when I run `jobs scan`, then open jobs arrive with their pay range, remote flag and apply link, the summary counts them by source, and, when the source has my own levels.fyi sign-in `token`, a posting with no pay uses the company's staff-level median in its comp feature (without it the jobs still arrive); when levels.fyi does not answer, the source is skipped with the reason and the last postings stay.
 - **Metric**: `eligible_postings` in `careerbrew review` (postings that pass criteria). **Target**: >= 30.
 - **Skill**: `skills/careerbrew-job-hunt`
 - **Web views**: none

@@ -228,12 +228,12 @@ def scan(no_cache: bool = False, *, on_skip: Callable[[str], None] | None = None
 
     keep = [p for p in load() if p.source_name.startswith("LinkedIn")]
     postings.extend(keep)
-    completed, skipped = 0, 0
+    completed, skipped, unavailable = 0, 0, 0
     for src in configured_sources():
         if src["kind"] in platforms.KINDS:
             try:
                 fetched = platforms.fetch(src, no_cache=no_cache, regions=regions)
-            except (secrets.MissingSecretError, platforms.SourceSettingError) as exc:
+            except (secrets.MissingSecretError, platforms.SourceSettingError, platforms.SourceUnavailableError) as exc:
                 skipped += 1
                 # One skip line per source: what is missing and the command that fixes it. A missing
                 # secret and a missing required setting (platforms.SourceSettingError) both skip the source.
@@ -241,6 +241,7 @@ def scan(no_cache: bool = False, *, on_skip: Callable[[str], None] | None = None
                 if on_skip is not None:
                     on_skip(f"skipped {src['kind']}: {why}; fix: {fix}")
                 events.emit("jobs.source", source_kind=src["kind"], status=status)
+                unavailable += isinstance(exc, platforms.SourceUnavailableError)
                 continue
             postings.extend(fetched)
             completed += 1
@@ -259,9 +260,21 @@ def scan(no_cache: bool = False, *, on_skip: Callable[[str], None] | None = None
         events.emit("jobs.source", source_kind=kind, status="ok")
         completed += 1
     if skipped and not completed:
-        raise secrets.MissingSecretError("no job source completed: optional credentials are missing; previous postings were kept")
+        why = "a source did not answer (see the skip lines)" if unavailable else "optional credentials are missing"
+        raise secrets.MissingSecretError(f"no job source completed: {why}; previous postings were kept")
     save(postings)
     return postings
+
+
+def by_source_note(postings: list[Posting]) -> str:
+    """`; by source: levels.fyi 22, Remote OK 10` for the scan summary line, or "" when there is no posting."""
+    counts: dict[str, int] = {}
+    for p in postings:
+        name = p.source_name or "other"
+        counts[name] = counts.get(name, 0) + 1
+    if not counts:
+        return ""
+    return "; by source: " + ", ".join(f"{name} {n}" for name, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0].lower())))
 
 
 def postings_path() -> Path:
