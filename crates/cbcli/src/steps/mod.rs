@@ -65,9 +65,13 @@ pub mod rust25;
 pub mod rust28a;
 pub mod rust28c;
 pub mod rust28c_policy;
+pub mod rust28c_policy;
+pub mod rust28e;
 pub mod rust28e;
 pub mod rust28e2;
 pub mod rust28ework;
+pub mod rust28ework;
+pub mod rust28f;
 pub mod rust28f;
 pub mod unowned;
 
@@ -225,6 +229,31 @@ pub const STEPS: &[Step] = &[
         id: "rust-28e2",
         commands: rust28e2::COMMANDS,
         run: rust28e2::run,
+    },
+    Step {
+        id: "rust-28f",
+        commands: rust28f::COMMANDS,
+        run: rust28f::run,
+    },
+    Step {
+        id: "rust-28a",
+        commands: rust28a::COMMANDS,
+        run: rust28a::run,
+    },
+    Step {
+        id: "rust-28c_policy",
+        commands: rust28c_policy::COMMANDS,
+        run: rust28c_policy::run,
+    },
+    Step {
+        id: "rust-28e-work",
+        commands: rust28ework::COMMANDS,
+        run: rust28ework::run,
+    },
+    Step {
+        id: "rust-28e",
+        commands: rust28e::COMMANDS,
+        run: rust28e::run,
     },
     Step {
         id: "rust-28f",
