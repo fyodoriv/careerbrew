@@ -158,8 +158,9 @@ fn production_route_and_shipped_inventory_stay_untouched_by_the_component() {
     assert_eq!(learn.len(), 14);
     // The CLI step modules rust12 (the first seven) and rust17 (the last six)
     // serve these through careerbrew-native (`crates/cbcli/src/steps/`);
-    // only learn.replay.measure stays on Python.
-    const NATIVE: [&str; 13] = [
+    // rust28b2 serves learn.replay.measure with no squash-merged PR.
+    const NATIVE: [&str; 14] = [
+        "learn.replay.measure",
         "learn.list",
         "learn.note",
         "learn.status",
