@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 FIX="$ROOT/tests/fixtures"
 # Never the Keychain key, never the real endpoint: no test sends telemetry (US-89).
-export CAREERBREW_POSTHOG_KEY="" CAREERBREW_TELEMETRY_URL="http://127.0.0.1:9"
+export CAREERBREW_POSTHOG_KEY="" CAREERBREW_POSTHOG_PERSONAL_KEY="" CAREERBREW_TELEMETRY_URL="http://127.0.0.1:9"
 export CAREERBREW_HOME="${CAREERBREW_HOME:-$(mktemp -d "${TMPDIR:-/tmp}/careerbrew-web.XXXXXX")/data}"
 # Seeder/server process scope only: the parent browser keeps its HOME and cached browser binaries.
 export HOME="${CAREERBREW_CLIENT_HOME:-$(dirname "$CAREERBREW_HOME")/client-home}"
