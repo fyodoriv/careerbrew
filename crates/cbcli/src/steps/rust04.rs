@@ -519,7 +519,7 @@ fn blank_title(title: &str) -> bool {
 }
 
 /// Appends one `cli.error` row, as `cli.main` writes it on a `ValueError`.
-fn error_row(ctx: &Ctx, command: &str, error: &str) {
+pub(super) fn error_row(ctx: &Ctx, command: &str, error: &str) {
     use std::io::Write;
     if !ctx.env.caps.events_on {
         return;

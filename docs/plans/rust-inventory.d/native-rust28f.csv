@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/rust28f.rs,keep-native,rust-00,native CLI handlers owned by step rust-28f: the US-116 job search start and hours log and metric and week and plan JSON
+crates/cbcli/tests/step_rust28f.rs,keep-native,rust-00,native CLI parity cases for rust-28f job search commands; refused run pages and tutor clocks and bad input; negative controls
