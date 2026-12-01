@@ -210,9 +210,34 @@ def test_income_per_hour_refuses_a_malformed_value_and_never_echoes_it(raw, why)
     assert "90000" not in str(err.value) and "120000" not in str(err.value)
 
 
-def test_income_per_hour_with_zero_hours_is_refused():
-    _prefs({"current_pay_cad_year": 90000, "current_hours_week": 0})
-    with pytest.raises(search.SearchError, match="current_hours_week is 0"):
+@pytest.mark.parametrize("hours", [0, 0.5, 0.99])
+def test_income_per_hour_with_under_one_hour_a_week_is_refused(hours):
+    _prefs({"current_pay_cad_year": 90000, "current_hours_week": hours})
+    with pytest.raises(search.SearchError, match="current_hours_week is below 1"):
+        search.metric("income-per-hour")
+
+
+def test_income_per_hour_at_exactly_one_hour_a_week_is_a_number():
+    _prefs({"current_pay_cad_year": 48000, "current_hours_week": 1})
+    assert search.metric("income-per-hour")[0] == 1000.0, "48000 / (1 h x 48 weeks)"
+
+
+@pytest.mark.parametrize("pay", [0, [0, 0]])
+def test_income_per_hour_with_zero_pay_is_refused(pay):
+    _prefs({"current_pay_cad_year": pay, "current_hours_week": 40})
+    with pytest.raises(search.SearchError, match="current_pay_cad_year is 0"):
+        search.metric("income-per-hour")
+
+
+def test_income_per_hour_with_a_negative_pay_is_refused():
+    _prefs({"current_pay_cad_year": -1, "current_hours_week": 40})
+    with pytest.raises(search.SearchError, match="current_pay_cad_year must be between"):
+        search.metric("income-per-hour")
+
+
+def test_income_per_hour_with_an_empty_preferences_file_says_it_is_empty():
+    store.write_text(search._preferences_path(), "")
+    with pytest.raises(search.SearchError, match="preferences-2027.yaml is empty"):
         search.metric("income-per-hour")
 
 

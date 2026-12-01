@@ -15,8 +15,11 @@ The page is private (`out/reports/`); the summary and stdout hold counts only.
 from __future__ import annotations
 
 import re
+from datetime import date, datetime
 from typing import Any
 from urllib.parse import urlparse
+
+import yaml
 
 from .. import paths, plugins, privacy, store
 from . import evidence, linkedin
@@ -39,7 +42,7 @@ def _plugin_rows() -> tuple[list[dict[str, Any]], int]:
     for origin, path in plugins.resources("proofs"):
         try:
             data = store.read_yaml(path, {}) or {}
-        except (ValueError, OSError):
+        except (ValueError, OSError, yaml.YAMLError):  # invalid YAML is skipped and counted, never a traceback
             skipped += 1
             continue
         items = data.get("proofs") if isinstance(data, dict) else None
@@ -47,11 +50,46 @@ def _plugin_rows() -> tuple[list[dict[str, Any]], int]:
             skipped += 1
             continue
         for it in items:
-            if isinstance(it, dict) and isinstance(it.get("title"), str):
-                rows.append({**it, "origin": origin})
-            else:
+            row = _normal(it)
+            if row is None:
                 skipped += 1
+            else:
+                rows.append({**row, "origin": origin})
     return rows, skipped
+
+
+def _normal(it: Any) -> dict[str, Any] | None:
+    """One plugin row with the types ranking needs, or None when a field has a type that cannot be read.
+
+    YAML reads `at: 2026-09-01` as a date and `impact: 40` as a number, so they become text; an empty `tags:`
+    becomes no tags, and a tag that is not text is dropped."""
+    if not isinstance(it, dict) or not isinstance(it.get("title"), str):
+        return None
+    row = dict(it)
+    at = row.get("at")
+    if isinstance(at, datetime | date):
+        row["at"] = at.isoformat()
+    elif at is None:
+        row.pop("at", None)
+    elif not isinstance(at, str):
+        return None
+    impact = row.get("impact")
+    if isinstance(impact, bool) or not isinstance(impact, str | int | float | type(None)):
+        return None
+    if impact is None:
+        row.pop("impact", None)
+    else:
+        row["impact"] = str(impact)
+    tags = row.get("tags")
+    if tags is None:
+        row["tags"] = []
+    elif isinstance(tags, str):
+        row["tags"] = [tags]
+    elif isinstance(tags, list):
+        row["tags"] = [t for t in tags if isinstance(t, str)]
+    else:
+        return None
+    return row
 
 
 def _links(row: dict[str, Any]) -> list[tuple[str, bool]]:
@@ -69,8 +107,12 @@ def _links(row: dict[str, Any]) -> list[tuple[str, bool]]:
 
 
 def _public_link(url: str, marked: bool, public_repos: set[str], terms: list[str]) -> bool:
-    parsed = urlparse(url)
-    if parsed.scheme != "https" or (parsed.hostname or "").lower() not in PUBLIC_HOSTS:
+    try:
+        parsed = urlparse(url)
+        host = (parsed.hostname or "").lower()
+    except ValueError:  # a malformed link (`https://[bad/x`) is held back, never a crash
+        return False
+    if parsed.scheme != "https" or host not in PUBLIC_HOSTS:
         return False
     parts = [p for p in parsed.path.split("/") if p]
     if len(parts) < 2:

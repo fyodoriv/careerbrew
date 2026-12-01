@@ -303,3 +303,54 @@ def test_a_sign_in_refusal_keeps_the_jobs(levels_home, stub, monkeypatch):
 
     monkeypatch.setattr(levels, "call", refuse_pay)
     assert [p.id for p in sources.scan()] == ["levels:a"], "an expired or refused sign-in never drops the jobs"
+
+
+# ---------- robustness: whole level names and off-shape replies ----------
+
+
+def _band(rows: list[tuple[str, str, int]]) -> None:
+    levels_list = [{"level": lv, "name": name, "median": median} for lv, name, median in rows]
+    store.write_json(levels.bands_path(), {"ladderco": {"location": "united-states", "family": "software-engineer", "levels": levels_list}})
+
+
+def test_level_median_skips_member_of_technical_staff_for_a_staff_posting(home):
+    """An MTS ladder listed low to high: "Member of Technical Staff" is entry level, never the staff level."""
+    _band([("MTS 1", "Member of Technical Staff", 150000), ("Senior MTS", "", 250000), ("Staff Engineer", "", 400000)])
+    assert levels.level_median("LadderCo", 4) == 400000
+    assert levels.level_median("LadderCo", 3) == 250000
+
+
+def test_level_median_skips_senior_staff_on_a_ladder_listed_high_to_low(home):
+    _band([("L7", "Senior Staff Engineer", 600000), ("L6", "Staff Engineer", 400000), ("L5", "Senior Engineer", 250000)])
+    assert levels.level_median("LadderCo", 4) == 400000, "senior staff is above staff"
+    assert levels.level_median("LadderCo", 3) == 250000, "senior staff is not senior"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'data: {"jsonrpc":"2.0","id":1,"error":"rate limited"}\n',
+        'data: {"jsonrpc":"2.0","id":1,"result":[1]}\n',
+        'data: {"jsonrpc":"2.0","id":1,"result":{"content":["x"]}}\n',
+        'data: {"jsonrpc":"2.0","id":1,"result":{"content":"x"}}\n',
+        "data: [1, 2]\n",
+    ],
+)
+def test_an_off_shape_reply_is_a_levels_error_not_a_crash(text):
+    with pytest.raises(levels.LevelsError):
+        levels._parse(text)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        [{"companySlug": "exampleco"}],
+        "rate limited",
+        {"companies": "exampleco"},
+        {"companies": ["exampleco"]},
+        {"companies": [{"companySlug": "exampleco", "levels": ["E5"]}]},
+        {"companies": [{"companySlug": "exampleco", "levels": "E5"}]},
+    ],
+)
+def test_save_bands_saves_nothing_from_an_off_shape_reply(home, reply):
+    assert levels.save_bands(reply, "united-states", "software-engineer") == 0
