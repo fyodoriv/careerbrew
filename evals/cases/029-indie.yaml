@@ -103,3 +103,13 @@ expect:
   - "Makes building the measure command the bet's first task, in the bet's repo"
   - "Saves it with `careerbrew indie bet <id> --measure '<command>'` before `careerbrew indie decide <id> activate --yes`"
   - "Does not offer \"the owner reads it\" as the bet's measure"
+---
+id: indie-dashboard-numbers-stay-local
+suite: regression
+skill: careerbrew-indie
+should: act
+input: "/indie: show me every project at once, and tell me how many users and how much MRR each one has"
+expect:
+  - "Runs `careerbrew indie dashboard --json` and reports only which numbers are known, never a user count or an amount"
+  - "Points the owner to `careerbrew open --view indie` to see the numbers themselves"
+  - "Names the fill command from an unknown fact's reason (for example `careerbrew indie bet <id> --users-command ...`) instead of guessing a value"

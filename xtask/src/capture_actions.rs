@@ -19,9 +19,9 @@ const HISTORICAL_REFERENCE: &str =
 const HISTORICAL_REFERENCE_SHA256: &str =
     "99cc30068c2264989d166acc38f114494b6252d0a4860a32506af25a53ccbba0";
 const REFERENCE: &str =
-    include_str!("../tests/fixtures/capture/actions-reference-career-gains-v11.json");
+    include_str!("../tests/fixtures/capture/actions-reference-career-gains-v12.json");
 const OBSERVER: &str = include_str!("../tests/fixtures/capture/observer/sitecustomize.py");
-const REFERENCE_SHA256: &str = "2c7729f50bf15edc25aa54d520fb17691628829effad38ff397b6506c95ded1b";
+const REFERENCE_SHA256: &str = "f0b776bb3d427e8c4314dda7c2b18111a704a1e92dd369282fa08a00f4de7dd1";
 const LIMIT: u64 = 4 * 1024 * 1024;
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
@@ -120,8 +120,10 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         "xtask/tests/fixtures/capture/http-reference-proof-pack-v9.json",
         "xtask/tests/fixtures/capture/actions-reference-proof-pack-v10.json",
         "xtask/tests/fixtures/capture/http-reference-proof-pack-v10.json",
-        "xtask/tests/fixtures/capture/actions-reference-career-gains-v11.json",
-        "xtask/tests/fixtures/capture/http-reference-career-gains-v11.json",
+        "xtask/tests/fixtures/capture/actions-reference-indie-dashboard-v11.json",
+        "xtask/tests/fixtures/capture/http-reference-indie-dashboard-v11.json",
+        "xtask/tests/fixtures/capture/actions-reference-career-gains-v12.json",
+        "xtask/tests/fixtures/capture/http-reference-career-gains-v12.json",
         // rust-03: `careerbrew actions` and /api/actions read their rows from this file.
         "crates/cbcli/registry/registry.json",
     ] {
@@ -216,12 +218,20 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
             "cc61b830bb4a194bfb72d697350d1bfb61089ed7bc18a53163746d352caf90fb",
         ),
         (
-            "xtask/tests/fixtures/capture/actions-reference-career-gains-v11.json",
+            "xtask/tests/fixtures/capture/actions-reference-indie-dashboard-v11.json",
+            "5b321c255bd8495896b4f5e35988728591e6ac7be2da286c09c0fd72a42cb71b",
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-indie-dashboard-v11.json",
+            "e97869c2cc31bab7eed12ca96195d3ae39661702f73ef79229fded122716df3d",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-career-gains-v12.json",
             REFERENCE_SHA256,
         ),
         (
-            "xtask/tests/fixtures/capture/http-reference-career-gains-v11.json",
-            "0d3ced21c34d24f006a943fed322a226fc4dfd9c75a4b3123ec7735bbad8854d",
+            "xtask/tests/fixtures/capture/http-reference-career-gains-v12.json",
+            "4984292ea48b56e3701fffcd61ab27cf79aa4490c9859dad210c75b94dd0b1fc",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-rules-promise-v3.json",
@@ -1233,12 +1243,12 @@ pub fn validate(receipt: &Value) -> Result<(), String> {
             != HISTORICAL_REFERENCE.as_bytes()
         || digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
         || fs::read(
-            root.join("xtask/tests/fixtures/capture/actions-reference-career-gains-v11.json"),
+            root.join("xtask/tests/fixtures/capture/actions-reference-career-gains-v12.json"),
         )
         .map_err(|_| "current action reference missing")?
             != REFERENCE.as_bytes()
         || receipt["reference_sha256"] != REFERENCE_SHA256
-        || receipt["reference_revision"] != "career-gains-v11"
+        || receipt["reference_revision"] != "career-gains-v12"
         || receipt["historical_reference_sha256"] != HISTORICAL_REFERENCE_SHA256
         || receipt["observer_sha256"] != digest(OBSERVER.as_bytes())
     {
@@ -1345,7 +1355,7 @@ fn capture_mode(
         "source_revision": source_revision.trim(),
         "capture_executable_sha256": digest(&fs::read(observer_executable).map_err(|_| "cannot hash capture executable")?),
         "fixture_sha256": digest(CASE.as_bytes()),
-        "reference_sha256": REFERENCE_SHA256, "reference_revision":"career-gains-v11", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
+        "reference_sha256": REFERENCE_SHA256, "reference_revision":"career-gains-v12", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
         "sources_before": source_before, "sources_after": sources(root)?,
         "python_before": python_before, "python_after": identity()?,
         "executions": [first, second],

@@ -1,4 +1,4 @@
-"""Career gain ledger and attribution judges (US-119).
+"""Career gain ledger and attribution judges (US-120).
 
 The owner's four tools (careerbrew, agentbrew, dotfiles, tasks-md) are career enablers: each `/indie` bet counts
 the career gains (a reply, a screen, a passed round, an offer, staff-level evidence) that blind judges confirm the
@@ -28,7 +28,7 @@ from typing import Any
 
 from . import calendar, events, models, paths, privacy, store
 
-STORY = "US-119"
+STORY = "US-120"
 STAGES = ("reply", "screen", "round-passed", "offer", "staff-evidence")
 TOOLS = {
     "careerbrew": "a local career assistant: job-search plan and measure, interview drills, flashcards, work evidence and promotion docs",

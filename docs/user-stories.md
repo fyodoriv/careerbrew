@@ -1081,7 +1081,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given any view, when I open it, then within 100 ms every block that waits for data shows a visible "Loading <what>…" label, and once it takes 3 s or more, the seconds it has waited (issue #142).
   - Given a block whose data fails to load, when the server answers with an error, then that block alone shows the error with its fix command and a Retry button, the other blocks stay, and Retry loads it again; a block that already shows data keeps it, marked "not refreshed" (test: `web/e2e/blocks.spec.ts` "one block waits and fails alone" on Dashboard and Today, `web/src/blocks.test.tsx`).
   - Given the Dashboard or Today, when I open it, then its blocks are fetched at once from their own endpoints (each Dashboard horizon, Tomorrow, the stale sources; Today's plan, open asks, day log, and inbox), and each one shows as soon as its data arrives (test: `web/e2e/blocks.spec.ts` "one block waits and fails alone": the other blocks show their data while one read is held).
-- **Metric**: views whose action shows both the loading and the error state in the Playwright suite (`web/e2e/feedback.spec.ts`), and views whose every block shows a loading label within 100 ms, an error with Retry, and gaps between cards (`web/e2e/blocks.spec.ts`). **Target**: 12 of 12 (Dashboard, Today, Week, Goals, Teach me, Job hunt, Interviews, Practice, Library, Actions, Setup, Reports), and 17 of 17 views.
+- **Metric**: views whose action shows both the loading and the error state in the Playwright suite (`web/e2e/feedback.spec.ts`), and views whose every block shows a loading label within 100 ms, an error with Retry, and gaps between cards (`web/e2e/blocks.spec.ts`). **Target**: 12 of 12 (Dashboard, Today, Week, Goals, Teach me, Job hunt, Interviews, Practice, Library, Actions, Setup, Reports), and 18 of 18 views.
 - **Skill**: `skills/careerbrew-start-session`
 - **Web views**: Today, Dashboard, Week
 
@@ -1385,12 +1385,12 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: platform
 - **As** an owner with a busy work feed (100+ suggestions, many asks, a long day log), **I want** each web view to start with the block I act on first and to show long lists one page at a time, **so that** the PM update, the next step, and the asks that need me stay above the fold on any day.
 - **Acceptance criteria**:
-  - Given any of the 17 views, when it opens, then its blocks show top to bottom in the order docs/web.md lists ("Block order and paging"); on Today that is Copy update, the PM update draft, Next step, open asks, questions, suggestions, the plan, the day log, earlier days (tests: `web/e2e/order-paging.spec.ts` per view, `web/src/order.test.ts` for docs and code).
+  - Given any of the 18 views, when it opens, then its blocks show top to bottom in the order docs/web.md lists ("Block order and paging"); on Today that is Copy update, the PM update draft, Next step, open asks, questions, suggestions, the plan, the day log, earlier days (tests: `web/e2e/order-paging.spec.ts` per view, `web/src/order.test.ts` for docs and code).
   - Given a list of live data longer than its page (suggestions, questions, open asks, results, the day log's lists, stale sources, notifications, standup rows, Work's tasks, projects, and evidence, Job hunt's suggestions, the jobs board, postings, run pages), when it shows, then it shows one page, "Showing 1–10 of N", and Previous and Next, most important rows first (by priority where a row has one, then by time); a list that fits shows neither.
   - Given a page or a filter I chose, when I reload, then the view keeps it: the hash holds it after `?` (`#/today?suggestions=2&suggestions-filter=goal`), and a link to a view starts on page 1.
   - Given a hand-edited link with a page past the end or text that is not a bare token, when it opens, then the list shows its last page, and the app never writes typed text or a non-token value into the URL (error case).
   - Given a folded block (Notifications' Closed, Today's Housekeeping), when it is folded, then its header shows the count ("Closed (12)"); a notification link opens the fold and the page that hold it.
-- **Metric**: views whose first block and block order match docs/web.md, and long lists that show one page with "Showing" and keep their place across a reload (`us-73-page-order-and-paging.sh`). **Target**: 17 of 17 views; 0 lists that grow the page past one page of rows.
+- **Metric**: views whose first block and block order match docs/web.md, and long lists that show one page with "Showing" and keep their place across a reload (`us-73-page-order-and-paging.sh`). **Target**: 18 of 18 views; 0 lists that grow the page past one page of rows.
 - **Skill**: `skills/careerbrew-start-session`
 - **Web views**: Today, Notifications
 
@@ -2237,7 +2237,28 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 |---|---|---|
 | plugin rows and evidence, public-facts filter with a planted internal name, held-back marks, skipped rows, counts-only stdout | `tests/e2e/us-118-proof-pack.sh` | `report.write` |
 
-## US-119: Count only the career gains my tools caused, confirmed by blind judges
+## US-119: See every personal project at once, with what needs me first
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: platform
+- **As** an owner who runs several personal projects as income bets, **I want** one page that shows all of them at once with every useful fact (users, revenue, open source, license, free CI, Rust, the task backend, the bet and its deadline, the next goal), each with its source or why it is unknown, **so that** I see in one look which project needs me now and what to fill in next.
+- **Acceptance criteria**:
+  - Given personal repos under `indie_roots` with bets, when I open the Indie view or run `careerbrew indie dashboard`, then every bet that is not killed shows, the ones that need me now first (deadline passed, red CI, held, folder gone), with a totals footer.
+  - Given a fact careerbrew cannot read (no source, no gh, no license file), when the page shows it, then it says Unknown, why, and the command that fills it.
+  - Given a users command, a read-only Stripe key reference, or a value I typed, when the page shows users or MRR, then it names the source and the % change against the newest reading of an earlier day; last month's revenue comes from `careerbrew indie income` with its % change.
+  - Given the task backend, when it is read, then the order is agentbrew's: `Agentfile.yaml`, `.agents/tasks.config.yaml`, `.tasksmd.json`, then `TASKS.md`.
+  - Given a second read within 6 hours, when the page opens, then gh, the users command, and Stripe are not called again; Refresh reads them again.
+  - Given an agent (not a terminal, not the owner's browser), when it runs `careerbrew indie dashboard --json`, then user counts, MRR, revenue, and the bet's words show only as known or unknown; the event log holds only counts.
+  - Given a corporate-role machine, when the page or the command runs, then it is refused and the view is hidden.
+- **Metric**: facts per project shown with a value or an unknown reason, out of 17. **Target**: 17 of 17 for every project, and 0 gh calls on a cached read.
+- **Skill**: `skills/careerbrew-indie`
+- **Web views**: Indie
+
+| Case | Test | Log event |
+|---|---|---|
+| every fact or its reason, task backend order, user and money privacy, bad input, corporate refusal | `tests/e2e/us-119-indie-dashboard.sh` | `indie.dashboard` |
+
+## US-120: Count only the career gains my tools caused, confirmed by blind judges
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
@@ -2255,4 +2276,4 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 | Case | Test | Log event |
 |---|---|---|
-| add, measure last line, judges confirm with a citation, no model, budget rejection, refusals, corporate refusal, privacy | `tests/e2e/us-119-career-gains.sh` | `career.gain`, `career.judge` |
+| add, measure last line, judges confirm with a citation, no model, budget rejection, refusals, corporate refusal, privacy | `tests/e2e/us-120-career-gains.sh` | `career.gain`, `career.judge` |

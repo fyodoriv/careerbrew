@@ -108,6 +108,36 @@ export interface InboxGroup {
 export interface InboxView { inbox: InboxItem[]; groups?: InboxGroup[]; expired?: InboxItem[] }
 // Issue #268: a promise you made in a sent message, tracked as a project until done (`work promise list`).
 export interface PromiseRow { name: string; title: string; to: string; due: string; overdue: boolean; made_at: string; url: string; parent: string; next: "research" | "draft" | "status"; steps: Record<string, string>; closed: string }
+// US-119: every personal project on one page (`careerbrew indie dashboard`). Each fact names its source, or says why
+// it is unknown. Money and user numbers reach only this owner page, never telemetry or an agent.
+export interface IndieFact<V = unknown> { value: V | null; source: string; why: string }
+type Change = { change_pct?: number | null };
+export interface IndieProject {
+  id: string; path_exists: boolean; read_at: string; cached: boolean;
+  users: IndieFact<number> & Change & { at?: string };
+  mrr: IndieFact<number> & Change & { at?: string };
+  revenue: IndieFact<number> & Change & { month?: string };
+  open_source: IndieFact<boolean> & { visibility?: string };
+  license: IndieFact<string>;
+  ci: IndieFact<string> & { status?: string; workflows?: number; branch?: string };
+  rust: IndieFact<boolean> & { share_pct?: number | null };
+  stars: IndieFact<number>; open_prs: IndieFact<number>; outside_authors: IndieFact<number>;
+  release: IndieFact<string> & { at?: string };
+  tasks: IndieFact<string> & { open: IndieFact<number> };
+  bet: IndieFact<string> & { kind: string; hypothesis: string; metric: string; success: number | null; pivot: number | null; lacks: string[]; held: boolean; reading: string; reading_at: string; reading_change_pct: number | null; deadline: string; days_left: number | null };
+  goal: IndieFact<string>;
+  next: { kind: string; do: string };
+  last_commit: IndieFact<string> & { days?: number | null };
+  outcomes: IndieFact<number> & { days?: number };
+  agent_hours: IndieFact<number> & { days?: number; per_outcome?: number | null };
+  attention: { level: "now" | "soon" | "ok"; label: string; reasons: string[] };
+}
+export interface IndieBoard {
+  generated_at: string; cache_hours: number;
+  projects: IndieProject[];
+  totals: { projects: number; users: number | null; mrr: number | null; revenue: number | null; open_source: number; ci_green: number; rust: number; open_tasks: number; outcomes: number; agent_hours: number | null; needs_you: number };
+}
+
 export interface Promises { promises: PromiseRow[]; steps: Record<string, string> }
 export interface ChecklistStep { id: string; title: string; why: string; view: string; command: string; done: boolean }
 export interface Checklist { steps: ChecklistStep[]; done: number; total: number; hidden: boolean; show: boolean }
@@ -290,6 +320,7 @@ export const api = {
   inboxGroup: (id: string, action: "accept" | "dismiss", ids: string[]) => call<DayLogView & { result: { decided: number; failed: { id: string; error: string }[]; left: number } }>(`/api/inbox-group/${encodeURIComponent(id)}/${action}`, { method: "POST", body: JSON.stringify({ yes: true, ids }) }),
   timeSaved: view<TimeSaved>("/api/time-saved"),
   promises: view<Promises>("/api/promises"),
+  indie: view<IndieBoard>("/api/indie"),
   closePromise: (name: string, how: "done" | "dropped") => call<Promises>(`/api/promises/${encodeURIComponent(name)}/${how}`, { method: "POST", body: "{}" }),
   timing: (saves: string, step: string, seconds: number) => call<{ logged: boolean }>("/api/timing", { method: "POST", body: JSON.stringify({ saves, step, seconds }) }),
   savePmDraft: (day: string, text: string) => call<{ saved: boolean; edited: boolean }>("/api/pm/draft", { method: "POST", body: JSON.stringify({ day, text }) }),

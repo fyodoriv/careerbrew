@@ -8182,6 +8182,76 @@
     "default": null
    },
    {
+    "name": "deadline",
+    "flag": "--deadline",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "the date the bet must show its result by, YYYY-MM-DD",
+    "default": null
+   },
+   {
+    "name": "goal",
+    "flag": "--goal",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "the project's strategic next goal, one line (else the dashboard reads VISION.md)",
+    "default": null
+   },
+   {
+    "name": "users",
+    "flag": "--users",
+    "kind": "number",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "the project's user count, typed by you (a --users-command reading wins)",
+    "default": null
+   },
+   {
+    "name": "users_command",
+    "flag": "--users-command",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "a command that prints the user count on its last line (PostHog, D1, a script)",
+    "default": null
+   },
+   {
+    "name": "mrr",
+    "flag": "--mrr",
+    "kind": "number",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "monthly recurring revenue, typed by you (stays local)",
+    "default": null
+   },
+   {
+    "name": "mrr_command",
+    "flag": "--mrr-command",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "a command that prints the MRR on its last line (a read-only payment script)",
+    "default": null
+   },
+   {
+    "name": "mrr_stripe",
+    "flag": "--mrr-stripe",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "read MRR from Stripe with a read-only key: a secret reference such as keychain:<item>",
+    "default": null
+   },
+   {
     "name": "json",
     "flag": "--json",
     "kind": "flag",
@@ -8365,6 +8435,37 @@
   "agent_note": null
  },
  {
+  "name": "indie.dashboard",
+  "command": "careerbrew indie dashboard",
+  "help": "every personal project on one page: users, revenue, open source, license, CI, Rust, tasks, bet, next goal",
+  "args": [
+   {
+    "name": "refresh",
+    "flag": "--refresh",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "read gh, the user and MRR commands and Stripe again (else a cache of up to 6 hours)",
+    "default": null
+   },
+   {
+    "name": "json",
+    "flag": "--json",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "",
+    "default": null
+   }
+  ],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": null,
+  "agent_note": null
+ },
+ {
   "name": "indie.end",
   "command": "careerbrew indie end",
   "help": "end the indie day: record each bet's agent-hours and asks from its session",
@@ -8377,185 +8478,6 @@
     "required": false,
     "many": true,
     "help": "override the clock for one bet (repeat)",
-    "default": null
-   },
-   {
-    "name": "json",
-    "flag": "--json",
-    "kind": "flag",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "",
-    "default": null
-   }
-  ],
-  "ui": true,
-  "terminal_only": null,
-  "confirm": null,
-  "agent_note": null
- },
- {
-  "name": "career.gain.add",
-  "command": "careerbrew career gain add",
-  "help": "record a career gain one of your tools led to (reply, screen, passed round, offer, staff evidence) with one evidence pointer",
-  "args": [
-   {
-    "name": "stage",
-    "flag": "--stage",
-    "kind": "choice",
-    "choices": [
-     "reply",
-     "screen",
-     "round-passed",
-     "offer",
-     "staff-evidence"
-    ],
-    "required": true,
-    "many": false,
-    "help": "",
-    "default": null
-   },
-   {
-    "name": "tool",
-    "flag": "--tool",
-    "kind": "choice",
-    "choices": [
-     "careerbrew",
-     "agentbrew",
-     "dotfiles",
-     "tasks-md"
-    ],
-    "required": true,
-    "many": false,
-    "help": "",
-    "default": null
-   },
-   {
-    "name": "how",
-    "flag": "--how",
-    "kind": "text",
-    "choices": null,
-    "required": true,
-    "many": false,
-    "help": "how the tool led to it, one line (stays in your private data; judges never see it)",
-    "default": null
-   },
-   {
-    "name": "evidence",
-    "flag": "--evidence",
-    "kind": "text",
-    "choices": null,
-    "required": true,
-    "many": false,
-    "help": "a public PR or commit URL, an event id (event:<name>@<ts>), or a drill score id (drill:<item>@<at>)",
-    "default": null
-   },
-   {
-    "name": "spend_usd",
-    "flag": "--spend-usd",
-    "kind": "number",
-    "choices": null,
-    "required": true,
-    "many": false,
-    "help": "the month's tool spend in USD (over 100: the gain does not count)",
-    "default": null
-   },
-   {
-    "name": "day",
-    "flag": "--day",
-    "kind": "text",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "the day of the gain, YYYY-MM-DD (default today)",
-    "default": null
-   },
-   {
-    "name": "json",
-    "flag": "--json",
-    "kind": "flag",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "",
-    "default": null
-   }
-  ],
-  "ui": true,
-  "terminal_only": null,
-  "confirm": null,
-  "agent_note": null
- },
- {
-  "name": "career.gain.judge",
-  "command": "careerbrew career gain judge",
-  "help": "run 3 blind judges on a gain (default: every pending gain): would it have happened in the same time without the tool? 2 rounds at most",
-  "args": [
-   {
-    "name": "id",
-    "flag": null,
-    "kind": "text",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "",
-    "default": null
-   },
-   {
-    "name": "json",
-    "flag": "--json",
-    "kind": "flag",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "",
-    "default": null
-   }
-  ],
-  "ui": true,
-  "terminal_only": null,
-  "confirm": null,
-  "agent_note": null
- },
- {
-  "name": "career.gains",
-  "command": "careerbrew career gains",
-  "help": "list career gains; the last line is the count (for indie measure)",
-  "args": [
-   {
-    "name": "tool",
-    "flag": "--tool",
-    "kind": "choice",
-    "choices": [
-     "careerbrew",
-     "agentbrew",
-     "dotfiles",
-     "tasks-md"
-    ],
-    "required": false,
-    "many": false,
-    "help": "",
-    "default": null
-   },
-   {
-    "name": "confirmed",
-    "flag": "--confirmed",
-    "kind": "flag",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "only gains the judges confirmed",
-    "default": null
-   },
-   {
-    "name": "since",
-    "flag": "--since",
-    "kind": "text",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "gains on or after this day, YYYY-MM-DD",
     "default": null
    },
    {
