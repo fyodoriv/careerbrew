@@ -67,10 +67,16 @@ def _parse(text: str) -> Any:
     if reply is None:
         raise LevelsError("levels.fyi sent no JSON-RPC reply")
     if "error" in reply:
-        raise LevelsError(f"levels.fyi refused the call: {str((reply['error'] or {}).get('message', 'unknown error'))[:200]}")
+        error = reply["error"]
+        why = error.get("message", "unknown error") if isinstance(error, dict) else error or "unknown error"
+        raise LevelsError(f"levels.fyi refused the call: {str(why)[:200]}")
     result = reply["result"] or {}
+    if not isinstance(result, dict):
+        raise LevelsError("levels.fyi sent a result that is not an object")
     content = result.get("content") or []
-    body = next((c.get("text", "") for c in content if c.get("type") == "text"), "")
+    if not isinstance(content, list):
+        raise LevelsError("levels.fyi sent content that is not a list")
+    body = next((str(c.get("text", "")) for c in content if isinstance(c, dict) and c.get("type") == "text"), "")
     if result.get("isError"):
         raise LevelsError(f"levels.fyi tool error: {body[:200]}")
     if "structuredContent" in result and not body:
@@ -139,6 +145,14 @@ def cached_call(tool: str, arguments: dict[str, Any], ttl_seconds: float, no_cac
 # ---------- pay bands ----------
 
 LEVEL_WORDS = {5: ("principal", "staff"), 4: ("staff",), 3: ("senior",)}  # posting seniority -> level names to look for, best first
+# A longer title that holds the level word but names another level: "senior staff" is above staff, and
+# "member of technical staff" (MTS) is an entry level. A name with one of these never matches the word.
+NOT_LEVEL = {
+    "staff": ("senior staff", "sr staff", "principal staff", "technical staff", "mts"),
+    "senior": ("senior staff", "sr staff", "senior principal", "sr principal"),
+    "principal": ("senior principal", "sr principal", "principal staff"),
+}
+ROLE_WORDS = ("software engineer", "engineer", "swe", "developer")
 
 
 def bands_path():
@@ -150,14 +164,18 @@ def save_bands(reply: dict[str, Any], location: str, family: str, names: dict[st
 
     Each band is saved under its slug and under the slug of the company's plain name (`names`), so a posting
     from another source finds it by company name."""
+    companies = reply.get("companies") if isinstance(reply, dict) else None
+    if not isinstance(companies, list):
+        return 0  # an off-shape reply (a list, a string, no companies) saves nothing and never raises
     path = bands_path()
     bands = store.read_json(path, {}) or {}
     n = 0
-    for company in reply.get("companies") or []:
+    for company in companies:
+        rows = company.get("levels") if isinstance(company, dict) else None
         levels = [
             {"level": str(lv.get("level", "")), "name": str(lv.get("secondaryLevelName") or ""), "median": lv.get("medianTotalCompensation")}
-            for lv in company.get("levels") or []
-            if isinstance(lv.get("medianTotalCompensation"), int | float)
+            for lv in (rows if isinstance(rows, list) else [])
+            if isinstance(lv, dict) and isinstance(lv.get("medianTotalCompensation"), int | float) and not isinstance(lv.get("medianTotalCompensation"), bool)
         ]
         if levels:
             slug = str(company.get("companySlug", ""))
@@ -203,10 +221,29 @@ def level_median(company: str, seniority: int) -> float | None:
     Senior. None when the company has no saved band or no level with that name.
     """
     band = _bands().get(slug_of(company))
-    if not band:
+    if not isinstance(band, dict):
         return None
+    rows = [lv for lv in band.get("levels") or [] if isinstance(lv, dict) and isinstance(lv.get("median"), int | float)]
     for word in LEVEL_WORDS.get(seniority, ()):
-        for lv in band.get("levels") or []:
-            if word in f"{lv.get('level', '')} {lv.get('name', '')}".lower():
-                return float(lv["median"])
+        # An exact name ("Staff", "Staff Engineer") wins over a longer one that only holds the word.
+        best = min((rank, i) for i, lv in enumerate(rows) if (rank := _level_match(lv, word)) is not None) if rows else None
+        if best is not None:
+            return float(rows[best[1]]["median"])
     return None
+
+
+def _words(text: Any) -> str:
+    return " ".join("".join(ch if ch.isalnum() else " " for ch in str(text or "").lower()).split())
+
+
+def _level_match(lv: dict[str, Any], word: str) -> int | None:
+    """0 when a level's name is exactly the level word (with or without a role word), 1 when it holds the word whole
+    and is not a longer title for another level (`NOT_LEVEL`), else None. Level and name are checked apart."""
+    found = None
+    for name in (_words(lv.get("level")), _words(lv.get("name"))):
+        padded = f" {name} "
+        if f" {word} " not in padded or any(f" {other} " in padded for other in NOT_LEVEL.get(word, ())):
+            continue
+        exact = name == word or any(name == f"{word} {role}" for role in ROLE_WORDS)
+        found = 0 if exact else (found if found == 0 else 1)
+    return found

@@ -69,8 +69,10 @@ printf 'current_pay_cad_year: lots\ncurrent_hours_week: 40\n' | data_write jobs/
 expect "$(cb jobs metric income-per-hour 2>&1 || true)" "current_pay_cad_year must be a number" "error case: a malformed pay"
 printf 'current_pay_cad_year: 95000\ncurrent_hours_week: 0\n' | data_write jobs/preferences-2027.yaml
 bad="$(cb jobs metric income-per-hour 2>&1 || true)"
-expect "$bad" "current_hours_week is 0" "error case: zero hours"
+expect "$bad" "current_hours_week is below 1" "error case: zero hours"
 refute "$bad" "95000" "privacy: an error never echoes the pay"
+printf 'current_pay_cad_year: 0\ncurrent_hours_week: 40\n' | data_write jobs/preferences-2027.yaml
+expect "$(cb jobs metric income-per-hour 2>&1 || true)" "current_pay_cad_year is 0" "error case: zero pay"
 
 # 9. A corporate-role machine refuses these job-hunt commands.
 corp="$SCRATCH/corp"
