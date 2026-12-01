@@ -198,24 +198,34 @@ fn a_home_with_tasks_is_served_for_work_focus() {
     }
 
     // Values this port could read differently go to Python.
-    for (id, tasks) in [
+    const REFUSED: &[(&str, &[(&str, &str)])] = &[
         (
             "rust28c-tasks-float-impact",
-            "tasks:\n- id: t001\n  title: Synthetic\n  impact: 3.5\n",
+            &[(
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: Synthetic\n  impact: 3.5\n",
+            )],
         ),
         (
             "rust28c-tasks-datetime-due",
-            "tasks:\n- id: t001\n  title: Synthetic\n  due: 2026-12-01 10:00\n",
+            &[(
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: Synthetic\n  due: 2026-12-01 10:00\n",
+            )],
         ),
         (
             "rust28c-tasks-null-competencies",
-            "tasks:\n- id: t001\n  title: Synthetic\n  competencies:\n",
+            &[(
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: Synthetic\n  competencies:\n",
+            )],
         ),
-    ] {
+    ];
+    for &(id, files) in REFUSED {
         let home = prepare_setup(&Setup {
             id,
             cli: &[],
-            files: &[("work/tasks.yaml", tasks)],
+            files,
         });
         assert_refused(&home, &["work", "focus"], id);
     }
