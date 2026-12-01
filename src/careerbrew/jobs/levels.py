@@ -220,13 +220,15 @@ def level_median(company: str, seniority: int) -> float | None:
     A staff posting (seniority 4) uses the level levels.fyi names Staff; principal falls back to staff; senior uses
     Senior. None when the company has no saved band or no level with that name.
     """
-    band = _bands().get(slug_of(company))
+    bands = _bands()
+    band = bands.get(slug_of(company)) if isinstance(bands, dict) else None
     if not isinstance(band, dict):
         return None
-    rows = [lv for lv in band.get("levels") or [] if isinstance(lv, dict) and isinstance(lv.get("median"), int | float)]
+    rows = [lv for lv in band.get("levels") or [] if isinstance(lv, dict) and isinstance(lv.get("median"), int | float) and not isinstance(lv.get("median"), bool)]
     for word in LEVEL_WORDS.get(seniority, ()):
         # An exact name ("Staff", "Staff Engineer") wins over a longer one that only holds the word.
-        best = min((rank, i) for i, lv in enumerate(rows) if (rank := _level_match(lv, word)) is not None) if rows else None
+        matches = [(rank, i) for i, lv in enumerate(rows) if (rank := _level_match(lv, word)) is not None]
+        best = min(matches, default=None)
         if best is not None:
             return float(rows[best[1]]["median"])
     return None
