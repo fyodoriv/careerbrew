@@ -8,7 +8,7 @@ What the events hold, and what they never hold, is in [`observability.md`](obser
 
 An install counts as active only on a `cli.run` event whose `command` is one a person runs. Background work never counts: the watcher, `telemetry send`, the web app's reads (`web.api`), and loops. The list is `telemetry.USER_COMMANDS` in `src/careerbrew/telemetry.py`; keep this copy equal to it:
 
-`start`, `open`, `review`, `checklist`, `day.log`, `day.plan`, `day.start`, `day.end`, `day.send`, `day.check`, `day.next`, `cards.review`, `cards.grade`, `drill.session`, `drill.answer`, `exercises.submit`, `teach`, `teach.next`, `jobs.scan`, `jobs.log`, `jobs.choose`, `jobs.hours`, `jobs.week`, `jobs.plan`, `work.task`, `work.collect`, `work.standup`, `work.note`, `work.promo`, `learn.start`, `prep.check`.
+`start`, `open`, `review`, `checklist`, `day.log`, `day.plan`, `day.start`, `day.end`, `day.send`, `day.check`, `day.next`, `cards.review`, `cards.grade`, `drill.session`, `drill.answer`, `exercises.submit`, `teach`, `teach.next`, `jobs.scan`, `jobs.log`, `jobs.choose`, `jobs.hours`, `jobs.week`, `jobs.plan`, `work.task`, `work.collect`, `work.standup`, `work.note`, `work.promo`, `learn.start`, `prep.check`, `indie.dashboard`.
 
 The queries below write it as `USER_COMMANDS`; paste the list in its place as `('start', 'open', ...)`. In the same way, `WEB_ACTS` stands for `telemetry.WEB_ACTS`, pasted as an array: `['inbox.accept', 'inbox.dismiss', ...]`.
 
@@ -165,6 +165,20 @@ FROM events
 WHERE event = 'web.view' AND timestamp > now() - INTERVAL 26 WEEK
 GROUP BY week, view
 ORDER BY week, installs DESC
+```
+
+## Indie dashboard use per week
+
+- **Question**: do owners open the Indie dashboard (US-119), in the web app or the CLI?
+- **Reads**: `web.view` with `route` `indie`, and `cli.run` with `command` `indie.dashboard`. Never a user count, an amount, or a project name: neither event carries one.
+- **Empty until**: an install that said yes opens the Indie view or runs `careerbrew indie dashboard`.
+
+```sql
+SELECT toStartOfWeek(timestamp, 1) AS week, if(event = 'web.view', 'web', 'cli') AS via, count(DISTINCT distinct_id) AS installs, count() AS opens
+FROM events
+WHERE ((event = 'web.view' AND properties.route = 'indie') OR (event = 'cli.run' AND properties.command = 'indie.dashboard')) AND timestamp > now() - INTERVAL 26 WEEK
+GROUP BY week, via
+ORDER BY week, via
 ```
 
 ## Work-day step durations

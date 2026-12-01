@@ -10,6 +10,7 @@ Field names and terms: knowledge/research/api-notes.md (checked 2026-10-18).
 | himalayas | none (optional key)        | 12 h   | link back; credit Himalayas; never resubmit jobs  |
 | hn        | none                       | 24 h   | one thread fetch per month is enough               |
 | wwr       | none                       | 1 h    | RSS ttl 60 min; link to the job                    |
+| levels    | none (official free MCP)   | 6 h    | MCP only, never the website; < 20 calls a minute   |
 
 LinkedIn, Indeed, Glassdoor, Wellfound, and Welcome to the Jungle have no
 usable public API and forbid scraping; LinkedIn comes in through your own
@@ -31,8 +32,8 @@ from typing import Any
 from .. import connectors, secrets, store
 from .sources import CustomRegions, Posting, extract_skills, parse_salary, region_of, seniority_of, skill_vocab, strip_html
 
-KINDS = ("adzuna", "remoteok", "remotive", "himalayas", "hn", "wwr")
-TTL = {"adzuna": 6 * 3600, "remoteok": 6 * 3600, "remotive": 6 * 3600, "himalayas": 12 * 3600, "hn": 24 * 3600, "wwr": 3600}
+KINDS = ("adzuna", "remoteok", "remotive", "himalayas", "hn", "wwr", "levels")
+TTL = {"adzuna": 6 * 3600, "remoteok": 6 * 3600, "remotive": 6 * 3600, "himalayas": 12 * 3600, "hn": 24 * 3600, "wwr": 3600, "levels": 6 * 3600}
 WWR_FEEDS = {
     "all": "https://weworkremotely.com/remote-jobs.rss",
     "programming": "https://weworkremotely.com/categories/remote-programming-jobs.rss",
@@ -41,7 +42,7 @@ WWR_FEEDS = {
     "front-end": "https://weworkremotely.com/categories/remote-front-end-programming-jobs.rss",
     "devops": "https://weworkremotely.com/categories/remote-devops-sysadmin-jobs.rss",
 }
-CREDIT = {"adzuna": "The Adzuna API", "remoteok": "Remote OK", "remotive": "Remotive", "himalayas": "Himalayas", "hn": "Hacker News", "wwr": "We Work Remotely"}
+CREDIT = {"adzuna": "The Adzuna API", "remoteok": "Remote OK", "remotive": "Remotive", "himalayas": "Himalayas", "hn": "Hacker News", "wwr": "We Work Remotely", "levels": "levels.fyi"}
 
 
 def _get_json(url: str) -> Any:
@@ -78,6 +79,10 @@ def _posting(kind: str, pid: str, company: str, title: str, location: str, url: 
 
 class SourceSettingError(ValueError):
     """A job source entry lacks a required setting; the message says which one and how to add it."""
+
+
+class SourceUnavailableError(RuntimeError):
+    """A job source did not answer usefully this time (a timeout, a rate limit); the message says which. The scan skips it."""
 
 
 def adzuna(src: dict[str, Any], no_cache: bool, vocab, origin: str) -> list[Posting]:
@@ -204,7 +209,79 @@ def wwr(src: dict[str, Any], no_cache: bool, vocab, origin: str) -> list[Posting
     return out
 
 
-FETCHERS = {"adzuna": adzuna, "remoteok": remoteok, "remotive": remotive, "himalayas": himalayas, "hn": hn, "wwr": wwr}
+def _usd(rng: Any) -> tuple[int | None, int | None]:
+    if not isinstance(rng, dict) or (rng.get("currency") or "USD") != "USD":
+        return None, None
+    lo, hi = rng.get("min"), rng.get("max")
+    return (int(lo) if isinstance(lo, int | float) and lo > 0 else None), (int(hi) if isinstance(hi, int | float) and hi > 0 else None)
+
+
+def levels(src: dict[str, Any], no_cache: bool, vocab, origin: str) -> list[Posting]:
+    """Open jobs from levels.fyi's `search-jobs` tool (jobs/levels.py), filtered by `jobs/criteria.yaml`.
+
+    Source settings (all optional): `query` (role words, default "software engineer"), `levels` (levels.fyi standard
+    levels, for example [mid_staff, principal]), `location` (a levels.fyi location slug), `posted_within_days` (30),
+    `pages` (2; each page holds up to 2 jobs from each of 25 companies), and for pay bands `pay_location`
+    (united-states), `job_family` (software-engineer) and `pay_band_companies` (10: how many companies with no posted
+    pay get their level pay looked up; levels.fyi answers that only with `token`, a secret reference to the user's own
+    sign-in token, and without it the jobs still come in with no band). From the criteria: `remote: required` asks only for remote jobs, and
+    `min_salary` is the floor for the top of a posting's base pay range.
+    """
+    from . import criteria
+    from . import levels as lv
+
+    crit = criteria.load()
+    args: dict[str, Any] = {"query": str(src.get("query") or "software engineer"), "sortBy": "date_published", "limit": 25}
+    if crit.get("remote") == "required":
+        args["workArrangements"] = ["remote"]
+    elif src.get("work_arrangements"):
+        args["workArrangements"] = list(src["work_arrangements"])
+    if crit.get("min_salary"):
+        args["minBaseCompensation"] = int(crit["min_salary"])
+    if src.get("levels"):
+        args["standardLevels"] = list(src["levels"])
+    if src.get("location"):
+        args["locationSlug"] = str(src["location"])
+    args["postedWithinDays"] = int(src.get("posted_within_days", 30))
+    out: list[Posting] = []
+    slugs: dict[str, str] = {}
+    offset: int | None = 0
+    try:
+        for _page in range(max(1, int(src.get("pages", 2)))):
+            reply = lv.cached_call("search-jobs", {**args, "offset": offset} if offset else args, TTL["levels"], no_cache) or {}
+            for j in reply.get("jobs") or []:
+                smin, smax = _usd(j.get("baseSalaryRange"))
+                if smax is None:
+                    smin, smax = _usd(j.get("totalCompensationRange"))
+                remote = j.get("workArrangement") == "remote"
+                places = ", ".join(str(x) for x in j.get("locations") or [])
+                # levels.fyi lists where a remote job may be done: "United States" there means US only (region `us`).
+                loc = (f"Remote, {places} only" if places else "Remote") if remote else places
+                page = str(j.get("url") or "")
+                desc = f"{j.get('title', '')} at {j.get('company', '')}. Pay range and company levels: {page}"
+                p = _posting("levels", str(j.get("jobId", "")), str(j.get("company", "")), str(j.get("title", "")), loc, str(j.get("applyUrl") or page), desc, smin, smax, remote, vocab, origin)
+                out.append(p)
+                if p.salary_max is None and j.get("companySlug"):
+                    slugs.setdefault(str(j["companySlug"]), p.company)
+            offset = reply.get("nextOffset")
+            if not isinstance(offset, int) or offset <= 0:
+                break
+        # Pay bands for companies whose postings name no pay: want.features uses their level median (jobs/levels.py).
+        cap = int(src.get("pay_band_companies", 10))
+        if cap > 0 and slugs and src.get("token"):
+            try:
+                token = secrets.resolve(str(src["token"]))
+            except secrets.MissingSecretError:
+                token = None  # the jobs need no sign-in; only the bands wait for one
+            if token:
+                lv.lookup_bands(dict(list(slugs.items())[:cap]), location=str(src.get("pay_location") or "united-states"), family=str(src.get("job_family") or "software-engineer"), no_cache=no_cache, token=token)
+    except lv.LevelsError as exc:
+        if not out:
+            raise SourceUnavailableError(str(exc)) from exc
+    return out
+
+
+FETCHERS = {"adzuna": adzuna, "remoteok": remoteok, "remotive": remotive, "himalayas": himalayas, "hn": hn, "wwr": wwr, "levels": levels}
 
 
 def fetch(src: dict[str, Any], no_cache: bool = False, regions: CustomRegions = ()) -> list[Posting]:
@@ -219,6 +296,8 @@ def skip_reason(src: dict[str, Any], exc: Exception) -> tuple[str, str, str]:
     """Why a source was skipped, the fix, and the event status."""
     if isinstance(exc, SourceSettingError):
         return str(exc), "careerbrew data edit jobs/sources.yaml", "missing_setting"
+    if isinstance(exc, SourceUnavailableError):
+        return str(exc), "run careerbrew jobs scan again later", "error"
     default_keys = src["kind"] == "adzuna" and src.get("app_id") == "keychain:careerbrew.adzuna.id" and src.get("app_key") == "keychain:careerbrew.adzuna.key"
     fix = "careerbrew secret set careerbrew.adzuna.id && careerbrew secret set careerbrew.adzuna.key" if default_keys else "check the configured secret references with careerbrew data edit jobs/sources.yaml"
     return "missing optional credential", fix, "missing_secret"

@@ -96,7 +96,7 @@ EVENT_NAMES = frozenset(
     work.standup.notes work.standup.rows work.task work.team workday.end workday.loop workday.morning workday.question
     workday.recheck workday.start workday.timeout workday.update workday.verify notify.check careerbrew.install careerbrew.week careerbrew.upgrade web.view
     web.act cli.native_fallback cli.native_unsupported indie.scan indie.decide indie.measure indie.end indie.review
-    indie.run peer.status peer.experiment search.start search.hours search.plan search.week""".split()
+    indie.run indie.dashboard peer.status peer.experiment search.start search.hours search.plan search.week""".split()
 )
 STATUSES = frozenset(
     """ok error fail failed refused new done pass open kept held gap ended added written wrap-up waiting upcoming text
@@ -113,7 +113,7 @@ TIERS = frozenset({"personal", "corporate", "dream", "target", "practice"})
 VIEW_ROUTES = frozenset(
     """today focus feed.asks week daylog daylog.day work priority agents jobs jobs.search interviews interviews.company overview inbox
     checklist standup actions review setup cards library library.page teach drill goals mistakes exercises reports
-    reports.page promises""".split()
+    reports.page promises indie""".split()
 )
 # A data-changing web control, by route name (`server._act_route`): the id in its path (an ask, a promise) never leaves.
 WEB_ACTS = frozenset(
@@ -148,7 +148,7 @@ ERRORS = frozenset(
 USER_COMMANDS = frozenset(
     """start open review checklist day.log day.plan day.start day.end day.send day.check day.next cards.review cards.grade
     drill.session drill.answer exercises.submit teach teach.next jobs.scan jobs.log jobs.choose work.task work.collect
-    work.standup work.note work.promo learn.start prep.check jobs.hours jobs.week jobs.plan""".split()
+    work.standup work.note work.promo learn.start prep.check jobs.hours jobs.week jobs.plan indie.dashboard""".split()
 )
 WHAT = "the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id"
 NEVER = "content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile"

@@ -12,6 +12,7 @@ import re
 from typing import Any
 
 from .. import calendar, events, paths, store
+from . import levels
 from .sources import Posting
 
 DEFAULT_WEIGHTS = {"comp": 3.0, "tech_match": 2.0, "growth": 2.0, "learning": 1.0, "remote": 1.0, "company": 2.0}
@@ -30,8 +31,10 @@ def features(p: Posting, prof: dict[str, Any], crit: dict[str, Any]) -> dict[str
     skills = {k.lower() for k in (prof.get("skills") or {})}
     learn = {k.lower() for k in prof.get("want_to_learn") or []}
     target = crit.get("min_salary") or prof.get("target_salary")
-    if p.salary_max and target:
-        comp = max(0.0, min(1.0, 0.5 + (p.salary_max - float(target)) / (2 * float(target)) * 2))
+    # No posted pay: the company's levels.fyi median for this level, when a levels source saved one (jobs/levels.py).
+    top = p.salary_max or (levels.level_median(p.company, p.seniority) if target else None)
+    if top and target:
+        comp = max(0.0, min(1.0, 0.5 + (top - float(target)) / (2 * float(target)) * 2))
     else:
         comp = 0.5
     ps = {s.lower() for s in p.skills}

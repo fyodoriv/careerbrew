@@ -48,7 +48,8 @@ env:
 jobs:
   part:
     runs-on: ${{ inputs.os }}
-    timeout-minutes: 60
+    # The native part (rust tests) took over 60 minutes on slow macOS runners.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -90,7 +91,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/gitleaks"
           file="gitleaks_${GITLEAKS_VERSION}_${ASSET}.tar.gz"
-          curl -fsSL -o "$RUNNER_TEMP/gitleaks/$file" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$file"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/gitleaks/$file" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$file"
           echo "${SHA256}  $RUNNER_TEMP/gitleaks/$file" | shasum -a 256 -c -
           tar -xzf "$RUNNER_TEMP/gitleaks/$file" -C "$RUNNER_TEMP/gitleaks" gitleaks
           mv "$RUNNER_TEMP/gitleaks/gitleaks" "$RUNNER_TEMP/bin/gitleaks"

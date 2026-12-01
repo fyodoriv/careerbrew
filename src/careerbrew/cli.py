@@ -106,7 +106,7 @@ def cmd_jobs_scan(a: argparse.Namespace) -> int:
     kept, rejected = criteria.apply(ps)
     completed = len(sources.configured_sources()) - len(skipped)
     skipped_note = f"{len(skipped)} skipped; " if skipped else ""
-    say(f"scanned {len(ps)} posting(s) from {completed} source(s); {skipped_note}{len(kept)} pass your criteria")
+    say(f"scanned {len(ps)} posting(s) from {completed} source(s); {skipped_note}{len(kept)} pass your criteria{sources.by_source_note(ps)}")
     if rejected:
         say("filtered out: " + ", ".join(f"{k}={v}" for k, v in rejected.most_common()))
     return 0
@@ -1604,6 +1604,16 @@ def cmd_work_project(a: argparse.Namespace) -> int:
 
 
 def cmd_work_linkedin(a: argparse.Namespace) -> int:
+    if a.since:
+        from datetime import date as _date
+
+        try:
+            ok = bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", a.since)) and _date.fromisoformat(a.since) is not None
+        except ValueError:
+            ok = False
+        if not ok:
+            say("--since takes a date as YYYY-MM-DD, such as 2026-09-01")
+            return 2
     if a.pack:
         return _proof_pack(a)
     r = linkedin.build(role=a.role or "", max_bullets=a.max, since=a.since)
@@ -4202,10 +4212,15 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
         say(f"bets: {len(out)}, {sum(r['state'] == 'active' for r in out)} active, {sum(r['state'] == 'proposed' for r in out)} waiting for a hypothesis")
         return 0
     if sub == "bet":
-        fields = {k: getattr(a, k) for k in ("kind", "hypothesis", "metric", "success", "pivot", "measure")}
+        fields = {k: getattr(a, k) for k in ("kind", "hypothesis", "metric", "success", "pivot", "measure", "deadline", "goal", "users_command", "mrr_command", "mrr_stripe")}
         if a.lower_is_better:
             fields["higher_is_better"] = False
         b = indie.set_bet(a.id, **fields) if any(v is not None for v in fields.values()) else indie.bet(a.id)
+        from . import indie_dashboard
+
+        for field in ("users", "mrr"):
+            if getattr(a, field) is not None:
+                indie_dashboard.type_number(a.id, field, getattr(a, field))
         show = may_show_business()
         out = {
             "bet": a.id,
@@ -4216,6 +4231,10 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
             "has_pivot": b.get("pivot") is not None,
             "higher_is_better": b.get("higher_is_better", True),
             "has_measure": bool(b.get("measure")),
+            "deadline": b.get("deadline", ""),
+            "has_goal": bool(b.get("goal")),
+            "has_users_source": bool(b.get("users_command")),
+            "has_mrr_source": bool(b.get("mrr_command") or b.get("mrr_stripe")),
         }
         if show:
             out |= {k: b.get(k, "") for k in ("hypothesis", "metric", "measure", "path", "success", "pivot")}
@@ -4272,6 +4291,8 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
         if report.finish(runs.indie_day(p), say) is None:
             say(f"indie day {p['day']}: {len(p['sessions'])} session(s), {len(p['questions'])} question(s) for you, {p['coverage']['with_next_action']}/{p['coverage']['repos']} repos with a next action")
         return 0
+    if sub == "dashboard":
+        return _indie_dashboard(a, indie)
     if sub == "end":
         hours: dict[str, float] = {}
         for item in a.hours or []:
@@ -4287,6 +4308,40 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
             say(f"indie day recorded: {len(rows)} bet(s), {round(sum(r['hours'] for r in rows), 2)} agent-hour(s), {sum(r['asks'] for r in rows)} ask(s); next: careerbrew indie review")
         return 0
     raise indie.IndieError("unknown indie command (careerbrew indie --help)")
+
+
+def _indie_dashboard(a: argparse.Namespace, indie: Any) -> int:
+    """US-119: every personal project on one page. Numbers of users and money show only to the owner."""
+    from . import indie_dashboard as dash
+
+    try:
+        got = dash.board(refresh=a.refresh)
+    except dash.DashboardError as e:
+        raise indie.IndieError(str(e)) from None
+    show = may_show_business()
+    if a.json:
+        print(json.dumps(got if show else dash.redact(got)))
+        return 0
+
+    def num(cell: dict[str, Any]) -> str:
+        if cell["value"] is None:
+            return "unknown"
+        if not show:
+            return "set"
+        pct = cell.get("change_pct")
+        return f"{cell['value']:g}" + (f" ({pct:+g}%)" if pct is not None else "")
+
+    for p in got["projects"]:
+        ci = p["ci"]
+        say(
+            f"  {p['attention']['label']:<13} {p['id']:<22} users {num(p['users'])}, mrr {num(p['mrr'])}, revenue {num(p['revenue'])}; "
+            f"{'open source' if p['open_source']['value'] else 'private' if p['open_source']['value'] is False else 'visibility unknown'}, "
+            f"license {p['license']['value'] or 'none'}, CI {(ci['value'] + ' ' + ci['status']) if ci['value'] else 'unknown'}, "
+            f"tasks {p['tasks']['value'] or '-'} {p['tasks']['open']['value'] if p['tasks']['open']['value'] is not None else '?'} open, bet {p['bet']['value']}" + (f" (deadline {p['bet']['deadline']})" if p["bet"]["deadline"] else "")
+        )
+    t = got["totals"]
+    say(f"indie dashboard: {t['projects']} project(s), {t['needs_you']} need you now, {t['ci_green']} with green CI, {t['open_tasks']} open task(s); web: careerbrew open --view indie")
+    return 0
 
 
 def cmd_peer(a: argparse.Namespace) -> int:
@@ -5176,6 +5231,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--pivot", type=float, help="under this twice in a row, the bet is held until you decide")
     sp.add_argument("--lower-is-better", dest="lower_is_better", action="store_true")
     sp.add_argument("--measure", help="a command that prints the metric's value on its last line (run in the repo, no shell)")
+    sp.add_argument("--deadline", help="the date the bet must show its result by, YYYY-MM-DD")
+    sp.add_argument("--goal", help="the project's strategic next goal, one line (else the dashboard reads VISION.md)")
+    sp.add_argument("--users", type=float, help="the project's user count, typed by you (a --users-command reading wins)")
+    sp.add_argument("--users-command", dest="users_command", help="a command that prints the user count on its last line (PostHog, D1, a script)")
+    sp.add_argument("--mrr", type=float, help="monthly recurring revenue, typed by you (stays local)")
+    sp.add_argument("--mrr-command", dest="mrr_command", help="a command that prints the MRR on its last line (a read-only payment script)")
+    sp.add_argument("--mrr-stripe", dest="mrr_stripe", help="read MRR from Stripe with a read-only key: a secret reference such as keychain:<item>")
     sp.add_argument("--json", action="store_true")
     sp = add(ind, "decide", cmd_indie, "the owner's call on a bet: activate, persevere, pause, pivot, or kill")
     sp.add_argument("id")
@@ -5189,6 +5251,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--weeks", type=int, default=4, choices=range(1, 27), metavar="1..26")
     sp.add_argument("--json", action="store_true")
     add(ind, "run", cmd_indie, "today's indie day: every bet ranked, who gets a session, each next action, the questions for you").add_argument("--json", action="store_true")
+    sp = add(ind, "dashboard", cmd_indie, "every personal project on one page: users, revenue, open source, license, CI, Rust, tasks, bet, next goal")
+    sp.add_argument("--refresh", action="store_true", help="read gh, the user and MRR commands and Stripe again (else a cache of up to 6 hours)")
+    sp.add_argument("--json", action="store_true")
     sp = add(ind, "end", cmd_indie, "end the indie day: record each bet's agent-hours and asks from its session")
     sp.add_argument("--hours", action="append", metavar="BET=HOURS", help="override the clock for one bet (repeat)")
     sp.add_argument("--json", action="store_true")
@@ -5289,6 +5354,8 @@ def ran_via() -> str:
 NATIVE_ROUTES = Path(__file__).resolve().parents[2] / "config" / "native-routes.txt"
 NATIVE_BIN = Path(__file__).resolve().parents[2] / "target" / "release" / "careerbrew-native"
 NATIVE_UNSUPPORTED = 64  # careerbrew-native's exit code for argv outside its pilot surface
+# Routes careerbrew-native hands over to Python (`exec`): long or live runs, so they share this process's streams.
+NATIVE_HANDOFF = frozenset({"start", "checkup"})
 NATIVE_STDIN = {"day.sessions-page"}  # native actions that read stdin: the console script reads it first (_native_route)
 
 
@@ -5347,6 +5414,21 @@ def _native_route(argv: list[str]) -> int | None:
     import subprocess
 
     sys.stdout.flush()
+    # The binary cannot find this package's repo, so it gets it here for the default `private/` data root.
+    child_env = {**os.environ, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
+    if name in NATIVE_HANDOFF:  # it hands the process to Python (rust-28a): shared streams, so output stays live
+        child_env |= {"CAREERBREW_NATIVE_HANDOFF": "1", "CAREERBREW_NATIVE_PYTHON": sys.executable}
+        try:
+            rc = subprocess.run([str(binary), *argv], check=False, env=child_env).returncode
+        except KeyboardInterrupt:
+            return 130
+        except OSError:
+            events.emit("cli.native_fallback", command=name, via=ran_via())
+            return None
+        if rc == NATIVE_UNSUPPORTED:  # it refuses before printing anything
+            events.emit("cli.native_unsupported", command=name, via=ran_via())
+            return None
+        return 128 - rc if rc < 0 else rc
     # An action that reads a piped stdin gets it read here first: a refusal (exit 64) then hands the same text to Python.
     # A flag form (--save-url, --show-url) and a terminal never read stdin, so a pipe that stays open cannot hang them.
     piped = None
@@ -5355,8 +5437,6 @@ def _native_route(argv: list[str]) -> int | None:
             return None  # a text-only stdin (a test's StringIO) has no bytes to hand over: Python reads it
         piped = sys.stdin.buffer.read()
     try:  # careerbrew-native buffers its whole output until exit, so capturing both streams delays nothing
-        # The binary cannot find this package's repo, so it gets it here for the default `private/` data root.
-        child_env = {**os.environ, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
         if piped is None:
             done = subprocess.run([str(binary), *argv], capture_output=True, check=False, env=child_env)
         else:

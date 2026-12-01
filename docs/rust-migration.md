@@ -3564,6 +3564,54 @@ opener. They refuse (exit 64) when no server answers (Python starts one),
 for `open --report`, and for `notify open <id>` (it marks the notification
 read first). Tests: `crates/cbcli/tests/step_rust28a.rs` starts the Python
 server on a free port, uses a fake browser, and stops the server on drop.
+`start` and `checkup` route native too (231 of 252), as a hand-over: the
+binary reads the parsed arguments, rebuilds the argv, and `exec`s the
+checkout's Python (`CAREERBREW_NATIVE_PYTHON`, else `.venv/bin/python` in
+`CAREERBREW_NATIVE_REPO`) with `CAREERBREW_NATIVE=off`. The console script
+runs these routes with shared streams (`cli.NATIVE_HANDOFF`,
+`CAREERBREW_NATIVE_HANDOFF=1`), so the watcher and the checkup steps print
+live, and the exit code is Python's. Python still does the work: the bodies
+of `start` and `checkup` are not ported yet. A missing Python refuses (exit
+64) before any output. Tests: `step_rust28a.rs` compares `start` with its
+three `--no-*` flags and `checkup --offline` with Python, and the refusal
+with a missing Python.
+
+`serve` stays `python`. `server.start_background` records the pid of the
+`careerbrew serve` process it starts and checks it against the port's
+listener. Through the hand-over that listener is a grandchild (console
+script, native binary, then Python), so the tracked pid and the listener
+differ, and US-37, US-71 and US-72 failed on hosted CI ("untracked server on
+the port"). A native `serve` needs the native server itself, or a start that
+runs the binary directly.
+
+**rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
+`native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
+`crates/cbcli/tests/step_rust28c_policy.rs`). `connect` runs the shared
+`careerbrew_setup::plugins::effective_policy` first, then serves the pipe
+cases with no plugin (token guide plus a missing field, exit 2, or the pipe
+refusal, exit 3). `plugin.new` serves its two argument errors (no plugin
+name; unknown tools with a new `--dir` outside the data root), each with its
+`cli.error` row. Both exit 64 for `--ref`, the outlook device sign-in, a
+terminal, a GitHub `--api` host, an installed plugin and any run that creates
+a plugin. `machine.ready` stays `python`: its last row runs
+`privacy.scan_repo` over the staged tree, which no native crate ports yet.
+
+**rust-28e work group (#390):** `work.project.import`, `work.project.absorb` and
+`work.linkedin` route `native` (`crates/cbcli/src/steps/rust28ework.rs`). The
+binary serves the `ProjectError` lines import and absorb raise before any
+project write; every write, a Google Sheets read, and all of `work linkedin`
+(a model call and a fresh Fernet token) exit 64, so Python runs them.
+
+`rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` stays `python`: its `collect` runs `review.run`, which reads job, tutor and interview data and appends a sealed `review.jsonl` row.
+
+**rust-28a (2026-11-30):** `open` and `notify.open` route native
+(229 of 252). They serve the common case natively: the tracked web app already
+runs and answers to the stored, unexpired token. Under `day/web.lock` the
+binary pings it and hands the signed-in link to `BROWSER`, then the platform
+opener. They refuse (exit 64) when no server answers (Python starts one),
+for `open --report`, and for `notify open <id>` (it marks the notification
+read first). Tests: `crates/cbcli/tests/step_rust28a.rs` starts the Python
+server on a free port, uses a fake browser, and stops the server on drop.
 Three stay `python`, with reasons:
 
 - `serve` runs until it is stopped. The console script captures the native

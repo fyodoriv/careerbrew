@@ -6,6 +6,13 @@
 //! link to the browser (`BROWSER`, then the platform opener). Every case that
 //! would start, stop or replace a server, write a notification, or open a run
 //! page refuses (exit 64), and Python runs it.
+//!
+//! `start` and `checkup` are long or streaming runs: the native
+//! binary checks its arguments, then hands the process over (`exec`) to the
+//! checkout's Python with `CAREERBREW_NATIVE=off`, so the watcher and the
+//! checkup steps print live, to the same terminal, with the
+//! same exit code. The console script starts these routes with inherited
+//! streams (`cli.NATIVE_HANDOFF`). A missing Python refuses (exit 64).
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
@@ -15,12 +22,14 @@ use careerbrew_web::{server, token};
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::path::PathBuf;
+use std::process::Command;
 use std::time::Duration;
 
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust28a.rs`.
-pub const COMMANDS: &[&str] = &["open", "notify.open"];
+pub const COMMANDS: &[&str] = &["open", "notify.open", "start", "checkup"];
 
 /// `serve_port`'s default in `config.py`.
 const DEFAULT_PORT: i64 = 8765;
@@ -30,6 +39,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
         "open" => open(args, ctx),
         "notify.open" => notify_open(args, ctx),
+        "start" | "checkup" => handoff(name, args),
         _ => None,
     }
 }
@@ -194,4 +204,67 @@ impl Drop for Held {
     fn drop(&mut self) {
         let _ = self.0.unlock();
     }
+}
+
+/// The argv Python's parser reads for one handoff route, rebuilt from the
+/// parsed arguments; None refuses.
+fn handoff_argv(name: &str, args: &Parsed) -> Option<Vec<String>> {
+    let mut argv = vec![name.to_owned()];
+    match name {
+        "start" => {
+            for (dest, flag) in [
+                ("no_watch", "--no-watch"),
+                ("no_web", "--no-web"),
+                ("no_refresh", "--no-refresh"),
+            ] {
+                if args.flag(dest) {
+                    argv.push(flag.into());
+                }
+            }
+        }
+        "checkup" => {
+            if args.flag("offline") {
+                argv.push("--offline".into());
+            }
+        }
+        _ => return None,
+    }
+    Some(argv)
+}
+
+/// The checkout's Python: `CAREERBREW_NATIVE_PYTHON`, else `.venv/bin/python`
+/// in `CAREERBREW_NATIVE_REPO` (the console script sets it), else in the
+/// checkout the binary was built from.
+fn python() -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let path = match std::env::var("CAREERBREW_NATIVE_PYTHON") {
+        Ok(p) if p.starts_with('/') => PathBuf::from(p),
+        Ok(_) => return None,
+        Err(_) => {
+            let repo = match std::env::var("CAREERBREW_NATIVE_REPO") {
+                Ok(repo) if repo.starts_with('/') => PathBuf::from(repo),
+                Ok(_) => return None,
+                Err(_) => PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")),
+            };
+            repo.join(".venv/bin/python")
+        }
+    };
+    let meta = std::fs::metadata(&path).ok()?;
+    (meta.is_file() && meta.permissions().mode() & 0o111 != 0).then_some(path)
+}
+
+/// Replaces this process with `python -m careerbrew <argv>`; returns None
+/// (refuse, nothing printed) only when the hand-over cannot start.
+fn handoff(name: &str, args: &Parsed) -> Option<Outcome> {
+    use std::os::unix::process::CommandExt;
+    let argv = handoff_argv(name, args)?;
+    let python = python()?;
+    let _failed = Command::new(python)
+        .arg("-m")
+        .arg("careerbrew")
+        .args(argv)
+        .env("CAREERBREW_NATIVE", "off")
+        .env_remove("CAREERBREW_NATIVE_HANDOFF")
+        .exec();
+    None
 }

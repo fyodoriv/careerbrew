@@ -213,7 +213,7 @@ test("sidebar groups: Work under Plan, Review under System, and Actions says wha
   const nav = page.getByRole("navigation", { name: "Views" });
   await expect(nav.locator(".nav-label")).toHaveText(["Plan", "Job search", "System"]);
   const links = (group: string) => nav.locator(".nav-group").filter({ has: page.locator(".nav-label", { hasText: group }) }).getByRole("link");
-  await expect(links("Plan")).toHaveText(["Dashboard", "Teach me", "Today", "Standup", "Notifications", "Goals", "Week", "Work"]);
+  await expect(links("Plan")).toHaveText(["Dashboard", "Teach me", "Today", "Standup", "Notifications", "Goals", "Week", "Indie", "Work"]);
   await expect(links("Job search")).toHaveText(["Command center", "Job hunt", "Interviews", "Practice", "Library"]);
   await expect(links("System")).toHaveText(["Review", "Reports", "Actions", "Setup"]);
   await page.screenshot({ path: `${OUT}/sidebar-groups.png` });
