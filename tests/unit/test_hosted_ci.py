@@ -46,3 +46,11 @@ def test_every_playwright_browser_install_has_a_time_limit_and_retries():
         assert text.count("timeout-minutes: 10") >= 2, name
         assert "continue-on-error: true" in text, name
         assert "if: steps.browser.outcome != 'success'" in text, name
+
+
+def test_every_workflow_download_retries_a_dropped_connection():
+    """A macOS runner dropped the gitleaks download twice in a row (curl exit 56); one try failed the whole part."""
+    for workflow in sorted((ROOT / ".github/workflows").glob("*.yml")):
+        for line in workflow.read_text().splitlines():
+            if "curl " in line and not line.lstrip().startswith("#"):
+                assert "--retry " in line and "--retry-all-errors" in line, f"{workflow.name}: {line.strip()}"
