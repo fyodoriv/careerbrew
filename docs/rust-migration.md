@@ -3741,13 +3741,18 @@ narrow case and refuses (exit 64) every other:
 
 | Command | Served natively | Refused (Python runs it) |
 | --- | --- | --- |
-| learn.replay.measure | `git log` succeeds and lists no subject with `(#`: `0/0`, text or `--json` | a PR subject (`git show`, clone, tests follow), a git failure, a missing or `~` repo |
+| learn.replay.measure | every real run since rust-28b3: `git log`, `git show` per squash-merged PR, the shared clone in a temp folder, both test runs (`--python`, else the checkout's `.venv/bin/python`, as `sys.executable`), text or `--json`, and the `learn.replay` row | a git failure, a missing or `~` repo, no interpreter, test output that is not UTF-8 (each before any event) |
 | peer.status | `CAREERBREW_PEER_ROOT` set, each asked side's marker known to `git rev-parse`, no trial, work-day history or `indie/` records (every metric null) | no peer root (the checkout's own lessons), no or unknown marker (the 30-day clock window), any record |
 | day.run | the `work_steps` setting is set and neither empty nor a list: the `StepError` line, exit 2 | every real plan |
 | indie.run | no `indie/` records, every `indie_roots` folder absent, `work_session_cap` a word: the scan row, then `ValueError`, exit 2 | every real scan, rank and run page |
 | work.collect | no plugin, connectors or evidence file, and the first source in `work/sources.yaml` has no `kind`: `KeyError`, exit 2 | every source run, evidence write and run page |
 
 Tests: `crates/cbcli/tests/step_rust28b2.rs`.
+
+**rust-28b3 (2026-12-01, #452).** `learn.replay.measure` now runs its real
+cases in Rust: Python is no longer the orchestrator. The other four keep the
+narrow forms above. Test: `replay_measure_runs_real_prs` (a fake git and a fake
+test runner on `PATH`).
 
 **rust-28e work group (#390):** `work.project.import`, `work.project.absorb` and
 `work.linkedin` route `native` (`crates/cbcli/src/steps/rust28ework.rs`). The

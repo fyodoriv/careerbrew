@@ -261,6 +261,12 @@ fn python() -> Option<PathBuf> {
     (meta.is_file() && meta.permissions().mode() & 0o111 != 0).then_some(path)
 }
 
+/// `python()` for other step modules: the interpreter Python's
+/// `sys.executable` names in a checkout install.
+pub(crate) fn checkout_python() -> Option<PathBuf> {
+    python()
+}
+
 /// Replaces this process with `python -m careerbrew <argv>`; returns None
 /// (refuse, nothing printed) only when the hand-over cannot start.
 fn handoff(name: &str, args: &Parsed) -> Option<Outcome> {

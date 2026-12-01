@@ -1,2 +1,2 @@
-crates/cbcli/src/steps/rust28b2.rs,keep-native,rust-00,native CLI handlers owned by step rust28b2: replay measure and peer status over a fake git; settings errors of day run indie run and work collect
+crates/cbcli/src/steps/rust28b2.rs,keep-native,rust-00,native CLI handlers owned by step rust28b2: replay measure (every real run: git show, clone, test runs) and peer status over a fake git; settings errors of day run indie run and work collect
 crates/cbcli/tests/step_rust28b2.rs,keep-native,rust-00,native CLI parity tests for step rust28b2 handlers with a fake git first on PATH; refused git and plan forms
