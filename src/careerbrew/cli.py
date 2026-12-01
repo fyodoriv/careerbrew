@@ -106,7 +106,7 @@ def cmd_jobs_scan(a: argparse.Namespace) -> int:
     kept, rejected = criteria.apply(ps)
     completed = len(sources.configured_sources()) - len(skipped)
     skipped_note = f"{len(skipped)} skipped; " if skipped else ""
-    say(f"scanned {len(ps)} posting(s) from {completed} source(s); {skipped_note}{len(kept)} pass your criteria")
+    say(f"scanned {len(ps)} posting(s) from {completed} source(s); {skipped_note}{len(kept)} pass your criteria{sources.by_source_note(ps)}")
     if rejected:
         say("filtered out: " + ", ".join(f"{k}={v}" for k, v in rejected.most_common()))
     return 0
