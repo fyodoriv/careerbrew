@@ -7,7 +7,7 @@ FIX="$ROOT/tests/fixtures"
 SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/careerbrew-e2e.XXXXXX")"
 trap 'rm -rf "$SCRATCH"' EXIT
 # Never the Keychain key, never the real endpoint: no test sends telemetry (US-89).
-export CAREERBREW_POSTHOG_KEY="" CAREERBREW_TELEMETRY_URL="http://127.0.0.1:9"
+export CAREERBREW_POSTHOG_KEY="" CAREERBREW_POSTHOG_PERSONAL_KEY="" CAREERBREW_TELEMETRY_URL="http://127.0.0.1:9"
 export CAREERBREW_HOME="$SCRATCH/data" CAREERBREW_LLM=off CAREERBREW_EVENTS=on
 export CAREERBREW_PUBLIC_CARDS="${CAREERBREW_PUBLIC_CARDS:-$SCRATCH/public-cards}"
 export CAREERBREW_KEY_FILE="$SCRATCH/key/backup.key" CAREERBREW_BACKUP_DIRS="$SCRATCH/backups" CAREERBREW_PAIR_KEY_FILE="$SCRATCH/key/pair.key"
