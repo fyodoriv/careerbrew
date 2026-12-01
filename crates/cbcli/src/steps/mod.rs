@@ -63,6 +63,7 @@ pub mod rust23;
 pub mod rust24;
 pub mod rust25;
 pub mod rust28a;
+pub mod rust28b;
 pub mod rust28c;
 pub mod rust28c_policy;
 pub mod rust28e;
@@ -234,6 +235,11 @@ pub const STEPS: &[Step] = &[
         id: "rust-28c_policy",
         commands: rust28c_policy::COMMANDS,
         run: rust28c_policy::run,
+    },
+    Step {
+        id: "rust-28b",
+        commands: rust28b::COMMANDS,
+        run: rust28b::run,
     },
     Step {
         id: "unowned",

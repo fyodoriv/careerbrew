@@ -3489,7 +3489,7 @@ binary (90.1%). The other 25 stay `python`, each with a reason and an issue:
 | Task issue | Blocker | Commands |
 | --- | --- | --- |
 | `rust-28a` | starts processes or a browser | start, serve, open, notify.open, checkup |
-| `rust-28b` | runs git, gh or pytest | learn.replay.measure, peer.status, day.start, day.run, indie.run, machine.new-user, work.collect |
+| `rust-28b` | runs git, gh or pytest | learn.replay.measure, peer.status, day.start, day.run, indie.run, machine.new-user, work.collect (day.start and machine.new-user now native, see below) |
 | `rust-28c` | shared Python logic not ported (day log build, plugin policy) | connect, plugin.new, machine.ready; day.send, day.pm-grade and work.focus are native for a home with no career data only (see below) |
 | `rust-28d` | random output on each run | cards.grade, backup.create (native since rust-28d: an f64 port of py-fsrs with its own fuzz draw, and a native backup; their tests compare the fuzzed due by py-fsrs's range and the backup by its decrypted files) |
 | `rust-28e` | time budget only | metrics.weekly, metrics.field, work.project.import, work.project.absorb, work.linkedin |
@@ -3545,6 +3545,23 @@ name; unknown tools with a new `--dir` outside the data root), each with its
 terminal, a GitHub `--api` host, an installed plugin and any run that creates
 a plugin. `machine.ready` stays `python`: its last row runs
 `privacy.scan_repo` over the staged tree, which no native crate ports yet.
+
+**rust-28b wave 1 (2026-11-30).** Step module `rust28b` serves only the error
+lines Python prints before any git, refresh or plugin work:
+`day.start --fix --update-only` and `machine.new-user` with no `--plugin` and
+no `plugins.lock.json`. Every other form refuses (exit 64) and Python runs
+it. The other five stay `python`, each for its own reason:
+
+| Command | Why it stays Python |
+| --- | --- |
+| learn.replay.measure | its first line is `git log`; a non-repo prints git's own error text, which differs by git version |
+| peer.status | counts peer commits with `git log` in the careerbrew checkout itself |
+| day.run | builds the whole work-day plan (checkout lookups, step sources); no native plan builder yet |
+| indie.run | scans repo folders and git state, then writes a run page |
+| work.collect | runs git, gh and connector sources, then writes a run page |
+
+A shared native git adapter with a fake-git fixture is still the way to serve
+these; it needs the parity harness to accept a per-test `PATH`.
 
 **What still needs Python, even for native commands:**
 

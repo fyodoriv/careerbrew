@@ -194,7 +194,7 @@ mail.scan native
 secret.set native
 connectors.list native
 machine.show native
-machine.new-user python
+machine.new-user native
 machine.split-plugin-evidence native
 machine.ready python
 machine.set native
@@ -223,7 +223,7 @@ day.handoff native
 day.run python
 day.update native
 day.check native
-day.start python
+day.start native
 day.history native
 day.render native
 day.end native
