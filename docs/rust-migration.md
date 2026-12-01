@@ -3667,6 +3667,24 @@ it. The other five stay `python`, each for its own reason:
 A shared native git adapter with a fake-git fixture is still the way to serve
 these; it needs the parity harness to accept a per-test `PATH`.
 
+**rust-28b wave 2 (2026-12-01, #387).** All five now route `native` (256 of
+263), in step module `rust28b2` (`crates/cbcli/src/steps/rust28b2.rs`). The
+parity harness gained a fake-tools option: `fake_tools(&mut home, &[("git",
+"<sh body>")])` in `crates/cbcli/tests/common/mod.rs` writes stub scripts to a
+scratch folder and puts it first on `PATH` for the Python, console and native
+runs, and `with_env` adds one variable to all three. Each command serves a
+narrow case and refuses (exit 64) every other:
+
+| Command | Served natively | Refused (Python runs it) |
+| --- | --- | --- |
+| learn.replay.measure | `git log` succeeds and lists no subject with `(#`: `0/0`, text or `--json` | a PR subject (`git show`, clone, tests follow), a git failure, a missing or `~` repo |
+| peer.status | `CAREERBREW_PEER_ROOT` set, each asked side's marker known to `git rev-parse`, no trial, work-day history or `indie/` records (every metric null) | no peer root (the checkout's own lessons), no or unknown marker (the 30-day clock window), any record |
+| day.run | the `work_steps` setting is set and neither empty nor a list: the `StepError` line, exit 2 | every real plan |
+| indie.run | no `indie/` records, every `indie_roots` folder absent, `work_session_cap` a word: the scan row, then `ValueError`, exit 2 | every real scan, rank and run page |
+| work.collect | no plugin, connectors or evidence file, and the first source in `work/sources.yaml` has no `kind`: `KeyError`, exit 2 | every source run, evidence write and run page |
+
+Tests: `crates/cbcli/tests/step_rust28b2.rs`.
+
 **rust-28e work group (#390):** `work.project.import`, `work.project.absorb` and
 `work.linkedin` route `native` (`crates/cbcli/src/steps/rust28ework.rs`). The
 binary serves the `ProjectError` lines import and absorb raise before any

@@ -66,12 +66,37 @@ pub struct Home {
     pub home: PathBuf,
     pub data: PathBuf,
     pub key: String,
+    /// `PATH` for every side: `/usr/bin:/bin`, or a fake tools folder first
+    /// (`fake_tools`).
+    pub path: String,
+    /// Extra environment for every side (`with_env`).
+    pub env: Vec<(String, String)>,
+}
+
+/// Puts stub tools (`git`, `gh`) first on `PATH` for the Python, console and
+/// native runs alike, so a command that shells out sees fixed output on
+/// every side. Each body is a `/bin/sh` script; it sees the tool's argv.
+pub fn fake_tools(home: &mut Home, tools: &[(&str, &str)]) {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = home._dir.path().join("fake-bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    for (name, body) in tools {
+        let path = bin.join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    home.path = format!("{}:/usr/bin:/bin", bin.display());
+}
+
+/// Sets one extra environment variable for every side.
+pub fn with_env(home: &mut Home, key: &str, value: &str) {
+    home.env.push((key.to_owned(), value.to_owned()));
 }
 
 pub fn base(cmd: &mut Command, home: &Home) {
     cmd.env_clear()
         .current_dir(repo())
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", &home.path)
         .env("HOME", &home.home)
         .env("CAREERBREW_HOME", &home.data)
         .env("CAREERBREW_KEY_FILE", &home.key)
@@ -79,6 +104,9 @@ pub fn base(cmd: &mut Command, home: &Home) {
         .env("DO_NOT_TRACK", "1")
         .env("COLUMNS", "80")
         .env("LINES", "24");
+    for (key, value) in &home.env {
+        cmd.env(key, value);
+    }
     if let Some(now) = pinned_now() {
         cmd.env("CAREERBREW_NOW", now);
     }
@@ -196,6 +224,8 @@ pub fn prepare(scenario: &Scenario) -> Home {
         home: live.join("home"),
         data: live.join("data"),
         key: format!("{}{sep}backup.key", live.join("home").display()),
+        path: "/usr/bin:/bin".to_owned(),
+        env: Vec::new(),
         _dir: dir,
     };
     std::fs::create_dir_all(&home.home).unwrap();
