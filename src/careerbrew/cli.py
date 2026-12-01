@@ -4284,7 +4284,7 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
 
 
 def _indie_dashboard(a: argparse.Namespace, indie: Any) -> int:
-    """US-117: every personal project on one page. Numbers of users and money show only to the owner."""
+    """US-118: every personal project on one page. Numbers of users and money show only to the owner."""
     from . import indie_dashboard as dash
 
     try:

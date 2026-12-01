@@ -4,6 +4,7 @@ import { IndieView } from "./indie";
 import { api, captureToken } from "./api";
 import { startLiveRefresh } from "./live";
 import { ReportsView } from "./reports";
+import { JobSearchView } from "./search";
 import { isBlocked, navGroups, personalOnly, type Role, useRoute, VIEWS } from "./router";
 import { NotificationsView } from "./notifications";
 import { useSession } from "./session";
@@ -38,6 +39,7 @@ export default function App() {
     standup: <StandupView />,
     notifications: <NotificationsView focus={route.param} />,
     week: <WeekView />,
+    search: <JobSearchView />,
     jobs: <JobsView />,
     interviews: <InterviewsView company={route.param} />,
     practice: <PracticeView />,

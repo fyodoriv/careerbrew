@@ -46,7 +46,7 @@ describe("navGroups (issue #65)", () => {
   const names = (role: string | null | undefined) => navGroups(VIEWS, role).map((g) => `${g.group}: ${g.views.map((v) => v.id).join(",")}`);
 
   it("hides a group when every view in it is blocked", () => {
-    expect(VIEWS.filter((v) => isBlocked(v, "corporate")).map((v) => v.id)).toEqual(["jobs", "interviews", "practice", "library", "indie"]);
+    expect(VIEWS.filter((v) => isBlocked(v, "corporate")).map((v) => v.id)).toEqual(["search", "jobs", "interviews", "practice", "library", "indie"]);
     expect(names("corporate")).toEqual(["Plan: dashboard,teach,today,standup,notifications,goals,week,work", "System: review,reports,actions,setup"]);
   });
 
@@ -70,7 +70,7 @@ describe("sidebar groups (issue #66)", () => {
   it("puts Work in Plan and Review in System, so no group mixes your career with careerbrew itself", () => {
     expect(navGroups(VIEWS, "personal").map((g) => `${g.group}: ${g.views.map((v) => v.id).join(",")}`)).toEqual([
       "Plan: dashboard,teach,today,standup,notifications,goals,week,indie,work",
-      "Job search: jobs,interviews,practice,library",
+      "Job search: search,jobs,interviews,practice,library",
       "System: review,reports,actions,setup",
     ]);
   });

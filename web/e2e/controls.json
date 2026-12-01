@@ -41,6 +41,7 @@
     "Interviews: search submits \"Open loop\"": "app.spec.ts › Interviews: any company opens a derived loop with shared AI guidance",
     "Interviews: textbox Any company": "app.spec.ts › Interviews: any company opens a derived loop with shared AI guidance",
     "Interviews: textbox Typed answer": "app.spec.ts › Interviews: practice by voice records an answer, transcribes it locally, and grades it",
+    "Command center: button Retry": "blocks.spec.ts › Command center: loading label at once, an error with Retry, the last data on a reload, gaps between cards",
     "Job hunt: button Remove": "inputs.spec.ts › Job hunt: choose a target and a practice job, then remove them",
     "Job hunt: button Retry": "blocks.spec.ts › Job hunt: loading label at once, an error with Retry, the last data on a reload, gaps between cards",
     "Library: button Report": "app.spec.ts › Library: pages are grouped, filterable, and open",

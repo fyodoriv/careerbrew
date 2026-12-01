@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { NOW, TOKEN } from "../playwright.config";
 import { indieBoard } from "./indie-board";
 
-// US-117: the Indie view shows every personal project at once. The seed has no personal repos, so the empty state
+// US-118: the Indie view shows every personal project at once. The seed has no personal repos, so the empty state
 // and Refresh run on the real server; the full board is a synthetic answer to /api/indie.
 
 const errorsOf = new WeakMap<Page, string[]>();

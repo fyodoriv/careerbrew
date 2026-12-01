@@ -11,6 +11,7 @@ export const VIEWS = [
   { id: "notifications", label: "Notifications", group: "Plan", hint: "Important new events: what happened, why it matters, and the next step. Act on each one here." },
   { id: "goals", label: "Goals", group: "Plan", hint: "Your long-term goals and the upcoming one. Only you set them; the schedule follows." },
   { id: "week", label: "Week", group: "Plan", hint: "Meetings and planned work for the days ahead." },
+  { id: "search", label: "Command center", group: "Job search", personalOnly: true, hint: "Your whole job search on one page: target, pipeline, openings, news, hours, and the next 3 actions." },
   { id: "jobs", label: "Job hunt", group: "Job search", personalOnly: true, hint: "Where you are in the season, and which roles are worth a loop." },
   { id: "interviews", label: "Interviews", group: "Job search", personalOnly: true, hint: "How each company interviews, with sourced tips and AI rules." },
   { id: "practice", label: "Practice", group: "Job search", personalOnly: true, hint: "Recall first, then grade. Spaced repetition picks the cards." },

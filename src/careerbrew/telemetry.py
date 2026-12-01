@@ -111,7 +111,7 @@ SOURCE_KINDS = frozenset(
 TIERS = frozenset({"personal", "corporate", "dream", "target", "practice"})
 # The web app's views, by route name (`server._route`): a path parameter (a company, a page) is never part of the name.
 VIEW_ROUTES = frozenset(
-    """today focus feed.asks week daylog daylog.day work priority agents jobs interviews interviews.company overview inbox
+    """today focus feed.asks week daylog daylog.day work priority agents jobs jobs.search interviews interviews.company overview inbox
     checklist standup actions review setup cards library library.page teach drill goals mistakes exercises reports
     reports.page promises indie""".split()
 )

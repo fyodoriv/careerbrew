@@ -46,7 +46,7 @@ from urllib.parse import SplitResult, parse_qs, unquote, urlsplit
 from . import config, events, machine, paths, plugins, store, telemetry
 
 DIST = paths.REPO_ROOT / "web" / "dist"
-# Personal-only reads: a corporate-role machine answers 403 (job-hunt data and the indie dashboard, US-117).
+# Personal-only reads: a corporate-role machine answers 403 (job-hunt data and the indie dashboard, US-118).
 JOB_PATHS = ("/api/jobs", "/api/interviews", "/api/cards", "/api/library", "/api/explanations", "/api/exercises", "/api/drill", "/api/indie")
 
 
@@ -109,6 +109,12 @@ def week(days: int = 7) -> dict[str, Any]:
 
     t = now()
     return {"days": [_label_plan(d, *labels) for d in planner.plan_week(t.date(), max(1, min(days, 14)), t)]}
+
+
+def job_search() -> dict[str, Any]:
+    from .jobs import center
+
+    return center.build()
 
 
 def jobs() -> dict[str, Any]:
@@ -457,7 +463,7 @@ def time_saved_view() -> dict[str, Any]:
 
 
 def indie_view() -> dict[str, Any]:
-    """The Indie view (US-117): every personal project on one page, from the cache unless it is older than
+    """The Indie view (US-118): every personal project on one page, from the cache unless it is older than
     `indie_dashboard.CACHE_HOURS`. The owner's own browser sees user counts and money; nothing else does."""
     from . import indie_dashboard
 
@@ -616,6 +622,7 @@ CACHED_VIEWS = {
     "/api/priority": "minute",
     "/api/agents": "minute",
     "/api/jobs": "day",
+    "/api/jobs/search": "day",
     "/api/actions": "day",
     **{f"/api/focus/{b}": resolution for b, resolution in FOCUS_BLOCKS.items()},
 }
@@ -816,6 +823,7 @@ def view(url: SplitResult, cache: ResponseCache | None = None) -> Any:
         "/api/overview": overview,
         "/api/today": today,
         "/api/jobs": jobs,
+        "/api/jobs/search": job_search,
         "/api/interviews": interviews,
         "/api/work": work,
         "/api/priority": priority_view,

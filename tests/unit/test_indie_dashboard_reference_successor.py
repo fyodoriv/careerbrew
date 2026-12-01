@@ -1,4 +1,4 @@
-"""The indie-dashboard successor adds `indie dashboard` and the new `indie bet` source flags to telemetry-users-v9 (US-117)."""
+"""The indie-dashboard successor adds `indie dashboard` and the new `indie bet` source flags to telemetry-users-v9 (US-118)."""
 
 import hashlib
 import json

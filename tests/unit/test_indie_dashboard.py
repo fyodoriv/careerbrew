@@ -1,4 +1,4 @@
-"""US-117: the Indie dashboard. Every personal project on one page, each fact with its source or why it is
+"""US-118: the Indie dashboard. Every personal project on one page, each fact with its source or why it is
 unknown. Synthetic repos, a counting fake gh, and synthetic numbers only."""
 
 from __future__ import annotations

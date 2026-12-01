@@ -1,8 +1,8 @@
-src/careerbrew/indie_dashboard.py,port,rust-24,Indie dashboard: every personal project with each fact and its source (US-117); runtime capability
+src/careerbrew/indie_dashboard.py,port,rust-24,Indie dashboard: every personal project with each fact and its source (US-118); runtime capability
 tests/unit/test_indie_dashboard.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_indie_dashboard_reference_successor.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/e2e/us-117-indie-dashboard.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/e2e/us-118-indie-dashboard.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 web/src/indie.tsx,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
 web/e2e/indie-board.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
 web/e2e/indie.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
-web/visual/us-117-indie-dashboard.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
+web/visual/us-118-indie-dashboard.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
