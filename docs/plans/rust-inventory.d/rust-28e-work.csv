@@ -2,7 +2,7 @@ crates/cbcli/src/steps/rust28ework.rs,keep-native,rust-00,native CLI handlers ow
 crates/cbcli/tests/step_rust28ework.rs,keep-native,rust-00,native CLI parity cases for the rust-28e work group: import and absorb error lines; CSV import writes and dry runs; refused rows and linkedin
 tests/fixtures/rust28e/no-name.csv,keep-native,rust-00,synthetic sheet with no name column for the rust-28e import parity case
 tests/fixtures/rust28e/with-name.csv,keep-native,rust-00,synthetic sheet with a name column for the rust-28e import refusal case
-tests/fixtures/rust28e/import-new.csv,keep-native,rust-00,synthetic sheet for the rust-28e import case: two new projects with trackers, a parent and a link
+tests/fixtures/rust28e/import-new.csv,keep-native,rust-00,synthetic sheet for the rust-28e import case: two new projects with trackers and a parent and a link
 tests/fixtures/rust28e/import-update.csv,keep-native,rust-00,synthetic sheet for the rust-28e import case: updates to two saved projects
 tests/fixtures/rust28e/import-duplicate.csv,keep-native,rust-00,synthetic sheet for the rust-28e import case: a repeated project name (refused)
 tests/fixtures/rust28e/import-bad-link.csv,keep-native,rust-00,synthetic sheet for the rust-28e import case: a link to a missing project (refused)
