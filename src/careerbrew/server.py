@@ -110,6 +110,12 @@ def week(days: int = 7) -> dict[str, Any]:
     return {"days": [_label_plan(d, *labels) for d in planner.plan_week(t.date(), max(1, min(days, 14)), t)]}
 
 
+def job_search() -> dict[str, Any]:
+    from .jobs import center
+
+    return center.build()
+
+
 def jobs() -> dict[str, Any]:
     from . import interview
     from .jobs import criteria, sources, want
@@ -604,6 +610,7 @@ CACHED_VIEWS = {
     "/api/priority": "minute",
     "/api/agents": "minute",
     "/api/jobs": "day",
+    "/api/jobs/search": "day",
     "/api/actions": "day",
     **{f"/api/focus/{b}": resolution for b, resolution in FOCUS_BLOCKS.items()},
 }
@@ -804,6 +811,7 @@ def view(url: SplitResult, cache: ResponseCache | None = None) -> Any:
         "/api/overview": overview,
         "/api/today": today,
         "/api/jobs": jobs,
+        "/api/jobs/search": job_search,
         "/api/interviews": interviews,
         "/api/work": work,
         "/api/priority": priority_view,
