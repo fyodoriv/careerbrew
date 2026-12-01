@@ -36,6 +36,18 @@ careerbrew indie decide <id> activate --yes
 
 A bet with no hypothesis gets no agent time: it becomes a question for you. Only you decide (`activate`, `persevere`, `pause`, `pivot`, `kill`); an agent's call with no `--yes` is refused. Measurement comes before the bet: `activate` needs a `--measure "<command>"` that prints the metric on its last line (run in the repo, no shell), and it runs that command once. Its first reading is the baseline: it is recorded, and it never counts toward a pivot hold. If the command does not exist yet, building it is the bet's first task. An active bet with no measure command keeps its session, and its next action is to build that command. Add `--lower-is-better` when a lower number is better.
 
+### Enabler bets: confirmed career gains (US-120)
+
+Since 2026-11-30, careerbrew, agentbrew, dotfiles and tasks-md chase no income. Each is an `enabler` bet with one goal: career gains (a reply, a screen, a passed round, an offer, staff-level evidence) that blind judges confirm the tool caused, by 2027-08-01. Lines: careerbrew success 3, pivot 1; the other three success 2, pivot 1. Work hours and the $100-a-month tool budget stay the same; a gain that needed more of either does not count.
+
+```bash
+careerbrew career gain add --stage screen --tool agentbrew --how "<one line, stays private>" --evidence https://github.com/<owner>/<repo>/pull/12 --spend-usd 80
+careerbrew career gain judge            # every pending gain: 3 blind judges, 2 rounds at most
+careerbrew indie bet agentbrew --measure "careerbrew career gains --tool agentbrew --confirmed --since 2026-12-01"
+```
+
+The evidence pointer is a public PR or commit URL, an event id (`event:<name>@<ts>` from `logs/events.jsonl`), or a drill score id (`drill:<item>@<at>`). Each judge is one fresh model call (local route first, `config/models.yaml`) that sees only the stage, tool, day, pointer and its content-free facts, never your `--how`. It answers "would this gain have happened in the same time without this tool?" with caused, helped or no, and cites the pointer. A gain is confirmed when 2 of 3 say caused or helped and cite it. Before any call, a gain is rejected when the job-search hours in the 7 days to it passed your baseline pace (`careerbrew jobs metric hours-week`) or the month's spend passed $100. After 2 unconfirmed rounds the gain stays unconfirmed and a task waits in your inbox. A round where no model answered does not count.
+
 ## The day
 
 1. `careerbrew indie run --json` ranks the active bets and names who gets a session (at most `work_session_cap`, and at most one `enabler`). Each bet's next action is the first unblocked task in its repo's `TASKS.md`.

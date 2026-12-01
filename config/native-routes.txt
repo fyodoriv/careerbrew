@@ -251,6 +251,9 @@ indie.review native
 indie.run python
 indie.dashboard python
 indie.end native
+career.gain.add python
+career.gain.judge python
+career.gains python
 peer.status python
 peer.experiment native
 review native

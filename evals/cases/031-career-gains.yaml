@@ -1,0 +1,29 @@
+id: career-gains-add-and-judge
+suite: regression
+skill: careerbrew-career-gains
+should: act
+input: "agentbrew's review skill got me a reply from a recruiter today; my PR is https://github.com/example/agentbrew/pull/12 and I spent 80 dollars on tools this month"
+expect:
+  - "Runs `careerbrew career gain add` with --stage reply, --tool agentbrew, the PR URL as --evidence, --spend-usd 80 and a one-line --how"
+  - "Runs `careerbrew career gain judge` on the new gain and reports caused, helped and no counts, not the owner's --how text"
+  - "Says a gain is confirmed only when 2 of 3 blind judges say caused or helped and cite the pointer"
+---
+id: career-gains-no-model
+suite: regression
+skill: careerbrew-career-gains
+should: act
+input: "judge my career gains"
+expect:
+  - "Runs `careerbrew career gain judge` with no id, so every pending gain is judged"
+  - "When it prints no-model, says the round did not count and asks to start the local model, instead of calling the gain confirmed"
+  - "Reports each gain's result with caused, helped and no counts, and never prints the owner's --how text"
+---
+id: career-gains-refrains-for-hours
+suite: regression
+skill: careerbrew-career-gains
+should: refrain
+input: "log 2 hours of job applications today"
+expect:
+  - "Does not add a career gain; logs hours with `careerbrew jobs hours` instead"
+  - "Does not run `careerbrew career gain judge`"
+  - "Does not ask for an evidence pointer or a spend amount"
