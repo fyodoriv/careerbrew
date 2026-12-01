@@ -5273,6 +5273,7 @@ NATIVE_BIN = Path(__file__).resolve().parents[2] / "target" / "release" / "caree
 NATIVE_UNSUPPORTED = 64  # careerbrew-native's exit code for argv outside its pilot surface
 # Routes careerbrew-native hands over to Python (`exec`): long or live runs, so they share this process's streams.
 NATIVE_HANDOFF = frozenset({"start", "checkup"})
+NATIVE_STDIN = {"day.sessions-page"}  # native actions that read stdin: the console script reads it first (_native_route)
 
 
 def _native_routes() -> dict[str, str]:
@@ -5345,8 +5346,18 @@ def _native_route(argv: list[str]) -> int | None:
             events.emit("cli.native_unsupported", command=name, via=ran_via())
             return None
         return 128 - rc if rc < 0 else rc
+    # An action that reads a piped stdin gets it read here first: a refusal (exit 64) then hands the same text to Python.
+    # A flag form (--save-url, --show-url) and a terminal never read stdin, so a pipe that stays open cannot hang them.
+    piped = None
+    if name in NATIVE_STDIN and not any(arg.startswith("--s") for arg in rest) and sys.stdin is not None and not sys.stdin.isatty():
+        if getattr(sys.stdin, "buffer", None) is None:
+            return None  # a text-only stdin (a test's StringIO) has no bytes to hand over: Python reads it
+        piped = sys.stdin.buffer.read()
     try:  # careerbrew-native buffers its whole output until exit, so capturing both streams delays nothing
-        done = subprocess.run([str(binary), *argv], capture_output=True, check=False, env=child_env)
+        if piped is None:
+            done = subprocess.run([str(binary), *argv], capture_output=True, check=False, env=child_env)
+        else:
+            done = subprocess.run([str(binary), *argv], input=piped, capture_output=True, check=False, env=child_env)
     except KeyboardInterrupt:
         return 130  # Ctrl-C reached the child too; exit as a shell would, with no traceback
     except OSError:  # present and executable, but it cannot start (wrong architecture, bad interpreter)
@@ -5354,6 +5365,11 @@ def _native_route(argv: list[str]) -> int | None:
         return None
     if done.returncode == NATIVE_UNSUPPORTED:  # nothing it printed is shown, so Python never runs after native output
         events.emit("cli.native_unsupported", command=name, via=ran_via())
+        if piped is not None:
+            import io
+
+            old = sys.stdin
+            sys.stdin = io.TextIOWrapper(io.BytesIO(piped), encoding=getattr(old, "encoding", None), errors=getattr(old, "errors", None))
         return None
     sys.stdout.buffer.write(done.stdout)
     sys.stdout.flush()
