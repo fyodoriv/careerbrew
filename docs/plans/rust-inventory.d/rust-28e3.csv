@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/rust28e3.rs,keep-native,rust-00,native CLI handler owned by step rust28e3: metrics weekly collect; review run; sealed review row; machine id; weekly file
+crates/cbcli/tests/step_rust28e3.rs,keep-native,rust-00,native CLI parity cases for the rust28e3 metrics weekly handler: empty and populated homes; sealed rows decrypted; written file; first run id; refused inputs; negative control

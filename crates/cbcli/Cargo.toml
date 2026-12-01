@@ -38,6 +38,9 @@ careerbrew-exercises = { path = "../exercises" }
 careerbrew-voice = { path = "../voice" }
 careerbrew-reports = { path = "../reports" }
 careerbrew-web = { path = "../web" }
+chrono = { version = "=0.4.45", default-features = false, features = ["std", "clock"] }
+chrono-tz = "=0.10.4"
+serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }
 
 [dev-dependencies]
 tempfile = "=3.23.0"
