@@ -5289,6 +5289,8 @@ def ran_via() -> str:
 NATIVE_ROUTES = Path(__file__).resolve().parents[2] / "config" / "native-routes.txt"
 NATIVE_BIN = Path(__file__).resolve().parents[2] / "target" / "release" / "careerbrew-native"
 NATIVE_UNSUPPORTED = 64  # careerbrew-native's exit code for argv outside its pilot surface
+# Routes careerbrew-native hands over to Python (`exec`): long or live runs, so they share this process's streams.
+NATIVE_HANDOFF = frozenset({"start", "checkup"})
 NATIVE_STDIN = {"day.sessions-page"}  # native actions that read stdin: the console script reads it first (_native_route)
 
 
@@ -5347,6 +5349,21 @@ def _native_route(argv: list[str]) -> int | None:
     import subprocess
 
     sys.stdout.flush()
+    # The binary cannot find this package's repo, so it gets it here for the default `private/` data root.
+    child_env = {**os.environ, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
+    if name in NATIVE_HANDOFF:  # it hands the process to Python (rust-28a): shared streams, so output stays live
+        child_env |= {"CAREERBREW_NATIVE_HANDOFF": "1", "CAREERBREW_NATIVE_PYTHON": sys.executable}
+        try:
+            rc = subprocess.run([str(binary), *argv], check=False, env=child_env).returncode
+        except KeyboardInterrupt:
+            return 130
+        except OSError:
+            events.emit("cli.native_fallback", command=name, via=ran_via())
+            return None
+        if rc == NATIVE_UNSUPPORTED:  # it refuses before printing anything
+            events.emit("cli.native_unsupported", command=name, via=ran_via())
+            return None
+        return 128 - rc if rc < 0 else rc
     # An action that reads a piped stdin gets it read here first: a refusal (exit 64) then hands the same text to Python.
     # A flag form (--save-url, --show-url) and a terminal never read stdin, so a pipe that stays open cannot hang them.
     piped = None
@@ -5355,8 +5372,6 @@ def _native_route(argv: list[str]) -> int | None:
             return None  # a text-only stdin (a test's StringIO) has no bytes to hand over: Python reads it
         piped = sys.stdin.buffer.read()
     try:  # careerbrew-native buffers its whole output until exit, so capturing both streams delays nothing
-        # The binary cannot find this package's repo, so it gets it here for the default `private/` data root.
-        child_env = {**os.environ, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
         if piped is None:
             done = subprocess.run([str(binary), *argv], capture_output=True, check=False, env=child_env)
         else:
