@@ -55,7 +55,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
 }
 
-fn ok(stdout: String, code: i32) -> Option<Outcome> {
+pub(super) fn ok(stdout: String, code: i32) -> Option<Outcome> {
     Some(Outcome {
         stdout,
         stderr: String::new(),
@@ -100,11 +100,11 @@ fn utf8_stdout() -> bool {
 }
 
 /// The printed text, or None when Python could print it differently.
-fn printable(text: String) -> Option<String> {
+pub(super) fn printable(text: String) -> Option<String> {
     (text.is_ascii() || utf8_stdout()).then_some(text)
 }
 
-struct NowClock;
+pub(super) struct NowClock;
 
 impl careerbrew_vault::events::Clock for NowClock {
     fn stamp(&self) -> String {
@@ -329,13 +329,13 @@ pub(crate) fn summaries(folder: &Path) -> Option<Vec<Summary>> {
 }
 
 /// The data root as Python prints it, or None when `pathlib` would fold it.
-fn shown_root(ctx: &Ctx) -> Option<String> {
+pub(super) fn shown_root(ctx: &Ctx) -> Option<String> {
     let text = ctx.root.to_str()?.to_owned();
     plain_path(&text).then_some(text)
 }
 
 /// `report.folder()`, created as Python creates it.
-fn reports_folder(ctx: &Ctx) -> PathBuf {
+pub(super) fn reports_folder(ctx: &Ctx) -> PathBuf {
     ctx.root.join("out").join("reports")
 }
 
@@ -705,7 +705,7 @@ fn data_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// Python's `paths.REPO_ROOT`: the checkout the console script names, else
 /// the one this binary was built from.
-fn repo_root() -> Option<PathBuf> {
+pub(super) fn repo_root() -> Option<PathBuf> {
     match std::env::var("CAREERBREW_NATIVE_REPO") {
         Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
         Ok(_) => None,
@@ -1524,7 +1524,7 @@ fn real_day(year: u32, month: u32, day: u32) -> bool {
 /// `CAREERBREW_NOW` unset or empty (the wall clock), or
 /// `YYYY-MM-DDTHH:MM:SS` with no zone, `Z`, or `+HH:MM`/`-HH:MM`: forms
 /// Python's `fromisoformat` and `careerbrew_feed::now` read as one instant.
-fn review_clock_ok() -> bool {
+pub(super) fn review_clock_ok() -> bool {
     let value = match std::env::var("CAREERBREW_NOW") {
         Ok(value) => value,
         Err(std::env::VarError::NotPresent) => return true,
@@ -1654,7 +1654,7 @@ fn review_goals(repo: &Path) -> Option<Vec<Goal>> {
 }
 
 /// `html.escape(text)` (quote=True).
-fn html_esc(text: &str) -> String {
+pub(super) fn html_esc(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
@@ -1790,12 +1790,12 @@ fn review_page(run: &ReviewRun, when: &str) -> String {
 }
 
 /// `report._clean` for careerbrew's own ASCII words (no redaction input).
-fn clean_text(text: &str) -> Json {
+pub(super) fn clean_text(text: &str) -> Json {
     let joined = text.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
     Json::Str(joined.chars().take(300).collect())
 }
 
-fn json_int(value: usize) -> Json {
+pub(super) fn json_int(value: usize) -> Json {
     Json::Number(value.to_string())
 }
 
@@ -1847,7 +1847,7 @@ fn review_summary(run: &ReviewRun, page: &str) -> String {
 }
 
 /// `events.emit(event, **fields)`; a failed log write is ignored.
-fn emit_fields(root: &Path, event: &str, fields: &[(&str, Canon)]) {
+pub(super) fn emit_fields(root: &Path, event: &str, fields: &[(&str, Canon)]) {
     let map = Canon::Map(
         fields
             .iter()
@@ -1863,7 +1863,7 @@ fn emit_fields(root: &Path, event: &str, fields: &[(&str, Canon)]) {
     );
 }
 
-fn canon_int(value: usize) -> Canon {
+pub(super) fn canon_int(value: usize) -> Canon {
     Canon::Int((value as u64).into())
 }
 
@@ -2041,7 +2041,7 @@ fn review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `report.CSS`, byte for byte.
-const PAGE_CSS: &str = r##"
+pub(super) const PAGE_CSS: &str = r##"
 :root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;
 --good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;

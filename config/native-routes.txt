@@ -197,7 +197,7 @@ connectors.list native
 machine.show native
 machine.new-user native
 machine.split-plugin-evidence native
-machine.ready python
+machine.ready native
 machine.set native
 pair.init native
 pair.join native

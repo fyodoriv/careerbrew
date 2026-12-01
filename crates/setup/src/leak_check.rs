@@ -9,6 +9,9 @@
 //! the wrapper still runs the Python scan. Staged visual snapshot PNGs are
 //! refused as `scan-incomplete` here; their validated byte and pixel scan is
 //! a later slice. Output prints term ids, never a term.
+//!
+//! It lives in `careerbrew-setup` so the native `machine ready` (step
+//! `rust-28c_ready`) and `cargo xtask leak-check` share one engine.
 
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap};
