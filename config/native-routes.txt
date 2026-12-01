@@ -54,7 +54,7 @@ learn.status native
 learn.replay.list native
 learn.replay.start native
 learn.replay.check native
-learn.replay.measure python
+learn.replay.measure native
 learn.tour.add native
 learn.tour.approve native
 learn.tour.export native
@@ -82,7 +82,7 @@ drill.speak native
 drill.session native
 drill.progress native
 drill.list native
-work.collect python
+work.collect native
 work.project.add native
 work.project.set native
 work.project.import native
@@ -221,7 +221,7 @@ day.results native
 day.plan native
 day.next native
 day.handoff native
-day.run python
+day.run native
 day.update native
 day.check native
 day.start native
@@ -248,13 +248,13 @@ indie.bet native
 indie.decide native
 indie.measure native
 indie.review native
-indie.run python
+indie.run native
 indie.dashboard native
 indie.end native
 career.gain.add native
 career.gain.judge native
 career.gains native
-peer.status python
+peer.status native
 peer.experiment native
 review native
 draft.fit native
