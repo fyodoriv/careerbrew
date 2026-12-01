@@ -248,31 +248,6 @@ pub const STEPS: &[Step] = &[
         run: rust28c_policy::run,
     },
     Step {
-        id: "rust-28e-work",
-        commands: rust28ework::COMMANDS,
-        run: rust28ework::run,
-    },
-    Step {
-        id: "rust-28e",
-        commands: rust28e::COMMANDS,
-        run: rust28e::run,
-    },
-    Step {
-        id: "rust-28f",
-        commands: rust28f::COMMANDS,
-        run: rust28f::run,
-    },
-    Step {
-        id: "rust-28a",
-        commands: rust28a::COMMANDS,
-        run: rust28a::run,
-    },
-    Step {
-        id: "rust-28c_policy",
-        commands: rust28c_policy::COMMANDS,
-        run: rust28c_policy::run,
-    },
-    Step {
         id: "unowned",
         commands: unowned::COMMANDS,
         run: unowned::run,
