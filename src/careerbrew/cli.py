@@ -4272,7 +4272,7 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
     raise indie.IndieError("unknown indie command (careerbrew indie --help)")
 
 
-# ---------- career gains (US-117) ----------
+# ---------- career gains (US-118) ----------
 def cmd_career(a: argparse.Namespace) -> int:
     """Career gains the owner's tools caused, confirmed by 3 blind judges. Prints ids, stages, tools, counts and verdicts; never the owner's --how."""
     from . import career_gains as cg
@@ -5221,7 +5221,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--hours", action="append", metavar="BET=HOURS", help="override the clock for one bet (repeat)")
     sp.add_argument("--json", action="store_true")
 
-    cr = sub.add_parser("career", help="career gains your tools caused, confirmed by 3 blind judges; the measure of the /indie enabler bets (US-117)").add_subparsers(dest="sub", required=True)
+    cr = sub.add_parser("career", help="career gains your tools caused, confirmed by 3 blind judges; the measure of the /indie enabler bets (US-118)").add_subparsers(dest="sub", required=True)
     gn = cr.add_parser("gain", help="add a career gain or judge it").add_subparsers(dest="action", required=True)
     sp = add(gn, "add", cmd_career, "record a career gain one of your tools led to (reply, screen, passed round, offer, staff evidence) with one evidence pointer")
     sp.add_argument("--stage", required=True, choices=["reply", "screen", "round-passed", "offer", "staff-evidence"])

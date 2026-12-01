@@ -1,4 +1,4 @@
-"""The career-gains successor only adds the three `career` actions to the frozen telemetry-users-v9 reference (US-117)."""
+"""The career-gains successor only adds the three `career` actions to the frozen telemetry-users-v9 reference (US-118)."""
 
 import hashlib
 import json

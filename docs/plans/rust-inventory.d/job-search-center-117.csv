@@ -1,0 +1,6 @@
+src/careerbrew/jobs/center.py,port,rust-19,Job-search command center builder (US-117); read-only view of the job data
+tests/unit/test_job_search_center.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/e2e/us-117-job-search-center.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+web/src/search.tsx,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
+web/e2e/job-search.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
+web/visual/us-117-job-search-center.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
