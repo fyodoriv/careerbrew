@@ -3631,13 +3631,22 @@ of `start` and `checkup` are not ported yet. A missing Python refuses (exit
 three `--no-*` flags and `checkup --offline` with Python, and the refusal
 with a missing Python.
 
-`serve` stays `python`. `server.start_background` records the pid of the
-`careerbrew serve` process it starts and checks it against the port's
-listener. Through the hand-over that listener is a grandchild (console
-script, native binary, then Python), so the tracked pid and the listener
-differ, and US-37, US-71 and US-72 failed on hosted CI ("untracked server on
-the port"). A native `serve` needs the native server itself, or a start that
-runs the binary directly.
+**rust-28a3 (2026-12-01):** `serve` routes native as a hand-over too.
+`server.start_background` records the pid of the `careerbrew serve` process
+it starts and checks it against the port's listener. The first try (PR 433)
+ran the binary as a child of the console script, so the listener was a
+grandchild (console script, native binary, then Python), the tracked pid and
+the listener differed, and US-37, US-71 and US-72 failed on hosted CI
+("untracked server on the port"). Now the console script `exec`s the binary
+in place for `serve` (`cli.NATIVE_EXEC`), and the binary `exec`s Python in
+turn, so one pid runs the whole chain and listens. There is no way back
+after `exec`, so the console script hands over only `serve` and
+`serve --port <digits>`; any other argv (`--port=N`, help, extra flags) runs
+in Python. Tests: `serve_hands_over_in_place_and_keeps_the_pid` in
+`step_rust28a.rs` (the binary's pid equals the pid the fake Python prints),
+and `test_serve_execs_the_binary_in_place_so_the_started_pid_is_the_one_that_listens`
+in `tests/unit/test_native_route.py` (the console script's pid survives both
+`exec`s). US-37, US-71 and US-72 run the real chain on hosted CI.
 
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
 `native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in

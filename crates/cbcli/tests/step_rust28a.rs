@@ -239,3 +239,39 @@ fn a_missing_python_refuses_the_hand_over() {
         assert!(out.stdout.is_empty(), "{args:?}");
     }
 }
+
+/// `serve` hands over in place: the Python it starts keeps the binary's pid,
+/// so `server.start_background` tracks the process that listens.
+#[test]
+fn serve_hands_over_in_place_and_keeps_the_pid() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = prepare_setup(&Setup {
+        id: "rust28a-serve",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    let fake = h.home.join("fake-python");
+    std::fs::write(&fake, "#!/bin/sh\necho \"$$ $*\"\n").unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    for (args, want) in [
+        (vec!["serve"], "-m careerbrew serve --port 8765"),
+        (
+            vec!["serve", "--port", "8999"],
+            "-m careerbrew serve --port 8999",
+        ),
+    ] {
+        let mut cmd = Command::new(BIN);
+        cmd.args(&args);
+        base(&mut cmd, &h);
+        let child = cmd
+            .env("CAREERBREW_NATIVE_PYTHON", &fake)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        let out = child.wait_with_output().unwrap();
+        assert_eq!(out.status.code(), Some(0), "{args:?}");
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(text.trim(), format!("{pid} {want}"), "{args:?}");
+    }
+}
