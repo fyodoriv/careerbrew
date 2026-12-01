@@ -11,7 +11,6 @@ mod depvec;
 mod exec_map;
 mod input_key;
 mod inventory;
-mod leak_check;
 mod learnings_table;
 mod measure;
 mod noise_floor;
@@ -45,6 +44,7 @@ mod trial_plan;
 mod vecdriver;
 mod verify;
 
+use careerbrew_setup::leak_check;
 use std::process::ExitCode;
 
 /// Exit 0: every in-checkout exec target is assigned; 1: an unassigned

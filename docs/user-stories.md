@@ -2257,3 +2257,23 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | every fact or its reason, task backend order, user and money privacy, bad input, corporate refusal | `tests/e2e/us-119-indie-dashboard.sh` | `indie.dashboard` |
+
+## US-120: Count only the career gains my tools caused, confirmed by blind judges
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job search
+- **As** an owner whose four tools (careerbrew, agentbrew, dotfiles, tasks-md) are career enablers for a remote staff+ job, **I want** to record each career gain with one evidence pointer and have three blind judges decide whether the tool caused it, **so that** each `/indie` enabler bet measures real career gains, not effort.
+- **Acceptance criteria**:
+  - Given a stage, a tool, a one-line how, an evidence pointer that exists (a public PR or commit URL, an event id, or a drill score id) and the month's tool spend, when I run `careerbrew career gain add`, then the gain is saved encrypted under my private data, and output and events never hold my how text.
+  - Given a pending gain and a model that answers, when I run `careerbrew career gain judge`, then three judges, each a fresh call that sees only the content-free record, answer caused, helped or no, and the gain is confirmed when 2 of 3 say caused or helped and cite the pointer.
+  - Given a gain whose week passed the baseline job-search pace, or whose month's spend passed $100, when it is judged, then it is rejected before any model call.
+  - Given no model answers, when I judge, then the round does not count. Given two unconfirmed rounds, then the gain stays unconfirmed and a task waits in my inbox.
+  - Given gains, when I run `careerbrew career gains --tool <t> --confirmed --since <day>`, then its last line is the count alone, so `careerbrew indie measure` can read it.
+  - Given an unknown stage, a bad pointer, a missing event, or a URL that names a private term, when I add it, then the command refuses and records nothing. A corporate-role machine refuses these commands.
+- **Metric**: confirmed career gains per tool from 2026-12-01 to 2027-08-01, with no extra job-search hours and no spend over $100 a month. **Target**: careerbrew 3, agentbrew, dotfiles and tasks-md 2 each; the pivot line is 1.
+- **Skill**: `skills/careerbrew-career-gains`
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| add, measure last line, judges confirm with a citation, no model, budget rejection, refusals, corporate refusal, privacy | `tests/e2e/us-120-career-gains.sh` | `career.gain`, `career.judge` |

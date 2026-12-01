@@ -3402,6 +3402,16 @@ the crate until the rust-05 and rust-07 closure is native, so
     Python: `jobs week` and `jobs plan` without `--json` (they end with a
     run page), any folder with a `tutor/` file (card and drill clocks), every
     error path, and a date Python reads in a compact or week form.
+  - rust-28g: `telemetry.users`, `indie.dashboard`, `career.gain.add`,
+    `career.gain.judge` and `career.gains` route native (`steps/rust28g.rs`).
+    Served: `telemetry users` argument errors and the "no read key" answer;
+    `indie dashboard` (text) when the `indie/` folder holds no file;
+    `career gains` (text and `--json`); `career gain judge` with no pending
+    gain or an unknown id; `career gain add` errors for an empty or too long
+    `--how` and an evidence pointer of no known kind. Still Python (exit 64):
+    the PostHog query (a `phx_` key, the Keychain, an API address override),
+    a dashboard with any project or goal file and `--json`, a judge round
+    (model calls), a valid gain write, and any non-ASCII value.
 
 ### rust-27: Port developer tools, test harnesses, installers and release checks
 
@@ -3504,6 +3514,51 @@ output depends only on the clock. Any other home, a terminal stdout, a
 `CAREERBREW_NOW` pin with an offset, `day send --yes` and `day send --text`
 exit 64 and run in Python. The full planner, day log, focus and ladder grade
 port is still open under `rust-28c`.
+
+**rust-28e work group (#390):** `work.project.import`, `work.project.absorb` and
+`work.linkedin` route `native` (`crates/cbcli/src/steps/rust28ework.rs`). The
+binary serves the `ProjectError` lines import and absorb raise before any
+project write; every write, a Google Sheets read, and all of `work linkedin`
+(a model call and a fresh Fernet token) exit 64, so Python runs them.
+
+`rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
+
+**rust-28e2 (`crates/cbcli/src/steps/rust28e2.rs`):** `day.sessions-page` (US-115) routes native, in all three forms: the host session list on stdin, `--save-url` and `--show-url`. It ports `daypage.parse` (every error message), `daypage.build` over `careerbrew_workday`'s session listing and open questions, `runs.day_sessions`, and the run page writer (`report.render`, the summary JSON, `latest.*`, pruning and the `report.write` event). The console script reads a piped stdin before it starts the binary and hands the same bytes to Python on a refusal (`NATIVE_STDIN` in `cli.py`). It refuses (exit 64) a redaction input, a host document Python's `json` could read another way (a surrogate escape, a duplicate key, a raw or odd control character, a malformed number), a non-ASCII unknown key, a session or question value of an unexpected type, and a non-boolean `run_pages`. Parity cases: `crates/cbcli/tests/step_rust28e2.rs`.
+
+**rust-28e3 (`crates/cbcli/src/steps/rust28e3.rs`):** `metrics.weekly` routes native, with and without `--dry-run`, in a plaintext or a sealed data folder. It ports `metrics_share.collect` and `review.run`: every review metric from job postings and ratings (`careerbrew_jobs` want agreement and criteria), tutor attempts, cards and card reviews (`careerbrew_tutor` readiness), applications, inbox, promotion and estimate metrics, evidence, tasks, day plans, suggestions, watcher CPU history and prep runs; the sealed `review.jsonl` row; the `review.run` and `metrics.weekly` events; the random machine id on a first run; and the written weekly file, collected twice as Python's `write()` does. A check pass reads every input before any write, so a refusal leaves nothing behind. It refuses (exit 64) an installed plugin, a corporate machine role, a strategy with dream or target companies (`interview.find_company`), `tutor/gap-items.yaml`, a stamp outside the plain ISO forms, a naive stamp Python compares with an aware clock, a bool or non-finite number, a missing key Python indexes, a YAML date in a task, a `metrics-share.json` with no id, a non-bool `metrics_share` or `higher_is_better`, a sensitive term that matches the closing note, a clock in a daylight-saving gap, and an output folder in the data root or not a plain absolute path. Parity cases: `crates/cbcli/tests/step_rust28e3.rs` (sealed rows are compared after decryption). With it every `rust-28e` route is native.
+
+**rust-28a (2026-11-30):** `open` and `notify.open` route native
+(229 of 252). They serve the common case natively: the tracked web app already
+runs and answers to the stored, unexpired token. Under `day/web.lock` the
+binary pings it and hands the signed-in link to `BROWSER`, then the platform
+opener. They refuse (exit 64) when no server answers (Python starts one),
+for `open --report`, and for `notify open <id>` (it marks the notification
+read first). Tests: `crates/cbcli/tests/step_rust28a.rs` starts the Python
+server on a free port, uses a fake browser, and stops the server on drop.
+Three stay `python`, with reasons:
+
+- `serve` runs until it is stopped. The console script captures the native
+  binary's output until exit (`cli._native_route`), so a native `serve`
+  would hide the readiness line that `start_background`, Playwright and the
+  native front wait for. It needs a streaming route first.
+- `start` runs `init`, the watcher, the web start, a refresh, the day log
+  save, the inbox, promises and the checklist, then writes a run page. No
+  part of it is a small native case yet.
+- `checkup` runs about ten Python steps (privacy scan, plugin verify,
+  corporate readiness, evidence collect) and writes a run page. It does not
+  run `scripts/checkup.sh`, contrary to the issue text.
+
+**rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
+`native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
+`crates/cbcli/tests/step_rust28c_policy.rs`). `connect` runs the shared
+`careerbrew_setup::plugins::effective_policy` first, then serves the pipe
+cases with no plugin (token guide plus a missing field, exit 2, or the pipe
+refusal, exit 3). `plugin.new` serves its two argument errors (no plugin
+name; unknown tools with a new `--dir` outside the data root), each with its
+`cli.error` row. Both exit 64 for `--ref`, the outlook device sign-in, a
+terminal, a GitHub `--api` host, an installed plugin and any run that creates
+a plugin. `machine.ready` stays `python`: its last row runs
+`privacy.scan_repo` over the staged tree, which no native crate ports yet.
 
 **rust-28e work group (#390):** `work.project.import`, `work.project.absorb` and
 `work.linkedin` route `native` (`crates/cbcli/src/steps/rust28ework.rs`). The
@@ -3634,8 +3689,21 @@ refusal, exit 3). `plugin.new` serves its two argument errors (no plugin
 name; unknown tools with a new `--dir` outside the data root), each with its
 `cli.error` row. Both exit 64 for `--ref`, the outlook device sign-in, a
 terminal, a GitHub `--api` host, an installed plugin and any run that creates
-a plugin. `machine.ready` stays `python`: its last row runs
-`privacy.scan_repo` over the staged tree, which no native crate ports yet.
+a plugin.
+
+**rust-28c, `machine.ready` (issue #388):** routes `native`
+(`crates/cbcli/src/steps/rust28c_ready.rs`, cases in
+`crates/cbcli/tests/step_rust28c_ready.rs`). It serves a data folder with no
+redaction input (no `profile.yaml`, `plugins.lock.json` or
+`sensitive-terms.txt`), so no plugin is installed and the plugin facts are
+fixed. The last row's repo scan uses the leak scan engine of
+`cargo xtask leak-check`, which moved to `crates/setup/src/leak_check.rs` so
+both share it. It prints the same rows, writes the same run page, summary and
+`report.write` row (or prints the step lines with `run_pages` off), and exits
+1 when a check fails. It exits 64 for a redaction input, earlier run pages, a
+`scan-incomplete` scan (a staged visual snapshot), a symlink in a job-hunt
+folder, a clock or zone the crates could read differently, and a non-text or
+non-ASCII ladder, level or `target_level`.
 
 **rust-28b wave 1 (2026-11-30).** Step module `rust28b` serves only the error
 lines Python prints before any git, refresh or plugin work:
@@ -3868,7 +3936,7 @@ The tool has no `--help`. A wrong argument prints the usage and exits 2.
 
 | Command | What it does |
 | --- | --- |
-| `cargo xtask leak-check [--staged] [--repo <dir>] --terms-file <file>` | rust-27b slice 1 (`xtask/src/leak_check.rs`): the native port of the repo scan behind `scripts/leak-check.sh` (`privacy.scan_repo` and the `cmd_privacy_scan` output). Same inputs (staged blobs from the cached raw diff, then tracked working files unless `--staged`), the same `private/` path rule, term matching (NFKC, zero-width removal, separators and leetspeak for terms of 5+ characters), the same `LEAK` and summary lines with term ids only, and exit 0 clean or 1 on a finding; 2 is a usage or terms-file error. Differences, so the wrapper still runs Python: terms come from a plaintext file, not the encrypted data root, profile and plugins (rust-04, rust-05, rust-07); a staged visual snapshot PNG is `scan-incomplete` (its validated pixel scan is a later slice); no `--file` or `--show`. Tests: `xtask/tests/leak_check.rs`. |
+| `cargo xtask leak-check [--staged] [--repo <dir>] --terms-file <file>` | rust-27b slice 1 (`crates/setup/src/leak_check.rs`, shared with the native `machine ready`): the native port of the repo scan behind `scripts/leak-check.sh` (`privacy.scan_repo` and the `cmd_privacy_scan` output). Same inputs (staged blobs from the cached raw diff, then tracked working files unless `--staged`), the same `private/` path rule, term matching (NFKC, zero-width removal, separators and leetspeak for terms of 5+ characters), the same `LEAK` and summary lines with term ids only, and exit 0 clean or 1 on a finding; 2 is a usage or terms-file error. Differences, so the wrapper still runs Python: terms come from a plaintext file, not the encrypted data root, profile and plugins (rust-04, rust-05, rust-07); a staged visual snapshot PNG is `scan-incomplete` (its validated pixel scan is a later slice); no `--file` or `--show`. Tests: `xtask/tests/leak_check.rs`. |
 | `cargo xtask input-key [--repo <dir>] [--] [pathspec...]` | rust-27 slice 2 (`xtask/src/input_key.rs`): the native port of `scripts/input-key.sh`, the gate step cache key. The same steps: refuse a folder outside a checkout, drop the variables `git rev-parse --local-env-vars` names, copy the index with its mtime, record modified and untracked non-ignored files with `update-index --info-only`, then print the first 16 hex characters of a SHA-1 over `git ls-files -s` (with pathspecs: the pathspecs one per line first, then the matching files). Exit 0 with the key, 1 with no output on any git error, 2 on usage. `--repo` replaces the script's own checkout. Gaps, so the wrapper still runs the script: the script's last pipeline can print a key and exit nonzero when the final `ls-files` fails, while the native command prints nothing; a pathspec starting with `--repo` or `--` must follow a `--`; a leading `--` is a separator natively, while the script hashes it as a pathspec line and passes it to git (`scripts/check.sh` never passes one; pinned by `a_leading_double_dash_is_a_separator_only_natively`). The default repo is the build checkout (`CARGO_MANIFEST_DIR/..`), so a copied binary needs `--repo`. Tests: `xtask/tests/input_key.rs`. Since 2026-11-27 `scripts/input-key.sh` runs it with `--repo` when `target/debug/careerbrew-xtask` is current (newer than `xtask/src`, `xtask/Cargo.toml`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` and `crates/{vault,setup,policy}`), except for a leading `--`; `CAREERBREW_NATIVE_TOOLS=0` forces the script, `CAREERBREW_XTASK_BIN` names a binary to use as is. Parity and selection: `xtask/tests/native_dispatch.rs`. |
 | `cargo xtask check-docs [--repo <dir>]` | rust-27b slice 3 (`xtask/src/check_docs.rs`): the native port of `scripts/check-docs.sh`, the docs drift check. The same three checks and the same lines: each `docs/*.md` but `README.md` has a `(<name>)` link in `docs/README.md`; each `tests/e2e/us-*` path that `docs/user-stories.md` names exists; each regular file `tests/e2e/us-*` is named there and names its own story id. Exit 0 with `check-docs: docs match the code`, 1 on drift, 2 on usage. It reads files only. The script's `grep` patterns use the platform's POSIX basic regular expression engine, including `[`, `*`, `^`, `$` and backslash; names sort bytewise, like the script under `LC_ALL=C`. Missing-index and malformed-BRE grep diagnostics go to stderr. Tests compare exact stdout, stderr and exit status in synthetic repos, including unclosed `[` and a trailing backslash. The script stays the gate entry point; since 2026-11-27 it runs the native command with `--repo` when the built binary is current (the same rule as `input-key`). No production activation changes. The default repo is the build checkout, so a copied binary needs `--repo`. Tests: `xtask/tests/check_docs.rs`, `xtask/tests/native_dispatch.rs`. |
 | `cargo xtask browser-test-receipts <discovery.json> <execution.json>` | rust-27b slice 4 (`xtask/src/browser_test_receipts.rs`): the native component port of `scripts/browser-test-receipts.py`. It requires identical nonempty unique `(spec id, projectId)` sets (10,000 identities and 256 Python code points maximum), expected passed execution with exactly one passed result at retry 0, and the Python script's exact stdout, stderr and exit 0/1 behavior. A linear lexical adapter leaves valid surrogate pairs and literal non-BMP text to maintained serde_json, reversibly tags lone surrogates and sentinel literals, and rejects container nesting above 900 before parsing. Serde's `unbounded_depth` parser and recursive `Value` drop run on a 64 MiB worker stack; only flat identities cross the join. Identities compare and sort as Python code-point sequences. `CAREERBREW_BROWSER_RECEIPT` writes sorted version-1 identities with CPython `ensure_ascii` escaping (including lone surrogates and surrogate pairs) through a mode-0600 temporary file and atomic no-clobber hard link; existing files and symlinks stay untouched and temporary files are removed. Differential and filesystem controls include accepted depths 128/200/800 on both engines, native fail-closed refusal at 2,000 with hosted CPython acceptance, native-only hostile-input refusal at 20,000, native total-depth 900 acceptance and 901 refusal with CPython accepting both boundary inputs, lone and paired surrogates, literal non-BMP, sentinel/collision near-misses, sorting and exact receipt bytes: `xtask/tests/browser_test_receipts.rs`. US-72 calls `scripts/browser-test-receipts.sh` since 2026-11-27: it runs the native command when the built binary is current (the same rule as `input-key`) and the Python script otherwise; no product activation changes. |

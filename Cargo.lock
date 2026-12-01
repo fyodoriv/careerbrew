@@ -199,6 +199,9 @@ dependencies = [
  "careerbrew-web",
  "careerbrew-workday",
  "careerbrew-workexec",
+ "chrono",
+ "chrono-tz",
+ "serde_json",
  "tempfile",
 ]
 
@@ -427,6 +430,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
+ "unicode-normalization",
 ]
 
 [[package]]
