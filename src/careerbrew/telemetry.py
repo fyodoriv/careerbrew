@@ -3,6 +3,8 @@
 This module is the only adapter between careerbrew's content-free event log
 (`events.jsonl`, docs/observability.md) and the telemetry endpoint, so a move to a
 self-hosted endpoint changes only this file. It mirrors agentbrew's field telemetry.
+It also reads one total back (`users`, issue #365): the distinct installs active in a window, from the
+read-only PostHog query API with the owner's personal key. That number covers public installs only.
 
 Consent: careerbrew asks its own one-time question (the `telemetry_consent` setting:
 `unset`, `yes`, `no`; default `unset`). Nothing is sent unless the answer is `yes`. The
@@ -48,6 +50,7 @@ import platform
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -765,3 +768,76 @@ def status() -> dict[str, Any]:
         "pending": len(items),
         "last_send_day": state.get("last_send_day"),
     }
+
+
+# ---------- reading the count back (issue #365): the careerbrew bet's measure ----------
+# A read-only question to the PostHog query API. It needs a personal API key (`phx_`, scope `query:read`), which the
+# owner types with `careerbrew secret set posthog_personal_key`; the write-only project key above cannot read.
+# It counts public installs only: a corporate machine never sends to PostHog, so its use is never in this number.
+READ_KEYCHAIN_SERVICE = "posthog_personal_key"  # the Keychain entry name, not a value
+READ_KEY = re.compile(r"^phx_[A-Za-z0-9]+$")
+READ_NO_KEY = "no read key: set a PostHog personal API key (scope query:read) with `careerbrew secret set posthog_personal_key`"
+READ_HOST = "https://eu.posthog.com"  # the EU app host: the query API lives here, not on the ingestion host
+READ_TIMEOUT_S = 20
+USERS_DAYS = (1, 365)
+_PROJECT = re.compile(r"^(@current|[0-9]{1,12})$")
+USERS_NOTE = "counts public installs only: distinct installs that sent cli.run to PostHog EU in the window; corporate use never reaches PostHog"
+
+
+class UsersError(RuntimeError):
+    """A count could not be read. The message never holds the key."""
+
+
+def read_key() -> str:
+    """`CAREERBREW_POSTHOG_PERSONAL_KEY` when set (empty means no key: tests use it), then the Keychain. One `phx_` key or ""."""
+    if "CAREERBREW_POSTHOG_PERSONAL_KEY" in os.environ:
+        value = os.environ["CAREERBREW_POSTHOG_PERSONAL_KEY"]
+    else:
+        try:
+            value = secrets.resolve(f"keychain:{READ_KEYCHAIN_SERVICE}")
+        except (secrets.SecretError, OSError):  # no entry, or no Keychain tool on this system
+            value = ""
+    return value if READ_KEY.match(value or "") else ""
+
+
+def users_query(days: int) -> str:
+    """The HogQL query: one number, the distinct install ids with a `cli.run` event in the last `days` days."""
+    if isinstance(days, bool) or not isinstance(days, int) or not USERS_DAYS[0] <= days <= USERS_DAYS[1]:
+        raise UsersError(f"days must be a whole number from {USERS_DAYS[0]} to {USERS_DAYS[1]}")
+    return f"SELECT count(DISTINCT distinct_id) FROM events WHERE event = 'cli.run' AND timestamp >= now() - INTERVAL {days} DAY"  # noqa: S608 (days is a checked int, nothing else is filled in)
+
+
+def users_url(project: str = "@current") -> str:
+    """The query endpoint. `CAREERBREW_POSTHOG_API_URL` changes the host (tests); the project is an id or `@current`."""
+    if not _PROJECT.match(project):
+        raise UsersError("the project must be a PostHog project id (digits) or @current")
+    base = os.environ.get("CAREERBREW_POSTHOG_API_URL", READ_HOST).rstrip("/")
+    if urllib.parse.urlsplit(base).scheme not in ("http", "https"):
+        raise UsersError("the PostHog API address is not a valid address")
+    return f"{base}/api/projects/{project}/query/"
+
+
+def users(days: int = 28, project: str = "@current") -> int:
+    """Distinct installs active in the last `days` days, read from PostHog. Raises UsersError; never prints the key."""
+    query = users_query(days)
+    url = users_url(project)
+    api_key = read_key()
+    if not api_key:
+        raise UsersError(READ_NO_KEY)
+    headers = {"Authorization": f"Bearer {api_key}", "User-Agent": f"careerbrew/{__version__}"}
+    try:
+        answer = connectors.http_json(url, headers, {"query": {"kind": "HogQLQuery", "query": query}}, timeout=READ_TIMEOUT_S)
+    except urllib.error.HTTPError as exc:
+        hint = " (check the key's query:read scope and the project)" if exc.code in (401, 403, 404) else ""
+        raise UsersError(f"PostHog answered {exc.code}{hint}") from None
+    except connectors.ConnectorError as exc:
+        raise UsersError(str(exc)) from None
+    except (OSError, ValueError) as exc:  # no network, a timeout, or an answer that is not JSON
+        raise UsersError(f"could not read PostHog ({type(exc).__name__})") from None
+    try:
+        value = answer["results"][0][0]
+    except (KeyError, IndexError, TypeError):
+        raise UsersError("PostHog sent an answer with no count") from None
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_NUMBER:
+        raise UsersError("PostHog sent a count that is not a whole number")
+    return value

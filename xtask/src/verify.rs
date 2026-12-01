@@ -206,7 +206,7 @@ fn sources_sha256(root: &Path) -> Result<String, String> {
         "xtask/src/capture_http.rs",
         "xtask/tests/fixtures/capture/http-v1.json",
         "xtask/tests/fixtures/capture/http_driver.py",
-        "xtask/tests/fixtures/capture/http-reference-career-gains-v9.json",
+        "xtask/tests/fixtures/capture/http-reference-career-gains-v10.json",
         DATA_DRIVER,
         DATA_FIXTURE,
     ] {
