@@ -10,11 +10,14 @@
 //! write.
 //!
 //! Left in Python, with the reason:
-//! - `cards.grade`: py-fsrs fuzzes review intervals, which the Rust
-//!   scheduler does not port yet (task issue rust-20, follow-up gap 1). It
-//!   also gives a first review a wall-clock `card_id`, and the Rust
-//!   scheduler computes stability and difficulty as f32 where py-fsrs
-//!   writes f64, so `card-state.json` would differ.
+//! - `cards.grade` is served here (rust-28d) with its own f64 port of
+//!   py-fsrs 6.3.2's default scheduler (the domain crate's scheduler
+//!   computes in f32). py-fsrs fuzzes a Review interval of 3 days or more
+//!   with `random()` and gives a first review a wall-clock `card_id`; this
+//!   port draws its fuzz from the same range and takes its own wall-clock
+//!   id, so its parity test compares those two by range and every other
+//!   field exactly. A `card-state.json` state that py-fsrs would rewrite
+//!   differently (see `FsrsCard::from_canon`) refuses.
 //! - `cards.review` is served only where no answer can be read: `--count`
 //!   of 0 or less, an empty queue, or standard input at `/dev/null` (the
 //!   first prompt reads end of file and the session stops). Any other
@@ -46,6 +49,7 @@ use std::path::{Path, PathBuf};
 /// `crates/cbcli/tests/step_rust20.rs`.
 pub const COMMANDS: &[&str] = &[
     "cards.next",
+    "cards.grade",
     "cards.add",
     "cards.stats",
     "cards.unsuspend",
@@ -91,6 +95,10 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "cards.add" => {
             files.personal()?;
             cards_add(args, &files)
+        }
+        "cards.grade" => {
+            files.personal()?;
+            cards_grade(args, &files)
         }
         "cards.unsuspend" => {
             files.personal()?;
@@ -2229,4 +2237,602 @@ fn sensitive_terms(files: &Files) -> Option<Vec<String>> {
         Some(_) => return None,
     }
     Some(terms)
+}
+
+// ---------- cards grade (rust-28d) ----------
+
+/// py-fsrs 6.3.2 `DEFAULT_PARAMETERS`.
+const W: [f64; 21] = [
+    0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666, 0.796, 1.4835,
+    0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542,
+];
+const DAY_MICROS: i64 = 86_400 * 1_000_000;
+/// `Scheduler.learning_steps` and `relearning_steps`, in seconds.
+const LEARNING: [i64; 2] = [60, 600];
+const RELEARNING: [i64; 1] = [600];
+const MAX_INTERVAL: i64 = 36_500;
+const LEECH_LAPSES: i64 = 8;
+
+/// One py-fsrs `Card` as `Card.to_dict` writes it; times in UTC
+/// microseconds.
+#[derive(Clone, Debug, PartialEq)]
+struct FsrsCard {
+    card_id: Canon,
+    state: i64,
+    step: Option<i64>,
+    stability: Option<f64>,
+    difficulty: Option<f64>,
+    due: i64,
+    last_review: Option<i64>,
+}
+
+impl FsrsCard {
+    fn to_canon(&self) -> Canon {
+        let float = |value: Option<f64>| value.map_or(Canon::Null, Canon::Float);
+        Canon::Map(vec![
+            (Canon::Str("card_id".into()), self.card_id.clone()),
+            (Canon::Str("difficulty".into()), float(self.difficulty)),
+            (Canon::Str("due".into()), Canon::Str(utc_iso(self.due))),
+            (
+                Canon::Str("last_review".into()),
+                self.last_review
+                    .map_or(Canon::Null, |at| Canon::Str(utc_iso(at))),
+            ),
+            (Canon::Str("stability".into()), float(self.stability)),
+            (Canon::Str("state".into()), Canon::Int(self.state.into())),
+            (
+                Canon::Str("step".into()),
+                self.step
+                    .map_or(Canon::Null, |step| Canon::Int(step.into())),
+            ),
+        ])
+    }
+
+    /// `Card.from_dict` for a state `to_dict` writes back unchanged: the
+    /// seven keys in the sorted order careerbrew saves, UTC stamps, and no
+    /// value `from_dict` would change (a zero, a whole-number stability, a text id). None refuses.
+    fn from_canon(value: &Canon) -> Option<Self> {
+        let Canon::Map(pairs) = value else {
+            return None;
+        };
+        let keys = [
+            "card_id",
+            "difficulty",
+            "due",
+            "last_review",
+            "stability",
+            "state",
+            "step",
+        ];
+        if pairs.len() != keys.len()
+            || pairs
+                .iter()
+                .zip(keys)
+                .any(|((key, _), want)| !matches!(key, Canon::Str(key) if key == want))
+        {
+            return None;
+        }
+        let field = |at: usize| &pairs[at].1;
+        let card_id = match field(0) {
+            Canon::Int(id) if id.to_string().parse::<u64>().is_ok() => field(0).clone(),
+            _ => return None,
+        };
+        let state = match field(5) {
+            Canon::Int(state) => state
+                .to_string()
+                .parse::<i64>()
+                .ok()
+                .filter(|s| (1..=3).contains(s))?,
+            _ => return None,
+        };
+        let step = match field(6) {
+            Canon::Null => None,
+            Canon::Int(step) => Some(step.to_string().parse::<i64>().ok().filter(|s| *s >= 0)?),
+            _ => return None,
+        };
+        // A Learning card with no step reads back as step 0, and a
+        // Relearning card with none fails in py-fsrs.
+        if step.is_none() && state != 2 {
+            return None;
+        }
+        let number = |at: usize| -> Option<Option<f64>> {
+            match field(at) {
+                Canon::Null => Some(None),
+                Canon::Float(value) if value.is_finite() && *value != 0.0 => Some(Some(*value)),
+                _ => None,
+            }
+        };
+        let stability = number(4)?;
+        let difficulty = number(1)?;
+        // Review and Relearning need both; py-fsrs asserts them.
+        if state != 1 && (stability.is_none() || difficulty.is_none()) {
+            return None;
+        }
+        let stamp = |value: &Canon| -> Option<i64> {
+            let Canon::Str(text) = value else {
+                return None;
+            };
+            let micros = micros_of(text)?;
+            (utc_iso(micros) == *text).then_some(micros)
+        };
+        let due = stamp(field(2))?;
+        let last_review = match field(3) {
+            Canon::Null => None,
+            value => Some(stamp(value)?),
+        };
+        // A card with memory but no review time reads retrievability 0 in
+        // py-fsrs; leave that shape to Python.
+        if last_review.is_none() && stability.is_some() {
+            return None;
+        }
+        Some(Self {
+            card_id,
+            state,
+            step,
+            stability,
+            difficulty,
+            due,
+            last_review,
+        })
+    }
+}
+
+/// `x ** y` for floats, as CPython's `float_pow` calls C `pow`.
+fn pow(x: f64, y: f64) -> f64 {
+    x.powf(y)
+}
+
+fn decay() -> f64 {
+    -W[20]
+}
+
+fn factor() -> f64 {
+    pow(0.9, 1.0 / decay()) - 1.0
+}
+
+fn clamp_difficulty(value: f64) -> f64 {
+    value.clamp(1.0, 10.0)
+}
+
+fn clamp_stability(value: f64) -> f64 {
+    value.max(0.001)
+}
+
+fn initial_stability(rating: i64) -> f64 {
+    clamp_stability(W[(rating - 1) as usize])
+}
+
+fn initial_difficulty(rating: i64, clamp: bool) -> f64 {
+    let value = W[4] - pow(std::f64::consts::E, W[5] * (rating - 1) as f64) + 1.0;
+    if clamp {
+        clamp_difficulty(value)
+    } else {
+        value
+    }
+}
+
+/// Python's `round` (half to even) of a float to an int.
+fn round_even(value: f64) -> i64 {
+    value.round_ties_even() as i64
+}
+
+fn next_interval(stability: f64) -> i64 {
+    let days = (stability / factor()) * (pow(0.9, 1.0 / decay()) - 1.0);
+    round_even(days).clamp(1, MAX_INTERVAL)
+}
+
+fn short_term_stability(stability: f64, rating: i64) -> f64 {
+    let mut increase =
+        pow(std::f64::consts::E, W[17] * ((rating - 3) as f64 + W[18])) * pow(stability, -W[19]);
+    if rating >= 2 {
+        increase = increase.max(1.0);
+    }
+    clamp_stability(stability * increase)
+}
+
+fn next_difficulty(difficulty: f64, rating: i64) -> f64 {
+    let arg_1 = initial_difficulty(4, false);
+    let delta = -(W[6] * (rating - 3) as f64);
+    let arg_2 = difficulty + (10.0 - difficulty) * delta / 9.0;
+    clamp_difficulty(W[7] * arg_1 + (1.0 - W[7]) * arg_2)
+}
+
+fn next_stability(difficulty: f64, stability: f64, retrievability: f64, rating: i64) -> f64 {
+    let value = if rating == 1 {
+        let long = W[11]
+            * pow(difficulty, -W[12])
+            * (pow(stability + 1.0, W[13]) - 1.0)
+            * pow(std::f64::consts::E, (1.0 - retrievability) * W[14]);
+        let short = stability / pow(std::f64::consts::E, W[17] * W[18]);
+        long.min(short)
+    } else {
+        let hard = if rating == 2 { W[15] } else { 1.0 };
+        let easy = if rating == 4 { W[16] } else { 1.0 };
+        stability
+            * (1.0
+                + pow(std::f64::consts::E, W[8])
+                    * (11.0 - difficulty)
+                    * pow(stability, -W[9])
+                    * (pow(std::f64::consts::E, (1.0 - retrievability) * W[10]) - 1.0)
+                    * hard
+                    * easy)
+    };
+    clamp_stability(value)
+}
+
+/// `timedelta.days` of a span in microseconds (floor).
+fn whole_days(micros: i64) -> i64 {
+    micros.div_euclid(DAY_MICROS)
+}
+
+fn retrievability(card: &FsrsCard, at: i64) -> f64 {
+    let (Some(last), Some(stability)) = (card.last_review, card.stability) else {
+        return 0.0;
+    };
+    let elapsed = whole_days(at - last).max(0);
+    pow(1.0 + factor() * elapsed as f64 / stability, decay())
+}
+
+/// A uniform float in [0, 1) from the system's random source, as Python's
+/// `random()` draws one (53 bits).
+fn random_unit() -> Option<f64> {
+    use std::io::Read;
+    let mut bytes = [0u8; 8];
+    std::fs::File::open("/dev/urandom")
+        .ok()?
+        .read_exact(&mut bytes)
+        .ok()?;
+    Some((u64::from_le_bytes(bytes) >> 11) as f64 / (1u64 << 53) as f64)
+}
+
+/// py-fsrs `_get_fuzzed_interval`: the same range, drawn from this
+/// process's random source. Returns microseconds.
+fn fuzzed(interval: i64, draw: f64) -> i64 {
+    let days = whole_days(interval);
+    if (days as f64) < 2.5 {
+        return interval;
+    }
+    let mut delta = 1.0;
+    for (start, end, scale) in [
+        (2.5, 7.0, 0.15),
+        (7.0, 20.0, 0.1),
+        (20.0, f64::INFINITY, 0.05),
+    ] {
+        delta += scale * ((days as f64).min(end) - start).max(0.0);
+    }
+    let mut min_ivl = round_even(days as f64 - delta);
+    let mut max_ivl = round_even(days as f64 + delta);
+    min_ivl = min_ivl.max(2);
+    max_ivl = max_ivl.min(MAX_INTERVAL);
+    min_ivl = min_ivl.min(max_ivl);
+    let value = draw * (max_ivl - min_ivl + 1) as f64 + min_ivl as f64;
+    round_even(value).min(MAX_INTERVAL) * DAY_MICROS
+}
+
+/// py-fsrs `Scheduler().review_card` with the default settings. `draw` is
+/// the fuzz draw, used only when the card ends in Review.
+fn review_card(old: &FsrsCard, rating: i64, at: i64, draw: f64) -> FsrsCard {
+    let mut card = old.clone();
+    let since = card.last_review.map(|last| whole_days(at - last));
+    let review_wait = |stability: f64| next_interval(stability) * DAY_MICROS;
+    let interval;
+    match card.state {
+        2 => {
+            let (stability, difficulty) = (
+                card.stability.unwrap_or(0.0),
+                card.difficulty.unwrap_or(0.0),
+            );
+            card.stability = Some(if since.is_some_and(|days| days < 1) {
+                short_term_stability(stability, rating)
+            } else {
+                next_stability(difficulty, stability, retrievability(old, at), rating)
+            });
+            card.difficulty = Some(next_difficulty(difficulty, rating));
+            if rating == 1 {
+                card.state = 3;
+                card.step = Some(0);
+                interval = RELEARNING[0] * 1_000_000;
+            } else {
+                interval = review_wait(card.stability.unwrap_or(0.0));
+            }
+        }
+        state => {
+            let steps: &[i64] = if state == 1 { &LEARNING } else { &RELEARNING };
+            match (card.stability, card.difficulty) {
+                (Some(stability), Some(difficulty)) => {
+                    if since.is_some_and(|days| days < 1) {
+                        card.stability = Some(short_term_stability(stability, rating));
+                    } else {
+                        card.stability = Some(next_stability(
+                            difficulty,
+                            stability,
+                            retrievability(old, at),
+                            rating,
+                        ));
+                    }
+                    card.difficulty = Some(next_difficulty(difficulty, rating));
+                }
+                _ => {
+                    card.stability = Some(initial_stability(rating));
+                    card.difficulty = Some(initial_difficulty(rating, true));
+                }
+            }
+            let current = card.step.unwrap_or(0);
+            let stability = card.stability.unwrap_or(0.0);
+            if current >= steps.len() as i64 && rating >= 2 {
+                card.state = 2;
+                card.step = None;
+                interval = review_wait(stability);
+            } else {
+                match rating {
+                    1 => {
+                        card.step = Some(0);
+                        interval = steps[0] * 1_000_000;
+                    }
+                    2 => {
+                        interval = if current == 0 && steps.len() == 1 {
+                            steps[0] * 3 / 2 * 1_000_000
+                        } else if current == 0 {
+                            (steps[0] + steps[1]) * 1_000_000 / 2
+                        } else {
+                            steps[current as usize] * 1_000_000
+                        };
+                    }
+                    3 if current + 1 == steps.len() as i64 => {
+                        card.state = 2;
+                        card.step = None;
+                        interval = review_wait(stability);
+                    }
+                    3 => {
+                        card.step = Some(current + 1);
+                        interval = steps[(current + 1) as usize] * 1_000_000;
+                    }
+                    _ => {
+                        card.state = 2;
+                        card.step = None;
+                        interval = review_wait(stability);
+                    }
+                }
+            }
+        }
+    }
+    let interval = if card.state == 2 {
+        fuzzed(interval, draw)
+    } else {
+        interval
+    };
+    card.due = at + interval;
+    card.last_review = Some(at);
+    card
+}
+
+/// `cards.review(id, rating)` as `cmd_cards_grade` prints it. py-fsrs
+/// fuzzes a Review interval of 3 days or more with `random()`, and a first
+/// review takes a wall-clock `card_id`: this port draws its own fuzz from
+/// the same range and takes its own wall-clock id, so the parity test
+/// compares those two fields by range and every other byte exactly.
+fn cards_grade(args: &Parsed, files: &Files) -> Option<Outcome> {
+    let id = args.text("id")?;
+    let rating_name = args.text("rating")?;
+    let rating = match rating_name {
+        "again" => 1,
+        "hard" => 2,
+        "good" => 3,
+        "easy" => 4,
+        _ => return None,
+    };
+    clock_ok(files)?;
+    let public = public_dir()?;
+    files.decks_ok()?;
+    files.public_ok(&public)?;
+    let meta = files.meta()?;
+    let reviews = files.reviews_ok()?;
+    for row in &reviews {
+        // `r["card"]` on every row, and `lapse` read as a truth value.
+        text(row, "card")?;
+    }
+    // An unknown or suspended card is Python's error: Python prints it.
+    let cards = careerbrew_tutor::cards::all_cards(&files.root, &public).ok()?;
+    let card = cards.get(id)?;
+    let topic = card.get("topic")?.as_str()?.to_owned();
+    if texts(&meta, "suspended").iter().any(|known| known == id) {
+        return None;
+    }
+    let base = match get(&meta, "lapse_base").and_then(|base| get(base, id)) {
+        None => None,
+        Some(Canon::Int(value)) => Some(value.to_string().parse::<i64>().ok()?),
+        Some(_) => return None,
+    };
+    // `tutor/card-state.json`: missing or a map of states `to_dict` writes
+    // back unchanged.
+    let raw = files.json("tutor/card-state.json")?;
+    let mut states: Vec<(String, FsrsCard)> = Vec::new();
+    match &raw {
+        Canon::Null => {}
+        Canon::Map(pairs) => {
+            for (key, value) in pairs {
+                let Canon::Str(key) = key else {
+                    return None;
+                };
+                if states.iter().any(|(seen, _)| seen == key) {
+                    return None;
+                }
+                let state = FsrsCard::from_canon(value)?;
+                if state.to_canon() != *value {
+                    return None;
+                }
+                states.push((key.clone(), state));
+            }
+        }
+        _ => return None,
+    }
+    let now = careerbrew_tutor::now();
+    let at = now.timestamp() * 1_000_000 + i64::from(now.timestamp_subsec_micros());
+    let old = states
+        .iter()
+        .find(|(key, _)| key == id)
+        .map(|(_, s)| s.clone());
+    let first = old.is_none();
+    let lapse = rating == 1 && old.as_ref().is_some_and(|state| state.state == 2);
+    let old = match old {
+        Some(state) => state,
+        None => {
+            // py-fsrs `Card()`: a wall-clock id in milliseconds, then a 1 ms
+            // wait; `due` is the wall clock too, but a Learning card's
+            // review never reads it.
+            let wall = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?;
+            let id_ms = wall.as_millis() as u64;
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            FsrsCard {
+                card_id: Canon::Int(id_ms.into()),
+                state: 1,
+                step: Some(0),
+                stability: None,
+                difficulty: None,
+                due: wall.as_micros() as i64,
+                last_review: None,
+            }
+        }
+    };
+    let next = review_card(&old, rating, at, random_unit()?);
+    match states.iter_mut().find(|(key, _)| key == id) {
+        Some((_, state)) => *state = next.clone(),
+        None => states.push((id.to_owned(), next.clone())),
+    }
+    let state_json = Canon::Map(
+        states
+            .iter()
+            .map(|(key, state)| (Canon::Str(key.clone()), state.to_canon()))
+            .collect(),
+    );
+    let lapses = reviews
+        .iter()
+        .filter(|row| text(row, "card") == Some(id))
+        .filter(|row| matches!(get(row, "lapse"), Some(Canon::Bool(true))))
+        .count() as i64
+        + i64::from(lapse);
+    let threshold = base.map_or(LEECH_LAPSES, |base| base + LEECH_LAPSES / 2);
+    let leech = lapse && lapses >= threshold;
+    let store = files.vault.store();
+    std::fs::create_dir_all(files.root.join("tutor")).ok()?;
+    store
+        .write_json(&files.root.join("tutor/card-state.json"), &state_json)
+        .ok()?;
+    if leech {
+        let suspended: std::collections::BTreeSet<String> = texts(&meta, "suspended")
+            .into_iter()
+            .chain([id.to_owned()])
+            .collect();
+        let Canon::Map(mut pairs) = meta else {
+            return None;
+        };
+        set(
+            &mut pairs,
+            "suspended",
+            Canon::List(suspended.into_iter().map(Canon::Str).collect()),
+        );
+        store
+            .write_json(&files.root.join("tutor/card-meta.json"), &Canon::Map(pairs))
+            .ok()?;
+    }
+    let at_stamp = utc_iso(at.div_euclid(1_000_000) * 1_000_000);
+    let due_stamp = utc_iso(next.due.div_euclid(1_000_000) * 1_000_000);
+    let row = Canon::Map(vec![
+        (Canon::Str("card".into()), Canon::Str(id.to_owned())),
+        (Canon::Str("topic".into()), Canon::Str(topic)),
+        (
+            Canon::Str("rating".into()),
+            Canon::Str(rating_name.to_owned()),
+        ),
+        (Canon::Str("first".into()), Canon::Bool(first)),
+        (Canon::Str("at".into()), Canon::Str(at_stamp)),
+        (Canon::Str("due".into()), Canon::Str(due_stamp.clone())),
+        (Canon::Str("seconds".into()), Canon::Null),
+        (Canon::Str("lapse".into()), Canon::Bool(lapse)),
+        (Canon::Str("lapses".into()), Canon::Int(lapses.into())),
+        (Canon::Str("leech".into()), Canon::Bool(leech)),
+    ]);
+    store
+        .append_jsonl(&files.root.join("tutor/card-reviews.jsonl"), &[row])
+        .ok()?;
+    emit(&files.root, "cards.review", rating_name);
+    let suffix = if leech { " (leech: suspended)" } else { "" };
+    ok(
+        format!(
+            "{id}: {rating_name}; next review {}{suffix}\n",
+            &due_stamp[..10]
+        ),
+        0,
+    )
+}
+
+#[cfg(test)]
+mod grade_tests {
+    use super::*;
+
+    fn new_card() -> FsrsCard {
+        FsrsCard {
+            card_id: Canon::Int(1u64.into()),
+            state: 1,
+            step: Some(0),
+            stability: None,
+            difficulty: None,
+            due: 0,
+            last_review: None,
+        }
+    }
+
+    /// Values py-fsrs 6.3.2 writes for a first review at a fixed time
+    /// (`Scheduler().review_card(Card(), rating, ...)`).
+    #[test]
+    fn a_first_review_matches_py_fsrs() {
+        let at = 1_000_000_000 * 1_000_000;
+        let good = review_card(&new_card(), 3, at, 0.5);
+        assert_eq!(good.state, 1);
+        assert_eq!(good.step, Some(1));
+        assert_eq!(good.stability, Some(2.3065));
+        assert_eq!(good.difficulty, Some(2.118103970459016));
+        assert_eq!(good.due, at + 600 * 1_000_000);
+        let hard = review_card(&new_card(), 2, at, 0.5);
+        assert_eq!(hard.due, at + 330 * 1_000_000);
+        let again = review_card(&new_card(), 1, at, 0.5);
+        assert_eq!(again.due, at + 60 * 1_000_000);
+        let easy = review_card(&new_card(), 4, at, 0.0);
+        assert_eq!(easy.state, 2);
+        assert_eq!(easy.step, None);
+    }
+
+    /// A chain py-fsrs 6.3.2 wrote: good, good 30 s later, good 5 days
+    /// later, again 40 days after the first.
+    #[test]
+    fn a_review_chain_matches_py_fsrs() {
+        let at = 1_000_000_000 * 1_000_000;
+        let one = review_card(&new_card(), 3, at, 0.5);
+        let two = review_card(&one, 3, at + 30 * 1_000_000, 0.5);
+        assert_eq!((two.state, two.step), (2, None));
+        assert_eq!(two.stability, Some(2.3065));
+        assert_eq!(two.difficulty, Some(2.111214235785395));
+        assert_eq!(two.due - (at + 30 * 1_000_000), 2 * DAY_MICROS);
+        let three = review_card(&two, 3, at + 5 * DAY_MICROS, 0.5);
+        assert_eq!(three.stability, Some(16.18802282851261));
+        assert_eq!(three.difficulty, Some(2.1043313908464483));
+        let four = review_card(&three, 1, at + 40 * DAY_MICROS, 0.5);
+        assert_eq!((four.state, four.step), (3, Some(0)));
+        assert_eq!(four.stability, Some(2.055073891063532));
+        assert_eq!(four.difficulty, Some(7.389975788014609));
+        assert_eq!(four.due - (at + 40 * DAY_MICROS), 600 * 1_000_000);
+    }
+
+    /// The fuzz range of py-fsrs: 8 days lands in 6..=10 (and 11 when the
+    /// draw rounds up, as py-fsrs can).
+    #[test]
+    fn the_fuzz_stays_in_the_py_fsrs_range() {
+        let day = DAY_MICROS;
+        assert_eq!(fuzzed(2 * day, 0.99), 2 * day);
+        assert_eq!(fuzzed(8 * day, 0.0), 6 * day);
+        assert_eq!(fuzzed(8 * day, 0.5), 8 * day);
+        assert_eq!(fuzzed(8 * day, 0.999), 11 * day);
+    }
 }

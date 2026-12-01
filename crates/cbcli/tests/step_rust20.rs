@@ -1157,3 +1157,291 @@ fn import_notion_check_matches_python() {
         "import.notion check with a boolean count",
     );
 }
+
+// ---------- "cards.grade" (rust-28d) ----------
+
+use careerbrew_vault::canon::Canon;
+
+/// One graded run: the observation plus the card states and review rows it
+/// wrote (plaintext homes only).
+struct Graded {
+    seen: common::Observed,
+    states: Canon,
+    reviews: Vec<Canon>,
+}
+
+fn graded(home: &common::Home, args: &[&str], side: &common::Side) -> Graded {
+    let seen = common::observe(home, args, side);
+    let read = |name: &str| std::fs::read_to_string(home.data.join(name)).unwrap_or_default();
+    let json = |text: &str| careerbrew_vault::json_yaml::json_read(text).unwrap();
+    Graded {
+        seen,
+        states: json(&read("tutor/card-state.json")),
+        reviews: read("tutor/card-reviews.jsonl").lines().map(json).collect(),
+    }
+}
+
+/// `value[key]` for a JSON object read as `Canon`.
+fn field<'a>(value: &'a Canon, key: &str) -> &'a Canon {
+    let Canon::Map(pairs) = value else {
+        panic!("not a map: {value:?}");
+    };
+    pairs
+        .iter()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
+        .map(|(_, v)| v)
+        .unwrap_or_else(|| panic!("no {key} in {value:?}"))
+}
+
+/// A copy of a JSON object with `key` set to null.
+fn without(value: &Canon, key: &str) -> Canon {
+    let Canon::Map(pairs) = value else {
+        panic!("not a map: {value:?}");
+    };
+    Canon::Map(
+        pairs
+            .iter()
+            .map(|(k, v)| {
+                if matches!(k, Canon::Str(k) if k == key) {
+                    (k.clone(), Canon::Null)
+                } else {
+                    (k.clone(), v.clone())
+                }
+            })
+            .collect(),
+    )
+}
+
+fn as_text(value: &Canon) -> &str {
+    let Canon::Str(text) = value else {
+        panic!("not text: {value:?}");
+    };
+    text
+}
+
+/// Days since 1970-01-01 of a `YYYY-MM-DD...` stamp.
+fn day_number(stamp: &str) -> i64 {
+    let y: i64 = stamp[..4].parse().unwrap();
+    let m: i64 = stamp[5..7].parse().unwrap();
+    let d: i64 = stamp[8..10].parse().unwrap();
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// A first review: py-fsrs gives the new card a wall-clock `card_id`, so
+/// the two sides differ in that field only. Every other byte of stdout,
+/// the review row, the state and the event rows must match, and the file
+/// list must match apart from the state file's digest.
+fn first_grade_matches(home: &common::Home, rating: &str) {
+    let args = ["cards", "grade", PUBLIC_ID, rating];
+    let want = graded(home, &args, &common::Side::Python);
+    for side in [common::Side::Native, common::Side::Console] {
+        let got = graded(home, &args, &side);
+        assert_eq!(got.seen.code, want.seen.code, "{rating}");
+        assert_eq!(got.seen.stdout, want.seen.stdout, "{rating}");
+        assert_eq!(got.seen.events, want.seen.events, "{rating}");
+        assert_eq!(got.reviews, want.reviews, "{rating}");
+        let got_state = field(&got.states, PUBLIC_ID);
+        let want_state = field(&want.states, PUBLIC_ID);
+        assert_eq!(
+            without(got_state, "card_id"),
+            without(want_state, "card_id"),
+            "{rating}"
+        );
+        // Both ids are wall-clock milliseconds of this test run.
+        let id = |state: &Canon| -> i64 {
+            let Canon::Int(id) = field(state, "card_id") else {
+                panic!("card_id {state:?}");
+            };
+            id.to_string().parse().unwrap()
+        };
+        assert!(
+            (id(got_state) - id(want_state)).abs() < 600_000,
+            "{got_state:?} {want_state:?}"
+        );
+        let other = |files: &[String]| -> Vec<String> {
+            files
+                .iter()
+                .map(|line| {
+                    if line.starts_with("tutor/card-state.json ") {
+                        "tutor/card-state.json".to_owned()
+                    } else {
+                        line.clone()
+                    }
+                })
+                .collect()
+        };
+        assert_eq!(other(&got.seen.files), other(&want.seen.files), "{rating}");
+    }
+}
+
+#[test]
+fn cards_grade_first_reviews_match_python() {
+    strict(NOW);
+    // Route key: "cards.grade". Again, hard and good stay in Learning:
+    // py-fsrs does not fuzz them.
+    let home = prepare_setup(&Setup {
+        id: "grade-first",
+        cli: SEED,
+        files: &[PLAIN],
+    });
+    for rating in ["again", "hard", "good"] {
+        first_grade_matches(&home, rating);
+    }
+}
+
+/// Later reviews read the card id from the saved state, so every byte
+/// matches: reviews of a Learning card (one graduates with 2 days, below
+/// the fuzz floor) and a lapse of a Review card into Relearning.
+#[test]
+fn cards_grade_later_reviews_match_python_byte_for_byte() {
+    strict(NOW);
+    let learning = prepare_setup(&Setup {
+        id: "grade-learning",
+        cli: &[
+            &["cards", "add", "What is a heap?", "A tree with order"],
+            &["cards", "grade", PUBLIC_ID, "good"],
+        ],
+        files: &[PLAIN],
+    });
+    for rating in ["again", "hard", "good"] {
+        assert_same(
+            &learning,
+            &["cards", "grade", PUBLIC_ID, rating],
+            true,
+            "cards.grade in learning",
+        );
+    }
+    let review = prepare_setup(&Setup {
+        id: "grade-review",
+        cli: &[
+            &["cards", "add", "What is a heap?", "A tree with order"],
+            &["cards", "grade", PUBLIC_ID, "easy"],
+        ],
+        files: &[PLAIN],
+    });
+    assert_same(
+        &review,
+        &["cards", "grade", PUBLIC_ID, "again"],
+        true,
+        "cards.grade lapse",
+    );
+}
+
+/// An "easy" first review graduates to Review with an 8-day interval,
+/// which py-fsrs fuzzes to 6 to 11 days with `random()`. Both sides' due
+/// must land in that range; every other field must match.
+#[test]
+fn cards_grade_fuzzed_interval_lands_in_the_py_fsrs_range() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "grade-easy",
+        cli: SEED,
+        files: &[PLAIN],
+    });
+    let args = ["cards", "grade", PUBLIC_ID, "easy"];
+    let want = graded(&home, &args, &common::Side::Python);
+    let got = graded(&home, &args, &common::Side::Native);
+    assert_eq!(got.seen.code, Some(0));
+    assert_eq!(got.seen.events, want.seen.events);
+    for side in [&got, &want] {
+        let row = side.reviews.last().unwrap();
+        let state = field(&side.states, PUBLIC_ID);
+        assert_eq!(field(state, "state"), &Canon::Int(2.into()));
+        assert_eq!(field(state, "stability"), &Canon::Float(8.2956));
+        assert_eq!(field(state, "difficulty"), &Canon::Float(1.0));
+        let (due, at) = (as_text(field(row, "due")), as_text(field(row, "at")));
+        assert_eq!(as_text(field(state, "due")), due);
+        assert_eq!(due[10..], at[10..], "whole days");
+        let span = day_number(due) - day_number(at);
+        assert!((6..=11).contains(&span), "{span} {row:?}");
+        assert_eq!(
+            side.seen.stdout,
+            format!("{PUBLIC_ID}: easy; next review {}\n", &due[..10])
+        );
+    }
+    assert_eq!(
+        without(got.reviews.last().unwrap(), "due"),
+        without(want.reviews.last().unwrap(), "due")
+    );
+    assert_eq!(
+        without(&without(field(&got.states, PUBLIC_ID), "due"), "card_id"),
+        without(&without(field(&want.states, PUBLIC_ID), "due"), "card_id")
+    );
+}
+
+/// Python's errors (an unknown or suspended card) and inputs the port
+/// does not read the same way refuse natively; the console script then
+/// prints Python's result.
+#[test]
+fn cards_grade_refuses_what_python_must_run() {
+    strict(NOW);
+    let unknown = Setup {
+        id: "grade-unknown",
+        cli: SEED,
+        files: &[PLAIN],
+    };
+    refuses(
+        &unknown,
+        &["cards", "grade", "no-such-card", "good"],
+        "cards.grade unknown",
+    );
+    let suspended = Setup {
+        id: "grade-suspended",
+        cli: SEED,
+        files: &[
+            PLAIN,
+            (
+                "tutor/card-meta.json",
+                "{\"suspended\": [\"kb-b34d21ae5816\"]}",
+            ),
+        ],
+    };
+    refuses(
+        &suspended,
+        &["cards", "grade", PUBLIC_ID, "good"],
+        "cards.grade suspended",
+    );
+    // A whole-number stability: py-fsrs rewrites it as a float.
+    let odd = Setup {
+        id: "grade-odd-state",
+        cli: SEED,
+        files: &[
+            PLAIN,
+            (
+                "tutor/card-state.json",
+                "{\"kb-b34d21ae5816\": {\"card_id\": 1, \"difficulty\": 5.0, \"due\": \"2026-11-19T09:00:00+00:00\", \"last_review\": \"2026-11-16T09:00:00+00:00\", \"stability\": 3, \"state\": 2, \"step\": null}}",
+            ),
+        ],
+    };
+    refuses(
+        &odd,
+        &["cards", "grade", PUBLIC_ID, "again"],
+        "cards.grade odd state",
+    );
+    let corporate = Setup {
+        id: "grade-corp",
+        cli: &[],
+        files: &[CORPORATE],
+    };
+    refuses(
+        &corporate,
+        &["cards", "grade", PUBLIC_ID, "good"],
+        "cards.grade corporate",
+    );
+    let home = prepare_setup(&Setup {
+        id: "grade-terms",
+        cli: SEED,
+        files: &[PLAIN, TERMS],
+    });
+    common::assert_refused(
+        &home,
+        &["cards", "grade", PUBLIC_ID, "good"],
+        "cards.grade terms",
+    );
+}
