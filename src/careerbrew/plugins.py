@@ -40,7 +40,7 @@ from .agent_workflows import command_report_ready, primary_agent_roots
 
 MANIFEST = "careerbrew-plugin.yaml"
 _NAME = re.compile(r"^[a-z][a-z0-9-]{1,39}$")
-RESOURCE_KINDS = ("ladders", "job_sources", "rules", "prompts", "skills", "evidence_sources", "knowledge", "rubrics", "commands")
+RESOURCE_KINDS = ("ladders", "job_sources", "rules", "prompts", "skills", "evidence_sources", "knowledge", "rubrics", "commands", "proofs")
 
 
 class PluginError(RuntimeError):

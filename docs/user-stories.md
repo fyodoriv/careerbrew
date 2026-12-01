@@ -2217,3 +2217,21 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | timeline from the goal and `jobs/target.yaml`, openings by source, news page, follow-ups, next 3 actions, empty folder, read writes nothing, corporate refusal; the page on the seed and with a target | `tests/e2e/us-117-job-search-center.sh` | `web.view` |
+
+## US-118: Get a private proof pack of my work accomplishments, with a LinkedIn draft
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** an employee getting ready for a job search, **I want** one private page that lists each work accomplishment with its proof links and suggests a LinkedIn headline, about text and role bullets, **so that** I can show results in interviews and on my profile without anything confidential.
+- **Acceptance criteria**:
+  - Given evidence and an installed plugin whose manifest has `provides: {proofs: proofs.yaml}`, when I run `careerbrew work linkedin --pack`, then one run page lists every accomplishment from both, with its numbers and proof links, and a suggested headline, about text and role bullets.
+  - Given an internal project name in my or a plugin's sensitive terms, a ticket key, an internal URL, or a PR in a repo that is not in `public_repos`, when the pack is built, then none of them is on the page or in stdout; each dropped item shows as "held back: internal" with no text, and numbers and role titles stay.
+  - Given a plugin proof row that is not a mapping with a title, when the pack is built, then it is skipped and counted as a blocker.
+  - Given the page, when an agent reads stdout or `careerbrew report latest --json`, then it sees counts only.
+- **Metric**: planted internal names that reach the page or stdout. **Target**: 0.
+- **Skill**: `skills/careerbrew-linkedin-profile`
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| plugin rows and evidence, public-facts filter with a planted internal name, held-back marks, skipped rows, counts-only stdout | `tests/e2e/us-118-proof-pack.sh` | `report.write` |
