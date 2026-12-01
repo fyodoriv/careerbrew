@@ -363,7 +363,7 @@ impl Clock {
         })
     }
 
-    /// `review.story_metrics.local_day`: an ISO date or "".
+    /// The local day that `story_metrics` in `review` stamps: an ISO date or "".
     fn story_day(&self, text: &str) -> Option<String> {
         Some(match story_iso(text).ok()? {
             None => String::new(),
