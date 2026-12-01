@@ -13,6 +13,10 @@
 //! checkup steps print live, to the same terminal, with the
 //! same exit code. The console script starts these routes with inherited
 //! streams (`cli.NATIVE_HANDOFF`). A missing Python refuses (exit 64).
+//!
+//! `serve` hands over the same way, but the console script `exec`s this
+//! binary in place (`cli.NATIVE_EXEC`), so the pid that
+//! `server.start_background` records stays the pid that listens.
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
@@ -29,7 +33,7 @@ use std::time::Duration;
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust28a.rs`.
-pub const COMMANDS: &[&str] = &["open", "notify.open", "start", "checkup"];
+pub const COMMANDS: &[&str] = &["open", "notify.open", "start", "checkup", "serve"];
 
 /// `serve_port`'s default in `config.py`.
 const DEFAULT_PORT: i64 = 8765;
@@ -39,7 +43,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
         "open" => open(args, ctx),
         "notify.open" => notify_open(args, ctx),
-        "start" | "checkup" => handoff(name, args),
+        "start" | "checkup" | "serve" => handoff(name, args),
         _ => None,
     }
 }
@@ -226,6 +230,10 @@ fn handoff_argv(name: &str, args: &Parsed) -> Option<Vec<String>> {
             if args.flag("offline") {
                 argv.push("--offline".into());
             }
+        }
+        "serve" => {
+            argv.push("--port".into());
+            argv.push(args.int("port").unwrap_or(DEFAULT_PORT).to_string());
         }
         _ => return None,
     }

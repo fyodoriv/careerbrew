@@ -222,6 +222,38 @@ def test_ctrl_c_during_a_native_run_exits_130_with_no_traceback(route, monkeypat
     assert cli._native_route(["actions", "--json"]) == 130
 
 
+_SERVE_CHILD = """
+import os, sys
+from pathlib import Path
+from careerbrew import cli
+cli.NATIVE_ROUTES, cli.NATIVE_BIN = Path(sys.argv[1]), Path(sys.argv[2])
+print(os.getpid(), flush=True)
+print("fell back", cli._native_route(sys.argv[3:]), flush=True)
+"""
+
+
+def _serve_child(route, args: list[str]) -> list[str]:
+    route.set("serve native\n")
+    # The fake binary execs its Python in turn, as careerbrew-native does; it prints the pid it runs as.
+    route.fake.write_text('#!/bin/sh\necho "$$" "$CAREERBREW_NATIVE_HANDOFF" "$@"\n', encoding="utf-8")
+    done = subprocess.run([sys.executable, "-c", _SERVE_CHILD, str(route.routes), str(route.fake), *args], capture_output=True, text=True, check=False, timeout=120)  # noqa: S603
+    assert done.returncode == 0, done.stderr
+    return done.stdout.splitlines()
+
+
+def test_serve_execs_the_binary_in_place_so_the_started_pid_is_the_one_that_listens(route):
+    """rust-28a3: `server.start_background` records the pid of `careerbrew serve`; a child binary broke US-37/71/72."""
+    first, second = _serve_child(route, ["serve", "--port", "8999"])
+    assert second == f"{first} 1 serve --port 8999"
+
+
+def test_a_serve_argv_the_binary_may_refuse_stays_in_python(route):
+    """No way back after exec: `--port=N`, help, or extra flags run in Python and never start the binary."""
+    for args in (["serve", "--port=8999"], ["serve", "--port", "x"], ["serve", "--port", "1", "--extra"]):
+        _pid, line = _serve_child(route, args)
+        assert line == "fell back None"  # the binary never ran: it would have printed its pid instead
+
+
 def test_python_dash_m_careerbrew_cli_runs(home):
     """Review: the route helpers sat after the `__main__` guard, so `python -m careerbrew.cli` hit NameError."""
     done = subprocess.run([sys.executable, "-m", "careerbrew.cli", "--help"], capture_output=True, text=True, env={**os.environ, "CAREERBREW_HOME": str(home)}, check=False, timeout=120)

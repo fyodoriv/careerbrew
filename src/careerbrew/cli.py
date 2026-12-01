@@ -5420,7 +5420,10 @@ NATIVE_ROUTES = Path(__file__).resolve().parents[2] / "config" / "native-routes.
 NATIVE_BIN = Path(__file__).resolve().parents[2] / "target" / "release" / "careerbrew-native"
 NATIVE_UNSUPPORTED = 64  # careerbrew-native's exit code for argv outside its pilot surface
 # Routes careerbrew-native hands over to Python (`exec`): long or live runs, so they share this process's streams.
-NATIVE_HANDOFF = frozenset({"start", "checkup"})
+NATIVE_HANDOFF = frozenset({"start", "checkup", "serve"})
+# Hand-over routes the console script `exec`s in place (rust-28a3): `server.start_background` records the pid of the
+# `careerbrew serve` it starts, so that pid must stay the one that listens (console script, binary, then Python).
+NATIVE_EXEC = frozenset({"serve"})
 NATIVE_STDIN = {"day.sessions-page"}  # native actions that read stdin: the console script reads it first (_native_route)
 
 
@@ -5483,6 +5486,16 @@ def _native_route(argv: list[str]) -> int | None:
     child_env = {**os.environ, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
     if name in NATIVE_HANDOFF:  # it hands the process to Python (rust-28a): shared streams, so output stays live
         child_env |= {"CAREERBREW_NATIVE_HANDOFF": "1", "CAREERBREW_NATIVE_PYTHON": sys.executable}
+        if name in NATIVE_EXEC:
+            # No way back after exec, so only the argv the binary always hands over: `serve [--port N]`.
+            if not (rest == ["serve"] or (len(rest) == 3 and rest[1] == "--port" and rest[2].isdigit())):
+                return None
+            sys.stderr.flush()
+            try:
+                os.execve(str(binary), [str(binary), *argv], child_env)  # noqa: S606 -- same pid: the binary execs Python in turn
+            except OSError:
+                events.emit("cli.native_fallback", command=name, via=ran_via())
+                return None
         try:
             rc = subprocess.run([str(binary), *argv], check=False, env=child_env).returncode
         except KeyboardInterrupt:
