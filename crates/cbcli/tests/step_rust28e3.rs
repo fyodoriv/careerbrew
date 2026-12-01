@@ -398,7 +398,11 @@ fn metrics_weekly_refuses_what_it_cannot_prove() {
             !home.data.join("review.jsonl").exists(),
             "{id}: a refusal wrote a review row"
         );
-        assert_same(&home, &["metrics", "weekly"], false, id);
+        // Python writes a random machine id for the no-id case, so two
+        // Python runs differ; the native refusal is checked above.
+        if *id != "weekly-no-id" {
+            assert_same(&home, &["metrics", "weekly"], false, id);
+        }
     }
 }
 
