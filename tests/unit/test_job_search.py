@@ -165,3 +165,60 @@ def test_the_weekly_page_shows_the_owners_own_pace_and_cap():
     page = runs.search_week(search.compute(date(2026, 12, 3)))
     [pace] = [i for i in page.done if i.id == "pace"]
     assert "(plan 5, cap 8)" in pace.label
+
+
+# ---------- income-per-hour: yearly pay / (hours a week x working weeks) ----------
+
+
+def _prefs(raw) -> None:
+    store.write_yaml(search._preferences_path(), raw)
+
+
+def test_income_per_hour_divides_yearly_pay_by_yearly_hours():
+    _prefs({"current_pay_cad_year": 96000, "current_hours_week": 40})
+    value, data = search.metric("income-per-hour")
+    assert value == 50.0, "96000 / (40 h x 48 weeks)"
+    assert data["change_pct"] == {} and data["baseline"] is None
+
+
+def test_income_per_hour_takes_the_midpoint_of_a_pay_pair_and_the_owners_weeks():
+    _prefs({"current_pay_cad_year": [80000, 120000], "current_hours_week": 50, "working_weeks_year": 50})
+    assert search.metric("income-per-hour")[0] == 40.0, "100000 / (50 h x 50 weeks)"
+
+
+def test_income_per_hour_with_no_preferences_file_is_a_clear_error():
+    with pytest.raises(search.SearchError, match="no jobs/preferences-2027.yaml"):
+        search.metric("income-per-hour")
+
+
+@pytest.mark.parametrize(
+    ("raw", "why"),
+    [
+        ({"current_pay_cad_year": "lots", "current_hours_week": 40}, "current_pay_cad_year must be a number"),
+        ({"current_pay_cad_year": [1, 2, 3], "current_hours_week": 40}, r"a number or a \[low, high\] pair"),
+        ({"current_pay_cad_year": [120000, 80000], "current_hours_week": 40}, "low end is above"),
+        ({"current_pay_cad_year": True, "current_hours_week": 40}, "current_pay_cad_year must be a number"),
+        ({"current_pay_cad_year": 90000, "current_hours_week": "nan"}, "current_hours_week must be between"),
+        ({"current_pay_cad_year": 90000}, "current_hours_week is missing"),
+        (["not", "a", "mapping"], "must hold keys and values"),
+    ],
+)
+def test_income_per_hour_refuses_a_malformed_value_and_never_echoes_it(raw, why):
+    _prefs(raw)
+    with pytest.raises(search.SearchError, match=why) as err:
+        search.metric("income-per-hour")
+    assert "90000" not in str(err.value) and "120000" not in str(err.value)
+
+
+def test_income_per_hour_with_zero_hours_is_refused():
+    _prefs({"current_pay_cad_year": 90000, "current_hours_week": 0})
+    with pytest.raises(search.SearchError, match="current_hours_week is 0"):
+        search.metric("income-per-hour")
+
+
+def test_income_per_hour_from_the_cli_ends_with_the_number(capsys):
+    from careerbrew import cli
+
+    _prefs({"current_pay_cad_year": [90000, 110000], "current_hours_week": 40})
+    assert cli.main(["jobs", "metric", "income-per-hour"]) == 0
+    assert capsys.readouterr().out.strip().splitlines()[-1] == "52.08", "100000 / 1920 h, rounded to cents"
