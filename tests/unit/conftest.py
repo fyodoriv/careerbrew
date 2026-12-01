@@ -63,6 +63,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("CAREERBREW_EXTRA_KNOWLEDGE", "0")  # only the base knowledge set: the same result with or without the optional batch files
     monkeypatch.setenv("TZ", "Etc/GMT+4")  # the zone an empty `timezone` setting falls back to: fixed UTC-4, no place name
     monkeypatch.setenv("CAREERBREW_POSTHOG_KEY", "")  # never the Keychain key: no test sends real telemetry
+    monkeypatch.setenv("CAREERBREW_POSTHOG_PERSONAL_KEY", "")  # never the Keychain read key: no test reads PostHog (#365)
     monkeypatch.setenv("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9")
     monkeypatch.setenv("CAREERBREW_COMMANDS_DIR", str(tmp_path / "commands"))
     monkeypatch.setenv("CAREERBREW_LLM", "off")
