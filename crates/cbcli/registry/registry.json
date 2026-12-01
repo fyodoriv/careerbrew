@@ -2,7 +2,7 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 259
+  "rows": 260
  },
  "notes": {
   "terminal_only": {
@@ -8283,6 +8283,76 @@
      "default": null
     },
     {
+     "name": "deadline",
+     "flag": "--deadline",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the date the bet must show its result by, YYYY-MM-DD",
+     "default": null
+    },
+    {
+     "name": "goal",
+     "flag": "--goal",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the project's strategic next goal, one line (else the dashboard reads VISION.md)",
+     "default": null
+    },
+    {
+     "name": "users",
+     "flag": "--users",
+     "kind": "number",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the project's user count, typed by you (a --users-command reading wins)",
+     "default": null
+    },
+    {
+     "name": "users_command",
+     "flag": "--users-command",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "a command that prints the user count on its last line (PostHog, D1, a script)",
+     "default": null
+    },
+    {
+     "name": "mrr",
+     "flag": "--mrr",
+     "kind": "number",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "monthly recurring revenue, typed by you (stays local)",
+     "default": null
+    },
+    {
+     "name": "mrr_command",
+     "flag": "--mrr-command",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "a command that prints the MRR on its last line (a read-only payment script)",
+     "default": null
+    },
+    {
+     "name": "mrr_stripe",
+     "flag": "--mrr-stripe",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "read MRR from Stripe with a read-only key: a secret reference such as keychain:<item>",
+     "default": null
+    },
+    {
      "name": "json",
      "flag": "--json",
      "kind": "flag",
@@ -8449,6 +8519,37 @@
    "command": "careerbrew indie run",
    "help": "today's indie day: every bet ranked, who gets a session, each next action, the questions for you",
    "args": [
+    {
+     "name": "json",
+     "flag": "--json",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "indie.dashboard",
+   "command": "careerbrew indie dashboard",
+   "help": "every personal project on one page: users, revenue, open source, license, CI, Rust, tasks, bet, next goal",
+   "args": [
+    {
+     "name": "refresh",
+     "flag": "--refresh",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "read gh, the user and MRR commands and Stripe again (else a cache of up to 6 hours)",
+     "default": null
+    },
     {
      "name": "json",
      "flag": "--json",
@@ -9178,16 +9279,17 @@
   "notify list": "usage: careerbrew notify list [-h] [--all] [--show]\n\noptions:\n  -h, --help  show this help message and exit\n  --all       also the closed ones (done, dismissed)\n  --show\n",
   "notify act": "usage: careerbrew notify act [-h] id {read,accept,dismiss,snooze}\n\npositional arguments:\n  id\n  {read,accept,dismiss,snooze}\n\noptions:\n  -h, --help            show this help message and exit\n",
   "notify open": "usage: careerbrew notify open [-h] [id]\n\npositional arguments:\n  id\n\noptions:\n  -h, --help  show this help message and exit\n",
-  "indie": "usage: careerbrew indie [-h]\n                        {goal,income,scan,bets,bet,decide,measure,review,run,end}\n                        ...\n\npositional arguments:\n  {goal,income,scan,bets,bet,decide,measure,review,run,end}\n    goal                your monthly independent-income target; prints\n                        progress as a percentage only, never the amount\n    income              record a month's independent income (you type it);\n                        prints only the percentage of the target\n    scan                find the repos under indie_roots; each new one becomes\n                        a proposed bet with no agent time\n    bets                every bet: state, kind, what it lacks, its metric's\n                        last status\n    bet                 show or fill in one bet: kind, hypothesis, metric,\n                        success and pivot lines, measure command\n    decide              the owner's call on a bet: activate, persevere, pause,\n                        pivot, or kill\n    measure             record one reading of a bet's metric (its measure\n                        command, or --value): KEEP, WATCH, or PIVOT\n    review              per week: outcomes, agent-hours, hours per outcome,\n                        asks per outcome; each bet's status (numbers only)\n    run                 today's indie day: every bet ranked, who gets a\n                        session, each next action, the questions for you\n    end                 end the indie day: record each bet's agent-hours and\n                        asks from its session\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "indie": "usage: careerbrew indie [-h]\n                        {goal,income,scan,bets,bet,decide,measure,review,run,dashboard,end}\n                        ...\n\npositional arguments:\n  {goal,income,scan,bets,bet,decide,measure,review,run,dashboard,end}\n    goal                your monthly independent-income target; prints\n                        progress as a percentage only, never the amount\n    income              record a month's independent income (you type it);\n                        prints only the percentage of the target\n    scan                find the repos under indie_roots; each new one becomes\n                        a proposed bet with no agent time\n    bets                every bet: state, kind, what it lacks, its metric's\n                        last status\n    bet                 show or fill in one bet: kind, hypothesis, metric,\n                        success and pivot lines, measure command\n    decide              the owner's call on a bet: activate, persevere, pause,\n                        pivot, or kill\n    measure             record one reading of a bet's metric (its measure\n                        command, or --value): KEEP, WATCH, or PIVOT\n    review              per week: outcomes, agent-hours, hours per outcome,\n                        asks per outcome; each bet's status (numbers only)\n    run                 today's indie day: every bet ranked, who gets a\n                        session, each next action, the questions for you\n    dashboard           every personal project on one page: users, revenue,\n                        open source, license, CI, Rust, tasks, bet, next goal\n    end                 end the indie day: record each bet's agent-hours and\n                        asks from its session\n\noptions:\n  -h, --help            show this help message and exit\n",
   "indie goal": "usage: careerbrew indie goal [-h] [--monthly MONTHLY] [--by BY] [--json]\n\noptions:\n  -h, --help         show this help message and exit\n  --monthly MONTHLY  the target per month (you type it; stored encrypted)\n  --by BY            the date you want to reach it, YYYY-MM-DD\n  --json\n",
   "indie income": "usage: careerbrew indie income [-h] [--month MONTH] [--amount AMOUNT]\n                               [--bet BET] [--json]\n\noptions:\n  -h, --help       show this help message and exit\n  --month MONTH    YYYY-MM\n  --amount AMOUNT\n  --bet BET        the bet that earned it\n  --json\n",
   "indie scan": "usage: careerbrew indie scan [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "indie bets": "usage: careerbrew indie bets [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
-  "indie bet": "usage: careerbrew indie bet [-h]\n                            [--kind {product,sponsors,audience,consulting,enabler}]\n                            [--hypothesis HYPOTHESIS] [--metric METRIC]\n                            [--success SUCCESS] [--pivot PIVOT]\n                            [--lower-is-better] [--measure MEASURE] [--json]\n                            id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help            show this help message and exit\n  --kind {product,sponsors,audience,consulting,enabler}\n                        how it leads to income (enabler: a tool that serves\n                        the other bets)\n  --hypothesis HYPOTHESIS\n                        one line: who pays or follows, for what, and why\n  --metric METRIC       the number that shows it (users, stars, revenue,\n                        replies)\n  --success SUCCESS     at or past this, keep going\n  --pivot PIVOT         under this twice in a row, the bet is held until you\n                        decide\n  --lower-is-better\n  --measure MEASURE     a command that prints the metric's value on its last\n                        line (run in the repo, no shell)\n  --json\n",
+  "indie bet": "usage: careerbrew indie bet [-h]\n                            [--kind {product,sponsors,audience,consulting,enabler}]\n                            [--hypothesis HYPOTHESIS] [--metric METRIC]\n                            [--success SUCCESS] [--pivot PIVOT]\n                            [--lower-is-better] [--measure MEASURE]\n                            [--deadline DEADLINE] [--goal GOAL]\n                            [--users USERS] [--users-command USERS_COMMAND]\n                            [--mrr MRR] [--mrr-command MRR_COMMAND]\n                            [--mrr-stripe MRR_STRIPE] [--json]\n                            id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help            show this help message and exit\n  --kind {product,sponsors,audience,consulting,enabler}\n                        how it leads to income (enabler: a tool that serves\n                        the other bets)\n  --hypothesis HYPOTHESIS\n                        one line: who pays or follows, for what, and why\n  --metric METRIC       the number that shows it (users, stars, revenue,\n                        replies)\n  --success SUCCESS     at or past this, keep going\n  --pivot PIVOT         under this twice in a row, the bet is held until you\n                        decide\n  --lower-is-better\n  --measure MEASURE     a command that prints the metric's value on its last\n                        line (run in the repo, no shell)\n  --deadline DEADLINE   the date the bet must show its result by, YYYY-MM-DD\n  --goal GOAL           the project's strategic next goal, one line (else the\n                        dashboard reads VISION.md)\n  --users USERS         the project's user count, typed by you (a --users-\n                        command reading wins)\n  --users-command USERS_COMMAND\n                        a command that prints the user count on its last line\n                        (PostHog, D1, a script)\n  --mrr MRR             monthly recurring revenue, typed by you (stays local)\n  --mrr-command MRR_COMMAND\n                        a command that prints the MRR on its last line (a\n                        read-only payment script)\n  --mrr-stripe MRR_STRIPE\n                        read MRR from Stripe with a read-only key: a secret\n                        reference such as keychain:<item>\n  --json\n",
   "indie decide": "usage: careerbrew indie decide [-h] [--yes]\n                               id {activate,persevere,pause,pivot,kill}\n\npositional arguments:\n  id\n  {activate,persevere,pause,pivot,kill}\n\noptions:\n  -h, --help            show this help message and exit\n  --yes                 the owner said so\n",
   "indie measure": "usage: careerbrew indie measure [-h] [--value VALUE] [--json] id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help     show this help message and exit\n  --value VALUE\n  --json\n",
   "indie review": "usage: careerbrew indie review [-h] [--weeks 1..26] [--json]\n\noptions:\n  -h, --help     show this help message and exit\n  --weeks 1..26\n  --json\n",
   "indie run": "usage: careerbrew indie run [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
+  "indie dashboard": "usage: careerbrew indie dashboard [-h] [--refresh] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --refresh   read gh, the user and MRR commands and Stripe again (else a\n              cache of up to 6 hours)\n  --json\n",
   "indie end": "usage: careerbrew indie end [-h] [--hours BET=HOURS] [--json]\n\noptions:\n  -h, --help         show this help message and exit\n  --hours BET=HOURS  override the clock for one bet (repeat)\n  --json\n",
   "peer": "usage: careerbrew peer [-h] {status,experiment} ...\n\npositional arguments:\n  {status,experiment}\n    status             for each side: its peer's lessons with no verdict, peer\n                       source commits since its last review, both sides'\n                       numbers, what to do next\n    experiment         trial one process change on a side's own metric:\n                       --start, then --close after 3 days or more for KEEP,\n                       REVERT, or NEUTRAL; no flag lists trials\n\noptions:\n  -h, --help           show this help message and exit\n",
   "peer status": "usage: careerbrew peer status [-h] [--for {indie,work}] [--json]\n\noptions:\n  -h, --help          show this help message and exit\n  --for {indie,work}\n  --json\n",

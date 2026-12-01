@@ -249,6 +249,7 @@ indie.decide native
 indie.measure native
 indie.review native
 indie.run python
+indie.dashboard python
 indie.end native
 peer.status python
 peer.experiment native

@@ -7,8 +7,9 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
-const REFERENCE: &str =
-    include_str!("../../../xtask/tests/fixtures/capture/actions-reference-proof-pack-v10.json");
+const REFERENCE: &str = include_str!(
+    "../../../xtask/tests/fixtures/capture/actions-reference-indie-dashboard-v11.json"
+);
 const ROOT_USAGE_HEAD: &str =
     "usage: careerbrew [-h] [--no-watch] [--no-web] [--no-refresh] [--version]\n";
 
@@ -53,7 +54,7 @@ fn actions_json_is_byte_equal_to_the_frozen_v5_reference() {
     assert!(result.stderr.is_empty());
     assert_eq!(text(&result.stdout), REFERENCE);
     let rows = parse(REFERENCE).unwrap();
-    assert_eq!(rows.as_array().unwrap().len(), 259);
+    assert_eq!(rows.as_array().unwrap().len(), 260);
     // Events off: nothing is written.
     assert!(files(home.path()).is_empty());
 }
@@ -89,9 +90,9 @@ fn the_text_listing_ends_with_the_count_line() {
     let result = native(home.path(), &["actions"]);
     assert_eq!(result.status.code(), Some(0));
     let out = text(&result.stdout);
-    assert_eq!(out.lines().count(), 260);
+    assert_eq!(out.lines().count(), 261);
     assert!(out.ends_with(
-        "\n259 action(s); the web app runs them in Actions; details: careerbrew actions --json\n"
+        "\n260 action(s); the web app runs them in Actions; details: careerbrew actions --json\n"
     ));
 }
 
