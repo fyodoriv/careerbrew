@@ -5050,6 +5050,16 @@
               "many": false,
               "help": "",
               "default": null
+            },
+            {
+              "name": "pack",
+              "flag": "--pack",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "write a private proof pack page: accomplishments, public proof links, and a suggested LinkedIn headline, about text and bullets (public facts only)",
+              "default": null
             }
           ],
           "ui": true,
@@ -8966,7 +8976,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "163919",
+      "content-length": "164198",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -14096,6 +14106,16 @@
               "many": false,
               "help": "",
               "default": null
+            },
+            {
+              "name": "pack",
+              "flag": "--pack",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "write a private proof pack page: accomplishments, public proof links, and a suggested LinkedIn headline, about text and bullets (public facts only)",
+              "default": null
             }
           ],
           "ui": true,
@@ -18012,7 +18032,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "163919",
+      "content-length": "164198",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",

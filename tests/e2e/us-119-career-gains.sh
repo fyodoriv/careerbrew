@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# US-118: career gains the owner's tools caused, confirmed by 3 blind judges; the measure of the /indie enabler bets.
+# US-119: career gains the owner's tools caused, confirmed by 3 blind judges; the measure of the /indie enabler bets.
 # Synthetic data only; the --how text is a canary that must never print, reach a judge, or reach the event log.
 source "$(dirname "$0")/lib.sh"
 export CAREERBREW_NOW="2026-12-10T10:00+00:00"
@@ -71,4 +71,4 @@ expect "$(CAREERBREW_HOME="$corp" cb career gains 2>&1 || true)" "corporate" "er
 
 event_seen career.gain
 event_seen career.judge
-echo "ok US-118"
+echo "ok US-119"

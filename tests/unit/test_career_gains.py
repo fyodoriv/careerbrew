@@ -1,4 +1,4 @@
-"""US-118: the career gain ledger and its attribution judges (careerbrew.career_gains). Synthetic data only."""
+"""US-119: the career gain ledger and its attribution judges (careerbrew.career_gains). Synthetic data only."""
 
 import json
 

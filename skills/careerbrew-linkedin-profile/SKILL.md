@@ -13,6 +13,7 @@ Make this block from work results only if the employer's confidentiality policy 
 2. Read the "review before posting" list aloud. For each suspect word, ask: is it internal? If yes, add it to sensitive terms and re-run.
 3. Offer tone edits only: stronger verbs, one number per bullet if the user has it. Never add codenames, customers, internal tools, or numbers the policy forbids.
 4. Remind the user to paste it themselves; careerbrew never posts.
+5. For a private proof pack (each accomplishment with its proof links, plus a suggested headline, about text and bullets): `uv run careerbrew work linkedin --pack --role "<title>"`, then `uv run careerbrew open --report latest`. It keeps public facts only; "held back: internal" items stay out. Plugins add rows with `provides.proofs` (docs/plugins.md, "Proof rows").
 
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract
