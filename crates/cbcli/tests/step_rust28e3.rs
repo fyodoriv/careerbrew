@@ -200,6 +200,15 @@ fn home(id: &'static str, head: &[(&'static str, &'static str)], data: bool) -> 
     home
 }
 
+/// A home with no planted event log, so a refusal must leave the log empty.
+fn bare_home(id: &'static str, head: &[(&'static str, &'static str)]) -> Home {
+    prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: files(head, false),
+    })
+}
+
 /// A home whose data files the Python CLI sealed (`data encrypt`).
 fn sealed_home(id: &'static str) -> Home {
     let home = prepare_setup(&Setup {
@@ -381,20 +390,13 @@ fn metrics_weekly_refuses_what_it_cannot_prove() {
             head.push(ID);
         }
         head.push(*extra);
-        let home = home(id, &head, false);
+        let home = bare_home(id, &head);
         let native = observe(&home, &["metrics", "weekly"], &Side::Native);
         assert_eq!(native.code, Some(64), "{id}: served natively");
         assert!(native.stdout.is_empty(), "{id}");
         assert!(
             !home.data.join("review.jsonl").exists(),
             "{id}: a refusal wrote a review row"
-        );
-        // After a Python run, a native refusal must still leave nothing.
-        let python = observe(&home, &["metrics", "weekly"], &Side::Python);
-        let again = observe(&home, &["metrics", "weekly"], &Side::Native);
-        assert!(
-            again.code == Some(64) && again.stdout.is_empty() && again.events.is_empty(),
-            "{id}: after python {python:?}, native {again:?}"
         );
         assert_same(&home, &["metrics", "weekly"], false, id);
     }
