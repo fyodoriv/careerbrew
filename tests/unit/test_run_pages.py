@@ -211,6 +211,7 @@ def _only_page_and_summary(out: str, run: str) -> str:
         (["checkup", "--offline"], "checkup", "checkup: "),
         (["machine", "ready"], "machine-ready", "corporate readiness: "),
         (["--no-watch", "--no-web", "--no-refresh"], "start", "for you: "),
+        (["work", "linkedin", "--pack"], "proof-pack", "proof pack: 0 accomplishment(s)"),
     ],
 )
 def test_each_long_run_prints_only_its_page_path_and_one_summary_line(home, monkeypatch, capsys, args, run, headline):

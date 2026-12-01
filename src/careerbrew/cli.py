@@ -1604,6 +1604,8 @@ def cmd_work_project(a: argparse.Namespace) -> int:
 
 
 def cmd_work_linkedin(a: argparse.Namespace) -> int:
+    if a.pack:
+        return _proof_pack(a)
     r = linkedin.build(role=a.role or "", max_bullets=a.max, since=a.since)
     say(f"LinkedIn block: {r['bullets']} bullet(s), {r['chars']}/{linkedin.LIMIT} chars, public metrics {'kept' if r['public_metrics'] else 'removed by policy'}")
     say(f"file: {r['path']}  (careerbrew never posts; paste it into LinkedIn > Experience yourself)")
@@ -1614,6 +1616,21 @@ def cmd_work_linkedin(a: argparse.Namespace) -> int:
         # Public-safe text (it passed the leak check), so it may print even to an agent.
         say("")
         say(r["text"])
+    return 0
+
+
+def _proof_pack(a: argparse.Namespace) -> int:
+    """The private proof pack (US-118): a run page only; stdout holds the page path and counts, never the text."""
+    from . import report, runs
+    from .work import proofs
+
+    pack = proofs.build(role=a.role or "", since=a.since)
+    found = proofs.leaks(pack)
+    if found:
+        raise privacy.PrivacyError(f"proof pack blocked: {len(found)} item(s) would be shown ({', '.join(found)})")
+    r = runs.proof_pack(pack)
+    if report.finish(r, say) is None:
+        say(report.summary_line(r))
     return 0
 
 
@@ -4848,6 +4865,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--max", type=int, default=6)
     sp.add_argument("--since", help="only evidence on or after YYYY-MM-DD")
     sp.add_argument("--show", action="store_true")
+    sp.add_argument("--pack", action="store_true", help="write a private proof pack page: accomplishments, public proof links, and a suggested LinkedIn headline, about text and bullets (public facts only)")
     sp = add(work, "task-set", cmd_work_task_set, "change a task's impact, urgency, or hours (an accepted task starts at 3, 3, 1h)")
     sp.add_argument("task")
     sp.add_argument("--impact", type=int, help="1 to 5")
