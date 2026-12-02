@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/rust28a_start.rs,keep-native,rust-00,native bare start owned by step rust28h: init of a new home; the day log save; the runs.start page and its two lines; every other start hands over
+crates/cbcli/tests/step_rust28h.rs,keep-native,rust-00,native CLI parity cases for the rust28h start: a new plain and sealed home; a second run; overdue tasks; refused edited settings; another file; a watcher run

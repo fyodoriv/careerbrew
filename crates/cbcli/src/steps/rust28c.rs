@@ -955,20 +955,13 @@ fn save_core(
 /// computed before any write. `prepare_save` refuses (None) on the homes
 /// `day send` refuses, except the files `extra` accepts (the caller checks
 /// those), and `write` does the writes.
-#[allow(dead_code)] // the native start (rust-28h) calls it next
 pub(crate) struct SavedLog {
     day_plan: DayPlan,
     parts: Focus,
     log: DayLog,
 }
 
-#[allow(dead_code)]
 impl SavedLog {
-    /// Today, as `YYYY-MM-DD`.
-    pub(crate) fn day(&self) -> String {
-        self.day_plan.day.to_string()
-    }
-
     /// The next workday, as `YYYY-MM-DD`.
     pub(crate) fn tomorrow(&self) -> &str {
         &self.log.tomorrow
@@ -1000,7 +993,6 @@ impl SavedLog {
 }
 
 /// See `SavedLog`.
-#[allow(dead_code)]
 pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<SavedLog> {
     if ctx.env.stdout_is_terminal || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
         return None;
