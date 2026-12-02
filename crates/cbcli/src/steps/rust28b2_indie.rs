@@ -741,7 +741,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let folder = root.join("out").join("reports");
     std::fs::create_dir_all(&folder).ok()?;
     let kept = summaries(&folder)?;
-    let stamp = careerbrew_workday::stamp();
+    let stamp = careerbrew_feed::now_iso();
     let stamp = stamp.get(..25).filter(|_| stamp.len() == 25)?.to_owned();
     let seq = 1 + kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
     let id = new_id(&kept, &folder, &stamp, seq)?;
@@ -840,7 +840,7 @@ fn words(text: &str, day: &str) -> String {
 
 /// `report._when` of the run's own time: "Fri Nov 20, 09:00".
 fn when() -> String {
-    let t = careerbrew_workday::now();
+    let t = careerbrew_feed::now();
     format!(
         "{} {}, {}",
         t.format("%a %b"),
