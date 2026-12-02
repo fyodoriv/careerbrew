@@ -326,6 +326,61 @@ fn day_run_with_a_work_steps_setting_that_is_no_list() {
     assert_refused(&h, &["day", "run", "--json"], "day.run default");
 }
 
+/// rust-28: the usual `day run` (text) in a plan home: careerbrew's own
+/// step with its checkout commit, settings steps that are not installed
+/// here, an overdue running row, a handled item and an open question.
+#[test]
+fn day_run_usual_plan() {
+    strict(NOW);
+    let fresh = home("rust28-dayrun-fresh", &[ZONE, PLAIN]);
+    assert_same(&fresh, &["day", "run"], true, "day.run fresh");
+    let steps = home(
+        "rust28-dayrun-steps",
+        &[
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nwork_steps:\n- /synth-review\n- step: /synth-ship\n  after: /synth-review\n  timeout: 5\n",
+            ),
+            PLAIN,
+        ],
+    );
+    assert_same(&steps, &["day", "run"], true, "day.run steps");
+    let running = home(
+        "rust28-dayrun-running",
+        &[
+            ZONE,
+            PLAIN,
+            (
+                "day/work-2026-11-20.json",
+                "{\"day\": \"2026-11-20\", \"handled\": {\"checkout:/synth/repo\": \"/careerbrew\"}, \"rows\": [{\"at\": \"2026-11-20T01:00:00+00:00\", \"attempt\": 1, \"ended\": \"\", \"error_class\": \"\", \"link\": \"\", \"needs_you\": \"\", \"next\": \"\", \"retry\": false, \"seconds\": null, \"started\": \"2026-11-20T01:00:00+00:00\", \"status\": \"running\", \"step\": \"/careerbrew\", \"summary\": \"\", \"timed_out\": false, \"verify\": \"\"}]}",
+            ),
+        ],
+    );
+    assert_same(&running, &["day", "run"], true, "day.run running");
+    let asked = prepare_setup(&Setup {
+        id: "rust28-dayrun-asked",
+        cli: &[&[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "pick a reviewer",
+            "--option",
+            "synth-a",
+            "--option",
+            "synth-b",
+        ]],
+        files: &[ZONE, PLAIN],
+    });
+    assert_same(&asked, &["day", "run"], true, "day.run asked");
+    // A plugin lock goes to Python (its steps and folders need labels).
+    let plugin = home(
+        "rust28-dayrun-plugin",
+        &[ZONE, PLAIN, ("plugins.lock.json", "{}")],
+    );
+    assert_refused(&plugin, &["day", "run"], "day.run plugin");
+}
+
 const INDIE_SETTINGS: (&str, &str) = (
     "settings.yaml",
     "timezone: Etc/UTC\nindie_roots: /nonexistent-synthetic-a, ,/nonexistent-synthetic-b\nwork_session_cap: many\n",
