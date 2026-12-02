@@ -3522,10 +3522,10 @@ route is one of three kinds:
 
 | Kind | What the binary does | Commands |
 | --- | --- | --- |
-| Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 247 of 263 (every route not listed below) |
+| Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 248 of 263 (every route not listed below) |
 | Hand-over | rebuilds the argv and `exec`s the checkout's Python, which does all the work | start, checkup, serve |
-| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list); every other run exits 64 and Python runs it | day.run, work.collect, work.linkedin, work.project.import, work.project.absorb, connect, day.send, day.pm-grade, work.focus, machine.new-user, day.start (`--update-only` and a `--fix` that changes nothing are served), open, notify.open |
-| **Total** | | **263** (247 wide, 3 hand-over, 13 narrow) |
+| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list); every other run exits 64 and Python runs it | day.run, work.collect, work.linkedin, work.project.import, work.project.absorb, day.send, day.pm-grade, work.focus, machine.new-user, day.start (`--update-only` and a `--fix` that changes nothing are served), open, notify.open |
+| **Total** | | **263** (248 wide, 3 hand-over, 12 narrow) |
 
 The hand-over and narrow rows are the work left (retirement plan step 1
 below). The per-step notes that follow say which cases each one serves.
@@ -3656,9 +3656,15 @@ in `tests/unit/test_native_route.py` (the console script's pid survives both
 `crates/cbcli/tests/step_rust28c_policy.rs`). `connect` runs the shared
 `careerbrew_setup::plugins::effective_policy` first, then serves the pipe
 cases with no plugin (token guide plus a missing field, exit 2, or the pipe
-refusal, exit 3). `plugin.new` serves its two argument errors (no plugin
+refusal, exit 3). Since #452 `connect` also serves its usual scripted run,
+`--ref env:NAME` with the variable set: the who-am-I check (jira site and
+API gateway, github, outlook `--paste`, pagerduty, and the kinds with no
+check endpoint) over the recorded fixtures in `CAREERBREW_HTTP_FIXTURES`,
+or none with `--no-verify`, then the saved `work/connectors.yaml` entry.
+A run with no fixtures folder (a real network call), a `keychain:` or `op:`
+reference, an unset variable or a `secret_backends` policy exits 64. `plugin.new` serves its two argument errors (no plugin
 name; unknown tools with a new `--dir` outside the data root), each with its
-`cli.error` row. Both exit 64 for `--ref`, the outlook device sign-in, a
+`cli.error` row. Both exit 64 for the outlook device sign-in, a
 terminal, a GitHub `--api` host and an installed plugin.
 
 **rust-28c, `plugin.new` create (issue #452):** a run that creates the
