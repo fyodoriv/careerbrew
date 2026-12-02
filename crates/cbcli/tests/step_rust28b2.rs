@@ -359,7 +359,9 @@ const FULL: &str =
 
 /// Repos under `~/apps` (one two levels down), each a bet in every state.
 fn indie_home(id: &'static str, settings: &'static str) -> Home {
-    let mut h = home(id, &[("settings.yaml", settings), PLAIN]);
+    let files: &'static [(&'static str, &'static str)] =
+        Box::leak(Box::new([("settings.yaml", settings), PLAIN]));
+    let mut h = home(id, files);
     fake_tools(&mut h, &[("git", INDIE_GIT)]);
     let snap = h.home.parent().unwrap().with_file_name("snap");
     let repos = [
