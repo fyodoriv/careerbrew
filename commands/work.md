@@ -9,7 +9,7 @@ Read `$(careerbrew where)/skills/careerbrew-work-day/tracks.md` and follow it: w
 
 ## Pick the tracks
 
-Run `careerbrew day run --json` and read its `mode` field. careerbrew decides it from this machine and your settings, so never pick tracks yourself:
+Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew day run --json` and read its `mode` field. careerbrew decides it from this machine and your settings, so never pick tracks yourself:
 
 - `mode.tracks`: the tracks to run, in order. Each has `why`, its `skills` (load each before the track's first step), its `start` command, and `done_when`.
 - `mode.skipped`: the tracks that do not run here, each with why. Say them in one line when the owner asks why a track did not run.

@@ -4,6 +4,8 @@
 `/careerbrew-learn`; each of those is now a track of `/work`. `decide` is pure: it takes
 supplied facts only. `current` reads the facts (machine role, installed plugins, job-search
 state) and changes nothing. `careerbrew day run --json` prints the result as `mode`.
+`/work` passes its own words in `CAREERBREW_WORK_ARGS` (an environment variable, so the
+CLI parser and its action registry stay unchanged).
 
 Tracks, in the order they run:
 
@@ -128,12 +130,24 @@ def job_search_active() -> bool:
     if search.settings()["started"]:
         return True
     today = now().date().isoformat()
-    return any(g.get("kind") in goals.JOB_HUNT_KINDS and (not g.get("date") or g["date"] >= today) for g in goals.load()["queue"])
+    queue = [g for g in goals.load()["queue"] if isinstance(g, dict)]  # a malformed row never breaks the plan
+    return any(g.get("kind") in goals.JOB_HUNT_KINDS and (not g.get("date") or str(g["date"]) >= today) for g in queue)
 
 
-def current(argument: str = "") -> dict[str, Any]:
-    """Read the facts and decide. Reads only; a refused plugin counts as a problem, never as a crash."""
+ARGS_ENV = "CAREERBREW_WORK_ARGS"
+
+
+def current(argument: str | None = None) -> dict[str, Any]:
+    """Read the facts and decide. Reads only; a refused plugin counts as a problem, never as a crash.
+
+    With no `argument`, the words `/work` was given come from `CAREERBREW_WORK_ARGS`.
+    """
+    import os
+
     from .. import machine, plugins
+
+    if argument is None:
+        argument = os.environ.get(ARGS_ENV, "")
 
     role = machine.role()
     problem = False

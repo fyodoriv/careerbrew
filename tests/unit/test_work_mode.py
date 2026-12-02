@@ -163,3 +163,37 @@ def test_each_track_has_its_section_and_work_stays_under_agentbrews_command_limi
     work = (ROOT / "commands" / "work.md").read_bytes()
     assert len(work) <= 8000, "agentbrew's command-hard lint fails a command over 8,000 bytes: move detail into tracks.md"
     assert "skills/careerbrew-work-day/tracks.md" in work.decode()
+
+
+# 4. `/work <words>` reaches careerbrew through CAREERBREW_WORK_ARGS, so the refusal is careerbrew's, not the agent's.
+
+
+def test_work_args_reach_day_run_and_a_corporate_machine_refuses_indie(home, monkeypatch, capsys):
+    assert cli.main(["machine", "set", "corporate", "--label", "synthetic"]) == 0
+    monkeypatch.setenv(mode.ARGS_ENV, "indie my-bet")
+    assert cli.main(["day", "run", "--json"]) == 0
+    got = json.loads(capsys.readouterr().out)["mode"]
+    assert got["argument"] == "indie my-bet"
+    assert "personal-only" in got["refused"]
+    assert [t["id"] for t in got["tracks"]] == ["corporate-setup", "work-day"]
+
+
+def test_work_args_pick_one_track_on_a_personal_machine(home, monkeypatch):
+    monkeypatch.setenv(mode.ARGS_ENV, "learn the payments repo")
+    got = mode.current()
+    assert ids(got) == ["learn"] and got["refused"] == ""
+
+
+def test_a_corporate_machine_never_reads_job_search_state(home, monkeypatch):
+    assert cli.main(["machine", "set", "corporate", "--label", "synthetic"]) == 0
+
+    def forbidden():
+        raise AssertionError("a corporate machine read job-search state")
+
+    monkeypatch.setattr(mode, "job_search_active", forbidden)
+    assert ids(mode.current()) == ["corporate-setup", "work-day"]
+
+
+def test_a_malformed_goal_row_never_breaks_the_plan(home, monkeypatch):
+    monkeypatch.setattr(goals, "load", lambda: {"queue": ["not a goal", {"kind": "job-search"}]})
+    assert ids(mode.current()) == ["job-switch", "indie"], "the undated job-search goal still counts; the bad row is skipped"
