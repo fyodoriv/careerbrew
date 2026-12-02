@@ -269,6 +269,7 @@ def test_bad_rows_are_named_never_dropped_silently():
         "open_questions[0]: question is missing",
         "resources[0]: gap or resource is missing",
     ]
+    assert [c["company"] for c in got["ranked"]] == ["Wingtip"] and got["counts"]["yes"] == 1, "a repeat is named, never shown or counted twice"
     wingtip = got["ranked"][0]
     assert wingtip["canada_url"] is None and wingtip["loop_source"] == "https://loops.example.com/w", "http is refused, https passes, for both links"
     assert len(got["measures"]) == 2, "a measure with a gap still shows, next to its problem"
@@ -279,6 +280,13 @@ def test_a_week_over_the_weekly_hour_limit_is_a_plan_problem(monkeypatch):
     got = center.switch(TODAY, 8.0)
     assert got is not None and got["plan_problems"] == ["week 1: 12 h is over your limit of 8 h a week"], "8 h on an 8 h limit is fine"
     assert center.build(TODAY)["switch"]["plan_problems"] == got["plan_problems"], "the page reads the owner's limit (default 8 h)"
+
+
+def test_hours_that_are_not_a_finite_number_are_left_out():
+    _switch("2026-12-02", '{"version": 1, "weeks": [{"week": 1, "date": "2026-11-30", "hours": NaN}, {"week": 2, "date": "2026-12-07", "hours": Infinity}]}')
+    got = center.switch(TODAY, 8.0)
+    assert got is not None and [w["hours"] for w in got["weeks"]] == [None, None] and got["plan_problems"] == []
+    assert not any("nan" in (a.get("why") or "") for a in center.build(TODAY)["next"])
 
 
 def _plan_on(day: date) -> dict:

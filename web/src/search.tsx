@@ -148,10 +148,10 @@ function StudyPlan({ s, today }: { s: JobSwitch; today: string }) {
   const heading = at >= 0 ? "This week and next" : s.ended ? "Last weeks" : "First weeks";
   return (
     <>
-      <p>
+      {s.weeks.length > 0 && <p>
         {s.this_week !== null ? <>This is week <strong>{s.this_week}</strong> of {s.weeks.length}.</> : s.ended ? <>The plan ended {friendlyDay(s.ended)}: {s.weeks.length} weeks. Ask your agent to run the <code>careerbrew-switch-strategy</code> skill for the next plan.</> : notYet && s.starts ? <>Study starts <strong>{friendlyDay(s.starts)}</strong>: {s.weeks.length} weeks.</> : <>{s.weeks.length} weeks.</>}
         {hours > 0 && ` ${hours} h in all.`}{s.before_start && !s.ended && ` ${s.before_start}`}
-      </p>
+      </p>}
       {(s.plan_problems ?? []).map((p, i) => <p key={i} className="callout callout-warn">{s.file}: {p}. Ask your agent to run the <code>careerbrew-switch-strategy</code> skill again.</p>)}
       {(s.open_questions ?? []).length > 0 && (
         <>
@@ -233,7 +233,7 @@ export function JobSearchView() {
             </Section>
           )}
           <Section title="Study plan" block="search-study" className="switch" action={d.switch?.this_week ? <span className="count">week {d.switch.this_week}</span> : undefined}>
-            {d.switch?.weeks.length ? <StudyPlan s={d.switch} today={d.today} /> : <Empty>No study plan yet. Ask your agent to run the <code>careerbrew-switch-strategy</code> skill: it writes <code>out/reports/job-switch-&lt;date&gt;.json</code>.</Empty>}
+            {d.switch && (d.switch.weeks.length || d.switch.open_questions?.length || d.switch.resources?.length) ? <StudyPlan s={d.switch} today={d.today} /> : <Empty>No study plan yet. Ask your agent to run the <code>careerbrew-switch-strategy</code> skill: it writes <code>out/reports/job-switch-&lt;date&gt;.json</code>.</Empty>}
           </Section>
           <Section title="Measures" block="search-measures" className="switch">
             {d.switch?.measures.length ? (

@@ -354,7 +354,7 @@ def _week(row: Any, today: date) -> dict[str, Any] | None:
         "main": _text(row.get("main")),
         "side": _text(row.get("side")),
         "check": _text(row.get("check")),
-        "hours": hours if isinstance(hours, (int, float)) and not isinstance(hours, bool) else None,
+        "hours": hours if isinstance(hours, (int, float)) and not isinstance(hours, bool) and math.isfinite(hours) else None,
         "now": now,
     }
 
@@ -399,7 +399,15 @@ def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
         out["problems"].append("the file is not a version 1 job-switch object")
         return out
     rows = _list(data, "companies")
-    companies = [c for i, r in enumerate(rows) if (c := _company(r, i, out["problems"]))]
+    companies = []
+    seen: set[str] = set()
+    for i, r in enumerate(rows):
+        c = _company(r, i, out["problems"])
+        if c and c["company"].casefold() in seen:  # one row per company: a repeat is named, never shown or counted twice
+            out["problems"].append(f"companies: {c['company']} is listed twice")
+        elif c:
+            seen.add(c["company"].casefold())
+            companies.append(c)
     for c in companies:
         out["counts"][c["canada"]] += 1
     ranked = sorted((c for c in companies if c["canada"] in ("yes", "region")), key=lambda c: (-c["score"], -c["fit"]["pay"], -c["fit"]["ai"], c["company"].lower()))
@@ -407,11 +415,6 @@ def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
     out["ask"] = sorted((c for c in companies if c["canada"] == "ask"), key=lambda c: (c["ask_by"] or "9999", c["company"].lower()))
     out["excluded"] = sorted((c for c in companies if c["canada"] == "no"), key=lambda c: c["company"].lower())
     out["rule"] = "Goal fit = Pay + AI + Dev (developer tools) + World (helps the world or creativity) + Remote (remote-first), 0 to 2 points each; Pay 0? means pay is not posted. Ties: pay, then AI, then name."
-    seen: set[str] = set()
-    for c in companies:
-        if c["company"].casefold() in seen:
-            out["problems"].append(f"companies: {c['company']} is listed twice")
-        seen.add(c["company"].casefold())
     plan_problems: list[str] = out["plan_problems"]
     weeks = []
     for i, r in enumerate(_list(data, "weeks")):

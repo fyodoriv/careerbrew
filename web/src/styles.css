@@ -550,9 +550,9 @@ li[data-notification] > .quick-add > * { flex: 0 0 auto; }
 
 /* US-117 job switch blocks: table text at body size, links tall enough to tap, and every summary and link reacts
    to hover, press and focus with a short fade; under Reduce motion the style still changes, without the fade. */
-.switch table { font-size: var(--fs-body); }
+.switch table, .switch table .small, .switch th, .switch .badge, .switch summary, .switch td::before { font-size: var(--fs-body); }
 .switch td a, .switch li a { display: inline-flex; align-items: center; min-height: 44px; }
 .switch summary, .switch a { transition: color 150ms ease, background-color 150ms ease, opacity 150ms ease; }
-.switch summary:hover { color: var(--text); }
+.switch summary:hover, .switch a:hover { color: var(--text); background-color: var(--hover); text-decoration: none; }
 .switch summary:active, .switch a:active { opacity: 0.7; }
 @media (prefers-reduced-motion: reduce) { .switch summary, .switch a { transition: none; } }

@@ -78,7 +78,7 @@ function switchData(today: string, weekDays = [-7, 0, 7, 14, 21, 28]) {
     excluded: [company("Proseware", 0, 8, "no", { evidence: "0 of 12 open posts name Canada" })],
     counts: { yes: 1, region: 1, ask: 1, no: 1 },
     weeks: weekDays.map((n, i) => ({ week: i + 1, date: at(n), stage: i < 3 ? "Foundations" : "Staff design", main: `Main task ${i + 1}`, side: `Side task ${i + 1}`, check: i === 2 ? "8 stories ready" : "", hours: 5, now: i === now })),
-    this_week: now >= 0 ? now + 1 : null, starts: at(weekDays[0]),
+    this_week: now >= 0 ? now + 1 : null, starts: weekDays.length ? at(weekDays[0]) : null,
     phases: [{ weeks: "1–3", dates: "three weeks", stage: "Foundations", do: "System design basics", check: "8 stories ready" }, { weeks: "4–6", dates: "three weeks", stage: "Staff design", do: "Design drills", check: "Mock 4 of 5" }],
     measures: [{ metric: "Study hours per week", baseline: "0 h", target: "5 h a week", pivot: "Under 3 h two weeks in a row: drop a resource", command: "careerbrew jobs metric hours-week" }],
     before_start: "Block 5 hours a week.", problems: [] as string[], plan_problems: [] as string[], ended: null as string | null,
@@ -114,6 +114,7 @@ test("Command center: a job-switch file shows the ranked companies, Ask first, E
   await expect(companies.locator("tbody tr").first()).toContainText("Dev tools 2 · Good for the world 1 · Remote-first 2");
   // Comfort: table text at body size, links at least 44 px tall, and a short fade on summaries that Reduce motion stops.
   await expect(companies.locator("tbody td").first()).toHaveCSS("font-size", "16px");
+  await expect(companies.locator("tbody td .small").first()).toHaveCSS("font-size", "16px");
   expect((await companies.getByRole("link", { name: "Job post" }).first().boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   await expect(companies.locator("summary").first()).toHaveCSS("transition-duration", /0\.15s/);
   const card = companies.locator("details").filter({ hasText: "#1 Northwind" });
@@ -167,4 +168,18 @@ test("Command center: an ended plan shows its last weeks, a file's problems say 
   await expect(plan.locator("table").first().locator("tbody tr").last()).toContainText("Main task 6");
   await expect(plan.locator("tr[aria-current=step]")).toHaveCount(0);
   await expect(plan.getByRole("heading", { name: "Open questions" })).toHaveCount(0);
+});
+
+test("Command center: open questions and what to study show before the plan has weeks", async ({ page }) => {
+  await page.route("**/api/jobs/search", async (route) => {
+    const res = await route.fetch();
+    const d = (await res.json()) as Payload;
+    d.switch = { ...switchData(d.today, []), this_week: null, phases: [] };
+    await route.fulfill({ response: res, json: d });
+  });
+  await page.goto(`/#/search&token=${TOKEN}`);
+  const plan = page.getByRole("region", { name: "Study plan", exact: true });
+  await expect(plan).toContainText("Does Litware hire remote in Canada?");
+  await expect(plan.getByRole("link", { name: "A design primer" })).toBeVisible();
+  await expect(plan).not.toContainText("0 weeks");
 });
