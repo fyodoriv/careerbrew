@@ -586,8 +586,7 @@ pub fn feed_health_get(ctx: &Context) -> Option<J> {
     let identity = direct_identity(&tools, &required, limit)?;
     let direct = read_map(ctx, "work/feed/direct-cycle.json")?;
     let at = crate::token::now(ctx).with_timezone(&chrono::Utc);
-    let none_if_null = |v: Option<&Canon>| v.filter(|v| **v != Canon::Null);
-    let checked_raw = none_if_null(mget(&direct, "checked_at"));
+    let checked_raw = mget(&direct, "checked_at").filter(|v| **v != Canon::Null);
     let direct_bound = !required.is_empty()
         && mget(&direct, "identity") == Some(&Canon::Str(identity))
         && mget(&direct, "required").and_then(str_list).as_ref() == Some(&required);
