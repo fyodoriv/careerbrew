@@ -32,7 +32,12 @@ policy:
 /// Writes the plugin folder into the home's snapshot (every run restores
 /// it) and returns its path as the runs see it.
 fn plant_plugin(h: &Home, manifest: &str) -> String {
-    let folder = h._dir.path().join("snap/home/zyxquo-plugin");
+    let folder = h
+        ._dir
+        .path()
+        .join("snap")
+        .join("home")
+        .join("zyxquo-plugin");
     let generic =
         std::fs::read_to_string(repo().join("knowledge/ladders/generic-swe.yaml")).unwrap();
     for (rel, text) in [
@@ -56,7 +61,11 @@ fn plant_plugin(h: &Home, manifest: &str) -> String {
 }
 
 fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
-    prepare_setup(&Setup { id, cli: &[], files })
+    prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files,
+    })
 }
 
 /// A full plugin folder (ladder, terms, policy, connector and settings
@@ -79,7 +88,10 @@ fn plugin_add_installs_a_full_plugin_like_python() {
             &[
                 (".plaintext", ""),
                 ("settings.yaml", "timezone: Etc/UTC\nladder: my-own\n"),
-                ("profile.yaml", "name: Synthetic Person\nemployer: Zyxquo Labs\n"),
+                (
+                    "profile.yaml",
+                    "name: Synthetic Person\nemployer: Zyxquo Labs\n",
+                ),
             ],
         ),
     ] {
