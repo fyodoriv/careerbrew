@@ -12,7 +12,7 @@
 //!   answer. A validator that calls other modules (`refused: delegated`), a
 //!   key or value that is not a JSON string, a stored setting that is not a
 //!   plain value, and a value Python would print differently all refuse.
-//! - `GET /api/agents` (rust-10) before any agent reported: zero counts.
+//! - `GET /api/agents` (rust-10): the runs in `work/agents/events.jsonl`.
 //! - `GET /api/feed/health` (rust-14) with no live source or live state.
 //! - `GET /api/notifications` (rust-14) before the first notification.
 //!   Any stored data for these views keeps the Python view.
@@ -242,21 +242,197 @@ fn num(n: i64) -> J {
     J::Num(n.to_string())
 }
 
-/// `GET /api/agents` (rust-10, `agents.view`) when no agent has reported yet:
-/// no runs, zero counts and the quiet setting.
-pub fn agents_get(ctx: &Context) -> Option<J> {
-    if !absent(ctx, "work/agents/events.jsonl") {
+/// One stored agent event as its string fields. None for a row that is not a
+/// map of string keys to string values (Python's `str()` of another type is
+/// not followed here).
+fn agent_row(row: &Canon) -> Option<Vec<(String, String)>> {
+    let Canon::Map(pairs) = row else {
+        return None;
+    };
+    pairs
+        .iter()
+        .map(|(k, v)| match (k, v) {
+            (Canon::Str(k), Canon::Str(v)) => Some((k.clone(), v.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `store.read_jsonl` of a sealed or plain file (no file: no rows), for text
+/// whose lines Python's `splitlines` and Rust's `lines` split the same way.
+fn read_rows(ctx: &Context, rel: &str) -> Option<Vec<Canon>> {
+    let path = ctx.root.join(rel);
+    match std::fs::symlink_metadata(&path) {
+        Err(_) => return Some(Vec::new()),
+        Ok(meta) if !meta.is_file() => return None,
+        Ok(_) => {}
+    }
+    let text = ctx.store().read_text(&path, Some(""), true).ok()??;
+    let odd = [
+        '\r', '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\u{85}', '\u{2028}', '\u{2029}',
+    ];
+    if text.contains(&odd[..]) {
         return None;
     }
-    let quiet = int_of(&effective_values(ctx)?, "agent_quiet_minutes")?;
+    text.lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| careerbrew_vault::json_yaml::json_read(line).ok())
+        .collect()
+}
+
+/// `dt.isoformat(timespec="seconds")` for an aware time in UTC.
+fn iso_seconds_utc(at: chrono::DateTime<chrono::Utc>) -> String {
+    at.format("%Y-%m-%dT%H:%M:%S+00:00").to_string()
+}
+
+struct Run {
+    agent: String,
+    run: String,
+    project: String,
+    status: String,
+    title: String,
+    url: String,
+    at: String,
+    started_at: String,
+    events: i64,
+}
+
+impl Run {
+    fn to_j(&self) -> J {
+        let s = |v: &str| J::Str(v.to_owned());
+        J::Obj(vec![
+            ("agent".into(), s(&self.agent)),
+            ("run".into(), s(&self.run)),
+            ("project".into(), s(&self.project)),
+            ("status".into(), s(&self.status)),
+            ("title".into(), s(&self.title)),
+            ("url".into(), s(&self.url)),
+            ("at".into(), s(&self.at)),
+            ("started_at".into(), s(&self.started_at)),
+            ("events".into(), num(self.events)),
+        ])
+    }
+}
+
+/// The last value of a field, as Python's dict keeps the last duplicate.
+fn field(row: &[(String, String)], name: &str) -> Option<String> {
+    row.iter()
+        .rev()
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.clone())
+}
+
+/// `agents.runs(now)`: each run's state from its last event, newest first.
+fn agent_runs(rows: &[Vec<(String, String)>], cutoff: &str, quiet: &str) -> Vec<Run> {
+    let mut sorted: Vec<&Vec<(String, String)>> = rows.iter().collect();
+    sorted.sort_by_key(|r| field(r, "at").unwrap_or_default());
+    let mut out: Vec<Run> = Vec::new();
+    for r in sorted {
+        let at = field(r, "at").unwrap_or_default();
+        if at.as_str() < cutoff {
+            continue;
+        }
+        let agent = field(r, "agent").unwrap_or_default();
+        let run = field(r, "run").unwrap_or_default();
+        let status = field(r, "status").unwrap_or_else(|| "running".into());
+        let pos = out.iter().position(|p| p.agent == agent && p.run == run);
+        let prev = pos.map(|i| &out[i]);
+        let restart = match prev {
+            None => true,
+            Some(p) => (p.status == "done" || p.status == "failed") && status == "running",
+        };
+        let project = match field(r, "project").filter(|p| !p.is_empty()) {
+            Some(p) => p,
+            None => match prev {
+                Some(p) if !restart => p.project.clone(),
+                _ => String::new(),
+            },
+        };
+        let (started_at, events) = match prev {
+            Some(p) if !restart => (p.started_at.clone(), p.events + 1),
+            _ => (at.clone(), 1),
+        };
+        let row = Run {
+            agent,
+            run,
+            project,
+            status,
+            title: field(r, "title").unwrap_or_default(),
+            url: field(r, "url").unwrap_or_default(),
+            at,
+            started_at,
+            events,
+        };
+        match pos {
+            Some(i) => out[i] = row,
+            None => out.push(row),
+        }
+    }
+    out.sort_by(|a, b| (&b.at, &b.agent, &b.run).cmp(&(&a.at, &a.agent, &a.run)));
+    for r in &mut out {
+        if r.status == "running" && r.at.as_str() < quiet {
+            r.status = "quiet".into();
+        }
+    }
+    out
+}
+
+/// `GET /api/agents` (rust-10, `agents.view`): runs grouped by project, from
+/// `work/agents/events.jsonl` (no file: no runs).
+pub fn agents_get(ctx: &Context) -> Option<J> {
+    let stored = read_rows(ctx, "work/agents/events.jsonl")?;
+    let rows = stored.iter().map(agent_row).collect::<Option<Vec<_>>>()?;
+    let values = effective_values(ctx)?;
+    let quiet = int_of(&values, "agent_quiet_minutes")?;
+    let keep = int_of(&values, "agent_keep_days")?;
+    let now = crate::token::now(ctx).with_timezone(&chrono::Utc);
+    let cutoff = iso_seconds_utc(now - chrono::Duration::days(keep));
+    let quiet_at = iso_seconds_utc(now - chrono::Duration::minutes(quiet));
+    let runs = agent_runs(&rows, &cutoff, &quiet_at);
     let counts = ["running", "quiet", "done", "failed"]
         .iter()
-        .map(|s| ((*s).to_owned(), num(0)))
+        .map(|s| {
+            let n = runs.iter().filter(|r| r.status == *s).count() as i64;
+            ((*s).to_owned(), num(n))
+        })
+        .collect();
+    // Groups in first-seen order, then Python's two stable sorts.
+    let mut groups: Vec<(String, Vec<&Run>)> = Vec::new();
+    for r in &runs {
+        match groups.iter_mut().find(|(name, _)| *name == r.project) {
+            Some((_, items)) => items.push(r),
+            None => groups.push((r.project.clone(), vec![r])),
+        }
+    }
+    let mut ranked: Vec<(String, i64, String, Vec<&Run>)> = groups
+        .into_iter()
+        .map(|(name, mut items)| {
+            items.sort_by_key(|r| r.status != "running");
+            let running = items.iter().filter(|r| r.status == "running").count() as i64;
+            let last = items.iter().map(|r| r.at.clone()).max().unwrap_or_default();
+            (name, running, last, items)
+        })
+        .collect();
+    ranked.sort_by(|a, b| b.2.cmp(&a.2));
+    ranked.sort_by_key(|g| g.1 == 0);
+    let groups = ranked
+        .into_iter()
+        .map(|(name, running, last, items)| {
+            J::Obj(vec![
+                ("project".into(), J::Str(name)),
+                ("running".into(), num(running)),
+                ("last_at".into(), J::Str(last)),
+                (
+                    "runs".into(),
+                    J::List(items.iter().map(|r| r.to_j()).collect()),
+                ),
+            ])
+        })
         .collect();
     Some(J::Obj(vec![
         ("counts".into(), J::Obj(counts)),
         ("quiet_minutes".into(), num(quiet)),
-        ("groups".into(), J::List(Vec::new())),
+        ("groups".into(), J::List(groups)),
     ]))
 }
 

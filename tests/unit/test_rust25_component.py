@@ -183,7 +183,7 @@ def test_a_stable_case_is_asked_once_so_a_real_difference_still_fails(monkeypatc
     assert answers["python"] != answers["native"]
 
 
-PORTED_VIEWS = ("agents-empty", "agents-empty-stored", "feed-health-no-sources", "notifications-empty", "notifications-empty-stored")
+PORTED_VIEWS = ("agents-empty", "agents-empty-stored", "agents-runs", "feed-health-no-sources", "notifications-empty", "notifications-empty-stored")
 
 
 def test_ported_views_answer_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
@@ -197,6 +197,10 @@ def test_ported_views_answer_like_python_with_no_python_at_all(candidate: Path, 
         assert json.loads(actual[case])["status"] == 200, case
     agents = json.loads(actual["agents-empty-stored"])["body"]
     assert agents == {"counts": {"running": 0, "quiet": 0, "done": 0, "failed": 0}, "quiet_minutes": 15, "groups": []}
+    runs = json.loads(actual["agents-runs"])["body"]
+    assert runs["counts"] == {"running": 2, "quiet": 1, "done": 0, "failed": 1}
+    assert [g["project"] for g in runs["groups"]] == ["docs", "", "shop"]
+    assert [(r["agent"], r["events"]) for r in runs["groups"][1]["runs"]] == [("review-bot", 1)]
     health = json.loads(actual["feed-health-no-sources"])["body"]
     assert (health["status"], health["as_of"]) == ("missing", "2026-11-20T10:00:00+00:00")
     status = json.loads(actual["notifications-empty-stored"])["body"]["status"]
