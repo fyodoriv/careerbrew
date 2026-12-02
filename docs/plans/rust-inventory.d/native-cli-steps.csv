@@ -11,7 +11,7 @@ crates/cbcli/src/steps/rust10.rs,keep-native,rust-00,native CLI handlers owned b
 crates/cbcli/src/steps/rust12.rs,keep-native,rust-00,native CLI handlers owned by step rust12
 crates/cbcli/src/steps/rust13.rs,keep-native,rust-00,native CLI handlers owned by step rust13
 crates/cbcli/src/steps/rust14.rs,keep-native,rust-00,native CLI handlers owned by step rust14
-crates/cbcli/src/steps/rust15.rs,keep-native,rust-00,native CLI handlers owned by step rust15
+crates/cbcli/src/steps/rust15.rs,keep-native,rust-00,native CLI handlers owned by step rust15 and the day run text it builds from the same plan
 crates/cbcli/src/steps/rust16.rs,keep-native,rust-00,native CLI handlers owned by step rust16
 crates/cbcli/src/steps/rust17.rs,keep-native,rust-00,native CLI handlers owned by step rust17
 crates/cbcli/src/steps/rust18.rs,keep-native,rust-00,native CLI handlers owned by step rust18

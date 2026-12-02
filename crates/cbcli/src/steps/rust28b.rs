@@ -10,7 +10,7 @@ use crate::args::Parsed;
 #[path = "rust28b_fix.rs"]
 mod fix;
 #[path = "rust28b_start.rs"]
-mod start;
+pub(crate) mod start;
 use crate::Outcome;
 
 /// The route keys this module serves. Each one must be routed `native` in

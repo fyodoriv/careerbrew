@@ -1,0 +1,206 @@
+//! rust-28e (#452): the write path of "work.project.absorb" (a task link,
+//! a new or saved tracker or channel source stamped "ref only", the match
+//! and tie lines) and the `--since` line of "work.linkedin", in synthetic
+//! homes, compared with the Python CLI byte for byte.
+mod common;
+
+use common::*;
+
+const NOW: &str = "2026-11-30T09:00:00";
+const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
+/// The marker that keeps a data folder plaintext (`Store::encryption_enabled`).
+const PLAIN: (&str, &str) = (".plaintext", "");
+
+/// Three projects: alpha (tracker, channel, reference sources), beta
+/// (another tracker key and a repo), gamma archived; and task t001.
+const SETUP: &[&[&str]] = &[
+    &["work", "project", "add", "alpha"],
+    &["work", "project", "add", "beta"],
+    &["work", "project", "add", "gamma"],
+    &["work", "project", "source", "alpha", "tracker", "ABC-1"],
+    &["work", "project", "source", "alpha", "tracker", "QQ-2"],
+    &["work", "project", "source", "alpha", "chat", "#team"],
+    &["work", "project", "source", "alpha", "tracker", "REF-1"],
+    &["work", "project", "reference", "alpha", "REF-1"],
+    &["work", "project", "source", "beta", "tracker", "QQ-1"],
+    &["work", "project", "source", "beta", "repo", "example/beta"],
+    &["work", "project", "source", "gamma", "tracker", "ABC-3"],
+    &["work", "project", "archive", "gamma"],
+    &[
+        "work",
+        "task",
+        "Synthetic task",
+        "--hours",
+        "1",
+        "--why",
+        "synthetic",
+    ],
+];
+
+fn saved_home(id: &'static str) -> Home {
+    prepare_setup(&Setup {
+        id,
+        cli: SETUP,
+        files: &[ZONE, PLAIN],
+    })
+}
+
+#[test]
+fn work_project_absorb_writes_natively() {
+    strict(NOW);
+    let h = saved_home("rust28absorb-saved");
+    for (args, label) in [
+        (
+            &["work", "project", "absorb", "alpha", "t001"][..],
+            "absorb named task",
+        ),
+        (
+            &["work", "project", "absorb", "beta", "t999"],
+            "absorb unknown task",
+        ),
+        (
+            &["work", "project", "absorb", "t001"],
+            "absorb task no match",
+        ),
+        (
+            &["work", "project", "absorb", "ABC-7"],
+            "absorb new tracker",
+        ),
+        (
+            &["work", "project", "absorb", "ABC-1"],
+            "absorb saved tracker",
+        ),
+        (
+            &["work", "project", "absorb", "beta", "ABC-1"],
+            "absorb named tracker",
+        ),
+        (
+            &["work", "project", "absorb", "#team"],
+            "absorb saved channel",
+        ),
+        (
+            &["work", "project", "absorb", "alpha", "#C0SYN12"],
+            "absorb new channel id",
+        ),
+        (&["work", "project", "absorb", "REF-1"], "absorb reference"),
+        (&["work", "project", "absorb", "QQ-5"], "absorb tie"),
+        (&["work", "project", "absorb", "XYZ-1"], "absorb no match"),
+        (
+            &["work", "project", "absorb", "nope", "ABC-1"],
+            "absorb unknown project",
+        ),
+    ] {
+        assert_same(&h, args, true, label);
+    }
+}
+
+#[test]
+fn work_project_absorb_without_projects() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "rust28absorb-none",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    for args in [
+        &["work", "project", "absorb", "alpha", "t1234"][..],
+        &["work", "project", "absorb", "alpha", "PROJ-12"],
+    ] {
+        assert_same(&h, args, true, "absorb no project");
+    }
+    let h = prepare_setup(&Setup {
+        id: "rust28absorb-empty",
+        cli: &[],
+        files: &[ZONE, PLAIN, ("work/projects.yaml", "projects: {}\n")],
+    });
+    assert_same(
+        &h,
+        &["work", "project", "absorb", "t1234"],
+        true,
+        "absorb saved but empty",
+    );
+}
+
+/// In a sealed folder the saved file is a Fernet token: compared by size.
+#[test]
+fn work_project_absorb_writes_a_sealed_folder() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "rust28absorb-sealed",
+        cli: &[
+            &["config", "set", "timezone", "Etc/UTC"],
+            &["work", "project", "add", "alpha"],
+            &["work", "project", "source", "alpha", "tracker", "ABC-1"],
+        ],
+        files: &[],
+    });
+    assert_same(
+        &h,
+        &["work", "project", "absorb", "ABC-7"],
+        true,
+        "absorb sealed",
+    );
+}
+
+#[test]
+fn work_project_absorb_refuses_reads_and_links() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "rust28absorb-url",
+        cli: &[
+            &["work", "project", "add", "alpha"],
+            &[
+                "work",
+                "project",
+                "source",
+                "alpha",
+                "url",
+                "https://example.com/synthetic",
+            ],
+        ],
+        files: &[ZONE, PLAIN],
+    });
+    assert_refused(
+        &h,
+        &["work", "project", "absorb", "alpha", "ABC-2"],
+        "absorb beside a saved link",
+    );
+    let h = prepare_setup(&Setup {
+        id: "rust28absorb-plugin",
+        cli: &[&["work", "project", "add", "alpha"]],
+        files: &[ZONE, PLAIN, ("plugins.lock.json", "{\"plugins\": {}}\n")],
+    });
+    assert_refused(
+        &h,
+        &["work", "project", "absorb", "alpha", "ABC-2"],
+        "absorb with a plugin lock",
+    );
+    assert_refused(
+        &h,
+        &["work", "project", "absorb", "alpha", "example/repo"],
+        "absorb a repo",
+    );
+}
+
+#[test]
+fn work_linkedin_since_line() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "rust28absorb-linkedin",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    for since in ["soon", "2026-13-01", "2026-02-30", "26-01-01"] {
+        assert_same(
+            &h,
+            &["work", "linkedin", "--since", since],
+            true,
+            "work.linkedin since",
+        );
+    }
+    assert_refused(
+        &h,
+        &["work", "linkedin", "--since", "2026-09-01"],
+        "work.linkedin valid since",
+    );
+}
