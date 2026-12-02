@@ -1,2 +1,2 @@
-crates/cbcli/src/steps/rust28c_policy.rs,keep-native,rust-00,native CLI handlers owned by step rust-28c (connect and plugin new argument cases)
-crates/cbcli/tests/step_rust28c_policy.rs,keep-native,rust-00,native CLI parity cases for connect and plugin new; refused network and write cases
+crates/cbcli/src/steps/rust28c_policy.rs,keep-native,rust-00,native CLI handlers owned by step rust-28c (connect with an env reference over HTTP fixtures; plugin new argument cases)
+crates/cbcli/tests/step_rust28c_policy.rs,keep-native,rust-00,native CLI parity cases for connect (env reference and fixture who-am-I) and plugin new; refused network and secret cases
