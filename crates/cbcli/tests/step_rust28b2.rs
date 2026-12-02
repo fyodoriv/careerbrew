@@ -321,7 +321,9 @@ fn day_run_with_a_work_steps_setting_that_is_no_list() {
             PLAIN,
         ],
     );
-    assert_refused(&h, &["day", "run"], "day.run list");
+    // rust-28: a list may now be served by the usual plan run; either way
+    // the output must match Python.
+    assert_same(&h, &["day", "run"], false, "day.run list");
     let h = home("rust28b2-day-none", &[ZONE, PLAIN]);
     assert_refused(&h, &["day", "run", "--json"], "day.run default");
 }
