@@ -672,12 +672,9 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
             "name: synth-plugin\nversion: 0.1.0\n",
         )],
     });
-    assert!(!assert_same(
-        &sealed,
-        &["plugin", "add", "~/src"],
-        false,
-        "sealed"
-    ));
+    // The narrow handler refuses a sealed home; `plugin_install` serves it
+    // (its lock is ciphertext, compared by size).
+    assert_same(&sealed, &["plugin", "add", "~/src"], false, "sealed");
     // A manifest beyond name and version, a bad name and a float version.
     for (id, manifest) in [
         (
@@ -789,7 +786,7 @@ fn plugin_add_negative_controls() {
             (".plaintext", ""),
             (
                 concat!("../ho", "me/src/careerbrew-plugin.yaml"),
-                "name: synth-plugin\nversion: 0.1.0\nextra: x\n",
+                "name: synth-plugin\nversion: 0.1.0\nextends: other\n",
             ),
         ],
     });
