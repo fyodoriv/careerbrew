@@ -3730,6 +3730,14 @@ with a redaction input. `day.start` stays in the narrow row: the plain day
 start (the plan, the shell preflight, the sign-in probe and the morning
 handoff) and `--fix` still run in Python.
 
+**rust-28h prep, a callable day log (2026-12-02, #452).** The native start
+needs `daylog.save()` from another handler. `steps/rust28c.rs` now exposes
+it as `prepare_save(ctx, extra)` (every check and the whole log before any
+write) and `SavedLog::write` (the focus plan write, the `day.plan` rows, the
+log file and the `day.log` row), plus the facts `runs.start` reads (next
+workday, planned, due soon, overdue tasks). `day send`, `day pm-grade` and
+`work focus` call the same code, so their parity cases are the control.
+
 **rust-28b wave 2 (2026-12-01, #387).** All five now route `native` (262 of
 263 with main), in step module `rust28b2` (`crates/cbcli/src/steps/rust28b2.rs`). The
 parity harness gained a fake-tools option: `fake_tools(&mut home, &[("git",

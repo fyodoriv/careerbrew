@@ -85,10 +85,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
     if name == "work.focus" {
-        let home = home(&ctx.root, day, true)?;
+        let home = home(&ctx.root, day, true, &|_| false)?;
         return focus_tasks(ctx, &store, &day_plan, home);
     }
-    let home = home(&ctx.root, day, true)?;
+    let home = home(&ctx.root, day, true, &|_| false)?;
     let tasks = if home.tasks {
         plain_tasks(&ctx.root)?;
         plan::load(&ctx.root)?
@@ -274,9 +274,10 @@ struct Home {
 }
 
 /// Checks that the data folder holds no career data other than
-/// `work/tasks.yaml` (only when `allow_tasks`); returns today's plan file
+/// `work/tasks.yaml` (only when `allow_tasks`) and the files `extra`
+/// accepts (the caller checks those itself); returns today's plan file
 /// state, or None to refuse.
-fn home(root: &Path, day: Day, allow_tasks: bool) -> Option<Home> {
+fn home(root: &Path, day: Day, allow_tasks: bool, extra: &dyn Fn(&str) -> bool) -> Option<Home> {
     if !root.exists() {
         return Some(Home {
             plan: Plan::Missing,
@@ -304,6 +305,9 @@ fn home(root: &Path, day: Day, allow_tasks: bool) -> Option<Home> {
         }
         if allow_tasks && rel == "work/tasks.yaml" {
             tasks = true;
+            continue;
+        }
+        if extra(&rel) {
             continue;
         }
         return None;
@@ -633,6 +637,13 @@ fn coverage(n: usize) -> &'static str {
 struct DayLog {
     text: String,
     draft: String,
+    /// What `runs.start` reads from the log dict: the next workday, the
+    /// planned count, the due-soon count, and each overdue task's id, due
+    /// day and title (`details.blockers`).
+    tomorrow: String,
+    planned: usize,
+    risks: usize,
+    overdue: Vec<(String, String, String)>,
 }
 
 /// The last words `_plain` drops from a title (`_TAIL`).
@@ -750,7 +761,23 @@ fn day_log(planner: &plan::Planner, day_plan: &DayPlan, parts: &Focus) -> DayLog
     } else {
         format!("Other: {}.", bits.join("; "))
     };
-    DayLog { text, draft }
+    DayLog {
+        text,
+        draft,
+        tomorrow: next_day,
+        planned: planned.len(),
+        risks: risks.len(),
+        overdue: overdue
+            .iter()
+            .map(|t| {
+                (
+                    t.id.clone(),
+                    t.due.clone().unwrap_or_default(),
+                    t.title.clone(),
+                )
+            })
+            .collect(),
+    }
 }
 
 /// `re.match(r"review\b", t, re.I)`.
@@ -881,15 +908,7 @@ fn save_log(
     let day = day_plan.day;
     // `feed.personal_ids` reads the feed under its lock.
     touch(&ctx.root.join("work/feed/.lock"))?;
-    focus_writes(ctx, store, day_plan, parts)?;
-    store
-        .write_text_if_changed(&ctx.root.join(format!("day/log-{day}.md")), &log.text)
-        .ok()?;
-    emit(
-        ctx,
-        "day.log",
-        &[("items", F::I(0)), ("status", F::S("ok"))],
-    );
+    save_core(ctx, store, day_plan, parts, log)?;
     // `pm_promises.report_lines` reads the previous workday's sent text under its lock.
     let prior = (1..=7)
         .map(|n| day.add(-n))
@@ -906,6 +925,103 @@ fn save_log(
     // `pm_report` grades the draft against the ladder once.
     grade_event(ctx, tagged);
     Some(())
+}
+
+/// `daylog.save()` alone: the focus build's plan write and `day.plan`
+/// rows, the log file, and the `day.log` row.
+fn save_core(
+    ctx: &Ctx,
+    store: &Store,
+    day_plan: &DayPlan,
+    parts: &Focus,
+    log: &DayLog,
+) -> Option<()> {
+    focus_writes(ctx, store, day_plan, parts)?;
+    store
+        .write_text_if_changed(
+            &ctx.root.join(format!("day/log-{}.md", day_plan.day)),
+            &log.text,
+        )
+        .ok()?;
+    emit(
+        ctx,
+        "day.log",
+        &[("items", F::I(0)), ("status", F::S("ok"))],
+    );
+    Some(())
+}
+
+/// `daylog.save()` for another handler (the bare `careerbrew` start),
+/// computed before any write. `prepare_save` refuses (None) on the homes
+/// `day send` refuses, except the files `extra` accepts (the caller checks
+/// those), and `write` does the writes.
+#[allow(dead_code)] // the native start (rust-28h) calls it next
+pub(crate) struct SavedLog {
+    day_plan: DayPlan,
+    parts: Focus,
+    log: DayLog,
+}
+
+#[allow(dead_code)]
+impl SavedLog {
+    /// Today, as `YYYY-MM-DD`.
+    pub(crate) fn day(&self) -> String {
+        self.day_plan.day.to_string()
+    }
+
+    /// The next workday, as `YYYY-MM-DD`.
+    pub(crate) fn tomorrow(&self) -> &str {
+        &self.log.tomorrow
+    }
+
+    pub(crate) fn planned(&self) -> usize {
+        self.log.planned
+    }
+
+    pub(crate) fn risks(&self) -> usize {
+        self.log.risks
+    }
+
+    /// Each overdue task's id, due day and title, in log order.
+    pub(crate) fn overdue(&self) -> &[(String, String, String)] {
+        &self.log.overdue
+    }
+
+    pub(crate) fn write(&self, ctx: &Ctx) -> Option<()> {
+        let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
+        save_core(
+            ctx,
+            &store_ctx.store(),
+            &self.day_plan,
+            &self.parts,
+            &self.log,
+        )
+    }
+}
+
+/// See `SavedLog`.
+#[allow(dead_code)]
+pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<SavedLog> {
+    if ctx.env.stdout_is_terminal || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
+        return None;
+    }
+    let day_plan = DayPlan::new(local_now(&ctx.root)?);
+    let home = home(&ctx.root, day_plan.day, true, extra)?;
+    let tasks = if home.tasks {
+        plain_tasks(&ctx.root)?;
+        plan::load(&ctx.root)?
+    } else {
+        Vec::new()
+    };
+    let at = careerbrew_teacher::now_local(&ctx.root);
+    let planner = plan::Planner::new(tasks, day_plan.day.0, &at)?;
+    let parts = focus_parts(&ctx.root, &planner, &day_plan, &home.plan)?;
+    let log = day_log(&planner, &day_plan, &parts);
+    Some(SavedLog {
+        day_plan,
+        parts,
+        log,
+    })
 }
 
 fn touch(path: &Path) -> Option<()> {
