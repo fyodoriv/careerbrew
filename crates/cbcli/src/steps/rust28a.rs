@@ -7,6 +7,9 @@
 //! would start, stop or replace a server, write a notification, or open a run
 //! page refuses (exit 64), and Python runs it.
 //!
+//! `checkup --offline` runs natively for the usual personal run
+//! (`rust28a_checkup.rs`); every other checkup hands over as below.
+//!
 //! `start` and `checkup` are long or streaming runs: the native
 //! binary checks its arguments, then hands the process over (`exec`) to the
 //! checkout's Python with `CAREERBREW_NATIVE=off`, so the watcher and the
@@ -30,6 +33,9 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
+#[path = "rust28a_checkup.rs"]
+mod checkup;
+
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust28a.rs`.
@@ -43,7 +49,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
         "open" => open(args, ctx),
         "notify.open" => notify_open(args, ctx),
-        "start" | "checkup" | "serve" => handoff(name, args),
+        "checkup" => checkup::run(args, ctx).or_else(|| handoff(name, args)),
+        "start" | "serve" => handoff(name, args),
         _ => None,
     }
 }
