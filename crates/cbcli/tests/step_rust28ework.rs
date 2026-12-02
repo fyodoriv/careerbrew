@@ -1,7 +1,8 @@
 //! rust-28e (work group) native handlers: parity with the Python CLI in
 //! synthetic homes for "work.project.import" and "work.project.absorb"
 //! (their `ProjectError` lines before any project write, and since #452 a
-//! plain CSV import that adds and updates records), and the refusal
+//! CSV or JSON import that adds and updates records or prints its problem
+//! lines), and the refusal
 //! of "work.linkedin" (a model call and a fresh Fernet token).
 mod common;
 
@@ -62,18 +63,6 @@ fn work_project_import_refuses_writes_and_network_reads() {
     strict(NOW);
     let h = home("rust28e-import-refused", &[ZONE, PLAIN]);
     for args in [
-        &[
-            "work",
-            "project",
-            "import",
-            "tests/fixtures/rust28e/import-duplicate.csv",
-        ][..],
-        &[
-            "work",
-            "project",
-            "import",
-            "tests/fixtures/rust28e/import-bad-link.csv",
-        ],
         &[
             "work",
             "project",
@@ -235,4 +224,80 @@ fn work_project_import_adds_records_to_a_sealed_folder() {
         true,
         "work.project.import sealed",
     );
+}
+
+/// The numbered problem lines (rows, JSON items, graph problems in sheet
+/// order), a JSON file of the wrong shape, and dry runs of quoted CRLF and
+/// JSON sheets: served natively and the same as Python, byte for byte.
+#[test]
+fn work_project_import_problems_quoted_csv_and_json_natively() {
+    strict(NOW);
+    let h = no_python(home("rust28e-import-wider", &[ZONE, PLAIN, SAVED]));
+    for file in [
+        "import-duplicate.csv",
+        "import-bad-link.csv",
+        "import-problems.csv",
+        "import-problems.json",
+        "import-shape.json",
+        "import-quoted.csv",
+        "import-list.json",
+    ] {
+        let path = format!("tests/fixtures/rust28e/{file}");
+        // A saving run of an adding sheet draws fresh identities: the
+        // masked test below covers it.
+        let adds = file.starts_with("import-quoted") || file.starts_with("import-list");
+        for dry in [adds, true] {
+            let mut args = vec!["work", "project", "import", path.as_str()];
+            if dry {
+                args.push("--dry-run");
+            }
+            assert_same(&h, &args, true, file);
+        }
+    }
+}
+
+/// A JSON import and a quoted CSV import that add records: compared as in
+/// `work_project_import_adds_records_natively` (identities masked).
+#[test]
+fn work_project_import_adds_json_and_quoted_records_natively() {
+    strict(NOW);
+    for (id, file) in [
+        ("rust28e-import-json", "import-list.json"),
+        ("rust28e-import-quoted", "import-quoted.csv"),
+    ] {
+        let h = no_python(home(id, &[ZONE, PLAIN]));
+        let path = format!("tests/fixtures/rust28e/{file}");
+        let args = &["work", "project", "import", path.as_str()];
+        let want = observe(&h, args, &Side::Python);
+        let want_text = masked(&h);
+        let got = observe(&h, args, &Side::Native);
+        let got_text = masked(&h);
+        assert_eq!(got.code, want.code, "{id}");
+        assert_eq!(got.code, Some(0), "{id}");
+        assert_eq!(got.stdout, want.stdout, "{id}");
+        assert_eq!(got.events, want.events, "{id}");
+        assert_eq!(got_text, want_text, "{id}");
+    }
+}
+
+fn masked(h: &Home) -> String {
+    let text = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
+    text.lines()
+        .map(
+            |line| match line.trim_start().strip_prefix("incarnation_id: ") {
+                Some(id) if id.trim_matches('\'').len() == 32 => "    incarnation_id: <id>",
+                _ => line,
+            },
+        )
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The native side may not hand any part of these runs to Python.
+fn no_python(mut h: Home) -> Home {
+    h.env.push((
+        "CAREERBREW_NATIVE_PYTHON".to_owned(),
+        "/nonexistent/python".to_owned(),
+    ));
+    h
 }

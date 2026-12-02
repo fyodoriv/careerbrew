@@ -3582,11 +3582,19 @@ test runner on `PATH`).
 binary serves the `ProjectError` lines import and absorb raise before any
 project write. Since #452 it also runs `work project import <file.csv>`
 (with or without `--dry-run`) for a plain CSV file outside the data root
-(printable ASCII, no quotes) whose rows all pass Python's checks: it adds
+whose rows all pass Python's checks: it adds
 and updates the records (a new one gets a fresh `incarnation_id`), saves
 `work/projects.yaml` in a plaintext or a sealed folder, and writes the same
-lines and `work.project` row. A row problem, a JSON file, a quoted CSV and a
-Google Sheets read still exit 64, so Python runs them.
+lines and `work.project` row. Since the #452 follow-up it also reads quoted
+CSV cells and CR or LF line ends as Python's `csv.reader` does, reads `.json`
+files (a list of objects or `{"projects": [...]}` with string, null or
+string-list cells), and prints every `ProjectError` line Python prints: the
+numbered row and item problems with graph problems in sheet order, a JSON
+file of the wrong shape, more than 2000 rows, and a file that is not UTF-8.
+Non-ASCII CSV text, JSON numbers or booleans, JSON that `serde_json` rejects,
+keys that meet after lowercasing, a value that would save a control
+character, a data-root file and a Google Sheets read still exit 64, so Python runs
+them.
 
 **rust-28e absorb write (2026-12-01, #452,
 `crates/cbcli/src/steps/rust28absorb.rs`):** `work project absorb` now runs
