@@ -14,8 +14,9 @@
 //!   plain value, and a value Python would print differently all refuse.
 //! - `GET /api/agents` (rust-10): the runs in `work/agents/events.jsonl`.
 //! - `GET /api/feed/health` (rust-14) with no live source or live state.
-//! - `GET /api/notifications` (rust-14) before the first notification.
-//!   Any stored data for these views keeps the Python view.
+//! - `GET /api/notifications` (rust-14): stored notifications while the feed
+//!   holds no events (no suggestions).
+//!   A shape a view does not serve keeps the Python view.
 use crate::json::J;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
@@ -567,11 +568,235 @@ fn in_quiet(clock: &str, spec: &str) -> Option<bool> {
     })
 }
 
-/// `GET /api/notifications` (rust-14, `notify.view`) before the first
-/// notification: no items, and the status block from the settings.
-pub fn notifications_get(ctx: &Context) -> Option<J> {
-    if !absent(ctx, "day/notifications.json") {
+/// The last value of a map field, as Python's dict keeps the last duplicate.
+fn mget<'a>(pairs: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
+    pairs
+        .iter()
+        .rev()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))
+        .map(|(_, v)| v)
+}
+
+fn as_map(value: &Canon) -> Option<&[(Canon, Canon)]> {
+    match value {
+        Canon::Map(pairs) => Some(pairs),
+        _ => None,
+    }
+}
+
+/// `notify._dt` for an aware ISO stamp; naive and other shapes return None.
+fn aware_at(value: &Canon) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    use chrono::TimeZone;
+    let Canon::Str(text) = value else {
         return None;
+    };
+    if !text
+        .chars()
+        .all(|c| c.is_ascii_digit() || "-:T+.Z".contains(c))
+    {
+        return None;
+    }
+    let (naive, offset) = crate::token::parse_iso(&text.replace('Z', "+00:00"))?;
+    offset?.from_local_datetime(&naive).single()
+}
+
+/// A stored file the view reads as JSON (`store.read_json(path, {}) or {}`):
+/// absent or null is an empty map; a non-file or a non-map returns None.
+fn read_map(ctx: &Context, rel: &str) -> Option<Vec<(Canon, Canon)>> {
+    let path = ctx.root.join(rel);
+    match std::fs::symlink_metadata(&path) {
+        Err(_) => return Some(Vec::new()),
+        Ok(meta) if !meta.is_file() => return None,
+        Ok(_) => {}
+    }
+    match ctx
+        .store()
+        .read_json(&path, Canon::Map(Vec::new()), true)
+        .ok()?
+    {
+        Canon::Null => Some(Vec::new()),
+        Canon::Map(pairs) => Some(pairs),
+        _ => None,
+    }
+}
+
+/// `st.get(name, [])` as a list of maps.
+fn map_list<'a>(st: &'a [(Canon, Canon)], name: &str) -> Option<Vec<&'a [(Canon, Canon)]>> {
+    match mget(st, name) {
+        None => Some(Vec::new()),
+        Some(Canon::List(items)) => items.iter().map(as_map).collect(),
+        _ => None,
+    }
+}
+
+const OPEN: [&str; 3] = ["new", "snoozed", "read"];
+
+/// `notify.POPUP_NOTE`.
+fn popup_note(popup: Option<&str>) -> &'static str {
+    match popup {
+        Some("sent") => "shown as a pop-up",
+        Some("held:quiet") => "held for quiet hours: it pops up after them",
+        Some("held:batch") => "held to arrive with the next pop-up",
+        Some("held:project") => "held until the project's quiet period ends",
+        Some("held:snooze") => "held until the snoozed ask is due",
+        Some("capped") => "no pop-up: the daily cap was reached",
+        Some("off") => "no pop-up: pop-ups are off here",
+        None => "waiting for the next check",
+        Some(_) => "",
+    }
+}
+
+/// `notify._source_name`.
+fn source_name(source: &str) -> String {
+    match source {
+        "slack" => "Slack",
+        "pagerduty" => "PagerDuty",
+        "outlook" => "Outlook",
+        "github" => "GitHub",
+        "gitlab" => "GitLab",
+        "jira" => "Jira",
+        "careerbrew" => "careerbrew",
+        "" => "a tool",
+        other => other,
+    }
+    .to_owned()
+}
+
+type NoteRow = (chrono::DateTime<chrono::FixedOffset>, String, i64, J);
+
+/// One row of `notify.view` for a feed notification while the feed holds no
+/// events: no live ask, so an open one shows as done (`closed`), with no
+/// title, link or actions. Suggestions and other shapes return None.
+fn note_row(r: &[(Canon, Canon)], unconfirmed: &[String]) -> Option<NoteRow> {
+    let Canon::Str(kind) = mget(r, "kind")? else {
+        return None;
+    };
+    if kind == "suggestion" {
+        return None;
+    }
+    let Canon::Str(stored) = mget(r, "status")? else {
+        return None;
+    };
+    let mut status = stored.clone();
+    let mut resolved = canon_to_j(mget(r, "resolved")?)?;
+    if OPEN.contains(&status.as_str()) {
+        let Canon::Str(_) = mget(r, "key")? else {
+            return None;
+        };
+        status = "done".into();
+        resolved = J::Str("closed".into());
+    }
+    let Canon::List(refs) = mget(r, "refs")? else {
+        return None;
+    };
+    let Canon::Str(_) = refs.last()? else {
+        return None;
+    };
+    let Canon::Str(source) = mget(r, "source")? else {
+        return None;
+    };
+    let Canon::Int(priority) = mget(r, "priority")? else {
+        return None;
+    };
+    let priority: i64 = priority.to_string().parse().ok()?;
+    let at = aware_at(mget(r, "at")?)?;
+    let popup = match mget(r, "popup_id") {
+        Some(Canon::Str(id)) if unconfirmed.contains(id) => "delivery not confirmed",
+        None | Some(Canon::Null) | Some(Canon::Str(_)) => match mget(r, "popup") {
+            None | Some(Canon::Null) => popup_note(None),
+            Some(Canon::Str(p)) => popup_note(Some(p)),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let mut fields = Vec::new();
+    for name in [
+        "id",
+        "kind",
+        "source",
+        "headline",
+        "why",
+        "next",
+        "priority",
+        "priority_why",
+        "count",
+        "at",
+    ] {
+        fields.push((name.to_owned(), canon_to_j(mget(r, name)?)?));
+    }
+    fields.push(("status".into(), J::Str(status.clone())));
+    fields.push(("snooze_until".into(), canon_to_j(mget(r, "snooze_until")?)?));
+    fields.push(("resolved".into(), resolved));
+    fields.push(("title".into(), J::Str(String::new())));
+    fields.push(("url".into(), J::Str(String::new())));
+    fields.push((
+        "link_label".into(),
+        J::Str(format!("Open in {}", source_name(source))),
+    ));
+    fields.push(("accept_label".into(), J::Str(String::new())));
+    fields.push(("actions".into(), J::List(Vec::new())));
+    fields.push(("popup".into(), J::Str(popup.into())));
+    Some((at, status, priority, J::Obj(fields)))
+}
+
+/// `inbox.load()` succeeds: no file, or a map whose items each have a string id.
+fn inbox_readable(ctx: &Context) -> Option<()> {
+    let inbox = read_map(ctx, "day/inbox.json")?;
+    for item in map_list(&inbox, "items")? {
+        let Canon::Str(_) = mget(item, "id")? else {
+            return None;
+        };
+    }
+    Some(())
+}
+
+/// `GET /api/notifications` (rust-14, `notify.view`): the stored
+/// notifications and the status block. Items need a feed with no events
+/// (no live asks, no titles to show) and no suggestion; else Python answers.
+pub fn notifications_get(ctx: &Context) -> Option<J> {
+    let state = read_map(ctx, "day/notifications.json")?;
+    let items = map_list(&state, "items")?;
+    let popups = map_list(&state, "popups")?;
+    let mut unconfirmed = Vec::new();
+    for p in &popups {
+        if let Some(Canon::Str(s)) = mget(p, "launch_state") {
+            if s == "reserved" || s == "launching" {
+                let Canon::Str(id) = mget(p, "id")? else {
+                    return None;
+                };
+                unconfirmed.push(id.clone());
+            }
+        }
+    }
+    let mut rows: Vec<NoteRow> = Vec::new();
+    if !items.is_empty() {
+        if !read_rows(ctx, "work/feed/events.jsonl")?.is_empty() {
+            return None;
+        }
+        inbox_readable(ctx)?;
+        for r in &items {
+            rows.push(note_row(r, &unconfirmed)?);
+        }
+    }
+    // Newest first, then open before closed, unread first, by priority (both stable).
+    rows.sort_by(|a, b| b.0.cmp(&a.0));
+    rows.sort_by_key(|r| (!OPEN.contains(&r.1.as_str()), r.1 != "new", -r.2));
+    let stored_status = |r: &[(Canon, Canon)]| match mget(r, "status") {
+        Some(Canon::Str(s)) => Some(s.clone()),
+        _ => None,
+    };
+    let mut open_count = 0;
+    let mut unread = 0;
+    for r in &items {
+        let s = stored_status(r)?;
+        open_count += i64::from(OPEN.contains(&s.as_str()));
+        unread += i64::from(s == "new");
+    }
+    let today = crate::token::local_now(ctx).date_naive();
+    let mut sent_today = 0;
+    for p in &popups {
+        let at = aware_at(mget(p, "at")?)?;
+        sent_today += i64::from(crate::token::local_date_of(ctx, at) == today);
     }
     let values = effective_values(ctx)?;
     let enabled = match value_of(&values, "notify_events")? {
@@ -612,12 +837,15 @@ pub fn notifications_get(ctx: &Context) -> Option<J> {
         ("backend_kind".into(), J::Str(kind)),
         ("backend_note".into(), J::Str(note)),
         ("quiet_now".into(), J::Bool(quiet_now)),
-        ("sent_today".into(), num(0)),
-        ("open".into(), num(0)),
-        ("unread".into(), num(0)),
+        ("sent_today".into(), num(sent_today)),
+        ("open".into(), num(open_count)),
+        ("unread".into(), num(unread)),
     ]);
     Some(J::Obj(vec![
-        ("items".into(), J::List(Vec::new())),
+        (
+            "items".into(),
+            J::List(rows.into_iter().map(|r| r.3).collect()),
+        ),
         ("status".into(), status),
     ]))
 }
