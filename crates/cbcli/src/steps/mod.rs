@@ -67,6 +67,7 @@ pub mod rust28b;
 pub mod rust28b2;
 pub mod rust28b2_indie;
 pub mod rust28c;
+pub mod rust28c_plugin;
 pub mod rust28c_policy;
 pub mod rust28c_ready;
 pub mod rust28e;
