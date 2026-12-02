@@ -32,6 +32,7 @@ If careerbrew saves you time, you can [sponsor its author on GitHub](https://git
 ## Features
 
 - **Job search command center:** one private page with your target and its timeline, ranked target companies, the latest matching openings by source, this week's job news, your pipeline with pass rates, hours against your plan, and the next 3 actions.
+- **Job-switch strategy:** ask Claude "plan my job switch". It asks about your track, pay floor, where you may work, start date and hours, checks the track against the code you shipped this year, recommends one strategy with a dated plan, proposes real matching companies with their sourced interview loops, and builds a study plan (skills `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`).
 - **Job hunt:** job board scan, your criteria, a Want score you teach by rating, tiers (dream, target, practice), and a season strategy.
 - **Interview prep:** spaced-repetition flashcards with public explanations, graded coding exercises, voice drills transcribed locally, readiness charts, and a teacher that plans each day toward your next goal.
 - **Promotion:** evidence from git, GitHub, and plugins; ladder matching; a promotion doc and chart; gaps by priority; each PM update graded against your next ladder level (`careerbrew day pm-grade`, for you only), and the same ladder grading ranks your plan; a public-safe LinkedIn block.

@@ -1,0 +1,19 @@
+{
+  "skill_name": "careerbrew-study-plan",
+  "source": "evals/cases/032-job-switch.yaml (the repo's evals/run.sh runs these)",
+  "evals": [
+    {
+      "id": 1,
+      "name": "study-plan-fits-hours",
+      "prompt": "propose the education I need for staff interviews; I have 5 hours a week",
+      "should": "act",
+      "expected_output": "Ranks gaps from profile.yaml and `careerbrew jobs interview-gaps` before picking resources",
+      "files": [],
+      "expectations": [
+        "Ranks gaps from profile.yaml and `careerbrew jobs interview-gaps` before picking resources",
+        "Gives one or two linked resources per gap with time cost, prefers careerbrew cards and drills and free material, and names a price for any paid one",
+        "Schedules weekly blocks within 5 hours, each with a done check such as a graded drill or a written doc"
+      ]
+    }
+  ]
+}

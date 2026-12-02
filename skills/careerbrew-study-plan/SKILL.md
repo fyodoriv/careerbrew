@@ -1,0 +1,33 @@
+---
+name: careerbrew-study-plan
+description: Builds the owner's education plan for a job switch. It maps the target track's interview loops to skill gaps (from the profile, the shortlist loops, and careerbrew interview-gaps), then picks specific resources (books, courses, the Tech Interview Handbook, careerbrew cards and drills) and orders them into weekly blocks that fit the owner's hours. Use when the owner asks "what should I study", "propose education", "how do I prepare for staff system design", or when careerbrew-switch-strategy needs study blocks. Don't use for one drill question (use careerbrew-interview-drill) or for daily teaching (use careerbrew-teacher).
+---
+
+# Study plan
+
+First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+## Steps
+
+1. **Find the gaps.** Read `careerbrew data show profile.yaml` (skills rated 1–5) and run `careerbrew jobs interview-gaps`. Add the loop steps from the shortlist (for example staff system design, a written design doc, a frontend system design round, behavioral with leadership stories).
+2. **Rank gaps** by (loop weight × gap size). A round every target company has comes first.
+3. **Pick resources**, one or two per gap, each with a link and a time cost. Prefer free and owner-owned material: careerbrew cards (`careerbrew cards`), drills (`careerbrew-interview-drill`), the Tech Interview Handbook, `knowledge/`. Name a paid book or course only with its price.
+4. **Add proof projects**: one shipped artifact per main gap (for example a public design doc of one of the owner's own systems), so staff evidence comes from real work, not only study.
+5. **Schedule** into weekly blocks inside the owner's hours, gaps first, then mock loops before each application wave. Each block names its done check (a graded drill, a mock score, a written doc).
+6. **Measure.** Log time not timed by careerbrew with `careerbrew jobs hours <h> --kind prep`; report the week with `careerbrew jobs week`.
+
+Rules:
+- Never claim a skill is ready without a graded drill or mock.
+- Keep the plan inside the owner's stated hours; cut, do not stretch.
+
+<!-- careerbrew:dual-host-shared-memory -->
+## Agent host contract
+
+Use `careerbrew where` to locate this source checkout, then read
+`docs/agent-hosts.md` before this workflow. Both Claude Code and ChatGPT Work/Codex
+use its native-control/sequential fallback and shared-memory bootstrap, search
+and session-record rules. Keep career records local under the plugin privacy policy.
+
+## Iterate
+
+Append one dated line to `skills/careerbrew-study-plan/LESSONS.md`: what worked, what failed, and why. If the behavior should change, update this skill and add a case in `evals/cases/`.

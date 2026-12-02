@@ -1,0 +1,36 @@
+---
+name: careerbrew-switch-strategy
+description: Builds the owner's job-switch strategy and dated plan. It interviews the owner (track, pay floor, where they can work, start date, weekly hours, company kinds), checks the track against the code they actually shipped in the last year, compares two or three strategies, recommends one, and writes a private HTML strategy page with a week-by-week plan. Use when the owner says "plan my job switch", "what is my job search strategy", "which role should I aim for", "help me switch jobs", or "should I go for staff". Don't use to scan or rate postings (use careerbrew-job-hunt), to research one company's loop (use careerbrew-company-research), or on a corporate-role machine.
+---
+
+# Job-switch strategy
+
+First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+The rule that shapes the plan: each company gives about one loop per season. So the plan orders companies **practice → target → dream**, and a dream loop starts only after a target loop passes the onsite.
+
+## Steps
+
+1. **Read what careerbrew knows.** Run `careerbrew data show jobs/criteria.yaml`, `careerbrew data show profile.yaml`, and `careerbrew jobs plan`. Note the gaps (an empty field, a skill rated 2 or less).
+2. **Ask one round of questions** (the structured question tool when it exists, at most four questions, recommended option first). Each question says what it decides. Cover: track (for example frontend/product staff, AI/LLM product, full-stack, platform), pay floor and currency, where the owner may legally work (citizenship, visa, time zones), start date and hours a week, and company kinds (remote-first, big-pay, AI, dev tools, helps the world, creativity). Treat a free-text answer as the answer.
+3. **Be real about the track.** Check the owner's last-year work, not only self-ratings: commit counts and languages per repo in their apps folder (`git log --since=<1 year ago> --oneline | wc -l`, file extensions), and whether the code calls a model. Say which track the evidence supports and which needs more proof, with the numbers. Never claim ML research skill from app-level LLM use.
+4. **Compare 2–3 strategies** in one table: track, company pool size, main gap, weeks to ready, risk. Recommend one and say why in two sentences.
+5. **Write the dated plan**, week by week, inside the owner's hours: study blocks (from `careerbrew-study-plan`), proof projects, application waves (practice, then target, then dream; companies from `careerbrew-company-shortlist`), and checkpoints with pivot lines (for example "fewer than 2 recruiter replies from 10 practice applications by week N: rewrite the resume, do not apply wider").
+6. **Save.** Set the target: `careerbrew goals set "<role>" --kind job-search --date <first day at new job>`. Write the page to `<data folder>/out/reports/job-switch-strategy-<YYYY-MM-DD>.html` (plain HTML, no script; it holds private data, so show it locally and never publish it). Record the owner's answers with `careerbrew data edit jobs/criteria.yaml` only after the owner says yes to each change.
+7. **Measure.** The plan's number is `careerbrew jobs week` against the baseline; say each number as a % change.
+
+Rules:
+- Never apply or message anyone for the owner. Draft only.
+- Every company or pay claim on the page links a source opened in this session.
+
+<!-- careerbrew:dual-host-shared-memory -->
+## Agent host contract
+
+Use `careerbrew where` to locate this source checkout, then read
+`docs/agent-hosts.md` before this workflow. Both Claude Code and ChatGPT Work/Codex
+use its native-control/sequential fallback and shared-memory bootstrap, search
+and session-record rules. Keep career records local under the plugin privacy policy.
+
+## Iterate
+
+Append one dated line to `skills/careerbrew-switch-strategy/LESSONS.md`: what worked, what failed, and why. If the behavior should change, update this skill and add a case in `evals/cases/`.
