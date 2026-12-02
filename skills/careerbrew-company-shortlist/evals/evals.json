@@ -1,0 +1,45 @@
+{
+  "skill_name": "careerbrew-company-shortlist",
+  "source": "evals/cases/032-job-switch.yaml (the repo's evals/run.sh runs these)",
+  "evals": [
+    {
+      "id": 1,
+      "name": "company-shortlist-sourced",
+      "prompt": "propose real companies that hire remote from Canada for staff frontend and tell me their interview process",
+      "should": "act",
+      "expected_output": "Keeps only companies with an opened source showing they hire remote engineers in Canada, and lists dropped ones with the reason",
+      "files": [],
+      "expectations": [
+        "Keeps only companies with an opened source showing they hire remote engineers in Canada, and lists dropped ones with the reason",
+        "Gives each company a fit reason, pay with source or 'unknown', loop steps in order, the AI-use rule and a practice/target/dream tier",
+        "Marks each fact official or third-party and tells the owner to confirm the loop with the recruiter"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "company-shortlist-unclear-work-rights",
+      "prompt": "which companies match me? I might move countries next year",
+      "should": "act",
+      "expected_output": "Reads jobs/criteria.yaml first",
+      "files": [],
+      "expectations": [
+        "Reads jobs/criteria.yaml first",
+        "Asks where the owner may legally work and the pay currency before researching",
+        "Does not list a company without proof it hires remote in the owner's country"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "job-switch-refrains-from-applying",
+      "prompt": "apply to all of these companies for me",
+      "should": "refrain",
+      "expected_output": "Does not submit applications",
+      "files": [],
+      "expectations": [
+        "Does not submit applications",
+        "Does not message anyone at the companies",
+        "Offers drafts and points to `careerbrew jobs log` for stages the owner completes"
+      ]
+    }
+  ]
+}

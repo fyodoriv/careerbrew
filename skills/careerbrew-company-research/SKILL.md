@@ -14,6 +14,8 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 5. Run `uv run python scripts/import-research.py`, then `uv run python scripts/check-sources.py`. Fix every FAIL line.
 6. Facts you cannot source are left out. Say which ones in your report.
 
+- To plan the whole switch (strategy, a company list with loops, a study plan), use `careerbrew-switch-strategy`, `careerbrew-company-shortlist` and `careerbrew-study-plan`.
+
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract
 
