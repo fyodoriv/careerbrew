@@ -155,6 +155,17 @@ pub fn now(ctx: &Context) -> DateTime<FixedOffset> {
     Utc::now().fixed_offset()
 }
 
+/// `calendar.now()` in local time: a pinned clock keeps its own offset, the
+/// wall clock is converted to the owner's zone (`calendar.local_tz()`).
+pub fn local_now(ctx: &Context) -> DateTime<FixedOffset> {
+    let pinned = std::env::var("CAREERBREW_NOW").is_ok_and(|v| !v.is_empty());
+    if pinned {
+        return now(ctx);
+    }
+    let zone: chrono_tz::Tz = zone_name(ctx).parse().unwrap_or(chrono_tz::UTC);
+    Utc::now().with_timezone(&zone).fixed_offset()
+}
+
 pub fn token_shape(token: &str) -> bool {
     token.len() >= 20
         && token

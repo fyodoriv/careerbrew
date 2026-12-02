@@ -1,2 +1,2 @@
-crates/cbcli/src/steps/rust28c_ready.rs,keep-native,rust-00,native CLI handler owned by step rust-28c (machine ready with no redaction input)
-crates/cbcli/tests/step_rust28c_ready.rs,keep-native,rust-00,native CLI parity cases for machine ready; refused redaction input and earlier page cases
+crates/cbcli/src/steps/rust28c_ready.rs,keep-native,rust-00,native CLI handler owned by step rust-28c (machine ready with no redaction input; earlier run pages set seq and id and are pruned)
+crates/cbcli/tests/step_rust28c_ready.rs,keep-native,rust-00,native CLI parity cases for machine ready; earlier run pages; refused redaction input
