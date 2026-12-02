@@ -101,10 +101,16 @@ fn plugin_new_errors_match_python() {
 fn plugin_new_refuses_what_it_cannot_match() {
     strict(NOW);
     let h = home();
-    let dir = h.home.join("plugins-ok").display().to_string();
     let inside = h.data.join("plugin").display().to_string();
     for args in [
-        vec!["plugin", "new", "Synthetic", "--dir", &dir, "--no-prompt"],
+        vec![
+            "plugin",
+            "new",
+            "Synthetic",
+            "--dir",
+            "rel/dir",
+            "--no-prompt",
+        ],
         vec!["plugin", "new", "Synthetic", "--connect", "nope"],
         vec![
             "plugin",
@@ -118,4 +124,74 @@ fn plugin_new_refuses_what_it_cannot_match() {
     ] {
         assert_eq!(observe(&h, &args, &Side::Native).code, Some(64), "{args:?}");
     }
+}
+
+fn plugin_home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
+    prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files,
+    })
+}
+
+fn plugin_runs(h: &Home) {
+    let dir = h.home.join("plugins-ok").display().to_string();
+    for args in [
+        vec!["plugin", "new", "Acme", "--no-prompt"],
+        vec![
+            "plugin",
+            "new",
+            "Acme",
+            "--connect",
+            "jira,github",
+            "--no-prompt",
+        ],
+        vec![
+            "plugin",
+            "new",
+            "Acme Corp",
+            "--connect",
+            "jira,github,slack",
+            "--email",
+            "a@example.com",
+            "--github-user",
+            "synthetic",
+            "--github-api",
+            "https://github.example.com/api/v3",
+            "--jira-url",
+            "https://synthetic.atlassian.net",
+            "--dir",
+            &dir,
+            "--no-prompt",
+        ],
+    ] {
+        assert_same(h, &args, true, "plugin.new create");
+    }
+}
+
+/// "plugin.new" creates, installs and connects the plugin natively: a
+/// plaintext and a sealed home, pages on and off, a corporate machine.
+#[test]
+fn plugin_new_creates_the_plugin_like_python() {
+    strict(NOW);
+    plugin_runs(&home());
+    plugin_runs(&plugin_home(
+        "rust28c-plugin-sealed",
+        &[("settings.yaml", "timezone: Etc/UTC\nladder: generic-swe\n")],
+    ));
+    plugin_runs(&plugin_home(
+        "rust28c-plugin-nopages",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+        ],
+    ));
+    plugin_runs(&plugin_home(
+        "rust28c-plugin-corporate",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("machine.yaml", "role: corporate\n"),
+        ],
+    ));
 }
