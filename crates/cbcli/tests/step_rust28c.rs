@@ -3,8 +3,8 @@
 //!
 //! Each case builds a synthetic home with the Python CLI, then compares the
 //! native binary and the console script with Python: stdout, exit code,
-//! data-root files and event rows. The port serves only a home with no
-//! career data, so every other home must be refused. All cases live in one
+//! data-root files and event rows. The port serves a home whose only
+//! career data is its task list, so every other home must be refused. All cases live in one
 //! test: `strict` sets the clock for the whole test binary, and the cases
 //! need several clocks.
 mod common;
@@ -192,7 +192,8 @@ fn a_home_with_tasks_is_served_for_work_focus() {
         true,
         "rust28c-tasks-kept"
     ));
-    // The PM grade and send still need the day log port.
+    // A title with a word a content check reads ("estimate") goes to Python
+    // for the PM grade and send.
     for args in &FORMS[1..] {
         assert!(!assert_same(&home, args, false, "rust28c-tasks-kept"));
     }
@@ -228,5 +229,145 @@ fn a_home_with_tasks_is_served_for_work_focus() {
             files,
         });
         assert_refused(&home, &["work", "focus"], id);
+    }
+
+    a_home_with_tasks_is_served_for_the_pm_grade_and_send();
+}
+
+/// A synthetic task list with plain titles: work for today and the next
+/// workday, a review last, two overdue tasks, one due on the next
+/// workday, a title long enough to be cut, a done task, and a task that
+/// never fits.
+const DAY_TASKS: &str = "tasks:
+- id: t001
+  title: Ship the synthetic billing export
+  impact: 5
+  urgency: 3
+  estimate_h: 2
+  competencies: [delivery]
+  due: '2026-12-01'
+  status: open
+- id: t002
+  title: Write a design doc for the synthetic cache
+  impact: 4
+  urgency: 2
+  estimate_h: 1.5
+  status: open
+- id: t003
+  title: Review the synthetic teammate's change
+  impact: 3
+  estimate_h: 0.5
+  status: open
+- id: t004
+  title: Migrate the synthetic queue
+  impact: 4
+  urgency: 4
+  estimate_h: 6
+  due: '2026-12-20'
+  status: open
+- id: t005
+  title: Rewrite the synthetic monolith and the long tail of every synthetic helper module for
+  impact: 2
+  estimate_h: 40
+  status: open
+- id: t006
+  title: Finished synthetic chore
+  status: done
+- id: t007
+  title: Overdue synthetic cleanup
+  due: '2026-11-01'
+- id: t008
+  title: Small synthetic fix
+  impact: 2
+  urgency: 5
+  estimate_h: 0.25
+  competencies: [quality, nosuch]
+  status: open
+- id: t009
+  title: Mentor a synthetic newcomer
+  estimate_h: 1
+  due: '2026-11-20'
+";
+
+/// The PM grade and send forms that never record evidence.
+const DAY_FORMS: &[&[&str]] = &[
+    &["day", "pm-grade"],
+    &["day", "pm-grade", "--json"],
+    &["day", "send"],
+    &["day", "send", "--via", "slack"],
+    &["day", "send", "--via", "email"],
+];
+
+/// Called from the one test above: `strict` sets the clock for the whole
+/// test binary.
+fn a_home_with_tasks_is_served_for_the_pm_grade_and_send() {
+    // Monday in work hours, near the end, after them, before them, a
+    // Wednesday, a Friday (the next workday is Monday) and a Saturday.
+    for now in [
+        "2026-11-30T10:00:00",
+        "2026-11-30T16:50:00",
+        "2026-11-30T18:00:00",
+        "2026-11-30T07:30:00",
+        "2026-12-02T10:00:00",
+        "2026-12-04T09:20",
+        "2026-12-05T12:00:00",
+    ] {
+        strict(now);
+        let home = prepare_setup(&Setup {
+            id: "rust28c-day",
+            cli: &[],
+            files: &[("work/tasks.yaml", DAY_TASKS)],
+        });
+        for args in DAY_FORMS {
+            assert!(assert_same(&home, args, true, "rust28c-day"));
+        }
+        // Recording a graded line as evidence goes to Python.
+        assert_refused(&home, &["day", "pm-grade", "--record"], "rust28c-day");
+    }
+
+    strict("2026-11-30T10:00:00");
+    // A second run keeps today's plan, log and shown draft.
+    let home = prepare_setup(&Setup {
+        id: "rust28c-day-kept",
+        cli: &[&["day", "pm-grade"]],
+        files: &[("work/tasks.yaml", DAY_TASKS)],
+    });
+    for args in DAY_FORMS {
+        assert!(assert_same(&home, args, true, "rust28c-day-kept"));
+    }
+
+    // A task this port could draft differently goes to Python.
+    const REFUSED: &[(&str, &[(&str, &str)])] = &[
+        (
+            "rust28c-day-digit",
+            &[(
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: Fix the synthetic PROJ-12 bug\n",
+            )],
+        ),
+        (
+            "rust28c-day-links",
+            &[(
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: Synthetic work\n  links: ['https://example.com/a']\n",
+            )],
+        ),
+        (
+            "rust28c-day-no-action",
+            &[(
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: No action needed on synthetic\n",
+            )],
+        ),
+    ];
+    for &(id, files) in REFUSED {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        for args in DAY_FORMS {
+            assert_refused(&home, args, id);
+        }
     }
 }
