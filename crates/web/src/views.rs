@@ -183,14 +183,33 @@ fn effective_values(ctx: &Context) -> Option<Vec<(String, Value)>> {
     let Value::Array(rows) = settings_op("effective", &stored_settings(ctx)?, None)? else {
         return None;
     };
-    rows.into_iter()
+    // The rows come in the stored-value encoding: decode each one first.
+    rows.iter()
         .map(|row| {
-            Some((
-                row.get("key")?.as_str()?.to_owned(),
-                row.get("value")?.clone(),
-            ))
+            let J::Obj(fields) = canon_to_j(&Canon::from_json(row).ok()?)? else {
+                return None;
+            };
+            let field = |name: &str| fields.iter().find(|(k, _)| k == name).map(|(_, v)| v);
+            let J::Str(key) = field("key")? else {
+                return None;
+            };
+            Some((key.clone(), j_to_value(field("value")?)?))
         })
         .collect()
+}
+
+/// A plain response value back as JSON: null, booleans, integers, strings
+/// and lists of those. Maps return None.
+fn j_to_value(value: &J) -> Option<Value> {
+    Some(match value {
+        J::Null => Value::Null,
+        J::Bool(b) => Value::Bool(*b),
+        J::Int(n) => json!(n),
+        J::Num(n) => json!(n.parse::<i64>().ok()?),
+        J::Str(s) => Value::String(s.clone()),
+        J::List(items) => Value::Array(items.iter().map(j_to_value).collect::<Option<_>>()?),
+        J::Obj(_) => return None,
+    })
 }
 
 fn value_of<'a>(values: &'a [(String, Value)], key: &str) -> Option<&'a Value> {

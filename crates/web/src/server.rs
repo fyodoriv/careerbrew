@@ -711,7 +711,13 @@ impl State {
                                 ("ms", int(t0.elapsed().as_millis() as i64)),
                             ],
                         );
-                        Outcome::Answer(send_json(200, &data, &[]))
+                        // Python's response cache marks a cached view it rebuilt.
+                        let extra = if path == "/api/agents" {
+                            vec![("X-Careerbrew-Cache".to_owned(), "miss".to_owned())]
+                        } else {
+                            Vec::new()
+                        };
+                        Outcome::Answer(send_json(200, &data, &extra))
                     }
                     None => Outcome::Answer(send_json(404, &json::error("no such endpoint"), &[])),
                 }
