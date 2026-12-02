@@ -389,7 +389,10 @@ fn save_connector(kind: &str, cfg: Vec<(String, Cfg)>) -> Option<()> {
         careerbrew_vault::synthetic::key_for_data(&vault.root, &vault.key_file, true).ok()?;
     }
     std::fs::create_dir_all(path.parent()?).ok()?;
-    store.write_yaml(&path, &Canon::Map(top)).ok()?;
+    // `store.write_yaml` is `yaml.safe_dump(data, sort_keys=False,
+    // allow_unicode=True)`: the PyYAML port, not the vault's own writer.
+    let text = crate::pyyaml::safe_dump(&Canon::Map(top))?;
+    store.write_text(&path, &text).ok()?;
     Some(())
 }
 
