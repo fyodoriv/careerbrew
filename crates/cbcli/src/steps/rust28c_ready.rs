@@ -24,8 +24,8 @@
 //! - stdout may not be UTF-8 for non-ASCII output.
 use super::machine_facts;
 use super::unowned::{
-    canon_int, emit_fields, html_esc, json_int, ok, printable, repo_root, reports_folder,
-    review_clock_ok, shown_root, summaries, PAGE_CSS,
+    canon_int, emit_fields, html_esc, json_int, ok, printable, reports_folder, review_clock_ok,
+    shown_root, summaries, PAGE_CSS,
 };
 use super::Ctx;
 use crate::args::Parsed;
