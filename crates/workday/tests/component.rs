@@ -190,7 +190,7 @@ fn canonical_agentfile_inventory_drives_workflow_resolution() {
     assert!(resolved["description"]
         .as_str()
         .unwrap()
-        .starts_with("Run the work day with careerbrew"));
+        .starts_with("careerbrew's one main command"));
 
     let repo = scratch.path().join("repo");
     std::fs::create_dir_all(&repo).unwrap();

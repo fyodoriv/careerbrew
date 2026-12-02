@@ -172,6 +172,7 @@ def test_each_track_has_its_section_and_work_stays_under_agentbrews_command_limi
 
 def test_work_args_reach_day_run_and_a_corporate_machine_refuses_indie(home, monkeypatch, capsys):
     assert cli.main(["machine", "set", "corporate", "--label", "synthetic"]) == 0
+    capsys.readouterr()  # drop the "role set" line so only the plan's JSON is read
     monkeypatch.setenv(mode.ARGS_ENV, "indie my-bet")
     assert cli.main(["day", "run", "--json"]) == 0
     got = json.loads(capsys.readouterr().out)["mode"]
