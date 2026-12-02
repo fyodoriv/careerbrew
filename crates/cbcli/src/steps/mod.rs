@@ -67,6 +67,7 @@ pub mod rust28a;
 pub mod rust28absorb;
 pub mod rust28b;
 pub mod rust28b2;
+pub mod rust28b2_collect;
 pub mod rust28b2_indie;
 pub mod rust28c;
 pub mod rust28c_plugin;

@@ -1096,14 +1096,14 @@ fn quote(text: &str) -> String {
     out
 }
 
-enum F<'a> {
+pub(super) enum F<'a> {
     S(&'a str),
     I(i64),
 }
 
 /// Appends one row as `events.emit` writes it: `ts`, `v`, `event` and the
 /// fields, keys sorted, Python's `json.dumps` spelling.
-fn emit(ctx: &Ctx, event: &str, fields: &[(&str, F)]) {
+pub(super) fn emit(ctx: &Ctx, event: &str, fields: &[(&str, F)]) {
     if !ctx.env.caps.events_on {
         return;
     }
