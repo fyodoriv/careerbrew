@@ -2208,6 +2208,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given postings from `careerbrew jobs scan` (any source in `jobs/sources.yaml`, the Hacker News "Who is hiring?" thread included), when I open it, then Latest openings shows the best 8 that pass my criteria, best Want first, each with its source and a link that opens in a new tab, and a company already spent this season goes last.
   - Given applications logged with `careerbrew jobs log`, when I open it, then Pipeline shows the funnel, the stage pass rates, any crossed pivot line, and each live application with its last change; one with no change for 7 days or more gets a follow-up action.
   - Given a newest `out/reports/job-trends-<date>.html` page, when I open it, then This week's job news shows its title and the first items of each section as plain text (no script runs).
+  - Given a newest `out/reports/job-switch-<date>.json` (version 1, written by the company-shortlist and switch-strategy skills), when I open it, then Companies to apply to ranks the companies that can hire me remote in Canada (Yes or Region) by goal fit in code, ties by pay, then AI, then name, in at most 6 columns with a link to each proof post and its date, one expandable card per company, the Ask-first companies apart with their ask-by day, and the excluded ones with their evidence; Study plan marks this week and shows the next 4 weeks with all weeks behind Show all; Measures shows each measure's target, pivot and command. A broken file shows only its problem, a bad row is named by place and field, and only `https://` links reach the page.
   - Given any data folder, even an empty one, when I open it, then every block shows, an empty block names the command that fills it, and Next 3 actions lists at most 3 actions, most urgent first, each with why and its command.
   - Given the page is open, when it loads, then it changes no file and sends no write: `/api/changes` does not move.
   - Given a corporate-role machine, when the page or `/api/jobs/search` is asked for, then it is refused like every job-hunt view.
@@ -2217,7 +2218,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 | Case | Test | Log event |
 |---|---|---|
-| timeline from the goal and `jobs/target.yaml`, openings by source, news page, follow-ups, next 3 actions, empty folder, read writes nothing, corporate refusal; the page on the seed and with a target | `tests/e2e/us-117-job-search-center.sh` | `web.view` |
+| timeline from the goal and `jobs/target.yaml`, openings by source, news page, job-switch ranking, study plan and measures, follow-ups, next 3 actions, empty folder, read writes nothing, corporate refusal; the page on the seed, with a target, and with a job-switch file | `tests/e2e/us-117-job-search-center.sh` | `web.view` |
 
 ## US-118: Get a private proof pack of my work accomplishments, with a LinkedIn draft
 

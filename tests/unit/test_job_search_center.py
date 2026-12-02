@@ -129,3 +129,74 @@ def test_the_endpoint_answers_and_a_corporate_machine_refuses_it(monkeypatch):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+# ---------- the job-switch block: ranked shortlist and study plan (synthetic companies) ----------
+
+
+def _fit(pay: int, ai: int, dev: int = 1, world: int = 1, remote: int = 2) -> dict[str, int]:
+    return {"pay": pay, "ai": ai, "dev": dev, "world": world, "remote": remote}
+
+
+def _switch(day: str, body: object) -> None:
+    import json
+
+    folder = paths.data_root() / "out" / "reports"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"job-switch-{day}.json").write_text(body if isinstance(body, str) else json.dumps(body), encoding="utf-8")
+
+
+SWITCH = {
+    "version": 1,
+    "companies": [
+        {"company": "Fabrikam", "fit": _fit(2, 1), "canada": "region", "role": "Staff Engineer", "canada_url": "https://jobs.example.com/f", "post_date": "2026-11-01"},
+        {"company": "Northwind", "fit": _fit(2, 2), "canada": "yes", "role": "Staff Engineer", "canada_url": "javascript:alert(1)"},
+        {"company": "Contoso", "fit": _fit(2, 1), "canada": "yes", "role": "Senior Engineer"},
+        {"company": "Adatum", "fit": _fit(0, 2, 2, 2, 2), "canada": "yes"},
+        {"company": "Litware", "fit": _fit(2, 2), "canada": "ask", "ask_by": "2027-03-22"},
+        {"company": "Proseware", "fit": _fit(2, 2), "canada": "no", "evidence": "0 of 12 open posts name Canada"},
+        {"company": "Broken", "fit": {"pay": 3}, "canada": "yes"},
+    ],
+    "weeks": [{"week": w, "date": d, "stage": "Foundations", "main": f"main {w}", "hours": 5} for w, d in ((2, "2026-12-14"), (1, "2026-12-07"), (3, "2026-12-21"))],
+    "phases": [{"weeks": "1-3", "dates": "Mon Dec 7 - Sun Dec 27", "stage": "Foundations", "do": "Basics", "check": "8 stories"}],
+    "measures": [{"metric": "Study hours per week", "baseline": "0 h", "target": "5 h", "pivot": "under 3 h", "command": "careerbrew jobs metric hours-week"}],
+    "before_start": "Block 5 hours a week.",
+}
+
+
+def test_no_job_switch_file_means_no_switch_block():
+    assert center.build(TODAY)["switch"] is None
+
+
+def test_the_switch_block_ranks_confirmed_companies_in_code_and_keeps_ask_and_no_apart():
+    _switch("2026-11-30", {"version": 1, "companies": [{"company": "Old", "fit": _fit(2, 2), "canada": "yes"}]})
+    _switch("2026-12-02", SWITCH)
+    got = center.build(TODAY)["switch"]
+    assert got["date"] == "2026-12-02" and got["days_old"] == 5, "the newest file wins"
+    assert [c["company"] for c in got["ranked"]] == ["Northwind", "Adatum", "Contoso", "Fabrikam"], "fit, then pay, then AI, then name"
+    assert [c["rank"] for c in got["ranked"]] == [1, 2, 3, 4] and got["ranked"][0]["score"] == 8
+    assert [c["company"] for c in got["ask"]] == ["Litware"] and got["ask"][0]["ask_by"] == "2027-03-22"
+    assert [c["company"] for c in got["excluded"]] == ["Proseware"]
+    assert got["counts"] == {"yes": 3, "region": 1, "ask": 1, "no": 1}
+    assert got["problems"] == ["companies[6]: fit is missing or wrong"], "a bad row is named by place and field, never by value"
+    by = {c["company"]: c for c in got["ranked"]}
+    assert by["Fabrikam"]["canada_url"] == "https://jobs.example.com/f" and by["Fabrikam"]["post_date"] == "2026-11-01"
+    assert by["Northwind"]["canada_url"] is None, "only https links reach the page"
+
+
+def test_the_study_plan_marks_this_week_in_date_order():
+    _switch("2026-12-02", SWITCH)
+    got = center.build(TODAY)["switch"]
+    assert [w["week"] for w in got["weeks"]] == [1, 2, 3]
+    assert [w["now"] for w in got["weeks"]] == [True, False, False] and got["this_week"] == 1 and got["starts"] == "2026-12-07"
+    assert got["measures"][0]["command"] == "careerbrew jobs metric hours-week" and got["phases"][0]["stage"] == "Foundations"
+    assert center.build(date(2026, 12, 1))["switch"]["this_week"] is None, "before the first week no week is marked"
+
+
+def test_a_broken_job_switch_file_says_so_and_shows_nothing_else():
+    _switch("2026-12-02", "{not json CANARYBROKEN")
+    got = center.build(TODAY)["switch"]
+    assert got["problems"] == ["the file is not a version 1 job-switch object"]
+    assert got["ranked"] == [] and got["weeks"] == [] and "CANARYBROKEN" not in str(got)
+    _switch("2026-12-02", {"version": 2, "companies": SWITCH["companies"]})
+    assert center.build(TODAY)["switch"]["ranked"] == [], "an unknown version is refused, not guessed"

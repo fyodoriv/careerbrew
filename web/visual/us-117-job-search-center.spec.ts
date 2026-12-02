@@ -51,3 +51,44 @@ test("US-117: the command center with every block filled", async ({ page }) => {
   await open(page, "search");
   await shot(page, "command-center");
 });
+
+// With a job-switch file: the ranked companies (Canada gate, where-remote, when to apply), one card per company,
+// Ask first, Excluded, the study plan with this week marked, and the measures. Synthetic companies only.
+const fit = (pay: number, ai: number, dev: number, world: number, remote: number) => ({ pay, ai, dev, world, remote });
+const row = (company: string, rank: number, f: ReturnType<typeof fit>, canada: "yes" | "region" | "ask" | "no", more: Record<string, unknown>) => ({
+  company, rank, fit: f, score: f.pay + f.ai + f.dev + f.world + f.remote, canada, pay_known: true, role: "Staff Engineer", fit_note: "", where_remote: "North America",
+  canada_label: "Job post", canada_note: "", evidence: "", when: "Top pick · Mon Apr 26", pay: "US$220k–260k", rounds: "1 Recruiter · 2 Coding · 3 System design · 4 Values",
+  judge: "Design depth and clear writing", ai: "Not allowed in live rounds", prep: "Two timed design drills", story: "", next: "Apply the week of Mon Apr 26", stage: "Not started",
+  loop_source_kind: "official page", canada_url: "https://jobs.example.com/post", loop_source: "https://jobs.example.com/loop", post_date: addDays(TODAY, -30), ask_by: null, checked: addDays(TODAY, -1), ...more,
+});
+const weeks = Array.from({ length: 8 }, (_, i) => ({ week: i + 1, date: addDays(TODAY, (i - 1) * 7), stage: i < 3 ? "Foundations" : "Staff design", main: ["Design basics", "Key technologies", "First graded drill", "Frontend design", "Collaborative tracker drill", "Mock with a peer", "Write the design doc", "Second mock"][i], side: i % 2 ? "Story bank" : "Read one engineering blog post", check: i === 2 ? "8 stories ready" : "", hours: 5, now: i === 1 }));
+const SWITCH = {
+  ...FULL,
+  switch: {
+    date: addDays(TODAY, -1), days_old: 1, file: "out/reports/job-switch.json", rule: "Goal fit = pay + AI + developer tools + helps the world or creativity + remote-first, 0 to 2 points each. Ties: pay, then AI, then name.",
+    ranked: [
+      row("Northwind", 1, fit(2, 2, 2, 1, 2), "region", { where_remote: "North America (this post)" }),
+      row("Contoso", 2, fit(2, 1, 2, 1, 2), "yes", { where_remote: "US + Canada", when: "Top pick · Mon Apr 26" }),
+      row("Fabrikam", 3, fit(1, 1, 2, 1, 2), "yes", { where_remote: "Anywhere", when: "Warm-up · Mon Mar 29", pay_known: false }),
+    ],
+    ask: [row("Litware", 0, fit(2, 2, 1, 1, 2), "ask", { ask_by: addDays(TODAY, 100), canada_note: "Names Remote, no country" })],
+    excluded: [row("Proseware", 0, fit(2, 2, 1, 0, 1), "no", { evidence: "0 of 31 open posts name Canada" })],
+    counts: { yes: 2, region: 1, ask: 1, no: 1 },
+    weeks, this_week: 2, starts: weeks[0].date,
+    phases: [
+      { weeks: "1–3", dates: "three weeks", stage: "Foundations", do: "System design basics and an 8-story bank.", check: "8 stories ready" },
+      { weeks: "4–8", dates: "five weeks", stage: "Staff design", do: "Staff and frontend design drills.", check: "Mock 4 of 5" },
+    ],
+    measures: [
+      { metric: "Study hours per week", baseline: "0 h", target: "5 h a week", pivot: "Under 3 h two weeks in a row: drop a resource", command: "careerbrew jobs metric hours-week" },
+      { metric: "System design mock score", baseline: "No score yet", target: "4 of 5", pivot: "Under 3 of 5: add 4 weeks", command: "careerbrew jobs metric drill-score" },
+    ],
+    before_start: "Block 5 hours a week in your calendar.", problems: [],
+  },
+};
+
+test("US-117: the command center with a job-switch file", async ({ page }) => {
+  await patch(page, "**/api/jobs/search", () => SWITCH);
+  await open(page, "search");
+  await shot(page, "command-center-switch");
+});

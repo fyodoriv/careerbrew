@@ -435,6 +435,8 @@ a.button:active { filter: brightness(0.95); }
 @media (prefers-reduced-motion: reduce) { .working::before { animation: none; } }
 fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 .row-details summary { cursor: pointer; }
+.row-now td { background: var(--accent-soft); }
+.row-now .badge { margin-left: var(--space-2); }
 .row-details dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); margin: var(--space-2) 0 0; }
 .row-details dt { color: var(--muted, inherit); }
 .row-details dd { margin: 0; overflow-wrap: anywhere; }
