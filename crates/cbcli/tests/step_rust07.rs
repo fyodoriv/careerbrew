@@ -672,22 +672,31 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
             "name: synth-plugin\nversion: 0.1.0\n",
         )],
     });
-    assert!(!assert_same(
+    // The narrow handler refuses a sealed home; `plugin_install` serves it
+    // (its lock is ciphertext, compared by size).
+    assert!(assert_same(
         &sealed,
         &["plugin", "add", "~/src"],
-        false,
+        true,
         "sealed"
     ));
-    // A manifest beyond name and version, a bad name and a float version.
-    for (id, manifest) in [
+    // A manifest beyond name and version: `plugin_install` serves it, and
+    // it must match Python. A bad name and a float version go to Python.
+    for (id, manifest, served) in [
         (
             "plugin-add-provides",
             "name: synth-plugin\nversion: 0.1.0\nprovides:\n  rules: rules\n",
+            true,
         ),
-        ("plugin-add-bad-name", "name: Synth\nversion: 0.1.0\n"),
+        (
+            "plugin-add-bad-name",
+            "name: Synth\nversion: 0.1.0\n",
+            false,
+        ),
         (
             "plugin-add-float-version",
             "name: synth-plugin\nversion: 1.0\n",
+            false,
         ),
     ] {
         let files: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
@@ -700,7 +709,11 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
             cli: &[],
             files,
         });
-        assert!(!assert_same(&home, &["plugin", "add", "~/src"], false, id));
+        assert_eq!(
+            assert_same(&home, &["plugin", "add", "~/src"], served, id),
+            served,
+            "{id}"
+        );
     }
     // No manifest, a relative path and a redaction input.
     let home = prepare_setup(&Setup {
@@ -729,10 +742,12 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
             ),
         ],
     });
-    assert!(!assert_same(
+    // `plugin_install` redacts with the terms Python reads, so it serves
+    // this case and must match Python.
+    assert!(assert_same(
         &terms,
         &["plugin", "add", "~/src"],
-        false,
+        true,
         "terms"
     ));
     // Remove: a second plugin left behind, a plugin that is not installed,
@@ -789,7 +804,7 @@ fn plugin_add_negative_controls() {
             (".plaintext", ""),
             (
                 concat!("../ho", "me/src/careerbrew-plugin.yaml"),
-                "name: synth-plugin\nversion: 0.1.0\nextra: x\n",
+                "name: synth-plugin\nversion: 0.1.0\nextends: other\n",
             ),
         ],
     });

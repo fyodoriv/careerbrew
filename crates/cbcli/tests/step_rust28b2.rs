@@ -548,3 +548,106 @@ fn work_collect_with_a_source_that_has_no_kind() {
     let h = home("rust28b2-collect-none", &[ZONE, PLAIN]);
     assert_refused(&h, &["work", "collect"], "work.collect none");
 }
+
+/// Settings for the usual `work collect`: run pages off.
+const COLLECT: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+const GH_SOURCE: (&str, &str) = (
+    "work/sources.yaml",
+    "sources:\n- kind: gh\n  author: \"@me\"\n  limit: 5\n",
+);
+
+/// A fake `gh` that prints `json` for any arguments (and exits `code`).
+fn gh(json: &str, code: i32) -> String {
+    format!("printf '%s' '{json}'\nexit {code}")
+}
+
+const PRS: &str = r#"[{"number": 7, "title": "fix(api): Design review of latency", "url": "https://example.test/synth/repo/pull/7", "createdAt": "2026-11-18T10:00:00Z", "closedAt": null, "state": "merged", "repository": {"nameWithOwner": "synth/repo"}, "isDraft": false}, {"number": 8, "title": "café notes on an incident", "url": "u8", "createdAt": "2026-11-19T10:00:00Z", "state": "open", "repository": {}, "isDraft": true}]"#;
+
+/// rust-28: the usual `work collect` with `gh` sources: new pull requests
+/// appended to the evidence file, the same event rows, and the evidence line.
+#[test]
+fn work_collect_usual_gh_run() {
+    strict(NOW);
+    let mut h = home("rust28b2-collect-gh", &[COLLECT, PLAIN, GH_SOURCE]);
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    assert_same(&h, &["work", "collect"], true, "work.collect gh");
+
+    // A stored row with the same version fields stays; one row is new.
+    let mut h = home(
+        "rust28b2-collect-gh-stored",
+        &[
+            COLLECT,
+            PLAIN,
+            GH_SOURCE,
+            (
+                "work/evidence.jsonl",
+                "{\"draft\": false, \"id\": \"pr:synth/repo#7\", \"kind\": \"pr\", \"state\": \"merged\", \"title\": \"fix(api): Design review of latency\"}\n{\"id\": \"note:x\", \"kind\": \"note\", \"title\": \"a note\"}\n",
+            ),
+        ],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    assert_same(&h, &["work", "collect"], true, "work.collect stored");
+
+    // Two sources that find the same pull requests add each one once.
+    let mut h = home(
+        "rust28b2-collect-gh-twice",
+        &[
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nrun_pages: false\nproject_memory_sync: false\n",
+            ),
+            PLAIN,
+            (
+                "work/sources.yaml",
+                "sources:\n- kind: gh\n- kind: gh\n  limit: \"3\"\n",
+            ),
+        ],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    assert_same(&h, &["work", "collect"], true, "work.collect twice");
+
+    // `gh` finds nothing.
+    let mut h = home("rust28b2-collect-gh-empty", &[COLLECT, PLAIN, GH_SOURCE]);
+    fake_tools(&mut h, &[("gh", &gh("[]", 0))]);
+    assert_same(&h, &["work", "collect"], true, "work.collect empty");
+}
+
+/// The `work collect` cases Python still runs: a failing `gh`, a stored row
+/// a newer copy replaces, run pages on, and a source with a `host`.
+#[test]
+fn work_collect_gh_cases_left_to_python() {
+    strict(NOW);
+    let mut h = home("rust28b2-collect-gh-fail", &[COLLECT, PLAIN, GH_SOURCE]);
+    fake_tools(&mut h, &[("gh", &gh("", 1))]);
+    assert_refused(&h, &["work", "collect"], "work.collect gh fails");
+    let mut h = home(
+        "rust28b2-collect-gh-replace",
+        &[
+            COLLECT,
+            PLAIN,
+            GH_SOURCE,
+            (
+                "work/evidence.jsonl",
+                "{\"draft\": false, \"id\": \"pr:synth/repo#7\", \"kind\": \"pr\", \"state\": \"open\", \"title\": \"fix(api): Design review of latency\"}\n",
+            ),
+        ],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    assert_refused(&h, &["work", "collect"], "work.collect replace");
+    let mut h = home("rust28b2-collect-gh-pages", &[ZONE, PLAIN, GH_SOURCE]);
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    assert_refused(&h, &["work", "collect"], "work.collect pages");
+    let mut h = home(
+        "rust28b2-collect-gh-host",
+        &[
+            COLLECT,
+            PLAIN,
+            (
+                "work/sources.yaml",
+                "sources:\n- kind: gh\n  host: github.example.com\n",
+            ),
+        ],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    assert_refused(&h, &["work", "collect"], "work.collect host");
+}

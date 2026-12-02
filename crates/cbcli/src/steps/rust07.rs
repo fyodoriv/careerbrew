@@ -52,7 +52,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "machine.set" => machine_set(args.text("role")?, args, ctx),
         "plugin.refresh" => plugin_refresh(ctx),
         "machine.split-plugin-evidence" => split_plugin_evidence(args.flag("dry_run"), ctx),
-        "plugin.add" => plugin_add(args, ctx),
+        "plugin.add" => {
+            plugin_add(args, ctx).or_else(|| super::plugin_install::serve_add(args, ctx))
+        }
         "plugin.remove" => plugin_remove(args, ctx),
         _ => None,
     }
