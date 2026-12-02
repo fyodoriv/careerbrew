@@ -1,0 +1,556 @@
+//! `day start --update-only` (`workday/self_update.run` and
+//! `cmd_day_start`), owned by step rust28b: fast-forward careerbrew's own
+//! checkout, then run the same repair commands, and print the same JSON or
+//! text. It serves a home with no installed plugin, no `work_steps` setting
+//! and a `work_checkouts` setting that is absent or names only `careerbrew`,
+//! so the only checkout is careerbrew's own and nothing is redacted.
+//!
+//! Every git call matches `start._git`: the same argv, time limit and
+//! environment, stripped stdout, and `(1, "")` when git cannot start or
+//! runs too long. Each refusal happens before the first git write.
+use crate::args::Parsed;
+use crate::steps::rust14::{get, read_yaml};
+use crate::steps::Ctx;
+use crate::Outcome;
+use careerbrew_vault::canon::Canon;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// `start.NOT_TOUCHED`.
+const NOT_TOUCHED: &[&str] = &[
+    "local changes",
+    "local commits",
+    "diverged",
+    "no upstream",
+    "detached",
+    "fetch failed",
+    "not a git checkout",
+    "missing",
+];
+
+/// `agent_workflows.PRIMARY_AGENTS`.
+const PRIMARY_AGENTS: &[(&str, &str)] = &[("claude-code", ".claude"), ("codex", ".codex")];
+
+fn absent(path: &Path) -> bool {
+    matches!(
+        std::fs::symlink_metadata(path),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound
+    )
+}
+
+/// `start._git`: (exit code, stripped stdout). Python reads stdout as UTF-8;
+/// this reads it lossily, which only differs where Python would crash.
+fn git(where_: &Path, args: &[&str], seconds: u64) -> (i32, String) {
+    let mut cmd = Command::new("git");
+    cmd.arg("-C")
+        .arg(where_)
+        .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let Ok(mut child) = cmd.spawn() else {
+        return (1, String::new());
+    };
+    let mut pipe = child.stdout.take().unwrap();
+    let reader = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = pipe.read_to_end(&mut bytes);
+        bytes
+    });
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+        }
+    };
+    let bytes = reader.join().unwrap_or_default();
+    match status {
+        Some(status) => (
+            status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&bytes).trim().to_owned(),
+        ),
+        None => (1, String::new()),
+    }
+}
+
+/// `start.shown`: the path with the home folder as `~`.
+fn shown(path: &str) -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    if !home.is_empty() && (path == home || path.starts_with(&format!("{home}/"))) {
+        format!("~{}", &path[home.len()..])
+    } else {
+        path.to_owned()
+    }
+}
+
+/// `start.toplevel`: the git checkout that holds `path`, or None.
+fn toplevel(path: &Path) -> Option<String> {
+    let real = careerbrew_setup::resolved(path);
+    let where_ = if real.is_dir() {
+        real
+    } else {
+        real.parent()?.to_path_buf()
+    };
+    if !where_.is_dir() {
+        return None;
+    }
+    let (rc, out) = git(&where_, &["rev-parse", "--show-toplevel"], 10);
+    (rc == 0 && !out.is_empty()).then_some(out)
+}
+
+fn commit(top: &Path) -> String {
+    let (rc, out) = git(top, &["rev-parse", "--short=12", "HEAD"], 10);
+    if rc == 0 {
+        out
+    } else {
+        String::new()
+    }
+}
+
+/// One `start.refresh_one` result.
+struct Refresh {
+    path: String,
+    status: &'static str,
+    before: String,
+    after: String,
+    behind: i64,
+}
+
+/// `start.refresh_one`: fast-forward only; never resets, stashes or discards.
+fn refresh_one(top: &str) -> Refresh {
+    let where_ = PathBuf::from(top);
+    let mut out = Refresh {
+        path: shown(top),
+        status: "",
+        before: String::new(),
+        after: String::new(),
+        behind: 0,
+    };
+    let done = |mut out: Refresh, status| {
+        out.status = status;
+        out
+    };
+    if !where_.is_dir() {
+        return done(out, "missing");
+    }
+    if toplevel(&where_).is_none() {
+        return done(out, "not a git checkout");
+    }
+    out.before = commit(&where_);
+    out.after = out.before.clone();
+    let (rc, branch) = git(&where_, &["symbolic-ref", "--quiet", "--short", "HEAD"], 10);
+    if rc != 0 || branch.is_empty() {
+        return done(out, "detached");
+    }
+    let (rc, _) = git(
+        &where_,
+        &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
+        10,
+    );
+    if rc != 0 {
+        return done(out, "no upstream");
+    }
+    let (rc, dirty) = git(
+        &where_,
+        &["status", "--porcelain", "--untracked-files=no"],
+        30,
+    );
+    if rc != 0 || !dirty.is_empty() {
+        return done(out, "local changes");
+    }
+    let (rc, _) = git(&where_, &["fetch", "--quiet", "--no-tags"], 60);
+    if rc != 0 {
+        return done(out, "fetch failed");
+    }
+    let (_, counts) = git(
+        &where_,
+        &["rev-list", "--left-right", "--count", "HEAD...@{u}"],
+        10,
+    );
+    let parts: Vec<&str> = counts.split_whitespace().collect();
+    let number = |text: &str| -> Option<i64> {
+        let digits = text.strip_prefix('+').unwrap_or(text);
+        if digits.is_empty() || digits.len() > 18 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        digits.parse().ok()
+    };
+    let (ahead, behind) = match parts.as_slice() {
+        [a, b] => match (number(a), number(b)) {
+            (Some(a), Some(b)) => (a, b),
+            _ => return done(out, "fetch failed"),
+        },
+        _ => return done(out, "fetch failed"),
+    };
+    out.behind = behind;
+    if ahead != 0 && behind != 0 {
+        return done(out, "diverged");
+    }
+    if ahead != 0 {
+        return done(out, "local commits");
+    }
+    if behind == 0 {
+        return done(out, "current");
+    }
+    let (rc, _) = git(&where_, &["merge", "--ff-only", "--quiet", "@{u}"], 60);
+    if rc != 0 {
+        return done(out, "local changes");
+    }
+    out.after = commit(&where_);
+    done(out, "fast-forwarded")
+}
+
+/// The `work_checkouts` setting as `config.get` returns it: None refuses a
+/// value this port does not serve (another checkout path would need labels).
+fn wants_self(settings: &Canon) -> Option<bool> {
+    match get(settings, "work_checkouts") {
+        None => Some(true),
+        Some(Canon::List(items)) => {
+            let mut wants = false;
+            for item in items {
+                match item {
+                    Canon::Str(text) if text == "careerbrew" => wants = true,
+                    _ => return None,
+                }
+            }
+            Some(wants)
+        }
+        Some(_) => None,
+    }
+}
+
+/// The file `steps.resolve("/careerbrew")` finds in careerbrew's own
+/// Agentfile inventory, when it reads: its real path. None (outer) refuses:
+/// no owned entry matches, so Python would look in the agent folders.
+fn own_step_file(repo: &Path) -> Option<Option<PathBuf>> {
+    let inventory = careerbrew_setup::workflow::repository(repo).ok()?;
+    if !inventory.problems.is_empty() {
+        return Some(None);
+    }
+    use careerbrew_setup::workflow::Kind;
+    let mut first = None;
+    'search: for (kind, lookup) in [
+        (Kind::Skill, "careerbrew-careerbrew"),
+        (Kind::Skill, "careerbrew"),
+        (Kind::Command, "careerbrew"),
+    ] {
+        for entry in &inventory.entries {
+            let name = match kind {
+                Kind::Skill => entry.path.parent().and_then(Path::file_name),
+                Kind::Command => entry.path.file_stem(),
+            };
+            if entry.kind == kind && name.and_then(|n| n.to_str()) == Some(lookup) {
+                first = Some(entry.path.clone());
+                break 'search;
+            }
+        }
+    }
+    let path = first?;
+    let readable = careerbrew_setup::workflow::read(&path, repo, None)
+        .ok()
+        .is_some_and(|bytes| String::from_utf8(bytes).is_ok());
+    Some(readable.then(|| careerbrew_setup::resolved(&path)))
+}
+
+/// `agent_workflows.primary_agent_roots()` is not empty. None refuses a
+/// state file this port could read otherwise.
+fn any_primary_agent(home: &Path) -> Option<bool> {
+    let state_path = home.join(".config/agentbrew/state.yaml");
+    let state = if absent(&state_path) {
+        Canon::Map(Vec::new())
+    } else {
+        let text = std::fs::read_to_string(&state_path).ok()?;
+        match careerbrew_vault::json_yaml::yaml_read(&text).ok()? {
+            Canon::Null => Canon::Map(Vec::new()),
+            other => other,
+        }
+    };
+    let records = match &state {
+        Canon::Map(_) => match get(&state, "agents") {
+            Some(Canon::List(items)) => items.clone(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    for (name, folder) in PRIMARY_AGENTS {
+        // `by_name`: the last record with this name wins, as in a dict.
+        let record = records.iter().rev().find(|r| {
+            matches!(r, Canon::Map(_)) && matches!(get(r, "name"), Some(Canon::Str(n)) if n == name)
+        });
+        let field = |key: &str| record.and_then(|r| get(r, key));
+        let detected = field("detected");
+        if matches!(detected, Some(Canon::Bool(false))) {
+            continue;
+        }
+        let configured = match field("skillsDir") {
+            Some(Canon::Str(text)) if !text.is_empty() => Some(text.clone()),
+            None | Some(Canon::Null) | Some(Canon::Str(_)) | Some(Canon::Bool(false)) => {
+                match field("commandsDir") {
+                    Some(Canon::Str(text)) if !text.is_empty() => Some(text.clone()),
+                    None | Some(Canon::Null) | Some(Canon::Str(_)) | Some(Canon::Bool(false)) => {
+                        None
+                    }
+                    Some(_) => return None,
+                }
+            }
+            Some(_) => return None,
+        };
+        let root = match configured {
+            Some(text) => {
+                let expanded = if text == "~" || text.starts_with("~/") {
+                    format!("{}{}", home.display(), &text[1..])
+                } else if text.starts_with('~') {
+                    return None;
+                } else {
+                    text
+                };
+                if !expanded.starts_with('/') {
+                    return None;
+                }
+                let path = PathBuf::from(expanded);
+                path.parent().map(Path::to_path_buf).unwrap_or(path)
+            }
+            None => home.join(folder),
+        };
+        if root.is_dir() || matches!(detected, Some(Canon::Bool(true))) {
+            return Some(true);
+        }
+    }
+    Some(false)
+}
+
+/// `shutil.which(name)` on `PATH`.
+fn which(name: &str) -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let path = std::env::var("PATH").ok()?;
+    path.split(':').find_map(|dir| {
+        let dir = if dir.is_empty() { "." } else { dir };
+        let candidate = Path::new(dir).join(name);
+        let meta = std::fs::metadata(&candidate).ok()?;
+        (meta.is_file() && meta.permissions().mode() & 0o111 != 0).then_some(candidate)
+    })
+}
+
+/// `day start --update-only` with or without `--json`.
+pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let json = args.flag("json");
+    if !json && ctx.redact_inputs_present() {
+        return None; // `say` runs `privacy.redact`
+    }
+    if !absent(&ctx.root.join("plugins.lock.json")) {
+        return None;
+    }
+    let settings = read_yaml(&ctx.root, "settings.yaml")?;
+    match get(&settings, "work_steps") {
+        None => {}
+        Some(Canon::List(items)) if items.is_empty() => {}
+        _ => return None,
+    }
+    let wants_self = wants_self(&settings)?;
+    let repo = crate::steps::unowned::repo_root()?;
+    let home = PathBuf::from(std::env::var("HOME").ok()?);
+    if !home.is_absolute() {
+        return None;
+    }
+    let step_file = own_step_file(&repo)?;
+    let agents = any_primary_agent(&home)?;
+    let agentbrew = which("agentbrew");
+
+    // `start.checkouts(declared)`: careerbrew's own checkout, then the
+    // `/careerbrew` step's source.
+    let self_top = toplevel(&repo);
+    let mut top: Option<String> = None;
+    let mut reasons: Vec<String> = Vec::new();
+    if wants_self {
+        if let Some(found) = &self_top {
+            top = Some(found.clone());
+            reasons.push("careerbrew".to_owned());
+        }
+    }
+    if let Some(file) = step_file {
+        // `plugins.plugins_dir()` makes its folder; `_copies` resolves both.
+        let plugins = ctx.root.join("plugins");
+        std::fs::create_dir_all(&plugins).ok()?;
+        let commands = match std::env::var("CAREERBREW_COMMANDS_DIR") {
+            Ok(dir) if dir.starts_with('/') => PathBuf::from(dir),
+            Ok(dir) if dir.is_empty() => repo.join(".claude/commands"),
+            Ok(_) => return None,
+            Err(_) => repo.join(".claude/commands"),
+        };
+        let copies = [
+            careerbrew_setup::resolved(&plugins),
+            careerbrew_setup::resolved(&commands),
+        ];
+        if !copies.iter().any(|c| file.starts_with(c)) {
+            if let Some(found) = toplevel(&file) {
+                if self_top.as_deref() != Some(found.as_str()) || wants_self {
+                    match &top {
+                        Some(t) if *t == found => {}
+                        Some(_) => return None, // a second checkout would need labels
+                        None => top = Some(found),
+                    }
+                    reasons.push("step:/careerbrew".to_owned());
+                }
+            }
+        }
+    }
+    let own = self_top
+        .clone()
+        .unwrap_or_else(|| repo.display().to_string());
+    let found: Vec<(String, Vec<String>)> = match top {
+        Some(t) if t == own => vec![(t, reasons)],
+        Some(_) => return None,
+        None => vec![(own, vec!["careerbrew".to_owned()])],
+    };
+
+    let mut refresh = Vec::new();
+    let mut changed = Vec::new();
+    for (top, why) in &found {
+        let result = refresh_one(top);
+        if result.status == "fast-forwarded" {
+            let (rc, names) = git(
+                Path::new(top),
+                &["diff", "--name-only", &result.before, &result.after],
+                60,
+            );
+            if rc == 0 {
+                for name in names.lines() {
+                    if name.ends_with(".md") {
+                        let joined = Path::new(top).join(name);
+                        changed.push(shown(&joined.display().to_string()));
+                    }
+                }
+            }
+        }
+        refresh.push((result, why.clone()));
+    }
+    let refused = refresh.iter().any(|(r, _)| NOT_TOUCHED.contains(&r.status));
+    let updated = refresh.iter().any(|(r, _)| r.status == "fast-forwarded");
+    let mut ok = !refused;
+    let mut repairs: Vec<(String, bool)> = Vec::new();
+    if !refused {
+        let mut commands: Vec<(&str, Vec<String>)> = vec![
+            ("dependencies", vec!["uv".into(), "sync".into()]),
+            (
+                "launcher",
+                vec!["bash".into(), "scripts/install-launcher.sh".into()],
+            ),
+            (
+                "plugins",
+                ["uv", "run", "careerbrew", "plugin", "refresh"]
+                    .map(String::from)
+                    .to_vec(),
+            ),
+        ];
+        let mut blocked = false;
+        if agents && repo.join("Agentfile.yaml").is_file() {
+            match &agentbrew {
+                None => {
+                    ok = false;
+                    repairs.push(("agent commands: install agentbrew".into(), false));
+                    blocked = true;
+                }
+                Some(path) => commands.push((
+                    "agent commands",
+                    vec![path.display().to_string(), "sync".into()],
+                )),
+            }
+        }
+        if !blocked {
+            for (name, argv) in commands {
+                let mut good = careerbrew_setup::preflight::repair(&argv, &repo);
+                if good && name == "launcher" {
+                    good = careerbrew_setup::preflight::launcher_ready();
+                }
+                repairs.push((name.to_owned(), good));
+                if !good {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+    }
+
+    let mut stdout = String::new();
+    if json {
+        let mut out = format!("{{\"ok\": {ok}, \"updated\": {updated}, \"changed_files\": [");
+        for (i, name) in changed.iter().enumerate() {
+            if i > 0 {
+                out.push_str(", ");
+            }
+            crate::render::py_string(name, &mut out);
+        }
+        out.push_str("], \"refresh\": [");
+        for (i, (r, why)) in refresh.iter().enumerate() {
+            if i > 0 {
+                out.push_str(", ");
+            }
+            out.push_str("{\"path\": ");
+            crate::render::py_string(&r.path, &mut out);
+            out.push_str(", \"status\": ");
+            crate::render::py_string(r.status, &mut out);
+            out.push_str(", \"before\": ");
+            crate::render::py_string(&r.before, &mut out);
+            out.push_str(", \"after\": ");
+            crate::render::py_string(&r.after, &mut out);
+            out.push_str(&format!(", \"behind\": {}, \"for\": [", r.behind));
+            for (j, reason) in why.iter().enumerate() {
+                if j > 0 {
+                    out.push_str(", ");
+                }
+                crate::render::py_string(reason, &mut out);
+            }
+            out.push_str("]}");
+        }
+        out.push_str("], \"repairs\": [");
+        for (i, (name, good)) in repairs.iter().enumerate() {
+            if i > 0 {
+                out.push_str(", ");
+            }
+            out.push_str("{\"check\": ");
+            crate::render::py_string(name, &mut out);
+            out.push_str(&format!(", \"ok\": {good}}}"));
+        }
+        out.push_str("]}\n");
+        stdout = out;
+    } else {
+        let yes = if updated { "yes" } else { "no" };
+        stdout.push_str(&format!("updated: {yes}\n"));
+        for name in &changed {
+            stdout.push_str(&format!("  changed: {name}\n"));
+        }
+        for (r, _) in &refresh {
+            stdout.push_str(&format!("  {}: {}\n", r.path, r.status));
+        }
+        for (name, good) in &repairs {
+            let note = if *good {
+                "ok"
+            } else {
+                "failed; repair this before starting /work"
+            };
+            stdout.push_str(&format!("  {name}: {note}\n"));
+        }
+        stdout.push_str("Re-read commands/work.md and the careerbrew-work-day skill after updated: yes; then read the new day plan.\n");
+    }
+    Some(Outcome {
+        stdout,
+        stderr: String::new(),
+        code: if ok { 0 } else { 1 },
+        emit_event: true,
+    })
+}
