@@ -89,28 +89,16 @@ fn work_project_absorb_with_no_project() {
     }
 }
 
+/// A named project and saved projects are served by the absorb write path
+/// (`step_rust28absorb.rs`); a link still goes to Python.
 #[test]
-fn work_project_absorb_refuses_a_named_project_or_saved_projects() {
+fn work_project_absorb_refuses_a_link() {
     strict(NOW);
     let h = home("rust28e-absorb-refused", &[ZONE, PLAIN]);
     assert_refused(
         &h,
-        &["work", "project", "absorb", "alpha", "t1234"],
-        "work.project.absorb named",
-    );
-    assert_refused(
-        &h,
         &["work", "project", "absorb", "https://example.com/x"],
         "work.project.absorb link",
-    );
-    let h = home(
-        "rust28e-absorb-saved",
-        &[ZONE, PLAIN, ("work/projects.yaml", "projects: {}\n")],
-    );
-    assert_refused(
-        &h,
-        &["work", "project", "absorb", "t1234"],
-        "work.project.absorb saved",
     );
 }
 

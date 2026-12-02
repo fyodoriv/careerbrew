@@ -99,7 +99,7 @@ fn shown(path: &str) -> String {
 }
 
 /// `start.toplevel`: the git checkout that holds `path`, or None.
-fn toplevel(path: &Path) -> Option<String> {
+pub(crate) fn toplevel(path: &Path) -> Option<String> {
     let real = careerbrew_setup::resolved(path);
     let where_ = if real.is_dir() {
         real
@@ -113,7 +113,7 @@ fn toplevel(path: &Path) -> Option<String> {
     (rc == 0 && !out.is_empty()).then_some(out)
 }
 
-fn commit(top: &Path) -> String {
+pub(crate) fn commit(top: &Path) -> String {
     let (rc, out) = git(top, &["rev-parse", "--short=12", "HEAD"], 10);
     if rc == 0 {
         out

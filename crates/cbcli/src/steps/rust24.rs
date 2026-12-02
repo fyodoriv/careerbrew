@@ -172,7 +172,7 @@ pub(super) fn said(stdout: String, code: i32) -> Option<Outcome> {
 
 /// Printable ASCII only: it prints the same under every locale, and
 /// Python's `str.strip` and `len` read it as Rust does.
-fn printable(text: &str) -> bool {
+pub(super) fn printable(text: &str) -> bool {
     text.chars().all(|c| (' '..='~').contains(&c))
 }
 
@@ -192,14 +192,14 @@ fn emit(ctx: &Ctx, event: &str, fields: &[(&str, &str)]) {
 }
 
 /// A string in `json.dumps` form.
-fn quoted(text: &str) -> String {
+pub(super) fn quoted(text: &str) -> String {
     let mut out = String::new();
     crate::render::py_string(text, &mut out);
     out
 }
 
 /// `emit` with values already in `json.dumps` form (an int field).
-fn emit_json(ctx: &Ctx, event: &str, fields: &[(&str, String)]) {
+pub(super) fn emit_json(ctx: &Ctx, event: &str, fields: &[(&str, String)]) {
     if !ctx.env.caps.events_on {
         return;
     }
@@ -259,7 +259,7 @@ fn cli_error(ctx: &Ctx, command: &str, class: &str, message: &str) -> Option<Out
     })
 }
 
-fn project_error(ctx: &Ctx, message: &str) -> Option<Outcome> {
+pub(super) fn project_error(ctx: &Ctx, message: &str) -> Option<Outcome> {
     cli_error(ctx, "work.project", "projecterror", message)
 }
 
@@ -280,7 +280,7 @@ pub(super) fn vault_context() -> Option<Context> {
 }
 
 /// Python's truth value of a loaded value.
-fn truthy(value: &Canon) -> bool {
+pub(super) fn truthy(value: &Canon) -> bool {
     match value {
         Canon::Null => false,
         Canon::Bool(b) => *b,
@@ -324,7 +324,7 @@ pub(super) fn absent(path: &Path) -> bool {
 
 /// `store.read_yaml(path, {}) or {}` as a map of distinct string keys;
 /// None on a read error or another shape.
-fn read_map(store: &Store, path: &Path) -> Option<Pairs> {
+pub(super) fn read_map(store: &Store, path: &Path) -> Option<Pairs> {
     if absent(path) {
         return Some(Vec::new());
     }
@@ -337,7 +337,7 @@ fn read_map(store: &Store, path: &Path) -> Option<Pairs> {
 
 /// `paths.sub(...)`: Python makes the parent folders. None when a part
 /// exists as anything but a folder.
-fn make_dirs(root: &Path, parts: &[&str]) -> Option<()> {
+pub(super) fn make_dirs(root: &Path, parts: &[&str]) -> Option<()> {
     let mut at: PathBuf = root.to_path_buf();
     for part in parts {
         at = at.join(part);
@@ -444,7 +444,7 @@ pub(super) fn load_projects(store: &Store, root: &Path) -> Option<Vec<(String, C
 
 /// `projects._get`'s `ProjectError` text, or None when the project exists.
 /// The names it lists must print the same: printable ASCII.
-fn unknown_text(every: &[(String, Canon)], name: &str) -> Option<Option<String>> {
+pub(super) fn unknown_text(every: &[(String, Canon)], name: &str) -> Option<Option<String>> {
     if every.iter().any(|(n, _)| n == name) {
         return Some(None);
     }
@@ -486,7 +486,7 @@ fn not_prep(every: &[(String, Canon)], name: &str) -> Option<String> {
 
 /// Takes `work/.projects.yaml.lock` as `projects.locked()` does (making
 /// `work/` first), and runs `f` under it.
-fn under_lock<T>(ctx: &Ctx, f: impl FnOnce() -> T) -> Option<T> {
+pub(super) fn under_lock<T>(ctx: &Ctx, f: impl FnOnce() -> T) -> Option<T> {
     make_dirs(&ctx.root, &["work"])?;
     let lock = ctx.root.join("work").join(".projects.yaml.lock");
     careerbrew_vault::lock::with_exact_lock(&lock, f).ok()
@@ -785,7 +785,7 @@ fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<O
 }
 
 /// `store.write_yaml(path(), {"projects": projects})`.
-fn save_yaml(every: &[(String, Canon)]) -> Option<String> {
+pub(super) fn save_yaml(every: &[(String, Canon)]) -> Option<String> {
     let projects = every
         .iter()
         .map(|(name, record)| (Canon::Str(name.clone()), record.clone()))
@@ -797,7 +797,10 @@ fn save_yaml(every: &[(String, Canon)]) -> Option<String> {
 }
 
 /// The named record as a map of distinct string keys, to change in place.
-fn record_mut<'a>(every: &'a mut [(String, Canon)], name: &str) -> Option<&'a mut Pairs> {
+pub(super) fn record_mut<'a>(
+    every: &'a mut [(String, Canon)],
+    name: &str,
+) -> Option<&'a mut Pairs> {
     let record = &mut every.iter_mut().find(|(n, _)| n == name)?.1;
     plain_map(record)?;
     match record {
@@ -806,7 +809,7 @@ fn record_mut<'a>(every: &'a mut [(String, Canon)], name: &str) -> Option<&'a mu
     }
 }
 
-fn get_mut<'a>(pairs: &'a mut Pairs, key: &str) -> Option<&'a mut Canon> {
+pub(super) fn get_mut<'a>(pairs: &'a mut Pairs, key: &str) -> Option<&'a mut Canon> {
     pairs
         .iter_mut()
         .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
@@ -814,14 +817,14 @@ fn get_mut<'a>(pairs: &'a mut Pairs, key: &str) -> Option<&'a mut Canon> {
 }
 
 /// `p[key] = value`: a key already there keeps its place.
-fn put(pairs: &mut Pairs, key: &str, value: Canon) {
+pub(super) fn put(pairs: &mut Pairs, key: &str, value: Canon) {
     match get_mut(pairs, key) {
         Some(slot) => *slot = value,
         None => pairs.push((Canon::Str(key.into()), value)),
     }
 }
 
-fn pop(pairs: &mut Pairs, key: &str) {
+pub(super) fn pop(pairs: &mut Pairs, key: &str) {
     pairs.retain(|(k, _)| !matches!(k, Canon::Str(k) if k == key));
 }
 
@@ -836,7 +839,7 @@ fn put_opt(pairs: &mut Pairs, key: &str, value: &str) {
 
 /// The task ids `priorities.load()` reads, when every task is a map with
 /// a string id and no old `link` field (`_migrate` would rewrite it).
-fn task_ids(store: &Store, root: &Path) -> Option<Vec<String>> {
+pub(super) fn task_ids(store: &Store, root: &Path) -> Option<Vec<String>> {
     let top = read_map(store, &root.join("work").join("tasks.yaml"))?;
     let tasks = match get(&top, "tasks") {
         None => return Some(Vec::new()),

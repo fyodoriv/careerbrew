@@ -28,6 +28,9 @@
 //! command runs, nothing closes), `day render` with `run_pages` off (the
 //! summary line, no page) and `day end` on a day that already ended (one
 //! line, no loop). Each reuses the plan home checks above.
+//!
+//! rust-28 adds the text of `day run` (`day_run`, routed from `rust28b2`)
+//! over the same plan, with each step's source checkout commit.
 use super::rust14::{
     cli_error, event_version_ok, get, inputs_ok, int, iso, list, printable, read_json, read_yaml,
     string, written,
@@ -966,6 +969,8 @@ fn history_ok(data: &Value) -> bool {
 /// opens.
 struct Plan {
     steps: Vec<Value>,
+    /// How many stages `stages.build` made (`len(plan["stages"])`).
+    stages: usize,
     names: Vec<String>,
     prior: String,
 }
@@ -1030,7 +1035,8 @@ fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         .unwrap_or(30);
     let found = careerbrew_workday::steps::declared(root, &configured, &[], timeout).ok()?;
     let late = std::collections::BTreeSet::new();
-    let (steps, _) = careerbrew_workday::stages::build(&found, &late).ok()?;
+    let (steps, stages) = careerbrew_workday::stages::build(&found, &late).ok()?;
+    let stages = stages.len();
     let names = steps
         .iter()
         .map(|s| s.get("step").and_then(Value::as_str).map(str::to_owned))
@@ -1043,6 +1049,7 @@ fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     }
     Some(Plan {
         steps,
+        stages,
         names,
         prior: prior.to_string(),
     })
@@ -1064,6 +1071,155 @@ fn plan_locks(root: &Path, plan: &Plan) -> Option<()> {
             .ok()?;
     }
     Some(())
+}
+
+// ---------- day run (rust-28) ----------
+
+/// `start.step_source` for a step with no plugin: the checkout that holds
+/// the step's file, unless the file is one of careerbrew's plugin copies
+/// (`start._copies`).
+fn step_source(root: &Path, step: &Value) -> Option<Option<String>> {
+    let Some(path) = step.get("path").and_then(Value::as_str) else {
+        return Some(None);
+    };
+    let home = std::env::var("HOME").ok()?;
+    let expanded = if path == "~" || path.starts_with("~/") {
+        format!("{}{}", home.trim_end_matches('/'), &path[1..])
+    } else if path.starts_with('/') {
+        path.to_owned()
+    } else {
+        return None;
+    };
+    let real = careerbrew_setup::resolved(Path::new(&expanded));
+    let repo = crate::steps::unowned::repo_root()?;
+    let commands = match std::env::var("CAREERBREW_COMMANDS_DIR") {
+        Ok(dir) if dir.starts_with('/') => std::path::PathBuf::from(dir),
+        Ok(dir) if dir.is_empty() => repo.join(".claude/commands"),
+        Ok(_) => return None,
+        Err(_) => repo.join(".claude/commands"),
+    };
+    // `plugins.plugins_dir()` makes its folder.
+    let plugins = root.join("plugins");
+    std::fs::create_dir_all(&plugins).ok()?;
+    let copies = [
+        careerbrew_setup::resolved(&plugins),
+        careerbrew_setup::resolved(&commands),
+    ];
+    if copies.iter().any(|c| real.starts_with(c)) {
+        return Some(None);
+    }
+    Some(super::rust28b::start::toplevel(&real))
+}
+
+/// `day run` (text) for the plan home `plan` accepts, with business text
+/// hidden: `cmd_day_run`'s lines. `--json` (its `start_of_day` runs the
+/// shell and MCP preflight) stays with Python.
+pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use chrono::Datelike;
+    if args.flag("json") || !business_hidden(ctx) {
+        return None;
+    }
+    let root = ctx.root.as_path();
+    let plan = plan(ctx)?;
+    let day = careerbrew_workday::today();
+    let at = careerbrew_workday::now();
+    let mut sources = Vec::new();
+    for step in &plan.steps {
+        let from = step.get("from").and_then(Value::as_str)?;
+        if !matches!(from, "careerbrew" | "settings") {
+            return None;
+        }
+        sources.push(step_source(root, step)?);
+    }
+    let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
+    let open = careerbrew_workday::questions::open_records(root, day).ok()?;
+    let handled = careerbrew_workday::status::handled(root, day).ok()?;
+    plan_locks(root, &plan)?;
+    let counts = careerbrew_workday::status::counts(&rows);
+    let count = |key: &str| counts.get(key).copied();
+    let weekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let month = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let title = format!(
+        "Work day {} {} {}",
+        weekday[day.weekday().num_days_from_monday() as usize],
+        month[day.month0() as usize],
+        day.day()
+    );
+    let mut text = format!(
+        "{title} (personal machine): {} step(s); {} done, {} running, {} waiting, {} blocked, {} failed, {} need(s) you\n",
+        plan.steps.len(),
+        count("done")?,
+        count("running")?,
+        count("waiting")?,
+        count("blocked")?,
+        count("failed")?,
+        count("needs_you")?,
+    );
+    text.push_str("Personal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n");
+    for name in careerbrew_workday::steps::missing_about(&plan.steps) {
+        text.push_str(&format!("warn: {name} has no `about` and its file has no description; add `about:` to its work step (docs/plugins.md)\n"));
+    }
+    for (n, ((step, row), source)) in plan.steps.iter().zip(&rows).zip(&sources).enumerate() {
+        let name = step.get("step").and_then(Value::as_str)?;
+        let from = step.get("from").and_then(Value::as_str)?;
+        let status = row.get("status").and_then(Value::as_str)?;
+        let stage = step.get("stage").and_then(Value::as_i64)?;
+        let origin = if from == "careerbrew" {
+            String::new()
+        } else {
+            format!(" (from {from})")
+        };
+        let missing = if step.get("path").and_then(Value::as_str).is_some() {
+            ""
+        } else {
+            "  [not installed here]"
+        };
+        let long = step.get("long_running").and_then(Value::as_bool)?;
+        let overdue = if long {
+            false
+        } else {
+            let minutes = step.get("timeout").and_then(Value::as_i64)?;
+            careerbrew_workexec::gate::overdue(row, minutes, at)
+        };
+        let flag = if overdue {
+            "  [overdue: run careerbrew day check]"
+        } else {
+            ""
+        };
+        let commit = source
+            .as_ref()
+            .map(|top| super::rust28b::start::commit(Path::new(top)))
+            .unwrap_or_default();
+        let src = if commit.is_empty() {
+            String::new()
+        } else {
+            format!("  [{}]", commit.chars().take(8).collect::<String>())
+        };
+        text.push_str(&format!(
+            "  {}. {name:<24} {status:<8} stage {stage}{origin}{missing}{flag}{src}\n",
+            n + 1
+        ));
+    }
+    text.push_str(&format!(
+        "stages: {}; why each step waits: careerbrew day run --json (steps[].why)\n",
+        plan.stages
+    ));
+    if !open.is_empty() {
+        text.push_str(&format!(
+            "questions: {} open; ask them once after the last step: careerbrew day question recheck\n",
+            open.len()
+        ));
+    }
+    if !handled.is_empty() {
+        text.push_str(&format!(
+            "handled today: {} checkout(s) or PR(s); later steps skip them\n",
+            handled.len()
+        ));
+    }
+    text.push_str("agents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n");
+    Some(out(text, 0))
 }
 
 /// `_workday_fail`: `error: <msg> (breaks <story>)`, exit 2.
