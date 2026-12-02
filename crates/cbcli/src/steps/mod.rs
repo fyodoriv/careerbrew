@@ -71,6 +71,7 @@ pub mod rust28c_ready;
 pub mod rust28e;
 pub mod rust28e2;
 pub mod rust28e3;
+pub mod rust28absorb;
 pub mod rust28ework;
 pub mod rust28f;
 pub mod rust28g;

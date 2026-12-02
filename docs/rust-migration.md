@@ -3585,9 +3585,24 @@ project write. Since #452 it also runs `work project import <file.csv>`
 (printable ASCII, no quotes) whose rows all pass Python's checks: it adds
 and updates the records (a new one gets a fresh `incarnation_id`), saves
 `work/projects.yaml` in a plaintext or a sealed folder, and writes the same
-lines and `work.project` row. A row problem, a JSON file, a quoted CSV, a
-Google Sheets read, every absorb write, and all of `work linkedin` (a model
-call and a fresh Fernet token) still exit 64, so Python runs them.
+lines and `work.project` row. A row problem, a JSON file, a quoted CSV and a
+Google Sheets read still exit 64, so Python runs them.
+
+**rust-28e absorb write (2026-12-01, #452,
+`crates/cbcli/src/steps/rust28absorb.rs`):** `work project absorb` now runs
+in Rust for an agent's run (stdout is no terminal and no plugin is
+installed, so Python reads nothing) of a task id, a tracker key or a
+`#channel`, named or matched: it links the task (`link_task`), or adds the
+source when it is new and stamps it "ref only" (`add_source`, then `check`),
+under the same `work/.projects.yaml.lock`, in a plaintext or a sealed
+folder, with the same lines and `work.project` rows. The match, tie and
+unknown-project lines take no lock, as in Python. `work linkedin --since`
+with a value that is not a date prints Python's line (exit 2). Still Python
+(exit 64): a link, a file or an `owner/repo` ref, a terminal run or an
+installed plugin (Python then reads the source), saved sources that
+`normalize_sources` would rewrite or that hold a link, and every other
+`work linkedin` run (a model call). Both routes stay in the narrow row.
+Parity cases: `crates/cbcli/tests/step_rust28absorb.rs`.
 
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
 

@@ -54,7 +54,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     match name {
         "work.project.import" => project_import(args, ctx),
-        "work.project.absorb" => project_absorb(args, ctx),
+        "work.project.absorb" => {
+            project_absorb(args, ctx).or_else(|| super::rust28absorb::absorb(args, ctx))
+        }
+        "work.linkedin" => super::rust28absorb::linkedin(args, ctx),
         _ => None,
     }
 }
