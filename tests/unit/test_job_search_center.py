@@ -200,3 +200,13 @@ def test_a_broken_job_switch_file_says_so_and_shows_nothing_else():
     assert got["ranked"] == [] and got["weeks"] == [] and "CANARYBROKEN" not in str(got)
     _switch("2026-12-02", {"version": 2, "companies": SWITCH["companies"]})
     assert center.build(TODAY)["switch"]["ranked"] == [], "an unknown version is refused, not guessed"
+
+
+def test_a_job_switch_file_puts_this_study_week_in_the_next_actions_instead_of_choose():
+    _switch("2026-12-02", SWITCH)
+    ids = [a["id"] for a in center.build(TODAY)["next"]]
+    assert "choose" not in ids, "the ranked shortlist is the choice"
+    week = next(a for a in center.build(TODAY)["next"] if a["id"] == "study-week")
+    assert week["do"] == "Study week 1: main 1" and "5 h planned" in week["why"]
+    early = center.next_actions({**center.build(date(2026, 12, 1)), "target": {"start": "2027-04-05", "milestones": []}, "hours": {"set": True, "week": 0, "plan": 0}}, date(2026, 12, 1))
+    assert early[0]["id"] == "study-start" and early[0]["date"] == "2026-12-07" and early[0]["why"] == "Block 5 hours a week."

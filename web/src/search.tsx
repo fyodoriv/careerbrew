@@ -21,7 +21,8 @@ const days = (n: number) => (n === 0 ? "today" : n > 0 ? `in ${n} day${n === 1 ?
 // The job switch (careerbrew.jobs.center.switch): companies ranked by goal fit, the Canada gate, and the study plan.
 const CANADA_WORD: Record<CanadaWord, string> = { yes: "Yes", region: "Region", ask: "Ask", no: "No" };
 const CANADA_BADGE: Record<CanadaWord, string> = { yes: "badge badge-yes", region: "badge badge-keep", ask: "badge", no: "badge" };
-const FIT_NAMES = [["pay", "Pay"], ["ai", "AI"], ["dev", "Dev tools"], ["world", "World/creativity"], ["remote", "Remote-first"]] as const;
+// Short names keep the Goal fit column narrow; the rule line above the table says what each one means.
+const FIT_NAMES = [["pay", "Pay"], ["ai", "AI"], ["dev", "Dev"], ["world", "World"], ["remote", "Remote"]] as const;
 const SHOWN_WEEKS = 4;
 
 const fitParts = (c: SwitchCompany) => FIT_NAMES.map(([k, name]) => `${name} ${c.fit[k]}${k === "pay" && !c.pay_known ? "?" : ""}`).join(" · ");

@@ -393,7 +393,7 @@ def switch(today: date) -> dict[str, Any] | None:
     out["ranked"] = [{**c, "rank": i + 1} for i, c in enumerate(ranked)]
     out["ask"] = sorted((c for c in companies if c["canada"] == "ask"), key=lambda c: (c["ask_by"] or "9999", c["company"].lower()))
     out["excluded"] = sorted((c for c in companies if c["canada"] == "no"), key=lambda c: c["company"].lower())
-    out["rule"] = "Goal fit = pay + AI + developer tools + helps the world or creativity + remote-first, 0 to 2 points each. Ties: pay, then AI, then name."
+    out["rule"] = "Goal fit = Pay + AI + Dev (developer tools) + World (helps the world or creativity) + Remote (remote-first), 0 to 2 points each; Pay 0? means pay is not posted. Ties: pay, then AI, then name."
     weeks = [w for r in _list(data, "weeks") if (w := _week(r, today))]
     weeks.sort(key=lambda w: w["date"])
     out["weeks"] = weeks
@@ -486,6 +486,13 @@ def next_actions(c: dict[str, Any], today: date) -> list[dict[str, Any]]:
         out.append({"id": "start", "do": "Start the search clock and the week plan", "why": "hours, the funnel, and the pivot lines count from the start day", "command": "careerbrew jobs plan", "link": None})
     for line in pipe["lines"][:1]:
         out.append({"id": f"line-{line['id']}", "do": "Review the approach: a pivot line is crossed", "why": line["rule"], "command": "careerbrew jobs week", "link": None})
+    sw = c.get("switch")
+    now = next((w for w in sw["weeks"] if w["now"]), None) if sw else None
+    if now:
+        why = [now["stage"], f"done when: {now['check']}" if now["check"] else "", f"{now['hours']:g} h planned" if now["hours"] is not None else ""]
+        out.append({"id": "study-week", "do": f"Study week {now['week']}: {now['main']}", "why": "; ".join(x for x in why if x), "command": None, "link": None})
+    elif sw and sw["starts"] and sw["starts"] > today.isoformat():
+        out.append({"id": "study-start", "do": "Get ready: your study plan starts soon", "why": sw["before_start"] or "the study plan below starts on this day", "command": None, "link": None, "date": sw["starts"]})
     due = next((m for m in t["milestones"] if m["state"] == "next" and m["days"] <= 14 and m["id"] != "start"), None)
     if due:
         out.append({"id": f"milestone-{due['id']}", "do": due["label"], "why": f"due in {due['days']} day(s) on the timeline", "command": None, "link": None, "date": due["date"]})
@@ -501,7 +508,7 @@ def next_actions(c: dict[str, Any], today: date) -> list[dict[str, Any]]:
         )
     if opens["scanned"] is None or (opens["days_old"] or 0) >= STALE_DAYS:
         out.append({"id": "scan", "do": "Scan for new openings", "why": "no scan yet" if opens["scanned"] is None else f"the last scan is {opens['days_old']} days old", "command": "careerbrew jobs scan", "link": None})
-    if not c["companies_chosen"]:
+    if not c["companies_chosen"] and not (sw and sw["ranked"]):  # a job-switch shortlist is the choice
         if c["picked"]:
             out.append({"id": "choose", "do": "Re-plan the season with the jobs you chose", "why": f"{c['picked']} chosen job(s) are not in the strategy yet", "command": "careerbrew jobs strategy", "link": None})
         else:
