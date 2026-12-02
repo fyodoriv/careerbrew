@@ -98,7 +98,7 @@ function SwitchCompanies({ s }: { s: JobSwitch }) {
           <h3>Ask first</h3>
           <p className="muted small">Their posts name neither Canada nor a region that holds it. Ask the recruiter; apply only on a yes.</p>
           <ul className="rows">{s.ask.map((c) => (
-            <li key={c.company}><strong>{c.company}</strong>{c.ask_by ? `: ask by ${friendlyDay(c.ask_by)}` : ""}. Goal fit {c.score}/10. {c.canada_note}{c.canada_url && <> <a href={c.canada_url} rel="noreferrer noopener" target="_blank">{c.canada_label || "Job post"}</a></>}</li>
+            <li key={c.company}><strong>{c.company}</strong>{c.ask_by ? `: ask by ${friendlyDay(c.ask_by)}` : ""}. Goal fit {c.score}/10. {c.canada_note || c.where_remote}{c.evidence && <>. Their post: “{c.evidence}”</>}{c.canada_url && <> <a href={c.canada_url} rel="noreferrer noopener" target="_blank">{c.canada_label || "Job post"}</a></>}</li>
           ))}</ul>
         </>
       )}
