@@ -40,6 +40,7 @@ use careerbrew_web as _;
 use careerbrew_workday as _;
 use careerbrew_workexec as _;
 
+pub mod machine_facts;
 pub mod rust02;
 pub mod rust04;
 pub mod rust05;

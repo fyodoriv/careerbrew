@@ -3697,20 +3697,26 @@ or agent fragment, and settings it cannot read as Python does.
 
 **rust-28c, `machine.ready` (issue #388):** routes `native`
 (`crates/cbcli/src/steps/rust28c_ready.rs`, cases in
-`crates/cbcli/tests/step_rust28c_ready.rs`). It serves a data folder with no
-redaction input (no `profile.yaml`, `plugins.lock.json` or
-`sensitive-terms.txt`), so no plugin is installed and the plugin facts are
-fixed. The last row's repo scan uses the leak scan engine of
-`cargo xtask leak-check`, which moved to `crates/setup/src/leak_check.rs` so
-both share it. It prints the same rows, writes the same run page, summary and
-`report.write` row (or prints the step lines with `run_pages` off), and exits
-1 when a check fails. Earlier run pages set the write number (`seq`) and the
-id suffix of a page in the same second, and pages of this run past the newest
-twenty are pruned, as `report.write` does (wide since 2026-12-01). It exits 64
-for a redaction input, an earlier summary the native reader cannot match, a
-`scan-incomplete` scan (a staged visual snapshot), a symlink in a job-hunt
-folder, a clock or zone the crates could read differently, and a non-text or
-non-ASCII ladder, level or `target_level`.
+`crates/cbcli/tests/step_rust28c_ready.rs`). The last row's repo scan uses the
+leak scan engine of `cargo xtask leak-check`, which moved to
+`crates/setup/src/leak_check.rs` so both share it. It prints the same rows,
+writes the same run page, summary and `report.write` row (or prints the step
+lines with `run_pages` off), and exits 1 when a check fails. Earlier run pages
+set the write number (`seq`) and the id suffix of a page in the same second,
+and pages of this run past the newest twenty are pruned, as `report.write`
+does (wide since 2026-12-01). Since 2026-12-02 (issue #452) it also serves a
+data folder with a profile, a terms file or installed company plugins: the
+facts module `crates/cbcli/src/steps/machine_facts.rs` reads the profile, the
+plugins and their lock hashes, the base, plugin and user ladders
+(`promo.ladders`), the per-person evidence check, the plugins' terms (also
+the scan's terms) and `privacy.sensitive_terms`, which redacts every printed
+line and summary field. It exits 64 for an earlier summary the native reader
+cannot match, a `scan-incomplete` scan (a staged visual snapshot), a symlink
+in a job-hunt folder, a clock or zone the crates could read differently, a
+non-text or non-ASCII ladder, level or `target_level`, a plugin `provides`
+pattern other than a plain path or one `*` in its last part (or a match that
+is a folder, a symlink or a hidden name), a ladder holding a float, and a
+profile that is not a map.
 
 **rust-28b wave 1 (2026-11-30).** Step module `rust28b` serves only the error
 lines Python prints before any git, refresh or plugin work:
