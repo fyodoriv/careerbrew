@@ -742,10 +742,12 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
             ),
         ],
     });
-    assert!(!assert_same(
+    // `plugin_install` redacts with the terms Python reads, so it serves
+    // this case and must match Python.
+    assert!(assert_same(
         &terms,
         &["plugin", "add", "~/src"],
-        false,
+        true,
         "terms"
     ));
     // Remove: a second plugin left behind, a plugin that is not installed,
