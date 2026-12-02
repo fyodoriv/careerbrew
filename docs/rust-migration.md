@@ -3516,10 +3516,10 @@ route is one of three kinds:
 
 | Kind | What the binary does | Commands |
 | --- | --- | --- |
-| Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 243 of 263 (every route not listed below) |
+| Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 245 of 263 (every route not listed below) |
 | Hand-over | rebuilds the argv and `exec`s the checkout's Python, which does all the work | start, checkup, serve |
-| Narrow native | serves only error lines, an empty data folder or one common case; every other run exits 64 and Python runs it | peer.status, day.run, indie.run, work.collect, work.linkedin, work.project.import, work.project.absorb, connect, plugin.new, day.send, day.pm-grade, work.focus, machine.new-user, day.start, open, notify.open, machine.ready |
-| **Total** | | **263** (243 wide, 3 hand-over, 17 narrow) |
+| Narrow native | serves only error lines, an empty data folder or one common case; every other run exits 64 and Python runs it | day.run, indie.run, work.collect, work.linkedin, work.project.import, work.project.absorb, connect, plugin.new, day.send, day.pm-grade, work.focus, machine.new-user, day.start, open, notify.open |
+| **Total** | | **263** (245 wide, 3 hand-over, 15 narrow) |
 
 The hand-over and narrow rows are the work left (retirement plan step 1
 below). The per-step notes that follow say which cases each one serves.
@@ -3646,7 +3646,10 @@ fixed. The last row's repo scan uses the leak scan engine of
 `cargo xtask leak-check`, which moved to `crates/setup/src/leak_check.rs` so
 both share it. It prints the same rows, writes the same run page, summary and
 `report.write` row (or prints the step lines with `run_pages` off), and exits
-1 when a check fails. It exits 64 for a redaction input, earlier run pages, a
+1 when a check fails. Earlier run pages set the write number (`seq`) and the
+id suffix of a page in the same second, and pages of this run past the newest
+twenty are pruned, as `report.write` does (wide since 2026-12-01). It exits 64
+for a redaction input, an earlier summary the native reader cannot match, a
 `scan-incomplete` scan (a staged visual snapshot), a symlink in a job-hunt
 folder, a clock or zone the crates could read differently, and a non-text or
 non-ASCII ladder, level or `target_level`.
@@ -3679,7 +3682,7 @@ narrow case and refuses (exit 64) every other:
 | Command | Served natively | Refused (Python runs it) |
 | --- | --- | --- |
 | learn.replay.measure | every real run since rust-28b3: `git log`, `git show` per squash-merged PR, the shared clone in a temp folder, both test runs (`--python`, else the checkout's `.venv/bin/python`, as `sys.executable`), text or `--json`, and the `learn.replay` row | a git failure, a missing or `~` repo, no interpreter, test output that is not UTF-8 (each before any event) |
-| peer.status | `CAREERBREW_PEER_ROOT` set, each asked side's marker known to `git rev-parse`, no trial, work-day history or `indie/` records (every metric null) | no peer root (the checkout's own lessons), no or unknown marker (the 30-day clock window), any record |
+| peer.status | the usual run (wide since 2026-12-01): the lessons of `CAREERBREW_PEER_ROOT` or of the checkout, a known, unknown or missing marker (the 30-day window), an open trial, the work-day history and each live indie bet's `git log` | a lessons file that is not plain ASCII, a record with a missing key or an odd type, a logged day not `YYYY-MM-DD`, a commit stamp that is not strict ISO |
 | day.run | the `work_steps` setting is set and neither empty nor a list: the `StepError` line, exit 2 | every real plan |
 | indie.run | no `indie/` records, every `indie_roots` folder absent, `work_session_cap` a word: the scan row, then `ValueError`, exit 2 | every real scan, rank and run page |
 | work.collect | no plugin, connectors or evidence file, and the first source in `work/sources.yaml` has no `kind`: `KeyError`, exit 2 | every source run, evidence write and run page |

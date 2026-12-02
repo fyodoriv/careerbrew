@@ -164,21 +164,121 @@ fn peer_status_with_known_markers() {
     );
 }
 
+/// A fake git for the usual run: `rev-parse` knows a marker when `known`,
+/// the peer log prints two commits, and a bet's `--first-parent` log prints
+/// outcome and upkeep commits.
+fn usual_git(known: bool) -> String {
+    let rev = if known {
+        "echo 1111111111111111111111111111111111111111"
+    } else {
+        "exit 1"
+    };
+    format!(
+        "case \"$3\" in\nrev-parse) {rev} ;;\nlog) case \"$4\" in\n--first-parent) printf '%s\\t%s\\n' 2026-11-19T10:00:00+00:00 'feat: ship it' 2026-11-18T08:00:00+00:00 'docs: notes' 2026-11-17T08:00:00+00:00 'fix(core)!: bug' ;;\n*) printf 'abc1234\\ndef5678\\n' ;;\nesac ;;\n*) exit 1 ;;\nesac"
+    )
+}
+
+/// Writes a data file into the home and its snapshot (each run restores
+/// the snapshot).
+fn add_data(h: &Home, rel: &str, text: &str) {
+    let snap = h.home.parent().unwrap().with_file_name("snap");
+    for root in [h.data.clone(), snap.join("data")] {
+        let path = root.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+}
+
+/// An open trial, a work-day history and one live indie bet with logged days.
+fn add_records(h: &Home) {
+    let snap = h.home.parent().unwrap().with_file_name("snap");
+    for root in [h.home.clone(), snap.join("home")] {
+        std::fs::create_dir_all(root.join("bet-repo")).unwrap();
+    }
+    add_data(
+        h,
+        "peer/experiments.jsonl",
+        "{\"id\": \"x-work-1\", \"side\": \"work\", \"change\": \"check twice before each step\", \"metric\": \"step_fail_rate\", \"lesson\": \"L-indie-1\", \"started\": \"2026-11-15T09:00:00+00:00\", \"baseline\": 0.2, \"closed\": \"\", \"value\": null, \"verdict\": \"\"}\n",
+    );
+    add_data(
+        h,
+        "day/work-history.json",
+        "{\"days\": {\"2026-11-19\": {\"build\": {\"status\": \"done\", \"seconds\": 120}, \"lint\": {\"status\": \"failed\", \"seconds\": 30}}, \"2026-11-18\": {\"build\": {\"status\": \"done\", \"seconds\": 181}, \"lint\": {\"status\": \"blocked\"}}, \"2026-10-01\": {\"build\": {\"status\": \"failed\"}}}}\n",
+    );
+    let bet = h.home.join("bet-repo").display().to_string();
+    add_data(
+        h,
+        "indie/bets.yaml",
+        &format!("bets:\n  demo:\n    state: active\n    path: {bet}\n  gone:\n    state: killed\n    path: /nonexistent\n"),
+    );
+    add_data(
+        h,
+        "indie/days.jsonl",
+        "{\"id\": \"2026-11-19:demo\", \"day\": \"2026-11-19\", \"bet\": \"demo\", \"hours\": 2.5, \"asks\": 1, \"session\": \"\"}\n{\"id\": \"2026-11-18:demo\", \"day\": \"2026-11-18\", \"bet\": \"demo\", \"hours\": 1}\n",
+    );
+}
+
+const FORMS: &[&[&str]] = &[
+    &["peer", "status"],
+    &["peer", "status", "--json"],
+    &["peer", "status", "--for", "work", "--json"],
+    &["peer", "status", "--for", "indie"],
+];
+
 #[test]
-fn peer_status_refuses_with_no_known_marker() {
+fn peer_status_with_an_unknown_or_missing_marker() {
     strict(NOW);
-    let h = peer_home("rust28b2-peer-unknown", INDIE_LESSONS, WORK_LESSONS, false);
-    assert_refused(&h, &["peer", "status"], "peer unknown marker");
-    let h = peer_home(
+    let mut h = peer_home("rust28b2-peer-unknown", INDIE_LESSONS, WORK_LESSONS, false);
+    fake_tools(&mut h, &[("git", &usual_git(false))]);
+    for args in FORMS {
+        assert_same(&h, args, true, "peer unknown marker");
+    }
+    let mut h = peer_home(
         "rust28b2-peer-nomark",
         "- [L-indie-1] a rule\n",
         WORK_LESSONS,
         true,
     );
-    assert_refused(&h, &["peer", "status", "--for", "indie"], "peer no marker");
-    // With no peer root the lessons are this checkout's own: Python only.
-    let h = home("rust28b2-peer-repo", &[ZONE, PLAIN]);
-    assert_refused(&h, &["peer", "status"], "peer repo root");
+    fake_tools(&mut h, &[("git", &usual_git(true))]);
+    for args in FORMS {
+        assert_same(&h, args, true, "peer no marker");
+    }
+}
+
+#[test]
+fn peer_status_with_a_trial_history_and_bets() {
+    strict(NOW);
+    for known in [true, false] {
+        let mut h = peer_home("rust28b2-peer-records", INDIE_LESSONS, WORK_LESSONS, known);
+        fake_tools(&mut h, &[("git", &usual_git(known))]);
+        add_records(&h);
+        for args in FORMS {
+            assert_same(&h, args, true, "peer records");
+        }
+    }
+}
+
+#[test]
+fn peer_status_reads_this_checkouts_lessons() {
+    strict(NOW);
+    let mut h = home("rust28b2-peer-repo", &[ZONE, PLAIN]);
+    fake_tools(&mut h, &[("git", &usual_git(false))]);
+    for args in FORMS {
+        assert_same(&h, args, true, "peer repo root");
+    }
+}
+
+#[test]
+fn peer_status_refuses_a_record_python_raises_on() {
+    strict(NOW);
+    let mut h = peer_home("rust28b2-peer-bad", INDIE_LESSONS, WORK_LESSONS, true);
+    fake_tools(&mut h, &[("git", &usual_git(true))]);
+    add_data(
+        &h,
+        "indie/bets.yaml",
+        "bets:\n  demo:\n    path: /nonexistent\n",
+    );
+    assert_refused(&h, &["peer", "status"], "peer bet with no state");
 }
 
 #[test]
