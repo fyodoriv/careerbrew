@@ -3,15 +3,21 @@
 //! `work focus`, `day pm-grade` and `day send` all start from the planner
 //! (`day/planner.py`: `next_step`, `build`, `plan_week`) and, for the last
 //! two, the day log (`day/log.py`: `save`, `pm_report`). This port serves
-//! them for a data folder that holds no career data yet: no settings, no
-//! tasks, no results, no calendar, no projects, no feed, no evidence. Then
-//! the planner places nothing, the ladder is the built-in `generic-swe` at
-//! `senior` with no evidence, and every output depends only on the clock.
+//! them for a data folder whose only career data is `work/tasks.yaml`: no
+//! settings, no results, no calendar, no projects, no feed, no evidence.
+//! Then nothing is done today, the plan for the next workday comes from
+//! the planner, and the PM draft is one `Other:` line (or "Nothing
+//! recorded yet."). The ladder is the built-in `generic-swe` at `senior`.
 //!
 //! It refuses (exit 64, Python then runs it) before any write when:
 //! - the data folder holds any file other than the event log, empty lock
-//!   files, and today's plan, log and shown-draft files (a plan must be a
-//!   map with no scheduled item);
+//!   files, `work/tasks.yaml`, and today's plan, log and shown-draft files
+//!   (a plan must be a map with no prep or study item);
+//! - a task has a field other than the planner's own (links, a source, an
+//!   impact record), or an open task's title is not plain words: only
+//!   ASCII letters, spaces and the marks in `PLAIN_MARKS`, and no word a
+//!   content check reads (an estimate, "take", "no action", "nothing to do");
+//! - `day pm-grade --record` would record a line as evidence;
 //! - stdout is a terminal (Python's `may_show_business()` could be true);
 //! - `CAREERBREW_EXTRA_KNOWLEDGE` is set (it can add ladders);
 //! - `CAREERBREW_NOW` is a form this port does not read, or has an offset
@@ -82,22 +88,34 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let home = home(&ctx.root, day, true)?;
         return focus_tasks(ctx, &store, &day_plan, home);
     }
-    let Home { plan, tasks } = home(&ctx.root, day, false)?;
-    if tasks || matches!(&plan, Plan::Kept(ids) if !ids.is_empty()) {
-        return None;
-    }
+    let home = home(&ctx.root, day, true)?;
+    let tasks = if home.tasks {
+        plain_tasks(&ctx.root)?;
+        plan::load(&ctx.root)?
+    } else {
+        Vec::new()
+    };
+    let at = careerbrew_teacher::now_local(&ctx.root);
+    let planner = plan::Planner::new(tasks, day.0, &at)?;
+    let parts = focus_parts(&ctx.root, &planner, &day_plan, &home.plan)?;
+    let log = day_log(&planner, &day_plan, &parts);
+    let tagged = grade_lines(&log.draft)?;
     match name {
         "day.pm-grade" => {
-            save_log(ctx, &store, &day_plan, plan)?;
-            grade_event(ctx);
+            if args.flag("record") && tagged.iter().any(|d| !d.is_empty()) {
+                return None;
+            }
+            save_log(ctx, &store, &day_plan, &parts, &log, &tagged)?;
+            grade_event(ctx, &tagged);
             let stdout = if args.flag("json") {
-                grade_json()
+                grade_json(&tagged)
             } else {
                 let mut out = String::from(
                     "ladder generic-swe, next level senior (for you only: never part of the sent update)\n",
                 );
-                for (_, title) in COMPETENCIES {
-                    out.push_str(&format!("  none   {title} (0 line(s))\n"));
+                for (i, (_, title)) in COMPETENCIES.iter().enumerate() {
+                    let n = shown(&tagged, i);
+                    out.push_str(&format!("  {:<6} {title} ({n} line(s))\n", coverage(n)));
                 }
                 if args.flag("record") {
                     out.push_str("recorded 0 tagged line(s) as evidence\n");
@@ -107,20 +125,26 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             Some(done(stdout, 0, true))
         }
         "day.send" => {
-            save_log(ctx, &store, &day_plan, plan)?;
+            save_log(ctx, &store, &day_plan, &parts, &log, &tagged)?;
             let (stdout, code) = if via == "email" {
                 (
                     format!(
-                        "mailto:?subject=Daily%20update%20{day}&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
+                        "mailto:?subject={}&body={}\nopen that link to get a draft in your mail app; you press send\n",
+                        quote(&format!("Daily update {day}")),
+                        quote(&log.draft)
                     ),
                     0,
                 )
             } else {
-                (
-                    "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
-                        .to_string(),
-                    2,
-                )
+                let mut out = String::new();
+                if log.draft != EMPTY_DRAFT {
+                    // `_why_shown`: one owner-only note for the draft's one line.
+                    out.push_str("why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\n");
+                }
+                out.push_str(
+                    "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n",
+                );
+                (out, 2)
             };
             // `cli.main` adds `saves` for this command (time_saved.COMMAND_ACTION).
             let ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(0);
@@ -332,21 +356,30 @@ fn home(root: &Path, day: Day, allow_tasks: bool) -> Option<Home> {
     })
 }
 
-/// `work focus` for a non-owner (stdout is not a terminal): `focus.build`
-/// over the native planner, then each horizon's top ref, never its title.
-/// Everything is computed before the first write, so a refusal leaves
-/// nothing behind.
-fn focus_tasks(ctx: &Ctx, store: &Store, day_plan: &DayPlan, home: Home) -> Option<Outcome> {
+/// What `focus.build(now)` computes over the native planner: the right-now
+/// task, the plan `next_step` keeps, and each task horizon's first item.
+struct Focus {
+    now_task: Option<usize>,
+    /// The plan `next_step` builds and keeps, and its item count.
+    kept: Option<(Canon, usize)>,
+    /// Items of the Today horizon's fresh build.
+    today_n: usize,
+    today_first: Option<usize>,
+    week_first: Option<usize>,
+    month_first: Option<usize>,
+}
+
+/// `focus.build(now)` with no writes: `next_step`, then the Today, This
+/// week and This month horizons.
+fn focus_parts(
+    root: &Path,
+    planner: &plan::Planner,
+    day_plan: &DayPlan,
+    home_plan: &Plan,
+) -> Option<Focus> {
     let day = day_plan.day.0;
     let now = day_plan.now;
-    let tasks = if home.tasks {
-        plan::load(&ctx.root)?
-    } else {
-        Vec::new()
-    };
-    let at = careerbrew_teacher::now_local(&ctx.root);
-    let planner = plan::Planner::new(tasks, day, &at)?;
-    let zone = careerbrew_tutor::local_zone(&ctx.root);
+    let zone = careerbrew_tutor::local_zone(root);
     let offset = |wall: i64| -> Option<String> {
         use chrono::{Offset, TimeZone};
         let naive = chrono::DateTime::from_timestamp_micros(wall)?.naive_utc();
@@ -374,7 +407,7 @@ fn focus_tasks(ctx: &Ctx, store: &Store, day_plan: &DayPlan, home: Home) -> Opti
     let now_task = if window <= 0 {
         None
     } else {
-        let ids = match &home.plan {
+        let ids = match home_plan {
             Plan::Kept(ids) => ids.clone(),
             Plan::Missing => {
                 let built = planner.build(day, now);
@@ -422,11 +455,48 @@ fn focus_tasks(ctx: &Ctx, store: &Store, day_plan: &DayPlan, home: Home) -> Opti
         let due = t.due.as_deref().and_then(|d| plan::due_days(d, day));
         due.is_some_and(|d| d <= 31) || t.est >= 4.0
     });
+    Some(Focus {
+        now_task,
+        kept,
+        today_n: today.schedule.len(),
+        today_first: used.first().copied(),
+        week_first,
+        month_first,
+    })
+}
+
+/// The writes and `day.plan` rows of `focus.build(now)`: `next_step` keeps
+/// today's plan when it builds one, and each build emits one row.
+fn focus_writes(ctx: &Ctx, store: &Store, day_plan: &DayPlan, parts: &Focus) -> Option<()> {
+    if let Some((canon, n)) = &parts.kept {
+        let path = ctx.root.join(format!("day/plan-{}.json", day_plan.day));
+        store.write_json_if_changed(&path, canon).ok()?;
+        plan_event(ctx, *n);
+    }
+    plan_event(ctx, parts.today_n);
+    Some(())
+}
+
+/// `work focus` for a non-owner (stdout is not a terminal): `focus.build`
+/// over the native planner, then each horizon's top ref, never its title.
+/// Everything is computed before the first write, so a refusal leaves
+/// nothing behind.
+fn focus_tasks(ctx: &Ctx, store: &Store, day_plan: &DayPlan, home: Home) -> Option<Outcome> {
+    let tasks = if home.tasks {
+        plan::load(&ctx.root)?
+    } else {
+        Vec::new()
+    };
+    let at = careerbrew_teacher::now_local(&ctx.root);
+    let planner = plan::Planner::new(tasks, day_plan.day.0, &at)?;
+    let parts = focus_parts(&ctx.root, &planner, day_plan, &home.plan)?;
 
     let id = |ri: usize| planner.tasks[planner.ranked[ri].task].id.clone();
     let mut out = format!(
         "Right now: {}\n{WHY}",
-        now_task.map_or_else(|| "see the web app".to_string(), id)
+        parts
+            .now_task
+            .map_or_else(|| "see the web app".to_string(), id)
     );
     let mut horizons = 4;
     let mut line = |label: &str, first: Option<usize>, empty: &str| match first {
@@ -438,27 +508,22 @@ fn focus_tasks(ctx: &Ctx, store: &Store, day_plan: &DayPlan, home: Home) -> Opti
     };
     line(
         "Today",
-        used.first().copied(),
+        parts.today_first,
         "Add a task with hours (Week view) and today gets a time-blocked plan.",
     );
     line(
         "This week",
-        week_first,
+        parts.week_first,
         "Nothing beyond today fits this week: add tasks with due dates.",
     );
     line(
         "This month",
-        month_first,
+        parts.month_first,
         "No task is due within 31 days or bigger than a day.",
     );
     out.push_str(LADDER_TEXT);
 
-    if let Some((canon, n)) = kept {
-        let path = ctx.root.join(format!("day/plan-{}.json", day_plan.day));
-        store.write_json_if_changed(&path, &canon).ok()?;
-        plan_event(ctx, n);
-    }
-    plan_event(ctx, today.schedule.len());
+    focus_writes(ctx, store, day_plan, &parts)?;
     emit(
         ctx,
         "work.focus",
@@ -509,50 +574,10 @@ impl DayPlan {
         span_us.div_euclid(60_000_000)
     }
 
-    /// `free_blocks(day, [], now)`: the free minutes left today.
-    fn free_minutes(&self) -> i64 {
-        let (mut start, end) = (self.at(9, 0), self.at(17, 30));
-        if self.now > start {
-            start = self.now.max(start).min(end);
-        }
-        Self::minutes(end - start).max(0)
-    }
-
     /// The `next_step` work window, in minutes.
     fn window(&self) -> i64 {
         Self::minutes(self.at(17, 30) - self.now)
     }
-
-    fn plan(&self) -> Canon {
-        let free = self.free_minutes();
-        #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
-        let focus = (free as f64 * 0.8) as i64;
-        let s = |t: &str| Canon::Str(t.to_string());
-        Canon::Map(vec![
-            (s("calendar_connected"), Canon::Bool(false)),
-            (s("calendar_errors"), Canon::List(vec![])),
-            (s("calibration"), Canon::Float(1.0)),
-            (s("day"), s(&self.day.to_string())),
-            (s("focus_minutes"), Canon::Int(focus.into())),
-            (s("free_minutes"), Canon::Int(free.into())),
-            (s("meetings"), Canon::List(vec![])),
-            (s("schedule"), Canon::List(vec![])),
-            (s("unplaced"), Canon::List(vec![])),
-        ])
-    }
-}
-
-/// `focus.build(now)`: `next_step` builds and keeps today's plan when it
-/// is missing and work hours are not over, then the Today horizon builds
-/// one in memory. Each build emits one `day.plan` row.
-fn focus(ctx: &Ctx, store: &Store, day_plan: &DayPlan, plan: Plan) -> Option<()> {
-    if day_plan.window() > 0 && plan == Plan::Missing {
-        let path = ctx.root.join(format!("day/plan-{}.json", day_plan.day));
-        store.write_json_if_changed(&path, &day_plan.plan()).ok()?;
-        plan_event(ctx, 0);
-    }
-    plan_event(ctx, 0);
-    Some(())
 }
 
 fn plan_event(ctx: &Ctx, tasks: usize) {
@@ -567,34 +592,298 @@ fn plan_event(ctx: &Ctx, tasks: usize) {
     );
 }
 
-fn grade_event(ctx: &Ctx) {
+/// The `work.ladder_grade` row of one grade of the draft.
+fn grade_event(ctx: &Ctx, tagged: &[Vec<usize>]) {
+    let count = |want: &str| {
+        let n = (0..COMPETENCIES.len())
+            .filter(|&i| coverage(shown(tagged, i)) == want)
+            .count();
+        i64::try_from(n).unwrap_or(i64::MAX)
+    };
     emit(
         ctx,
         "work.ladder_grade",
         &[
-            ("lines", F::I(1)),
-            ("none", F::I(7)),
+            (
+                "lines",
+                F::I(i64::try_from(tagged.len()).unwrap_or(i64::MAX)),
+            ),
+            ("none", F::I(count("none"))),
             ("status", F::S("ok")),
-            ("strong", F::I(0)),
+            ("strong", F::I(count("strong"))),
         ],
     );
 }
 
-/// `daylog.save()` then `daylog.pm_report()` for an empty home.
-fn save_log(ctx: &Ctx, store: &Store, day_plan: &DayPlan, plan: Plan) -> Option<()> {
+/// The lines of `tagged` that show competency `i`.
+fn shown(tagged: &[Vec<usize>], i: usize) -> usize {
+    tagged.iter().filter(|dims| dims.contains(&i)).count()
+}
+
+/// `ladder_grade.grade`'s coverage word for `n` lines (`STRONG` is 2).
+fn coverage(n: usize) -> &'static str {
+    match n {
+        0 => "none",
+        1 => "some",
+        _ => "strong",
+    }
+}
+
+/// `daylog.build` and `render`, and the draft `pm_report` shows.
+struct DayLog {
+    text: String,
+    draft: String,
+}
+
+/// The last words `_plain` drops from a title (`_TAIL`).
+const TAIL: &[&str] = &[
+    "for", "in", "on", "of", "to", "from", "re", "via", "and", "with", "closes", "fixes",
+];
+
+/// The marks a plain title may hold besides ASCII letters and spaces.
+const PLAIN_MARKS: &[char] = &['-', '\'', ',', '&', '/', '(', ')'];
+
+/// `daylog.build(day)` then `render` and `_pm_build` for a home whose only
+/// career data is its task list: nothing is done today; the plan for the
+/// next workday is the last day of `plan_week`, and the days before it
+/// are what today still holds.
+fn day_log(planner: &plan::Planner, day_plan: &DayPlan, parts: &Focus) -> DayLog {
     let day = day_plan.day;
-    // `feed.personal_ids` reads the feed under its lock.
-    touch(&ctx.root.join("work/feed/.lock"))?;
-    focus(ctx, store, day_plan, plan)?;
     let tomorrow = (1..=7)
         .map(|n| day.add(n))
         .find(|d| d.workday())
         .unwrap_or(day.add(1));
-    let log = format!(
-        "# Work log {day}\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for {tomorrow}\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n"
+    let span = usize::try_from(tomorrow.0 - day.0 + 1).unwrap_or(2).max(2);
+    let week = planner.week(day.0, day_plan.now);
+    let days = &week[..span.min(week.len())];
+    let held: Vec<usize> = days[..days.len() - 1].iter().flatten().copied().collect();
+    let planned: &[usize] = &days[days.len() - 1];
+    let task = |ri: usize| &planner.tasks[planner.ranked[ri].task];
+    let (today, next_day) = (day.to_string(), tomorrow.to_string());
+    let open: Vec<&plan::Task> = planner.tasks.iter().filter(|t| t.open).collect();
+    let overdue: Vec<&plan::Task> = open
+        .iter()
+        .copied()
+        .filter(|t| t.due.as_deref().is_some_and(|d| d < today.as_str()))
+        .collect();
+    let risks: Vec<&plan::Task> = open
+        .iter()
+        .copied()
+        .filter(|t| {
+            t.due
+                .as_deref()
+                .is_some_and(|d| today.as_str() <= d && d <= next_day.as_str())
+        })
+        .collect();
+
+    let mut text = format!(
+        "# Work log {day}\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for {tomorrow}\n\n"
     );
+    if planned.is_empty() {
+        if held.is_empty() {
+            text.push_str("- No task fits yet: add one with `careerbrew work task`.\n");
+        } else {
+            text.push_str(&format!(
+                "- Nothing left for {tomorrow}: today's plan holds every open task.\n"
+            ));
+        }
+    }
+    for &ri in planned {
+        let t = task(ri);
+        text.push_str(&format!("- {} {}\n", t.id, t.title));
+    }
+    text.push('\n');
+    if !overdue.is_empty() {
+        text.push_str("## Blockers\n\n");
+        for t in &overdue {
+            let due = t.due.as_deref().unwrap_or_default();
+            text.push_str(&format!("- {} {} is overdue (due {due})\n", t.id, t.title));
+        }
+        text.push('\n');
+    }
+    if !risks.is_empty() {
+        text.push_str("## Risks\n\n");
+        for t in &risks {
+            let due = t.due.as_deref().unwrap_or_default();
+            text.push_str(&format!("- {} {} is due {due}\n", t.id, t.title));
+        }
+        text.push('\n');
+    }
+    text.push_str("## Focus\n\n");
+    if let Some(ri) = parts.week_first {
+        text.push_str(&format!("- This week: {}\n", task(ri).title));
+    }
+    text.push_str("- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n");
+
+    // `_pm_build`: every row has no project, repo or ticket, so all go on
+    // the `Other` line: work later today and on the next workday, then
+    // overdue work.
+    let late_ids: Vec<&str> = overdue.iter().map(|t| t.id.as_str()).collect();
+    let mut next: Vec<String> = held
+        .iter()
+        .chain(planned)
+        .map(|&ri| task(ri))
+        .filter(|t| !late_ids.contains(&t.id.as_str()))
+        .map(|t| plain(&t.title))
+        .filter(|p| !p.is_empty())
+        .collect();
+    next.sort_by_key(|t| starts_review(t));
+    let late: Vec<String> = overdue
+        .iter()
+        .map(|t| {
+            format!(
+                "{} (due {})",
+                plain(&t.title),
+                t.due.as_deref().unwrap_or_default()
+            )
+        })
+        .collect();
+    let mut bits = Vec::new();
+    if !next.is_empty() {
+        bits.push(format!("next: {}", few(&next)));
+    }
+    if !late.is_empty() {
+        bits.push(format!("overdue: {}", few(&late)));
+    }
+    let draft = if bits.is_empty() {
+        EMPTY_DRAFT.to_string()
+    } else {
+        format!("Other: {}.", bits.join("; "))
+    };
+    DayLog { text, draft }
+}
+
+/// `re.match(r"review\b", t, re.I)`.
+fn starts_review(t: &str) -> bool {
+    let lower = t.to_ascii_lowercase();
+    lower.starts_with("review")
+        && !lower[6..]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_')
+}
+
+/// `_few`: "a and b", or "a, b, and 3 more".
+fn few(items: &[String]) -> String {
+    if items.len() <= 2 {
+        items.join(" and ")
+    } else {
+        format!("{}, {}, and {} more", items[0], items[1], items.len() - 2)
+    }
+}
+
+/// `_plain(title)` for a title `plain_tasks` passed: no commit prefix,
+/// task id, ticket key or PR number can be in it, so only the spacing, the
+/// trailing marks and words, the length and the first letter change.
+fn plain(title: &str) -> String {
+    let marks = |c: char| " :-,;.".contains(c);
+    let mut t = title
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .trim_matches(marks)
+        .to_string();
+    while let Some(pos) = t.rfind(' ') {
+        if !TAIL.contains(&t[pos + 1..].to_ascii_lowercase().as_str()) {
+            break;
+        }
+        t = t[..pos].trim_matches(marks).to_string();
+    }
+    if t.chars().count() > 70 {
+        let head: String = t.chars().take(70).collect();
+        let cut = head.rsplit_once(' ').map_or(head.as_str(), |(a, _)| a);
+        t = format!("{}…", cut.trim_end_matches(marks));
+    }
+    let mut chars = t.chars();
+    match (chars.next(), chars.next()) {
+        (Some(a), b) if a.is_ascii_uppercase() && !b.is_some_and(|b| b.is_ascii_uppercase()) => {
+            format!("{}{}", a.to_ascii_lowercase(), &t[1..])
+        }
+        _ => t,
+    }
+}
+
+/// Refuses (None) a task list this port could draft differently: a task
+/// with a field the planner does not read (links, a source, an impact
+/// record), or an open task whose title is not plain words.
+fn plain_tasks(root: &Path) -> Option<()> {
+    const KEYS: &[&str] = &[
+        "id",
+        "title",
+        "status",
+        "impact",
+        "urgency",
+        "estimate_h",
+        "due",
+        "competencies",
+    ];
+    for t in careerbrew_projects::priorities::load(root).ok()? {
+        let obj = t.as_object()?;
+        if obj.keys().any(|k| !KEYS.contains(&k.as_str())) {
+            return None;
+        }
+        let open = obj.get("status").is_none_or(|s| s.as_str() == Some("open"));
+        if open && !plain_title(obj.get("title")?.as_str()?) {
+            return None;
+        }
+    }
+    Some(())
+}
+
+/// ASCII letters, spaces and `PLAIN_MARKS` only (no digit, so no ticket
+/// key, PR number, task id, estimate or claim), and no word a content
+/// check reads.
+fn plain_title(title: &str) -> bool {
+    if !title
+        .chars()
+        .all(|c| c.is_ascii_alphabetic() || c == ' ' || PLAIN_MARKS.contains(&c))
+    {
+        return false;
+    }
+    let lower = title.to_ascii_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let has = |seq: &[&str]| words.windows(seq.len()).any(|w| w == seq);
+    !(words
+        .iter()
+        .any(|w| *w == "eta" || *w == "take" || w.starts_with("estimat"))
+        || has(&["no", "action"])
+        || has(&["nothing", "to", "do"]))
+}
+
+/// The competency indexes each non-blank draft line shows, by the ladder's
+/// own signals (`ladder_grade.grade`).
+fn grade_lines(draft: &str) -> Option<Vec<Vec<usize>>> {
+    let mut out = Vec::new();
+    for line in draft.lines().filter(|l| !l.trim().is_empty()) {
+        let mut dims = Vec::new();
+        for id in careerbrew_career::ladder_grade::dims_of(line, Some("generic-swe")).ok()? {
+            let id = id.as_str()?;
+            dims.push(COMPETENCIES.iter().position(|(c, _)| *c == id)?);
+        }
+        out.push(dims);
+    }
+    Some(out)
+}
+
+/// `daylog.save()` then `daylog.pm_report()`: the writes and event rows,
+/// in Python's order.
+fn save_log(
+    ctx: &Ctx,
+    store: &Store,
+    day_plan: &DayPlan,
+    parts: &Focus,
+    log: &DayLog,
+    tagged: &[Vec<usize>],
+) -> Option<()> {
+    let day = day_plan.day;
+    // `feed.personal_ids` reads the feed under its lock.
+    touch(&ctx.root.join("work/feed/.lock"))?;
+    focus_writes(ctx, store, day_plan, parts)?;
     store
-        .write_text_if_changed(&ctx.root.join(format!("day/log-{day}.md")), &log)
+        .write_text_if_changed(&ctx.root.join(format!("day/log-{day}.md")), &log.text)
         .ok()?;
     emit(
         ctx,
@@ -611,14 +900,11 @@ fn save_log(ctx: &Ctx, store: &Store, day_plan: &DayPlan, plan: Plan) -> Option<
     store
         .write_json_if_changed(
             &ctx.root.join(format!("day/pm-shown-{day}.json")),
-            &Canon::Map(vec![
-                (s("raw"), s(EMPTY_DRAFT)),
-                (s("shown"), s(EMPTY_DRAFT)),
-            ]),
+            &Canon::Map(vec![(s("raw"), s(&log.draft)), (s("shown"), s(&log.draft))]),
         )
         .ok()?;
     // `pm_report` grades the draft against the ladder once.
-    grade_event(ctx);
+    grade_event(ctx, tagged);
     Some(())
 }
 
@@ -633,25 +919,64 @@ fn touch(path: &Path) -> Option<()> {
 }
 
 /// `day pm-grade --json` for a non-owner: line text and hints left out.
-fn grade_json() -> String {
+fn grade_json(tagged: &[Vec<usize>]) -> String {
     let mut out = String::from(
-        "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n",
+        "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n",
     );
+    for (n, dims) in tagged.iter().enumerate() {
+        out.push_str("    {\n      \"dims\": ");
+        if dims.is_empty() {
+            out.push_str("[]");
+        } else {
+            out.push_str("[\n");
+            for (k, &i) in dims.iter().enumerate() {
+                let comma = if k + 1 < dims.len() { "," } else { "" };
+                out.push_str(&format!("        \"{}\"{comma}\n", COMPETENCIES[i].0));
+            }
+            out.push_str("      ]");
+        }
+        let comma = if n + 1 < tagged.len() { "," } else { "" };
+        out.push_str(&format!("\n    }}{comma}\n"));
+    }
+    out.push_str("  ],\n  \"coverage\": [\n");
     let n = COMPETENCIES.len();
     for (i, (id, title)) in COMPETENCIES.iter().enumerate() {
+        let lines = shown(tagged, i);
         out.push_str(&format!(
-            "    {{\n      \"id\": \"{id}\",\n      \"name\": \"{title}\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }}{}\n",
+            "    {{\n      \"id\": \"{id}\",\n      \"name\": \"{title}\",\n      \"coverage\": \"{}\",\n      \"line_count\": {lines}\n    }}{}\n",
+            coverage(lines),
             if i + 1 < n { "," } else { "" }
         ));
     }
-    out.push_str("  ],\n  \"suggestions\": [\n");
-    for (i, (id, _)) in COMPETENCIES.iter().enumerate() {
-        out.push_str(&format!(
-            "    {{\n      \"id\": \"{id}\"\n    }}{}\n",
-            if i + 1 < n { "," } else { "" }
-        ));
+    let hints: Vec<&str> = (0..n)
+        .filter(|&i| coverage(shown(tagged, i)) != "strong")
+        .map(|i| COMPETENCIES[i].0)
+        .collect();
+    if hints.is_empty() {
+        out.push_str("  ],\n  \"suggestions\": [],\n");
+    } else {
+        out.push_str("  ],\n  \"suggestions\": [\n");
+        for (k, id) in hints.iter().enumerate() {
+            let comma = if k + 1 < hints.len() { "," } else { "" };
+            out.push_str(&format!("    {{\n      \"id\": \"{id}\"\n    }}{comma}\n"));
+        }
+        out.push_str("  ],\n");
     }
-    out.push_str("  ],\n  \"recorded\": 0\n}\n");
+    out.push_str("  \"recorded\": 0\n}\n");
+    out
+}
+
+/// `urllib.parse.quote(text)`: letters, digits, `_.-~` and `/` stay; every
+/// other UTF-8 byte is `%XX`.
+fn quote(text: &str) -> String {
+    let mut out = String::new();
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() || b"_.-~/".contains(&b) {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
     out
 }
 
