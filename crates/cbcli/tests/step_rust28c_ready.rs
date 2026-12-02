@@ -68,7 +68,36 @@ fn machine_ready_reads_the_role_and_ladder_like_python() {
     }
 }
 
-/// A redaction input (a profile) or earlier run pages go to Python.
+/// Earlier run pages: a page of this run from the same pinned second (the
+/// new id takes its seq), another run's page, and a summary Python skips.
+#[test]
+fn machine_ready_writes_after_earlier_pages_like_python() {
+    strict(NOW);
+    let h = home(
+        "rust28c-ready-earlier",
+        &[],
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("out/reports/latest.json", "{}\n"),
+            (
+                "out/reports/machine-ready-20261130-090000.json",
+                "{\"run\": \"machine-ready\", \"seq\": 3, \"at\": \"2026-11-30T09:00:00+00:00\"}",
+            ),
+            (
+                "out/reports/machine-ready-20261130-090000.html",
+                "<p>old</p>\n",
+            ),
+            (
+                "out/reports/other-run-20261101-090000.json",
+                "{\"run\": \"other-run\", \"seq\": 7, \"at\": \"2026-11-01T09:00:00+00:00\"}",
+            ),
+        ],
+    );
+    assert_same(&h, &["machine", "ready"], true, "machine.ready");
+}
+
+/// A redaction input (a profile) goes to Python.
 #[test]
 fn machine_ready_refuses_what_it_cannot_match() {
     strict(NOW);
@@ -79,17 +108,6 @@ fn machine_ready_refuses_what_it_cannot_match() {
             (".plaintext", ""),
             ("settings.yaml", "timezone: Etc/UTC\n"),
             ("profile.yaml", "name: Synthetic Person\n"),
-        ],
-    );
-    assert_same(&h, &["machine", "ready"], false, "machine.ready");
-    assert_refused(&h, &["machine", "ready"], "machine.ready");
-    let h = home(
-        "rust28c-ready-earlier",
-        &[],
-        &[
-            (".plaintext", ""),
-            ("settings.yaml", "timezone: Etc/UTC\n"),
-            ("out/reports/latest.json", "{}\n"),
         ],
     );
     assert_same(&h, &["machine", "ready"], false, "machine.ready");

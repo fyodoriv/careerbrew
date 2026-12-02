@@ -19,12 +19,12 @@
 //! - a symlink sits in a job-hunt folder (Python's `rglob` walk differs);
 //! - the repo scan cannot finish natively (`scan-incomplete`: for example a
 //!   staged visual snapshot, whose pixel scan is not ported);
-//! - run pages are on and earlier pages exist (their `seq`, ids and pruning
-//!   stay with Python), or the clock or zone could differ from Python's;
+//! - an earlier run page reads differently natively (`unowned::summaries`),
+//!   or the clock or zone could differ from Python's;
 //! - stdout may not be UTF-8 for non-ASCII output.
 use super::unowned::{
     canon_int, clean_text, emit_fields, html_esc, json_int, ok, printable, repo_root,
-    reports_folder, review_clock_ok, shown_root, PAGE_CSS,
+    reports_folder, review_clock_ok, shown_root, summaries, PAGE_CSS,
 };
 use super::Ctx;
 use crate::args::Parsed;
@@ -48,6 +48,7 @@ pub fn run(name: &str, _args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     machine_ready(ctx)
 }
 
+const KEEP_PER_RUN: usize = 20;
 const AGAIN: &str = "careerbrew machine ready";
 const TITLE: &str = "Corporate readiness";
 
@@ -341,8 +342,8 @@ fn item_json(item: &Item, kind: &str) -> Json {
     Json::Object(pairs)
 }
 
-/// `json.dumps({**summary(r, page), "seq": 1}, indent=1, sort_keys=True)`.
-fn summary(run: &Run, page: &str) -> String {
+/// `json.dumps({**summary(r, page), "seq": seq}, indent=1, sort_keys=True)`.
+fn summary(run: &Run, page: &str, seq: i64) -> String {
     let mut counts: Vec<(String, Json)> = run
         .counts
         .iter()
@@ -369,7 +370,7 @@ fn summary(run: &Run, page: &str) -> String {
         ("page".into(), Json::Str(page.into())),
         ("personal".into(), Json::Bool(true)),
         ("run".into(), Json::Str("machine-ready".into())),
-        ("seq".into(), json_int(1)),
+        ("seq".into(), Json::Number(seq.to_string())),
         ("status".into(), Json::Str(status.into())),
         ("title".into(), clean_text(TITLE)),
     ]))
@@ -395,9 +396,13 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
     };
     let pages = pages_on(&settings)?;
     let reports = reports_folder(ctx);
-    if pages && std::fs::read_dir(&reports).is_ok_and(|mut d| d.next().is_some()) {
-        return None; // earlier pages: their seq, ids and pruning stay with Python
-    }
+    // `report.all_summaries()`: earlier pages set the write number and the
+    // id suffix, and the oldest pages of this run past twenty are pruned.
+    let kept = if pages {
+        summaries(&reports)?
+    } else {
+        Vec::new()
+    };
     let root_text = shown_root(ctx)?;
     let facts = facts(ctx)?;
     let mut rows = careerbrew_setup::machine::readiness_rows(&facts);
@@ -485,7 +490,20 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
     if digits.len() != 14 {
         return None;
     }
-    let id = format!("machine-ready-{}-{}", &digits[..8], &digits[8..14]);
+    let seq = 1 + kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
+    // `report._new_id`: a second page in the same second takes its seq.
+    let base = format!("machine-ready-{}-{}", &digits[..8], &digits[8..14]);
+    let prefix = format!("{base}-");
+    let same = kept.iter().any(|s| {
+        s.get("id")
+            .and_then(Json::as_str)
+            .is_some_and(|id| id == base || id.starts_with(&prefix))
+    });
+    let id = if same || reports.join(format!("{base}.html")).exists() {
+        format!("{base}-{seq}")
+    } else {
+        base
+    };
     let page_path = format!("{root_text}/out/reports/{id}.html");
     let status = if bad > 0 { "blocked" } else { "ok" };
     let stdout = printable(format!(
@@ -510,12 +528,24 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
         now.format("%H:%M")
     );
     let html = page(&run, &when);
-    let data = summary(&run, &page_path);
+    let data = summary(&run, &page_path, seq);
     std::fs::create_dir_all(&reports).ok()?;
     std::fs::write(reports.join(format!("{}.html", run.id)), &html).ok()?;
     std::fs::write(reports.join(format!("{}.json", run.id)), &data).ok()?;
     std::fs::write(reports.join("latest.html"), &html).ok()?;
     std::fs::write(reports.join("latest.json"), &data).ok()?;
+    // `report._prune`: the new page is the newest of its run; older ones
+    // past the newest twenty go.
+    for old in kept
+        .iter()
+        .filter(|s| s.get("run").and_then(Json::as_str) == Some("machine-ready"))
+        .skip(KEEP_PER_RUN - 1)
+    {
+        if let Some(old_id) = old.get("id").and_then(Json::as_str) {
+            let _ = std::fs::remove_file(reports.join(format!("{old_id}.json")));
+            let _ = std::fs::remove_file(reports.join(format!("{old_id}.html")));
+        }
+    }
     emit_fields(
         &ctx.root,
         "report.write",

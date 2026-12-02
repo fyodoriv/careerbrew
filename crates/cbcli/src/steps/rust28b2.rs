@@ -664,66 +664,107 @@ fn json_list(items: &[String]) -> String {
     out
 }
 
-fn null_metrics(s: &Side) -> String {
-    let parts: Vec<String> = s.metrics.iter().map(|m| format!("\"{m}\": null")).collect();
-    format!("{{{}}}", parts.join(", "))
-}
-
-/// `peer status`: served when `CAREERBREW_PEER_ROOT` names the lessons, each
-/// asked side's marker names a commit (so no clock window applies), and no
-/// trial, work-day history or indie record exists (every metric is null).
+/// `peer status` (`peers.status` per asked side). Served for every usual
+/// run: the lessons of `CAREERBREW_PEER_ROOT` or of this checkout, a known,
+/// unknown or missing review marker (the 30-day window), an open trial, the
+/// work-day history and the indie bets (each bet's `git log`). It refuses a
+/// value Python would raise on or print differently: a lessons file that is
+/// not plain text, a record with a missing key or an odd type, a day that is
+/// not `YYYY-MM-DD`, or a commit stamp `fromisoformat` could read otherwise.
 fn peer_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let root = std::env::var("CAREERBREW_PEER_ROOT").ok()?;
-    if !root.starts_with('/') {
-        return None;
-    }
-    for rel in ["peer/experiments.jsonl", "day/work-history.json", "indie"] {
-        if !absent(&ctx.root.join(rel)) {
-            return None;
-        }
-    }
+    let root = match std::env::var("CAREERBREW_PEER_ROOT") {
+        Ok(root) if root.is_empty() => super::unowned::repo_root()?.to_str()?.to_owned(),
+        Ok(root) if root.starts_with('/') => root,
+        Ok(_) => return None,
+        Err(std::env::VarError::NotPresent) => super::unowned::repo_root()?.to_str()?.to_owned(),
+        Err(_) => return None,
+    };
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = context.store();
+    let experiments = if absent(&ctx.root.join("peer/experiments.jsonl")) {
+        Vec::new()
+    } else {
+        store
+            .read_jsonl(&ctx.root.join("peer/experiments.jsonl"), false)
+            .ok()?
+    };
+    let at = careerbrew_feed::now();
+    // Each side's numbers do not change between the two sides' reads.
+    let work = work_metrics(ctx, at.date_naive())?;
+    let indie = indie_metrics(ctx, at)?;
+    let numbers = |s: &Side| -> String {
+        let values = if s.name == "work" { &work } else { &indie };
+        let parts: Vec<String> = s
+            .metrics
+            .iter()
+            .zip(values.iter())
+            .map(|(m, v)| match v {
+                Some(v) => format!("\"{m}\": {}", careerbrew_career::py::float_repr(*v)),
+                None => format!("\"{m}\": null"),
+            })
+            .collect();
+        format!("{{{}}}", parts.join(", "))
+    };
     let asked: Vec<&Side> = match args.text("side") {
         Some(name) => vec![side(name)?],
         None => SIDES.iter().collect(),
     };
     let mut rows: Vec<String> = Vec::new();
     let mut text = String::new();
-    let mut events: Vec<(usize, usize)> = Vec::new();
+    let mut events: Vec<(usize, usize, usize)> = Vec::new();
     for s in asked {
         let peer = peer_of(s.name);
         let (_, verdicts, mark) = read_lessons(Path::new(&root), s)?;
         let (theirs, _, _) = read_lessons(Path::new(&root), peer)?;
-        if mark.is_empty() {
-            return None;
-        }
-        let probe = format!("{mark}^{{commit}}");
-        for _ in 0..2 {
-            // `status` and `_peer_commits` each ask once.
+        // `peers._known`, asked by `status` and again by `_peer_commits`.
+        let mut mark = mark;
+        if !mark.is_empty() {
+            let probe = format!("{mark}^{{commit}}");
             if git_out(&root, &["rev-parse", "--verify", "--quiet", &probe])?.is_empty() {
-                return None;
+                mark.clear();
+            } else {
+                git_out(&root, &["rev-parse", "--verify", "--quiet", &probe])?;
             }
         }
         let unreviewed: Vec<String> = theirs
             .into_iter()
             .filter(|k| !verdicts.iter().any(|(v, _)| v == k))
             .collect();
-        let span = format!("{mark}..HEAD");
-        let mut log_args = vec!["log", "--format=%h", span.as_str(), "--"];
+        let since = py_iso(&(at - chrono::Duration::days(30)));
+        let span: Vec<String> = if mark.is_empty() {
+            vec![format!("--since={since}"), "HEAD".into()]
+        } else {
+            vec![format!("{mark}..HEAD")]
+        };
+        let mut log_args = vec!["log", "--format=%h"];
+        log_args.extend(span.iter().map(String::as_str));
+        log_args.push("--");
         log_args.extend_from_slice(peer.sources);
         let commits: Vec<String> = git_out(&root, &log_args)?
             .split_ascii_whitespace()
             .map(str::to_owned)
             .collect();
+        let trial = open_trial(&experiments, s.name)?;
         let mut todo: Vec<String> = Vec::new();
-        if let Some(first) = unreviewed.first() {
+        if let Some(t) = &trial {
+            todo.push(format!(
+                "finish trial {} first: careerbrew peer experiment --side {} --close",
+                t.id, s.name
+            ));
+        } else if let Some(first) = unreviewed.first() {
             todo.push(format!(
                 "read {first} in {}/LESSONS.md; trial it (careerbrew peer experiment --side {} --start '<change>' --metric <metric> --lesson {first}) or write a declined line with the reason",
                 peer.skill, s.name
             ));
         }
         if !commits.is_empty() {
+            let shown = if mark.is_empty() {
+                "--since=30.days".to_owned()
+            } else {
+                format!("{mark}..HEAD")
+            };
             todo.push(format!(
-                "read the {} peer commit(s) (git log {span} -- {}), then move the marker line in {}/LESSONS.md",
+                "read the {} peer commit(s) (git log {shown} -- {}), then move the marker line in {}/LESSONS.md",
                 commits.len(),
                 peer.sources.join(" "),
                 s.skill
@@ -753,35 +794,45 @@ fn peer_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             json_list(&commits)
         ));
         crate::render::py_string(&mark, &mut row);
+        row.push_str(", \"open_trial\": ");
+        match &trial {
+            Some(t) => row.push_str(&t.json),
+            None => row.push_str("null"),
+        }
         row.push_str(&format!(
-            ", \"open_trial\": null, \"metrics\": {}, \"peer_metrics\": {}, \"next\": {}}}",
-            null_metrics(s),
-            null_metrics(peer),
+            ", \"metrics\": {}, \"peer_metrics\": {}, \"next\": {}}}",
+            numbers(s),
+            numbers(peer),
             json_list(&todo)
         ));
         rows.push(row);
         text.push_str(&format!("{} ({})\n", s.name, s.persona));
         text.push_str(&format!(
-            "  from {}: {} lesson(s) to review, {} source commit(s) since the last review; {} adopted, {} declined; trial: none\n",
+            "  from {}: {} lesson(s) to review, {} source commit(s) since the last review; {} adopted, {} declined; trial: {}\n",
             peer.name,
             unreviewed.len(),
             commits.len(),
             count("adopted"),
-            count("declined")
+            count("declined"),
+            trial.as_ref().map_or("none", |t| t.id.as_str())
         ));
         for line in &todo {
             text.push_str(&format!("  next: {line}\n"));
         }
-        events.push((unreviewed.len(), commits.len()));
+        events.push((
+            unreviewed.len(),
+            commits.len(),
+            usize::from(trial.is_some()),
+        ));
     }
-    for (unreviewed, commits) in events {
+    for (unreviewed, commits, trials) in events {
         let _ = careerbrew_feed::emit(
             &ctx.root,
             "peer.status",
             vec![
                 ("unreviewed", int(unreviewed)),
                 ("commits", int(commits)),
-                ("trials", int(0)),
+                ("trials", int(trials)),
             ],
         );
     }
@@ -791,6 +842,385 @@ fn peer_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         text
     };
     done(stdout, 0)
+}
+
+/// `datetime.isoformat()`: microseconds only when there are any.
+fn py_iso(at: &chrono::DateTime<chrono::FixedOffset>) -> String {
+    use chrono::Timelike;
+    if at.nanosecond() / 1000 == 0 {
+        at.format("%Y-%m-%dT%H:%M:%S%:z").to_string()
+    } else {
+        at.format("%Y-%m-%dT%H:%M:%S%.6f%:z").to_string()
+    }
+}
+
+fn key<'a>(map: &'a Canon, name: &str) -> Option<&'a Canon> {
+    let Canon::Map(pairs) = map else {
+        return None;
+    };
+    pairs
+        .iter()
+        .rev()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))
+        .map(|(_, v)| v)
+}
+
+/// Python's truth value of a JSON value.
+fn truthy(value: &Canon) -> bool {
+    match value {
+        Canon::Null => false,
+        Canon::Bool(b) => *b,
+        Canon::Int(n) => *n != 0.into(),
+        Canon::Float(f) => *f != 0.0,
+        Canon::Str(s) | Canon::Date(s) | Canon::DateTime(s) => !s.is_empty(),
+        Canon::List(items) => !items.is_empty(),
+        Canon::Map(pairs) => !pairs.is_empty(),
+    }
+}
+
+/// Text `say` and `json.dumps` print the same way natively.
+fn plain_text(value: &Canon) -> Option<&str> {
+    match value {
+        Canon::Str(text) if text.chars().all(|c| (' '..='~').contains(&c)) => Some(text),
+        _ => None,
+    }
+}
+
+struct Trial {
+    id: String,
+    json: String,
+}
+
+/// `peers.open_experiment(side)`: the first row of this side not closed.
+fn open_trial(rows: &[Canon], side: &str) -> Option<Option<Trial>> {
+    for row in rows {
+        let Canon::Str(owner) = key(row, "side")? else {
+            return None;
+        };
+        if owner != side || key(row, "closed").is_some_and(truthy) {
+            continue;
+        }
+        let mut json = String::from("{");
+        for (i, name) in ["id", "metric", "lesson", "started"].iter().enumerate() {
+            if i > 0 {
+                json.push_str(", ");
+            }
+            json.push_str(&format!("\"{name}\": "));
+            crate::render::py_string(plain_text(key(row, name)?)?, &mut json);
+        }
+        json.push_str(", \"baseline\": ");
+        match key(row, "baseline")? {
+            Canon::Null => json.push_str("null"),
+            Canon::Int(n) => json.push_str(&n.to_string()),
+            Canon::Float(f) if f.is_finite() => {
+                json.push_str(&careerbrew_career::py::float_repr(*f));
+            }
+            _ => return None,
+        }
+        json.push('}');
+        let id = plain_text(key(row, "id")?)?.to_owned();
+        return Some(Some(Trial { id, json }));
+    }
+    Some(None)
+}
+
+/// A JSON int as i64, never a bool.
+fn small_int(value: &Canon) -> Option<i64> {
+    match value {
+        Canon::Int(n) => i64::try_from(n.clone()).ok().filter(|n| n.abs() < 1 << 50),
+        _ => None,
+    }
+}
+
+/// `peers.measure("work", m, 14)` for each work metric, from
+/// `timing.summary(today, 14)`.
+fn work_metrics(ctx: &Ctx, today: chrono::NaiveDate) -> Option<[Option<f64>; 3]> {
+    let path = ctx.root.join("day/work-history.json");
+    let data = if absent(&path) {
+        Canon::Map(Vec::new())
+    } else {
+        let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+        context
+            .store()
+            .read_json(&path, Canon::Map(Vec::new()), false)
+            .ok()?
+    };
+    let since = (today - chrono::Duration::days(13))
+        .format("%Y-%m-%d")
+        .to_string();
+    let until = today.format("%Y-%m-%d").to_string();
+    // step -> (runs, failed, blocked, done seconds)
+    let mut per: Vec<(String, usize, usize, usize, Vec<i64>)> = Vec::new();
+    if let Some(Canon::Map(days)) = key(&data, "days") {
+        for (day, value) in days {
+            let Canon::Str(day) = day else {
+                return None;
+            };
+            let Canon::Map(entries) = value else {
+                continue;
+            };
+            if !(since.as_str() <= day.as_str() && day.as_str() <= until.as_str()) {
+                continue;
+            }
+            for (step, entry) in entries {
+                let Canon::Str(step) = step else {
+                    return None;
+                };
+                if !matches!(entry, Canon::Map(_)) {
+                    continue;
+                }
+                let status = match key(entry, "status") {
+                    Some(Canon::Str(s)) => s.as_str(),
+                    _ => "",
+                };
+                let seconds = match key(entry, "seconds") {
+                    None => None,
+                    Some(Canon::Bool(_)) => return None,
+                    Some(value @ Canon::Int(_)) => Some(small_int(value)?),
+                    Some(_) => None,
+                };
+                let at = match per.iter().position(|p| p.0 == *step) {
+                    Some(at) => at,
+                    None => {
+                        per.push((step.clone(), 0, 0, 0, Vec::new()));
+                        per.len() - 1
+                    }
+                };
+                let p = &mut per[at];
+                p.1 += 1;
+                match status {
+                    "failed" => p.2 += 1,
+                    "blocked" => p.3 += 1,
+                    "done" => {
+                        if let Some(s) = seconds {
+                            p.4.push(s);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    let runs: usize = per.iter().map(|p| p.1).sum();
+    if runs == 0 {
+        return Some([None, None, None]);
+    }
+    let rate = |n: usize| careerbrew_career::py::round(n as f64 / runs as f64, 3);
+    let failed = rate(per.iter().map(|p| p.2).sum());
+    let blocked = rate(per.iter().map(|p| p.3).sum());
+    let mut took: Vec<i64> = Vec::new();
+    for p in &mut per {
+        if p.4.is_empty() {
+            continue;
+        }
+        p.4.sort_unstable();
+        let n = p.4.len();
+        // `int(statistics.median(times))`: the mean of the two middle
+        // values is a float, truncated toward zero.
+        took.push(if n % 2 == 1 {
+            p.4[n / 2]
+        } else {
+            ((p.4[n / 2 - 1] + p.4[n / 2]) as f64 / 2.0).trunc() as i64
+        });
+    }
+    let minutes = if took.is_empty() {
+        None
+    } else {
+        let sum: i64 = took.iter().sum();
+        Some(careerbrew_career::py::round(
+            sum as f64 / took.len() as f64 / 60.0,
+            2,
+        ))
+    };
+    Some([Some(failed), Some(blocked), minutes])
+}
+
+/// `indie.OUTCOME`: `^(feat|fix|perf)(\([^)]*\))?!?:`.
+fn outcome_subject(subject: &str) -> bool {
+    let Some(rest) = ["feat", "fix", "perf"]
+        .iter()
+        .find_map(|word| subject.strip_prefix(word))
+    else {
+        return false;
+    };
+    let rest = match rest.strip_prefix('(') {
+        Some(inner) => match inner.find(')') {
+            Some(end) => &inner[end + 1..],
+            None => return false,
+        },
+        None => rest,
+    };
+    let rest = rest.strip_prefix('!').unwrap_or(rest);
+    rest.starts_with(':')
+}
+
+/// A strict `%cI` stamp (`YYYY-MM-DDTHH:MM:SS+HH:MM` or `Z`) as a local date.
+fn local_day(stamp: &str, zone: chrono_tz::Tz) -> Option<String> {
+    if stamp.len() < 20 || !stamp.is_ascii() || stamp.as_bytes()[10] != b'T' {
+        return None;
+    }
+    let at = chrono::DateTime::parse_from_rfc3339(stamp).ok()?;
+    Some(at.with_timezone(&zone).format("%Y-%m-%d").to_string())
+}
+
+/// `peers.measure("indie", m, 14)` for each indie metric: the live bets,
+/// each one's outcome commits since 14 days ago, and the logged days.
+fn indie_metrics(ctx: &Ctx, at: chrono::DateTime<chrono::FixedOffset>) -> Option<[Option<f64>; 3]> {
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = context.store();
+    let bets_path = ctx.root.join("indie/bets.yaml");
+    let bets = if absent(&bets_path) {
+        Canon::Null
+    } else {
+        store
+            .read_yaml(&bets_path, Canon::Map(Vec::new()), false)
+            .ok()?
+    };
+    // `(read_yaml(...) or {}).get("bets", {})`, then `.items()`.
+    let bets = if !truthy(&bets) {
+        Vec::new()
+    } else {
+        match (&bets, key(&bets, "bets")) {
+            (Canon::Map(_), None) => Vec::new(),
+            (Canon::Map(_), Some(Canon::Map(pairs))) => pairs.clone(),
+            _ => return None,
+        }
+    };
+    let since = at - chrono::Duration::days(14);
+    let since_iso = py_iso(&since);
+    let since_day = since.date_naive().format("%Y-%m-%d").to_string();
+    let zone = careerbrew_feed::local_zone();
+    // bet id -> local days of its outcome commits
+    let mut live: Vec<(String, Vec<String>)> = Vec::new();
+    for (ident, bet) in &bets {
+        let Canon::Str(ident) = ident else {
+            return None;
+        };
+        if !matches!(bet, Canon::Map(_)) {
+            return None;
+        }
+        if matches!(key(bet, "state")?, Canon::Str(s) if s == "killed") {
+            continue;
+        }
+        let Canon::Str(path) = key(bet, "path")? else {
+            return None;
+        };
+        if path.is_empty() || path.contains('\0') {
+            return None;
+        }
+        if !Path::new(path).is_dir() {
+            continue;
+        }
+        let reference = git_out(
+            path,
+            &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+        )?;
+        let reference = if reference.is_empty() {
+            "HEAD".to_owned()
+        } else {
+            reference
+        };
+        let since_arg = format!("--since={since_iso}");
+        let out = git_out(
+            path,
+            &[
+                "log",
+                "--first-parent",
+                &reference,
+                &since_arg,
+                "--format=%cI%x09%s",
+            ],
+        )?;
+        let mut days = Vec::new();
+        for line in out.lines() {
+            let Some((stamp, subject)) = line.split_once('\t') else {
+                continue;
+            };
+            if outcome_subject(subject) {
+                days.push(local_day(stamp, zone)?);
+            }
+        }
+        live.retain(|(k, _)| k != ident);
+        live.push((ident.clone(), days));
+    }
+    let outcomes: usize = live.iter().map(|(_, d)| d.len()).sum();
+    let per_week =
+        (!live.is_empty()).then(|| careerbrew_career::py::round(outcomes as f64 * 7.0 / 14.0, 2));
+    let days_path = ctx.root.join("indie/days.jsonl");
+    let rows = if absent(&days_path) {
+        Vec::new()
+    } else {
+        store.read_jsonl(&days_path, false).ok()?
+    };
+    let mut kept: Vec<&Canon> = Vec::new();
+    for row in &rows {
+        let bet = key(row, "bet")?;
+        let in_live = match bet {
+            Canon::Str(b) => live.iter().any(|(k, _)| k == b),
+            Canon::List(_) | Canon::Map(_) => return None,
+            _ => false,
+        };
+        if !in_live {
+            continue;
+        }
+        let Canon::Str(day) = key(row, "day")? else {
+            return None;
+        };
+        if chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d")
+            .ok()?
+            .format("%Y-%m-%d")
+            .to_string()
+            != *day
+        {
+            return None;
+        }
+        if day.as_str() > since_day.as_str() {
+            kept.push(row);
+        }
+    }
+    let logged = |bet: &str, day: &str| {
+        kept.iter().any(|r| {
+            matches!(key(r, "bet"), Some(Canon::Str(b)) if b == bet)
+                && matches!(key(r, "day"), Some(Canon::Str(d)) if d == day)
+        })
+    };
+    let counted: usize = live
+        .iter()
+        .map(|(k, days)| days.iter().filter(|d| logged(k, d)).count())
+        .sum();
+    let ratio = |field: &str, default: bool| -> Option<Option<f64>> {
+        if kept.is_empty() || counted == 0 {
+            return Some(None);
+        }
+        // `sum(...)`: exact while every value is an int, then floats.
+        let mut whole: i64 = 0;
+        let mut float: Option<f64> = None;
+        for row in &kept {
+            let value = match key(row, field) {
+                None if default => Canon::Int(0.into()),
+                None => return None,
+                Some(value) => value.clone(),
+            };
+            match (&value, float) {
+                (Canon::Int(_), None) => whole = whole.checked_add(small_int(&value)?)?,
+                (Canon::Int(_), Some(f)) => float = Some(f + small_int(&value)? as f64),
+                (Canon::Float(x), None) if x.is_finite() => float = Some(whole as f64 + x),
+                (Canon::Float(x), Some(f)) if x.is_finite() => float = Some(f + x),
+                _ => return None,
+            }
+        }
+        let total = match float {
+            Some(f) => f / counted as f64,
+            None => {
+                if whole.abs() >= 1 << 50 {
+                    return None;
+                }
+                whole as f64 / counted as f64
+            }
+        };
+        Some(Some(careerbrew_career::py::round(total, 2)))
+    };
+    Some([ratio("hours", false)?, ratio("asks", true)?, per_week])
 }
 
 /// `day run`: served only when the `work_steps` setting is neither empty
