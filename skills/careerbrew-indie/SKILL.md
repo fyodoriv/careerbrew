@@ -1,6 +1,6 @@
 ---
 name: careerbrew-indie
-description: Runs the owner's independent day with careerbrew's `/indie` runner, the personal-machine twin of `/work`. Treats each personal repo as an income bet with a hypothesis, a metric, a success line and a pivot line; reads the day plan (`careerbrew indie run --json`), asks the owner for missing hypotheses in one batch, runs one session per ranked bet, measures each bet, records hours and asks (`careerbrew indie end`), and reviews outcomes per agent-hour by week (`careerbrew indie review`). Use when the user says "/indie", "run my indie day", "work on my projects", "which project should I work on", or "indie review". Don't use for the employer's work day (use careerbrew-work-day) or for a job search (use careerbrew-job-hunt).
+description: Runs the owner's independent day with the indie track of careerbrew's `/work` (what `/work` runs on a personal machine). Treats each personal repo as an income bet with a hypothesis, a metric, a success line and a pivot line; reads the day plan (`careerbrew indie run --json`), asks the owner for missing hypotheses in one batch, runs one session per ranked bet, measures each bet, records hours and asks (`careerbrew indie end`), and reviews outcomes per agent-hour by week (`careerbrew indie review`). Use when `/work` runs its indie track, or the user says "/work indie", "run my indie day", "work on my projects", "which project should I work on", or "indie review". Don't use for the employer's work day (use careerbrew-work-day) or for a job search (use careerbrew-job-hunt).
 ---
 
 # Indie day
@@ -28,14 +28,14 @@ You are the founder. `/work` is the operator. You two improve each other.
 6. **End.** Run `careerbrew indie end`. It records each bet's agent-hours and asks from its session (`--hours BET=H` adds a bet with no session clock). Then run `careerbrew indie review --json`: outcomes, agent-hours, and asks per week, and the trend. Run `careerbrew indie review` with no `--json` for its page, show it, and ask which next action to take.
 
 <!-- careerbrew:shared-sessions:start -->
-## Sessions (shared by `/work` and `/indie`)
+## Sessions (shared by the work-day and indie tracks of `/work`)
 
 Keep this block the same in both skills (`tests/unit/test_session_parity.py`).
 
 - One session per project or bet, reused all day: `careerbrew work session open <name> --id <id>`.
 - Title it `<emoji> <name>`; the emoji says how much it needs the owner: 🔴 an open ask or blocked on the owner, 🟡 idle with open work or a PR ready for review, 🟢 working or waiting on watched CI, ⚪ handed off with nothing newer in flight (a merged PR alone is never done). Take it from `attention` in `careerbrew work session list --json` (legend: the plan's `attention`). Re-title on every state change: an ask saved or answered, going idle, handing off.
 - Give it the plan's contract; both contain `sessions.SHARED_CONTRACT` (`/work`'s starts with it). It delivers in full, saves asks with `careerbrew work session ask`, and ends with `careerbrew work session handoff`.
-- The main session keeps one page of the day: pipe the host's session list (`sessions`, `merged`, `decisions`; fields in `docs/integrations.md`, Project sessions) into `careerbrew day sessions-page` at the start of the day, after every session note that changes a state, and at end of day. The page path is `page` in `careerbrew report latest --json`. `/indie` publishes it as one Artifact and updates the same link all day: save it with `careerbrew day sessions-page --save-url <link>`, read it with `--show-url`. Before each publish run `careerbrew privacy scan --file <page>`; on a hit keep it local and say why. `/work` opens it locally (`open -a "Google Chrome" <page>`) unless the plugin policy allows publishing.
+- The main session keeps one page of the day: pipe the host's session list (`sessions`, `merged`, `decisions`; fields in `docs/integrations.md`, Project sessions) into `careerbrew day sessions-page` at the start of the day, after every session note that changes a state, and at end of day. The page path is `page` in `careerbrew report latest --json`. The indie track publishes it as one Artifact and updates the same link all day: save it with `careerbrew day sessions-page --save-url <link>`, read it with `--show-url`. Before each publish run `careerbrew privacy scan --file <page>`; on a hit keep it local and say why. `/work` opens it locally (`open -a "Google Chrome" <page>`) unless the plugin policy allows publishing.
 <!-- careerbrew:shared-sessions:end -->
 
 ## Rules

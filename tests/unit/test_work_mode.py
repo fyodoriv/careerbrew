@@ -1,0 +1,165 @@
+"""US-124: `/work` is the one main command; `day run --json` names the tracks it runs from the machine and settings.
+
+Synthetic data only: the conftest gives every test its own data folder.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from careerbrew import cli, goals, machine, plugins
+from careerbrew.workday import mode
+from careerbrew.workday import plan as workday_plan
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def ids(result: dict) -> list[str]:
+    return [t["id"] for t in result["tracks"]]
+
+
+# 1. The decision table: facts in, tracks out (pure, no reads).
+
+
+@pytest.mark.parametrize(
+    ("facts", "want"),
+    [
+        ({"role": "corporate", "plugins": 0, "plugin_problem": False, "job_search": False}, ["corporate-setup", "work-day"]),
+        ({"role": "corporate", "plugins": 1, "plugin_problem": False, "job_search": False}, ["work-day"]),
+        ({"role": "corporate", "plugins": 1, "plugin_problem": True, "job_search": False}, ["corporate-setup", "work-day"]),
+        ({"role": "corporate", "plugins": 1, "plugin_problem": False, "job_search": True}, ["work-day"]),
+        ({"role": "personal", "plugins": 0, "plugin_problem": False, "job_search": False}, ["indie"]),
+        ({"role": "personal", "plugins": 0, "plugin_problem": False, "job_search": True}, ["job-switch", "indie"]),
+        ({"role": "personal", "plugins": 2, "plugin_problem": False, "job_search": False}, ["indie"]),
+    ],
+    ids=["corporate-no-plugin", "corporate-plugin", "corporate-refused-plugin", "corporate-never-job-switch", "personal", "personal-searching", "personal-ignores-plugins"],
+)
+def test_the_machine_and_settings_pick_the_tracks_in_order(facts, want):
+    got = mode.decide(**facts)
+    assert ids(got) == want
+    every = set(mode.TRACKS)
+    assert set(ids(got)) | {s["track"] for s in got["skipped"]} == every, "each track is either run or skipped with a reason"
+    assert all(s["why"] for s in got["skipped"]) and all(t["why"] for t in got["tracks"])
+
+
+def test_a_corporate_machine_says_why_job_switch_and_indie_never_run():
+    got = mode.decide(role="corporate", plugins=1, plugin_problem=False, job_search=True)
+    why = {s["track"]: s["why"] for s in got["skipped"]}
+    assert "employer hardware" in why["job-switch"]
+    assert "personal projects" in why["indie"]
+
+
+@pytest.mark.parametrize(
+    ("role", "argument", "want"),
+    [
+        ("personal", "indie", ["indie"]),
+        ("personal", "learn the payments repo", ["learn"]),
+        ("personal", "STUDY", ["job-switch"]),
+        ("corporate", "setup", ["corporate-setup"]),
+        ("corporate", "learn onboarding", ["learn"]),
+        ("personal", "end of day", ["indie"]),
+    ],
+)
+def test_an_argument_that_names_a_track_runs_it_alone(role, argument, want):
+    got = mode.decide(role=role, plugins=1, plugin_problem=False, job_search=False, argument=argument)
+    assert ids(got) == want
+    assert got["argument"] == argument
+    assert got["refused"] == ""
+
+
+@pytest.mark.parametrize("argument", ["indie", "job", "interview prep"])
+def test_a_corporate_machine_refuses_a_personal_only_track_and_keeps_its_plan(argument):
+    got = mode.decide(role="corporate", plugins=1, plugin_problem=False, job_search=False, argument=argument)
+    assert ids(got) == ["work-day"], "the refused argument does not replace the corporate plan"
+    assert "personal-only" in got["refused"]
+
+
+def test_every_track_names_its_skills_start_command_and_done_line():
+    for tid, track in mode.TRACKS.items():
+        assert track["skills"] and all(s.endswith("/SKILL.md") for s in track["skills"]), tid
+        for s in track["skills"]:
+            assert (ROOT / s.replace("$(careerbrew where)/", "")).is_file(), f"{tid}: {s} is missing"
+        assert track["start"].startswith("careerbrew "), tid
+        assert track["done_when"], tid
+    assert set(mode.ARGUMENTS.values()) == set(mode.TRACKS), "every track can be asked for by name"
+
+
+# 2. The facts come from this machine's data (current) and reach `day run --json`.
+
+
+@pytest.fixture
+def home(monkeypatch):
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-12-02T10:00+00:00")
+    cli.main(["init"])
+
+
+def test_a_new_personal_machine_runs_indie_only(home):
+    assert ids(mode.current()) == ["indie"]
+
+
+def test_a_job_search_goal_ahead_adds_the_study_session_first(home, monkeypatch):
+    monkeypatch.setenv("CAREERBREW_TEST_OWNER", "1")
+    assert cli.main(["goals", "set", "Staff engineer", "--kind", "job-search", "--date", "2027-03-01"]) == 0
+    assert ids(mode.current()) == ["job-switch", "indie"]
+
+
+def test_a_past_job_search_goal_does_not_count(home):
+    goals.set_queue([{"title": "Old search", "kind": "job-search", "date": "2026-11-01"}])
+    assert [g["kind"] for g in goals.load()["queue"]] == ["job-search"], "the past goal is saved"
+    assert ids(mode.current()) == ["indie"]
+
+
+def test_search_start_alone_turns_the_study_session_on(home):
+    assert cli.main(["jobs", "search-start"]) == 0
+    assert ids(mode.current()) == ["job-switch", "indie"]
+
+
+def test_corporate_machine_with_and_without_a_plugin(home, monkeypatch):
+    assert cli.main(["machine", "set", "corporate", "--label", "synthetic"]) == 0
+    assert machine.role() == "corporate"
+    assert ids(mode.current()) == ["corporate-setup", "work-day"]
+    monkeypatch.setattr(plugins, "installed", lambda **_: [{"name": "synthetic"}])
+    assert ids(mode.current()) == ["work-day"]
+
+    def refused(**_):
+        raise plugins.PluginError("synthetic refusal")
+
+    monkeypatch.setattr(plugins, "installed", refused)
+    got = mode.current()
+    assert ids(got) == ["corporate-setup", "work-day"]
+    assert "refused" in got["tracks"][0]["why"]
+
+
+def test_day_run_json_carries_the_mode(home, capsys):
+    assert workday_plan.build()["mode"]["tracks"][0]["id"] == "indie"
+    assert cli.main(["day", "run", "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert [t["id"] for t in out["mode"]["tracks"]] == ["indie"]
+    assert out["mode"]["arguments"]["learn"] == "learn"
+
+
+# 3. One command: `/work` is the only career-work entry and routes by the mode.
+
+
+def test_work_is_the_one_career_command_and_routes_by_mode():
+    names = {p.name for p in (ROOT / "commands").glob("*.md")}
+    assert "work.md" in names
+    assert not names & {"indie.md", "careerbrew-corporate.md", "careerbrew-learn.md"}, "the old entry commands are tracks of /work now"
+    text = (ROOT / "commands" / "work.md").read_text()
+    assert "careerbrew day run --json" in text and "`mode`" in text
+    for track, info in mode.TRACKS.items():
+        assert f"`{track}`" in text, f"/work names the {track} track"
+        for skill in info["skills"]:
+            assert skill.rsplit("/skills/", 1)[1] in text, f"/work loads {skill} for {track}"
+
+
+def test_each_track_has_its_section_and_work_stays_under_agentbrews_command_limit():
+    tracks = (ROOT / "skills" / "careerbrew-work-day" / "tracks.md").read_text()
+    for track in mode.TRACKS:
+        assert f"## `{track}`" in tracks, f"tracks.md explains the {track} track"
+    work = (ROOT / "commands" / "work.md").read_bytes()
+    assert len(work) <= 8000, "agentbrew's command-hard lint fails a command over 8,000 bytes: move detail into tracks.md"
+    assert "skills/careerbrew-work-day/tracks.md" in work.decode()

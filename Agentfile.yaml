@@ -22,7 +22,7 @@ mcp:
     url: https://mcp.levels.fyi/
     type: http
 
-# Slash commands (/careerbrew-corporate, /careerbrew-checkup, /careerbrew-grind) deploy from here.
+# Slash commands (/work, the one main command, plus /careerbrew, /careerbrew-checkup, /careerbrew-grind) deploy from here.
 commands:
   - ./commands
 
