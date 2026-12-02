@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/rust28absorb.rs,keep-native,rust-00,native absorb write path for step rust-28e (work group): task link; new or saved tracker and channel sources stamped ref only; linkedin since line
+crates/cbcli/tests/step_rust28absorb.rs,keep-native,rust-00,native CLI parity cases for the rust-28e absorb write path and the linkedin since line

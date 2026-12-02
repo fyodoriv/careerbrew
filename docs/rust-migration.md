@@ -3524,7 +3524,7 @@ route is one of three kinds:
 | --- | --- | --- |
 | Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 248 of 263 (every route not listed below) |
 | Hand-over | rebuilds the argv and `exec`s the checkout's Python, which does all the work | checkup, serve |
-| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list; `start`: `--no-watch --no-web --no-refresh` in a home that holds only what `init` writes); every other run exits 64 and Python runs it (`start` hands over) | start, day.run, work.collect, work.linkedin, work.project.import, work.project.absorb, day.send, day.pm-grade, work.focus, machine.new-user, day.start (`--update-only` is served), open, notify.open |
+| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list; `start`: `--no-watch --no-web --no-refresh` in a home that holds only what `init` writes); every other run exits 64 and Python runs it (`start` hands over) | start, day.run (text in a plan home is served), work.collect, work.linkedin, work.project.import, work.project.absorb, day.send, day.pm-grade, work.focus, machine.new-user, day.start (`--update-only` is served), open, notify.open |
 | **Total** | | **263** (248 wide, 2 hand-over, 13 narrow) |
 
 The hand-over and narrow rows are the work left (retirement plan step 1
@@ -3604,9 +3604,24 @@ numbered row and item problems with graph problems in sheet order, a JSON
 file of the wrong shape, more than 2000 rows, and a file that is not UTF-8.
 Non-ASCII CSV text, JSON numbers or booleans, JSON that `serde_json` rejects,
 keys that meet after lowercasing, a value that would save a control
-character, a data-root file, a Google Sheets read, every absorb write, and
-all of `work linkedin` (a model call and a fresh Fernet token) still exit
-64, so Python runs them.
+character, a data-root file and a Google Sheets read still exit 64, so Python runs
+them.
+
+**rust-28e absorb write (2026-12-01, #452,
+`crates/cbcli/src/steps/rust28absorb.rs`):** `work project absorb` now runs
+in Rust for an agent's run (stdout is no terminal and no plugin is
+installed, so Python reads nothing) of a task id, a tracker key or a
+`#channel`, named or matched: it links the task (`link_task`), or adds the
+source when it is new and stamps it "ref only" (`add_source`, then `check`),
+under the same `work/.projects.yaml.lock`, in a plaintext or a sealed
+folder, with the same lines and `work.project` rows. The match, tie and
+unknown-project lines take no lock, as in Python. `work linkedin --since`
+with a value that is not a date prints Python's line (exit 2). Still Python
+(exit 64): a link, a file or an `owner/repo` ref, a terminal run or an
+installed plugin (Python then reads the source), saved sources that
+`normalize_sources` would rewrite or that hold a link, and every other
+`work linkedin` run (a model call). Both routes stay in the narrow row.
+Parity cases: `crates/cbcli/tests/step_rust28absorb.rs`.
 
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
 
@@ -3682,20 +3697,26 @@ or agent fragment, and settings it cannot read as Python does.
 
 **rust-28c, `machine.ready` (issue #388):** routes `native`
 (`crates/cbcli/src/steps/rust28c_ready.rs`, cases in
-`crates/cbcli/tests/step_rust28c_ready.rs`). It serves a data folder with no
-redaction input (no `profile.yaml`, `plugins.lock.json` or
-`sensitive-terms.txt`), so no plugin is installed and the plugin facts are
-fixed. The last row's repo scan uses the leak scan engine of
-`cargo xtask leak-check`, which moved to `crates/setup/src/leak_check.rs` so
-both share it. It prints the same rows, writes the same run page, summary and
-`report.write` row (or prints the step lines with `run_pages` off), and exits
-1 when a check fails. Earlier run pages set the write number (`seq`) and the
-id suffix of a page in the same second, and pages of this run past the newest
-twenty are pruned, as `report.write` does (wide since 2026-12-01). It exits 64
-for a redaction input, an earlier summary the native reader cannot match, a
-`scan-incomplete` scan (a staged visual snapshot), a symlink in a job-hunt
-folder, a clock or zone the crates could read differently, and a non-text or
-non-ASCII ladder, level or `target_level`.
+`crates/cbcli/tests/step_rust28c_ready.rs`). The last row's repo scan uses the
+leak scan engine of `cargo xtask leak-check`, which moved to
+`crates/setup/src/leak_check.rs` so both share it. It prints the same rows,
+writes the same run page, summary and `report.write` row (or prints the step
+lines with `run_pages` off), and exits 1 when a check fails. Earlier run pages
+set the write number (`seq`) and the id suffix of a page in the same second,
+and pages of this run past the newest twenty are pruned, as `report.write`
+does (wide since 2026-12-01). Since 2026-12-02 (issue #452) it also serves a
+data folder with a profile, a terms file or installed company plugins: the
+facts module `crates/cbcli/src/steps/machine_facts.rs` reads the profile, the
+plugins and their lock hashes, the base, plugin and user ladders
+(`promo.ladders`), the per-person evidence check, the plugins' terms (also
+the scan's terms) and `privacy.sensitive_terms`, which redacts every printed
+line and summary field. It exits 64 for an earlier summary the native reader
+cannot match, a `scan-incomplete` scan (a staged visual snapshot), a symlink
+in a job-hunt folder, a clock or zone the crates could read differently, a
+non-text or non-ASCII ladder, level or `target_level`, a plugin `provides`
+pattern other than a plain path or one `*` in its last part (or a match that
+is a folder, a symlink or a hidden name), a ladder holding a float, and a
+profile that is not a map.
 
 **rust-28b wave 1 (2026-11-30).** Step module `rust28b` serves only the error
 lines Python prints before any git, refresh or plugin work:
@@ -3761,7 +3782,7 @@ narrow case and refuses (exit 64) every other:
 | --- | --- | --- |
 | learn.replay.measure | every real run since rust-28b3: `git log`, `git show` per squash-merged PR, the shared clone in a temp folder, both test runs (`--python`, else the checkout's `.venv/bin/python`, as `sys.executable`), text or `--json`, and the `learn.replay` row | a git failure, a missing or `~` repo, no interpreter, test output that is not UTF-8 (each before any event) |
 | peer.status | the usual run (wide since 2026-12-01): the lessons of `CAREERBREW_PEER_ROOT` or of the checkout, a known, unknown or missing marker (the 30-day window), an open trial, the work-day history and each live indie bet's `git log` | a lessons file that is not plain ASCII, a record with a missing key or an odd type, a logged day not `YYYY-MM-DD`, a commit stamp that is not strict ISO |
-| day.run | the `work_steps` setting is set and neither empty nor a list: the `StepError` line, exit 2 | every real plan |
+| day.run | the `work_steps` setting is set and neither empty nor a list: the `StepError` line, exit 2; since rust-28 (2026-12-02) the usual text run in a plain-text plan home (careerbrew's step and `work_steps` with no plugin, as `day check` reads it in `steps/rust15.rs`): the title and counts, the `about` warnings, each step's status, stage, origin, `[not installed here]`, overdue flag and source commit, the stage, question and handled counts | `--json` (its `start_of_day` runs the shell and MCP preflight); a plugin, a machine record or any other file the plan reads; business text that may show |
 | indie.run | the usual run (wide since 2026-12-01, `steps/rust28b2_indie.rs`): the scan of `indie_roots` (two levels, `git remote get-url origin`), every bet state, logged days and the UCB score, readings and the pivot hold, each bet's `git log` and `TASKS.md`, the goal, the run page or the text lines with `run_pages` off; and a word for `work_session_cap` with no records: `ValueError`, exit 2 | `--json`; a scan that would add a bet or move a bet's path (it writes `bets.yaml`); `indie_session_model` or `indie_session_effort` set; a setting, bet or record of an odd type; a root, folder or bet path that is not plain ASCII and absolute; a `TASKS.md` that is not UTF-8 or holds a rare line break; a commit stamp that is not strict ISO |
 | work.collect | no plugin, connectors or evidence file, and the first source in `work/sources.yaml` has no `kind`: `KeyError`, exit 2 | every source run, evidence write and run page |
 
