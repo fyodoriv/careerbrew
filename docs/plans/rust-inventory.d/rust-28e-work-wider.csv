@@ -1,0 +1,5 @@
+tests/fixtures/rust28e/import-problems.csv,keep-native,rust-00,synthetic CRLF sheet for the rust-28e import case: quoted cells and every row and graph problem line
+tests/fixtures/rust28e/import-quoted.csv,keep-native,rust-00,synthetic CRLF sheet for the rust-28e import case: quoted cells with commas and doubled quotes
+tests/fixtures/rust28e/import-list.json,keep-native,rust-00,synthetic JSON import for the rust-28e import case: a projects object with lists and an ignored key
+tests/fixtures/rust28e/import-problems.json,keep-native,rust-00,synthetic JSON import for the rust-28e import case: item problem lines
+tests/fixtures/rust28e/import-shape.json,keep-native,rust-00,synthetic JSON import for the rust-28e import case: an object with no projects list
