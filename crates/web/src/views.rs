@@ -12,10 +12,12 @@
 //!   answer. A validator that calls other modules (`refused: delegated`), a
 //!   key or value that is not a JSON string, a stored setting that is not a
 //!   plain value, and a value Python would print differently all refuse.
-//! - `GET /api/agents` (rust-10) before any agent reported: zero counts.
-//! - `GET /api/feed/health` (rust-14) with no live source or live state.
-//! - `GET /api/notifications` (rust-14) before the first notification.
-//!   Any stored data for these views keeps the Python view.
+//! - `GET /api/agents` (rust-10): the runs in `work/agents/events.jsonl`.
+//! - `GET /api/feed/health` (rust-14): feed tool sources and their direct
+//!   receipt, with no live source file, plugin or live state.
+//! - `GET /api/notifications` (rust-14): stored notifications while the feed
+//!   holds no events (no suggestions).
+//!   A shape a view does not serve keeps the Python view.
 use crate::json::J;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
@@ -242,33 +244,324 @@ fn num(n: i64) -> J {
     J::Num(n.to_string())
 }
 
-/// `GET /api/agents` (rust-10, `agents.view`) when no agent has reported yet:
-/// no runs, zero counts and the quiet setting.
-pub fn agents_get(ctx: &Context) -> Option<J> {
-    if !absent(ctx, "work/agents/events.jsonl") {
+/// One stored agent event as its string fields. None for a row that is not a
+/// map of string keys to string values (Python's `str()` of another type is
+/// not followed here).
+fn agent_row(row: &Canon) -> Option<Vec<(String, String)>> {
+    let Canon::Map(pairs) = row else {
+        return None;
+    };
+    pairs
+        .iter()
+        .map(|(k, v)| match (k, v) {
+            (Canon::Str(k), Canon::Str(v)) => Some((k.clone(), v.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `store.read_jsonl` of a sealed or plain file (no file: no rows), for text
+/// whose lines Python's `splitlines` and Rust's `lines` split the same way.
+fn read_rows(ctx: &Context, rel: &str) -> Option<Vec<Canon>> {
+    let path = ctx.root.join(rel);
+    match std::fs::symlink_metadata(&path) {
+        Err(_) => return Some(Vec::new()),
+        Ok(meta) if !meta.is_file() => return None,
+        Ok(_) => {}
+    }
+    let text = ctx.store().read_text(&path, Some(""), true).ok()??;
+    let odd = [
+        '\r', '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\u{85}', '\u{2028}', '\u{2029}',
+    ];
+    if text.contains(&odd[..]) {
         return None;
     }
-    let quiet = int_of(&effective_values(ctx)?, "agent_quiet_minutes")?;
+    text.lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| careerbrew_vault::json_yaml::json_read(line).ok())
+        .collect()
+}
+
+/// `dt.isoformat(timespec="seconds")` for an aware time in UTC.
+fn iso_seconds_utc(at: chrono::DateTime<chrono::Utc>) -> String {
+    at.format("%Y-%m-%dT%H:%M:%S+00:00").to_string()
+}
+
+struct Run {
+    agent: String,
+    run: String,
+    project: String,
+    status: String,
+    title: String,
+    url: String,
+    at: String,
+    started_at: String,
+    events: i64,
+}
+
+impl Run {
+    fn to_j(&self) -> J {
+        let s = |v: &str| J::Str(v.to_owned());
+        J::Obj(vec![
+            ("agent".into(), s(&self.agent)),
+            ("run".into(), s(&self.run)),
+            ("project".into(), s(&self.project)),
+            ("status".into(), s(&self.status)),
+            ("title".into(), s(&self.title)),
+            ("url".into(), s(&self.url)),
+            ("at".into(), s(&self.at)),
+            ("started_at".into(), s(&self.started_at)),
+            ("events".into(), num(self.events)),
+        ])
+    }
+}
+
+/// The last value of a field, as Python's dict keeps the last duplicate.
+fn field(row: &[(String, String)], name: &str) -> Option<String> {
+    row.iter()
+        .rev()
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.clone())
+}
+
+/// `agents.runs(now)`: each run's state from its last event, newest first.
+fn agent_runs(rows: &[Vec<(String, String)>], cutoff: &str, quiet: &str) -> Vec<Run> {
+    let mut sorted: Vec<&Vec<(String, String)>> = rows.iter().collect();
+    sorted.sort_by_key(|r| field(r, "at").unwrap_or_default());
+    let mut out: Vec<Run> = Vec::new();
+    for r in sorted {
+        let at = field(r, "at").unwrap_or_default();
+        if at.as_str() < cutoff {
+            continue;
+        }
+        let agent = field(r, "agent").unwrap_or_default();
+        let run = field(r, "run").unwrap_or_default();
+        let status = field(r, "status").unwrap_or_else(|| "running".into());
+        let pos = out.iter().position(|p| p.agent == agent && p.run == run);
+        let prev = pos.map(|i| &out[i]);
+        let restart = match prev {
+            None => true,
+            Some(p) => (p.status == "done" || p.status == "failed") && status == "running",
+        };
+        let project = match field(r, "project").filter(|p| !p.is_empty()) {
+            Some(p) => p,
+            None => match prev {
+                Some(p) if !restart => p.project.clone(),
+                _ => String::new(),
+            },
+        };
+        let (started_at, events) = match prev {
+            Some(p) if !restart => (p.started_at.clone(), p.events + 1),
+            _ => (at.clone(), 1),
+        };
+        let row = Run {
+            agent,
+            run,
+            project,
+            status,
+            title: field(r, "title").unwrap_or_default(),
+            url: field(r, "url").unwrap_or_default(),
+            at,
+            started_at,
+            events,
+        };
+        match pos {
+            Some(i) => out[i] = row,
+            None => out.push(row),
+        }
+    }
+    out.sort_by(|a, b| (&b.at, &b.agent, &b.run).cmp(&(&a.at, &a.agent, &a.run)));
+    for r in &mut out {
+        if r.status == "running" && r.at.as_str() < quiet {
+            r.status = "quiet".into();
+        }
+    }
+    out
+}
+
+/// `GET /api/agents` (rust-10, `agents.view`): runs grouped by project, from
+/// `work/agents/events.jsonl` (no file: no runs).
+pub fn agents_get(ctx: &Context) -> Option<J> {
+    let stored = read_rows(ctx, "work/agents/events.jsonl")?;
+    let rows = stored.iter().map(agent_row).collect::<Option<Vec<_>>>()?;
+    let values = effective_values(ctx)?;
+    let quiet = int_of(&values, "agent_quiet_minutes")?;
+    let keep = int_of(&values, "agent_keep_days")?;
+    let now = crate::token::now(ctx).with_timezone(&chrono::Utc);
+    let cutoff = iso_seconds_utc(now - chrono::Duration::days(keep));
+    let quiet_at = iso_seconds_utc(now - chrono::Duration::minutes(quiet));
+    let runs = agent_runs(&rows, &cutoff, &quiet_at);
     let counts = ["running", "quiet", "done", "failed"]
         .iter()
-        .map(|s| ((*s).to_owned(), num(0)))
+        .map(|s| {
+            let n = runs.iter().filter(|r| r.status == *s).count() as i64;
+            ((*s).to_owned(), num(n))
+        })
+        .collect();
+    // Groups in first-seen order, then Python's two stable sorts.
+    let mut groups: Vec<(String, Vec<&Run>)> = Vec::new();
+    for r in &runs {
+        match groups.iter_mut().find(|(name, _)| *name == r.project) {
+            Some((_, items)) => items.push(r),
+            None => groups.push((r.project.clone(), vec![r])),
+        }
+    }
+    let mut ranked: Vec<(String, i64, String, Vec<&Run>)> = groups
+        .into_iter()
+        .map(|(name, mut items)| {
+            items.sort_by_key(|r| r.status != "running");
+            let running = items.iter().filter(|r| r.status == "running").count() as i64;
+            let last = items.iter().map(|r| r.at.clone()).max().unwrap_or_default();
+            (name, running, last, items)
+        })
+        .collect();
+    ranked.sort_by(|a, b| b.2.cmp(&a.2));
+    ranked.sort_by_key(|g| g.1 == 0);
+    let groups = ranked
+        .into_iter()
+        .map(|(name, running, last, items)| {
+            J::Obj(vec![
+                ("project".into(), J::Str(name)),
+                ("running".into(), num(running)),
+                ("last_at".into(), J::Str(last)),
+                (
+                    "runs".into(),
+                    J::List(items.iter().map(|r| r.to_j()).collect()),
+                ),
+            ])
+        })
         .collect();
     Some(J::Obj(vec![
         ("counts".into(), J::Obj(counts)),
         ("quiet_minutes".into(), num(quiet)),
-        ("groups".into(), J::List(Vec::new())),
+        ("groups".into(), J::List(groups)),
     ]))
 }
 
+type UtcTime = chrono::DateTime<chrono::Utc>;
+
+/// One source row: name, health, acquired_at, checked_at, age, max age.
+type HealthRow = (
+    String,
+    String,
+    Option<UtcTime>,
+    Option<UtcTime>,
+    Option<f64>,
+    i64,
+);
+
+/// `health.DIRECT_COMMANDS`.
+const DIRECT_COMMANDS: [&str; 2] = [
+    "careerbrew work feed transcript <session.jsonl> --since 30m",
+    "careerbrew work feed cycle",
+];
+
+/// `health._time(value)`: Some(None) for a value Python reads as no time
+/// (not a string, or naive); None (refuse) for a string this parser cannot
+/// read the way `datetime.fromisoformat` would.
+fn py_time(value: Option<&Canon>) -> Option<Option<UtcTime>> {
+    use chrono::TimeZone;
+    let Some(Canon::Str(text)) = value else {
+        return Some(None);
+    };
+    if !text
+        .chars()
+        .all(|c| c.is_ascii_digit() || "-:T+.Z".contains(c))
+    {
+        return None;
+    }
+    let (naive, offset) = crate::token::parse_iso(&text.replace('Z', "+00:00"))?;
+    let Some(offset) = offset else {
+        return Some(None);
+    };
+    Some(Some(
+        offset
+            .from_local_datetime(&naive)
+            .single()?
+            .with_timezone(&chrono::Utc),
+    ))
+}
+
+/// `health._age(value, at, highwater)` in seconds. `highwater` is the raw
+/// value Python passes (None for a missing or null field).
+fn py_age(value: Option<&Canon>, at: UtcTime, highwater: Option<&Canon>) -> Option<Option<f64>> {
+    let stamp = py_time(value)?;
+    let previous = py_time(highwater)?;
+    let Some(stamp) = stamp else {
+        return Some(None);
+    };
+    if stamp > at || (highwater.is_some() && previous.is_none_or(|p| p > at)) {
+        return Some(None);
+    }
+    Some(Some((at - stamp).num_microseconds()? as f64 / 1e6))
+}
+
+/// Python's `repr` of a non-negative float in the range both print alike.
+fn py_float(value: f64) -> Option<J> {
+    (value == 0.0 || (0.001..1e15).contains(&value)).then(|| J::Num(format!("{value:?}")))
+}
+
+fn opt_float(value: Option<f64>) -> Option<J> {
+    match value {
+        None => Some(J::Null),
+        Some(v) => py_float(v),
+    }
+}
+
+/// A list of strings, or None.
+fn str_list(value: &Canon) -> Option<Vec<String>> {
+    let Canon::List(items) = value else {
+        return None;
+    };
+    items
+        .iter()
+        .map(|v| match v {
+            Canon::Str(s) => Some(s.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `health.declared()` identity with no live source: the sha256 of the
+/// compact sorted-key JSON of the binding.
+fn direct_identity(tools: &[String], required: &[String], max_age: i64) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let plain = |s: &String| {
+        s.chars()
+            .all(|c| (' '..='~').contains(&c) && c != '"' && c != '\\')
+    };
+    if !tools.iter().chain(required).all(plain) {
+        return None;
+    }
+    let quote = |items: &[String]| {
+        items
+            .iter()
+            .map(|s| format!("\"{s}\""))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let text = format!(
+        "{{\"max_age_minutes\":{max_age},\"required\":[{}],\"sources\":[],\"tools\":[{}]}}",
+        quote(required),
+        quote(tools)
+    );
+    Some(
+        Sha256::digest(text.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect(),
+    )
+}
+
 /// `GET /api/feed/health` (rust-14, `health.snapshot`) with no live source
-/// declared and no live state: status `missing`, reason `no-sources`.
+/// file, plugin, live state or standup record: the feed tool sources from
+/// the settings and the direct receipt in `work/feed/direct-cycle.json`.
 pub fn feed_health_get(ctx: &Context) -> Option<J> {
     for rel in [
         "plugins.lock.json",
         "work/live-sources.yaml",
         "work/live/state.json",
         "work/live/cycles.jsonl",
-        "work/feed/direct-cycle.json",
         "work/standup.json",
     ] {
         if !absent(ctx, rel) {
@@ -276,26 +569,152 @@ pub fn feed_health_get(ctx: &Context) -> Option<J> {
         }
     }
     let values = effective_values(ctx)?;
-    if value_of(&values, "feed_tool_sources")? != &Value::Array(Vec::new()) {
-        return None;
-    }
+    let tools: Vec<String> = match value_of(&values, "feed_tool_sources")? {
+        Value::Array(items) => items
+            .iter()
+            .map(|v| v.as_str().map(str::to_owned))
+            .collect::<Option<_>>()?,
+        _ => return None,
+    };
+    let limit = int_of(&values, "live_source_max_age_minutes")?;
+    let mut required: Vec<String> = tools
+        .iter()
+        .map(|t| t.split_once('=').map(|(_, name)| name.to_owned()))
+        .collect::<Option<_>>()?;
+    required.sort();
+    required.dedup();
+    let identity = direct_identity(&tools, &required, limit)?;
+    let direct = read_map(ctx, "work/feed/direct-cycle.json")?;
     let at = crate::token::now(ctx).with_timezone(&chrono::Utc);
+    let checked_raw = mget(&direct, "checked_at").filter(|v| **v != Canon::Null);
+    let direct_bound = !required.is_empty()
+        && mget(&direct, "identity") == Some(&Canon::Str(identity))
+        && mget(&direct, "required").and_then(str_list).as_ref() == Some(&required);
+    let direct_status = match mget(&direct, "status") {
+        None | Some(Canon::Null) => None,
+        Some(Canon::Str(s)) => Some(s.clone()),
+        _ => return None,
+    };
+    let list_field = |name: &str| match mget(&direct, name) {
+        None | Some(Canon::Null) => Some(Vec::new()),
+        Some(v) => str_list(v),
+    };
+    let stored = list_field("stored")?;
+    let failed = list_field("failed_sources")?;
+    let errors = match mget(&direct, "errors") {
+        None | Some(Canon::Null) => false,
+        Some(Canon::Bool(b)) => *b,
+        _ => return None,
+    };
+    let acquired: Vec<(Canon, Canon)> = match mget(&direct, "acquired") {
+        None | Some(Canon::Null) => Vec::new(),
+        Some(Canon::Map(pairs)) => pairs.clone(),
+        _ => return None,
+    };
+    let mut rows: Vec<HealthRow> = Vec::new();
+    if direct_bound {
+        let checked = py_time(mget(&direct, "checked_at"))?;
+        for name in &required {
+            let stamp = mget(&acquired, name);
+            let age = py_age(stamp, at, checked_raw)?;
+            let mut health = match age {
+                None => "unknown",
+                Some(a) if a <= (limit * 60) as f64 => "healthy",
+                Some(_) => "stale",
+            };
+            if direct_status.as_deref() != Some("ok") {
+                if direct_status.as_deref() == Some("unknown") {
+                    health = "unknown";
+                } else if !stored.contains(name) || failed.contains(name) || errors {
+                    health = "error";
+                }
+            }
+            rows.push((
+                name.clone(),
+                health.into(),
+                py_time(stamp)?,
+                checked,
+                age,
+                limit,
+            ));
+        }
+    } else {
+        for name in &required {
+            rows.push((name.clone(), "unknown".into(), None, None, None, limit));
+        }
+    }
+    let direct_ok = direct_bound
+        && direct_status.as_deref() == Some("ok")
+        && rows.iter().all(|r| r.1 == "healthy");
+    let (status, reason, commands): (&str, &str, Vec<&str>) = if required.is_empty() {
+        (
+            "missing",
+            "no-sources",
+            vec!["careerbrew work live start --sources <file.yaml>"],
+        )
+    } else if direct_bound && !direct_ok {
+        let status = if direct_status.as_deref() == Some("failed") {
+            "error"
+        } else if rows.iter().any(|r| r.1 == "stale") {
+            "stale"
+        } else {
+            "unknown"
+        };
+        (
+            status,
+            "direct-gap",
+            vec![DIRECT_COMMANDS[0], DIRECT_COMMANDS[1]],
+        )
+    } else if !direct_ok {
+        (
+            "unknown",
+            "direct-gap",
+            vec![DIRECT_COMMANDS[0], DIRECT_COMMANDS[1]],
+        )
+    } else {
+        ("healthy", "current", Vec::new())
+    };
+    let expiry = rows
+        .iter()
+        .filter(|r| r.1 == "healthy")
+        .filter_map(|r| {
+            r.2.map(|a| a + chrono::Duration::minutes(r.5) + chrono::Duration::seconds(1))
+        })
+        .min();
+    let healthy = rows.iter().filter(|r| r.1 == "healthy").count() as i64;
+    let mut sources = Vec::new();
+    for (name, health, acquisition, checked, age, max_age) in rows {
+        let stamp = |t: Option<UtcTime>| t.map_or(J::Null, |t| J::Str(py_isoformat_utc(t)));
+        sources.push(J::Obj(vec![
+            ("name".into(), J::Str(name)),
+            ("required".into(), J::Bool(true)),
+            ("health".into(), J::Str(health)),
+            ("acquired_at".into(), stamp(acquisition)),
+            ("checked_at".into(), stamp(checked)),
+            ("age_seconds".into(), opt_float(age)?),
+            ("max_age_minutes".into(), num(max_age)),
+        ]));
+    }
     Some(J::Obj(vec![
         ("version".into(), num(1)),
         ("as_of".into(), J::Str(py_isoformat_utc(at))),
-        ("status".into(), J::Str("missing".into())),
-        ("reason".into(), J::Str("no-sources".into())),
+        ("status".into(), J::Str(status.into())),
+        ("reason".into(), J::Str(reason.into())),
         ("running".into(), J::Bool(false)),
-        ("mode".into(), J::Str("none".into())),
-        ("required".into(), num(0)),
-        ("healthy".into(), num(0)),
-        ("sources".into(), J::List(Vec::new())),
-        ("next_expiry".into(), J::Null),
+        (
+            "mode".into(),
+            J::Str(if direct_bound { "direct" } else { "none" }.into()),
+        ),
+        ("required".into(), num(required.len() as i64)),
+        ("healthy".into(), num(healthy)),
+        ("sources".into(), J::List(sources)),
+        (
+            "next_expiry".into(),
+            expiry.map_or(J::Null, |t| J::Str(py_isoformat_utc(t))),
+        ),
         (
             "commands".into(),
-            J::List(vec![J::Str(
-                "careerbrew work live start --sources <file.yaml>".into(),
-            )]),
+            J::List(commands.into_iter().map(|c| J::Str(c.into())).collect()),
         ),
         (
             "row_review".into(),
@@ -391,11 +810,235 @@ fn in_quiet(clock: &str, spec: &str) -> Option<bool> {
     })
 }
 
-/// `GET /api/notifications` (rust-14, `notify.view`) before the first
-/// notification: no items, and the status block from the settings.
-pub fn notifications_get(ctx: &Context) -> Option<J> {
-    if !absent(ctx, "day/notifications.json") {
+/// The last value of a map field, as Python's dict keeps the last duplicate.
+fn mget<'a>(pairs: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
+    pairs
+        .iter()
+        .rev()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))
+        .map(|(_, v)| v)
+}
+
+fn as_map(value: &Canon) -> Option<&[(Canon, Canon)]> {
+    match value {
+        Canon::Map(pairs) => Some(pairs),
+        _ => None,
+    }
+}
+
+/// `notify._dt` for an aware ISO stamp; naive and other shapes return None.
+fn aware_at(value: &Canon) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    use chrono::TimeZone;
+    let Canon::Str(text) = value else {
         return None;
+    };
+    if !text
+        .chars()
+        .all(|c| c.is_ascii_digit() || "-:T+.Z".contains(c))
+    {
+        return None;
+    }
+    let (naive, offset) = crate::token::parse_iso(&text.replace('Z', "+00:00"))?;
+    offset?.from_local_datetime(&naive).single()
+}
+
+/// A stored file the view reads as JSON (`store.read_json(path, {}) or {}`):
+/// absent or null is an empty map; a non-file or a non-map returns None.
+fn read_map(ctx: &Context, rel: &str) -> Option<Vec<(Canon, Canon)>> {
+    let path = ctx.root.join(rel);
+    match std::fs::symlink_metadata(&path) {
+        Err(_) => return Some(Vec::new()),
+        Ok(meta) if !meta.is_file() => return None,
+        Ok(_) => {}
+    }
+    match ctx
+        .store()
+        .read_json(&path, Canon::Map(Vec::new()), true)
+        .ok()?
+    {
+        Canon::Null => Some(Vec::new()),
+        Canon::Map(pairs) => Some(pairs),
+        _ => None,
+    }
+}
+
+/// `st.get(name, [])` as a list of maps.
+fn map_list<'a>(st: &'a [(Canon, Canon)], name: &str) -> Option<Vec<&'a [(Canon, Canon)]>> {
+    match mget(st, name) {
+        None => Some(Vec::new()),
+        Some(Canon::List(items)) => items.iter().map(as_map).collect(),
+        _ => None,
+    }
+}
+
+const OPEN: [&str; 3] = ["new", "snoozed", "read"];
+
+/// `notify.POPUP_NOTE`.
+fn popup_note(popup: Option<&str>) -> &'static str {
+    match popup {
+        Some("sent") => "shown as a pop-up",
+        Some("held:quiet") => "held for quiet hours: it pops up after them",
+        Some("held:batch") => "held to arrive with the next pop-up",
+        Some("held:project") => "held until the project's quiet period ends",
+        Some("held:snooze") => "held until the snoozed ask is due",
+        Some("capped") => "no pop-up: the daily cap was reached",
+        Some("off") => "no pop-up: pop-ups are off here",
+        None => "waiting for the next check",
+        Some(_) => "",
+    }
+}
+
+/// `notify._source_name`.
+fn source_name(source: &str) -> String {
+    match source {
+        "slack" => "Slack",
+        "pagerduty" => "PagerDuty",
+        "outlook" => "Outlook",
+        "github" => "GitHub",
+        "gitlab" => "GitLab",
+        "jira" => "Jira",
+        "careerbrew" => "careerbrew",
+        "" => "a tool",
+        other => other,
+    }
+    .to_owned()
+}
+
+type NoteRow = (chrono::DateTime<chrono::FixedOffset>, String, i64, J);
+
+/// One row of `notify.view` for a feed notification while the feed holds no
+/// events: no live ask, so an open one shows as done (`closed`), with no
+/// title, link or actions. Suggestions and other shapes return None.
+fn note_row(r: &[(Canon, Canon)], unconfirmed: &[String]) -> Option<NoteRow> {
+    let Canon::Str(kind) = mget(r, "kind")? else {
+        return None;
+    };
+    if kind == "suggestion" {
+        return None;
+    }
+    let Canon::Str(stored) = mget(r, "status")? else {
+        return None;
+    };
+    let mut status = stored.clone();
+    let mut resolved = canon_to_j(mget(r, "resolved")?)?;
+    if OPEN.contains(&status.as_str()) {
+        let Canon::Str(_) = mget(r, "key")? else {
+            return None;
+        };
+        status = "done".into();
+        resolved = J::Str("closed".into());
+    }
+    let Canon::List(refs) = mget(r, "refs")? else {
+        return None;
+    };
+    let Canon::Str(_) = refs.last()? else {
+        return None;
+    };
+    let Canon::Str(source) = mget(r, "source")? else {
+        return None;
+    };
+    let Canon::Int(priority) = mget(r, "priority")? else {
+        return None;
+    };
+    let priority: i64 = priority.to_string().parse().ok()?;
+    let at = aware_at(mget(r, "at")?)?;
+    let popup = match mget(r, "popup_id") {
+        Some(Canon::Str(id)) if unconfirmed.contains(id) => "delivery not confirmed",
+        None | Some(Canon::Null) | Some(Canon::Str(_)) => match mget(r, "popup") {
+            None | Some(Canon::Null) => popup_note(None),
+            Some(Canon::Str(p)) => popup_note(Some(p)),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let mut fields = Vec::new();
+    for name in [
+        "id",
+        "kind",
+        "source",
+        "headline",
+        "why",
+        "next",
+        "priority",
+        "priority_why",
+        "count",
+        "at",
+    ] {
+        fields.push((name.to_owned(), canon_to_j(mget(r, name)?)?));
+    }
+    fields.push(("status".into(), J::Str(status.clone())));
+    fields.push(("snooze_until".into(), canon_to_j(mget(r, "snooze_until")?)?));
+    fields.push(("resolved".into(), resolved));
+    fields.push(("title".into(), J::Str(String::new())));
+    fields.push(("url".into(), J::Str(String::new())));
+    fields.push((
+        "link_label".into(),
+        J::Str(format!("Open in {}", source_name(source))),
+    ));
+    fields.push(("accept_label".into(), J::Str(String::new())));
+    fields.push(("actions".into(), J::List(Vec::new())));
+    fields.push(("popup".into(), J::Str(popup.into())));
+    Some((at, status, priority, J::Obj(fields)))
+}
+
+/// `inbox.load()` succeeds: no file, or a map whose items each have a string id.
+fn inbox_readable(ctx: &Context) -> Option<()> {
+    let inbox = read_map(ctx, "day/inbox.json")?;
+    for item in map_list(&inbox, "items")? {
+        let Canon::Str(_) = mget(item, "id")? else {
+            return None;
+        };
+    }
+    Some(())
+}
+
+/// `GET /api/notifications` (rust-14, `notify.view`): the stored
+/// notifications and the status block. Items need a feed with no events
+/// (no live asks, no titles to show) and no suggestion; else Python answers.
+pub fn notifications_get(ctx: &Context) -> Option<J> {
+    let state = read_map(ctx, "day/notifications.json")?;
+    let items = map_list(&state, "items")?;
+    let popups = map_list(&state, "popups")?;
+    let mut unconfirmed = Vec::new();
+    for p in &popups {
+        if let Some(Canon::Str(s)) = mget(p, "launch_state") {
+            if s == "reserved" || s == "launching" {
+                let Canon::Str(id) = mget(p, "id")? else {
+                    return None;
+                };
+                unconfirmed.push(id.clone());
+            }
+        }
+    }
+    let mut rows: Vec<NoteRow> = Vec::new();
+    if !items.is_empty() {
+        if !read_rows(ctx, "work/feed/events.jsonl")?.is_empty() {
+            return None;
+        }
+        inbox_readable(ctx)?;
+        for r in &items {
+            rows.push(note_row(r, &unconfirmed)?);
+        }
+    }
+    // Newest first, then open before closed, unread first, by priority (both stable).
+    rows.sort_by_key(|a| std::cmp::Reverse(a.0));
+    rows.sort_by_key(|r| (!OPEN.contains(&r.1.as_str()), r.1 != "new", -r.2));
+    let stored_status = |r: &[(Canon, Canon)]| match mget(r, "status") {
+        Some(Canon::Str(s)) => Some(s.clone()),
+        _ => None,
+    };
+    let mut open_count = 0;
+    let mut unread = 0;
+    for r in &items {
+        let s = stored_status(r)?;
+        open_count += i64::from(OPEN.contains(&s.as_str()));
+        unread += i64::from(s == "new");
+    }
+    let today = crate::token::local_now(ctx).date_naive();
+    let mut sent_today = 0;
+    for p in &popups {
+        let at = aware_at(mget(p, "at")?)?;
+        sent_today += i64::from(crate::token::local_date_of(ctx, at) == today);
     }
     let values = effective_values(ctx)?;
     let enabled = match value_of(&values, "notify_events")? {
@@ -436,12 +1079,15 @@ pub fn notifications_get(ctx: &Context) -> Option<J> {
         ("backend_kind".into(), J::Str(kind)),
         ("backend_note".into(), J::Str(note)),
         ("quiet_now".into(), J::Bool(quiet_now)),
-        ("sent_today".into(), num(0)),
-        ("open".into(), num(0)),
-        ("unread".into(), num(0)),
+        ("sent_today".into(), num(sent_today)),
+        ("open".into(), num(open_count)),
+        ("unread".into(), num(unread)),
     ]);
     Some(J::Obj(vec![
-        ("items".into(), J::List(Vec::new())),
+        (
+            "items".into(),
+            J::List(rows.into_iter().map(|r| r.3).collect()),
+        ),
         ("status".into(), status),
     ]))
 }
