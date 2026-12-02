@@ -3304,13 +3304,19 @@ the crate until the rust-05 and rust-07 closure is native, so
   before. After a native POST the front sends the Python handler one POST to
   `/api/rust25/cache-clear` (no route, so it answers 404), which clears its
   response cache as any POST does, and logs `web.act` itself. Native now:
-  `GET /api/config` and `POST /api/config` (rust-02 settings rows). The
-  fixture holds 43 native and 9 forwarded cases; the config cases run with no
-  Python handler behind the front (`web-component --all`). Still forwarded
-  from the requested set: `/api/actions` GET and POST (rust-26), `/api/setup`
-  (rust-07), `/api/agents` (rust-10), `/api/feed/asks` (rust-13),
-  `/api/feed/health`, `/api/notifications` GET and POST (rust-14),
-  `/api/work`, `/api/standup` (rust-18), `/api/exercises` (rust-22),
+  `GET /api/config` and `POST /api/config` (rust-02 settings rows), and the
+  empty-state views `GET /api/agents` (rust-10: no `work/agents/events.jsonl`
+  yet), `GET /api/feed/health` (rust-14: no live source, plugin lock, live
+  state, direct cycle or saved standup, and an empty `feed_tool_sources`)
+  and `GET /api/notifications` (rust-14: no `day/notifications.json` yet).
+  Any stored data for those three views keeps the Python view. The fixture
+  holds 48 native and 9 forwarded cases; the native cases run with no Python
+  handler behind the front (`web-component --all`, also with
+  `CAREERBREW_NATIVE_PYTHON=/nonexistent`). Still forwarded from the
+  requested set: `/api/actions` GET and POST (rust-26), `/api/setup`
+  (rust-07), `/api/agents` with runs (rust-10), `/api/feed/asks` (rust-13),
+  `/api/feed/health` with sources, `/api/notifications` with items and its
+  POST routes (rust-14), `/api/work`, `/api/standup` (rust-18), `/api/exercises` (rust-22),
   `/api/drill/voice` (rust-23) and `/api/approvals/<id>/decide` (rust-04).
 
 ### rust-26: Complete native CLI coverage and default entry point
@@ -3837,7 +3843,7 @@ and each set's planted wrong vector fails. For `rust-02`, see
 | `crates/day/` | `careerbrew-day` | the rust-17 first slice: results records, end-of-day handoff, sent-PM receipts and PM lessons, a CPython `SequenceMatcher` port, and a typed sent-Tomorrow `PromiseRecorder` seam; synthetic `day-component` transport only | none: component parity only |
 | `crates/career/` | `careerbrew-career` | the rust-18 slice 1 evidence tags and notes, promotion assessment and document, ladder grading and LinkedIn block component; synthetic `career-component` transport only | none: component parity only |
 | `crates/exercises/` | `careerbrew-exercises` | the rust-22 exercise runner core: sandboxed child lifecycle, limits, CPU-time scaling, complexity decision, comparison modes, grading and validation; synthetic `exercises-component` transport, `exercise-fixture-runner` and shared migration registration only | none: component parity only |
-| `crates/web/` | `careerbrew-web` | the rust-25 native web front, binary `web-component`: the host, token and cookie checks, `/api/session*`, security headers, `/api/changes`, `/api/tab-key`, static files and the ported views of `views.rs` (`/api/config`), with every other route forwarded to a private `careerbrew serve` through the per-route owner table `server::ROUTES`; `--all` runs the synthetic differential cases | none: opt-in only (`careerbrew config set web_server native` with `CAREERBREW_WEB_BIN`); setup does not rebuild it |
+| `crates/web/` | `careerbrew-web` | the rust-25 native web front, binary `web-component`: the host, token and cookie checks, `/api/session*`, security headers, `/api/changes`, `/api/tab-key`, static files and the ported views of `views.rs` (`/api/config`, and the empty states of `/api/agents`, `/api/feed/health` and `/api/notifications`), with every other route forwarded to a private `careerbrew serve` through the per-route owner table `server::ROUTES`; `--all` runs the synthetic differential cases | none: opt-in only (`careerbrew config set web_server native` with `CAREERBREW_WEB_BIN`); setup does not rebuild it |
 | `crates/teacher/` | `careerbrew-teacher` | the rust-21 goals, teacher next-step and completion, local-day, feedback, improvement and draft component behind typed runner, loops and re-plan seams; synthetic `teacher-component` transport only | none: component parity only |
 | `crates/voice/` | `careerbrew-voice` | the rust-23 model routes, route policy, eval judge, labels, agreement and speech-to-text component; synthetic `voice-component` transport and shared migration registration only | none: component parity only |
 | `crates/purevec/` | `careerbrew-purevec` | the rust-02 pure value vector candidate: sets `clock` (`chrono` =0.4.45 without the `clock` feature, `chrono-tz` =0.10.4), `hash` (`changes._h` over `sha2 =0.10.9`), `paths` (std only) and `settings` (config validators, `DEFAULTS`, pure precedence); `--all` lists them, for `migration verify`, `baseline` and `measure --step rust-02` | none: component parity only (decide `activate`, 2026-11-18) |

@@ -125,10 +125,10 @@ pub const ROUTES: &[Route] = &[
     get("/api/focus", Python("rust-09")),
     get_prefix("/api/focus/", Python("rust-09")),
     get("/api/promises", Python("rust-09")),
-    get("/api/agents", Python("rust-10")),
+    get("/api/agents", Ported("rust-10")),
     get("/api/feed/asks", Python("rust-13")),
-    get("/api/feed/health", Python("rust-14")),
-    get("/api/notifications", Python("rust-14")),
+    get("/api/feed/health", Ported("rust-14")),
+    get("/api/notifications", Ported("rust-14")),
     get("/api/checklist", Python("rust-24")),
     get("/api/review", Python("rust-24")),
     get("/api/reports", Python("rust-24")),
@@ -658,6 +658,9 @@ impl State {
     fn native_get(&self, path: &str) -> Option<J> {
         match path {
             "/api/config" => crate::views::config_get(&self.ctx),
+            "/api/agents" => crate::views::agents_get(&self.ctx),
+            "/api/feed/health" => crate::views::feed_health_get(&self.ctx),
+            "/api/notifications" => crate::views::notifications_get(&self.ctx),
             "/api/changes" => Some(json::obj(vec![(
                 "version",
                 json::s(version::files_version(self.root(), version::CHANGE_DIRS)),
@@ -708,7 +711,13 @@ impl State {
                                 ("ms", int(t0.elapsed().as_millis() as i64)),
                             ],
                         );
-                        Outcome::Answer(send_json(200, &data, &[]))
+                        // Python's response cache marks a cached view it rebuilt.
+                        let extra = if path == "/api/agents" {
+                            vec![("X-Careerbrew-Cache".to_owned(), "miss".to_owned())]
+                        } else {
+                            Vec::new()
+                        };
+                        Outcome::Answer(send_json(200, &data, &extra))
                     }
                     None => Outcome::Answer(send_json(404, &json::error("no such endpoint"), &[])),
                 }
@@ -1012,6 +1021,9 @@ mod tests {
         assert_eq!(owner("POST", "/api/tasks/t1/done"), Some(Python("rust-09")));
         assert_eq!(owner("GET", "/api/config"), Some(Ported("rust-02")));
         assert_eq!(owner("POST", "/api/config"), Some(Ported("rust-02")));
+        assert_eq!(owner("GET", "/api/agents"), Some(Ported("rust-10")));
+        assert_eq!(owner("GET", "/api/feed/health"), Some(Ported("rust-14")));
+        assert_eq!(owner("GET", "/api/notifications"), Some(Ported("rust-14")));
         assert_eq!(owner("POST", CACHE_CLEAR_PATH), Some(Python("rust-25")));
         let mut seen = std::collections::HashSet::new();
         for r in ROUTES {
