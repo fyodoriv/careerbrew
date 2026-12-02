@@ -2,7 +2,8 @@
 //! running web app, with a process-level harness: a free port, the Python
 //! server started once by Python's own `careerbrew open`, a fake browser that
 //! logs each link, and a stop guard that ends the server even when a check
-//! fails. Every case that would start a server refuses (exit 64).
+//! fails. A start with a stored token is served natively too; a first run
+//! (no token) refuses (exit 64).
 mod common;
 
 use common::*;
@@ -157,9 +158,9 @@ fn open_and_notify_open_refuse_when_they_would_start_or_write() {
         cli: &[],
         files: &[ZONE, PLAIN],
     });
-    // No server yet: Python must start it.
-    assert_refused(&h, &["open"], "open with no server");
-    assert_refused(&h, &["notify", "open"], "notify.open with no server");
+    // No web token yet: Python writes the first one.
+    assert_refused(&h, &["open"], "open with no token");
+    assert_refused(&h, &["notify", "open"], "notify.open with no token");
     // A run page, and a notification id that is marked read first.
     assert_refused(&h, &["open", "--report", "latest"], "open --report");
     assert_refused(&h, &["notify", "open", "n1"], "notify.open id");
@@ -273,5 +274,108 @@ fn serve_hands_over_in_place_and_keeps_the_pid() {
         assert_eq!(out.status.code(), Some(0), "{args:?}");
         let text = String::from_utf8(out.stdout).unwrap();
         assert_eq!(text.trim(), format!("{pid} {want}"), "{args:?}");
+    }
+}
+
+/// The pid `day/web.json` tracks, or empty.
+fn tracked_pid(data: &Path) -> String {
+    let text = std::fs::read_to_string(data.join("day/web.json")).unwrap_or_default();
+    text.split("\"pid\":")
+        .nth(1)
+        .map(|rest| {
+            rest.trim_start()
+                .chars()
+                .take_while(char::is_ascii_digit)
+                .collect::<String>()
+        })
+        .unwrap_or_default()
+}
+
+/// Stops the tracked server and waits until nothing answers on `port`, so
+/// the next run finds a stale `day/web.json` and must start a new server.
+fn stop_tracked(data: &Path, port: u16) {
+    let pid = tracked_pid(data);
+    assert!(!pid.is_empty(), "a tracked server");
+    let _ = Command::new("/bin/kill").arg(&pid).output();
+    for _ in 0..100 {
+        if std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    panic!("the server on {port} did not stop");
+}
+
+/// The usual run: a stored token and a stale `day/web.json` (the server
+/// ended). Both sides start a new server, track it, and open the same link.
+/// The server itself is Python by design (`web_server` python), so only the
+/// native start gets the checkout interpreter for its child; the command's
+/// own handling runs natively, and a missing interpreter refuses before any
+/// write.
+#[test]
+fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
+    let port_n = free_port();
+    let setting = Box::leak(format!("serve_port: {port_n}\ntimezone: Etc/UTC\n").into_boxed_str());
+    let files: &'static [(&'static str, &'static str)] =
+        Box::leak(vec![("settings.yaml", &*setting), PLAIN].into_boxed_slice());
+    let h = prepare_setup(&Setup {
+        id: "rust28a-start",
+        cli: &[],
+        files,
+    });
+    let browser = fake_browser(&h.home);
+    let _server = Server(h.data.clone());
+    // Python writes the token and starts the first server.
+    let first = run(&h, &browser, &["open"], false);
+    assert_eq!(first.code, Some(0), "first: {}", first.stdout);
+    let checkout_python = repo().join(".venv/bin/python");
+    for (args, label) in [
+        (vec!["open"], "open"),
+        (vec!["open", "--view", "week"], "open --view"),
+        (vec!["notify", "open"], "notify.open"),
+    ] {
+        stop_tracked(&h.data, port_n);
+        let want = run(&h, &browser, &args, false);
+        stop_tracked(&h.data, port_n);
+        // No interpreter: refused before any write, `day/web.json` untouched.
+        let before = std::fs::read(h.data.join("day/web.json")).unwrap();
+        let mut cmd = Command::new(BIN);
+        cmd.args(&args);
+        base(&mut cmd, &h);
+        let out = cmd
+            .env("BROWSER", &browser.0)
+            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(64), "{label}: no python");
+        assert!(out.stdout.is_empty(), "{label}: no python");
+        assert_eq!(
+            std::fs::read(h.data.join("day/web.json")).unwrap(),
+            before,
+            "{label}: no python wrote"
+        );
+        let links_before = lines(&browser.1).len();
+        let mut cmd = Command::new(BIN);
+        cmd.args(&args);
+        base(&mut cmd, &h);
+        let out = cmd
+            .env("BROWSER", &browser.0)
+            .env("CAREERBREW_NATIVE_PYTHON", &checkout_python)
+            .output()
+            .unwrap();
+        let links = lines(&browser.1)[links_before..].to_vec();
+        assert_eq!(out.status.code(), want.code, "{label}: exit code");
+        assert_eq!(
+            String::from_utf8(out.stdout).unwrap(),
+            want.stdout,
+            "{label}: stdout"
+        );
+        assert_eq!(links, want.links, "{label}: browser links");
+        assert_eq!(links.len(), 1, "{label}: one link");
+        assert!(!tracked_pid(&h.data).is_empty(), "{label}: tracked");
+        assert!(
+            std::net::TcpStream::connect(("127.0.0.1", port_n)).is_ok(),
+            "{label}: the started server answers"
+        );
     }
 }

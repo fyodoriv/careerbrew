@@ -1,11 +1,14 @@
 //! Native CLI handlers owned by `rust-28a` (see `steps/mod.rs`).
 //!
-//! `open` and `notify open` with no id, when the tracked web app already runs
-//! and answers to the stored token: the native binary checks it under
-//! `day/web.lock`, as `server.start_background` does, and hands the signed-in
-//! link to the browser (`BROWSER`, then the platform opener). Every case that
-//! would start, stop or replace a server, write a notification, or open a run
-//! page refuses (exit 64), and Python runs it.
+//! `open` and `notify open` with no id: under `day/web.lock`, as
+//! `server.start_background` does, the native binary reuses the tracked web
+//! app when it answers to the stored token, or starts the checkout's
+//! `python -m careerbrew serve` (detached, tracked in `day/web.json`) when
+//! nothing listens on the port, then hands the signed-in link to the browser
+//! (`BROWSER`, then the platform opener). Rare cases refuse (exit 64) and
+//! Python runs them: no token yet or an expired one, a program on the port,
+//! a slow tracked server, `web_server` native, a server that does not answer
+//! in time, a notification id (marked read first), and a run page.
 //!
 //! `start` and `checkup` are long or streaming runs: the native
 //! binary checks its arguments, then hands the process over (`exec`) to the
@@ -98,40 +101,170 @@ fn notify_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     )
 }
 
-/// The configured port and `server.app_url(port, view)`, only when the tracked
-/// server already answers to the stored, unexpired token. None refuses: Python
-/// then starts or replaces the server itself.
+/// The configured port and `server.app_url(port, view)`. Under `day/web.lock`
+/// it reuses the tracked server when it answers to the stored, unexpired
+/// token, and otherwise starts one as `server.start_background` does: the
+/// checkout's `python -m careerbrew serve --port N`, detached, its stderr in
+/// `logs/web.log`, tracked in `day/web.json` before the wait. None refuses
+/// (Python runs it): no token yet or an expired one (Python writes a new
+/// one), a tracked pid that still listens but is slow, any program on the
+/// port (Python stops or names it), `web_server` other than python, no
+/// checkout Python, or a server that did not answer within the wait (the
+/// child is stopped and `day/web.json` cleared first, as Python does).
 fn running_url(ctx: &Ctx, view: &str) -> Option<(i64, String)> {
     let vault = Context::from_env().ok()?;
     let port = serve_port(&vault)?;
     let day = ctx.root.join("day");
+    std::fs::create_dir_all(&day).ok()?;
     let lock = day.join("web.lock");
-    if !lock.is_file() {
-        return None;
-    }
-    let fh = OpenOptions::new().append(true).open(&lock).ok()?;
+    let fh = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(&lock)
+        .ok()?;
     let _held = Held::exclusive(fh)?;
     let (tok, created) = token::stored_token(&vault)?;
     if token::now(&vault) >= token::expires(&vault, created) {
         return None;
     }
+    let state_path = day.join("web.json");
     let state = vault
         .store()
-        .read_json(&day.join("web.json"), Canon::Map(Vec::new()), false)
+        .read_json(&state_path, Canon::Map(Vec::new()), false)
         .ok()?;
-    let sport = match field(&state, "port")? {
-        Canon::Int(n) => u16::try_from(n.to_string().parse::<i64>().ok()?).ok()?,
-        _ => return None,
+    let sport = match field(&state, "port") {
+        None | Some(Canon::Null) => 0,
+        Some(Canon::Int(n)) => u16::try_from(n.to_string().parse::<i64>().ok()?).ok()?,
+        Some(_) => return None,
     };
-    if sport == 0 || !ping(sport, &tok) {
-        return None;
-    }
-    let mut url = format!("http://127.0.0.1:{sport}/#token={tok}");
+    let spid = match field(&state, "pid") {
+        None | Some(Canon::Null) => 0,
+        Some(Canon::Int(n)) => n.to_string().parse::<i64>().ok()?,
+        Some(_) => return None,
+    };
+    let mut url = if sport != 0 && ping(sport, &tok, 2) {
+        format!("http://127.0.0.1:{sport}/#token={tok}")
+    } else {
+        // Python waits longer for a slow tracked pid, or stops what it
+        // finds on the port: both are rare, and Python does them.
+        if sport != 0 && spid != 0 && listening_pids(sport).contains(&spid) {
+            return None;
+        }
+        let port16 = u16::try_from(port).ok()?;
+        if !listening_pids(port16).is_empty() {
+            return None;
+        }
+        start_server(&vault, ctx, &state_path, port16, &tok)?
+    };
     if !view.is_empty() {
         let (base, frag) = url.split_once('#').unwrap_or((&url, ""));
         url = format!("{base}#/{}&{frag}", view.trim_matches('/'));
     }
     Some((port, url))
+}
+
+/// `server.START_WAIT_SECONDS`.
+const START_WAIT: Duration = Duration::from_secs(20);
+
+/// The start half of `server.start_background` for `web_server` python.
+fn start_server(
+    vault: &Context,
+    ctx: &Ctx,
+    state_path: &std::path::Path,
+    port: u16,
+    tok: &str,
+) -> Option<String> {
+    use std::os::unix::process::CommandExt;
+    use std::process::Stdio;
+    let saved = token::settings(vault)?;
+    match field(&saved, "web_server") {
+        None | Some(Canon::Null) => {}
+        Some(Canon::Str(v)) if v == "python" => {}
+        Some(_) => return None,
+    }
+    let python = python()?;
+    let logs = ctx.root.join("logs");
+    std::fs::create_dir_all(&logs).ok()?;
+    let log = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(logs.join("web.log"))
+        .ok()?;
+    extern "C" {
+        fn setsid() -> std::ffi::c_int;
+    }
+    let mut cmd = Command::new(python);
+    cmd.args(["-m", "careerbrew", "serve", "--port", &port.to_string()])
+        .env_remove("CAREERBREW_SERVE_TOKEN")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(log);
+    // SAFETY: setsid is async-signal-safe; it runs in the child between fork
+    // and exec, as Python's `start_new_session=True` does.
+    unsafe {
+        cmd.pre_exec(|| {
+            if setsid() == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut child = cmd.spawn().ok()?;
+    let pair = |pid: i64| {
+        Canon::Map(vec![
+            (Canon::Str("pid".into()), Canon::Int(pid.into())),
+            (
+                Canon::Str("port".into()),
+                Canon::Int(i64::from(port).into()),
+            ),
+        ])
+    };
+    if vault
+        .store()
+        .write_json(state_path, &pair(i64::from(child.id())))
+        .is_err()
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    }
+    let deadline = std::time::Instant::now() + START_WAIT;
+    while std::time::Instant::now() < deadline {
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            break;
+        }
+        if ping(port, tok, 1) {
+            return Some(format!("http://127.0.0.1:{port}/#token={tok}"));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    let _ = vault
+        .store()
+        .write_json(state_path, &Canon::Map(Vec::new()));
+    None
+}
+
+/// `server.listening_pids`: pids that listen on TCP `port` (lsof); empty
+/// when lsof is missing or finds none.
+fn listening_pids(port: u16) -> Vec<i64> {
+    let Ok(out) = Command::new("lsof")
+        .args(["-nP", "-t", &format!("-iTCP:{port}"), "-sTCP:LISTEN"])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+    else {
+        return Vec::new();
+    };
+    let mut pids: Vec<i64> = String::from_utf8_lossy(&out.stdout)
+        .split_whitespace()
+        .filter(|x| x.bytes().all(|b| b.is_ascii_digit()))
+        .filter_map(|x| x.parse().ok())
+        .collect();
+    pids.sort_unstable();
+    pids.dedup();
+    pids
 }
 
 fn field<'a>(value: &'a Canon, key: &str) -> Option<&'a Canon> {
@@ -159,15 +292,15 @@ fn serve_port(vault: &Context) -> Option<i64> {
 }
 
 /// `server._ping`: GET /api/ping with the token answers 200 and `{"ok": true}`.
-fn ping(port: u16, tok: &str) -> bool {
+fn ping(port: u16, tok: &str, secs: u64) -> bool {
     let Ok(mut stream) = TcpStream::connect_timeout(
         &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
-        Duration::from_secs(2),
+        Duration::from_secs(secs),
     ) else {
         return false;
     };
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(secs)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(secs)));
     let request = format!(
         "GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {tok}\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n"
     );
