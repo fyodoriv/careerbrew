@@ -253,3 +253,8 @@ def test_punctuation_after_the_first_word_still_names_the_track(argument):
 def test_corporate_with_a_refused_plugin_and_a_job_goal_still_never_runs_job_switch():
     got = mode.decide(role="corporate", plugins=1, plugin_problem=True, job_search=True)
     assert ids(got) == ["corporate-setup", "work-day"]
+
+
+def test_work_tells_the_agent_to_quote_its_words_before_the_shell_sees_them():
+    text = (ROOT / "commands" / "work.md").read_text()
+    assert "CAREERBREW_WORK_ARGS=" in text and "single quotes" in text, "/work words go to the shell quoted, never raw"
