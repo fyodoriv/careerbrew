@@ -47,15 +47,15 @@ fn connect_from_a_pipe_matches_python() {
 #[test]
 fn connect_refuses_what_it_cannot_match() {
     strict(NOW);
-    let h = home();
+    let mut h = home();
+    with_env(&mut h, "SYNTHETIC_TOKEN", "synthetic-token-value");
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
     for args in [
-        vec![
-            "connect",
-            "slack",
-            "--ref",
-            "env:SYNTHETIC_TOKEN",
-            "--no-verify",
-        ],
+        vec!["connect", "slack", "--ref", "keychain:careerbrew.slack"],
+        vec!["connect", "slack", "--ref", "op://vault/item/field"],
+        vec!["connect", "slack", "--ref", "env:SYNTHETIC_UNSET"],
+        // A who-am-I call with no recorded fixtures would reach the network.
+        vec!["connect", "slack", "--ref", "env:SYNTHETIC_TOKEN"],
         vec!["connect", "outlook"],
         vec![
             "connect",
@@ -117,5 +117,92 @@ fn plugin_new_refuses_what_it_cannot_match() {
         ],
     ] {
         assert_eq!(observe(&h, &args, &Side::Native).code, Some(64), "{args:?}");
+    }
+}
+
+/// A home whose who-am-I calls read the recorded HTTP fixtures, with a
+/// synthetic token in the environment.
+fn fixture_home(files: &'static [(&'static str, &'static str)]) -> Home {
+    let mut h = prepare_setup(&Setup {
+        id: "rust28c-connect",
+        cli: &[],
+        files,
+    });
+    let fixtures = repo().join("tests/fixtures/http").display().to_string();
+    with_env(&mut h, "CAREERBREW_HTTP_FIXTURES", &fixtures);
+    with_env(&mut h, "SYNTHETIC_TOKEN", "synthetic-token-value");
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    h
+}
+
+/// The usual "connect" with `--ref env:NAME`: the who-am-I check against
+/// the recorded fixtures (ok, a scoped token through the gateway, a
+/// rejected token, a missing fixture), then the saved connector, in an
+/// empty home and in one that already has connectors.
+#[test]
+fn connect_with_an_env_reference_matches_python() {
+    strict(NOW);
+    let plain: &'static [(&'static str, &'static str)] =
+        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")];
+    let kept: &'static [(&'static str, &'static str)] = &[
+        (".plaintext", ""),
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        (
+            "work/connectors.yaml",
+            "connectors:\n- kind: slack\n  token: env:OLD_SLACK\n- kind: jira\n  base_url: https://old.example.com\n  token: env:OLD_JIRA\n",
+        ),
+    ];
+    let jira = |site: &'static str| {
+        vec![
+            "connect",
+            "jira",
+            "--base-url",
+            site,
+            "--email",
+            "a@example.com",
+            "--ref",
+            "env:SYNTHETIC_TOKEN",
+        ]
+    };
+    for files in [plain, kept] {
+        let h = fixture_home(files);
+        for args in [
+            jira("https://jira.example.com/"),
+            jira("https://scoped.atlassian.example.com"),
+            jira("https://bad.atlassian.example.com"),
+            vec![
+                "connect",
+                "github",
+                "--user",
+                "synthetic",
+                "--ref",
+                "env:SYNTHETIC_TOKEN",
+            ],
+            vec![
+                "connect",
+                "outlook",
+                "--paste",
+                "--ref",
+                "env:SYNTHETIC_TOKEN",
+            ],
+            vec!["connect", "slack", "--ref", "env:SYNTHETIC_TOKEN"],
+            vec![
+                "connect",
+                "zoom",
+                "--days",
+                "3",
+                "--ref",
+                "env:SYNTHETIC_TOKEN",
+            ],
+            vec![
+                "connect",
+                "gdocs",
+                "--ref",
+                "env:SYNTHETIC_TOKEN",
+                "--no-verify",
+            ],
+        ] {
+            assert_same(&h, &args, true, "connect");
+        }
     }
 }
