@@ -1,0 +1,1058 @@
+//! `indie run` (US-112), the usual run: the scan, the ranking, who gets a
+//! session, and the run page. Called by `rust28b2::run` when its narrow
+//! case (a word for the session cap) does not apply.
+//!
+//! Python's `indie.plan` (`scan`, `rank`, `next_action`, `progress`),
+//! `runs.indie_day` and `report.finish` are the reference. Served: the text
+//! form, run pages on or off, every bet state, logged days, readings, a
+//! goal and income records, each bet's `git log` and `TASKS.md`.
+//!
+//! It refuses (exit 64, and Python runs it) before any write or event when:
+//! - `--json` is asked (the plan holds the session contract and settings);
+//! - the scan would add a bet or move a bet's path (it writes `bets.yaml`);
+//! - `indie_session_model` or `indie_session_effort` is set;
+//! - a setting, bet or record has a type Python would read otherwise
+//!   (a string session cap, a bet with no state or path, an hour that is
+//!   not a number, a day not `YYYY-MM-DD`);
+//! - a root or folder name is not plain ASCII, or a path is not absolute;
+//! - a `TASKS.md` is not UTF-8 or holds a rare line break;
+//! - a commit stamp is not strict ISO;
+//! - the data root is not a plain absolute path.
+use super::rust14::{get, read_yaml};
+use super::rust28b2::{absent, git_out, key, outcome_subject, py_iso, small_int, truthy};
+use super::unowned::{summaries, Summary};
+use super::Ctx;
+use crate::args::Parsed;
+use crate::registry::Json;
+use crate::Outcome;
+use careerbrew_vault::canon::Canon;
+use std::io::Write;
+use std::path::Path;
+
+const RUN: &str = "indie-day";
+const KEEP_PER_RUN: usize = 20;
+const MAX_NEXT: usize = 12;
+const EXPLORE: f64 = 0.3;
+const COMMAND: &str = "careerbrew indie run";
+
+struct Bet {
+    id: String,
+    state: String,
+    kind: String,
+    path: String,
+    lack: Vec<&'static str>,
+    decided: usize,
+}
+
+struct Ranked {
+    bet: String,
+    state: String,
+    kind: String,
+    order: u8,
+    score: Option<f64>,
+    recent: usize,
+    reason: String,
+    next_kind: &'static str,
+    next_do: String,
+    rank: usize,
+    slot: bool,
+}
+
+#[derive(Default)]
+struct Item {
+    label: String,
+    id: String,
+    evidence: String,
+    why: String,
+    command: String,
+}
+
+/// A data root Python's `Path` prints the same way.
+fn plain_root(root: &Path) -> bool {
+    let Some(text) = root.to_str() else {
+        return false;
+    };
+    root.is_absolute()
+        && text.len() > 1
+        && !text.ends_with('/')
+        && !text.contains("//")
+        && !text.contains("/./")
+        && !text.ends_with("/.")
+}
+
+/// A path `Path(text)` prints back unchanged: absolute, no empty, `.` or
+/// `..` part, plain ASCII.
+fn plain_path(text: &str) -> bool {
+    text.starts_with('/')
+        && text.len() > 1
+        && text.is_ascii()
+        && !text.bytes().any(|b| b < b' ' || b == 0x7f)
+        && text[1..]
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
+fn is_dir(path: &str) -> bool {
+    Path::new(path).is_dir()
+}
+
+/// `indie.bet_id`: lowercase, each run of other characters one dash.
+fn bet_id(name: &str) -> String {
+    let mut out = String::new();
+    let mut dash = false;
+    for c in name.to_ascii_lowercase().chars() {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            if dash && !out.is_empty() {
+                out.push('-');
+            }
+            dash = false;
+            out.push(c);
+        } else {
+            dash = true;
+        }
+    }
+    out.chars().take(40).collect()
+}
+
+/// The folder's subfolders, as `iterdir` plus `is_dir` sees them: names
+/// that do not start with a dot, sorted. None for a name that is not ASCII.
+fn subdirs(dir: &str) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir).ok()? {
+        let entry = entry.ok()?;
+        let name = entry.file_name().into_string().ok()?;
+        if name.starts_with('.') {
+            continue;
+        }
+        if !name.is_ascii() || name.bytes().any(|b| b < b' ' || b == 0x7f) {
+            return None;
+        }
+        let path = format!("{dir}/{name}");
+        if is_dir(&path) {
+            out.push(name);
+        }
+    }
+    out.sort();
+    Some(out)
+}
+
+/// `indie.found_repos`: (id, path) of each repo under the roots.
+fn found_repos(roots: &[String], want: &[String]) -> Option<Vec<(String, String)>> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    for root in roots {
+        if !is_dir(root) {
+            continue;
+        }
+        let level1 = subdirs(root)?;
+        let mut all: Vec<String> = level1.iter().map(|d| format!("{root}/{d}")).collect();
+        for d in &level1 {
+            let path = format!("{root}/{d}");
+            if Path::new(&format!("{path}/.git")).exists() || d.ends_with(".noindex") {
+                continue;
+            }
+            for e in subdirs(&path)? {
+                all.push(format!("{path}/{e}"));
+            }
+        }
+        for d in all {
+            let name = d.rsplit('/').next()?;
+            let ident = bet_id(name);
+            if !is_dir(&format!("{d}/.git"))
+                || ident.is_empty()
+                || (!want.is_empty() && !want.contains(&ident))
+                || out.iter().any(|(i, _)| *i == ident)
+            {
+                continue;
+            }
+            let origin = git_out(&d, &["remote", "get-url", "origin"])?;
+            if !origin.is_empty() && seen.contains(&origin) {
+                continue;
+            }
+            seen.push(origin);
+            out.push((ident, d));
+        }
+    }
+    Some(out)
+}
+
+/// `indie.ready`: what a bet lacks before it may be active.
+fn ready(b: &Canon) -> Vec<&'static str> {
+    let mut lack = Vec::new();
+    for f in ["kind", "hypothesis", "metric"] {
+        if !key(b, f).is_some_and(truthy) {
+            lack.push(f);
+        }
+    }
+    for f in ["success", "pivot"] {
+        if matches!(key(b, f), None | Some(Canon::Null)) {
+            lack.push(f);
+        }
+    }
+    if !key(b, "measure").is_some_and(truthy) {
+        lack.push("measure");
+    }
+    lack
+}
+
+fn read_list(store: &careerbrew_vault::store::Store<'_>, path: &Path) -> Option<Vec<Canon>> {
+    if absent(path) {
+        return Some(Vec::new());
+    }
+    let rows = store.read_jsonl(path, false).ok()?;
+    rows.iter()
+        .all(|r| matches!(r, Canon::Map(_)))
+        .then_some(rows)
+}
+
+/// The local time `days` days before `at`, as Python's aware arithmetic
+/// gives it (the wall clock moves, the offset follows the zone).
+fn days_before(
+    at: &chrono::DateTime<chrono::FixedOffset>,
+    days: i64,
+    zone: chrono_tz::Tz,
+) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    let naive = at.naive_local() - chrono::Duration::days(days);
+    careerbrew_memory::memory_sync::local_naive(zone, naive)
+}
+
+/// `len(indie.outcome_times(b, since))`.
+fn outcomes_since(path: &str, since: &chrono::DateTime<chrono::FixedOffset>) -> Option<usize> {
+    let reference = git_out(
+        path,
+        &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+    )?;
+    let reference = if reference.is_empty() {
+        "HEAD".to_owned()
+    } else {
+        reference
+    };
+    let since_arg = format!("--since={}", py_iso(since));
+    let out = git_out(
+        path,
+        &[
+            "log",
+            "--first-parent",
+            &reference,
+            &since_arg,
+            "--format=%cI%x09%s",
+        ],
+    )?;
+    if out.contains([
+        '\r', '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\u{85}', '\u{2028}', '\u{2029}',
+    ]) {
+        return None;
+    }
+    let mut n = 0;
+    for line in out.lines() {
+        let Some((stamp, subject)) = line.split_once('\t') else {
+            continue;
+        };
+        if outcome_subject(subject) {
+            let strict = stamp.len() >= 20
+                && chrono::DateTime::parse_from_rfc3339(stamp).is_ok()
+                && stamp.as_bytes()[10] == b'T'
+                && !stamp.contains(['t', 'z', ' ']);
+            if !strict {
+                return None;
+            }
+            n += 1;
+        }
+    }
+    Some(n)
+}
+
+/// `indie.next_action`: (kind, do).
+fn next_action(path: &str) -> Option<(&'static str, String)> {
+    let Ok(bytes) = std::fs::read(format!("{path}/TASKS.md")) else {
+        return Some((
+            "plan",
+            "no TASKS.md: add the first task for this bet, with its hypothesis and measurement"
+                .to_owned(),
+        ));
+    };
+    let text = String::from_utf8(bytes).ok()?;
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    if text.contains([
+        '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\x1f', '\u{85}', '\u{2028}', '\u{2029}',
+    ]) {
+        return None;
+    }
+    struct Task {
+        id: String,
+        line: usize,
+        blocked: bool,
+    }
+    let mut task: Option<Task> = None;
+    let lines = text.lines().chain(std::iter::once("- [ ] end"));
+    for (n, line) in lines.enumerate() {
+        let n = n + 1;
+        if line.starts_with("- [ ] ") && line.len() > 6 {
+            if let Some(t) = &task {
+                if !t.blocked {
+                    let at = if t.id.is_empty() {
+                        format!("at line {}", t.line)
+                    } else {
+                        t.id.clone()
+                    };
+                    return Some(("task", format!("deliver task {at} in TASKS.md")));
+                }
+            }
+            task = Some(Task {
+                id: String::new(),
+                line: n,
+                blocked: false,
+            });
+        } else if let Some(t) = task.as_mut().filter(|_| line.starts_with("  ")) {
+            let rest = line.trim_start_matches(char::is_whitespace);
+            if let Some(id) = rest.strip_prefix("- **ID**: ") {
+                let id: String = id.chars().take_while(|c| !c.is_whitespace()).collect();
+                if !id.is_empty() {
+                    t.id = id;
+                }
+            }
+            if rest.starts_with("- **Blocked**:") || rest.starts_with("- **Blocked by**:") {
+                t.blocked = true;
+            }
+        }
+    }
+    Some((
+        "plan",
+        "no open unblocked task: add the next task for this bet, or pause the bet".to_owned(),
+    ))
+}
+
+/// A sum of JSON numbers as Python's `sum` gives it: (value, is a float).
+fn py_sum(values: &[&Canon]) -> Option<(f64, bool)> {
+    let mut whole: i64 = 0;
+    let mut float: Option<f64> = None;
+    for value in values {
+        match (value, float) {
+            (Canon::Int(_), None) => whole = whole.checked_add(small_int(value)?)?,
+            (Canon::Int(_), Some(f)) => float = Some(f + small_int(value)? as f64),
+            (Canon::Float(x), None) if x.is_finite() => float = Some(whole as f64 + x),
+            (Canon::Float(x), Some(f)) if x.is_finite() => float = Some(f + x),
+            _ => return None,
+        }
+    }
+    Some(match float {
+        Some(f) => (f, true),
+        None => (whole as f64, false),
+    })
+}
+
+fn str_of(value: Option<&Canon>) -> Option<&str> {
+    match value {
+        Some(Canon::Str(text)) => Some(text),
+        _ => None,
+    }
+}
+
+/// `indie run` beyond the narrow case; None refuses.
+pub fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if args.flag("json") || !plain_root(&ctx.root) {
+        return None;
+    }
+    let root = &ctx.root;
+    let settings = read_yaml(root, "settings.yaml")?;
+    if !matches!(settings, Canon::Map(_)) {
+        return None;
+    }
+    if get(&settings, "indie_session_model").is_some()
+        || get(&settings, "indie_session_effort").is_some()
+    {
+        return None;
+    }
+    let cap = match get(&settings, "work_session_cap") {
+        None => 3,
+        Some(value @ Canon::Int(_)) => small_int(value)?,
+        Some(_) => return None,
+    };
+    let pages = match get(&settings, "run_pages") {
+        None => true,
+        Some(Canon::Bool(on)) => *on,
+        Some(_) => return None,
+    };
+    let roots_text = match get(&settings, "indie_roots") {
+        None => "~/apps".to_owned(),
+        Some(Canon::Str(text)) => text.clone(),
+        Some(_) => return None,
+    };
+    let want_text = match get(&settings, "indie_repos") {
+        None => String::new(),
+        Some(Canon::Str(text)) => text.clone(),
+        Some(_) => return None,
+    };
+    if !roots_text.is_ascii() || !want_text.is_ascii() {
+        return None;
+    }
+    let home = std::env::var("HOME").ok()?;
+    let mut roots = Vec::new();
+    for part in roots_text.split(',') {
+        let part = part.trim_matches(|c: char| c.is_ascii_whitespace());
+        if part.is_empty() {
+            continue;
+        }
+        let path = if part == "~" || part.starts_with("~/") {
+            format!("{}{}", home.trim_end_matches('/'), &part[1..])
+        } else {
+            part.to_owned()
+        };
+        if !plain_path(&path) {
+            return None;
+        }
+        roots.push(path);
+    }
+    let want: Vec<String> = want_text
+        .split(',')
+        .filter(|n| !n.trim_matches(|c: char| c.is_ascii_whitespace()).is_empty())
+        .map(bet_id)
+        .collect();
+
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = context.store();
+    let indie = root.join("indie");
+    let bets_path = indie.join("bets.yaml");
+    let doc = if absent(&bets_path) {
+        Canon::Map(Vec::new())
+    } else {
+        store
+            .read_yaml(&bets_path, Canon::Map(Vec::new()), false)
+            .ok()?
+    };
+    let pairs = match &doc {
+        Canon::Null => Vec::new(),
+        Canon::Map(_) => match key(&doc, "bets") {
+            None => Vec::new(),
+            Some(Canon::Map(pairs)) => pairs.clone(),
+            Some(_) => return None,
+        },
+        _ => return None,
+    };
+    let mut bets: Vec<Bet> = Vec::new();
+    for (ident, b) in &pairs {
+        let Canon::Str(ident) = ident else {
+            return None;
+        };
+        if bets.iter().any(|x| x.id == *ident) || !matches!(b, Canon::Map(_)) {
+            return None;
+        }
+        let state = str_of(key(b, "state"))?.to_owned();
+        let path = str_of(key(b, "path"))?.to_owned();
+        if !plain_path(&path) {
+            return None;
+        }
+        let kind = match key(b, "kind") {
+            None => String::new(),
+            Some(Canon::Str(k)) => k.clone(),
+            Some(_) => return None,
+        };
+        let decided = match key(b, "decided_readings") {
+            None | Some(Canon::Null) => 0,
+            Some(value) => usize::try_from(small_int(value)?).ok()?,
+        };
+        let lack = ready(b);
+        bets.push(Bet {
+            id: ident.clone(),
+            state,
+            kind,
+            path,
+            lack,
+            decided,
+        });
+    }
+
+    // The scan: every repo found must already be a bet at the same path.
+    let found = found_repos(&roots, &want)?;
+    for (ident, path) in &found {
+        let bet = bets.iter().find(|b| b.id == *ident)?;
+        if bet.path != *path {
+            return None;
+        }
+    }
+    let missing = bets.iter().filter(|b| !is_dir(&b.path)).count();
+
+    let days = read_list(&store, &indie.join("days.jsonl"))?;
+    let readings = read_list(&store, &indie.join("measures.jsonl"))?;
+    for row in &days {
+        str_of(key(row, "bet"))?;
+    }
+    // `progress`: only whether a target is set shows in the text run.
+    let goal_path = indie.join("goal.yaml");
+    let goal = if absent(&goal_path) {
+        Canon::Map(Vec::new())
+    } else {
+        store
+            .read_yaml(&goal_path, Canon::Map(Vec::new()), false)
+            .ok()?
+    };
+    let goal_set = match &goal {
+        Canon::Null => false,
+        Canon::Map(_) => match key(&goal, "monthly") {
+            None | Some(Canon::Null) => false,
+            Some(Canon::Int(_)) => small_int(key(&goal, "monthly")?)? != 0,
+            Some(Canon::Float(f)) if f.is_finite() => *f != 0.0,
+            Some(_) => return None,
+        },
+        _ => return None,
+    };
+    for row in read_list(&store, &indie.join("income.jsonl"))? {
+        str_of(key(&row, "month"))?;
+        match key(&row, "amount")? {
+            Canon::Int(_) => {
+                small_int(key(&row, "amount")?)?;
+            }
+            Canon::Float(f) if f.is_finite() => {}
+            _ => return None,
+        }
+    }
+
+    let zone = careerbrew_feed::local_zone();
+    let at = careerbrew_feed::now();
+    let day = at.date_naive().format("%Y-%m-%d").to_string();
+    let month_ago = days_before(&at, 28, zone)?;
+    let total = days.len();
+    let mut ranked: Vec<Ranked> = Vec::new();
+    for b in &bets {
+        let mine: Vec<&Canon> = days
+            .iter()
+            .filter(|r| str_of(key(r, "bet")) == Some(b.id.as_str()))
+            .collect();
+        let mut row = Ranked {
+            bet: b.id.clone(),
+            state: b.state.clone(),
+            kind: b.kind.clone(),
+            order: 1,
+            score: None,
+            recent: 0,
+            reason: String::new(),
+            next_kind: "none",
+            next_do: String::new(),
+            rank: 0,
+            slot: false,
+        };
+        let id = &b.id;
+        if !is_dir(&b.path) {
+            row.order = 5;
+            row.reason = "its folder is gone".into();
+            row.next_kind = "decide";
+            row.next_do = format!("careerbrew indie decide {id} kill --yes, or restore the folder");
+        } else if b.state == "proposed" {
+            row.order = 3;
+            row.reason = "no income hypothesis yet: it gets no agent time".into();
+            row.next_kind = "question";
+            row.next_do = format!("owner: say how {id} leads to income (careerbrew indie bet {id} ..., then careerbrew indie decide {id} activate --yes)");
+        } else if b.state == "active" && b.lack == ["measure"] {
+            row.recent = outcomes_since(&b.path, &month_ago)?;
+            row.reason = "it has no measure command yet: measurement comes first".into();
+            row.next_kind = "measure";
+            row.next_do = format!("build a command that prints the metric on its last line, then careerbrew indie bet {id} --measure '<command>' and careerbrew indie measure {id}");
+        } else if b.state == "active" && !b.lack.is_empty() {
+            row.order = 3;
+            row.reason = format!("it lacks {}: it gets no agent time", b.lack.join(", "));
+            row.next_kind = "question";
+            row.next_do = format!("owner: complete the bet (careerbrew indie bet {id} ...)");
+        } else if b.state != "active" {
+            row.order = 4;
+            row.reason = format!("{} by the owner", b.state);
+            row.next_kind = "none";
+            row.next_do = format!("nothing until the owner decides again (careerbrew indie decide {id} persevere --yes)");
+        } else if held(id, b.decided, &readings)? {
+            row.order = 2;
+            row.reason = "its metric was under the pivot line twice in a row: held".into();
+            row.next_kind = "decide";
+            row.next_do = format!("owner: careerbrew indie decide {id} persevere|pivot|kill --yes");
+        } else {
+            let recent = outcomes_since(&b.path, &month_ago)?;
+            if mine.is_empty() {
+                row.reason = format!("not tried yet ({recent} outcome(s) in the last 28 days)");
+            } else {
+                let mut first: Option<&str> = None;
+                for r in &mine {
+                    let d = str_of(key(r, "day"))?;
+                    let parsed = chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()?;
+                    if parsed.format("%Y-%m-%d").to_string() != d {
+                        return None;
+                    }
+                    if first.is_none_or(|f| d < f) {
+                        first = Some(d);
+                    }
+                }
+                let first = chrono::NaiveDate::parse_from_str(first?, "%Y-%m-%d").ok()?;
+                let start =
+                    careerbrew_memory::memory_sync::local_naive(zone, first.and_hms_opt(0, 0, 0)?)?;
+                let got = outcomes_since(&b.path, &start)?;
+                let hours: Vec<&Canon> = mine
+                    .iter()
+                    .map(|r| key(r, "hours"))
+                    .collect::<Option<_>>()?;
+                let (hours, float) = py_sum(&hours)?;
+                let y = if hours > 0.0 { got as f64 / hours } else { 0.0 };
+                let bonus = EXPLORE * (((total + 1) as f64).ln() / mine.len() as f64).sqrt();
+                row.score = Some(careerbrew_career::py::round(y / (y + 1.0) + bonus, 4));
+                let shown = if float {
+                    careerbrew_career::py::float_repr(careerbrew_career::py::round(hours, 1))
+                } else {
+                    format!("{}", hours as i64)
+                };
+                row.reason = format!(
+                    "{got} outcome(s) in {shown} agent-hour(s) over {} session(s)",
+                    mine.len()
+                );
+            }
+            row.recent = recent;
+            let (kind, act) = next_action(&b.path)?;
+            row.next_kind = kind;
+            row.next_do = act;
+        }
+        ranked.push(row);
+    }
+    ranked.sort_by(|a, b| {
+        a.order
+            .cmp(&b.order)
+            .then(a.score.is_some().cmp(&b.score.is_some()))
+            .then(
+                b.score
+                    .unwrap_or(0.0)
+                    .partial_cmp(&a.score.unwrap_or(0.0))
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            )
+            .then(b.recent.cmp(&a.recent))
+            .then(a.bet.cmp(&b.bet))
+    });
+    let (mut slots, mut enablers) = (0i64, 0);
+    for (n, r) in ranked.iter_mut().enumerate() {
+        r.rank = n + 1;
+        if r.order != 1 || slots >= cap {
+            continue;
+        }
+        if r.kind == "enabler" {
+            if enablers >= 1 {
+                r.reason.push_str("; no slot: at most 1 tool bet a day");
+                continue;
+            }
+            enablers += 1;
+        }
+        r.slot = true;
+        slots += 1;
+    }
+    let sessions = ranked.iter().filter(|r| r.slot).count();
+    let questions = ranked
+        .iter()
+        .filter(|r| matches!(r.next_kind, "question" | "decide"))
+        .count();
+    let with_next = ranked.iter().filter(|r| r.next_kind != "none").count();
+    let repos = ranked.len();
+    let headline = format!("indie day {day}: {sessions} session(s), {questions} question(s) for you, {with_next}/{repos} repos with a next action");
+
+    // Everything is read: now the writes and events, in Python's order.
+    std::fs::create_dir_all(&indie).ok()?;
+    let int = |n: usize| Canon::Int(n.into());
+    let _ = careerbrew_feed::emit(
+        root,
+        "indie.scan",
+        vec![
+            ("found", int(found.len())),
+            ("added", int(0)),
+            ("missing", int(missing)),
+        ],
+    );
+    let _ = careerbrew_feed::emit(
+        root,
+        "indie.run",
+        vec![
+            ("bets", int(repos)),
+            ("sessions", int(sessions)),
+            ("questions", int(questions)),
+            ("added", int(0)),
+        ],
+    );
+    if !pages {
+        let mut stdout = String::new();
+        for r in &ranked {
+            let state = if r.slot { "SESSION" } else { r.state.as_str() };
+            stdout.push_str(&format!(
+                "  {}. {:<24} {:<9} {} -> {}\n",
+                r.rank, r.bet, state, r.reason, r.next_do
+            ));
+        }
+        stdout.push_str(&headline);
+        stdout.push('\n');
+        return out(stdout);
+    }
+
+    let mut done = Vec::new();
+    let mut next = Vec::new();
+    for b in &ranked {
+        let open = format!("careerbrew work session open {}", b.bet);
+        if b.slot {
+            done.push(Item {
+                label: format!("{}. {} gets a session", b.rank, b.bet),
+                id: b.bet.clone(),
+                evidence: b.reason.clone(),
+                command: open.clone(),
+                ..Item::default()
+            });
+            next.push(Item {
+                label: format!("{}: {}", b.bet, b.next_do),
+                id: format!("next-{}", b.bet),
+                command: open,
+                ..Item::default()
+            });
+        } else if matches!(b.next_kind, "question" | "decide") {
+            next.push(Item {
+                label: format!("You decide: {} ({})", b.bet, b.reason),
+                id: format!("ask-{}", b.bet),
+                command: b.next_do.clone(),
+                ..Item::default()
+            });
+        } else {
+            done.push(Item {
+                label: format!("{}. {}", b.rank, b.bet),
+                id: b.bet.clone(),
+                evidence: b.reason.clone(),
+                why: b.reason.clone(),
+                command: b.next_do.clone(),
+            });
+        }
+    }
+    if !goal_set {
+        next.push(Item {
+            label: "Set your income target (you type it; it stays encrypted)".into(),
+            id: "goal".into(),
+            command: "careerbrew indie goal --monthly <amount> --by YYYY-MM-DD".into(),
+            ..Item::default()
+        });
+    }
+    next.truncate(MAX_NEXT);
+    let counts = [
+        ("bets", repos),
+        ("with_next_action", with_next),
+        ("sessions", sessions),
+        ("questions", questions),
+    ];
+    let page = Page {
+        title: format!("Indie day {day}"),
+        headline,
+        counts,
+        done,
+        next,
+    };
+    let folder = root.join("out").join("reports");
+    std::fs::create_dir_all(&folder).ok()?;
+    let kept = summaries(&folder)?;
+    let stamp = careerbrew_feed::now_iso();
+    let stamp = stamp.get(..25).filter(|_| stamp.len() == 25)?.to_owned();
+    let seq = 1 + kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
+    let id = new_id(&kept, &folder, &stamp, seq)?;
+    let path = folder.join(format!("{id}.html"));
+    let html = render(&page, &id, &day);
+    let data = summary_json(&page, &stamp, &id, &path.display().to_string(), seq);
+    std::fs::write(&path, &html).ok()?;
+    std::fs::write(folder.join(format!("{id}.json")), &data).ok()?;
+    std::fs::write(folder.join("latest.html"), &html).ok()?;
+    std::fs::write(folder.join("latest.json"), &data).ok()?;
+    let mine: Vec<&Summary> = kept
+        .iter()
+        .filter(|s| s.get("run").and_then(Json::as_str) == Some(RUN))
+        .collect();
+    for old in mine.iter().skip(KEEP_PER_RUN - 1) {
+        let Some(old_id) = old.get("id").and_then(Json::as_str) else {
+            continue;
+        };
+        let _ = std::fs::remove_file(folder.join(format!("{old_id}.json")));
+        let _ = std::fs::remove_file(folder.join(format!("{old_id}.html")));
+    }
+    emit_write(ctx, page.done.len(), page.next.len());
+    let first = page
+        .next
+        .first()
+        .filter(|n| !n.command.is_empty())
+        .map(|n| format!("; next: {}", n.command))
+        .unwrap_or_default();
+    out(format!(
+        "page: {}\n{RUN}: ok: {}; {} done, 0 blocker(s), {} next action(s){first} (agents: careerbrew report latest --json)\n",
+        path.display(),
+        page.headline,
+        page.done.len(),
+        page.next.len()
+    ))
+}
+
+/// `indie.held`: two PIVOT readings in a row since the last decision.
+fn held(ident: &str, decided: usize, rows: &[Canon]) -> Option<bool> {
+    let mine: Vec<&Canon> = rows
+        .iter()
+        .filter(|r| str_of(key(r, "bet")) == Some(ident))
+        .skip(decided)
+        .collect();
+    if mine.len() < 2 {
+        return Some(false);
+    }
+    let mut all = true;
+    for r in &mine[mine.len() - 2..] {
+        let status = key(r, "status")?;
+        all &= matches!(status, Canon::Str(s) if s == "PIVOT");
+    }
+    Some(all)
+}
+
+fn out(stdout: String) -> Option<Outcome> {
+    Some(Outcome {
+        stdout,
+        stderr: String::new(),
+        code: 0,
+        emit_event: true,
+    })
+}
+
+struct Page {
+    title: String,
+    headline: String,
+    counts: [(&'static str, usize); 4],
+    done: Vec<Item>,
+    next: Vec<Item>,
+}
+
+/// `html.escape(str(x))`.
+fn esc(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#x27;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// `report._words` of the run's own day: "Fri Nov 20".
+fn words(text: &str, day: &str) -> String {
+    let Ok(d) = chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d") else {
+        return text.to_owned();
+    };
+    text.replace(day, &format!("{} {}", d.format("%a %b"), d.format("%-d")))
+}
+
+/// `report._when` of the run's own time: "Fri Nov 20, 09:00".
+fn when() -> String {
+    let t = careerbrew_feed::now();
+    format!(
+        "{} {}, {}",
+        t.format("%a %b"),
+        t.format("%-d"),
+        t.format("%H:%M")
+    )
+}
+
+/// `report._item_html`.
+fn item_html(it: &Item, label: &str) -> String {
+    let mut out = format!("<li>{}", esc(&it.label));
+    if !it.evidence.is_empty() {
+        out.push_str(&format!(
+            "<div class=\"muted small\">{}</div>",
+            esc(&it.evidence)
+        ));
+    }
+    if !it.why.is_empty() {
+        out.push_str(&format!(
+            "<div><span class=\"muted\">Why:</span> {}</div>",
+            esc(&it.why)
+        ));
+    }
+    if !it.command.is_empty() {
+        out.push_str(&format!(
+            "<div class=\"fix\"><b>{label}:</b> <code>{}</code></div>",
+            esc(&it.command)
+        ));
+    }
+    out.push_str("</li>");
+    out
+}
+
+/// `report._section`.
+fn section(title: &str, kind: &str, items: &[Item], empty: &str) -> String {
+    let body = if items.is_empty() {
+        format!("<p class=\"empty\">{}</p>", esc(empty))
+    } else {
+        let (tag, label) = match kind {
+            "next" => ("ol", "Run"),
+            "done" => ("ul", "Ran"),
+            _ => ("ul", "Fix"),
+        };
+        let lis: String = items.iter().map(|it| item_html(it, label)).collect();
+        format!("<{tag} class=\"items\">{lis}</{tag}>")
+    };
+    format!(
+        "<section class=\"{kind}\" aria-labelledby=\"h-{kind}\"><h2 id=\"h-{kind}\">{} <span class=\"count\">({})</span></h2>{body}</section>",
+        esc(title),
+        items.len()
+    )
+}
+
+/// `report.render` of a run with no table, blocker or log.
+fn render(page: &Page, id: &str, day: &str) -> String {
+    let kpis: String = page
+        .counts
+        .iter()
+        .map(|(k, v)| format!("<li><b>{v}</b>{}</li>", esc(&k.replace('_', " "))))
+        .collect();
+    let jump = format!(
+        "<a href=\"#h-blockers\">Blockers (0)</a> · <a href=\"#h-next\">Next ({})</a> · <a href=\"#h-done\">Done ({})</a>",
+        page.next.len(),
+        page.done.len()
+    );
+    let title = esc(&words(&page.title, day));
+    let mut html = String::new();
+    html.push_str("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
+    html.push_str(&format!(
+        "<title>{title}</title><style>{}</style></head><body><main>",
+        super::rust28e2::CSS
+    ));
+    html.push_str(&format!(
+        "<h1>{title}</h1><p class=\"muted small\">{} · run <code>{}</code></p>",
+        esc(&when()),
+        esc(id)
+    ));
+    html.push_str("<p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p>");
+    html.push_str(&format!(
+        "<p class=\"headline\">{}</p>",
+        esc(&words(&page.headline, day))
+    ));
+    html.push_str(&format!("<p class=\"small jump\">{jump}</p>"));
+    html.push_str(&format!("<ul class=\"kpis\">{kpis}</ul>"));
+    html.push_str(&section("Blockers", "blockers", &[], "No blockers."));
+    html.push_str(&section("Next", "next", &page.next, "Nothing to do next."));
+    html.push_str(&section(
+        "Done",
+        "done",
+        &page.done,
+        "Nothing finished in this run.",
+    ));
+    html.push_str(&format!(
+        "<section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>{}</code></li></ul></section>",
+        esc(COMMAND)
+    ));
+    html.push_str(&format!(
+        "<footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew {}.</p></footer>",
+        esc(crate::events::version())
+    ));
+    html.push_str("</main></body></html>");
+    html
+}
+
+fn s(text: &str) -> Json {
+    Json::Str(clean(text))
+}
+
+/// `report._clean` with no redaction terms.
+fn clean(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(300)
+        .collect()
+}
+
+/// `json.dumps({**summary(r, page), "seq": seq}, indent=1, sort_keys=True)`.
+fn summary_json(page: &Page, at: &str, id: &str, path: &str, seq: i64) -> String {
+    let mut counts: Vec<(String, Json)> = page
+        .counts
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), Json::Number(v.to_string())))
+        .collect();
+    counts.sort_by(|a, b| a.0.cmp(&b.0));
+    let done = page
+        .done
+        .iter()
+        .map(|it| {
+            Json::Object(vec![
+                ("command".into(), s(&it.command)),
+                ("evidence".into(), s(&it.evidence)),
+                ("id".into(), s(&it.id)),
+                ("label".into(), s(&it.label)),
+            ])
+        })
+        .collect();
+    let next = page
+        .next
+        .iter()
+        .map(|it| {
+            Json::Object(vec![
+                ("command".into(), s(&it.command)),
+                ("id".into(), s(&it.id)),
+                ("label".into(), s(&it.label)),
+            ])
+        })
+        .collect();
+    let pairs = vec![
+        ("at".to_owned(), Json::Str(at.to_owned())),
+        ("blockers".to_owned(), Json::Array(Vec::new())),
+        ("commands".to_owned(), Json::Array(vec![s(COMMAND)])),
+        ("counts".to_owned(), Json::Object(counts)),
+        ("done".to_owned(), Json::Array(done)),
+        ("headline".to_owned(), s(&page.headline)),
+        ("id".to_owned(), Json::Str(id.to_owned())),
+        ("next".to_owned(), Json::Array(next)),
+        ("page".to_owned(), Json::Str(path.to_owned())),
+        ("personal".to_owned(), Json::Bool(true)),
+        ("run".to_owned(), Json::Str(RUN.to_owned())),
+        ("seq".to_owned(), Json::Number(seq.to_string())),
+        ("status".to_owned(), Json::Str("ok".to_owned())),
+        ("title".to_owned(), s(&page.title)),
+    ];
+    crate::render::py_dumps(&Json::Object(pairs))
+}
+
+/// `report._new_id`.
+fn new_id(kept: &[Summary], folder: &Path, at: &str, seq: i64) -> Option<String> {
+    let digits: String = at.chars().take(19).filter(char::is_ascii_digit).collect();
+    if digits.len() != 14 {
+        return None;
+    }
+    let base = format!("{RUN}-{}-{}", &digits[..8], &digits[8..14]);
+    let prefix = format!("{base}-");
+    let same = kept.iter().any(|s| {
+        s.get("id")
+            .and_then(Json::as_str)
+            .is_some_and(|id| id == base || id.starts_with(&prefix))
+    });
+    Some(if same || folder.join(format!("{base}.html")).exists() {
+        format!("{base}-{seq}")
+    } else {
+        base
+    })
+}
+
+/// The `report.write` event row, keys sorted as `json.dumps` sorts them.
+fn emit_write(ctx: &Ctx, done: usize, next: usize) {
+    if !ctx.env.caps.events_on {
+        return;
+    }
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let mut line = format!(
+        "{{\"blockers\": 0, \"command\": \"{RUN}\", \"done\": {done}, \"event\": \"report.write\", \"next\": {next}, \"status\": \"ok\", \"ts\": "
+    );
+    crate::render::py_string(&crate::events::stamp(secs), &mut line);
+    line.push_str(", \"v\": ");
+    crate::render::py_string(crate::events::version(), &mut line);
+    line.push_str("}\n");
+    let logs = ctx.root.join("logs");
+    if std::fs::create_dir_all(&logs).is_err() {
+        return;
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(logs.join("events.jsonl"))
+    {
+        let _ = file.write_all(line.as_bytes());
+    }
+}
