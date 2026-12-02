@@ -26,6 +26,9 @@ use careerbrew_vault::store::Store;
 use std::io::Write;
 use std::path::Path;
 
+#[path = "rust28c_plan.rs"]
+mod plan;
+
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust28c.rs`.
@@ -45,19 +48,17 @@ const COMPETENCIES: &[(&str, &str)] = &[
 /// The draft `pm_report` builds when nothing is recorded.
 const EMPTY_DRAFT: &str = "Nothing recorded yet.";
 
-/// `work focus` for a non-owner: each horizon's top ref, never its title.
-const FOCUS_TEXT: &str = "Right now: see the web app
-  why: run in your terminal or open the Dashboard view
-Today: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.
-This week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.
-This month: nothing yet. No task is due within 31 days or bigger than a day.
-This quarter: delivery
+/// `work focus` for a non-owner: the ladder horizons' top refs, fixed for a
+/// home with no evidence (`generic-swe` at `senior`).
+const LADDER_TEXT: &str = "This quarter: delivery
   why: run in your terminal or open the Dashboard view
 This year: impact
   why: run in your terminal or open the Dashboard view
 This company: delivery
   why: run in your terminal or open the Dashboard view
 ";
+
+const WHY: &str = "  why: run in your terminal or open the Dashboard view\n";
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -75,19 +76,17 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let day_plan = DayPlan::new(local_now(&ctx.root)?);
     let day = day_plan.day;
-    let plan = empty_home(&ctx.root, day)?;
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
+    if name == "work.focus" {
+        let home = home(&ctx.root, day, true)?;
+        return focus_tasks(ctx, &store, &day_plan, home);
+    }
+    let Home { plan, tasks } = home(&ctx.root, day, false)?;
+    if tasks || matches!(&plan, Plan::Kept(ids) if !ids.is_empty()) {
+        return None;
+    }
     match name {
-        "work.focus" => {
-            focus(ctx, &store, &day_plan, plan)?;
-            emit(
-                ctx,
-                "work.focus",
-                &[("horizons", F::I(4)), ("status", F::S("ok"))],
-            );
-            Some(done(FOCUS_TEXT.to_string(), 0, true))
-        }
         "day.pm-grade" => {
             save_log(ctx, &store, &day_plan, plan)?;
             grade_event(ctx);
@@ -235,23 +234,35 @@ impl std::fmt::Display for Day {
     }
 }
 
-/// The state of today's saved plan file in an empty home.
-#[derive(Clone, Copy, PartialEq)]
+/// The state of today's saved plan file.
+#[derive(Clone, PartialEq)]
 enum Plan {
     Missing,
-    /// A map with no scheduled item: `next_step` reads it and builds none.
-    Kept,
+    /// A non-empty map: `next_step` reads it and builds none. It holds the
+    /// task ids of its schedule.
+    Kept(Vec<String>),
 }
 
-/// Checks that the data folder holds no career data; returns today's plan
-/// file state, or None to refuse.
-fn empty_home(root: &Path, day: Day) -> Option<Plan> {
+struct Home {
+    plan: Plan,
+    /// `work/tasks.yaml` exists.
+    tasks: bool,
+}
+
+/// Checks that the data folder holds no career data other than
+/// `work/tasks.yaml` (only when `allow_tasks`); returns today's plan file
+/// state, or None to refuse.
+fn home(root: &Path, day: Day, allow_tasks: bool) -> Option<Home> {
     if !root.exists() {
-        return Some(Plan::Missing);
+        return Some(Home {
+            plan: Plan::Missing,
+            tasks: false,
+        });
     }
     let mut files = Vec::new();
     walk(root, root, &mut files)?;
-    let mut plan = Plan::Missing;
+    let mut kept = false;
+    let mut tasks = false;
     for rel in files {
         let size = std::fs::symlink_metadata(root.join(&rel)).ok()?.len();
         let empty_lock = size == 0
@@ -264,29 +275,196 @@ fn empty_home(root: &Path, day: Day) -> Option<Plan> {
             continue;
         }
         if rel == format!("day/plan-{day}.json") {
-            plan = Plan::Kept;
+            kept = true;
+            continue;
+        }
+        if allow_tasks && rel == "work/tasks.yaml" {
+            tasks = true;
             continue;
         }
         return None;
     }
-    if plan == Plan::Kept {
-        let ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
-        let path = root.join(format!("day/plan-{day}.json"));
-        let Canon::Map(pairs) = ctx.store().read_json(&path, Canon::Null, false).ok()? else {
+    if !kept {
+        return Some(Home {
+            plan: Plan::Missing,
+            tasks,
+        });
+    }
+    let ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let path = root.join(format!("day/plan-{day}.json"));
+    let Canon::Map(pairs) = ctx.store().read_json(&path, Canon::Null, false).ok()? else {
+        return None;
+    };
+    if pairs.is_empty() {
+        return None;
+    }
+    let mut ids = Vec::new();
+    for (key, value) in &pairs {
+        if !matches!(key, Canon::Str(k) if k == "schedule") {
+            continue;
+        }
+        let Canon::List(items) = value else {
             return None;
         };
-        if pairs.is_empty() {
-            return None;
-        }
-        for (key, value) in &pairs {
-            if matches!(key, Canon::Str(k) if k == "schedule")
-                && !matches!(value, Canon::List(items) if items.is_empty())
-            {
+        for item in items {
+            let Canon::Map(fields) = item else {
+                return None;
+            };
+            let get = |name: &str| {
+                fields
+                    .iter()
+                    .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))
+                    .map(|(_, v)| v)
+            };
+            let Some(Canon::Str(task)) = get("task") else {
+                return None;
+            };
+            get("reason")?;
+            if task.starts_with("gate:") || task.starts_with("goal:") {
                 return None;
             }
+            ids.push(task.clone());
         }
     }
-    Some(plan)
+    Some(Home {
+        plan: Plan::Kept(ids),
+        tasks,
+    })
+}
+
+/// `work focus` for a non-owner (stdout is not a terminal): `focus.build`
+/// over the native planner, then each horizon's top ref, never its title.
+/// Everything is computed before the first write, so a refusal leaves
+/// nothing behind.
+fn focus_tasks(ctx: &Ctx, store: &Store, day_plan: &DayPlan, home: Home) -> Option<Outcome> {
+    let day = day_plan.day.0;
+    let now = day_plan.now;
+    let tasks = if home.tasks {
+        plan::load(&ctx.root)?
+    } else {
+        Vec::new()
+    };
+    let at = careerbrew_teacher::now_local(&ctx.root);
+    let planner = plan::Planner::new(tasks, day, &at)?;
+    let zone = careerbrew_tutor::local_zone(&ctx.root);
+    let offset = |wall: i64| -> Option<String> {
+        use chrono::{Offset, TimeZone};
+        let naive = chrono::DateTime::from_timestamp_micros(wall)?.naive_utc();
+        let secs = zone
+            .from_local_datetime(&naive)
+            .single()?
+            .offset()
+            .fix()
+            .local_minus_utc();
+        if secs % 60 != 0 {
+            return None;
+        }
+        let (sign, abs) = if secs < 0 { ('-', -secs) } else { ('+', secs) };
+        Some(format!(
+            "{}{sign}{:02}:{:02}",
+            naive.format("%Y-%m-%dT%H:%M"),
+            abs / 3600,
+            abs % 3600 / 60
+        ))
+    };
+
+    // Right now: `next_step`. With no meeting the window runs to work end.
+    let window = day_plan.window();
+    let mut kept: Option<(Canon, usize)> = None;
+    let now_task = if window <= 0 {
+        None
+    } else {
+        let ids = match &home.plan {
+            Plan::Kept(ids) => ids.clone(),
+            Plan::Missing => {
+                let built = planner.build(day, now);
+                let canon = planner.plan_canon(day, &built, &offset)?;
+                let ids = built
+                    .schedule
+                    .iter()
+                    .map(|&(ri, _, _)| planner.tasks[planner.ranked[ri].task].id.clone())
+                    .collect();
+                kept = Some((canon, built.schedule.len()));
+                ids
+            }
+        };
+        planner.next_task(&ids, window)
+    };
+
+    // Today: the first three items of a fresh build.
+    let today = planner.build(day, now);
+    let used: Vec<usize> = today
+        .schedule
+        .iter()
+        .take(3)
+        .map(|&(ri, _, _)| ri)
+        .collect();
+    // This week: the week plan from now, minus Today's items, three at most.
+    let mut week_used = used.clone();
+    let mut week_first = None;
+    let mut week_count = 0;
+    for items in planner.week(day, now) {
+        for ri in items {
+            if week_used.contains(&ri) || week_count >= 3 {
+                continue;
+            }
+            week_used.push(ri);
+            week_count += 1;
+            week_first.get_or_insert(ri);
+        }
+    }
+    // This month: due within 31 days or 4h and more, not in Today or This week.
+    let month_first = (0..planner.ranked.len()).find(|ri| {
+        if week_used.contains(ri) {
+            return false;
+        }
+        let t = &planner.tasks[planner.ranked[*ri].task];
+        let due = t.due.as_deref().and_then(|d| plan::due_days(d, day));
+        due.is_some_and(|d| d <= 31) || t.est >= 4.0
+    });
+
+    let id = |ri: usize| planner.tasks[planner.ranked[ri].task].id.clone();
+    let mut out = format!(
+        "Right now: {}\n{WHY}",
+        now_task.map_or_else(|| "see the web app".to_string(), id)
+    );
+    let mut horizons = 4;
+    let mut line = |label: &str, first: Option<usize>, empty: &str| match first {
+        Some(ri) => {
+            horizons += 1;
+            out.push_str(&format!("{label}: {}\n{WHY}", id(ri)));
+        }
+        None => out.push_str(&format!("{label}: nothing yet. {empty}\n")),
+    };
+    line(
+        "Today",
+        used.first().copied(),
+        "Add a task with hours (Week view) and today gets a time-blocked plan.",
+    );
+    line(
+        "This week",
+        week_first,
+        "Nothing beyond today fits this week: add tasks with due dates.",
+    );
+    line(
+        "This month",
+        month_first,
+        "No task is due within 31 days or bigger than a day.",
+    );
+    out.push_str(LADDER_TEXT);
+
+    if let Some((canon, n)) = kept {
+        let path = ctx.root.join(format!("day/plan-{}.json", day_plan.day));
+        store.write_json_if_changed(&path, &canon).ok()?;
+        plan_event(ctx, n);
+    }
+    plan_event(ctx, today.schedule.len());
+    emit(
+        ctx,
+        "work.focus",
+        &[("horizons", F::I(horizons)), ("status", F::S("ok"))],
+    );
+    Some(done(out, 0, true))
 }
 
 /// Every regular file under `dir`, relative to `root`; None on a symlink
@@ -371,20 +549,20 @@ fn focus(ctx: &Ctx, store: &Store, day_plan: &DayPlan, plan: Plan) -> Option<()>
     if day_plan.window() > 0 && plan == Plan::Missing {
         let path = ctx.root.join(format!("day/plan-{}.json", day_plan.day));
         store.write_json_if_changed(&path, &day_plan.plan()).ok()?;
-        plan_event(ctx);
+        plan_event(ctx, 0);
     }
-    plan_event(ctx);
+    plan_event(ctx, 0);
     Some(())
 }
 
-fn plan_event(ctx: &Ctx) {
+fn plan_event(ctx: &Ctx, tasks: usize) {
     emit(
         ctx,
         "day.plan",
         &[
             ("meetings", F::I(0)),
             ("status", F::S("ok")),
-            ("tasks", F::I(0)),
+            ("tasks", F::I(i64::try_from(tasks).unwrap_or(i64::MAX))),
         ],
     );
 }

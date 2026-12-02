@@ -3552,6 +3552,20 @@ output depends only on the clock. Any other home, a terminal stdout, a
 exit 64 and run in Python. The full planner, day log, focus and ladder grade
 port is still open under `rust-28c`.
 
+**rust-28c, planner (`crates/cbcli/src/steps/rust28c_plan.rs`):** a native
+port of `planner.py` (`rank` with the ladder bonus, `free_blocks`, `build`,
+`plan_week`, `next_step`) and the task horizons of `focus.py`. `work focus`
+now runs in Rust for a home whose only career data is `work/tasks.yaml`, at
+any clock, with today's plan missing or kept: it writes the same plan file
+and the same `day.plan` and `work.focus` rows. It refuses (exit 64) a task
+value Python could read another way (a non-string id or title, a duplicate
+id, a non-integer impact, a non-number urgency or estimate, a due that is not
+`YYYY-MM-DD`, a `competencies` value that is not a list of strings), a kept
+plan with a gate or goal block, and every other career file (settings,
+calendar, metrics, projects, goals, feed, evidence, results), as before.
+`day send` and `day pm-grade` still need the day log port and serve only the
+empty home.
+
 **rust-28b3 (2026-12-01, #452).** `learn.replay.measure` now runs its real
 cases in Rust: Python is no longer the orchestrator. The other four keep the
 narrow forms above. Test: `replay_measure_runs_real_prs` (a fake git and a fake
