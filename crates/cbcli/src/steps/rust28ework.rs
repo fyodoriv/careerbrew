@@ -9,22 +9,31 @@
 //! `cli.error` row):
 //! - `work project import <source>`, after taking the same
 //!   `work/.projects.yaml.lock` Python's `@_writes` takes: a link that is not
-//!   a Google Sheets link; a path that names no file; a `.csv` file outside
-//!   the data root whose header row has no `name` column;
+//!   a Google Sheets link; a path that names no file; for a `.csv` or
+//!   `.json` file outside the data root, a file that is not UTF-8, a sheet
+//!   with no `name` column, a JSON file that is not a list of objects, more
+//!   than 2000 rows, and the numbered problem list of `_parse` and
+//!   `graph_problems` (in sheet order);
 //! - `work project absorb <ref>` (no project name) when no project record
 //!   exists and the ref is a task id, a tracker key or a `#channel`: the
 //!   "no project matches" line `match_project` raises.
 //!
-//! - `work project import <file.csv> [--dry-run]` (#452): a plain CSV file
-//!   outside the data root (printable ASCII, no quotes) with a `name` column
-//!   whose rows all pass `_parse` and `graph_problems`: the same records
-//!   (`new_record` with a fresh `incarnation_id`, then title, group, parent,
-//!   links and tracker sources), the same lines and the same `work.project`
-//!   row, in a plaintext or a sealed data folder.
+//! - `work project import <file> [--dry-run]` (#452): a `.csv` file
+//!   (printable ASCII with CR or LF line ends; quoted cells read as
+//!   Python's `csv.reader` reads them) or a `.json` file (a list of
+//!   objects, or `{"projects": [...]}`, whose cells are strings, nulls or
+//!   lists of strings) outside the data root whose rows all pass `_parse`
+//!   and `graph_problems`: the same records (`new_record` with a fresh
+//!   `incarnation_id`, then title, group, parent, links and tracker
+//!   sources), the same lines and the same `work.project` row, in a
+//!   plaintext or a sealed data folder.
 //!
 //! Every other form refuses (exit 64, Python runs it) before any write: a
-//! Google Sheets link (a network read), a JSON or data-root file, a sheet
-//! with a row problem, an absorb with a project name or
+//! Google Sheets link (a network read), a data-root file or another
+//! extension, JSON that `serde_json` rejects (Python's message names its
+//! own parser) or that holds numbers, booleans or keys that meet after
+//! lowercasing, a value that would save a control character, an absorb
+//! with a project name or
 //! with projects saved, a ref that is a link or a file, any text that is not
 //! printable ASCII, and a redaction input. `work linkedin` always calls the
 //! model route (or its fallback after a network try) and writes a fresh
@@ -77,10 +86,7 @@ fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if std::fs::symlink_metadata(path).is_err() {
             format!("no file {source} (fix: give a .csv or .json file, or a Google Sheets link)")
         } else if path.is_file() {
-            match csv_without_name(path, ctx) {
-                Some(message) => message,
-                None => return import_write(path, args.flag("dry_run"), ctx),
-            }
+            return import_file(path, args.flag("dry_run"), ctx);
         } else {
             return None;
         }
@@ -95,41 +101,6 @@ fn is_link(source: &str) -> bool {
         Some(at) => at > 0 && source[..at].chars().all(|c| c.is_ascii_alphabetic()),
         None => false,
     }
-}
-
-/// The "no name column" line for a plain `.csv` file outside the data root
-/// whose first line is a simple header (no quotes, no `\r`).
-fn csv_without_name(path: &Path, ctx: &Ctx) -> Option<String> {
-    let ext = path.extension()?.to_str()?;
-    if !ext.eq_ignore_ascii_case("csv") {
-        return None;
-    }
-    let real = path.canonicalize().ok()?;
-    let root = ctx.root.canonicalize().ok()?;
-    if real.starts_with(&root) {
-        return None;
-    }
-    let bytes = std::fs::read(&real).ok()?;
-    let text = std::str::from_utf8(&bytes).ok()?;
-    if text.starts_with('\u{feff}') {
-        return None;
-    }
-    if !text.chars().all(|c| c == '\n' || (' '..='~').contains(&c)) {
-        return None;
-    }
-    let header = text.split('\n').next()?;
-    if header.trim().is_empty() || header.contains('"') {
-        return None;
-    }
-    if header
-        .split(',')
-        .any(|cell| cell.trim().eq_ignore_ascii_case("name"))
-    {
-        return None;
-    }
-    Some(format!(
-        "the sheet has no name column (fix: make the first row a header: {COLUMNS})"
-    ))
 }
 
 fn project_absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -253,7 +224,7 @@ fn emit(ctx: &Ctx, event: &str, fields: &[(&str, &str)]) {
 /// `cli.main` on a caught `ProjectError`: one `cli.error` row,
 /// `error: <message>`, exit 2, and no `cli.run` row.
 fn project_error(ctx: &Ctx, message: &str) -> Option<Outcome> {
-    if !printable(message) {
+    if !message.split('\n').all(printable) {
         return None;
     }
     emit(
@@ -297,6 +268,7 @@ fn under_lock<T>(ctx: &Ctx, f: impl FnOnce() -> T) -> Option<T> {
 
 /// One checked row of `project_import._parse`.
 struct Row {
+    place: String,
     name: String,
     title: String,
     group: String,
@@ -305,11 +277,31 @@ struct Row {
     trackers: Vec<String>,
 }
 
-/// `project_import.slug` of printable ASCII text.
+/// One cell the import reads: CSV text, a JSON string or null (empty
+/// text), or a JSON list of strings.
+enum Val {
+    Text(String),
+    List(Vec<String>),
+}
+
+/// `(where, {column: cell})` for each row `_rows` keeps.
+type RowIn = (String, Vec<(String, Val)>);
+
+/// Ok((rows, ignored column names)) or Err(the `ProjectError` line).
+type ReadRows = Result<(Vec<RowIn>, Vec<String>), String>;
+
+/// `MAX_ROWS` of `project_import`.
+const MAX_ROWS: usize = 2000;
+
+/// The whitespace Python's `str.strip()` and `\s` see in the text this
+/// module accepts.
+const WS: [char; 4] = [' ', '\t', '\n', '\r'];
+
+/// `project_import.slug` of ASCII text.
 fn slug(text: &str) -> String {
     let mut out = String::new();
     let mut gap = false;
-    for c in text.trim_matches(' ').to_ascii_lowercase().chars() {
+    for c in text.trim_matches(WS).to_ascii_lowercase().chars() {
         if c.is_ascii_lowercase() || c.is_ascii_digit() {
             if gap && !out.is_empty() {
                 out.push('-');
@@ -323,89 +315,357 @@ fn slug(text: &str) -> String {
     out
 }
 
-/// `project_import._many` on a cell: split on `[,;|\s]+`, keep the first of
-/// each, drop empties (the text is printable ASCII, so `\s` is a space).
-fn many(cell: &str) -> Vec<String> {
+/// `project_import._text`; None for a value whose `str()` Python would
+/// print as a repr (a list).
+fn text_of(value: Option<&Val>) -> Option<String> {
+    match value {
+        None => Some(String::new()),
+        Some(Val::Text(s)) => Some(s.trim_matches(WS).to_owned()),
+        Some(Val::List(_)) => None,
+    }
+}
+
+/// `project_import._many`: a list keeps its items, text splits on
+/// `[,;|\s]+`; empties dropped, the first of each kept.
+fn many(value: Option<&Val>) -> Vec<String> {
+    let items: Vec<String> = match value {
+        None => Vec::new(),
+        Some(Val::Text(s)) => s
+            .split([',', ';', '|', ' ', '\t', '\n', '\r'])
+            .map(str::to_owned)
+            .collect(),
+        Some(Val::List(items)) => items
+            .iter()
+            .map(|i| i.trim_matches(WS).to_owned())
+            .collect(),
+    };
     let mut out: Vec<String> = Vec::new();
-    for item in cell.split([',', ';', '|', ' ']) {
-        if !item.is_empty() && !out.iter().any(|x| x == item) {
-            out.push(item.to_owned());
+    for item in items {
+        if !item.is_empty() && !out.contains(&item) {
+            out.push(item);
         }
     }
     out
 }
 
-/// The header and data rows of a plain CSV file outside the data root;
-/// None when a line needs the `csv` module's quoting rules.
-fn plain_csv(path: &Path, ctx: &Ctx) -> Option<(Vec<String>, Vec<Vec<String>>)> {
-    let ext = path.extension()?.to_str()?;
-    if !ext.eq_ignore_ascii_case("csv") {
-        return None;
+/// `{h: c for h, c in ...}`: a repeated column keeps its last cell.
+fn cell<'a>(row: &'a [(String, Val)], key: &str) -> Option<&'a Val> {
+    row.iter().rev().find(|(h, _)| h == key).map(|(_, v)| v)
+}
+
+/// Python's `csv.reader` (the excel dialect, not strict) over text read
+/// through `io.StringIO`: the records, or None where Python raises
+/// `csv.Error` or reads past the end inside a quoted field.
+fn csv_records(text: &str) -> Option<Vec<Vec<String>>> {
+    #[derive(Clone, Copy, PartialEq)]
+    enum S {
+        StartRecord,
+        StartField,
+        InField,
+        InQuoted,
+        QuoteInQuoted,
+        EatCrnl,
     }
+    // `csv.field_size_limit()`.
+    const LIMIT: usize = 131_072;
+    let mut out = Vec::new();
+    let mut fields: Vec<String> = Vec::new();
+    let mut field = String::new();
+    let mut s = S::StartRecord;
+    for line in text.split_inclusive('\n') {
+        // None is the end of the line (`EOL`).
+        for c in line.chars().map(Some).chain(std::iter::once(None)) {
+            let ends = |c: Option<char>| matches!(c, None | Some('\n' | '\r'));
+            let after = |c: Option<char>| {
+                if c.is_none() {
+                    S::StartRecord
+                } else {
+                    S::EatCrnl
+                }
+            };
+            if s == S::StartRecord {
+                match c {
+                    None => continue,
+                    Some('\n' | '\r') => {
+                        s = S::EatCrnl;
+                        continue;
+                    }
+                    _ => s = S::StartField,
+                }
+            }
+            match s {
+                S::StartField | S::InField if ends(c) => {
+                    fields.push(std::mem::take(&mut field));
+                    s = after(c);
+                }
+                S::StartField if c == Some('"') => s = S::InQuoted,
+                S::StartField | S::InField if c == Some(',') => {
+                    fields.push(std::mem::take(&mut field));
+                    s = S::StartField;
+                }
+                S::StartField | S::InField => {
+                    field.push(c?);
+                    s = S::InField;
+                }
+                S::InQuoted => match c {
+                    None => {}
+                    Some('"') => s = S::QuoteInQuoted,
+                    Some(c) => field.push(c),
+                },
+                S::QuoteInQuoted => match c {
+                    Some('"') => {
+                        field.push('"');
+                        s = S::InQuoted;
+                    }
+                    Some(',') => {
+                        fields.push(std::mem::take(&mut field));
+                        s = S::StartField;
+                    }
+                    c if ends(c) => {
+                        fields.push(std::mem::take(&mut field));
+                        s = after(c);
+                    }
+                    c => {
+                        field.push(c?);
+                        s = S::InField;
+                    }
+                },
+                S::EatCrnl => match c {
+                    Some('\n' | '\r') => {}
+                    None => s = S::StartRecord,
+                    Some(_) => return None,
+                },
+                S::StartRecord => unreachable!(),
+            }
+            if field.len() > LIMIT {
+                return None;
+            }
+        }
+        if s == S::StartRecord {
+            out.push(std::mem::take(&mut fields));
+        }
+    }
+    (s == S::StartRecord).then_some(out)
+}
+
+/// `_read` and `_rows` for a `.csv` or `.json` file outside the data
+/// root: Ok((rows, ignored columns)) or Err(the `ProjectError` line); None
+/// for anything Python may read another way.
+fn read_rows(path: &Path, ctx: &Ctx) -> Option<ReadRows> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    let json = match ext.as_str() {
+        "json" => true,
+        "csv" => false,
+        _ => return None,
+    };
     let real = path.canonicalize().ok()?;
     if real.starts_with(ctx.root.canonicalize().ok()?) {
         return None;
     }
-    let text = String::from_utf8(std::fs::read(&real).ok()?).ok()?;
-    if text.contains('"') || !text.chars().all(|c| c == '\n' || (' '..='~').contains(&c)) {
-        return None;
+    let bytes = std::fs::read(&real).ok()?;
+    let Ok(text) = String::from_utf8(bytes) else {
+        let name = path.file_name()?.to_str()?;
+        return Some(Err(format!(
+            "{name} is not a text file (fix: save the sheet as CSV, File > Download > CSV, and import that)"
+        )));
+    };
+    let text = text.trim_start_matches('\u{feff}');
+    let (rows, ignored) = if json {
+        match json_rows(text)? {
+            Ok(found) => found,
+            Err(message) => return Some(Err(message)),
+        }
+    } else {
+        if !text.chars().all(|c| matches!(c, '\n' | '\r' | ' '..='~')) {
+            return None;
+        }
+        let records = csv_records(text)?;
+        let header: Vec<String> = records
+            .first()
+            .map(|h| {
+                h.iter()
+                    .map(|c| c.trim_matches(WS).to_ascii_lowercase())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !header.iter().any(|h| h == "name") {
+            return Some(Err(format!(
+                "the sheet has no name column (fix: make the first row a header: {COLUMNS})"
+            )));
+        }
+        let mut ignored: Vec<String> = header
+            .iter()
+            .filter(|h| !h.is_empty() && !is_column(h))
+            .cloned()
+            .collect();
+        ignored.sort_unstable();
+        ignored.dedup();
+        let rows = records
+            .iter()
+            .enumerate()
+            .skip(1)
+            .filter(|(_, cells)| cells.iter().any(|c| !c.trim_matches(WS).is_empty()))
+            .map(|(i, cells)| {
+                let row = header
+                    .iter()
+                    .zip(cells)
+                    .filter(|(h, _)| is_column(h))
+                    .map(|(h, c)| (h.clone(), Val::Text(c.clone())))
+                    .collect();
+                (format!("row {}", i + 1), row)
+            })
+            .collect();
+        (rows, ignored)
+    };
+    if rows.len() > MAX_ROWS {
+        return Some(Err(format!(
+            "the sheet has {} rows; import at most {MAX_ROWS} at a time",
+            rows.len()
+        )));
     }
-    let mut lines: Vec<&str> = text.split('\n').collect();
-    if lines.last() == Some(&"") {
-        lines.pop();
-    }
-    let mut lines = lines.into_iter();
-    let header = lines
-        .next()?
-        .split(',')
-        .map(|h| h.trim_matches(' ').to_ascii_lowercase())
-        .collect();
-    let rows = lines
-        .filter(|line| !line.is_empty())
-        .map(|line| line.split(',').map(str::to_owned).collect())
-        .collect();
-    Some((header, rows))
+    Some(Ok((rows, ignored)))
 }
 
-/// `_rows` and `_parse` for a CSV file; None when any row has a problem
-/// (Python prints the numbered problem list).
-fn parse_rows(header: &[String], rows: &[Vec<String>]) -> Option<Vec<Row>> {
+fn is_column(name: &str) -> bool {
+    COLUMNS.split(", ").any(|c| c == name)
+}
+
+/// Text a JSON string may hold here: printable ASCII and the whitespace
+/// `strip()` removes.
+fn json_text(s: &str) -> bool {
+    s.chars()
+        .all(|c| matches!(c, '\t' | '\n' | '\r' | ' '..='~'))
+}
+
+/// The JSON half of `_rows`; None when `json.loads` fails (its message
+/// names Python's parser) or a value is not a string, null or a list of
+/// strings.
+fn json_rows(text: &str) -> Option<ReadRows> {
+    use serde_json::Value;
+    let data: Value = serde_json::from_str(text).ok()?;
+    let data = match data {
+        Value::Object(mut map) => map.remove("projects").unwrap_or(Value::Null),
+        other => other,
+    };
+    let shape = || -> Option<ReadRows> {
+        Some(Err(
+            "a JSON import is a list of objects, or {\"projects\": [...]}".to_owned(),
+        ))
+    };
+    let Value::Array(items) = data else {
+        return shape();
+    };
+    if !items.iter().all(Value::is_object) {
+        return shape();
+    }
+    let mut rows = Vec::new();
+    let mut keys: Vec<String> = Vec::new();
+    for (i, item) in items.iter().enumerate() {
+        let Value::Object(map) = item else {
+            return None;
+        };
+        let mut row: Vec<(String, Val)> = Vec::new();
+        let mut seen: Vec<String> = Vec::new();
+        for (key, value) in map {
+            if !key.chars().all(|c| (' '..='~').contains(&c)) {
+                return None;
+            }
+            let key = key.trim_matches(WS).to_ascii_lowercase();
+            // Two keys that meet after `strip().lower()` keep the one Python
+            // saw last in the file: refuse rather than guess the order.
+            if seen.contains(&key) {
+                return None;
+            }
+            seen.push(key.clone());
+            if !keys.contains(&key) {
+                keys.push(key.clone());
+            }
+            if !is_column(&key) {
+                continue;
+            }
+            let val = match value {
+                Value::Null => Val::Text(String::new()),
+                Value::String(s) if json_text(s) => Val::Text(s.clone()),
+                Value::Array(list) => {
+                    let mut out = Vec::new();
+                    for v in list {
+                        match v {
+                            Value::String(s) if json_text(s) => out.push(s.clone()),
+                            _ => return None,
+                        }
+                    }
+                    Val::List(out)
+                }
+                _ => return None,
+            };
+            row.push((key, val));
+        }
+        rows.push((format!("item {}", i + 1), row));
+    }
+    let mut ignored: Vec<String> = keys.into_iter().filter(|k| !is_column(k)).collect();
+    ignored.sort_unstable();
+    Some(Ok((rows, ignored)))
+}
+
+/// `project_import._parse`: the good rows and the problem lines; None for
+/// a value Python would save with a control character (this module never
+/// writes one).
+fn parse_rows(rows: &[RowIn]) -> Option<(Vec<Row>, Vec<String>)> {
     let mut out: Vec<Row> = Vec::new();
-    for cells in rows {
-        if cells.iter().all(|c| c.trim_matches(' ').is_empty()) {
+    let mut problems: Vec<String> = Vec::new();
+    let mut seen: Vec<(String, String)> = Vec::new();
+    for (place, r) in rows {
+        let name = slug(&text_of(cell(r, "name"))?);
+        if name.is_empty() {
+            problems.push(format!(
+                "{place}: no name (fix: fill the name column, or delete the row)"
+            ));
             continue;
         }
-        // `{h: c for h, c in zip(header, cells)}`: a repeated column keeps
-        // its last cell.
-        let cell = |key: &str| -> String {
-            let mut found = String::new();
-            for (h, c) in header.iter().zip(cells) {
-                if h == key {
-                    found = c.trim_matches(' ').to_owned();
-                }
-            }
-            found
+        if name.len() > 40 {
+            problems.push(format!(
+                "{place}: the name is longer than 40 characters (fix: shorten it)"
+            ));
+            continue;
+        }
+        if let Some((_, first)) = seen.iter().find(|(n, _)| *n == name) {
+            problems.push(format!(
+                "{place}: {name} is also {first} (fix: keep one row per project)"
+            ));
+            continue;
+        }
+        seen.push((name.clone(), place.clone()));
+        let title = text_of(cell(r, "title"))?;
+        let group = text_of(cell(r, "group"))?;
+        let label = |value: &str, what: &str, limit: usize| -> Option<String> {
+            (value.contains('\n') || value.chars().count() > limit).then(|| {
+                format!("{place} ({name}): {what} is one line of at most {limit} characters")
+            })
         };
-        let name = slug(&cell("name"));
-        if name.is_empty() || name.len() > 40 || out.iter().any(|r| r.name == name) {
-            return None;
+        if let Some(problem) = label(&title, "title", 200).or_else(|| label(&group, "group", 60)) {
+            problems.push(problem);
+            continue;
         }
-        let (title, group) = (cell("title"), cell("group"));
-        if title.len() > 200 || group.len() > 60 {
-            return None;
+        let trackers = many(cell(r, "trackers"));
+        if trackers.iter().any(|t| t.chars().count() > 200) {
+            problems.push(format!(
+                "{place} ({name}): a tracker is at most 200 characters"
+            ));
+            continue;
         }
-        let trackers = many(&cell("trackers"));
-        if trackers.iter().any(|t| t.len() > 200) {
+        let control = |s: &String| s.chars().any(|c| c.is_ascii_control());
+        if control(&title) || control(&group) || trackers.iter().any(control) {
             return None;
         }
         let mut links: Vec<String> = Vec::new();
-        for link in many(&cell("links")).iter().map(|l| slug(l)) {
+        for link in many(cell(r, "links")).iter().map(|l| slug(l)) {
             if !link.is_empty() && !links.contains(&link) {
                 links.push(link);
             }
         }
         out.push(Row {
-            parent: slug(&cell("parent")),
+            place: place.clone(),
+            parent: slug(&text_of(cell(r, "parent"))?),
             name,
             title,
             group,
@@ -413,10 +673,7 @@ fn parse_rows(header: &[String], rows: &[Vec<String>]) -> Option<Vec<Row>> {
             trackers,
         });
     }
-    if out.len() > 2000 {
-        return None;
-    }
-    Some(out)
+    Some((out, problems))
 }
 
 fn str_of(value: Option<&Canon>) -> Option<String> {
@@ -427,19 +684,30 @@ fn str_of(value: Option<&Canon>) -> Option<String> {
     }
 }
 
-/// True when `projects.graph_problems` finds nothing; None for a shape
-/// Python reads another way.
-fn graph_ok(every: &[(String, Canon)]) -> Option<bool> {
+/// `projects.graph_problems`: (project, problem) in Python's order; None
+/// for a shape Python reads another way.
+fn graph_problems(every: &[(String, Canon)]) -> Option<Vec<(String, String)>> {
+    let mut sorted: Vec<&(String, Canon)> = every.iter().collect();
+    sorted.sort_by(|a, b| a.0.cmp(&b.0));
     let known = |name: &str| every.iter().any(|(n, _)| n == name);
     let parent_of = |name: &str| -> Option<String> {
         let record = &every.iter().find(|(n, _)| n == name)?.1;
         str_of(get(plain_map(record)?, "parent"))
     };
-    for (name, record) in every {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (name, record) in &sorted {
         let pairs = plain_map(record)?;
         let parent = str_of(get(pairs, "parent"))?;
-        if parent == *name || (!parent.is_empty() && !known(&parent)) {
-            return Some(false);
+        if parent == *name {
+            out.push((
+                name.clone(),
+                "a project cannot be its own parent".to_owned(),
+            ));
+        } else if !parent.is_empty() && !known(&parent) {
+            out.push((
+                name.clone(),
+                format!("parent {parent} is not a project (fix: add {parent} first, or leave parent empty)"),
+            ));
         }
         match get(pairs, "links") {
             None | Some(Canon::Null) => {}
@@ -448,24 +716,47 @@ fn graph_ok(every: &[(String, Canon)]) -> Option<bool> {
                     let Canon::Str(link) = link else {
                         return None;
                     };
-                    if link == name || !known(link) {
-                        return Some(false);
+                    if link == name {
+                        out.push((name.clone(), "a project cannot link to itself".to_owned()));
+                    } else if !known(link) {
+                        out.push((
+                            name.clone(),
+                            format!("link {link} is not a project (fix: add {link} first, or drop the link)"),
+                        ));
                     }
                 }
             }
             _ => return None,
         }
+    }
+    let mut loops: Vec<Vec<String>> = Vec::new();
+    for (name, _) in &sorted {
         let mut chain = vec![name.clone()];
-        let mut current = parent;
+        let mut current = parent_of(name)?;
         while known(&current) && !chain.contains(&current) {
             chain.push(current.clone());
             current = parent_of(&current)?;
         }
-        if chain.contains(&current) {
-            return Some(false);
+        let Some(at) = chain.iter().position(|n| *n == current) else {
+            continue;
+        };
+        if at == chain.len() - 1 {
+            continue;
         }
+        let mut members = chain[at..].to_vec();
+        let shown = format!("{} -> {current}", members.join(" -> "));
+        members.sort();
+        if loops.contains(&members) {
+            continue;
+        }
+        let least = members[0].clone();
+        loops.push(members);
+        out.push((
+            least,
+            format!("parents loop: {shown} (fix: clear one of these parents)"),
+        ));
     }
-    Some(true)
+    Some(out)
 }
 
 /// `calendar.now().isoformat(timespec="seconds")`.
@@ -635,17 +926,18 @@ fn merge(
     })
 }
 
-/// `work project import <file.csv>` that saves (or, with `--dry-run`,
-/// checks) its rows.
-fn import_write(path: &Path, dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
-    let (header, rows) = plain_csv(path, ctx)?;
-    if !header.iter().any(|h| h == "name") {
-        return None;
-    }
-    let parsed = parse_rows(&header, &rows)?;
-    if parsed.is_empty() {
-        return None;
-    }
+/// `work project import <file>` for a `.csv` or `.json` file outside the
+/// data root: its read errors, its numbered problem list, and the write
+/// (or, with `--dry-run`, the check) of its rows.
+fn import_file(path: &Path, dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
+    let (rows, ignored) = match read_rows(path, ctx)? {
+        Ok(found) => found,
+        Err(message) => {
+            under_lock(ctx, || ())?;
+            return project_error(ctx, &message);
+        }
+    };
+    let (parsed, problems) = parse_rows(&rows)?;
     let vault = vault_context()?;
     let store = vault.store();
     let work = ctx.root.join("work");
@@ -665,14 +957,49 @@ fn import_write(path: &Path, dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
                 .map(str::to_owned)
         })
         .collect::<Option<_>>()?;
-    let plan = || -> Option<Merged> {
+    // Ok(merged) to save, or Err(the `ProjectError` line).
+    let plan = || -> Option<Result<Merged, String>> {
         let merged = merge(load_projects(&store, &ctx.root)?, &parsed, &ids, &stamp)?;
-        graph_ok(&merged.every)?.then_some(merged)
+        let mut all = problems.clone();
+        for (name, message) in graph_problems(&merged.every)? {
+            all.push(match parsed.iter().find(|r| r.name == name) {
+                Some(row) => format!("{} ({name}): {message}", row.place),
+                None => format!("{name}: {message}"),
+            });
+        }
+        if !all.is_empty() {
+            // `problems.sort(key=...)`: by row or item number, stable.
+            let key = |line: &String| -> u64 {
+                let rest = line
+                    .strip_prefix("row ")
+                    .or_else(|| line.strip_prefix("item "));
+                rest.and_then(|r| {
+                    let digits: String = r.chars().take_while(char::is_ascii_digit).collect();
+                    digits.parse().ok()
+                })
+                .unwrap_or(0)
+            };
+            all.sort_by_key(key);
+            return Some(Err(format!(
+                "{} problem(s), nothing imported:\n  {}",
+                all.len(),
+                all.join("\n  ")
+            )));
+        }
+        if parsed.is_empty() {
+            return Some(Err(format!(
+                "no project rows (fix: one row per project under a header: {COLUMNS})"
+            )));
+        }
+        Some(Ok(merged))
     };
     plan()?;
     let file = work.join("projects.yaml");
-    let done = under_lock(ctx, || -> Option<Merged> {
-        let merged = plan()?;
+    let done = under_lock(ctx, || -> Option<Result<Merged, String>> {
+        let merged = match plan()? {
+            Ok(merged) => merged,
+            Err(message) => return Some(Err(message)),
+        };
         if !dry_run {
             let projects = merged
                 .every
@@ -685,8 +1012,12 @@ fn import_write(path: &Path, dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
             )]))?;
             store.write_text(&file, &yaml).ok()?;
         }
-        Some(merged)
+        Some(Ok(merged))
     })??;
+    let done = match done {
+        Ok(done) => done,
+        Err(message) => return project_error(ctx, &message),
+    };
     if !dry_run {
         emit_raw(
             ctx,
@@ -714,13 +1045,6 @@ fn import_write(path: &Path, dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
             out.push_str(&format!("  {key}: {}\n", names.join(", ")));
         }
     }
-    let mut ignored: Vec<&str> = header
-        .iter()
-        .map(String::as_str)
-        .filter(|h| !h.is_empty() && !COLUMNS.split(", ").any(|c| c == *h))
-        .collect();
-    ignored.sort_unstable();
-    ignored.dedup();
     if !ignored.is_empty() {
         out.push_str(&format!(
             "  ignored columns: {} (import reads {COLUMNS})\n",
