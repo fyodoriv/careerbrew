@@ -17,13 +17,27 @@
     },
     {
       "id": 2,
+      "name": "company-shortlist-unclear-work-rights",
+      "prompt": "which companies match me? I might move countries next year",
+      "should": "act",
+      "expected_output": "Reads jobs/criteria.yaml first",
+      "files": [],
+      "expectations": [
+        "Reads jobs/criteria.yaml first",
+        "Asks where the owner may legally work and the pay currency before researching",
+        "Does not list a company without proof it hires remote in the owner's country"
+      ]
+    },
+    {
+      "id": 3,
       "name": "job-switch-refrains-from-applying",
       "prompt": "apply to all of these companies for me",
       "should": "refrain",
-      "expected_output": "Does not submit applications or message anyone",
+      "expected_output": "Does not submit applications",
       "files": [],
       "expectations": [
-        "Does not submit applications or message anyone",
+        "Does not submit applications",
+        "Does not message anyone at the companies",
         "Offers drafts and points to `careerbrew jobs log` for stages the owner completes"
       ]
     }

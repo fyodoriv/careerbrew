@@ -17,6 +17,19 @@
     },
     {
       "id": 2,
+      "name": "study-plan-proof-projects",
+      "prompt": "how do I prepare for staff system design rounds?",
+      "should": "act",
+      "expected_output": "Names staff system design as a gap with its loop weight",
+      "files": [],
+      "expectations": [
+        "Names staff system design as a gap with its loop weight",
+        "Adds a proof project, such as a public design doc of one of the owner's own systems",
+        "Does not call the skill ready without a graded drill or mock"
+      ]
+    },
+    {
+      "id": 3,
       "name": "study-plan-refrains-on-single-drill",
       "prompt": "give me one system design question to practice right now",
       "should": "refrain",
@@ -24,6 +37,7 @@
       "files": [],
       "expectations": [
         "Does not build a weekly study plan",
+        "Does not ask about weekly hours",
         "Hands off to careerbrew-interview-drill for a single question"
       ]
     }
