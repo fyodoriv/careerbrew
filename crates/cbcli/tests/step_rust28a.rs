@@ -227,7 +227,7 @@ fn a_missing_python_refuses_the_hand_over() {
         cli: &[],
         files: &[ZONE, PLAIN],
     });
-    for args in [vec!["start", "--no-watch"], vec!["checkup", "--offline"]] {
+    for args in [vec!["start", "--no-watch"], vec!["checkup"]] {
         let mut cmd = Command::new(BIN);
         cmd.args(&args);
         base(&mut cmd, &h);
