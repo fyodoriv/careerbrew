@@ -84,7 +84,7 @@ fn py_list(items: &[String]) -> Option<String> {
 
 /// `settings.yaml`'s `run_pages` (default on) and a `timezone` Python and
 /// the crates read alike; None refuses.
-fn pages_on(settings: &Value) -> Option<bool> {
+pub(super) fn pages_on(settings: &Value) -> Option<bool> {
     let pages = match settings.get("run_pages") {
         None => true,
         Some(Value::Bool(on)) => *on,
@@ -158,8 +158,9 @@ struct Run {
     next: Vec<Item>,
 }
 
-/// `report.render` for `runs.machine_ready`.
-fn page(run: &Run, when: &str) -> String {
+/// `report.render` for a checks run (`runs._checks`).
+fn page(run: &Run, when: &str, checks: &Checks) -> String {
+    let title = html_esc(checks.title);
     let blocked = !run.blockers.is_empty();
     let (status, verdict) = if blocked {
         ("blocked", "Blocked: fix the blockers first")
@@ -174,10 +175,10 @@ fn page(run: &Run, when: &str) -> String {
     let mut out = String::new();
     out.push_str("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
     out.push_str(&format!(
-        "<title>{TITLE}</title><style>{PAGE_CSS}</style></head><body><main>"
+        "<title>{title}</title><style>{PAGE_CSS}</style></head><body><main>"
     ));
     out.push_str(&format!(
-        "<h1>{TITLE}</h1><p class=\"muted small\">{} \u{b7} run <code>{}</code></p>",
+        "<h1>{title}</h1><p class=\"muted small\">{} \u{b7} run <code>{}</code></p>",
         html_esc(when),
         html_esc(&run.id)
     ));
@@ -213,7 +214,9 @@ fn page(run: &Run, when: &str) -> String {
         &run.done,
         "Nothing finished in this run.",
     ));
-    out.push_str(&format!("<section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>{AGAIN}</code></li></ul></section>"));
+    out.push_str(&format!("<section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>{}</code></li></ul></section>",
+        html_esc(checks.again)
+    ));
     out.push_str(&format!(
         "<footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew {}.</p></footer>",
         html_esc(crate::events::version())
@@ -237,7 +240,8 @@ fn item_json(item: &Item, kind: &str, terms: &[String]) -> Json {
 }
 
 /// `json.dumps({**summary(r, page), "seq": seq}, indent=1, sort_keys=True)`.
-fn summary(run: &Run, page: &str, seq: i64, terms: &[String]) -> String {
+fn summary(run: &Run, page: &str, seq: i64, checks: &Checks) -> String {
+    let terms = checks.terms;
     let mut counts: Vec<(String, Json)> = run
         .counts
         .iter()
@@ -257,7 +261,7 @@ fn summary(run: &Run, page: &str, seq: i64, terms: &[String]) -> String {
         ("blockers".into(), list(&run.blockers, "blockers")),
         (
             "commands".into(),
-            Json::Array(vec![clean_text(AGAIN, terms)]),
+            Json::Array(vec![clean_text(checks.again, terms)]),
         ),
         ("counts".into(), Json::Object(counts)),
         ("done".into(), list(&run.done, "done")),
@@ -266,10 +270,10 @@ fn summary(run: &Run, page: &str, seq: i64, terms: &[String]) -> String {
         ("next".into(), list(&run.next, "next")),
         ("page".into(), Json::Str(page.into())),
         ("personal".into(), Json::Bool(true)),
-        ("run".into(), Json::Str("machine-ready".into())),
+        ("run".into(), Json::Str(checks.run.into())),
         ("seq".into(), Json::Number(seq.to_string())),
         ("status".into(), Json::Str(status.into())),
-        ("title".into(), clean_text(TITLE, terms)),
+        ("title".into(), clean_text(checks.title, terms)),
     ]))
 }
 
@@ -318,14 +322,65 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
         }
     }
 
+    let mut checks_rows = Vec::new();
+    for row in &rows {
+        checks_rows.push(CheckRow {
+            ok: row.get("ok").and_then(Value::as_bool)?,
+            label: row.get("check").and_then(Value::as_str)?.to_owned(),
+            fix: row.get("fix").and_then(Value::as_str)?.to_owned(),
+        });
+    }
+    let total = checks_rows.len();
+    let bad = checks_rows.iter().filter(|r| !r.ok).count();
+    let checks = Checks {
+        run: "machine-ready",
+        title: TITLE,
+        again: AGAIN,
+        pass: "ok  ",
+        headline: format!("corporate readiness: {}/{total}", total - bad),
+        terms: &terms,
+    };
+    finish_checks(ctx, &checks, &checks_rows, pages, &kept, &root_text)
+}
+
+/// One row of a checks run: its label, whether it passed, and its fix.
+pub(super) struct CheckRow {
+    pub ok: bool,
+    pub label: String,
+    pub fix: String,
+}
+
+/// What differs between the checks runs (`runs._checks`): the run name,
+/// the page title, the command to run again, the word a passed line starts
+/// with, and the headline.
+pub(super) struct Checks<'a> {
+    pub run: &'a str,
+    pub title: &'a str,
+    pub again: &'a str,
+    pub pass: &'a str,
+    pub headline: String,
+    pub terms: &'a [String],
+}
+
+/// The step lines (`run_say`) and `report.finish` of a checks run, given
+/// `run_pages`, the earlier run pages and the shown data root.
+pub(super) fn finish_checks(
+    ctx: &Ctx,
+    checks: &Checks,
+    rows: &[CheckRow],
+    pages: bool,
+    kept: &[super::unowned::Summary],
+    root_text: &str,
+) -> Option<Outcome> {
+    let reports = reports_folder(ctx);
     let mut lines = String::new();
     let (mut done, mut blockers, mut next) = (Vec::new(), Vec::new(), Vec::new());
     for (n, row) in rows.iter().enumerate() {
-        let good = row.get("ok").and_then(Value::as_bool)?;
-        let check = row.get("check").and_then(Value::as_str)?.to_owned();
-        let fix = row.get("fix").and_then(Value::as_str)?.to_owned();
+        let good = row.ok;
+        let check = row.label.clone();
+        let fix = row.fix.clone();
         let id = format!("check-{}", n + 1);
-        lines.push_str(if good { "ok  " } else { "FAIL" });
+        lines.push_str(if good { checks.pass } else { "FAIL" });
         lines.push_str("  ");
         lines.push_str(&check);
         if !fix.is_empty() {
@@ -366,11 +421,11 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
         }
         .into(),
         why: "",
-        command: AGAIN.into(),
+        command: checks.again.into(),
     });
     let total = rows.len();
     let bad = blockers.len();
-    let headline = format!("corporate readiness: {}/{total}", total - bad);
+    let headline = checks.headline.clone();
     lines.push_str(&headline);
     lines.push('\n');
     let code = i32::from(bad > 0);
@@ -381,7 +436,7 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
         std::os::unix::fs::PermissionsExt::from_mode(0o700),
     );
     if !pages {
-        return ok(printable(say_lines(&lines, &terms))?, code);
+        return ok(printable(say_lines(&lines, checks.terms))?, code);
     }
     let now = careerbrew_feed::now();
     let at = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
@@ -391,7 +446,7 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
     }
     let seq = 1 + kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
     // `report._new_id`: a second page in the same second takes its seq.
-    let base = format!("machine-ready-{}-{}", &digits[..8], &digits[8..14]);
+    let base = format!("{}-{}-{}", checks.run, &digits[..8], &digits[8..14]);
     let prefix = format!("{base}-");
     let same = kept.iter().any(|s| {
         s.get("id")
@@ -407,12 +462,13 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
     let status = if bad > 0 { "blocked" } else { "ok" };
     let stdout = printable(say_lines(
         &format!(
-            "page: {page_path}\nmachine-ready: {status}: {headline}; {} done, {bad} blocker(s), {} next action(s); next: {} (agents: careerbrew report latest --json)\n",
+            "page: {page_path}\n{}: {status}: {headline}; {} done, {bad} blocker(s), {} next action(s); next: {} (agents: careerbrew report latest --json)\n",
+            checks.run,
             done.len(),
             next.len(),
             next[0].command
         ),
-        &terms,
+        checks.terms,
     ))?;
     let run = Run {
         at,
@@ -429,8 +485,8 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
         now.format("%-d"),
         now.format("%H:%M")
     );
-    let html = page(&run, &when);
-    let data = summary(&run, &page_path, seq, &terms);
+    let html = page(&run, &when, checks);
+    let data = summary(&run, &page_path, seq, checks);
     std::fs::create_dir_all(&reports).ok()?;
     std::fs::write(reports.join(format!("{}.html", run.id)), &html).ok()?;
     std::fs::write(reports.join(format!("{}.json", run.id)), &data).ok()?;
@@ -440,7 +496,7 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
     // past the newest twenty go.
     for old in kept
         .iter()
-        .filter(|s| s.get("run").and_then(Json::as_str) == Some("machine-ready"))
+        .filter(|s| s.get("run").and_then(Json::as_str) == Some(checks.run))
         .skip(KEEP_PER_RUN - 1)
     {
         if let Some(old_id) = old.get("id").and_then(Json::as_str) {
@@ -452,7 +508,7 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
         &ctx.root,
         "report.write",
         &[
-            ("command", Canon::Str("machine-ready".into())),
+            ("command", Canon::Str(checks.run.into())),
             ("status", Canon::Str(status.into())),
             ("done", canon_int(run.done.len())),
             ("blockers", canon_int(bad)),

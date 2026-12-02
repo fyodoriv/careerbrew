@@ -7,6 +7,9 @@
 //! would start, stop or replace a server, write a notification, or open a run
 //! page refuses (exit 64), and Python runs it.
 //!
+//! `checkup --offline` runs natively for the usual personal run
+//! (`rust28a_checkup.rs`); every other checkup hands over as below.
+//!
 //! `start --no-watch --no-web --no-refresh` in a home that holds only what
 //! `init` writes is served natively (`rust28a_start.rs`, step `rust-28h`).
 //! Every other `start`, and `checkup`, are long or streaming runs: the native
@@ -35,6 +38,9 @@ use std::time::Duration;
 #[path = "rust28a_start.rs"]
 mod start;
 
+#[path = "rust28a_checkup.rs"]
+mod checkup;
+
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust28a.rs`.
@@ -49,7 +55,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "open" => open(args, ctx),
         "notify.open" => notify_open(args, ctx),
         "start" => start::start(args, ctx).or_else(|| handoff(name, args)),
-        "checkup" | "serve" => handoff(name, args),
+        "checkup" => checkup::run(args, ctx).or_else(|| handoff(name, args)),
+        "serve" => handoff(name, args),
         _ => None,
     }
 }

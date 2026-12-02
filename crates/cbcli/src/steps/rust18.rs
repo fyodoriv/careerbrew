@@ -406,7 +406,7 @@ fn work_gaps(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// `cli._assessment(a)`, when every value it reads has a shape Rust reads
 /// as Python does.
-fn assessment(args: &Parsed, ctx: &Ctx) -> Option<promo::Assessment> {
+pub(super) fn assessment(args: &Parsed, ctx: &Ctx) -> Option<promo::Assessment> {
     // Long-term goal words come from `goals.load()`; that reader stays Python.
     if ctx.root.join("goals.yaml").exists() {
         return None;

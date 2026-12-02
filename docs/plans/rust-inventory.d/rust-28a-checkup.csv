@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/rust28a_checkup.rs,keep-native,rust-00,native checkup --offline for the usual personal run (rows; checkup.json; checkup event; run page); other checkups hand over to Python
+crates/cbcli/tests/step_rust28a_checkup.rs,keep-native,rust-00,native CLI parity cases for checkup --offline with no Python: first run; pages off with a saved coverage; earlier pages; hand-over cases
