@@ -201,7 +201,12 @@ pub fn fix(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if text.starts_with('\u{feff}') {
         return Some(fail(MALFORMED));
     }
-    let data: Value = serde_json::from_str(text).ok()?;
+    let data: Value = match serde_json::from_str(text) {
+        Ok(data) => data,
+        // Python also reads NaN and Infinity: such a file may be valid there.
+        Err(_) if text.contains("NaN") || text.contains("Infinity") => return None,
+        Err(_) => return Some(fail(MALFORMED)),
+    };
     let entries = match strict_entries(&data)? {
         Ok(entries) => entries,
         Err(msg) => return Some(fail(msg)),
