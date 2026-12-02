@@ -35,7 +35,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "peer.status" => peer_status(args, ctx),
         "day.run" => day_run(ctx).or_else(|| super::rust15::day_run(args, ctx)),
         "indie.run" => indie_run(ctx).or_else(|| super::rust28b2_indie::usual(args, ctx)),
-        "work.collect" => work_collect(ctx),
+        "work.collect" => work_collect(ctx).or_else(|| super::rust28b2_collect::work_collect(ctx)),
         _ => None,
     }
 }

@@ -77,7 +77,7 @@ fn odd_breaks(text: &str) -> bool {
 /// The stripped, non-blank, non-comment lines of a terms file; `min` is the
 /// shortest length kept (`privacy._read_terms` keeps 3 and up,
 /// `machine.plugin_terms` keeps every length).
-fn term_lines(text: &str, min: usize) -> Option<Vec<String>> {
+pub(super) fn term_lines(text: &str, min: usize) -> Option<Vec<String>> {
     if odd_breaks(text) {
         return None;
     }
