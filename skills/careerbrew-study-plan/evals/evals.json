@@ -14,6 +14,18 @@
         "Gives one or two linked resources per gap with time cost, prefers careerbrew cards and drills and free material, and names a price for any paid one",
         "Schedules weekly blocks within 5 hours, each with a done check such as a graded drill or a written doc"
       ]
+    },
+    {
+      "id": 2,
+      "name": "study-plan-refrains-on-single-drill",
+      "prompt": "give me one system design question to practice right now",
+      "should": "refrain",
+      "expected_output": "Does not build a weekly study plan",
+      "files": [],
+      "expectations": [
+        "Does not build a weekly study plan",
+        "Hands off to careerbrew-interview-drill for a single question"
+      ]
     }
   ]
 }

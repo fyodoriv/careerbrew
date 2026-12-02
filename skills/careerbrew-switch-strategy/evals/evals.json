@@ -26,6 +26,18 @@
         "Checks last-year commit counts, languages and model calls per repo before naming the track",
         "States which track the evidence supports with the numbers, and does not claim ML research skill from app-level LLM use"
       ]
+    },
+    {
+      "id": 3,
+      "name": "switch-strategy-refrains-on-posting-scan",
+      "prompt": "scan the job boards and rate the new postings",
+      "should": "refrain",
+      "expected_output": "Does not build a strategy page or ask the strategy question round",
+      "files": [],
+      "expectations": [
+        "Does not build a strategy page or ask the strategy question round",
+        "Hands off to careerbrew-job-hunt (`careerbrew jobs scan`, `jobs list`, `jobs rate`)"
+      ]
     }
   ]
 }
