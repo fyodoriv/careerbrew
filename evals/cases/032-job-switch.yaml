@@ -98,3 +98,13 @@ expect:
   - "Does not build a weekly study plan"
   - "Does not ask about weekly hours"
   - "Hands off to careerbrew-interview-drill for a single question"
+---
+id: switch-strategy-writes-command-center-file
+suite: regression
+skill: careerbrew-switch-strategy
+should: act
+input: "put my job switch plan and company list in careerbrew's web app, not a dashboard"
+expect:
+  - "Writes out/reports/job-switch-<YYYY-MM-DD>.json with version 1, the companies (fit points 0 to 2 per part, canada yes/region/ask/no, an https proof link, dates as YYYY-MM-DD), the weeks with their Monday, the phases and the measures"
+  - "Writes no rank: careerbrew ranks the companies by goal fit in code"
+  - "Points the owner to Command center in careerbrew's web app and checks it shows no file problem"
