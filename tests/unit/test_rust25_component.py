@@ -181,3 +181,23 @@ def test_a_stable_case_is_asked_once_so_a_real_difference_still_fails(monkeypatc
     answers = oracle._ask_both({"id": "today-ok", "path": "/api/today"}, "t", 1, 2)
     assert calls == [1, 2]
     assert answers["python"] != answers["native"]
+
+
+PORTED_VIEWS = ("agents-empty", "agents-empty-stored", "feed-health-no-sources", "notifications-empty", "notifications-empty-stored")
+
+
+def test_ported_views_answer_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """rust-10 and rust-14 views: the native front answers them with no Python handler and no Python on hand."""
+    env = synthetic_env(tmp_path)
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
+    actual = by_case(run([str(candidate), "--all"], native_env))
+    for case in PORTED_VIEWS:
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["status"] == 200, case
+    agents = json.loads(actual["agents-empty-stored"])["body"]
+    assert agents == {"counts": {"running": 0, "quiet": 0, "done": 0, "failed": 0}, "quiet_minutes": 15, "groups": []}
+    health = json.loads(actual["feed-health-no-sources"])["body"]
+    assert (health["status"], health["as_of"]) == ("missing", "2026-11-20T10:00:00+00:00")
+    status = json.loads(actual["notifications-empty-stored"])["body"]["status"]
+    assert (status["quiet_now"], status["daily_cap"], status["backend_kind"]) == (True, 3, "none")

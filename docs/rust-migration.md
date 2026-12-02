@@ -3304,13 +3304,19 @@ the crate until the rust-05 and rust-07 closure is native, so
   before. After a native POST the front sends the Python handler one POST to
   `/api/rust25/cache-clear` (no route, so it answers 404), which clears its
   response cache as any POST does, and logs `web.act` itself. Native now:
-  `GET /api/config` and `POST /api/config` (rust-02 settings rows). The
-  fixture holds 43 native and 9 forwarded cases; the config cases run with no
-  Python handler behind the front (`web-component --all`). Still forwarded
-  from the requested set: `/api/actions` GET and POST (rust-26), `/api/setup`
-  (rust-07), `/api/agents` (rust-10), `/api/feed/asks` (rust-13),
-  `/api/feed/health`, `/api/notifications` GET and POST (rust-14),
-  `/api/work`, `/api/standup` (rust-18), `/api/exercises` (rust-22),
+  `GET /api/config` and `POST /api/config` (rust-02 settings rows), and the
+  empty-state views `GET /api/agents` (rust-10: no `work/agents/events.jsonl`
+  yet), `GET /api/feed/health` (rust-14: no live source, plugin lock, live
+  state, direct cycle or saved standup, and an empty `feed_tool_sources`)
+  and `GET /api/notifications` (rust-14: no `day/notifications.json` yet).
+  Any stored data for those three views keeps the Python view. The fixture
+  holds 48 native and 9 forwarded cases; the native cases run with no Python
+  handler behind the front (`web-component --all`, also with
+  `CAREERBREW_NATIVE_PYTHON=/nonexistent`). Still forwarded from the
+  requested set: `/api/actions` GET and POST (rust-26), `/api/setup`
+  (rust-07), `/api/agents` with runs (rust-10), `/api/feed/asks` (rust-13),
+  `/api/feed/health` with sources, `/api/notifications` with items and its
+  POST routes (rust-14), `/api/work`, `/api/standup` (rust-18), `/api/exercises` (rust-22),
   `/api/drill/voice` (rust-23) and `/api/approvals/<id>/decide` (rust-04).
 
 ### rust-26: Complete native CLI coverage and default entry point
@@ -3516,10 +3522,10 @@ route is one of three kinds:
 
 | Kind | What the binary does | Commands |
 | --- | --- | --- |
-| Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 243 of 263 (every route not listed below) |
+| Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 245 of 263 (every route not listed below) |
 | Hand-over | rebuilds the argv and `exec`s the checkout's Python, which does all the work | start, checkup, serve |
-| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list); every other run exits 64 and Python runs it | peer.status, day.run, indie.run, work.collect, work.linkedin, work.project.import, work.project.absorb, connect, plugin.new, day.send, day.pm-grade, work.focus, machine.new-user, day.start, open, notify.open, machine.ready |
-| **Total** | | **263** (243 wide, 3 hand-over, 17 narrow) |
+| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list); every other run exits 64 and Python runs it | day.run, indie.run, work.collect, work.linkedin, work.project.import, work.project.absorb, connect, plugin.new, day.send, day.pm-grade, work.focus, machine.new-user, day.start, open, notify.open |
+| **Total** | | **263** (245 wide, 3 hand-over, 15 narrow) |
 
 The hand-over and narrow rows are the work left (retirement plan step 1
 below). The per-step notes that follow say which cases each one serves.
@@ -3657,7 +3663,10 @@ fixed. The last row's repo scan uses the leak scan engine of
 `cargo xtask leak-check`, which moved to `crates/setup/src/leak_check.rs` so
 both share it. It prints the same rows, writes the same run page, summary and
 `report.write` row (or prints the step lines with `run_pages` off), and exits
-1 when a check fails. It exits 64 for a redaction input, earlier run pages, a
+1 when a check fails. Earlier run pages set the write number (`seq`) and the
+id suffix of a page in the same second, and pages of this run past the newest
+twenty are pruned, as `report.write` does (wide since 2026-12-01). It exits 64
+for a redaction input, an earlier summary the native reader cannot match, a
 `scan-incomplete` scan (a staged visual snapshot), a symlink in a job-hunt
 folder, a clock or zone the crates could read differently, and a non-text or
 non-ASCII ladder, level or `target_level`.
@@ -3690,7 +3699,7 @@ narrow case and refuses (exit 64) every other:
 | Command | Served natively | Refused (Python runs it) |
 | --- | --- | --- |
 | learn.replay.measure | every real run since rust-28b3: `git log`, `git show` per squash-merged PR, the shared clone in a temp folder, both test runs (`--python`, else the checkout's `.venv/bin/python`, as `sys.executable`), text or `--json`, and the `learn.replay` row | a git failure, a missing or `~` repo, no interpreter, test output that is not UTF-8 (each before any event) |
-| peer.status | `CAREERBREW_PEER_ROOT` set, each asked side's marker known to `git rev-parse`, no trial, work-day history or `indie/` records (every metric null) | no peer root (the checkout's own lessons), no or unknown marker (the 30-day clock window), any record |
+| peer.status | the usual run (wide since 2026-12-01): the lessons of `CAREERBREW_PEER_ROOT` or of the checkout, a known, unknown or missing marker (the 30-day window), an open trial, the work-day history and each live indie bet's `git log` | a lessons file that is not plain ASCII, a record with a missing key or an odd type, a logged day not `YYYY-MM-DD`, a commit stamp that is not strict ISO |
 | day.run | the `work_steps` setting is set and neither empty nor a list: the `StepError` line, exit 2 | every real plan |
 | indie.run | no `indie/` records, every `indie_roots` folder absent, `work_session_cap` a word: the scan row, then `ValueError`, exit 2 | every real scan, rank and run page |
 | work.collect | no plugin, connectors or evidence file, and the first source in `work/sources.yaml` has no `kind`: `KeyError`, exit 2 | every source run, evidence write and run page |
@@ -3845,7 +3854,7 @@ and each set's planted wrong vector fails. For `rust-02`, see
 | `crates/day/` | `careerbrew-day` | the rust-17 first slice: results records, end-of-day handoff, sent-PM receipts and PM lessons, a CPython `SequenceMatcher` port, and a typed sent-Tomorrow `PromiseRecorder` seam; synthetic `day-component` transport only | none: component parity only |
 | `crates/career/` | `careerbrew-career` | the rust-18 slice 1 evidence tags and notes, promotion assessment and document, ladder grading and LinkedIn block component; synthetic `career-component` transport only | none: component parity only |
 | `crates/exercises/` | `careerbrew-exercises` | the rust-22 exercise runner core: sandboxed child lifecycle, limits, CPU-time scaling, complexity decision, comparison modes, grading and validation; synthetic `exercises-component` transport, `exercise-fixture-runner` and shared migration registration only | none: component parity only |
-| `crates/web/` | `careerbrew-web` | the rust-25 native web front, binary `web-component`: the host, token and cookie checks, `/api/session*`, security headers, `/api/changes`, `/api/tab-key`, static files and the ported views of `views.rs` (`/api/config`), with every other route forwarded to a private `careerbrew serve` through the per-route owner table `server::ROUTES`; `--all` runs the synthetic differential cases | none: opt-in only (`careerbrew config set web_server native` with `CAREERBREW_WEB_BIN`); setup does not rebuild it |
+| `crates/web/` | `careerbrew-web` | the rust-25 native web front, binary `web-component`: the host, token and cookie checks, `/api/session*`, security headers, `/api/changes`, `/api/tab-key`, static files and the ported views of `views.rs` (`/api/config`, and the empty states of `/api/agents`, `/api/feed/health` and `/api/notifications`), with every other route forwarded to a private `careerbrew serve` through the per-route owner table `server::ROUTES`; `--all` runs the synthetic differential cases | none: opt-in only (`careerbrew config set web_server native` with `CAREERBREW_WEB_BIN`); setup does not rebuild it |
 | `crates/teacher/` | `careerbrew-teacher` | the rust-21 goals, teacher next-step and completion, local-day, feedback, improvement and draft component behind typed runner, loops and re-plan seams; synthetic `teacher-component` transport only | none: component parity only |
 | `crates/voice/` | `careerbrew-voice` | the rust-23 model routes, route policy, eval judge, labels, agreement and speech-to-text component; synthetic `voice-component` transport and shared migration registration only | none: component parity only |
 | `crates/purevec/` | `careerbrew-purevec` | the rust-02 pure value vector candidate: sets `clock` (`chrono` =0.4.45 without the `clock` feature, `chrono-tz` =0.10.4), `hash` (`changes._h` over `sha2 =0.10.9`), `paths` (std only) and `settings` (config validators, `DEFAULTS`, pure precedence); `--all` lists them, for `migration verify`, `baseline` and `measure --step rust-02` | none: component parity only (decide `activate`, 2026-11-18) |
