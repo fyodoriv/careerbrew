@@ -1,6 +1,6 @@
 """Independent mode (US-112): each personal repo is an income bet.
 
-`/indie` runs the personal work day across the owner's own repos. This module holds what `/work` has no
+`/work indie` runs the personal work day across the owner's own repos. This module holds what `/work` has no
 need for: the income goal, one bet per repo (hypothesis, metric, success, pivot), the ranking that gives
 agent sessions to the bets that pay back, the outcome record, and the weekly review.
 

@@ -197,3 +197,48 @@ def test_a_corporate_machine_never_reads_job_search_state(home, monkeypatch):
 def test_a_malformed_goal_row_never_breaks_the_plan(home, monkeypatch):
     monkeypatch.setattr(goals, "load", lambda: {"queue": ["not a goal", {"kind": "job-search"}]})
     assert ids(mode.current()) == ["job-switch", "indie"], "the undated job-search goal still counts; the bad row is skipped"
+
+
+# 5. Boundaries: today's date, the interview kind, empty and unknown words, and corporate tracks asked for on a personal machine.
+
+
+def test_a_job_search_goal_dated_today_still_counts(home):
+    goals.set_queue([{"title": "Today", "kind": "job-search", "date": "2026-12-02"}])
+    assert ids(mode.current()) == ["job-switch", "indie"]
+
+
+def test_a_job_search_goal_dated_yesterday_does_not_count(home):
+    goals.set_queue([{"title": "Yesterday", "kind": "job-search", "date": "2026-12-01"}])
+    assert ids(mode.current()) == ["indie"]
+
+
+def test_an_interview_goal_ahead_turns_the_study_session_on(home):
+    goals.set_queue([{"title": "Onsite", "kind": "interview", "date": "2026-12-20"}])
+    assert ids(mode.current()) == ["job-switch", "indie"]
+
+
+def test_a_goal_of_another_kind_does_not_turn_the_study_session_on(home):
+    goals.set_queue([{"title": "Ship it", "kind": "promotion", "date": "2026-12-20"}])
+    assert ids(mode.current()) == ["indie"]
+
+
+@pytest.mark.parametrize("argument", ["", "   ", "foo bar", "review", "end of day"])
+def test_empty_unknown_and_pass_through_words_keep_the_default_plan(argument):
+    got = mode.decide(role="personal", plugins=0, plugin_problem=False, job_search=True, argument=argument)
+    assert ids(got) == ["job-switch", "indie"]
+    assert got["refused"] == ""
+    assert got["argument"] == argument.strip()
+
+
+@pytest.mark.parametrize(("argument", "want"), [("setup", ["corporate-setup"]), ("work", ["work-day"]), ("day", ["work-day"])])
+def test_a_personal_machine_may_ask_for_a_corporate_track_by_name(argument, want):
+    """A rehearsal on a personal machine (US-40) asks for the corporate tracks by name; only personal tracks are refused on a corporate machine."""
+    got = mode.decide(role="personal", plugins=0, plugin_problem=False, job_search=False, argument=argument)
+    assert ids(got) == want and got["refused"] == ""
+
+
+@pytest.mark.parametrize("argument", ["study", "indie", "job", "interview prep"])
+def test_every_personal_word_is_refused_on_a_corporate_machine_and_each_track_is_run_or_skipped(argument):
+    got = mode.decide(role="corporate", plugins=0, plugin_problem=False, job_search=False, argument=argument)
+    assert ids(got) == ["corporate-setup", "work-day"] and "personal-only" in got["refused"]
+    assert set(ids(got)) | {s["track"] for s in got["skipped"]} == set(mode.TRACKS)

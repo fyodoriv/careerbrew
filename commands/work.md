@@ -13,7 +13,7 @@ Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew day run --json` and read its `
 
 - `mode.tracks`: the tracks to run, in order. Each has `why`, its `skills` (load each before the track's first step), its `start` command, and `done_when`.
 - `mode.skipped`: the tracks that do not run here, each with why. Say them in one line when the owner asks why a track did not run.
-- `$ARGUMENTS`: when its first word is a key of `mode.arguments` (`setup`, `work`, `job`, `study`, `interview`, `indie`, `learn`, and the others listed), run only that track; the other words go to it (`/work learn <repo or topic>`). The words in `mode.pass_through` ("end of day", "review") go to each track that runs. When `mode.refused` is set, say it in one line and run `mode.tracks`: a corporate machine never runs `job-switch` or `indie`.
+- `$ARGUMENTS`: when its first word is a key of `mode.arguments` (`setup`, `work`, `job`, `study`, `interview`, `indie`, `learn`, and the others listed), run only that track; the other words go to it (`/work learn <repo or topic>`). The words in `mode.pass_through` ("end of day", "review") go to each track that runs. Any track can be asked for by name on any machine, except that a corporate machine refuses `job-switch` and `indie`. When `mode.refused` is set, say it in one line and run `mode.tracks`: a corporate machine never runs `job-switch` or `indie`.
 
 Run the tracks one after another. Report each track's result in one line before the next starts.
 
