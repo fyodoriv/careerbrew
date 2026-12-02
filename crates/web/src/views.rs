@@ -12,6 +12,10 @@
 //!   answer. A validator that calls other modules (`refused: delegated`), a
 //!   key or value that is not a JSON string, a stored setting that is not a
 //!   plain value, and a value Python would print differently all refuse.
+//! - `GET /api/agents` (rust-10) before any agent reported: zero counts.
+//! - `GET /api/feed/health` (rust-14) with no live source or live state.
+//! - `GET /api/notifications` (rust-14) before the first notification.
+//!   Any stored data for these views keeps the Python view.
 use crate::json::J;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
@@ -174,6 +178,255 @@ pub fn config_post(ctx: &Context, body: &Value) -> Option<Answer> {
     Some(Ok(answer))
 }
 
+/// `{r["key"]: r["value"] for r in config.effective()}` for the stored settings.
+fn effective_values(ctx: &Context) -> Option<Vec<(String, Value)>> {
+    let Value::Array(rows) = settings_op("effective", &stored_settings(ctx)?, None)? else {
+        return None;
+    };
+    rows.into_iter()
+        .map(|row| {
+            Some((
+                row.get("key")?.as_str()?.to_owned(),
+                row.get("value")?.clone(),
+            ))
+        })
+        .collect()
+}
+
+fn value_of<'a>(values: &'a [(String, Value)], key: &str) -> Option<&'a Value> {
+    values.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+}
+
+/// `int(v)` for an integer setting; None for any other type.
+fn int_of(values: &[(String, Value)], key: &str) -> Option<i64> {
+    value_of(values, key)?.as_i64()
+}
+
+/// A path the view reads must be absent for the native answer: present data
+/// keeps Python's own view.
+fn absent(ctx: &Context, rel: &str) -> bool {
+    std::fs::symlink_metadata(ctx.root.join(rel)).is_err()
+}
+
+/// Python's `datetime.isoformat()` for an aware time in UTC.
+fn py_isoformat_utc(at: chrono::DateTime<chrono::Utc>) -> String {
+    let micros = at.timestamp_subsec_micros();
+    let base = at.format("%Y-%m-%dT%H:%M:%S").to_string();
+    if micros == 0 {
+        format!("{base}+00:00")
+    } else {
+        format!("{base}.{micros:06}+00:00")
+    }
+}
+
+fn num(n: i64) -> J {
+    J::Num(n.to_string())
+}
+
+/// `GET /api/agents` (rust-10, `agents.view`) when no agent has reported yet:
+/// no runs, zero counts and the quiet setting.
+pub fn agents_get(ctx: &Context) -> Option<J> {
+    if !absent(ctx, "work/agents/events.jsonl") {
+        return None;
+    }
+    let quiet = int_of(&effective_values(ctx)?, "agent_quiet_minutes")?;
+    let counts = ["running", "quiet", "done", "failed"]
+        .iter()
+        .map(|s| ((*s).to_owned(), num(0)))
+        .collect();
+    Some(J::Obj(vec![
+        ("counts".into(), J::Obj(counts)),
+        ("quiet_minutes".into(), num(quiet)),
+        ("groups".into(), J::List(Vec::new())),
+    ]))
+}
+
+/// `GET /api/feed/health` (rust-14, `health.snapshot`) with no live source
+/// declared and no live state: status `missing`, reason `no-sources`.
+pub fn feed_health_get(ctx: &Context) -> Option<J> {
+    for rel in [
+        "plugins.lock.json",
+        "work/live-sources.yaml",
+        "work/live/state.json",
+        "work/live/cycles.jsonl",
+        "work/feed/direct-cycle.json",
+        "work/standup.json",
+    ] {
+        if !absent(ctx, rel) {
+            return None;
+        }
+    }
+    let values = effective_values(ctx)?;
+    if value_of(&values, "feed_tool_sources")? != &Value::Array(Vec::new()) {
+        return None;
+    }
+    let at = crate::token::now(ctx).with_timezone(&chrono::Utc);
+    Some(J::Obj(vec![
+        ("version".into(), num(1)),
+        ("as_of".into(), J::Str(py_isoformat_utc(at))),
+        ("status".into(), J::Str("missing".into())),
+        ("reason".into(), J::Str("no-sources".into())),
+        ("running".into(), J::Bool(false)),
+        ("mode".into(), J::Str("none".into())),
+        ("required".into(), num(0)),
+        ("healthy".into(), num(0)),
+        ("sources".into(), J::List(Vec::new())),
+        ("next_expiry".into(), J::Null),
+        (
+            "commands".into(),
+            J::List(vec![J::Str(
+                "careerbrew work live start --sources <file.yaml>".into(),
+            )]),
+        ),
+        (
+            "row_review".into(),
+            J::Obj(vec![
+                ("status".into(), J::Str("unknown".into())),
+                ("checked_at".into(), J::Null),
+                ("age_seconds".into(), J::Null),
+                ("max_age_minutes".into(), num(60)),
+            ]),
+        ),
+    ]))
+}
+
+/// `shutil.which(name)` is not None, for a PATH with no empty entry; None
+/// when PATH is unset or has an empty entry (Python would search the cwd).
+fn on_path(name: &str) -> Option<bool> {
+    use std::os::unix::fs::PermissionsExt;
+    let path = std::env::var("PATH").ok()?;
+    let mut found = false;
+    for dir in path.split(':') {
+        if dir.is_empty() {
+            return None;
+        }
+        if let Ok(meta) = std::fs::metadata(std::path::Path::new(dir).join(name)) {
+            if meta.is_file() && meta.permissions().mode() & 0o111 != 0 {
+                found = true;
+                break;
+            }
+        }
+    }
+    Some(found)
+}
+
+/// `notify.backend()`: (kind, note).
+fn notify_backend(want: &str) -> Option<(String, String)> {
+    if std::env::var("CAREERBREW_NOTIFY").unwrap_or_else(|_| "on".into()) == "off" {
+        return Some((
+            "none".into(),
+            "off (CAREERBREW_NOTIFY=off); every notification is in the web app's Notifications view".into(),
+        ));
+    }
+    let kinds: Vec<&str> = match want {
+        "auto" => vec!["alerter", "terminal-notifier"],
+        "osascript" => vec![],
+        other => vec![other],
+    };
+    for kind in kinds {
+        if on_path(kind)? {
+            let note = if kind == "alerter" {
+                "buttons Open, Accept, Dismiss, and Snooze"
+            } else {
+                "a click opens the notification in the web app (buttons need alerter: brew install vjeantet/tap/alerter)"
+            };
+            return Some((kind.into(), format!("{kind}: {note}")));
+        }
+    }
+    if want == "alerter" || want == "terminal-notifier" {
+        let fix = if want == "alerter" {
+            "brew install vjeantet/tap/alerter"
+        } else {
+            "brew install terminal-notifier"
+        };
+        return Some((
+            "none".into(),
+            format!("none: {want} is not installed (fix: {fix}, or careerbrew config set notify_backend auto)"),
+        ));
+    }
+    if cfg!(target_os = "macos") && on_path("osascript")? {
+        return Some((
+            "osascript".into(),
+            "osascript: plain pop-ups that do not open careerbrew (for clickable ones: brew install terminal-notifier, or alerter for buttons)".into(),
+        ));
+    }
+    Some((
+        "none".into(),
+        "none: no notifier on this system; every notification is in the web app's Notifications view".into(),
+    ))
+}
+
+/// `notify.in_quiet(now, spec)` for an `HH:MM-HH:MM` spec; None for another shape.
+fn in_quiet(clock: &str, spec: &str) -> Option<bool> {
+    if spec.is_empty() {
+        return Some(false);
+    }
+    let (start, end) = spec.split_once('-')?;
+    if end.contains('-') {
+        return None;
+    }
+    Some(if start < end {
+        start <= clock && clock < end
+    } else {
+        clock >= start || clock < end
+    })
+}
+
+/// `GET /api/notifications` (rust-14, `notify.view`) before the first
+/// notification: no items, and the status block from the settings.
+pub fn notifications_get(ctx: &Context) -> Option<J> {
+    if !absent(ctx, "day/notifications.json") {
+        return None;
+    }
+    let values = effective_values(ctx)?;
+    let enabled = match value_of(&values, "notify_events")? {
+        Value::Bool(b) => *b,
+        _ => return None,
+    };
+    let quiet_hours = match value_of(&values, "notify_quiet_hours")? {
+        Value::Null => String::new(),
+        Value::String(s) => s.clone(),
+        _ => return None,
+    };
+    let Value::String(backend) = value_of(&values, "notify_backend")? else {
+        return None;
+    };
+    let (kind, note) = notify_backend(backend)?;
+    let clock = crate::token::local_now(ctx).format("%H:%M").to_string();
+    let quiet_now = in_quiet(&clock, &quiet_hours)?;
+    let status = J::Obj(vec![
+        ("enabled".into(), J::Bool(enabled)),
+        (
+            "min_priority".into(),
+            num(int_of(&values, "notify_min_priority")?),
+        ),
+        ("quiet_hours".into(), J::Str(quiet_hours)),
+        (
+            "daily_cap".into(),
+            num(int_of(&values, "notify_daily_cap")?),
+        ),
+        (
+            "batch_minutes".into(),
+            num(int_of(&values, "notify_batch_minutes")?),
+        ),
+        (
+            "snooze_minutes".into(),
+            num(int_of(&values, "notify_snooze_minutes")?),
+        ),
+        ("backend".into(), J::Str(backend.clone())),
+        ("backend_kind".into(), J::Str(kind)),
+        ("backend_note".into(), J::Str(note)),
+        ("quiet_now".into(), J::Bool(quiet_now)),
+        ("sent_today".into(), num(0)),
+        ("open".into(), num(0)),
+        ("unread".into(), num(0)),
+    ]);
+    Some(J::Obj(vec![
+        ("items".into(), J::List(Vec::new())),
+        ("status".into(), status),
+    ]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -209,6 +462,26 @@ mod tests {
         };
         let keys: Vec<&str> = first.iter().map(|(k, _)| k.as_str()).collect();
         assert_eq!(keys, ["key", "value", "source", "default", "help"]);
+    }
+
+    #[test]
+    fn quiet_hours_follow_python() {
+        assert_eq!(in_quiet("20:00", "19:00-08:00"), Some(true));
+        assert_eq!(in_quiet("10:00", "19:00-08:00"), Some(false));
+        assert_eq!(in_quiet("10:00", "09:00-17:00"), Some(true));
+        assert_eq!(in_quiet("10:00", ""), Some(false));
+        assert_eq!(in_quiet("10:00", "a-b-c"), None);
+    }
+
+    #[test]
+    fn isoformat_follows_python() {
+        use chrono::TimeZone;
+        let at = chrono::Utc
+            .with_ymd_and_hms(2026, 11, 20, 10, 0, 0)
+            .unwrap();
+        assert_eq!(py_isoformat_utc(at), "2026-11-20T10:00:00+00:00");
+        let at = at + chrono::Duration::microseconds(5);
+        assert_eq!(py_isoformat_utc(at), "2026-11-20T10:00:00.000005+00:00");
     }
 
     #[test]
