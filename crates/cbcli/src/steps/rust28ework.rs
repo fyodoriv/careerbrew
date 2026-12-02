@@ -993,7 +993,7 @@ fn import_file(path: &Path, dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         }
         Some(Ok(merged))
     };
-    plan()?;
+    let _ = plan()?;
     let file = work.join("projects.yaml");
     let done = under_lock(ctx, || -> Option<Result<Merged, String>> {
         let merged = match plan()? {
