@@ -60,6 +60,10 @@ export interface JobSwitch {
   phases: { weeks: string; dates: string; stage: string; do: string; check: string }[];
   measures: { metric: string; baseline: string; target: string; pivot: string; command: string }[];
   before_start: string; problems: string[];
+  // The plan's own checks (bad rows, a week over the weekly hour limit) and its extra lists; older payloads lack them.
+  plan_problems?: string[]; ended?: string | null;
+  open_questions?: { question: string; next: string; by: string | null }[];
+  resources?: { gap: string; resource: string; cost: string; hours: string; link: string | null }[];
 }
 export interface JobSearch {
   today: string;

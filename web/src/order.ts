@@ -11,7 +11,7 @@ export const VIEW_BLOCKS: Record<ViewId, readonly string[]> = {
   notifications: ["open", "closed", "rules"],
   goals: ["upcoming", "long-term"],
   week: ["plan-ahead", "days"],
-  search: ["search-next", "search-target", "search-pipeline", "search-openings", "search-companies", "search-study", "search-measures", "search-news", "search-hours"],
+  search: ["search-next", "search-companies", "search-study", "search-measures", "search-target", "search-pipeline", "search-openings", "search-news", "search-hours"],
   jobs: ["strategy", "tiers", "job-suggestions", "board", "postings"],
   interviews: ["companies", "patterns", "voice"],
   practice: ["card", "progress"],

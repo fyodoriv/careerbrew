@@ -83,7 +83,12 @@ const SWITCH = {
       { metric: "Study hours per week", baseline: "0 h", target: "5 h a week", pivot: "Under 3 h two weeks in a row: drop a resource", command: "careerbrew jobs metric hours-week" },
       { metric: "System design mock score", baseline: "No score yet", target: "4 of 5", pivot: "Under 3 of 5: add 4 weeks", command: "careerbrew jobs metric drill-score" },
     ],
-    before_start: "Block 5 hours a week in your calendar.", problems: [],
+    before_start: "Block 5 hours a week in your calendar.", problems: [], plan_problems: [], ended: null,
+    open_questions: [{ question: "Does Litware hire remote in Canada?", next: "Ask the recruiter on the first call", by: addDays(TODAY, 100) }],
+    resources: [
+      { gap: "System design", resource: "A system design primer", cost: "free", hours: "20 h", link: "https://learn.example.com/design" },
+      { gap: "Staff scope and behavioral", resource: "A staff engineer guide", cost: "book, about US$50", hours: "8 h", link: null },
+    ],
   },
 };
 

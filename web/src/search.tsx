@@ -21,8 +21,8 @@ const days = (n: number) => (n === 0 ? "today" : n > 0 ? `in ${n} day${n === 1 ?
 // The job switch (careerbrew.jobs.center.switch): companies ranked by goal fit, the Canada gate, and the study plan.
 const CANADA_WORD: Record<CanadaWord, string> = { yes: "Yes", region: "Region", ask: "Ask", no: "No" };
 const CANADA_BADGE: Record<CanadaWord, string> = { yes: "badge badge-yes", region: "badge badge-keep", ask: "badge", no: "badge" };
-// Short names keep the Goal fit column narrow; the rule line above the table says what each one means.
-const FIT_NAMES = [["pay", "Pay"], ["ai", "AI"], ["dev", "Dev"], ["world", "World"], ["remote", "Remote"]] as const;
+// Each goal-fit part by a name a newcomer reads without the rule; "How goal fit is scored" holds the rule.
+const FIT_NAMES = [["pay", "Pay"], ["ai", "AI"], ["dev", "Dev tools"], ["world", "Good for the world"], ["remote", "Remote-first"]] as const;
 const SHOWN_WEEKS = 4;
 
 const fitParts = (c: SwitchCompany) => FIT_NAMES.map(([k, name]) => `${name} ${c.fit[k]}${k === "pay" && !c.pay_known ? "?" : ""}`).join(" · ");
@@ -72,14 +72,20 @@ function SwitchCompanies({ s }: { s: JobSwitch }) {
   const n = s.counts;
   return (
     <>
-      <p className="muted small">{n.yes + n.region} companies can hire you remote in Canada ({n.yes} name Canada, {n.region} name a region that holds it). {n.ask} to ask first, {n.no} excluded. {s.rule} Checked {friendlyDay(s.date)}.</p>
-      {s.problems.map((p) => <p key={p} className="callout callout-warn">{s.file}: {p}. Ask your agent to run the <code>careerbrew-company-shortlist</code> skill again.</p>)}
+      <p>{n.yes + n.region} companies can hire you remote in Canada ({n.yes} name Canada, {n.region} name a region that holds it). {n.ask} to ask first, {n.no} excluded.</p>
+      {s.problems.map((p, i) => <p key={i} className="callout callout-warn">{s.file}: {p}. Ask your agent to run the <code>careerbrew-company-shortlist</code> skill again.</p>)}
+      {s.rule && (
+        <details className="row-details">
+          <summary>How goal fit is scored</summary>
+          <p className="small">{s.rule} Checked {friendlyDay(s.date)}.</p>
+        </details>
+      )}
       {s.ranked.length > 0 && (
         <>
           <DataTable>
             <thead><tr><th className="num">#</th><th>Company</th><th>Goal fit</th><th>Where you can work remotely</th><th>Remote in Canada</th><th>When to apply</th></tr></thead>
-            <tbody>{s.ranked.map((c) => (
-              <tr key={c.company}>
+            <tbody>{s.ranked.map((c, i) => (
+              <tr key={i}>
                 <td className="num">{c.rank}</td>
                 <td><strong>{c.company}</strong>{c.role && <div className="muted small">{c.role}</div>}</td>
                 <td><strong>{c.score}/10</strong><div className="muted small">{fitParts(c)}</div></td>
@@ -90,23 +96,23 @@ function SwitchCompanies({ s }: { s: JobSwitch }) {
             ))}</tbody>
           </DataTable>
           <h3>Each company</h3>
-          {s.ranked.map((c) => <CompanyCard key={c.company} c={c} />)}
+          {s.ranked.map((c, i) => <CompanyCard key={i} c={c} />)}
         </>
       )}
       {s.ask.length > 0 && (
         <>
           <h3>Ask first</h3>
           <p className="muted small">Their posts name neither Canada nor a region that holds it. Ask the recruiter; apply only on a yes.</p>
-          <ul className="rows">{s.ask.map((c) => (
-            <li key={c.company}><strong>{c.company}</strong>{c.ask_by ? `: ask by ${friendlyDay(c.ask_by)}` : ""}. Goal fit {c.score}/10. {c.canada_note || c.where_remote}{c.evidence && <>. Their post: “{c.evidence}”</>}{c.canada_url && <> <a href={c.canada_url} rel="noreferrer noopener" target="_blank">{c.canada_label || "Job post"}</a></>}</li>
+          <ul className="rows">{s.ask.map((c, i) => (
+            <li key={i}><strong>{c.company}</strong>{c.ask_by ? `: ask by ${friendlyDay(c.ask_by)}` : ""}. Goal fit {c.score}/10. {c.canada_note || c.where_remote}{c.evidence && <>. Their post: “{c.evidence}”</>}{c.canada_url && <> <a href={c.canada_url} rel="noreferrer noopener" target="_blank">{c.canada_label || "Job post"}</a></>}</li>
           ))}</ul>
         </>
       )}
       {s.excluded.length > 0 && (
         <>
           <h3>Excluded: can't work from Canada</h3>
-          <ul className="rows">{s.excluded.map((c) => (
-            <li key={c.company}><strong>{c.company}</strong>{c.evidence ? `: ${c.evidence}` : ""}{c.canada_url && <> <a href={c.canada_url} rel="noreferrer noopener" target="_blank">{c.canada_label || "Source"}</a></>}{c.checked ? <span className="muted small"> · checked {friendlyDay(c.checked)}</span> : null}</li>
+          <ul className="rows">{s.excluded.map((c, i) => (
+            <li key={i}><strong>{c.company}</strong>{c.evidence ? `: ${c.evidence}` : ""}{c.canada_url && <> <a href={c.canada_url} rel="noreferrer noopener" target="_blank">{c.canada_label || "Source"}</a></>}{c.checked ? <span className="muted small"> · checked {friendlyDay(c.checked)}</span> : null}</li>
           ))}</ul>
         </>
       )}
@@ -118,8 +124,8 @@ function WeekRows({ weeks }: { weeks: SwitchWeek[] }) {
   return (
     <DataTable>
       <thead><tr><th className="num">Week</th><th>Starts</th><th>Main</th><th>Also</th><th>Done when</th></tr></thead>
-      <tbody>{weeks.map((w) => (
-        <tr key={w.week} className={w.now ? "row-now" : undefined} aria-current={w.now ? "step" : undefined}>
+      <tbody>{weeks.map((w, i) => (
+        <tr key={i} className={w.now ? "row-now" : undefined} aria-current={w.now ? "step" : undefined}>
           <td className="num">{w.week}</td>
           <td>{friendlyDay(w.date)}{w.now && <span className="badge badge-keep">this week</span>}<div className="muted small">{w.stage}{w.hours !== null ? ` · ${w.hours} h` : ""}</div></td>
           <td>{w.main}</td>
@@ -134,21 +140,32 @@ function WeekRows({ weeks }: { weeks: SwitchWeek[] }) {
 function StudyPlan({ s, today }: { s: JobSwitch; today: string }) {
   const at = s.weeks.findIndex((w) => w.now);
   const next = s.weeks.findIndex((w) => w.date > today);
-  const from = at >= 0 ? at : Math.max(next, 0);
+  // After the last week the plan is over: show its last weeks, never its first ones again.
+  const from = at >= 0 ? at : s.ended ? Math.max(s.weeks.length - SHOWN_WEEKS, 0) : Math.max(next, 0);
   const shown = s.weeks.slice(from, from + SHOWN_WEEKS);
   const hours = s.weeks.reduce((t, w) => t + (w.hours ?? 0), 0);
   const notYet = s.starts !== null && s.starts > today;
+  const heading = at >= 0 ? "This week and next" : s.ended ? "Last weeks" : "First weeks";
   return (
     <>
       <p>
-        {s.this_week !== null ? <>This is week <strong>{s.this_week}</strong> of {s.weeks.length}.</> : notYet && s.starts ? <>Study starts <strong>{friendlyDay(s.starts)}</strong>: {s.weeks.length} weeks.</> : <>{s.weeks.length} weeks.</>}
-        {hours > 0 && ` ${hours} h in all.`}{s.before_start && ` ${s.before_start}`}
+        {s.this_week !== null ? <>This is week <strong>{s.this_week}</strong> of {s.weeks.length}.</> : s.ended ? <>The plan ended {friendlyDay(s.ended)}: {s.weeks.length} weeks. Ask your agent to run the <code>careerbrew-switch-strategy</code> skill for the next plan.</> : notYet && s.starts ? <>Study starts <strong>{friendlyDay(s.starts)}</strong>: {s.weeks.length} weeks.</> : <>{s.weeks.length} weeks.</>}
+        {hours > 0 && ` ${hours} h in all.`}{s.before_start && !s.ended && ` ${s.before_start}`}
       </p>
+      {(s.plan_problems ?? []).map((p, i) => <p key={i} className="callout callout-warn">{s.file}: {p}. Ask your agent to run the <code>careerbrew-switch-strategy</code> skill again.</p>)}
+      {(s.open_questions ?? []).length > 0 && (
+        <>
+          <h3>Open questions</h3>
+          <ul className="rows">{(s.open_questions ?? []).map((q, i) => (
+            <li key={i}><strong>{q.question}</strong>{q.by ? ` By ${friendlyDay(q.by)}.` : ""}{q.next && <div className="muted small">{q.next}</div>}</li>
+          ))}</ul>
+        </>
+      )}
       {s.phases.length > 0 && (
-        <ol className="phases">{s.phases.map((p) => {
+        <ol className="phases">{s.phases.map((p, i) => {
           const now = phaseHolds(p.weeks, s.this_week);
           return (
-            <li key={p.weeks} className={now ? "phase phase-now" : "phase"} aria-current={now ? "step" : undefined}>
+            <li key={i} className={now ? "phase phase-now" : "phase"} aria-current={now ? "step" : undefined}>
               <strong>{p.stage}</strong>{now && <span className="badge badge-keep">now</span>}
               <div className="small">{p.do}</div>
               <div className="muted small">Weeks {p.weeks} · {p.dates}{p.check ? ` · done when: ${p.check}` : ""}</div>
@@ -156,12 +173,23 @@ function StudyPlan({ s, today }: { s: JobSwitch; today: string }) {
           );
         })}</ol>
       )}
-      {shown.length > 0 && <><h3>{at >= 0 ? "This week and next" : "First weeks"}</h3><WeekRows weeks={shown} /></>}
+      {shown.length > 0 && <><h3>{heading}</h3><WeekRows weeks={shown} /></>}
       {s.weeks.length > shown.length && (
         <details className="row-details">
           <summary>Show all {s.weeks.length} weeks</summary>
           <WeekRows weeks={s.weeks} />
         </details>
+      )}
+      {(s.resources ?? []).length > 0 && (
+        <>
+          <h3>What to study</h3>
+          <DataTable>
+            <thead><tr><th>Gap</th><th>Resource</th><th>Cost</th><th>Time</th></tr></thead>
+            <tbody>{(s.resources ?? []).map((r, i) => (
+              <tr key={i}><td>{r.gap}</td><td>{r.link ? <a href={r.link} rel="noreferrer noopener" target="_blank">{r.resource}</a> : r.resource}</td><td>{r.cost}</td><td>{r.hours}</td></tr>
+            ))}</tbody>
+          </DataTable>
+        </>
       )}
     </>
   );
@@ -187,6 +215,35 @@ export function JobSearchView() {
         <div className="stack">
           <Section title="Next 3 actions" block="search-next">
             {d.next.length ? <ol className="phases">{d.next.map((a) => <ActionLine key={a.id} a={a} />)}</ol> : <Empty>Nothing to do now: every block below is up to date.</Empty>}
+          </Section>
+          {d.switch ? (
+            <Section title="Companies to apply to" block="search-companies" className="switch" action={<span className="count">{d.switch.ranked.length} ranked</span>}>
+              <SwitchCompanies s={d.switch} />
+            </Section>
+          ) : (
+            <Section title="Target companies" block="search-companies" action={<span className="count">{d.companies_chosen ? "chosen" : "suggested"}</span>}>
+              {d.companies.length ? (
+                <DataTable>
+                  <thead><tr><th>Company</th><th>Tier</th><th>Role</th><th className="num">EV</th><th>Stage</th></tr></thead>
+                  <tbody>{d.companies.map((c) => (
+                    <tr key={c.company}><td>{c.url ? <a href={c.url} rel="noreferrer noopener" target="_blank">{c.company}</a> : c.company}</td><td>{c.tier}</td><td>{c.title ?? ""}</td><td className="num">{c.ev ?? c.want ?? ""}</td><td>{c.stage ?? ""}</td></tr>
+                  ))}</tbody>
+                </DataTable>
+              ) : <Empty>No ranking yet: run <code>careerbrew jobs strategy</code>, then choose in <a href="#/jobs">Job hunt</a>.</Empty>}
+            </Section>
+          )}
+          <Section title="Study plan" block="search-study" className="switch" action={d.switch?.this_week ? <span className="count">week {d.switch.this_week}</span> : undefined}>
+            {d.switch?.weeks.length ? <StudyPlan s={d.switch} today={d.today} /> : <Empty>No study plan yet. Ask your agent to run the <code>careerbrew-switch-strategy</code> skill: it writes <code>out/reports/job-switch-&lt;date&gt;.json</code>.</Empty>}
+          </Section>
+          <Section title="Measures" block="search-measures" className="switch">
+            {d.switch?.measures.length ? (
+              <DataTable>
+                <thead><tr><th>Measure</th><th>Now</th><th>Target</th><th>If it misses</th><th>Check with</th></tr></thead>
+                <tbody>{d.switch.measures.map((m, i) => (
+                  <tr key={i}><td><strong>{m.metric}</strong></td><td>{m.baseline}</td><td>{m.target}</td><td>{m.pivot}</td><td>{m.command && <code>{m.command}</code>}</td></tr>
+                ))}</tbody>
+              </DataTable>
+            ) : <Empty>No measures yet: the <code>careerbrew-switch-strategy</code> skill writes them with the study plan.</Empty>}
           </Section>
           <Section title="Target and timeline" block="search-target" action={d.target.weeks_left !== null ? <span className="count">{d.target.weeks_left} weeks left</span> : undefined}>
             {d.target.start ? (
@@ -232,35 +289,6 @@ export function JobSearchView() {
                 </DataTable>
               </>
             ) : <Empty>No openings yet: run <code>careerbrew jobs scan</code>.</Empty>}
-          </Section>
-          {d.switch ? (
-            <Section title="Companies to apply to" block="search-companies" action={<span className="count">{d.switch.ranked.length} ranked</span>}>
-              <SwitchCompanies s={d.switch} />
-            </Section>
-          ) : (
-            <Section title="Target companies" block="search-companies" action={<span className="count">{d.companies_chosen ? "chosen" : "suggested"}</span>}>
-              {d.companies.length ? (
-                <DataTable>
-                  <thead><tr><th>Company</th><th>Tier</th><th>Role</th><th className="num">EV</th><th>Stage</th></tr></thead>
-                  <tbody>{d.companies.map((c) => (
-                    <tr key={c.company}><td>{c.url ? <a href={c.url} rel="noreferrer noopener" target="_blank">{c.company}</a> : c.company}</td><td>{c.tier}</td><td>{c.title ?? ""}</td><td className="num">{c.ev ?? c.want ?? ""}</td><td>{c.stage ?? ""}</td></tr>
-                  ))}</tbody>
-                </DataTable>
-              ) : <Empty>No ranking yet: run <code>careerbrew jobs strategy</code>, then choose in <a href="#/jobs">Job hunt</a>.</Empty>}
-            </Section>
-          )}
-          <Section title="Study plan" block="search-study" action={d.switch?.this_week ? <span className="count">week {d.switch.this_week}</span> : undefined}>
-            {d.switch?.weeks.length ? <StudyPlan s={d.switch} today={d.today} /> : <Empty>No study plan yet. Ask your agent to run the <code>careerbrew-switch-strategy</code> skill: it writes <code>out/reports/job-switch-&lt;date&gt;.json</code>.</Empty>}
-          </Section>
-          <Section title="Measures" block="search-measures">
-            {d.switch?.measures.length ? (
-              <DataTable>
-                <thead><tr><th>Measure</th><th>Now</th><th>Target</th><th>If it misses</th><th>Check with</th></tr></thead>
-                <tbody>{d.switch.measures.map((m) => (
-                  <tr key={m.metric}><td><strong>{m.metric}</strong></td><td>{m.baseline}</td><td>{m.target}</td><td>{m.pivot}</td><td>{m.command && <code>{m.command}</code>}</td></tr>
-                ))}</tbody>
-              </DataTable>
-            ) : <Empty>No measures yet: the <code>careerbrew-switch-strategy</code> skill writes them with the study plan.</Empty>}
           </Section>
           <Section title="This week's job news" block="search-news" action={d.news ? <span className="count">{friendlyDay(d.news.date)}</span> : undefined}>
             {d.news ? (

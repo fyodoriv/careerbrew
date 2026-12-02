@@ -333,9 +333,17 @@ def _list(data: dict[str, Any], key: str) -> list[Any]:
     return v if isinstance(v, list) else []
 
 
+MEASURE_KEYS = ("metric", "baseline", "target", "pivot", "command")
+PHASE_KEYS = ("weeks", "dates", "stage", "do", "check")
+
+
+def _whole(v: Any) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
 def _week(row: Any, today: date) -> dict[str, Any] | None:
     start = _day(row.get("date")) if isinstance(row, dict) else None
-    if start is None or not isinstance(row.get("week"), int):
+    if start is None or not _whole(row.get("week")):
         return None
     hours = row.get("hours")
     now = start <= today < start + timedelta(days=7)
@@ -351,10 +359,11 @@ def _week(row: Any, today: date) -> dict[str, Any] | None:
     }
 
 
-def switch(today: date) -> dict[str, Any] | None:
+def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
     """The newest job-switch file in `out/reports/` (job-switch-<YYYY-MM-DD>.json, written by the
     careerbrew-company-shortlist and careerbrew-switch-strategy skills): the companies ranked by goal fit in code,
-    the Ask-first and excluded ones apart, and the study plan with this week marked. None when there is no file."""
+    the Ask-first and excluded ones apart, and the study plan with this week marked. None when there is no file.
+    `cap` is the owner's weekly hour limit (`jobs search-start`): a week planned above it is a plan problem."""
     folder = paths.data_root() / "out" / "reports"
     files = sorted((m.group(1), p) for p in folder.glob(SWITCH_GLOB) if (m := SWITCH_NAME.fullmatch(p.name)) and _day(m.group(1))) if folder.is_dir() else []
     if not files:
@@ -376,11 +385,15 @@ def switch(today: date) -> dict[str, Any] | None:
         "phases": [],
         "measures": [],
         "before_start": "",
+        "ended": None,
+        "open_questions": [],
+        "resources": [],
         "problems": [],
+        "plan_problems": [],
     }
     try:
         data = json.loads(_read(page) or "null")
-    except ValueError:
+    except (ValueError, RecursionError):  # a deeply nested file is broken too, never a server error
         data = None
     if not isinstance(data, dict) or data.get("version") != 1:
         out["problems"].append("the file is not a version 1 job-switch object")
@@ -394,14 +407,58 @@ def switch(today: date) -> dict[str, Any] | None:
     out["ask"] = sorted((c for c in companies if c["canada"] == "ask"), key=lambda c: (c["ask_by"] or "9999", c["company"].lower()))
     out["excluded"] = sorted((c for c in companies if c["canada"] == "no"), key=lambda c: c["company"].lower())
     out["rule"] = "Goal fit = Pay + AI + Dev (developer tools) + World (helps the world or creativity) + Remote (remote-first), 0 to 2 points each; Pay 0? means pay is not posted. Ties: pay, then AI, then name."
-    weeks = [w for r in _list(data, "weeks") if (w := _week(r, today))]
+    seen: set[str] = set()
+    for c in companies:
+        if c["company"].casefold() in seen:
+            out["problems"].append(f"companies: {c['company']} is listed twice")
+        seen.add(c["company"].casefold())
+    plan_problems: list[str] = out["plan_problems"]
+    weeks = []
+    for i, r in enumerate(_list(data, "weeks")):
+        w = _week(r, today)
+        if w is None:
+            plan_problems.append(f"weeks[{i}]: week or date is missing or wrong")
+        elif any(x["week"] == w["week"] for x in weeks):
+            plan_problems.append(f"weeks[{i}]: week {w['week']} is listed twice")
+        else:
+            weeks.append(w)
+            if cap is not None and w["hours"] is not None and w["hours"] > cap:
+                plan_problems.append(f"week {w['week']}: {w['hours']:g} h is over your limit of {cap:g} h a week")
     weeks.sort(key=lambda w: w["date"])
     out["weeks"] = weeks
     now = next((w for w in weeks if w["now"]), None)
     out["this_week"] = now["week"] if now else None
     out["starts"] = weeks[0]["date"] if weeks else None
-    out["phases"] = [{k: _text(p.get(k)) for k in ("weeks", "dates", "stage", "do", "check")} for p in _list(data, "phases") if isinstance(p, dict)]
-    out["measures"] = [{k: _text(m.get(k)) for k in ("metric", "baseline", "target", "pivot", "command")} for m in _list(data, "measures") if isinstance(m, dict)]
+    last = _day(weeks[-1]["date"]) if weeks else None
+    out["ended"] = (last + timedelta(days=7)).isoformat() if last and today >= last + timedelta(days=7) else None
+    for i, p in enumerate(_list(data, "phases")):
+        if isinstance(p, dict):
+            out["phases"].append({k: _text(p.get(k)) for k in PHASE_KEYS})
+        else:
+            plan_problems.append(f"phases[{i}]: not a phase")
+    for i, m in enumerate(_list(data, "measures")):
+        if not isinstance(m, dict):
+            plan_problems.append(f"measures[{i}]: not a measure")
+            continue
+        row = {k: _text(m.get(k)) for k in MEASURE_KEYS}
+        missing = [k for k in MEASURE_KEYS if not row[k]]
+        if missing:
+            plan_problems.append(f"measures[{i}]: {', '.join(missing)} missing")
+        elif not re.search(r"\d", row["pivot"]):
+            plan_problems.append(f"measures[{i}]: the pivot has no number")
+        out["measures"].append(row)
+    for i, q in enumerate(_list(data, "open_questions")):
+        text = _text(q.get("question")) if isinstance(q, dict) else ""
+        if not text:
+            plan_problems.append(f"open_questions[{i}]: question is missing")
+            continue
+        out["open_questions"].append({"question": text, "next": _text(q.get("next")), "by": _iso(_day(q.get("by"))) if q.get("by") else None})
+    for i, r in enumerate(_list(data, "resources")):
+        row = {k: _text(r.get(k)) for k in ("gap", "resource", "cost", "hours")} if isinstance(r, dict) else {}
+        if not row.get("gap") or not row.get("resource"):
+            plan_problems.append(f"resources[{i}]: gap or resource is missing")
+            continue
+        out["resources"].append(row | {"link": _link(r.get("link"))})
     out["before_start"] = _text(data.get("before_start"))
     return out
 
@@ -537,7 +594,7 @@ def build(today: date | None = None) -> dict[str, Any]:
         "phase": plan.get("phase"),
         "openings": _openings(today),
         "news": news(today),
-        "switch": switch(today),
+        "switch": switch(today, data["pace"]["cap"]),
         "pipeline": _pipeline(data, latest, today),
         "hours": _hours(data),
     }

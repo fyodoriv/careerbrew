@@ -547,3 +547,12 @@ li[data-notification] > .quick-add > * { flex: 0 0 auto; }
 .indie-fact dt { color: var(--muted); }
 .indie-fact dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
 .indie-why { display: block; }
+
+/* US-117 job switch blocks: table text at body size, links tall enough to tap, and every summary and link reacts
+   to hover, press and focus with a short fade; under Reduce motion the style still changes, without the fade. */
+.switch table { font-size: var(--fs-body); }
+.switch td a, .switch li a { display: inline-flex; align-items: center; min-height: 44px; }
+.switch summary, .switch a { transition: color 150ms ease, background-color 150ms ease, opacity 150ms ease; }
+.switch summary:hover { color: var(--text); }
+.switch summary:active, .switch a:active { opacity: 0.7; }
+@media (prefers-reduced-motion: reduce) { .switch summary, .switch a { transition: none; } }

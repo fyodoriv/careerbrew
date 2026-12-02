@@ -65,26 +65,39 @@ const company = (name: string, rank: number, score: number, canada: "yes" | "reg
   canada_url: `https://jobs.example.com/${rank}`, loop_source: "https://jobs.example.com/loop", post_date: null, ask_by: null, checked: null, ...extra,
 });
 
+// One synthetic job-switch payload; `weekDays` places each study week's Monday in days from today.
+type Payload = { today: string; switch?: unknown };
+const day = (today: string, n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+function switchData(today: string, weekDays = [-7, 0, 7, 14, 21, 28]) {
+  const at = (n: number) => day(today, n);
+  const now = weekDays.findIndex((n) => n <= 0 && n > -7);
+  return {
+    date: at(-1), days_old: 1, file: `out/reports/job-switch-${at(-1)}.json`, rule: "Goal fit = pay + AI + developer tools + helps the world or creativity + remote-first.",
+    ranked: [company("Northwind", 1, 9, "region", { post_date: at(-30), checked: at(-1) }), company("Contoso", 2, 8, "yes", { where_remote: "US + Canada" })],
+    ask: [company("Litware", 0, 8, "ask", { ask_by: at(20), canada_note: "Names Remote, no country" })],
+    excluded: [company("Proseware", 0, 8, "no", { evidence: "0 of 12 open posts name Canada" })],
+    counts: { yes: 1, region: 1, ask: 1, no: 1 },
+    weeks: weekDays.map((n, i) => ({ week: i + 1, date: at(n), stage: i < 3 ? "Foundations" : "Staff design", main: `Main task ${i + 1}`, side: `Side task ${i + 1}`, check: i === 2 ? "8 stories ready" : "", hours: 5, now: i === now })),
+    this_week: now >= 0 ? now + 1 : null, starts: at(weekDays[0]),
+    phases: [{ weeks: "1–3", dates: "three weeks", stage: "Foundations", do: "System design basics", check: "8 stories ready" }, { weeks: "4–6", dates: "three weeks", stage: "Staff design", do: "Design drills", check: "Mock 4 of 5" }],
+    measures: [{ metric: "Study hours per week", baseline: "0 h", target: "5 h a week", pivot: "Under 3 h two weeks in a row: drop a resource", command: "careerbrew jobs metric hours-week" }],
+    before_start: "Block 5 hours a week.", problems: [] as string[], plan_problems: [] as string[], ended: null as string | null,
+    open_questions: [{ question: "Does Litware hire remote in Canada?", next: "Ask the recruiter", by: at(20) }],
+    resources: [{ gap: "System design", resource: "A design primer", cost: "free", hours: "20 h", link: "https://learn.example.com/design" }],
+  };
+}
+
 test("Command center: a job-switch file shows the ranked companies, Ask first, Excluded, this week of the study plan, and the measures", async ({ page }) => {
   await page.route("**/api/jobs/search", async (route) => {
     const res = await route.fetch();
-    const d = await res.json();
-    const day = (n: number) => new Date(Date.parse(`${d.today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-    d.switch = {
-      date: day(-1), days_old: 1, file: `out/reports/job-switch-${day(-1)}.json`, rule: "Goal fit = pay + AI + developer tools + helps the world or creativity + remote-first.",
-      ranked: [company("Northwind", 1, 9, "region", { post_date: day(-30), checked: day(-1) }), company("Contoso", 2, 8, "yes", { where_remote: "US + Canada" })],
-      ask: [company("Litware", 0, 8, "ask", { ask_by: day(20), canada_note: "Names Remote, no country" })],
-      excluded: [company("Proseware", 0, 8, "no", { evidence: "0 of 12 open posts name Canada" })],
-      counts: { yes: 1, region: 1, ask: 1, no: 1 },
-      weeks: [-7, 0, 7, 14, 21, 28].map((n, i) => ({ week: i + 1, date: day(n), stage: i < 3 ? "Foundations" : "Staff design", main: `Main task ${i + 1}`, side: `Side task ${i + 1}`, check: i === 2 ? "8 stories ready" : "", hours: 5, now: n === 0 })),
-      this_week: 2, starts: day(-7),
-      phases: [{ weeks: "1–3", dates: "three weeks", stage: "Foundations", do: "System design basics", check: "8 stories ready" }, { weeks: "4–6", dates: "three weeks", stage: "Staff design", do: "Design drills", check: "Mock 4 of 5" }],
-      measures: [{ metric: "Study hours per week", baseline: "0 h", target: "5 h a week", pivot: "Under 3 h two weeks in a row: drop a resource", command: "careerbrew jobs metric hours-week" }],
-      before_start: "Block 5 hours a week.", problems: [],
-    };
+    const d = (await res.json()) as Payload;
+    d.switch = switchData(d.today);
     await route.fulfill({ response: res, json: d });
   });
   await page.goto(`/#/search&token=${TOKEN}`);
+  // The shortlist and the plan come right after Next 3 actions: they answer "which company, and what this week".
+  await expect(page.locator("section[data-block]").nth(1)).toHaveAttribute("data-block", "search-companies");
+  await expect(page.locator("section[data-block]").nth(2)).toHaveAttribute("data-block", "search-study");
   const companies = page.getByRole("region", { name: "Companies to apply to", exact: true });
   await expect(companies.locator("thead th")).toHaveText(["#", "Company", "Goal fit", "Where you can work remotely", "Remote in Canada", "When to apply"]);
   await expect(companies.locator("tbody tr")).toHaveCount(2);
@@ -95,6 +108,14 @@ test("Command center: a job-switch file shows the ranked companies, Ask first, E
   await expect(companies.getByRole("link", { name: "Job post" }).first()).toHaveAttribute("target", "_blank");
   await expect(companies.locator("tbody tr").first()).toContainText("posted ");
   await expect(companies).toContainText("2 companies can hire you remote in Canada (1 name Canada, 1 name a region that holds it). 1 to ask first, 1 excluded.");
+  await expect(companies.getByText("Goal fit = pay + AI")).toBeHidden();
+  await companies.getByText("How goal fit is scored").click();
+  await expect(companies.getByText("Goal fit = pay + AI")).toBeVisible();
+  await expect(companies.locator("tbody tr").first()).toContainText("Dev tools 2 · Good for the world 1 · Remote-first 2");
+  // Comfort: table text at body size, links at least 44 px tall, and a short fade on summaries that Reduce motion stops.
+  await expect(companies.locator("tbody td").first()).toHaveCSS("font-size", "16px");
+  expect((await companies.getByRole("link", { name: "Job post" }).first().boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  await expect(companies.locator("summary").first()).toHaveCSS("transition-duration", /0\.15s/);
   const card = companies.locator("details").filter({ hasText: "#1 Northwind" });
   await expect(card.getByText("Two design drills")).toBeHidden();
   await card.locator("summary").click();
@@ -112,6 +133,38 @@ test("Command center: a job-switch file shows the ranked companies, Ask first, E
   await expect(plan.locator("table").first().locator("tbody tr")).toHaveCount(4);
   await plan.getByText("Show all 6 weeks").click();
   await expect(plan.getByText("Main task 6")).toBeVisible();
+  await expect(plan.locator("ul.rows li").first()).toContainText("Does Litware hire remote in Canada?");
+  await expect(plan.getByRole("link", { name: "A design primer" })).toHaveAttribute("href", "https://learn.example.com/design");
   await expect(page.getByRole("region", { name: "Measures", exact: true })).toContainText("careerbrew jobs metric hours-week");
   for (const name of ["Companies to apply to", "Study plan"]) await expect(page.getByRole("region", { name, exact: true })).not.toContainText(/\d{4}-\d{2}-\d{2}/);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(companies.locator("summary").first()).toHaveCSS("transition-duration", "0s");
+});
+
+test("Command center: an ended plan shows its last weeks, a file's problems say which skill fixes them, and empty lists hide", async ({ page }) => {
+  await page.route("**/api/jobs/search", async (route) => {
+    const res = await route.fetch();
+    const d = (await res.json()) as Payload;
+    const s = switchData(d.today, [-56, -49, -42, -35, -28, -21]);
+    d.switch = {
+      ...s, ask: [], excluded: [], open_questions: [], resources: [], ended: day(d.today, -14),
+      problems: ["companies[3]: fit is missing or wrong"], plan_problems: ["week 2: 12 h is over your limit of 8 h a week"],
+    };
+    await route.fulfill({ response: res, json: d });
+  });
+  await page.goto(`/#/search&token=${TOKEN}`);
+  const companies = page.getByRole("region", { name: "Companies to apply to", exact: true });
+  await expect(companies.locator(".callout-warn")).toContainText("companies[3]: fit is missing or wrong");
+  await expect(companies.locator(".callout-warn")).toContainText("careerbrew-company-shortlist");
+  await expect(companies.getByRole("heading", { name: "Ask first" })).toHaveCount(0);
+  await expect(companies.getByRole("heading", { name: /Excluded/ })).toHaveCount(0);
+  const plan = page.getByRole("region", { name: "Study plan", exact: true });
+  await expect(plan).toContainText("The plan ended");
+  await expect(plan.locator(".callout-warn")).toContainText("week 2: 12 h is over your limit of 8 h a week");
+  await expect(plan.locator(".callout-warn")).toContainText("careerbrew-switch-strategy");
+  await expect(plan.getByRole("heading", { name: "Last weeks" })).toBeVisible();
+  await expect(plan.getByRole("heading", { name: "First weeks" })).toHaveCount(0);
+  await expect(plan.locator("table").first().locator("tbody tr").last()).toContainText("Main task 6");
+  await expect(plan.locator("tr[aria-current=step]")).toHaveCount(0);
+  await expect(plan.getByRole("heading", { name: "Open questions" })).toHaveCount(0);
 });
