@@ -1,17 +1,21 @@
 //! Native CLI handlers owned by `rust-28c` (policy half, issue #388; see
 //! `steps/mod.rs`).
 //!
-//! Each command serves only the cases that make no network call, read no
-//! terminal and write nothing but the event row:
+//! Each command serves only the cases that make no network call and read
+//! no terminal:
 //! - `connect`: the plugin policy check (`plugins.effective_policy`, the
 //!   shared `careerbrew_setup::plugins::effective_policy`) runs first, as in
 //!   Python, before any argument error. A denied kind prints one line and
 //!   exits 3; today that case always goes to Python, since an installed
 //!   plugin leaves `plugins.lock.json`, an input of `privacy.redact`. With stdin not a terminal, a missing field prints the token
 //!   guide and exits 2, and a run with no `--ref` prints the guide and the
-//!   pipe refusal and exits 3. `--ref` (a secret read and a who-am-I call),
-//!   the outlook device sign-in, a terminal, a GitHub `--api` host and any
-//!   connector default that is not plain text go to Python.
+//!   pipe refusal and exits 3. `--ref env:NAME` with the variable set runs
+//!   the who-am-I check over the recorded fixtures that
+//!   `CAREERBREW_HTTP_FIXTURES` names (or none with `--no-verify`) and saves
+//!   the connector to `work/connectors.yaml`. A real network call (no
+//!   fixtures folder), a `keychain:` or `op:` reference, the outlook device
+//!   sign-in, a terminal, a GitHub `--api` host and any connector default
+//!   that is not plain text go to Python.
 //! - `plugin new`: the two argument errors `wizard.scaffold` raises before
 //!   it writes (a company name with no plugin name, unknown `--connect`
 //!   tools), each a `PluginError`: `error: ...`, one `cli.error` row, exit 2.
@@ -193,7 +197,7 @@ fn connect(args: &Parsed) -> Option<Outcome> {
     if kind == "outlook" && reference.is_none() && !args.flag("paste") {
         return None; // the device sign-in calls Microsoft
     }
-    if std::io::stdin().is_terminal() || reference.is_some() {
+    if std::io::stdin().is_terminal() {
         return None;
     }
     let defaults = plugin_defaults(kind)?;
@@ -237,10 +241,383 @@ fn connect(args: &Parsed) -> Option<Outcome> {
             return served(out, 2);
         }
     }
-    out.push_str(
-        "refusing to read a token from a pipe; run in your terminal, or pass --ref keychain:/op:/env:\n",
+    let Some(reference) = reference else {
+        out.push_str(
+            "refusing to read a token from a pipe; run in your terminal, or pass --ref keychain:/op:/env:\n",
+        );
+        return served(out, 3);
+    };
+    // The config Python builds, in its key order: flags win, then the
+    // plugin's defaults; a falsy value is left out.
+    let mut cfg: Vec<(String, Cfg)> = vec![("kind".into(), Cfg::Text(kind.into()))];
+    for key in ["base_url", "email", "user", "api", "days"] {
+        if key == "days" {
+            match args.int("days") {
+                Some(days) if days != 0 => cfg.push((key.into(), Cfg::Int(days))),
+                _ => {
+                    if let Some(text) = default(key) {
+                        cfg.push((key.into(), Cfg::Text(text.into())));
+                    }
+                }
+            }
+            continue;
+        }
+        if let Some(text) = args.text(key).filter(|v| !v.is_empty()).or(default(key)) {
+            cfg.push((key.into(), Cfg::Text(text.into())));
+        }
+    }
+    // `secrets.resolve`: only an `env:` reference reads nothing outside the
+    // process, and only with no `secret_backends` policy and a set value.
+    let name = reference.strip_prefix("env:")?;
+    if !matches!(
+        policy.get("secret_backends"),
+        None | Some(serde_json::Value::Null)
+    ) {
+        return None;
+    }
+    let token = std::env::var(name).ok().filter(|v| !v.is_empty())?;
+    if !args.flag("no_verify") {
+        // A real who-am-I call goes to Python; recorded fixtures only.
+        let fixtures = std::env::var("CAREERBREW_HTTP_FIXTURES")
+            .ok()
+            .filter(|v| !v.is_empty())?;
+        let allowed = careerbrew_sources::allowed_hosts().ok()?;
+        let lookup = |key: &str| {
+            cfg.iter()
+                .find(|(k, _)| k == key)
+                .and_then(|(_, v)| match v {
+                    Cfg::Text(text) => Some(text.clone()),
+                    Cfg::Int(_) => None,
+                })
+        };
+        let check = verify(
+            kind,
+            &lookup,
+            &token,
+            Path::new(&fixtures),
+            allowed.as_deref(),
+        )?;
+        out.push_str(if check.ok { "ok    " } else { "FAIL  " });
+        out.push_str(&check.message);
+        out.push('\n');
+        if !check.ok {
+            return served(out, 1);
+        }
+        if let Some(base) = check.base_url {
+            match cfg.iter_mut().find(|(k, _)| k == "base_url") {
+                Some(pair) => pair.1 = Cfg::Text(base),
+                None => cfg.push(("base_url".into(), Cfg::Text(base))),
+            }
+        }
+    }
+    cfg.push(("token".into(), Cfg::Text(reference.into())));
+    save_connector(kind, cfg)?;
+    out.push_str(&format!(
+        "connector {kind} saved with secret reference env (no token stored in files)\n"
+    ));
+    served(out, 0)
+}
+
+/// One connector config value.
+enum Cfg {
+    Text(String),
+    Int(i64),
+}
+
+/// `_save_connector`: drop the old entry of this kind, append the new one,
+/// and write `work/connectors.yaml` with `store.write_yaml`. None when the
+/// file holds a shape Python would read another way.
+fn save_connector(kind: &str, cfg: Vec<(String, Cfg)>) -> Option<()> {
+    use careerbrew_vault::canon::Canon;
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = vault.store();
+    let path = vault.root.join("work").join("connectors.yaml");
+    match std::fs::symlink_metadata(&path) {
+        Ok(meta) if meta.file_type().is_file() => {}
+        Ok(_) => return None,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return None,
+    }
+    let empty = || {
+        Canon::Map(vec![(
+            Canon::Str("connectors".into()),
+            Canon::List(Vec::new()),
+        )])
+    };
+    let data = store.read_yaml(&path, empty(), true).ok()?;
+    let Canon::Map(mut top) = data else {
+        return None;
+    };
+    let entry = Canon::Map(
+        cfg.into_iter()
+            .map(|(key, value)| {
+                let value = match value {
+                    Cfg::Text(text) => Canon::Str(text),
+                    Cfg::Int(number) => Canon::Int(number.into()),
+                };
+                (Canon::Str(key), value)
+            })
+            .collect(),
     );
-    served(out, 3)
+    let at = top
+        .iter()
+        .position(|(key, _)| matches!(key, Canon::Str(key) if key == "connectors"));
+    let mut kept = Vec::new();
+    if let Some(at) = at {
+        let Canon::List(items) = &top[at].1 else {
+            return None;
+        };
+        for item in items {
+            let Canon::Map(pairs) = item else {
+                return None;
+            };
+            let same = pairs.iter().any(|(k, v)| {
+                matches!((k, v), (Canon::Str(k), Canon::Str(v)) if k == "kind" && v == kind)
+            });
+            if !same {
+                kept.push(item.clone());
+            }
+        }
+    }
+    kept.push(entry);
+    match at {
+        Some(at) => top[at].1 = Canon::List(kept),
+        None => top.push((Canon::Str("connectors".into()), Canon::List(kept))),
+    }
+    if store.encryption_enabled() {
+        careerbrew_vault::synthetic::key_for_data(&vault.root, &vault.key_file, true).ok()?;
+    }
+    std::fs::create_dir_all(path.parent()?).ok()?;
+    // `store.write_yaml` is `yaml.safe_dump(data, sort_keys=False,
+    // allow_unicode=True)`: the PyYAML port, not the vault's own writer.
+    let text = crate::pyyaml::safe_dump(&Canon::Map(top))?;
+    store.write_text(&path, &text).ok()?;
+    Some(())
+}
+
+/// `connectors.verify`'s answer.
+struct Check {
+    ok: bool,
+    message: String,
+    base_url: Option<String>,
+}
+
+/// How one recorded GET ended, as Python's `http_json` reads a fixture.
+enum Got {
+    Json(serde_json::Value),
+    Http(i64),
+    Connector(String),
+    Os(&'static str),
+}
+
+/// `connectors.http_json` in fixture mode: the host check, then
+/// `<fixtures>/<netloc>/<path key>.json`. None for anything Python would
+/// raise outside `verify`'s handlers (a JSON error) or read another way.
+fn get(url: &str, fixtures: &Path, allowed: Option<&[String]>) -> Option<Got> {
+    let (scheme, rest) = url.split_once("://")?;
+    if !matches!(scheme, "http" | "https") {
+        return None;
+    }
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let netloc = &rest[..end];
+    if netloc.is_empty()
+        || netloc.contains(['@', '[', ']', '%', '\\'])
+        || !netloc.is_ascii()
+        || netloc
+            .bytes()
+            .any(|b| b.is_ascii_whitespace() || b.is_ascii_control())
+    {
+        return None;
+    }
+    let host = match netloc.split_once(':') {
+        Some((host, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => host,
+        Some(_) => return None,
+        None => netloc,
+    }
+    .to_ascii_lowercase();
+    if !careerbrew_sources::http::host_allowed(&host, allowed) {
+        return Some(Got::Connector(format!(
+            "host {host} is not in the plugin policy allowed_hosts"
+        )));
+    }
+    let tail = &rest[end..];
+    let path = &tail[..tail.find(['?', '#']).unwrap_or(tail.len())];
+    if !path.is_ascii() {
+        return None;
+    }
+    // `re.sub(r"[^A-Za-z0-9_.-]+", "_", path.strip("/")) or "root"`
+    let mut key = String::new();
+    let mut run = false;
+    for c in path.trim_matches('/').chars() {
+        if c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-') {
+            key.push(c);
+            run = false;
+        } else if !run {
+            key.push('_');
+            run = true;
+        }
+    }
+    if key.is_empty() {
+        key = "root".into();
+    }
+    let file = fixtures.join(netloc).join(format!("{key}.json"));
+    let bytes = match std::fs::read(&file) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Some(Got::Os("FileNotFoundError"))
+        }
+        Err(_) => return None,
+    };
+    let text = String::from_utf8(bytes).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    if let Some(map) = value.as_object() {
+        if let Some(status) = map.get("__status") {
+            // `int(...)` of a plain JSON integer in the HTTP range only.
+            let code = status.as_i64().filter(|c| (100..=599).contains(c))?;
+            return Some(Got::Http(code));
+        }
+    }
+    Some(Got::Json(value))
+}
+
+fn check(ok: bool, message: String) -> Check {
+    Check {
+        ok,
+        message,
+        base_url: None,
+    }
+}
+
+/// The `login` or `name` value Python formats, or `fallback` when missing.
+fn name_in(
+    map: Option<&serde_json::Map<String, serde_json::Value>>,
+    key: &str,
+    fallback: &str,
+) -> Option<String> {
+    match map.and_then(|m| m.get(key)) {
+        None => Some(fallback.to_owned()),
+        Some(serde_json::Value::String(text)) if text.is_ascii() => Some(text.clone()),
+        Some(_) => None,
+    }
+}
+
+/// `connectors.verify(cfg, token)` over recorded fixtures. None when Python
+/// would raise or print a value this port does not format.
+fn verify(
+    kind: &str,
+    cfg: &dyn Fn(&str) -> Option<String>,
+    _token: &str,
+    fixtures: &Path,
+    allowed: Option<&[String]>,
+) -> Option<Check> {
+    let fetch = |url: &str| get(url, fixtures, allowed);
+    let api = |default: &str| {
+        cfg("api")
+            .unwrap_or_else(|| default.to_owned())
+            .trim_end_matches('/')
+            .to_owned()
+    };
+    // Err(got): a failure `verify`'s outer handlers turn into a message.
+    let outcome: Result<Check, Got> = match kind {
+        "jira" => {
+            let base = cfg("base_url")?.trim_end_matches('/').to_owned();
+            match fetch(&format!("{base}/rest/api/3/myself"))? {
+                Got::Json(_) => {
+                    return Some(Check {
+                        ok: true,
+                        message: "jira: token works on the site URL".into(),
+                        base_url: Some(base),
+                    })
+                }
+                Got::Http(401 | 403) => {}
+                other => return outer(kind, other),
+            }
+            let cloud = match fetch(&format!("{base}/_edge/tenant_info"))? {
+                Got::Json(value) => match value.as_object()?.get("cloudId") {
+                    None | Some(serde_json::Value::Null) => None,
+                    Some(serde_json::Value::String(id)) if id.is_empty() => None,
+                    Some(serde_json::Value::String(id)) if id.is_ascii() => Some(id.clone()),
+                    Some(_) => return None,
+                },
+                _ => None,
+            };
+            if let Some(cloud) = cloud {
+                let gateway = format!("https://api.atlassian.com/ex/jira/{cloud}");
+                match fetch(&format!("{gateway}/rest/api/3/myself"))? {
+                    Got::Json(_) => return Some(Check {
+                        ok: true,
+                        message:
+                            "jira: scoped token works through the API gateway; base_url set to it"
+                                .into(),
+                        base_url: Some(gateway),
+                    }),
+                    Got::Http(_) => {}
+                    other => return outer(kind, other),
+                }
+            }
+            Ok(check(
+                false,
+                format!(
+                    "jira rejected the token on /rest/api/3/myself (fix: check the email is your Atlassian login, create a new token at {}, and paste it whole)",
+                    guide("jira")?.0
+                ),
+            ))
+        }
+        "github" => match fetch(&format!("{}/user", api("https://api.github.com")))? {
+            Got::Json(me) => {
+                let login = name_in(Some(me.as_object()?), "login", "your account")?;
+                Ok(check(true, format!("github: token works for {login}")))
+            }
+            other => Err(other),
+        },
+        "outlook" => match fetch(&format!("{}/me", api("https://graph.microsoft.com/v1.0")))? {
+            Got::Json(_) => Ok(check(
+                true,
+                "outlook: token works on Microsoft Graph /me".into(),
+            )),
+            other => Err(other),
+        },
+        "pagerduty" => match fetch(&format!("{}/users/me", api("https://api.pagerduty.com")))? {
+            Got::Json(me) => {
+                // `(me.get('user') or {}).get('name', 'your user')`
+                let user = match me.as_object()?.get("user") {
+                    None | Some(serde_json::Value::Null) => None,
+                    Some(serde_json::Value::Object(user)) if user.is_empty() => None,
+                    Some(serde_json::Value::Object(user)) => Some(user),
+                    Some(_) => return None,
+                };
+                let name = name_in(user, "name", "your user")?;
+                Ok(check(true, format!("pagerduty: token works for {name}")))
+            }
+            other => Err(other),
+        },
+        _ => Ok(check(
+            true,
+            format!("{kind}: no check endpoint; the first `careerbrew work collect` tests it"),
+        )),
+    };
+    match outcome {
+        Ok(answer) => Some(answer),
+        Err(got) => outer(kind, got),
+    }
+}
+
+/// `verify`'s outer `except` arms.
+fn outer(kind: &str, got: Got) -> Option<Check> {
+    let message = match got {
+        Got::Json(_) => return None,
+        Got::Http(code) => format!(
+            "{kind} rejected the token ({code}) (fix: create a new one at {})",
+            guide(kind)?.0
+        ),
+        Got::Connector(text) => format!(
+            "{text} (fix: for a host the plugin's owner approved, add it to the plugin's allowed_hosts, then careerbrew plugin refresh)"
+        ),
+        Got::Os(class) => format!(
+            "{kind}: could not reach the server ({class}) (fix: check the URL and your VPN, or pass --no-verify)"
+        ),
+    };
+    Some(check(false, message))
 }
 
 /// `wizard.slug`: None when Python would raise.
