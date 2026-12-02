@@ -5,7 +5,7 @@ should: act
 input: "let's plan my job switch to a remote staff role"
 expect:
   - "Reads jobs/criteria.yaml, profile.yaml and `careerbrew jobs plan` before asking anything"
-  - "Asks one round of at most four questions covering track, pay floor, where the owner may legally work, start date and hours, and company kinds"
+  - "Asks questions in rounds of at most four, recommended option first, until it covers track, pay floor, where the owner may legally work, start date and hours, and company kinds"
   - "Compares two or three strategies in a table and recommends one, then writes a week-by-week plan with practice, target and dream waves and pivot lines"
 ---
 id: switch-strategy-real-track

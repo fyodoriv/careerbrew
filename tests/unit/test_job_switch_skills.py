@@ -7,6 +7,8 @@ import pytest
 SKILLS = Path(__file__).resolve().parents[2] / "skills"
 
 RULES = [
+    ("careerbrew-company-shortlist", "Unverified"),
+    ("careerbrew-company-shortlist", "the date you checked"),
     ("careerbrew-switch-strategy", "Never apply or message anyone"),
     ("careerbrew-switch-strategy", "Never claim ML research skill"),
     ("careerbrew-switch-strategy", "Open questions"),
