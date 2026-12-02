@@ -132,7 +132,10 @@ fn source(item: &Canon) -> Option<(String, String)> {
 /// `collect_gh` for one source: the rows, each a sorted list of (key,
 /// spelled value), with its id. None when `gh` fails or prints a value
 /// this port does not spell the same way.
-fn collect_gh(author: &str, limit: &str) -> Option<Vec<(String, Vec<(&'static str, String)>)>> {
+/// One evidence row: its id and its sorted fields.
+type Row = (String, Vec<(&'static str, String)>);
+
+fn collect_gh(author: &str, limit: &str) -> Option<Vec<Row>> {
     let output = Command::new("gh")
         .args([
             "search",
