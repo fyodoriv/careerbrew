@@ -341,7 +341,7 @@ fn py_sum(values: &[&Canon]) -> Option<(f64, bool)> {
     })
 }
 
-fn str_of<'a>(value: Option<&'a Canon>) -> Option<&'a str> {
+fn str_of(value: Option<&Canon>) -> Option<&str> {
     match value {
         Some(Canon::Str(text)) => Some(text),
         _ => None,
