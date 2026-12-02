@@ -3524,7 +3524,7 @@ route is one of three kinds:
 | --- | --- | --- |
 | Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 247 of 263 (every route not listed below) |
 | Hand-over | rebuilds the argv and `exec`s the checkout's Python, which does all the work | start, serve |
-| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list); every other run exits 64 and Python runs it | day.run, work.collect, work.linkedin, work.project.import, work.project.absorb, connect, day.send, day.pm-grade, work.focus, machine.new-user, day.start, open, notify.open, checkup (serves `--offline` on a personal machine; every other checkup hands over to Python) |
+| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list); every other run exits 64 and Python runs it | day.run, work.collect, work.linkedin, work.project.import, work.project.absorb, connect, day.send, day.pm-grade, work.focus, machine.new-user, day.start (`--update-only` is served), open, notify.open, checkup (serves `--offline` on a personal machine; every other checkup hands over to Python) |
 | **Total** | | **263** (247 wide, 2 hand-over, 14 narrow) |
 
 The hand-over and narrow rows are the work left (retirement plan step 1
@@ -3725,6 +3725,22 @@ it. The other five stay `python`, each for its own reason:
 
 A shared native git adapter with a fake-git fixture is still the way to serve
 these; it needs the parity harness to accept a per-test `PATH`.
+
+**rust-28b, `day.start --update-only` (2026-12-01, #452).** The update
+every active `/work` turn runs now runs in Rust
+(`crates/cbcli/src/steps/rust28b_start.rs`, cases in
+`crates/cbcli/tests/step_rust28b.rs` with a fake `git`, `uv` and `bash`
+first on `PATH`). It fast-forwards careerbrew's own checkout with the same
+git calls, time limits and statuses as `start.refresh_one`, lists the
+changed `.md` files, runs the same repairs (`uv sync`, the launcher
+installer and its check, `plugin refresh`, and `agentbrew sync` when a
+primary agent folder shows), and prints the same JSON or text and exit
+code. It exits 64 for an installed plugin, a `work_steps` setting, a
+`work_checkouts` path other than `careerbrew` (another checkout needs
+labels), an agentbrew state file it could read otherwise, and text output
+with a redaction input. `day.start` stays in the narrow row: the plain day
+start (the plan, the shell preflight, the sign-in probe and the morning
+handoff) and `--fix` still run in Python.
 
 **rust-28b wave 2 (2026-12-01, #387).** All five now route `native` (262 of
 263 with main), in step module `rust28b2` (`crates/cbcli/src/steps/rust28b2.rs`). The

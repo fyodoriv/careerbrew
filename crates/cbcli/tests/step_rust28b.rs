@@ -1,5 +1,6 @@
 //! rust-28b native handlers: parity with the Python CLI in synthetic homes
-//! for "day.start" (the `--fix --update-only` refusal) and
+//! for "day.start" (the `--fix --update-only` refusal and the
+//! `--update-only` refresh with a fake git, uv and bash) and
 //! "machine.new-user" (no company plugin installed). Every form that runs
 //! git, a refresh or a plugin install must refuse, so Python runs it.
 mod common;
@@ -27,9 +28,159 @@ fn day_start_refuses_fix_with_update_only() {
     assert_same(&h, &args, true, "day.start fix update-only");
     let args = ["day", "start", "--update-only", "--fix", "--json"];
     assert_same(&h, &args, true, "day.start json");
-    // The day start itself runs git and a sign-in probe: Python only.
+    // The day start itself builds the plan and probes sign-in: Python only.
     assert_refused(&h, &["day", "start", "--json"], "day.start plain");
-    assert_refused(&h, &["day", "start", "--update-only"], "day.start update");
+}
+
+/// A fake git for careerbrew's own checkout. Every `-C <dir>` is skipped;
+/// `FAKE_MODE` picks the state (`behind`, `current`, `dirty`, `detached`),
+/// and `merge` leaves `$HOME/.fake-merged`, so the next HEAD and count read
+/// the fast-forwarded checkout. Any other git call fails.
+const START_GIT: &str = r#"merged="$HOME/.fake-merged"
+while [ "$1" = -C ]; do shift 2; done
+case "$*" in
+"rev-parse --show-toplevel") echo "$FAKE_TOP" ;;
+"rev-parse --short=12 HEAD") if [ -f "$merged" ]; then echo 222222222222; else echo 111111111111; fi ;;
+"symbolic-ref --quiet --short HEAD") if [ "$FAKE_MODE" = detached ]; then exit 1; fi; echo main ;;
+"rev-parse --abbrev-ref --symbolic-full-name @{u}") echo origin/main ;;
+"status --porcelain --untracked-files=no") if [ "$FAKE_MODE" = dirty ]; then echo ' M notes.md'; fi ;;
+"fetch --quiet --no-tags") exit 0 ;;
+"rev-list --left-right --count HEAD...@{u}") if [ -f "$merged" ] || [ "$FAKE_MODE" = current ]; then printf '0\t0\n'; else printf '0\t2\n'; fi ;;
+"merge --ff-only --quiet @{u}") : > "$merged" ;;
+"diff --name-only 111111111111 222222222222") printf 'commands/work.md\nscripts/tool.sh\nskills/careerbrew-work-day/SKILL.md\n' ;;
+*) exit 1 ;;
+esac"#;
+
+/// A home whose git, uv, bash and (when `agentbrew`) agentbrew are fakes,
+/// with a ready launcher in `CAREERBREW_BIN_DIR`.
+fn start_home(
+    id: &'static str,
+    files: &'static [(&'static str, &'static str)],
+    mode: &str,
+    uv_code: &str,
+    agentbrew: bool,
+) -> Home {
+    use std::os::unix::fs::PermissionsExt;
+    let mut h = home(id, files);
+    let mut tools = vec![
+        ("git", START_GIT.to_owned()),
+        ("uv", format!("exit {uv_code}")),
+        ("bash", "exit 0".to_owned()),
+    ];
+    if agentbrew {
+        tools.push(("agentbrew", "exit 0".to_owned()));
+    }
+    let tools: Vec<(&str, &str)> = tools.iter().map(|(n, b)| (*n, b.as_str())).collect();
+    fake_tools(&mut h, &tools);
+    let bin = h._dir.path().join("launcher-bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let launcher = bin.join("careerbrew");
+    std::fs::write(
+        &launcher,
+        "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let top = repo().display().to_string();
+    with_env(&mut h, "FAKE_TOP", &top);
+    with_env(&mut h, "FAKE_MODE", mode);
+    with_env(&mut h, "CAREERBREW_BIN_DIR", &bin.display().to_string());
+    h
+}
+
+/// Makes `~/.claude` in the home every run restores, so a primary agent
+/// shows and the agent commands repair applies.
+fn with_claude_folder(h: &Home) {
+    std::fs::create_dir_all(h.home.join(".claude")).unwrap();
+    let snap = h
+        .home
+        .parent()
+        .unwrap()
+        .with_file_name("snap")
+        .join("home/.claude");
+    std::fs::create_dir_all(snap).unwrap();
+}
+
+#[test]
+fn day_start_update_only_runs_natively() {
+    strict(NOW);
+    let forms: [&[&str]; 2] = [
+        &["day", "start", "--update-only", "--json"],
+        &["day", "start", "--update-only"],
+    ];
+    for (id, files, mode, uv) in [
+        ("rust28b-update-behind", &[ZONE, PLAIN][..], "behind", "0"),
+        ("rust28b-update-sealed", &[ZONE][..], "behind", "0"),
+        ("rust28b-update-current", &[ZONE, PLAIN][..], "current", "0"),
+        ("rust28b-update-dirty", &[ZONE, PLAIN][..], "dirty", "0"),
+        (
+            "rust28b-update-detached",
+            &[ZONE, PLAIN][..],
+            "detached",
+            "0",
+        ),
+        ("rust28b-update-uv-fails", &[ZONE, PLAIN][..], "behind", "1"),
+        (
+            "rust28b-update-no-self",
+            &[
+                PLAIN,
+                ("settings.yaml", "timezone: Etc/UTC\nwork_checkouts: []\n"),
+            ][..],
+            "current",
+            "0",
+        ),
+    ] {
+        let h = start_home(id, files, mode, uv, false);
+        for args in forms {
+            assert_same(&h, args, true, id);
+        }
+    }
+    // A primary agent folder: agentbrew missing, then present.
+    for (id, agentbrew) in [
+        ("rust28b-update-no-agentbrew", false),
+        ("rust28b-update-agentbrew", true),
+    ] {
+        let h = start_home(id, &[ZONE, PLAIN], "behind", "0", agentbrew);
+        with_claude_folder(&h);
+        for args in forms {
+            assert_same(&h, args, true, id);
+        }
+    }
+}
+
+#[test]
+fn day_start_update_only_refuses_other_checkouts() {
+    strict(NOW);
+    let args = ["day", "start", "--update-only", "--json"];
+    for (id, files) in [
+        (
+            "rust28b-update-plugin",
+            &[ZONE, PLAIN, ("plugins.lock.json", "{\"plugins\": {}}")][..],
+        ),
+        (
+            "rust28b-update-steps",
+            &[
+                PLAIN,
+                (
+                    "settings.yaml",
+                    "timezone: Etc/UTC\nwork_steps: [standup]\n",
+                ),
+            ][..],
+        ),
+        (
+            "rust28b-update-checkouts",
+            &[
+                PLAIN,
+                (
+                    "settings.yaml",
+                    "timezone: Etc/UTC\nwork_checkouts: [~/notes]\n",
+                ),
+            ][..],
+        ),
+    ] {
+        let h = start_home(id, files, "current", "0", false);
+        assert_refused(&h, &args, id);
+    }
 }
 
 #[test]

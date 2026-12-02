@@ -1,9 +1,14 @@
 //! Native CLI handlers owned by `rust-28b` (see `steps/mod.rs`): commands
 //! whose common path runs git, gh or pytest. Each handler serves only the
-//! error lines Python prints before any subprocess output reaches the user;
-//! every case that reads git, a plugin or the network stays Python.
+//! error lines Python prints before any subprocess output reaches the user,
+//! and `day start --update-only` (`rust28b_start.rs`) for a home with no
+//! plugin; every other case that reads git, a plugin or the network stays
+//! Python.
 use super::Ctx;
 use crate::args::Parsed;
+
+#[path = "rust28b_start.rs"]
+mod start;
 use crate::Outcome;
 
 /// The route keys this module serves. Each one must be routed `native` in
@@ -14,7 +19,7 @@ pub const COMMANDS: &[&str] = &["day.start", "machine.new-user"];
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
-        "day.start" => day_start(args),
+        "day.start" => day_start(args, ctx),
         "machine.new-user" => machine_new_user(args, ctx),
         _ => None,
     }
@@ -22,7 +27,12 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// `day start --fix --update-only`: Python's `_workday_fail` refuses the pair
 /// before any refresh or repair, with exit 2 and a failed `cli.run` row.
-fn day_start(args: &Parsed) -> Option<Outcome> {
+/// `day start --update-only` alone runs natively (`rust28b_start.rs`); the
+/// plain day start (plan, preflight, sign-in probe) and `--fix` stay Python.
+fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if args.flag("update_only") && !args.flag("fix") {
+        return start::update_only(args, ctx);
+    }
     if !(args.flag("fix") && args.flag("update_only")) {
         return None;
     }
