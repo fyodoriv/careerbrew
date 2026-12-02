@@ -242,3 +242,14 @@ def test_every_personal_word_is_refused_on_a_corporate_machine_and_each_track_is
     got = mode.decide(role="corporate", plugins=0, plugin_problem=False, job_search=False, argument=argument)
     assert ids(got) == ["corporate-setup", "work-day"] and "personal-only" in got["refused"]
     assert set(ids(got)) | {s["track"] for s in got["skipped"]} == set(mode.TRACKS)
+
+
+@pytest.mark.parametrize("argument", ["indie.", "Indie,", "job!"])
+def test_punctuation_after_the_first_word_still_names_the_track(argument):
+    got = mode.decide(role="corporate", plugins=1, plugin_problem=False, job_search=False, argument=argument)
+    assert "personal-only" in got["refused"] and ids(got) == ["work-day"]
+
+
+def test_corporate_with_a_refused_plugin_and_a_job_goal_still_never_runs_job_switch():
+    got = mode.decide(role="corporate", plugins=1, plugin_problem=True, job_search=True)
+    assert ids(got) == ["corporate-setup", "work-day"]

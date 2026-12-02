@@ -101,11 +101,12 @@ def decide(*, role: str, plugins: int, plugin_problem: bool, job_search: bool, a
     skipped.append({"track": "learn", "why": "runs only when asked: `/work learn <topic>`"})
 
     words = argument.strip().lower().split()
-    asked = ARGUMENTS.get(words[0]) if words else None
+    first = words[0].strip(".,;:!?") if words else ""  # `/work indie.` names the indie track too
+    asked = ARGUMENTS.get(first) if first else None
     refused = ""
     if asked:
         if asked in ("job-switch", "indie") and corporate:
-            refused = f"`{words[0]}` is personal-only and this machine's role is corporate"
+            refused = f"`{first}` is personal-only and this machine's role is corporate"
         else:
             chosen = [(asked, f"asked for: `/work {argument.strip()}`")]
             skipped = []
