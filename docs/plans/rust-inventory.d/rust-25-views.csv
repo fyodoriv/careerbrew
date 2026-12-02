@@ -1,1 +1,1 @@
-crates/web/src/views.rs,port,rust-25,Native API views with Python fallback: GET and POST /api/config through the rust-02 settings rows; the empty states of GET /api/agents and /api/feed/health and /api/notifications
+crates/web/src/views.rs,port,rust-25,Native API views with Python fallback: GET and POST /api/config through the rust-02 settings rows; GET /api/agents with its stored runs; GET /api/notifications with stored items while the feed is empty; GET /api/feed/health for feed tool sources and their direct receipt (no live adapters)

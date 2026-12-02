@@ -75,11 +75,20 @@ def apply_setup(root: Path, setup: dict[str, Any] | None) -> None:
         store.write_yaml(root / "settings.yaml", setup["settings"])
     if "role" in setup:
         store.write_yaml(root / "machine.yaml", {"role": setup["role"]})
+    for f in setup.get("files", []):
+        target = root / f["path"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if f["sealed"]:
+            store.write_text(target, f["text"])
+        else:
+            target.write_text(f["text"])
 
 
 def clear_setup(root: Path, setup: dict[str, Any] | None) -> None:
     if not setup:
         return
+    for f in setup.get("files", []):
+        (root / f["path"]).unlink(missing_ok=True)
     if "settings" in setup:
         (root / "settings.yaml").unlink(missing_ok=True)
     if "role" in setup:
