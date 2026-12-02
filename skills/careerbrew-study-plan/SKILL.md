@@ -13,8 +13,9 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 2. **Rank gaps** by (loop weight × gap size). A round every target company has comes first.
 3. **Pick resources**, one or two per gap, each with a link and a time cost. Prefer free and owner-owned material: careerbrew cards (`careerbrew cards`), drills (`careerbrew-interview-drill`), the Tech Interview Handbook, `knowledge/`. Name a paid book or course only with its price.
 4. **Add proof projects**: one shipped artifact per main gap (for example a public design doc of one of the owner's own systems), so staff evidence comes from real work, not only study.
-5. **Schedule** into weekly blocks inside the owner's hours, gaps first, then mock loops before each application wave. Each block names its done check (a graded drill, a mock score, a written doc).
-6. **Measure.** Log time not timed by careerbrew with `careerbrew jobs hours <h> --kind prep`; report the week with `careerbrew jobs week`.
+5. **Learning rules, with sources.** Spread each topic over weeks (spacing: Cepeda et al. 2006); test with graded drills, not rereading (practice testing: Dunlosky et al. 2013); mix round types in one week (interleaving: Kornell and Bjork 2008); drill the weakest round with feedback (deliberate practice: Ericsson et al. 1993). Cover every staff loop part: system design, behavioral scope and influence, and a technical deep dive of one of the owner's own systems.
+6. **Schedule** into weekly blocks inside the owner's hours, gaps first, then mock loops before each application wave. Each block names its done check (a graded drill, a mock score, a written doc).
+7. **Measure.** Log time not timed by careerbrew with `careerbrew jobs hours <h> --kind prep`; report the week with `careerbrew jobs week`.
 
 Rules:
 - Never claim a skill is ready without a graded drill or mock.

@@ -13,12 +13,13 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 2. **Start from known files.** Reuse `knowledge/companies/*.yaml` (sourced loops). For each other candidate, open the official careers page or handbook first, then a public guide (interviewing.io, Hello Interview, Tech Interview Handbook). Use the `careerbrew-browser-research` skill for pages that need JavaScript.
 3. **Keep only companies with proof** that they hire remote engineers in the owner's country (a posting or policy page). Drop the rest and list them under "Dropped" with the reason.
 4. **Pay.** Use the levels.fyi MCP (see `careerbrew-job-hunt`) or a posted range; write "unknown" rather than guess. Mark pay below the owner's floor.
-5. **One row per company:** name, kind, fit reason (cite the owner's skills or shipped work), remote evidence URL, pay with source, loop steps in order (screen, coding style, take-home or live, system design, behavioral, staff extras such as a written doc or a project deep dive), AI-use rule, tier. Mark each fact official or third-party.
+5. **One row per company:** name, kind, fit reason (cite the owner's skills or shipped work), remote evidence URL, pay with source, loop steps in order (screen, coding style, take-home or live, system design, behavioral, staff extras such as a written doc or a project deep dive), AI-use rule, tier. Link a source for each fact (one link per cell, not one per row), mark it official or third-party, and add the date you checked the row.
 6. **Tier them.** Practice: lower stakes, loop like a target. Target: strong fit, pay at the floor or above. Dream: highest bar; only after a target onsite passes.
 7. **Keep the knowledge.** For a company the owner picks as target or dream, run `careerbrew-company-research` so its loop lands in `knowledge/companies/` and the interview coach can use it.
 
 Rules:
 - At least 12 sourced companies before you call the list done; if fewer exist, say how many and why.
+- Put any source that redirects, is older than 2025, or could not be opened in an "Unverified" section, never as a pass.
 - Loops change often: show the date you checked each one, and tell the owner to confirm with the recruiter.
 
 <!-- careerbrew:dual-host-shared-memory -->

@@ -21,6 +21,7 @@ The constraint that shapes everything: each company gives about one interview lo
 
 Rules:
 - Never apply or message anyone for the user. Draft only.
+- To plan the whole switch (strategy, a company list with loops, a study plan), use `careerbrew-switch-strategy`, `careerbrew-company-shortlist` and `careerbrew-study-plan`.
 - Never suggest a dream company before the dream gate passes. Explain the cost: the loop is gone for the season.
 - Each claim about fit cites the posting's skills or the Want features.
 
