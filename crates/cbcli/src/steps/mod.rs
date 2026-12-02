@@ -63,6 +63,7 @@ pub mod rust23;
 pub mod rust24;
 pub mod rust25;
 pub mod rust28a;
+pub mod rust28absorb;
 pub mod rust28b;
 pub mod rust28b2;
 pub mod rust28b2_indie;
