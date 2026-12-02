@@ -1021,7 +1021,7 @@ pub fn notifications_get(ctx: &Context) -> Option<J> {
         }
     }
     // Newest first, then open before closed, unread first, by priority (both stable).
-    rows.sort_by(|a, b| b.0.cmp(&a.0));
+    rows.sort_by_key(|a| std::cmp::Reverse(a.0));
     rows.sort_by_key(|r| (!OPEN.contains(&r.1.as_str()), r.1 != "new", -r.2));
     let stored_status = |r: &[(Canon, Canon)]| match mget(r, "status") {
         Some(Canon::Str(s)) => Some(s.clone()),
