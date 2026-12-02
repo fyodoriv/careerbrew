@@ -269,6 +269,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         again: AGAIN,
         pass: "pass",
         headline: format!("checkup: {}/{total} passed", total - bad),
+        terms: &[],
     };
     finish_checks(ctx, &checks, &rows, pages, &kept, &root_text)
 }

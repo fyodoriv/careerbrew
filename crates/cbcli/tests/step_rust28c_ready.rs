@@ -1,6 +1,7 @@
 //! rust-28c native `machine ready`: parity with the Python CLI in synthetic
 //! homes for "machine.ready". Each case scans the checkout with no terms, on
-//! both sides, so the file count in the last row is compared too.
+//! both sides, so the file count in the last row is compared too. A plugin
+//! case scans with the plugin's terms.
 mod common;
 
 use common::*;
@@ -97,9 +98,9 @@ fn machine_ready_writes_after_earlier_pages_like_python() {
     assert_same(&h, &["machine", "ready"], true, "machine.ready");
 }
 
-/// A redaction input (a profile) goes to Python.
+/// A profile is a redaction input: its name and employer become terms.
 #[test]
-fn machine_ready_refuses_what_it_cannot_match() {
+fn machine_ready_reads_a_profile_like_python() {
     strict(NOW);
     let h = home(
         "rust28c-ready-profile",
@@ -110,6 +111,87 @@ fn machine_ready_refuses_what_it_cannot_match() {
             ("profile.yaml", "name: Synthetic Person\n"),
         ],
     );
+    assert_same(&h, &["machine", "ready"], true, "machine.ready");
+}
+
+/// Writes one file into the home's snapshot, which every run restores.
+fn plant(h: &Home, rel: &str, text: &str) {
+    let path = h._dir.path().join("snap/data").join(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+/// A company plugin made by `plugin new`: its ladder, terms and evidence
+/// file are read, and every line and summary field is redacted with its
+/// term. Pages on and off.
+#[test]
+fn machine_ready_reads_an_installed_plugin_like_python() {
+    strict(NOW);
+    let h = home(
+        "rust28c-ready-plugin",
+        &[&["plugin", "new", "Zyxquo", "--no-prompt"]],
+        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    );
+    assert_same(&h, &["machine", "ready"], true, "machine.ready");
+    let h = home(
+        "rust28c-ready-plugin-text",
+        &[
+            &["machine", "set", "corporate"],
+            &["plugin", "new", "Zyxquo", "--no-prompt"],
+        ],
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "profile.yaml",
+                "name: Synthetic Person\nemployer: Zyxquo Labs\nemail: a@example.com\n",
+            ),
+            ("sensitive-terms.txt", "# synthetic\nQwvortex\n"),
+        ],
+    );
+    assert_same(&h, &["machine", "ready"], true, "machine.ready");
+}
+
+/// A plugin edited after its install: a real ladder (verify fails), a
+/// per-person evidence entry and a second term.
+#[test]
+fn machine_ready_reads_an_edited_plugin_like_python() {
+    strict(NOW);
+    let h = home(
+        "rust28c-ready-edited",
+        &[&["plugin", "new", "Zyxquo", "--no-prompt"]],
+        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    );
+    let ladder = "plugins/zyxquo/ladders/zyxquo-eng.yaml";
+    let text = std::fs::read_to_string(h._dir.path().join("snap/data").join(ladder)).unwrap();
+    plant(
+        &h,
+        ladder,
+        &text.replace("window_months: 12", "window_months: 6"),
+    );
+    plant(
+        &h,
+        "plugins/zyxquo/evidence.yaml",
+        "sources:\n- kind: git\n  path: ~/synthetic/repo\n  authors: [a@example.com]\n",
+    );
+    plant(
+        &h,
+        "plugins/zyxquo/sensitive-terms.txt",
+        "# synthetic\nZyxquo\nQwvortex\n",
+    );
+    assert_same(&h, &["machine", "ready"], true, "machine.ready");
+}
+
+/// A hidden file in a globbed plugin folder goes to Python.
+#[test]
+fn machine_ready_refuses_what_it_cannot_match() {
+    strict(NOW);
+    let h = home(
+        "rust28c-ready-hidden",
+        &[&["plugin", "new", "Zyxquo", "--no-prompt"]],
+        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    );
+    plant(&h, "plugins/zyxquo/ladders/.notes", "synthetic\n");
     assert_same(&h, &["machine", "ready"], false, "machine.ready");
     assert_refused(&h, &["machine", "ready"], "machine.ready");
 }

@@ -22,9 +22,10 @@
 //! - an earlier run page reads differently natively (`unowned::summaries`),
 //!   or the clock or zone could differ from Python's;
 //! - stdout may not be UTF-8 for non-ASCII output.
+use super::machine_facts;
 use super::unowned::{
-    canon_int, clean_text, emit_fields, html_esc, json_int, ok, printable, repo_root,
-    reports_folder, review_clock_ok, shown_root, summaries, PAGE_CSS,
+    canon_int, emit_fields, html_esc, json_int, ok, printable, reports_folder, review_clock_ok,
+    shown_root, summaries, PAGE_CSS,
 };
 use super::Ctx;
 use crate::args::Parsed;
@@ -33,7 +34,6 @@ use crate::Outcome;
 use careerbrew_setup::serde_json::{json, Value};
 use careerbrew_setup::value;
 use careerbrew_vault::canon::Canon;
-use std::path::Path;
 
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
@@ -42,13 +42,27 @@ pub const COMMANDS: &[&str] = &["machine.ready"];
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, _args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() || name != "machine.ready" {
+    if name != "machine.ready" {
         return None;
     }
     machine_ready(ctx)
 }
 
 const KEEP_PER_RUN: usize = 20;
+
+/// `report._clean`: whitespace folded, redacted, cut to 300 characters.
+fn clean_text(text: &str, terms: &[String]) -> Json {
+    let joined = text.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
+    let red = careerbrew_policy::outputs::redact(&joined, terms);
+    Json::Str(red.chars().take(300).collect())
+}
+
+/// `say` once per line: each printed line redacted on its own.
+fn say_lines(text: &str, terms: &[String]) -> String {
+    text.lines()
+        .map(|line| careerbrew_policy::outputs::redact(line, terms) + "\n")
+        .collect()
+}
 const AGAIN: &str = "careerbrew machine ready";
 const TITLE: &str = "Corporate readiness";
 
@@ -66,126 +80,6 @@ fn py_list(items: &[String]) -> Option<String> {
         out.push(format!("'{item}'"));
     }
     Some(format!("[{}]", out.join(", ")))
-}
-
-/// True when a job-hunt folder holds a data file (`machine._data_files`);
-/// None for a symlink anywhere below it.
-fn has_data(dir: &Path) -> Option<bool> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Some(false);
-    };
-    for entry in entries {
-        let path = entry.ok()?.path();
-        let meta = std::fs::symlink_metadata(&path).ok()?;
-        if meta.file_type().is_symlink() {
-            return None;
-        }
-        if meta.is_dir() {
-            if has_data(&path)? {
-                return Some(true);
-            }
-        } else if meta.is_file() {
-            let name = path.file_name()?.to_string_lossy().into_owned();
-            if name != ".DS_Store" && !(name.starts_with('.') && name.ends_with(".lock")) {
-                return Some(true);
-            }
-        }
-    }
-    Some(false)
-}
-
-/// `settings.get(key, default)` as text; None for a non-text value.
-fn setting_text(settings: &Value, key: &str, default: &str) -> Option<String> {
-    match settings.get(key) {
-        None => Some(default.into()),
-        Some(Value::String(text)) => Some(text.clone()),
-        Some(_) => None,
-    }
-}
-
-/// `machine.readiness()` with no plugin installed and no profile.
-fn facts(ctx: &Ctx) -> Option<Value> {
-    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let store = context.store();
-    let settings = match store
-        .read_yaml(
-            &ctx.root.join("settings.yaml"),
-            Canon::Map(Vec::new()),
-            false,
-        )
-        .ok()?
-    {
-        Canon::Null => json!({}),
-        value @ Canon::Map(_) => value::from_canon(&value),
-        _ => return None,
-    };
-    let mut personal = false;
-    for dir in careerbrew_setup::machine::PERSONAL_DIRS {
-        personal |= has_data(&ctx.root.join(dir))?;
-    }
-    let ladders = careerbrew_career::promo::ladders().ok()?;
-    let ladder = setting_text(&settings, "ladder", "generic-swe")?;
-    let target = setting_text(&settings, "target_level", "senior")?;
-    if target.chars().any(|c| !(' '..='~').contains(&c)) {
-        return None; // `report._clean` splits on Unicode whitespace
-    }
-    if target.chars().any(|c| !(' '..='~').contains(&c)) {
-        return None; // `report._clean` splits on Unicode whitespace
-    }
-    let active = ladders.get(&ladder).cloned().unwrap_or_else(|| json!({}));
-    let origin = match active.get("origin") {
-        None => String::new(),
-        Some(Value::String(text)) => text.clone(),
-        Some(_) => return None,
-    };
-    let levels = match active.get("levels") {
-        None => Vec::new(),
-        Some(Value::Array(items)) => items
-            .iter()
-            .map(|item| item.as_str().map(str::to_owned))
-            .collect::<Option<Vec<_>>>()?,
-        Some(_) => return None,
-    };
-    let synced: Vec<String> = context
-        .configured_targets()
-        .ok()?
-        .into_iter()
-        .filter(|target| !context.cloud_synced(target).is_empty())
-        .map(|target| target.to_string_lossy().into_owned())
-        .collect();
-    // Only the plugins' terms: with no plugin there are none.
-    let report = careerbrew_setup::leak_check::scan_repo(&repo_root()?, false, &[]);
-    if report
-        .findings
-        .iter()
-        .any(|(_, why)| why == "scan-incomplete")
-    {
-        return None;
-    }
-    let mut scan_files: Vec<String> = report.findings.iter().map(|(p, _)| p.clone()).collect();
-    scan_files.sort();
-    scan_files.dedup();
-    Some(json!({
-        "role": careerbrew_setup::machine::role().ok()?,
-        "profile_exists": false,
-        "job_hunt_fields": false,
-        "profile_name": null,
-        "profile_employer": null,
-        "personal_data": personal,
-        "installed": false,
-        "verified": false,
-        "real_ladder": false,
-        "active_origin": origin,
-        "target_level": target,
-        "active_levels": levels,
-        "cloud": context.cloud_synced(&ctx.root),
-        "synced_targets": synced,
-        "shared": [],
-        "terms_count": 0,
-        "scan_ok": report.findings.is_empty(),
-        "files_scanned": report.files_scanned,
-        "scan_files": scan_files,
-    }))
 }
 
 /// `settings.yaml`'s `run_pages` (default on) and a `timezone` Python and
@@ -332,21 +226,22 @@ fn page(run: &Run, when: &str, checks: &Checks) -> String {
 }
 
 /// `{f: _clean(item.f) for f in fields}` with the keys sorted.
-fn item_json(item: &Item, kind: &str) -> Json {
-    let mut pairs = vec![("command".to_owned(), clean_text(&item.command))];
+fn item_json(item: &Item, kind: &str, terms: &[String]) -> Json {
+    let mut pairs = vec![("command".to_owned(), clean_text(&item.command, terms))];
     if kind == "done" {
-        pairs.push(("evidence".to_owned(), clean_text("")));
+        pairs.push(("evidence".to_owned(), clean_text("", terms)));
     }
-    pairs.push(("id".to_owned(), clean_text(&item.id)));
-    pairs.push(("label".to_owned(), clean_text(&item.label)));
+    pairs.push(("id".to_owned(), clean_text(&item.id, terms)));
+    pairs.push(("label".to_owned(), clean_text(&item.label, terms)));
     if kind == "blockers" {
-        pairs.push(("why".to_owned(), clean_text(item.why)));
+        pairs.push(("why".to_owned(), clean_text(item.why, terms)));
     }
     Json::Object(pairs)
 }
 
 /// `json.dumps({**summary(r, page), "seq": seq}, indent=1, sort_keys=True)`.
 fn summary(run: &Run, page: &str, seq: i64, checks: &Checks) -> String {
+    let terms = checks.terms;
     let mut counts: Vec<(String, Json)> = run
         .counts
         .iter()
@@ -354,7 +249,7 @@ fn summary(run: &Run, page: &str, seq: i64, checks: &Checks) -> String {
         .collect();
     counts.sort_by(|a, b| a.0.cmp(&b.0));
     let list = |items: &[Item], kind: &str| {
-        Json::Array(items.iter().map(|it| item_json(it, kind)).collect())
+        Json::Array(items.iter().map(|it| item_json(it, kind, terms)).collect())
     };
     let status = if run.blockers.is_empty() {
         "ok"
@@ -366,11 +261,11 @@ fn summary(run: &Run, page: &str, seq: i64, checks: &Checks) -> String {
         ("blockers".into(), list(&run.blockers, "blockers")),
         (
             "commands".into(),
-            Json::Array(vec![clean_text(checks.again)]),
+            Json::Array(vec![clean_text(checks.again, terms)]),
         ),
         ("counts".into(), Json::Object(counts)),
         ("done".into(), list(&run.done, "done")),
-        ("headline".into(), clean_text(&run.headline)),
+        ("headline".into(), clean_text(&run.headline, terms)),
         ("id".into(), Json::Str(run.id.clone())),
         ("next".into(), list(&run.next, "next")),
         ("page".into(), Json::Str(page.into())),
@@ -378,7 +273,7 @@ fn summary(run: &Run, page: &str, seq: i64, checks: &Checks) -> String {
         ("run".into(), Json::Str(checks.run.into())),
         ("seq".into(), Json::Number(seq.to_string())),
         ("status".into(), Json::Str(status.into())),
-        ("title".into(), clean_text(checks.title)),
+        ("title".into(), clean_text(checks.title, terms)),
     ]))
 }
 
@@ -410,7 +305,9 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
         Vec::new()
     };
     let root_text = shown_root(ctx)?;
-    let facts = facts(ctx)?;
+    let facts = machine_facts::readiness(ctx)?;
+    let plugins = machine_facts::plugins()?;
+    let terms = machine_facts::sensitive_terms(ctx, &plugins)?;
     let mut rows = careerbrew_setup::machine::readiness_rows(&facts);
     // The level row's fix prints the levels as Python's list `repr`.
     let levels = value::strings(facts.get("active_levels"));
@@ -441,6 +338,7 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
         again: AGAIN,
         pass: "ok  ",
         headline: format!("corporate readiness: {}/{total}", total - bad),
+        terms: &terms,
     };
     finish_checks(ctx, &checks, &checks_rows, pages, &kept, &root_text)
 }
@@ -461,6 +359,7 @@ pub(super) struct Checks<'a> {
     pub again: &'a str,
     pub pass: &'a str,
     pub headline: String,
+    pub terms: &'a [String],
 }
 
 /// The step lines (`run_say`) and `report.finish` of a checks run, given
@@ -537,7 +436,7 @@ pub(super) fn finish_checks(
         std::os::unix::fs::PermissionsExt::from_mode(0o700),
     );
     if !pages {
-        return ok(printable(lines)?, code);
+        return ok(printable(say_lines(&lines, checks.terms))?, code);
     }
     let now = careerbrew_feed::now();
     let at = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
@@ -561,12 +460,15 @@ pub(super) fn finish_checks(
     };
     let page_path = format!("{root_text}/out/reports/{id}.html");
     let status = if bad > 0 { "blocked" } else { "ok" };
-    let stdout = printable(format!(
-        "page: {page_path}\n{}: {status}: {headline}; {} done, {bad} blocker(s), {} next action(s); next: {} (agents: careerbrew report latest --json)\n",
-        checks.run,
-        done.len(),
-        next.len(),
-        next[0].command
+    let stdout = printable(say_lines(
+        &format!(
+            "page: {page_path}\n{}: {status}: {headline}; {} done, {bad} blocker(s), {} next action(s); next: {} (agents: careerbrew report latest --json)\n",
+            checks.run,
+            done.len(),
+            next.len(),
+            next[0].command
+        ),
+        checks.terms,
     ))?;
     let run = Run {
         at,

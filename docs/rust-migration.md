@@ -3604,9 +3604,24 @@ numbered row and item problems with graph problems in sheet order, a JSON
 file of the wrong shape, more than 2000 rows, and a file that is not UTF-8.
 Non-ASCII CSV text, JSON numbers or booleans, JSON that `serde_json` rejects,
 keys that meet after lowercasing, a value that would save a control
-character, a data-root file, a Google Sheets read, every absorb write, and
-all of `work linkedin` (a model call and a fresh Fernet token) still exit
-64, so Python runs them.
+character, a data-root file and a Google Sheets read still exit 64, so Python runs
+them.
+
+**rust-28e absorb write (2026-12-01, #452,
+`crates/cbcli/src/steps/rust28absorb.rs`):** `work project absorb` now runs
+in Rust for an agent's run (stdout is no terminal and no plugin is
+installed, so Python reads nothing) of a task id, a tracker key or a
+`#channel`, named or matched: it links the task (`link_task`), or adds the
+source when it is new and stamps it "ref only" (`add_source`, then `check`),
+under the same `work/.projects.yaml.lock`, in a plaintext or a sealed
+folder, with the same lines and `work.project` rows. The match, tie and
+unknown-project lines take no lock, as in Python. `work linkedin --since`
+with a value that is not a date prints Python's line (exit 2). Still Python
+(exit 64): a link, a file or an `owner/repo` ref, a terminal run or an
+installed plugin (Python then reads the source), saved sources that
+`normalize_sources` would rewrite or that hold a link, and every other
+`work linkedin` run (a model call). Both routes stay in the narrow row.
+Parity cases: `crates/cbcli/tests/step_rust28absorb.rs`.
 
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
 
@@ -3700,20 +3715,26 @@ or agent fragment, and settings it cannot read as Python does.
 
 **rust-28c, `machine.ready` (issue #388):** routes `native`
 (`crates/cbcli/src/steps/rust28c_ready.rs`, cases in
-`crates/cbcli/tests/step_rust28c_ready.rs`). It serves a data folder with no
-redaction input (no `profile.yaml`, `plugins.lock.json` or
-`sensitive-terms.txt`), so no plugin is installed and the plugin facts are
-fixed. The last row's repo scan uses the leak scan engine of
-`cargo xtask leak-check`, which moved to `crates/setup/src/leak_check.rs` so
-both share it. It prints the same rows, writes the same run page, summary and
-`report.write` row (or prints the step lines with `run_pages` off), and exits
-1 when a check fails. Earlier run pages set the write number (`seq`) and the
-id suffix of a page in the same second, and pages of this run past the newest
-twenty are pruned, as `report.write` does (wide since 2026-12-01). It exits 64
-for a redaction input, an earlier summary the native reader cannot match, a
-`scan-incomplete` scan (a staged visual snapshot), a symlink in a job-hunt
-folder, a clock or zone the crates could read differently, and a non-text or
-non-ASCII ladder, level or `target_level`.
+`crates/cbcli/tests/step_rust28c_ready.rs`). The last row's repo scan uses the
+leak scan engine of `cargo xtask leak-check`, which moved to
+`crates/setup/src/leak_check.rs` so both share it. It prints the same rows,
+writes the same run page, summary and `report.write` row (or prints the step
+lines with `run_pages` off), and exits 1 when a check fails. Earlier run pages
+set the write number (`seq`) and the id suffix of a page in the same second,
+and pages of this run past the newest twenty are pruned, as `report.write`
+does (wide since 2026-12-01). Since 2026-12-02 (issue #452) it also serves a
+data folder with a profile, a terms file or installed company plugins: the
+facts module `crates/cbcli/src/steps/machine_facts.rs` reads the profile, the
+plugins and their lock hashes, the base, plugin and user ladders
+(`promo.ladders`), the per-person evidence check, the plugins' terms (also
+the scan's terms) and `privacy.sensitive_terms`, which redacts every printed
+line and summary field. It exits 64 for an earlier summary the native reader
+cannot match, a `scan-incomplete` scan (a staged visual snapshot), a symlink
+in a job-hunt folder, a clock or zone the crates could read differently, a
+non-text or non-ASCII ladder, level or `target_level`, a plugin `provides`
+pattern other than a plain path or one `*` in its last part (or a match that
+is a folder, a symlink or a hidden name), a ladder holding a float, and a
+profile that is not a map.
 
 **rust-28b wave 1 (2026-11-30).** Step module `rust28b` serves only the error
 lines Python prints before any git, refresh or plugin work:
@@ -3747,6 +3768,14 @@ labels), an agentbrew state file it could read otherwise, and text output
 with a redaction input. `day.start` stays in the narrow row: the plain day
 start (the plan, the shell preflight, the sign-in probe and the morning
 handoff) and `--fix` still run in Python.
+
+**rust-28h prep, a callable day log (2026-12-02, #452).** The native start
+needs `daylog.save()` from another handler. `steps/rust28c.rs` now exposes
+it as `prepare_save(ctx, extra)` (every check and the whole log before any
+write) and `SavedLog::write` (the focus plan write, the `day.plan` rows, the
+log file and the `day.log` row), plus the facts `runs.start` reads (next
+workday, planned, due soon, overdue tasks). `day send`, `day pm-grade` and
+`work focus` call the same code, so their parity cases are the control.
 
 **rust-28b wave 2 (2026-12-01, #387).** All five now route `native` (262 of
 263 with main), in step module `rust28b2` (`crates/cbcli/src/steps/rust28b2.rs`). The
