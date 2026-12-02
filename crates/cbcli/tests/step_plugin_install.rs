@@ -1,0 +1,108 @@
+//! Native `plugin add <folder>` of a full company plugin (issue #452):
+//! parity with the Python CLI in synthetic homes. The plugin folder sits in
+//! the synthetic HOME, so every run sees the same path.
+mod common;
+
+use common::*;
+
+const NOW: &str = "2026-11-30T09:00:00";
+
+const MANIFEST: &str = "name: zyxquo
+version: 0.1.0
+description: 'Zyxquo: ladder, connectors, sensitive terms, and data policy.'
+provides:
+  ladders: ladders/*.yaml
+  evidence_sources: evidence.yaml
+sensitive_terms: sensitive-terms.txt
+settings_defaults:
+  ladder: zyxquo-eng
+connector_defaults:
+  jira:
+    base_url: https://jira.zyxquo.example.com
+policy:
+  allowed_routes:
+  - local
+  allowed_connectors:
+  - jira
+  - github
+  export_to_personal: none
+  agent_may_read_business: false
+";
+
+/// Writes the plugin folder into the home's snapshot (every run restores
+/// it) and returns its path as the runs see it.
+fn plant_plugin(h: &Home, manifest: &str) -> String {
+    let folder = h._dir.path().join("snap/home/zyxquo-plugin");
+    let generic =
+        std::fs::read_to_string(repo().join("knowledge/ladders/generic-swe.yaml")).unwrap();
+    for (rel, text) in [
+        ("careerbrew-plugin.yaml", manifest.to_owned()),
+        (
+            "ladders/zyxquo-eng.yaml",
+            generic.replace("id: generic-swe", "id: zyxquo-eng"),
+        ),
+        ("evidence.yaml", "sources: []\n".to_owned()),
+        (
+            "sensitive-terms.txt",
+            "# synthetic\nZyxquo\nQwvortex\n".to_owned(),
+        ),
+        (".git/HEAD", "ref: refs/heads/main\n".to_owned()),
+    ] {
+        let path = folder.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    h.home.join("zyxquo-plugin").display().to_string()
+}
+
+fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
+    prepare_setup(&Setup { id, cli: &[], files })
+}
+
+/// A full plugin folder (ladder, terms, policy, connector and settings
+/// defaults, a `.git` folder left out): a plaintext home, a sealed home and
+/// a home with a profile, whose line is redacted.
+#[test]
+fn plugin_add_installs_a_full_plugin_like_python() {
+    strict(NOW);
+    for h in [
+        home(
+            "plugin-install-plain",
+            &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+        ),
+        home(
+            "plugin-install-sealed",
+            &[("settings.yaml", "timezone: Etc/UTC\nladder: generic-swe\n")],
+        ),
+        home(
+            "plugin-install-profile",
+            &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Etc/UTC\nladder: my-own\n"),
+                ("profile.yaml", "name: Synthetic Person\nemployer: Zyxquo Labs\n"),
+            ],
+        ),
+    ] {
+        let folder = plant_plugin(&h, MANIFEST);
+        assert_same(&h, &["plugin", "add", &folder], true, "plugin.add");
+        assert_same(
+            &h,
+            &["plugin", "add", &folder, "--allow-exec"],
+            true,
+            "plugin.add",
+        );
+    }
+}
+
+/// A plugin that extends another goes to Python.
+#[test]
+fn plugin_add_refuses_what_it_cannot_match() {
+    strict(NOW);
+    let h = home(
+        "plugin-install-extends",
+        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    );
+    let folder = plant_plugin(&h, &format!("{MANIFEST}extends: other\n"));
+    assert_same(&h, &["plugin", "add", &folder], false, "plugin.add");
+    assert_refused(&h, &["plugin", "add", &folder], "plugin.add");
+}

@@ -3718,6 +3718,21 @@ pattern other than a plain path or one `*` in its last part (or a match that
 is a folder, a symlink or a hidden name), a ladder holding a float, and a
 profile that is not a map.
 
+**rust-28c, `plugin.add` of a full plugin folder (issue #452):** when the
+narrow `rust07` handler refuses, `crates/cbcli/src/steps/plugin_install.rs`
+serves `plugin add <folder>` (cases in
+`crates/cbcli/tests/step_plugin_install.rs`). It ports `plugins.add` for a
+local folder with no plugin installed yet: the copy to `plugins/<name>`
+without `.git` (mode 700), the `settings_defaults` for `ladder` and
+`target_level`, the lock entry, the `plugin.add` row, and the printed line
+redacted with the terms Python reads after the install. It works in a
+plaintext or sealed data folder and with a profile. `machine new-user` reuses
+its `prepare` and `apply`. It exits 64 for a git URL (Python clones it), an
+installed plugin or a lock that is not empty, a folder with a symlink or
+special file, a manifest that extends another plugin or provides commands,
+an existing `plugins/<name>`, staging folder or agent fragment, and settings
+that would not dump to plain ASCII.
+
 **rust-28b wave 1 (2026-11-30).** Step module `rust28b` serves only the error
 lines Python prints before any git, refresh or plugin work:
 `day.start --fix --update-only` and `machine.new-user` with no `--plugin` and
