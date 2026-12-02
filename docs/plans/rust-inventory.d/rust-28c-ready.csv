@@ -1,2 +1,3 @@
-crates/cbcli/src/steps/rust28c_ready.rs,keep-native,rust-00,native CLI handler owned by step rust-28c (machine ready with no redaction input; earlier run pages set seq and id and are pruned)
-crates/cbcli/tests/step_rust28c_ready.rs,keep-native,rust-00,native CLI parity cases for machine ready; earlier run pages; refused redaction input
+crates/cbcli/src/steps/rust28c_ready.rs,keep-native,rust-00,native CLI handler owned by step rust-28c (machine ready; earlier run pages set seq and id and are pruned; redacted with profile and plugin terms)
+crates/cbcli/tests/step_rust28c_ready.rs,keep-native,rust-00,native CLI parity cases for machine ready; earlier run pages; profile; installed and edited plugins; refused hidden plugin file
+crates/cbcli/src/steps/machine_facts.rs,keep-native,rust-00,native readiness facts and redaction terms with company plugins installed (machine ready and new-user)
