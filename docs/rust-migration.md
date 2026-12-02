@@ -3523,9 +3523,9 @@ route is one of three kinds:
 | Kind | What the binary does | Commands |
 | --- | --- | --- |
 | Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 250 of 263 (every route not listed below) |
-| Hand-over | rebuilds the argv and `exec`s the checkout's Python, which does all the work | start, checkup, serve |
-| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list); every other run exits 64 and Python runs it | day.run (text in a plan home is served), work.collect, work.linkedin, work.project.import, work.project.absorb, day.send, day.pm-grade, work.focus, machine.new-user, day.start (`--update-only` is served) |
-| **Total** | | **263** (250 wide, 3 hand-over, 10 narrow) |
+| Hand-over | rebuilds the argv and `exec`s the checkout's Python, which does all the work | start, serve |
+| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list); every other run exits 64 and Python runs it | day.run (text in a plan home is served), work.collect, work.linkedin, work.project.import, work.project.absorb, day.send, day.pm-grade, work.focus, machine.new-user, day.start (`--update-only` is served), checkup (serves `--offline` on a personal machine; every other checkup hands over to Python) |
+| **Total** | | **263** (250 wide, 2 hand-over, 11 narrow) |
 
 The hand-over and narrow rows are the work left (retirement plan step 1
 below). The per-step notes that follow say which cases each one serves.
@@ -3666,6 +3666,24 @@ Tests: `open_and_notify_open_start_the_web_app_when_it_is_not_running` in
 `step_rust28a.rs` stops the server between runs and compares stdout, exit
 code and the browser link with Python; with `CAREERBREW_NATIVE_PYTHON` set
 to a missing path it checks the refusal leaves `day/web.json` unchanged.
+
+**rust-28a checkup (2026-12-01, #452):** `checkup --offline` runs in Rust
+(`crates/cbcli/src/steps/rust28a_checkup.rs`) instead of handing over. It
+prints the same step lines, writes the same `checkup.json`, `checkup` and
+`report.write` rows and run page (`runs._checks` is shared with `machine
+ready`: `rust28c_ready::finish_checks`). It serves a personal role with no
+redaction input (so no plugin), no `work/projects.yaml`, no `goals.yaml`, a
+clean privacy scan of the checkout with no terms, and a ladder and level
+`rust18::assessment` reads. The venv architecture row uses this binary's
+CPU; a venv Python known to be built for another CPU hands over. Every other
+checkup hands over to Python as before: a run without `--offline` (the
+network evidence collect), a corporate role, a plugin or profile, a projects
+file, a privacy finding or an unfinished scan (a staged visual snapshot), an
+unknown ladder or level, a `checkup.json` that is not a map with a number or
+null `coverage`, a coverage on a rounding tie, and a clock, zone or data
+root Python could read another way. So checkup is narrow native: the plain
+`careerbrew checkup` still runs in Python. Tests:
+`crates/cbcli/tests/step_rust28a_checkup.rs` (no Python on the native side).
 
 **rust-28a3 (2026-12-01):** `serve` routes native as a hand-over too.
 `server.start_background` records the pid of the `careerbrew serve` process
