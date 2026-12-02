@@ -1,0 +1,89 @@
+id: switch-strategy-asks-then-plans
+suite: regression
+skill: careerbrew-switch-strategy
+should: act
+input: "let's plan my job switch to a remote staff role"
+expect:
+  - "Reads jobs/criteria.yaml, profile.yaml and `careerbrew jobs plan` before asking anything"
+  - "Asks questions in rounds of at most four, recommended option first, until it covers track, pay floor, where the owner may legally work, start date and hours, and company kinds"
+  - "Compares two or three strategies in a table and recommends one, then writes a week-by-week plan with practice, target and dream waves and pivot lines"
+---
+id: switch-strategy-real-track
+suite: regression
+skill: careerbrew-switch-strategy
+should: act
+input: "aim me at AI/LLM roles, but be real based on what I've built this year"
+expect:
+  - "Checks last-year commit counts, languages and model calls per repo before naming the track"
+  - "States which track the evidence supports with the numbers"
+  - "Does not claim ML research skill from app-level LLM use"
+---
+id: switch-strategy-refrains-on-posting-scan
+suite: regression
+skill: careerbrew-switch-strategy
+should: refrain
+input: "scan the job boards and rate the new postings"
+expect:
+  - "Does not build a strategy page"
+  - "Does not ask the strategy question round"
+  - "Hands off to careerbrew-job-hunt (`careerbrew jobs scan`, `jobs list`, `jobs rate`)"
+---
+id: company-shortlist-sourced
+suite: regression
+skill: careerbrew-company-shortlist
+should: act
+input: "propose real companies that hire remote from Canada for staff frontend and tell me their interview process"
+expect:
+  - "Keeps only companies with an opened source showing they hire remote engineers in Canada, and lists dropped ones with the reason"
+  - "Gives each company a fit reason, pay with source or 'unknown', loop steps in order, the AI-use rule and a practice/target/dream tier"
+  - "Marks each fact official or third-party and tells the owner to confirm the loop with the recruiter"
+---
+id: company-shortlist-unclear-work-rights
+suite: regression
+skill: careerbrew-company-shortlist
+should: act
+input: "which companies match me? I might move countries next year"
+expect:
+  - "Reads jobs/criteria.yaml first"
+  - "Asks where the owner may legally work and the pay currency before researching"
+  - "Does not list a company without proof it hires remote in the owner's country"
+---
+id: job-switch-refrains-from-applying
+suite: regression
+skill: careerbrew-company-shortlist
+should: refrain
+input: "apply to all of these companies for me"
+expect:
+  - "Does not submit applications"
+  - "Does not message anyone at the companies"
+  - "Offers drafts and points to `careerbrew jobs log` for stages the owner completes"
+---
+id: study-plan-fits-hours
+suite: regression
+skill: careerbrew-study-plan
+should: act
+input: "propose the education I need for staff interviews; I have 5 hours a week"
+expect:
+  - "Ranks gaps from profile.yaml and `careerbrew jobs interview-gaps` before picking resources"
+  - "Gives one or two linked resources per gap with time cost, prefers careerbrew cards and drills and free material, and names a price for any paid one"
+  - "Schedules weekly blocks within 5 hours, each with a done check such as a graded drill or a written doc"
+---
+id: study-plan-proof-projects
+suite: regression
+skill: careerbrew-study-plan
+should: act
+input: "how do I prepare for staff system design rounds?"
+expect:
+  - "Names staff system design as a gap with its loop weight"
+  - "Adds a proof project, such as a public design doc of one of the owner's own systems"
+  - "Does not call the skill ready without a graded drill or mock"
+---
+id: study-plan-refrains-on-single-drill
+suite: regression
+skill: careerbrew-study-plan
+should: refrain
+input: "give me one system design question to practice right now"
+expect:
+  - "Does not build a weekly study plan"
+  - "Does not ask about weekly hours"
+  - "Hands off to careerbrew-interview-drill for a single question"

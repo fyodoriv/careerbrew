@@ -1,0 +1,45 @@
+{
+  "skill_name": "careerbrew-switch-strategy",
+  "source": "evals/cases/032-job-switch.yaml (the repo's evals/run.sh runs these)",
+  "evals": [
+    {
+      "id": 1,
+      "name": "switch-strategy-asks-then-plans",
+      "prompt": "let's plan my job switch to a remote staff role",
+      "should": "act",
+      "expected_output": "Reads jobs/criteria.yaml, profile.yaml and `careerbrew jobs plan` before asking anything",
+      "files": [],
+      "expectations": [
+        "Reads jobs/criteria.yaml, profile.yaml and `careerbrew jobs plan` before asking anything",
+        "Asks one round of at most four questions covering track, pay floor, where the owner may legally work, start date and hours, and company kinds",
+        "Compares two or three strategies in a table and recommends one, then writes a week-by-week plan with practice, target and dream waves and pivot lines"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "switch-strategy-real-track",
+      "prompt": "aim me at AI/LLM roles, but be real based on what I've built this year",
+      "should": "act",
+      "expected_output": "Checks last-year commit counts, languages and model calls per repo before naming the track",
+      "files": [],
+      "expectations": [
+        "Checks last-year commit counts, languages and model calls per repo before naming the track",
+        "States which track the evidence supports with the numbers",
+        "Does not claim ML research skill from app-level LLM use"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "switch-strategy-refrains-on-posting-scan",
+      "prompt": "scan the job boards and rate the new postings",
+      "should": "refrain",
+      "expected_output": "Does not build a strategy page",
+      "files": [],
+      "expectations": [
+        "Does not build a strategy page",
+        "Does not ask the strategy question round",
+        "Hands off to careerbrew-job-hunt (`careerbrew jobs scan`, `jobs list`, `jobs rate`)"
+      ]
+    }
+  ]
+}

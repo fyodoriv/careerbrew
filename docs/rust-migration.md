@@ -3524,7 +3524,7 @@ route is one of three kinds:
 | --- | --- | --- |
 | Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 250 of 263 (every route not listed below) |
 | Hand-over | rebuilds the argv and `exec`s the checkout's Python, which does all the work | start, serve |
-| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list); every other run exits 64 and Python runs it | day.run (text in a plan home is served), work.collect (gh sources with run pages off are served), work.linkedin, work.project.import, work.project.absorb, day.send, day.pm-grade, work.focus, machine.new-user, day.start (`--update-only` is served), checkup (serves `--offline` on a personal machine; every other checkup hands over to Python) |
+| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list); every other run exits 64 and Python runs it | day.run (text in a plan home is served), work.collect (gh sources with run pages off are served), work.linkedin, work.project.import, work.project.absorb, day.send, day.pm-grade, work.focus, machine.new-user, day.start (`--update-only` and a `--fix` that changes nothing are served), checkup (serves `--offline` on a personal machine; every other checkup hands over to Python) |
 | **Total** | | **263** (250 wide, 2 hand-over, 11 narrow) |
 
 The hand-over and narrow rows are the work left (retirement plan step 1
@@ -3801,6 +3801,23 @@ labels), an agentbrew state file it could read otherwise, and text output
 with a redaction input. `day.start` stays in the narrow row: the plain day
 start (the plan, the shell preflight, the sign-in probe and the morning
 handoff) and `--fix` still run in Python.
+
+**rust-28b, `day.start --fix` (2026-12-02, #452).** The GitHub connector
+repair now runs in Rust when it changes nothing
+(`crates/cbcli/src/steps/rust28b_fix.rs`, cases in
+`crates/cbcli/tests/step_rust28b.rs`): the missing `--yes` refusal, a
+missing or malformed Claude config (`CAREERBREW_CLAUDE_CONFIG`), every
+refusal of the strict server reader, and a config with no GitHub connector,
+in text or `--json`, with the same lock file next to the config. It exits
+64 when a GitHub-like server meets an empty launchd `GITHUB_TOKEN` (the
+repair writes a header helper that names Python's interpreter), for a TOML
+or `~user` path, a JSON file only Python reads (NaN), two entries refused
+with different messages, and text output with a redaction input.
+`day.start` stays narrow: the plain day start (the plan, PM promise
+reconcile, checkout refresh, shell, MCP, workflow and cron preflight, the
+sign-in probe and question store, the morning handoff recheck and the
+sealed status record) and the `--update-only` homes with a plugin, a
+`work_steps` setting or another checkout still run in Python.
 
 **rust-28h prep, a callable day log (2026-12-02, #452).** The native start
 needs `daylog.save()` from another handler. `steps/rust28c.rs` now exposes
