@@ -91,10 +91,24 @@ fn apply_setup(ctx: &Context, setup: &Value) -> Result<(), String> {
             )
             .map_err(|_| "cannot write the machine record")?;
     }
+    for file in setup["files"].as_array().into_iter().flatten() {
+        let target = ctx.root.join(text(file, "path"));
+        std::fs::create_dir_all(target.parent().unwrap()).map_err(|_| "cannot make a setup dir")?;
+        if file["sealed"] == true {
+            store
+                .write_text(&target, text(file, "text"))
+                .map_err(|_| "cannot write a sealed setup file")?;
+        } else {
+            std::fs::write(&target, text(file, "text")).map_err(|_| "cannot write a setup file")?;
+        }
+    }
     Ok(())
 }
 
 fn clear_setup(root: &Path, setup: &Value) {
+    for file in setup["files"].as_array().into_iter().flatten() {
+        let _ = std::fs::remove_file(root.join(text(file, "path")));
+    }
     if setup.get("settings").is_some() {
         let _ = std::fs::remove_file(root.join("settings.yaml"));
     }
