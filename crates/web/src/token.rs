@@ -166,6 +166,17 @@ pub fn local_now(ctx: &Context) -> DateTime<FixedOffset> {
     Utc::now().with_timezone(&zone).fixed_offset()
 }
 
+/// `at.astimezone(calendar.now().tzinfo).date()`: a pinned clock's fixed
+/// offset, else the owner's zone at that instant.
+pub fn local_date_of(ctx: &Context, at: DateTime<FixedOffset>) -> chrono::NaiveDate {
+    let pinned = std::env::var("CAREERBREW_NOW").is_ok_and(|v| !v.is_empty());
+    if pinned {
+        return at.with_timezone(now(ctx).offset()).date_naive();
+    }
+    let zone: chrono_tz::Tz = zone_name(ctx).parse().unwrap_or(chrono_tz::UTC);
+    at.with_timezone(&zone).date_naive()
+}
+
 pub fn token_shape(token: &str) -> bool {
     token.len() >= 20
         && token
