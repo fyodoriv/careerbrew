@@ -3524,7 +3524,7 @@ route is one of three kinds:
 | --- | --- | --- |
 | Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 245 of 263 (every route not listed below) |
 | Hand-over | rebuilds the argv and `exec`s the checkout's Python, which does all the work | start, checkup, serve |
-| Narrow native | serves only error lines, an empty data folder or one common case; every other run exits 64 and Python runs it | day.run, indie.run, work.collect, work.linkedin, work.project.import, work.project.absorb, connect, plugin.new, day.send, day.pm-grade, work.focus, machine.new-user, day.start (`--update-only` is served), open, notify.open |
+| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list); every other run exits 64 and Python runs it | day.run, indie.run, work.collect, work.linkedin, work.project.import, work.project.absorb, connect, plugin.new, day.send, day.pm-grade, work.focus, machine.new-user, day.start (`--update-only` is served), open, notify.open |
 | **Total** | | **263** (245 wide, 3 hand-over, 15 narrow) |
 
 The hand-over and narrow rows are the work left (retirement plan step 1
@@ -3569,8 +3569,19 @@ id, a non-integer impact, a non-number urgency or estimate, a due that is not
 `YYYY-MM-DD`, a `competencies` value that is not a list of strings), a kept
 plan with a gate or goal block, and every other career file (settings,
 calendar, metrics, projects, goals, feed, evidence, results), as before.
-`day send` and `day pm-grade` still need the day log port and serve only the
-empty home.
+
+**rust-28c, day log (`crates/cbcli/src/steps/rust28c.rs`, #452):** `day
+pm-grade` and `day send` (preview and `--via email`) now run in Rust for the
+same home as `work focus`: one whose only career data is `work/tasks.yaml`.
+The port builds the day log (`daylog.save`: nothing done today, the next
+workday's plan from `plan_week`, blockers, risks and the focus advice), the
+PM draft (`pm_report`: one `Other:` line with `next:` and `overdue:`, or
+"Nothing recorded yet.") and its ladder grade. It writes the same log, plan
+and shown-draft files and the same event rows. It still refuses (exit 64) a
+task with links, a source or an impact record, an open task whose title is
+not plain words (a digit, a colon or other mark, or a word a content check
+reads, such as "estimate"), `day pm-grade --record` when a line shows a
+competency, `day send --yes` (the Slack post) and `day send --text`.
 
 **rust-28b3 (2026-12-01, #452).** `learn.replay.measure` now runs its real
 cases in Rust: Python is no longer the orchestrator. The other four keep the
@@ -3582,12 +3593,20 @@ test runner on `PATH`).
 binary serves the `ProjectError` lines import and absorb raise before any
 project write. Since #452 it also runs `work project import <file.csv>`
 (with or without `--dry-run`) for a plain CSV file outside the data root
-(printable ASCII, no quotes) whose rows all pass Python's checks: it adds
+whose rows all pass Python's checks: it adds
 and updates the records (a new one gets a fresh `incarnation_id`), saves
 `work/projects.yaml` in a plaintext or a sealed folder, and writes the same
-lines and `work.project` row. A row problem, a JSON file, a quoted CSV, a
-Google Sheets read, every absorb write, and all of `work linkedin` (a model
-call and a fresh Fernet token) still exit 64, so Python runs them.
+lines and `work.project` row. Since the #452 follow-up it also reads quoted
+CSV cells and CR or LF line ends as Python's `csv.reader` does, reads `.json`
+files (a list of objects or `{"projects": [...]}` with string, null or
+string-list cells), and prints every `ProjectError` line Python prints: the
+numbered row and item problems with graph problems in sheet order, a JSON
+file of the wrong shape, more than 2000 rows, and a file that is not UTF-8.
+Non-ASCII CSV text, JSON numbers or booleans, JSON that `serde_json` rejects,
+keys that meet after lowercasing, a value that would save a control
+character, a data-root file, a Google Sheets read, every absorb write, and
+all of `work linkedin` (a model call and a fresh Fernet token) still exit
+64, so Python runs them.
 
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
 
