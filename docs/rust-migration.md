@@ -3524,7 +3524,7 @@ route is one of three kinds:
 | --- | --- | --- |
 | Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 248 of 263 (every route not listed below) |
 | Hand-over | rebuilds the argv and `exec`s the checkout's Python, which does all the work | serve |
-| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list; `start`: `--no-watch --no-web --no-refresh` in a home that holds only what `init` writes); every other run exits 64 and Python runs it (`start` hands over) | start, day.run (text in a plan home is served), work.collect, work.linkedin, work.project.import, work.project.absorb, day.send, day.pm-grade, work.focus, machine.new-user, day.start (`--update-only` is served), open, notify.open, checkup (serves `--offline` on a personal machine; every other checkup hands over to Python) |
+| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list; `start`: `--no-watch --no-web --no-refresh` in a home that holds only what `init` writes); every other run exits 64 and Python runs it (`start` hands over) | start, day.run (text in a plan home is served), work.collect (gh sources with run pages off are served), work.linkedin, work.project.import, work.project.absorb, day.send, day.pm-grade, work.focus, machine.new-user, day.start (`--update-only` is served), open, notify.open, checkup (serves `--offline` on a personal machine; every other checkup hands over to Python) |
 | **Total** | | **263** (248 wide, 1 hand-over, 14 narrow) |
 
 The hand-over and narrow rows are the work left (retirement plan step 1
@@ -3735,6 +3735,21 @@ non-text or non-ASCII ladder, level or `target_level`, a plugin `provides`
 pattern other than a plain path or one `*` in its last part (or a match that
 is a folder, a symlink or a hidden name), a ladder holding a float, and a
 profile that is not a map.
+
+**rust-28c, `plugin.add` of a full plugin folder (issue #452):** when the
+narrow `rust07` handler refuses, `crates/cbcli/src/steps/plugin_install.rs`
+serves `plugin add <folder>` (cases in
+`crates/cbcli/tests/step_plugin_install.rs`). It ports `plugins.add` for a
+local folder with no plugin installed yet: the copy to `plugins/<name>`
+without `.git` (mode 700), the `settings_defaults` for `ladder` and
+`target_level`, the lock entry, the `plugin.add` row, and the printed line
+redacted with the terms Python reads after the install. It works in a
+plaintext or sealed data folder and with a profile. `machine new-user` reuses
+its `prepare` and `apply`. It exits 64 for a git URL (Python clones it), an
+installed plugin or a lock that is not empty, a folder with a symlink or
+special file, a manifest that extends another plugin or provides commands,
+an existing `plugins/<name>`, staging folder or agent fragment, and settings
+that would not dump to plain ASCII.
 
 **rust-28b wave 1 (2026-11-30).** Step module `rust28b` serves only the error
 lines Python prints before any git, refresh or plugin work:

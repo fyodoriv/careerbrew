@@ -41,6 +41,7 @@ use careerbrew_workday as _;
 use careerbrew_workexec as _;
 
 pub mod machine_facts;
+pub mod plugin_install;
 pub mod rust02;
 pub mod rust04;
 pub mod rust05;
@@ -67,6 +68,7 @@ pub mod rust28a;
 pub mod rust28absorb;
 pub mod rust28b;
 pub mod rust28b2;
+pub mod rust28b2_collect;
 pub mod rust28b2_indie;
 pub mod rust28c;
 pub mod rust28c_plugin;

@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/plugin_install.rs,keep-native,rust-00,native plugin add of a local plugin folder (copy without .git; settings defaults; lock entry; redacted line); shared with machine new-user
+crates/cbcli/tests/step_plugin_install.rs,keep-native,rust-00,native CLI parity cases for plugin add of a full plugin folder; plaintext; sealed; profile; refused extends
