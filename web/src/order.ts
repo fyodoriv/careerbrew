@@ -94,7 +94,7 @@ export const ABOUT: Record<string, string> = {
   "search-target": "Your target role and the day the new job starts (a job-search goal), with milestones planned back from that day.",
   "search-pipeline": "Your applications by stage, the pass rate between stages, and each live application with its last change.",
   "search-openings": "The best openings from your last scan that pass your criteria, best Want first, with where each came from.",
-  "search-companies": "The companies to apply to, ranked by goal fit, with where each lets you work remotely and the proof it hires remote in Canada. Without a job-switch file: your target companies by expected value.",
+  "search-companies": "Companies to apply to, ranked by goal fit, with proof each hires remote in Canada. With no job-switch file: target companies by value.",
   "search-study": "Your study plan week by week, with this week marked, from the newest job-switch file in your data folder.",
   "search-measures": "How you know the plan works: each measure, where it is now, its target, what to change if it misses, and the command that checks it.",
   "search-news": "The newest job news page in your data folder: what changed this week, and companies to watch.",
