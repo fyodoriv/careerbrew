@@ -13,7 +13,8 @@
 //!   key or value that is not a JSON string, a stored setting that is not a
 //!   plain value, and a value Python would print differently all refuse.
 //! - `GET /api/agents` (rust-10): the runs in `work/agents/events.jsonl`.
-//! - `GET /api/feed/health` (rust-14) with no live source or live state.
+//! - `GET /api/feed/health` (rust-14): feed tool sources and their direct
+//!   receipt, with no live source file, plugin or live state.
 //! - `GET /api/notifications` (rust-14): stored notifications while the feed
 //!   holds no events (no suggestions).
 //!   A shape a view does not serve keeps the Python view.
@@ -437,15 +438,130 @@ pub fn agents_get(ctx: &Context) -> Option<J> {
     ]))
 }
 
+type UtcTime = chrono::DateTime<chrono::Utc>;
+
+/// One source row: name, health, acquired_at, checked_at, age, max age.
+type HealthRow = (
+    String,
+    String,
+    Option<UtcTime>,
+    Option<UtcTime>,
+    Option<f64>,
+    i64,
+);
+
+/// `health.DIRECT_COMMANDS`.
+const DIRECT_COMMANDS: [&str; 2] = [
+    "careerbrew work feed transcript <session.jsonl> --since 30m",
+    "careerbrew work feed cycle",
+];
+
+/// `health._time(value)`: Some(None) for a value Python reads as no time
+/// (not a string, or naive); None (refuse) for a string this parser cannot
+/// read the way `datetime.fromisoformat` would.
+fn py_time(value: Option<&Canon>) -> Option<Option<UtcTime>> {
+    use chrono::TimeZone;
+    let Some(Canon::Str(text)) = value else {
+        return Some(None);
+    };
+    if !text
+        .chars()
+        .all(|c| c.is_ascii_digit() || "-:T+.Z".contains(c))
+    {
+        return None;
+    }
+    let (naive, offset) = crate::token::parse_iso(&text.replace('Z', "+00:00"))?;
+    let Some(offset) = offset else {
+        return Some(None);
+    };
+    Some(Some(
+        offset
+            .from_local_datetime(&naive)
+            .single()?
+            .with_timezone(&chrono::Utc),
+    ))
+}
+
+/// `health._age(value, at, highwater)` in seconds. `highwater` is the raw
+/// value Python passes (None for a missing or null field).
+fn py_age(value: Option<&Canon>, at: UtcTime, highwater: Option<&Canon>) -> Option<Option<f64>> {
+    let stamp = py_time(value)?;
+    let previous = py_time(highwater)?;
+    let Some(stamp) = stamp else {
+        return Some(None);
+    };
+    if stamp > at || (highwater.is_some() && previous.is_none_or(|p| p > at)) {
+        return Some(None);
+    }
+    Some(Some((at - stamp).num_microseconds()? as f64 / 1e6))
+}
+
+/// Python's `repr` of a non-negative float in the range both print alike.
+fn py_float(value: f64) -> Option<J> {
+    (value == 0.0 || (0.001..1e15).contains(&value)).then(|| J::Num(format!("{value:?}")))
+}
+
+fn opt_float(value: Option<f64>) -> Option<J> {
+    match value {
+        None => Some(J::Null),
+        Some(v) => py_float(v),
+    }
+}
+
+/// A list of strings, or None.
+fn str_list(value: &Canon) -> Option<Vec<String>> {
+    let Canon::List(items) = value else {
+        return None;
+    };
+    items
+        .iter()
+        .map(|v| match v {
+            Canon::Str(s) => Some(s.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `health.declared()` identity with no live source: the sha256 of the
+/// compact sorted-key JSON of the binding.
+fn direct_identity(tools: &[String], required: &[String], max_age: i64) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let plain = |s: &String| {
+        s.chars()
+            .all(|c| (' '..='~').contains(&c) && c != '"' && c != '\\')
+    };
+    if !tools.iter().chain(required).all(plain) {
+        return None;
+    }
+    let quote = |items: &[String]| {
+        items
+            .iter()
+            .map(|s| format!("\"{s}\""))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let text = format!(
+        "{{\"max_age_minutes\":{max_age},\"required\":[{}],\"sources\":[],\"tools\":[{}]}}",
+        quote(required),
+        quote(tools)
+    );
+    Some(
+        Sha256::digest(text.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect(),
+    )
+}
+
 /// `GET /api/feed/health` (rust-14, `health.snapshot`) with no live source
-/// declared and no live state: status `missing`, reason `no-sources`.
+/// file, plugin, live state or standup record: the feed tool sources from
+/// the settings and the direct receipt in `work/feed/direct-cycle.json`.
 pub fn feed_health_get(ctx: &Context) -> Option<J> {
     for rel in [
         "plugins.lock.json",
         "work/live-sources.yaml",
         "work/live/state.json",
         "work/live/cycles.jsonl",
-        "work/feed/direct-cycle.json",
         "work/standup.json",
     ] {
         if !absent(ctx, rel) {
@@ -453,26 +569,153 @@ pub fn feed_health_get(ctx: &Context) -> Option<J> {
         }
     }
     let values = effective_values(ctx)?;
-    if value_of(&values, "feed_tool_sources")? != &Value::Array(Vec::new()) {
-        return None;
-    }
+    let tools: Vec<String> = match value_of(&values, "feed_tool_sources")? {
+        Value::Array(items) => items
+            .iter()
+            .map(|v| v.as_str().map(str::to_owned))
+            .collect::<Option<_>>()?,
+        _ => return None,
+    };
+    let limit = int_of(&values, "live_source_max_age_minutes")?;
+    let mut required: Vec<String> = tools
+        .iter()
+        .map(|t| t.split_once('=').map(|(_, name)| name.to_owned()))
+        .collect::<Option<_>>()?;
+    required.sort();
+    required.dedup();
+    let identity = direct_identity(&tools, &required, limit)?;
+    let direct = read_map(ctx, "work/feed/direct-cycle.json")?;
     let at = crate::token::now(ctx).with_timezone(&chrono::Utc);
+    let none_if_null = |v: Option<&Canon>| v.filter(|v| **v != Canon::Null);
+    let checked_raw = none_if_null(mget(&direct, "checked_at"));
+    let direct_bound = !required.is_empty()
+        && mget(&direct, "identity") == Some(&Canon::Str(identity))
+        && mget(&direct, "required").and_then(str_list).as_ref() == Some(&required);
+    let direct_status = match mget(&direct, "status") {
+        None | Some(Canon::Null) => None,
+        Some(Canon::Str(s)) => Some(s.clone()),
+        _ => return None,
+    };
+    let list_field = |name: &str| match mget(&direct, name) {
+        None | Some(Canon::Null) => Some(Vec::new()),
+        Some(v) => str_list(v),
+    };
+    let stored = list_field("stored")?;
+    let failed = list_field("failed_sources")?;
+    let errors = match mget(&direct, "errors") {
+        None | Some(Canon::Null) => false,
+        Some(Canon::Bool(b)) => *b,
+        _ => return None,
+    };
+    let acquired: Vec<(Canon, Canon)> = match mget(&direct, "acquired") {
+        None | Some(Canon::Null) => Vec::new(),
+        Some(Canon::Map(pairs)) => pairs.clone(),
+        _ => return None,
+    };
+    let mut rows: Vec<HealthRow> = Vec::new();
+    if direct_bound {
+        let checked = py_time(mget(&direct, "checked_at"))?;
+        for name in &required {
+            let stamp = mget(&acquired, name);
+            let age = py_age(stamp, at, checked_raw)?;
+            let mut health = match age {
+                None => "unknown",
+                Some(a) if a <= (limit * 60) as f64 => "healthy",
+                Some(_) => "stale",
+            };
+            if direct_status.as_deref() != Some("ok") {
+                if direct_status.as_deref() == Some("unknown") {
+                    health = "unknown";
+                } else if !stored.contains(name) || failed.contains(name) || errors {
+                    health = "error";
+                }
+            }
+            rows.push((
+                name.clone(),
+                health.into(),
+                py_time(stamp)?,
+                checked,
+                age,
+                limit,
+            ));
+        }
+    } else {
+        for name in &required {
+            rows.push((name.clone(), "unknown".into(), None, None, None, limit));
+        }
+    }
+    let direct_ok = direct_bound
+        && direct_status.as_deref() == Some("ok")
+        && rows.iter().all(|r| r.1 == "healthy");
+    let (status, reason, commands): (&str, &str, Vec<&str>) = if required.is_empty() {
+        (
+            "missing",
+            "no-sources",
+            vec!["careerbrew work live start --sources <file.yaml>"],
+        )
+    } else if direct_bound && !direct_ok {
+        let status = if direct_status.as_deref() == Some("failed") {
+            "error"
+        } else if rows.iter().any(|r| r.1 == "stale") {
+            "stale"
+        } else {
+            "unknown"
+        };
+        (
+            status,
+            "direct-gap",
+            vec![DIRECT_COMMANDS[0], DIRECT_COMMANDS[1]],
+        )
+    } else if !direct_ok {
+        (
+            "unknown",
+            "direct-gap",
+            vec![DIRECT_COMMANDS[0], DIRECT_COMMANDS[1]],
+        )
+    } else {
+        ("healthy", "current", Vec::new())
+    };
+    let expiry = rows
+        .iter()
+        .filter(|r| r.1 == "healthy")
+        .filter_map(|r| {
+            r.2.map(|a| a + chrono::Duration::minutes(r.5) + chrono::Duration::seconds(1))
+        })
+        .min();
+    let healthy = rows.iter().filter(|r| r.1 == "healthy").count() as i64;
+    let mut sources = Vec::new();
+    for (name, health, acquisition, checked, age, max_age) in rows {
+        let stamp = |t: Option<UtcTime>| t.map_or(J::Null, |t| J::Str(py_isoformat_utc(t)));
+        sources.push(J::Obj(vec![
+            ("name".into(), J::Str(name)),
+            ("required".into(), J::Bool(true)),
+            ("health".into(), J::Str(health)),
+            ("acquired_at".into(), stamp(acquisition)),
+            ("checked_at".into(), stamp(checked)),
+            ("age_seconds".into(), opt_float(age)?),
+            ("max_age_minutes".into(), num(max_age)),
+        ]));
+    }
     Some(J::Obj(vec![
         ("version".into(), num(1)),
         ("as_of".into(), J::Str(py_isoformat_utc(at))),
-        ("status".into(), J::Str("missing".into())),
-        ("reason".into(), J::Str("no-sources".into())),
+        ("status".into(), J::Str(status.into())),
+        ("reason".into(), J::Str(reason.into())),
         ("running".into(), J::Bool(false)),
-        ("mode".into(), J::Str("none".into())),
-        ("required".into(), num(0)),
-        ("healthy".into(), num(0)),
-        ("sources".into(), J::List(Vec::new())),
-        ("next_expiry".into(), J::Null),
+        (
+            "mode".into(),
+            J::Str(if direct_bound { "direct" } else { "none" }.into()),
+        ),
+        ("required".into(), num(required.len() as i64)),
+        ("healthy".into(), num(healthy)),
+        ("sources".into(), J::List(sources)),
+        (
+            "next_expiry".into(),
+            expiry.map_or(J::Null, |t| J::Str(py_isoformat_utc(t))),
+        ),
         (
             "commands".into(),
-            J::List(vec![J::Str(
-                "careerbrew work live start --sources <file.yaml>".into(),
-            )]),
+            J::List(commands.into_iter().map(|c| J::Str(c.into())).collect()),
         ),
         (
             "row_review".into(),

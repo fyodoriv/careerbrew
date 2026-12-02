@@ -183,7 +183,18 @@ def test_a_stable_case_is_asked_once_so_a_real_difference_still_fails(monkeypatc
     assert answers["python"] != answers["native"]
 
 
-PORTED_VIEWS = ("agents-empty", "agents-empty-stored", "agents-runs", "feed-health-no-sources", "notifications-empty", "notifications-empty-stored", "notifications-stored")
+PORTED_VIEWS = (
+    "agents-empty",
+    "agents-empty-stored",
+    "agents-runs",
+    "feed-health-no-sources",
+    "feed-health-direct-gap",
+    "feed-health-direct-ok",
+    "feed-health-direct-failed",
+    "notifications-empty",
+    "notifications-empty-stored",
+    "notifications-stored",
+)
 
 
 def test_ported_views_answer_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
@@ -201,6 +212,9 @@ def test_ported_views_answer_like_python_with_no_python_at_all(candidate: Path, 
     assert runs["counts"] == {"running": 2, "quiet": 1, "done": 0, "failed": 1}
     assert [g["project"] for g in runs["groups"]] == ["docs", "", "shop"]
     assert [(r["agent"], r["events"]) for r in runs["groups"][1]["runs"]] == [("review-bot", 1)]
+    direct = {case: json.loads(actual[case])["body"] for case in ("feed-health-direct-gap", "feed-health-direct-ok", "feed-health-direct-failed")}
+    assert [(b["status"], b["reason"], b["mode"]) for b in direct.values()] == [("unknown", "direct-gap", "none"), ("healthy", "current", "direct"), ("error", "direct-gap", "direct")]
+    assert direct["feed-health-direct-ok"]["next_expiry"] == "2026-11-20T10:05:31.500000+00:00"
     health = json.loads(actual["feed-health-no-sources"])["body"]
     assert (health["status"], health["as_of"]) == ("missing", "2026-11-20T10:00:00+00:00")
     stored = json.loads(actual["notifications-stored"])["body"]
