@@ -1,0 +1,4 @@
+tests/unit/test_job_switch_skills.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/e2e/us-121-job-switch.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/e2e/us-122-company-shortlist.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/e2e/us-123-study-plan.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

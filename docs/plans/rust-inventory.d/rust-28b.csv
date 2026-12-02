@@ -1,3 +1,4 @@
 crates/cbcli/src/steps/rust28b.rs,keep-native,rust-00,native CLI handlers owned by step rust28b: error lines before git or plugin work
 crates/cbcli/src/steps/rust28b_start.rs,keep-native,rust-00,native day start update-only owned by step rust28b: fast-forward of the own checkout and the repair commands for a home with no plugin
 crates/cbcli/tests/step_rust28b.rs,keep-native,rust-00,native CLI parity tests for step rust28b handlers: day start flag refusal; update-only with a fake git uv and bash; new-user with no plugin; refused git forms
+crates/cbcli/src/steps/rust28b_fix.rs,keep-native,rust-00,native day start fix owned by step rust28b: the GitHub connector repair when it changes nothing

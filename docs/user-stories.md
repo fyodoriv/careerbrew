@@ -2277,3 +2277,54 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | add, measure last line, judges confirm with a citation, no model, budget rejection, refusals, corporate refusal, privacy | `tests/e2e/us-120-career-gains.sh` | `career.gain`, `career.judge` |
+
+## US-121: Plan my job switch with a strategy, a company shortlist and a study plan
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job search
+- **As** an owner who wants a remote staff+ job, **I want** an agent to ask me questions, compare strategies, list real sourced companies with their interview loops and plan my study hours, **so that** I follow one dated plan instead of guessing.
+- **Acceptance criteria**:
+  - Given my profile and answers, when I ask for a job-switch strategy, then the agent compares 2 or 3 strategies, recommends one, and writes a dated plan with a measure table and open questions to a private report.
+  - Given my criteria, when I ask for a company shortlist, then every fact has a source link and a checked date, and facts it could not open go to an Unverified section.
+  - Given the plan, when I ask for a study plan, then each learning rule cites its source and hours fit my weekly limit.
+  - The agent never applies or messages anyone.
+- **Metric**: sourced shortlist companies matching the owner's criteria. **Target**: 12; the pivot line is 8.
+- **Skill**: `skills/careerbrew-switch-strategy` (it hands off to US-122 and US-123)
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| skills published with their rules and eval cases | `tests/e2e/us-121-job-switch.sh` | none |
+
+## US-122: Shortlist real remote companies with sourced facts and interview loops
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job search
+- **As** an owner who wants a remote staff+ job, **I want** a shortlist of real companies with each interview loop, **so that** my job-switch plan (US-121) rests on facts I can check.
+- **Acceptance criteria**:
+  - Given my criteria, when I ask for a company shortlist, then every fact has a source link and a checked date, and facts it could not open go to an Unverified section.
+  - Given a request to apply or message a company, when the skill runs, then it refuses and only plans.
+- **Metric**: sourced shortlist companies matching the owner's criteria (US-121). **Target**: 12; the pivot line is 8.
+- **Skill**: `skills/careerbrew-company-shortlist`
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| skill published with its rules and eval cases | `tests/e2e/us-122-company-shortlist.sh` | none |
+
+
+## US-123: Plan my study hours for a staff+ interview loop
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job search
+- **As** an owner who wants a remote staff+ job, **I want** a study plan that fits my weekly hours, **so that** my job-switch plan (US-121) rests on facts I can check.
+- **Acceptance criteria**:
+  - Given the strategy, when I ask for a study plan, then it covers system design, behavioral and a technical deep dive, each learning rule cites its source, and hours fit my weekly limit.
+  - Given a request to apply or message a company, when the skill runs, then it refuses and only plans.
+- **Metric**: sourced shortlist companies matching the owner's criteria (US-121). **Target**: 12; the pivot line is 8.
+- **Skill**: `skills/careerbrew-study-plan`
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| skill published with its rules and eval cases | `tests/e2e/us-123-study-plan.sh` | none |

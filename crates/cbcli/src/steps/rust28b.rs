@@ -7,6 +7,8 @@
 use super::Ctx;
 use crate::args::Parsed;
 
+#[path = "rust28b_fix.rs"]
+mod fix;
 #[path = "rust28b_start.rs"]
 pub(crate) mod start;
 use crate::Outcome;
@@ -27,11 +29,15 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// `day start --fix --update-only`: Python's `_workday_fail` refuses the pair
 /// before any refresh or repair, with exit 2 and a failed `cli.run` row.
-/// `day start --update-only` alone runs natively (`rust28b_start.rs`); the
-/// plain day start (plan, preflight, sign-in probe) and `--fix` stay Python.
+/// `day start --update-only` alone runs natively (`rust28b_start.rs`), and so
+/// does `--fix` when it changes nothing (`rust28b_fix.rs`); the plain day
+/// start (plan, preflight, sign-in probe) stays Python.
 fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if args.flag("update_only") && !args.flag("fix") {
         return start::update_only(args, ctx);
+    }
+    if args.flag("fix") && !args.flag("update_only") {
+        return fix::fix(args, ctx);
     }
     if !(args.flag("fix") && args.flag("update_only")) {
         return None;

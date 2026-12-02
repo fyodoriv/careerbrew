@@ -223,3 +223,51 @@ fn machine_new_user_refuses_a_plugin() {
         "machine.new-user lock"
     ));
 }
+
+/// `day start --fix` that changes nothing: the missing `--yes`, a missing,
+/// malformed or strictly refused Claude config, and a config with no
+/// GitHub connector. The config sits outside the restored home.
+#[test]
+fn day_start_fix_without_a_change_runs_natively() {
+    strict(NOW);
+    let cases: [(&'static str, Option<&str>); 9] = [
+        ("rust28b-fix-none", None),
+        (
+            "rust28b-fix-plain",
+            Some(
+                r#"{"mcpServers": {"docs": {"url": "https://example.com/mcp", "headers": {"X-Team": "synthetic"}}, "off": {"enabled": false, "headers": 3}}}"#,
+            ),
+        ),
+        ("rust28b-fix-empty", Some("{}")),
+        ("rust28b-fix-broken", Some("{not json")),
+        ("rust28b-fix-list", Some("[1, 2]")),
+        ("rust28b-fix-map", Some(r#"{"mcpServers": []}"#)),
+        ("rust28b-fix-entry", Some(r#"{"mcpServers": {"a": 1}}"#)),
+        (
+            "rust28b-fix-enabled",
+            Some(r#"{"mcpServers": {"a": {"enabled": "yes"}}}"#),
+        ),
+        (
+            "rust28b-fix-headers",
+            Some(r#"{"mcpServers": {"a": {"http_headers": {"X": 1}}}}"#),
+        ),
+    ];
+    let forms: [&[&str]; 4] = [
+        &["day", "start", "--fix"],
+        &["day", "start", "--fix", "--json"],
+        &["day", "start", "--fix", "--yes"],
+        &["day", "start", "--fix", "--yes", "--json"],
+    ];
+    for (id, body) in cases {
+        let mut h = home(id, &[ZONE, PLAIN]);
+        let config = h._dir.path().join("claude-config.json");
+        if let Some(body) = body {
+            std::fs::write(&config, body).unwrap();
+        }
+        let shown = config.display().to_string();
+        with_env(&mut h, "CAREERBREW_CLAUDE_CONFIG", &shown);
+        for args in forms {
+            assert_same(&h, args, true, id);
+        }
+    }
+}
