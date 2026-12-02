@@ -350,6 +350,115 @@ fn indie_run_with_no_repos_and_a_word_for_the_session_cap() {
     assert_refused(&h, &["indie", "run", "--json"], "indie.run default cap");
 }
 
+/// A fake git for the indie day: each repo's origin is its folder name, and
+/// every `--first-parent` log prints two outcomes and one upkeep commit.
+const INDIE_GIT: &str = "case \"$3\" in\nremote) echo \"https://example.com/$(basename \"$2\").git\" ;;\nlog) printf '%s\\t%s\\n' 2026-11-19T10:00:00+00:00 'feat: ship it' 2026-11-18T08:00:00+00:00 'docs: notes' 2026-11-17T08:00:00+00:00 'fix(core)!: bug' ;;\n*) exit 1 ;;\nesac";
+
+const FULL: &str =
+    "kind: product\n    hypothesis: h\n    metric: m\n    success: 10\n    pivot: 1\n    measure: echo 1\n";
+
+/// Repos under `~/apps` (one two levels down), each a bet in every state.
+fn indie_home(id: &'static str, settings: &'static str) -> Home {
+    let mut h = home(id, &[("settings.yaml", settings), PLAIN]);
+    fake_tools(&mut h, &[("git", INDIE_GIT)]);
+    let snap = h.home.parent().unwrap().with_file_name("snap");
+    let repos = [
+        "alpha",
+        "beta",
+        "gamma",
+        "tools",
+        "tools2",
+        "heldb",
+        "paused",
+        "group/delta",
+    ];
+    for root in [h.home.clone(), snap.join("home")] {
+        for repo in repos {
+            std::fs::create_dir_all(root.join("apps").join(repo).join(".git")).unwrap();
+        }
+        std::fs::create_dir_all(root.join("apps/.hidden/.git")).unwrap();
+        std::fs::write(
+            root.join("apps/alpha/TASKS.md"),
+            "# Tasks\n\n## P0\n\n- [ ] blocked one\n  - **ID**: a-1\n  - **Blocked by**: a-0\n\n## P1\n\n- [ ] open one\n  - **ID**: a-2\n",
+        )
+        .unwrap();
+        std::fs::write(root.join("apps/tools/TASKS.md"), "- [ ] no id\n").unwrap();
+    }
+    let apps = h.home.join("apps").display().to_string();
+    let bet = |name: &str, state: &str, extra: &str| {
+        format!(
+            "  {}:\n    state: {state}\n    path: {apps}/{name}\n    {extra}",
+            name.rsplit('/').next().unwrap()
+        )
+    };
+    let mut bets = String::from("bets:\n");
+    bets.push_str(&bet("alpha", "active", FULL));
+    bets.push_str(&bet(
+        "beta",
+        "active",
+        "kind: product\n    hypothesis: h\n    metric: m\n    success: 1\n    pivot: 0\n",
+    ));
+    bets.push_str(&bet("gamma", "proposed", "kind: ''\n"));
+    bets.push_str(&bet("tools", "active", &FULL.replace("product", "enabler")));
+    bets.push_str(&bet(
+        "tools2",
+        "active",
+        &FULL.replace("product", "enabler"),
+    ));
+    bets.push_str(&bet("heldb", "active", FULL));
+    bets.push_str(&bet("paused", "paused", FULL));
+    bets.push_str(&bet("group/delta", "active", "kind: audience\n"));
+    bets.push_str("  gone:\n    state: active\n    path: /nonexistent-synthetic-gone\n");
+    add_data(&h, "indie/bets.yaml", &bets);
+    add_data(
+        &h,
+        "indie/days.jsonl",
+        "{\"id\": \"2026-11-18:alpha\", \"day\": \"2026-11-18\", \"bet\": \"alpha\", \"hours\": 2, \"asks\": 0, \"session\": \"\"}\n{\"id\": \"2026-11-19:alpha\", \"day\": \"2026-11-19\", \"bet\": \"alpha\", \"hours\": 1.25, \"asks\": 1, \"session\": \"\"}\n{\"id\": \"2026-11-19:paused\", \"day\": \"2026-11-19\", \"bet\": \"paused\", \"hours\": 3, \"asks\": 0, \"session\": \"\"}\n",
+    );
+    add_data(
+        &h,
+        "indie/measures.jsonl",
+        "{\"bet\": \"heldb\", \"at\": \"2026-11-18T09:00:00+00:00\", \"value\": 0, \"status\": \"PIVOT\"}\n{\"bet\": \"heldb\", \"at\": \"2026-11-19T09:00:00+00:00\", \"value\": 0, \"status\": \"PIVOT\"}\n{\"bet\": \"alpha\", \"at\": \"2026-11-19T09:00:00+00:00\", \"value\": 12, \"status\": \"KEEP\"}\n",
+    );
+    h
+}
+
+#[test]
+fn indie_run_ranks_every_bet_and_writes_the_page() {
+    strict(NOW);
+    let h = indie_home(
+        "rust28b2-indie-day",
+        "timezone: Etc/UTC\nindie_roots: ~/apps, /nonexistent-synthetic-a\n",
+    );
+    assert_same(&h, &["indie", "run"], true, "indie day page");
+    assert_refused(&h, &["indie", "run", "--json"], "indie day json");
+    let h = indie_home(
+        "rust28b2-indie-text",
+        "timezone: Etc/UTC\nindie_roots: ~/apps\nrun_pages: false\nwork_session_cap: 2\n",
+    );
+    add_data(&h, "indie/goal.yaml", "monthly: 5000\nby: '2027-12-31'\n");
+    add_data(
+        &h,
+        "indie/income.jsonl",
+        "{\"month\": \"2026-10\", \"amount\": 120.5, \"bet\": \"\"}\n",
+    );
+    assert_same(&h, &["indie", "run"], true, "indie day text");
+}
+
+#[test]
+fn indie_run_refuses_a_scan_that_would_write() {
+    strict(NOW);
+    let h = indie_home(
+        "rust28b2-indie-new",
+        "timezone: Etc/UTC\nindie_roots: ~/apps\n",
+    );
+    let snap = h.home.parent().unwrap().with_file_name("snap");
+    for root in [h.home.clone(), snap.join("home")] {
+        std::fs::create_dir_all(root.join("apps/newone/.git")).unwrap();
+    }
+    assert_refused(&h, &["indie", "run"], "indie new repo");
+}
+
 #[test]
 fn work_collect_with_a_source_that_has_no_kind() {
     strict(NOW);
