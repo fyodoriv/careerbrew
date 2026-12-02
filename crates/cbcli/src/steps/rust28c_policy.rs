@@ -15,8 +15,7 @@
 //! - `plugin new`: the two argument errors `wizard.scaffold` raises before
 //!   it writes (a company name with no plugin name, unknown `--connect`
 //!   tools), each a `PluginError`: `error: ...`, one `cli.error` row, exit 2.
-//!   A run that would create the plugin goes to Python (it writes the
-//!   plugin, installs it and writes a run page).
+//!   A run that creates the plugin is served by `rust28c_plugin.rs`.
 //!
 //! `machine ready` is served by `rust28c_ready.rs`.
 use super::Ctx;
@@ -61,7 +60,7 @@ type Guide = (
 );
 
 /// `connectors.GUIDE`.
-fn guide(kind: &str) -> Option<Guide> {
+pub(super) fn guide(kind: &str) -> Option<Guide> {
     Some(match kind {
         "jira" => (
             "https://id.atlassian.com/manage-profile/security/api-tokens",
@@ -245,7 +244,7 @@ fn connect(args: &Parsed) -> Option<Outcome> {
 }
 
 /// `wizard.slug`: None when Python would raise.
-fn slug(company: &str) -> Option<String> {
+pub(super) fn slug(company: &str) -> Option<String> {
     let lower = company.to_ascii_lowercase();
     let mut out = String::new();
     let mut dash = false;
@@ -269,7 +268,7 @@ fn slug(company: &str) -> Option<String> {
 }
 
 /// True when `path` (absolute, not existing) is surely outside `root`.
-fn outside_root(path: &Path, root: &Path) -> Option<bool> {
+pub(super) fn outside_root(path: &Path, root: &Path) -> Option<bool> {
     let root = root.canonicalize().ok()?;
     let mut base = path.to_path_buf();
     let mut rest: Vec<std::ffi::OsString> = Vec::new();
@@ -309,7 +308,8 @@ fn plugin_new(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 .filter(|t| !KINDS.contains(t))
                 .collect();
             if bad.is_empty() {
-                return None; // it creates the plugin
+                // It creates, installs and connects the plugin.
+                return super::rust28c_plugin::plugin_new(args, ctx, company, &tools);
             }
             // The folder checks come first: only a new absolute `--dir`
             // outside the data root passes them for sure.

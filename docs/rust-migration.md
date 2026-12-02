@@ -3522,10 +3522,10 @@ route is one of three kinds:
 
 | Kind | What the binary does | Commands |
 | --- | --- | --- |
-| Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 245 of 263 (every route not listed below) |
+| Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 246 of 263 (every route not listed below) |
 | Hand-over | rebuilds the argv and `exec`s the checkout's Python, which does all the work | start, checkup, serve |
-| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list); every other run exits 64 and Python runs it | day.run, indie.run, work.collect, work.linkedin, work.project.import, work.project.absorb, connect, plugin.new, day.send, day.pm-grade, work.focus, machine.new-user, day.start, open, notify.open |
-| **Total** | | **263** (245 wide, 3 hand-over, 15 narrow) |
+| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list); every other run exits 64 and Python runs it | day.run, indie.run, work.collect, work.linkedin, work.project.import, work.project.absorb, connect, day.send, day.pm-grade, work.focus, machine.new-user, day.start, open, notify.open |
+| **Total** | | **263** (246 wide, 3 hand-over, 14 narrow) |
 
 The hand-over and narrow rows are the work left (retirement plan step 1
 below). The per-step notes that follow say which cases each one serves.
@@ -3674,8 +3674,20 @@ cases with no plugin (token guide plus a missing field, exit 2, or the pipe
 refusal, exit 3). `plugin.new` serves its two argument errors (no plugin
 name; unknown tools with a new `--dir` outside the data root), each with its
 `cli.error` row. Both exit 64 for `--ref`, the outlook device sign-in, a
-terminal, a GitHub `--api` host, an installed plugin and any run that creates
-a plugin.
+terminal, a GitHub `--api` host and an installed plugin.
+
+**rust-28c, `plugin.new` create (issue #452):** a run that creates the
+plugin is served by `crates/cbcli/src/steps/rust28c_plugin.rs` (cases in
+`crates/cbcli/tests/step_rust28c_policy.rs`). It ports `wizard.scaffold`
+(ladder, terms file, manifest with its policy, `git init`), `plugins.add` of
+that folder (the copy under `plugins/`, the ladder default in
+`settings.yaml`, the lock entry, the `plugin.add` row), the user connectors,
+the token commands with no prompt, and the run page or the step lines. Every
+printed line and summary field is redacted with the new plugin's term. It
+serves a plaintext or a sealed data folder with no redaction input before
+the run. It exits 64 for a terminal without `--no-prompt`, non-ASCII values,
+a relative or existing plugin folder, an existing install, connectors file
+or agent fragment, and settings it cannot read as Python does.
 
 **rust-28c, `machine.ready` (issue #388):** routes `native`
 (`crates/cbcli/src/steps/rust28c_ready.rs`, cases in
