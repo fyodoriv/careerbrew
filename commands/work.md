@@ -3,7 +3,7 @@ description: careerbrew's one main command - it reads this machine and your sett
 allowed-tools: Bash(uv run careerbrew:*), Bash(careerbrew:*)
 ---
 
-`/work` is careerbrew's one main command (US-124). It replaced `/indie`, `/careerbrew-corporate` and `/careerbrew-learn`: each is now a track of `/work`. `/careerbrew` still starts the app; `/careerbrew-checkup` and `/careerbrew-grind` are for working on careerbrew itself.
+`/work` is careerbrew's one main command (US-124). It replaced the older indie, corporate and learn entry commands: each is now a track of `/work`. `/careerbrew` still starts the app; `/careerbrew-checkup` and `/careerbrew-grind` are for working on careerbrew itself.
 
 Read `$(careerbrew where)/skills/careerbrew-work-day/tracks.md` and follow it: what each track does, starting with the work-day source refresh (`careerbrew day start --update-only --json`) before any plan. When that refresh returns `updated: true`, re-read this file, `tracks.md` and each track's skill before going on.
 

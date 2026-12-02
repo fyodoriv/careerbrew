@@ -1,7 +1,7 @@
 """Which tracks `/work` runs today: the one main command reads the machine and settings (US-124).
 
-`/work` is careerbrew's one entry point. It replaced `/indie`, `/careerbrew-corporate` and
-`/careerbrew-learn`; each of those is now a track of `/work`. `decide` is pure: it takes
+`/work` is careerbrew's one entry point. It replaced the older indie, corporate and learn entry
+commands; each of those is now a track of `/work`. `decide` is pure: it takes
 supplied facts only. `current` reads the facts (machine role, installed plugins, job-search
 state) and changes nothing. `careerbrew day run --json` prints the result as `mode`.
 `/work` passes its own words in `CAREERBREW_WORK_ARGS` (an environment variable, so the

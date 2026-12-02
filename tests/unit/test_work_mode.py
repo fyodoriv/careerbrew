@@ -91,9 +91,11 @@ def test_every_track_names_its_skills_start_command_and_done_line():
 
 
 @pytest.fixture
-def home(monkeypatch):
+def home(home, monkeypatch):
+    # Extends the conftest `home` (scratch data folder); a plain override would drop it and use the repo's private/.
     monkeypatch.setenv("CAREERBREW_NOW", "2026-12-02T10:00+00:00")
     cli.main(["init"])
+    return home
 
 
 def test_a_new_personal_machine_runs_indie_only(home):
