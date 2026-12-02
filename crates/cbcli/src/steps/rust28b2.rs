@@ -34,13 +34,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "learn.replay.measure" => replay_measure(args, ctx),
         "peer.status" => peer_status(args, ctx),
         "day.run" => day_run(ctx),
-        "indie.run" => indie_run(ctx),
+        "indie.run" => indie_run(ctx).or_else(|| super::rust28b2_indie::usual(args, ctx)),
         "work.collect" => work_collect(ctx),
         _ => None,
     }
 }
 
-fn absent(path: &Path) -> bool {
+pub(super) fn absent(path: &Path) -> bool {
     matches!(
         std::fs::symlink_metadata(path),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound
@@ -643,7 +643,7 @@ fn read_lessons(root: &Path, s: &Side) -> Option<Lessons> {
 
 /// `indie.git_out`: stripped stdout on exit 0, else "". A tool that cannot
 /// start refuses (Python also reads it as "", but a fake never fails so).
-fn git_out(root: &str, args: &[&str]) -> Option<String> {
+pub(super) fn git_out(root: &str, args: &[&str]) -> Option<String> {
     let mut all = vec!["-C", root];
     all.extend_from_slice(args);
     Some(match git(&all, true)? {
@@ -845,7 +845,7 @@ fn peer_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `datetime.isoformat()`: microseconds only when there are any.
-fn py_iso(at: &chrono::DateTime<chrono::FixedOffset>) -> String {
+pub(super) fn py_iso(at: &chrono::DateTime<chrono::FixedOffset>) -> String {
     use chrono::Timelike;
     if at.nanosecond() / 1000 == 0 {
         at.format("%Y-%m-%dT%H:%M:%S%:z").to_string()
@@ -854,7 +854,7 @@ fn py_iso(at: &chrono::DateTime<chrono::FixedOffset>) -> String {
     }
 }
 
-fn key<'a>(map: &'a Canon, name: &str) -> Option<&'a Canon> {
+pub(super) fn key<'a>(map: &'a Canon, name: &str) -> Option<&'a Canon> {
     let Canon::Map(pairs) = map else {
         return None;
     };
@@ -866,7 +866,7 @@ fn key<'a>(map: &'a Canon, name: &str) -> Option<&'a Canon> {
 }
 
 /// Python's truth value of a JSON value.
-fn truthy(value: &Canon) -> bool {
+pub(super) fn truthy(value: &Canon) -> bool {
     match value {
         Canon::Null => false,
         Canon::Bool(b) => *b,
@@ -925,7 +925,7 @@ fn open_trial(rows: &[Canon], side: &str) -> Option<Option<Trial>> {
 }
 
 /// A JSON int as i64, never a bool.
-fn small_int(value: &Canon) -> Option<i64> {
+pub(super) fn small_int(value: &Canon) -> Option<i64> {
     match value {
         Canon::Int(n) => i64::try_from(n.clone()).ok().filter(|n| n.abs() < 1 << 50),
         _ => None,
@@ -1036,7 +1036,7 @@ fn work_metrics(ctx: &Ctx, today: chrono::NaiveDate) -> Option<[Option<f64>; 3]>
 }
 
 /// `indie.OUTCOME`: `^(feat|fix|perf)(\([^)]*\))?!?:`.
-fn outcome_subject(subject: &str) -> bool {
+pub(super) fn outcome_subject(subject: &str) -> bool {
     let Some(rest) = ["feat", "fix", "perf"]
         .iter()
         .find_map(|word| subject.strip_prefix(word))
