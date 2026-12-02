@@ -41,6 +41,7 @@ use careerbrew_workday as _;
 use careerbrew_workexec as _;
 
 pub mod machine_facts;
+pub mod plugin_install;
 pub mod rust02;
 pub mod rust04;
 pub mod rust05;
