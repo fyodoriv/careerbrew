@@ -273,22 +273,24 @@ def test_ported_acts_answer_and_write_like_python_with_no_python_at_all(candidat
     assert feedback == {"at": "2026-11-20T10:00:00+00:00", "text": "too long a hint", "step": "exercise", "rating": 4}
 
 
-# rust-28i: the event rows each served control leaves, after `ts`, `v` and `ms` are made fixed (oracle `event_rows`).
+# rust-28i: the event rows each served control writes (`events`, without `ts`, `v` and `ms`), plumbing rows left out.
+PLUMBING_EVENTS = {"web.api", "web.session", "web.token", "web.view"}
 ACT_EVENTS = {
     "timing-ok": [{"event": "web.timing", "saves": "pm_update", "step": "copy", "seconds": 12.3}],
-    "timing-bad-step": None,
+    "timing-bad-step": [],
     "tasks-add-ok": [
         {"event": "work.task", "status": "open", "source_kind": "user", "links": 0, "web_links": 0, "story": "us-70"},
-        {"event": "web.act", "route": "tasks", "status": "ok", "ms": 0},
+        {"event": "web.act", "route": "tasks", "status": "ok"},
     ],
-    "tasks-done-ok": [{"event": "web.act", "route": "tasks.done", "status": "ok", "ms": 0}],
+    "tasks-done-ok": [{"event": "web.act", "route": "tasks.done", "status": "ok"}],
+    "tasks-done-again": [{"event": "web.act", "route": "tasks.done", "status": "refused"}],
     "approvals-decide-ok": [
         {"event": "approvals.decide", "status": "approved"},
-        {"event": "web.act", "route": "approvals.decide", "status": "ok", "ms": 0},
+        {"event": "web.act", "route": "approvals.decide", "status": "ok"},
     ],
     "teach-feedback-ok": [
         {"event": "teach.feedback", "status": "written"},
-        {"event": "web.act", "route": "teach.feedback", "status": "ok", "ms": 0},
+        {"event": "web.act", "route": "teach.feedback", "status": "ok"},
     ],
 }
 
@@ -300,4 +302,70 @@ def test_ported_acts_leave_the_event_rows_python_leaves(candidate: Path, tmp_pat
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
     for case, rows in ACT_EVENTS.items():
         assert expected[case] == actual[case], case
-        assert json.loads(actual[case])["files"]["logs/events.jsonl"] == rows, case
+        events = json.loads(actual[case])["events"]
+        assert [e for e in events if e["event"] not in PLUMBING_EVENTS] == rows, case
+
+
+READ_VIEWS = (
+    "actions-catalog",
+    "reports-empty",
+    "reports-stored",
+    "report-page-latest",
+    "report-page-id",
+    "report-page-run-no-html",
+    "report-page-missing-run",
+    "report-page-bad-ref",
+)
+
+
+def test_read_only_views_answer_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """rust-28i: the actions catalog and the run pages answer natively with no Python handler and no Python on hand."""
+    env = synthetic_env(tmp_path)
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
+    actual = by_case(run([str(candidate), "--all"], native_env))
+    for case in READ_VIEWS:
+        assert expected[case] == actual[case], case
+    status = {case: json.loads(actual[case])["status"] for case in READ_VIEWS}
+    assert status == {**dict.fromkeys(READ_VIEWS, 200), "report-page-run-no-html": 404, "report-page-missing-run": 404, "report-page-bad-ref": 404}
+    actions = json.loads(actual["actions-catalog"])
+    assert ["x-careerbrew-cache", "miss"] in actions["headers"]
+    registry = json.loads((ROOT / "crates" / "cbcli" / "registry" / "registry.json").read_text())
+    assert len(actions["body"]["actions"]) == len(registry["rows"])
+    assert json.loads(actual["reports-empty"])["body"] == {"reports": []}
+    stored = json.loads(actual["reports-stored"])["body"]["reports"]
+    assert [(r["id"], r["seq"]) for r in stored] == [("checkup-20261120-090000", 2), ("day-20261120-080000", 1)]
+    assert stored[1]["counts"] == {"seconds": 0.0001, "big": 1e16, "neg": 0}
+    latest = json.loads(actual["report-page-latest"])["body"]
+    assert latest["summary"]["id"] == "checkup-20261120-090000"
+    assert latest["html"] == "<!doctype html>\n<title>synthetic</title>\n<p>synthetic page</p>\n"
+    assert json.loads(actual["report-page-missing-run"])["body"]["error"].startswith("no run page nothing (run ")
+
+
+def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_path: Path) -> None:
+    """rust-28i: with the event log on, each case writes the same content-free rows (`web.api`, `web.view`, ...)."""
+    env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
+    actual = by_case(run([str(candidate), "--all"], native_env))
+    assert set(actual) == NATIVE
+    differing = sorted(case for case in NATIVE if expected[case] != actual[case])
+    assert differing == []
+    views = {case: [e for e in json.loads(actual[case])["events"] if e["event"] == "web.view"] for case in NATIVE}
+    # Once per view per local day in one server: the first answer of each view only.
+    assert {case: rows for case, rows in views.items() if rows} == {
+        case: [{"event": "web.view", "route": route, "story": "us-89"}] for case, route in (("agents-empty", "agents"), ("actions-catalog", "actions"), ("reports-empty", "reports"), ("report-page-latest", "reports.page"))
+    }
+    assert json.loads(actual["actions-catalog"])["events"][0] == {"cached": False, "event": "web.api", "route": "actions", "status": "ok"}
+    assert json.loads(actual["report-page-missing-run"])["events"] == []
+
+
+def test_the_native_view_routes_are_the_python_view_routes() -> None:
+    """rust-28i: `server::VIEW_ROUTES` (which views write `web.view`) is `telemetry.VIEW_ROUTES`."""
+    from careerbrew import telemetry
+
+    source = (ROOT / "crates" / "web" / "src" / "server.rs").read_text()
+    block = source.split("pub const VIEW_ROUTES: &[&str] = &[", 1)[1].split("];", 1)[0]
+    names = [part.strip().strip('"') for part in block.split(",") if part.strip()]
+    assert len(names) == len(set(names))
+    assert set(names) == set(telemetry.VIEW_ROUTES)

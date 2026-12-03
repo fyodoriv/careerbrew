@@ -3,9 +3,10 @@
 `--all` seeds the synthetic data root (`CAREERBREW_HOME`) from
 `tests/fixtures/web/rust25-cases.json` unless it is seeded already, starts
 `server.make_server` on a free OS port in this process, sends every case owned
-by the native front, and prints one normalized JSON line per case. The native
-`web-component --all` prints the same lines for the Rust server; the xtask
-`rust25` record compares the two. It never touches port 8765 or owner data.
+by the native front, and prints one normalized JSON line per case. Each line
+also holds the content-free event rows the case wrote (`events_since`). The
+native `web-component --all` prints the same lines for the Rust server; the
+xtask `rust25` record compares the two. It never touches port 8765 or owner data.
 
 `--forward <web-component>` instead starts the Python server and the native
 server (with its Python handler) as separate processes on free ports in the
@@ -95,53 +96,16 @@ def clear_setup(root: Path, setup: dict[str, Any] | None) -> None:
         (root / "machine.yaml").unlink(missing_ok=True)
 
 
-# Event rows the server writes for itself, not for the control a case sends.
-PLUMBING_EVENTS = {"web.api", "web.session", "web.token", "web.warm"}
-
-
-def clear_after(root: Path, case: dict[str, Any]) -> None:
-    """Before a data-changing case: remove each `after` file its setup does not write (an event log an earlier case left)."""
-    written = {f["path"] for f in (case.get("setup") or {}).get("files", [])}
-    for rel in case.get("after", []):
-        if rel not in written:
-            (root / rel).unlink(missing_ok=True)
-
-
-def event_rows(text: str) -> list[Any]:
-    """An event log as its rows, without plumbing rows, with `ts`, `v` and `ms` made fixed."""
-    rows: list[Any] = []
-    for raw in text.splitlines():
-        try:
-            row = json.loads(raw)
-        except ValueError:
-            rows.append(raw)
-            continue
-        if not isinstance(row, dict):
-            rows.append(raw)
-            continue
-        if row.get("event") in PLUMBING_EVENTS:
-            continue
-        row.pop("ts", None)
-        row.pop("v", None)
-        if "ms" in row:
-            row["ms"] = 0
-        rows.append(row)
-    return rows
-
-
-def take_after(root: Path, case: dict[str, Any]) -> dict[str, Any] | None:
-    """The files a data-changing case names in `after`, read through the store (None when absent), then removed; an event log reads as its rows."""
+def take_after(root: Path, case: dict[str, Any]) -> dict[str, str | None] | None:
+    """The files a data-changing case names in `after`, read through the store (None when absent), then removed."""
     from careerbrew import store
 
     if "after" not in case:
         return None
-    files: dict[str, Any] = {}
+    files: dict[str, str | None] = {}
     for rel in case["after"]:
         path = root / rel
-        if rel == "logs/events.jsonl":
-            files[rel] = event_rows(path.read_text(encoding="utf-8")) if path.is_file() else None
-        else:
-            files[rel] = store.read_text(path) if path.is_file() else None
+        files[rel] = store.read_text(path) if path.is_file() else None
         path.unlink(missing_ok=True)
     return files
 
@@ -199,6 +163,27 @@ def normalize(case_id: str, raw: bytes, port: int) -> dict[str, Any]:
     return {"case": case_id, "status": status, "reason": reason, "headers": headers, "body": parsed}
 
 
+def log_size(root: Path) -> int:
+    log = root / "logs" / "events.jsonl"
+    return log.stat().st_size if log.exists() else 0
+
+
+def events_since(root: Path, offset: int) -> list[dict[str, Any]]:
+    """The event rows written after `offset`, without the time-dependent fields (`ts`, `v`, `ms`)."""
+    log = root / "logs" / "events.jsonl"
+    if not log.exists():
+        return []
+    rows = []
+    for raw in log.read_bytes()[offset:].decode("utf-8", "replace").splitlines():
+        try:
+            row = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            rows.append({k: v for k, v in row.items() if k not in ("ts", "v", "ms")})
+    return rows
+
+
 def line(value: dict[str, Any]) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
@@ -220,13 +205,13 @@ def run_all() -> str:
             if case.get("owner") != "native":
                 continue
             apply_setup(root, case.get("setup"))
-            clear_after(root, case)
+            offset = log_size(root)
             try:
                 raw = send_raw(port, request_bytes(case, port, token))
                 files = take_after(root, case)
             finally:
                 clear_setup(root, case.get("setup"))
-            answer = normalize(case["id"], raw, port)
+            answer = {**normalize(case["id"], raw, port), "events": events_since(root, offset)}
             if files is not None:
                 answer["files"] = files
             out.append(line(answer))
@@ -285,7 +270,6 @@ def _ask_each(root: Path, case: dict[str, Any], token: str, py_port: int, rs_por
     answers: dict[str, Any] = {}
     for name, port in (("python", py_port), ("native", rs_port)):
         apply_setup(root, case.get("setup"))
-        clear_after(root, case)
         try:
             answer = normalize(case["id"], send_raw(port, request_bytes(case, port, token)), port)
             answer["files"] = take_after(root, case)

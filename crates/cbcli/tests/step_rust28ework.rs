@@ -90,14 +90,15 @@ fn work_project_absorb_with_no_project() {
 }
 
 /// A named project and saved projects are served by the absorb write path
-/// (`step_rust28absorb.rs`); a link still goes to Python.
+/// (`step_rust28absorb.rs`); since rust-28n a link with no project too.
 #[test]
-fn work_project_absorb_refuses_a_link() {
+fn work_project_absorb_a_link_with_no_project() {
     strict(NOW);
-    let h = home("rust28e-absorb-refused", &[ZONE, PLAIN]);
-    assert_refused(
+    let h = no_python(home("rust28e-absorb-link", &[ZONE, PLAIN]));
+    assert_same(
         &h,
         &["work", "project", "absorb", "https://example.com/x"],
+        true,
         "work.project.absorb link",
     );
 }
@@ -300,4 +301,57 @@ fn no_python(mut h: Home) -> Home {
         "/nonexistent/python".to_owned(),
     ));
     h
+}
+
+/// rust-28n: non-ASCII CSV and JSON text, JSON integers, booleans and
+/// nulls, and an ignored column: dry runs byte for byte, and a saving run
+/// with identities masked. A non-ASCII ignored column name and a JSON
+/// float still go to Python.
+#[test]
+fn work_project_import_non_ascii_natively() {
+    strict(NOW);
+    for (id, file) in [
+        ("rust28n-import-csv", "import-unicode.csv"),
+        ("rust28n-import-json", "import-unicode.json"),
+    ] {
+        let h = no_python(home(id, &[ZONE, PLAIN, SAVED]));
+        let path = format!("tests/fixtures/rust28e/{file}");
+        assert_same(
+            &h,
+            &["work", "project", "import", path.as_str(), "--dry-run"],
+            true,
+            file,
+        );
+        let args = &["work", "project", "import", path.as_str()];
+        let want = observe(&h, args, &Side::Python);
+        let want_text = masked(&h);
+        let got = observe(&h, args, &Side::Native);
+        let got_text = masked(&h);
+        assert_eq!(got.code, want.code, "{id}");
+        assert_eq!(got.code, Some(0), "{id}");
+        assert_eq!(got.stdout, want.stdout, "{id}");
+        assert_eq!(got.events, want.events, "{id}");
+        assert_eq!(got_text, want_text, "{id}");
+    }
+    let h = home("rust28n-import-other", &[ZONE, PLAIN]);
+    assert_refused(
+        &h,
+        &[
+            "work",
+            "project",
+            "import",
+            "tests/fixtures/rust28e/import-unicode-header.csv",
+        ],
+        "import a non-ASCII ignored column",
+    );
+    assert_refused(
+        &h,
+        &[
+            "work",
+            "project",
+            "import",
+            "tests/fixtures/rust28e/import-float.json",
+        ],
+        "import a JSON float",
+    );
 }

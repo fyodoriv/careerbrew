@@ -16,6 +16,15 @@ on:
         type: choice
         options: [changed, all, none]
         default: changed
+      platform:
+        description: "linux: the pictures the gate compares. macos: the darwin pictures, on a hosted Mac (docs/web.md)."
+        type: choice
+        options: [linux, macos]
+        default: linux
+      grep:
+        description: "Optional test name pattern (Playwright --grep), for example US-117. Empty: every visual test."
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -30,9 +39,9 @@ env:
 
 jobs:
   draw:
-    name: draw (ubuntu-24.04)
-    # The image of `gate (ubuntu-24.04)`: the same fonts draw and compare.
-    runs-on: ubuntu-24.04
+    name: draw (${{ inputs.platform == 'macos' && 'macos-15' || 'ubuntu-24.04' }})
+    # The image of `gate (ubuntu-24.04)`: the same fonts draw and compare. A macos run uses the gate's Mac image.
+    runs-on: ${{ inputs.platform == 'macos' && 'macos-15' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,4 +81,5 @@ jobs:
       - name: Draw, compare and print the pictures
         env:
           UPDATE: ${{ inputs.update || 'changed' }}
-        run: scripts/visual-pictures.sh draw "$UPDATE"
+          GREP: ${{ inputs.grep }}
+        run: scripts/visual-pictures.sh draw "$UPDATE" "$GREP"

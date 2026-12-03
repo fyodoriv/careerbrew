@@ -1,7 +1,9 @@
 //! rust-28e (#452): the write path of "work.project.absorb" (a task link,
 //! a new or saved tracker or channel source stamped "ref only", the match
 //! and tie lines) and the `--since` line of "work.linkedin", in synthetic
-//! homes, compared with the Python CLI byte for byte.
+//! homes, compared with the Python CLI byte for byte. Since rust-28n also
+//! links (url, GitHub repo and item, doc and chat ids), local files and
+//! `owner/repo` refs, and sign-in links kept as references.
 mod common;
 
 use common::*;
@@ -143,7 +145,7 @@ fn work_project_absorb_writes_a_sealed_folder() {
 }
 
 #[test]
-fn work_project_absorb_refuses_reads_and_links() {
+fn work_project_absorb_beside_a_link_and_refuses_a_plugin() {
     strict(NOW);
     let h = prepare_setup(&Setup {
         id: "rust28absorb-url",
@@ -160,9 +162,10 @@ fn work_project_absorb_refuses_reads_and_links() {
         ],
         files: &[ZONE, PLAIN],
     });
-    assert_refused(
+    assert_same(
         &h,
         &["work", "project", "absorb", "alpha", "ABC-2"],
+        true,
         "absorb beside a saved link",
     );
     let h = prepare_setup(&Setup {
@@ -202,5 +205,114 @@ fn work_linkedin_since_line() {
         &h,
         &["work", "linkedin", "--since", "2026-09-01"],
         "work.linkedin valid since",
+    );
+}
+
+/// rust-28n: alpha and beta (a saved repo example/beta, a saved sign-in
+/// link), compared with Python; the native side may not call Python.
+const LINKS: &[&[&str]] = &[
+    &["work", "project", "add", "alpha"],
+    &["work", "project", "add", "beta"],
+    &["work", "project", "source", "beta", "repo", "example/beta"],
+    &[
+        "work",
+        "project",
+        "source",
+        "alpha",
+        "url",
+        "https://teams.microsoft.com/l/saved",
+    ],
+];
+
+#[test]
+fn work_project_absorb_links_files_and_repos_natively() {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "rust28absorb-links",
+        cli: LINKS,
+        files: &[ZONE, PLAIN],
+    });
+    h.env.push((
+        "CAREERBREW_NATIVE_PYTHON".to_owned(),
+        "/nonexistent/python".to_owned(),
+    ));
+    for args in [
+        &[
+            "work",
+            "project",
+            "absorb",
+            "alpha",
+            "https://example.com/page",
+        ][..],
+        &["work", "project", "absorb", "https://example.com/other"],
+        &[
+            "work",
+            "project",
+            "absorb",
+            "https://github.com/example/beta/pull/12/files",
+        ],
+        &[
+            "work",
+            "project",
+            "absorb",
+            "alpha",
+            "https://github.com/example/alpha",
+        ],
+        &[
+            "work",
+            "project",
+            "absorb",
+            "alpha",
+            "https://docs.google.com/document/d/SYNDOC1/edit",
+        ],
+        &[
+            "work",
+            "project",
+            "absorb",
+            "alpha",
+            "https://synthetic.slack.com/archives/C0SYN99/p123",
+        ],
+        &[
+            "work",
+            "project",
+            "absorb",
+            "alpha",
+            "https://teams.microsoft.com/l/synthetic",
+        ],
+        &[
+            "work",
+            "project",
+            "absorb",
+            "https://teams.microsoft.com/l/saved",
+        ],
+        &[
+            "work",
+            "project",
+            "absorb",
+            "https://synthetic.slack.com/other",
+        ],
+        &[
+            "work",
+            "project",
+            "absorb",
+            "alpha",
+            "tests/fixtures/rust28e/import-new.csv",
+        ],
+        &["work", "project", "absorb", "beta", "example/gamma"],
+        &["work", "project", "absorb", "example/beta"],
+        &["work", "project", "absorb", "alpha", "ABC-2"],
+        &["work", "project", "absorb", "nope", "https://example.com/x"],
+    ] {
+        assert_same(&h, args, true, "absorb link");
+    }
+    assert_refused(
+        &h,
+        &["work", "project", "absorb", "alpha", "no-such-file-here"],
+        "absorb an unknown ref",
+    );
+    assert_refused(
+        &h,
+        &["work", "project", "absorb", "alpha", "https://[::1]/x"],
+        "absorb a bracketed host",
     );
 }

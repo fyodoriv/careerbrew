@@ -1,0 +1,1 @@
+crates/web/src/reads.rs,port,rust-25,Native read-only GET views with Python fallback: GET /api/actions from the generated registry; GET /api/reports and /api/reports/<ref> from the kept run page summaries through an order-keeping JSON reader

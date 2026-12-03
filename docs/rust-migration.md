@@ -3334,10 +3334,11 @@ the crate until the rust-05 and rust-07 closure is native, so
   `WEB_ACTS`, as in Python. A case with `after` in
   `tests/fixtures/web/rust25-cases.json` also compares the files the route
   wrote, read back through the store; the forward run asks each server from
-  the same files. A case that lists `logs/events.jsonl` compares its event
-  rows too, with `ts`, `v` and `ms` made fixed and the server's own
-  `web.api`, `web.session`, `web.token` and `web.warm` rows left out
-  (`test_ported_acts_leave_the_event_rows_python_leaves`). Once
+  the same files. Each case line also holds the event rows it wrote
+  (`events`, without `ts`, `v` and `ms`), and
+  `test_ported_acts_leave_the_event_rows_python_leaves` checks each
+  control's own rows (`web.timing` with no `web.act`, `work.task`,
+  `approvals.decide`, `teach.feedback`, and `web.act` ok or refused). Once
   `tasks/<id>/done` has saved the task file it never forwards: a failed
   `metrics.jsonl` row answers 500, since Python would refuse the forwarded
   request as "already done". Still forwarded: inbox and inbox-group controls (the day
@@ -3550,9 +3551,9 @@ route is one of three kinds:
 | Kind | What the binary does | Commands |
 | --- | --- | --- |
 | Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 250 of 263 (every route not listed below) |
-| Hand-over | rebuilds the argv and `exec`s the checkout's Python, which does all the work | start, serve |
-| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list); every other run exits 64 and Python runs it | day.run (text in a plan home is served), work.collect (gh sources with run pages off are served), work.linkedin, work.project.import, work.project.absorb, day.send, day.pm-grade, work.focus, machine.new-user, day.start (`--update-only` and a `--fix` that changes nothing are served), checkup (serves `--offline` on a personal machine; every other checkup hands over to Python) |
-| **Total** | | **263** (250 wide, 2 hand-over, 11 narrow) |
+| Hand-over | rebuilds the argv and `exec`s the checkout's Python, which does all the work | serve |
+| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list; `start`: `--no-watch --no-web --no-refresh` in a home that holds only what `init` writes); every other run exits 64 and Python runs it (`start` hands over) | start, day.run (text in a plan home is served), work.collect (gh sources with run pages off are served), work.linkedin, work.project.import, work.project.absorb, day.send, day.pm-grade, work.focus, machine.new-user, day.start (`--update-only` and a `--fix` that changes nothing are served), checkup (serves `--offline` on a personal machine; every other checkup hands over to Python) |
+| **Total** | | **263** (250 wide, 1 hand-over, 12 narrow) |
 
 The hand-over and narrow rows are the work left (retirement plan step 1
 below). The per-step notes that follow say which cases each one serves.
@@ -3610,6 +3611,36 @@ not plain words (a digit, a colon or other mark, or a word a content check
 reads, such as "estimate"), `day pm-grade --record` when a line shows a
 competency, `day send --yes` (the Slack post) and `day send --text`.
 
+**rust-28l, a home used day after day (#452):** the same three commands now
+also run in Rust for a home that holds `settings.yaml`, tasks the CLI wrote
+(a `source`, a `why`, `added_at`, `done_at`, `actual_h` and empty `links`),
+other days' plan, log and shown-draft files, yesterday's plan and
+`metrics.jsonl`. The planner reads `work_start`, `work_end` and `work_days`;
+it puts yesterday's planned tasks first (`_carry`) and grows each estimate by
+the `estimate_ratio` median (`calibration`: the task's source with 3 rows or
+more, else everyone's). The day log marks an agent's task with "(added by
+...)". `day send` reads `pm_send_via`, `pm_email` and `pm_report_title`. It
+still refuses (exit 64) `pm_slack`, `timezone`, `project_priority`, another
+`ladder` or `target_level`, an unknown setting, an integer ratio, a plan row
+with no task, and every home with results, a calendar, projects, the feed,
+evidence or goals. Test: `crates/cbcli/tests/step_rust28l.rs`.
+
+The guard also serves what the watcher, the web app and `day next` write
+beside these files, since these commands never read it: `day/watch.json`,
+`day/cursors.json`, `day/notifications.json`, `day/web.json`,
+`day/web-token.json`, `day/suggestions.jsonl` and `changes/snapshot.json`.
+It serves `day/inbox.json` when no item in it is dismissed: then every
+signal weight is 1.0, so the open questions keep their stored order in the
+day log's "Open questions for me" section. A dismissed item, or an open
+proposal other than an agent task or a goal, still goes to Python. The test
+builds its homes with real CLI runs on the day before (`work task` for owner
+and agent tasks, `day accept`, `work done`, `work focus`, `day next`,
+`day watch once`, `day pm-grade`) and compares the decrypted files, not only
+their sizes. Open item for #452: a run whose stdout is a terminal (a person
+typing `careerbrew work focus` in a shell) still runs in Python, because
+Python then shows task titles (`may_show_business()`); only agent and piped
+runs reach Rust.
+
 **rust-28b3 (2026-12-01, #452).** `learn.replay.measure` now runs its real
 cases in Rust: Python is no longer the orchestrator. The other four keep the
 narrow forms above. Test: `replay_measure_runs_real_prs` (a fake git and a fake
@@ -3649,6 +3680,24 @@ installed plugin (Python then reads the source), saved sources that
 `normalize_sources` would rewrite or that hold a link, and every other
 `work linkedin` run (a model call). Both routes stay in the narrow row.
 Parity cases: `crates/cbcli/tests/step_rust28absorb.rs`.
+
+**rust-28n projects (2026-12-02, #452,
+`crates/cbcli/src/steps/rust28absorb_link.rs`):** the agent's absorb run
+now also takes a link, a local file or an `owner/repo` ref. Rust ports
+`research.detect` and `_tokens`, `projects._source_ref` and `no_reader`
+(Python's `urlsplit` rules for the host, GitHub item links cut to
+`/pull/N`, `docs.google.com` and Slack archive ids, a sign-in link kept as a
+reference), and runs beside saved links that `normalize_sources` would keep
+as they are. `work project import` now takes non-ASCII CSV and JSON text
+(Python's Unicode `strip()`, `\s` and `lower()`) and JSON integers,
+booleans and nulls. Still Python (exit 64): an installed plugin, a terminal
+run that reads a source (or a doc file with no project name), a bracketed
+or `%` host, a `~user` path, a ref Python cannot tell (`ReadError`), saved
+sources that `normalize_sources` would rewrite, a JSON float or object, a
+non-ASCII ignored column name, a value PyYAML would escape, and a cased
+letter at or above U+0530 whose lowercase form Rust may write another way.
+Parity cases: `crates/cbcli/tests/step_rust28absorb.rs` and
+`crates/cbcli/tests/step_rust28ework.rs`.
 
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
 
@@ -3728,6 +3777,41 @@ in Python. Tests: `serve_hands_over_in_place_and_keeps_the_pid` in
 and `test_serve_execs_the_binary_in_place_so_the_started_pid_is_the_one_that_listens`
 in `tests/unit/test_native_route.py` (the console script's pid survives both
 `exec`s). US-37, US-71 and US-72 run the real chain on hosted CI.
+
+**rust-28i, serve GET views (2026-12-02, #452):** `serve` still hands over
+to Python. The native web front (`crates/web`, opt-in with
+`web_server native`) now answers three more GET routes without Python
+(`crates/web/src/reads.rs`): `/api/actions` (the generated registry rows,
+with the `X-Careerbrew-Cache: miss` header of a cached view), `/api/reports`
+(every kept run page summary in `out/reports/`, newest first, at most 50) and
+`/api/reports/<ref>` (one page by id, `latest` or run name, and its
+summary; 404 with Python's text when there is none). An order-keeping JSON
+reader writes the stored summaries back in their file order, with Python's
+float `repr`. A shape it cannot read the Python way forwards to the Python
+handler: a duplicate key, a lone surrogate, NaN, a non-finite number, a file
+name that is not ASCII, an odd `seq` or `at`, two summaries with the same
+sort key, a `%` in the ref, or a summary `id` with a `/`. Cases:
+`tests/fixtures/web/rust25-cases.json` (`actions-catalog`, `reports-*`,
+`report-page-*`), checked with no Python at all in
+`test_read_only_views_answer_like_python_with_no_python_at_all`. Like
+Python's `telemetry.note_view`, a native GET view also writes `web.view`
+(story us-89) once per view per local day in one server, for the routes in
+`server::VIEW_ROUTES` (`agents` too). Each `--all` case line now holds the
+content-free event rows the case wrote (no `ts`, `v` or `ms`), and
+`test_every_native_case_writes_the_events_python_writes` compares them with
+the event log on. Still
+answered by the Python handler, so `serve` cannot switch to the native front
+yet: `/api/ping` (the warmer state), `/api/overview`, `/api/today`,
+`/api/week`, `/api/daylog` and `/api/daylog/<day>`, `/api/inbox`,
+`/api/jobs`, `/api/jobs/search`, `/api/interviews` and
+`/api/interviews/<company>`, `/api/work`, `/api/standup`, `/api/priority`,
+`/api/focus` and `/api/focus/<block>`, `/api/promises`, `/api/feed/asks`,
+`/api/checklist`, `/api/review`, `/api/time-saved`, `/api/setup`,
+`/api/cards`, `/api/library` and `/api/library/<page>`, `/api/teach`,
+`/api/teach/improvements`, `/api/drill`, `/api/goals`, `/api/mistakes`,
+`/api/exercises`, `/api/indie`, the stored-data shapes of `/api/agents`,
+`/api/feed/health` and `/api/notifications` listed above, and every POST
+route.
 
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
 `native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
@@ -3853,6 +3937,17 @@ write) and `SavedLog::write` (the focus plan write, the `day.plan` rows, the
 log file and the `day.log` row), plus the facts `runs.start` reads (next
 workday, planned, due soon, overdue tasks). `day send`, `day pm-grade` and
 `work focus` call the same code, so their parity cases are the control.
+
+**rust-28h, the bare start (2026-12-02, #452).** `careerbrew start
+--no-watch --no-web --no-refresh` runs in Rust (`steps/rust28a_start.rs`,
+cases in `crates/cbcli/tests/step_rust28h.rs`) for a home that holds only
+what `init` writes (each file still its example's text), today's log and
+plan, a plain task list, the event log and earlier run pages. It runs
+`init` when `profile.yaml` is missing, saves the day log
+(`rust28c::prepare_save`), and writes the `runs.start` page and its two
+lines. Every other start (a watcher, the web app, a refresh, a terminal
+stdout, any other file) still hands over to Python, so `start` moved from
+the hand-over row to the narrow row.
 
 **rust-28b wave 2 (2026-12-01, #387).** All five now route `native` (262 of
 263 with main), in step module `rust28b2` (`crates/cbcli/src/steps/rust28b2.rs`). The

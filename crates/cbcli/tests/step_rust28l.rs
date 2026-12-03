@@ -1,0 +1,491 @@
+//! Parity cases for rust-28l: `"work.focus"`, `"day.pm-grade"` and
+//! `"day.send"` in a home used day after day.
+//!
+//! Such a home holds `settings.yaml` (work hours, work days, the PM title,
+//! the send route), tasks an agent added with a reason, yesterday's plan
+//! (carried tasks go first) and `estimate_ratio` rows in `metrics.jsonl`
+//! (estimates grow by the calibration). Each case builds a synthetic home,
+//! then compares the native binary and the console script with Python:
+//! stdout, exit code, data-root files and event rows. All cases live in one
+//! test: `strict` sets the clock for the whole test binary.
+mod common;
+
+use common::*;
+
+const FORMS: &[&[&str]] = &[
+    &["work", "focus"],
+    &["day", "pm-grade"],
+    &["day", "pm-grade", "--json"],
+    &["day", "send"],
+    &["day", "send", "--via", "slack"],
+    &["day", "send", "--via", "email"],
+];
+
+/// Work hours 08:00 to 16:00, Monday to Thursday, an email route, and
+/// settings these commands never read.
+const SETTINGS: &str = "work_start: '08:00'
+work_end: '16:00'
+work_days: [0, 1, 2, 3]
+pm_report_title: Synthetic team update
+pm_send_via: email
+pm_email: pm@example.com
+serve_port: 8799
+notify_events: false
+";
+
+/// Tasks as the CLI writes them: a source, a reason, an added time and
+/// empty links. Agent tasks carry their own ratio.
+const TASKS: &str = "tasks:
+- id: t001
+  title: Ship the synthetic billing export
+  impact: 5
+  urgency: 3
+  estimate_h: 2
+  competencies: [delivery]
+  due: '2026-12-08'
+  status: open
+  source: user
+  why: ''
+  added_at: '2026-11-28T09:00:00'
+  links: []
+- id: t002
+  title: Write a design doc for the synthetic cache
+  impact: 4
+  urgency: 2
+  estimate_h: 1.5
+  status: open
+  source: agent
+  why: the synthetic cache misses
+  added_at: '2026-11-28T09:05:00'
+  links: []
+- id: t003
+  title: Review the synthetic teammate's change
+  impact: 3
+  estimate_h: 0.5
+  status: open
+  source: agent
+  why: a synthetic review request
+  links: []
+- id: t004
+  title: Migrate the synthetic queue
+  impact: 4
+  urgency: 4
+  estimate_h: 3
+  status: open
+- id: t005
+  title: Finished synthetic chore
+  status: done
+  source: user
+  estimate_h: 1
+  actual_h: 2
+  done_at: '2026-11-27T15:00:00'
+- id: t006
+  title: Small synthetic fix
+  impact: 2
+  urgency: 5
+  estimate_h: 0.25
+  status: open
+  source: agent
+  why: ''
+";
+
+/// Three agent rows (median 2.0) and two user rows: everyone's median 1.8.
+const METRICS: &str = r#"{"metric": "estimate_ratio", "value": 1.5, "at": "2026-11-20T10:00:00", "task": "a1", "source": "agent"}
+{"metric": "estimate_ratio", "value": 2.0, "at": "2026-11-21T10:00:00", "task": "a2", "source": "agent"}
+{"metric": "estimate_ratio", "value": 2.5, "at": "2026-11-22T10:00:00", "task": "a3", "source": "agent"}
+{"metric": "estimate_ratio", "value": 1.2, "at": "2026-11-23T10:00:00", "task": "u1", "source": "user"}
+{"metric": "estimate_ratio", "value": 1.8, "at": "2026-11-24T10:00:00", "task": "u2"}
+{"metric": "other", "value": 9.0}
+"#;
+
+/// Yesterday's plan for Thursday 2026-12-03: t004 and t003 carry over.
+const YESTERDAY: &str = r#"{"day": "2026-12-02", "schedule": [{"task": "t004", "start": "08:00"}, {"task": "t003", "start": "11:00"}]}"#;
+
+/// A home used day after day.
+const HOME: &[(&str, &str)] = &[
+    ("settings.yaml", SETTINGS),
+    ("work/tasks.yaml", TASKS),
+    ("metrics.jsonl", METRICS),
+    ("day/plan-2026-12-02.json", YESTERDAY),
+];
+
+#[test]
+fn a_home_used_day_after_day_is_served() {
+    // A Thursday (a workday here) inside, before and after the hours, a
+    // Friday (not a workday here) and a Monday.
+    for now in [
+        "2026-12-03T10:00:00",
+        "2026-12-03T07:30:00",
+        "2026-12-03T16:30:00",
+        "2026-12-03T15:50:00",
+        "2026-12-04T10:00:00",
+        "2026-11-30T09:00:00",
+    ] {
+        strict(now);
+        let home = prepare_setup(&Setup {
+            id: "rust28l-home",
+            cli: &[],
+            files: HOME,
+        });
+        for args in FORMS {
+            assert!(assert_same(&home, args, true, "rust28l-home"));
+        }
+    }
+
+    strict("2026-12-03T10:00:00");
+    // The default settings with only the tasks, the ratios and the plan.
+    let home = prepare_setup(&Setup {
+        id: "rust28l-defaults",
+        cli: &[],
+        files: &[
+            ("work/tasks.yaml", TASKS),
+            ("metrics.jsonl", METRICS),
+            ("day/plan-2026-12-02.json", YESTERDAY),
+        ],
+    });
+    for args in FORMS {
+        assert!(assert_same(&home, args, true, "rust28l-defaults"));
+    }
+
+    // Settings saved encrypted by `config set`, then a second run that
+    // keeps today's plan, log and shown draft.
+    let home = prepare_setup(&Setup {
+        id: "rust28l-config-set",
+        cli: &[
+            &["config", "set", "work_start", "08:30"],
+            &["config", "set", "work_end", "17:00"],
+            &["work", "focus"],
+        ],
+        files: &[("work/tasks.yaml", TASKS)],
+    });
+    for args in FORMS {
+        assert!(assert_same(&home, args, true, "rust28l-config-set"));
+    }
+
+    // With no Python to hand over to, the native binary still serves it.
+    let mut home = prepare_setup(&Setup {
+        id: "rust28l-no-python",
+        cli: &[],
+        files: &[("settings.yaml", SETTINGS), ("work/tasks.yaml", TASKS)],
+    });
+    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    for args in FORMS {
+        assert!(assert_same(&home, args, true, "rust28l-no-python"));
+    }
+
+    // What this port could read differently goes to Python.
+    const REFUSED: &[(&str, &[(&str, &str)])] = &[
+        (
+            "rust28l-pm-slack",
+            &[
+                ("settings.yaml", "pm_slack: '#synthetic'\n"),
+                ("work/tasks.yaml", TASKS),
+            ],
+        ),
+        (
+            "rust28l-ladder",
+            &[("settings.yaml", "ladder: synthetic-ladder\n")],
+        ),
+        (
+            "rust28l-int-start",
+            &[("settings.yaml", "work_start: 480\n")],
+        ),
+        (
+            "rust28l-unknown-key",
+            &[("settings.yaml", "synthetic_unknown: 1\n")],
+        ),
+        (
+            "rust28l-timezone",
+            &[("settings.yaml", "timezone: Etc/UTC\n")],
+        ),
+        (
+            "rust28l-int-ratio",
+            &[
+                ("work/tasks.yaml", TASKS),
+                (
+                    "metrics.jsonl",
+                    "{\"metric\": \"estimate_ratio\", \"value\": 2}\n",
+                ),
+            ],
+        ),
+        (
+            "rust28l-plan-no-task",
+            &[
+                ("work/tasks.yaml", TASKS),
+                (
+                    "day/plan-2026-12-02.json",
+                    "{\"schedule\": [{\"start\": \"08:00\"}]}",
+                ),
+            ],
+        ),
+        (
+            "rust28l-links",
+            &[(
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: Synthetic work\n  links: ['https://example.com/a']\n",
+            )],
+        ),
+    ];
+    for &(id, files) in REFUSED {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        for args in FORMS {
+            // `work focus` names only task ids, so links never change it.
+            if id == "rust28l-links" && args[0] == "work" {
+                continue;
+            }
+            assert_refused(&home, args, id);
+        }
+    }
+
+    a_home_built_by_the_cli_is_served();
+}
+
+/// The day the CLI builds the home (a Wednesday) and the compared day (a
+/// Thursday).
+const BEFORE: &str = "2026-12-02T10:00:00";
+const TODAY: &str = "2026-12-03T10:00:00";
+
+/// Runs one Python CLI command on the setup home at `now`; returns stdout.
+/// `owner` makes `work task` add the task directly, as a terminal run does.
+fn setup_run(home: &Home, now: &str, owner: bool, args: &[&str]) -> String {
+    let mut cmd = python(home, args);
+    cmd.env("CAREERBREW_NATIVE", "off")
+        .env("CAREERBREW_NOW", now);
+    if owner {
+        cmd.env("CAREERBREW_TEST_OWNER", "1");
+    }
+    let done = cmd.output().unwrap();
+    assert!(done.status.success(), "setup {args:?}: {done:?}");
+    String::from_utf8(done.stdout).unwrap()
+}
+
+/// An agent proposes a task; the owner then runs `decide` (`accept` or
+/// `dismiss`) on its inbox item, when given. Only an accepted agent task
+/// is open.
+fn agent_task(home: &Home, args: &[&str], decide: Option<&str>) {
+    let mut argv = vec!["work", "task"];
+    argv.extend_from_slice(args);
+    argv.extend_from_slice(&["--source", "agent"]);
+    let out = setup_run(home, BEFORE, false, &argv);
+    let id = out
+        .split("(inbox ")
+        .nth(1)
+        .and_then(|rest| rest.split(';').next())
+        .unwrap_or_else(|| panic!("no inbox id in {out:?}"))
+        .to_owned();
+    if let Some(verb) = decide {
+        setup_run(home, BEFORE, false, &["day", verb, &id]);
+    }
+}
+
+/// Keeps the home as the CLI left it: every compared run starts from it.
+fn snapshot(home: &Home) {
+    let _ = std::fs::remove_file(home.data.join("logs/events.jsonl"));
+    let live = home.home.parent().unwrap();
+    let snap = live.with_file_name("snap");
+    std::fs::remove_dir_all(&snap).unwrap();
+    copy_tree(live, &snap);
+}
+
+/// A home the CLI built over a day of use: owner and agent tasks (one
+/// agent task still waits in the inbox), two finished tasks with their
+/// estimate ratios, the focus, the next step, the PM grade and one
+/// watcher cycle (its state, checkpoints, inbox questions and change
+/// snapshot). `today` also runs the next step and the focus early on the
+/// compared day, so today's plan, log and suggestion row exist too.
+/// `dismiss` adds one more agent task the owner dismisses.
+fn cli_home(id: &'static str, today: bool, dismiss: bool) -> Home {
+    let home = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: &[],
+    });
+    let run = |owner: bool, args: &[&str]| setup_run(&home, BEFORE, owner, args);
+    run(false, &["config", "set", "work_end", "17:00"]);
+    run(
+        true,
+        &[
+            "work",
+            "task",
+            "Ship the synthetic billing export",
+            "--impact",
+            "5",
+            "--hours",
+            "2",
+            "--competencies",
+            "delivery",
+            "--due",
+            "2026-12-08",
+        ],
+    );
+    run(
+        true,
+        &[
+            "work",
+            "task",
+            "Migrate the synthetic queue",
+            "--impact",
+            "4",
+            "--urgency",
+            "4",
+            "--hours",
+            "3",
+        ],
+    );
+    agent_task(
+        &home,
+        &[
+            "Write a design doc for the synthetic cache",
+            "--impact",
+            "4",
+            "--urgency",
+            "2",
+            "--hours",
+            "1.5",
+            "--why",
+            "the synthetic cache misses",
+        ],
+        Some("accept"),
+    );
+    agent_task(
+        &home,
+        &[
+            "Review the synthetic teammate's change",
+            "--hours",
+            "0.5",
+            "--why",
+            "a synthetic review request",
+        ],
+        Some("accept"),
+    );
+    agent_task(
+        &home,
+        &["Small synthetic fix", "--why", "a synthetic lint warning"],
+        None,
+    );
+    agent_task(
+        &home,
+        &[
+            "Tidy the synthetic notes",
+            "--hours",
+            "1",
+            "--why",
+            "a synthetic mess",
+        ],
+        Some("accept"),
+    );
+    run(
+        true,
+        &["work", "task", "Finished synthetic chore", "--hours", "1"],
+    );
+    // t006 is the agent's tidy task and t007 the chore: one ratio each.
+    run(false, &["work", "done", "t006", "1.5"]);
+    run(false, &["work", "done", "t007", "2"]);
+    if dismiss {
+        agent_task(
+            &home,
+            &["Odd synthetic idea", "--why", "a synthetic hunch"],
+            Some("dismiss"),
+        );
+    }
+    run(false, &["work", "focus"]);
+    run(false, &["day", "next"]);
+    // The watcher first: with no day log yet it rebuilds the inbox (a goal
+    // proposal, competency questions) and writes the log.
+    run(false, &["day", "watch", "once"]);
+    run(false, &["day", "pm-grade"]);
+    if today {
+        setup_run(&home, "2026-12-03T09:00:00", false, &["day", "next"]);
+        setup_run(&home, "2026-12-03T09:00:00", false, &["work", "focus"]);
+    }
+    // The web app's and the notifier's state, which these commands never
+    // read.
+    for (rel, text) in [
+        ("day/web.json", "{\"pid\": 1, \"port\": 8799}"),
+        ("day/notifications.json", "{\"items\": []}"),
+    ] {
+        std::fs::write(home.data.join(rel), text).unwrap();
+    }
+    snapshot(&home);
+    home
+}
+
+/// Every data-root file after one run, with sealed files decrypted, so
+/// the comparison covers what an encrypted file holds, not only its size.
+fn opened(home: &Home, args: &[&str], native: bool) -> Vec<(String, String)> {
+    restore(home);
+    let done = if native {
+        let mut cmd = std::process::Command::new(BIN);
+        cmd.args(args);
+        base(&mut cmd, home);
+        cmd.output().unwrap()
+    } else {
+        python(home, args)
+            .env("CAREERBREW_NATIVE", "off")
+            .output()
+            .unwrap()
+    };
+    assert_ne!(done.status.code(), Some(64), "{args:?}: {done:?}");
+    std::env::set_var("CAREERBREW_HOME", &home.data);
+    std::env::set_var("HOME", &home.home);
+    std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
+    let ctx = careerbrew_vault::transfer::Context::from_env().unwrap();
+    let store = ctx.store();
+    let mut rels = Vec::new();
+    collect(&home.data, &home.data, &mut rels);
+    rels.sort();
+    rels.into_iter()
+        .filter(|rel| rel != "logs/events.jsonl")
+        .map(|rel| {
+            let bytes = store.read_bytes(&home.data.join(&rel), false).unwrap();
+            let text = String::from_utf8_lossy(&bytes.unwrap_or_default()).into_owned();
+            (rel, text)
+        })
+        .collect()
+}
+
+fn collect(root: &std::path::Path, dir: &std::path::Path, out: &mut Vec<String>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            collect(root, &path, out);
+        } else {
+            out.push(path.strip_prefix(root).unwrap().display().to_string());
+        }
+    }
+}
+
+/// Homes the CLI itself built, compared on the next day: the native
+/// binary must serve every form, alone too, and write the same decrypted
+/// files as Python.
+fn a_home_built_by_the_cli_is_served() {
+    for (id, today) in [("rust28l-cli-home", false), ("rust28l-cli-today", true)] {
+        strict(TODAY);
+        let home = cli_home(id, today, false);
+        for args in FORMS {
+            assert!(assert_same(&home, args, true, id));
+            assert_eq!(
+                opened(&home, args, true),
+                opened(&home, args, false),
+                "{id}: {args:?} decrypted files"
+            );
+        }
+        let mut alone = cli_home("rust28l-cli-no-python", today, false);
+        with_env(&mut alone, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+        for args in FORMS {
+            assert!(assert_same(&alone, args, true, "rust28l-cli-no-python"));
+        }
+    }
+
+    // A dismissed inbox item changes the signal weights, so the order of
+    // the open questions: Python runs it.
+    strict(TODAY);
+    let home = cli_home("rust28l-cli-dismissed", false, true);
+    for args in FORMS {
+        assert_refused(&home, args, "rust28l-cli-dismissed");
+    }
+}
