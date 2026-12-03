@@ -1,0 +1,1 @@
+crates/web/src/day_views.rs,port,rust-25,Native day views with Python fallback: GET /api/ping (no handler) /api/overview /api/daylog/<day> /api/inbox; the refusals of POST /api/inbox/<id>/<action> and /api/inbox-group/<id>/<action>

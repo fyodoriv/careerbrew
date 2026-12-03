@@ -3836,6 +3836,29 @@ yet: `/api/ping` (the warmer state), `/api/overview`, `/api/today`,
 `/api/feed/health` and `/api/notifications` listed above, and every POST
 route.
 
+**rust-29c, serve day views (2026-12-03, #452):** `crates/web/src/day_views.rs`
+answers four more GET routes and the inbox refusals without Python.
+`/api/ping` answers `{"ok": true, "warm": "off"}` only while no Python
+handler runs; with one, its cache warmer state decides, so it forwards.
+`/api/overview` reads the machine role, the watcher state and today's
+result counts, and probes `day/watch.lock` as `watch.running()` does (it
+creates the file). `/api/daylog/<YYYY-MM-DD>` answers a kept log, 404 for a
+day with none and 400 for a day `date.fromisoformat` refuses. `/api/inbox`
+answers the open questions in stored order. `POST /api/inbox/<id>/<action>`
+and `POST /api/inbox-group/<id>/<action>` answer every refusal of
+`day/inbox.py`, and create `day/inbox.lock` exactly when Python takes it.
+Each forwards a shape it does not serve: a plugin lock, an odd stored
+shape, a result kind that is not text, other ISO day forms
+(`20261120`, `2026-W47-5`), a `%` in the path, a dismissed, expired or
+open-proposal inbox item, `day/signal-resets.json`, and every accepted
+decision (it answers with the rebuilt day log). Cases: `day-ping`,
+`overview-*`, `inbox-*` and `daylog-day-*` in
+`tests/fixtures/web/rust25-cases.json`, checked with no Python at all and
+with the event log on in
+`test_day_views_answer_and_lock_like_python_with_no_python_at_all`. Still
+Python: `/api/today` (it writes the day plan and logs `day.plan`),
+`/api/week`, the full `/api/daylog`, and the inbox decisions themselves.
+
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
 `native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
 `crates/cbcli/tests/step_rust28c_policy.rs`). `connect` runs the shared

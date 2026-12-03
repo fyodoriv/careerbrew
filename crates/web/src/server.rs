@@ -109,13 +109,13 @@ pub const ROUTES: &[Route] = &[
     get("/api/changes", Native),
     get("/api/tab-key", Native),
     // The warm state lives in the Python response cache that holds the cached views.
-    get("/api/ping", Python("rust-25")),
-    get("/api/overview", Python("rust-17")),
+    get("/api/ping", Ported("rust-25")),
+    get("/api/overview", Ported("rust-17")),
     get("/api/today", Python("rust-17")),
     get("/api/week", Python("rust-17")),
     get("/api/daylog", Python("rust-17")),
-    get_prefix("/api/daylog/", Python("rust-17")),
-    get("/api/inbox", Python("rust-17")),
+    get_prefix("/api/daylog/", Ported("rust-17")),
+    get("/api/inbox", Ported("rust-17")),
     get("/api/jobs", Python("rust-19")),
     get("/api/jobs/search", Python("rust-19")),
     get("/api/interviews", Python("rust-19")),
@@ -148,8 +148,8 @@ pub const ROUTES: &[Route] = &[
     get("/api/mistakes", Python("rust-21")),
     get("/api/exercises", Python("rust-22")),
     get("/api/indie", Python("rust-24")),
-    post_prefix("/api/inbox/", Python("rust-17")),
-    post_prefix("/api/inbox-group/", Python("rust-17")),
+    post_prefix("/api/inbox/", Ported("rust-17")),
+    post_prefix("/api/inbox-group/", Ported("rust-17")),
     post("/api/pm/draft", Python("rust-17")),
     post("/api/pm/send", Python("rust-17")),
     post_prefix("/api/watch/", Python("rust-17")),
@@ -749,7 +749,15 @@ impl State {
         if let Some(reference) = path.strip_prefix("/api/reports/") {
             return crate::reads::report_page_get(&self.ctx, reference);
         }
+        if let Some(day) = path.strip_prefix("/api/daylog/") {
+            return crate::day_views::daylog_day_get(&self.ctx, day);
+        }
         match path {
+            "/api/ping" => {
+                crate::day_views::ping_get(self.backend.load(Ordering::SeqCst) == 0).map(Ok)
+            }
+            "/api/overview" => crate::day_views::overview_get(&self.ctx).map(Ok),
+            "/api/inbox" => crate::day_views::inbox_get(&self.ctx).map(Ok),
             "/api/actions" => crate::reads::actions_get().map(Ok),
             "/api/reports" => crate::reads::reports_get(&self.ctx).map(Ok),
             _ => self.native_get(path).map(Ok),
@@ -845,6 +853,9 @@ impl State {
         };
         let answer = match path {
             "/api/config" => crate::views::config_post(&self.ctx, &parsed)?,
+            p if p.starts_with("/api/inbox") => {
+                crate::day_views::inbox_post(&self.ctx, p, &parsed)?
+            }
             _ => crate::acts::post(&self.ctx, path, &parsed)?,
         };
         // Python clears its response cache in a `finally`, after any answer,

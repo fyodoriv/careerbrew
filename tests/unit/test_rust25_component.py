@@ -77,7 +77,7 @@ def test_forwarded_routes_reach_the_python_handler_unchanged(candidate: Path, tm
     rows = [json.loads(line) for line in run([sys.executable, "-I", "-B", str(ORACLE), "--forward", str(candidate)], env).splitlines()]
     assert {r["case"] for r in rows} == NATIVE | FORWARDED
     for row in rows:
-        if row["case"] == "forward-ping":  # the warmer's progress is a race between two servers, not the front
+        if row["case"] in ("forward-ping", "day-ping"):  # the warmer's progress is a race between two servers, not the front
             for side in ("python", "native"):
                 row[side]["body"].pop("warm", None)
                 row[side]["headers"] = [h for h in row[side]["headers"] if h[0] != "content-length"]
@@ -354,10 +354,82 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
     views = {case: [e for e in json.loads(actual[case])["events"] if e["event"] == "web.view"] for case in NATIVE}
     # Once per view per local day in one server: the first answer of each view only.
     assert {case: rows for case, rows in views.items() if rows} == {
-        case: [{"event": "web.view", "route": route, "story": "us-89"}] for case, route in (("agents-empty", "agents"), ("actions-catalog", "actions"), ("reports-empty", "reports"), ("report-page-latest", "reports.page"))
+        case: [{"event": "web.view", "route": route, "story": "us-89"}]
+        for case, route in (
+            ("agents-empty", "agents"),
+            ("actions-catalog", "actions"),
+            ("reports-empty", "reports"),
+            ("report-page-latest", "reports.page"),
+            ("overview-fresh", "overview"),
+            ("inbox-empty", "inbox"),
+            ("daylog-day-kept", "daylog.day"),
+        )
     }
     assert json.loads(actual["actions-catalog"])["events"][0] == {"cached": False, "event": "web.api", "route": "actions", "status": "ok"}
     assert json.loads(actual["report-page-missing-run"])["events"] == []
+
+
+# rust-29c: the day views and inbox refusals the native front answers itself (crates/web/src/day_views.rs).
+DAY_VIEWS = {
+    "day-ping": 200,
+    "overview-fresh": 200,
+    "overview-state": 200,
+    "overview-old-state": 200,
+    "inbox-empty": 200,
+    "inbox-questions": 200,
+    "daylog-day-kept": 200,
+    "daylog-day-missing": 404,
+    "daylog-day-bad": 400,
+    "daylog-day-bad-date": 400,
+    "inbox-accept-unknown": 400,
+    "inbox-accept-question": 400,
+    "inbox-dismiss-answered": 400,
+    "inbox-answer-empty": 400,
+    "inbox-answer-proposal": 400,
+    "inbox-reopen-open": 400,
+    "inbox-group-no-yes": 400,
+    "inbox-group-no-ids": 400,
+    "inbox-group-unknown": 400,
+}
+DAY_EVENTS = {
+    "day-ping": [{"cached": False, "event": "web.api", "route": "ping", "status": "ok"}],
+    "overview-fresh": [{"cached": False, "event": "web.api", "route": "overview", "status": "ok"}, {"event": "web.view", "route": "overview", "story": "us-89"}],
+    "daylog-day-missing": [],
+    "inbox-accept-unknown": [{"event": "web.act", "route": "inbox.accept", "status": "refused"}],
+    "inbox-group-no-yes": [{"event": "web.act", "route": "inbox-group.accept", "status": "refused"}],
+}
+
+
+def test_day_views_answer_and_lock_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """rust-29c: the day views and inbox refusals answer, create their locks and log like Python, with no Python on hand."""
+    assert set(DAY_VIEWS) <= NATIVE
+    env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    for case, status in DAY_VIEWS.items():
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["status"] == status, case
+    for case, rows in DAY_EVENTS.items():
+        assert json.loads(actual[case])["events"] == rows, case
+    body = {case: json.loads(actual[case])["body"] for case in DAY_VIEWS}
+    assert body["day-ping"] == {"ok": True, "warm": "off"}
+    assert body["overview-fresh"] == {"role": "personal", "plugins": [], "watcher": {"state": "off", "running": False, "reloads": 0, "today": {}}}
+    assert body["overview-state"]["role"] == "corporate"
+    assert body["overview-state"]["watcher"] == {"state": "running", "running": False, "reloads": 3, "today": {"commit": 2, "pr": 1, "other": 1}}
+    assert body["overview-old-state"]["watcher"]["state"] == "paused"
+    assert json.loads(actual["overview-fresh"])["files"] == {"day/watch.lock": ""}
+    assert body["inbox-empty"] == {"inbox": [], "groups": [], "expired": []}
+    assert [i["id"] for i in body["inbox-questions"]["inbox"]] == ["q1", "q3"]
+    assert body["daylog-day-kept"] == {"day": "2026-11-18", "markdown": "# synthetic earlier day\n\n- shipped the synthetic doc\n"}
+    assert body["daylog-day-missing"] == {"error": "no log kept for 2026-11-17"}
+    assert body["daylog-day-bad"] == body["daylog-day-bad-date"] == {"error": "use a date like 2026-10-20"}
+    assert body["inbox-accept-unknown"] == {"error": "unknown item q9 (see `careerbrew day inbox`)"}
+    assert body["inbox-dismiss-answered"] == {"error": "q2 is already answered"}
+    assert body["inbox-answer-proposal"] == {"error": "p2 is a proposal: accept or dismiss it"}
+    assert body["inbox-group-unknown"] == {"error": "unknown group grp-0123456789 (see `careerbrew day inbox`)"}
+    # The inbox lock exists exactly when Python takes it: never for a refusal decided before the lock.
+    lock = {case: json.loads(actual[case])["files"]["day/inbox.lock"] for case in DAY_VIEWS if case.startswith("inbox-") and "files" in json.loads(actual[case])}
+    assert lock == {**dict.fromkeys(lock, ""), "inbox-answer-empty": None, "inbox-group-no-yes": None, "inbox-group-no-ids": None}
 
 
 def test_the_native_view_routes_are_the_python_view_routes() -> None:
