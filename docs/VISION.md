@@ -18,7 +18,7 @@ One programmer (the owner) who runs careerbrew through a coding agent and the CL
 
 ## Success
 
-- **Metric**: the share of outcome metrics in KEEP state for the active mode in `careerbrew review` (job hunt: want_agreement, readiness, retention, practice_pass_rate; work: promo_coverage, gap_closure, estimate_ratio, evidence_freshness_days).
+- **Metric**: the share of outcome metrics in KEEP state for the active mode in `careerbrew review` (job hunt: score_separation, readiness, retention, practice_pass_rate; work: promo_coverage, gap_closure, estimate_ratio, evidence_freshness_days).
 - **Target**: at least 75% KEEP after 8 weeks of use in a mode.
 - **Measured by**: `uv run careerbrew review` (snapshots in `private/review.jsonl`).
 - **Build metric**: capability coverage (14 goal capabilities with a passing e2e test): `scripts/metrics.sh capability-coverage`.

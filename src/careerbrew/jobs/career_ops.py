@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from collections.abc import Callable
@@ -191,3 +192,113 @@ def mode_file(name: str) -> Path:
     if not f.is_file():
         raise CareerOpsError(f"{f} is missing; run `careerbrew ops install`")
     return f
+
+
+# ---------- readers of career-ops data (reports, tracker, calibrate) ----------
+# careerbrew reads career-ops files; it never writes them (career-ops's own scripts do).
+
+_HEAD = re.compile(r"^#\s+(?:[^:\n—–]*:\s*)?(.+?)\s+[—–]\s+(.+?)\s*$")
+_FIELD = re.compile(r"^\*\*(Date|URL|Score|Decision):\*\*\s*(.+?)\s*$")
+_SCORE = re.compile(r"(\d+(?:\.\d+)?)\s*/\s*5")
+
+
+def report_id(value: str) -> str:
+    """A report or tracker number without its padding: `007` and `7` name the same row (career-ops DATA_CONTRACT)."""
+    v = str(value).strip().lstrip("#")
+    return str(int(v)) if v.isdigit() else v
+
+
+def parse_report(name: str, text: str) -> dict[str, Any] | None:
+    """Pure: one `reports/{###}-*.md` evaluation report, or None when it has no number or no company."""
+    num = re.match(r"^(\d+)-", name)
+    if not num:
+        return None
+    row: dict[str, Any] = {"id": report_id(num.group(1)), "company": "", "role": "", "score": None, "url": "", "date": "", "decision": ""}
+    for line in text.splitlines()[:40]:
+        if not row["company"] and (h := _HEAD.match(line)):
+            row["company"], row["role"] = h.group(1).strip(), h.group(2).strip()
+        elif f := _FIELD.match(line):
+            key, value = f.group(1).lower(), f.group(2)
+            if key == "score":
+                s = _SCORE.search(value)
+                row["score"] = float(s.group(1)) if s else None
+            else:
+                row[key] = value
+    return row if row["company"] else None
+
+
+def reports(root: Path | None = None) -> list[dict[str, Any]]:
+    """Every evaluation report under `<data root>/career-ops/reports`, by number."""
+    folder = (root or data_root()) / "reports"
+    out = [r for f in sorted(folder.glob("*.md")) if (r := parse_report(f.name, f.read_text(encoding="utf-8", errors="replace")))]
+    return sorted(out, key=lambda r: int(r["id"]) if r["id"].isdigit() else 0)
+
+
+_TRACKER_FIELDS = {"#": "num", "num": "num", "date": "date", "company": "company", "role": "role", "score": "score", "status": "status", "report": "report", "notes": "notes"}
+
+
+def parse_tracker(text: str) -> list[dict[str, Any]]:
+    """Pure: the rows of career-ops's markdown tracker (`data/applications.md`), mapped by header name."""
+    cols: dict[int, str] = {}
+    out: list[dict[str, Any]] = []
+    for line in text.splitlines():
+        if not line.strip().startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if not cols:
+            cols = {i: _TRACKER_FIELDS[c.lower()] for i, c in enumerate(cells) if c.lower() in _TRACKER_FIELDS}
+            continue
+        if all(set(c) <= set("-: ") for c in cells):
+            continue
+        row: dict[str, Any] = {field: cells[i] if i < len(cells) else "" for i, field in cols.items()}
+        if not str(row.get("num", "")).strip().lstrip("#").isdigit():
+            continue
+        row["num"] = report_id(row["num"])
+        s = _SCORE.search(str(row.get("score", "")))
+        row["score"] = float(s.group(1)) if s else None
+        out.append(row)
+    return out
+
+
+def tracker(root: Path | None = None) -> list[dict[str, Any]]:
+    """The tracker rows; career-ops reads `data/applications.md` first, then `applications.md`."""
+    base = root or data_root()
+    for f in (base / "data" / "applications.md", base / "applications.md"):
+        if f.is_file():
+            return parse_tracker(f.read_text(encoding="utf-8", errors="replace"))
+    return []
+
+
+CALIBRATE_TIMEOUT = 30
+
+
+def calibrate(runner: Callable[..., Any] = subprocess.run, timeout: float = CALIBRATE_TIMEOUT) -> dict[str, Any] | None:
+    """`calibrate.mjs --json` on the careerbrew data root, or None when career-ops has no data, is not
+    installed, or the run fails or times out. None means no data, never zero (review.py)."""
+    if not data_root().is_dir():
+        return None
+    try:
+        h = home()
+        if not (h / "calibrate.mjs").is_file() or not shutil.which("node"):
+            return None
+        r = runner(["node", "calibrate.mjs", "--json"], cwd=h, env=env(), capture_output=True, text=True, check=False, timeout=timeout)
+    except (CareerOpsError, OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode != 0:
+        return None
+    try:
+        data = json.loads(r.stdout)
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def score_separation(result: dict[str, Any] | None) -> float | None:
+    """Pure: interview rate of the highest rated score band minus the lowest, in percentage points.
+    None when calibrate says the data is insufficient (fewer than two bands with a rate)."""
+    if not result or (result.get("verdict") or {}).get("kind") in (None, "insufficient"):
+        return None
+    rated = [b for b in result.get("bands") or [] if isinstance(b, dict) and isinstance(b.get("interviewRate"), int | float)]
+    if len(rated) < 2:
+        return None
+    return float(rated[-1]["interviewRate"] - rated[0]["interviewRate"])

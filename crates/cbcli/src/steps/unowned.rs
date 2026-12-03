@@ -1388,7 +1388,7 @@ fn data_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// The keys of `review.measure()`, which `review.jsonl` stores (sorted).
 const MEASURED: &[&str] = &[
-    "want_agreement",
+    "score_separation",
     "readiness",
     "retention",
     "practice_pass_rate",
@@ -1398,7 +1398,6 @@ const MEASURED: &[&str] = &[
     "evidence_freshness_days",
     "loops_sourced",
     "prep_score",
-    "eligible_postings",
     "interview_followup",
     "plugin_setup_minutes",
     "watcher_cpu_ms",

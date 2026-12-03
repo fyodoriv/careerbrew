@@ -180,3 +180,72 @@ def test_coverage_cli_exits_1_on_an_unmapped_checkout_feature(tmp_path):
     )
     assert r.returncode == 1
     assert "script:brand-new-script" in json.loads(r.stdout)["unmapped"]
+
+
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "career-ops"
+
+
+def test_reports_read_number_company_role_and_score_from_career_ops_reports():
+    rows = co.reports(FIXTURE)
+    assert [r["id"] for r in rows] == ["1", "2", "3"]
+    assert rows[0] == {
+        "id": "1",
+        "company": "Example Shop",
+        "role": "Staff Engineer",
+        "score": 4.6,
+        "url": "https://jobs.example.com/example-shop/staff-engineer",
+        "date": "2026-11-20",
+        "decision": "Apply",
+    }
+    assert co.parse_report("notes.md", "# Evaluation: A — B\n") is None, "a report needs its number"
+    assert co.parse_report("004-x.md", "**Score:** N/A\n") is None, "a report needs a company"
+
+
+def test_padding_is_not_identity_for_report_and_tracker_numbers():
+    assert co.report_id("007") == co.report_id("7") == co.report_id("#7") == "7"
+
+
+def test_the_tracker_maps_columns_by_header_name_and_skips_the_separator():
+    rows = co.tracker(FIXTURE)
+    assert [(r["num"], r["company"], r["status"], r["score"]) for r in rows] == [("1", "Example Shop", "Applied", 4.6), ("2", "Synthetic Labs", "Interview", 3.8)]
+    moved = co.parse_tracker("| Company | # | Status | Score |\n|---|---|---|---|\n| Acme | 3 | Offer | — |\n")
+    assert moved == [{"company": "Acme", "num": "3", "status": "Offer", "score": None}]
+
+
+def test_score_separation_is_the_gap_between_the_highest_and_lowest_rated_bands():
+    bands = [{"band": "<3.5", "interviewRate": 10}, {"band": "3.5-4.4", "interviewRate": None}, {"band": ">=4.5", "interviewRate": 35}]
+    assert co.score_separation({"verdict": {"kind": "separating"}, "bands": bands}) == 25.0
+    inverted = [{"interviewRate": 40}, {"interviewRate": 20}]
+    assert co.score_separation({"verdict": {"kind": "inverted"}, "bands": inverted}) == -20.0
+
+
+def test_score_separation_is_none_without_data_never_zero():
+    assert co.score_separation(None) is None
+    assert co.score_separation({"verdict": {"kind": "insufficient"}, "bands": [{"interviewRate": 0}, {"interviewRate": 0}]}) is None
+    assert co.score_separation({"verdict": {"kind": "flat"}, "bands": [{"interviewRate": 30}]}) is None
+
+
+def test_calibrate_is_none_without_career_ops_data_and_on_a_failed_or_slow_run(tmp_path, monkeypatch):
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / "home"))
+    code = tmp_path / "code"
+    code.mkdir()
+    (code / "calibrate.mjs").write_text("// fake\n")
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(code))
+    monkeypatch.setattr(co.shutil, "which", lambda _name: "/usr/bin/node")
+    calls = []
+
+    def never(cmd, **kw):
+        calls.append(cmd)
+        raise AssertionError("no career-ops data: calibrate must not start Node")
+
+    assert co.calibrate(never) is None and calls == []
+    co.data_root().mkdir(parents=True)
+
+    def slow(cmd, **kw):
+        assert kw["timeout"] == co.CALIBRATE_TIMEOUT and kw["env"]["CAREER_OPS_ROOT"] == str(co.data_root())
+        raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+
+    assert co.calibrate(slow) is None
+    assert co.calibrate(lambda cmd, **kw: SimpleNamespace(returncode=1, stdout="")) is None
+    good = json.dumps({"verdict": {"kind": "separating"}, "bands": [{"interviewRate": 20}, {"interviewRate": 45}]})
+    assert co.score_separation(co.calibrate(lambda cmd, **kw: SimpleNamespace(returncode=0, stdout=good))) == 25.0
