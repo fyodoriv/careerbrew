@@ -76,7 +76,7 @@ pub(super) fn event_version_ok() -> bool {
 
 /// `CAREERBREW_NOW`, when set, in a form both Python's `fromisoformat` and
 /// the domain crates parse to the same instant.
-fn pinned_clock_ok() -> bool {
+pub(super) fn pinned_clock_ok() -> bool {
     match std::env::var("CAREERBREW_NOW") {
         Ok(value) => iso(&value).is_some(),
         Err(std::env::VarError::NotPresent) => true,

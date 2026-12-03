@@ -1,24 +1,62 @@
-//! rust-28: the usual `work collect` run for GitHub sources (`cmd_work_collect`
-//! with `evidence.collect`). Served in a plain-text home whose only sources
-//! are `kind: gh` maps, with run pages off, no plugin, no connector and no
-//! work feed. It runs `gh search prs` as `collect_gh` does, adds the new pull
-//! requests to `work/evidence.jsonl` as `store.upsert_jsonl` appends them,
-//! and prints the evidence line.
+//! rust-28: the usual `work collect` run (`cmd_work_collect` with
+//! `evidence.collect`, `memory_sync.sync_out`, `runs.work_collect` and
+//! `report.finish`). Served in a plain-text or sealed home whose sources are
+//! `kind: gh` and `kind: git` maps (other kinds that `collect` skips are
+//! skipped here too), with no plugin, no connector file and no work feed.
+//! It runs `gh search prs` as `collect_gh` does and `git rev-parse` and
+//! `git log` as `collect_git` does (with its `store.cached` entry), stores
+//! the rows with `store.upsert_jsonl` (the vault store's port of it),
+//! records a failing or missing tool as a source error, and ends with the
+//! run page (or, with `run_pages` off, the evidence and source error lines).
+//! Every printed line, source error and summary field goes through
+//! `privacy.redact` with the terms of `sensitive-terms.txt` and
+//! `profile.yaml`, as Python's do.
 //!
-//! It refuses (exit 64, Python runs it) when `gh` fails or prints a shape
-//! this port does not spell the same way, when a stored row would be
-//! replaced (Python rewrites the file), and when project memory notes could
-//! be written (a terminal with `project_memory_sync` on).
+//! It refuses (exit 64, Python runs it) for a `command` or connector
+//! source, a tool answer this port does not read or spell the same way, a
+//! stored row Python could compare or write back differently, and a project
+//! memory plan that is not empty (a terminal, `project_memory_sync` on, and
+//! a recent work item that matches a project with a notes file).
 use super::rust14::{get, read_yaml};
-use super::rust16::{pin_clock, py_json};
+use super::rust16::pin_clock;
+use super::rust28b2::absent;
 use super::rust28c::{emit, F};
+use super::unowned::{summaries, Summary};
 use super::Ctx;
+use crate::registry::Json;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use serde_json::Value;
-use std::io::Write;
-use std::path::Path;
-use std::process::Command;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+const RUN: &str = "work-collect";
+const TITLE: &str = "Evidence collect";
+const COMMAND: &str = "careerbrew work collect";
+const KEEP_PER_RUN: usize = 20;
+
+/// `evidence.VERSION_FIELDS`.
+const VERSION_FIELDS: &[&str] = &[
+    "kind",
+    "title",
+    "draft",
+    "state",
+    "merged_at",
+    "feed_source",
+];
+
+/// `connectors.KINDS` and `command`, the other kinds `collect` runs.
+const RUN_KINDS: &[&str] = &[
+    "command",
+    "github",
+    "jira",
+    "slack",
+    "gdocs",
+    "zoom",
+    "outlook",
+    "pagerduty",
+];
 
 /// `evidence.KIND_TAGS`.
 const KIND_TAGS: &[(&str, &[&str])] = &[
@@ -42,6 +80,9 @@ const WORD_TAGS: &[(&str, &str)] = &[
     ("latency", "impact"),
     ("review", "collaboration"),
 ];
+
+/// `memory_sync.NOTE_DAYS`.
+const NOTE_DAYS: i64 = 7;
 
 /// `evidence.tags_for`.
 fn tags_for(title: &str) -> Vec<String> {
@@ -69,49 +110,94 @@ fn tags_for(title: &str) -> Vec<String> {
     tags
 }
 
-/// The files this run reads or writes; any other file refuses.
-fn file_ok(rel: &str) -> bool {
-    matches!(
-        rel,
-        ".plaintext"
-            | "settings.yaml"
-            | "work/sources.yaml"
-            | "work/evidence.jsonl"
-            | "work/.evidence.jsonl.lock"
-    ) || rel.starts_with("logs/")
+/// Characters where Python's `str.splitlines` or `str.strip` and the Rust
+/// line split or trim used here could disagree.
+fn odd_text(text: &str) -> bool {
+    text.contains([
+        '\r', '\u{0b}', '\u{0c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{1f}', '\u{85}', '\u{2028}',
+        '\u{2029}',
+    ])
 }
 
-fn home_ok(root: &Path, dir: &Path) -> Option<()> {
-    for entry in std::fs::read_dir(dir).ok()? {
-        let path = entry.ok()?.path();
-        let meta = std::fs::symlink_metadata(&path).ok()?;
-        if meta.file_type().is_symlink() {
-            return None;
-        }
-        if meta.is_dir() {
-            home_ok(root, &path)?;
-            continue;
-        }
-        if !file_ok(path.strip_prefix(root).ok()?.to_str()?) {
-            return None;
-        }
-    }
-    Some(())
+/// `odd_text` for `git log` output, whose field separator is U+001F (which
+/// `str.splitlines` does not split on).
+fn odd_log(text: &str) -> bool {
+    text.contains([
+        '\r', '\u{0b}', '\u{0c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
+    ])
 }
 
-/// One `gh` source: its `--author` and `--limit` values.
-fn source(item: &Canon) -> Option<(String, String)> {
-    let Canon::Map(pairs) = item else {
-        return None;
+/// A data root Python's `Path` prints the same way.
+fn plain_root(root: &Path) -> bool {
+    let Some(text) = root.to_str() else {
+        return false;
     };
-    for (key, _) in pairs {
-        if !matches!(key, Canon::Str(k) if k == "kind" || k == "author" || k == "limit") {
-            return None;
+    root.is_absolute()
+        && text.len() > 1
+        && !text.ends_with('/')
+        && !text.contains("//")
+        && !text.contains("/./")
+        && !text.ends_with("/.")
+}
+
+/// `print(privacy.redact(text))`.
+fn say(text: &str, terms: &[String]) -> String {
+    format!("{}\n", careerbrew_policy::outputs::redact(text, terms))
+}
+
+/// The inputs this run may read beyond those `rust14::inputs_ok` allows: a
+/// `profile.yaml` and a `sensitive-terms.txt` whose text the term reader
+/// splits and trims as Python does.
+pub(super) fn own_inputs_ok(ctx: &Ctx) -> bool {
+    let Ok(context) = careerbrew_vault::transfer::Context::from_env() else {
+        return false;
+    };
+    if !super::rust14::event_version_ok()
+        || !super::rust14::pinned_clock_ok()
+        || !super::rust14::zone_ok(&ctx.root)
+        || !absent(&ctx.root.join("plugins.lock.json"))
+    {
+        return false;
+    }
+    let store = context.store();
+    for name in ["sensitive-terms.txt", "profile.yaml"] {
+        let path = ctx.root.join(name);
+        match std::fs::symlink_metadata(&path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Ok(meta) if meta.is_file() => {}
+            _ => return false,
+        }
+        let Ok(Some(text)) = store.read_text(&path, None, false) else {
+            return false;
+        };
+        if odd_text(&text) {
+            return false;
         }
     }
-    if !matches!(get(item, "kind"), Some(Canon::Str(kind)) if kind == "gh") {
-        return None;
-    }
+    true
+}
+
+/// One `gh` source: its `--author`, `--limit` and `GH_HOST` values.
+struct Source {
+    author: String,
+    limit: String,
+    host: Option<String>,
+}
+
+/// One `git` source: `str(repo)`, `repo.name` and its author emails.
+struct GitSource {
+    repo: String,
+    name: String,
+    authors: Vec<String>,
+}
+
+/// A source this port runs, in file order.
+enum Want {
+    Gh(Source),
+    Git(GitSource),
+}
+
+fn source(item: &Canon) -> Option<Source> {
     let author = match get(item, "author") {
         None => "@me".to_owned(),
         Some(Canon::Str(text)) => text.clone(),
@@ -123,52 +209,123 @@ fn source(item: &Canon) -> Option<(String, String)> {
         Some(Canon::Str(text)) => text.clone(),
         Some(_) => return None,
     };
-    if author.contains('\0') || limit.contains('\0') {
+    let host = match get(item, "host") {
+        None | Some(Canon::Null) | Some(Canon::Bool(false)) => None,
+        Some(Canon::Str(text)) if text.is_empty() => None,
+        Some(Canon::Str(text)) => Some(text.clone()),
+        Some(_) => return None,
+    };
+    if author.contains('\0')
+        || limit.contains('\0')
+        || host.as_ref().is_some_and(|h| h.contains('\0'))
+    {
         return None;
     }
-    Some((author, limit))
+    Some(Source {
+        author,
+        limit,
+        host,
+    })
 }
 
-/// `collect_gh` for one source: the rows, each a sorted list of (key,
-/// spelled value), with its id. None when `gh` fails or prints a value
-/// this port does not spell the same way.
-/// One evidence row: its id and its sorted fields.
-type Row = (String, Vec<(&'static str, String)>);
-
-fn collect_gh(author: &str, limit: &str) -> Option<Vec<Row>> {
-    let output = Command::new("gh")
-        .args([
-            "search",
-            "prs",
-            "--author",
-            author,
-            "--limit",
-            limit,
-            "--json",
-            "number,title,url,createdAt,closedAt,state,repository,isDraft",
-        ])
-        .stdin(std::process::Stdio::inherit())
-        .output()
-        .ok()?;
-    if !output.status.success() {
+/// `Path(src["path"]).expanduser()` and `src.get("authors") or []`; None
+/// for a path `pathlib` would print another way or authors that are not a
+/// list of strings.
+fn git_source(item: &Canon) -> Option<GitSource> {
+    let Some(Canon::Str(raw)) = get(item, "path") else {
+        return None;
+    };
+    let repo = if raw == "~" || raw.starts_with("~/") {
+        let home = std::env::var("HOME").ok()?;
+        format!("{}{}", home.trim_end_matches('/'), &raw[1..])
+    } else if raw.starts_with('~') {
+        return None;
+    } else {
+        raw.clone()
+    };
+    if repo.contains('\0') || !plain_root(Path::new(&repo)) {
         return None;
     }
-    let text = String::from_utf8(output.stdout).ok()?;
-    let parsed: Value = if text.is_empty() {
+    let name = repo.rsplit('/').next()?.to_owned();
+    if name.is_empty() || name == ".." {
+        return None;
+    }
+    let authors = match get(item, "authors") {
+        None | Some(Canon::Null) | Some(Canon::Bool(false)) => Vec::new(),
+        Some(Canon::Str(text)) if text.is_empty() => Vec::new(),
+        Some(Canon::List(items)) => items
+            .iter()
+            .map(|author| match author {
+                Canon::Str(text) => Some(text.clone()),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?,
+        Some(_) => return None,
+    };
+    Some(GitSource {
+        repo,
+        name,
+        authors,
+    })
+}
+
+/// A string field of a pull request as Python stores it; None for a value
+/// this port does not carry the same way.
+fn text_of(value: Option<&Value>) -> Option<String> {
+    match value? {
+        Value::String(text) => Some(text.clone()),
+        _ => None,
+    }
+}
+
+/// `collect_gh` for one source: Ok(rows), or Err(the error text Python
+/// records) for a failing or missing `gh`. None refuses.
+fn collect_gh(src: &Source) -> Option<Result<Vec<Canon>, String>> {
+    let mut cmd = Command::new("gh");
+    cmd.args([
+        "search",
+        "prs",
+        "--author",
+        src.author.as_str(),
+        "--limit",
+        src.limit.as_str(),
+        "--json",
+        "number,title,url,createdAt,closedAt,state,repository,isDraft",
+    ])
+    .stdin(Stdio::inherit());
+    if let Some(host) = &src.host {
+        cmd.env("GH_HOST", host);
+    }
+    let output = match cmd.output() {
+        Ok(output) => output,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Some(Err("[Errno 2] No such file or directory: 'gh'".to_owned()));
+        }
+        Err(_) => return None,
+    };
+    let stdout = String::from_utf8(output.stdout).ok()?;
+    let stderr = String::from_utf8(output.stderr).ok()?;
+    // `text=True` turns `\r` into `\n`, and `strip` also drops U+001C..U+001F.
+    if odd_text(&stdout) || odd_text(&stderr) {
+        return None;
+    }
+    if !output.status.success() {
+        output.status.code()?;
+        let tail: String = stderr.trim().chars().take(160).collect();
+        return Some(Err(format!(
+            "gh failed (fix: run `gh auth status`): {tail}"
+        )));
+    }
+    let parsed: Value = if stdout.is_empty() {
         Value::Array(Vec::new())
     } else {
-        serde_json::from_str(&text).ok()?
-    };
-    let spell = |value: &Value| {
-        let mut out = String::new();
-        py_json(value, &mut out).map(|()| out)
+        serde_json::from_str(&stdout).ok()?
     };
     let mut rows = Vec::new();
     for pr in parsed.as_array()? {
         let pr = pr.as_object()?;
         let repo = match pr.get("repository") {
-            None | Some(Value::Null) => String::new(),
-            Some(Value::Bool(false)) => String::new(),
+            None | Some(Value::Null) | Some(Value::Bool(false)) => String::new(),
             Some(Value::String(s)) if s.is_empty() => String::new(),
             Some(Value::Array(a)) if a.is_empty() => String::new(),
             Some(Value::Object(o)) => match o.get("nameWithOwner") {
@@ -179,60 +336,292 @@ fn collect_gh(author: &str, limit: &str) -> Option<Vec<Row>> {
             Some(_) => return None,
         };
         let number = pr.get("number")?.as_i64()?;
-        let title = pr.get("title")?.as_str()?;
+        let title = text_of(pr.get("title"))?;
         // Python's `strip` also drops U+001C..U+001F; `trim` keeps them.
         if title.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
             return None;
         }
-        let url = spell(pr.get("url")?)?;
-        let at = spell(pr.get("createdAt")?)?;
-        let state = spell(pr.get("state").unwrap_or(&Value::Null))?;
+        let url = text_of(pr.get("url"))?;
+        let at = text_of(pr.get("createdAt"))?;
+        let state = match pr.get("state") {
+            None | Some(Value::Null) => Canon::Null,
+            Some(Value::String(s)) => Canon::Str(s.clone()),
+            Some(_) => return None,
+        };
         let draft = matches!(pr.get("isDraft"), Some(Value::Bool(true)));
-        let id = format!("pr:{repo}#{number}");
-        let tags = Value::Array(tags_for(title).into_iter().map(Value::String).collect());
-        rows.push((
-            id.clone(),
-            vec![
-                ("at", at),
-                ("draft", (if draft { "true" } else { "false" }).to_owned()),
-                ("id", spell(&Value::String(id))?),
-                ("kind", "\"pr\"".to_owned()),
-                ("origin", "\"user\"".to_owned()),
-                ("repo", spell(&Value::String(repo))?),
-                ("state", state),
-                ("tags", spell(&tags)?),
-                ("title", spell(&Value::String(title.to_owned()))?),
-                ("url", url),
-            ],
-        ));
+        let tags = tags_for(&title).into_iter().map(Canon::Str).collect();
+        let pairs = vec![
+            ("id", Canon::Str(format!("pr:{repo}#{number}"))),
+            ("kind", Canon::Str("pr".to_owned())),
+            ("repo", Canon::Str(repo)),
+            ("title", Canon::Str(title)),
+            ("url", Canon::Str(url)),
+            ("at", Canon::Str(at)),
+            ("state", state),
+            ("draft", Canon::Bool(draft)),
+            ("tags", Canon::List(tags)),
+            ("origin", Canon::Str("user".to_owned())),
+        ];
+        rows.push(map(pairs));
     }
-    Some(rows)
+    Some(Ok(rows))
 }
 
-/// The stored rows' ids, or None when a row is one this port does not
-/// read the same way, or an id is stored twice (Python rewrites the file).
-fn stored(path: &Path) -> Option<Vec<(String, serde_json::Map<String, Value>)>> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
+fn map(pairs: Vec<(&str, Canon)>) -> Canon {
+    Canon::Map(
+        pairs
+            .into_iter()
+            .map(|(k, v)| (Canon::Str(k.to_owned()), v))
+            .collect(),
+    )
+}
+
+/// `it[key] = value`: replaced in place, else added last.
+fn set(pairs: &mut Vec<(Canon, Canon)>, key: &str, value: Canon) {
+    match pairs
+        .iter_mut()
+        .find(|(k, _)| matches!(k, Canon::Str(name) if name == key))
+    {
+        Some((_, slot)) => *slot = value,
+        None => pairs.push((Canon::Str(key.to_owned()), value)),
+    }
+}
+
+/// `evidence._git`: Ok(stdout), or Err(the error text Python records) for a
+/// failing or missing `git`. None refuses.
+fn run_git(repo: &str, args: &[&str], log: bool) -> Option<Result<String, String>> {
+    let output = match Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(args)
+        .stdin(Stdio::inherit())
+        .output()
+    {
+        Ok(output) => output,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Some(Err("[Errno 2] No such file or directory: 'git'".to_owned()));
+        }
         Err(_) => return None,
     };
-    let mut rows: Vec<(String, serde_json::Map<String, Value>)> = Vec::new();
+    let stdout = String::from_utf8(output.stdout).ok()?;
+    let stderr = String::from_utf8(output.stderr).ok()?;
+    let odd_out = if log {
+        odd_log(&stdout)
+    } else {
+        odd_text(&stdout)
+    };
+    if odd_out || odd_text(&stderr) {
+        return None;
+    }
+    if !output.status.success() {
+        output.status.code()?;
+        let tail: String = stderr.trim().chars().take(160).collect();
+        return Some(Err(format!(
+            "git failed in a configured repo (fix: check the path in work/sources.yaml): {tail}"
+        )));
+    }
+    Some(Ok(stdout))
+}
+
+/// `int(x) if x.isdigit() else 0`; None for text Python could read as
+/// other digits.
+fn count(text: &str) -> Option<i64> {
+    if !text.is_ascii() {
+        return None;
+    }
+    if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) {
+        text.parse().ok()
+    } else {
+        Some(0)
+    }
+}
+
+/// The `read()` inside `collect_git`: one row per commit by a wanted
+/// author, with its `--numstat` totals. None refuses.
+fn parse_log(out: &str, name: &str, authors: &[String]) -> Option<Vec<Canon>> {
+    struct Commit {
+        id: String,
+        title: String,
+        at: String,
+        added: i64,
+        deleted: i64,
+        files: i64,
+    }
+    let mut commits: Vec<Commit> = Vec::new();
+    let mut current = false;
+    for line in out.split('\n') {
+        if line.contains('\u{1f}') {
+            let parts: Vec<&str> = line.splitn(4, '\u{1f}').collect();
+            // Fewer fields raise a `ValueError` Python records as a source error.
+            let &[sha, when, email, subject] = parts.as_slice() else {
+                return None;
+            };
+            current = false;
+            if !authors.is_empty() && !authors.iter().any(|a| a == email) {
+                continue;
+            }
+            let short: String = sha.chars().take(12).collect();
+            commits.push(Commit {
+                id: format!("git:{name}:{short}"),
+                title: subject.to_owned(),
+                at: when.to_owned(),
+                added: 0,
+                deleted: 0,
+                files: 0,
+            });
+            current = true;
+        } else if current && !line.trim().is_empty() {
+            let parts: Vec<&str> = line.split('\t').collect();
+            if let &[added, deleted, _] = parts.as_slice() {
+                let commit = commits.last_mut()?;
+                commit.added = commit.added.checked_add(count(added)?)?;
+                commit.deleted = commit.deleted.checked_add(count(deleted)?)?;
+                commit.files += 1;
+            }
+        }
+    }
+    Some(
+        commits
+            .into_iter()
+            .map(|c| {
+                map(vec![
+                    ("id", Canon::Str(c.id)),
+                    ("kind", Canon::Str("commit".to_owned())),
+                    ("repo", Canon::Str(name.to_owned())),
+                    ("title", Canon::Str(c.title)),
+                    ("at", Canon::Str(c.at)),
+                    ("added", Canon::Int(c.added.into())),
+                    ("deleted", Canon::Int(c.deleted.into())),
+                    ("files", Canon::Int(c.files.into())),
+                ])
+            })
+            .collect(),
+    )
+}
+
+/// A `store.cached` entry's `value`: the commit rows a run stored.
+fn cached_items(store: &careerbrew_vault::store::Store<'_>, file: &Path) -> Option<Vec<Canon>> {
+    let entry = store.read_json(file, Canon::Null, false).ok()?;
+    let Some(Canon::List(items)) = get(&entry, "value") else {
+        return None;
+    };
+    if items
+        .iter()
+        .any(|item| !matches!(item, Canon::Map(_)) || has_float(item))
+    {
+        return None;
+    }
+    Some(items.clone())
+}
+
+/// `collect_git` for one source: Ok(rows), or Err(the error text Python
+/// records). A missed cache entry is added to `writes`, which the run writes
+/// once everything is read; `cache_dir` notes that `paths.sub` made the
+/// cache folder. None refuses.
+fn collect_git(
+    src: &GitSource,
+    root: &Path,
+    store: &careerbrew_vault::store::Store<'_>,
+    writes: &mut Vec<(PathBuf, Vec<Canon>)>,
+    cache_dir: &mut bool,
+) -> Option<Result<Vec<Canon>, String>> {
+    let head = match run_git(&src.repo, &["rev-parse", "HEAD"], false)? {
+        Ok(out) => out.trim().to_owned(),
+        Err(text) => return Some(Err(text)),
+    };
+    let key = careerbrew_vault::helpers::digest(&[
+        Canon::Str("git-evidence".to_owned()),
+        Canon::Str(src.repo.clone()),
+        Canon::Str(head),
+        Canon::List(src.authors.iter().cloned().map(Canon::Str).collect()),
+    ])
+    .ok()?;
+    let file = root.join("cache").join(format!("{key}.json"));
+    *cache_dir = true;
+    let items = if let Some((_, items)) = writes.iter().find(|(path, _)| *path == file) {
+        items.clone()
+    } else if file.exists() {
+        cached_items(store, &file)?
+    } else {
+        let out = match run_git(
+            &src.repo,
+            &[
+                "log",
+                "--no-merges",
+                "--pretty=format:%H%x1f%aI%x1f%ae%x1f%s",
+                "--numstat",
+            ],
+            true,
+        )? {
+            Ok(out) => out,
+            Err(text) => return Some(Err(text)),
+        };
+        let items = parse_log(&out, &src.name, &src.authors)?;
+        writes.push((file, items.clone()));
+        items
+    };
+    let mut rows = Vec::new();
+    for item in items {
+        let Canon::Map(mut pairs) = item else {
+            return None;
+        };
+        let title = match pairs
+            .iter()
+            .find(|(k, _)| matches!(k, Canon::Str(name) if name == "title"))
+        {
+            Some((_, Canon::Str(title))) => title.clone(),
+            _ => return None,
+        };
+        let tags = tags_for(&title).into_iter().map(Canon::Str).collect();
+        set(&mut pairs, "tags", Canon::List(tags));
+        set(&mut pairs, "origin", Canon::Str("user".to_owned()));
+        rows.push(Canon::Map(pairs));
+    }
+    Some(Ok(rows))
+}
+
+/// True when a value holds a float anywhere (its spelling could differ when
+/// the store writes the file back).
+fn has_float(value: &Canon) -> bool {
+    match value {
+        Canon::Float(_) => true,
+        Canon::List(items) => items.iter().any(has_float),
+        Canon::Map(pairs) => pairs.iter().any(|(k, v)| has_float(k) || has_float(v)),
+        _ => false,
+    }
+}
+
+/// The stored rows' ids, or None when a row is one this port does not read
+/// or write back the same way, or an id is stored twice.
+fn stored(store: &careerbrew_vault::store::Store<'_>, path: &Path) -> Option<Vec<(String, Canon)>> {
+    match std::fs::symlink_metadata(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
+        Ok(meta) if meta.is_file() => {}
+        _ => return None,
+    }
+    let text = store.read_text(path, None, false).ok()??;
+    if odd_text(&text) {
+        return None;
+    }
+    let mut rows: Vec<(String, Canon)> = Vec::new();
     for line in text.split('\n') {
         if line.trim().is_empty() {
             continue;
         }
-        // `str.splitlines` also breaks at these; `\n` alone is read here.
-        if line.contains([
-            '\r', '\u{0b}', '\u{0c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}',
-            '\u{2029}',
-        ]) {
+        let row = careerbrew_vault::json_yaml::json_read(line).ok()?;
+        if !matches!(row, Canon::Map(_)) || has_float(&row) {
             return None;
         }
-        let Value::Object(row) = serde_json::from_str(line).ok()? else {
+        let Some(Canon::Str(id)) = get(&row, "id") else {
             return None;
         };
-        let id = row.get("id")?.as_str()?.to_owned();
+        let id = id.clone();
+        // Python's `==` reads 1 and True (or 1 and 1.0) as equal.
+        for field in VERSION_FIELDS {
+            if matches!(get(&row, field), Some(Canon::Int(_) | Canon::Float(_))) {
+                return None;
+            }
+        }
         if rows.iter().any(|(have, _)| *have == id) {
             return None;
         }
@@ -241,30 +630,158 @@ fn stored(path: &Path) -> Option<Vec<(String, serde_json::Map<String, Value>)>> 
     Some(rows)
 }
 
-/// `store.upsert_jsonl`'s test on `VERSION_FIELDS` for a stored row and a
-/// new one: Some(true) unchanged, Some(false) replaced, None when Python's
-/// `==` could read the two values differently (a number).
-fn unchanged(old: &serde_json::Map<String, Value>, new: &[(&str, String)]) -> Option<bool> {
-    for key in [
-        "kind",
-        "title",
-        "draft",
-        "state",
-        "merged_at",
-        "feed_source",
-    ] {
-        let before = old.get(key).cloned().unwrap_or(Value::Null);
-        if before.is_number() {
-            return None;
+/// Python's truth value of a stored field.
+fn canon_truthy(value: Option<&Canon>) -> bool {
+    match value {
+        None | Some(Canon::Null) => false,
+        Some(Canon::Bool(b)) => *b,
+        Some(Canon::Int(n)) => n.to_string() != "0",
+        Some(Canon::Float(f)) => *f != 0.0,
+        Some(Canon::Str(s) | Canon::Date(s) | Canon::DateTime(s)) => !s.is_empty(),
+        Some(Canon::List(items)) => !items.is_empty(),
+        Some(Canon::Map(pairs)) => !pairs.is_empty(),
+    }
+}
+
+/// Python's truth value of a project field.
+fn truthy(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(Value::Array(items)) => !items.is_empty(),
+        Some(Value::Object(map)) => !map.is_empty(),
+        Some(Value::Number(n)) => n.as_f64() != Some(0.0),
+    }
+}
+
+/// `memory_sync._when` of a stored `at`: Some(None) when Python reads no
+/// time, Some(Some(t)) for a time with an offset; None for a form this port
+/// does not read the way `datetime.fromisoformat` does.
+fn when_of(at: Option<&Canon>) -> Option<Option<chrono::DateTime<chrono::FixedOffset>>> {
+    let text = match at {
+        None | Some(Canon::Null) | Some(Canon::Bool(false)) => return Some(None),
+        Some(Canon::Str(text)) if text.is_empty() => return Some(None),
+        Some(Canon::Str(text)) => text,
+        Some(_) => return None,
+    };
+    let b = text.as_bytes();
+    let digits = [0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18];
+    let marks = [(4, b'-'), (7, b'-'), (10, b'T'), (13, b':'), (16, b':')];
+    let shape = digits
+        .iter()
+        .all(|&i| b.get(i).is_some_and(u8::is_ascii_digit))
+        && marks.iter().all(|&(i, c)| b.get(i) == Some(&c));
+    if !shape || text.get(17..19) == Some("60") {
+        return None;
+    }
+    let zone = text.get(19..)?.as_bytes();
+    let offset = zone.len() == 6
+        && (zone[0] == b'+' || zone[0] == b'-')
+        && zone[1].is_ascii_digit()
+        && zone[2].is_ascii_digit()
+        && zone[3] == b':'
+        && zone[4].is_ascii_digit()
+        && zone[5].is_ascii_digit();
+    if zone != b"Z" && !offset {
+        return None;
+    }
+    chrono::DateTime::parse_from_rfc3339(&text.replace('Z', "+00:00"))
+        .ok()
+        .map(Some)
+}
+
+/// One `memory_sync.candidates` item from an evidence row: the fields
+/// `targets` reads. None for a value Python would turn into text another way.
+fn item_of(row: &Canon) -> Option<Value> {
+    let text = |key: &str| -> Option<String> {
+        match get(row, key) {
+            None | Some(Canon::Null) | Some(Canon::Bool(false)) => Some(String::new()),
+            Some(Canon::Str(s)) => Some(s.clone()),
+            Some(_) => None,
         }
-        let after = match new.iter().find(|(k, _)| *k == key) {
-            Some((_, spelled)) => serde_json::from_str::<Value>(spelled).ok()?,
-            None => Value::Null,
+    };
+    Some(serde_json::json!({
+        "id": text("id")?,
+        "title": text("title")?,
+        "url": text("url")?,
+        "repo": text("repo")?,
+    }))
+}
+
+/// The plan `memory_sync.sync_out` builds when it may write (a terminal and
+/// `project_memory_sync` on): Some(true) when it is empty, so no note, lock
+/// or state file is written; Some(false) when it is not. `rows` holds every
+/// stored and found evidence row. None refuses.
+fn memory_plan_empty(
+    root: &Path,
+    settings: &serde_json::Map<String, Value>,
+    rows: &[&Canon],
+) -> Option<bool> {
+    match settings.get("project_priority") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(items)) if items.iter().all(Value::is_string) => {}
+        Some(_) => return None,
+    }
+    let every = careerbrew_projects::projects::load(root).ok()?;
+    let projects = match &every {
+        Value::Null => return Some(true),
+        Value::Object(projects) => projects,
+        _ => return None,
+    };
+    for project in projects.values() {
+        let Value::Object(fields) = project else {
+            return None;
         };
-        if after.is_number() {
+        for key in ["memory", "parent"] {
+            if !matches!(fields.get(key), None | Some(Value::Null | Value::String(_))) {
+                return None;
+            }
+        }
+    }
+    if projects.is_empty() {
+        return Some(true);
+    }
+    let mut globs = BTreeMap::new();
+    for entry in careerbrew_projects::project_priority::entries(root).ok()? {
+        let name = entry.get("name")?.as_str()?.to_owned();
+        let patterns = entry
+            .get("match")?
+            .as_array()?
+            .iter()
+            .map(|p| p.as_str().map(str::to_owned))
+            .collect::<Option<Vec<_>>>()?;
+        globs.insert(name, patterns);
+    }
+    let cut = careerbrew_feed::now() - chrono::Duration::days(NOTE_DAYS);
+    for row in rows {
+        if canon_truthy(get(row, "personal")) {
+            continue;
+        }
+        let Some(when) = when_of(get(row, "at"))? else {
+            continue;
+        };
+        // Python steps back by wall-clock days; near the cut a change of
+        // offset could put one item on the other side.
+        if (when - cut).num_seconds().abs() < 7200 {
             return None;
         }
-        if before != after {
+        if when < cut {
+            continue;
+        }
+        let item = item_of(row)?;
+        for name in careerbrew_memory::memory_sync::targets(&item, &every, &globs) {
+            if truthy(projects.get(&name).and_then(|p| p.get("archived_at"))) {
+                continue;
+            }
+            let memory = careerbrew_projects::projects::notes_path(&every, &name);
+            if memory.is_empty()
+                || Path::new(&memory)
+                    .file_name()
+                    .is_some_and(|name| name == "MEMORY.md")
+            {
+                continue;
+            }
             return Some(false);
         }
     }
@@ -276,108 +793,156 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let root = ctx.root.as_path();
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
-    if context.store().encryption_enabled() || !root.join(".plaintext").is_file() {
+    if context.root.as_path() != root || !plain_root(root) {
         return None;
     }
-    home_ok(root, root)?;
-    let sources = read_yaml(root, "work/sources.yaml")?;
-    let Some(Canon::List(items)) = get(&sources, "sources") else {
+    let store = context.store();
+    if store.encryption_enabled() && !context.key_file.is_file() {
         return None;
+    }
+    for rel in [
+        "plugins.lock.json",
+        "work/connectors.yaml",
+        "work/feed/events.jsonl",
+    ] {
+        if !absent(&root.join(rel)) {
+            return None;
+        }
+    }
+    let terms = careerbrew_career::linkedin::sensitive_terms().ok()?;
+    let sources = read_yaml(root, "work/sources.yaml")?;
+    let items: &[Canon] = match get(&sources, "sources") {
+        None => &[],
+        Some(Canon::List(items)) => items,
+        Some(_) => return None,
     };
-    let wanted: Vec<(String, String)> = items.iter().map(source).collect::<Option<_>>()?;
+    let mut wanted = Vec::new();
+    for item in items {
+        if !matches!(item, Canon::Map(_)) {
+            return None;
+        }
+        let Some(Canon::Str(kind)) = get(item, "kind") else {
+            return None;
+        };
+        match kind.as_str() {
+            "gh" => wanted.push(Want::Gh(source(item)?)),
+            "git" => wanted.push(Want::Git(git_source(item)?)),
+            other if RUN_KINDS.contains(&other) => return None,
+            _ => {}
+        }
+    }
     let settings = pin_clock(root)?;
     let settings = match &settings {
         Value::Null => serde_json::Map::new(),
         Value::Object(map) => map.clone(),
         _ => return None,
     };
-    let mut memory_sync = true;
-    for (key, value) in &settings {
-        match key.as_str() {
-            "timezone" => {}
-            "run_pages" if value == &Value::Bool(false) => {}
-            "project_memory_sync" => memory_sync = value.as_bool()?,
-            _ => return None,
-        }
-    }
-    if settings.get("run_pages") != Some(&Value::Bool(false)) {
-        return None;
-    }
-    // `_memory_notes` writes notes only when business text may show.
-    if memory_sync && !super::rust16::business_hidden(ctx) {
-        return None;
-    }
+    let flag = |key: &str| match settings.get(key) {
+        None => Some(true),
+        Some(Value::Bool(b)) => Some(*b),
+        Some(_) => None,
+    };
+    let pages = flag("run_pages")?;
+    let memory_sync = flag("project_memory_sync")?;
 
     let path = root.join("work").join("evidence.jsonl");
-    let have = stored(&path)?;
-    let mut batch: Vec<(String, Vec<(&'static str, String)>)> = Vec::new();
-    for (author, limit) in &wanted {
-        for (id, row) in collect_gh(author, limit)? {
-            match batch.iter_mut().find(|(have, _)| *have == id) {
-                Some(slot) => slot.1 = row,
-                None => batch.push((id, row)),
+    let have = stored(&store, &path)?;
+    let mut found: Vec<Canon> = Vec::new();
+    let mut reasons: Vec<(&'static str, String)> = Vec::new();
+    let mut cache_writes: Vec<(PathBuf, Vec<Canon>)> = Vec::new();
+    let mut cache_dir = false;
+    for want in &wanted {
+        let (kind, result) = match want {
+            Want::Gh(src) => ("gh", collect_gh(src)?),
+            Want::Git(src) => (
+                "git",
+                collect_git(src, root, &store, &mut cache_writes, &mut cache_dir)?,
+            ),
+        };
+        match result {
+            Ok(rows) => found.extend(rows),
+            Err(text) => {
+                let text: String = careerbrew_policy::outputs::redact(&text, &terms)
+                    .chars()
+                    .take(200)
+                    .collect();
+                reasons.push((kind, format!("{kind}: {text}")));
             }
         }
     }
     let at = careerbrew_feed::now_utc()
         .format("%Y-%m-%dT%H:%M:%S+00:00")
         .to_string();
-    let mut added = Vec::new();
-    for (id, row) in batch {
-        match have.iter().find(|(have, _)| *have == id) {
-            Some((_, old)) => {
-                if !unchanged(old, &row)? {
-                    return None;
-                }
-            }
-            None => added.push(row),
+    for row in &mut found {
+        if let Canon::Map(pairs) = row {
+            pairs.push((
+                Canon::Str("collected_at".to_owned()),
+                Canon::Str(at.clone()),
+            ));
+        }
+    }
+    // `_memory_notes` builds its plan only when business text may show.
+    if memory_sync && ctx.env.stdout_is_terminal {
+        let rows: Vec<&Canon> = have
+            .iter()
+            .map(|(_, row)| row)
+            .chain(found.iter())
+            .collect();
+        if !memory_plan_empty(root, &settings, &rows)? {
+            return None;
         }
     }
 
     // Everything is read: now the writes and events, in Python's order.
-    std::fs::create_dir_all(root.join("work")).ok()?;
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(root.join("work").join(".evidence.jsonl.lock"))
-        .ok()?;
-    if !added.is_empty() {
-        let mut text = String::new();
-        for row in &added {
-            text.push('{');
-            let mut fields: Vec<(&str, String)> = row.clone();
-            let mut stamp = String::new();
-            crate::render::py_string(&at, &mut stamp);
-            fields.push(("collected_at", stamp));
-            fields.sort_by(|a, b| a.0.cmp(b.0));
-            for (i, (key, value)) in fields.iter().enumerate() {
-                if i > 0 {
-                    text.push_str(", ");
-                }
-                crate::render::py_string(key, &mut text);
-                text.push_str(": ");
-                text.push_str(value);
-            }
-            text.push_str("}\n");
-        }
-        let mut file = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)
-            .ok()?;
-        file.write_all(text.as_bytes()).ok()?;
+    if cache_dir {
+        std::fs::create_dir_all(root.join("cache")).ok()?;
     }
-    let new = i64::try_from(added.len()).ok()?;
+    if !cache_writes.is_empty() {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_secs_f64();
+        for (file, items) in &cache_writes {
+            let entry = map(vec![
+                ("at", Canon::Float(now)),
+                ("value", Canon::List(items.clone())),
+            ]);
+            store.write_json(file, &entry).ok()?;
+        }
+    }
+    for (kind, _) in &reasons {
+        emit(
+            ctx,
+            "work.collect.error",
+            &[("source_kind", F::S(kind)), ("story", F::S("us-08"))],
+        );
+    }
+    let (added, _replaced) = store.upsert_jsonl(&path, &found, VERSION_FIELDS).ok()?;
+    let new = i64::try_from(added).ok()?;
     let total = i64::try_from(have.len()).ok()? + new;
+    let errors = i64::try_from(reasons.len()).ok()?;
     emit(
         ctx,
         "work.collect",
         &[
-            ("errors", F::I(0)),
+            ("errors", F::I(errors)),
             ("new", F::I(new)),
             ("status", F::S("ok")),
         ],
     );
+    let line = format!("evidence: {new} new, {total} total, {errors} source error(s)");
+    let texts: Vec<String> = reasons.iter().map(|(_, text)| text.clone()).collect();
+    let stdout = if pages {
+        let page = page(new, total, &texts);
+        finish(ctx, &page, &terms)?
+    } else {
+        let mut out = say(&line, &terms);
+        for reason in &texts {
+            out.push_str(&say(&format!("  source error {reason}"), &terms));
+        }
+        out
+    };
+    let code = i32::from(errors > 0);
     // `cli.main` adds `saves` for this command (time_saved.COMMAND_ACTION).
     let ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(0);
     emit(
@@ -387,14 +952,464 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
             ("command", F::S("work.collect")),
             ("ms", F::I(ms)),
             ("saves", F::S("evidence")),
-            ("status", F::S("ok")),
+            ("status", F::S(if code == 0 { "ok" } else { "fail" })),
             ("via", F::S(ctx.env.caps.via)),
         ],
     );
     Some(Outcome {
-        stdout: format!("evidence: {new} new, {total} total, 0 source error(s)\n"),
+        stdout,
         stderr: String::new(),
-        code: 0,
+        code,
         emit_event: false,
+    })
+}
+
+#[derive(Default)]
+struct Item {
+    label: String,
+    id: String,
+    evidence: String,
+    why: String,
+    command: String,
+}
+
+struct Page {
+    done: Vec<Item>,
+    blockers: Vec<Item>,
+    next: Vec<Item>,
+    counts: [(&'static str, i64); 5],
+    headline: String,
+}
+
+impl Page {
+    fn status(&self) -> &'static str {
+        if self.blockers.is_empty() {
+            "ok"
+        } else {
+            "blocked"
+        }
+    }
+}
+
+/// `runs.command_in`: the first backticked text, else the text after
+/// `fix:` (an optional `run `) up to a parenthesis, else "".
+fn command_in(text: &str) -> String {
+    // `` `([^`]+)` ``: the first pair of backticks with text between them.
+    let mut from = 0;
+    while let Some(start) = text[from..].find('`').map(|i| from + i) {
+        let rest = &text[start + 1..];
+        match rest.find('`') {
+            Some(0) => from = start + 1,
+            Some(end) => return py_strip(&rest[..end]).to_owned(),
+            None => break,
+        }
+    }
+    // `fix:\s*(?:run\s+)?([^()]+)`: the first `fix:` with text after it.
+    let mut from = 0;
+    while let Some(at) = text[from..].find("fix:").map(|i| from + i) {
+        if let Some(found) = fix_capture(&text[at + 4..]) {
+            return py_strip(found).trim_end_matches('.').to_owned();
+        }
+        from = at + 1;
+    }
+    String::new()
+}
+
+/// The `([^()]+)` group after `fix:`, with the regex's backtracking: the
+/// longest text with no parenthesis after the spaces and an optional `run `.
+fn fix_capture(after: &str) -> Option<&str> {
+    let rest = after.trim_start_matches(char::is_whitespace);
+    let group = |text: &str| -> Option<usize> {
+        let end = text.find(['(', ')']).unwrap_or(text.len());
+        (end > 0).then_some(end)
+    };
+    if let Some(tail) = rest.strip_prefix("run") {
+        let spaces = tail.len() - tail.trim_start_matches(char::is_whitespace).len();
+        if spaces > 0 {
+            let body = &tail[spaces..];
+            if let Some(end) = group(body) {
+                return Some(&body[..end]);
+            }
+            // `\s+` gives its last space back to the group first.
+            if spaces > 1 {
+                let last = tail[..spaces].char_indices().last()?.0;
+                return Some(&tail[last..spaces]);
+            }
+        }
+    }
+    // Without `run `, the spaces `\s*` took may be given back to the group
+    // only when nothing else matches, and then they are stripped anyway.
+    if let Some(end) = group(rest) {
+        return Some(&rest[..end]);
+    }
+    let end = group(after)?;
+    Some(&after[..end])
+}
+
+/// `str.strip()` for the text this port reads (checked by `odd_text`).
+fn py_strip(text: &str) -> &str {
+    text.trim_matches(char::is_whitespace)
+}
+
+/// `runs.work_collect` with no memory notes.
+fn page(new: i64, total: i64, reasons: &[String]) -> Page {
+    let errors = i64::try_from(reasons.len()).unwrap_or(0);
+    let evidence = format!("{new} new, {total} total, {errors} source error(s)");
+    let headline = format!("evidence: {evidence}");
+    let done = vec![Item {
+        label: "Collected work evidence".into(),
+        id: "collect".into(),
+        evidence,
+        command: COMMAND.into(),
+        ..Item::default()
+    }];
+    let mut blockers = Vec::new();
+    for (n, reason) in reasons.iter().enumerate() {
+        let (kind, why) = match reason.split_once(": ") {
+            Some((kind, why)) => (kind, why),
+            None => (reason.as_str(), ""),
+        };
+        let command = match command_in(why) {
+            found if found.is_empty() => "careerbrew connectors list".to_owned(),
+            found => found,
+        };
+        blockers.push(Item {
+            label: format!("Source {kind} failed"),
+            id: format!("source-{}", n + 1),
+            why: if why.is_empty() {
+                reason.clone()
+            } else {
+                why.to_owned()
+            },
+            command,
+            ..Item::default()
+        });
+    }
+    let mut next = Vec::new();
+    if !blockers.is_empty() {
+        next.push(Item {
+            label: "Fix the failing source(s), then collect again".into(),
+            id: "again".into(),
+            command: COMMAND.into(),
+            ..Item::default()
+        });
+    }
+    if new > 0 {
+        next.push(Item {
+            label: format!("Update the promotion case with {new} new item(s)"),
+            id: "promo".into(),
+            command: "careerbrew work promo".into(),
+            ..Item::default()
+        });
+    }
+    next.push(Item {
+        label: "See what is still missing, by priority".into(),
+        id: "gaps".into(),
+        command: "careerbrew work gaps".into(),
+        ..Item::default()
+    });
+    Page {
+        done,
+        blockers,
+        next,
+        counts: [
+            ("new", new),
+            ("total", total),
+            ("source_errors", errors),
+            ("memory_notes", 0),
+            ("memory_removed", 0),
+        ],
+        headline,
+    }
+}
+
+/// `report.finish`: writes the page and its summary, prunes old pages, and
+/// returns the two lines it prints.
+fn finish(ctx: &Ctx, page: &Page, terms: &[String]) -> Option<String> {
+    let folder = ctx.root.join("out").join("reports");
+    std::fs::create_dir_all(&folder).ok()?;
+    let kept = summaries(&folder)?;
+    let stamp = careerbrew_feed::now_iso();
+    let stamp = stamp.get(..25).filter(|_| stamp.len() == 25)?.to_owned();
+    let seq = 1 + kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
+    let id = new_id(&kept, &folder, &stamp, seq)?;
+    let path = folder.join(format!("{id}.html"));
+    let html = render(page, &id);
+    let data = summary_json(page, &stamp, &id, &path.display().to_string(), seq, terms);
+    std::fs::write(&path, &html).ok()?;
+    std::fs::write(folder.join(format!("{id}.json")), &data).ok()?;
+    std::fs::write(folder.join("latest.html"), &html).ok()?;
+    std::fs::write(folder.join("latest.json"), &data).ok()?;
+    let mine: Vec<&Summary> = kept
+        .iter()
+        .filter(|s| s.get("run").and_then(Json::as_str) == Some(RUN))
+        .collect();
+    for old in mine.iter().skip(KEEP_PER_RUN - 1) {
+        let Some(old_id) = old.get("id").and_then(Json::as_str) else {
+            continue;
+        };
+        let _ = std::fs::remove_file(folder.join(format!("{old_id}.json")));
+        let _ = std::fs::remove_file(folder.join(format!("{old_id}.html")));
+    }
+    let count = |n: usize| i64::try_from(n).unwrap_or(0);
+    emit(
+        ctx,
+        "report.write",
+        &[
+            ("blockers", F::I(count(page.blockers.len()))),
+            ("command", F::S(RUN)),
+            ("done", F::I(count(page.done.len()))),
+            ("next", F::I(count(page.next.len()))),
+            ("status", F::S(page.status())),
+        ],
+    );
+    let first = page
+        .next
+        .first()
+        .filter(|n| !n.command.is_empty())
+        .map(|n| format!("; next: {}", n.command))
+        .unwrap_or_default();
+    let mut out = say(&format!("page: {}", path.display()), terms);
+    out.push_str(&say(
+        &format!(
+            "{RUN}: {}: {}; {} done, {} blocker(s), {} next action(s){first} (agents: careerbrew report latest --json)",
+            page.status(),
+            page.headline,
+            page.done.len(),
+            page.blockers.len(),
+            page.next.len()
+        ),
+        terms,
+    ));
+    Some(out)
+}
+
+/// `html.escape(str(x))`.
+fn esc(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#x27;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// `report._when` of the run's own time: "Fri Nov 20, 09:00".
+fn when() -> String {
+    let t = careerbrew_feed::now();
+    format!(
+        "{} {}, {}",
+        t.format("%a %b"),
+        t.format("%-d"),
+        t.format("%H:%M")
+    )
+}
+
+/// `report._item_html`.
+fn item_html(it: &Item, label: &str) -> String {
+    let mut out = format!("<li>{}", esc(&it.label));
+    if !it.evidence.is_empty() {
+        out.push_str(&format!(
+            "<div class=\"muted small\">{}</div>",
+            esc(&it.evidence)
+        ));
+    }
+    if !it.why.is_empty() {
+        out.push_str(&format!(
+            "<div><span class=\"muted\">Why:</span> {}</div>",
+            esc(&it.why)
+        ));
+    }
+    if !it.command.is_empty() {
+        out.push_str(&format!(
+            "<div class=\"fix\"><b>{label}:</b> <code>{}</code></div>",
+            esc(&it.command)
+        ));
+    }
+    out.push_str("</li>");
+    out
+}
+
+/// `report._section`.
+fn section(title: &str, kind: &str, items: &[Item], empty: &str) -> String {
+    let body = if items.is_empty() {
+        format!("<p class=\"empty\">{}</p>", esc(empty))
+    } else {
+        let (tag, label) = match kind {
+            "next" => ("ol", "Run"),
+            "done" => ("ul", "Ran"),
+            _ => ("ul", "Fix"),
+        };
+        let lis: String = items.iter().map(|it| item_html(it, label)).collect();
+        format!("<{tag} class=\"items\">{lis}</{tag}>")
+    };
+    format!(
+        "<section class=\"{kind}\" aria-labelledby=\"h-{kind}\"><h2 id=\"h-{kind}\">{} <span class=\"count\">({})</span></h2>{body}</section>",
+        esc(title),
+        items.len()
+    )
+}
+
+/// `report.render` of a run with no table or log.
+fn render(page: &Page, id: &str) -> String {
+    let kpis: String = page
+        .counts
+        .iter()
+        .map(|(k, v)| format!("<li><b>{v}</b>{}</li>", esc(&k.replace('_', " "))))
+        .collect();
+    let jump = format!(
+        "<a href=\"#h-blockers\">Blockers ({})</a> · <a href=\"#h-next\">Next ({})</a> · <a href=\"#h-done\">Done ({})</a>",
+        page.blockers.len(),
+        page.next.len(),
+        page.done.len()
+    );
+    let verdict = if page.blockers.is_empty() {
+        "OK: nothing blocks"
+    } else {
+        "Blocked: fix the blockers first"
+    };
+    let title = esc(TITLE);
+    let mut html = String::new();
+    html.push_str("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
+    html.push_str(&format!(
+        "<title>{title}</title><style>{}</style></head><body><main>",
+        super::rust28e2::CSS
+    ));
+    html.push_str(&format!(
+        "<h1>{title}</h1><p class=\"muted small\">{} · run <code>{}</code></p>",
+        esc(&when()),
+        esc(id)
+    ));
+    html.push_str(&format!(
+        "<p class=\"status status-{}\" role=\"status\"><strong>Verdict:</strong> {verdict}</p>",
+        page.status()
+    ));
+    html.push_str(&format!(
+        "<p class=\"headline\">{}</p>",
+        esc(&page.headline)
+    ));
+    html.push_str(&format!("<p class=\"small jump\">{jump}</p>"));
+    html.push_str(&format!("<ul class=\"kpis\">{kpis}</ul>"));
+    html.push_str(&section(
+        "Blockers",
+        "blockers",
+        &page.blockers,
+        "No blockers.",
+    ));
+    html.push_str(&section("Next", "next", &page.next, "Nothing to do next."));
+    html.push_str(&section(
+        "Done",
+        "done",
+        &page.done,
+        "Nothing finished in this run.",
+    ));
+    html.push_str(&format!(
+        "<section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>{}</code></li></ul></section>",
+        esc(COMMAND)
+    ));
+    html.push_str(&format!(
+        "<footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew {}.</p></footer>",
+        esc(crate::events::version())
+    ));
+    html.push_str("</main></body></html>");
+    html
+}
+
+fn s(text: &str, terms: &[String]) -> Json {
+    Json::Str(clean(text, terms))
+}
+
+/// `report._clean`: `privacy.redact(" ".join(text.split()))[:300]`.
+fn clean(text: &str, terms: &[String]) -> String {
+    let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    careerbrew_policy::outputs::redact(&joined, terms)
+        .chars()
+        .take(300)
+        .collect()
+}
+
+fn items(list: &[Item], fields: &[&str], terms: &[String]) -> Json {
+    Json::Array(
+        list.iter()
+            .map(|it| {
+                Json::Object(
+                    fields
+                        .iter()
+                        .map(|f| {
+                            let value = match *f {
+                                "command" => &it.command,
+                                "evidence" => &it.evidence,
+                                "id" => &it.id,
+                                "label" => &it.label,
+                                _ => &it.why,
+                            };
+                            ((*f).to_owned(), s(value, terms))
+                        })
+                        .collect(),
+                )
+            })
+            .collect(),
+    )
+}
+
+/// `json.dumps({**summary(r, page), "seq": seq}, indent=1, sort_keys=True)`.
+fn summary_json(page: &Page, at: &str, id: &str, path: &str, seq: i64, terms: &[String]) -> String {
+    let mut counts: Vec<(String, Json)> = page
+        .counts
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), Json::Number(v.to_string())))
+        .collect();
+    counts.sort_by(|a, b| a.0.cmp(&b.0));
+    let pairs = vec![
+        ("at".to_owned(), Json::Str(at.to_owned())),
+        (
+            "blockers".to_owned(),
+            items(&page.blockers, &["command", "id", "label", "why"], terms),
+        ),
+        ("commands".to_owned(), Json::Array(vec![s(COMMAND, terms)])),
+        ("counts".to_owned(), Json::Object(counts)),
+        (
+            "done".to_owned(),
+            items(&page.done, &["command", "evidence", "id", "label"], terms),
+        ),
+        ("headline".to_owned(), s(&page.headline, terms)),
+        ("id".to_owned(), Json::Str(id.to_owned())),
+        (
+            "next".to_owned(),
+            items(&page.next, &["command", "id", "label"], terms),
+        ),
+        ("page".to_owned(), Json::Str(path.to_owned())),
+        ("personal".to_owned(), Json::Bool(true)),
+        ("run".to_owned(), Json::Str(RUN.to_owned())),
+        ("seq".to_owned(), Json::Number(seq.to_string())),
+        ("status".to_owned(), Json::Str(page.status().to_owned())),
+        ("title".to_owned(), s(TITLE, terms)),
+    ];
+    crate::render::py_dumps(&Json::Object(pairs))
+}
+
+/// `report._new_id`.
+fn new_id(kept: &[Summary], folder: &Path, at: &str, seq: i64) -> Option<String> {
+    let digits: String = at.chars().take(19).filter(char::is_ascii_digit).collect();
+    if digits.len() != 14 {
+        return None;
+    }
+    let base = format!("{RUN}-{}-{}", &digits[..8], &digits[8..14]);
+    let prefix = format!("{base}-");
+    let same = kept.iter().any(|s| {
+        s.get("id")
+            .and_then(Json::as_str)
+            .is_some_and(|id| id == base || id.starts_with(&prefix))
+    });
+    Some(if same || folder.join(format!("{base}.html")).exists() {
+        format!("{base}-{seq}")
+    } else {
+        base
     })
 }

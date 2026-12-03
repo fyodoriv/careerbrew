@@ -1,0 +1,176 @@
+//! The usual `work linkedin` run, served for rust-28 (#452) through
+//! `rust28ework::run`.
+//!
+//! Python's `cmd_work_linkedin` (`src/careerbrew/cli.py`) and
+//! `linkedin.build` (`work/linkedin.py`) are the reference. The block is
+//! built by `careerbrew_career::linkedin::compose` and written by `save`; the
+//! model step is `careerbrew_voice::models::complete` on the business route
+//! list, so it logs `llm.call` or `llm.unavailable` as Python does, and
+//! `CAREERBREW_LLM=off` keeps the fallback intro.
+//!
+//! Every printed line goes through `privacy.redact` with the same terms, as
+//! Python's `say` does, so a `sensitive-terms.txt` or a `profile.yaml` does
+//! not send the run to Python.
+//!
+//! Python still runs:
+//! - `--pack` (the private proof pack page);
+//! - an installed plugin (its policy and its terms list);
+//! - a `--max` below 0, a `--since` that is not a `YYYY-MM-DD` date (the
+//!   `rust28absorb` line serves the plain wrong ones);
+//! - a data context, clock, time zone or event version the domain crates
+//!   could read another way, and an error before the model step.
+
+use crate::args::Parsed;
+use crate::steps::rust14::{cli_error, event_version_ok, pinned_clock_ok, zone_ok};
+use crate::steps::rust28c::{emit, F};
+use crate::steps::Ctx;
+use crate::Outcome;
+use careerbrew_career::linkedin;
+use serde_json::Value;
+
+/// The prompt `linkedin.build` sends before the intro.
+const PROMPT: &str = "Rewrite as one plain sentence for a LinkedIn Experience section. No names, no codenames, no numbers that are not given: ";
+
+/// `work linkedin` without `--pack`; None hands the run to Python.
+pub(super) fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if args.flag("pack") || !ctx.root.is_absolute() {
+        return None;
+    }
+    let since = args.text("since").filter(|s| !s.is_empty());
+    if let Some(since) = since {
+        if !since.is_ascii() || !crate::steps::rust28absorb::valid_day(since) {
+            return None;
+        }
+    }
+    let max = usize::try_from(args.int("max").unwrap_or(6)).ok()?;
+    let role = args.text("role").unwrap_or("");
+    let plugin = std::fs::symlink_metadata(ctx.root.join("plugins.lock.json"));
+    if !matches!(plugin, Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+        return None;
+    }
+    if careerbrew_vault::transfer::Context::from_env().is_err()
+        || !event_version_ok()
+        || !pinned_clock_ok()
+        || !zone_ok(&ctx.root)
+    {
+        return None;
+    }
+    let terms = linkedin::sensitive_terms().ok()?;
+    let repo = crate::steps::unowned::repo_root()?;
+    careerbrew_voice::models::set_config_dir(Some(repo.join("config")));
+
+    let mut asked = false;
+    let mut route = String::new();
+    let mut polish = |intro: &str| -> careerbrew_career::Result<String> {
+        asked = true;
+        let fallback = || intro.to_owned();
+        let mut transport = careerbrew_voice::models::HttpTransport;
+        match careerbrew_voice::models::complete(
+            &format!("{PROMPT}{intro}"),
+            "business",
+            &fallback,
+            &mut transport,
+        ) {
+            Ok((Value::String(text), name)) => {
+                route = name;
+                Ok(text)
+            }
+            Ok((_, name)) => {
+                route = name;
+                Err(careerbrew_career::Error::new(
+                    "TypeError",
+                    "the model answered with no text",
+                ))
+            }
+            Err(error) => {
+                let class = match error.class.as_str() {
+                    "ValueError" => "ValueError",
+                    "KeyError" => "KeyError",
+                    "PrivacyError" => "PrivacyError",
+                    "PermissionError" => "PermissionError",
+                    "FileNotFoundError" => "FileNotFoundError",
+                    _ => "RuntimeError",
+                };
+                Err(careerbrew_career::Error::new(class, error.message))
+            }
+        }
+    };
+    let composed = linkedin::compose(role, max, since, &mut polish);
+    let composed = match composed {
+        Ok(composed) => composed,
+        // Nothing was logged yet: Python runs it from the start.
+        Err(_) if !asked => return None,
+        Err(error) => {
+            let message = say(&format!("error: {}", error.message), &terms);
+            let mut out = cli_error(ctx, "work.linkedin", &error.class.to_ascii_lowercase(), "");
+            out.stdout = message;
+            return Some(out);
+        }
+    };
+    let block = match linkedin::save(composed) {
+        Ok(block) => block,
+        Err(error) => {
+            let message = say(&format!("error: {}", error.message), &terms);
+            let mut out = cli_error(ctx, "work.linkedin", &error.class.to_ascii_lowercase(), "");
+            out.stdout = message;
+            return Some(out);
+        }
+    };
+    emit(
+        ctx,
+        "work.linkedin",
+        &[
+            ("bullets", F::I(block.bullets as i64)),
+            ("route", F::S(&route)),
+            ("status", F::S("ok")),
+        ],
+    );
+    let chars = careerbrew_career::py::len(&block.text);
+    let out_path = ctx.root.join("out").join("linkedin.md");
+    let mut stdout = say(
+        &format!(
+            "LinkedIn block: {} bullet(s), {chars}/{} chars, public metrics kept",
+            block.bullets,
+            linkedin::LIMIT
+        ),
+        &terms,
+    );
+    stdout.push_str(&say(
+        &format!(
+            "file: {}  (careerbrew never posts; paste it into LinkedIn > Experience yourself)",
+            out_path.display()
+        ),
+        &terms,
+    ));
+    if !block.suspects.is_empty() {
+        stdout.push_str(&say(
+            &format!(
+                "review before posting, these may be internal names: {}",
+                block.suspects.join(", ")
+            ),
+            &terms,
+        ));
+        stdout.push_str(&say(
+            &format!(
+                "  add any that are internal to {} and rerun",
+                ctx.root.join("sensitive-terms.txt").display()
+            ),
+            &terms,
+        ));
+    }
+    if args.flag("show") {
+        stdout.push_str(&say("", &terms));
+        stdout.push_str(&say(&block.text, &terms));
+    }
+    Some(Outcome {
+        stdout,
+        stderr: String::new(),
+        code: 0,
+        emit_event: true,
+    })
+}
+
+/// Python's `say`: `print(privacy.redact(text))`.
+fn say(text: &str, terms: &[String]) -> String {
+    format!("{}\n", careerbrew_policy::outputs::redact(text, terms))
+}

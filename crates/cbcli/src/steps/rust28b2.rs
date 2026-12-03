@@ -28,6 +28,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Every command prints through `privacy.redact` (or may), and the domain
     // event rows must carry Python's version.
     if !inputs_ok(ctx) || !event_version_ok() {
+        // `work collect` also runs with a profile or terms list that gives
+        // `privacy.redact` no term (`rust28b2_collect::own_inputs_ok`).
+        if name == "work.collect" && super::rust28b2_collect::own_inputs_ok(ctx) {
+            return super::rust28b2_collect::work_collect(ctx);
+        }
         return None;
     }
     match name {

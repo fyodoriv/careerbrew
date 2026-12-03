@@ -468,7 +468,7 @@ pub(super) fn linkedin(args: &Parsed, _ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `re.fullmatch(r"\d{4}-\d{2}-\d{2}", s)` and `date.fromisoformat(s)`.
-fn valid_day(text: &str) -> bool {
+pub(super) fn valid_day(text: &str) -> bool {
     let b = text.as_bytes();
     if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
         return false;
