@@ -1,0 +1,3 @@
+crates/cbcli/src/steps/rust29g_real.rs,keep-native,rust-00,native CLI inputs owned by step rust-29g for the rust28c focus and PM grade and send handlers: inbox decisions and signal resets; timezone and pm_slack settings; files these commands never read; pm-grade --record
+crates/day/src/pm_checks.rs,keep-native,rust-00,PM update content checks and unlinked PR or ticket references for day send --text on plain text
+crates/cbcli/tests/step_rust29g.rs,keep-native,rust-00,native CLI parity cases for rust-29g: a real home with inbox decisions and resets and settings and unread files; pm-grade --record; day send --text with each content rule and unlinked or linked references; refused non-ASCII text and the Slack post

@@ -46,7 +46,16 @@
 //! - `CAREERBREW_EXTRA_KNOWLEDGE` is set (it can add ladders);
 //! - `CAREERBREW_NOW` is a form this port does not read, or has an offset
 //!   (the work hours are read in the local zone);
-//! - `day send --yes` (posts to Slack) or `day send --text` (free text).
+//! - `day send --yes` (posts to Slack).
+//!
+//! Since rust-29g (#452, `rust29g_real.rs`) these three commands also
+//! serve the inbox's dismissed items and signal resets (the questions'
+//! weights), the `timezone` and `pm_slack` settings, `telemetry.json`,
+//! `day/loops.json` and `work/feed/feed-cycle.json`, `day pm-grade
+//! --record` (the tagged lines become evidence) and `day send --text`
+//! (the content checks and the unlinked-reference refusal of
+//! `careerbrew_day::pm_checks`, for text `pm_checks::plain_text` accepts).
+//! The bare start (`prepare_save`) keeps the narrower home.
 use super::Ctx;
 use crate::args::Parsed;
 use crate::events;
@@ -58,6 +67,9 @@ use std::path::Path;
 
 #[path = "rust28c_plan.rs"]
 mod plan;
+
+#[path = "rust29g_real.rs"]
+mod real;
 
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
@@ -95,13 +107,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if ctx.env.stdout_is_terminal || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
         return None;
     }
-    if name == "day.send" && (args.flag("yes") || args.text("text").is_some()) {
+    if name == "day.send" && args.flag("yes") {
         return None;
     }
     let started = std::time::Instant::now();
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
-    let cfg = settings(&store, &ctx.root)?;
+    let cfg = settings(&store, &ctx.root, true)?;
     let via = match args.text("via") {
         None => cfg.via,
         Some("slack") => "slack",
@@ -110,7 +122,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let day_plan = DayPlan::new(local_now(&ctx.root)?, cfg.inputs.end_min);
     let day = day_plan.day;
-    let home = home(&ctx.root, day, true, &|_| false)?;
+    let home = home(&ctx.root, day, true, true, &|_| false)?;
     let planner = planner(
         ctx,
         &store,
@@ -127,13 +139,15 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let tagged = grade_lines(&log.draft)?;
     match name {
         "day.pm-grade" => {
-            if args.flag("record") && tagged.iter().any(|d| !d.is_empty()) {
-                return None;
-            }
             save_log(ctx, &store, &day_plan, &parts, &log, &tagged)?;
             grade_event(ctx, &tagged);
+            let recorded = if args.flag("record") {
+                real::record(ctx, &log.draft, &tagged, &day.to_string())?
+            } else {
+                0
+            };
             let stdout = if args.flag("json") {
-                grade_json(&tagged)
+                grade_json(&tagged, recorded)
             } else {
                 let mut out = String::from(
                     "ladder generic-swe, next level senior (for you only: never part of the sent update)\n",
@@ -143,21 +157,47 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     out.push_str(&format!("  {:<6} {title} ({n} line(s))\n", coverage(n)));
                 }
                 if args.flag("record") {
-                    out.push_str("recorded 0 tagged line(s) as evidence\n");
+                    out.push_str(&format!("recorded {recorded} tagged line(s) as evidence\n"));
                 }
                 out
             };
             Some(done(stdout, 0, true))
         }
         "day.send" => {
+            // `a.text if a.text else pm["body"]`: the free text, or the draft.
+            let text = args
+                .text("text")
+                .filter(|t| !t.is_empty())
+                .unwrap_or(&log.draft);
+            if !careerbrew_day::pm_checks::plain_text(text) {
+                return None;
+            }
             save_log(ctx, &store, &day_plan, &parts, &log, &tagged)?;
-            let (stdout, code) = if via == "email" {
+            let checks = careerbrew_day::pm_checks::content_checks(text);
+            let unlinked = careerbrew_day::pm_checks::unlinked_refs(text);
+            let (stdout, code) = if unlinked > 0 {
+                emit(
+                    ctx,
+                    "day.pm.draft",
+                    &[
+                        ("status", F::S("refused")),
+                        (
+                            "unlinked",
+                            F::I(i64::try_from(unlinked).unwrap_or(i64::MAX)),
+                        ),
+                    ],
+                );
+                (
+                    format!("not sent: {unlinked} line(s) name a PR or ticket with no link; add a link (for example [#12](https://...)) or remove the number\n"),
+                    1,
+                )
+            } else if via == "email" {
                 (
                     format!(
                         "mailto:{}?subject={}&body={}\nopen that link to get a draft in your mail app; you press send\n",
                         quote(&cfg.email),
                         quote(&format!("{} {day}", cfg.title)),
-                        quote(&log.draft)
+                        quote(text)
                     ),
                     0,
                 )
@@ -166,6 +206,20 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 if log.draft != EMPTY_DRAFT {
                     // `_why_shown`: one owner-only note for the draft's one line.
                     out.push_str("why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\n");
+                }
+                if !checks.is_empty() {
+                    // `dict.fromkeys`: each rule once, in order of appearance.
+                    let mut rules: Vec<&str> = Vec::new();
+                    for rule in &checks {
+                        if !rules.contains(rule) {
+                            rules.push(rule);
+                        }
+                    }
+                    out.push_str(&format!(
+                        "content checks: {} ({})\n",
+                        checks.len(),
+                        rules.join(", ")
+                    ));
                 }
                 out.push_str(
                     "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n",
@@ -322,56 +376,6 @@ fn field<'a>(fields: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
         .map(|(_, v)| v)
 }
 
-/// `inbox.open_items()`'s open questions for `daylog.build`, in order.
-/// With no dismissed item every signal weight is 1.0, so the stable sort
-/// keeps the stored order. None refuses.
-fn inbox_questions(store: &Store, root: &Path) -> Option<Vec<String>> {
-    let top = match store
-        .read_json(&root.join("day/inbox.json"), Canon::Null, false)
-        .ok()?
-    {
-        Canon::Map(top) => top,
-        _ => return None,
-    };
-    let items = match field(&top, "items") {
-        None => return Some(Vec::new()),
-        Some(Canon::List(items)) => items,
-        Some(_) => return None,
-    };
-    let mut out = Vec::new();
-    for item in items {
-        let Canon::Map(fields) = item else {
-            return None;
-        };
-        let Some(Canon::Str(status)) = field(fields, "status") else {
-            return None;
-        };
-        let Some(Canon::Str(kind)) = field(fields, "type") else {
-            return None;
-        };
-        match status.as_str() {
-            "open" => {}
-            "accepted" | "answered" => continue,
-            _ => return None,
-        }
-        match kind.as_str() {
-            "question" => {
-                let Some(Canon::Str(text)) = field(fields, "text") else {
-                    return None;
-                };
-                out.push(text.clone());
-            }
-            // `describe` reads only the tasks for these two kinds.
-            "proposal" => match field(fields, "kind") {
-                Some(Canon::Str(k)) if k == "agent-task" || k == "goal" => {}
-                _ => return None,
-            },
-            _ => return None,
-        }
-    }
-    Some(out)
-}
-
 /// What `settings.yaml` sets for these commands: the planner's work hours
 /// and days, and the PM update's title, channel and address.
 struct Cfg {
@@ -449,7 +453,7 @@ fn hhmm(text: &str) -> Option<i64> {
 
 /// Reads `settings.yaml` as `config.get` and `planner.settings` do; None
 /// refuses a setting this port does not serve or an odd value.
-fn settings(store: &Store, root: &Path) -> Option<Cfg> {
+fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
     let mut cfg = Cfg {
         inputs: plan::Inputs::default(),
         title: "Daily update".to_string(),
@@ -504,6 +508,12 @@ fn settings(store: &Store, root: &Path) -> Option<Cfg> {
             }
             "pm_email" => cfg.email = text()?.to_string(),
             "pm_slack" | "timezone" if text()?.is_empty() => {}
+            // A non-owner run never prints `pm_slack`; the zone is read
+            // alike by `calendar.local_tz()` and the native clock.
+            "pm_slack" if wide => {
+                text()?;
+            }
+            "timezone" if wide && real::zone_ok(text()?) => {}
             "project_priority" if matches!(value, Canon::List(l) if l.is_empty()) => {}
             k if UNREAD.contains(&k) || k.starts_with("time_baseline_") => {}
             _ => return None,
@@ -630,7 +640,13 @@ fn planner(
 /// `work/tasks.yaml` (only when `allow_tasks`) and the files `extra`
 /// accepts (the caller checks those itself); returns today's plan file
 /// state, or None to refuse.
-fn home(root: &Path, day: Day, allow_tasks: bool, extra: &dyn Fn(&str) -> bool) -> Option<Home> {
+fn home(
+    root: &Path,
+    day: Day,
+    allow_tasks: bool,
+    wide: bool,
+    extra: &dyn Fn(&str) -> bool,
+) -> Option<Home> {
     if !root.exists() {
         return Some(Home {
             plan: Plan::Missing,
@@ -660,7 +676,7 @@ fn home(root: &Path, day: Day, allow_tasks: bool, extra: &dyn Fn(&str) -> bool) 
             metrics = true;
             continue;
         }
-        if UNREAD_FILES.contains(&rel.as_str()) {
+        if UNREAD_FILES.contains(&rel.as_str()) || (wide && real::UNREAD.contains(&rel.as_str())) {
             continue;
         }
         if rel == "day/inbox.json" {
@@ -691,7 +707,7 @@ fn home(root: &Path, day: Day, allow_tasks: bool, extra: &dyn Fn(&str) -> bool) 
     }
     let ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let questions = if inbox {
-        inbox_questions(&ctx.store(), root)?
+        real::questions(&ctx.store(), root, wide)?
     } else {
         Vec::new()
     };
@@ -1424,9 +1440,9 @@ pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<Sa
     }
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
-    let cfg = settings(&store, &ctx.root)?;
+    let cfg = settings(&store, &ctx.root, false)?;
     let day_plan = DayPlan::new(local_now(&ctx.root)?, cfg.inputs.end_min);
-    let home = home(&ctx.root, day_plan.day, true, extra)?;
+    let home = home(&ctx.root, day_plan.day, true, false, extra)?;
     let planner = planner(ctx, &store, &day_plan, &home, cfg.inputs, true)?;
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home.plan)?;
     let log = day_log(&planner, &day_plan, &parts, &home.questions);
@@ -1448,7 +1464,7 @@ fn touch(path: &Path) -> Option<()> {
 }
 
 /// `day pm-grade --json` for a non-owner: line text and hints left out.
-fn grade_json(tagged: &[Vec<usize>]) -> String {
+fn grade_json(tagged: &[Vec<usize>], recorded: usize) -> String {
     let mut out = String::from(
         "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n",
     );
@@ -1491,7 +1507,7 @@ fn grade_json(tagged: &[Vec<usize>]) -> String {
         }
         out.push_str("  ],\n");
     }
-    out.push_str("  \"recorded\": 0\n}\n");
+    out.push_str(&format!("  \"recorded\": {recorded}\n}}\n"));
     out
 }
 

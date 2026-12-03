@@ -42,7 +42,7 @@ fn absent(path: &Path) -> bool {
 
 /// `start._git`: (exit code, stripped stdout). Python reads stdout as UTF-8;
 /// this reads it lossily, which only differs where Python would crash.
-fn git(where_: &Path, args: &[&str], seconds: u64) -> (i32, String) {
+pub(crate) fn git(where_: &Path, args: &[&str], seconds: u64) -> (i32, String) {
     let mut cmd = Command::new("git");
     cmd.arg("-C")
         .arg(where_)

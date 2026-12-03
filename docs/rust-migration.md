@@ -3641,6 +3641,23 @@ typing `careerbrew work focus` in a shell) still runs in Python, because
 Python then shows task titles (`may_show_business()`); only agent and piped
 runs reach Rust.
 
+**rust-29g, real-home inputs (#452):** `work focus`, `day pm-grade` and
+`day send` now also run in Rust when the inbox holds decided items. The
+port reads each item's `decided_at`, the `decided_group` of one Accept all
+or Dismiss all, and `day/signal-resets.json`, and sorts the open questions
+by `signals.weights`, as `inbox.open_items` does. It serves the `pm_slack`
+and `timezone` settings (a zone name `chrono_tz` knows), and it skips
+`telemetry.json`, `day/loops.json` and `work/feed/feed-cycle.json`, which
+these commands never read. `day pm-grade --record` keeps the tagged lines
+as evidence (`ladder_grade.record`, one `work.note` row each). `day send
+--text` runs the content checks and the unlinked-reference refusal
+(`crates/day/src/pm_checks.rs`) for printable ASCII text plus a few marks.
+Still in Python: `day send --yes` (no native Slack client exists on main),
+other text, results, a calendar, projects, the feed, evidence, goals,
+`project_priority`, another ladder, tasks with links or impact records, a
+terminal stdout, and `day run --json` (its start of day runs the shell and
+MCP preflight). Test: `crates/cbcli/tests/step_rust29g.rs`.
+
 **rust-28b3 (2026-12-01, #452).** `learn.replay.measure` now runs its real
 cases in Rust: Python is no longer the orchestrator. The other four keep the
 narrow forms above. Test: `replay_measure_runs_real_prs` (a fake git and a fake
@@ -4016,6 +4033,24 @@ a failed sign-in, a handoff recheck that is a sign-in probe, a review link or
 a plugin command, TOML beyond the subset, and an MCP URL with brackets, `@`
 or an odd port.
 
+**rust-29h, the rest of the plain `day.start` (2026-12-03, #452).** The
+native day start (`steps/rust28b_day.rs` with `steps/rust28b_day_rest.rs`,
+cases in `crates/cbcli/tests/step_rust29h.rs`) now also runs the
+`work_signin_probe` as `gate.run_verify` does and saves or closes its
+`signin` question, rechecks a handoff item of every kind (a sign-in probe, a
+review link with no GitHub connector, a plugin's command), reads every
+checkout the day names (`work_checkouts`, a step's `checkout:` uses and its
+source) with duplicate remotes and the labels a non-terminal reader sees,
+and reads MCP URLs with brackets, user info or a port through a port of
+Python's `urlsplit` and the Codex config through the `toml` crate (a launchd
+value or URL Python rejects gives the same unreadable-config row). It still
+exits 64 for sent PM text or a PM-update promise (`pm_promises.reconcile`),
+a plugin's step, a probe or recheck command with a non-ASCII or control
+character, a checkout path pathlib would rewrite (relative, `~user`, `//`,
+`.` parts), TOML where 1.0 and 1.1 differ or with a date, a bracketed host
+with a `%` zone or an IPv4 part, and an agentbrew registry the YAML reader
+cannot parse.
+
 **rust-28h prep, a callable day log (2026-12-02, #452).** The native start
 needs `daylog.save()` from another handler. `steps/rust28c.rs` now exposes
 it as `prepare_save(ctx, extra)` (every check and the whole log before any
@@ -4098,12 +4133,22 @@ a source error (the `work.collect.error` row, exit 1), and the run page
 printed line, source error and summary field is redacted with the terms of
 `sensitive-terms.txt` and `profile.yaml`, as Python's are (#505). On a
 terminal with `project_memory_sync` on, it builds the project memory plan
-as `memory_sync.sync_out` does and serves the run when the plan is empty.
-Python still runs: `command` and connector sources, a plugin, a work feed,
-a memory plan that would write a note (the note writer is not ported), and
-a tool answer or stored row this port does not read or write back the same
-way (a float, a number in a version field, a rare line break, a log line
-with too few fields).
+and writes its notes through `careerbrew_memory::memory_sync::sync_out`,
+with the `work.memory.out` and `work.memory.forget` rows and the "Updated
+project memory files" page item (rust-28p). It also runs `command` sources
+with no plugin (Python's error line), the sources in
+`work/connectors.yaml` that are `gh`, `git` or `command`, the work feed's
+evidence rows (`feed.evidence_items`), `\r\n` tool output, Python's
+`KeyError` and `ValueError` texts for a missing `gh` field or a short log
+header, a `gh` killed by a signal, and stored rows with one id twice.
+Python still runs: a connector source (Jira, Slack, Google Docs, Zoom and
+the rest need an HTTPS client and the secret readers), a plugin (its
+sources, policy and `command` runs), a `~user/` or `..` notes path, a
+notes file with an owner edit careerbrew has not read yet (its parse
+rewrites `work/projects.yaml`, and the native YAML writer sorts keys and
+indents lists unlike `yaml.safe_dump`), a non-UTF-8 or non-JSON tool answer, and a stored row this port does not
+write back the same way (a float that would be written, a number in a
+version field, a raw line-end character).
 
 **work.linkedin since rust-28 (#452, `steps/rust28m_linkedin.rs`).** The
 native side runs the usual `work linkedin` itself: the block from
