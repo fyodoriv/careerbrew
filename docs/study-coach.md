@@ -1,6 +1,6 @@
 # Study coach: one study session on every `/work` run (US-125)
 
-Date: 2026-12-03. Status: PR 1 of 2 (data, scheduler, predictor, metrics, CLI, skill, `/work` wiring). PR 2: the web view.
+Date: 2026-12-03. The research and design behind the study coach (US-125). How to use it: [practice.md](practice.md#study-coach-us-125). Status: shipped the data, scheduler, predictor, metrics, CLI, skill and `/work` wiring; the web view comes next.
 
 ## The ask
 

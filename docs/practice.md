@@ -93,7 +93,7 @@ Cards are personal-only: a corporate-role machine refuses them, like the rest of
 
 ## Study coach (US-125)
 
-Every `/work` run on a personal machine keeps one study session open (`mode.study` in `careerbrew day run --json`; skill `skills/careerbrew-study-coach`). Every 30 minutes, or when you ask, it runs one turn:
+Every `/work` run on a personal machine keeps one study session open (`mode.study` in `careerbrew day run --json`; skill `skills/careerbrew-study-coach`). The research and design behind it: [study-coach.md](study-coach.md). Every 30 minutes, or when you ask, it runs one turn:
 
 1. `careerbrew study next --json` picks one item and records a predicted recall probability before you see the question. It also records FSRS's own probability, so the two can be compared.
 2. The coach teaches a short lesson, then asks one question. You answer in chat.
