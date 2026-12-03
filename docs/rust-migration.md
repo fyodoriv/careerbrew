@@ -3968,6 +3968,25 @@ indents lists unlike `yaml.safe_dump`), a non-UTF-8 or non-JSON tool answer, and
 write back the same way (a float that would be written, a number in a
 version field, a raw line-end character).
 
+**work.collect connector sources since rust-29b (#452,
+`steps/rust29b_connectors.rs`).** The native side now also runs the
+connector sources of `work/connectors.yaml` and `work/sources.yaml`
+(`github`, `jira`, `slack`, `gdocs`, `zoom`, `outlook` with a stored token,
+and `pagerduty`) as `connectors.run` does, with the `connector.run`,
+`secret.missing` and `work.collect.error` rows in Python's order. Secrets
+come from `env:` variables, the Keychain (`security`) and 1Password
+(`op`); a reference that does not resolve, a literal token, a missing
+field, a missing recorded answer and an HTTP error are the source errors
+Python records. HTTP answers come from the recorded fixtures that
+`CAREERBREW_HTTP_FIXTURES` names, else from one HTTPS GET through
+`careerbrew_sources::net` (`ureq` with rustls, no redirects). Python still
+runs: an `outlook` device sign-in (it refreshes and stores a token), Slack
+or PagerDuty with `work/feed-rules.yaml`, `work/team.yaml` or a marked feed
+row (the port knows only the built-in feed rules), a proxy in the
+environment, a redirect, a transport or TLS error, a non-JSON answer, a
+field of a type Python would print or compare another way, and a stamp
+outside the plain ISO forms. Tests: `crates/cbcli/tests/step_rust29b.rs`.
+
 **work.linkedin since rust-28 (#452, `steps/rust28m_linkedin.rs`).** The
 native side runs the usual `work linkedin` itself: the block from
 `careerbrew_career::linkedin::compose` (the model step is

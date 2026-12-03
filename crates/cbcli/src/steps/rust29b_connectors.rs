@@ -1,0 +1,1169 @@
+//! rust-29b: the connector sources of the usual `work collect`
+//! (`connectors.run` and its readers `github`, `jira`, `slack`, `gdocs`,
+//! `zoom`, `outlook` and `pagerduty`), with `secrets.resolve` (an `env:`
+//! variable, the Keychain through `security`, 1Password through `op`) and
+//! `connectors.http_json` (the recorded fixtures that
+//! `CAREERBREW_HTTP_FIXTURES` names, else one real HTTPS GET through
+//! `careerbrew_sources::net`).
+//!
+//! Each reader follows Python's order of reads, so an error Python catches
+//! (`evidence.collect`'s `KeyError`, `OSError`, `RuntimeError`, `ValueError`)
+//! becomes the same source error text. A step this port does not spell the
+//! way Python does refuses (`Fail::Refuse`), and the whole run goes to
+//! Python before any write: an `outlook` device sign-in (it refreshes and
+//! stores a token), a real network answer that is a redirect, a transport
+//! error or not JSON, a field of a type Python would print or compare
+//! another way, and a stamp outside the plain ISO forms. Slack and
+//! PagerDuty evidence passes the work feed's rules; the caller serves them
+//! only with no owner rules, marks or team roster, where only the built-in
+//! rules decide (`feed.personal_check`, `feed.evidence_from`).
+use super::rust14::get;
+use super::rust28b2_collect::{
+    json_float, key_error, py_format, py_strip, spawn_error, tags_for, universal,
+};
+use careerbrew_sources::net::{self, Got};
+use careerbrew_vault::canon::Canon;
+use serde_json::{Map, Value};
+use std::process::{Command, Stdio};
+
+/// `connectors.KINDS`.
+pub(super) const KINDS: &[&str] = &[
+    "github",
+    "jira",
+    "slack",
+    "gdocs",
+    "zoom",
+    "outlook",
+    "pagerduty",
+];
+
+const GRAPH_API: &str = "https://graph.microsoft.com/v1.0";
+const PAGERDUTY_API: &str = "https://api.pagerduty.com";
+const JIRA_MAX_PAGES: usize = 50;
+const PD_MAX_PAGES: usize = 10;
+const FEED_DAYS: i64 = 2;
+const TIMEOUT_SECONDS: u64 = 30;
+const PROXY_VARS: &[&str] = &[
+    "http_proxy",
+    "HTTP_PROXY",
+    "https_proxy",
+    "HTTPS_PROXY",
+    "all_proxy",
+    "ALL_PROXY",
+];
+
+/// Why a reader stopped.
+pub(super) enum Fail {
+    /// An error `evidence.collect` catches: the text it records.
+    Reason(String),
+    /// urllib's `HTTPError` (a code and its reason).
+    Http(i64, String),
+    /// A case this port does not run the way Python does.
+    Refuse,
+}
+
+impl Fail {
+    /// `str(exc)`; None for a refusal.
+    pub(super) fn text(self) -> Option<String> {
+        match self {
+            Fail::Reason(text) => Some(text),
+            Fail::Http(code, why) => Some(format!("HTTP Error {code}: {why}")),
+            Fail::Refuse => None,
+        }
+    }
+}
+
+type R<T> = Result<T, Fail>;
+
+/// An event row the run writes, in Python's order.
+pub(super) enum Ev {
+    /// `secret.missing` (the backend kind).
+    Missing(&'static str),
+    /// `connector.run` (the connector kind and the item count).
+    Run(String, i64),
+    /// `work.collect.error` (the source kind).
+    CollectError(String),
+}
+
+/// The run's reader state: where HTTP answers come from, and the events.
+pub(super) struct Conn {
+    /// `CAREERBREW_HTTP_FIXTURES`, when set and not empty.
+    fixtures: Option<String>,
+    pub(super) events: Vec<Ev>,
+}
+
+impl Conn {
+    /// None when the fixtures folder is named in a form whose joined path
+    /// `pathlib` would print another way.
+    pub(super) fn new() -> Option<Conn> {
+        let fixtures = match std::env::var("CAREERBREW_HTTP_FIXTURES") {
+            Ok(text) if text.is_empty() => None,
+            Ok(text) => {
+                let trimmed = text.trim_end_matches('/');
+                let plain = trimmed.starts_with('/')
+                    && trimmed[1..]
+                        .split('/')
+                        .all(|part| !part.is_empty() && part != "." && part != "..")
+                    && plain_path(trimmed);
+                if !plain {
+                    return None;
+                }
+                Some(trimmed.to_owned())
+            }
+            Err(std::env::VarError::NotPresent) => None,
+            Err(_) => return None,
+        };
+        Some(Conn {
+            fixtures,
+            events: Vec::new(),
+        })
+    }
+
+    /// `connectors.run` for one source (`origin` is "user").
+    pub(super) fn run(&mut self, cfg: &Canon, kind: &str) -> R<Vec<Canon>> {
+        // `if "token" in cfg: secrets.backend_of(cfg["token"])`.
+        if let Some(token) = get(cfg, "token") {
+            let Canon::Str(reference) = token else {
+                return Err(Fail::Refuse);
+            };
+            backend_of(reference)?;
+        }
+        let items = match kind {
+            "github" => self.github(cfg)?,
+            "jira" => self.jira(cfg)?,
+            "slack" => self.slack(cfg)?,
+            "gdocs" => self.gdocs(cfg)?,
+            "zoom" => self.zoom(cfg)?,
+            "outlook" => self.outlook(cfg)?,
+            "pagerduty" => self.pagerduty(cfg)?,
+            _ => return Err(Fail::Refuse),
+        };
+        let count = i64::try_from(items.len()).map_err(|_| Fail::Refuse)?;
+        self.events.push(Ev::Run(kind.to_owned(), count));
+        Ok(items)
+    }
+
+    // ---------- secrets.resolve ----------
+
+    fn resolve(&mut self, reference: &str) -> R<String> {
+        let kind = backend_of(reference)?;
+        let value = match kind {
+            "env" => {
+                let name = &reference[4..];
+                if name.is_empty() || name.contains(['=', '\0']) {
+                    String::new()
+                } else {
+                    match std::env::var(name) {
+                        Ok(value) => value,
+                        Err(std::env::VarError::NotPresent) => String::new(),
+                        Err(_) => return Err(Fail::Refuse),
+                    }
+                }
+            }
+            "keychain" => {
+                let user = getuser()?;
+                run_tool(
+                    "security",
+                    &[
+                        "find-generic-password",
+                        "-s",
+                        &reference[9..],
+                        "-a",
+                        &user,
+                        "-w",
+                    ],
+                )?
+            }
+            _ => run_tool("op", &["read", reference])?,
+        };
+        if value.is_empty() {
+            self.events.push(Ev::Missing(kind));
+            return Err(Fail::Reason(format!(
+                "secret {kind} reference did not resolve (fix: `careerbrew connect <name>` or check the reference)"
+            )));
+        }
+        Ok(value)
+    }
+
+    fn token(&mut self, cfg: &Canon) -> R<String> {
+        match get(cfg, "token") {
+            None => Err(Fail::Reason(key_error("token"))),
+            Some(Canon::Str(reference)) => {
+                let reference = reference.clone();
+                self.resolve(&reference)
+            }
+            Some(_) => Err(Fail::Refuse),
+        }
+    }
+
+    // ---------- connectors.http_json ----------
+
+    fn http_json(&mut self, url: &str, headers: &[(&str, String)]) -> R<Value> {
+        let parts = split_url(url).ok_or(Fail::Refuse)?;
+        if let Some(root) = &self.fixtures {
+            let file = format!("{root}/{}/{}.json", parts.netloc, fixture_key(&parts.path));
+            if !plain_path(&file) {
+                return Err(Fail::Refuse);
+            }
+            let text = match std::fs::read(&file) {
+                Ok(bytes) => String::from_utf8(bytes).map_err(|_| Fail::Refuse)?,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    return Err(Fail::Reason(format!(
+                        "[Errno 2] No such file or directory: '{file}'"
+                    )));
+                }
+                Err(_) => return Err(Fail::Refuse),
+            };
+            let value: Value = serde_json::from_str(&text).map_err(|_| Fail::Refuse)?;
+            if let Some(status) = value.as_object().and_then(|map| map.get("__status")) {
+                let code = match status {
+                    Value::Number(n) if !json_float(status) => n.as_i64().ok_or(Fail::Refuse)?,
+                    _ => return Err(Fail::Refuse),
+                };
+                return Err(Fail::Http(code, "fixture".to_owned()));
+            }
+            return Ok(value);
+        }
+        if parts.scheme != "https" && parts.scheme != "http" {
+            return Err(Fail::Refuse);
+        }
+        // urllib goes through a proxy the environment names; this client
+        // does not, so such a run stays with Python.
+        let proxy = PROXY_VARS
+            .iter()
+            .any(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty()));
+        if proxy {
+            return Err(Fail::Refuse);
+        }
+        let mut all: Vec<(&str, String)> = vec![
+            ("Accept", "application/json".to_owned()),
+            ("Content-Type", "application/json".to_owned()),
+        ];
+        for (name, value) in headers {
+            match all.iter_mut().find(|(have, _)| have == name) {
+                Some(slot) => slot.1 = value.clone(),
+                None => all.push((name, value.clone())),
+            }
+        }
+        match net::get(url, &all, std::time::Duration::from_secs(TIMEOUT_SECONDS)) {
+            Got::Body(body) => serde_json::from_slice(&body).map_err(|_| Fail::Refuse),
+            Got::Status(code, why) => Err(Fail::Http(i64::from(code), why)),
+            Got::Other => Err(Fail::Refuse),
+        }
+    }
+
+    // ---------- the readers ----------
+
+    fn github(&mut self, cfg: &Canon) -> R<Vec<Canon>> {
+        let api = opt_str(cfg, "api")?.unwrap_or_else(|| "https://api.github.com".to_owned());
+        let api = api.trim_end_matches('/').to_owned();
+        let token = self.token(cfg)?;
+        let user = match get(cfg, "user") {
+            None => return Err(Fail::Reason(key_error("user"))),
+            Some(Canon::Str(user)) => user.clone(),
+            Some(_) => return Err(Fail::Refuse),
+        };
+        let since = now_utc() - chrono::Duration::days(days(cfg, "days", 365)?);
+        let auth = vec![("Authorization", format!("Bearer {token}"))];
+        let q = quote(&format!(
+            "author:{user} type:pr created:>={}",
+            since.format("%Y-%m-%d")
+        ));
+        let data = self.http_json(&format!("{api}/search/issues?q={q}&per_page=100"), &auth)?;
+        let mut out = Vec::new();
+        for pr in list_of(obj(&data)?, "items")? {
+            let pr = obj(pr)?;
+            let merged = match pr.get("pull_request") {
+                None => Value::Null,
+                Some(Value::Object(inner)) => {
+                    inner.get("merged_at").cloned().unwrap_or(Value::Null)
+                }
+                Some(_) => return Err(Fail::Refuse),
+            };
+            let tags: &[&str] = if truthy(Some(&merged)) {
+                &["delivery"]
+            } else {
+                &[]
+            };
+            let id = fmt(need(pr, "id")?)?;
+            let title = need(pr, "title")?;
+            let at = scalar(need(pr, "created_at")?)?;
+            let Value::String(title) = title else {
+                return Err(Fail::Refuse);
+            };
+            let url = scalar(pr.get("html_url").unwrap_or(&Value::String(String::new())))?;
+            let mut row = item("github", &id, title, at, url, tags);
+            row.push(pair(
+                "draft",
+                Canon::Bool(pr.get("draft") == Some(&Value::Bool(true))),
+            ));
+            row.push(pair(
+                "state",
+                scalar(pr.get("state").unwrap_or(&Value::Null))?,
+            ));
+            row.push(pair("merged_at", scalar(&merged)?));
+            out.push(Canon::Map(row));
+        }
+        // Reviews submitted today (issues #44, #52).
+        let now = now_utc();
+        let day = now.format("%Y-%m-%d").to_string();
+        let q = quote(&format!("reviewed-by:{user} type:pr updated:>={day}"));
+        let found = self.http_json(&format!("{api}/search/issues?q={q}&per_page=50"), &auth)?;
+        let mut count = 0;
+        for pr in list_of(obj(&found)?, "items")? {
+            let pr = obj(pr)?;
+            if !truthy(pr.get("repository_url")) || !truthy(pr.get("number")) {
+                continue;
+            }
+            let url = format!(
+                "{}/pulls/{}/reviews?per_page=100",
+                fmt(need(pr, "repository_url")?)?,
+                fmt(need(pr, "number")?)?
+            );
+            let reviews = self.http_json(&url, &auth)?;
+            let reviews: &[Value] = match &reviews {
+                Value::Array(items) => items,
+                other if !truthy(Some(other)) => &[],
+                _ => return Err(Fail::Refuse),
+            };
+            let mut hit = false;
+            for review in reviews {
+                let review = obj(review)?;
+                let login = or_obj(review.get("user"))?.and_then(|m| m.get("login"));
+                if login == Some(&Value::String(user.clone())) {
+                    let at = fmt(review
+                        .get("submitted_at")
+                        .unwrap_or(&Value::String(String::new())))?;
+                    if at.starts_with(&day) {
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+            if hit {
+                count += 1;
+            }
+        }
+        if count > 0 {
+            let at = now.format("%Y-%m-%dT%H:%M:%S+00:00").to_string();
+            out.push(Canon::Map(item(
+                "github",
+                &format!("reviews-{day}"),
+                &format!("Reviewed {count} pull requests"),
+                Canon::Str(at),
+                Canon::Str(String::new()),
+                &["collaboration"],
+            )));
+        }
+        Ok(out)
+    }
+
+    fn jira(&mut self, cfg: &Canon) -> R<Vec<Canon>> {
+        let base = match get(cfg, "base_url") {
+            None => return Err(Fail::Reason(key_error("base_url"))),
+            Some(Canon::Str(base)) => base.trim_end_matches('/').to_owned(),
+            Some(_) => return Err(Fail::Refuse),
+        };
+        let token = self.token(cfg)?;
+        let email = match get(cfg, "email") {
+            None | Some(Canon::Null) => String::new(),
+            Some(Canon::Str(email)) => email.clone(),
+            Some(_) => return Err(Fail::Refuse),
+        };
+        let auth = vec![(
+            "Authorization",
+            careerbrew_sources::connectors::jira_auth(&email, &token),
+        )];
+        // An unauthenticated search answers 200 with 0 issues (issue #19).
+        match self.http_json(&format!("{base}/rest/api/3/myself"), &auth) {
+            Ok(_) => {}
+            Err(Fail::Http(code @ (401 | 403), _)) => {
+                return Err(Fail::Reason(format!(
+                    "jira rejected the token ({code} on /rest/api/3/myself) (fix: check the email and token; a scoped token needs base_url https://api.atlassian.com/ex/jira/<cloudId>)"
+                )));
+            }
+            Err(other) => return Err(other),
+        }
+        let days = days(cfg, "days", 365)?;
+        let jql = match get(cfg, "jql") {
+            None => format!(
+                "assignee = currentUser() AND statusCategory = Done AND resolved >= -{days}d"
+            ),
+            Some(Canon::Str(jql)) => jql.clone(),
+            Some(_) => return Err(Fail::Refuse),
+        };
+        let mut issues: Vec<Value> = Vec::new();
+        let mut page_token = String::new();
+        for _ in 0..JIRA_MAX_PAGES {
+            let mut url = format!(
+                "{base}/rest/api/3/search/jql?jql={}&fields=summary,resolutiondate,issuetype,priority&maxResults=100",
+                quote(&jql)
+            );
+            if !page_token.is_empty() {
+                url.push_str(&format!("&nextPageToken={}", quote(&page_token)));
+            }
+            let data = self.http_json(&url, &auth)?;
+            let data = obj(&data)?;
+            issues.extend(list_of(data, "issues")?.iter().cloned());
+            page_token = match data.get("nextPageToken") {
+                None => String::new(),
+                next if !truthy(next) => String::new(),
+                Some(Value::String(next)) => next.clone(),
+                Some(_) => return Err(Fail::Refuse),
+            };
+            let last = data.get("isLast").is_none_or(|v| truthy(Some(v)));
+            if last || page_token.is_empty() {
+                break;
+            }
+        }
+        let mut out = Vec::new();
+        for issue in &issues {
+            let issue = obj(issue)?;
+            let empty = Map::new();
+            let fields = match issue.get("fields") {
+                None => &empty,
+                Some(Value::Object(fields)) => fields,
+                Some(_) => return Err(Fail::Refuse),
+            };
+            let itype = match or_obj(fields.get("issuetype"))?.and_then(|m| m.get("name")) {
+                None => String::new(),
+                Some(Value::String(name)) => name.to_lowercase(),
+                Some(_) => return Err(Fail::Refuse),
+            };
+            let tags: &[&str] = match itype.as_str() {
+                "bug" => &["quality"],
+                "incident" => &["ownership"],
+                "epic" => &["impact"],
+                _ => &["delivery"],
+            };
+            let key = fmt(need(issue, "key")?)?;
+            let summary = fmt(fields
+                .get("summary")
+                .unwrap_or(&Value::String(String::new())))?;
+            let at = match fields.get("resolutiondate") {
+                Some(value) if truthy(Some(value)) => scalar(value)?,
+                _ => Canon::Str(String::new()),
+            };
+            out.push(Canon::Map(item(
+                "jira",
+                &key,
+                &format!("{key}: {summary}"),
+                at,
+                Canon::Str(format!("{base}/browse/{key}")),
+                tags,
+            )));
+        }
+        Ok(out)
+    }
+
+    fn slack(&mut self, cfg: &Canon) -> R<Vec<Canon>> {
+        let token = self.token(cfg)?;
+        let query = opt_str(cfg, "query")?
+            .unwrap_or_else(|| "thanks OR kudos OR shoutout to:me".to_owned());
+        let auth = vec![("Authorization", format!("Bearer {token}"))];
+        let data = self.http_json(
+            &format!(
+                "https://slack.com/api/search.messages?query={}&count=100",
+                quote(&query)
+            ),
+            &auth,
+        )?;
+        let data = obj(&data)?;
+        if !truthy(data.get("ok")) {
+            let error = fmt(data
+                .get("error")
+                .unwrap_or(&Value::String("unknown".to_owned())))?;
+            return Err(Fail::Reason(format!(
+                "slack error: {error} (fix: a user token with search:read)"
+            )));
+        }
+        let mut out = Vec::new();
+        let matches = match or_obj(data.get("messages"))? {
+            Some(messages) => list_of(messages, "matches")?,
+            None => &[],
+        };
+        for message in matches {
+            let message = obj(message)?;
+            // `personal(_slack_item(m, ""))`: with only the built-in rules
+            // it is never personal; only its errors matter.
+            let channel = or_obj(message.get("channel"))?;
+            let link = message.get("permalink");
+            if truthy(link) {
+                let link = fmt(link.ok_or(Fail::Refuse)?)?;
+                if link.contains(['[', ']']) || !plain_path(&link) {
+                    return Err(Fail::Refuse);
+                }
+            }
+            let Some(ts) = message.get("ts") else {
+                return Err(Fail::Reason(key_error("ts")));
+            };
+            let when = from_timestamp(ts)?;
+            let name = match channel {
+                Some(channel) => fmt(channel
+                    .get("name")
+                    .unwrap_or(&Value::String("dm".to_owned())))?,
+                None => "dm".to_owned(),
+            };
+            let url = scalar(
+                message
+                    .get("permalink")
+                    .unwrap_or(&Value::String(String::new())),
+            )?;
+            out.push(Canon::Map(item(
+                "slack",
+                &fmt(ts)?,
+                &format!("Recognition in #{name}"),
+                Canon::Str(when),
+                url,
+                &["collaboration"],
+            )));
+        }
+        Ok(out)
+    }
+
+    fn gdocs(&mut self, cfg: &Canon) -> R<Vec<Canon>> {
+        let token = self.token(cfg)?;
+        let since = now_utc() - chrono::Duration::days(days(cfg, "days", 365)?);
+        let q = format!(
+            "'me' in owners and mimeType='application/vnd.google-apps.document' and modifiedTime > '{}'",
+            since.format("%Y-%m-%dT%H:%M:%S")
+        );
+        let data = self.http_json(
+            &format!(
+                "https://www.googleapis.com/drive/v3/files?q={}&fields=files(id,name,createdTime,webViewLink)&pageSize=200",
+                quote(&q)
+            ),
+            &[("Authorization", format!("Bearer {token}"))],
+        )?;
+        let mut out = Vec::new();
+        for file in list_of(obj(&data)?, "files")? {
+            let file = obj(file)?;
+            let Value::String(name) = need(file, "name")? else {
+                return Err(Fail::Refuse);
+            };
+            let low = name.to_lowercase();
+            let mut tags: &[&str] = if ["design", "rfc", "proposal", "adr", "architecture"]
+                .iter()
+                .any(|word| low.contains(word))
+            {
+                &["design"]
+            } else {
+                &["communication"]
+            };
+            if low.contains("postmortem") || low.contains("incident") {
+                tags = &["ownership"];
+            }
+            let id = fmt(need(file, "id")?)?;
+            let at = scalar(
+                file.get("createdTime")
+                    .unwrap_or(&Value::String(String::new())),
+            )?;
+            let url = scalar(
+                file.get("webViewLink")
+                    .unwrap_or(&Value::String(String::new())),
+            )?;
+            out.push(Canon::Map(item("gdocs", &id, name, at, url, tags)));
+        }
+        Ok(out)
+    }
+
+    fn zoom(&mut self, cfg: &Canon) -> R<Vec<Canon>> {
+        let token = self.token(cfg)?;
+        let since = now_utc() - chrono::Duration::days(days(cfg, "days", 365)?);
+        let data = self.http_json(
+            &format!(
+                "https://api.zoom.us/v2/users/me/meetings?type=previous_meetings&page_size=300&from={}",
+                since.format("%Y-%m-%d")
+            ),
+            &[("Authorization", format!("Bearer {token}"))],
+        )?;
+        let mut out = Vec::new();
+        for meeting in list_of(obj(&data)?, "meetings")? {
+            let meeting = obj(meeting)?;
+            let id = fmt(need(meeting, "uuid")?)?;
+            let topic = match meeting.get("topic") {
+                None => "Meeting".to_owned(),
+                Some(Value::String(topic)) => topic.clone(),
+                Some(_) => return Err(Fail::Refuse),
+            };
+            let at = scalar(
+                meeting
+                    .get("start_time")
+                    .unwrap_or(&Value::String(String::new())),
+            )?;
+            out.push(Canon::Map(item(
+                "zoom",
+                &id,
+                &format!("Hosted: {topic}"),
+                at,
+                Canon::Str(String::new()),
+                meeting_tags(&topic),
+            )));
+        }
+        Ok(out)
+    }
+
+    /// `_graph`: `msauth.bearer` (a stored token; a device sign-in refuses),
+    /// then one Graph GET in UTC.
+    fn graph(&mut self, cfg: &Canon, path: &str) -> R<Value> {
+        let reference = match get(cfg, "token") {
+            None => return Err(Fail::Reason(key_error("token"))),
+            Some(Canon::Str(reference)) => reference.clone(),
+            Some(_) => return Err(Fail::Refuse),
+        };
+        match get(cfg, "auth") {
+            None | Some(Canon::Null) => {}
+            Some(Canon::Str(auth)) if auth != "device" => {}
+            Some(_) => return Err(Fail::Refuse),
+        }
+        let token = self.resolve(&reference)?;
+        let api = opt_str(cfg, "api")?.unwrap_or_else(|| GRAPH_API.to_owned());
+        let url = format!("{}{path}", api.trim_end_matches('/'));
+        self.http_json(
+            &url,
+            &[
+                ("Authorization", format!("Bearer {token}")),
+                ("Prefer", "outlook.timezone=\"UTC\"".to_owned()),
+            ],
+        )
+    }
+
+    fn outlook(&mut self, cfg: &Canon) -> R<Vec<Canon>> {
+        let end = now_utc();
+        let start = end - chrono::Duration::days(days(cfg, "days", 365)?);
+        let fmt_z = "%Y-%m-%dT%H:%M:%SZ";
+        let data = self.graph(
+            cfg,
+            &format!(
+                "/me/calendarView?startDateTime={}&endDateTime={}&$select=id,subject,start,isOrganizer,isCancelled,sensitivity&$top=500",
+                start.format(fmt_z),
+                end.format(fmt_z)
+            ),
+        )?;
+        let mut out = Vec::new();
+        for event in list_of(obj(&data)?, "value")? {
+            let event = obj(event)?;
+            let personal = matches!(
+                event.get("sensitivity"),
+                Some(Value::String(s)) if s == "personal" || s == "private"
+            );
+            if !truthy(event.get("isOrganizer")) || truthy(event.get("isCancelled")) || personal {
+                continue;
+            }
+            let subject = match event.get("subject") {
+                None => "Meeting".to_owned(),
+                value if !truthy(value) => "Meeting".to_owned(),
+                Some(Value::String(subject)) => subject.clone(),
+                Some(_) => return Err(Fail::Refuse),
+            };
+            let stamp = match or_obj(event.get("start"))?.and_then(|m| m.get("dateTime")) {
+                None => String::new(),
+                Some(Value::String(stamp)) => stamp.clone(),
+                Some(_) => return Err(Fail::Refuse),
+            };
+            let at = format!("{}Z", stamp.chars().take(19).collect::<String>());
+            let id = match event.get("id") {
+                None => at.clone(),
+                Some(id) => fmt(id)?,
+            };
+            out.push(Canon::Map(item(
+                "outlook",
+                &id,
+                &format!("Organized: {subject}"),
+                Canon::Str(at),
+                Canon::Str(String::new()),
+                meeting_tags(&subject),
+            )));
+        }
+        Ok(out)
+    }
+
+    fn pagerduty(&mut self, cfg: &Canon) -> R<Vec<Canon>> {
+        // `_pd`: the API, the headers and your user id.
+        let api = opt_str(cfg, "api")?.unwrap_or_else(|| PAGERDUTY_API.to_owned());
+        let api = api.trim_end_matches('/').to_owned();
+        let token = self.token(cfg)?;
+        let headers = vec![
+            ("Authorization", format!("Token token={token}")),
+            (
+                "Accept",
+                "application/vnd.pagerduty+json;version=2".to_owned(),
+            ),
+        ];
+        let who = self.http_json(&format!("{api}/users/me"), &headers)?;
+        let me = match or_obj(Some(&who))?.and_then(|m| or_obj(m.get("user")).transpose()) {
+            None => String::new(),
+            Some(user) => match user?.get("id") {
+                None => String::new(),
+                id if !truthy(id) => String::new(),
+                Some(id) => fmt(id)?,
+            },
+        };
+        if me.is_empty() {
+            return Err(Fail::Reason(
+                "pagerduty: /users/me has no user (fix: use a user API token, not an account token)"
+                    .to_owned(),
+            ));
+        }
+        // `_feed_window(cfg, days=int(cfg.get("days", 365)))`.
+        let mut days = days(cfg, "days", 365)?;
+        if days == 0 {
+            days = self::days(cfg, "feed_days", FEED_DAYS)?;
+        }
+        let end = now_utc();
+        let start = end - chrono::Duration::days(days);
+        let iso = |t: chrono::DateTime<chrono::Utc>| t.format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        // `_pd_actions`: your acknowledged and resolved pages.
+        let mut actions: Vec<(String, Value, String, String)> = Vec::new();
+        let mut offset: usize = 0;
+        for _ in 0..PD_MAX_PAGES {
+            let url = format!(
+                "{api}/users/{}/log_entries?since={}&until={}&time_zone=UTC&is_overview=true&limit=100&offset={offset}",
+                quote(&me),
+                iso(start),
+                iso(end)
+            );
+            let data = self.http_json(&url, &headers)?;
+            let data = obj(&data)?;
+            let entries = list_of(data, "log_entries")?;
+            for entry in entries {
+                let entry = obj(entry)?;
+                let verb = match entry.get("type") {
+                    Some(Value::String(t)) if t == "acknowledge_log_entry" => "Acknowledged page",
+                    Some(Value::String(t)) if t == "resolve_log_entry" => "Resolved incident",
+                    _ => continue,
+                };
+                let agent = or_obj(entry.get("agent"))?.and_then(|m| m.get("id"));
+                if agent != Some(&Value::String(me.clone())) {
+                    continue;
+                }
+                let empty = Map::new();
+                let incident = or_obj(entry.get("incident"))?.unwrap_or(&empty);
+                let summary = match incident.get("summary") {
+                    None => "an incident".to_owned(),
+                    value if !truthy(value) => "an incident".to_owned(),
+                    Some(value) => fmt(value)?,
+                };
+                let id = format!("pagerduty:{}", fmt(need(entry, "id")?)?);
+                let at = entry
+                    .get("created_at")
+                    .cloned()
+                    .unwrap_or(Value::String(String::new()));
+                let url = match incident.get("html_url") {
+                    None => String::new(),
+                    value if !truthy(value) => String::new(),
+                    Some(value) => fmt(value)?,
+                };
+                fmt(incident.get("id").unwrap_or(&Value::String(String::new())))?;
+                actions.push((id, at, format!("{verb}: {summary}"), url));
+            }
+            if !truthy(data.get("more")) {
+                break;
+            }
+            offset += if entries.is_empty() {
+                100
+            } else {
+                entries.len()
+            };
+        }
+        // `feed.evidence_from` with only the built-in rules: `clean`, then
+        // every action is the owner's handled page, so it is evidence.
+        let mut out = Vec::new();
+        for (id, at, title, url) in actions {
+            let present = truthy(Some(&at)) && !py_strip(&fmt(&at)?).is_empty();
+            if !present {
+                return Err(Fail::Reason(
+                    "event: missing at (fix: every event needs id, at, and title)".to_owned(),
+                ));
+            }
+            let Value::String(at) = at else {
+                return Err(Fail::Refuse);
+            };
+            let at = utc(&at).ok_or(Fail::Refuse)?;
+            let title = short(&title, 200);
+            let mut tags = tags_for(&title);
+            tags.push("ownership".to_owned());
+            tags.sort();
+            tags.dedup();
+            out.push(Canon::Map(vec![
+                pair("id", Canon::Str(short(&id, 200))),
+                pair("kind", Canon::Str("pagerduty".to_owned())),
+                pair("title", Canon::Str(title)),
+                pair("at", Canon::Str(at)),
+                pair("url", Canon::Str(url.chars().take(500).collect())),
+                pair(
+                    "tags",
+                    Canon::List(tags.into_iter().map(Canon::Str).collect()),
+                ),
+                pair("origin", Canon::Str("user".to_owned())),
+                pair("feed_source", Canon::Str("pagerduty".to_owned())),
+            ]));
+        }
+        Ok(out)
+    }
+}
+
+// ---------- helpers ----------
+
+/// `secrets.backend_of`.
+fn backend_of(reference: &str) -> R<&'static str> {
+    if reference.starts_with("keychain:") {
+        Ok("keychain")
+    } else if reference.starts_with("op://") {
+        Ok("op")
+    } else if reference.starts_with("env:") {
+        Ok("env")
+    } else {
+        Err(Fail::Reason(
+            "a secret must be a reference (keychain:<service>, op://vault/item/field, or env:NAME), never a literal value"
+                .to_owned(),
+        ))
+    }
+}
+
+/// `getpass.getuser()`: the first set login variable, else the account name.
+fn getuser() -> R<String> {
+    for name in ["LOGNAME", "USER", "LNAME", "USERNAME"] {
+        match std::env::var(name) {
+            Ok(user) if !user.is_empty() => return Ok(user),
+            Ok(_) | Err(std::env::VarError::NotPresent) => {}
+            Err(_) => return Err(Fail::Refuse),
+        }
+    }
+    let output = Command::new("/usr/bin/id")
+        .arg("-un")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|_| Fail::Refuse)?;
+    let user = String::from_utf8(output.stdout).map_err(|_| Fail::Refuse)?;
+    let user = user.trim_end_matches('\n');
+    if !output.status.success() || user.is_empty() || user.contains('\n') {
+        return Err(Fail::Refuse);
+    }
+    Ok(user.to_owned())
+}
+
+/// `subprocess.run([...], capture_output=True, text=True)`: the stripped
+/// stdout on exit 0, else "".
+fn run_tool(tool: &str, args: &[&str]) -> R<String> {
+    if args.iter().any(|arg| arg.contains('\0')) {
+        return Err(Fail::Refuse);
+    }
+    let output = match Command::new(tool)
+        .args(args)
+        .stdin(Stdio::inherit())
+        .output()
+    {
+        Ok(output) => output,
+        Err(error) => {
+            return Err(spawn_error(tool, &error).map_or(Fail::Refuse, Fail::Reason));
+        }
+    };
+    let stdout = String::from_utf8(output.stdout).map_err(|_| Fail::Refuse)?;
+    String::from_utf8(output.stderr).map_err(|_| Fail::Refuse)?;
+    if !output.status.success() {
+        return Ok(String::new());
+    }
+    Ok(py_strip(&universal(&stdout)).to_owned())
+}
+
+/// Printable ASCII with no quote or backslash: a path or link that Python's
+/// `repr` and `urlsplit` read as written.
+fn plain_path(text: &str) -> bool {
+    text.chars()
+        .all(|c| c.is_ascii_graphic() && c != '\'' && c != '\\')
+}
+
+/// The parts of `urllib.parse.urlsplit` the fixture path and the request use.
+struct Parts {
+    scheme: String,
+    netloc: String,
+    path: String,
+}
+
+/// `urlsplit` of a URL this port builds; None for one it may read another way.
+fn split_url(url: &str) -> Option<Parts> {
+    if !url.chars().all(|c| c.is_ascii_graphic()) || url.contains(['[', ']', '\\', '\'']) {
+        return None;
+    }
+    let (scheme, rest) = url.split_once("://")?;
+    if scheme.is_empty() || !scheme.chars().all(|c| c.is_ascii_alphabetic()) {
+        return None;
+    }
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let netloc = &rest[..end];
+    if netloc.is_empty() || netloc == "." || netloc == ".." {
+        return None;
+    }
+    let tail = &rest[end..];
+    let path_end = tail.find(['?', '#']).unwrap_or(tail.len());
+    Some(Parts {
+        scheme: scheme.to_ascii_lowercase(),
+        netloc: netloc.to_owned(),
+        path: tail[..path_end].to_owned(),
+    })
+}
+
+/// `_fixture_path`'s file name: the path without its outer slashes, each run
+/// of other characters one `_`, or "root".
+fn fixture_key(path: &str) -> String {
+    let mut out = String::new();
+    let mut run = false;
+    for c in path.trim_matches('/').chars() {
+        if c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-') {
+            out.push(c);
+            run = false;
+        } else if !run {
+            out.push('_');
+            run = true;
+        }
+    }
+    if out.is_empty() {
+        "root".to_owned()
+    } else {
+        out
+    }
+}
+
+/// `urllib.parse.quote(text)`: `/` and the unreserved characters stay.
+fn quote(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-' | b'~' | b'/') {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+fn now_utc() -> chrono::DateTime<chrono::Utc> {
+    careerbrew_feed::now_utc()
+}
+
+/// `int(cfg.get(key, default))` for a plain integer; a bounded day count.
+fn days(cfg: &Canon, key: &str, default: i64) -> R<i64> {
+    match get(cfg, key) {
+        None => Ok(default),
+        Some(Canon::Int(n)) => n
+            .to_string()
+            .parse::<i64>()
+            .ok()
+            .filter(|n| n.abs() <= 36_500)
+            .ok_or(Fail::Refuse),
+        Some(_) => Err(Fail::Refuse),
+    }
+}
+
+/// `cfg.get(key, default)` used as a string: None when absent.
+fn opt_str(cfg: &Canon, key: &str) -> R<Option<String>> {
+    match get(cfg, key) {
+        None => Ok(None),
+        Some(Canon::Str(text)) => Ok(Some(text.clone())),
+        Some(_) => Err(Fail::Refuse),
+    }
+}
+
+/// A JSON object Python calls `.get` on.
+fn obj(value: &Value) -> R<&Map<String, Value>> {
+    value.as_object().ok_or(Fail::Refuse)
+}
+
+/// `value or {}` used as a mapping: None for a false value.
+fn or_obj(value: Option<&Value>) -> R<Option<&Map<String, Value>>> {
+    match value {
+        Some(Value::Object(map)) => Ok(Some(map)),
+        other if !truthy(other) => Ok(None),
+        _ => Err(Fail::Refuse),
+    }
+}
+
+/// `data.get(key, [])` iterated as a list.
+fn list_of<'a>(map: &'a Map<String, Value>, key: &str) -> R<&'a [Value]> {
+    match map.get(key) {
+        None => Ok(&[]),
+        Some(Value::Array(items)) => Ok(items),
+        Some(_) => Err(Fail::Refuse),
+    }
+}
+
+/// `map[key]`: a missing key is the `KeyError` Python records.
+fn need<'a>(map: &'a Map<String, Value>, key: &str) -> R<&'a Value> {
+    map.get(key).ok_or_else(|| Fail::Reason(key_error(key)))
+}
+
+/// Python's truth value of a JSON value.
+fn truthy(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(Value::Array(items)) => !items.is_empty(),
+        Some(Value::Object(map)) => !map.is_empty(),
+        Some(Value::Number(n)) => n.as_f64() != Some(0.0),
+    }
+}
+
+/// `str(value)` (or an f-string) of a JSON scalar.
+fn fmt(value: &Value) -> R<String> {
+    py_format(value).ok_or(Fail::Refuse)
+}
+
+/// A JSON value stored as is in an evidence row: a scalar Python and this
+/// port store alike (an object's key order would differ).
+fn scalar(value: &Value) -> R<Canon> {
+    match value {
+        Value::Null => Ok(Canon::Null),
+        Value::Bool(b) => Ok(Canon::Bool(*b)),
+        Value::String(text) => Ok(Canon::Str(text.clone())),
+        Value::Number(_) if !json_float(value) => Ok(careerbrew_setup::value::to_canon(value)),
+        _ => Err(Fail::Refuse),
+    }
+}
+
+fn pair(key: &str, value: Canon) -> (Canon, Canon) {
+    (Canon::Str(key.to_owned()), value)
+}
+
+/// `connectors._item` with `origin` "user".
+fn item(
+    kind: &str,
+    iid: &str,
+    title: &str,
+    at: Canon,
+    url: Canon,
+    tags: &[&str],
+) -> Vec<(Canon, Canon)> {
+    let mut all = tags_for(title);
+    all.extend(tags.iter().map(|tag| (*tag).to_owned()));
+    all.sort();
+    all.dedup();
+    vec![
+        pair("id", Canon::Str(format!("{kind}:{iid}"))),
+        pair("kind", Canon::Str(kind.to_owned())),
+        pair("title", Canon::Str(title.chars().take(200).collect())),
+        pair("at", at),
+        pair("url", url),
+        pair(
+            "tags",
+            Canon::List(all.into_iter().map(Canon::Str).collect()),
+        ),
+        pair("origin", Canon::Str("user".to_owned())),
+    ]
+}
+
+/// `connectors._meeting_tags`.
+fn meeting_tags(topic: &str) -> &'static [&'static str] {
+    let low = topic.to_lowercase();
+    if ["design review", "architecture", "rfc"]
+        .iter()
+        .any(|word| low.contains(word))
+    {
+        &["design"]
+    } else if ["1:1", "mentor", "onboard", "interview"]
+        .iter()
+        .any(|word| low.contains(word))
+    {
+        &["leadership"]
+    } else {
+        &["collaboration"]
+    }
+}
+
+/// `datetime.fromtimestamp(float(ts), UTC).isoformat(timespec="seconds")`
+/// for a plain Slack stamp ("1763542800.123456" or a whole number).
+fn from_timestamp(ts: &Value) -> R<String> {
+    let text = match ts {
+        Value::String(text) => text.clone(),
+        Value::Number(_) if !json_float(ts) => ts.to_string(),
+        _ => return Err(Fail::Refuse),
+    };
+    let (whole, frac) = text.split_once('.').unwrap_or((&text, ""));
+    let plain = !whole.is_empty()
+        && whole.len() <= 11
+        && whole.bytes().all(|b| b.is_ascii_digit())
+        && frac.len() <= 9
+        && frac.bytes().all(|b| b.is_ascii_digit())
+        && (frac.is_empty() != text.contains('.'));
+    if !plain {
+        return Err(Fail::Refuse);
+    }
+    // `float()` then `fromtimestamp`'s split: whole seconds and the
+    // microseconds rounded half to even (a round up can carry a second).
+    let value: f64 = text.parse().map_err(|_| Fail::Refuse)?;
+    let mut secs = value.trunc();
+    let micros = ((value - secs) * 1e6).round_ties_even();
+    if micros >= 1e6 {
+        secs += 1.0;
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let secs = secs as i64;
+    let when = chrono::DateTime::from_timestamp(secs, 0).ok_or(Fail::Refuse)?;
+    Ok(when.format("%Y-%m-%dT%H:%M:%S+00:00").to_string())
+}
+
+/// `feed._short`: whitespace runs as one space, cut to `limit` characters.
+fn short(text: &str, limit: usize) -> String {
+    text.split(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(limit)
+        .collect()
+}
+
+/// `feed._utc` of a stamp with an offset ("…T…Z" or "…T…+HH:MM", optional
+/// fraction): the UTC second "%Y-%m-%dT%H:%M:%SZ". None for another form.
+fn utc(raw: &str) -> Option<String> {
+    let text = py_strip(raw);
+    if !text.is_ascii() {
+        return None;
+    }
+    let text = match text.strip_suffix('Z') {
+        Some(head) => format!("{head}+00:00"),
+        None => text.to_owned(),
+    };
+    if text.contains('Z') || text.len() < 25 {
+        return None;
+    }
+    let (body, offset) = text.split_at(text.len() - 6);
+    let b = offset.as_bytes();
+    let sign = match b[0] {
+        b'+' => 1,
+        b'-' => -1,
+        _ => return None,
+    };
+    if b[3] != b':' || ![1, 2, 4, 5].iter().all(|&i| b[i].is_ascii_digit()) {
+        return None;
+    }
+    let hours = i64::from(b[1] - b'0') * 10 + i64::from(b[2] - b'0');
+    let minutes = i64::from(b[4] - b'0') * 10 + i64::from(b[5] - b'0');
+    if hours > 23 || minutes > 59 {
+        return None;
+    }
+    let (second, frac) = body.split_at(19);
+    if !frac.is_empty() {
+        let digits = frac.strip_prefix('.')?;
+        if digits.is_empty() || digits.len() > 6 || !digits.bytes().all(|d| d.is_ascii_digit()) {
+            return None;
+        }
+    }
+    let bytes = second.as_bytes();
+    let marks = [(4, b'-'), (7, b'-'), (10, b'T'), (13, b':'), (16, b':')];
+    if !marks.iter().all(|&(i, m)| bytes[i] == m)
+        || !bytes
+            .iter()
+            .enumerate()
+            .all(|(i, d)| marks.iter().any(|&(j, _)| j == i) || d.is_ascii_digit())
+    {
+        return None;
+    }
+    let naive = chrono::NaiveDateTime::parse_from_str(second, "%Y-%m-%dT%H:%M:%S").ok()?;
+    let shifted = naive - chrono::Duration::minutes(sign * (hours * 60 + minutes));
+    if !(1..=9999).contains(&chrono::Datelike::year(&shifted)) {
+        return None;
+    }
+    Some(shifted.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+}
