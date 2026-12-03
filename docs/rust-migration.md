@@ -3819,6 +3819,17 @@ sign-in probe and question store, the morning handoff recheck and the
 sealed status record) and the `--update-only` homes with a plugin, a
 `work_steps` setting or another checkout still run in Python.
 
+**rust-28k, the plain `day.start` (2026-12-02, #452).** The plain day
+start, in text or `--json`, now runs in Rust for a plaintext plan home
+(`crates/cbcli/src/steps/rust28b_day.rs`, cases in
+`crates/cbcli/tests/step_rust28b.rs`): the plan read, the own checkout's
+fast-forward, the shell, workflow and cron preflight rows, the sign-in
+status with no probe, the saved start record, the signin question close and
+the `workday.start` row. It exits 64 for a sealed folder, a home with a
+plugin, projects, sent PM text or a handoff, a step that names another
+checkout, a sign-in probe or a failed sign-in, a primary agent folder (the
+agentbrew commands report), and an MCP config on macOS (the launchd probe).
+
 **rust-28h prep, a callable day log (2026-12-02, #452).** The native start
 needs `daylog.save()` from another handler. `steps/rust28c.rs` now exposes
 it as `prepare_save(ctx, extra)` (every check and the whole log before any

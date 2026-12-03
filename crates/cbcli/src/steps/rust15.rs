@@ -920,7 +920,9 @@ fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
         "questions" => value
             .as_array()
             .is_some_and(|items| items.iter().all(question_ok)),
-        "start" => value.as_object().is_some_and(|start| start.is_empty()),
+        "start" => value
+            .as_object()
+            .is_some_and(|start| start.is_empty() || (opts.started && start_ok(start))),
         // `day end`'s records: only the commands that read them allow them.
         "end" | "wrapup" => opts.ended && value.is_object(),
         "wrap_control" => value.as_object().is_some_and(|control| {
@@ -935,6 +937,17 @@ fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
         }),
         _ => false,
     })
+}
+
+/// A saved `day start` record `start.late` reads without moving a step: no
+/// `signin`, or one whose `status` is not `failed`.
+fn start_ok(start: &serde_json::Map<String, Value>) -> bool {
+    match start.get("signin") {
+        None => true,
+        Some(sign) => sign
+            .as_object()
+            .is_some_and(|sign| sign.get("status").and_then(Value::as_str) != Some("failed")),
+    }
 }
 
 fn history_entry_ok(entry: &Value) -> bool {
@@ -967,8 +980,8 @@ fn history_ok(data: &Value) -> bool {
 /// The steps of `plan.build()["steps"]` (after `stages.build`), their
 /// names, and the previous workday whose sent-day lock `pm_promises.view`
 /// opens.
-struct Plan {
-    steps: Vec<Value>,
+pub(super) struct Plan {
+    pub(super) steps: Vec<Value>,
     /// How many stages `stages.build` made (`len(plan["stages"])`).
     stages: usize,
     names: Vec<String>,
@@ -983,15 +996,18 @@ fn plan(ctx: &Ctx) -> Option<Plan> {
 
 /// What a command lets `plan_with` accept beyond `plan`'s home.
 #[derive(Clone, Copy, Default)]
-struct Opts {
+pub(super) struct Opts {
     /// Day files may hold `day end`'s `end` and `wrapup` records.
-    ended: bool,
+    pub(super) ended: bool,
     /// The settings may hold `run_pages: false`.
-    pages_off: bool,
+    pub(super) pages_off: bool,
+    /// Day files may hold a `day start` record whose sign-in did not fail
+    /// (`start.late` then moves no step).
+    pub(super) started: bool,
 }
 
 /// `plan`, with the extra records `opts` names.
-fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
+pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     let root = ctx.root.as_path();
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     if context.store().encryption_enabled() || !root.join(".plaintext").is_file() {
@@ -1057,7 +1073,7 @@ fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
 
 /// The lock files `plan.build` leaves: `pm_promises.view` opens the sent-day
 /// lock of the previous workday and the feed lock (both empty).
-fn plan_locks(root: &Path, plan: &Plan) -> Option<()> {
+pub(super) fn plan_locks(root: &Path, plan: &Plan) -> Option<()> {
     for (dir, name) in [
         ("day", format!(".pm-sent-{}.lock", plan.prior)),
         ("work/feed", ".lock".to_owned()),
@@ -1078,7 +1094,7 @@ fn plan_locks(root: &Path, plan: &Plan) -> Option<()> {
 /// `start.step_source` for a step with no plugin: the checkout that holds
 /// the step's file, unless the file is one of careerbrew's plugin copies
 /// (`start._copies`).
-fn step_source(root: &Path, step: &Value) -> Option<Option<String>> {
+pub(super) fn step_source(root: &Path, step: &Value) -> Option<Option<String>> {
     let Some(path) = step.get("path").and_then(Value::as_str) else {
         return Some(None);
     };
@@ -1545,6 +1561,7 @@ fn carried_days_ok(root: &Path) -> Option<()> {
     let opts = Opts {
         ended: true,
         pages_off: false,
+        ..Opts::default()
     };
     let mut at = careerbrew_workday::today();
     for n in 0..=CARRY_DAYS {
@@ -1722,6 +1739,7 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
         Opts {
             ended: false,
             pages_off: true,
+            ..Opts::default()
         },
     )?;
     let day = careerbrew_workday::today();
@@ -1828,6 +1846,7 @@ fn day_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Opts {
             ended: true,
             pages_off: false,
+            ..Opts::default()
         },
     )?;
     let day = careerbrew_workday::today();

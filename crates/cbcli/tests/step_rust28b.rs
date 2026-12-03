@@ -1,8 +1,9 @@
 //! rust-28b native handlers: parity with the Python CLI in synthetic homes
 //! for "day.start" (the `--fix --update-only` refusal and the
-//! `--update-only` refresh with a fake git, uv and bash) and
-//! "machine.new-user" (no company plugin installed). Every form that runs
-//! git, a refresh or a plugin install must refuse, so Python runs it.
+//! `--update-only` refresh with a fake git, uv and bash, and the plain day
+//! start in a plan home, rust-28k) and "machine.new-user" (no company plugin
+//! installed). Every other form that runs git, a refresh or a plugin install
+//! must refuse, so Python runs it.
 mod common;
 
 use common::*;
@@ -28,8 +29,8 @@ fn day_start_refuses_fix_with_update_only() {
     assert_same(&h, &args, true, "day.start fix update-only");
     let args = ["day", "start", "--update-only", "--fix", "--json"];
     assert_same(&h, &args, true, "day.start json");
-    // The day start itself builds the plan and probes sign-in: Python only.
-    assert_refused(&h, &["day", "start", "--json"], "day.start plain");
+    // The plain day start runs git: its cases use a fake git
+    // (`day_start_plain_runs_natively`).
 }
 
 /// A fake git for careerbrew's own checkout. Every `-C <dir>` is skipped;
@@ -270,4 +271,89 @@ fn day_start_fix_without_a_change_runs_natively() {
             assert_same(&h, args, true, id);
         }
     }
+}
+
+/// rust-28k: the plain `day start` in a plan home, served by Rust alone
+/// (`CAREERBREW_NATIVE_PYTHON` names a missing file, so a hand-over could
+/// not hide a native mismatch). The fake git above stands in for
+/// careerbrew's own checkout; `bash` is a fake too.
+fn plain_home(
+    id: &'static str,
+    files: &'static [(&'static str, &'static str)],
+    mode: &str,
+) -> Home {
+    let mut h = start_home(id, files, mode, "0", false);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    h
+}
+
+const PLAIN_FORMS: [&[&str]; 2] = [&["day", "start", "--json"], &["day", "start"]];
+
+#[test]
+fn day_start_plain_runs_natively() {
+    strict(NOW);
+    for mode in ["behind", "current", "dirty", "detached"] {
+        let h = plain_home("rust28k-start", &[ZONE, PLAIN], mode);
+        for args in PLAIN_FORMS {
+            assert_same(&h, args, true, mode);
+        }
+    }
+    // A settings step that needs a signed-in browser, with no probe set.
+    let h = plain_home(
+        "rust28k-start-browser",
+        &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nwork_steps:\n- step: /synth-browse\n  uses: [browser:shared]\n",
+            ),
+        ],
+        "current",
+    );
+    for args in PLAIN_FORMS {
+        assert_same(&h, args, true, "browser");
+    }
+    // The shell and the host's goal hook show in their rows.
+    for (shell, goal) in [("/bin/zsh", "1"), ("/bin/bash", "false"), ("", "maybe")] {
+        let mut h = plain_home("rust28k-start-env", &[ZONE, PLAIN], "current");
+        with_env(&mut h, "SHELL", shell);
+        with_env(&mut h, "CAREERBREW_GOAL_ACTIVE", goal);
+        for args in PLAIN_FORMS {
+            assert_same(&h, args, true, shell);
+        }
+    }
+}
+
+/// What the plain day start still hands to Python: a sealed folder, a step
+/// that names another checkout, and a primary agent folder (agentbrew's
+/// commands report).
+#[test]
+fn day_start_plain_refuses_other_homes() {
+    strict(NOW);
+    let args = ["day", "start", "--json"];
+    let h = start_home("rust28k-refuse-sealed", &[ZONE], "current", "0", false);
+    assert_refused(&h, &args, "sealed");
+    let h = start_home(
+        "rust28k-refuse-checkout",
+        &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nwork_steps:\n- step: /synth-notes\n  uses: [checkout:/nonexistent-synthetic]\n",
+            ),
+        ],
+        "current",
+        "0",
+        false,
+    );
+    assert_refused(&h, &args, "checkout");
+    let h = start_home(
+        "rust28k-refuse-agent",
+        &[ZONE, PLAIN],
+        "current",
+        "0",
+        false,
+    );
+    with_claude_folder(&h);
+    assert_refused(&h, &args, "agent");
 }
