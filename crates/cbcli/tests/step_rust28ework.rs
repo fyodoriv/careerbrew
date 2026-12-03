@@ -546,8 +546,8 @@ fn no_python(mut h: Home) -> Home {
 
 /// rust-28n: non-ASCII CSV and JSON text, JSON integers, booleans and
 /// nulls, and an ignored column: dry runs byte for byte, and a saving run
-/// with identities masked. A non-ASCII ignored column name and a JSON
-/// float still go to Python.
+/// with identities masked. Since rust-29n a non-ASCII ignored column name
+/// and a JSON float are served too.
 #[test]
 fn work_project_import_non_ascii_natively() {
     strict(NOW);
@@ -574,25 +574,149 @@ fn work_project_import_non_ascii_natively() {
         assert_eq!(got.events, want.events, "{id}");
         assert_eq!(got_text, want_text, "{id}");
     }
-    let h = home("rust28n-import-other", &[ZONE, PLAIN]);
-    assert_refused(
-        &h,
-        &[
-            "work",
-            "project",
-            "import",
-            "tests/fixtures/rust28e/import-unicode-header.csv",
-        ],
-        "import a non-ASCII ignored column",
+    let h = no_python(home("rust28n-import-other", &[ZONE, PLAIN]));
+    for file in ["import-unicode-header.csv", "import-float.json"] {
+        let path = format!("tests/fixtures/rust28e/{file}");
+        import_parity(&h, &path, file);
+    }
+}
+
+/// rust-29n: `text` in a new file `name` of a fresh folder outside the
+/// data root; the folder lives as long as the returned guard.
+fn sheet(name: &str, text: &str) -> (tempfile::TempDir, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(name);
+    std::fs::write(&path, text).unwrap();
+    let shown = path.to_str().unwrap().to_owned();
+    (dir, shown)
+}
+
+/// The saved projects with identities masked, or nothing when none are.
+fn saved_text(h: &Home) -> String {
+    if h.data.join("work/projects.yaml").exists() {
+        masked(h)
+    } else {
+        String::new()
+    }
+}
+
+/// A dry run byte for byte, then the saving run with identities masked.
+fn import_parity(h: &Home, path: &str, label: &str) {
+    assert_same(
+        h,
+        &["work", "project", "import", path, "--dry-run"],
+        true,
+        label,
     );
-    assert_refused(
-        &h,
+    let args = &["work", "project", "import", path];
+    let want = observe(h, args, &Side::Python);
+    let want_text = saved_text(h);
+    let got = observe(h, args, &Side::Native);
+    let got_text = saved_text(h);
+    assert_eq!(got.code, want.code, "{label}");
+    assert_eq!(got.stdout, want.stdout, "{label}");
+    assert_eq!(got.events, want.events, "{label}");
+    assert_eq!(got_text, want_text, "{label}");
+}
+
+/// rust-29n: JSON objects, floats, big integers, keys that meet after
+/// lowercasing, non-ASCII ignored keys; CSV text PyYAML escapes, cased
+/// letters past U+0530, another extension, and universal newlines.
+#[test]
+fn work_project_import_python_values_natively() {
+    strict(NOW);
+    let h = no_python(home("rust29n-import-values", &[ZONE, PLAIN, SAVED]));
+    let files = [
+        (
+            "objects.json",
+            concat!(
+                "[{\"Name\": \"Float One\", \"name\": \"float-one\", \"title\": 1.5, ",
+                "\"Group\": {\"b\": [1, null, true], \"a\": \"it's\"}, ",
+                "\"trackers\": [2.0, null, \"T-1\"], \"\u{dc}n\u{ef}code\": 1, \"extra\": 1e400}, ",
+                "{\"name\": \"big\", \"title\": 123456789012345678901234567890, ",
+                "\"links\": [\"float-one\"], \"parent\": \"float-one\", \"group\": -0.0}]\n",
+            ),
+        ),
+        (
+            "escapes.txt",
+            concat!(
+                "name,title,group,parent,\u{54e}\u{565}\u{580},\u{10a0}\u{2d01}\r\n",
+                "esc-one,\"bell\u{7} and\u{7f} and\u{feff}x\",\"a\u{85}b\u{2028}c\",,x,y\r\n",
+                "\u{13a0} Esc-Two,T,\u{1e00}g,\u{1e00}esc-one,,\r\n",
+            ),
+        ),
+        ("crlf.csv", "name,title\r\ncr-one,\"a\rb\"\r\n"),
+    ];
+    for (name, text) in files {
+        let (_dir, path) = sheet(name, text);
+        import_parity(&h, &path, name);
+    }
+}
+
+/// rust-29n: a sheet inside the data root is read through the store (no
+/// newline change), in a plaintext folder and, sealed, in a sealed one.
+#[test]
+fn work_project_import_a_data_root_file_natively() {
+    strict(NOW);
+    let h = no_python(home(
+        "rust29n-import-root",
         &[
+            ZONE,
+            PLAIN,
+            ("sheet.csv", "name,title\r\nroot-one,\"x\ry\"\r\n"),
+        ],
+    ));
+    let path = h.data.join("sheet.csv").to_str().unwrap().to_owned();
+    import_parity(&h, &path, "data root sheet");
+    let h = no_python(prepare_setup(&Setup {
+        id: "rust29n-import-root-sealed",
+        cli: &[&[
             "work",
             "project",
             "import",
-            "tests/fixtures/rust28e/import-float.json",
-        ],
-        "import a JSON float",
+            "tests/fixtures/rust28e/import-new.csv",
+        ]],
+        files: &[ZONE],
+    }));
+    let path = h
+        .data
+        .join("work/projects.yaml")
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert_same(
+        &h,
+        &["work", "project", "import", path.as_str()],
+        true,
+        "sealed data root file",
+    );
+}
+
+/// rust-29n: absorb strips the ref as `research.detect` does, and a ref it
+/// cannot tell prints the `ReadError` line.
+#[test]
+fn work_project_absorb_strips_and_prints_read_errors() {
+    strict(NOW);
+    let h = no_python(home("rust29n-absorb", &[ZONE, PLAIN]));
+    for reference in [
+        " t1234 ",
+        "PROJ-12\t",
+        "what is this",
+        "it's odd",
+        "no-slash",
+    ] {
+        assert_same(
+            &h,
+            &["work", "project", "absorb", reference],
+            true,
+            "work.project.absorb rest",
+        );
+    }
+    let h = no_python(home("rust29n-absorb-saved", &[ZONE, PLAIN, SAVED]));
+    assert_same(
+        &h,
+        &["work", "project", "absorb", "alpha", " a \"quoted\" one"],
+        true,
+        "work.project.absorb named read error",
     );
 }

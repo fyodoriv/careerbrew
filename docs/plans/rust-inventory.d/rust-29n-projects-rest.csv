@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/rust29n_import.rs,keep-native,rust-00,native import readers for step rust-29n (work group): JSON in file order; Python str and repr of JSON values; stable lowercase letters; universal newlines; the json suffix rule
+crates/cbcli/src/steps/rust29n_absorb.rs,keep-native,rust-00,native absorb rest for step rust-29n (work group): the stripped ref and the research.detect ReadError line

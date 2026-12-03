@@ -30,11 +30,17 @@
 //! decide again from the records read under it, and save only when both
 //! plans agree. A sealed folder is written through the vault store too.
 //!
+//! Since rust-29n a ref with white space around it is stripped first, as
+//! `detect` strips it, and a ref `detect` cannot tell prints its
+//! `ReadError` line (`rust29n_absorb.rs`).
+//!
 //! `work linkedin --since <text>` that is not a `YYYY-MM-DD` date prints
 //! Python's line (exit 2). Every other linkedin form calls the model route
 //! and goes to Python.
 #[path = "rust28absorb_link.rs"]
 mod refs;
+#[path = "rust29n_absorb.rs"]
+mod rest29;
 
 use super::rust24::{
     absent, emit_json, get, get_mut, load_projects, make_dirs, plain_map, pop, printable,
@@ -83,8 +89,12 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if named.is_some_and(|n| !printable(n)) {
         return None;
     }
-    // `research.detect`; its `ReadError` goes to Python.
-    let (kind, norm) = refs::detect(reference)?.ok()?;
+    // `research.detect` strips the ref, then may raise `ReadError`.
+    let reference = rest29::py_strip(reference);
+    let (kind, norm) = match refs::detect(reference)? {
+        Ok(found) => found,
+        Err(()) => return rest29::read_error(ctx, reference),
+    };
     // A terminal run reads a local file to match its project.
     if terminal && kind == "doc" && named.is_none() {
         return None;

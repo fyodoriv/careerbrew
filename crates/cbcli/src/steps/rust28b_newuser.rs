@@ -17,8 +17,9 @@
 //! - no plugin is installed and no `--plugin` folder can be installed
 //!   natively (a git URL, a second plugin, a lock that is not empty), or
 //!   more than one plugin is installed;
-//! - the email is empty (Python prints its error), or `git config` cannot
-//!   run or prints text that is not UTF-8;
+//! - `git config` cannot run or prints text that is not UTF-8 (since
+//!   rust-29n an empty email prints Python's `ValueError` line natively,
+//!   after the `--plugin` install, as `no_email` shows);
 //! - `--repos` is not an absolute plain path once `~` is expanded, a repo
 //!   path is not UTF-8, or a folder under it cannot be listed;
 //! - the manifest's policy, `allowed_connectors` or `connector_defaults`
@@ -525,6 +526,33 @@ fn company(args: &Parsed, ctx: &Ctx) -> Option<Company> {
     }
 }
 
+/// rust-29n: no email (`--email` empty and `git config` has none). Python
+/// installs the `--plugin` folder, reads the name and the plugin terms,
+/// then `new_user` raises its `ValueError`; `say` prints it redacted with
+/// the terms read after the install.
+fn no_email(args: &Parsed, ctx: &Ctx, company: &Company) -> Option<Outcome> {
+    if opt(args, "name").is_none() {
+        git_config("user.name")?;
+    }
+    if let Some(prepared) = &company.install {
+        prepared.apply(ctx)?;
+    }
+    let plugins = machine_facts::plugins()?;
+    machine_facts::plugin_terms(&plugins)?;
+    let terms = machine_facts::sensitive_terms(ctx, &plugins)?;
+    let line = careerbrew_policy::outputs::redact(
+        "error: no email: set it with `git config --global user.email you@company.example` or pass --email",
+        &terms,
+    );
+    let message = line.strip_prefix("error: ")?;
+    Some(super::super::rust14::cli_error(
+        ctx,
+        "machine.new-user",
+        "valueerror",
+        message,
+    ))
+}
+
 /// Runs `machine new-user` natively; None hands it over to Python.
 pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !review_clock_ok() {
@@ -558,7 +586,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         None => git_config("user.email")?,
     };
     if email.is_empty() {
-        return None; // Python raises its ValueError and prints it
+        return no_email(args, ctx, &company);
     }
     let name = match opt(args, "name") {
         Some(text) => text.to_owned(),
