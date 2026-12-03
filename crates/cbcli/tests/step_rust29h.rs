@@ -8,6 +8,9 @@ mod common;
 
 use common::*;
 
+/// The synthetic files one case writes into its home.
+type Files = &'static [(&'static str, &'static str)];
+
 const NOW: &str = "2026-11-20T09:00:00";
 /// The marker that keeps a data folder plaintext (`Store::encryption_enabled`).
 const PLAIN: (&str, &str) = (".plaintext", "");
@@ -206,7 +209,7 @@ const CHECKOUT_ONLY_OTHER: (&str, &str) = (
 #[test]
 fn day_start_reads_every_checkout_natively() {
     strict(NOW);
-    let cases: [(&'static str, &'static [(&'static str, &'static str)], &str); 4] = [
+    let cases: [(&'static str, Files, &str); 4] = [
         (
             "rust29h-checkout-step",
             &[PLAIN, CHECKOUT_STEP],
