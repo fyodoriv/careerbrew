@@ -4018,6 +4018,28 @@ person types (`careerbrew` with no flags, a terminal stdout, a home with
 goals, projects, a feed or evidence) still runs in Python, so `start` is
 not delivered yet: the next step is to port `watch.run_cycle` and the
 terminal lines (`say`, the inbox, stale sources, the telemetry question).
+
+**rust-29f, the start's refresh (2026-12-03, #452).** A plain
+`careerbrew start` (with or without `--no-watch` and `--no-web`) now runs
+its refresh in Rust (`steps/rust29f_refresh.rs`, cases in
+`crates/cbcli/tests/step_rust29f.rs`), in the homes rust-28j serves. In
+such a home every source has nothing to read: each source that runs takes
+its locks and emits its row, `changes` records its baseline, and
+`day/cursors.json` is checkpointed after each one; the wall-clock throttle
+(`MIN_GAP_S`) and a stored pause are read as Python reads them. When
+today's log is missing, the rebuild runs: `work.project`, the inbox merge
+with the goal proposal for the top promotion gap, the day log, the
+sent-update locks, and the inbox notice (`last_inbox`, and the `osascript`
+pop-up unless `CAREERBREW_NOTIFY=off`). Then `notify.check` (off by
+default), `day.cycle` with this process's CPU time and peak RSS, and the
+cycle stats in `day/watch.json`. The page adds the refresh step and lists
+an open goal proposal; `--no-refresh` now counts a stored one too. The
+parity cases mask only the wall-clock and usage values. Python still runs:
+a terminal stdout (the step lines, the inbox list, stale sources, the
+telemetry question); the watcher loop child; and every used home: a task
+list or a feed, evidence, projects, goals, plugins or connectors, a stored
+open question or a proposal of another kind, a sent update, a changed
+snapshot (the pivot), and a cursor in another form.
 The parity cases run the native side with a Python that runs only the
 watcher and server children, so a hand-over of the start fails them.
 

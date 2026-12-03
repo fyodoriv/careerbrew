@@ -1190,9 +1190,9 @@ fn set_key(pairs: &mut Vec<(Canon, Canon)>, key: &str, value: Canon) {
 /// Python could read the file another way, or crash on an item in
 /// `_merge`, `signals.inbox_counts`, `done_elsewhere.check` or
 /// `expired_items`.
-type InboxFile = (Option<String>, Vec<Canon>);
+pub(super) type InboxFile = (Option<String>, Vec<Canon>);
 
-fn inbox_items(store: &Store, path: &Path) -> Option<InboxFile> {
+pub(super) fn inbox_items(store: &Store, path: &Path) -> Option<InboxFile> {
     if std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file()) {
         return None;
     }
@@ -1245,19 +1245,26 @@ fn inbox_items(store: &Store, path: &Path) -> Option<InboxFile> {
 }
 
 /// One gap: its id, name and coverage.
-type Gap = (String, String, f64);
+pub(super) type Gap = (String, String, f64);
 
 /// The top promotion gap as `inbox.candidates` reads it:
 /// `promo.gaps(promo.assess(ladder, level))[0]`, or Some(None) with no
 /// gap. None refuses: a setting, a ladder or a value Python could read
 /// another way, or a `LadderError`.
 fn top_gap(ctx: &Ctx, at: &careerbrew_career::when::At) -> Option<Option<Gap>> {
+    top_gap_with(ctx, at, &INBOX_SETTINGS)
+}
+
+/// `top_gap` for a caller that knows more settings keys leave the gap as
+/// it is (`keys`: every key `settings.yaml` may hold).
+pub(super) fn top_gap_with(
+    ctx: &Ctx,
+    at: &careerbrew_career::when::At,
+    keys: &[&str],
+) -> Option<Option<Gap>> {
     use careerbrew_career::promo;
     let settings = super::rust18::read_map_yaml(&ctx.root.join("settings.yaml"))?;
-    if settings
-        .keys()
-        .any(|key| !INBOX_SETTINGS.contains(&key.as_str()))
-    {
+    if settings.keys().any(|key| !keys.contains(&key.as_str())) {
         return None;
     }
     let setting = |key: &str, default: &str| -> Option<String> {
@@ -1316,9 +1323,9 @@ fn top_gap(ctx: &Ctx, at: &careerbrew_career::when::At) -> Option<Option<Gap>> {
 }
 
 /// The fresh goal proposal: id, text, why and data.
-type Goal = (String, String, String, Canon);
+pub(super) type Goal = (String, String, String, Canon);
 
-fn goal_item(gap: Gap, when: String) -> Option<Goal> {
+pub(super) fn goal_item(gap: Gap, when: String) -> Option<Goal> {
     let (gid, name, coverage) = gap;
     let digest = careerbrew_vault::helpers::digest(&[ctext("goal"), Canon::Str(gid)]).ok()?;
     let id = format!("goal-{}", digest.get(..8)?);

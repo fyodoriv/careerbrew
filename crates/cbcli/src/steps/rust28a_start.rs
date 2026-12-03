@@ -1,16 +1,17 @@
-//! Native bare `careerbrew` start (`cli.cmd_start`, steps `rust-28h` and
-//! `rust-28j`, #452) for `--no-refresh`, with or without the watcher and the
-//! web app.
+//! Native bare `careerbrew` start (`cli.cmd_start`, steps `rust-28h`,
+//! `rust-28j` and `rust-29f`, #452), with or without the refresh, the
+//! watcher and the web app.
 //!
 //! It serves a home that holds only what `careerbrew init` writes (each file
 //! still the same text as its example, or missing; `settings.yaml` may also
 //! set `serve_port`, `start_watch` and `start_web`), today's log and plan,
 //! the planner's own task list (`work/tasks.yaml`, plain tasks only), the
 //! watcher and web app state files, the event log and earlier run pages. In
-//! that home the handoff, the inbox, the promises and the stale sources are
-//! empty, the example profile adds no redaction term, run pages are on, and
+//! that home the handoff, the promises and the stale sources are empty, the
+//! inbox holds at most one open goal proposal, the example profile adds no redaction term, run pages are on, and
 //! the step lines go to the page. So the run is: `cmd_init` when
 //! `profile.yaml` is missing, `watch.start()`, `server.start_background()`,
+//! the refresh (`watch.run_cycle`, `rust29f_refresh`) unless `--no-refresh`,
 //! `daylog.save()` (`rust28c::prepare_save`), then the `runs.start` page and
 //! its two lines.
 //!
@@ -22,12 +23,11 @@
 //! the first token when none is stored, then `rust28a::running_url` (reuse a
 //! tracked server that answers, or start the checkout's server).
 //!
-//! This is not the usual run yet: a plain `careerbrew` (a refresh) and a
-//! terminal stdout still run in Python.
+//! A terminal stdout still runs in Python.
 //!
 //! Every other run returns None before its first write, and `rust28a`
 //! hands it over to Python:
-//! a refresh (the default: `watch.run_cycle` is not ported), a terminal
+//! a refresh `rust29f_refresh` cannot plan, a terminal
 //! stdout (the telemetry question, the sign-in link), any other file in the
 //! data folder, an example file that was edited, another checkout, a clock
 //! or an earlier run page this port could read differently, an expired or
@@ -48,6 +48,9 @@ use careerbrew_web::token;
 use std::fs::{OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+#[path = "rust29f_refresh.rs"]
+mod refresh;
 
 const RUN: &str = "start";
 const TITLE: &str = "careerbrew: what matters now";
@@ -301,9 +304,6 @@ fn summary(run: &Run, page: &str, seq: i64) -> String {
 
 /// Serves the start, or None (nothing written) for `rust28a` to hand over.
 pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !args.flag("no_refresh") {
-        return None;
-    }
     if ctx.env.stdout_is_terminal || !super::super::rust18::same_repo() || !review_clock_ok() {
         return None;
     }
@@ -365,6 +365,16 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         None
     };
+    let mut cycle = if args.flag("no_refresh") {
+        None
+    } else {
+        Some(refresh::plan(ctx, &store, &vault, watch_plan.is_some())?)
+    };
+    let goal = match cycle.as_mut() {
+        Some(plan) => plan.goal.take(),
+        None => refresh::stored_goal(&store, &root)?,
+    };
+    let proposals = usize::from(goal.is_some());
 
     // `runs.start`.
     let tomorrow = saved.tomorrow().to_owned();
@@ -391,6 +401,15 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         item.evidence = format!("http://127.0.0.1:{port}/ (local only, token-guarded)");
         done.push(item);
     }
+    if cycle.is_some() {
+        let mut item = Item::new(
+            "refresh",
+            "Refreshed your sources",
+            "careerbrew day watch once",
+        );
+        item.evidence = "0 new item(s)".into();
+        done.push(item);
+    }
     let mut log_item = Item::new("day-log", "Rebuilt today's log", "careerbrew day log");
     log_item.evidence = format!(
         "0 done today, {planned} planned for {tomorrow}, {} blocker(s), {} due soon",
@@ -409,16 +428,17 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             command: format!("careerbrew work done {task} <hours>"),
         })
         .collect();
-    let next = vec![Item::new(
+    let mut next: Vec<Item> = goal.into_iter().collect();
+    next.push(Item::new(
         "day-next",
         "See what to work on right now, and why",
         "careerbrew day next",
-    )];
+    ));
     let headline = format!(
-        "for you: 0 proposal(s), 0 question(s); 0 task(s) done today, {planned} planned for {tomorrow}"
+        "for you: {proposals} proposal(s), 0 question(s); 0 task(s) done today, {planned} planned for {tomorrow}"
     );
     let headline_words = format!(
-        "for you: 0 proposal(s), 0 question(s); 0 task(s) done today, {planned} planned for {}",
+        "for you: {proposals} proposal(s), 0 question(s); 0 task(s) done today, {planned} planned for {}",
         words(&tomorrow)?
     );
 
@@ -452,7 +472,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ("done_today", 0),
             ("planned", planned),
             ("overdue", blockers.len()),
-            ("proposals", 0),
+            ("proposals", proposals),
             ("questions", 0),
             ("stale_sources", 0),
         ],
@@ -512,9 +532,22 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             Err(false) => return crash(ctx, "web"),
         }
     }
+    if let Some(plan) = &cycle {
+        if let Err(step) = plan.run(ctx, &store, &extra) {
+            return crash(ctx, step);
+        }
+    }
     let html = page(&run, &when);
     let data = summary(&run, &page_path, seq);
-    if saved.write(ctx).is_none() {
+    // After a refresh the log is saved again from the home as it is now
+    // (the plan the rebuild kept, its events).
+    let wrote = match &cycle {
+        None => saved.write(ctx),
+        Some(_) => {
+            super::super::rust28c::prepare_save(ctx, &extra).and_then(|again| again.write(ctx))
+        }
+    };
+    if wrote.is_none() {
         return crash(ctx, "day-log");
     }
     let pages = [
