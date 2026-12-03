@@ -167,12 +167,9 @@ To add a control:
 
 ## Visual tests: approved pictures of every story's screens
 
-US-75. Each user story with web views (its **Web views** line in `docs/user-stories.md`) has a visual test, `web/visual/us-NN-<slug>.spec.ts`. It opens the story's key screens and compares each one with its approved picture, `web/visual/__screenshots__/<spec>/<name>-<desktop|phone>-<darwin|linux>.png`, pixel for pixel. `scripts/check-stories.py` fails when a story with web views has no spec, or a picture the spec names is missing at either width. The gate runs them in `tests/e2e/us-75-visual-stories.sh`.
+US-75. Each user story with web views (its **Web views** line in `docs/user-stories.md`) has a visual test, `web/visual/us-NN-<slug>.spec.ts`. It opens the story's key screens and compares each one with its approved picture, `web/visual/__screenshots__/<spec>/<name>-<desktop|phone>-linux.png`, pixel for pixel. `scripts/check-stories.py` fails when a story with web views has no spec, or a picture the spec names is missing at either width. The gate runs them in `tests/e2e/us-75-visual-stories.sh`.
 
-```bash
-cd web && npm run build              # the server serves web/dist
-npm run visual                       # compare every screen; writes nothing
-```
+The pictures are drawn and compared only on the hosted Linux runner, so a screen change needs no Mac and no local command. `npm run visual` (and `visual:update`) stops at once on any OS but Linux: a Mac draws fonts its own way, so it could only fail every picture, or overwrite the approved ones with pixels the runner never draws. Only listing the tests works there (`npx playwright test -c playwright.visual.config.ts --list`).
 
 What is fixed, so a picture changes only when the screen does (`web/playwright.visual.config.ts`, `web/visual/helpers.ts`):
 
@@ -185,38 +182,22 @@ What is fixed, so a picture changes only when the screen does (`web/playwright.v
 - **Paths that differ per checkout or machine**: before each picture, `shot` fails when the page's text holds the checkout folder or the seed's temporary data folder, anywhere on the page, not only in the picture. A line with a path wraps differently in another worktree, and the line height (20.25 px) is not a whole pixel, so every block below it moves by part of a pixel and its picture comes out 1 px taller or shorter. Pin such a value with `patch()` in the `visual` fixture.
 - **Live refresh**: `/api/changes` answers one version, so no refetch starts while a picture is taken.
 
-Pictures are per platform, because each platform draws fonts its own way. Each set is compared only where it was drawn, with no pixel of slack:
+Each platform draws fonts its own way, so there is one set of pictures, `*-linux.png`, drawn and compared with no pixel of slack on one machine: the hosted Linux runner (`gate (ubuntu-24.04)`, which sets `CAREERBREW_VISUAL_PICTURES=hosted`), with Liberation Sans, which Playwright installs there. Anywhere else US-75 checks that every story has its pictures and that Playwright lists every visual test, says so, and compares nothing: a hosted Mac runner draws each screen 50 to 160 pixels off, and a Linux machine of your own has other fonts than the runner.
 
-| Pictures | Drawn and compared on | Font |
-|---|---|---|
-| `*-darwin.png` | a developer Mac (`npm run visual`, or US-75 in a local gate) | the Mac system font |
-| `*-linux.png` | the hosted Linux runner (`gate (ubuntu-24.04)`, which sets `CAREERBREW_VISUAL_PICTURES=hosted`) | Liberation Sans, which Playwright installs there |
+Why not draw them in Playwright's Docker image on a Mac (`mcr.microsoft.com/playwright:v1.59.1-noble`)? On an Apple silicon Mac that image runs an arm64 Chromium, and the gate compares with `maxDiffPixels: 0` against an x86-64 runner: no run has shown that the two draw the same pixels. The runner itself draws them in about 3 to 5 minutes, with no step on your machine. (Darwin pictures were kept until 2026-12-02, issue #494; no hosted job ever compared them.)
 
-Anywhere else the story says so and compares nothing: a hosted Mac runner draws the darwin pictures a few pixels off, and a Linux machine of your own has other fonts than the runner.
+### Linux pictures: update them on purpose with the hosted drawing run
 
-### Update the pictures on purpose
+A runner uploads no artifact, so the pictures come back through the run's log.
 
-1. `cd web && npm run build`.
-2. `npm run visual:update` redraws the pictures that changed and writes missing ones. For one story: `npm run visual:update -- visual/us-NN-<slug>.spec.ts`.
-3. Open every changed picture (`git status web/visual/__screenshots__`). Read it for wrong content: wrong dates or times, repeated or reordered rows, empty blocks that should have data, text cut off at an edge, a date split over two lines. A picture is approved when you have read it.
-4. Run `npm run visual` twice. A picture that differs between runs points to a wall-clock read (use `calendar.now()`; `tests/unit/test_clock_reads.py` catches a new one in Python), a list built from a set (sort it), or a value to pin in `helpers.ts`.
-5. Commit the pictures with the change. A plain run never writes a picture (`updateSnapshots: "none"`): a missing or different one fails and names its file.
-
-### Linux pictures: drawn on the hosted runner
-
-A pull request that changes a screen needs both sets. Draw the darwin pictures on your Mac (above). Then let the runner draw the Linux ones. A runner uploads no artifact, so the pictures come back through the run's log.
-
-1. Push the branch. Start the drawing run: `gh workflow run visual-pictures.yml --ref <branch>` (about 3 to 5 minutes). It redraws the pictures that differ or are missing, compares every screen again in a fresh run, and prints each new or changed picture as base64 with its SHA-256. Add `-f update=all` after a layout change (see the faint-edge trap in `AGENTS.md`), or `-f update=none` to compare only.
+1. Push the branch. Start the drawing run: `gh workflow run visual-pictures.yml --ref <branch>` (about 3 to 5 minutes). It redraws the pictures that differ or are missing, compares every screen again in a fresh run, and prints each new or changed picture as base64 with its SHA-256. Add `-f update=all` after a layout change (see the faint-edge trap in `AGENTS.md`), or `-f update=none` to compare only. Add `-f grep="US-117"` (a Playwright test name pattern) to draw only the tests of the changed screens.
 2. Find the run: `gh run list --workflow visual-pictures.yml --limit 3`. When it is green, run `scripts/visual-pictures.sh fetch <run-id>`. It checks each picture's path and SHA-256, writes the files, and updates their rows in `docs/proof/public-readiness-binaries.tsv`. A cut or changed log writes nothing.
-3. Open every picture it wrote and read it, as for the darwin ones. Commit the pictures and the inventory file, and push.
-
-#### Mac pictures on a hosted Mac
-
-When nobody can run `npm run visual:update` on a Mac, a hosted Mac can draw the darwin pictures: `gh workflow run visual-pictures.yml --ref <branch> -f platform=macos -f grep="US-117"`, then `scripts/visual-pictures.sh fetch <run-id>` as above. Always pass `grep` with the tests of the changed screens: a hosted Mac draws text a little differently from a developer Mac, so a run over every test would redraw every darwin picture. The pictures it draws match the hosted Mac, so a later `npm run visual` on a developer Mac may need `npm run visual:update` for them. The gate compares only the Linux pictures; it checks that each darwin picture exists.
+3. Open every picture it wrote (`git status web/visual/__screenshots__`) and read it for wrong content: wrong dates or times, repeated or reordered rows, empty blocks that should have data, text cut off at an edge, a date split over two lines. A picture is approved when you have read it.
+4. Commit the pictures and the inventory file with the change, and push. The drawing run already compared every screen twice (a drawing run, then a fresh one), so a picture that differs between runs fails it: that points to a wall-clock read (use `calendar.now()`; `tests/unit/test_clock_reads.py` catches a new one in Python), a list built from a set (sort it), or a value to pin in `helpers.ts`. A plain run never writes a picture (`updateSnapshots: "none"`): a missing or different one fails and names its file.
 
 The gate fails with all Linux pictures at once when the runner image gets another font or Playwright another Chromium. The drawing run prints what it drew with (`visual-environment` lines); compare them with the lines in [`docs/ci.md`](ci.md), then redraw with `-f update=all`.
 
-To add a story's visual test: give the story a **Web views** line, write the spec with the helpers (`open`, `region`, `shot`, `patch`, `answer`, `teachStep`, `hold`; `splitDates` and `overflowing` check for a date split over two lines and for content cut off at a card's edge), then follow the steps above. A story that names the web app but shows no screen of its own says why: `**Web views**: none (...)`.
+To add a story's visual test: give the story a **Web views** line, write the spec with the helpers (`open`, `region`, `shot`, `patch`, `answer`, `teachStep`, `hold`; `splitDates` and `overflowing` check for a date split over two lines and for content cut off at a card's edge), then follow the steps above (the drawing run writes the new pictures). A story that names the web app but shows no screen of its own says why: `**Web views**: none (...)`.
 
 ## Speed: views answer a repeat from memory
 

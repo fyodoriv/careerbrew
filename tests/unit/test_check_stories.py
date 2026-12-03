@@ -68,20 +68,33 @@ def problems(root: Path) -> list[str]:
 
 
 def test_a_story_with_web_views_and_its_pictures_passes(tmp_path):
-    root = repo(tmp_path, [{"num": "01", "title": "Plan", "web": "- **Web views**: Today, Week\n"}], {"us-01-plan.spec.ts": ["plan-desktop-darwin.png", "plan-phone-darwin.png"]})
+    root = repo(tmp_path, [{"num": "01", "title": "Plan", "web": "- **Web views**: Today, Week\n"}], {"us-01-plan.spec.ts": ["plan-desktop-linux.png", "plan-phone-linux.png"]})
     assert problems(root) == []
 
 
 def test_a_story_with_web_views_and_no_visual_test_fails(tmp_path):
     root = repo(tmp_path, [{"num": "01", "title": "Plan", "web": "- **Web views**: Today\n"}])
-    assert problems(root) == ["US-01: web views Today but no visual test web/visual/us-01-*.spec.ts (fix: write one, then run `npm run visual:update` in web/)"]
+    assert problems(root) == [
+        "US-01: web views Today but no visual test web/visual/us-01-*.spec.ts (fix: write one, then draw it with `gh workflow run visual-pictures.yml --ref <branch>`, then `scripts/visual-pictures.sh fetch <run-id>`, and review it)"
+    ]
 
 
-@pytest.mark.parametrize("missing", ["plan-desktop-darwin.png", "plan-phone-darwin.png"])
+@pytest.mark.parametrize("missing", ["plan-desktop-linux.png", "plan-phone-linux.png"])
 def test_a_picture_missing_at_one_width_fails(tmp_path, missing):
-    pictures = [p for p in ["plan-desktop-darwin.png", "plan-phone-darwin.png"] if p != missing]
+    pictures = [p for p in ["plan-desktop-linux.png", "plan-phone-linux.png"] if p != missing]
     root = repo(tmp_path, [{"num": "01", "title": "Plan", "web": "- **Web views**: Today\n"}], {"us-01-plan.spec.ts": pictures})
-    assert problems(root) == [f"US-01: web/visual/us-01-plan.spec.ts has no approved picture {missing} (fix: run `npm run visual:update` in web/ and review it)"]
+    assert problems(root) == [
+        f"US-01: web/visual/us-01-plan.spec.ts has no approved picture {missing} (fix: draw it with `gh workflow run visual-pictures.yml --ref <branch>`, then `scripts/visual-pictures.sh fetch <run-id>`, and review it)"
+    ]
+
+
+def test_a_darwin_picture_never_stands_in_for_the_linux_one(tmp_path):
+    # Only the linux pictures are approved: the hosted Linux runner draws and compares them (docs/web.md).
+    root = repo(tmp_path, [{"num": "01", "title": "Plan", "web": "- **Web views**: Today\n"}], {"us-01-plan.spec.ts": ["plan-desktop-darwin.png", "plan-phone-darwin.png"]})
+    assert problems(root) == [
+        f"US-01: web/visual/us-01-plan.spec.ts has no approved picture plan-{w}-linux.png (fix: draw it with `gh workflow run visual-pictures.yml --ref <branch>`, then `scripts/visual-pictures.sh fetch <run-id>`, and review it)"
+        for w in ("desktop", "phone")
+    ]
 
 
 def test_every_story_says_whether_it_has_web_views(tmp_path):
@@ -90,7 +103,7 @@ def test_every_story_says_whether_it_has_web_views(tmp_path):
 
 
 def test_an_unknown_view_name_fails(tmp_path):
-    root = repo(tmp_path, [{"num": "01", "title": "Plan", "web": "- **Web views**: Todya\n"}], {"us-01-plan.spec.ts": ["plan-desktop-darwin.png", "plan-phone-darwin.png"]})
+    root = repo(tmp_path, [{"num": "01", "title": "Plan", "web": "- **Web views**: Todya\n"}], {"us-01-plan.spec.ts": ["plan-desktop-linux.png", "plan-phone-linux.png"]})
     assert problems(root) == ["US-01: unknown web view Todya (views: Job hunt, Today, Week, Sign-in page)"]
 
 
@@ -102,7 +115,7 @@ def test_none_for_a_story_that_talks_about_the_web_app_needs_a_reason(tmp_path):
 
 
 def test_pictures_of_a_story_without_web_views_or_without_a_spec_fail(tmp_path):
-    root = repo(tmp_path, [{"num": "01", "title": "Plan", "web": "- **Web views**: none\n"}], {"us-01-plan.spec.ts": ["plan-desktop-darwin.png", "plan-phone-darwin.png"]})
+    root = repo(tmp_path, [{"num": "01", "title": "Plan", "web": "- **Web views**: none\n"}], {"us-01-plan.spec.ts": ["plan-desktop-linux.png", "plan-phone-linux.png"]})
     (root / "web" / "visual" / "__screenshots__" / "us-02-gone.spec.ts").mkdir()
     assert problems(root) == [
         "web/visual/us-01-plan.spec.ts: US-01 says **Web views**: none (fix: list its views, or delete the spec and its pictures)",

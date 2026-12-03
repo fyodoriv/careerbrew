@@ -37,7 +37,7 @@ env:
   # Never send usage data from a runner: an empty key means nothing is sent.
   # Not DO_NOT_TRACK: the telemetry story tests that switch itself.
   CAREERBREW_POSTHOG_KEY: ""
-  # The Linux part compares the pictures drawn on its own image; the darwin pictures stay local (docs/ci.md).
+  # The Linux part compares the pictures drawn on its own image, the only approved set (docs/ci.md).
   CAREERBREW_VISUAL_PICTURES: hosted
   UNIT_JOBS: "2"
   E2E_JOBS: "2"
