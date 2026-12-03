@@ -63,7 +63,7 @@ fn exists(ctx: &Context, rel: &str) -> bool {
 }
 
 /// `paths.sub` makes each folder; a non-folder there goes to Python.
-fn make_dirs(ctx: &Context, dirs: &[&str]) -> Option<()> {
+pub(crate) fn make_dirs(ctx: &Context, dirs: &[&str]) -> Option<()> {
     for dir in dirs {
         let path = ctx.root.join(dir);
         if path.is_dir() {
@@ -78,7 +78,7 @@ fn make_dirs(ctx: &Context, dirs: &[&str]) -> Option<()> {
 }
 
 /// A stored file as a value: Null when absent; None for a non-file or an error.
-fn read_stored(ctx: &Context, rel: &str, yaml: bool) -> Option<Canon> {
+pub(crate) fn read_stored(ctx: &Context, rel: &str, yaml: bool) -> Option<Canon> {
     let path = ctx.root.join(rel);
     match std::fs::symlink_metadata(&path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(Canon::Null),
@@ -94,7 +94,7 @@ fn read_stored(ctx: &Context, rel: &str, yaml: bool) -> Option<Canon> {
     }
 }
 
-fn truthy(value: &Canon) -> bool {
+pub(crate) fn truthy(value: &Canon) -> bool {
     match value {
         Canon::Null => false,
         Canon::Bool(b) => *b,
@@ -119,7 +119,7 @@ fn value_truthy(value: Option<&Value>) -> bool {
 }
 
 /// A map whose keys are distinct strings.
-fn unique(pairs: &Pairs) -> bool {
+pub(crate) fn unique(pairs: &Pairs) -> bool {
     pairs.iter().enumerate().all(|(i, (key, _))| {
         matches!(key, Canon::Str(_)) && pairs[..i].iter().all(|(other, _)| other != key)
     })
@@ -153,7 +153,7 @@ fn plain(text: &str) -> bool {
 
 /// `calendar.now()` cannot raise: a pinned clock `parse_iso` reads, and a
 /// `timezone` setting that is empty or a zone name chrono-tz knows.
-fn clock_ok(ctx: &Context) -> bool {
+pub(crate) fn clock_ok(ctx: &Context) -> bool {
     if let Ok(pinned) = std::env::var("CAREERBREW_NOW") {
         if !pinned.is_empty() && crate::token::parse_iso(&pinned).is_none() {
             return false;
@@ -307,7 +307,7 @@ fn promise_row(name: &str, p: &Pairs, today: &str) -> Option<Row> {
     })
 }
 
-fn promises(ctx: &Context) -> Option<J> {
+pub(crate) fn promises(ctx: &Context) -> Option<J> {
     if !clock_ok(ctx) {
         return None;
     }

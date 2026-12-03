@@ -3857,6 +3857,27 @@ focus blocks, `/api/feed/asks`, `/api/jobs`, `/api/jobs/search`,
 `/api/interviews` and `/api/interviews/<company>`, `/api/review`,
 `/api/indie`, and every POST route of this group.
 
+**rust-29j, more Work and Dashboard routes (2026-12-03, #452):** the native
+web front answers two more GET routes and two POST route groups without
+Python (`crates/web/src/work_rest.rs`): `/api/feed/asks` while the work feed
+holds no events (with `X-Careerbrew-Cache: miss`, any `limit` query),
+`/api/indie` while no bet is live and no goal file is set (empty totals, the
+`indie.dashboard` row, and the months of income recorded),
+`POST /api/promises/<name>/done|dropped` (`promises.close` under the
+projects file lock, the `work.promise` row, then the Commitments view), and
+`POST /api/notifications/<id>/<read|accept|dismiss|snooze>` (`notify.act`
+under `day/notifications.lock`, the `notify.act` row, then the notifications
+view) while that view is native. Anything else forwards: feed events, a live
+bet, a goal file, a suggestion, a name with an escape, a snooze time that
+falls in a clock change, and a record shape Python would read another way.
+Cases: `feed-asks-*`, `indie-*`, `promises-close-*` and
+`notifications-act-*` in `tests/fixtures/web/rust25-cases.json`, checked with
+no Python at all in
+`test_work_rest_answers_and_writes_like_python_with_no_python_at_all`. Still
+answered by the Python handler: `/api/work`, `/api/standup`, `/api/review`,
+`/api/focus`, `/api/feed/asks` with feed events, and `/api/indie` with a
+live bet or a goal.
+
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
 `native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
 `crates/cbcli/tests/step_rust28c_policy.rs`). `connect` runs the shared

@@ -127,7 +127,7 @@ pub const ROUTES: &[Route] = &[
     get_prefix("/api/focus/", Ported("rust-09")),
     get("/api/promises", Ported("rust-09")),
     get("/api/agents", Ported("rust-10")),
-    get("/api/feed/asks", Python("rust-13")),
+    get("/api/feed/asks", Ported("rust-13")),
     get("/api/feed/health", Ported("rust-14")),
     get("/api/notifications", Ported("rust-14")),
     get("/api/checklist", Ported("rust-24")),
@@ -147,14 +147,14 @@ pub const ROUTES: &[Route] = &[
     get("/api/goals", Python("rust-21")),
     get("/api/mistakes", Python("rust-21")),
     get("/api/exercises", Python("rust-22")),
-    get("/api/indie", Python("rust-24")),
+    get("/api/indie", Ported("rust-24")),
     post_prefix("/api/inbox/", Python("rust-17")),
     post_prefix("/api/inbox-group/", Python("rust-17")),
     post("/api/pm/draft", Python("rust-17")),
     post("/api/pm/send", Python("rust-17")),
     post_prefix("/api/watch/", Python("rust-17")),
-    post_prefix("/api/notifications/", Python("rust-14")),
-    post_prefix("/api/promises/", Python("rust-09")),
+    post_prefix("/api/notifications/", Ported("rust-14")),
+    post_prefix("/api/promises/", Ported("rust-09")),
     post("/api/tasks", Ported("rust-09")),
     post_prefix("/api/tasks/", Ported("rust-09")),
     post_prefix("/api/actions/", Python("rust-26")),
@@ -749,6 +749,9 @@ impl State {
         if crate::work_views::serves(path) {
             return crate::work_views::get(&self.ctx, path);
         }
+        if crate::work_rest::serves(path) {
+            return crate::work_rest::get(&self.ctx, path);
+        }
         if let Some(reference) = path.strip_prefix("/api/reports/") {
             return crate::reads::report_page_get(&self.ctx, reference);
         }
@@ -801,6 +804,7 @@ impl State {
                         // Python's response cache marks a cached view it rebuilt.
                         let extra = if matches!(path.as_str(), "/api/agents" | "/api/actions")
                             || crate::work_views::cached(&path)
+                            || crate::work_rest::cached(&path)
                         {
                             vec![("X-Careerbrew-Cache".to_owned(), "miss".to_owned())]
                         } else {
@@ -850,6 +854,7 @@ impl State {
         };
         let answer = match path {
             "/api/config" => crate::views::config_post(&self.ctx, &parsed)?,
+            p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, p)?,
             _ => crate::acts::post(&self.ctx, path, &parsed)?,
         };
         // Python clears its response cache in a `finally`, after any answer,
