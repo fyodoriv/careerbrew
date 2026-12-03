@@ -13,8 +13,8 @@
 //! `checkup --offline` runs natively for the usual personal run
 //! (`rust28a_checkup.rs`); every other checkup hands over as below.
 //!
-//! `start --no-watch --no-web --no-refresh` in a home that holds only what
-//! `init` writes is served natively (`rust28a_start.rs`, step `rust-28h`).
+//! `start --no-refresh` in a home that holds only what `init` writes is
+//! served natively (`rust28a_start.rs`, steps `rust-28h` and `rust-28j`).
 //! Every other `start`, and `checkup`, are long or streaming runs: the native
 //! binary checks its arguments, then hands the process over (`exec`) to the
 //! checkout's Python with `CAREERBREW_NATIVE=off`, so the watcher and the

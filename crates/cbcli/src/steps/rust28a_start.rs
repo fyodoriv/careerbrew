@@ -1,20 +1,34 @@
-//! Native bare `careerbrew` start (`cli.cmd_start`, step `rust-28h`, #452)
-//! for `--no-watch --no-web --no-refresh`.
+//! Native bare `careerbrew` start (`cli.cmd_start`, steps `rust-28h` and
+//! `rust-28j`, #452) for `--no-refresh`, with or without the watcher and the
+//! web app.
 //!
 //! It serves a home that holds only what `careerbrew init` writes (each file
-//! still the same text as its example, or missing), today's log and plan,
+//! still the same text as its example, or missing; `settings.yaml` may also
+//! set `serve_port`, `start_watch` and `start_web`), today's log and plan,
 //! the planner's own task list (`work/tasks.yaml`, plain tasks only), the
-//! event log and earlier run pages. In that home the handoff, the inbox,
-//! the promises and the stale sources are empty, the example profile adds
-//! no redaction term, run pages are on, and the step lines go to the page.
-//! So the run is: `cmd_init` when `profile.yaml` is missing, `daylog.save()`
-//! (`rust28c::prepare_save`), then the `runs.start` page and its two lines.
+//! watcher and web app state files, the event log and earlier run pages. In
+//! that home the handoff, the inbox, the promises and the stale sources are
+//! empty, the example profile adds no redaction term, run pages are on, and
+//! the step lines go to the page. So the run is: `cmd_init` when
+//! `profile.yaml` is missing, `watch.start()`, `server.start_background()`,
+//! `daylog.save()` (`rust28c::prepare_save`), then the `runs.start` page and
+//! its two lines.
+//!
+//! `watch.start()`: a watcher that holds `day/watch.lock` gets `state: on`
+//! and a SIGUSR1; otherwise the binary writes `state: on`, starts the
+//! checkout's `python -m careerbrew.day.watch` (the watcher loop is still
+//! Python) in a new session with its output in `logs/watcher.log`, waits up
+//! to 5 s for its lock, and records its pid. `server.start_background()`:
+//! the first token when none is stored, then `rust28a::running_url` (reuse a
+//! tracked server that answers, or start the checkout's server).
 //!
 //! Every other run returns None, and `rust28a` hands it over to Python:
-//! a watcher, the web app or a refresh, a terminal stdout (the telemetry
-//! question, the sign-in link), any other file in the data folder, an
-//! example file that was edited, another checkout, a clock or an earlier
-//! run page this port could read differently.
+//! a refresh (the default: `watch.run_cycle` is not ported), a terminal
+//! stdout (the telemetry question, the sign-in link), any other file in the
+//! data folder, an example file that was edited, another checkout, a clock
+//! or an earlier run page this port could read differently, an expired or
+//! adopted web token, a program on the web port, a tracked server that is
+//! slow, and no checkout Python when a watcher or server must start.
 use crate::args::Parsed;
 use crate::registry::Json;
 use crate::steps::unowned::{
@@ -24,7 +38,12 @@ use crate::steps::unowned::{
 use crate::steps::Ctx;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
+use careerbrew_vault::store::Store;
+use careerbrew_vault::transfer::Context;
+use careerbrew_web::token;
+use std::fs::{OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 const RUN: &str = "start";
 const TITLE: &str = "careerbrew: what matters now";
@@ -278,7 +297,7 @@ fn summary(run: &Run, page: &str, seq: i64) -> String {
 
 /// Serves the start, or None (nothing written) for `rust28a` to hand over.
 pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !(args.flag("no_watch") && args.flag("no_web") && args.flag("no_refresh")) {
+    if !args.flag("no_refresh") {
         return None;
     }
     if ctx.env.stdout_is_terminal || !super::super::rust18::same_repo() || !review_clock_ok() {
@@ -297,17 +316,51 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             missing.push((rel.clone(), text.clone()));
             continue;
         }
-        if store.read_text(&path, None, false).ok()?.as_deref() != Some(text.as_str()) {
+        let held = store.read_text(&path, None, false).ok()?;
+        if held.as_deref() == Some(text.as_str()) {
+            continue;
+        }
+        if rel != "settings.yaml" || !start_settings(&store, text)? {
             return None;
         }
     }
+    let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
+    let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
+    let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
+    let port = match super::field(&saved_settings, "serve_port") {
+        None => super::DEFAULT_PORT,
+        Some(Canon::Int(n)) => n
+            .to_string()
+            .parse::<i64>()
+            .ok()
+            .filter(|p| (1024..=65535).contains(p))?,
+        Some(_) => return None,
+    };
     let init = std::fs::symlink_metadata(root.join("profile.yaml")).is_err();
     let known: Vec<&str> = examples.iter().map(|(rel, _)| rel.as_str()).collect();
-    let extra = |rel: &str| rel == ".plaintext" || known.contains(&rel) || report_file(rel);
+    let extra = |rel: &str| {
+        rel == ".plaintext"
+            || rel == ".settings.yaml.lock"
+            || STATE_FILES.contains(&rel)
+            || known.contains(&rel)
+            || report_file(rel)
+    };
     let saved = super::super::rust28c::prepare_save(ctx, &extra)?;
     let reports = root.join("out").join("reports");
     let kept = summaries(&reports)?;
     let root_text = shown_root(ctx)?;
+    // What `watch.start()` and `server.start_background()` will do, checked
+    // before any write.
+    let watch_plan = if want_watch {
+        Some(watch_ready(&store, &root)?)
+    } else {
+        None
+    };
+    let new_token = if want_web {
+        Some(web_ready(&vault, &root, port)?)
+    } else {
+        None
+    };
 
     // `runs.start`.
     let tomorrow = saved.tomorrow().to_owned();
@@ -320,6 +373,19 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "Created the data folder from the examples",
             "careerbrew init",
         ));
+    }
+    // `watch.start()` then `server.start_background()`, as `cmd_start` adds
+    // their steps; the watcher's state is read back after the write.
+    let watch_at = done.len();
+    if watch_plan.is_some() {
+        let mut item = Item::new("watch", "Day watcher on", "careerbrew day watch status");
+        item.evidence = "state on".into();
+        done.push(item);
+    }
+    if new_token.is_some() {
+        let mut item = Item::new("web", "Web app running", "careerbrew open");
+        item.evidence = format!("http://127.0.0.1:{port}/ (local only, token-guarded)");
+        done.push(item);
     }
     let mut log_item = Item::new("day-log", "Rebuilt today's log", "careerbrew day log");
     log_item.evidence = format!(
@@ -373,7 +439,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         base
     };
     let page_path = format!("{root_text}/out/reports/{id}.html");
-    let run = Run {
+    let mut run = Run {
         at,
         id,
         headline,
@@ -405,8 +471,6 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         now.format("%-d"),
         now.format("%H:%M")
     );
-    let html = page(&run, &when);
-    let data = summary(&run, &page_path, seq);
 
     // The writes, in Python's order: `cmd_init`, `daylog.save()`, the page.
     // `cmd_init` runs only when `profile.yaml` is missing.
@@ -417,6 +481,23 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let _ = std::fs::create_dir_all(&root);
     let _ = std::fs::set_permissions(&root, std::os::unix::fs::PermissionsExt::from_mode(0o700));
+    if let Some(running) = watch_plan {
+        let state = watch_start(&store, &root, running)?;
+        run.done[watch_at].evidence = format!("state {state}");
+    }
+    if let Some(first) = new_token {
+        if first {
+            write_first_token(&vault, &root)?;
+        }
+        if super::running_url(ctx, "").is_none() {
+            return cli_error(
+                ctx,
+                &format!("the web app did not start on port {port}: another program may use it (fix: careerbrew config set serve_port <free port>, or stop the other one)"),
+            );
+        }
+    }
+    let html = page(&run, &when);
+    let data = summary(&run, &page_path, seq);
     saved.write(ctx)?;
     std::fs::create_dir_all(&reports).ok()?;
     std::fs::write(reports.join(format!("{}.html", run.id)), &html).ok()?;
@@ -449,5 +530,372 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         stderr: String::new(),
         code: 0,
         emit_event: true,
+    })
+}
+
+/// The watcher and web app state files a served home may hold.
+const STATE_FILES: &[&str] = &[
+    "day/watch.json",
+    "day/watch.lock",
+    "day/watch.state.lock",
+    "day/web.json",
+    "day/web.lock",
+    "day/web-token.json",
+];
+
+/// The settings keys a served `settings.yaml` may set beyond its example.
+const START_KEYS: &[&str] = &["serve_port", "start_watch", "start_web"];
+
+/// `watch.start()` waits 50 times 0.1 s for a new watcher's lock.
+const WATCH_WAIT_TRIES: u32 = 50;
+
+/// `settings.yaml` holds the example's settings, each with the example's
+/// value, plus only `START_KEYS` (as `careerbrew config set` writes them).
+/// Some(false) and None refuse.
+fn start_settings(store: &Store<'_>, example: &str) -> Option<bool> {
+    let Canon::Map(want) = careerbrew_vault::json_yaml::yaml_read(example).ok()? else {
+        return Some(false);
+    };
+    let Canon::Map(held) = careerbrew_vault::settings::read_settings(store).ok()? else {
+        return Some(false);
+    };
+    for (name, value) in &want {
+        if !held.iter().any(|(k, v)| k == name && v == value) {
+            return Some(false);
+        }
+    }
+    for (name, value) in &held {
+        if want.iter().any(|(k, _)| k == name) {
+            continue;
+        }
+        let Canon::Str(name) = name else {
+            return Some(false);
+        };
+        let ok = matches!(
+            (name.as_str(), value),
+            ("serve_port", Canon::Int(_)) | ("start_watch" | "start_web", Canon::Bool(_))
+        );
+        if !ok || !START_KEYS.contains(&name.as_str()) {
+            return Some(false);
+        }
+    }
+    Some(true)
+}
+
+/// `config.get(name)` for `start_watch` and `start_web` (default True).
+fn setting_bool(saved: &Canon, name: &str) -> Option<bool> {
+    match super::field(saved, name) {
+        None => Some(true),
+        Some(Canon::Bool(on)) => Some(*on),
+        Some(_) => None,
+    }
+}
+
+fn key(name: &str) -> Canon {
+    Canon::Str(name.into())
+}
+
+fn set_pair(pairs: &mut Vec<(Canon, Canon)>, name: &str, value: Canon) {
+    let wanted = key(name);
+    if let Some(slot) = pairs.iter_mut().find(|(k, _)| *k == wanted) {
+        slot.1 = value;
+    } else {
+        pairs.push((wanted, value));
+    }
+}
+
+fn get_pair<'a>(pairs: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
+    let wanted = key(name);
+    pairs.iter().find(|(k, _)| *k == wanted).map(|(_, v)| v)
+}
+
+/// `watch.read_state()`: `{"state": "off"}` for a missing or falsy file,
+/// and the version 2 keys filled in. None for a shape Python would read
+/// another way (not a map, an odd `version` or `pid`).
+fn read_state(store: &Store<'_>, root: &Path) -> Option<Vec<(Canon, Canon)>> {
+    let value = store
+        .read_json(&root.join("day/watch.json"), Canon::Null, false)
+        .ok()?;
+    let mut pairs = match value {
+        Canon::Null => Vec::new(),
+        Canon::Map(pairs) => pairs,
+        _ => return None,
+    };
+    if pairs.is_empty() {
+        pairs.push((key("state"), key("off")));
+    }
+    if !pairs.iter().all(|(k, _)| matches!(k, Canon::Str(_))) {
+        return None;
+    }
+    let version = match get_pair(&pairs, "version") {
+        None => 1,
+        Some(Canon::Int(n)) => n.to_string().parse::<i64>().ok()?,
+        Some(_) => return None,
+    };
+    match get_pair(&pairs, "pid") {
+        None | Some(Canon::Null) => {}
+        Some(Canon::Int(n)) => {
+            let pid = n.to_string().parse::<i64>().ok()?;
+            if !(1..=i64::from(i32::MAX)).contains(&pid) {
+                return None;
+            }
+        }
+        Some(_) => return None,
+    }
+    if version < 2 {
+        let mut out = vec![
+            (key("reloads"), Canon::Int(0.into())),
+            (key("cpu_history"), Canon::List(Vec::new())),
+        ];
+        for (k, v) in pairs {
+            if let Canon::Str(name) = &k {
+                set_pair(&mut out, name, v);
+            }
+        }
+        set_pair(&mut out, "version", Canon::Int(2.into()));
+        pairs = out;
+    }
+    Some(pairs)
+}
+
+/// `watch.running()` without creating the lock file: Some(true) when
+/// another process holds `day/watch.lock`.
+fn watch_running(root: &Path) -> Option<bool> {
+    let path = root.join("day/watch.lock");
+    let Ok(meta) = std::fs::symlink_metadata(&path) else {
+        return Some(false);
+    };
+    if !meta.is_file() {
+        return None;
+    }
+    let fh = OpenOptions::new().read(true).open(&path).ok()?;
+    match fh.try_lock_shared() {
+        Ok(()) => {
+            let _ = fh.unlock();
+            Some(false)
+        }
+        Err(TryLockError::WouldBlock) => Some(true),
+        Err(TryLockError::Error(_)) => None,
+    }
+}
+
+/// `watch.start()`'s checks: Some(running). A watcher that must start
+/// needs the checkout's Python (the loop is still Python).
+fn watch_ready(store: &Store<'_>, root: &Path) -> Option<bool> {
+    let day = root.join("day");
+    if std::fs::symlink_metadata(&day).is_ok_and(|m| !m.is_dir()) {
+        return None;
+    }
+    read_state(store, root)?;
+    let running = watch_running(root)?;
+    if !running {
+        super::python()?;
+    }
+    Some(running)
+}
+
+/// `watch.update_state`: under `day/watch.state.lock`, merge `fields`
+/// into the state and write it back; returns the new state.
+fn update_state(
+    store: &Store<'_>,
+    root: &Path,
+    fields: Vec<(&str, Canon)>,
+) -> Option<Vec<(Canon, Canon)>> {
+    let day = root.join("day");
+    std::fs::create_dir_all(&day).ok()?;
+    let fh = OpenOptions::new()
+        .read(true)
+        .append(true)
+        .create(true)
+        .open(day.join("watch.state.lock"))
+        .ok()?;
+    fh.lock().ok()?;
+    let result = read_state(store, root).and_then(|mut pairs| {
+        for (name, value) in fields {
+            set_pair(&mut pairs, name, value);
+        }
+        store
+            .write_json(&day.join("watch.json"), &Canon::Map(pairs.clone()))
+            .ok()?;
+        Some(pairs)
+    });
+    let _ = fh.unlock();
+    result
+}
+
+#[cfg(target_os = "macos")]
+const SIGUSR1: i32 = 30;
+#[cfg(not(target_os = "macos"))]
+const SIGUSR1: i32 = 10;
+
+extern "C" {
+    fn kill(pid: i32, sig: i32) -> i32;
+    fn setsid() -> i32;
+}
+
+/// `watch._signal(SIGUSR1)`: the recorded pid, when it is alive.
+fn wake_watcher(pairs: &[(Canon, Canon)]) {
+    let Some(Canon::Int(n)) = get_pair(pairs, "pid") else {
+        return;
+    };
+    let Some(pid) = n.to_string().parse::<i32>().ok().filter(|pid| *pid > 0) else {
+        return;
+    };
+    // SAFETY: kill only sends a signal; signal 0 checks that the pid lives.
+    unsafe {
+        if kill(pid, 0) == 0 {
+            let _ = kill(pid, SIGUSR1);
+        }
+    }
+}
+
+/// `state` as `cmd_start` shows it: `st.get("state", "on")`.
+fn state_word(pairs: &[(Canon, Canon)]) -> String {
+    match get_pair(pairs, "state") {
+        Some(Canon::Str(word)) => word.clone(),
+        _ => "on".into(),
+    }
+}
+
+/// `watch.start()`: wake a running watcher, or start the checkout's
+/// `python -m careerbrew.day.watch` and record its pid. Returns the state.
+fn watch_start(store: &Store<'_>, root: &Path, running: bool) -> Option<String> {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+    let st = update_state(store, root, vec![("state", key("on"))])?;
+    if running {
+        let now = read_state(store, root).unwrap_or_else(|| st.clone());
+        wake_watcher(&now);
+        return Some(state_word(&st));
+    }
+    let python = super::python()?;
+    let logs = root.join("logs");
+    std::fs::create_dir_all(&logs).ok()?;
+    let log = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(logs.join("watcher.log"))
+        .ok()?;
+    let err = log.try_clone().ok()?;
+    let mut cmd = Command::new(python);
+    cmd.args(["-m", "careerbrew.day.watch"])
+        .stdin(Stdio::null())
+        .stdout(log)
+        .stderr(err);
+    // SAFETY: setsid is async-signal-safe; it runs in the child between fork
+    // and exec, as Python's `start_new_session=True` does.
+    unsafe {
+        cmd.pre_exec(|| {
+            if setsid() == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let child = cmd.spawn().ok()?;
+    for _ in 0..WATCH_WAIT_TRIES {
+        if watch_running(root) == Some(true) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let pid = i64::from(child.id());
+    let st = update_state(store, root, vec![("pid", Canon::Int(pid.into()))])?;
+    Some(state_word(&st))
+}
+
+/// `server.start_background()`'s checks before any write: Some(true) when
+/// the first token must be written. None refuses (Python runs it): an
+/// expired token (Python writes a new one), an unreadable token file, a
+/// `web.json` token to adopt, a tracked server that does not answer while
+/// its pid still listens, any program on the port, a new token with a
+/// tracked port, and no checkout Python for a server that must start.
+fn web_ready(vault: &Context, root: &Path, port: i64) -> Option<bool> {
+    let state = vault
+        .store()
+        .read_json(&root.join("day/web.json"), Canon::Null, false)
+        .ok()?;
+    let pairs = match state {
+        Canon::Null => Vec::new(),
+        Canon::Map(pairs) => pairs,
+        _ => return None,
+    };
+    if get_pair(&pairs, "token").is_some() {
+        return None;
+    }
+    let number = |name: &str| -> Option<i64> {
+        match get_pair(&pairs, name) {
+            None | Some(Canon::Null) => Some(0),
+            Some(Canon::Int(n)) => n.to_string().parse::<i64>().ok(),
+            Some(_) => None,
+        }
+    };
+    let sport = u16::try_from(number("port")?).ok()?;
+    let spid = number("pid")?;
+    let port16 = u16::try_from(port).ok()?;
+    let first = match token::stored_token(vault) {
+        Some((tok, created)) => {
+            if token::now(vault) >= token::expires(vault, created) {
+                return None;
+            }
+            if sport != 0 && super::ping(sport, &tok, 2) {
+                return Some(false);
+            }
+            false
+        }
+        None => {
+            if std::fs::symlink_metadata(token::web_token_path(root)).is_ok() || sport != 0 {
+                return None;
+            }
+            true
+        }
+    };
+    if sport != 0 && spid != 0 && super::listening_pids(sport).contains(&spid) {
+        return None;
+    }
+    if !super::listening_pids(port16).is_empty() {
+        return None;
+    }
+    super::python()?;
+    Some(first)
+}
+
+/// `server._write_token(token_urlsafe(32), "first")`.
+fn write_first_token(vault: &Context, root: &Path) -> Option<()> {
+    let tok = careerbrew_web::server::token_urlsafe();
+    let created = token::local_now(vault)
+        .format("%Y-%m-%dT%H:%M:%S%:z")
+        .to_string();
+    vault
+        .store()
+        .write_json(
+            &token::web_token_path(root),
+            &Canon::Map(vec![
+                (key("created"), Canon::Str(created)),
+                (key("token"), Canon::Str(tok)),
+            ]),
+        )
+        .ok()?;
+    emit_fields(root, "web.token", &[("status", key("first"))]);
+    Some(())
+}
+
+/// `cli.main` on a RuntimeError: one `cli.error` row, `error: <message>`,
+/// exit 2, and no `cli.run` row.
+fn cli_error(ctx: &Ctx, message: &str) -> Option<Outcome> {
+    emit_fields(
+        &ctx.root,
+        "cli.error",
+        &[
+            ("command", key(RUN)),
+            ("error", key("runtimeerror")),
+            ("via", key(ctx.env.caps.via)),
+        ],
+    );
+    Some(Outcome {
+        stdout: format!("error: {message}\n"),
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
     })
 }
