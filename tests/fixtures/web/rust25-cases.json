@@ -6,6 +6,8 @@
       {"path": "work/evidence.jsonl", "text": "{\"id\": \"ev-synthetic\"}\n", "sealed": true},
       {"path": "work/feed/events.jsonl", "text": "", "sealed": true},
       {"path": "work/feed/.lock", "text": "", "sealed": false},
+      {"path": "work/.projects.yaml.lock", "text": "", "sealed": false},
+      {"path": "day/notifications.lock", "text": "", "sealed": false},
       {"path": "day/log-2026-11-20.md", "text": "# synthetic day\n", "sealed": true},
       {"path": "day/web.json", "text": "{}", "sealed": false},
       {"path": "day/pm-shown-2026-11-20.json", "text": "{}", "sealed": false},

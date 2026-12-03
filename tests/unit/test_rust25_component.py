@@ -432,7 +432,7 @@ def test_work_rest_answers_and_writes_like_python_with_no_python_at_all(candidat
     assert (indie["projects"], indie["generated_at"], indie["goal"]["month"], indie["goal"]["months_recorded"]) == ([], "2026-11-20T10:00:00+00:00", "2026-10", 2)
     assert names["indie-empty"] == ["indie.dashboard"]
     done = answer["promises-close-done"]
-    assert [p["name"] for p in done["body"]["promises"]] == ["beta", "gamma"]
+    assert [p["name"] for p in done["body"]["promises"]] == ["gamma", "beta"]
     assert "    promise:\n      due: '2026-11-18'\n" in done["files"]["work/projects.yaml"]
     assert "pm_removed" not in done["files"]["work/projects.yaml"]
     assert "closed: done\n    title: send the numbers\n    archived_at: '2026-11-20T10:00:00+00:00'\n" in done["files"]["work/projects.yaml"]

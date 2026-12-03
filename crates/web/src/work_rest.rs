@@ -24,9 +24,7 @@ use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, Datelike, Duration, FixedOffset, TimeZone, Utc};
 use serde_json::Value;
 
-#[allow(dead_code)]
-#[path = "../../cbcli/src/pyyaml.rs"]
-mod pyyaml;
+use crate::acts::pyyaml;
 
 type Pairs = Vec<(Canon, Canon)>;
 
