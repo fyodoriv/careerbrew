@@ -15,16 +15,21 @@ def test_the_runner_python_is_the_one_in_the_frozen_http_reference():
     assert pinned == [frozen.pop()]
 
 
-def test_each_set_of_pictures_is_compared_only_where_it_was_drawn():
+def test_the_linux_pictures_are_the_only_set_and_are_compared_only_on_the_hosted_runner():
     story = (ROOT / "tests/e2e/us-75-visual-stories.sh").read_text()
-    guard = story.index('if [ "$platform" != "$drawn_here" ]; then')
-    # The story checker and the test count run before the skip; the comparison runs after it.
-    assert story.index("check-stories.py") < guard and story.index("pw_total visual") < guard
-    assert guard < story.index("--reporter=line")
-    # A developer Mac compares the darwin pictures; only the hosted switch selects the linux ones.
-    assert story.index("drawn_here=darwin") < story.index('[ "${CAREERBREW_VISUAL_PICTURES:-}" = hosted ] && drawn_here=linux') < guard
+    off_linux = story.index('if [ "$platform" != linux ]; then')
+    not_hosted = story.index('if [ "${CAREERBREW_VISUAL_PICTURES:-}" != hosted ]; then')
+    # The story checker and the test count run on every OS; the comparison runs only on the hosted Linux runner.
+    assert story.index("check-stories.py") < off_linux and story.index("pw_total visual") < off_linux
+    assert off_linux < not_hosted < story.index('--reporter=line 2>&1)" || {')
+    assert "darwin" not in story
     assert "CAREERBREW_VISUAL_PICTURES: hosted" in WORKFLOW.read_text()
     assert "scripts/visual-pictures.sh fetch" in (ROOT / "docs/web.md").read_text()
+    # Off Linux the visual config refuses every run but a listing, so a Mac never compares or redraws a picture.
+    config = (ROOT / "web/playwright.visual.config.ts").read_text()
+    assert 'if (process.platform !== "linux" && !process.argv.includes("--list")) {' in config
+    pictures = list((ROOT / "web/visual/__screenshots__").rglob("*.png"))
+    assert pictures and all(p.name.endswith("-linux.png") for p in pictures)
 
 
 def test_no_playwright_config_lets_playwright_fetch_into_the_checkout():

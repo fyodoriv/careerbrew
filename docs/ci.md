@@ -136,16 +136,7 @@ Keep every rule when you change a workflow.
 
 ## What the hosted gate cannot check
 
-Two checks stay local.
-
-**The darwin pictures (US-75).** The `*-darwin.png` pictures in
-`web/visual/__screenshots__` are drawn on a developer Mac and compared with no
-pixel of slack. A hosted macOS runner draws each screen 50 to 160 pixels off
-(run 43493131555: 176 of 196 visual tests failed that way). So the macOS job
-checks that every story has its pictures and that Playwright lists every
-visual test, but compares none. After a change to a screen, run
-`cd web && npm run build && npm run visual` on your Mac. The Linux job
-compares its own pictures: see "Approved pictures on the Linux runner".
+One check stays local.
 
 **The private pattern.** The owner's private-pattern file lives only on the owner's machine. So the
 private-pattern leak check runs only in the local git hooks. The hosted gate
@@ -156,7 +147,12 @@ still runs the repo's own privacy scan (`scripts/leak-check.sh`) and gitleaks.
 `gate (ubuntu-24.04)` compares every screen of the visual tests (US-75) with
 its `*-linux.png` picture, with no pixel of slack (`maxDiffPixels: 0`). The
 workflow sets `CAREERBREW_VISUAL_PICTURES=hosted` for that. The pictures are
-drawn on the same runner image, so the same fonts draw and compare.
+drawn on the same runner image, so the same fonts draw and compare. They are
+the only approved set: no Mac draws or compares a picture. A hosted macOS
+runner draws each screen 50 to 160 pixels off (run 43493131555: 176 of 196
+visual tests failed that way), so the macOS job checks only that every story
+has its pictures and that Playwright lists every visual test. The darwin set
+that a developer Mac used to draw was removed on 2026-12-02 (issue #494).
 
 - **Draw or redraw them**: the manual workflow
   [`visual-pictures.yml`](../.github/workflows/visual-pictures.yml), then

@@ -23,7 +23,7 @@ The Hallmark audit of `web/` after the restyle (branch `feat/hallmark-design`), 
 
 **Finish review (fresh context).** Verdict `fix`, 7 findings, all acted on: links in tables and card heads get the underline again; meetings are solid boxes, not dashed like empty days; the next step and the study card get a lighter surface in dark mode; the dark task fill is calmer; disabled buttons keep an edge in dark mode; the page head is 16 px shorter and its rule is `--line-strong`, not ink.
 
-**Pictures.** Every view's before and after, light, desktop and phone: `web/visual/__screenshots__/us-35-web-app.spec.ts/view-<view>-<desktop|phone>-darwin.png` (before: the same path on `main`).
+**Pictures.** Every view's before and after, light, desktop and phone: `web/visual/__screenshots__/us-35-web-app.spec.ts/view-<view>-<desktop|phone>-darwin.png` (before: the same path on `main`). The darwin pictures left the repo on 2026-12-02 (issue #494): read them from git history.
 
 
 ## Counts

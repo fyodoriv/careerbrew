@@ -57,7 +57,7 @@ draw() {
   local -a changed=()
   case "$mode" in changed | all | none) ;; *) die "draw takes changed, all or none (got: $mode)" ;; esac
   cd "$ROOT/web"
-  [ "$(node -p process.platform)" = linux ] || die "draw runs on the hosted Linux runner; on a Mac use: npm run visual:update"
+  [ "$(node -p process.platform)" = linux ] || die "draw runs on the hosted Linux runner only: gh workflow run visual-pictures.yml --ref <branch>"
   # What draws the pixels. When every picture fails at once in the gate, compare these lines with docs/ci.md.
   echo "visual-environment image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
   echo "visual-environment playwright $(npx playwright --version)"

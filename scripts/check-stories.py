@@ -26,8 +26,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from careerbrew.agent_workflows import WorkflowSourceError, read_workflow_bytes, repository_workflows
 
 ROOT = Path(__file__).resolve().parents[1]
-# The pictures this checker requires: drawn on macOS, where the gate runs (docs/web.md, "Visual tests").
-PLATFORM = "darwin"
+# The pictures this checker requires: the only approved set, drawn and compared on the hosted Linux runner
+# (docs/web.md, "Visual tests").
+PLATFORM = "linux"
+DRAW = "draw it with `gh workflow run visual-pictures.yml --ref <branch>`, then `scripts/visual-pictures.sh fetch <run-id>`, and review it"
 WIDTHS = ("desktop", "phone")
 EXTRA_SCREENS = ("Sign-in page",)
 # A story that names one of these talks about the web app, so `none` needs its reason.
@@ -55,16 +57,16 @@ def _web(root: Path, sid: str, num: str, sec: str, views: list[str], specs: dict
     names = [] if value == "all" else [n.strip() for n in value.rstrip(".").split(",")]
     problems = [f"{sid}: unknown web view {n} (views: {', '.join(views)})" for n in names if n not in views]
     if not mine:
-        return [*problems, f"{sid}: web views {value} but no visual test web/visual/us-{num}-*.spec.ts (fix: write one, then run `npm run visual:update` in web/)"]
+        return [*problems, f"{sid}: web views {value} but no visual test web/visual/us-{num}-*.spec.ts (fix: write one, then {DRAW})"]
     for spec in mine:
         folder = root / "web" / "visual" / "__screenshots__" / spec.name
         have = {p.name for p in folder.glob("*.png")} if folder.is_dir() else set()
         named = sorted(set(re.findall(r"""shot\([^;]*?,\s*["']([\w.-]+)["']\s*(?:,\s*\{[^;]*\})?\)\s*;""", spec.read_text(encoding="utf-8"))))
         wanted = [f"{n}-{w}-{PLATFORM}.png" for n in named for w in WIDTHS]
-        problems += [f"{sid}: web/visual/{spec.name} has no approved picture {p} (fix: run `npm run visual:update` in web/ and review it)" for p in wanted if p not in have]
+        problems += [f"{sid}: web/visual/{spec.name} has no approved picture {p} (fix: {DRAW})" for p in wanted if p not in have]
         for w in WIDTHS:  # a spec whose picture names are built in a loop (`view-${view}`) still needs both widths
             if not wanted and not any(p.endswith(f"-{w}-{PLATFORM}.png") for p in have):
-                problems.append(f"{sid}: web/visual/{spec.name} has no approved picture at {w} width (fix: run `npm run visual:update` in web/ and review it)")
+                problems.append(f"{sid}: web/visual/{spec.name} has no approved picture at {w} width (fix: {DRAW})")
     return problems
 
 

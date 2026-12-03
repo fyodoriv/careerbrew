@@ -6,7 +6,8 @@ import { defineConfig, devices } from "@playwright/test";
 // - the data: the synthetic e2e seed (tests/e2e/web-seed-and-serve.sh), on a server of this run's own;
 // - the screen: a desktop and a phone viewport, light colours, en-US, reduced motion, no animations, no caret;
 // - the fonts: visual/helpers.ts picks fonts every Mac has (styles.css starts with Inter, which only some have).
-// A missing or different picture fails the run; nothing is written unless you pass --update-snapshots (docs/web.md).
+// A missing or different picture fails the run; nothing is written unless you pass --update-snapshots, which only
+// scripts/visual-pictures.sh draw does, on the hosted runner (docs/web.md).
 const PORT = Number(process.env.CAREERBREW_E2E_PORT ?? 8798);
 export const OUT = process.env.CAREERBREW_E2E_OUT ?? "test-results/visual";
 export const TOKEN = "e2e-token-not-secret";
@@ -16,13 +17,23 @@ export const VISUAL_TZ = "Etc/GMT+4";
 export const VISUAL_INSTANT = `${VISUAL_NOW}:00-04:00`;
 export const TRACE_IN_SANDBOX = /^Blocked script execution in 'about:srcdoc' because the document's frame is sandboxed/;
 
+// The linux pictures are the only approved set, and only the hosted Linux runner draws pixels that match them (docs/web.md,
+// "Visual tests"). Anywhere else a run would compare them with another machine's fonts, and --update-snapshots would
+// overwrite them, so the run stops here. Listing the tests (US-75 on the macOS gate) still works.
+if (process.platform !== "linux" && !process.argv.includes("--list")) {
+  throw new Error(
+    `the visual tests draw and compare their linux pictures on the hosted runner only, not on ${process.platform}: ` +
+      "gh workflow run visual-pictures.yml --ref <branch>, then scripts/visual-pictures.sh fetch <run-id> (docs/web.md, \"Linux pictures\")",
+  );
+}
+
 export default defineConfig({
   // Never let Playwright run git in this checkout: in a pull request on GitHub Actions it fetches the base
   // with --depth=1, which makes the checkout shallow (tests/unit/test_hosted_ci.py, docs/ci.md).
   captureGitInfo: { commit: false, diff: false },
   testDir: "./visual",
   outputDir: OUT,
-  // Pictures are per platform: font rendering differs between macOS and Linux (docs/web.md, "Visual tests").
+  // {platform} is always linux (the check above): fonts render differently on each platform (docs/web.md, "Visual tests").
   // VISUAL_SNAPSHOTS points a run at other pictures (tests/e2e/us-75-visual-stories.sh checks a picture that differs).
   snapshotPathTemplate: `${process.env.VISUAL_SNAPSHOTS ?? "{testDir}/__screenshots__"}/{testFileName}/{arg}-{projectName}-{platform}{ext}`,
   // A visual test never writes to the server (it patches GET answers instead), so tests run side by side.
