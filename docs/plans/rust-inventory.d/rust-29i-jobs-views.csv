@@ -1,0 +1,1 @@
+crates/web/src/jobs_views.rs,port,rust-25,Native job-hunt GET views with Python fallback: GET /api/jobs (filters and Want scores and ratings and the Notion board); GET /api/interviews and /api/interviews/<company> from the checkout interview knowledge
