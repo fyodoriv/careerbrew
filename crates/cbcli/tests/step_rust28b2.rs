@@ -533,7 +533,9 @@ fn work_collect_with_a_source_that_has_no_kind() {
         ],
     );
     assert_same(&h, &["work", "collect"], true, "work.collect");
-    let h = home(
+    // A `git` source in a folder that does not exist: the system `git`
+    // fails, and both sides record its error (rust-28, #505).
+    let mut h = home(
         "rust28b2-collect-git",
         &[
             ZONE,
@@ -544,7 +546,8 @@ fn work_collect_with_a_source_that_has_no_kind() {
             ),
         ],
     );
-    assert_refused(&h, &["work", "collect"], "work.collect git");
+    no_python(&mut h);
+    assert_same(&h, &["work", "collect"], true, "work.collect git");
     // No source at all: run pages on, nothing new (rust-28, #452).
     let h = home("rust28b2-collect-none", &[ZONE, PLAIN]);
     assert_same(&h, &["work", "collect"], true, "work.collect none");
@@ -731,7 +734,7 @@ fn work_collect_in_a_sealed_home_and_with_an_example_profile() {
     fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
     assert_same(&h, &["work", "collect"], true, "example profile");
 
-    // A real term in the list: `privacy.redact` could change a line.
+    // A real term in the list: every printed line is redacted with it.
     let mut h = home(
         "rust28m-collect-term",
         &[
@@ -742,7 +745,8 @@ fn work_collect_in_a_sealed_home_and_with_an_example_profile() {
         ],
     );
     fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
-    assert_refused(&h, &["work", "collect"], "a sensitive term");
+    no_python(&mut h);
+    assert_same(&h, &["work", "collect"], true, "a sensitive term");
 }
 
 /// rust-28 (#452): the native side runs the whole usual `work collect`
@@ -767,4 +771,322 @@ fn work_collect_never_needs_python() {
         "/nonexistent/python".to_owned(),
     ));
     assert_same(&h, &["work", "collect"], true, "no python, gh fails");
+}
+
+/// The native side may not hand any part of these runs to Python.
+fn no_python(h: &mut Home) {
+    with_env(h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+}
+
+/// rust-28 (#505): a real name in `profile.yaml` and a term in the list.
+/// Every printed line, source error and summary field is redacted with
+/// them, as Python's `say`, `collect` and `report._clean` do; the page
+/// itself is not.
+#[test]
+fn work_collect_redacts_every_line_with_the_profile_terms() {
+    strict(NOW);
+    const PROFILE: (&str, &str) = (
+        "profile.yaml",
+        "name: Synth Person\nemployer: Synthcorp Labs\nsensitive: [synthcodename]\n",
+    );
+    let error = "token for Synth Person at Synthcorp Labs expired (synthcodename)";
+    let homes = [
+        home(
+            "rust28m-collect-name-off",
+            &[COLLECT, PLAIN, GH_SOURCE, PROFILE],
+        ),
+        home("rust28m-collect-name-on", &[ZONE, PLAIN, GH_SOURCE, PROFILE]),
+    ];
+    for mut h in homes {
+        fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+        no_python(&mut h);
+        assert_same(&h, &["work", "collect"], true, "real name, gh works");
+        fake_tools(&mut h, &[("gh", &gh_error(error))]);
+        assert_same(&h, &["work", "collect"], true, "real name in gh's error");
+    }
+}
+
+/// A fake `git`: `rev-parse` names one commit (and fails for a folder named
+/// `other-repo`, with a term in its error); `log` prints `git-log.txt`.
+const FAKE_GIT: &str = "case \"$3\" in\nrev-parse) case \"$2\" in */other-repo) echo 'fatal: not a git repository (synthcodename)' >&2; exit 128 ;; esac; echo 2222222222222222222222222222222222222222 ;;\nlog) cat \"$(dirname \"$0\")/git-log.txt\" ;;\n*) exit 1 ;;\nesac";
+
+/// Three commits by two authors, with `--numstat` lines (a binary file
+/// counts as a file with no lines).
+const GIT_LOG: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u{1f}2026-11-19T10:00:00+00:00\u{1f}me@example.test\u{1f}fix(api): latency incident\n3\t1\tsrc/a.py\n-\t-\tdocs/b.png\n\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\u{1f}2026-11-18T09:00:00-05:00\u{1f}other@example.test\u{1f}docs: notes\n10\t2\tREADME.md\n\ncccccccccccccccccccccccccccccccccccccccc\u{1f}2026-11-17T08:00:00+00:00\u{1f}me@example.test\u{1f}feat: design rfc\n1\t0\tx.txt\n12\t4\ty.txt";
+
+/// A `git` source under `~` with one author, a `gh` source, a `git`
+/// source with no author list, and one whose `git` fails.
+const GIT_SOURCES: (&str, &str) = (
+    "work/sources.yaml",
+    "sources:\n- kind: git\n  path: ~/synth-repo\n  authors: [me@example.test]\n- kind: gh\n- kind: git\n  path: /nonexistent-synthetic/all-repo\n- kind: git\n  path: /nonexistent-synthetic/other-repo\n  authors: []\n",
+);
+
+fn git_home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
+    let mut h = home(id, files);
+    fake_tools(&mut h, &[("git", FAKE_GIT), ("gh", &gh(PRS, 0))]);
+    std::fs::write(h._dir.path().join("fake-bin/git-log.txt"), GIT_LOG).unwrap();
+    no_python(&mut h);
+    h
+}
+
+/// One run, and the `store.cached` entries it left: each file's name and
+/// its text from `"value"` on (the `at` before it is the wall clock).
+fn observe_cache(h: &Home, args: &[&str], side: &Side) -> (Observed, Vec<String>) {
+    let mut seen = observe(h, args, side);
+    let mut cache = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(h.data.join("cache")) {
+        for entry in entries {
+            let path = entry.unwrap().path();
+            let text = std::fs::read_to_string(&path).unwrap();
+            let at = text.find("\"value\"").expect("a cache entry has a value");
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            cache.push(format!("{name} {}", &text[at..]));
+        }
+    }
+    cache.sort();
+    seen.files.retain(|line| !line.starts_with("cache/"));
+    (seen, cache)
+}
+
+/// `assert_same` for a run that writes a new cache entry.
+fn assert_same_cached(h: &Home, args: &[&str], label: &str) {
+    let (want, want_cache) = observe_cache(h, args, &Side::Python);
+    assert!(!want_cache.is_empty(), "{label}: Python cached nothing");
+    let (direct, direct_cache) = observe_cache(h, args, &Side::Native);
+    assert_ne!(direct.code, Some(64), "{label}: refused natively");
+    assert_eq!(direct, want, "{label}: natively");
+    assert_eq!(direct_cache, want_cache, "{label}: cache natively");
+    let (console, console_cache) = observe_cache(h, args, &Side::Console);
+    assert_eq!(console, want, "{label}: via the console script");
+    assert_eq!(console_cache, want_cache, "{label}: cache via the console");
+}
+
+/// rust-28 (#505): `git` sources run natively, as `collect_git` does:
+/// `rev-parse`, the log with `--numstat`, the author filter, the
+/// `store.cached` entry (written on a miss, read on a hit), the tags, and
+/// a failing `git` recorded (and redacted) as a source error.
+#[test]
+fn work_collect_reads_git_sources() {
+    strict(NOW);
+    const TERMS: (&str, &str) = ("sensitive-terms.txt", "synthcodename\n");
+    let h = git_home(
+        "rust28m-collect-git-off",
+        &[COLLECT, PLAIN, GIT_SOURCES, TERMS],
+    );
+    assert_same_cached(&h, &["work", "collect"], "git, pages off");
+    let h = git_home(
+        "rust28m-collect-git-on",
+        &[ZONE, PLAIN, GIT_SOURCES, TERMS],
+    );
+    assert_same_cached(&h, &["work", "collect"], "git, pages on");
+
+    // A cache hit: the entry a first Python run wrote is read back, and
+    // `git log` is not run again (it now fails).
+    let mut h = git_home(
+        "rust28m-collect-git-hit",
+        &[ZONE, PLAIN, GIT_SOURCES, TERMS],
+    );
+    let first = python(&h, &["work", "collect"])
+        .env("CAREERBREW_NATIVE", "off")
+        .output()
+        .unwrap();
+    assert_eq!(first.status.code(), Some(1), "{first:?}");
+    for entry in std::fs::read_dir(h.data.join("cache")).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let text = std::fs::read_to_string(&path).unwrap();
+        add_data(&h, &format!("cache/{name}"), &text);
+    }
+    let fail_log = FAKE_GIT.replace("log) cat", "log) exit 3; cat");
+    fake_tools(&mut h, &[("git", &fail_log)]);
+    assert_same(&h, &["work", "collect"], true, "git cache hit");
+
+    // `git` itself is missing: Python records the `FileNotFoundError`.
+    let mut h = git_home(
+        "rust28m-collect-git-missing",
+        &[COLLECT, PLAIN, GIT_SOURCES, TERMS],
+    );
+    let only_gh = h._dir.path().join("only-gh");
+    std::fs::create_dir_all(&only_gh).unwrap();
+    std::fs::copy(h._dir.path().join("fake-bin/gh"), only_gh.join("gh")).unwrap();
+    h.path = only_gh.display().to_string();
+    assert_same(&h, &["work", "collect"], true, "no git");
+}
+
+/// The summary and page of one earlier run in `out/reports`.
+fn add_page(h: &Home, id: &str, run: &str, seq: u32, at: &str) {
+    add_data(
+        h,
+        &format!("out/reports/{id}.json"),
+        &format!("{{\"at\": \"{at}\", \"run\": \"{run}\", \"seq\": {seq}}}"),
+    );
+    add_data(h, &format!("out/reports/{id}.html"), "<p>an earlier run</p>\n");
+}
+
+/// rust-28 (#505): the run-page store: 21 earlier `work collect` pages,
+/// a newer page of another run (whose `seq` the new page follows), and a
+/// page with this second's base id (so the new id takes its `seq`). The
+/// three oldest `work collect` pages are pruned on both sides.
+#[test]
+fn work_collect_writes_into_a_full_page_store() {
+    strict(NOW);
+    let mut h = home("rust28m-collect-store", &[ZONE, PLAIN, GH_SOURCE]);
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    no_python(&mut h);
+    for n in 1..=21u32 {
+        add_page(
+            &h,
+            &format!("work-collect-20261101-0900{n:02}"),
+            "work-collect",
+            n,
+            &format!("2026-11-01T09:00:{n:02}+00:00"),
+        );
+    }
+    add_page(
+        &h,
+        "day-plan-20261102-090000",
+        "day-plan",
+        50,
+        "2026-11-02T09:00:00+00:00",
+    );
+    add_page(
+        &h,
+        "work-collect-20261120-090000",
+        "work-collect",
+        22,
+        "2026-11-20T09:00:00+00:00",
+    );
+    assert!(assert_same(&h, &["work", "collect"], true, "page store"));
+    let seen = observe(&h, &["work", "collect"], &Side::Native);
+    let pages = seen
+        .files
+        .iter()
+        .filter(|line| line.starts_with("out/reports/work-collect-") && line.contains(".json "))
+        .count();
+    assert_eq!(pages, 20, "{:?}", seen.files);
+    assert!(
+        seen.stdout
+            .contains("out/reports/work-collect-20261120-090000-51.html"),
+        "{}",
+        seen.stdout
+    );
+}
+
+/// Runs `argv` under a pseudo-terminal and prints what it wrote (with
+/// `\r\n` as `\n`); exits with its exit code.
+const PTY: &str = "import os, pty, sys\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[1], sys.argv[1:])\nout = b''\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
+
+/// `observe` with stdout on a terminal.
+fn observe_tty(h: &Home, args: &[&str], side: &Side) -> Observed {
+    restore(h);
+    let py = repo().join(".venv/bin/python");
+    let mut cmd = std::process::Command::new(&py);
+    cmd.arg("-c").arg(PTY);
+    match side {
+        Side::Python | Side::Console => {
+            cmd.arg(&py).args(["-m", "careerbrew"]).args(args);
+        }
+        Side::Native => {
+            cmd.arg(BIN).args(args);
+        }
+    }
+    base(&mut cmd, h);
+    match side {
+        Side::Python => {
+            cmd.env("CAREERBREW_NATIVE", "off");
+        }
+        Side::Console => {
+            cmd.env("CAREERBREW_NATIVE_BIN", BIN);
+        }
+        Side::Native => {}
+    }
+    let output = cmd.output().unwrap();
+    let mut files = Vec::new();
+    walk(&h.data, &h.data, &mut files);
+    files.sort();
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .map(normalize)
+        .collect();
+    Observed {
+        code: output.status.code(),
+        stdout: String::from_utf8(output.stdout).unwrap(),
+        files,
+        events,
+    }
+}
+
+fn assert_same_tty(h: &Home, args: &[&str], label: &str) {
+    let want = observe_tty(h, args, &Side::Python);
+    let direct = observe_tty(h, args, &Side::Native);
+    assert_ne!(direct.code, Some(64), "{label}: refused natively");
+    assert_eq!(direct, want, "{label}: natively");
+    let console = observe_tty(h, args, &Side::Console);
+    assert_eq!(console, want, "{label}: via the console script");
+}
+
+fn assert_refused_tty(h: &Home, args: &[&str], label: &str) {
+    let direct = observe_tty(h, args, &Side::Native);
+    assert_eq!(direct.code, Some(64), "{label}: served natively");
+    assert!(
+        direct.stdout.is_empty() && direct.events.is_empty(),
+        "{label}: {direct:?}"
+    );
+}
+
+/// rust-28 (#505): `work collect` on a terminal with a projects file. The
+/// project memory plan is built as `memory_sync.sync_out` builds it; an
+/// empty plan (no project with a notes file matches, or the match's notes
+/// file is a `MEMORY.md` index) is served natively. A plan that would
+/// write a note still goes to Python.
+#[test]
+fn work_collect_on_a_terminal_with_projects() {
+    strict(NOW);
+    let mut h = home(
+        "rust28m-collect-tty",
+        &[
+            ZONE,
+            PLAIN,
+            GH_SOURCE,
+            (
+                "work/projects.yaml",
+                "projects:\n  synth:\n    sources:\n    - kind: repo\n      ref: synth/repo\n",
+            ),
+        ],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    no_python(&mut h);
+    assert_same_tty(&h, &["work", "collect"], "terminal, no notes file");
+
+    let mut h = home(
+        "rust28m-collect-tty-index",
+        &[
+            COLLECT,
+            PLAIN,
+            GH_SOURCE,
+            (
+                "work/projects.yaml",
+                "projects:\n  synth:\n    memory: /nonexistent-synthetic/MEMORY.md\n    sources:\n    - kind: repo\n      ref: synth/repo\n",
+            ),
+        ],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    no_python(&mut h);
+    assert_same_tty(&h, &["work", "collect"], "terminal, an index file");
+
+    let mut h = home(
+        "rust28m-collect-tty-note",
+        &[
+            ZONE,
+            PLAIN,
+            GH_SOURCE,
+            (
+                "work/projects.yaml",
+                "projects:\n  synth:\n    memory: /nonexistent-synthetic/notes.md\n    sources:\n    - kind: repo\n      ref: synth/repo\n",
+            ),
+        ],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    assert_refused_tty(&h, &["work", "collect"], "terminal, a note to write");
 }

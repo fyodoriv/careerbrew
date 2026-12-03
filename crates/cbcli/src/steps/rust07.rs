@@ -167,7 +167,7 @@ fn example_files(base: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Option<()> 
 /// True when `privacy.sensitive_terms` finds no term in this
 /// `sensitive-terms.txt` text (lines that are empty, comments, or shorter
 /// than three characters).
-pub(super) fn no_terms_in_list(text: &str) -> bool {
+fn no_terms_in_list(text: &str) -> bool {
     text.split('\n').all(|line| {
         let line = line.trim();
         line.is_empty() || line.starts_with('#') || line.chars().count() < 3
@@ -177,7 +177,7 @@ pub(super) fn no_terms_in_list(text: &str) -> bool {
 /// True when `privacy.sensitive_terms` takes no term from this
 /// `profile.yaml` text: name, employer and email are absent, short, not
 /// text, or placeholders, and `sensitive` holds no text of three or more.
-pub(super) fn no_terms_in_profile(text: &str) -> bool {
+fn no_terms_in_profile(text: &str) -> bool {
     let Ok(value) = careerbrew_vault::json_yaml::yaml_read(text) else {
         return false;
     };

@@ -167,9 +167,10 @@ fn work_linkedin_usual_runs() {
         true,
         "blocked",
     );
-    // The model step: no local model answers on the runner, so both
-    // sides log `llm.unavailable` and keep the fallback intro.
-    let h = home("rust28m-linkedin-model", &[ZONE, PLAIN, EVIDENCE]);
+    // The model step with a route whose endpoint refuses the connection:
+    // both sides log `llm.unavailable` and keep the fallback intro.
+    let mut h = home("rust28m-linkedin-model", &[ZONE, PLAIN, EVIDENCE]);
+    model_repo(&mut h, closed_port());
     assert_same(&h, &["work", "linkedin", "--show"], true, "model route");
 }
 
@@ -234,11 +235,120 @@ fn work_linkedin_never_needs_python() {
         &[LLM_OFF],
     ));
     assert_same(&h, &["work", "linkedin", "--show"], true, "no python");
-    let h = no_python(home(
-        "rust28m-linkedin-no-python-model",
-        &[ZONE, PLAIN, EVIDENCE],
-    ));
+    let mut h = home("rust28m-linkedin-no-python-model", &[ZONE, PLAIN, EVIDENCE]);
+    model_repo(&mut h, closed_port());
+    let h = no_python(h);
     assert_same(&h, &["work", "linkedin"], true, "no python, model");
+}
+
+/// A port nothing listens on: it was bound, then let go.
+fn closed_port() -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.local_addr().unwrap().port()
+}
+
+/// A fake OpenAI-compatible model on a local port: it answers every
+/// `POST /v1/chat/completions` with `answer`.
+fn fake_model(answer: &'static str) -> u16 {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let body = serde_json::json!({
+        "choices": [{"message": {"role": "assistant", "content": answer}}]
+    })
+    .to_string();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+            let mut seen = Vec::new();
+            let mut chunk = [0u8; 4096];
+            let mut need = None;
+            loop {
+                if let Some(need) = need {
+                    if seen.len() >= need {
+                        break;
+                    }
+                } else if let Some(end) = seen.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let head = String::from_utf8_lossy(&seen[..end]).to_ascii_lowercase();
+                    let length = head
+                        .lines()
+                        .find_map(|line| line.strip_prefix("content-length:"))
+                        .and_then(|value| value.trim().parse::<usize>().ok())
+                        .unwrap_or(0);
+                    need = Some(end + 4 + length);
+                    continue;
+                }
+                match stream.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => seen.extend_from_slice(&chunk[..n]),
+                }
+            }
+            let reply = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(reply.as_bytes());
+            let _ = stream.flush();
+        }
+    });
+    port
+}
+
+/// Points both sides at a synthetic checkout whose `config/models.yaml`
+/// has one private local route on `port`: a copy of `src/careerbrew` and
+/// `config`, and links to the rest of this checkout.
+fn model_repo(h: &mut Home, port: u16) {
+    let dir = h._dir.path().join("repo");
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    for entry in std::fs::read_dir(repo()).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name();
+        if name == "src" || name == "config" {
+            continue;
+        }
+        std::os::unix::fs::symlink(entry.path(), dir.join(&name)).unwrap();
+    }
+    copy_tree(&repo().join("src/careerbrew"), &dir.join("src/careerbrew"));
+    copy_tree(&repo().join("config"), &dir.join("config"));
+    std::fs::write(
+        dir.join("config/models.yaml"),
+        format!(
+            "routes:\n  - name: local\n    provider: ollama\n    base_url: http://127.0.0.1:{port}/v1\n    model: synthetic:1b\n    private_data: true\n"
+        ),
+    )
+    .unwrap();
+    let dir = dir.display().to_string();
+    with_env(h, "PYTHONPATH", &format!("{dir}/src"));
+    with_env(h, "CAREERBREW_NATIVE_REPO", &dir);
+    with_env(h, "NO_PROXY", "*");
+    with_env(h, "no_proxy", "*");
+}
+
+/// rust-28 (#505): the model step with a model that answers: both sides
+/// log `llm.call` on the local route and use its sentence as the intro of
+/// `out/linkedin.md` and the printed block.
+#[test]
+fn work_linkedin_with_a_model_that_answers() {
+    strict(NOW);
+    let port = fake_model("Built synthetic billing tools for an online shop.");
+    let mut h = home("rust28m-linkedin-answer", &[ZONE, PLAIN, EVIDENCE]);
+    model_repo(&mut h, port);
+    let h = no_python(h);
+    assert_same(&h, &["work", "linkedin", "--show"], true, "model answers");
+    let seen = observe(&h, &["work", "linkedin", "--show"], &Side::Native);
+    assert!(
+        seen.events
+            .iter()
+            .any(|row| row.contains("llm.call") && row.contains("local")),
+        "{:?}",
+        seen.events
+    );
+    assert!(
+        seen.stdout.contains("synthetic billing tools"),
+        "{}",
+        seen.stdout
+    );
 }
 
 /// Two saved projects with fixed identities (#452).

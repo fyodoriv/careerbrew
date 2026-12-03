@@ -3858,24 +3858,30 @@ Tests: `crates/cbcli/tests/step_rust28b2.rs`.
 
 **work.collect since rust-28 (#452, `steps/rust28b2_collect.rs`).** The
 native side runs the usual `work collect` itself: every `kind: gh` source
-(`author`, `limit`, `host` as `GH_HOST`), other kinds that Python skips,
-new and replaced rows through the vault store's `upsert_jsonl` in a
-plain-text or sealed home, a failing or missing `gh` as a source error
-(the `work.collect.error` row, exit 1), and the run page (or, with
-`run_pages` off, the evidence and source error lines). A `profile.yaml` or
-`sensitive-terms.txt` that gives `privacy.redact` no term (the unedited
-examples) is served too. Python still runs: `git`, `command` and connector
-sources, a plugin, a work feed, a sensitive term, project memory notes that
-could be written (a terminal with a projects file), and a `gh` answer or
-stored row this port does not read or write back the same way (a float, a
-number in a version field, a rare line break).
+(`author`, `limit`, `host` as `GH_HOST`), every `kind: git` source
+(`rev-parse`, the log with `--numstat`, the `authors` filter, and the
+`store.cached` entry, written on a miss and read on a hit), other kinds
+that Python skips, new and replaced rows through the vault store's
+`upsert_jsonl` in a plain-text or sealed home, a failing or missing tool as
+a source error (the `work.collect.error` row, exit 1), and the run page
+(or, with `run_pages` off, the evidence and source error lines). Every
+printed line, source error and summary field is redacted with the terms of
+`sensitive-terms.txt` and `profile.yaml`, as Python's are (#505). On a
+terminal with `project_memory_sync` on, it builds the project memory plan
+as `memory_sync.sync_out` does and serves the run when the plan is empty.
+Python still runs: `command` and connector sources, a plugin, a work feed,
+a memory plan that would write a note (the note writer is not ported), and
+a tool answer or stored row this port does not read or write back the same
+way (a float, a number in a version field, a rare line break, a log line
+with too few fields).
 
 **work.linkedin since rust-28 (#452, `steps/rust28m_linkedin.rs`).** The
 native side runs the usual `work linkedin` itself: the block from
 `careerbrew_career::linkedin::compose` (the model step is
 `careerbrew_voice::models::complete` on the business routes, so it logs
 `llm.call` or `llm.unavailable` and keeps the fallback intro when no model
-answers), `out/linkedin.md`, the metric row, the `work.linkedin` event,
+answers; a fake local model in the tests pins both the `llm.call` and the
+`llm.unavailable` paths, #505), `out/linkedin.md`, the metric row, the `work.linkedin` event,
 `--role`, `--max`, `--since` and `--show`, a sealed home, and the leak check
 error (exit 2). Every printed line is redacted with the same terms, so a
 terms list or a profile is served too. Python still runs: `--pack`, a
