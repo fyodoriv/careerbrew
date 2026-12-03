@@ -305,7 +305,7 @@ fn the_usual_start_wakes_the_watcher_and_refreshes_like_python() {
 }
 
 /// Python runs the rest: a rebuild with a task list, and a stored open
-/// question.
+/// question that no rebuild drops (`--no-refresh`).
 #[test]
 fn a_refresh_it_cannot_match_goes_to_python() {
     strict(NOW);
@@ -338,10 +338,12 @@ fn a_refresh_it_cannot_match_goes_to_python() {
         },
         false,
     );
-    assert_refused(&question, ARGS, "open question");
     assert_refused(
         &question,
         &["start", "--no-watch", "--no-web", "--no-refresh"],
         "open question, no refresh",
     );
+    // The rebuild drops a stored open question that is no longer a
+    // candidate, as `inbox._merge` does, so that start is served.
+    same(&question, ARGS, false, "stale open question");
 }
