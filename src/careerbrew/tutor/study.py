@@ -27,7 +27,7 @@ import math
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import yaml
 from fsrs import Card, Rating, Scheduler
@@ -111,16 +111,25 @@ def rating(correct: bool, confidence: int) -> str:
     return "hard" if confidence <= 2 else "good" if confidence == 3 else "easy"
 
 
+def _card(state: dict[str, Any]) -> Card:
+    """py-fsrs types its state as a TypedDict; careerbrew stores it as plain JSON."""
+    return Card.from_dict(cast(Any, state))
+
+
+def _plain(card: Card) -> dict[str, Any]:
+    return cast(dict[str, Any], card.to_dict())
+
+
 def fsrs_review(state: dict[str, Any] | None, grade: str, at: datetime) -> dict[str, Any]:
-    card, _ = Scheduler().review_card(Card.from_dict(state) if state else Card(), RATINGS[grade], review_datetime=at)
-    return card.to_dict()
+    card, _ = Scheduler().review_card(_card(state) if state else Card(), RATINGS[grade], review_datetime=at)
+    return _plain(card)
 
 
 def fsrs_recall(state: dict[str, Any] | None, at: datetime) -> float | None:
     """FSRS's probability that the owner recalls the item now; None for an item never reviewed."""
     if not state:
         return None
-    card = Card.from_dict(state)
+    card = _card(state)
     if card.stability is None:
         return None
     return float(Scheduler().get_card_retrievability(card, current_datetime=at))
@@ -135,7 +144,7 @@ def _state(key: str, card_states: dict[str, Card], screen_states: dict[str, dict
     source, _, ident = key.partition(":")
     if source == "card":
         c = card_states.get(ident)
-        return c.to_dict() if c else None
+        return _plain(c) if c else None
     return screen_states.get(ident)
 
 
@@ -268,7 +277,7 @@ def _pick(group: str, pool: dict[str, dict[str, Any]], card_states: dict[str, Ca
         if not st:
             fresh.append(k)
             continue
-        d = Card.from_dict(st).due
+        d = _card(st).due
         (due if d <= at else rest).append((d, k))
     if due:
         return min(due)[1]
