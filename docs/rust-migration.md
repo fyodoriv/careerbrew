@@ -3641,6 +3641,23 @@ typing `careerbrew work focus` in a shell) still runs in Python, because
 Python then shows task titles (`may_show_business()`); only agent and piped
 runs reach Rust.
 
+**rust-29g, real-home inputs (#452):** `work focus`, `day pm-grade` and
+`day send` now also run in Rust when the inbox holds decided items. The
+port reads each item's `decided_at`, the `decided_group` of one Accept all
+or Dismiss all, and `day/signal-resets.json`, and sorts the open questions
+by `signals.weights`, as `inbox.open_items` does. It serves the `pm_slack`
+and `timezone` settings (a zone name `chrono_tz` knows), and it skips
+`telemetry.json`, `day/loops.json` and `work/feed/feed-cycle.json`, which
+these commands never read. `day pm-grade --record` keeps the tagged lines
+as evidence (`ladder_grade.record`, one `work.note` row each). `day send
+--text` runs the content checks and the unlinked-reference refusal
+(`crates/day/src/pm_checks.rs`) for printable ASCII text plus a few marks.
+Still in Python: `day send --yes` (no native Slack client exists on main),
+other text, results, a calendar, projects, the feed, evidence, goals,
+`project_priority`, another ladder, tasks with links or impact records, a
+terminal stdout, and `day run --json` (its start of day runs the shell and
+MCP preflight). Test: `crates/cbcli/tests/step_rust29g.rs`.
+
 **rust-28b3 (2026-12-01, #452).** `learn.replay.measure` now runs its real
 cases in Rust: Python is no longer the orchestrator. The other four keep the
 narrow forms above. Test: `replay_measure_runs_real_prs` (a fake git and a fake
