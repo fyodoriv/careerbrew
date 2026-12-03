@@ -226,7 +226,8 @@ fn a_missing_python_refuses_the_hand_over() {
     let h = prepare_setup(&Setup {
         id: "rust28a-nopython",
         cli: &[],
-        files: &[ZONE, PLAIN],
+        // An evidence source keeps the online checkup in Python.
+        files: &[ZONE, PLAIN, ("work/sources.yaml", "sources: []\n")],
     });
     for args in [vec!["start", "--no-watch"], vec!["checkup"]] {
         let mut cmd = Command::new(BIN);
