@@ -1061,7 +1061,13 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     let pages = flag("run_pages")?;
     let memory_sync = flag("project_memory_sync")?;
     // `may_show_business`: a terminal (no plugin policy, no web request here).
-    let allowed = ctx.env.stdout_is_terminal;
+    // The console script captures this binary's output, so it says whether
+    // its own stdout is a terminal.
+    let allowed = match std::env::var("CAREERBREW_NATIVE_STDOUT_TTY").as_deref() {
+        Ok("1") => true,
+        Ok("0") => false,
+        _ => ctx.env.stdout_is_terminal,
+    };
 
     let path = root.join("work").join("evidence.jsonl");
     let have = jsonl_rows(&store, &path)?;
