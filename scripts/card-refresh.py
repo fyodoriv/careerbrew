@@ -344,7 +344,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{'dry run: ' if a.dry_run else ''}private cards removed again {r2['removed']}, rewritten again {r2['rewritten']}")
         return 0
     src = Path(a.plan)
-    plan = yaml.safe_load(src.read_text(encoding="utf-8")) or []
+    plan = yaml.safe_load(store.read_text(src) or "") or []  # a private plan may be encrypted
     try:
         res = apply(plan, a.dry_run)
     except PlanError as err:

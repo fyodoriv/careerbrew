@@ -64,6 +64,7 @@ cards:
   match:
   - 18d4daf787b4
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-e333a4e01285
   question: How do you give effective feedback?
   answer: 'Give feedback soon, privately for criticism, and specifically: describe the situation, the
@@ -131,6 +132,7 @@ cards:
   match:
   - 6edbe7a40af8
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-3967c7dd0344
   question: How do you keep a team's code easy to maintain?
   answer: Agree on shared conventions and automate them with formatters and linters, keep a strong test
@@ -207,6 +209,7 @@ cards:
   match:
   - 4225682568bb
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-87471583e135
   question: How do you lead a team that is new to you?
   answer: 'Spend the first weeks listening and learning: 1:1s, the system, the backlog, past incidents,
@@ -265,7 +268,10 @@ cards:
     '
   match:
   - 61437ed3e79a
+  - a1e2beb8d745
+  - d703d5ea8a3e
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-6f46e9cc252d
   question: How do you make your team more productive?
   answer: 'Find and remove the biggest bottlenecks: unclear priorities, too much work in progress, slow
@@ -330,6 +336,7 @@ cards:
   match:
   - a20848296d7a
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-004885bd5361
   question: How do you manage and reduce technical debt?
   answer: Make debt visible in a register with its cost to the business, prioritise the items that slow
@@ -362,6 +369,7 @@ cards:
   match:
   - 88873e93ea60
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-0edbf47831fd
   question: How do you manage high performers?
   answer: 'Keep high performers challenged and growing: give them ambitious, visible problems, autonomy,
@@ -424,6 +432,74 @@ cards:
   match:
   - 0edbf47831fd
   prompt: 1f344914
+  refreshed: 835056fa
+- id: kb-e32166b5aa2d
+  question: How do you migrate a critical system to a new one without a risky big-bang cutover?
+  answer: 'Migrate incrementally: put a routing layer in front (strangler fig), move one slice at a time,
+    and dual-write or backfill data. Verify by shadow-reading or comparing outputs from both systems before
+    switching reads, ramp traffic gradually with a fast rollback, and delete the old path only after a
+    quiet period. It takes longer but each step is reversible.'
+  topic: tech lead
+  tags:
+  - migration
+  - strangler-fig
+  - risk-management
+  - technical-leadership
+  explanation: '## In plain words
+
+    Replacing an important system all at once is risky: if the new one fails, everything fails, and rolling
+    back may be impossible. An incremental migration moves small pieces one at a time, checks each piece
+    against the old system, and keeps a way back at every step.
+
+
+    ## How it works
+
+    - **Routing layer**: a proxy, API gateway, or feature flag decides whether each request goes to the
+    old or the new system. This is the strangler fig pattern: the new system grows around the old one
+    until the old one can be removed.
+
+    - **Data**: backfill historical data, then keep both stores in sync with dual writes or change data
+    capture.
+
+    - **Verify**: send real traffic to both and compare results (shadow reads or "dark launches"), fix
+    differences, and track the mismatch rate.
+
+    - **Ramp**: switch reads for 1%, then 10%, then 100% of traffic, watching error rates and latency,
+    with a one-step rollback.
+
+    - **Finish**: stop writing to the old system, keep it read-only for a while, then delete it. Unfinished
+    migrations that leave two systems running forever are a common failure.
+
+
+    ## Example
+
+    Moving user profiles from a monolith''s database to a new service: the new service backfills profiles,
+    consumes change events to stay current, and serves shadow reads compared against the monolith for
+    two weeks until mismatches reach zero. Reads then switch tenant by tenant. Writes switch last, and
+    the old table is dropped a month later.
+
+
+    ## Common mistakes
+
+    - No measurable done criteria, so the migration never ends.
+
+    - Switching reads and writes at the same time.
+
+    - Underestimating the long tail: rare data shapes and forgotten consumers of the old system.
+
+
+    ## In the interview
+
+    Show the plan as phases, each with a verification signal and a rollback. Mention how you keep other
+    teams informed and how you get the last consumers off the old system. Staff+ interviewers listen for
+    risk management, communication, and finishing what you start.
+
+    Reference: https://martinfowler.com/bliki/StranglerFigApplication.html
+
+    '
+  match: []
+  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-0d5a14103700
   question: How do you onboard new engineers effectively?
   answer: Prepare before day one, give a clear 30-60-90 day plan, assign a buddy, make local setup fast
@@ -499,6 +575,72 @@ cards:
   match:
   - 136358119c44
   prompt: 1f344914
+  refreshed: 835056fa
+- id: kb-75fc277556f7
+  question: How does a tech lead's role differ from an engineering manager's?
+  answer: 'The tech lead owns technical direction and delivery: architecture, design quality, breaking
+    down work, and mentoring through code and reviews, while still coding. The engineering manager owns
+    people: hiring, growth, performance, and team health. They share planning and partner closely.'
+  topic: tech lead
+  tags:
+  - tech-lead
+  - roles
+  - technical-leadership
+  - team
+  explanation: '## In plain words
+
+    A tech lead (TL) is the person who makes sure the team builds things the right way technically. The
+    role is about leadership through technical judgment, not about being the fastest coder.
+
+
+    ## How it works
+
+    - **Technical direction**: architecture, design reviews, technology choices, decision records.
+
+    - **Quality**: standards for tests, reviews, reliability, and security.
+
+    - **Execution**: break projects into tasks, identify risks, coordinate dependencies with other teams.
+
+    - **People**: mentor, pair, delegate interesting work, grow future leads.
+
+    - **Partnership**: work with the product manager on scope and feasibility, and with the engineering
+    manager on staffing and process.
+
+    - **Coding**: stays hands-on, but avoids being a bottleneck on critical tasks.
+
+    Differences: an engineering manager owns people management (reviews, hiring, careers); a staff engineer
+    often works across several teams. In some companies the TL and EM roles are combined.
+
+
+    ## Example
+
+    Fictional week of a tech lead: reviews two design docs, pairs with a new engineer on a tricky bug,
+    breaks the next project into milestones with the PM, flags an API dependency risk to another team,
+    and writes some code on a non-blocking internal tool.
+
+
+    ## Common mistakes
+
+    - Taking all the hard tasks personally.
+
+    - Making decisions without the team''s input.
+
+    - Ignoring communication outside the team.
+
+    - Confusing the role with people management.
+
+
+    ## In the interview
+
+    Interviewers score understanding of the role''s balance between code, design, and people. Expect "how
+    do you split your time?" and "how do you work with your EM and PM?" Mention leading through influence.
+
+    '
+  match:
+  - 52f68e242309
+  - fa589a30fede
+  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-bc081c262aee
   question: How is a staff engineer different from a senior engineer?
   answer: 'A senior engineer delivers complex work independently and leads within a team. A staff engineer
@@ -570,11 +712,13 @@ cards:
   match:
   - f7f8cb1cb42e
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-a16acf0ab4af
-  question: How should a team handle production incidents?
-  answer: Detect quickly, declare an incident, assign clear roles such as an incident commander and a
-    communications lead, mitigate first to restore service, then find root cause. Communicate status regularly,
-    and afterwards run a blameless postmortem with tracked action items.
+  question: How should a team run a production incident, from page to postmortem?
+  answer: 'Declare an incident and assign roles: an incident commander who coordinates, plus communications
+    and operations leads. Mitigate before root-causing: roll back, fail over, or shed load. Diagnose with
+    metrics, traces, and recent changes, update stakeholders on a fixed cadence, then run a blameless
+    postmortem with owned, tracked action items.'
   topic: tech lead
   tags:
   - incident-management
@@ -652,70 +796,10 @@ cards:
 
     '
   match:
+  - 6ea21283bbf7
   - f67fb96fa916
   prompt: 1f344914
-- id: kb-6d87e07917fd
-  question: Tell me about a time you drove an operational excellence improvement on your team.
-  answer: Pick a measurable operational problem such as noisy alerts, slow incident recovery, or flaky
-    deploys, show how you quantified it, got the team on board, made systemic fixes, and measured the
-    result. End with how you made the improvement stick.
-  topic: tech lead
-  tags:
-  - operational-excellence
-  - reliability
-  - behavioral
-  - on-call
-  explanation: '## In plain words
-
-    Operational excellence means running systems reliably and efficiently: good monitoring, smooth deploys,
-    fast recovery, and few repeat incidents. This question tests whether you improve the system, not just
-    fight fires.
-
-
-    ## How it works
-
-    Shape (STAR plus learning):
-
-    - **Situation**: the pain, with numbers (pages per week, time to restore, failed deploys).
-
-    - **Task**: your role and goal.
-
-    - **Action**: analyse root causes; prioritise fixes; change practices (alert review, runbooks, postmortems,
-    SLOs); get time on the roadmap.
-
-    - **Result**: before and after metrics.
-
-    - **Sustain**: a recurring review or ownership so it does not decay.
-
-
-    ## Example
-
-    Fictional sample answer: "Our on-call averaged 45 pages a week, and most were not actionable. I tagged
-    every page for two weeks: 70% came from five alerts with bad thresholds. With the team, we deleted
-    or tuned them, added runbooks for the rest, and set a rule that every page gets a follow-up ticket.
-    Pages fell to 8 a week, and time to restore dropped from 50 to 20 minutes. We now review alerts monthly."
-
-
-    ## Common mistakes
-
-    - Describing heroic firefighting rather than prevention.
-
-    - No metrics.
-
-    - Fixing it alone, so knowledge stays with you.
-
-    - No mechanism to keep the improvement.
-
-
-    ## In the interview
-
-    Scored signals: data-driven diagnosis, systemic fixes, team involvement, and sustained results. Expect
-    "how did you get roadmap time for this?" (show cost in engineer hours and customer impact).
-
-    '
-  match:
-  - 577d49f8bcf6
-  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-4747d359a05f
   question: Tell me about a time you formed a team to fix a problem in your organization. How did you
     choose the people and lead them?
@@ -781,8 +865,136 @@ cards:
   match:
   - 58e41fd2935c
   prompt: 1f344914
+  refreshed: 835056fa
+- id: kb-dc83db4c583f
+  question: Tell me about the best hire you have made. What qualities do you look for most?
+  answer: Describe a hire, the signals in the process that made you confident, any risk you took, and
+    the impact they had. Then name the qualities you value, such as learning ability, ownership, collaboration,
+    and communication, and explain how you test for them.
+  topic: tech lead
+  tags:
+  - hiring
+  - behavioral
+  - interviewing
+  - team-building
+  explanation: "## In plain words\nThis question checks your hiring judgment: what you look for, how you\
+    \ test it, and whether your hires succeed. Keep the person anonymous and describe them by role.\n\n\
+    ## How it works\nShape:\n- **Context**: the role and what the team needed.\n- **Signals**: what you\
+    \ saw in the interviews (for example, how they handled an unknown problem, how they talked about past\
+    \ teammates).\n- **Decision**: any risk or debate, and why you said yes.\n- **Impact**: what they\
+    \ achieved.\n- **Qualities you look for**, each with how you test it:\n  - learning speed: a problem\
+    \ in an unfamiliar area;\n  - ownership: past examples of following through;\n  - collaboration: how\
+    \ they credit others and handle disagreement;\n  - communication: clarity in explaining trade-offs;\n\
+    \  - craft: work-sample tasks close to the job.\n\n## Example\nFictional sample answer: \"I hired\
+    \ an engineer with less experience than other candidates. In the design interview she asked sharp\
+    \ questions about users before designing, and in the behavioural round she described a failure honestly.\
+    \ Within a year she led our search migration. I look most for curiosity, ownership, and clear communication;\
+    \ skills can be taught faster than those.\"\n\n## Common mistakes\n- Naming real people or details.\n\
+    - Saying you look for \"smart people\" without defining it.\n- Relying on gut feel instead of structured\
+    \ signals.\n- Hiring for sameness.\n\n## In the interview\nScored signals: clear criteria, structured\
+    \ evaluation, and outcomes. Expect \"tell me about a hire that didn't work out\" and \"how do you\
+    \ reduce bias in interviews?\"\n"
+  match:
+  - 388690d14ad5
+  prompt: 1f344914
+  refreshed: 835056fa
+- id: kb-74c3d35f6811
+  question: What are code review best practices?
+  answer: Keep changes small and well described, review quickly, focus on correctness, design, tests,
+    and readability rather than style that linters can catch, and phrase comments as kind, specific suggestions.
+    Use reviews to share knowledge, and agree on team norms for turnaround and approval.
+  topic: tech lead
+  tags:
+  - code-review
+  - quality
+  - collaboration
+  - engineering-practices
+  explanation: "## In plain words\nCode review is when teammates read a change before it merges. Its goals\
+    \ are catching defects, keeping the codebase consistent, and spreading knowledge, not proving who\
+    \ is smartest.\n\n## How it works\n**For authors**\n- Small pull requests (a few hundred lines at\
+    \ most) with one purpose.\n- A description: why, what changed, how it was tested, screenshots if UI.\n\
+    - Self-review first; run tests and linters.\n**For reviewers**\n- Respond within an agreed time (for\
+    \ example one working day).\n- Check correctness, edge cases, design fit, tests, security, readability.\n\
+    - Automate style with formatters and linters.\n- Label comments: \"blocking\" versus \"nit\" (minor).\n\
+    - Ask questions instead of commands; praise good work.\n**For the team**\n- Written norms; rotate\
+    \ reviewers to spread knowledge.\n- Track review wait time.\n\n## Example\nFictional comments:\n```text\n\
+    Blocking: this loop calls the database once per user (N+1 queries).\n          Could we fetch all\
+    \ users in one query?\nNit: `tmp` could be `pending_orders` for clarity.\nNice: the retry test covers\
+    \ the timeout case well.\n```\n\n## Common mistakes\n- Huge PRs that get rubber-stamped.\n- Nitpicking\
+    \ style while missing logic errors.\n- Slow reviews that block flow.\n- Harsh or personal comments.\n\
+    \n## In the interview\nAs a tech lead, mention norms, automation, and review as a teaching tool. Expect\
+    \ \"how do you handle a disagreement in review?\" (discuss synchronously, defer to agreed standards,\
+    \ escalate rarely) and \"how do you keep reviews fast?\"\n"
+  match:
+  - cfab1f90dfc7
+  prompt: 1f344914
+  refreshed: 835056fa
+- id: kb-6d87e07917fd
+  question: What does a strong answer show when you are asked about driving an operational excellence
+    improvement?
+  answer: Pick a measurable operational problem such as noisy alerts, slow incident recovery, or flaky
+    deploys, show how you quantified it, got the team on board, made systemic fixes, and measured the
+    result. End with how you made the improvement stick.
+  topic: tech lead
+  tags:
+  - operational-excellence
+  - reliability
+  - behavioral
+  - on-call
+  explanation: '## In plain words
+
+    Operational excellence means running systems reliably and efficiently: good monitoring, smooth deploys,
+    fast recovery, and few repeat incidents. This question tests whether you improve the system, not just
+    fight fires.
+
+
+    ## How it works
+
+    Shape (STAR plus learning):
+
+    - **Situation**: the pain, with numbers (pages per week, time to restore, failed deploys).
+
+    - **Task**: your role and goal.
+
+    - **Action**: analyse root causes; prioritise fixes; change practices (alert review, runbooks, postmortems,
+    SLOs); get time on the roadmap.
+
+    - **Result**: before and after metrics.
+
+    - **Sustain**: a recurring review or ownership so it does not decay.
+
+
+    ## Example
+
+    Fictional sample answer: "Our on-call averaged 45 pages a week, and most were not actionable. I tagged
+    every page for two weeks: 70% came from five alerts with bad thresholds. With the team, we deleted
+    or tuned them, added runbooks for the rest, and set a rule that every page gets a follow-up ticket.
+    Pages fell to 8 a week, and time to restore dropped from 50 to 20 minutes. We now review alerts monthly."
+
+
+    ## Common mistakes
+
+    - Describing heroic firefighting rather than prevention.
+
+    - No metrics.
+
+    - Fixing it alone, so knowledge stays with you.
+
+    - No mechanism to keep the improvement.
+
+
+    ## In the interview
+
+    Scored signals: data-driven diagnosis, systemic fixes, team involvement, and sustained results. Expect
+    "how did you get roadmap time for this?" (show cost in engineer hours and customer impact).
+
+    '
+  match:
+  - 577d49f8bcf6
+  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-afb6f872ea7a
-  question: Tell me about a time you inspired or motivated colleagues to get excited about a project.
+  question: What does a strong answer show when you are asked how you got colleagues excited about a project?
   answer: Show how you connected the project to something people cared about, such as user impact, learning,
     or removing a pain they felt, involved them in shaping it, made progress visible, and recognised contributions.
     Give a concrete result.
@@ -842,334 +1054,7 @@ cards:
   match:
   - 11a3760b18be
   prompt: 1f344914
-- id: kb-dc83db4c583f
-  question: Tell me about the best hire you have made. What qualities do you look for most?
-  answer: Describe a hire, the signals in the process that made you confident, any risk you took, and
-    the impact they had. Then name the qualities you value, such as learning ability, ownership, collaboration,
-    and communication, and explain how you test for them.
-  topic: tech lead
-  tags:
-  - hiring
-  - behavioral
-  - interviewing
-  - team-building
-  explanation: "## In plain words\nThis question checks your hiring judgment: what you look for, how you\
-    \ test it, and whether your hires succeed. Keep the person anonymous and describe them by role.\n\n\
-    ## How it works\nShape:\n- **Context**: the role and what the team needed.\n- **Signals**: what you\
-    \ saw in the interviews (for example, how they handled an unknown problem, how they talked about past\
-    \ teammates).\n- **Decision**: any risk or debate, and why you said yes.\n- **Impact**: what they\
-    \ achieved.\n- **Qualities you look for**, each with how you test it:\n  - learning speed: a problem\
-    \ in an unfamiliar area;\n  - ownership: past examples of following through;\n  - collaboration: how\
-    \ they credit others and handle disagreement;\n  - communication: clarity in explaining trade-offs;\n\
-    \  - craft: work-sample tasks close to the job.\n\n## Example\nFictional sample answer: \"I hired\
-    \ an engineer with less experience than other candidates. In the design interview she asked sharp\
-    \ questions about users before designing, and in the behavioural round she described a failure honestly.\
-    \ Within a year she led our search migration. I look most for curiosity, ownership, and clear communication;\
-    \ skills can be taught faster than those.\"\n\n## Common mistakes\n- Naming real people or details.\n\
-    - Saying you look for \"smart people\" without defining it.\n- Relying on gut feel instead of structured\
-    \ signals.\n- Hiring for sameness.\n\n## In the interview\nScored signals: clear criteria, structured\
-    \ evaluation, and outcomes. Expect \"tell me about a hire that didn't work out\" and \"how do you\
-    \ reduce bias in interviews?\"\n"
-  match:
-  - 388690d14ad5
-  prompt: 1f344914
-- id: kb-74c3d35f6811
-  question: What are code review best practices?
-  answer: Keep changes small and well described, review quickly, focus on correctness, design, tests,
-    and readability rather than style that linters can catch, and phrase comments as kind, specific suggestions.
-    Use reviews to share knowledge, and agree on team norms for turnaround and approval.
-  topic: tech lead
-  tags:
-  - code-review
-  - quality
-  - collaboration
-  - engineering-practices
-  explanation: "## In plain words\nCode review is when teammates read a change before it merges. Its goals\
-    \ are catching defects, keeping the codebase consistent, and spreading knowledge, not proving who\
-    \ is smartest.\n\n## How it works\n**For authors**\n- Small pull requests (a few hundred lines at\
-    \ most) with one purpose.\n- A description: why, what changed, how it was tested, screenshots if UI.\n\
-    - Self-review first; run tests and linters.\n**For reviewers**\n- Respond within an agreed time (for\
-    \ example one working day).\n- Check correctness, edge cases, design fit, tests, security, readability.\n\
-    - Automate style with formatters and linters.\n- Label comments: \"blocking\" versus \"nit\" (minor).\n\
-    - Ask questions instead of commands; praise good work.\n**For the team**\n- Written norms; rotate\
-    \ reviewers to spread knowledge.\n- Track review wait time.\n\n## Example\nFictional comments:\n```text\n\
-    Blocking: this loop calls the database once per user (N+1 queries).\n          Could we fetch all\
-    \ users in one query?\nNit: `tmp` could be `pending_orders` for clarity.\nNice: the retry test covers\
-    \ the timeout case well.\n```\n\n## Common mistakes\n- Huge PRs that get rubber-stamped.\n- Nitpicking\
-    \ style while missing logic errors.\n- Slow reviews that block flow.\n- Harsh or personal comments.\n\
-    \n## In the interview\nAs a tech lead, mention norms, automation, and review as a teaching tool. Expect\
-    \ \"how do you handle a disagreement in review?\" (discuss synchronously, defer to agreed standards,\
-    \ escalate rarely) and \"how do you keep reviews fast?\"\n"
-  match:
-  - cfab1f90dfc7
-  prompt: 1f344914
-- id: kb-8f9cf9552871
-  question: What does it take to be a good technical leader?
-  answer: A good technical leader sets clear technical direction, makes and explains sound decisions,
-    raises the team's skills and standards, protects quality and delivery, and earns trust by listening
-    and giving credit. They measure success by the team's results, not their own code.
-  topic: tech lead
-  tags:
-  - tech-lead
-  - leadership
-  - influence
-  - qualities
-  explanation: '## In plain words
-
-    Good technical leadership is about making the whole team effective technically. The best leaders stay
-    close enough to the code to make good calls, while spending most energy on direction, people, and
-    alignment.
-
-
-    ## How it works
-
-    - **Direction**: a clear technical vision and roadmap tied to product goals.
-
-    - **Decisions**: involve the team, write down trade-offs (for example in decision records), decide
-    in time, explain why.
-
-    - **Quality**: standards for testing, review, and reliability; lead by example.
-
-    - **People**: mentor, delegate interesting work, give credit, create psychological safety.
-
-    - **Communication**: translate between engineering and product or business.
-
-    - **Execution**: unblock, manage risks and dependencies.
-
-    - **Humility**: listen, admit mistakes, change your mind with evidence.
-
-
-    ## Example
-
-    Fictional sample answer: "When our team had to choose a new queue system, I did not pick one myself.
-    I asked two engineers to prototype the top options, we compared them against written criteria, and
-    the team agreed. I wrote the decision record and presented it to other teams. I learned that a decision
-    the team owns gets implemented faster."
-
-
-    ## Common mistakes
-
-    - Being the bottleneck for all decisions or code reviews.
-
-    - Taking the most interesting tasks.
-
-    - Avoiding decisions to keep everyone happy.
-
-    - Neglecting communication outside the team.
-
-
-    ## In the interview
-
-    Scored signals: decision-making, people focus, and impact through others. Expect "how much do you
-    code as a lead?" (enough to stay credible, usually not on the critical path) and "how do you handle
-    a teammate who disagrees with your technical decision?"
-
-    '
-  match:
-  - fa589a30fede
-  prompt: 1f344914
-- id: kb-0b9ce24bb6fb
-  question: What does TEMPLE stand for in observability?
-  answer: 'TEMPLE is a proposed extension of the "three pillars" of observability to six kinds of telemetry:
-    Traces, Events, Metrics, Profiles, Logs, and Exceptions. The idea is that each signal answers different
-    questions and they are most useful when correlated.'
-  topic: tech lead
-  tags:
-  - observability
-  - telemetry
-  - tracing
-  - monitoring
-  explanation: '## In plain words
-
-    Observability is how well you can understand a system''s internal state from the data it emits. The
-    classic "three pillars" are metrics, logs, and traces. TEMPLE is an acronym some practitioners use
-    to argue for six signal types instead of three.
-
-
-    ## How it works
-
-    - **Traces**: the path of one request across services, with timing per step.
-
-    - **Events**: structured records of something that happened (a deploy, a user action), often rich
-    in context.
-
-    - **Metrics**: numbers aggregated over time (request rate, error rate, latency percentiles).
-
-    - **Profiles**: where CPU time or memory is spent inside code, sampled continuously.
-
-    - **Logs**: timestamped text or structured lines from code.
-
-    - **Exceptions**: errors with stack traces, grouped by type.
-
-    Key point: correlate them using shared identifiers (trace IDs, service names) so you can jump from
-    a metric spike to traces, logs, and profiles. Open standards such as OpenTelemetry help collect several
-    signals consistently.
-
-
-    ## Example
-
-    Fictional investigation: a latency metric spikes at 14:00. A deploy event at 13:58 is the suspect.
-    Traces show the slow part is the pricing service. Its continuous profile shows a new JSON parser using
-    most CPU. Exceptions show timeouts in callers. The team rolls back.
-
-
-    ## Common mistakes
-
-    - Collecting everything with no way to connect signals.
-
-    - High-cardinality metrics that explode cost.
-
-    - Logs with no structure or trace IDs.
-
-    - Treating the acronym as a strict standard; it is a framing, not a specification.
-
-
-    ## In the interview
-
-    As a tech lead, focus on what each signal is for and how you correlate them. Mention OpenTelemetry,
-    SLOs on user-facing metrics, and cost control. Expect "where would you start in a system with no observability?"
-    (structured logs plus RED metrics: rate, errors, duration).
-
-    '
-  match:
-  - 14fba4e454ae
-  prompt: 1f344914
-- id: kb-5c2ba77d1e22
-  question: What is a canary release?
-  answer: A canary release deploys a new version to a small subset of servers or users first, compares
-    its health metrics with the current version, and then gradually rolls it out to everyone or rolls
-    it back if it misbehaves. It limits the blast radius of bad changes.
-  topic: tech lead
-  tags:
-  - canary
-  - deployment
-  - progressive-delivery
-  - reliability
-  explanation: '## In plain words
-
-    The name comes from miners who carried canaries to detect toxic gas early. In software, a small slice
-    of traffic acts as the early warning: if the new version is bad, only a few users notice and you roll
-    back.
-
-
-    ## How it works
-
-    - **Deploy** the new version alongside the old.
-
-    - **Route** a small share of traffic (for example 1 to 5 percent), or specific users or regions, to
-    the canary.
-
-    - **Compare** canary versus baseline: error rate, latency, saturation, business metrics.
-
-    - **Decide**: promote in steps (5%, 25%, 100%) if healthy; roll back automatically if worse beyond
-    a threshold.
-
-    - **Tools**: load balancers, service meshes, or deployment tools with automated canary analysis.
-
-    Requirements: good metrics, enough traffic for meaningful comparison, and backward-compatible data
-    changes so old and new versions can run together.
-
-
-    ## Example
-
-    Fictional canary check:
-
-    ```text
-
-    Version  Traffic  Error rate  p95 latency
-
-    v41      95%      0.20%       180 ms
-
-    v42      5%       1.10%       190 ms   -> error rate 5.5x baseline: auto rollback
-
-    ```
-
-
-    ## Common mistakes
-
-    - Canary too small or too short to detect problems.
-
-    - Comparing to a baseline with different traffic.
-
-    - Database schema changes that break the old version.
-
-    - Not watching business metrics such as checkout success.
-
-
-    ## In the interview
-
-    Explain the process, the metrics, and the rollback rule. Compare with blue-green deployments (instant
-    full switch) and feature flags (release per feature, not per build). Expect "what if the problem only
-    shows up after hours?" (longer bake times, monitoring after full rollout).
-
-    '
-  match:
-  - 3d9ee464712a
-  prompt: 1f344914
-- id: kb-75fc277556f7
-  question: What is a tech lead, and what do they do?
-  answer: 'A tech lead is an engineer responsible for the technical direction and delivery of a team:
-    they guide architecture and design, set quality standards, break down and coordinate work, mentor
-    engineers, and partner with product and the engineering manager. They usually still write code, but
-    less on the critical path.'
-  topic: tech lead
-  tags:
-  - tech-lead
-  - roles
-  - technical-leadership
-  - team
-  explanation: '## In plain words
-
-    A tech lead (TL) is the person who makes sure the team builds things the right way technically. The
-    role is about leadership through technical judgment, not about being the fastest coder.
-
-
-    ## How it works
-
-    - **Technical direction**: architecture, design reviews, technology choices, decision records.
-
-    - **Quality**: standards for tests, reviews, reliability, and security.
-
-    - **Execution**: break projects into tasks, identify risks, coordinate dependencies with other teams.
-
-    - **People**: mentor, pair, delegate interesting work, grow future leads.
-
-    - **Partnership**: work with the product manager on scope and feasibility, and with the engineering
-    manager on staffing and process.
-
-    - **Coding**: stays hands-on, but avoids being a bottleneck on critical tasks.
-
-    Differences: an engineering manager owns people management (reviews, hiring, careers); a staff engineer
-    often works across several teams. In some companies the TL and EM roles are combined.
-
-
-    ## Example
-
-    Fictional week of a tech lead: reviews two design docs, pairs with a new engineer on a tricky bug,
-    breaks the next project into milestones with the PM, flags an API dependency risk to another team,
-    and writes some code on a non-blocking internal tool.
-
-
-    ## Common mistakes
-
-    - Taking all the hard tasks personally.
-
-    - Making decisions without the team''s input.
-
-    - Ignoring communication outside the team.
-
-    - Confusing the role with people management.
-
-
-    ## In the interview
-
-    Interviewers score understanding of the role''s balance between code, design, and people. Expect "how
-    do you split your time?" and "how do you work with your EM and PM?" Mention leading through influence.
-
-    '
-  match:
-  - 52f68e242309
-  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-b60d3b2145e5
   question: What is an error budget?
   answer: An error budget is the amount of unreliability a service may have in a period, equal to 100%
@@ -1232,146 +1117,7 @@ cards:
   match:
   - b60d3b2145e5
   prompt: 1f344914
-- id: kb-3bd17bb00967
-  question: What is mob programming?
-  answer: 'Mob programming is when the whole team works on the same task, at the same time, on one computer
-    or shared screen: one driver types while the others navigate, and roles rotate every few minutes.
-    It spreads knowledge and improves quality, at the cost of individual parallel throughput.'
-  topic: tech lead
-  tags:
-  - mob-programming
-  - pairing
-  - collaboration
-  - knowledge-sharing
-  explanation: '## In plain words
-
-    Mob programming (also called ensemble programming) extends pair programming to the whole team. Everyone
-    works on one problem together, like a group of chefs cooking one dish with one person holding the
-    knife.
-
-
-    ## How it works
-
-    - **Driver**: types, but does not decide alone; follows the navigators.
-
-    - **Navigators**: discuss and direct what to write.
-
-    - **Rotation**: driver changes every few minutes (often 5 to 15), using a timer.
-
-    - **Rule** (strong-style pairing): "for an idea to go from your head into the computer, it must go
-    through someone else''s hands", so ideas are spoken aloud.
-
-    - **Setup**: one shared screen or remote tool, breaks, and a retro at the end.
-
-    Benefits: fast knowledge sharing, fewer handoffs and reviews, better decisions on hard problems, quick
-    onboarding.
-
-    Costs: fewer parallel tasks, tiring, can be dominated by loud people without facilitation.
-
-
-    ## Example
-
-    Fictional session: a team of four mobs on a tricky data migration for two hours. A timer rotates the
-    driver every ten minutes. The new hire drives in the first rotation and learns the codebase quickly.
-    They finish with no separate review needed, since four people already checked the code.
-
-
-    ## Common mistakes
-
-    - Using it for simple tasks where it wastes effort.
-
-    - No rotation, so one person does all the work.
-
-    - Skipping breaks.
-
-    - Forcing it on the team without trying it first.
-
-
-    ## In the interview
-
-    As a tech lead, explain when you would use it: complex or risky changes, onboarding, spreading knowledge
-    on a bus-factor-one area. Expect "isn''t it inefficient?" (compare total time including reviews, rework,
-    and handoffs).
-
-    '
-  match:
-  - 3bd17bb00967
-  prompt: 1f344914
-- id: kb-764d5ae5c5f8
-  question: What is progressive delivery?
-  answer: Progressive delivery releases changes gradually to a growing share of users while monitoring
-    metrics, so problems affect few people and can be rolled back fast. Common techniques are feature
-    flags, canary releases, blue-green deployments, and percentage rollouts with automated analysis.
-  topic: tech lead
-  tags:
-  - progressive-delivery
-  - feature-flags
-  - canary
-  - deployment
-  explanation: '## In plain words
-
-    Progressive delivery builds on continuous delivery: instead of releasing to everyone at once, you
-    widen the audience step by step, watching for trouble. It separates deploying code from releasing
-    features.
-
-
-    ## How it works
-
-    - **Feature flags**: switch a feature on or off for chosen users without a deploy.
-
-    - **Canary release**: route a small percentage of traffic to the new version first.
-
-    - **Blue-green deployment**: run old (blue) and new (green) environments; switch traffic over and
-    back instantly.
-
-    - **Percentage rollout**: 1% to 10% to 50% to 100%, with pauses.
-
-    - **Automated analysis**: compare error rate and latency of the new version against the old; roll
-    back automatically if they get worse.
-
-    - **Targeting**: internal users first, then a region, then everyone.
-
-    Benefits: smaller blast radius, faster recovery, safer experiments.
-
-
-    ## Example
-
-    Fictional rollout plan:
-
-    ```text
-
-    Stage 1: employees only (1 day)
-
-    Stage 2: 5% of users, auto-rollback if error rate > baseline + 0.5%
-
-    Stage 3: 25% for 4 hours
-
-    Stage 4: 100%; remove flag in next sprint
-
-    ```
-
-
-    ## Common mistakes
-
-    - Flags never removed, causing complex, dead code.
-
-    - Rolling out without watching metrics.
-
-    - Incompatible database changes that block rollback.
-
-    - Treating it as a substitute for testing.
-
-
-    ## In the interview
-
-    As a tech lead, explain how you would set it up: flag tooling, metrics, rollback rules, and schema
-    changes done in backward-compatible steps (expand then contract). Expect "how do you handle database
-    migrations with progressive delivery?"
-
-    '
-  match:
-  - 764d5ae5c5f8
-  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-5b0807534d95
   question: What is trunk-based development?
   answer: Trunk-based development is a branching model where everyone integrates small changes into one
@@ -1449,11 +1195,13 @@ cards:
   match:
   - 7449ea7fc81d
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-3354d591e7a9
-  question: Why are deadlines important in software teams?
-  answer: Deadlines coordinate work that others depend on, such as launches, contracts, and marketing,
-    force prioritisation and scope decisions, and create focus. They work best when they are realistic,
-    explain their reason, and allow scope to flex rather than quality.
+  question: When a fixed deadline cannot fit the planned scope, what do you flex, and why?
+  answer: 'Flex scope first: cut to the smallest version that meets the deadline''s real reason, and sequence
+    the rest after launch. Adding people late rarely helps (Brooks''s law), and cutting quality creates
+    bugs and debt that cost more later. Make the trade-off explicit to stakeholders early, with options
+    and their costs.'
   topic: tech lead
   tags:
   - deadlines
@@ -1521,6 +1269,147 @@ cards:
   match:
   - e6559a2b68f1
   prompt: 1f344914
+  refreshed: 835056fa
+- id: kb-b2b812712ea6
+  question: When should a change get a written design doc or RFC, and what makes one effective?
+  answer: Write one when a decision is costly to reverse, crosses team boundaries, or needs input from
+    people you cannot gather in a room. An effective doc states the problem and goals, real alternatives
+    with their trade-offs, a recommendation, and open questions, and names the decision owner and deadline.
+    Record the final decision, for example as an ADR.
+  topic: tech lead
+  tags:
+  - design-docs
+  - rfc
+  - decision-making
+  - influence
+  explanation: '## In plain words
+
+    A design doc (or RFC) is a short written proposal for a technical change, shared before building it.
+    It lets many people review a decision without long meetings, and it leaves a record of why the system
+    looks the way it does. Staff engineers use docs as their main tool for influence across teams.
+
+
+    ## How it works
+
+    - **When**: the change is hard to undo (data models, public APIs, new infrastructure), affects other
+    teams, or carries real risk. Small, reversible changes do not need one.
+
+    - **Structure**: context and problem, goals and non-goals, the proposal, alternatives considered with
+    their trade-offs, risks and rollout plan, and open questions.
+
+    - **Process**: share an early draft with the most affected people first, then a wider review with
+    a clear deadline and a named decider. Resolve comments in the doc or a short meeting.
+
+    - **Record**: write the outcome as an architecture decision record (ADR) so later readers know what
+    was decided and why.
+
+
+    ## Example
+
+    A team wants to replace its job queue. The doc compares keeping the current queue, a managed queue,
+    and a log-based stream, with costs, migration effort, and risks for each. It recommends the managed
+    queue, lists non-goals (no event replay this year), asks the platform team to review by Friday, and
+    names the tech lead as the decider.
+
+
+    ## Common mistakes
+
+    - Writing the doc after the decision is made, so review is theatre.
+
+    - Showing only one option, which signals the alternatives were never considered.
+
+    - Long reviews with no deadline or owner, so the doc never converges.
+
+
+    ## In the interview
+
+    Use docs in behavioural answers to show influence without authority: how you gathered input, handled
+    disagreement, and reached a decision. Interviewers look for judgment about when a doc is worth it,
+    clear trade-offs, and closing the loop after the decision.
+
+    Reference: https://adr.github.io/
+
+    '
+  match: []
+  prompt: 1f344914
+  refreshed: 835056fa
+- id: kb-5c2ba77d1e22
+  question: When would you choose a canary release over a blue-green deployment, and what do you give
+    up?
+  answer: 'A canary sends a small, growing share of real traffic to the new version and compares metrics,
+    so a bad change hurts few users; it needs good metrics and both versions live together for a while.
+    Blue-green switches all traffic at once to a full idle copy: simple, instant rollback, but double
+    capacity and a full blast radius.'
+  topic: tech lead
+  tags:
+  - canary
+  - blue-green
+  - deployment
+  - progressive-delivery
+  - trade-offs
+  explanation: '## In plain words
+
+    The name comes from miners who carried canaries to detect toxic gas early. In software, a small slice
+    of traffic acts as the early warning: if the new version is bad, only a few users notice and you roll
+    back.
+
+
+    ## How it works
+
+    - **Deploy** the new version alongside the old.
+
+    - **Route** a small share of traffic (for example 1 to 5 percent), or specific users or regions, to
+    the canary.
+
+    - **Compare** canary versus baseline: error rate, latency, saturation, business metrics.
+
+    - **Decide**: promote in steps (5%, 25%, 100%) if healthy; roll back automatically if worse beyond
+    a threshold.
+
+    - **Tools**: load balancers, service meshes, or deployment tools with automated canary analysis.
+
+    Requirements: good metrics, enough traffic for meaningful comparison, and backward-compatible data
+    changes so old and new versions can run together.
+
+
+    ## Example
+
+    Fictional canary check:
+
+    ```text
+
+    Version  Traffic  Error rate  p95 latency
+
+    v41      95%      0.20%       180 ms
+
+    v42      5%       1.10%       190 ms   -> error rate 5.5x baseline: auto rollback
+
+    ```
+
+
+    ## Common mistakes
+
+    - Canary too small or too short to detect problems.
+
+    - Comparing to a baseline with different traffic.
+
+    - Database schema changes that break the old version.
+
+    - Not watching business metrics such as checkout success.
+
+
+    ## In the interview
+
+    Explain the process, the metrics, and the rollback rule. Compare with blue-green deployments (instant
+    full switch) and feature flags (release per feature, not per build). Expect "what if the problem only
+    shows up after hours?" (longer bake times, monitoring after full rollout).
+
+    '
+  match:
+  - 3d9ee464712a
+  - 764d5ae5c5f8
+  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-ca9c6cb22a52
   question: Why do you want to become a tech lead or manager?
   answer: Give a genuine reason tied to impact through others, such as enjoying mentoring, shaping technical
@@ -1583,4 +1472,6 @@ cards:
     '
   match:
   - 4ff824bfe602
+  - 81bb77824ae6
   prompt: 1f344914
+  refreshed: 835056fa

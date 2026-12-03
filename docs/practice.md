@@ -63,6 +63,17 @@ Every card can have a full explanation: the idea in plain words, how it works, a
 
 The deck keeps improving: the `card-explainer` skill writes cards with `prompts/card-explainer.md`, `careerbrew cards publish` checks each card against the bar and for personal data, and `careerbrew cards explain-queue` brings cards back when the prompt improves, a card fails the bar, or learners keep grading it "again", or you report a problem with it ("Report a problem with this explanation" under every explanation in Practice and Library; reports stay in `private/`).
 
+### Refresh every card
+
+The `careerbrew-card-refresh` skill keeps the whole deck small and current: public and private cards alike. It checks each card against `prompts/card-rules.md` (five hard rules a script checks, and judgment rules with a source each: Wozniak's twenty rules, Matuschak, the Tech Interview Handbook, staff-engineer guides), then keeps, rewrites, merges, deletes, or adds cards.
+
+- `uv run python scripts/card-refresh.py check` is the dry run: per deck, how many cards need review and why (reason codes only), ending with `rules <hash>: N change(s) needed`.
+- `apply <plan> --dry-run --keep` validates a plan and prints counts per action; `apply <plan>` writes it.
+- A rewrite or a merge target keeps its id, so its review history stays. A merged or deleted card stops being scheduled.
+- A private card that a public card already answers is deleted, so you practise the refreshed public card. Your own stories stay private, shortened to a cue.
+- Decisions on private cards are saved encrypted in `tutor/card-refresh.json`. After a Notion import, `reapply` puts them back.
+- Changing `prompts/card-rules.md` sends every card back for review; the hosted checks fail until the public deck is reviewed again.
+
 ### Company names in public cards
 
 - `cards publish` refuses a card whose question asks why one company, when that company is not a sample in `knowledge/companies/`. The forms it checks: "Why do you want to join X?", "Why did you apply to X?", "Why are you interested in X?", and a whole question "Why X?".

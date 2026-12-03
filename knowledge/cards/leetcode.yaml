@@ -29,6 +29,7 @@ cards:
   match:
   - b6c0512753a5
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-7caf6118545f
   question: How do you approach LeetCode array problems?
   answer: 'Match the problem to a known pattern: two pointers for sorted data or in-place rewriting, sliding
@@ -66,6 +67,7 @@ cards:
   match:
   - a011074cf93c
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-b56d0df6e682
   question: How do you approach LeetCode hash table problems?
   answer: 'Use a hash map or set whenever you need O(1) average lookups: checking whether you have seen
@@ -99,6 +101,7 @@ cards:
   match:
   - 32b5f919fd23
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-4268df2b4d56
   question: How do you approach LeetCode recursion problems?
   answer: Define what the function returns for a given input, write the base cases, and express the answer
@@ -133,6 +136,7 @@ cards:
   match:
   - d9edd4ff25ca
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-d65d717c7707
   question: How do you approach LeetCode stack problems?
   answer: 'Reach for a stack when the most recent unfinished item matters: matching brackets, undo, evaluating
@@ -167,6 +171,7 @@ cards:
   match:
   - 7c6eb6044b13
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-fa7edcffb266
   question: How do you build a stack or queue that can return its minimum or maximum in O(1)?
   answer: 'For a stack, keep a second stack whose top is the current minimum; push and pop it in step
@@ -201,228 +206,7 @@ cards:
   match:
   - 0cf23b2cb0c6
   prompt: 1f344914
-- id: kb-a7de72e281e2
-  question: How do you check whether a value is a function in JavaScript?
-  answer: Use typeof value === "function". It returns true for regular functions, arrow functions, classes,
-    async functions, generators and bound functions, and is safe on undeclared or null values.
-  topic: leetcode
-  tags:
-  - javascript
-  - type-checking
-  - functions
-  explanation: '## In plain words
-
-    In JavaScript, functions are objects that can be called. The `typeof` operator has a special result,
-    `"function"`, for exactly those callable objects, so it is the simplest and most reliable check.
-
-
-    ## How it works
-
-    - `typeof fn === "function"` is true for anything with an internal call method: declarations, expressions,
-    arrows, `async` functions, generator functions, bound functions and classes.
-
-    - It works across frames and realms, unlike `instanceof Function`, which fails for functions from
-    another iframe.
-
-    - `typeof null` is `"object"`, so there is no false positive for null.
-
-    - If you need to exclude classes (which throw when called without `new`), there is no perfect check;
-    avoid relying on it.
-
-    - In TypeScript, `typeof x === "function"` also narrows the type.
-
-
-    ## Example
-
-    ```js
-
-    const isFunction = (v) => typeof v === "function";
-
-    console.log(isFunction(() => {}));        // true
-
-    console.log(isFunction(async () => {}));  // true
-
-    console.log(isFunction(class A {}));      // true
-
-    console.log(isFunction({}));              // false
-
-    console.log(isFunction(null));            // false
-
-    ```
-
-
-    ## Common mistakes
-
-    - Using `instanceof Function`, which breaks across realms.
-
-    - Using `Object.prototype.toString.call(v) === "[object Function]"`, which returns `"[object AsyncFunction]"`
-    for async functions.
-
-    - Forgetting that classes count as functions.
-
-
-    ## In the interview
-
-    Give the one-liner and explain why it beats `instanceof`. Mention the class edge case. A follow-up
-    might ask for an `isObject` or `isArray` helper, or why `typeof null` is `"object"` (a historic bug
-    kept for compatibility).
-
-    '
-  match:
-  - 111d7f91226a
-  prompt: 1f344914
-- id: kb-bd11599fd796
-  question: How do you check whether a value is an array in JavaScript?
-  answer: Use Array.isArray(value). It returns true only for real arrays, works across iframes and realms,
-    and is false for array-like objects such as arguments or NodeList.
-  topic: leetcode
-  tags:
-  - javascript
-  - type-checking
-  - arrays
-  explanation: '## In plain words
-
-    `typeof []` returns `"object"`, so `typeof` cannot tell arrays apart from other objects. `Array.isArray`
-    was added to answer exactly this question reliably.
-
-
-    ## How it works
-
-    - `Array.isArray(v)` checks an internal marker that only real arrays have.
-
-    - It works for arrays created in another frame, where `v instanceof Array` would be false because
-    each frame has its own `Array` constructor.
-
-    - It is false for array-like objects (`arguments`, `NodeList`, strings, typed arrays); convert them
-    with `Array.from` if you need a real array.
-
-    - It is true for arrays created with `new Array(3)` or subclasses of `Array`.
-
-    - In TypeScript, it narrows the type to an array.
-
-
-    ## Example
-
-    ```js
-
-    console.log(Array.isArray([1, 2]));              // true
-
-    console.log(Array.isArray(new Array(3)));        // true
-
-    console.log(Array.isArray({ length: 2 }));       // false
-
-    console.log(Array.isArray("abc"));               // false
-
-    console.log(Array.isArray(new Uint8Array(2)));   // false
-
-    console.log(typeof []);                          // "object"
-
-    ```
-
-
-    ## Common mistakes
-
-    - Using `typeof v === "object"`, which is also true for plain objects and `null`.
-
-    - Using `instanceof Array`, which fails across realms.
-
-    - Checking `v.length !== undefined`, which matches strings and array-likes.
-
-
-    ## In the interview
-
-    Give `Array.isArray` and explain why the alternatives fail. Follow-ups: how to convert array-likes,
-    what typed arrays are, and how to write a general type-check helper.
-
-    '
-  match:
-  - 8b2e9f4032b2
-  prompt: 1f344914
-- id: kb-832aa15af761
-  question: How do you check whether a value is an object in JavaScript?
-  answer: For "any non-null object", use value !== null && typeof value === "object" (add typeof value
-    === "function" if functions count). For a plain object literal, also check that its prototype is Object.prototype
-    or null.
-  topic: leetcode
-  tags:
-  - javascript
-  - type-checking
-  - objects
-  explanation: "## In plain words\nJavaScript's `typeof` says `\"object\"` for many things: plain objects,\
-    \ arrays, dates, maps and, by a historic bug, `null`. So \"is it an object?\" first needs a clear\
-    \ meaning: any object, or a plain `{}`-style object.\n\n## How it works\n- **Any object (not null)**:\
-    \ `v !== null && typeof v === \"object\"`. This includes arrays, dates and maps.\n- **Including functions**:\
-    \ also accept `typeof v === \"function\"`, since functions are objects too.\n- **Plain object**: check\
-    \ the prototype:\n  - `Object.getPrototypeOf(v) === Object.prototype` (object literals, `new Object()`),\
-    \ or\n  - `=== null` (from `Object.create(null)`).\n- **Exclude arrays** explicitly with `!Array.isArray(v)`\
-    \ if you use the first form.\n- `Object.prototype.toString.call(v)` returns tags like `\"[object Date]\"\
-    ` and can help with built-ins.\n\n## Example\n```js\nconst isObject = (v) => v !== null && typeof\
-    \ v === \"object\";\nconst isPlainObject = (v) => {\n  if (!isObject(v)) return false;\n  const proto\
-    \ = Object.getPrototypeOf(v);\n  return proto === Object.prototype || proto === null;\n};\nconsole.log(isObject([]));\
-    \             // true\nconsole.log(isPlainObject([]));        // false\nconsole.log(isPlainObject({\
-    \ a: 1 }));  // true\nconsole.log(isObject(null));           // false\n```\n\n## Common mistakes\n\
-    - Forgetting that `typeof null === \"object\"`.\n- Treating arrays as \"not objects\" without checking.\n\
-    - Using `v.constructor === Object`, which breaks for `Object.create(null)` and across realms.\n\n\
-    ## In the interview\nClarify which definition the caller needs, then give the matching check. This\
-    \ shows care with edge cases. Follow-ups: deep clone or deep equality helpers, which need exactly\
-    \ this distinction.\n"
-  match:
-  - 0d4db46b656f
-  prompt: 1f344914
-- id: kb-189682a9c1a8
-  question: How do you generate a random integer between a and b, inclusive, in JavaScript?
-  answer: Use Math.floor(Math.random() * (b - a + 1)) + a. The range has b - a + 1 possible values; scaling
-    and flooring picks one of them, and adding a shifts it to start at a.
-  topic: leetcode
-  tags:
-  - javascript
-  - random
-  - math
-  explanation: "## In plain words\nFirst count how many integers you want to choose from: from `a` to\
-    \ `b` inclusive there are `b - a + 1`. Pick a random number in `0` to that count minus one, then slide\
-    \ it up so it starts at `a`.\n\n## How it works\n- `Math.random()` is in `[0, 1)`.\n- Multiply by\
-    \ `b - a + 1`: now in `[0, b - a + 1)`.\n- `Math.floor`: an integer from `0` to `b - a`.\n- Add `a`:\
-    \ an integer from `a` to `b`, each roughly equally likely.\n- Assumes `a` and `b` are integers with\
-    \ `a <= b`; round them first (`Math.ceil(a)`, `Math.floor(b)`) if they might not be.\n- For security-sensitive\
-    \ values use Node's `crypto.randomInt(a, b + 1)` (its upper bound is exclusive) or `crypto.getRandomValues`.\n\
-    \n## Example\n```js\nfunction randBetween(a, b) {\n  return Math.floor(Math.random() * (b - a + 1))\
-    \ + a;\n}\nconsole.log(randBetween(1, 6));    // dice roll: 1..6\nconsole.log(randBetween(-3, 3));\
-    \   // -3..3, works with negatives\n```\n\n## Common mistakes\n- Forgetting the `+ 1`, which makes\
-    \ `b` impossible.\n- Using `Math.round`, which skews the ends.\n- Applying `Math.floor` after adding\
-    \ a non-integer `a`.\n- Using `Math.random` where unpredictability matters.\n\n## In the interview\n\
-    Derive the formula from the count of values, which shows you understand rather than memorise it. Mention\
-    \ the inclusive versus exclusive convention, and test the edges mentally (when `Math.random()` is\
-    \ 0 you get `a`; just under 1 you get `b`).\n"
-  match:
-  - 630eac5ac455
-  prompt: 1f344914
-- id: kb-4e77f868fa81
-  question: How do you generate a random integer from 0 up to, but not including, X in JavaScript?
-  answer: Use Math.floor(Math.random() * x). Math.random() returns a float in [0, 1), multiplying scales
-    it to [0, x), and Math.floor maps it to an integer from 0 to x - 1 with roughly equal probability.
-  topic: leetcode
-  tags:
-  - javascript
-  - random
-  - math
-  explanation: "## In plain words\n`Math.random()` gives a decimal number that is at least 0 and less\
-    \ than 1. Stretch that range to the size you need and chop off the decimals, and you get a whole number\
-    \ in the range you want.\n\n## How it works\n- `Math.random()` returns a value in `[0, 1)`: 0 is possible,\
-    \ 1 is not.\n- Multiply by `x`: the result is in `[0, x)`.\n- `Math.floor` rounds down, giving an\
-    \ integer from `0` to `x - 1`.\n- Each integer gets an equal slice of the range, so the distribution\
-    \ is (close to) uniform.\n- `Math.random()` is not cryptographically secure. For tokens or anything\
-    \ security related, use `crypto.getRandomValues` or Node's `crypto.randomInt(x)`.\n\n## Example\n\
-    ```js\nfunction randInt(x) {\n  return Math.floor(Math.random() * x);\n}\nconsole.log(randInt(6));\
-    \  // 0..5, like a zero-based die\nconst items = [\"a\", \"b\", \"c\"];\nconsole.log(items[randInt(items.length)]);\
-    \  // random element\n```\n\n## Common mistakes\n- Using `Math.round`, which makes 0 and x - 1 half\
-    \ as likely and can produce x.\n- Using `Math.ceil`, which shifts the range to 1..x: it returns x,\
-    \ and returns 0 only when the random value is exactly 0.\n- Using `Math.random` for security tokens.\n\
-    - Using `parseInt` on a float instead of `Math.floor`.\n\n## In the interview\nExplain the half-open\
-    \ ranges step by step. Follow-ups: a range `[a, b]` inclusive, a random element, shuffling (Fisher–Yates),\
-    \ and when you need a cryptographic random source.\n"
-  match:
-  - 5efa92c8a373
-  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-1d108a2f7d6c
   question: How do you invert (mirror) a binary tree?
   answer: Swap the left and right child of every node, recursively or with a queue. Each node is visited
@@ -454,67 +238,7 @@ cards:
   match:
   - a7bdaf31b661
   prompt: 1f344914
-- id: kb-ac02b5c2c76d
-  question: How do you merge two arrays in JavaScript?
-  answer: Use [...a, ...b] or a.concat(b); both return a new array and leave the originals unchanged in
-    O(n + m). To append in place, use a.push(...b) for small arrays or a loop for very large ones. For
-    merging two sorted arrays into sorted order, use two pointers.
-  topic: leetcode
-  tags:
-  - javascript
-  - arrays
-  - concat
-  - spread
-  explanation: "## In plain words\n\"Merge\" can mean two things: glue one array onto another, or combine\
-    \ two sorted arrays into one sorted array. JavaScript has built-ins for the first; the second is a\
-    \ classic two-pointer exercise.\n\n## How it works\n- **Concatenate (new array)**: `a.concat(b)` or\
-    \ `[...a, ...b]`. O(n + m) time and space; originals untouched. `concat` also flattens array arguments\
-    \ one level.\n- **Append in place**: `a.push(...b)`. Spreading passes every element as an argument,\
-    \ so huge arrays (hundreds of thousands) can hit the argument limit; use a loop then.\n- **Merge sorted\
-    \ arrays**: walk both with pointers `i` and `j`, always take the smaller current element, then append\
-    \ the leftovers. O(n + m) time.\n- **Unique merge**: `[...new Set([...a, ...b])]`.\n\n## Example\n\
-    ```js\nconst a = [1, 4, 7], b = [2, 3, 9];\nconsole.log([...a, ...b]);  // [1, 4, 7, 2, 3, 9]\n\n\
-    function mergeSorted(x, y) {\n  const out = [];\n  let i = 0, j = 0;\n  while (i < x.length && j <\
-    \ y.length) out.push(x[i] <= y[j] ? x[i++] : y[j++]);\n  while (i < x.length) out.push(x[i++]);\n\
-    \  while (j < y.length) out.push(y[j++]);\n  return out;\n}\nconsole.log(mergeSorted(a, b));  // [1,\
-    \ 2, 3, 4, 7, 9]\n```\n\n## Common mistakes\n- Using `a + b`, which produces a string.\n- Sorting\
-    \ the concatenation for sorted inputs: O((n + m) log(n + m)) instead of linear.\n- `push(...huge)`\
-    \ causing a \"Maximum call stack size exceeded\" error.\n- Forgetting the leftover elements in the\
-    \ two-pointer merge.\n\n## In the interview\nAsk which meaning they want. Show both the built-in and\
-    \ the sorted merge. Follow-ups: merging in place into the first array from the end (the classic \"\
-    merge sorted array\" problem), and merging k sorted lists with a heap in O(N log k).\n"
-  match:
-  - 67476acb5057
-  prompt: 1f344914
-- id: kb-987bdfee3610
-  question: How do you remove a single element from an array when you do not know its index?
-  answer: Find the index first with indexOf (or findIndex for a condition), check it is not -1, then remove
-    it with splice(index, 1). That is O(n). To remove all matches without mutating, use filter.
-  topic: leetcode
-  tags:
-  - javascript
-  - arrays
-  - search
-  explanation: "## In plain words\nYou cannot remove something you have not found. So the job has two\
-    \ steps: search for the position, then cut it out. Both steps are linear in the array's length.\n\n\
-    ## How it works\n- `indexOf(value)` finds the first index using strict equality (`===`); it returns\
-    \ `-1` if absent.\n- `findIndex(fn)` finds the first index matching a condition, useful for objects.\n\
-    - `splice(i, 1)` removes one element in place and shifts the rest left.\n- Always guard against `-1`:\
-    \ `splice(-1, 1)` would remove the last element by mistake.\n- `filter` returns a new array without\
-    \ every match; prefer it in immutable code such as React state updates.\n- If order does not matter,\
-    \ swap the found element with the last one and `pop()` to avoid shifting.\n\n## Example\n```js\nfunction\
-    \ removeFirst(arr, value) {\n  const i = arr.indexOf(value);\n  if (i !== -1) arr.splice(i, 1);\n\
-    \  return arr;\n}\nconsole.log(removeFirst([3, 5, 7, 5], 5));          // [3, 7, 5]\nconsole.log([3,\
-    \ 5, 7, 5].filter((x) => x !== 5));   // [3, 7]\nconst users = [{ id: 1 }, { id: 2 }];\nusers.splice(users.findIndex((u)\
-    \ => u.id === 2), 1);\nconsole.log(users);                                 // [{ id: 1 }]\n```\n\n\
-    ## Common mistakes\n- Skipping the `-1` check.\n- Using `indexOf` to find objects by content; it compares\
-    \ references.\n- `indexOf(NaN)` is always `-1`; use `findIndex(Number.isNaN)` or `includes`.\n- Using\
-    \ `delete arr[i]`, which leaves a hole instead of removing.\n\n## In the interview\nGive search plus\
-    \ splice, mention the `-1` trap, and contrast mutating and immutable approaches. Follow-up: if you\
-    \ remove often, a `Set` or a map from value to index gives O(1) removal.\n"
-  match:
-  - e0ee3f436079
-  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-ee403acc2b51
   question: How do you replace recursion with an explicit stack?
   answer: 'Simulate the call stack yourself: push the starting state, then loop while the stack is not
@@ -549,6 +273,7 @@ cards:
   match:
   - 36e86f844a80
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-2e0a8873d365
   question: How do you solve k-sum problems such as Two Sum?
   answer: 'Two Sum on unsorted input uses a hash map of seen values: for each number check whether target
@@ -582,11 +307,12 @@ cards:
   match:
   - afdebdc8ce44
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-4cf0c545b429
   question: How do you solve merge intervals problems?
   answer: 'Sort intervals by start, then scan once: if the current interval starts at or before the end
     of the last merged one, extend that end to the larger of the two ends; otherwise start a new merged
-    interval. It runs in O(n log n) time for the sort and O(n) for the output.'
+    interval. It takes O(n log n) time for the sort and O(n) space for the output.'
   topic: leetcode
   tags:
   - intervals
@@ -613,156 +339,7 @@ cards:
   match:
   - 77985416c044
   prompt: 1f344914
-- id: kb-3d420474e50b
-  question: How does Array.prototype.push work in JavaScript?
-  answer: push(...items) appends one or more items to the end of the array in place and returns the new
-    length. It is amortised O(1) per item because the engine grows the backing storage in chunks.
-  topic: leetcode
-  tags:
-  - javascript
-  - arrays
-  - push
-  explanation: '## In plain words
-
-    `push` adds items to the end of an array, like placing books on the end of a shelf. It changes the
-    original array and tells you how many items it now holds.
-
-
-    ## How it works
-
-    - `arr.push(a, b, c)` appends the arguments in order.
-
-    - It returns the new `length`, not the array, so `arr.push(x).push(y)` does not work.
-
-    - It mutates the array. In immutable code, such as React state, use `[...arr, x]` instead.
-
-    - Engines over-allocate capacity and copy when full, so a single push is occasionally O(n) but amortised
-    O(1).
-
-    - `push(...other)` spreads another array as arguments; very large arrays can exceed the argument limit.
-
-    - Pairs: `pop` removes from the end (O(1)); `unshift` and `shift` work at the front and are O(n) because
-    elements move.
-
-
-    ## Example
-
-    ```js
-
-    const stack = [1, 2];
-
-    const len = stack.push(3, 4);
-
-    console.log(len);    // 4
-
-    console.log(stack);  // [1, 2, 3, 4]
-
-    console.log(stack.pop());  // 4
-
-    const next = [...stack, 5];  // non-mutating append
-
-    console.log(stack, next);    // [1, 2, 3] [1, 2, 3, 5]
-
-    ```
-
-
-    ## Common mistakes
-
-    - Expecting `push` to return the array.
-
-    - Mutating state directly in frameworks that need new references to re-render.
-
-    - Using `unshift` in a loop for large arrays and getting O(n²).
-
-    - Pushing an array when you meant to push its items (`push(arr)` versus `push(...arr)`).
-
-
-    ## In the interview
-
-    Cover the return value, mutation and amortised cost. Mention that `push` and `pop` make arrays good
-    stacks, while queues need a different structure or an index pointer because `shift` is O(n).
-
-    '
-  match:
-  - 6430e6c1b25f
-  prompt: 1f344914
-- id: kb-11f97ba46170
-  question: How does Array.prototype.splice work in JavaScript?
-  answer: 'splice(start, deleteCount, ...items) changes the array in place: it removes deleteCount elements
-    starting at start, inserts the given items there, and returns an array of the removed elements. It
-    runs in O(n) because later elements shift.'
-  topic: leetcode
-  tags:
-  - javascript
-  - arrays
-  - splice
-  explanation: '## In plain words
-
-    `splice` is a cut-and-paste tool for arrays. You say where to cut, how many items to remove, and what
-    (if anything) to paste in their place. Unlike `slice`, it edits the original array.
-
-
-    ## How it works
-
-    - Signature: `arr.splice(start, deleteCount?, ...items)`.
-
-    - `start` can be negative to count from the end (`-1` is the last element).
-
-    - If `deleteCount` is omitted, everything from `start` to the end is removed. If it is `0`, nothing
-    is removed (pure insert).
-
-    - Items after the cut shift to close the gap or make room, so the cost is O(n) in the number of elements
-    moved.
-
-    - Returns a new array of the removed elements (empty if none).
-
-    - Non-mutating alternative: `toSpliced` (ES2023) returns a new array and leaves the original alone.
-
-
-    ## Example
-
-    ```js
-
-    const a = ["a", "b", "c", "d", "e"];
-
-    const removed = a.splice(1, 2, "X");  // remove 2 at index 1, insert "X"
-
-    console.log(removed);  // ["b", "c"]
-
-    console.log(a);        // ["a", "X", "d", "e"]
-
-    a.splice(1, 0, "Y");   // insert only
-
-    console.log(a);        // ["a", "Y", "X", "d", "e"]
-
-    a.splice(-1);          // remove the last element
-
-    console.log(a);        // ["a", "Y", "X", "d"]
-
-    ```
-
-
-    ## Common mistakes
-
-    - Confusing `splice` (mutates) with `slice` (copies).
-
-    - Expecting it to return the new array; it returns the removed items.
-
-    - Calling `splice` inside a forward `for` loop while removing, which skips elements; loop backwards
-    or use `filter`.
-
-    - Assuming it is O(1).
-
-
-    ## In the interview
-
-    Show the three uses: remove, insert, replace. Mention its O(n) cost and immutability concerns in frameworks
-    such as React, where `toSpliced`, `filter` or spread syntax are preferred over mutation.
-
-    '
-  match:
-  - 0e9464572737
-  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-fa29a6c69c61
   question: In a sorted array with duplicates, what should two pointers do after finding a matching pair?
   answer: Record the pair, then move both pointers inward and keep moving each one past values equal to
@@ -796,6 +373,7 @@ cards:
   match:
   - b7c4a07e8696
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-6c6e04663d60
   question: What is a palindrome, and how do you check for one?
   answer: A palindrome reads the same forwards and backwards, like "racecar". Check it with two pointers
@@ -828,6 +406,7 @@ cards:
   match:
   - d707b690d3da
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-fc7aa14b0cc1
   question: What is a two-pass (or multiple-pass) array traversal?
   answer: It means scanning the array more than once, where an early pass computes information (totals,
@@ -860,6 +439,7 @@ cards:
   match:
   - fc7aa14b0cc1
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-6eef55a9d73f
   question: What is an anagram, and how do you check for one?
   answer: Two strings are anagrams when they contain the same characters with the same counts in any order,
@@ -892,80 +472,7 @@ cards:
   match:
   - 412b24b43a8b
   prompt: 1f344914
-- id: kb-fd7d848b21b8
-  question: What is the most efficient way to remove the last elements from an array in JavaScript?
-  answer: To remove one element, use pop(), which is O(1). To drop the last k elements in place, set arr.length
-    = arr.length - k, which truncates in one step; use splice(-k) if you also need the removed items,
-    or slice(0, -k) for a new array without mutating.
-  topic: leetcode
-  tags:
-  - javascript
-  - arrays
-  - performance
-  explanation: '## In plain words
-
-    Removing from the end of an array is cheap because nothing has to move: the other elements keep their
-    positions. JavaScript gives several ways to do it, depending on whether you want the removed items
-    back and whether you may change the original array.
-
-
-    ## How it works
-
-    - `arr.pop()`: removes and returns the last element. O(1).
-
-    - `arr.length = arr.length - k`: truncates the array in place; the removed items are discarded. Setting
-    `length` to `0` empties it.
-
-    - `arr.splice(-k)`: removes the last `k` in place and returns them as a new array. Cost is O(k) for
-    building the result.
-
-    - `arr.slice(0, -k)`: returns a new array without the last `k`; the original stays the same. O(n)
-    copy, but safe for immutable code.
-
-    - Avoid `shift`/`unshift` style operations at the front for this; they move every element.
-
-    - Guard against `k` larger than the length (`Math.max(0, arr.length - k)`).
-
-
-    ## Example
-
-    ```js
-
-    const a = [1, 2, 3, 4, 5, 6];
-
-    a.pop();                       // a = [1, 2, 3, 4, 5]
-
-    a.length -= 2;                 // a = [1, 2, 3]
-
-    const removed = a.splice(-1);  // removed = [3], a = [1, 2]
-
-    const b = [1, 2, 3, 4].slice(0, -2);  // b = [1, 2]
-
-    console.log(a, removed, b);
-
-    ```
-
-
-    ## Common mistakes
-
-    - Calling `pop()` in a loop `k` times when one `length` assignment does it.
-
-    - `slice(0, -0)` returns an empty array and `splice(-0)` empties the whole array, because `-0` is
-    `0`; handle `k = 0` separately.
-
-    - Mutating arrays held in framework state instead of creating new ones.
-
-
-    ## In the interview
-
-    Ask whether they need the removed items and whether mutation is allowed, then pick the matching method.
-    Mention that removal at the end is O(1) per element and at the front is O(n), which is why stacks
-    use the end of an array.
-
-    '
-  match:
-  - 471e383a09fc
-  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-e4599943c880
   question: What is the rolling array technique in dynamic programming?
   answer: When each DP row depends only on the previous row (or a few earlier states), keep just those
@@ -997,6 +504,168 @@ cards:
   match:
   - 954e847d5359
   prompt: 1f344914
+  refreshed: 835056fa
+- id: kb-5bfade1fd140
+  question: When do you reach for backtracking, and what is its typical complexity?
+  answer: 'Use it when you must list every valid combination, permutation, subset or placement, or find
+    one under constraints (N-Queens, Sudoku, word search). Choose, explore, undo. It is exponential: about
+    O(2^n · n) for subsets and O(n! · n) for permutations. Pruning invalid branches early cuts the real
+    cost, but not the worst case.'
+  topic: leetcode
+  tags:
+  - backtracking
+  - recursion
+  - combinatorics
+  explanation: "## In plain words\nBacktracking is a careful trial and error. You build an answer one\
+    \ choice at a time. When a partial answer can no longer lead to a valid one, you step back and try\
+    \ the next choice, like solving a maze by walking until a dead end and then returning to the last\
+    \ fork.\n\n## How it works\n- Keep a partial solution (`path`) and the choices left.\n- **Choose**:\
+    \ add one choice to `path`.\n- **Explore**: recurse.\n- **Undo**: remove the choice, so the next branch\
+    \ starts clean.\n- **Prune**: stop a branch as soon as it breaks a constraint (a sum already above\
+    \ the target, a queen under attack).\n- Complexity is about (number of nodes in the search tree) ×\
+    \ (work per node):\n  - Subsets: 2ⁿ leaves, O(n) to copy each, so O(n · 2ⁿ).\n  - Permutations: n!\
+    \ leaves, so O(n · n!).\n  - Combinations of size k: O(k · C(n, k)).\n  - Extra space: O(n) recursion\
+    \ depth, plus the output.\n- Duplicates in the input: sort first, then skip a value equal to the previous\
+    \ one at the same depth.\n- If many branches recompute the same state and you only need a count or\
+    \ a best value, switch to memoisation or dynamic programming.\n\n## Example\n```python\ndef permutations(nums):\n\
+    \    out, path, used = [], [], [False] * len(nums)\n    def go():\n        if len(path) == len(nums):\n\
+    \            out.append(path[:])\n            return\n        for i, x in enumerate(nums):\n     \
+    \       if used[i]:\n                continue\n            used[i] = True\n            path.append(x)\
+    \       # choose\n            go()                 # explore\n            path.pop()           # undo\n\
+    \            used[i] = False\n    go()\n    return out\n\nprint(permutations([1, 2, 3]))\n# [[1, 2,\
+    \ 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]\n```\nO(n · n!) time, O(n) extra space\
+    \ besides the output.\n\n## Common mistakes\n- Appending `path` itself instead of a copy, so every\
+    \ result ends up empty.\n- Forgetting the undo step, so state leaks between branches.\n- Claiming\
+    \ a polynomial bound; listing all answers is at least as large as the output.\n- Using backtracking\
+    \ to count answers when overlapping states make DP much faster.\n\n## In the interview\nDraw the decision\
+    \ tree first: what is chosen at each level, and when is a path complete. State the exponential bound\
+    \ and say that the input limits (n up to about 10 to 20) signal it is expected. Then mention your\
+    \ pruning. Follow-ups: combination sum, subsets II with duplicates, N-Queens, word search on a grid,\
+    \ and when to switch to DP.\n"
+  match: []
+  prompt: 1f344914
+  refreshed: 835056fa
+- id: kb-77c272ab7167
+  question: When do you reach for prefix sums, and what is their typical complexity?
+  answer: Use them when you need many sums over contiguous ranges, or must count subarrays with a given
+    sum. Build prefix[i] = sum of the first i values in O(n); then any range sum is prefix[j + 1] − prefix[i]
+    in O(1). With a hash map of prefix counts, subarray-sum-equals-k becomes O(n) time and space, even
+    with negative numbers.
+  topic: leetcode
+  tags:
+  - prefix-sum
+  - arrays
+  - hash-map
+  explanation: "## In plain words\nA prefix sum is a running total. If you know the total up to every\
+    \ position, the sum of any stretch is just \"total at its end minus total before its start\", like\
+    \ reading two odometer values to get the distance of one leg of a trip.\n\n## How it works\n- Build\
+    \ `p` with `p[0] = 0` and `p[i + 1] = p[i] + a[i]`. The extra leading zero removes edge cases.\n-\
+    \ Sum of `a[i..j]` inclusive is `p[j + 1] - p[i]`: O(1) per query after O(n) setup and O(n) space.\n\
+    - **Counting subarrays with sum k**: walk once, keep the running sum `s`, and add how many earlier\
+    \ prefixes equal `s - k`, from a hash map that starts with `{0: 1}`. O(n) time and space. A sliding\
+    \ window cannot do this when values can be negative.\n- **2-D prefix sums**: `P[r + 1][c + 1]` holds\
+    \ the sum of the rectangle from the top-left corner. Any rectangle sum is four lookups (inclusion-exclusion)\
+    \ after O(rows · cols) setup.\n- **Difference arrays** are the reverse: add `v` to the range `[i,\
+    \ j]` with `d[i] += v` and `d[j + 1] -= v`, then take one prefix sum at the end. Many range updates\
+    \ cost O(1) each.\n- Prefix sums suit a fixed array. If values change between queries, use a Fenwick\
+    \ tree or a segment tree: O(log n) per update and query.\n\n## Example\n```python\nclass RangeSum:\n\
+    \    def __init__(self, nums):\n        self.p = [0]\n        for x in nums:\n            self.p.append(self.p[-1]\
+    \ + x)\n    def query(self, i, j):          # sum of nums[i..j], inclusive\n        return self.p[j\
+    \ + 1] - self.p[i]\n\nrs = RangeSum([3, -1, 4, 1, 5])\nprint(rs.query(1, 3))  # 4\n```\nWithout the\
+    \ prefix array, q queries would cost O(n · q); with it they cost O(n + q).\n\n## Common mistakes\n\
+    - Off-by-one errors when the prefix array has no leading zero.\n- Forgetting `{0: 1}` in the hash\
+    \ map, which misses subarrays that start at index 0.\n- Using a sliding window for \"sum equals k\"\
+    \ with negative numbers.\n- Integer overflow on long sums in fixed-width languages.\n\n## In the interview\n\
+    Name the clue: \"many range queries\" or \"count subarrays whose sum is ...\". State the setup cost\
+    \ and the per-query cost. Follow-ups: the same idea with XOR or products, contiguous array (map 0\
+    \ to −1, then find equal prefixes), 2-D range sums, and what to switch to when the array is updated\
+    \ (Fenwick tree).\n"
+  match: []
+  prompt: 1f344914
+  refreshed: 835056fa
+- id: kb-8e8f4786fa28
+  question: When do you reach for union-find (disjoint set union), and what is its typical complexity?
+  answer: 'Use it when you merge items into groups and repeatedly ask whether two items are in the same
+    group: connected components, redundant edges, cycle detection in an undirected graph, Kruskal''s minimum
+    spanning tree. With path compression and union by size or rank, each operation is amortised O(α(n)),
+    effectively constant; space is O(n).'
+  topic: leetcode
+  tags:
+  - union-find
+  - graphs
+  - connectivity
+  explanation: "## In plain words\nUnion-find keeps track of which items belong to the same group while\
+    \ groups keep merging. Each group has one representative, its root. Two items are in the same group\
+    \ exactly when they have the same root. Think of clubs that merge: you only need to ask each member\
+    \ who their club president is.\n\n## How it works\n- Store `parent[x]` for every item. At the start\
+    \ each item is its own parent, so every item is its own group.\n- `find(x)`: follow parent links up\
+    \ to the root.\n- `union(a, b)`: find both roots; if they differ, point one root at the other.\n-\
+    \ **Path compression**: during `find`, point visited nodes closer to the root, so later finds are\
+    \ short.\n- **Union by size or rank**: attach the smaller tree under the larger one, so trees stay\
+    \ shallow.\n- With both tricks, a sequence of m operations costs O(m · α(n)), where α is the inverse\
+    \ Ackermann function and is at most 4 for any realistic n. Space is O(n).\n- `union` returning \"\
+    already connected\" tells you that an edge closes a cycle.\n- It only merges. It cannot split a group,\
+    \ so problems that delete edges need another tool, or processing the edges in reverse as additions.\n\
+    \n## Example\nCount connected components in an undirected graph:\n```python\nclass DSU:\n    def __init__(self,\
+    \ n):\n        self.parent = list(range(n))\n        self.size = [1] * n\n    def find(self, x):\n\
+    \        while self.parent[x] != x:\n            self.parent[x] = self.parent[self.parent[x]]  # path\
+    \ halving\n            x = self.parent[x]\n        return x\n    def union(self, a, b):\n        ra,\
+    \ rb = self.find(a), self.find(b)\n        if ra == rb:\n            return False          # already\
+    \ connected: this edge closes a cycle\n        if self.size[ra] < self.size[rb]:\n            ra,\
+    \ rb = rb, ra\n        self.parent[rb] = ra\n        self.size[ra] += self.size[rb]\n        return\
+    \ True\n\ndef count_components(n, edges):\n    dsu = DSU(n)\n    return n - sum(dsu.union(a, b) for\
+    \ a, b in edges)\n\nprint(count_components(5, [(0, 1), (1, 2), (3, 4)]))  # 2\n```\nO((n + e) · α(n))\
+    \ time, O(n) space. Each successful union removes one component.\n\n## Common mistakes\n- Comparing\
+    \ `parent[a] == parent[b]` instead of comparing roots from `find`.\n- Skipping both optimisations,\
+    \ which lets a tree degrade into a chain with O(n) finds.\n- Using it for directed cycle detection;\
+    \ that needs DFS colours or topological sort.\n- Forgetting to map non-integer items (strings, grid\
+    \ cells) to indexes first, for example `r * cols + c`.\n\n## In the interview\nSay why it beats BFS\
+    \ or DFS here: the edges arrive one at a time and you need answers after each one, without traversing\
+    \ the graph again. Expect follow-ups such as number of islands II (cells added over time), accounts\
+    \ merge, redundant connection, and Kruskal's algorithm. Compare it with BFS or DFS, which is simpler\
+    \ when the graph is static and you need only one answer.\n"
+  match: []
+  prompt: 1f344914
+  refreshed: 835056fa
+- id: kb-d182a4b6ce3d
+  question: When do you use binary search on the answer, and what is its typical complexity?
+  answer: 'Use it when the problem asks for the smallest or largest value that meets a condition, and
+    the condition is monotonic: once a value works, every larger (or smaller) one works too. Binary search
+    the value range R with a feasibility check: O(log R) checks, so O(n log R) for an O(n) check.'
+  topic: leetcode
+  tags:
+  - binary-search
+  - monotonic
+  - optimization
+  explanation: "## In plain words\nSometimes you cannot search the input, but you can search the answer.\
+    \ If you can quickly check \"is capacity X enough?\", and enough capacity stays enough when you add\
+    \ more, then the yes and no answers split the range into two blocks. Binary search finds the boundary,\
+    \ like guessing a number when you are told \"higher\" or \"lower\".\n\n## How it works\n- Write the\
+    \ answer as a number in a range `[lo, hi]`: the smallest and largest values that could possibly be\
+    \ right.\n- Write `feasible(x)`, usually a greedy O(n) simulation.\n- Check that it is monotonic:\
+    \ false, false, true, true. Without that, binary search is wrong.\n- Find the first true value:\n\
+    \  - If `feasible(mid)`, keep `mid` as a candidate: `hi = mid`.\n  - Otherwise `lo = mid + 1`.\n \
+    \ - Stop when `lo == hi`.\n- Cost: O(log R) iterations, where R = hi − lo, times the cost of one check.\
+    \ For an O(n) check that is O(n log R) time and usually O(1) extra space.\n- Clues: \"minimise the\
+    \ maximum\", \"maximise the minimum\", \"smallest capacity, speed or time such that ...\", and k in\
+    \ the constraints at around 10⁹.\n\n## Example\nLeast ship capacity to deliver packages in order within\
+    \ `days` days:\n```python\ndef ship_within_days(weights, days):\n    def feasible(cap):\n        need,\
+    \ load = 1, 0\n        for w in weights:\n            if load + w > cap:\n                need, load\
+    \ = need + 1, 0\n            load += w\n        return need <= days\n    lo, hi = max(weights), sum(weights)\n\
+    \    while lo < hi:\n        mid = (lo + hi) // 2\n        if feasible(mid):\n            hi = mid\
+    \          # mid works: try smaller\n        else:\n            lo = mid + 1      # mid fails: need\
+    \ more\n    return lo\n\nprint(ship_within_days([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 5))  # 15\n```\n\
+    The range is at most the total weight, so this is O(n log(sum)) instead of trying every capacity.\n\
+    \n## Common mistakes\n- Choosing `lo` too low (here, below the heaviest package, which can never ship)\
+    \ or `hi` too low.\n- Mixing `lo < hi` with `hi = mid - 1` and losing the answer or looping forever.\n\
+    - Using it when feasibility is not monotonic.\n- On real-valued answers, looping on equality instead\
+    \ of a fixed number of iterations or a precision.\n\n## In the interview\nState the monotonic property\
+    \ aloud before coding; it is the proof that the search is correct. Name the bounds and why. Follow-ups:\
+    \ Koko eating bananas, split array largest sum, minimum days to make bouquets, and the k-th smallest\
+    \ value in a sorted matrix.\n"
+  match: []
+  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-475731db706c
   question: When should you use a greedy algorithm, and when dynamic programming?
   answer: Use greedy when a locally best choice can be proven to lead to a global optimum (greedy-choice
@@ -1034,3 +703,4 @@ cards:
   match:
   - 9a8535c1e56a
   prompt: 1f344914
+  refreshed: 835056fa
