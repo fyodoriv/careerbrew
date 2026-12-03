@@ -8,7 +8,7 @@ cd "$ROOT/web"
 platform="$(node -p process.platform)"
 # The linux pictures are the only approved set: the hosted Linux runner draws and compares them (docs/web.md, "Visual
 # tests"). -quit, not a pipe into grep -q: under pipefail a closed pipe reads as "no pictures".
-[ -n "$(find visual/__screenshots__ -name '*-linux.png' -print -quit)" ] || fail "the repo holds approved linux pictures"
+[ -n "$(find visual/__screenshots__ -name '*-linux.png' -print -quit)" ] || fail "approved linux pictures exist"
 [ -z "$(find visual/__screenshots__ -name '*.png' ! -name '*-linux.png' -print -quit)" ] || fail "no picture of another platform is kept (only *-linux.png)"
 
 # The story checker: a story with web views has a visual test and each picture it names at both widths.

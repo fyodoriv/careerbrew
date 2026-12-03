@@ -133,7 +133,7 @@ def test_fetch_reads_the_log_of_a_drawing_run_of_this_repository(tmp_path):
 
 def test_us75_fails_on_every_os_without_linux_pictures_or_with_another_set():
     story = (ROOT / "tests/e2e/us-75-visual-stories.sh").read_text()
-    have = story.index('fail "the repo holds approved linux pictures"')
+    have = story.index('fail "approved linux pictures exist"')
     only = story.index('fail "no picture of another platform is kept (only *-linux.png)"')
     # Both checks run before the story checker and before any skip: no OS may pass with the pictures missing.
     assert have < only < story.index("check-stories.py") < story.index("skip US-75")
