@@ -523,20 +523,20 @@ fn parse_log(out: &str, name: &str, authors: &[String]) -> Option<Result<Vec<Can
         }
     }
     Some(Ok(commits
-            .into_iter()
-            .map(|c| {
-                map(vec![
-                    ("id", Canon::Str(c.id)),
-                    ("kind", Canon::Str("commit".to_owned())),
-                    ("repo", Canon::Str(name.to_owned())),
-                    ("title", Canon::Str(c.title)),
-                    ("at", Canon::Str(c.at)),
-                    ("added", Canon::Int(c.added.into())),
-                    ("deleted", Canon::Int(c.deleted.into())),
-                    ("files", Canon::Int(c.files.into())),
-                ])
-            })
-            .collect()))
+        .into_iter()
+        .map(|c| {
+            map(vec![
+                ("id", Canon::Str(c.id)),
+                ("kind", Canon::Str("commit".to_owned())),
+                ("repo", Canon::Str(name.to_owned())),
+                ("title", Canon::Str(c.title)),
+                ("at", Canon::Str(c.at)),
+                ("added", Canon::Int(c.added.into())),
+                ("deleted", Canon::Int(c.deleted.into())),
+                ("files", Canon::Int(c.files.into())),
+            ])
+        })
+        .collect()))
 }
 
 /// A `store.cached` entry's `value`: the commit rows a run stored.
@@ -636,7 +636,10 @@ fn has_float(value: &Canon) -> bool {
 /// `store.read_jsonl` of a file: every row a map with a string `id`. None
 /// when Python could split or read a line another way (a raw line end
 /// `json.dumps` never writes), or would raise on a row before any write.
-fn jsonl_rows(store: &careerbrew_vault::store::Store<'_>, path: &Path) -> Option<Vec<(String, Canon)>> {
+fn jsonl_rows(
+    store: &careerbrew_vault::store::Store<'_>,
+    path: &Path,
+) -> Option<Vec<(String, Canon)>> {
     match std::fs::symlink_metadata(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
         Ok(meta) if meta.is_file() => {}
@@ -739,18 +742,27 @@ fn feed_evidence(rows: &[(String, Canon)]) -> Option<Vec<Canon>> {
         }
         tags.sort();
         tags.dedup();
-        let url = get(row, "url").cloned().unwrap_or(Canon::Str(String::new()));
+        let url = get(row, "url")
+            .cloned()
+            .unwrap_or(Canon::Str(String::new()));
         let origin = get(row, "origin")
             .cloned()
             .unwrap_or(Canon::Str("user".to_owned()));
-        let kind = if source == "pagerduty" { "pagerduty" } else { "feed" };
+        let kind = if source == "pagerduty" {
+            "pagerduty"
+        } else {
+            "feed"
+        };
         out.push(map(vec![
             ("id", Canon::Str(id.clone())),
             ("kind", Canon::Str(kind.to_owned())),
             ("title", Canon::Str(title.clone())),
             ("at", at.clone()),
             ("url", url),
-            ("tags", Canon::List(tags.into_iter().map(Canon::Str).collect())),
+            (
+                "tags",
+                Canon::List(tags.into_iter().map(Canon::Str).collect()),
+            ),
             ("origin", origin),
             ("feed_source", Canon::Str(source.clone())),
         ]));
@@ -868,10 +880,12 @@ fn notes_file_ok(root: &Path, memory: &str) -> bool {
         return false;
     }
     let path = Path::new(memory);
-    if path
-        .components()
-        .any(|c| matches!(c, std::path::Component::CurDir | std::path::Component::ParentDir))
-    {
+    if path.components().any(|c| {
+        matches!(
+            c,
+            std::path::Component::CurDir | std::path::Component::ParentDir
+        )
+    }) {
         return false;
     }
     let full = if let Some(rest) = memory.strip_prefix("~/") {
@@ -1076,7 +1090,10 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
         };
         match result {
             // Personal events never become evidence (issue #72).
-            Ok(rows) => found.extend(rows.into_iter().filter(|row| !canon_truthy(get(row, "personal")))),
+            Ok(rows) => found.extend(
+                rows.into_iter()
+                    .filter(|row| !canon_truthy(get(row, "personal"))),
+            ),
             Err(text) => {
                 let text: String = careerbrew_policy::outputs::redact(&text, &terms)
                     .chars()
@@ -1105,9 +1122,16 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     // `sync_out` builds its plan only when business text may show.
     if memory_sync && allowed {
         // `candidates` reads `personal` as Python truth, the port as `true`.
-        let odd = have.iter().map(|(_, row)| row).chain(found.iter()).any(|row| {
-            !matches!(get(row, "personal"), None | Some(Canon::Null | Canon::Bool(_)))
-        });
+        let odd = have
+            .iter()
+            .map(|(_, row)| row)
+            .chain(found.iter())
+            .any(|row| {
+                !matches!(
+                    get(row, "personal"),
+                    None | Some(Canon::Null | Canon::Bool(_))
+                )
+            });
         if odd {
             return None;
         }
@@ -1237,7 +1261,6 @@ fn memory_parts(notes: i64, projects: i64, removed: i64) -> Vec<String> {
     }
     parts
 }
-
 
 #[derive(Default)]
 struct Item {
