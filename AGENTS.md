@@ -40,7 +40,7 @@ Run every command from the repo root.
 | Start everything (watcher, web app, refresh) | `uv run careerbrew` (agents: `/careerbrew`) |
 | Capture the bounded synthetic HTTP handler contract (local receipt) | `cargo xtask migration capture-http --python "$PWD/.venv/bin/python" --out "$PWD/.metrics/http-contract.json"` |
 | Capture the bounded synthetic DATA API contract (developer receipt) | `cargo xtask migration capture-data --python "$PWD/.venv/bin/python" --out "$PWD/.metrics/data-contract.json"`; use a new local output, not a user data route |
-| List every action (CLI, agents, web app) | `uv run careerbrew actions [--json]` |
+| List every action (web app, agents; CLI where it helps) | `uv run careerbrew actions [--json]` |
 | Show or change a setting | `uv run careerbrew config` · `uv run careerbrew config set <key> <value>` |
 | One-line setup (idempotent) | `scripts/setup.sh` |
 | Health check | `scripts/doctor.sh` |
@@ -180,7 +180,7 @@ Run every command from the repo root.
 12. Models are named only in `config/models.yaml`. Use the local route first.
 13. Each feature is a skill in `skills/<feature>/SKILL.md` with at least one case in `evals/cases/`.
 14. A prompt, skill, or model change runs the regression evals (`evals/run.sh`; no local full gate is needed).
-15. Every action runs three ways: CLI, agents, web app. A new CLI command is an action automatically (`actions.py` reads the parser); if it cannot run in a browser, add it to `actions.TERMINAL_ONLY` with the reason, and if it changes or sends something hard to undo, to `actions.CONFIRM`. `test_action_parity.py` enforces it.
+15. The web app and agents come first: the owner never uses the CLI directly (2026-12-02). A new feature ships in the web app and the `/careerbrew` agent command; add a CLI command only when it helps (agent scripting, a scheduled job, terminal-only work), never only for parity. Existing CLI commands stay, and each one is an action automatically (`actions.py` reads the parser); if it cannot run in a browser, add it to `actions.TERMINAL_ONLY` with the reason, and if it changes or sends something hard to undo, to `actions.CONFIRM`. `test_action_parity.py` enforces it.
 
 ## Gotchas
 
