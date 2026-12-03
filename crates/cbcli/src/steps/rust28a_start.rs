@@ -760,6 +760,16 @@ fn update_state(
     root: &Path,
     fields: Vec<(&str, Canon)>,
 ) -> Option<Vec<(Canon, Canon)>> {
+    update_state_with(store, root, |_| Some(fields))
+}
+
+/// `watch.update_state(fn)`: `fields` gets the state read under the lock,
+/// so a value derived from it (the CPU history) loses no update.
+fn update_state_with<'f>(
+    store: &Store<'_>,
+    root: &Path,
+    fields: impl FnOnce(&[(Canon, Canon)]) -> Option<Vec<(&'f str, Canon)>>,
+) -> Option<Vec<(Canon, Canon)>> {
     let day = root.join("day");
     std::fs::create_dir_all(&day).ok()?;
     let fh = OpenOptions::new()
@@ -770,7 +780,7 @@ fn update_state(
         .ok()?;
     fh.lock().ok()?;
     let result = read_state(store, root).and_then(|mut pairs| {
-        for (name, value) in fields {
+        for (name, value) in fields(&pairs)? {
             set_pair(&mut pairs, name, value);
         }
         store

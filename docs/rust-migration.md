@@ -4034,12 +4034,20 @@ pop-up unless `CAREERBREW_NOTIFY=off`). Then `notify.check` (off by
 default), `day.cycle` with this process's CPU time and peak RSS, and the
 cycle stats in `day/watch.json`. The page adds the refresh step and lists
 an open goal proposal; `--no-refresh` now counts a stored one too. The
-parity cases mask only the wall-clock and usage values. Python still runs:
-a terminal stdout (the step lines, the inbox list, stale sources, the
-telemetry question); the watcher loop child; and every used home: a task
-list or a feed, evidence, projects, goals, plugins or connectors, a stored
-open question or a proposal of another kind, a sent update, a changed
-snapshot (the pivot), and a cursor in another form.
+inbox merge runs again under `day/inbox.lock` on the items stored then, as
+`inbox._merge` does, so a watcher that rebuilds at the same time loses
+nothing; the CPU history is appended inside the locked state update. The
+parity cases mask only the wall-clock and usage values (a masked number
+keeps its integer or float form), and cover a start after the gap with
+aged cursors and an inbox notice through a fake `osascript`. This serves
+only fresh homes, so `start` is still not delivered: the usual run of a
+real home still runs in Python. Python still runs: a terminal stdout (the
+step lines, the inbox list, stale sources, the telemetry question); the
+watcher loop child; and every used home: a task list (its competency
+questions and agent-task proposals), a feed, evidence, projects (the
+research refresh and source proposals), goals, plugins or connectors, a
+stored open question or a proposal of another kind, a sent update, a
+changed snapshot (the pivot), and a cursor in another form.
 The parity cases run the native side with a Python that runs only the
 watcher and server children, so a hand-over of the start fails them.
 

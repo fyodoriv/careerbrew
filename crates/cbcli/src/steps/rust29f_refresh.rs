@@ -20,7 +20,7 @@
 //! for any home this port could read another way: a task list, a stored
 //! open item other than one goal proposal, a sent update, a cursor or a
 //! snapshot Python reads differently, a change to pivot on.
-use super::{get_pair, key, read_state, update_state, Item};
+use super::{get_pair, key, read_state, update_state, update_state_with, Item};
 use crate::steps::unowned::{canon_int, emit_fields};
 use crate::steps::Ctx;
 use careerbrew_vault::canon::Canon;
@@ -68,13 +68,14 @@ const INBOX_ABSENT: [&str; 12] = [
     "plugins",
 ];
 
-/// The new inbox: written under its lock when its text is still `before`.
+/// The inbox rebuild: `_merge` runs again under the lock on the items
+/// stored then, as Python's does, so a write another process made between
+/// the plan and the run (the watcher's own cycle) is merged, not lost.
 struct Inbox {
     lock: PathBuf,
     path: PathBuf,
-    before: Option<String>,
-    body: String,
-    open: usize,
+    /// The one fresh candidate: the goal proposal for the top gap.
+    fresh: Option<crate::steps::rust13::Goal>,
 }
 
 /// One planned cycle, checked before any write.
@@ -85,7 +86,6 @@ pub(super) struct Refresh {
     cursors: Vec<(Canon, Canon)>,
     snapshot: Option<String>,
     rebuild: Option<Inbox>,
-    notice: Option<String>,
     backend: &'static str,
     /// The goal proposal the page lists after the cycle.
     pub(super) goal: Option<Item>,
@@ -232,8 +232,76 @@ pub(super) fn stored_goal(store: &Store<'_>, root: &Path) -> Option<Option<Item>
     open_goal(&items)
 }
 
-/// `inbox.regenerate(day)` in a served home: `_merge` of the stored items
-/// with the one fresh candidate, the goal proposal for the top gap.
+/// `inbox._merge` of `stored` with the one fresh candidate: keep every
+/// decided item, drop each open item that is no longer a candidate, update
+/// the fresh goal in place when it is stored open, or append it. `strict`
+/// (the plan) refuses an open fresh item that is not a plain goal
+/// proposal, since the page could not list it as Python does.
+fn merge(
+    stored: &[Canon],
+    fresh: Option<&crate::steps::rust13::Goal>,
+    created_at: &str,
+    strict: bool,
+) -> Option<Vec<Canon>> {
+    let mut items: Vec<Canon> = Vec::new();
+    let mut known = false;
+    for item in stored {
+        let id = get_str(item, "id")?;
+        let open = get_str(item, "status")? == "open";
+        let is_fresh = fresh.is_some_and(|(fid, ..)| fid == id);
+        known |= is_fresh;
+        if !open {
+            items.push(item.clone());
+            continue;
+        }
+        if !is_fresh {
+            continue;
+        }
+        if strict
+            && (get_str(item, "type") != Some("proposal")
+                || get_str(item, "kind") != Some("goal")
+                || get(item, "group").is_some())
+        {
+            return None;
+        }
+        let Canon::Map(mut pairs) = item.clone() else {
+            return None;
+        };
+        let (_, new_text, why, data) = fresh?;
+        super::set_pair(&mut pairs, "text", Canon::Str(new_text.clone()));
+        super::set_pair(&mut pairs, "why", Canon::Str(why.clone()));
+        super::set_pair(&mut pairs, "data", data.clone());
+        items.push(Canon::Map(pairs));
+    }
+    if let (Some((id, new_text, why, data)), false) = (fresh, known) {
+        items.push(Canon::Map(vec![
+            (text("id"), Canon::Str(id.clone())),
+            (text("type"), text("proposal")),
+            (text("kind"), text("goal")),
+            (text("text"), Canon::Str(new_text.clone())),
+            (text("why"), Canon::Str(why.clone())),
+            (text("data"), data.clone()),
+            (text("status"), text("open")),
+            (text("created_at"), text(created_at)),
+        ]));
+    }
+    Some(items)
+}
+
+/// (proposals, questions) among the open items, as `_rebuild` counts them.
+fn open_counts(items: &[Canon]) -> (usize, usize) {
+    let open = |kind: &str| {
+        items
+            .iter()
+            .filter(|i| get_str(i, "status") == Some("open") && get_str(i, "type") == Some(kind))
+            .count()
+    };
+    (open("proposal"), open("question"))
+}
+
+/// `inbox.regenerate(day)` in a served home, planned: the fresh candidate
+/// and the items the merge gives now (to list the goal and check the
+/// notice). The run merges again under the lock.
 fn regenerate(
     ctx: &Ctx,
     store: &Store<'_>,
@@ -252,7 +320,7 @@ fn regenerate(
     if std::fs::symlink_metadata(&lock).is_ok_and(|m| !m.is_file()) {
         return None;
     }
-    let (before, stored) = crate::steps::rust13::inbox_items(store, &path)?;
+    let (_, stored) = crate::steps::rust13::inbox_items(store, &path)?;
     let mut when = day;
     for _ in 0..90 {
         when = when.succ_opt()?;
@@ -261,69 +329,13 @@ fn regenerate(
         None => None,
         Some(gap) => Some(crate::steps::rust13::goal_item(gap, when.to_string())?),
     };
-    let mut items: Vec<Canon> = Vec::new();
-    let mut known = false;
-    for item in &stored {
-        let id = get_str(item, "id")?;
-        let open = get_str(item, "status")? == "open";
-        let is_fresh = fresh.as_ref().is_some_and(|(fid, ..)| fid == id);
-        known |= is_fresh;
-        if !open {
-            items.push(item.clone());
-            continue;
-        }
-        if !is_fresh {
-            continue;
-        }
-        if get_str(item, "type") != Some("proposal")
-            || get_str(item, "kind") != Some("goal")
-            || get(item, "group").is_some()
-        {
-            return None;
-        }
-        let Canon::Map(mut pairs) = item.clone() else {
-            return None;
-        };
-        let (_, new_text, why, data) = fresh.as_ref()?;
-        super::set_pair(&mut pairs, "text", Canon::Str(new_text.clone()));
-        super::set_pair(&mut pairs, "why", Canon::Str(why.clone()));
-        super::set_pair(&mut pairs, "data", data.clone());
-        items.push(Canon::Map(pairs));
-    }
-    if let (Some((id, new_text, why, data)), false) = (&fresh, known) {
-        items.push(Canon::Map(vec![
-            (text("id"), Canon::Str(id.clone())),
-            (text("type"), text("proposal")),
-            (text("kind"), text("goal")),
-            (text("text"), Canon::Str(new_text.clone())),
-            (text("why"), Canon::Str(why.clone())),
-            (text("data"), data.clone()),
-            (text("status"), text("open")),
-            (
-                text("created_at"),
-                Canon::Str(careerbrew_career::when::iso_seconds(at)),
-            ),
-        ]));
-    }
-    let open = items
-        .iter()
-        .filter(|i| get_str(i, "status") == Some("open"))
-        .count();
-    let body = careerbrew_vault::json_yaml::json_write(&Canon::Map(vec![(
-        text("items"),
-        Canon::List(items.clone()),
-    )]))
-    .ok()?;
-    Some((
-        Inbox {
-            lock,
-            path,
-            before,
-            body,
-            open,
-        },
-        items,
-    ))
+    let items = merge(
+        &stored,
+        fresh.as_ref(),
+        &careerbrew_career::when::iso_seconds(at),
+        true,
+    )?;
+    Some((Inbox { lock, path, fresh }, items))
 }
 
 /// See the module doc. `watch_on`: the start turns the watcher on first,
@@ -400,22 +412,17 @@ pub(super) fn plan(
         None
     };
     let log = root.join(format!("day/log-{day}.md"));
-    let (rebuild, goal, notice) = if absent(&log) {
+    let (rebuild, goal) = if absent(&log) {
         let (inbox, items) = regenerate(ctx, store, root, &at, day)?;
         let goal = open_goal(&items)?;
-        let wanted = format!("{}:0", inbox.open);
-        let last = match get_pair(&state, "last_inbox") {
-            None => None,
-            Some(Canon::Str(s)) => Some(s.as_str()),
-            Some(_) => None,
-        };
-        let notice = (inbox.open > 0 && last != Some(wanted.as_str())).then_some(wanted);
-        if notice.is_some() && pops_up() && which("osascript").is_none() {
+        // A notice may pop up: `watch.notify` runs `osascript` from PATH.
+        let (p, q) = open_counts(&items);
+        if p + q > 0 && pops_up() && which("osascript").is_none() {
             return None;
         }
-        (Some(inbox), goal, notice)
+        (Some(inbox), goal)
     } else {
-        (None, stored_goal(store, root)?, None)
+        (None, stored_goal(store, root)?)
     };
     Some(Refresh {
         day: day.to_string(),
@@ -424,7 +431,6 @@ pub(super) fn plan(
         cursors,
         snapshot,
         rebuild,
-        notice,
         backend: backend(),
         goal,
     })
@@ -587,12 +593,20 @@ impl Refresh {
                     ("status", key("ok")),
                 ],
             );
-            careerbrew_vault::lock::with_exact_lock(&inbox.lock, || {
-                let again = store.read_text(&inbox.path, None, true).ok()?;
-                if again != inbox.before {
-                    return None;
-                }
-                store.write_text(&inbox.path, &inbox.body).ok()
+            // `_merge` under the lock reads the items stored now.
+            let created_at = crate::steps::rust18::py_now(ctx)
+                .map(|at| careerbrew_career::when::iso_seconds(&at))
+                .ok_or("inbox")?;
+            let (p, q) = careerbrew_vault::lock::with_exact_lock(&inbox.lock, || {
+                let (_, stored) = crate::steps::rust13::inbox_items(store, &inbox.path)?;
+                let items = merge(&stored, inbox.fresh.as_ref(), &created_at, false)?;
+                let body = careerbrew_vault::json_yaml::json_write(&Canon::Map(vec![(
+                    text("items"),
+                    Canon::List(items.clone()),
+                )]))
+                .ok()?;
+                store.write_text(&inbox.path, &body).ok()?;
+                Some(open_counts(&items))
             })
             .ok()
             .flatten()
@@ -600,20 +614,18 @@ impl Refresh {
             emit_fields(
                 root,
                 "day.inbox",
-                &[("items", canon_int(inbox.open)), ("status", key("ok"))],
+                &[("items", canon_int(p + q)), ("status", key("ok"))],
             );
             crate::steps::rust28c::prepare_save(ctx, extra)
                 .and_then(|saved| saved.write(ctx))
                 .ok_or("day-log")?;
             sent_locks()?;
-            if let Some(wanted) = &self.notice {
-                update_state(
-                    store,
-                    root,
-                    vec![("last_inbox", Canon::Str(wanted.clone()))],
-                )
-                .ok_or("refresh")?;
-                let (p, q) = wanted.split_once(':').ok_or("refresh")?;
+            // `_rebuild`'s notice, against the state as it is now.
+            let wanted = format!("{p}:{q}");
+            let last = read_state(store, root).ok_or("refresh")?;
+            if p + q > 0 && get_pair(&last, "last_inbox") != Some(&Canon::Str(wanted.clone())) {
+                update_state(store, root, vec![("last_inbox", Canon::Str(wanted))])
+                    .ok_or("refresh")?;
                 pop_up(&format!(
                     "careerbrew has {p} proposal(s) and {q} question(s) for you. Open: careerbrew"
                 ))
@@ -656,21 +668,95 @@ impl Refresh {
                 Canon::Str(wall_now().format("%Y-%m-%dT%H:%M:%S").to_string()),
             ),
         ]);
-        let mut history =
-            match read_state(store, root).and_then(|s| get_pair(&s, "cpu_history").cloned()) {
-                Some(Canon::List(items)) => items,
+        // `(s.get("cpu_history") or [])[-49:] + [cpu_ms]`, read under the
+        // state lock so a cycle the watcher ends at the same time keeps its
+        // entry.
+        update_state_with(store, root, |state| {
+            let mut history = match get_pair(state, "cpu_history") {
+                Some(Canon::List(items)) => items.clone(),
+                Some(other) if truthy(other) => return None,
                 _ => Vec::new(),
             };
-        if history.len() > 49 {
-            history.drain(..history.len() - 49);
-        }
-        history.push(Canon::Int(cpu_ms.into()));
-        update_state(
-            store,
-            root,
-            vec![("last_cycle", stats), ("cpu_history", Canon::List(history))],
-        )
+            if history.len() > 49 {
+                history.drain(..history.len() - 49);
+            }
+            history.push(Canon::Int(cpu_ms.into()));
+            Some(vec![
+                ("last_cycle", stats),
+                ("cpu_history", Canon::List(history)),
+            ])
+        })
         .ok_or("refresh")?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(id: &str, status: &str, created_at: &str) -> Canon {
+        Canon::Map(vec![
+            (text("id"), text(id)),
+            (text("type"), text("proposal")),
+            (text("kind"), text("goal")),
+            (text("text"), text("old text")),
+            (text("why"), text("old why")),
+            (text("data"), Canon::Map(Vec::new())),
+            (text("status"), text(status)),
+            (text("created_at"), text(created_at)),
+        ])
+    }
+
+    fn fresh() -> crate::steps::rust13::Goal {
+        (
+            "goal-1".into(),
+            "new text".into(),
+            "new why".into(),
+            Canon::Map(vec![(text("title"), text("Close the gap"))]),
+        )
+    }
+
+    /// The run merges what is stored under the lock, as `_merge` does: a
+    /// goal another process wrote after the plan keeps its own
+    /// `created_at` and gets the fresh words; a decided item stays; a
+    /// stale open item goes.
+    #[test]
+    fn the_run_merges_an_inbox_written_after_the_plan() {
+        let stored = vec![
+            item("stale", "open", "2026-11-29T08:00:00"),
+            item("goal-1", "open", "2026-11-30T09:00:01"),
+            item("done", "accepted", "2026-11-28T08:00:00"),
+        ];
+        let fresh = fresh();
+        let items = merge(&stored, Some(&fresh), "2026-11-30T09:00:00", false).unwrap();
+        let ids: Vec<&str> = items.iter().map(|i| get_str(i, "id").unwrap()).collect();
+        assert_eq!(ids, ["goal-1", "done"]);
+        assert_eq!(
+            get_str(&items[0], "created_at"),
+            Some("2026-11-30T09:00:01")
+        );
+        assert_eq!(get_str(&items[0], "text"), Some("new text"));
+        assert_eq!(get_str(&items[0], "why"), Some("new why"));
+        assert_eq!(get(&items[0], "data"), Some(&fresh.3));
+        assert_eq!(open_counts(&items), (1, 0));
+    }
+
+    /// With nothing stored the fresh goal is appended with the run's stamp;
+    /// a decided goal of the same id is kept and nothing is appended.
+    #[test]
+    fn the_merge_appends_only_an_unknown_goal() {
+        let fresh = fresh();
+        let items = merge(&[], Some(&fresh), "2026-11-30T09:00:00", false).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(
+            get_str(&items[0], "created_at"),
+            Some("2026-11-30T09:00:00")
+        );
+        assert_eq!(get_str(&items[0], "status"), Some("open"));
+        let decided = vec![item("goal-1", "dismissed", "2026-11-29T08:00:00")];
+        let items = merge(&decided, Some(&fresh), "2026-11-30T09:00:00", false).unwrap();
+        assert_eq!(items, decided);
+        assert_eq!(open_counts(&items), (0, 0));
     }
 }

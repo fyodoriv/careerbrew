@@ -5,8 +5,9 @@
 //! process's CPU time, so those values are masked on both sides: each `at`,
 //! `cpu_ms`, `rss_mb` and `cpu_history` in `day/watch.json` and
 //! `day/cursors.json` (a sealed copy is compared by name only), and
-//! `cpu_ms` and `rss_mb` in the `day.cycle` row. Everything else must match
-//! byte for byte. The native side has no Python (`CAREERBREW_NATIVE_PYTHON`
+//! `cpu_ms` and `rss_mb` in the `day.cycle` row. A masked number keeps its
+//! form (an integer stays `0`, a float becomes `0.0`), so the serialized
+//! type is still compared. Everything else must match byte for byte. The native side has no Python (`CAREERBREW_NATIVE_PYTHON`
 //! names a missing file).
 mod common;
 
@@ -38,6 +39,16 @@ fn home(setup: Setup, notify: bool) -> Home {
     h
 }
 
+/// A number masked to zero in its own form: `0` for an integer, `0.0` for
+/// a float; anything else is kept.
+fn mask_number(item: &mut serde_json::Value) {
+    if item.is_f64() {
+        *item = serde_json::Value::from(0.0);
+    } else if item.is_i64() || item.is_u64() {
+        *item = serde_json::Value::from(0);
+    }
+}
+
 /// Sets every clock and usage value in a JSON tree to a fixed one.
 fn mask_json(value: &mut serde_json::Value) {
     match value {
@@ -45,12 +56,10 @@ fn mask_json(value: &mut serde_json::Value) {
             for (name, item) in map.iter_mut() {
                 match name.as_str() {
                     "at" => *item = serde_json::Value::String("<at>".into()),
-                    "cpu_ms" | "rss_mb" => *item = serde_json::Value::from(0),
+                    "cpu_ms" | "rss_mb" => mask_number(item),
                     "cpu_history" => {
                         if let serde_json::Value::Array(list) = item {
-                            for n in list.iter_mut() {
-                                *n = serde_json::Value::from(0);
-                            }
+                            list.iter_mut().for_each(mask_number);
                         }
                     }
                     _ => mask_json(item),
@@ -85,7 +94,8 @@ fn masked_files(h: &Home) -> Vec<String> {
     files
 }
 
-/// An event row with the cycle's usage values masked.
+/// An event row with the cycle's usage values masked: `*` for an integer,
+/// `*.*` for a float, so the serialized form is still compared.
 fn mask_event(row: &str) -> String {
     if !row.contains("day.cycle") {
         return row.to_owned();
@@ -93,7 +103,13 @@ fn mask_event(row: &str) -> String {
     row.split(';')
         .map(|part| {
             if part.starts_with("cpu_ms\"") || part.starts_with("rss_mb\"") {
-                format!("{}: *", part.split(':').next().unwrap())
+                let (name, value) = part.split_once(':').unwrap();
+                let form = if value.contains(['.', 'e', 'E']) {
+                    "*.*"
+                } else {
+                    "*"
+                };
+                format!("{name}: {form}")
             } else {
                 part.to_owned()
             }
@@ -217,6 +233,82 @@ fn a_second_start_skips_the_throttled_sources_like_python() {
         );
         same(&h, ARGS, false, id);
     }
+}
+
+/// Moves every stored cursor two hours back (past every `MIN_GAP_S`)
+/// through the repo's Python store, so a sealed cursor file stays sealed.
+const AGE_CURSORS: &str = "import datetime\nfrom careerbrew import paths, store\np = paths.data_root() / 'day' / 'cursors.json'\nc = store.read_json(p, {})\nassert len(c) == 6, sorted(c)\nold = (datetime.datetime.now() - datetime.timedelta(hours=2)).isoformat(timespec='seconds')\nfor v in c.values():\n    v['at'] = old\nstore.write_json(p, c)\n";
+
+/// Ages the cursors of a prepared home, then keeps that as its snapshot.
+fn age_cursors(h: &Home) {
+    let mut cmd = Command::new(repo().join(".venv/bin/python"));
+    cmd.args(["-c", AGE_CURSORS]);
+    base(&mut cmd, h);
+    let done = cmd.output().unwrap();
+    assert!(done.status.success(), "age cursors: {done:?}");
+    let _ = std::fs::remove_file(h.data.join("logs/events.jsonl"));
+    let live = h.home.parent().unwrap();
+    let snap = live.with_file_name("snap");
+    std::fs::remove_dir_all(&snap).unwrap();
+    copy_tree(live, &snap);
+}
+
+/// A second start the same day after the gap: every stored cursor is
+/// parsed and old enough, so every throttled source runs again, and the
+/// change snapshot is found unchanged (not written).
+#[test]
+fn a_start_after_the_gap_runs_every_source_like_python() {
+    strict(NOW);
+    for (id, files) in [
+        ("rust29f-aged-plain", &[PLAIN][..]),
+        ("rust29f-aged-sealed", &[][..]),
+    ] {
+        let h = home(
+            Setup {
+                id,
+                cli: &[ARGS],
+                files,
+            },
+            false,
+        );
+        age_cursors(&h);
+        let want = run(&h, ARGS, &Side::Python, false);
+        for source in ["work.feed.pull", "work.collect"] {
+            assert!(
+                want.events.iter().any(|e| e.contains(source)),
+                "{id}: {source} did not run again: {:?}",
+                want.events
+            );
+        }
+        same(&h, ARGS, false, id);
+    }
+}
+
+/// A stand-in `osascript` that records its argv in the data root, so the
+/// files compare shows each pop-up both sides made.
+const FAKE_OSASCRIPT: &str = "printf '%s\\n' \"$@\" >> \"$CAREERBREW_HOME/osascript-argv.txt\"";
+
+/// A first start with notifications on: the inbox notice writes
+/// `last_inbox` and (on macOS) runs `osascript` once with the same argv.
+#[test]
+fn a_first_start_pops_up_the_inbox_notice_like_python() {
+    strict(NOW);
+    let mut h = home(
+        Setup {
+            id: "rust29f-notice",
+            cli: &[],
+            files: &[PLAIN],
+        },
+        true,
+    );
+    fake_tools(&mut h, &[("osascript", FAKE_OSASCRIPT)]);
+    let want = run(&h, ARGS, &Side::Python, false);
+    let popped = want
+        .files
+        .iter()
+        .any(|line| line.starts_with("osascript-argv.txt "));
+    assert_eq!(popped, cfg!(target_os = "macos"), "{:?}", want.files);
+    same(&h, ARGS, false, "notice");
 }
 
 /// A start whose log is gone rebuilds again: the stored goal proposal is
