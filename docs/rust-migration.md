@@ -3921,6 +3921,39 @@ lines. Every other start (a watcher, the web app, a refresh, a terminal
 stdout, any other file) still hands over to Python, so `start` moved from
 the hand-over row to the narrow row.
 
+**rust-28j, the start with the watcher and the web app (2026-12-02,
+#452).** `careerbrew start --no-refresh` now also starts the watcher and the
+web app in Rust (`steps/rust28a_start.rs`, cases in
+`crates/cbcli/tests/step_rust28j.rs`), in the same homes as rust-28h plus
+the watcher and web app state files, and a `settings.yaml` that sets only
+`serve_port`, `start_watch` or `start_web` beyond its example. It ports
+`watch.start()` (a watcher that holds `day/watch.lock` gets `state: on` and
+a SIGUSR1; otherwise `state: on`, the checkout's `python -m
+careerbrew.day.watch` in a new session with its output in
+`logs/watcher.log`, up to 5 s for its lock, then its pid) and
+`server.start_background()` (the first token and its `web.token` row, then
+`rust28a::running_url`: reuse a tracked server that answers, or start the
+checkout's server), and adds their steps to the run page. The watcher loop
+and the server stay Python children by design, so a start that must launch
+one needs the checkout's Python; the usual second run (a running watcher, a
+tracked server that answers) needs none. Python still runs: the refresh
+(`watch.run_cycle`: the feed, evidence, memory, calendar, mail and changes
+sources, then the inbox, the log, PM learning and notifications), so a plain
+`careerbrew` with no flags still hands over; an expired or adopted token; a
+program on the port; a slow tracked server; and no checkout Python for a
+child. A server it started that exits or does not answer in 20 s prints
+Python's `error: the web app did not start ...` line (exit 2, a `cli.error`
+row); every other refusal is checked before the first write, and a write
+that fails after it ends the run (exit 1, a `cli.error` row) instead of
+handing a half-changed home to Python. Scope: this covers only
+`--no-refresh` in a home that holds what `init` writes. The usual run a
+person types (`careerbrew` with no flags, a terminal stdout, a home with
+goals, projects, a feed or evidence) still runs in Python, so `start` is
+not delivered yet: the next step is to port `watch.run_cycle` and the
+terminal lines (`say`, the inbox, stale sources, the telemetry question).
+The parity cases run the native side with a Python that runs only the
+watcher and server children, so a hand-over of the start fails them.
+
 **rust-28b wave 2 (2026-12-01, #387).** All five now route `native` (262 of
 263 with main), in step module `rust28b2` (`crates/cbcli/src/steps/rust28b2.rs`). The
 parity harness gained a fake-tools option: `fake_tools(&mut home, &[("git",
