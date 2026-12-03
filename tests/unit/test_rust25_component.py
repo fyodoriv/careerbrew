@@ -374,8 +374,9 @@ def test_work_views_answer_like_python_with_no_python_at_all(candidate: Path, tm
     ranked = answer["priority-ranked"]["body"]["projects"]
     assert [(p["name"], p["rank"], p["open_tasks"], p["today"]) for p in ranked] == [("docs", 1, 2, 0), ("shop", 2, 0, 0)]
     # A home in use: a projects file that links a task, links and ticket keys in titles, and work rows today.
+    # (The seed's own evidence file stays: a case that replaced it would remove it and move /api/changes.)
     active = answer["priority-active"]["body"]["projects"]
-    assert [(p["name"], p["open_tasks"], p["today"]) for p in active] == [("docs", 1, 1), ("shop", 1, 2), ("PROJ-*", 1, 1), ("infra", 1, 0), ("cafe", 1, 0)]
+    assert [(p["name"], p["open_tasks"], p["today"]) for p in active] == [("docs", 1, 1), ("shop", 1, 1), ("PROJ-*", 1, 1), ("infra", 1, 0), ("cafe", 1, 0)]
     promises = answer["promises-stored"]["body"]["promises"]
     assert [(p["name"], p["overdue"], p["next"]) for p in promises] == [("zeta", True, "research"), ("alpha", True, "draft"), ("gamma", False, "status"), ("beta", False, "research")]
     assert [p["url"] for p in promises] == ["", "https://chat.example.com/t/1", "", ""]
