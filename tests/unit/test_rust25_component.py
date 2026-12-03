@@ -412,6 +412,8 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
             ("actions-catalog", "actions"),
             ("reports-empty", "reports"),
             ("report-page-latest", "reports.page"),
+            ("overview-fresh", "overview"),
+            ("daylog-day-kept", "daylog.day"),
             ("priority-empty", "priority"),
             ("promises-empty", "promises"),
             ("checklist-empty", "checklist"),
@@ -419,6 +421,44 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
     }
     assert json.loads(actual["actions-catalog"])["events"][0] == {"cached": False, "event": "web.api", "route": "actions", "status": "ok"}
     assert json.loads(actual["report-page-missing-run"])["events"] == []
+
+
+# rust-29c: the day views the native front answers itself (crates/web/src/day_views.rs).
+DAY_VIEWS = {
+    "overview-fresh": 200,
+    "overview-state": 200,
+    "overview-old-state": 200,
+    "daylog-day-kept": 200,
+    "daylog-day-missing": 404,
+    "daylog-day-bad": 400,
+    "daylog-day-bad-date": 400,
+}
+DAY_EVENTS = {
+    "overview-fresh": [{"cached": False, "event": "web.api", "route": "overview", "status": "ok"}, {"event": "web.view", "route": "overview", "story": "us-89"}],
+    "daylog-day-missing": [],
+}
+
+
+def test_day_views_answer_and_lock_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """rust-29c: the day views answer, create their lock and log like Python, with no Python on hand."""
+    assert set(DAY_VIEWS) <= NATIVE
+    env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    for case, status in DAY_VIEWS.items():
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["status"] == status, case
+    for case, rows in DAY_EVENTS.items():
+        assert json.loads(actual[case])["events"] == rows, case
+    body = {case: json.loads(actual[case])["body"] for case in DAY_VIEWS}
+    assert body["overview-fresh"] == {"role": "personal", "plugins": [], "watcher": {"state": "off", "running": False, "reloads": 0, "today": {}}}
+    assert body["overview-state"]["role"] == "corporate"
+    assert body["overview-state"]["watcher"] == {"state": "running", "running": False, "reloads": 3, "today": {"commit": 2, "pr": 1, "other": 1}}
+    assert body["overview-old-state"]["watcher"]["state"] == "paused"
+    assert json.loads(actual["overview-fresh"])["files"] == {"day/watch.lock": ""}
+    assert body["daylog-day-kept"] == {"day": "2026-11-18", "markdown": "# synthetic earlier day\n\n- shipped the synthetic doc\n"}
+    assert body["daylog-day-missing"] == {"error": "no log kept for 2026-11-17"}
+    assert body["daylog-day-bad"] == body["daylog-day-bad-date"] == {"error": "use a date like 2026-10-20"}
 
 
 def test_the_native_view_routes_are_the_python_view_routes() -> None:

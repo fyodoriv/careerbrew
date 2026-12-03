@@ -3853,6 +3853,28 @@ yet: `/api/ping` (the warmer state), `/api/overview`, `/api/today`,
 `/api/feed/health` and `/api/notifications` listed above, and every POST
 route.
 
+**rust-29c, serve day views (2026-12-03, #452):** `crates/web/src/day_views.rs`
+answers two more GET routes without Python. `/api/overview` reads the
+machine role, the watcher state and today's result counts, and probes
+`day/watch.lock` as `watch.running()` does (it creates the file).
+`/api/daylog/<YYYY-MM-DD>` answers a kept log, 404 for a day with none and
+400 for a day `date.fromisoformat` refuses. Each forwards a shape it does
+not serve: a plugin lock (`plugins.lock.json`), an odd stored shape, a
+result kind that is not text, other ISO day forms (`20261120`,
+`2026-W47-5`) and a `%` in the path. Cases: `overview-*` and `daylog-day-*`
+in `tests/fixtures/web/rust25-cases.json`, checked with no Python at all
+and with the event log on in
+`test_day_views_answer_and_lock_like_python_with_no_python_at_all`. Still
+Python, because a real home needs more than this step ports:
+`/api/ping` (the warmer state lives in the Python response cache, and the
+front only runs with a handler), `/api/today` (it writes the day plan and
+logs `day.plan`), `/api/week` (the planner and its home guard),
+`/api/daylog` (it rebuilds the day log), `/api/inbox` (signal weights from
+decided items, proposal explanations, links and groups, and expired
+items: a home with one dismissal or one open proposal needs them) and
+every inbox decision (it writes the inbox and answers with the rebuilt day
+log).
+
 **rust-29d, Work and Dashboard views (2026-12-03, #452):** the native web
 front answers four more GET routes without Python
 (`crates/web/src/work_views.rs`): `/api/promises` (open promises, overdue
