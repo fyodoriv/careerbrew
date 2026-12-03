@@ -139,28 +139,35 @@ fn checkup_online_with_the_init_sources_file_matches_python() {
     assert_same(&h, &["checkup"], true, "checkup init sources sealed");
 }
 
-/// The online run with stored evidence from `work note`: the collect reads
-/// the stored ids and writes nothing. A plaintext home, then a sealed one.
+/// Two rows as `work note` stores them on a real clock: sorted keys and a
+/// zoned `at`. (Under this binary's naive test clock `work note` would
+/// write a naive `at`, which promo coverage leaves to Python; a real clock
+/// is always zoned.)
+const NOTES: &str = "{\"at\": \"2026-11-27T10:00:00+00:00\", \"id\": \"note:0a1b2c3d4e5f\", \"impact\": \"\", \"kind\": \"note\", \"origin\": \"user\", \"tags\": [\"delivery\"], \"title\": \"feat: synthetic launch\"}\n\
+{\"at\": \"2026-11-28T15:30:00+00:00\", \"id\": \"note:5f4e3d2c1b0a\", \"impact\": \"cut p99\", \"kind\": \"note\", \"origin\": \"user\", \"tags\": [\"design\"], \"title\": \"Synthetic design review\"}\n";
+
+/// The online run with stored `work note` evidence: the collect reads the
+/// stored ids and writes nothing. A plaintext home, then a sealed one
+/// where `data encrypt` sealed the evidence file.
 #[test]
 fn checkup_online_with_stored_notes_matches_python() {
     strict(NOW);
-    let h = home_cli(
+    let h = home(
         "rust28a-checkup-notes-plain",
         &[
-            &["work", "note", "feat: synthetic launch"],
-            &["work", "note", "Synthetic incident fix", "--tags", "impact"],
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("work/evidence.jsonl", NOTES),
         ],
-        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     );
     assert_same(&h, &["checkup"], true, "checkup notes");
     let h = home_cli(
         "rust28a-checkup-notes-sealed",
+        &[&["data", "encrypt"]],
         &[
-            &["work", "note", "feat: synthetic launch"],
-            &["work", "note", "Synthetic design review"],
-            &["data", "encrypt"],
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("work/evidence.jsonl", NOTES),
         ],
-        &[("settings.yaml", "timezone: Etc/UTC\n")],
     );
     assert_same(&h, &["checkup"], true, "checkup notes sealed");
 }
