@@ -1,4 +1,4 @@
-//! Native `careerbrew checkup --offline` (`cli.cmd_checkup`, `checkup.run`,
+//! Native `careerbrew checkup` (`cli.cmd_checkup`, `checkup.run`,
 //! `runs.checkup`, `report.finish`; issue #452).
 //!
 //! It serves the usual personal-machine run natively: a personal role, no
@@ -9,13 +9,22 @@
 //! `checkup` event row and the run page as Python does.
 //!
 //! Every other run returns None, and `rust28a` hands it over to the
-//! checkout's Python as before: a run without `--offline` (the network
-//! evidence collect), a corporate role, a plugin or profile, a projects
+//! checkout's Python as before: a run without `--offline` that has an
+//! evidence source to read (see `collect_free`), a corporate role, a plugin or profile, a projects
 //! file, a privacy finding or an unfinished scan, an unknown ladder or
 //! level, long-term goals, a `checkup.json` that is not a map with a number
 //! or null `coverage`, a coverage that sits on a rounding tie, a venv
 //! Python built for another CPU than this binary, and a clock, zone or data
 //! root Python could read another way.
+//!
+//! Without `--offline` the evidence collect runs too (`checkup.collect_step`,
+//! `evidence.collect`). It is served when there is nothing to read: a
+//! `work/sources.yaml` and `work/connectors.yaml` that list none (or are
+//! absent; `careerbrew init` writes `sources: []`), no plugin, no base
+//! evidence folder and no work feed. Then `evidence.collect` finds 0 new
+//! items and 0 errors: it makes the `work/` and `work/feed/` folders and the
+//! evidence lock file, reads the stored evidence ids, and logs a
+//! `work.collect` row before the `checkup` row.
 use super::super::rust18;
 use super::super::rust28c_ready::{finish_checks, pages_on, CheckRow, Checks};
 use super::super::unowned::{
@@ -30,7 +39,8 @@ use careerbrew_vault::canon::Canon;
 use std::path::Path;
 
 const TITLE: &str = "careerbrew checkup";
-const AGAIN: &str = "careerbrew checkup --offline";
+const AGAIN_OFFLINE: &str = "careerbrew checkup --offline";
+const AGAIN_ONLINE: &str = "careerbrew checkup";
 /// `arch_step`'s fix.
 const ARCH_FIX: &str =
     "rm -rf .venv && uv venv --python cpython-3.12-macos-aarch64-none && uv sync";
@@ -134,9 +144,77 @@ fn number(value: Option<&Canon>) -> Option<Option<f64>> {
     }
 }
 
-/// Runs `checkup --offline` natively; None hands it over to Python.
+/// True when nothing is at `path` (a dangling link counts as something).
+fn absent(path: &Path) -> bool {
+    matches!(std::fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+}
+
+/// True when `evidence.sources_list()` reads no entry under `key` from the
+/// YAML file at `path`: no file, a null or empty document, a map without
+/// `key`, or `key` holding an empty list. Any other shape (a source to
+/// collect, `sources: null` that makes Python raise) returns false.
+fn no_entries(store: &careerbrew_vault::store::Store, path: &Path, key: &str) -> bool {
+    match store.read_yaml(path, Canon::Map(Vec::new()), true) {
+        Ok(Canon::Map(pairs)) => {
+            match pairs
+                .iter()
+                .find(|(k, _)| matches!(k, Canon::Str(name) if name == key))
+            {
+                None => true,
+                Some((_, Canon::List(items))) => items.is_empty(),
+                Some(_) => false,
+            }
+        }
+        _ => false,
+    }
+}
+
+/// True when `evidence.collect` has no source to read: the user sources
+/// and connectors files list none (`careerbrew init` writes
+/// `sources: []`), and there is no base evidence folder and no work feed.
+/// (The caller refuses any plugin.)
+fn collect_free(store: &careerbrew_vault::store::Store, ctx: &Ctx, repo: &Path) -> bool {
+    let work = ctx.root.join("work");
+    no_entries(store, &work.join("sources.yaml"), "sources")
+        && no_entries(store, &work.join("connectors.yaml"), "connectors")
+        && absent(&work.join("feed").join("events.jsonl"))
+        && absent(&repo.join("knowledge").join("evidence_sources"))
+}
+
+/// `evidence._existing_ids()`: every stored row must be a JSON object with
+/// a text `id`, read line by line as Python's `splitlines` does; None
+/// (refuse) for anything else. An id stored twice also refuses:
+/// `store.upsert_jsonl` then rewrites the file with one row per id.
+fn stored_ids_ok(store: &careerbrew_vault::store::Store, path: &Path) -> Option<()> {
+    if absent(path) {
+        return Some(());
+    }
+    let text = store.read_text(path, Some(""), true).ok()??;
+    let mut seen = std::collections::HashSet::new();
+    for line in text.split('\n') {
+        if line.contains([
+            '\r', '\u{0b}', '\u{0c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}',
+            '\u{2029}',
+        ]) {
+            return None;
+        }
+        if line.trim().is_empty() {
+            continue;
+        }
+        let row: careerbrew_setup::serde_json::Value =
+            careerbrew_setup::serde_json::from_str(line).ok()?;
+        let id = row.as_object()?.get("id")?.as_str()?;
+        if !seen.insert(id.to_owned()) {
+            return None;
+        }
+    }
+    Some(())
+}
+
+/// Runs `checkup` natively; None hands it over to Python.
 pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !args.flag("offline") || ctx.redact_inputs_present() || !review_clock_ok() {
+    let offline = args.flag("offline");
+    if ctx.redact_inputs_present() || !review_clock_ok() {
         return None;
     }
     if careerbrew_setup::machine::role().ok()? == "corporate" {
@@ -174,6 +252,12 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Every input is read before any write, so a refusal leaves nothing.
     let arch = arch_row()?;
     let repo = repo_root()?;
+    if !offline {
+        if !collect_free(&store, ctx, &repo) {
+            return None;
+        }
+        stored_ids_ok(&store, &ctx.root.join("work").join("evidence.jsonl"))?;
+    }
     let web = repo.join("web").join("dist").join("index.html").exists();
     let scan = careerbrew_setup::leak_check::scan_repo(&repo, false, &[]);
     if !scan.findings.is_empty() {
@@ -236,10 +320,34 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 ""
             },
         ),
-        row("evidence collect (skipped: --offline)", true, ""),
+        if offline {
+            row("evidence collect (skipped: --offline)", true, "")
+        } else {
+            row("evidence collect 0 new, 0 source error(s)", true, "")
+        },
         row(&format!("promo coverage {pct:.0}% ({delta})"), true, ""),
     ];
 
+    if !offline {
+        // `evidence.collect` with no source: the folders `paths.sub` makes,
+        // the lock file `store.upsert_jsonl` opens, then its row.
+        let work = ctx.root.join("work");
+        std::fs::create_dir_all(work.join("feed")).ok()?;
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(work.join(".evidence.jsonl.lock"))
+            .ok()?;
+        emit_fields(
+            &ctx.root,
+            "work.collect",
+            &[
+                ("status", Canon::Str("ok".into())),
+                ("new", canon_int(0)),
+                ("errors", canon_int(0)),
+            ],
+        );
+    }
     // `coverage_step` saves this run's coverage, then `checkup.run` logs.
     store
         .write_json(
@@ -266,7 +374,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let checks = Checks {
         run: "checkup",
         title: TITLE,
-        again: AGAIN,
+        again: if offline { AGAIN_OFFLINE } else { AGAIN_ONLINE },
         pass: "pass",
         headline: format!("checkup: {}/{total} passed", total - bad),
         terms: &[],
