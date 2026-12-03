@@ -304,14 +304,11 @@ fn work_project_absorb_links_files_and_repos_natively() {
         &["work", "project", "absorb", "example/beta"],
         &["work", "project", "absorb", "alpha", "ABC-2"],
         &["work", "project", "absorb", "nope", "https://example.com/x"],
+        // rust-29n: a ref `detect` cannot tell prints its `ReadError` line.
+        &["work", "project", "absorb", "alpha", "no-such-file-here"],
     ] {
         assert_same(&h, args, true, "absorb link");
     }
-    assert_refused(
-        &h,
-        &["work", "project", "absorb", "alpha", "no-such-file-here"],
-        "absorb an unknown ref",
-    );
     assert_refused(
         &h,
         &["work", "project", "absorb", "alpha", "https://[::1]/x"],
