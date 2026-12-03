@@ -14,6 +14,6 @@ expect "$(cb goals set "Staff engineer, remote" --kind job-search --date 2027-04
 # 3. The web app on the shared seed: every block shows, the openings name their source, nothing is written.
 cd "$ROOT/web"
 out="$(env -u CAREERBREW_HOME -u CAREERBREW_NOW npx playwright test --reporter=line e2e/job-search.spec.ts 2>&1)" || { echo "$out"; fail "command center e2e"; }
-expect "$out" "2 passed" "Command center shows every block from the seed, and a target with its milestones and a follow-up"
+expect "$out" "5 passed" "Command center shows every block from the seed, and a target with its milestones and a follow-up"
 [ -s "$CAREERBREW_E2E_OUT/job-search-center.png" ] || fail "screenshot of the Command center"
 echo "ok US-117 job search command center"

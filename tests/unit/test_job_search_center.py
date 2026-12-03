@@ -129,3 +129,197 @@ def test_the_endpoint_answers_and_a_corporate_machine_refuses_it(monkeypatch):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+# ---------- the job-switch block: ranked shortlist and study plan (synthetic companies) ----------
+
+
+def _fit(pay: int, ai: int, dev: int = 1, world: int = 1, remote: int = 2) -> dict[str, int]:
+    return {"pay": pay, "ai": ai, "dev": dev, "world": world, "remote": remote}
+
+
+def _switch(day: str, body: object) -> None:
+    import json
+
+    folder = paths.data_root() / "out" / "reports"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"job-switch-{day}.json").write_text(body if isinstance(body, str) else json.dumps(body), encoding="utf-8")
+
+
+SWITCH = {
+    "version": 1,
+    "companies": [
+        {"company": "Fabrikam", "fit": _fit(2, 1), "canada": "region", "role": "Staff Engineer", "canada_url": "https://jobs.example.com/f", "post_date": "2026-11-01"},
+        {"company": "Northwind", "fit": _fit(2, 2), "canada": "yes", "role": "Staff Engineer", "canada_url": "javascript:alert(1)"},
+        {"company": "Contoso", "fit": _fit(2, 1), "canada": "yes", "role": "Senior Engineer"},
+        {"company": "Adatum", "fit": _fit(0, 2, 2, 2, 2), "canada": "yes"},
+        {"company": "Litware", "fit": _fit(2, 2), "canada": "ask", "ask_by": "2027-03-22"},
+        {"company": "Proseware", "fit": _fit(2, 2), "canada": "no", "evidence": "0 of 12 open posts name Canada"},
+        {"company": "Broken", "fit": {"pay": 3}, "canada": "yes"},
+    ],
+    "weeks": [{"week": w, "date": d, "stage": "Foundations", "main": f"main {w}", "hours": 5} for w, d in ((2, "2026-12-14"), (1, "2026-12-07"), (3, "2026-12-21"))],
+    "phases": [{"weeks": "1-3", "dates": "Mon Dec 7 - Sun Dec 27", "stage": "Foundations", "do": "Basics", "check": "8 stories"}],
+    "measures": [{"metric": "Study hours per week", "baseline": "0 h", "target": "5 h", "pivot": "under 3 h", "command": "careerbrew jobs metric hours-week"}],
+    "before_start": "Block 5 hours a week.",
+}
+
+
+def test_no_job_switch_file_means_no_switch_block():
+    assert center.build(TODAY)["switch"] is None
+
+
+def test_the_switch_block_ranks_confirmed_companies_in_code_and_keeps_ask_and_no_apart():
+    _switch("2026-11-30", {"version": 1, "companies": [{"company": "Old", "fit": _fit(2, 2), "canada": "yes"}]})
+    _switch("2026-12-02", SWITCH)
+    got = center.build(TODAY)["switch"]
+    assert got["date"] == "2026-12-02" and got["days_old"] == 5, "the newest file wins"
+    assert [c["company"] for c in got["ranked"]] == ["Northwind", "Adatum", "Contoso", "Fabrikam"], "fit, then pay, then AI, then name"
+    assert [c["rank"] for c in got["ranked"]] == [1, 2, 3, 4] and got["ranked"][0]["score"] == 8
+    assert [c["company"] for c in got["ask"]] == ["Litware"] and got["ask"][0]["ask_by"] == "2027-03-22"
+    assert [c["company"] for c in got["excluded"]] == ["Proseware"]
+    assert got["counts"] == {"yes": 3, "region": 1, "ask": 1, "no": 1}
+    assert got["problems"] == ["companies[6]: fit is missing or wrong"], "a bad row is named by place and field, never by value"
+    by = {c["company"]: c for c in got["ranked"]}
+    assert by["Fabrikam"]["canada_url"] == "https://jobs.example.com/f" and by["Fabrikam"]["post_date"] == "2026-11-01"
+    assert by["Northwind"]["canada_url"] is None, "only https links reach the page"
+
+
+def test_the_study_plan_marks_this_week_in_date_order():
+    _switch("2026-12-02", SWITCH)
+    got = center.build(TODAY)["switch"]
+    assert [w["week"] for w in got["weeks"]] == [1, 2, 3]
+    assert [w["now"] for w in got["weeks"]] == [True, False, False] and got["this_week"] == 1 and got["starts"] == "2026-12-07"
+    assert got["measures"][0]["command"] == "careerbrew jobs metric hours-week" and got["phases"][0]["stage"] == "Foundations"
+    assert center.build(date(2026, 12, 1))["switch"]["this_week"] is None, "before the first week no week is marked"
+
+
+def test_a_broken_job_switch_file_says_so_and_shows_nothing_else():
+    _switch("2026-12-02", "{not json CANARYBROKEN")
+    got = center.build(TODAY)["switch"]
+    assert got["problems"] == ["the file is not a version 1 job-switch object"]
+    assert got["ranked"] == [] and got["weeks"] == [] and "CANARYBROKEN" not in str(got)
+    _switch("2026-12-02", {"version": 2, "companies": SWITCH["companies"]})
+    assert center.build(TODAY)["switch"]["ranked"] == [], "an unknown version is refused, not guessed"
+
+
+def test_a_job_switch_file_puts_this_study_week_in_the_next_actions_instead_of_choose():
+    _switch("2026-12-02", SWITCH)
+    ids = [a["id"] for a in center.build(TODAY)["next"]]
+    assert "choose" not in ids, "the ranked shortlist is the choice"
+    week = next(a for a in center.build(TODAY)["next"] if a["id"] == "study-week")
+    assert week["do"] == "Study week 1: main 1" and "5 h planned" in week["why"]
+    early = center.next_actions({**center.build(date(2026, 12, 1)), "target": {"start": "2027-04-05", "milestones": []}, "hours": {"set": True, "week": 0, "plan": 0}}, date(2026, 12, 1))
+    assert early[0]["id"] == "study-start" and early[0]["date"] == "2026-12-07" and early[0]["why"] == "Block 5 hours a week."
+
+
+def test_ties_on_score_and_pay_fall_to_ai_and_ask_rows_without_a_date_go_last():
+    _switch(
+        "2026-12-02",
+        {
+            "version": 1,
+            "companies": [
+                {"company": "Alpha", "fit": _fit(2, 0, 2, 2, 2), "canada": "yes"},
+                {"company": "Zeta", "fit": _fit(2, 2, 2, 1, 1), "canada": "yes"},
+                {"company": "Bravo", "fit": _fit(1, 1), "canada": "ask"},
+                {"company": "Echo", "fit": _fit(1, 1), "canada": "ask", "ask_by": "2027-01-04"},
+            ],
+        },
+    )
+    got = center.build(TODAY)["switch"]
+    assert [c["company"] for c in got["ranked"]] == ["Zeta", "Alpha"], "same score and pay: more AI points first, before the name"
+    assert [c["company"] for c in got["ask"]] == ["Echo", "Bravo"], "an ask date first; no date last"
+
+
+def test_bad_rows_are_named_never_dropped_silently():
+    body = {
+        "version": 1,
+        "companies": [
+            "not a row",
+            {"company": "", "fit": _fit(1, 1), "canada": "yes"},
+            {"company": "Tailspin", "fit": _fit(1, 1), "canada": "maybe"},
+            {"company": "Wingtip", "fit": _fit(1, 1), "canada": "yes", "canada_url": "http://jobs.example.com/w", "loop_source": "https://loops.example.com/w"},
+            {"company": "wingtip", "fit": _fit(1, 1), "canada": "yes"},
+        ],
+        "weeks": [{"week": True, "date": "2026-12-07"}, {"week": 1, "date": "not a day"}, {"week": 1, "date": "2026-12-07", "hours": 5}, {"week": 1, "date": "2026-12-14"}],
+        "phases": ["not a phase"],
+        "measures": [
+            "not a measure",
+            {"metric": "Mocks passed", "baseline": "0", "target": "3", "pivot": "", "command": "careerbrew jobs metric mocks"},
+            {"metric": "Mocks passed", "baseline": "0", "target": "3", "pivot": "change the drill", "command": "careerbrew jobs metric mocks"},
+        ],
+        "open_questions": [{"next": "no question"}],
+        "resources": [{"gap": "System design"}],
+    }
+    _switch("2026-12-02", body)
+    got = center.build(TODAY)["switch"]
+    assert got["problems"] == [
+        "companies[0]: company is missing or wrong",
+        "companies[1]: company is missing or wrong",
+        "companies[2]: canada is missing or wrong",
+        "companies: wingtip is listed twice",
+    ]
+    assert got["plan_problems"] == [
+        "weeks[0]: week or date is missing or wrong",
+        "weeks[1]: week or date is missing or wrong",
+        "weeks[3]: week 1 is listed twice",
+        "phases[0]: not a phase",
+        "measures[0]: not a measure",
+        "measures[1]: pivot missing",
+        "measures[2]: the pivot has no number",
+        "open_questions[0]: question is missing",
+        "resources[0]: gap or resource is missing",
+    ]
+    assert [c["company"] for c in got["ranked"]] == ["Wingtip"] and got["counts"]["yes"] == 1, "a repeat is named, never shown or counted twice"
+    wingtip = got["ranked"][0]
+    assert wingtip["canada_url"] is None and wingtip["loop_source"] == "https://loops.example.com/w", "http is refused, https passes, for both links"
+    assert len(got["measures"]) == 2, "a measure with a gap still shows, next to its problem"
+
+
+def test_a_week_over_the_weekly_hour_limit_is_a_plan_problem(monkeypatch):
+    _switch("2026-12-02", {"version": 1, "weeks": [{"week": 1, "date": "2026-12-07", "hours": 12}, {"week": 2, "date": "2026-12-14", "hours": 8}]})
+    got = center.switch(TODAY, 8.0)
+    assert got is not None and got["plan_problems"] == ["week 1: 12 h is over your limit of 8 h a week"], "8 h on an 8 h limit is fine"
+    assert center.build(TODAY)["switch"]["plan_problems"] == got["plan_problems"], "the page reads the owner's limit (default 8 h)"
+
+
+def test_hours_that_are_not_a_finite_number_are_left_out():
+    _switch("2026-12-02", '{"version": 1, "weeks": [{"week": 1, "date": "2026-11-30", "hours": NaN}, {"week": 2, "date": "2026-12-07", "hours": Infinity}]}')
+    got = center.switch(TODAY, 8.0)
+    assert got is not None and [w["hours"] for w in got["weeks"]] == [None, None] and got["plan_problems"] == []
+    assert not any("nan" in (a.get("why") or "") for a in center.build(TODAY)["next"])
+
+
+def _plan_on(day: date) -> dict:
+    got = center.switch(day)
+    assert got is not None
+    return got
+
+
+def test_the_week_edges_and_the_end_of_the_plan():
+    _switch("2026-12-02", SWITCH)  # weeks start Dec 7, 14 and 21
+    assert _plan_on(date(2026, 12, 13))["this_week"] == 1, "the 7th day still belongs to its week"
+    assert _plan_on(date(2026, 12, 14))["this_week"] == 2, "the next Monday starts the next week"
+    last = _plan_on(date(2026, 12, 27))
+    assert last["this_week"] == 3 and last["ended"] is None
+    over = _plan_on(date(2026, 12, 28))
+    assert over["this_week"] is None and over["ended"] == "2026-12-28" and len(over["weeks"]) == 3, "the day after the last week the plan has ended"
+    assert not any(a["id"] in ("study-week", "study-start") for a in center.build(date(2026, 12, 28))["next"]), "an ended plan asks for no study"
+
+
+def test_open_questions_and_study_resources_reach_the_page():
+    _switch(
+        "2026-12-02",
+        {
+            **SWITCH,
+            "open_questions": [{"question": "Does Litware hire remote in Canada?", "next": "Ask the recruiter", "by": "2027-03-22"}],
+            "resources": [{"gap": "System design", "resource": "A design primer", "cost": "free", "hours": "20", "link": "https://learn.example.com/design"}, {"gap": "Behavioral", "resource": "Story bank", "link": "ftp://x"}],
+        },
+    )
+    got = center.build(TODAY)["switch"]
+    assert got["open_questions"] == [{"question": "Does Litware hire remote in Canada?", "next": "Ask the recruiter", "by": "2027-03-22"}]
+    assert [r["link"] for r in got["resources"]] == ["https://learn.example.com/design", None] and got["plan_problems"] == []
+
+
+def test_a_deeply_nested_file_is_a_broken_file_not_a_server_error():
+    _switch("2026-12-02", "[" * 200000)
+    assert center.build(TODAY)["switch"]["problems"] == ["the file is not a version 1 job-switch object"]

@@ -199,7 +199,7 @@ workflow-run,.github/workflows/public-readiness.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npm ci --no-audit --no-fund && npm run build",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium #2",rust-27
-workflow-run,.github/workflows/visual-pictures.yml,"run: scripts/visual-pictures.sh draw ""$UPDATE""",rust-27
+workflow-run,.github/workflows/visual-pictures.yml,"run: scripts/visual-pictures.sh draw ""$UPDATE"" ""$GREP""",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: uv sync --locked",rust-27
 embedded,evals/fixtures/artifact-proof/projector-v2-cases.json,"""<!doctype html><html><body><script>document.documentElement.dataset.artifactRan='yes'</script><p>Text</p></body></html>"",",rust-27
 embedded,evals/fixtures/artifact-proof/projector-v2-cases.json,"""environment_probe_html"": ""<!doctype html><html><body><script>document.documentElement.dataset.artifactRan='yes'</script><img src=\""https://projection.invalid/resource.png\""></body></html>"",",rust-27
