@@ -511,6 +511,7 @@ pub const USER_COMMANDS: &[&str] = &[
     "jobs.week",
     "learn.start",
     "open",
+    "ops.run",
     "prep.check",
     "review",
     "start",

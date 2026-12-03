@@ -1252,10 +1252,8 @@ pub fn validate(receipt: &Value) -> Result<(), String> {
             .map_err(|_| "historical action reference missing")?
             != HISTORICAL_REFERENCE.as_bytes()
         || digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
-        || fs::read(
-            root.join("xtask/tests/fixtures/capture/actions-reference-career-ops-v13.json"),
-        )
-        .map_err(|_| "current action reference missing")?
+        || fs::read(root.join("xtask/tests/fixtures/capture/actions-reference-career-ops-v13.json"))
+            .map_err(|_| "current action reference missing")?
             != REFERENCE.as_bytes()
         || receipt["reference_sha256"] != REFERENCE_SHA256
         || receipt["reference_revision"] != "career-ops-v13"
