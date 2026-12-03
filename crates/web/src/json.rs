@@ -9,6 +9,28 @@ pub enum J {
     Int(i64),
     Str(String),
     Obj(Vec<(String, J)>),
+    List(Vec<J>),
+    /// A number already in its JSON text (from a domain crate's value).
+    Num(String),
+}
+
+/// A domain crate's `serde_json::Value` in the same `json.dumps` form, keys
+/// in the value's own map order.
+pub fn from_value(value: &serde_json::Value) -> J {
+    use serde_json::Value;
+    match value {
+        Value::Null => J::Null,
+        Value::Bool(b) => J::Bool(*b),
+        Value::Number(n) => J::Num(n.to_string()),
+        Value::String(text) => J::Str(text.clone()),
+        Value::Array(items) => J::List(items.iter().map(from_value).collect()),
+        Value::Object(items) => J::Obj(
+            items
+                .iter()
+                .map(|(k, v)| (k.clone(), from_value(v)))
+                .collect(),
+        ),
+    }
 }
 
 pub fn obj(items: Vec<(&str, J)>) -> J {
@@ -53,6 +75,17 @@ fn write(out: &mut String, value: &J) {
         J::Bool(false) => out.push_str("false"),
         J::Int(v) => out.push_str(&v.to_string()),
         J::Str(v) => string(out, v),
+        J::Num(text) => out.push_str(text),
+        J::List(items) => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                write(out, item);
+            }
+            out.push(']');
+        }
         J::Obj(items) => {
             out.push('{');
             for (i, (key, item)) in items.iter().enumerate() {

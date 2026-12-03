@@ -75,11 +75,19 @@ def apply_setup(root: Path, setup: dict[str, Any] | None) -> None:
         store.write_yaml(root / "settings.yaml", setup["settings"])
     if "role" in setup:
         store.write_yaml(root / "machine.yaml", {"role": setup["role"]})
+    remove_files(root, setup)
+
+
+def remove_files(root: Path, setup: dict[str, Any] | None) -> None:
+    """A write case starts from no state: its files go before the case and after it."""
+    for rel in (setup or {}).get("remove", []):
+        (root / rel).unlink(missing_ok=True)
 
 
 def clear_setup(root: Path, setup: dict[str, Any] | None) -> None:
     if not setup:
         return
+    remove_files(root, setup)
     if "settings" in setup:
         (root / "settings.yaml").unlink(missing_ok=True)
     if "role" in setup:
@@ -204,11 +212,17 @@ def is_racy(case: dict[str, Any]) -> bool:
     return str(case["path"]).startswith(RACY_PATHS)
 
 
-def _ask_both(case: dict[str, Any], token: str, py_port: int, rs_port: int) -> dict[str, Any]:
+def _ask_both(case: dict[str, Any], token: str, py_port: int, rs_port: int, root: Path | None = None) -> dict[str, Any]:
     tries = RACY_TRIES if is_racy(case) else 1
     answers: dict[str, Any] = {}
+
+    def ask(port: int) -> dict[str, Any]:
+        if root is not None:
+            remove_files(root, case.get("setup"))  # a write case: each server starts from no state
+        return normalize(case["id"], send_raw(port, request_bytes(case, port, token)), port)
+
     for attempt in range(tries):
-        answers = {name: normalize(case["id"], send_raw(port, request_bytes(case, port, token)), port) for name, port in (("python", py_port), ("native", rs_port))}
+        answers = {name: ask(port) for name, port in (("python", py_port), ("native", rs_port))}
         if answers["python"] == answers["native"] or attempt == tries - 1:
             break
         time.sleep(0.2)
@@ -237,7 +251,7 @@ def run_forward(candidate: str) -> str:
         for case in fx["cases"]:
             apply_setup(root, case.get("setup"))
             try:
-                answers = _ask_both(case, token, py_port, rs_port)
+                answers = _ask_both(case, token, py_port, rs_port, root)
             finally:
                 clear_setup(root, case.get("setup"))
             out.append(line({"case": case["id"], "owner": case["owner"], **answers}))

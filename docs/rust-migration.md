@@ -3296,6 +3296,19 @@ the crate until the rust-05 and rust-07 closure is native, so
   hosted run (owner decision 2026-11-27). Not yet done: native views (each
   waits for its domain step's merge into this front), the browser stories
   against `web_server native`, and the follow-ups listed in the `rust-25` task.
+- **Native views, rust-20 (2026-12-01, Refs #452):** `GET /api/cards`,
+  `GET /api/library`, `GET /api/library/<id>`, `POST /api/cards/<id>/review`
+  and `POST /api/explanations/<id>/flag` are `Native` in `server::ROUTES`
+  (`crates/web/src/tutor_routes.rs`, over `careerbrew-tutor`). Only the
+  success path is native: an error, a body that is not a JSON object, or a
+  field Python would coerce (`str()`, `int()` of a non-integer) goes, before
+  any write, to the Python handler for its exact answer. After a native write
+  the front clears the Python response cache (a guarded `POST
+  /api/rust25/cache-clear`, which Python refuses with 404 and whose `finally`
+  clears every view) before it answers, and emits the same `web.act` and
+  `web.view` events. Body keys come in sorted order (the tutor crate's maps);
+  the parsed JSON is equal. Five new native cases; a write case lists
+  `setup.remove` files so each server starts from no tutor state.
 
 ### rust-26: Complete native CLI coverage and default entry point
 

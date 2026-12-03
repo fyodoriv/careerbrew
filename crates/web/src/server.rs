@@ -131,9 +131,9 @@ pub const ROUTES: &[Route] = &[
     get("/api/config", Python("rust-02")),
     get("/api/actions", Python("rust-26")),
     get("/api/setup", Python("rust-07")),
-    get("/api/cards", Python("rust-20")),
-    get("/api/library", Python("rust-20")),
-    get_prefix("/api/library/", Python("rust-20")),
+    get("/api/cards", Native),
+    get("/api/library", Native),
+    get_prefix("/api/library/", Native),
     get("/api/teach", Python("rust-21")),
     get("/api/teach/improvements", Python("rust-21")),
     get("/api/drill", Python("rust-21")),
@@ -161,8 +161,9 @@ pub const ROUTES: &[Route] = &[
     post("/api/jobs/choose", Python("rust-19")),
     post("/api/jobs/unchoose", Python("rust-19")),
     post_prefix("/api/approvals/", Python("rust-04")),
-    post_prefix("/api/cards/", Python("rust-20")),
-    post_prefix("/api/explanations/", Python("rust-20")),
+    // rust-20, native since rust-25 (`tutor_routes`); errors still go to Python.
+    post_prefix("/api/cards/", Native),
+    post_prefix("/api/explanations/", Native),
 ];
 
 /// The owner of `method path`: an exact route first, then the longest prefix.
@@ -207,6 +208,8 @@ pub struct State {
     pub dist: PathBuf,
     /// The Python handler's private port; 0 while none answers.
     pub backend: AtomicU16,
+    /// `(route, local day)` pairs whose `web.view` this process already logged.
+    pub views_seen: std::sync::Mutex<std::collections::HashSet<(String, String)>>,
 }
 
 fn random_bytes(n: usize) -> Vec<u8> {
@@ -378,6 +381,7 @@ impl State {
             tab_key: new_tab_key(),
             dist,
             backend: AtomicU16::new(0),
+            views_seen: Default::default(),
         }
     }
 
@@ -667,6 +671,75 @@ impl State {
         }
     }
 
+    /// `telemetry.note_view`: one `web.view` per view per local day in this process.
+    fn note_view(&self, route: &str) {
+        const VIEWS: &[&str] = &["cards", "library", "library.page"];
+        if !VIEWS.contains(&route) {
+            return;
+        }
+        let today = careerbrew_tutor::now().date_naive().to_string();
+        let fresh = self
+            .views_seen
+            .lock()
+            .map(|mut seen| seen.insert((route.to_owned(), today)))
+            .unwrap_or(false);
+        if fresh {
+            emit(
+                self.root(),
+                "web.view",
+                vec![
+                    ("route", Canon::Str(route.into())),
+                    ("story", Canon::Str("us-89".into())),
+                ],
+            );
+        }
+    }
+
+    /// A native data-changing route. Only a valid JSON-object body that the
+    /// domain call accepts is answered here; anything else goes, unchanged
+    /// and before any write, to the Python handler for its exact answer.
+    fn native_post(&self, req: &Request, path: &str, body: &[u8]) -> Outcome {
+        let t0 = Instant::now();
+        if !crate::tutor_routes::is_route("POST", path) {
+            return Outcome::Forward("rust-20");
+        }
+        match content_length(req) {
+            Ok(n) if (0..=POST_MAX_BYTES).contains(&n) => {}
+            _ => return Outcome::Forward("rust-20"),
+        }
+        let parsed = if body.is_empty() {
+            Some(serde_json::Map::new())
+        } else {
+            serde_json::from_slice::<serde_json::Value>(body)
+                .ok()
+                .and_then(|v| match v {
+                    serde_json::Value::Object(map) => Some(map),
+                    _ => None,
+                })
+        };
+        let Some(parsed) = parsed else {
+            return Outcome::Forward("rust-20");
+        };
+        let Some(data) = crate::tutor_routes::post(self.root(), path, &parsed) else {
+            return Outcome::Forward("rust-20");
+        };
+        let route = if path.starts_with("/api/cards/") {
+            "cards.review"
+        } else {
+            "explanations.flag"
+        };
+        emit(
+            self.root(),
+            "web.act",
+            vec![
+                ("route", Canon::Str(route.into())),
+                ("status", Canon::Str("ok".into())),
+                ("ms", int(t0.elapsed().as_millis() as i64)),
+            ],
+        );
+        Outcome::AnswerAfterWrite(send_json(200, &data, &[]))
+    }
+
     /// One request. `Forward` asks the caller to relay it to the Python handler.
     pub fn handle(&self, req: &Request, body: &[u8]) -> Outcome {
         let path = req.path().to_owned();
@@ -682,7 +755,16 @@ impl State {
                 }
                 match owner("GET", &path) {
                     Some(Native) => {
-                        let data = self.native_get(&path).expect("native GET route");
+                        let data = if crate::tutor_routes::is_route("GET", &path) {
+                            // A tutor read that fails goes to Python for its exact error.
+                            match crate::tutor_routes::get(self.root(), &path) {
+                                Some(data) => data,
+                                None => return Outcome::Forward("rust-20"),
+                            }
+                        } else {
+                            self.native_get(&path).expect("native GET route")
+                        };
+                        self.note_view(&route_name(&path));
                         emit(
                             self.root(),
                             "web.api",
@@ -708,7 +790,8 @@ impl State {
                 }
                 match owner("POST", &path) {
                     Some(Python(step)) => Outcome::Forward(step),
-                    _ => Outcome::Answer(send_json(404, &json::error("no such endpoint"), &[])),
+                    Some(Native) => self.native_post(req, &path, body),
+                    None => Outcome::Answer(send_json(404, &json::error("no such endpoint"), &[])),
                 }
             }
             // Other methods: the Python handler's own 501 page.
@@ -719,7 +802,32 @@ impl State {
 
 pub enum Outcome {
     Answer(Response),
+    /// A native write: the Python handler's response cache is cleared before
+    /// this answer goes out, as its own POSTs do.
+    AnswerAfterWrite(Response),
     Forward(&'static str),
+}
+
+/// A path no Python route answers: its POST is refused with a 404, and the
+/// handler's `finally` clears its response cache, as after any POST.
+pub const CACHE_CLEAR_PATH: &str = "/api/rust25/cache-clear";
+
+/// Clear the Python handler's response cache with the caller's own headers
+/// (host and token), so the guard passes and the view caches rebuild.
+pub fn clear_python_cache(port: u16, req: &Request) {
+    let headers = req
+        .headers
+        .iter()
+        .filter(|(name, _)| !name.eq_ignore_ascii_case("content-length"))
+        .cloned()
+        .chain([("Content-Length".to_owned(), "2".to_owned())])
+        .collect();
+    let probe = Request {
+        method: "POST".into(),
+        target: CACHE_CLEAR_PATH.into(),
+        headers,
+    };
+    let _ = forward(port, &probe, b"{}");
 }
 
 /// Python `webbrowser.open`: each `BROWSER` entry is one program that gets the
@@ -810,6 +918,13 @@ fn serve_one(state: &State, stream: TcpStream) {
     }
     match state.handle(&req, &body) {
         Outcome::Answer(response) => {
+            let _ = http::write_response(&mut stream, &response);
+        }
+        Outcome::AnswerAfterWrite(response) => {
+            let port = state.backend.load(Ordering::SeqCst);
+            if port != 0 {
+                clear_python_cache(port, &req);
+            }
             let _ = http::write_response(&mut stream, &response);
         }
         Outcome::Forward(_step) => {

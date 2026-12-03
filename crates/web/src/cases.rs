@@ -91,10 +91,19 @@ fn apply_setup(ctx: &Context, setup: &Value) -> Result<(), String> {
             )
             .map_err(|_| "cannot write the machine record")?;
     }
+    remove_files(&ctx.root, setup);
     Ok(())
 }
 
+/// A write case starts from no state: its files go before the case and after it.
+fn remove_files(root: &Path, setup: &Value) {
+    for rel in setup["remove"].as_array().into_iter().flatten() {
+        let _ = std::fs::remove_file(root.join(rel.as_str().unwrap_or("")));
+    }
+}
+
 fn clear_setup(root: &Path, setup: &Value) {
+    remove_files(root, setup);
     if setup.get("settings").is_some() {
         let _ = std::fs::remove_file(root.join("settings.yaml"));
     }

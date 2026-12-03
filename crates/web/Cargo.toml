@@ -12,6 +12,8 @@ publish = false
 
 [dependencies]
 careerbrew-vault = { path = "../vault" }
+# rust-20's card and library routes are served from the tutor crate.
+careerbrew-tutor = { path = "../tutor" }
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }
 chrono = { version = "=0.4.45", default-features = false, features = ["std", "clock"] }
 chrono-tz = "=0.10.4"

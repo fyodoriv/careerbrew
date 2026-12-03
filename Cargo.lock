@@ -524,6 +524,7 @@ name = "careerbrew-web"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "careerbrew-tutor",
  "careerbrew-vault",
  "chrono",
  "chrono-tz",

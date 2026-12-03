@@ -8,4 +8,5 @@ pub mod json;
 pub mod mime;
 pub mod server;
 pub mod token;
+pub mod tutor_routes;
 pub mod version;

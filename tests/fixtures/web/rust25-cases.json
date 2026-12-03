@@ -66,6 +66,11 @@
     {"id": "forward-post-not-object", "owner": "python", "method": "POST", "path": "/api/goals", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]], "body": "[1]"},
     {"id": "forward-post-too-long", "owner": "python", "method": "POST", "path": "/api/goals", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"], ["Content-Length", "64001"]]},
     {"id": "forward-post-bad-length", "owner": "python", "method": "POST", "path": "/api/goals", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"], ["Content-Length", "abc"]]},
-    {"id": "forward-put", "owner": "python", "method": "PUT", "path": "/api/goals", "headers": [["Host", "127.0.0.1:{port}"]]}
+    {"id": "forward-put", "owner": "python", "method": "PUT", "path": "/api/goals", "headers": [["Host", "127.0.0.1:{port}"]]},
+    {"id": "cards-queue", "owner": "native", "method": "GET", "path": "/api/cards", "setup": {"role": "personal", "remove": ["tutor/card-state.json", "tutor/card-reviews.jsonl", "tutor/card-meta.json", "tutor/explanation-flags.json"]}, "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]},
+    {"id": "library-index", "owner": "native", "method": "GET", "path": "/api/library", "setup": {"role": "personal"}, "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]},
+    {"id": "library-page", "owner": "native", "method": "GET", "path": "/api/library/kb-b34d21ae5816", "setup": {"role": "personal"}, "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]},
+    {"id": "cards-review", "owner": "native", "method": "POST", "path": "/api/cards/kb-b34d21ae5816/review", "setup": {"role": "personal", "remove": ["tutor/card-state.json", "tutor/card-reviews.jsonl", "tutor/card-meta.json", "tutor/explanation-flags.json"]}, "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]], "body": "{\"rating\": \"good\", \"seconds\": 12}"},
+    {"id": "explanations-flag", "owner": "native", "method": "POST", "path": "/api/explanations/kb-5a98eb35e5ae/flag", "setup": {"role": "personal", "remove": ["tutor/card-state.json", "tutor/card-reviews.jsonl", "tutor/card-meta.json", "tutor/explanation-flags.json"]}, "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]], "body": "{\"note\": \"  too   short \"}"}
   ]
 }
