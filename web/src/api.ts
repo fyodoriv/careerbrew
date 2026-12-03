@@ -51,10 +51,13 @@ export interface SwitchCompany {
   role: string; fit_note: string; where_remote: string; canada_label: string; canada_note: string; evidence: string; when: string; pay: string;
   rounds: string; judge: string; ai: string; prep: string; story: string; next: string; stage: string; loop_source_kind: string;
   canada_url: string | null; loop_source: string | null; post_date: string | null; ask_by: string | null; checked: string | null;
+  // The table cells keep about 15 words; the card shows the whole text. Older payloads lack them.
+  where_remote_cell?: string; when_cell?: string;
 }
 export interface SwitchWeek { week: number; date: string; stage: string; main: string; side: string; check: string; hours: number | null; now: boolean }
 export interface JobSwitch {
-  date: string; days_old: number | null; file: string; rule: string;
+  // date is null when the only file's name holds no real day: then only its problem shows.
+  date: string | null; days_old: number | null; file: string; rule: string;
   ranked: SwitchCompany[]; ask: SwitchCompany[]; excluded: SwitchCompany[]; counts: Record<CanadaWord, number>;
   weeks: SwitchWeek[]; this_week: number | null; starts: string | null;
   phases: { weeks: string; dates: string; stage: string; do: string; check: string }[];
@@ -64,6 +67,8 @@ export interface JobSwitch {
   plan_problems?: string[]; ended?: string | null;
   open_questions?: { question: string; next: string; by: string | null }[];
   resources?: { gap: string; resource: string; cost: string; hours: string; link: string | null }[];
+  loop_coverage?: { part: string; name: string; weeks: number[] }[];
+  learning_rules?: { rule: string; cite: string; source: string | null }[];
 }
 export interface JobSearch {
   today: string;
