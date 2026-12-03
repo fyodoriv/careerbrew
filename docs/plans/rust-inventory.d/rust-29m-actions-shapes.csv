@@ -1,0 +1,2 @@
+crates/web/src/actions_run.rs,port,rust-25,Native POST /api/actions/<name> with Python fallback: every actions.run refusal; runs config.show/config.set/config.unset/approvals.list in the native CLI
+tests/unit/test_rust29m_actions.py,keep-native,rust-00,rust-29m native Actions run and rare-shape differential assertions

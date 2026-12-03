@@ -22,6 +22,8 @@ def candidate() -> Path:
     if shutil.which("cargo") is None:
         pytest.skip("cargo is not installed: the component checks need the Rust toolchain")
     subprocess.run(["cargo", "build", "--locked", "--offline", "-p", "careerbrew-web", "--bin", "web-component"], cwd=ROOT, check=True, capture_output=True)
+    # The Actions view runs an action in the native CLI next to the front (rust-29m).
+    subprocess.run(["cargo", "build", "--locked", "--offline", "-p", "careerbrew-cli", "--bin", "careerbrew-native"], cwd=ROOT, check=True, capture_output=True)
     return ROOT / "target" / "debug" / "web-component"
 
 

@@ -3346,6 +3346,27 @@ the crate until the rust-05 and rust-07 closure is native, so
   control), `actions/*`, `drill/voice`, `teach/complete`, `goals` (replan),
   `promises/*`, `notifications/*`, `cards/<id>/review`,
   `explanations/<id>/flag` and `jobs/choose|unchoose`.
+- **Actions runs and rare shapes (rust-29m, 2026-12-03, issue #452):**
+  `crates/web/src/actions_run.rs` answers `POST /api/actions/<name>`. It
+  makes every refusal `actions.run` and `server.post` make: an unknown
+  action, a terminal-only one, a missing confirm, `values` that is not an
+  object, and each `argv_for` check (unknown fields, a required value, one
+  value, a choice, a whole number or number, a flag, a leading `-`). It runs
+  `config.show`, `config.set`, `config.unset` and `approvals.list` in the
+  native CLI (`careerbrew-native` next to the front, or
+  `CAREERBREW_NATIVE_BIN`), with `--yes` from the confirm, the output kept
+  to its last 20,000 characters, and `CAREERBREW_NATIVE_VIA=ui` so the
+  child's `cli.run` row says via `ui`. Every other action forwards after its
+  checks: most read `OWNER_UI` or `may_show_business`, some log `saves`, and
+  `start`, `checkup` and `serve` hand over. A value whose Python `str()` or
+  number check is unclear (a float as text, whitespace, `_`, non-ASCII
+  digits) forwards too, and so does a run the CLI refuses with exit 64 (a
+  sealed `settings.yaml` write). `acts.rs` now also answers the rare shapes
+  of its routes: text numbers, bools and floats where Python calls `int()` or
+  `float()`, the `ValueError` and `TypeError` texts, hours out of range, a
+  date `date.fromisoformat` refuses, and `str()` of an int, bool or null
+  text field. The output joins stdout then stderr; the native steps run
+  here print on one stream only.
 
 ### rust-26: Complete native CLI coverage and default entry point
 
