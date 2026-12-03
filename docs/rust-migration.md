@@ -3845,6 +3845,20 @@ narrow case and refuses (exit 64) every other:
 
 Tests: `crates/cbcli/tests/step_rust28b2.rs`.
 
+**work.collect since rust-28 (#452, `steps/rust28b2_collect.rs`).** The
+native side runs the usual `work collect` itself: every `kind: gh` source
+(`author`, `limit`, `host` as `GH_HOST`), other kinds that Python skips,
+new and replaced rows through the vault store's `upsert_jsonl` in a
+plain-text or sealed home, a failing or missing `gh` as a source error
+(the `work.collect.error` row, exit 1), and the run page (or, with
+`run_pages` off, the evidence and source error lines). A `profile.yaml` or
+`sensitive-terms.txt` that gives `privacy.redact` no term (the unedited
+examples) is served too. Python still runs: `git`, `command` and connector
+sources, a plugin, a work feed, a sensitive term, project memory notes that
+could be written (a terminal with a projects file), and a `gh` answer or
+stored row this port does not read or write back the same way (a float, a
+number in a version field, a rare line break).
+
 **What still needs Python, even for native commands:**
 
 1. The launcher. `careerbrew` is a Python console script; `cli._native_route`

@@ -545,8 +545,9 @@ fn work_collect_with_a_source_that_has_no_kind() {
         ],
     );
     assert_refused(&h, &["work", "collect"], "work.collect git");
+    // No source at all: run pages on, nothing new (rust-28, #452).
     let h = home("rust28b2-collect-none", &[ZONE, PLAIN]);
-    assert_refused(&h, &["work", "collect"], "work.collect none");
+    assert_same(&h, &["work", "collect"], true, "work.collect none");
 }
 
 /// Settings for the usual `work collect`: run pages off.
@@ -612,14 +613,16 @@ fn work_collect_usual_gh_run() {
     assert_same(&h, &["work", "collect"], true, "work.collect empty");
 }
 
-/// The `work collect` cases Python still runs: a failing `gh`, a stored row
-/// a newer copy replaces, run pages on, and a source with a `host`.
+/// rust-28 (#452): the rest of the usual `work collect`: a failing `gh`
+/// (its error line, the source error event and exit 1), a stored row a
+/// newer copy replaces, run pages on (the default), and a source with a
+/// `host`.
 #[test]
-fn work_collect_gh_cases_left_to_python() {
+fn work_collect_gh_failures_pages_and_hosts() {
     strict(NOW);
     let mut h = home("rust28b2-collect-gh-fail", &[COLLECT, PLAIN, GH_SOURCE]);
     fake_tools(&mut h, &[("gh", &gh("", 1))]);
-    assert_refused(&h, &["work", "collect"], "work.collect gh fails");
+    assert_same(&h, &["work", "collect"], true, "work.collect gh fails");
     let mut h = home(
         "rust28b2-collect-gh-replace",
         &[
@@ -633,10 +636,10 @@ fn work_collect_gh_cases_left_to_python() {
         ],
     );
     fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
-    assert_refused(&h, &["work", "collect"], "work.collect replace");
+    assert_same(&h, &["work", "collect"], true, "work.collect replace");
     let mut h = home("rust28b2-collect-gh-pages", &[ZONE, PLAIN, GH_SOURCE]);
     fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
-    assert_refused(&h, &["work", "collect"], "work.collect pages");
+    assert_same(&h, &["work", "collect"], true, "work.collect pages");
     let mut h = home(
         "rust28b2-collect-gh-host",
         &[
@@ -649,5 +652,119 @@ fn work_collect_gh_cases_left_to_python() {
         ],
     );
     fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
-    assert_refused(&h, &["work", "collect"], "work.collect host");
+    assert_same(&h, &["work", "collect"], true, "work.collect host");
+}
+
+/// A `gh` that prints `text` on stderr and exits 1.
+fn gh_error(text: &str) -> String {
+    format!("printf '%s\\n' '{text}' >&2\nexit 1")
+}
+
+/// rust-28 (#452): a failing `gh` with an error text, with run pages off
+/// and on; one source fails and one works; and a `gh` that is not on
+/// `PATH` at all.
+#[test]
+fn work_collect_records_each_failing_source() {
+    strict(NOW);
+    let error = "HTTP 401: Bad credentials (https://api.example.test/graphql)";
+    let mut h = home("rust28m-collect-fail-text", &[COLLECT, PLAIN, GH_SOURCE]);
+    fake_tools(&mut h, &[("gh", &gh_error(error))]);
+    assert_same(&h, &["work", "collect"], true, "fail text, pages off");
+    let mut h = home("rust28m-collect-fail-page", &[ZONE, PLAIN, GH_SOURCE]);
+    fake_tools(&mut h, &[("gh", &gh_error(error))]);
+    assert_same(&h, &["work", "collect"], true, "fail text, pages on");
+
+    // The first source's `gh` fails (`--limit 1`), the second one works.
+    let body = format!(
+        "case \"$6\" in\n1) printf '%s\\n' 'rate limited' >&2; exit 1 ;;\n*) printf '%s' '{prs}' ;;\nesac",
+        prs = PRS
+    );
+    let mut h = home(
+        "rust28m-collect-one-fails",
+        &[
+            ZONE,
+            PLAIN,
+            (
+                "work/sources.yaml",
+                "sources:\n- kind: gh\n  limit: 1\n- kind: other\n- kind: gh\n  author: synth-user\n",
+            ),
+        ],
+    );
+    fake_tools(&mut h, &[("gh", &body)]);
+    assert_same(&h, &["work", "collect"], true, "one source fails");
+
+    // No `gh` on `PATH`: Python records the `FileNotFoundError` text.
+    let mut h = home("rust28m-collect-no-gh", &[ZONE, PLAIN, GH_SOURCE]);
+    let empty = h._dir.path().join("empty-bin");
+    std::fs::create_dir_all(&empty).unwrap();
+    h.path = empty.display().to_string();
+    assert_same(&h, &["work", "collect"], true, "no gh");
+}
+
+/// rust-28 (#452): a sealed home (its evidence file is one Fernet token,
+/// rewritten with the new rows), and a home whose example profile and
+/// terms list give `privacy.redact` no term.
+#[test]
+fn work_collect_in_a_sealed_home_and_with_an_example_profile() {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "rust28m-collect-sealed",
+        cli: &[&["work", "note", "seed note"]],
+        files: &[ZONE, GH_SOURCE],
+    });
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    assert_same(&h, &["work", "collect"], true, "sealed home");
+
+    let mut h = home(
+        "rust28m-collect-profile",
+        &[
+            ZONE,
+            PLAIN,
+            GH_SOURCE,
+            (
+                "profile.yaml",
+                "name: Your Name\nemployer: Your Employer\nsensitive: []\n",
+            ),
+            ("sensitive-terms.txt", "# one term per line\nab\n"),
+        ],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    assert_same(&h, &["work", "collect"], true, "example profile");
+
+    // A real term in the list: `privacy.redact` could change a line.
+    let mut h = home(
+        "rust28m-collect-term",
+        &[
+            ZONE,
+            PLAIN,
+            GH_SOURCE,
+            ("sensitive-terms.txt", "synthcodename\n"),
+        ],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    assert_refused(&h, &["work", "collect"], "a sensitive term");
+}
+
+/// rust-28 (#452): the native side runs the whole usual `work collect`
+/// itself; it never hands a part of it to Python.
+#[test]
+fn work_collect_never_needs_python() {
+    strict(NOW);
+    let mut h = home("rust28m-collect-no-python", &[ZONE, PLAIN, GH_SOURCE]);
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    h.env.push((
+        "CAREERBREW_NATIVE_PYTHON".to_owned(),
+        "/nonexistent/python".to_owned(),
+    ));
+    assert_same(&h, &["work", "collect"], true, "no python");
+    let mut h = home(
+        "rust28m-collect-no-python-fail",
+        &[COLLECT, PLAIN, GH_SOURCE],
+    );
+    fake_tools(&mut h, &[("gh", &gh_error("synthetic failure"))]);
+    h.env.push((
+        "CAREERBREW_NATIVE_PYTHON".to_owned(),
+        "/nonexistent/python".to_owned(),
+    ));
+    assert_same(&h, &["work", "collect"], true, "no python, gh fails");
 }
