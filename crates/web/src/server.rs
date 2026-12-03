@@ -122,19 +122,19 @@ pub const ROUTES: &[Route] = &[
     get_prefix("/api/interviews/", Ported("rust-19")),
     get("/api/work", Python("rust-18")),
     get("/api/standup", Python("rust-18")),
-    get("/api/priority", Python("rust-09")),
+    get("/api/priority", Ported("rust-09")),
     get("/api/focus", Python("rust-09")),
     get_prefix("/api/focus/", Python("rust-09")),
-    get("/api/promises", Python("rust-09")),
+    get("/api/promises", Ported("rust-09")),
     get("/api/agents", Ported("rust-10")),
     get("/api/feed/asks", Python("rust-13")),
     get("/api/feed/health", Ported("rust-14")),
     get("/api/notifications", Ported("rust-14")),
-    get("/api/checklist", Python("rust-24")),
+    get("/api/checklist", Ported("rust-24")),
     get("/api/review", Python("rust-24")),
     get("/api/reports", Ported("rust-24")),
     get_prefix("/api/reports/", Ported("rust-24")),
-    get("/api/time-saved", Python("rust-24")),
+    get("/api/time-saved", Ported("rust-24")),
     get("/api/config", Ported("rust-02")),
     get("/api/actions", Ported("rust-26")),
     get("/api/setup", Python("rust-07")),
@@ -749,6 +749,9 @@ impl State {
         if path == "/api/jobs" || path.starts_with("/api/interviews") {
             return crate::jobs_views::read(&self.ctx, &self.dist, path);
         }
+        if crate::work_views::serves(path) {
+            return crate::work_views::get(&self.ctx, path);
+        }
         if let Some(reference) = path.strip_prefix("/api/reports/") {
             return crate::reads::report_page_get(&self.ctx, reference);
         }
@@ -802,7 +805,8 @@ impl State {
                         let extra = if matches!(
                             path.as_str(),
                             "/api/agents" | "/api/actions" | "/api/jobs"
-                        ) {
+                        ) || crate::work_views::cached(&path)
+                        {
                             vec![("X-Careerbrew-Cache".to_owned(), "miss".to_owned())]
                         } else {
                             Vec::new()

@@ -206,7 +206,7 @@ fn ticket_matches(
                         .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()))
                     || linked.contains(&prefix)
             } else {
-                named.contains(&prefix)
+                named.contains(&prefix) || linked.contains(&prefix)
             };
             accepted.then(|| (found[0].to_owned(), prefix))
         })
