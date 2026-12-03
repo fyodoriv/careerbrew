@@ -478,7 +478,7 @@ esac"#;
 
 const MCP_FAILING: &str = r#"{"mcpServers": {"a-empty": {"url": "https://example.com/${SYNTH_EMPTY}/mcp"}, "b-closed": {"url": "http://localhost:9/mcp"}, "c-missing": {"command": "synthetic-missing-tool"}, "d-github": {"url": "https://api.githubcopilot.com/mcp/", "headers": {"Authorization": "Bearer ${GITHUB_TOKEN}"}}, "e-abs": {"command": "/bin/sh"}, "f-off": {"enabled": false, "command": "synthetic-off"}}}"#;
 
-const CODEX: &str = "# synthetic\nmodel = \"synthetic\"\n\n[mcp_servers.docs]\ncommand = \"sh\"\nargs = [\"-c\", \"true\"]\n\n[mcp_servers.local]\nurl = \"http://127.0.0.1:9/mcp\"\nenabled = true\n";
+const CODEX: &str = "# synthetic\nmodel = \"synthetic\"\n\n[mcp_servers.docs]\ncommand = \"sh\"\nargs = [\"-c\", \"true\"]\n\n[mcp_servers.loopback]\nurl = \"http://127.0.0.1:9/mcp\"\nenabled = true\n";
 
 /// The MCP rows (macOS only; elsewhere both sides print none): a Claude
 /// config that resolves, one with every failure, one with no servers, one

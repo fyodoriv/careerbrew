@@ -1612,6 +1612,53 @@ fn morning_plan(root: &Path, today: NaiveDate) -> Option<Morning> {
     })
 }
 
+/// The text lines `cmd_day_start` prints for the morning recheck: a count
+/// line, each item that did not close, and where to see the open items.
+fn handoff_lines(handoff: &J) -> String {
+    fn field<'a>(m: &'a J, key: &str) -> Option<&'a J> {
+        match m {
+            J::M(pairs) => pairs.iter().find(|(k, _)| *k == key).map(|(_, v)| v),
+            _ => None,
+        }
+    }
+    fn text<'a>(m: &'a J, key: &str) -> &'a str {
+        match field(m, key) {
+            Some(J::S(v)) => v.as_str(),
+            _ => "",
+        }
+    }
+    let from = text(handoff, "from");
+    let items: &[J] = match field(handoff, "items") {
+        Some(J::L(items)) => items,
+        _ => &[],
+    };
+    if from.is_empty() {
+        return String::new();
+    }
+    let count = |st: &str| items.iter().filter(|i| text(i, "state") == st).count();
+    let mut out = format!(
+        "  handoff from {from}: {} item(s) rechecked: {} still open, {} closed (dropped), {} for an agent to check, {} unknown\n",
+        items.len(),
+        count("open"),
+        count("closed"),
+        count("agent"),
+        count("unknown")
+    );
+    for i in items {
+        if text(i, "state") != "closed" {
+            out.push_str(&format!(
+                "    [{}] {} {}: {}\n",
+                text(i, "id"),
+                text(i, "section"),
+                text(i, "state"),
+                text(i, "why")
+            ));
+        }
+    }
+    out.push_str("  the open items: careerbrew day handoff show\n");
+    out
+}
+
 /// `end.morning(today)`: each item of the last handoff, rechecked; a closed
 /// one leaves the handoff. None stops (an unexpected error).
 fn morning(root: &Path, plan: &Morning) -> Option<J> {
@@ -1831,6 +1878,7 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         )
     };
     let handoff = morning(root, &handoff)?;
+    let handoff_text = handoff_lines(&handoff);
     let refresh_rows: Vec<J> = refresh
         .iter()
         .map(|(r, why)| {
@@ -1920,6 +1968,7 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 need_signin.join(", ")
             ));
         }
+        stdout.push_str(&handoff_text);
         stdout.push_str(&format!(
             "work day start: {} checkout(s), {moved} fast-forwarded, {left} not touched; {} shell trap(s); sign-in {status}; 0 question(s)\n",
             refresh.len(),
