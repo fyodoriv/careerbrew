@@ -49,7 +49,7 @@ const TASKS: &str = "tasks:
   impact: 4
   urgency: 2
   estimate_h: 1.5
-  competencies: [communication]
+  competencies: [collaboration]
   status: open
 - id: t003
   title: Review the synthetic teammate's change
@@ -161,14 +161,23 @@ fn a_real_home_is_served() {
         assert!(assert_same(&home, args, true, "rust29g-no-python"));
     }
 
-    // A second run keeps today's plan, log, shown draft and evidence.
+    // A second run keeps today's plan, log and shown draft.
+    let home = prepare_setup(&Setup {
+        id: "rust29g-kept",
+        cli: &[&["day", "pm-grade"]],
+        files: HOME,
+    });
+    for args in FORMS {
+        assert!(assert_same(&home, args, true, "rust29g-kept"));
+    }
+    // Recorded evidence (`work/evidence.jsonl`) still goes to Python.
     let home = prepare_setup(&Setup {
         id: "rust29g-recorded",
         cli: &[&["day", "pm-grade", "--record"]],
         files: HOME,
     });
     for args in FORMS {
-        assert!(assert_same(&home, args, true, "rust29g-recorded"));
+        assert_refused(&home, args, "rust29g-recorded");
     }
 
     free_text_is_served();

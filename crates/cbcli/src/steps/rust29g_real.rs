@@ -20,9 +20,11 @@ use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::path::Path;
 
-/// Files a real home keeps that these commands never read, and the signal
-/// resets `questions` reads.
+/// Files a real home keeps that these commands never read, the signal
+/// resets `questions` reads, and the `.plaintext` marker (encryption off),
+/// which the native store reads as `store` does.
 pub(super) const UNREAD: &[&str] = &[
+    ".plaintext",
     "telemetry.json",
     "day/loops.json",
     "work/feed/feed-cycle.json",
