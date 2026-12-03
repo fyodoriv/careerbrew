@@ -116,10 +116,10 @@ pub const ROUTES: &[Route] = &[
     get("/api/daylog", Python("rust-17")),
     get_prefix("/api/daylog/", Python("rust-17")),
     get("/api/inbox", Python("rust-17")),
-    get("/api/jobs", Python("rust-19")),
+    get("/api/jobs", Ported("rust-19")),
     get("/api/jobs/search", Python("rust-19")),
-    get("/api/interviews", Python("rust-19")),
-    get_prefix("/api/interviews/", Python("rust-19")),
+    get("/api/interviews", Ported("rust-19")),
+    get_prefix("/api/interviews/", Ported("rust-19")),
     get("/api/work", Python("rust-18")),
     get("/api/standup", Python("rust-18")),
     get("/api/priority", Python("rust-09")),
@@ -746,6 +746,9 @@ impl State {
     /// A ported GET view: `native_get`, or a read-only view of `reads`
     /// (which may answer an API error). None forwards the request.
     fn native_read(&self, path: &str) -> Option<crate::reads::Answer> {
+        if path == "/api/jobs" || path.starts_with("/api/interviews") {
+            return crate::jobs_views::read(&self.ctx, &self.dist, path);
+        }
         if let Some(reference) = path.strip_prefix("/api/reports/") {
             return crate::reads::report_page_get(&self.ctx, reference);
         }
@@ -796,7 +799,10 @@ impl State {
                         );
                         self.note_view(&route);
                         // Python's response cache marks a cached view it rebuilt.
-                        let extra = if matches!(path.as_str(), "/api/agents" | "/api/actions") {
+                        let extra = if matches!(
+                            path.as_str(),
+                            "/api/agents" | "/api/actions" | "/api/jobs"
+                        ) {
                             vec![("X-Careerbrew-Cache".to_owned(), "miss".to_owned())]
                         } else {
                             Vec::new()
