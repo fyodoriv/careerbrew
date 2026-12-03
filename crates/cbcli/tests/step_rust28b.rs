@@ -324,15 +324,230 @@ fn day_start_plain_runs_natively() {
     }
 }
 
-/// What the plain day start still hands to Python: a sealed folder, a step
-/// that names another checkout, and a primary agent folder (agentbrew's
-/// commands report).
+/// Runs the Python day start once in the home and keeps the result as the
+/// state every later run restores, so the next case is a same-day rerun.
+fn after_one_start(h: &Home) {
+    restore(h);
+    let done = python(h, &["day", "start", "--json"])
+        .env("CAREERBREW_NATIVE", "off")
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "first day start: {done:?}");
+    let _ = std::fs::remove_file(h.data.join("logs/events.jsonl"));
+    let live = h.home.parent().unwrap();
+    let snap = live.with_file_name("snap");
+    std::fs::remove_dir_all(&snap).unwrap();
+    copy_tree(live, &snap);
+}
+
+/// Writes one file under the home in the live copy and in the copy every
+/// run restores.
+fn home_file(h: &Home, rel: &str, text: &str) -> std::path::PathBuf {
+    let live = h.home.join(rel);
+    let snap = h
+        .home
+        .parent()
+        .unwrap()
+        .with_file_name("snap")
+        .join("home")
+        .join(rel);
+    for path in [&live, &snap] {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    live
+}
+
+/// A same-day rerun, in a plain and in a sealed data folder.
+#[test]
+fn day_start_plain_reruns_natively() {
+    strict(NOW);
+    let cases: [(&'static str, &'static [(&'static str, &'static str)]); 2] = [
+        ("rust28k-rerun-plain", &[ZONE, PLAIN]),
+        ("rust28k-rerun-sealed", &[ZONE]),
+    ];
+    for (id, files) in cases {
+        let h = plain_home(id, files, "behind");
+        after_one_start(&h);
+        for args in PLAIN_FORMS {
+            assert_same(&h, args, true, id);
+        }
+    }
+}
+
+const PROJECTS: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  synth-alpha:\n    title: Synthetic alpha\n    status: active\n  synth-beta:\n    title: Synthetic beta\n    promise:\n      text: send the synthetic draft\n      source: agent\n",
+);
+const MACHINE: (&str, &str) = ("machine.yaml", "role: personal\n");
+/// Yesterday's handoff: an item with no recheck, a question that is no
+/// longer open, a link, a command that says done (exit 1) and one that
+/// says still open.
+const HANDOFF: (&str, &str) = (
+    "day/handoff-2026-11-19.json",
+    r#"{"day": "2026-11-19", "items": [{"id": "h-note", "section": "notes", "value": "synthetic note"}, {"id": "h-gone", "section": "questions", "question": "q-synthetic-gone", "value": "synthetic question"}, {"id": "h-link", "section": "prs", "value": "synthetic link", "recheck": "https://example.com/synthetic/1"}, {"id": "h-done", "section": "prs", "value": "synthetic done", "recheck": "sh -c 'exit 1'"}, {"id": "h-open", "section": "prs", "value": "synthetic open", "recheck": "true"}]}"#,
+);
+/// An older handoff the morning check must skip for the newest one.
+const OLD_HANDOFF: (&str, &str) = (
+    "day/handoff-2026-11-17.json",
+    r#"{"day": "2026-11-17", "items": [{"id": "h-old", "section": "notes", "value": "synthetic old"}]}"#,
+);
+
+/// A realistic home: projects with no PM promise, the machine record and
+/// the last workday's handoff, sealed and plain, first run and rerun.
+#[test]
+fn day_start_with_projects_and_a_handoff_runs_natively() {
+    strict(NOW);
+    let cases: [(&'static str, &'static [(&'static str, &'static str)]); 2] = [
+        (
+            "rust28k-handoff-sealed",
+            &[ZONE, PROJECTS, MACHINE, HANDOFF, OLD_HANDOFF],
+        ),
+        (
+            "rust28k-handoff-plain",
+            &[ZONE, PLAIN, PROJECTS, MACHINE, HANDOFF],
+        ),
+    ];
+    for (id, files) in cases {
+        let h = plain_home(id, files, "current");
+        for args in PLAIN_FORMS {
+            assert_same(&h, args, true, id);
+        }
+        after_one_start(&h);
+        for args in PLAIN_FORMS {
+            assert_same(&h, args, true, id);
+        }
+    }
+}
+
+/// A primary agent folder: agentbrew's commands report decides the
+/// installed-command row, and the reported `/work` copy adds its missing
+/// `~/` paths.
+#[test]
+fn day_start_with_a_primary_agent_runs_natively() {
+    strict(NOW);
+    let source = std::fs::canonicalize(repo().join("commands/work.md")).unwrap();
+    // No agentbrew on PATH: no report.
+    let h = plain_home("rust28k-agent-none", &[ZONE, PLAIN], "current");
+    with_claude_folder(&h);
+    for args in PLAIN_FORMS {
+        assert_same(&h, args, true, "agent, no agentbrew");
+    }
+    for (id, status, ready) in [
+        ("rust28k-agent-ready", "ready", "true"),
+        ("rust28k-agent-stale", "stale", "false"),
+    ] {
+        let mut h = plain_home(id, &[ZONE, PLAIN], "current");
+        with_claude_folder(&h);
+        let target = home_file(
+            &h,
+            ".claude/commands/work.md",
+            "Run ~/synthetic-missing/tool.sh first, then ~/.claude.\n",
+        );
+        let report = format!(
+            r#"{{"version": 1, "commands": [{{"sourcePath": "{}", "targets": [{{"agent": "claude-code", "ready": {ready}, "status": "{status}", "path": "{}"}}]}}]}}"#,
+            source.display(),
+            target.display()
+        );
+        let body = format!("printf '%s\\n' '{report}'");
+        fake_tools(&mut h, &[("agentbrew", body.as_str())]);
+        for args in PLAIN_FORMS {
+            assert_same(&h, args, true, id);
+        }
+    }
+    // agentbrew that fails: no report.
+    let mut h = plain_home("rust28k-agent-fails", &[ZONE, PLAIN], "current");
+    with_claude_folder(&h);
+    fake_tools(
+        &mut h,
+        &[("agentbrew", "echo synthetic failure 1>&2; exit 3")],
+    );
+    for args in PLAIN_FORMS {
+        assert_same(&h, args, true, "agent, agentbrew fails");
+    }
+}
+
+/// A fake `launchctl`: the launchd PATH, an empty variable and the GitHub
+/// token from `SYNTH_LAUNCHD_TOKEN`; any other variable fails.
+const LAUNCHCTL: &str = r#"case "$2" in
+PATH) echo /usr/bin:/bin ;;
+SYNTH_EMPTY) echo ;;
+GITHUB_TOKEN) echo "$SYNTH_LAUNCHD_TOKEN" ;;
+*) exit 1 ;;
+esac"#;
+
+const MCP_FAILING: &str = r#"{"mcpServers": {"a-empty": {"url": "https://example.com/${SYNTH_EMPTY}/mcp"}, "b-closed": {"url": "http://localhost:9/mcp"}, "c-missing": {"command": "synthetic-missing-tool"}, "d-github": {"url": "https://api.githubcopilot.com/mcp/", "headers": {"Authorization": "Bearer ${GITHUB_TOKEN}"}}, "e-abs": {"command": "/bin/sh"}, "f-off": {"enabled": false, "command": "synthetic-off"}}}"#;
+
+const CODEX: &str = "# synthetic\nmodel = \"synthetic\"\n\n[mcp_servers.docs]\ncommand = \"sh\"\nargs = [\"-c\", \"true\"]\n\n[mcp_servers.local]\nurl = \"http://127.0.0.1:9/mcp\"\nenabled = true\n";
+
+/// The MCP rows (macOS only; elsewhere both sides print none): a Claude
+/// config that resolves, one with every failure, one with no servers, one
+/// that does not parse, and a Codex TOML config. The configs sit outside
+/// the restored home.
+#[test]
+fn day_start_with_mcp_configs_runs_natively() {
+    strict(NOW);
+    let cases: [(&'static str, Option<&str>, Option<&str>, &str); 7] = [
+        (
+            "rust28k-mcp-ok",
+            Some(r#"{"mcpServers": {"shell": {"command": "sh"}, "off": {"enabled": false}}}"#),
+            None,
+            "",
+        ),
+        (
+            "rust28k-mcp-mismatch",
+            Some(MCP_FAILING),
+            None,
+            "synthetic-launchd-token",
+        ),
+        (
+            "rust28k-mcp-same",
+            Some(MCP_FAILING),
+            None,
+            "synthetic-cli-token",
+        ),
+        ("rust28k-mcp-empty-token", Some(MCP_FAILING), None, ""),
+        ("rust28k-mcp-none", Some("{}"), None, ""),
+        ("rust28k-mcp-broken", Some("{not json"), None, ""),
+        ("rust28k-mcp-codex", None, Some(CODEX), ""),
+    ];
+    for (id, claude, codex, token) in cases {
+        let mut h = plain_home(id, &[ZONE, PLAIN], "current");
+        fake_tools(
+            &mut h,
+            &[("launchctl", LAUNCHCTL), ("gh", "echo synthetic-cli-token")],
+        );
+        with_env(&mut h, "SYNTH_LAUNCHD_TOKEN", token);
+        if let Some(body) = claude {
+            let config = h._dir.path().join("claude-config.json");
+            std::fs::write(&config, body).unwrap();
+            with_env(
+                &mut h,
+                "CAREERBREW_CLAUDE_CONFIG",
+                &config.display().to_string(),
+            );
+        }
+        if let Some(body) = codex {
+            let config = h._dir.path().join("codex-config.toml");
+            std::fs::write(&config, body).unwrap();
+            with_env(
+                &mut h,
+                "CAREERBREW_CODEX_CONFIG",
+                &config.display().to_string(),
+            );
+        }
+        for args in PLAIN_FORMS {
+            assert_same(&h, args, true, id);
+        }
+    }
+}
+
+/// What the plain day start still hands to Python: a step that names
+/// another checkout, and a project whose promise came from a PM update.
 #[test]
 fn day_start_plain_refuses_other_homes() {
     strict(NOW);
     let args = ["day", "start", "--json"];
-    let h = start_home("rust28k-refuse-sealed", &[ZONE], "current", "0", false);
-    assert_refused(&h, &args, "sealed");
     let h = start_home(
         "rust28k-refuse-checkout",
         &[
@@ -348,12 +563,18 @@ fn day_start_plain_refuses_other_homes() {
     );
     assert_refused(&h, &args, "checkout");
     let h = start_home(
-        "rust28k-refuse-agent",
-        &[ZONE, PLAIN],
+        "rust28k-refuse-pm-promise",
+        &[
+            ZONE,
+            PLAIN,
+            (
+                "work/projects.yaml",
+                "projects:\n  synth-gamma:\n    title: Synthetic gamma\n    promise:\n      text: synthetic\n      source: pm-update\n",
+            ),
+        ],
         "current",
         "0",
         false,
     );
-    with_claude_folder(&h);
-    assert_refused(&h, &args, "agent");
+    assert_refused(&h, &args, "pm promise");
 }

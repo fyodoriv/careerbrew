@@ -3820,15 +3820,20 @@ sealed status record) and the `--update-only` homes with a plugin, a
 `work_steps` setting or another checkout still run in Python.
 
 **rust-28k, the plain `day.start` (2026-12-02, #452).** The plain day
-start, in text or `--json`, now runs in Rust for a plaintext plan home
+start, in text or `--json`, now runs in Rust for a plain or sealed plan home
 (`crates/cbcli/src/steps/rust28b_day.rs`, cases in
 `crates/cbcli/tests/step_rust28b.rs`): the plan read, the own checkout's
-fast-forward, the shell, workflow and cron preflight rows, the sign-in
-status with no probe, the saved start record, the signin question close and
-the `workday.start` row. It exits 64 for a sealed folder, a home with a
-plugin, projects, sent PM text or a handoff, a step that names another
-checkout, a sign-in probe or a failed sign-in, a primary agent folder (the
-agentbrew commands report), and an MCP config on macOS (the launchd probe).
+fast-forward, the shell rows, the MCP rows on macOS (the Claude and Codex
+configs, the launchd probes, the GitHub credential check; Codex TOML in a
+plain subset), the workflow rows with agentbrew's commands report for a
+primary agent folder, the cron row, the sign-in status with no probe, the
+morning recheck of the last handoff, the saved start record, the signin
+question close and the `workday.start` row. Projects with no PM promise, the
+machine record and a same-day rerun are served too. It exits 64 for sent PM
+text or a PM-update promise, a plugin, another checkout, a sign-in probe or
+a failed sign-in, a handoff recheck that is a sign-in probe, a review link or
+a plugin command, TOML beyond the subset, and an MCP URL with brackets, `@`
+or an odd port.
 
 **rust-28h prep, a callable day log (2026-12-02, #452).** The native start
 needs `daylog.save()` from another handler. `steps/rust28c.rs` now exposes

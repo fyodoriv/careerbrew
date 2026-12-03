@@ -772,6 +772,31 @@ fn plan_file_ok(rel: &str) -> bool {
 /// `plan_home_ok`: every file under the data root is one `plan_file_ok`
 /// names, with no symbolic link.
 fn plan_home_ok(root: &Path, dir: &Path) -> Option<()> {
+    plan_home_with(root, dir, &|_| false)
+}
+
+/// The files only `day start` reads beyond the plan home: projects, the
+/// machine record and the dated handoffs (`rust28b_day.rs` checks them).
+fn start_file_ok(rel: &str) -> bool {
+    if matches!(
+        rel,
+        "work/projects.yaml" | "work/.projects.yaml.lock" | "machine.yaml"
+    ) {
+        return true;
+    }
+    let Some(name) = rel.strip_prefix("day/") else {
+        return false;
+    };
+    let dated = |prefix: &str, suffix: &str| {
+        name.strip_prefix(prefix)
+            .and_then(|rest| rest.strip_suffix(suffix))
+            .is_some_and(day_form)
+    };
+    dated("handoff-", ".json") || dated(".handoff-", ".json.lock")
+}
+
+/// `plan_home_ok`, where `extra` names more files a command reads itself.
+fn plan_home_with(root: &Path, dir: &Path, extra: &dyn Fn(&str) -> bool) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
         let meta = std::fs::symlink_metadata(&path).ok()?;
@@ -779,11 +804,11 @@ fn plan_home_ok(root: &Path, dir: &Path) -> Option<()> {
             return None;
         }
         if meta.is_dir() {
-            plan_home_ok(root, &path)?;
+            plan_home_with(root, &path, extra)?;
             continue;
         }
         let rel = path.strip_prefix(root).ok()?.to_str()?;
-        if !plan_file_ok(rel) {
+        if !plan_file_ok(rel) && !extra(rel) {
             return None;
         }
     }
@@ -1001,8 +1026,9 @@ pub(super) struct Opts {
     pub(super) ended: bool,
     /// The settings may hold `run_pages: false`.
     pub(super) pages_off: bool,
-    /// Day files may hold a `day start` record whose sign-in did not fail
-    /// (`start.late` then moves no step).
+    /// The `day start` home: day files may hold a start record whose
+    /// sign-in did not fail (`start.late` then moves no step), the folder
+    /// may be sealed, and it may hold the files `start_file_ok` names.
     pub(super) started: bool,
 }
 
@@ -1010,10 +1036,11 @@ pub(super) struct Opts {
 pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     let root = ctx.root.as_path();
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
-    if context.store().encryption_enabled() || !root.join(".plaintext").is_file() {
+    if !opts.started && (context.store().encryption_enabled() || !root.join(".plaintext").is_file())
+    {
         return None;
     }
-    plan_home_ok(root, root)?;
+    plan_home_with(root, root, &|rel| opts.started && start_file_ok(rel))?;
     let settings = pin_clock(root)?;
     if !plan_settings_ok(&settings, opts) {
         return None;

@@ -270,6 +270,12 @@ fn own_step_file(repo: &Path) -> Option<Option<PathBuf>> {
 /// `agent_workflows.primary_agent_roots()` is not empty. None refuses a
 /// state file this port could read otherwise.
 pub(crate) fn any_primary_agent(home: &Path) -> Option<bool> {
+    primary_agents(home).map(|names| !names.is_empty())
+}
+
+/// The names `agent_workflows.primary_agent_roots()` returns. None refuses
+/// a state file this port could read otherwise.
+pub(crate) fn primary_agents(home: &Path) -> Option<Vec<&'static str>> {
     let state_path = home.join(".config/agentbrew/state.yaml");
     let state = if absent(&state_path) {
         Canon::Map(Vec::new())
@@ -287,6 +293,7 @@ pub(crate) fn any_primary_agent(home: &Path) -> Option<bool> {
         },
         _ => Vec::new(),
     };
+    let mut names = Vec::new();
     for (name, folder) in PRIMARY_AGENTS {
         // `by_name`: the last record with this name wins, as in a dict.
         let record = records.iter().rev().find(|r| {
@@ -328,14 +335,14 @@ pub(crate) fn any_primary_agent(home: &Path) -> Option<bool> {
             None => home.join(folder),
         };
         if root.is_dir() || matches!(detected, Some(Canon::Bool(true))) {
-            return Some(true);
+            names.push(*name);
         }
     }
-    Some(false)
+    Some(names)
 }
 
 /// `shutil.which(name)` on `PATH`.
-fn which(name: &str) -> Option<PathBuf> {
+pub(crate) fn which(name: &str) -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
     let path = std::env::var("PATH").ok()?;
     path.split(':').find_map(|dir| {
