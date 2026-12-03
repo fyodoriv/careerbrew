@@ -3522,10 +3522,10 @@ route is one of three kinds:
 
 | Kind | What the binary does | Commands |
 | --- | --- | --- |
-| Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 248 of 263 (every route not listed below) |
+| Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 250 of 263 (every route not listed below) |
 | Hand-over | rebuilds the argv and `exec`s the checkout's Python, which does all the work | start, serve |
-| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list); every other run exits 64 and Python runs it | day.run (text in a plan home is served), work.collect (gh sources with run pages off are served), work.linkedin, work.project.import, work.project.absorb, day.send, day.pm-grade, work.focus, machine.new-user, day.start (`--update-only` and a `--fix` that changes nothing are served), open, notify.open, checkup (serves `--offline` on a personal machine; every other checkup hands over to Python) |
-| **Total** | | **263** (248 wide, 2 hand-over, 13 narrow) |
+| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list); every other run exits 64 and Python runs it | day.run (text in a plan home is served), work.collect (gh sources with run pages off are served), work.linkedin, work.project.import, work.project.absorb, day.send, day.pm-grade, work.focus, machine.new-user, day.start (`--update-only` and a `--fix` that changes nothing are served), checkup (serves `--offline` on a personal machine; every other checkup hands over to Python) |
+| **Total** | | **263** (250 wide, 2 hand-over, 11 narrow) |
 
 The hand-over and narrow rows are the work left (retirement plan step 1
 below). The per-step notes that follow say which cases each one serves.
@@ -3648,6 +3648,24 @@ of `start` and `checkup` are not ported yet. A missing Python refuses (exit
 64) before any output. Tests: `step_rust28a.rs` compares `start` with its
 three `--no-*` flags and `checkup --offline` with Python, and the refusal
 with a missing Python.
+
+**rust-28a4 (2026-12-01):** `open` and `notify.open` are wide now. When
+the tracked web app does not answer (the usual run after a reboot or a
+stopped server), the binary starts it as `server.start_background` does:
+under `day/web.lock`, with the stored token, it runs the checkout's
+`python -m careerbrew serve --port N` in a new session (stderr to
+`logs/web.log`), writes `day/web.json` (`pid`, `port`) before the wait,
+pings it for up to 20 s, then opens the link. The server stays Python
+(`web_server` python); only the command is native. They still refuse
+(exit 64) in rare cases, and Python runs them: no token yet (first run) or
+an expired one, any program already listening on the port, a tracked pid
+that listens but answers slowly, `web_server` native, no checkout Python,
+a server that does not answer in 20 s (the child is stopped and
+`day/web.json` cleared first), `open --report`, and `notify open <id>`.
+Tests: `open_and_notify_open_start_the_web_app_when_it_is_not_running` in
+`step_rust28a.rs` stops the server between runs and compares stdout, exit
+code and the browser link with Python; with `CAREERBREW_NATIVE_PYTHON` set
+to a missing path it checks the refusal leaves `day/web.json` unchanged.
 
 **rust-28a checkup (2026-12-01, #452):** `checkup --offline` runs in Rust
 (`crates/cbcli/src/steps/rust28a_checkup.rs`) instead of handing over. It
