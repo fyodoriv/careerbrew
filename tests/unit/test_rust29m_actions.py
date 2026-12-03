@@ -53,11 +53,17 @@ def test_yes_from_confirm_is_read_from_the_registry_python_writes() -> None:
     assert "yes_from_confirm" in SOURCE
 
 
-def test_every_action_case_is_native_and_answers_without_python(tmp_path: Path) -> None:
+@pytest.fixture(scope="module")
+def candidate() -> Path:
+    # Module scope: the build runs before a test's own fixtures change HOME, so Cargo finds its cache.
     if shutil.which("cargo") is None:
-        pytest.skip("cargo is not installed")
+        pytest.skip("cargo is not installed: the component checks need the Rust toolchain")
     for args in (["-p", "careerbrew-web", "--bin", "web-component"], ["-p", "careerbrew-cli", "--bin", "careerbrew-native"]):
         subprocess.run(["cargo", "build", "--locked", "--offline", *args], cwd=ROOT, check=True, capture_output=True)
+    return ROOT / "target" / "debug" / "web-component"
+
+
+def test_every_action_case_is_native_and_answers_without_python(candidate: Path, tmp_path: Path) -> None:
     for folder in ("data", "home", "keys", "tmp"):
         (tmp_path / folder).mkdir()
     env = {
@@ -75,7 +81,7 @@ def test_every_action_case_is_native_and_answers_without_python(tmp_path: Path) 
         "LC_ALL": "C",
         "PATH": "/usr/bin:/bin",
     }
-    done = subprocess.run([str(ROOT / "target" / "debug" / "web-component"), "--all"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=240, check=False)
+    done = subprocess.run([str(candidate), "--all"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=240, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     rows = {json.loads(line)["case"]: json.loads(line) for line in done.stdout.splitlines()}
     ids = {c["id"] for c in FIXTURE["cases"] if c["path"].startswith("/api/actions/") and c["owner"] == "native"}
@@ -91,7 +97,7 @@ def test_every_action_case_is_native_and_answers_without_python(tmp_path: Path) 
     for folder in ("data", "tmp"):
         shutil.rmtree(tmp_path / folder)
         (tmp_path / folder).mkdir()
-    native = subprocess.run([str(ROOT / "target" / "debug" / "web-component"), "--all"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=240, check=False)
+    native = subprocess.run([str(candidate), "--all"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=240, check=False)
     assert native.returncode == 0, native.stderr[-2000:]
     for folder in ("data", "tmp"):
         shutil.rmtree(tmp_path / folder)
