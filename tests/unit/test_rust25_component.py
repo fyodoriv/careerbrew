@@ -292,6 +292,8 @@ ACT_EVENTS = {
         {"event": "teach.feedback", "status": "written"},
         {"event": "web.act", "route": "teach.feedback", "status": "ok"},
     ],
+    "explanations-flag-ok": [{"event": "web.act", "route": "explanations.flag", "status": "ok"}],
+    "explanations-flag-unknown": [{"event": "web.act", "route": "explanations.flag", "status": "refused"}],
 }
 
 
@@ -354,10 +356,82 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
     views = {case: [e for e in json.loads(actual[case])["events"] if e["event"] == "web.view"] for case in NATIVE}
     # Once per view per local day in one server: the first answer of each view only.
     assert {case: rows for case, rows in views.items() if rows} == {
-        case: [{"event": "web.view", "route": route, "story": "us-89"}] for case, route in (("agents-empty", "agents"), ("actions-catalog", "actions"), ("reports-empty", "reports"), ("report-page-latest", "reports.page"))
+        case: [{"event": "web.view", "route": route, "story": "us-89"}]
+        for case, route in (
+            ("agents-empty", "agents"),
+            ("actions-catalog", "actions"),
+            ("reports-empty", "reports"),
+            ("report-page-latest", "reports.page"),
+            ("mistakes-empty", "mistakes"),
+            ("goals-empty", "goals"),
+            ("exercises-catalog", "exercises"),
+            ("library-list", "library"),
+            ("library-page-public", "library.page"),
+            ("cards-public", "cards"),
+        )
     }
     assert json.loads(actual["actions-catalog"])["events"][0] == {"cached": False, "event": "web.api", "route": "actions", "status": "ok"}
     assert json.loads(actual["report-page-missing-run"])["events"] == []
+
+
+# rust-29e: the tutor views and the explanation flag the native front answers itself (crates/web/src/tutor_views.rs).
+TUTOR_CASES = {
+    "mistakes-empty": 200,
+    "mistakes-stored": 200,
+    "goals-empty": 200,
+    "goals-stored": 200,
+    "goals-undated-custom": 200,
+    "goals-legacy-promotion": 200,
+    "goals-interview-no-company": 200,
+    "exercises-catalog": 200,
+    "library-list": 200,
+    "library-page-public": 200,
+    "library-page-private": 200,
+    "library-page-notion": 200,
+    "library-page-missing": 404,
+    "teach-improvements-empty": 200,
+    "teach-improvements-stored": 200,
+    "cards-public": 200,
+    "cards-stored": 200,
+    "explanations-flag-ok": 200,
+    "explanations-flag-private-no-note": 200,
+    "explanations-flag-unknown": 404,
+}
+
+
+def test_tutor_views_answer_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """rust-29e: each tutor view and the explanation flag answer and write like Python, with no Python on hand."""
+    assert set(TUTOR_CASES) <= NATIVE
+    env = synthetic_env(tmp_path)
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    for case, status in TUTOR_CASES.items():
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["status"] == status, case
+    body = {case: json.loads(actual[case])["body"] for case in TUTOR_CASES}
+    assert body["mistakes-empty"] == {"total": 0, "repeat_rate": None, "top": [], "recent": []}
+    assert body["mistakes-stored"]["top"] == [["two pointers: off-by-one", 3], ["trees: null-check", 1]]
+    assert body["mistakes-stored"]["repeat_rate"] == 0.5
+    goals = body["goals-stored"]
+    assert (goals["upcoming"]["id"], goals["days_left"], goals["focus"]["patterns"], goals["focus"]["card_topics"]) == ("learn-graphs", 11, ["graphs"], ["caching"])
+    assert body["goals-legacy-promotion"]["days_left"] == 0
+    assert body["goals-interview-no-company"]["focus"]["why"] == "the interview loop"
+    rows = {row["id"]: row for row in body["exercises-catalog"]["exercises"]}
+    kept = ("attempts", "solved", "best", "best_seconds", "synced")
+    assert {k: rows["contains-duplicate"][k] for k in kept} == {"attempts": 3, "solved": True, "best": 1.0, "best_seconds": 200, "synced": True}
+    assert rows["valid-anagram"]["synced"] is True and rows["valid-anagram"]["attempts"] == 0
+    assert body["library-page-notion"]["markdown"] == "# Synthetic notes\n\nA made-up page.\n"
+    assert body["library-page-missing"] == {"error": "no such library page"}
+    signals = [row["signal"] for row in body["teach-improvements-stored"]["improvements"]]
+    assert signals == ["slow-step", "stuck-exercise", "repeat-mistake", "skipped", "low-confirm", "card-leech", "written", "written"]
+    stats = body["cards-stored"]["stats"]
+    assert (stats["reviewed_today"], stats["streak_days"], stats["suspended"], stats["new_per_day"]) == (1, 2, ["mine-ccc"], 3)
+    assert [row["mode"] for row in body["cards-stored"]["queue"]] == ["review", "new", "new"]
+    assert body["explanations-flag-ok"]["flag"] == {"note": "the example is wrong", "at": "2026-11-20T10:00:00+00:00"}
+    flags = json.loads(json.loads(actual["explanations-flag-ok"])["files"]["tutor/explanation-flags.json"])
+    assert set(flags) == {"kb-older", "kb-b34d21ae5816"}
+    assert body["explanations-flag-private-no-note"]["flag"]["note"] == "unclear or wrong"
+    assert body["explanations-flag-unknown"] == {"error": "unknown explanation no-such-card"}
 
 
 def test_the_native_view_routes_are_the_python_view_routes() -> None:

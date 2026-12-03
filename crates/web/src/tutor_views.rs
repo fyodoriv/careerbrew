@@ -1,0 +1,1817 @@
+//! Native tutor views and acts (rust-29e, #452): the Practice, Library,
+//! Goals and Teacher reads, and the explanation flag, answered here instead
+//! of by the Python handler.
+//!
+//! Served now:
+//! - `GET /api/mistakes`: `mistakes.summary()`.
+//! - `GET /api/goals`: `goals.load()` with its focus, days left and kinds,
+//!   for every goal but an interview goal that names a company (its focus
+//!   reads the company's interview loop, which stays in Python).
+//! - `GET /api/exercises`: the exercise catalog with `exercises.status()`.
+//! - `GET /api/library` and `GET /api/library/<id>`: the public deck's and
+//!   the private explanations' pages, then the imported Notion pages.
+//! - `GET /api/cards`: `cards.queue(limit=30)` and `cards.stats()`.
+//! - `GET /api/teach/improvements`: `teacher.improvements()`.
+//! - `POST /api/explanations/<id>/flag`: `public.flag`.
+//!
+//! Each one answers exactly like its Python view, or returns None, and the
+//! front forwards the request to the Python handler. None comes for any
+//! shape Python would read another way or crash on: a map with a key twice
+//! or a key that is not text, a field of an unexpected type, a date value,
+//! a timestamp that is not `YYYY-MM-DDTHH:MM:SS[.ffffff]+HH:MM`, a hidden
+//! or non-file `*.yaml` entry, an unreadable file, or a pinned clock it
+//! cannot read. A refusal always comes before any write.
+//!
+//! Left in Python, with the reason:
+//! - `GET /api/teach`: `teacher.next_step()` starts the step timer and
+//!   reads the interview loop and the exercise runner's catalog state.
+//! - `GET /api/drill`: `engine.next_item` reads FSRS mastery of every item.
+//! - `POST /api/cards/<id>/review`: py-fsrs fuzzes a review interval with
+//!   `random()` and gives a first review a wall-clock card id.
+//! - `POST /api/teach/complete`: runs and grades learner code.
+//! - `POST /api/goals`: re-plans the day (`planner.build(persist=True)`).
+
+use crate::json::{self, J};
+use crate::views::Answer;
+use careerbrew_vault::canon::Canon;
+use careerbrew_vault::transfer::Context;
+use chrono::{DateTime, FixedOffset, NaiveDate, TimeZone, Utc};
+use serde_json::Value;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::panic::AssertUnwindSafe;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+
+type Pairs = Vec<(Canon, Canon)>;
+
+/// `goals.KINDS`.
+const KINDS: &[&str] = &["interview", "learn", "job-search", "promotion", "custom"];
+/// `goals.CODING_STEPS` is only read for an interview loop, which forwards.
+const DEFAULT_NEW_PER_DAY: i64 = 20;
+const QUEUE_LIMIT: usize = 30;
+
+/// `teacher.AUTO`.
+const AUTO: &[(&str, &str)] = &[
+    (
+        "repeat-mistake",
+        "applied: exercises now open with a 'watch out' tip for the mistake kinds you make most",
+    ),
+    (
+        "stuck-exercise",
+        "applied: a worked example after two failures, the reference solution after three, and the exercise comes back later",
+    ),
+    (
+        "low-confirm",
+        "applied: the lesson comes back with a worked example",
+    ),
+    (
+        "card-leech",
+        "applied: the card is suspended so it stops costing time",
+    ),
+];
+
+/// `exercises.PATTERNS`.
+const PATTERNS: &[&str] = &[
+    "arrays and hashing",
+    "two pointers",
+    "sliding window",
+    "stack",
+    "binary search",
+    "linked list",
+    "trees",
+    "tries",
+    "heap",
+    "backtracking",
+    "graphs",
+    "advanced graphs",
+    "1-d dynamic programming",
+    "2-d dynamic programming",
+    "greedy",
+    "intervals",
+    "math and geometry",
+    "bit manipulation",
+];
+
+/// A served GET view, or None to forward. `dist` is the `--dist` folder,
+/// `REPO_ROOT/web/dist` when Python starts the front.
+pub fn read(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
+    std::panic::catch_unwind(AssertUnwindSafe(|| serve_get(ctx, dist, path)))
+        .ok()
+        .flatten()
+}
+
+/// A served POST act (after the front's length and JSON checks), or None.
+pub fn act(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answer> {
+    std::panic::catch_unwind(AssertUnwindSafe(|| serve_post(ctx, dist, path, body)))
+        .ok()
+        .flatten()
+}
+
+fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
+    if let Some(id) = path.strip_prefix("/api/library/") {
+        return library_page(ctx, dist, &unquote(id)?);
+    }
+    match path {
+        "/api/mistakes" => mistakes_view(ctx).map(Ok),
+        "/api/goals" => goals_view(ctx).map(Ok),
+        "/api/exercises" => exercises_view(ctx, dist).map(Ok),
+        "/api/library" => library_view(ctx, dist).map(Ok),
+        "/api/cards" => cards_view(ctx, dist).map(Ok),
+        "/api/teach/improvements" => improvements_view(ctx, dist).map(Ok),
+        _ => None,
+    }
+}
+
+fn serve_post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answer> {
+    let body = body.as_object()?;
+    match path.split('/').collect::<Vec<_>>().as_slice() {
+        ["", "api", "explanations", id, "flag"] => flag(ctx, dist, &unquote(id)?, body),
+        _ => None,
+    }
+}
+
+// ---------- value helpers ----------
+
+fn s(text: &str) -> Canon {
+    Canon::Str(text.to_owned())
+}
+
+/// A map whose keys are all text and none twice: the only maps read here.
+fn plain(value: &Canon) -> bool {
+    let Canon::Map(pairs) = value else {
+        return false;
+    };
+    let mut seen = HashSet::new();
+    pairs
+        .iter()
+        .all(|(k, _)| matches!(k, Canon::Str(k) if seen.insert(k.as_str())))
+}
+
+fn field<'a>(value: &'a Canon, key: &str) -> Option<&'a Canon> {
+    let Canon::Map(pairs) = value else {
+        return None;
+    };
+    pairs
+        .iter()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
+        .map(|(_, v)| v)
+}
+
+fn text<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
+    match field(value, key)? {
+        Canon::Str(t) => Some(t),
+        _ => None,
+    }
+}
+
+/// `d[key] = value`: in place when the key is there, else at the end.
+fn put(pairs: &mut Pairs, key: &str, value: Canon) {
+    match pairs
+        .iter_mut()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
+    {
+        Some(slot) => slot.1 = value,
+        None => pairs.push((s(key), value)),
+    }
+}
+
+fn pairs_of(value: &Canon) -> Option<Pairs> {
+    match value {
+        Canon::Map(pairs) if plain(value) => Some(pairs.clone()),
+        _ => None,
+    }
+}
+
+fn truthy(value: &Canon) -> bool {
+    match value {
+        Canon::Null => false,
+        Canon::Bool(b) => *b,
+        Canon::Int(n) => n.to_string() != "0",
+        Canon::Float(f) => *f != 0.0,
+        Canon::Str(t) => !t.is_empty(),
+        Canon::Date(_) | Canon::DateTime(_) => true,
+        Canon::List(items) => !items.is_empty(),
+        Canon::Map(pairs) => !pairs.is_empty(),
+    }
+}
+
+fn is_true(value: Option<&Canon>) -> bool {
+    value.is_some_and(truthy)
+}
+
+fn int(value: &Canon) -> Option<i64> {
+    match value {
+        Canon::Int(n) => n.to_string().parse().ok(),
+        _ => None,
+    }
+}
+
+/// An int or a finite float as f64 (never a bool).
+fn number(value: &Canon) -> Option<f64> {
+    match value {
+        Canon::Int(n) => n.to_string().parse().ok(),
+        Canon::Float(f) if f.is_finite() => Some(*f),
+        _ => None,
+    }
+}
+
+/// A list of text, or None.
+fn texts(value: &Canon) -> Option<Vec<String>> {
+    match value {
+        Canon::List(items) => items
+            .iter()
+            .map(|item| match item {
+                Canon::Str(t) => Some(t.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => None,
+    }
+}
+
+/// `value.get(key, [])` as a list of text: absent is empty.
+fn texts_or_absent(value: &Canon, key: &str) -> Option<Vec<String>> {
+    match field(value, key) {
+        None => Some(Vec::new()),
+        Some(list) => texts(list),
+    }
+}
+
+fn float_j(value: f64) -> Option<J> {
+    if !value.is_finite() {
+        return Some(J::Null);
+    }
+    Some(J::Num(
+        careerbrew_vault::json_yaml::json_compact_python(&Canon::Float(value)).ok()?,
+    ))
+}
+
+/// A stored value as response JSON in its stored key order; a non-finite
+/// float is `null` (`server._finite`). A date or a map that is not plain
+/// returns None.
+fn cj(value: &Canon) -> Option<J> {
+    Some(match value {
+        Canon::Null => J::Null,
+        Canon::Bool(b) => J::Bool(*b),
+        Canon::Int(n) => J::Num(n.to_string()),
+        Canon::Float(f) => float_j(*f)?,
+        Canon::Str(t) => J::Str(t.clone()),
+        Canon::List(items) => J::List(items.iter().map(cj).collect::<Option<_>>()?),
+        Canon::Map(pairs) if plain(value) => J::Obj(
+            pairs
+                .iter()
+                .map(|(k, v)| match k {
+                    Canon::Str(k) => Some((k.clone(), cj(v)?)),
+                    _ => None,
+                })
+                .collect::<Option<_>>()?,
+        ),
+        _ => return None,
+    })
+}
+
+fn int_j(n: usize) -> J {
+    J::Int(n as i64)
+}
+
+fn strs_j(items: &[String]) -> J {
+    J::List(items.iter().map(|t| json::s(t.clone())).collect())
+}
+
+/// Characters Python's `str.split` treats as space and Rust does not.
+fn odd_space(text: &str) -> bool {
+    text.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c))
+}
+
+/// `urllib.parse.unquote` for an ASCII path part whose escapes decode to
+/// UTF-8; None for anything else (Python would put U+FFFD in it).
+fn unquote(part: &str) -> Option<String> {
+    if !part.is_ascii() {
+        return None;
+    }
+    let bytes = part.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = |b: u8| char::from(b).to_digit(16);
+        if bytes[i] == b'%' {
+            if let (Some(hi), Some(lo)) = (
+                bytes.get(i + 1).copied().and_then(hex),
+                bytes.get(i + 2).copied().and_then(hex),
+            ) {
+                out.push((hi * 16 + lo) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(out).ok()
+}
+
+// ---------- paths, files and clocks ----------
+
+/// `paths.sub(...)`: the file's folder exists before Python opens it.
+fn sub(root: &Path, rel: &str) -> Option<PathBuf> {
+    let path = root.join(rel);
+    std::fs::create_dir_all(path.parent()?).ok()?;
+    Some(path)
+}
+
+/// The checkout whose `knowledge/` Python reads (`paths.REPO_ROOT`): the
+/// one the console script names, the one `--dist` sits in, else the
+/// checkout this binary was built from.
+fn repo(dist: &Path) -> Option<PathBuf> {
+    if let Ok(named) = std::env::var("CAREERBREW_NATIVE_REPO") {
+        return named.starts_with('/').then(|| PathBuf::from(named));
+    }
+    if dist.ends_with("web/dist") {
+        if let Some(root) = dist.parent().and_then(Path::parent) {
+            if root.join("knowledge").is_dir() {
+                return Some(root.to_path_buf());
+            }
+        }
+    }
+    let built = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .ok()?;
+    built.join("knowledge").is_dir().then_some(built)
+}
+
+/// `public.cards_dir()`: `CAREERBREW_PUBLIC_CARDS` when set and not empty.
+fn public_dir(dist: &Path) -> Option<PathBuf> {
+    match std::env::var("CAREERBREW_PUBLIC_CARDS") {
+        Ok(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
+        Ok(_) | Err(std::env::VarError::NotPresent) => Some(repo(dist)?.join("knowledge/cards")),
+        Err(_) => None,
+    }
+}
+
+/// `exercises.exercises_dir()`: `CAREERBREW_EXERCISES` when set and not empty.
+fn exercises_dir(dist: &Path) -> Option<PathBuf> {
+    match std::env::var("CAREERBREW_EXERCISES") {
+        Ok(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
+        Ok(_) | Err(std::env::VarError::NotPresent) => {
+            Some(repo(dist)?.join("knowledge/exercises"))
+        }
+        Err(_) => None,
+    }
+}
+
+/// `sorted(folder.glob("*.yaml")) if folder.is_dir() else []`, or None for
+/// an entry Python could list another way (a hidden name, a non-file, a
+/// name that is not UTF-8).
+fn yaml_files(folder: &Path) -> Option<Vec<PathBuf>> {
+    if !folder.is_dir() {
+        return Some(Vec::new());
+    }
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(folder).ok()? {
+        let entry = entry.ok()?;
+        let name = entry.file_name().into_string().ok()?;
+        if !name.ends_with(".yaml") {
+            continue;
+        }
+        if name.starts_with('.') || !entry.path().is_file() {
+            return None;
+        }
+        names.push(name);
+    }
+    names.sort();
+    Some(names.into_iter().map(|name| folder.join(name)).collect())
+}
+
+/// Parsed repository YAML files (the public deck, the exercise catalog),
+/// by path with the file's size and modification time. Lifecycle: process
+/// scope, like Python's `exercises._PARSED` and `public._load` caches; an
+/// edited file has a new size or time and is parsed again.
+type Parsed = HashMap<PathBuf, (u64, u128, Canon)>;
+static PARSED: OnceLock<Mutex<Parsed>> = OnceLock::new();
+
+/// A repository file Python reads with a plain YAML load (no vault).
+fn repo_yaml(path: &Path) -> Option<Canon> {
+    let meta = std::fs::metadata(path).ok()?;
+    let stamp = meta
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_nanos();
+    let cache = PARSED.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some((len, at, value)) = cache.lock().ok()?.get(path) {
+        if *len == meta.len() && *at == stamp {
+            return Some(value.clone());
+        }
+    }
+    let raw = std::fs::read(path).ok()?;
+    if raw.starts_with(careerbrew_vault::MAGIC) {
+        return None;
+    }
+    let value = careerbrew_vault::json_yaml::yaml_read(&String::from_utf8(raw).ok()?).ok()?;
+    cache
+        .lock()
+        .ok()?
+        .insert(path.to_path_buf(), (meta.len(), stamp, value.clone()));
+    Some(value)
+}
+
+fn falsy_doc(value: &Canon) -> bool {
+    !truthy(value)
+}
+
+/// `(data or {}).get(key, [])` for a document that must be a map: the
+/// list of plain maps under `key`, or None when Python would crash on it
+/// (or read a map this module does not).
+fn rows_of(data: &Canon, key: &str) -> Option<Vec<Canon>> {
+    if falsy_doc(data) {
+        return Some(Vec::new());
+    }
+    if !plain(data) {
+        return None;
+    }
+    match field(data, key) {
+        None => Some(Vec::new()),
+        Some(Canon::List(items)) if items.iter().all(plain) => Some(items.clone()),
+        _ => None,
+    }
+}
+
+fn read_yaml(ctx: &Context, path: &Path) -> Option<Canon> {
+    ctx.store().read_yaml(path, Canon::Null, false).ok()
+}
+
+fn read_json(ctx: &Context, path: &Path) -> Option<Canon> {
+    ctx.store().read_json(path, Canon::Null, false).ok()
+}
+
+/// `store.read_jsonl(path)`: rows that must be plain maps.
+fn read_rows(ctx: &Context, path: &Path) -> Option<Vec<Canon>> {
+    let rows = ctx.store().read_jsonl(path, false).ok()?;
+    rows.iter().all(plain).then_some(rows)
+}
+
+/// `calendar.now()`: a pinned clock keeps its own offset; a naive pin and
+/// the wall clock take the settings zone.
+fn now_local(root: &Path) -> Option<DateTime<FixedOffset>> {
+    let zone = careerbrew_memory::memory_sync::local_zone(root);
+    let Ok(value) = std::env::var("CAREERBREW_NOW") else {
+        return Some(Utc::now().with_timezone(&zone).fixed_offset());
+    };
+    if let Ok(at) = DateTime::parse_from_rfc3339(&value) {
+        return Some(at);
+    }
+    let naive = chrono::NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M:%S%.f")
+        .or_else(|_| chrono::NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M"))
+        .ok()?;
+    zone.from_local_datetime(&naive)
+        .earliest()
+        .map(|at| at.fixed_offset())
+}
+
+/// `calendar.now_utc()` in microseconds since the epoch.
+fn now_micros(root: &Path) -> Option<i64> {
+    let at = now_local(root)?;
+    Some(at.timestamp() * 1_000_000 + i64::from(at.timestamp_subsec_micros()))
+}
+
+/// Python's `datetime.isoformat()` of a UTC instant in microseconds.
+fn utc_iso(micros: i64) -> Option<String> {
+    let at = DateTime::<Utc>::from_timestamp_micros(micros)?;
+    let mut out = at.format("%Y-%m-%dT%H:%M:%S").to_string();
+    if micros.rem_euclid(1_000_000) != 0 {
+        out.push_str(&format!(".{:06}", micros.rem_euclid(1_000_000)));
+    }
+    out.push_str("+00:00");
+    Some(out)
+}
+
+/// `YYYY-MM-DDTHH:MM:SS[.ffffff]+HH:MM`: the stamp `datetime.fromisoformat`
+/// and RFC 3339 read the same way.
+fn iso_stamp(text: &str) -> bool {
+    let b = text.as_bytes();
+    let digits = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
+    let head = b.len() >= 25
+        && digits(0..4)
+        && b[4] == b'-'
+        && digits(5..7)
+        && b[7] == b'-'
+        && digits(8..10)
+        && b[10] == b'T'
+        && digits(11..13)
+        && b[13] == b':'
+        && digits(14..16)
+        && b[16] == b':'
+        && digits(17..19);
+    if !head {
+        return false;
+    }
+    let tail = match b.len() {
+        25 => 19,
+        32 if b[19] == b'.' && digits(20..26) => 26,
+        _ => return false,
+    };
+    matches!(b[tail], b'+' | b'-')
+        && digits(tail + 1..tail + 3)
+        && b[tail + 3] == b':'
+        && digits(tail + 4..tail + 6)
+        && DateTime::parse_from_rfc3339(text).is_ok()
+}
+
+fn micros_of(stamp: &str) -> Option<i64> {
+    let at = DateTime::parse_from_rfc3339(stamp).ok()?;
+    Some(at.timestamp() * 1_000_000 + i64::from(at.timestamp_subsec_micros()))
+}
+
+/// `cards._day`: the machine's local calendar day of a stamp.
+fn local_day(stamp: &str) -> Option<NaiveDate> {
+    if !iso_stamp(stamp) {
+        return None;
+    }
+    let zone = careerbrew_memory::memory_sync::system_zone();
+    Some(
+        DateTime::parse_from_rfc3339(stamp)
+            .ok()?
+            .with_timezone(&zone)
+            .date_naive(),
+    )
+}
+
+/// `round(x, 3)` as a float.
+fn round3(value: f64) -> f64 {
+    careerbrew_reports::py_round(value, 3)
+}
+
+/// Python's `str(KeyError(m)).strip("'\"")` when `repr` quotes `m` with no
+/// escapes, so the stripped text is `m` itself; None otherwise.
+fn key_error(message: String) -> Option<Answer> {
+    message
+        .chars()
+        .all(|c| (' '..='~').contains(&c) && c != '\'' && c != '"' && c != '\\')
+        .then_some(Err((404, message)))
+}
+
+// ---------- /api/mistakes ----------
+
+/// `mistakes.load()`: rows with a text `pattern` and `kind` and a `repeat`.
+fn mistakes(ctx: &Context) -> Option<Vec<Canon>> {
+    let rows = read_rows(ctx, &sub(&ctx.root, "tutor/mistakes.jsonl")?)?;
+    for row in &rows {
+        text(row, "pattern")?;
+        text(row, "kind")?;
+        field(row, "repeat")?;
+    }
+    Some(rows)
+}
+
+fn mistake_key(row: &Canon) -> Option<String> {
+    Some(format!("{}: {}", text(row, "pattern")?, text(row, "kind")?))
+}
+
+fn mistakes_view(ctx: &Context) -> Option<J> {
+    let ms = mistakes(ctx)?;
+    let mut by: Vec<(String, usize)> = Vec::new();
+    for m in &ms {
+        let key = mistake_key(m)?;
+        match by.iter_mut().find(|(k, _)| *k == key) {
+            Some(row) => row.1 += 1,
+            None => by.push((key, 1)),
+        }
+    }
+    by.sort_by_key(|row| std::cmp::Reverse(row.1));
+    let repeats = ms.iter().filter(|m| is_true(field(m, "repeat"))).count();
+    let rate = if ms.is_empty() {
+        J::Null
+    } else {
+        float_j(round3(repeats as f64 / ms.len() as f64))?
+    };
+    let recent = ms
+        .iter()
+        .rev()
+        .take(10)
+        .map(cj)
+        .collect::<Option<Vec<_>>>()?;
+    Some(json::obj(vec![
+        ("total", int_j(ms.len())),
+        ("repeat_rate", rate),
+        (
+            "top",
+            J::List(
+                by.iter()
+                    .take(8)
+                    .map(|(k, n)| J::List(vec![json::s(k.clone()), int_j(*n)]))
+                    .collect(),
+            ),
+        ),
+        ("recent", J::List(recent)),
+    ]))
+}
+
+// ---------- /api/goals ----------
+
+/// `goals._current`: the nearest dated goal still ahead, else the first
+/// undated one. Every goal must be a plain map with a text (or no) date.
+fn current_goal(queue: &[Canon], today: &str) -> Option<Option<Canon>> {
+    for goal in queue {
+        if !plain(goal) {
+            return None;
+        }
+        match field(goal, "date") {
+            Some(Canon::Str(_)) => {}
+            Some(value) if !truthy(value) => {}
+            None => {}
+            Some(_) => return None,
+        }
+    }
+    let mut ahead = queue
+        .iter()
+        .filter_map(|g| match field(g, "date") {
+            Some(Canon::Str(d)) if !d.is_empty() && d.as_str() >= today => Some((d.clone(), g)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    ahead.sort_by(|a, b| Ord::cmp(&a.0, &b.0));
+    if let Some((_, goal)) = ahead.first() {
+        return Some(Some((*goal).clone()));
+    }
+    Some(queue.iter().find(|g| !is_true(field(g, "date"))).cloned())
+}
+
+/// `goals.days_left(goal)`.
+fn days_left(goal: Option<&Canon>, today: NaiveDate) -> Option<J> {
+    let Some(goal) = goal.filter(|g| truthy(g)) else {
+        return Some(J::Null);
+    };
+    match field(goal, "date") {
+        Some(Canon::Str(d)) if !d.is_empty() => {
+            let date = NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()?;
+            if date.format("%Y-%m-%d").to_string() != *d {
+                return None;
+            }
+            Some(J::Int((date - today).num_days().max(0)))
+        }
+        _ => Some(J::Null),
+    }
+}
+
+fn pats_j(items: &[&str]) -> J {
+    J::List(items.iter().map(|t| json::s(*t)).collect())
+}
+
+/// `goals.focus(goal)`; None for an interview goal with a company (its
+/// loop stays in Python) or a shape Python reads another way.
+fn focus(goal: Option<&Canon>) -> Option<J> {
+    let Some(goal) = goal.filter(|g| truthy(g)) else {
+        return Some(json::obj(vec![
+            ("patterns", pats_j(PATTERNS)),
+            ("card_topics", J::List(Vec::new())),
+            ("activities", pats_j(&["exercise", "cards", "lesson"])),
+            ("why", json::s("the default order (no upcoming goal yet)")),
+        ]));
+    };
+    let topics = match field(goal, "topics") {
+        Some(value) if truthy(value) => texts(value)?,
+        _ => Vec::new(),
+    };
+    let topics_j = strs_j(&topics);
+    let in_topics = |p: &&str| topics.iter().any(|t| t == p);
+    let Canon::Str(kind) = field(goal, "kind")? else {
+        return None;
+    };
+    Some(match kind.as_str() {
+        "interview" => {
+            if is_true(field(goal, "company")) {
+                return None;
+            }
+            let picked = PATTERNS
+                .iter()
+                .copied()
+                .filter(in_topics)
+                .collect::<Vec<_>>();
+            let mut cards = vec![json::s("behavioural"), json::s("leadership")];
+            cards.extend(topics.iter().map(|t| json::s(t.clone())));
+            json::obj(vec![
+                (
+                    "patterns",
+                    pats_j(if picked.is_empty() {
+                        PATTERNS
+                    } else {
+                        &picked[..]
+                    }),
+                ),
+                ("card_topics", J::List(cards)),
+                (
+                    "activities",
+                    pats_j(&["exercise", "behavioural", "cards", "mistakes"]),
+                ),
+                ("loop", J::List(Vec::new())),
+                ("why", json::s("the interview loop")),
+            ])
+        }
+        "learn" => {
+            let pats = PATTERNS
+                .iter()
+                .copied()
+                .filter(in_topics)
+                .collect::<Vec<_>>();
+            let rest = topics
+                .iter()
+                .filter(|t| !pats.contains(&t.as_str()))
+                .cloned()
+                .collect::<Vec<_>>();
+            let mut acts = if pats.is_empty() {
+                Vec::new()
+            } else {
+                vec!["exercise"]
+            };
+            acts.extend(["lesson", "cards", "mistakes"]);
+            json::obj(vec![
+                (
+                    "patterns",
+                    pats_j(if pats.is_empty() { PATTERNS } else { &pats[..] }),
+                ),
+                ("card_topics", strs_j(&rest)),
+                ("activities", pats_j(&acts)),
+                ("why", json::s("your learning topics")),
+            ])
+        }
+        "job-search" => json::obj(vec![
+            ("patterns", pats_j(PATTERNS)),
+            ("card_topics", topics_j),
+            ("activities", pats_j(&["applications", "exercise", "cards"])),
+            ("why", json::s("the jobs you chose")),
+        ]),
+        "promotion" => json::obj(vec![
+            ("patterns", J::List(Vec::new())),
+            ("card_topics", topics_j),
+            ("activities", pats_j(&["promotion", "cards"])),
+            ("why", json::s("your promotion case")),
+        ]),
+        _ => json::obj(vec![
+            ("patterns", pats_j(PATTERNS)),
+            ("card_topics", topics_j),
+            ("activities", pats_j(&["exercise", "cards", "lesson"])),
+            ("why", json::s("your goal")),
+        ]),
+    })
+}
+
+fn goals_view(ctx: &Context) -> Option<J> {
+    let today = now_local(&ctx.root)?.date_naive();
+    let data = read_yaml(ctx, &sub(&ctx.root, "goals.yaml")?)?;
+    let data = if truthy(&data) {
+        data
+    } else {
+        Canon::Map(Vec::new())
+    };
+    if !plain(&data) {
+        return None;
+    }
+    let queue = match field(&data, "queue") {
+        Some(Canon::Null) | None => match field(&data, "upcoming") {
+            Some(goal) if truthy(goal) => vec![goal.clone()],
+            _ => Vec::new(),
+        },
+        Some(Canon::List(items)) => items.clone(),
+        Some(_) => return None,
+    };
+    let upcoming = current_goal(&queue, &today.to_string())?;
+    let long_term = field(&data, "long_term")
+        .cloned()
+        .unwrap_or(Canon::List(Vec::new()));
+    let history = field(&data, "history")
+        .cloned()
+        .unwrap_or(Canon::List(Vec::new()));
+    let upcoming_j = match &upcoming {
+        Some(goal) => cj(goal)?,
+        None => J::Null,
+    };
+    Some(json::obj(vec![
+        ("long_term", cj(&long_term)?),
+        (
+            "queue",
+            J::List(queue.iter().map(cj).collect::<Option<_>>()?),
+        ),
+        ("upcoming", upcoming_j),
+        ("history", cj(&history)?),
+        ("focus", focus(upcoming.as_ref())?),
+        ("days_left", days_left(upcoming.as_ref(), today)?),
+        ("kinds", pats_j(KINDS)),
+    ]))
+}
+
+// ---------- /api/exercises ----------
+
+/// `exercises.load()`: every catalog file in curriculum order (a stable
+/// sort by a numeric `order`), each a plain map with the view's fields.
+fn exercises(dist: &Path) -> Option<Vec<Canon>> {
+    let mut out = Vec::new();
+    for path in yaml_files(&exercises_dir(dist)?)? {
+        let ex = repo_yaml(&path)?;
+        if !plain(&ex) {
+            return None;
+        }
+        number(field(&ex, "order")?)?;
+        text(&ex, "id")?;
+        for key in ["pattern", "difficulty", "title"] {
+            field(&ex, key)?;
+        }
+        out.push(ex);
+    }
+    out.sort_by(|a, b| {
+        let key = |e: &Canon| field(e, "order").and_then(number).unwrap_or(0.0);
+        key(a).total_cmp(&key(b))
+    });
+    Some(out)
+}
+
+/// `exercises.status()`, as ordered maps by exercise id.
+fn exercise_status(ctx: &Context) -> Option<Vec<(String, Pairs)>> {
+    let synced = read_json(ctx, &sub(&ctx.root, "tutor/synced-solved.json")?)?;
+    let synced = if truthy(&synced) {
+        if !plain(&synced) {
+            return None;
+        }
+        texts_or_absent(&synced, "exercises")?
+    } else {
+        Vec::new()
+    };
+    let mut out: Vec<(String, Pairs)> = Vec::new();
+    let fresh = || {
+        vec![
+            (s("attempts"), Canon::Int(0.into())),
+            (s("solved"), Canon::Bool(false)),
+            (s("best"), Canon::Float(0.0)),
+            (s("best_seconds"), Canon::Null),
+        ]
+    };
+    for row in exercise_attempts(ctx)? {
+        let id = text(&row, "exercise")?.to_owned();
+        let at = match out.iter().position(|(k, _)| *k == id) {
+            Some(at) => at,
+            None => {
+                out.push((id, fresh()));
+                out.len() - 1
+            }
+        };
+        let entry = &mut out[at].1;
+        let attempts = int(&entry[0].1)? + 1;
+        entry[0].1 = Canon::Int(attempts.into());
+        let score = field(&row, "score")?;
+        if number(score)? > number(&entry[2].1)? {
+            entry[2].1 = score.clone();
+        }
+        if truthy(field(&row, "correct")?) {
+            entry[1].1 = Canon::Bool(true);
+            if let Some(seconds) = field(&row, "seconds").filter(|v| truthy(v)) {
+                let value = number(seconds)?;
+                let better = match &entry[3].1 {
+                    Canon::Null => true,
+                    best => value < number(best)?,
+                };
+                if better {
+                    entry[3].1 = seconds.clone();
+                }
+            }
+        }
+    }
+    let mut seen = HashSet::new();
+    for id in synced {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        let at = match out.iter().position(|(k, _)| *k == id) {
+            Some(at) => at,
+            None => {
+                out.push((id, fresh()));
+                out.len() - 1
+            }
+        };
+        put(&mut out[at].1, "synced", Canon::Bool(true));
+    }
+    Some(out)
+}
+
+/// `exercises.attempts()`: rows with a text `exercise`, a numeric `score`
+/// and a `correct`.
+fn exercise_attempts(ctx: &Context) -> Option<Vec<Canon>> {
+    let rows = read_rows(ctx, &sub(&ctx.root, "tutor/exercise-attempts.jsonl")?)?;
+    for row in &rows {
+        text(row, "exercise")?;
+        number(field(row, "score")?)?;
+        field(row, "correct")?;
+    }
+    Some(rows)
+}
+
+fn exercises_view(ctx: &Context, dist: &Path) -> Option<J> {
+    let status = exercise_status(ctx)?;
+    let mut rows = Vec::new();
+    for ex in exercises(dist)? {
+        let mut row = Vec::new();
+        for key in ["id", "order", "pattern", "difficulty", "title"] {
+            row.push((key.to_owned(), cj(field(&ex, key)?)?));
+        }
+        let id = text(&ex, "id")?;
+        if let Some((_, st)) = status.iter().find(|(k, _)| k == id) {
+            for (k, v) in st {
+                let Canon::Str(k) = k else { return None };
+                row.push((k.clone(), cj(v)?));
+            }
+        }
+        rows.push(J::Obj(row));
+    }
+    Some(json::obj(vec![("exercises", J::List(rows))]))
+}
+
+// ---------- the public deck and the private explanations ----------
+
+/// `public.load()`: every public card, each a plain map with a text `id`,
+/// `question`, `answer` and `topic`, and `tags` and `match` lists of text.
+fn public_cards(dist: &Path) -> Option<Vec<Canon>> {
+    let mut out = Vec::new();
+    for path in yaml_files(&public_dir(dist)?)? {
+        for card in rows_of(&repo_yaml(&path)?, "cards")? {
+            for key in ["id", "question", "answer", "topic"] {
+                text(&card, key)?;
+            }
+            texts_or_absent(&card, "tags")?;
+            texts_or_absent(&card, "match")?;
+            out.push(card);
+        }
+    }
+    Some(out)
+}
+
+/// `public.private_cards()`: plain maps with a `match` list of text.
+fn private_cards(ctx: &Context) -> Option<Vec<Canon>> {
+    let data = read_yaml(ctx, &sub(&ctx.root, "tutor/private-explanations.yaml")?)?;
+    let rows = rows_of(&data, "cards")?;
+    for row in &rows {
+        texts_or_absent(row, "match")?;
+    }
+    Some(rows)
+}
+
+/// `public._page(c, section)`.
+fn page(card: &Canon, section: String) -> Option<Vec<(String, J)>> {
+    let markdown = format!(
+        "**Short answer.** {}\n\n{}",
+        text(card, "answer")?,
+        text(card, "explanation")?
+    );
+    Some(vec![
+        ("id".into(), cj(field(card, "id")?)?),
+        ("title".into(), cj(field(card, "question")?)?),
+        ("section".into(), json::s(section)),
+        ("markdown".into(), json::s(markdown)),
+    ])
+}
+
+/// `public.library_entries()`: id of each page with its full page.
+fn library_entries(ctx: &Context, dist: &Path) -> Option<Vec<(Canon, Vec<(String, J)>)>> {
+    let mut public = public_cards(dist)?;
+    let mut keyed = Vec::new();
+    for card in public.drain(..) {
+        let topic = text(&card, "topic")?.to_owned();
+        let question = careerbrew_learn::casefold(text(&card, "question")?);
+        keyed.push((topic, question, card));
+    }
+    keyed.sort_by(|a, b| Ord::cmp(&(&a.0, &a.1), &(&b.0, &b.1)));
+    let mut out = Vec::new();
+    for (topic, _, card) in keyed {
+        out.push((
+            field(&card, "id")?.clone(),
+            page(&card, format!("knowledge:{topic}"))?,
+        ));
+    }
+    for card in private_cards(ctx)? {
+        field(&card, "question")?;
+        out.push((
+            field(&card, "id")?.clone(),
+            page(&card, "my-explanations".into())?,
+        ));
+    }
+    Some(out)
+}
+
+/// `notion_import.library()`: the imported pages' index, plain maps with an
+/// `id`; and the folder their files sit in.
+fn notion_library(ctx: &Context) -> Option<(Vec<Canon>, PathBuf)> {
+    let dir = sub(&ctx.root, "library/notion")?;
+    let index = read_json(ctx, &dir.join("index.json"))?;
+    let rows = match index {
+        value if !truthy(&value) => Vec::new(),
+        Canon::List(items) => items,
+        _ => return None,
+    };
+    Some((rows, dir))
+}
+
+fn library_view(ctx: &Context, dist: &Path) -> Option<J> {
+    let mut pages = Vec::new();
+    for (_, page) in library_entries(ctx, dist)? {
+        pages.push(J::Obj(page.into_iter().take(3).collect()));
+    }
+    for row in notion_library(ctx)?.0 {
+        pages.push(cj(&row)?);
+    }
+    Some(json::obj(vec![("pages", J::List(pages))]))
+}
+
+fn library_page(ctx: &Context, dist: &Path, page_id: &str) -> Option<Answer> {
+    for (id, page) in library_entries(ctx, dist)? {
+        if matches!(&id, Canon::Str(id) if id == page_id) {
+            return Some(Ok(J::Obj(page)));
+        }
+    }
+    let (rows, dir) = notion_library(ctx)?;
+    for row in &rows {
+        if !plain(row) {
+            return None;
+        }
+        if !matches!(field(row, "id")?, Canon::Str(id) if id == page_id) {
+            continue;
+        }
+        let file = text(row, "file")?;
+        let simple = Path::new(file)
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)));
+        if file.is_empty() || !simple {
+            return None;
+        }
+        let markdown = ctx
+            .store()
+            .read_text(&dir.join(file), Some(""), false)
+            .ok()?
+            .unwrap_or_default();
+        let Some(J::Obj(mut out)) = cj(row) else {
+            return None;
+        };
+        match out.iter_mut().find(|(k, _)| k == "markdown") {
+            Some(slot) => slot.1 = json::s(markdown),
+            None => out.push(("markdown".into(), json::s(markdown))),
+        }
+        return Some(Ok(J::Obj(out)));
+    }
+    Some(Err((404, "no such library page".into())))
+}
+
+// ---------- POST /api/explanations/<id>/flag ----------
+
+fn flag(
+    ctx: &Context,
+    dist: &Path,
+    card_id: &str,
+    body: &serde_json::Map<String, Value>,
+) -> Option<Answer> {
+    let note = match body.get("note") {
+        None => "",
+        Some(Value::String(t)) => t.as_str(),
+        Some(_) => return None,
+    };
+    if odd_space(note) {
+        return None;
+    }
+    let mut known = HashSet::new();
+    for card in public_cards(dist)?.iter().chain(private_cards(ctx)?.iter()) {
+        match field(card, "id")? {
+            Canon::Str(id) => known.insert(id.clone()),
+            _ => return None,
+        };
+    }
+    let path = sub(&ctx.root, "tutor/explanation-flags.json")?;
+    let flags = read_json(ctx, &path)?;
+    let mut flags = if truthy(&flags) {
+        pairs_of(&flags)?
+    } else {
+        Vec::new()
+    };
+    if !known.contains(card_id) {
+        return key_error(format!("unknown explanation {card_id}"));
+    }
+    let mut note = note
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(500)
+        .collect::<String>();
+    if note.is_empty() {
+        note = "unclear or wrong".into();
+    }
+    let at = now_local(&ctx.root)?.with_timezone(&Utc);
+    let entry = vec![
+        (s("note"), Canon::Str(note)),
+        (
+            s("at"),
+            Canon::Str(at.format("%Y-%m-%dT%H:%M:%S+00:00").to_string()),
+        ),
+    ];
+    let answer = cj(&Canon::Map(entry.clone()))?;
+    put(&mut flags, card_id, Canon::Map(entry));
+    ctx.store().write_json(&path, &Canon::Map(flags)).ok()?;
+    Some(Ok(json::obj(vec![("flag", answer)])))
+}
+
+// ---------- the cards ----------
+
+/// Every card, in `cards.all_cards()` dict order: a later card with a
+/// known id replaces the value but keeps the first position.
+struct Cards {
+    ids: Vec<String>,
+    by_id: HashMap<String, Pairs>,
+}
+
+impl Cards {
+    fn insert(&mut self, id: String, card: Pairs) {
+        if !self.by_id.contains_key(&id) {
+            self.ids.push(id.clone());
+        }
+        self.by_id.insert(id, card);
+    }
+
+    fn topic(&self, id: &str) -> &str {
+        match get_pair(&self.by_id[id], "topic") {
+            Some(Canon::Str(t)) => t,
+            _ => "",
+        }
+    }
+}
+
+fn get_pair<'a>(pairs: &'a Pairs, key: &str) -> Option<&'a Canon> {
+    pairs
+        .iter()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
+        .map(|(_, v)| v)
+}
+
+/// `cards.all_cards()` for the interview deck: the owner's decks, then the
+/// public cards the owner does not already have.
+fn all_cards(ctx: &Context, public: &[Canon]) -> Option<Cards> {
+    let mut cards = Cards {
+        ids: Vec::new(),
+        by_id: HashMap::new(),
+    };
+    let decks = sub(&ctx.root, "tutor/decks")?;
+    for path in yaml_files(&decks)? {
+        let stem = path.file_stem()?.to_str()?.to_owned();
+        for card in rows_of(&read_yaml(ctx, &path)?, "cards")? {
+            let id = text(&card, "id")?.to_owned();
+            text(&card, "question")?;
+            text(&card, "topic")?;
+            texts_or_absent(&card, "tags")?;
+            let mut pairs = pairs_of(&card)?;
+            put(&mut pairs, "deck", Canon::Str(stem.clone()));
+            cards.insert(id, pairs);
+        }
+    }
+    let mine: HashSet<String> = cards
+        .by_id
+        .values()
+        .filter_map(|card| match get_pair(card, "question") {
+            Some(Canon::Str(q)) => Some(careerbrew_tutor::public::qhash(q)),
+            _ => None,
+        })
+        .collect();
+    for card in public {
+        let question = text(card, "question")?;
+        let mut hashes = texts_or_absent(card, "match")?;
+        hashes.push(careerbrew_tutor::public::qhash(question));
+        if hashes.iter().any(|h| mine.contains(h)) {
+            continue;
+        }
+        let tags = field(card, "tags")
+            .cloned()
+            .unwrap_or(Canon::List(Vec::new()));
+        let pairs = vec![
+            (s("id"), field(card, "id")?.clone()),
+            (s("question"), s(question)),
+            (s("answer"), field(card, "answer")?.clone()),
+            (s("topic"), field(card, "topic")?.clone()),
+            (s("tags"), tags),
+            (s("deck"), s("public")),
+        ];
+        cards.insert(text(card, "id")?.to_owned(), pairs);
+    }
+    Some(cards)
+}
+
+/// `cards._states()` as the due time of each scheduled card, in
+/// microseconds. Every state must be one py-fsrs reads the same way.
+fn due_times(ctx: &Context) -> Option<HashMap<String, i64>> {
+    let raw = read_json(ctx, &sub(&ctx.root, "tutor/card-state.json")?)?;
+    let mut due = HashMap::new();
+    if !truthy(&raw) {
+        return Some(due);
+    }
+    let Canon::Map(pairs) = &raw else {
+        return None;
+    };
+    if !plain(&raw) {
+        return None;
+    }
+    for (key, state) in pairs {
+        let Canon::Str(id) = key else { return None };
+        if !plain(state) {
+            return None;
+        }
+        let stamp = text(state, "due")?;
+        if !iso_stamp(stamp) {
+            return None;
+        }
+        match field(state, "last_review")? {
+            Canon::Str(last) if iso_stamp(last) => {}
+            value if !truthy(value) => {}
+            _ => return None,
+        }
+        due.insert(id.clone(), micros_of(stamp)?);
+    }
+    let parsed = careerbrew_tutor::cards::states(&ctx.root).ok()?;
+    (parsed.len() == due.len()).then_some(due)
+}
+
+/// `cards._suspended()`.
+fn suspended(ctx: &Context) -> Option<BTreeSet<String>> {
+    let meta = read_json(ctx, &sub(&ctx.root, "tutor/card-meta.json")?)?;
+    if !truthy(&meta) {
+        return Some(BTreeSet::new());
+    }
+    if !plain(&meta) {
+        return None;
+    }
+    match field(&meta, "lapse_base") {
+        None => {}
+        Some(base) if plain(base) => {}
+        Some(_) => return None,
+    }
+    Some(texts_or_absent(&meta, "suspended")?.into_iter().collect())
+}
+
+/// `cards.reviews()`: rows with a text `card`, an aware ISO `at`, and a
+/// boolean (or absent) `first` and `lapse`.
+fn reviews(ctx: &Context) -> Option<Vec<Canon>> {
+    let rows = read_rows(ctx, &sub(&ctx.root, "tutor/card-reviews.jsonl")?)?;
+    for row in &rows {
+        text(row, "card")?;
+        if !iso_stamp(text(row, "at")?) {
+            return None;
+        }
+        for key in ["first", "lapse"] {
+            match field(row, key) {
+                None | Some(Canon::Bool(_)) => {}
+                Some(_) => return None,
+            }
+        }
+    }
+    Some(rows)
+}
+
+/// `cards._new_per_day()` for an absent or whole-number setting.
+fn new_per_day(ctx: &Context) -> Option<i64> {
+    let settings = read_yaml(ctx, &ctx.root.join("settings.yaml"))?;
+    if !truthy(&settings) {
+        return Some(DEFAULT_NEW_PER_DAY);
+    }
+    if !plain(&settings) {
+        return None;
+    }
+    match field(&settings, "cards_new_per_day") {
+        None => Some(DEFAULT_NEW_PER_DAY),
+        Some(value) => Some(int(value)?.max(0)),
+    }
+}
+
+/// What the card views read, checked once.
+struct Deck {
+    cards: Cards,
+    due: HashMap<String, i64>,
+    suspended: BTreeSet<String>,
+    reviews: Vec<Canon>,
+    new_per_day: i64,
+    at: i64,
+}
+
+fn deck(ctx: &Context, public: &[Canon]) -> Option<Deck> {
+    Some(Deck {
+        cards: all_cards(ctx, public)?,
+        due: due_times(ctx)?,
+        suspended: suspended(ctx)?,
+        reviews: reviews(ctx)?,
+        new_per_day: new_per_day(ctx)?,
+        at: now_micros(&ctx.root)?,
+    })
+}
+
+impl Deck {
+    fn due_by(&self, id: &str, bound: i64) -> bool {
+        self.due
+            .get(id)
+            .is_some_and(|when| !self.suspended.contains(id) && *when <= bound)
+    }
+}
+
+/// `cards._interleave`: round-robin across sorted topics.
+fn interleave(ids: Vec<String>, cards: &Cards) -> Vec<String> {
+    let mut topics: Vec<(String, std::collections::VecDeque<String>)> = Vec::new();
+    for id in ids {
+        let topic = cards.topic(&id).to_owned();
+        match topics.iter_mut().find(|(t, _)| *t == topic) {
+            Some((_, q)) => q.push_back(id),
+            None => topics.push((topic, std::collections::VecDeque::from([id]))),
+        }
+    }
+    topics.sort_by(|a, b| Ord::cmp(&a.0, &b.0));
+    let mut out = Vec::new();
+    while topics.iter().any(|(_, q)| !q.is_empty()) {
+        for (_, q) in topics.iter_mut() {
+            if let Some(id) = q.pop_front() {
+                out.push(id);
+            }
+        }
+    }
+    out
+}
+
+/// `public.explanation_for` over one read of the deck: the explanation and
+/// its id for a question, or None (no explanation).
+struct Explanations<'a> {
+    private: Vec<Canon>,
+    by_match: HashMap<String, &'a Canon>,
+    by_question: HashMap<String, &'a Canon>,
+}
+
+impl<'a> Explanations<'a> {
+    fn new(ctx: &Context, public: &'a [Canon]) -> Option<Self> {
+        let mut by_match = HashMap::new();
+        let mut by_question = HashMap::new();
+        for card in public {
+            for h in texts_or_absent(card, "match")? {
+                by_match.insert(h, card);
+            }
+            by_question
+                .entry(careerbrew_tutor::public::qhash(text(card, "question")?))
+                .or_insert(card);
+        }
+        Some(Self {
+            private: private_cards(ctx)?,
+            by_match,
+            by_question,
+        })
+    }
+
+    fn of(&self, question: &str) -> Option<Option<(Canon, Canon)>> {
+        let h = careerbrew_tutor::public::qhash(question);
+        let mine = self
+            .private
+            .iter()
+            .find(|p| texts_or_absent(p, "match").is_some_and(|m| m.contains(&h)));
+        let found = mine
+            .or_else(|| self.by_match.get(&h).copied())
+            .or_else(|| self.by_question.get(&h).copied());
+        let Some(card) = found else {
+            return Some(None);
+        };
+        Some(Some((
+            field(card, "explanation")?.clone(),
+            field(card, "id")?.clone(),
+        )))
+    }
+}
+
+/// `cards.queue(limit=30)`.
+fn queue(ctx: &Context, d: &Deck, public: &[Canon]) -> Option<J> {
+    let mut due = d
+        .cards
+        .ids
+        .iter()
+        .filter(|id| d.due_by(id, d.at))
+        .map(|id| (d.due[id], id.clone()))
+        .collect::<Vec<_>>();
+    due.sort();
+    let due_ids = interleave(due.into_iter().map(|(_, id)| id).collect(), &d.cards);
+    let today = local_day(&utc_iso(d.at)?)?;
+    let mut introduced = HashSet::new();
+    for row in &d.reviews {
+        if is_true(field(row, "first")) && local_day(text(row, "at")?)? == today {
+            introduced.insert(text(row, "card")?.to_owned());
+        }
+    }
+    let slots = usize::try_from((d.new_per_day - introduced.len() as i64).max(0)).ok()?;
+    let mut fresh = d
+        .cards
+        .ids
+        .iter()
+        .filter(|id| !d.due.contains_key(*id) && !d.suspended.contains(*id))
+        .cloned()
+        .collect::<Vec<_>>();
+    fresh.sort();
+    let new_ids = interleave(fresh, &d.cards)
+        .into_iter()
+        .take(slots)
+        .collect::<Vec<_>>();
+    let explain = Explanations::new(ctx, public)?;
+    let mut rows = Vec::new();
+    let picked = due_ids
+        .into_iter()
+        .map(|id| (id, "review"))
+        .chain(new_ids.into_iter().map(|id| (id, "new")))
+        .take(QUEUE_LIMIT);
+    for (id, mode) in picked {
+        let mut card = d.cards.by_id[&id].clone();
+        put(&mut card, "mode", s(mode));
+        let Some(Canon::Str(question)) = get_pair(&card, "question").cloned() else {
+            return None;
+        };
+        let (explanation, explanation_id) = match explain.of(&question)? {
+            Some(found) => found,
+            None => (s(""), s("")),
+        };
+        put(&mut card, "explanation", explanation);
+        put(&mut card, "explanation_id", explanation_id);
+        rows.push(cj(&Canon::Map(card))?);
+    }
+    Some(J::List(rows))
+}
+
+/// `round(kept / len(rows), 3)`, or None for no rows.
+fn retention(rows: &[&Canon]) -> Option<J> {
+    if rows.is_empty() {
+        return Some(J::Null);
+    }
+    let kept = rows
+        .iter()
+        .filter(|r| !matches!(field(r, "rating"), Some(Canon::Str(t)) if t == "again"))
+        .count();
+    float_j(round3(kept as f64 / rows.len() as f64))
+}
+
+/// `cards.stats()`.
+fn stats(d: &Deck) -> Option<J> {
+    let at = d.at;
+    let since = utc_iso(at - 30 * 86_400 * 1_000_000)?;
+    let week_since = utc_iso(at - 7 * 86_400 * 1_000_000)?;
+    let mut recent = Vec::new();
+    for row in &d.reviews {
+        if text(row, "at")? >= since.as_str() && d.cards.by_id.contains_key(text(row, "card")?) {
+            field(row, "rating")?;
+            field(row, "topic")?;
+            recent.push(row);
+        }
+    }
+    let week = recent
+        .iter()
+        .copied()
+        .filter(|r| {
+            text(r, "at").is_some_and(|t| t >= week_since.as_str()) && !is_true(field(r, "first"))
+        })
+        .collect::<Vec<_>>();
+    let zone = careerbrew_memory::memory_sync::system_zone();
+    let now = DateTime::<Utc>::from_timestamp_micros(at)?;
+    let local = now.with_timezone(&zone);
+    let today = local.date_naive();
+    let offset = (local.naive_local() - now.naive_utc()).num_seconds();
+    let end_of_day = today
+        .and_hms_micro_opt(23, 59, 59, 999_999)?
+        .and_utc()
+        .timestamp_micros()
+        - offset * 1_000_000;
+    let mut topics: Vec<(String, usize, usize, usize)> = Vec::new();
+    for id in &d.cards.ids {
+        let topic = d.cards.topic(id).to_owned();
+        let at_row = match topics.iter().position(|row| row.0 == topic) {
+            Some(i) => i,
+            None => {
+                topics.push((topic, 0, 0, 0));
+                topics.len() - 1
+            }
+        };
+        let row = &mut topics[at_row];
+        row.1 += 1;
+        row.2 += usize::from(d.due_by(id, at));
+        row.3 += usize::from(!d.due.contains_key(id));
+    }
+    let mut by_topic = Vec::new();
+    for (topic, total, due, new) in &topics {
+        let rows = recent
+            .iter()
+            .copied()
+            .filter(|r| matches!(field(r, "topic"), Some(Canon::Str(t)) if t == topic))
+            .collect::<Vec<_>>();
+        by_topic.push((
+            topic.clone(),
+            json::obj(vec![
+                ("total", int_j(*total)),
+                ("due", int_j(*due)),
+                ("new", int_j(*new)),
+                ("retention", retention(&rows)?),
+            ]),
+        ));
+    }
+    let mut days = BTreeSet::new();
+    let mut reviewed_today = 0;
+    for row in &d.reviews {
+        let day = local_day(text(row, "at")?)?;
+        reviewed_today += usize::from(day == today);
+        days.insert(day);
+    }
+    let mut streak = 0usize;
+    let mut day = if days.contains(&today) {
+        today
+    } else {
+        today.pred_opt()?
+    };
+    while days.contains(&day) {
+        streak += 1;
+        day = day.pred_opt()?;
+    }
+    let ids = &d.cards.ids;
+    let leeches = d
+        .suspended
+        .iter()
+        .filter(|id| d.cards.by_id.contains_key(*id))
+        .cloned()
+        .collect::<Vec<_>>();
+    Some(json::obj(vec![
+        ("total", int_j(ids.len())),
+        (
+            "new",
+            int_j(ids.iter().filter(|i| !d.due.contains_key(*i)).count()),
+        ),
+        (
+            "due_now",
+            int_j(ids.iter().filter(|i| d.due_by(i, at)).count()),
+        ),
+        (
+            "due_today",
+            int_j(ids.iter().filter(|i| d.due_by(i, end_of_day)).count()),
+        ),
+        ("reviewed_today", int_j(reviewed_today)),
+        ("retention_30d", retention(&recent)?),
+        ("retention_7d", retention(&week)?),
+        ("suspended", strs_j(&leeches)),
+        ("streak_days", int_j(streak)),
+        ("new_per_day", J::Int(d.new_per_day)),
+        ("by_topic", J::Obj(by_topic)),
+    ]))
+}
+
+fn cards_view(ctx: &Context, dist: &Path) -> Option<J> {
+    let public = public_cards(dist)?;
+    let d = deck(ctx, &public)?;
+    let queue = queue(ctx, &d, &public)?;
+    let stats = stats(&d)?;
+    Some(json::obj(vec![("queue", queue), ("stats", stats)]))
+}
+
+// ---------- /api/teach/improvements ----------
+
+/// `teacher.log()`: step rows with a text `kind`, whole-number `seconds`,
+/// an `outcome` and a text (or null) `ref`.
+fn step_log(ctx: &Context) -> Option<Vec<Canon>> {
+    let rows = read_rows(ctx, &sub(&ctx.root, "teach/steps.jsonl")?)?;
+    for row in &rows {
+        text(row, "kind")?;
+        int(field(row, "seconds")?)?;
+        field(row, "outcome")?;
+        match field(row, "ref")? {
+            Canon::Str(_) | Canon::Null => {}
+            _ => return None,
+        }
+    }
+    Some(rows)
+}
+
+/// `statistics.median` of whole numbers, as f64 (an even count averages).
+fn median(values: &[i64]) -> f64 {
+    let mut sorted = values.to_vec();
+    sorted.sort_unstable();
+    let n = sorted.len();
+    if n % 2 == 1 {
+        sorted[n / 2] as f64
+    } else {
+        (sorted[n / 2 - 1] as f64 + sorted[n / 2] as f64) / 2.0
+    }
+}
+
+fn improvement(signal: &str, reference: J, proposal: String) -> Vec<(String, J)> {
+    vec![
+        ("signal".into(), json::s(signal)),
+        ("ref".into(), reference),
+        ("proposal".into(), json::s(proposal)),
+    ]
+}
+
+fn py_text(value: &Canon) -> String {
+    match value {
+        Canon::Str(t) => t.clone(),
+        _ => "None".into(),
+    }
+}
+
+fn improvements_view(ctx: &Context, dist: &Path) -> Option<J> {
+    let rows = step_log(ctx)?;
+    let mut out: Vec<Vec<(String, J)>> = Vec::new();
+    let mut by_kind: Vec<(String, Vec<i64>)> = Vec::new();
+    for r in &rows {
+        let kind = text(r, "kind")?.to_owned();
+        let seconds = int(field(r, "seconds")?)?;
+        match by_kind.iter_mut().find(|(k, _)| *k == kind) {
+            Some((_, list)) => list.push(seconds),
+            None => by_kind.push((kind, vec![seconds])),
+        }
+    }
+    for r in rows.iter().skip(rows.len().saturating_sub(50)) {
+        let kind = text(r, "kind")?;
+        let list = &by_kind.iter().find(|(k, _)| k == kind)?.1;
+        if list.len() < 5 {
+            continue;
+        }
+        let med = median(list);
+        let seconds = int(field(r, "seconds")?)?;
+        if med != 0.0 && seconds as f64 > 3.0 * med && seconds > 120 {
+            let reference = field(r, "ref")?;
+            let label = match reference {
+                Canon::Str(t) if !t.is_empty() => t.clone(),
+                _ => "this item".into(),
+            };
+            out.push(improvement(
+                "slow-step",
+                cj(reference)?,
+                format!(
+                    "{kind} step on {label} took {} min (median {} min): split it or add a lesson before it.",
+                    seconds.div_euclid(60),
+                    (med.trunc() as i64).div_euclid(60)
+                ),
+            ));
+        }
+    }
+    let mut stuck: Vec<(String, i64)> = Vec::new();
+    for a in exercise_attempts(ctx)? {
+        let id = text(&a, "exercise")?.to_owned();
+        let failed = !truthy(field(&a, "correct")?);
+        match stuck.iter_mut().find(|(k, _)| *k == id) {
+            Some(slot) => slot.1 = if failed { slot.1 + 1 } else { 0 },
+            None => stuck.push((id, i64::from(failed))),
+        }
+    }
+    for (k, n) in stuck.iter().filter(|(_, n)| *n >= 3) {
+        out.push(improvement(
+            "stuck-exercise",
+            json::s(k.clone()),
+            format!("{k}: {n} failed attempts. Add an easier warm-up exercise in its pattern, or a worked example in its lesson."),
+        ));
+    }
+    let mut reps: Vec<(String, usize)> = Vec::new();
+    for m in mistakes(ctx)? {
+        if !is_true(field(&m, "repeat")) {
+            continue;
+        }
+        let key = mistake_key(&m)?;
+        match reps.iter_mut().find(|(k, _)| *k == key) {
+            Some(slot) => slot.1 += 1,
+            None => reps.push((key, 1)),
+        }
+    }
+    for (k, n) in reps.iter().filter(|(_, n)| *n >= 2) {
+        out.push(improvement(
+            "repeat-mistake",
+            json::s(k.clone()),
+            format!("{k} repeated {n} times. Add a pitfall tip for this kind to the pattern's exercises and a focused card."),
+        ));
+    }
+    let skipped = rows
+        .iter()
+        .skip(rows.len().saturating_sub(6))
+        .filter(|r| matches!(field(r, "outcome"), Some(Canon::Str(o)) if o == "skipped"))
+        .map(|r| text(r, "kind").map(str::to_owned))
+        .collect::<Option<Vec<_>>>()?;
+    if skipped.len() >= 2 && skipped.iter().all(|k| *k == skipped[0]) {
+        out.push(improvement(
+            "skipped",
+            json::s(skipped[0].clone()),
+            format!(
+                "{} steps were skipped twice in a row: move them later in the order, or ask why.",
+                skipped[0]
+            ),
+        ));
+    }
+    let nots = rows
+        .iter()
+        .filter(|r| {
+            text(r, "kind") == Some("lesson")
+                && matches!(field(r, "outcome"), Some(Canon::Str(o)) if o == "not-yet")
+        })
+        .collect::<Vec<_>>();
+    for r in nots.iter().skip(nots.len().saturating_sub(3)) {
+        let reference = field(r, "ref")?;
+        out.push(improvement(
+            "low-confirm",
+            cj(reference)?,
+            format!(
+                "The lesson for {} did not land: rewrite it with an analogy and a tiny example.",
+                py_text(reference)
+            ),
+        ));
+    }
+    let public = public_cards(dist)?;
+    let d = deck(ctx, &public)?;
+    // `cards.stats()` runs whole in Python: check it reads every row the same way.
+    stats(&d)?;
+    for c in d
+        .suspended
+        .iter()
+        .filter(|id| d.cards.by_id.contains_key(*id))
+    {
+        out.push(improvement(
+            "card-leech",
+            json::s(c.clone()),
+            format!(
+                "Card {c} is a leech: rewrite it smaller, or report it for a better explanation."
+            ),
+        ));
+    }
+    let written = read_rows(ctx, &sub(&ctx.root, "teach/feedback.jsonl")?)?;
+    for f in written.iter().skip(written.len().saturating_sub(10)) {
+        let reference = match field(f, "step") {
+            Some(step) if truthy(step) => cj(step)?,
+            _ => json::s(""),
+        };
+        out.push(improvement(
+            "written",
+            reference,
+            format!("You wrote: {}", text(f, "text")?),
+        ));
+    }
+    let rows = out
+        .into_iter()
+        .map(|mut row| {
+            let signal = match &row[0].1 {
+                J::Str(t) => t.clone(),
+                _ => String::new(),
+            };
+            let auto = AUTO
+                .iter()
+                .find(|(k, _)| *k == signal)
+                .map_or("", |(_, v)| *v);
+            row.push(("auto".into(), json::s(auto)));
+            J::Obj(row)
+        })
+        .collect();
+    Some(json::obj(vec![("improvements", J::List(rows))]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn helpers_follow_python() {
+        assert_eq!(median(&[1, 3, 2]), 2.0);
+        assert_eq!(median(&[1, 2, 3, 4]), 2.5);
+        assert_eq!(utc_iso(0).as_deref(), Some("1970-01-01T00:00:00+00:00"));
+        assert_eq!(
+            utc_iso(1_500_000).as_deref(),
+            Some("1970-01-01T00:00:01.500000+00:00")
+        );
+        assert!(iso_stamp("2026-11-20T10:00:00+00:00"));
+        assert!(iso_stamp("2026-11-20T10:00:00.123456-05:00"));
+        assert!(!iso_stamp("2026-11-20 10:00:00+00:00"));
+        assert!(!iso_stamp("2026-11-20T10:00:00Z"));
+        assert_eq!(unquote("kb-1%202").as_deref(), Some("kb-1 2"));
+        assert_eq!(unquote("%FF"), None);
+    }
+
+    #[test]
+    fn interleave_rotates_sorted_topics() {
+        let mut cards = Cards {
+            ids: Vec::new(),
+            by_id: HashMap::new(),
+        };
+        for (id, topic) in [("a", "z"), ("b", "z"), ("c", "m"), ("d", "m"), ("e", "z")] {
+            cards.insert(id.into(), vec![(s("topic"), s(topic))]);
+        }
+        let ids = ["a", "b", "c", "d", "e"].map(String::from).to_vec();
+        assert_eq!(interleave(ids, &cards), ["c", "a", "d", "b", "e"]);
+    }
+
+    #[test]
+    fn focus_follows_the_goal_kind() {
+        let goal = |kind: &str| {
+            Canon::Map(vec![
+                (s("kind"), s(kind)),
+                (s("topics"), Canon::List(vec![s("trees"), s("caching")])),
+            ])
+        };
+        let learn = json::dumps(&focus(Some(&goal("learn"))).unwrap());
+        assert!(learn.starts_with(r#"{"patterns": ["trees"], "card_topics": ["caching"], "activities": ["exercise", "lesson", "cards", "mistakes"]"#));
+        let mut company = goal("interview");
+        if let Canon::Map(pairs) = &mut company {
+            pairs.push((s("company"), s("Example")));
+        }
+        assert!(focus(Some(&company)).is_none());
+        assert!(json::dumps(&focus(None).unwrap())
+            .ends_with(r#""why": "the default order (no upcoming goal yet)"}"#));
+    }
+}

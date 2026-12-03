@@ -16,6 +16,8 @@ careerbrew-vault = { path = "../vault" }
 careerbrew-policy = { path = "../policy" }
 careerbrew-reports = { path = "../reports" }
 careerbrew-memory = { path = "../memory" }
+careerbrew-learn = { path = "../learn" }
+careerbrew-tutor = { path = "../tutor" }
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }
 chrono = { version = "=0.4.45", default-features = false, features = ["std", "clock"] }
 chrono-tz = "=0.10.4"

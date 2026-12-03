@@ -10,5 +10,6 @@ pub mod mime;
 pub mod reads;
 pub mod server;
 pub mod token;
+pub mod tutor_views;
 pub mod version;
 pub mod views;
