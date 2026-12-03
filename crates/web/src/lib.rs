@@ -12,4 +12,5 @@ pub mod server;
 pub mod token;
 pub mod version;
 pub mod views;
+pub mod work_rest;
 pub mod work_views;
