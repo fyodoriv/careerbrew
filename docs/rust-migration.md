@@ -3583,6 +3583,20 @@ not plain words (a digit, a colon or other mark, or a word a content check
 reads, such as "estimate"), `day pm-grade --record` when a line shows a
 competency, `day send --yes` (the Slack post) and `day send --text`.
 
+**rust-28l, a home used day after day (#452):** the same three commands now
+also run in Rust for a home that holds `settings.yaml`, tasks the CLI wrote
+(a `source`, a `why`, `added_at`, `done_at`, `actual_h` and empty `links`),
+other days' plan, log and shown-draft files, yesterday's plan and
+`metrics.jsonl`. The planner reads `work_start`, `work_end` and `work_days`;
+it puts yesterday's planned tasks first (`_carry`) and grows each estimate by
+the `estimate_ratio` median (`calibration`: the task's source with 3 rows or
+more, else everyone's). The day log marks an agent's task with "(added by
+...)". `day send` reads `pm_send_via`, `pm_email` and `pm_report_title`. It
+still refuses (exit 64) `pm_slack`, `timezone`, `project_priority`, another
+`ladder` or `target_level`, an unknown setting, an integer ratio, a plan row
+with no task, and every home with results, a calendar, projects, the feed,
+evidence or goals. Test: `crates/cbcli/tests/step_rust28l.rs`.
+
 **rust-28b3 (2026-12-01, #452).** `learn.replay.measure` now runs its real
 cases in Rust: Python is no longer the orchestrator. The other four keep the
 narrow forms above. Test: `replay_measure_runs_real_prs` (a fake git and a fake

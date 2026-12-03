@@ -11,8 +11,14 @@
 //!
 //! `load` refuses (None) any task this port could read differently from
 //! Python: a non-string id or title, a duplicate id, a non-integer impact,
-//! a non-number urgency or estimate, a due that is not `YYYY-MM-DD`, and a
-//! `competencies` value that is not a list of strings.
+//! a non-number urgency or estimate, a due that is not `YYYY-MM-DD`, a
+//! `competencies` value that is not a list of strings, and a `source` or
+//! `why` that is not a string.
+//!
+//! Since rust-28l the caller passes `Inputs`: the work hours and days of
+//! `settings.yaml`, yesterday's planned task ids (`_carry`) and the
+//! `estimate_ratio` rows of `metrics.jsonl` (`calibration` with no
+//! projects: a task's source ratio, else everyone's).
 use careerbrew_vault::canon::Canon;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -36,6 +42,61 @@ pub struct Task {
     impact_n: f64,
     urgency: f64,
     competencies: Vec<String>,
+    /// The raw `source` (None when absent).
+    pub source: Option<String>,
+    /// The raw `why` ("" when absent).
+    pub why: String,
+}
+
+/// What the planner reads besides the task list: the work hours and days
+/// (`settings.yaml`), yesterday's planned task ids and the estimate ratios.
+pub struct Inputs {
+    /// `work_start` and `work_end`, minutes after local midnight.
+    pub start_min: i64,
+    pub end_min: i64,
+    /// `work_days`, Monday first.
+    pub days: [bool; 7],
+    /// `planner._carry(day)`: the task ids yesterday's plan holds.
+    pub carry: BTreeSet<String>,
+    /// `_ratio_rows()`: each kept row's value and its `source` when that is
+    /// a string.
+    pub ratios: Vec<(f64, Option<String>)>,
+}
+
+impl Default for Inputs {
+    fn default() -> Self {
+        Inputs {
+            start_min: 9 * 60,
+            end_min: 17 * 60 + 30,
+            days: [true, true, true, true, true, false, false],
+            carry: BTreeSet::new(),
+            ratios: Vec::new(),
+        }
+    }
+}
+
+impl Inputs {
+    /// `planner.is_workday(day)`.
+    pub fn workday(&self, day: i64) -> bool {
+        let wd = usize::try_from((day + 3).rem_euclid(7)).unwrap_or(0);
+        self.days[wd]
+    }
+}
+
+/// `planner._median(values)`: `min(MAX_RATIO, max(1.0, round(median, 2)))`,
+/// 1.0 for none.
+fn median(mut values: Vec<f64>) -> f64 {
+    if values.is_empty() {
+        return 1.0;
+    }
+    values.sort_by(f64::total_cmp);
+    let n = values.len();
+    let mid = if n % 2 == 1 {
+        values[n / 2]
+    } else {
+        (values[n / 2 - 1] + values[n / 2]) / 2.0
+    };
+    careerbrew_projects::python_round(mid, 2).clamp(1.0, 10.0)
 }
 
 /// A ranked open task: `priorities.rank` with its score and promotion bonus.
@@ -63,6 +124,7 @@ pub struct Planner {
     /// Open tasks, best first.
     pub ranked: Vec<Ranked>,
     gp: BTreeMap<String, f64>,
+    pub inputs: Inputs,
 }
 
 fn number(value: Option<&Value>, default: f64) -> Option<f64> {
@@ -135,6 +197,16 @@ pub fn load(root: &Path) -> Option<Vec<Task>> {
                 .collect::<Option<Vec<_>>>()?,
             Some(_) => return None,
         };
+        let source = match obj.get("source") {
+            None => None,
+            Some(Value::String(s)) => Some(s.clone()),
+            Some(_) => return None,
+        };
+        let why = match obj.get("why") {
+            None => String::new(),
+            Some(Value::String(s)) => s.clone(),
+            Some(_) => return None,
+        };
         out.push(Task {
             id,
             title,
@@ -145,6 +217,8 @@ pub fn load(root: &Path) -> Option<Vec<Task>> {
             impact_n,
             urgency,
             competencies,
+            source,
+            why,
         });
     }
     Some(out)
@@ -167,6 +241,7 @@ impl Planner {
         tasks: Vec<Task>,
         day: i64,
         at: &chrono::DateTime<chrono::FixedOffset>,
+        inputs: Inputs,
     ) -> Option<Planner> {
         let asm = careerbrew_career::promo::assess("generic-swe", "senior", at).ok()?;
         let gp: BTreeMap<String, f64> = careerbrew_career::promo::gaps(&asm)
@@ -223,14 +298,57 @@ impl Planner {
                 .total_cmp(&a.score)
                 .then_with(|| tasks[a.task].id.cmp(&tasks[b.task].id))
         });
-        Some(Planner { tasks, ranked, gp })
+        Some(Planner {
+            tasks,
+            ranked,
+            gp,
+            inputs,
+        })
     }
 
-    /// `int(priorities.estimate(t) * 60 * calibration(t))` with calibration 1.0.
+    /// `calibration()`: everyone's ratio.
+    pub fn global_cal(&self) -> f64 {
+        median(self.inputs.ratios.iter().map(|r| r.0).collect())
+    }
+
+    /// `calibration(t, rows, of)` with no projects: the task's source's
+    /// ratio when it has `CALIBRATE_MIN` (3) rows, else everyone's.
+    fn cal(&self, task: usize) -> f64 {
+        let src = match self.tasks[task].source.as_deref() {
+            None | Some("") => "user",
+            Some(s) => s,
+        };
+        let same: Vec<f64> = self
+            .inputs
+            .ratios
+            .iter()
+            .filter(|r| r.1.as_deref() == Some(src))
+            .map(|r| r.0)
+            .collect();
+        if same.len() >= 3 {
+            median(same)
+        } else {
+            self.global_cal()
+        }
+    }
+
+    /// `priorities.estimate(t) * 60 * calibration(t, rows, of)`.
+    fn need_f(&self, task: usize) -> f64 {
+        self.tasks[task].est * 60.0 * self.cal(task)
+    }
+
+    /// `int(priorities.estimate(t) * 60 * calibration(t, rows, of))`.
     fn need(&self, task: usize) -> i64 {
         #[allow(clippy::cast_possible_truncation)]
-        let n = (self.tasks[task].est * 60.0 * 1.0) as i64;
+        let n = self.need_f(task) as i64;
         n
+    }
+
+    /// Yesterday's plan holds this ranked task.
+    fn carried(&self, ri: usize) -> bool {
+        self.inputs
+            .carry
+            .contains(&self.tasks[self.ranked[ri].task].id)
     }
 
     /// `planner._reason(t, gp)`.
@@ -287,9 +405,9 @@ pub fn at(day: i64, hh: i64, mm: i64) -> i64 {
     day * DAY_US + (hh * 60 + mm) * MIN_US
 }
 
-/// `free_blocks(day, [], now)` with the default work hours.
-fn free_blocks(day: i64, now: Option<i64>) -> Vec<Block> {
-    let (mut start, end) = (at(day, 9, 0), at(day, 17, 30));
+/// `free_blocks(day, [], now)` with the given work hours.
+fn free_blocks(inputs: &Inputs, day: i64, now: Option<i64>) -> Vec<Block> {
+    let (mut start, end) = (at(day, 0, inputs.start_min), at(day, 0, inputs.end_min));
     if let Some(now) = now {
         if now > start {
             start = now.max(start).min(end);
@@ -303,11 +421,6 @@ fn free_blocks(day: i64, now: Option<i64>) -> Vec<Block> {
     }
 }
 
-/// Monday to Friday.
-pub fn workday(day: i64) -> bool {
-    (day + 3).rem_euclid(7) < 5
-}
-
 /// One built day plan (`planner.build(day, now)`).
 pub struct Built {
     pub schedule: Vec<(usize, i64, i64)>,
@@ -317,9 +430,11 @@ pub struct Built {
 
 impl Planner {
     pub fn build(&self, day: i64, now: i64) -> Built {
-        let blocks = free_blocks(day, Some(now));
+        let blocks = free_blocks(&self.inputs, day, Some(now));
         let free = blocks.iter().map(|b| b.minutes()).sum();
-        let order: Vec<usize> = (0..self.ranked.len()).collect();
+        // Yesterday's planned tasks first, then rank order (a stable sort).
+        let mut order: Vec<usize> = (0..self.ranked.len()).collect();
+        order.sort_by_key(|&ri| !self.carried(ri));
         let (schedule, unplaced) = self.place(blocks, &order);
         Built {
             schedule,
@@ -328,18 +443,28 @@ impl Planner {
         }
     }
 
-    /// `plan_week(day, 7, now)`: each day's schedule, by ranked index.
-    pub fn week(&self, day: i64, now: i64) -> Vec<Vec<usize>> {
+    /// `plan_week(day, days, now)`: each day's schedule, by ranked index.
+    pub fn week(&self, day: i64, now: i64, days: i64) -> Vec<Vec<usize>> {
         let mut remaining: Vec<usize> = (0..self.ranked.len()).collect();
         let mut out = Vec::new();
-        for i in 0..7 {
+        for i in 0..days {
             let d = day + i;
-            let blocks = if workday(d) {
-                free_blocks(d, (now.div_euclid(DAY_US) == d).then_some(now))
+            let blocks = if self.inputs.workday(d) {
+                free_blocks(
+                    &self.inputs,
+                    d,
+                    (now.div_euclid(DAY_US) == d).then_some(now),
+                )
             } else {
                 Vec::new()
             };
-            let (schedule, left) = self.place(blocks, &remaining);
+            let mut order = remaining.clone();
+            if i == 0 && !self.inputs.carry.is_empty() {
+                order.sort_by_key(|&ri| !self.carried(ri));
+            }
+            let (schedule, mut left) = self.place(blocks, &order);
+            // Back in rank order after the carry-over day.
+            left.sort_unstable();
             remaining = left;
             out.push(schedule.into_iter().map(|(ri, _, _)| ri).collect());
         }
@@ -359,7 +484,7 @@ impl Planner {
             let r = &self.ranked[ri];
             let t = &self.tasks[r.task];
             items.push(Canon::Map(vec![
-                (s("carry_over"), Canon::Bool(false)),
+                (s("carry_over"), Canon::Bool(self.carried(ri))),
                 (s("end"), Canon::Str(offset(end)?)),
                 (s("reason"), Canon::Str(self.reason(r))),
                 (s("start"), Canon::Str(offset(start)?)),
@@ -372,7 +497,7 @@ impl Planner {
         Some(Canon::Map(vec![
             (s("calendar_connected"), Canon::Bool(false)),
             (s("calendar_errors"), Canon::List(vec![])),
-            (s("calibration"), Canon::Float(1.0)),
+            (s("calibration"), Canon::Float(self.global_cal())),
             (s("day"), s(&iso_day(day))),
             (s("focus_minutes"), Canon::Int(focus.into())),
             (s("free_minutes"), Canon::Int(built.free.into())),
@@ -400,7 +525,7 @@ impl Planner {
     /// first ranked task that fits; `plan` lists the day plan's task ids.
     pub fn next_task(&self, plan: &[String], window: i64) -> Option<usize> {
         #[allow(clippy::cast_precision_loss)]
-        let fits = |ri: usize| self.tasks[self.ranked[ri].task].est * 60.0 * 1.0 <= window as f64;
+        let fits = |ri: usize| self.need_f(self.ranked[ri].task) <= window as f64;
         for id in plan {
             if let Some(ri) = self.ranked_of(id) {
                 if fits(ri) {
