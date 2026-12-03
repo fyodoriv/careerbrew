@@ -262,6 +262,27 @@ fn reports_plain(ctx: &Ctx) -> Option<()> {
     Some(())
 }
 
+/// `machine.yaml` as `set_role("corporate")` writes it: `{**info(), "role":
+/// "corporate", "label": info().get("label") or "corporate"}`; None for a
+/// file or label Python could read another way.
+fn machine_yaml(store: &careerbrew_vault::store::Store, ctx: &Ctx) -> Option<String> {
+    let path = ctx.root.join("machine.yaml");
+    let mut pairs = match store.read_yaml(&path, Canon::Map(Vec::new()), true).ok()? {
+        Canon::Map(pairs) => pairs,
+        Canon::Null => Vec::new(),
+        _ => return None,
+    };
+    let label = match get(&pairs, "label") {
+        None | Some(Canon::Null) => s("corporate"),
+        Some(Canon::Str(text)) if text.is_empty() => s("corporate"),
+        Some(value @ Canon::Str(_)) => value.clone(),
+        Some(_) => return None,
+    };
+    put(&mut pairs, "role", s("corporate"));
+    put(&mut pairs, "label", label);
+    crate::pyyaml::safe_dump(&Canon::Map(pairs))
+}
+
 /// One `report.Item`.
 struct Item {
     id: String,
@@ -635,9 +656,12 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     )]);
     let sources_text = crate::pyyaml::safe_dump(&sources)?;
     let corporate = careerbrew_setup::machine::role().ok()? == "corporate";
-    if !corporate {
+    let machine_text = if corporate {
+        None
+    } else {
         reports_plain(ctx)?;
-    }
+        Some(machine_yaml(&store, ctx)?)
+    };
 
     // Writes start here, in Python's order.
     if let Some(prepared) = &company.install {
@@ -651,8 +675,13 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .next()
             .unwrap_or_default(),
     };
-    if !corporate {
+    if let Some(text) = &machine_text {
         careerbrew_setup::machine::set_role("corporate", "").ok()?;
+        // The setup crate writes its keys sorted; Python keeps the file's
+        // order, then `role`, then `label`.
+        store
+            .write_text(&ctx.root.join("machine.yaml"), text)
+            .ok()?;
     }
     let prof_path = ctx.root.join("profile.yaml");
     let mut prof = match store
