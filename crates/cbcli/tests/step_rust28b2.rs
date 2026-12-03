@@ -795,7 +795,10 @@ fn work_collect_redacts_every_line_with_the_profile_terms() {
             "rust28m-collect-name-off",
             &[COLLECT, PLAIN, GH_SOURCE, PROFILE],
         ),
-        home("rust28m-collect-name-on", &[ZONE, PLAIN, GH_SOURCE, PROFILE]),
+        home(
+            "rust28m-collect-name-on",
+            &[ZONE, PLAIN, GH_SOURCE, PROFILE],
+        ),
     ];
     for mut h in homes {
         fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
@@ -874,10 +877,7 @@ fn work_collect_reads_git_sources() {
         &[COLLECT, PLAIN, GIT_SOURCES, TERMS],
     );
     assert_same_cached(&h, &["work", "collect"], "git, pages off");
-    let h = git_home(
-        "rust28m-collect-git-on",
-        &[ZONE, PLAIN, GIT_SOURCES, TERMS],
-    );
+    let h = git_home("rust28m-collect-git-on", &[ZONE, PLAIN, GIT_SOURCES, TERMS]);
     assert_same_cached(&h, &["work", "collect"], "git, pages on");
 
     // A cache hit: the entry a first Python run wrote is read back, and
@@ -920,7 +920,11 @@ fn add_page(h: &Home, id: &str, run: &str, seq: u32, at: &str) {
         &format!("out/reports/{id}.json"),
         &format!("{{\"at\": \"{at}\", \"run\": \"{run}\", \"seq\": {seq}}}"),
     );
-    add_data(h, &format!("out/reports/{id}.html"), "<p>an earlier run</p>\n");
+    add_data(
+        h,
+        &format!("out/reports/{id}.html"),
+        "<p>an earlier run</p>\n",
+    );
 }
 
 /// rust-28 (#505): the run-page store: 21 earlier `work collect` pages,

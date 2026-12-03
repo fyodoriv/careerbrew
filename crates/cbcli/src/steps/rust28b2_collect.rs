@@ -668,7 +668,9 @@ fn when_of(at: Option<&Canon>) -> Option<Option<chrono::DateTime<chrono::FixedOf
     let b = text.as_bytes();
     let digits = [0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18];
     let marks = [(4, b'-'), (7, b'-'), (10, b'T'), (13, b':'), (16, b':')];
-    let shape = digits.iter().all(|&i| b.get(i).is_some_and(u8::is_ascii_digit))
+    let shape = digits
+        .iter()
+        .all(|&i| b.get(i).is_some_and(u8::is_ascii_digit))
         && marks.iter().all(|&(i, c)| b.get(i) == Some(&c));
     if !shape || text.get(17..19) == Some("60") {
         return None;
@@ -1133,14 +1135,7 @@ fn finish(ctx: &Ctx, page: &Page, terms: &[String]) -> Option<String> {
     let id = new_id(&kept, &folder, &stamp, seq)?;
     let path = folder.join(format!("{id}.html"));
     let html = render(page, &id);
-    let data = summary_json(
-        page,
-        &stamp,
-        &id,
-        &path.display().to_string(),
-        seq,
-        terms,
-    );
+    let data = summary_json(page, &stamp, &id, &path.display().to_string(), seq, terms);
     std::fs::write(&path, &html).ok()?;
     std::fs::write(folder.join(format!("{id}.json")), &data).ok()?;
     std::fs::write(folder.join("latest.html"), &html).ok()?;
@@ -1364,14 +1359,7 @@ fn items(list: &[Item], fields: &[&str], terms: &[String]) -> Json {
 }
 
 /// `json.dumps({**summary(r, page), "seq": seq}, indent=1, sort_keys=True)`.
-fn summary_json(
-    page: &Page,
-    at: &str,
-    id: &str,
-    path: &str,
-    seq: i64,
-    terms: &[String],
-) -> String {
+fn summary_json(page: &Page, at: &str, id: &str, path: &str, seq: i64, terms: &[String]) -> String {
     let mut counts: Vec<(String, Json)> = page
         .counts
         .iter()
