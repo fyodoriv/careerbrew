@@ -325,6 +325,62 @@ def _company(row: Any, i: int, problems: list[str]) -> dict[str, Any] | None:
     out |= {k: _text(row.get(k)) for k in TEXT_KEYS}
     out["canada_url"], out["loop_source"] = _link(row.get("canada_url")), _link(row.get("loop_source"))
     out["post_date"], out["ask_by"], out["checked"] = (_iso(_day(row.get(k))) if row.get(k) else None for k in ("post_date", "ask_by", "checked"))
+    for k in CELL_KEYS:  # the table cell keeps about 15 words; the company card shows the whole text
+        out[f"{k}_cell"] = _cell(out[k])
+    return out
+
+
+CELL_KEYS = ("where_remote", "when")
+CELL_WORDS = 15
+
+
+def _cell(text: str) -> str:
+    words = text.split()
+    return text if len(words) <= CELL_WORDS else " ".join(words[:CELL_WORDS]) + " …"
+
+
+# The three interview-loop parts every study plan must drill (Dunlosky et al. 2013: practice what is tested).
+LOOP_PARTS = {"system_design": "system design", "behavioral": "behavioral (scope and influence)", "deep_dive": "technical deep dive"}
+COVERAGE_MISSING = "loop_coverage: missing; say which weeks drill system design, behavioral and technical deep dive"
+RULES_MISSING = "learning_rules: missing; cite the learning rule each practice follows"
+
+
+def _coverage(data: dict[str, Any], weeks: list[dict[str, Any]], problems: list[str]) -> list[dict[str, Any]]:
+    v = data.get("loop_coverage")
+    if not isinstance(v, dict):
+        if weeks:
+            problems.append(COVERAGE_MISSING)
+        return []
+    known = {w["week"] for w in weeks}
+    out = []
+    for key, name in LOOP_PARTS.items():
+        nums = v.get(key)
+        nums = [n for n in nums if _whole(n)] if isinstance(nums, list) else []
+        if not nums:
+            problems.append(f"loop_coverage: no week drills {name}")
+        for n in nums:
+            if n not in known:
+                problems.append(f"loop_coverage.{key}: week {n} is not in the plan")
+        out.append({"part": key, "name": name, "weeks": sorted({n for n in nums if n in known})})
+    return out
+
+
+def _rules(data: dict[str, Any], weeks: list[dict[str, Any]], problems: list[str]) -> list[dict[str, Any]]:
+    v = data.get("learning_rules")
+    if not isinstance(v, list) or not v:
+        if weeks:
+            problems.append(RULES_MISSING)
+        return []
+    out = []
+    for i, r in enumerate(v):
+        rule = _text(r.get("rule")) if isinstance(r, dict) else ""
+        source = _link(r.get("source")) if isinstance(r, dict) else None
+        if not rule:
+            problems.append(f"learning_rules[{i}]: rule is missing")
+            continue
+        if source is None:
+            problems.append(f"learning_rules[{i}]: source is missing or not an https link")
+        out.append({"rule": rule, "cite": _text(r.get("cite")), "source": source})
     return out
 
 
@@ -365,15 +421,17 @@ def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
     the Ask-first and excluded ones apart, and the study plan with this week marked. None when there is no file.
     `cap` is the owner's weekly hour limit (`jobs search-start`): a week planned above it is a plan problem."""
     folder = paths.data_root() / "out" / "reports"
-    files = sorted((m.group(1), p) for p in folder.glob(SWITCH_GLOB) if (m := SWITCH_NAME.fullmatch(p.name)) and _day(m.group(1))) if folder.is_dir() else []
-    if not files:
+    named = sorted((m.group(1), p) for p in folder.glob(SWITCH_GLOB) if (m := SWITCH_NAME.fullmatch(p.name))) if folder.is_dir() else []
+    files = [(d, p) for d, p in named if _day(d)]
+    bad_names = [f"{p.name}: the date in its name is not a real day, so it is not read" for d, p in named if not _day(d)]
+    if not files and not bad_names:
         return None
-    day, page = files[-1]
-    when = _day(day)
+    day, page = files[-1] if files else (None, None)
+    when = _day(day) if day else None
     out: dict[str, Any] = {
         "date": day,
         "days_old": (today - when).days if when else None,
-        "file": f"out/reports/{page.name}",
+        "file": f"out/reports/{page.name}" if page else "out/reports",
         "rule": "",
         "ranked": [],
         "ask": [],
@@ -388,9 +446,13 @@ def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
         "ended": None,
         "open_questions": [],
         "resources": [],
-        "problems": [],
+        "loop_coverage": [],
+        "learning_rules": [],
+        "problems": list(bad_names),
         "plan_problems": [],
     }
+    if page is None:
+        return out
     try:
         data = json.loads(_read(page) or "null")
     except (ValueError, RecursionError):  # a deeply nested file is broken too, never a server error
@@ -449,6 +511,8 @@ def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
             plan_problems.append(f"measures[{i}]: {', '.join(missing)} missing")
         elif not re.search(r"\d", row["pivot"]):
             plan_problems.append(f"measures[{i}]: the pivot has no number")
+        elif not row["command"].startswith("careerbrew "):
+            plan_problems.append(f"measures[{i}]: the command is not a careerbrew command")
         out["measures"].append(row)
     for i, q in enumerate(_list(data, "open_questions")):
         text = _text(q.get("question")) if isinstance(q, dict) else ""
@@ -462,6 +526,8 @@ def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
             plan_problems.append(f"resources[{i}]: gap or resource is missing")
             continue
         out["resources"].append(row | {"link": _link(r.get("link"))})
+    out["loop_coverage"] = _coverage(data, weeks, plan_problems)
+    out["learning_rules"] = _rules(data, weeks, plan_problems)
     out["before_start"] = _text(data.get("before_start"))
     return out
 

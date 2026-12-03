@@ -47,6 +47,8 @@ function CanadaCell({ c }: { c: SwitchCompany }) {
 function CompanyCard({ c }: { c: SwitchCompany }) {
   const rows: [string, ReactNode][] = [
     ["Role", c.role],
+    ["Where you can work remotely", c.where_remote_cell && c.where_remote_cell !== c.where_remote ? c.where_remote : ""],
+    ["When to apply", c.when_cell && c.when_cell !== c.when ? c.when : ""],
     ["Pay", c.pay],
     ["Why it fits", c.fit_note],
     ["Interview rounds", c.rounds],
@@ -77,7 +79,7 @@ function SwitchCompanies({ s }: { s: JobSwitch }) {
       {s.rule && (
         <details className="row-details">
           <summary>How goal fit is scored</summary>
-          <p className="small">{s.rule} Checked {friendlyDay(s.date)}.</p>
+          <p className="small">{s.rule}{s.date ? ` Checked ${friendlyDay(s.date)}.` : ""}</p>
         </details>
       )}
       {s.ranked.length > 0 && (
@@ -89,9 +91,9 @@ function SwitchCompanies({ s }: { s: JobSwitch }) {
                 <td className="num">{c.rank}</td>
                 <td><strong>{c.company}</strong>{c.role && <div className="muted small">{c.role}</div>}</td>
                 <td><strong>{c.score}/10</strong><div className="muted small">{fitParts(c)}</div></td>
-                <td>{c.where_remote}</td>
+                <td>{c.where_remote_cell ?? c.where_remote}</td>
                 <td><CanadaCell c={c} /></td>
-                <td>{c.when}</td>
+                <td>{c.when_cell ?? c.when}</td>
               </tr>
             ))}</tbody>
           </DataTable>
@@ -179,6 +181,22 @@ function StudyPlan({ s, today }: { s: JobSwitch; today: string }) {
           <summary>Show all {s.weeks.length} weeks</summary>
           <WeekRows weeks={s.weeks} />
         </details>
+      )}
+      {(s.loop_coverage ?? []).length > 0 && (
+        <>
+          <h3>Interview loop coverage</h3>
+          <ul className="rows">{(s.loop_coverage ?? []).map((c) => (
+            <li key={c.part}><strong>{c.name}</strong>: {c.weeks.length ? `week${c.weeks.length > 1 ? "s" : ""} ${c.weeks.join(", ")}` : "no week yet"}</li>
+          ))}</ul>
+        </>
+      )}
+      {(s.learning_rules ?? []).length > 0 && (
+        <>
+          <h3>Why the plan works this way</h3>
+          <ul className="rows">{(s.learning_rules ?? []).map((r, i) => (
+            <li key={i}>{r.rule}{(r.cite || r.source) && <div className="muted small">{r.source ? <a href={r.source} rel="noreferrer noopener" target="_blank">{r.cite || "Source"}</a> : r.cite}</div>}</li>
+          ))}</ul>
+        </>
       )}
       {(s.resources ?? []).length > 0 && (
         <>

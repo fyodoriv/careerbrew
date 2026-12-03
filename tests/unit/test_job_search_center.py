@@ -161,6 +161,8 @@ SWITCH = {
     "phases": [{"weeks": "1-3", "dates": "Mon Dec 7 - Sun Dec 27", "stage": "Foundations", "do": "Basics", "check": "8 stories"}],
     "measures": [{"metric": "Study hours per week", "baseline": "0 h", "target": "5 h", "pivot": "under 3 h", "command": "careerbrew jobs metric hours-week"}],
     "before_start": "Block 5 hours a week.",
+    "loop_coverage": {"system_design": [1, 3], "behavioral": [2], "deep_dive": [3]},
+    "learning_rules": [{"rule": "Space each topic over several weeks", "cite": "Cepeda et al. 2006", "source": "https://rules.example.com/spacing"}],
 }
 
 
@@ -268,6 +270,8 @@ def test_bad_rows_are_named_never_dropped_silently():
         "measures[2]: the pivot has no number",
         "open_questions[0]: question is missing",
         "resources[0]: gap or resource is missing",
+        center.COVERAGE_MISSING,
+        center.RULES_MISSING,
     ]
     assert [c["company"] for c in got["ranked"]] == ["Wingtip"] and got["counts"]["yes"] == 1, "a repeat is named, never shown or counted twice"
     wingtip = got["ranked"][0]
@@ -278,14 +282,14 @@ def test_bad_rows_are_named_never_dropped_silently():
 def test_a_week_over_the_weekly_hour_limit_is_a_plan_problem(monkeypatch):
     _switch("2026-12-02", {"version": 1, "weeks": [{"week": 1, "date": "2026-12-07", "hours": 12}, {"week": 2, "date": "2026-12-14", "hours": 8}]})
     got = center.switch(TODAY, 8.0)
-    assert got is not None and got["plan_problems"] == ["week 1: 12 h is over your limit of 8 h a week"], "8 h on an 8 h limit is fine"
+    assert got is not None and got["plan_problems"] == ["week 1: 12 h is over your limit of 8 h a week", center.COVERAGE_MISSING, center.RULES_MISSING], "8 h on an 8 h limit is fine"
     assert center.build(TODAY)["switch"]["plan_problems"] == got["plan_problems"], "the page reads the owner's limit (default 8 h)"
 
 
 def test_hours_that_are_not_a_finite_number_are_left_out():
     _switch("2026-12-02", '{"version": 1, "weeks": [{"week": 1, "date": "2026-11-30", "hours": NaN}, {"week": 2, "date": "2026-12-07", "hours": Infinity}]}')
     got = center.switch(TODAY, 8.0)
-    assert got is not None and [w["hours"] for w in got["weeks"]] == [None, None] and got["plan_problems"] == []
+    assert got is not None and [w["hours"] for w in got["weeks"]] == [None, None] and got["plan_problems"] == [center.COVERAGE_MISSING, center.RULES_MISSING]
     assert not any("nan" in (a.get("why") or "") for a in center.build(TODAY)["next"])
 
 
@@ -323,3 +327,60 @@ def test_open_questions_and_study_resources_reach_the_page():
 def test_a_deeply_nested_file_is_a_broken_file_not_a_server_error():
     _switch("2026-12-02", "[" * 200000)
     assert center.build(TODAY)["switch"]["problems"] == ["the file is not a version 1 job-switch object"]
+
+
+def test_a_file_name_with_an_impossible_date_is_named_not_skipped():
+    _switch("2026-13-45", SWITCH)
+    got = center.build(TODAY)["switch"]
+    assert got is not None, "a bad file name is a problem to show, not no file"
+    assert got["problems"] == ["job-switch-2026-13-45.json: the date in its name is not a real day, so it is not read"]
+    assert got["ranked"] == [] and got["weeks"] == [] and got["date"] is None
+    _switch("2026-12-02", SWITCH)
+    got = center.build(TODAY)["switch"]
+    assert got["date"] == "2026-12-02" and len(got["ranked"]) == 4, "a good file next to it is still read"
+    assert got["problems"][0].startswith("job-switch-2026-13-45.json:")
+
+
+def test_a_measure_command_must_be_a_careerbrew_command():
+    bad = {"metric": "Mocks passed", "baseline": "0", "target": "3", "pivot": "under 2", "command": "rm -rf ~"}
+    _switch("2026-12-02", {**SWITCH, "measures": [*SWITCH["measures"], bad]})
+    got = center.build(TODAY)["switch"]
+    assert got["plan_problems"] == ["measures[1]: the command is not a careerbrew command"]
+    assert len(got["measures"]) == 2, "the measure still shows, next to its problem"
+
+
+def test_long_remote_and_when_text_keeps_15_words_in_the_table_cell():
+    long = " ".join(f"word{i}" for i in range(40))
+    row = {"company": "Wingtip", "fit": _fit(1, 1), "canada": "yes", "where_remote": long, "when": "Apply in week 3"}
+    _switch("2026-12-02", {"version": 1, "companies": [row]})
+    c = center.build(TODAY)["switch"]["ranked"][0]
+    assert c["where_remote_cell"] == " ".join(f"word{i}" for i in range(15)) + " …"
+    assert c["where_remote"] == long, "the card keeps the whole text"
+    assert c["when_cell"] == c["when"] == "Apply in week 3", "short text is not cut"
+
+
+def test_loop_coverage_and_cited_learning_rules():
+    _switch("2026-12-02", SWITCH)
+    sw = center.build(TODAY)["switch"]
+    assert sw["plan_problems"] == []
+    assert [(c["part"], c["weeks"]) for c in sw["loop_coverage"]] == [("system_design", [1, 3]), ("behavioral", [2]), ("deep_dive", [3])]
+    assert sw["learning_rules"] == [{"rule": "Space each topic over several weeks", "cite": "Cepeda et al. 2006", "source": "https://rules.example.com/spacing"}]
+    _switch(
+        "2026-12-02",
+        {
+            **SWITCH,
+            "loop_coverage": {"system_design": [1, 9], "behavioral": []},
+            "learning_rules": [{"rule": "Retrieve, do not reread", "source": "http://rules.example.com/x"}, {"source": "https://rules.example.com/y"}],
+        },
+    )
+    sw = center.build(TODAY)["switch"]
+    assert sw["plan_problems"] == [
+        "loop_coverage.system_design: week 9 is not in the plan",
+        "loop_coverage: no week drills behavioral (scope and influence)",
+        "loop_coverage: no week drills technical deep dive",
+        "learning_rules[0]: source is missing or not an https link",
+        "learning_rules[1]: rule is missing",
+    ]
+    assert sw["loop_coverage"][0]["weeks"] == [1] and sw["learning_rules"][0]["source"] is None
+    _switch("2026-12-02", {"version": 1, "companies": SWITCH["companies"]})
+    assert center.build(TODAY)["switch"]["plan_problems"] == [], "a file with no weeks yet asks for no coverage"
