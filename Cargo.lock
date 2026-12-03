@@ -526,6 +526,7 @@ dependencies = [
  "base64",
  "careerbrew-memory",
  "careerbrew-policy",
+ "careerbrew-projects",
  "careerbrew-purevec",
  "careerbrew-reports",
  "careerbrew-vault",

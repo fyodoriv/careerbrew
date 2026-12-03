@@ -3837,25 +3837,30 @@ yet: `/api/ping` (the warmer state), `/api/overview`, `/api/today`,
 route.
 
 **rust-29d, Work and Dashboard views (2026-12-03, #452):** the native web
-front answers six more GET routes without Python
-(`crates/web/src/work_views.rs`): `/api/focus/<block>` for a block that does
-not exist (404, Python's text), `/api/promises` (open promises, overdue first,
-with the http(s) link rule), `/api/priority` (the ranked projects and their
-open-task counts, with `X-Careerbrew-Cache: miss`), `/api/checklist`,
-`/api/time-saved` (`careerbrew_reports::time_saved::compute`, in Python's key
-order and float `repr`) and `/api/setup`. Each serves only the data shapes it
-reads the Python way; anything else forwards: a known focus block, a
-projects file or work rows today for priority, a title with a ticket key, a
-sources, connectors, plugin lock or goals file for the checklist and Setup,
-an event log row the two readers could split differently, and a record shape
-Python would read another way. Cases: `focus-unknown-block`, `priority-*`,
-`promises-*`, `checklist-*`, `time-saved-*` and `setup-*` in
-`tests/fixtures/web/rust25-cases.json`, checked with no Python at all in
-`test_work_views_answer_like_python_with_no_python_at_all`. Still answered by
-the Python handler: `/api/work`, `/api/standup`, `/api/focus` and the known
-focus blocks, `/api/feed/asks`, `/api/jobs`, `/api/jobs/search`,
-`/api/interviews` and `/api/interviews/<company>`, `/api/review`,
-`/api/indie`, and every POST route of this group.
+front answers four more GET routes without Python
+(`crates/web/src/work_views.rs`): `/api/promises` (open promises, overdue
+first, with the http(s) link rule), `/api/priority` (`project_priority.summary`:
+open tasks, the projects that link them, task links and ticket keys, and
+today's work rows with their evidence links, through the shared
+`careerbrew_projects::project_priority` keys and matching; with
+`X-Careerbrew-Cache: miss`), `/api/checklist` (every step, the goal file and
+the user's sources and connectors lists included) and `/api/time-saved`
+(`careerbrew_reports::time_saved::compute`, in Python's key order and float
+`repr`). The shared ticket-key reader now also keeps a tracker-link key when
+a pattern names a ticket project, as Python does. Each view forwards only
+for rare shapes: a priority pattern with `[` or `**`, a non-ASCII priority
+setting, a task link stored as text, an installed plugin (the checklist's
+plugin sources), and a record shape Python would read another way. Cases:
+`priority-*` (with `priority-active`, a home in use), `promises-*`,
+`checklist-*` (with `checklist-connected` and `checklist-legacy-goal`) and
+`time-saved-*` in `tests/fixtures/web/rust25-cases.json`, checked with no
+Python at all in `test_work_views_answer_like_python_with_no_python_at_all`.
+Still answered by the Python handler: `/api/focus` and every
+`/api/focus/<block>`, `/api/setup` (the plugin list, merged policy and
+connector status), `/api/work`, `/api/standup`, `/api/feed/asks`,
+`/api/jobs`, `/api/jobs/search`, `/api/interviews` and
+`/api/interviews/<company>`, `/api/review`, `/api/indie`, and every POST
+route of this group.
 
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
 `native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
