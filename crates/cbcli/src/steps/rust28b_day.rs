@@ -28,6 +28,8 @@
 use super::start::{primary_agents, refresh_one, shown, toplevel, which, NOT_TOUCHED};
 #[path = "rust28b_day_rest.rs"]
 mod rest;
+#[path = "rust29o_day_run.rs"]
+pub(crate) mod run;
 use crate::args::Parsed;
 use crate::steps::rust14::{event_version_ok, get, inputs_ok};
 use crate::steps::rust15::{plan_locks, plan_with, step_source, Opts};

@@ -8,7 +8,7 @@ use super::Ctx;
 use crate::args::Parsed;
 
 #[path = "rust28b_day.rs"]
-mod day;
+pub(crate) mod day;
 #[path = "rust28b_fix.rs"]
 mod fix;
 #[path = "rust28b_newuser.rs"]
