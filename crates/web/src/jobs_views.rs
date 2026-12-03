@@ -368,7 +368,7 @@ fn bump<K: PartialEq>(counts: &mut Vec<(K, i64)>, key: K) {
 /// `round(k / n, 2)`, or None on a decimal tie at the third place.
 fn round2(k: usize, n: usize) -> Option<f64> {
     let scaled = k * 200;
-    if scaled % n == 0 && (scaled / n) % 2 == 1 {
+    if scaled.is_multiple_of(n) && !(scaled / n).is_multiple_of(2) {
         return None;
     }
     format!("{:.2}", k as f64 / n as f64).parse().ok()
@@ -916,7 +916,7 @@ impl Know<'_> {
         let data = self.json(&self.sub("jobs/postings.json")?, Canon::Map(Vec::new()))?;
         or_map(data)?
             .iter()
-            .map(|(_, value)| Posting::from(value))
+            .map(|(_, value)| Posting::read(value))
             .collect()
     }
 
@@ -1187,7 +1187,7 @@ const POSTING_FIELDS: [&str; 15] = [
 ];
 
 impl Posting {
-    fn from(value: &Canon) -> Option<Self> {
+    fn read(value: &Canon) -> Option<Self> {
         let Canon::Map(v) = value else { return None };
         if !plain(v)
             || v.iter()
