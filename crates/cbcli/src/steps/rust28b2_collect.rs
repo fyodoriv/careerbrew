@@ -9,8 +9,14 @@
 //! records a failing or missing tool as a source error, and ends with the
 //! run page (or, with `run_pages` off, the evidence and source error lines).
 //! Every printed line, source error and summary field goes through
-//! `privacy.redact` with the terms of `sensitive-terms.txt` and
-//! `profile.yaml`, as Python's do.
+//! `privacy.redact` with the terms of `sensitive-terms.txt`,
+//! `profile.yaml` and the installed plugins' terms files, as Python's do.
+//!
+//! rust-29a: a home with installed company plugins is served too
+//! (`careerbrew_setup::redaction`): each plugin's `evidence_sources` files
+//! add their `gh` and `git` sources after the user's, with the plugin's
+//! `origin` on each row, and a plugin policy with `agent_may_read_business`
+//! lets business text show as a terminal does (`cli.may_show_business`).
 //!
 //! It refuses (exit 64, Python runs it) for a `command` or connector
 //! source, a tool answer this port does not read or spell the same way, a
@@ -155,7 +161,6 @@ pub(super) fn own_inputs_ok(ctx: &Ctx) -> bool {
     if !super::rust14::event_version_ok()
         || !super::rust14::pinned_clock_ok()
         || !super::rust14::zone_ok(&ctx.root)
-        || !absent(&ctx.root.join("plugins.lock.json"))
     {
         return false;
     }
@@ -179,6 +184,7 @@ pub(super) fn own_inputs_ok(ctx: &Ctx) -> bool {
 
 /// One `gh` source: its `--author`, `--limit` and `GH_HOST` values.
 struct Source {
+    origin: String,
     author: String,
     limit: String,
     host: Option<String>,
@@ -186,6 +192,7 @@ struct Source {
 
 /// One `git` source: `str(repo)`, `repo.name` and its author emails.
 struct GitSource {
+    origin: String,
     repo: String,
     name: String,
     authors: Vec<String>,
@@ -197,7 +204,7 @@ enum Want {
     Git(GitSource),
 }
 
-fn source(item: &Canon) -> Option<Source> {
+fn source(item: &Canon, origin: &str) -> Option<Source> {
     let author = match get(item, "author") {
         None => "@me".to_owned(),
         Some(Canon::Str(text)) => text.clone(),
@@ -222,6 +229,7 @@ fn source(item: &Canon) -> Option<Source> {
         return None;
     }
     Some(Source {
+        origin: origin.to_owned(),
         author,
         limit,
         host,
@@ -231,7 +239,7 @@ fn source(item: &Canon) -> Option<Source> {
 /// `Path(src["path"]).expanduser()` and `src.get("authors") or []`; None
 /// for a path `pathlib` would print another way or authors that are not a
 /// list of strings.
-fn git_source(item: &Canon) -> Option<GitSource> {
+fn git_source(item: &Canon, origin: &str) -> Option<GitSource> {
     let Some(Canon::Str(raw)) = get(item, "path") else {
         return None;
     };
@@ -263,6 +271,7 @@ fn git_source(item: &Canon) -> Option<GitSource> {
         Some(_) => return None,
     };
     Some(GitSource {
+        origin: origin.to_owned(),
         repo,
         name,
         authors,
@@ -360,7 +369,7 @@ fn collect_gh(src: &Source) -> Option<Result<Vec<Canon>, String>> {
             ("state", state),
             ("draft", Canon::Bool(draft)),
             ("tags", Canon::List(tags)),
-            ("origin", Canon::Str("user".to_owned())),
+            ("origin", Canon::Str(src.origin.clone())),
         ];
         rows.push(map(pairs));
     }
@@ -574,7 +583,7 @@ fn collect_git(
         };
         let tags = tags_for(&title).into_iter().map(Canon::Str).collect();
         set(&mut pairs, "tags", Canon::List(tags));
-        set(&mut pairs, "origin", Canon::Str("user".to_owned()));
+        set(&mut pairs, "origin", Canon::Str(src.origin.clone()));
         rows.push(Canon::Map(pairs));
     }
     Some(Ok(rows))
@@ -788,6 +797,39 @@ fn memory_plan_empty(
     Some(true)
 }
 
+/// The plugin part of `evidence.sources_list()`: each `evidence_sources`
+/// file's `sources` then `connectors`, with the plugin's origin. None for a
+/// file Python reads another way or raises on.
+fn plugin_sources(
+    store: &careerbrew_vault::store::Store<'_>,
+    plugins: &[careerbrew_setup::plugins::Installed],
+) -> Option<Vec<(String, Canon)>> {
+    let mut out = Vec::new();
+    for (origin, path) in
+        careerbrew_setup::redaction::plugin_resources(plugins, "evidence_sources")?
+    {
+        let text = store.read_text(&path, None, true).ok()??;
+        if odd_text(&text) {
+            return None;
+        }
+        let data = match store.read_yaml(&path, Canon::Map(Vec::new()), true).ok()? {
+            Canon::Null => continue,
+            data @ Canon::Map(_) => data,
+            _ => return None,
+        };
+        for key in ["sources", "connectors"] {
+            match get(&data, key) {
+                None => {}
+                Some(Canon::List(items)) => {
+                    out.extend(items.iter().map(|item| (origin.clone(), item.clone())));
+                }
+                Some(_) => return None,
+            }
+        }
+    }
+    Some(out)
+}
+
 /// The usual `work collect`; None refuses.
 pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
@@ -800,24 +842,34 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     if store.encryption_enabled() && !context.key_file.is_file() {
         return None;
     }
-    for rel in [
-        "plugins.lock.json",
-        "work/connectors.yaml",
-        "work/feed/events.jsonl",
-    ] {
+    for rel in ["work/connectors.yaml", "work/feed/events.jsonl"] {
         if !absent(&root.join(rel)) {
             return None;
         }
     }
-    let terms = careerbrew_career::linkedin::sensitive_terms().ok()?;
+    // `plugins.resources("evidence_sources")` reads the base folder first.
+    if !absent(
+        &super::unowned::repo_root()?
+            .join("knowledge")
+            .join("evidence_sources"),
+    ) {
+        return None;
+    }
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let terms = careerbrew_setup::redaction::sensitive_terms(root, &plugins)?;
     let sources = read_yaml(root, "work/sources.yaml")?;
-    let items: &[Canon] = match get(&sources, "sources") {
-        None => &[],
-        Some(Canon::List(items)) => items,
+    let items: Vec<(String, Canon)> = match get(&sources, "sources") {
+        None => Vec::new(),
+        Some(Canon::List(items)) => items
+            .iter()
+            .map(|item| ("user".to_owned(), item.clone()))
+            .collect(),
         Some(_) => return None,
     };
+    let mut items = items;
+    items.extend(plugin_sources(&store, &plugins)?);
     let mut wanted = Vec::new();
-    for item in items {
+    for (origin, item) in &items {
         if !matches!(item, Canon::Map(_)) {
             return None;
         }
@@ -825,8 +877,8 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
             return None;
         };
         match kind.as_str() {
-            "gh" => wanted.push(Want::Gh(source(item)?)),
-            "git" => wanted.push(Want::Git(git_source(item)?)),
+            "gh" => wanted.push(Want::Gh(source(item, origin)?)),
+            "git" => wanted.push(Want::Git(git_source(item, origin)?)),
             other if RUN_KINDS.contains(&other) => return None,
             _ => {}
         }
@@ -882,7 +934,9 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
         }
     }
     // `_memory_notes` builds its plan only when business text may show.
-    if memory_sync && ctx.env.stdout_is_terminal {
+    let allowed = ctx.env.stdout_is_terminal
+        || careerbrew_setup::redaction::agent_may_read_business(&plugins)?;
+    if memory_sync && allowed {
         let rows: Vec<&Canon> = have
             .iter()
             .map(|(_, row)| row)

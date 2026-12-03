@@ -3784,6 +3784,22 @@ shape, and a folder in `out/reports` at the role change still run in
 Python. Tests: `crates/cbcli/tests/step_rust28a_checkup.rs` and
 `crates/cbcli/tests/step_rust28b_newuser.rs` (no Python on the native side).
 
+**rust-29a, redaction and company plugins (2026-12-03, #452).** `checkup`
+(online and `--offline`) and `work collect` now run in Rust in a home with
+a `profile.yaml`, a `sensitive-terms.txt` or installed plugins. The shared
+module `crates/setup/src/redaction.rs` reads `privacy.sensitive_terms()`,
+the plugins' terms (`machine.plugin_terms()`), `plugins.verify()`, a
+plugin's provided files and its business-read policy. Checkup scans the repo
+with the plugin terms, flags a changed plugin, counts a plugin ladder, and
+adds each plugin `checkup` step (skipped without `--allow-exec`). Rust runs
+those steps before it writes anything; Python runs them last. `work collect`
+reads plugin `evidence_sources` files after the user's sources, with the
+plugin's origin. Still in Python: a plugin evidence source in the online
+checkup, a plugin step whose command is not found or prints text that is not
+UTF-8, plugin resource folders, a sealed home with no key file, and the
+plugin wiring of `day start` and `absorb`. Tests:
+`crates/cbcli/tests/step_rust29a.rs` (no Python on the native side).
+
 **rust-28a3 (2026-12-01):** `serve` routes native as a hand-over too.
 `server.start_background` records the pid of the `careerbrew serve` process
 it starts and checks it against the port's listener. The first try (PR 433)

@@ -1,0 +1,371 @@
+//! rust-29a (issue #452): what Python's `privacy.redact` and the installed
+//! company plugins read, shared by the native CLI steps.
+//!
+//! - `sensitive_terms`: `privacy.sensitive_terms()`: the data root's
+//!   `sensitive-terms.txt`, the profile's name, employer, email and
+//!   `sensitive` list, then each plugin's terms file, longest first.
+//! - `plugin_terms`: `machine.plugin_terms()`, the terms the repo privacy
+//!   scan uses.
+//! - `plugin_resources`: the plugin part of `plugins.resources(kind)`.
+//! - `verify`: `plugins.verify()`, each plugin's files against the hash
+//!   the lock keeps.
+//! - `exec_allowed`, `origin`: lock entry fields.
+//! - `agent_may_read_business`: the merged plugin policy field
+//!   (`plugins.effective_policy`).
+//!
+//! The redaction itself is `careerbrew_policy::outputs::redact`; the lock
+//! and manifest reader is `plugins::installed`.
+//!
+//! Every reader returns None when an input could read differently from
+//! Python; the caller then refuses (exit 64) and Python runs the command:
+//! - a terms file with a line break `str.splitlines` reads and `lines` does
+//!   not, or a plugin terms file that looks sealed;
+//! - a profile that is not a map, or a `sensitive` value Python iterates
+//!   another way;
+//! - a `provides` pattern other than a plain path or one `*` in its last
+//!   part, a match that is a folder, a symlink or a hidden name;
+//! - a plugin tree with a symlink or a name that is not UTF-8 (Python's
+//!   `rglob` and `is_file` see those another way).
+use crate::plugins::Installed;
+use careerbrew_vault::canon::Canon;
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+
+/// `privacy.TEMPLATE_PLACEHOLDERS`.
+const PLACEHOLDERS: &[&str] = &["Your Name", "Your Employer"];
+
+/// The installed plugins (`plugins.installed()`); None when the lock or a
+/// manifest is one the setup crate refuses.
+pub fn installed() -> Option<Vec<Installed>> {
+    crate::plugins::installed().ok()
+}
+
+/// `str.isspace` for one char (what `str.strip()` drops).
+pub fn py_space(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n'
+            | '\u{b}'
+            | '\u{c}'
+            | '\r'
+            | '\u{1c}'..='\u{1f}'
+            | ' '
+            | '\u{85}'
+            | '\u{a0}'
+            | '\u{1680}'
+            | '\u{2000}'..='\u{200a}'
+            | '\u{2028}'
+            | '\u{2029}'
+            | '\u{202f}'
+            | '\u{205f}'
+            | '\u{3000}'
+    )
+}
+
+/// `store.read_text(path)` (a key is made when the store needs one).
+fn read_text(path: &Path) -> Option<String> {
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    Some(
+        context
+            .store()
+            .read_text(path, None, true)
+            .ok()?
+            .unwrap_or_default(),
+    )
+}
+
+/// True when `str.splitlines` would split where `split_terminator('\n')`
+/// does not.
+fn odd_breaks(text: &str) -> bool {
+    text.contains([
+        '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
+    ])
+}
+
+/// The stripped lines of a terms file that are not blank or comments, with
+/// at least `min` characters (`privacy._read_terms` keeps 3 and up,
+/// `machine.plugin_terms` keeps every length).
+pub fn term_lines(text: &str, min: usize) -> Option<Vec<String>> {
+    if odd_breaks(text) {
+        return None;
+    }
+    Some(
+        text.split_terminator('\n')
+            .map(|line| line.trim_matches(py_space))
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .filter(|line| line.chars().count() >= min)
+            .map(str::to_owned)
+            .collect(),
+    )
+}
+
+/// A plugin's terms file (`sensitive_terms_path`): `str(root / terms) if
+/// terms else None`. The outer None refuses a value that is not text.
+pub fn terms_path(plugin: &Installed) -> Option<Option<PathBuf>> {
+    match plugin.manifest.get("sensitive_terms") {
+        None | Some(Value::Null) | Some(Value::Bool(false)) => Some(None),
+        Some(Value::String(rel)) if rel.is_empty() => Some(None),
+        Some(Value::String(rel)) => Some(Some(plugin.root.join(rel))),
+        Some(_) => None,
+    }
+}
+
+/// `privacy._read_terms(path)` through the store.
+fn read_terms(path: &Path) -> Option<Vec<String>> {
+    if !path.exists() {
+        return Some(Vec::new());
+    }
+    term_lines(&read_text(path)?, 3)
+}
+
+/// `store.read_yaml(profile.yaml, {}) or {}` as a map; None for a value
+/// Python would not read as one.
+fn profile(root: &Path) -> Option<serde_json::Map<String, Value>> {
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let raw = context
+        .store()
+        .read_yaml(&root.join("profile.yaml"), Canon::Map(Vec::new()), true)
+        .ok()?;
+    match crate::value::from_canon(&raw) {
+        Value::Object(map) => Some(map),
+        Value::Null | Value::Bool(false) => Some(Default::default()),
+        Value::String(text) if text.is_empty() => Some(Default::default()),
+        Value::Array(items) if items.is_empty() => Some(Default::default()),
+        _ => None,
+    }
+}
+
+/// `privacy.sensitive_terms()` for the data root `root` and the installed
+/// `plugins`: every term once, longest first. Python sorts a set, so terms
+/// of one length keep no set order there; here they keep file order.
+pub fn sensitive_terms(root: &Path, plugins: &[Installed]) -> Option<Vec<String>> {
+    let mut terms = read_terms(&root.join("sensitive-terms.txt"))?;
+    let profile = profile(root)?;
+    for key in ["name", "employer", "email"] {
+        if let Some(Value::String(text)) = profile.get(key) {
+            if text.chars().count() >= 3 && !PLACEHOLDERS.contains(&text.as_str()) {
+                terms.push(text.clone());
+            }
+        }
+    }
+    match profile.get("sensitive") {
+        None | Some(Value::Null) | Some(Value::Bool(false)) => {}
+        // A string iterates as one-character items, all too short.
+        Some(Value::String(_)) => {}
+        Some(Value::Object(map)) if map.is_empty() => {}
+        Some(Value::Array(items)) => {
+            for item in items {
+                if let Value::String(text) = item {
+                    if text.chars().count() >= 3 {
+                        terms.push(text.clone());
+                    }
+                }
+            }
+        }
+        Some(_) => return None,
+    }
+    for plugin in plugins {
+        if let Some(path) = terms_path(plugin)? {
+            terms.extend(read_terms(&path)?);
+        }
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    terms.retain(|term| seen.insert(term.clone()));
+    terms.sort_by_key(|term| std::cmp::Reverse(term.chars().count()));
+    Some(terms)
+}
+
+/// `machine.plugin_terms()`: every plugin's terms (any length), in lock
+/// order, read as plain text. A missing file raises in Python: None.
+pub fn plugin_terms(plugins: &[Installed]) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    for plugin in plugins {
+        if let Some(path) = terms_path(plugin)? {
+            let text = std::fs::read_to_string(path).ok()?;
+            if text.starts_with("gAAAAA") || text.starts_with("CBV1\n") {
+                return None;
+            }
+            out.extend(term_lines(&text, 1)?);
+        }
+    }
+    Some(out)
+}
+
+/// The matches of one `Path.glob(pattern)` under `root`, sorted; None for a
+/// pattern or a tree this port does not read like `pathlib`.
+fn glob(root: &Path, pattern: &str) -> Option<Vec<PathBuf>> {
+    if pattern.starts_with('/') || pattern.contains(['?', '[', ']', '\\']) {
+        return None;
+    }
+    let parts: Vec<&str> = pattern.split('/').collect();
+    let (last, dirs) = parts.split_last()?;
+    let mut at = root.to_path_buf();
+    for part in dirs {
+        if part.is_empty() || *part == "." || *part == ".." || part.contains('*') {
+            return None;
+        }
+        at = at.join(part);
+        match std::fs::symlink_metadata(&at) {
+            Err(_) => return Some(Vec::new()),
+            Ok(meta) if meta.file_type().is_symlink() => return None,
+            Ok(meta) if !meta.is_dir() => return Some(Vec::new()),
+            Ok(_) => {}
+        }
+    }
+    if last.is_empty() || *last == "." || *last == ".." {
+        return None;
+    }
+    let stars = last.matches('*').count();
+    if stars == 0 {
+        let path = at.join(last);
+        return match std::fs::symlink_metadata(&path) {
+            Err(_) => Some(Vec::new()),
+            Ok(meta) if meta.file_type().is_symlink() => None,
+            Ok(_) => Some(vec![path]),
+        };
+    }
+    if stars > 1 {
+        return None;
+    }
+    let (prefix, suffix) = last.split_once('*')?;
+    let Ok(entries) = std::fs::read_dir(&at) else {
+        return Some(Vec::new());
+    };
+    let mut out = Vec::new();
+    for entry in entries {
+        let entry = entry.ok()?;
+        let name = entry.file_name().into_string().ok()?;
+        if name.starts_with('.') {
+            return None; // `pathlib` and `glob` differ on hidden names
+        }
+        if name.len() >= prefix.len() + suffix.len()
+            && name.starts_with(prefix)
+            && name.ends_with(suffix)
+        {
+            out.push(at.join(&name));
+        }
+    }
+    out.sort();
+    Some(out)
+}
+
+/// A lock entry's `origin` (`plugin:<name>`).
+pub fn origin(plugin: &Installed) -> Option<String> {
+    plugin
+        .entry
+        .get("origin")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
+/// A lock entry's `exec_allowed`, read as Python's truth test; None for a
+/// value this port does not read.
+pub fn exec_allowed(plugin: &Installed) -> Option<bool> {
+    match plugin.entry.get("exec_allowed") {
+        None | Some(Value::Null) => Some(false),
+        Some(Value::Bool(allowed)) => Some(*allowed),
+        Some(_) => None,
+    }
+}
+
+/// `plugins.resources(kind)`'s plugin part: (origin, file) for each file a
+/// plugin provides, in lock order.
+pub fn plugin_resources(plugins: &[Installed], kind: &str) -> Option<Vec<(String, PathBuf)>> {
+    let mut out = Vec::new();
+    for plugin in plugins {
+        let rel = match plugin.manifest.get("provides") {
+            None | Some(Value::Null) => continue,
+            Some(Value::Object(map)) => map.get(kind),
+            Some(_) => return None,
+        };
+        let items: Vec<String> = match rel {
+            None | Some(Value::Null) | Some(Value::Bool(false)) => continue,
+            Some(Value::String(text)) if text.is_empty() => continue,
+            Some(Value::String(text)) => vec![text.clone()],
+            Some(Value::Array(items)) if items.is_empty() => continue,
+            Some(Value::Array(items)) => items
+                .iter()
+                .map(|item| item.as_str().map(str::to_owned))
+                .collect::<Option<_>>()?,
+            Some(_) => return None,
+        };
+        let origin = origin(plugin)?;
+        for item in items {
+            for found in glob(&plugin.root, &item)? {
+                let meta = std::fs::symlink_metadata(&found).ok()?;
+                if meta.is_dir() {
+                    return None; // Python reads the folder with `rglob`
+                }
+                if meta.is_file() {
+                    out.push((origin.clone(), found));
+                }
+            }
+        }
+    }
+    Some(out)
+}
+
+/// True when every entry under `dir` is a plain file or folder with a
+/// UTF-8 name: then the setup crate's `tree_hash` reads it as Python does.
+fn plain_tree(dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    for entry in entries {
+        let Ok(entry) = entry else {
+            return false;
+        };
+        if entry.file_name().to_str().is_none() {
+            return false;
+        }
+        let Ok(meta) = std::fs::symlink_metadata(entry.path()) else {
+            return false;
+        };
+        if meta.file_type().is_symlink() {
+            return false;
+        }
+        if meta.is_dir() && !plain_tree(&entry.path()) {
+            return false;
+        }
+        if !meta.is_dir() && !meta.is_file() {
+            return false;
+        }
+    }
+    true
+}
+
+/// `plugins.verify()`: (name, files unchanged) per plugin, in lock order.
+pub fn verify(plugins: &[Installed]) -> Option<Vec<(String, bool)>> {
+    let mut out = Vec::new();
+    for plugin in plugins {
+        // `".git" not in p.parts` reads the whole path in Python.
+        if plugin
+            .root
+            .components()
+            .any(|part| part.as_os_str() == ".git")
+        {
+            return None;
+        }
+        let meta = std::fs::symlink_metadata(&plugin.root).ok()?;
+        if !meta.is_dir() || !plain_tree(&plugin.root) {
+            return None;
+        }
+        let want = plugin.entry.get("tree_sha256")?.as_str()?;
+        let have = crate::plugins::tree_hash(&plugin.root).ok()?;
+        out.push((plugin.name.clone(), have == want));
+    }
+    Some(out)
+}
+
+/// `bool(plugins.effective_policy().get("agent_may_read_business"))`.
+pub fn agent_may_read_business(plugins: &[Installed]) -> Option<bool> {
+    if plugins.is_empty() {
+        return Some(false);
+    }
+    let policy = crate::plugins::effective_policy().ok()?;
+    match policy.get("agent_may_read_business") {
+        None | Some(Value::Null) => Some(false),
+        Some(Value::Bool(value)) => Some(*value),
+        Some(_) => None,
+    }
+}

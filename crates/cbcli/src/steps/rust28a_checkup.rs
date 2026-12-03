@@ -2,20 +2,33 @@
 //! `runs.checkup`, `report.finish`; issue #452).
 //!
 //! It serves the usual personal-machine run natively: a personal role, no
-//! redaction input (so no plugin: no plugin steps and no changed plugin
-//! files), no `work/projects.yaml` (no stale source), a clean privacy scan
-//! of the checkout with no terms, and a promo coverage `promo.assess` reads
-//! as Rust does (`rust18::assessment`). It writes `checkup.json`, the
-//! `checkup` event row and the run page as Python does.
+//! `work/projects.yaml` (no stale source), a clean privacy scan of the
+//! checkout, and a promo coverage `promo.assess` reads as Rust does
+//! (`rust18::assessment`). It writes `checkup.json`, the `checkup` event
+//! row and the run page as Python does.
+//!
+//! rust-29a: a `profile.yaml`, a `sensitive-terms.txt` and installed
+//! company plugins are served too (`careerbrew_setup::redaction`). Every
+//! printed line and page field goes through `privacy.redact` with
+//! `privacy.sensitive_terms()`; the repo scan uses the plugins' terms
+//! (`machine.plugin_terms()`); the plugin row compares each plugin's files
+//! with the lock (`plugins.verify()`); a plugin ladder counts for promo
+//! coverage; and each plugin `checkup` step adds its row (skipped without
+//! `--allow-exec`, else its command runs in the plugin folder). The plugin
+//! commands run before this run writes anything, so a refusal never leaves
+//! a half run; Python runs them last.
 //!
 //! Every other run returns None, and `rust28a` hands it over to the
 //! checkout's Python as before: a run without `--offline` that has an
-//! evidence source to read (see `collect_free`), a corporate role, a plugin or profile, a projects
-//! file, a privacy finding or an unfinished scan, an unknown ladder or
-//! level, long-term goals, a `checkup.json` that is not a map with a number
-//! or null `coverage`, a coverage that sits on a rounding tie, a venv
-//! Python built for another CPU than this binary, and a clock, zone or data
-//! root Python could read another way.
+//! evidence source to read (see `collect_free`), a corporate role, a
+//! projects file, a privacy finding or an unfinished scan, an unknown
+//! ladder or level, long-term goals, a `checkup.json` that is not a map
+//! with a number or null `coverage`, a coverage that sits on a rounding
+//! tie, a venv Python built for another CPU than this binary, a plugin or
+//! terms input `careerbrew_setup::redaction` refuses, a plugin step whose
+//! command is not found or prints text that is not UTF-8, a sealed home
+//! with no key file, and a clock, zone or data root Python could read
+//! another way.
 //!
 //! Without `--offline` the evidence collect runs too (`checkup.collect_step`,
 //! `evidence.collect`). It is served when there is nothing to read: a
@@ -33,10 +46,12 @@ use super::super::unowned::{
 use super::super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
-use careerbrew_setup::serde_json::json;
+use careerbrew_setup::plugins::Installed;
+use careerbrew_setup::redaction;
+use careerbrew_setup::serde_json::{json, Value};
 use careerbrew_setup::value;
 use careerbrew_vault::canon::Canon;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const TITLE: &str = "careerbrew checkup";
 const AGAIN_OFFLINE: &str = "careerbrew checkup --offline";
@@ -169,16 +184,181 @@ fn no_entries(store: &careerbrew_vault::store::Store, path: &Path, key: &str) ->
     }
 }
 
+/// True when no plugin evidence file lists a source or connector: each
+/// file a plugin provides as `evidence_sources` reads as null or as a map
+/// whose `sources` and `connectors` are absent or empty lists.
+fn plugin_sources_free(store: &careerbrew_vault::store::Store, plugins: &[Installed]) -> bool {
+    let Some(files) = redaction::plugin_resources(plugins, "evidence_sources") else {
+        return false;
+    };
+    files.iter().all(
+        |(_, path)| match store.read_yaml(path, Canon::Map(Vec::new()), true) {
+            Ok(Canon::Null) => true,
+            Ok(Canon::Map(pairs)) => ["sources", "connectors"].iter().all(|key| {
+                match pairs
+                    .iter()
+                    .find(|(k, _)| matches!(k, Canon::Str(name) if name == key))
+                {
+                    None => true,
+                    Some((_, Canon::List(items))) => items.is_empty(),
+                    Some(_) => false,
+                }
+            }),
+            _ => false,
+        },
+    )
+}
+
 /// True when `evidence.collect` has no source to read: the user sources
-/// and connectors files list none (`careerbrew init` writes
-/// `sources: []`), and there is no base evidence folder and no work feed.
-/// (The caller refuses any plugin.)
-fn collect_free(store: &careerbrew_vault::store::Store, ctx: &Ctx, repo: &Path) -> bool {
+/// and connectors files and the plugin evidence files list none
+/// (`careerbrew init` writes `sources: []`), and there is no base evidence
+/// folder and no work feed.
+fn collect_free(
+    store: &careerbrew_vault::store::Store,
+    ctx: &Ctx,
+    repo: &Path,
+    plugins: &[Installed],
+) -> bool {
     let work = ctx.root.join("work");
     no_entries(store, &work.join("sources.yaml"), "sources")
         && no_entries(store, &work.join("connectors.yaml"), "connectors")
         && absent(&work.join("feed").join("events.jsonl"))
         && absent(&repo.join("knowledge").join("evidence_sources"))
+        && plugin_sources_free(store, plugins)
+}
+
+/// One plugin `checkup` step (`checkup.plugin_steps`): skipped for a plugin
+/// installed without `--allow-exec`, else its command.
+enum PluginStep {
+    Skip(String),
+    Run {
+        name: String,
+        program: PathBuf,
+        argv: Vec<String>,
+        cwd: PathBuf,
+    },
+}
+
+/// The file `subprocess.run` would start for `program` with `cwd`: a path
+/// with a slash is read from `cwd`, a bare name from `PATH`. None when it
+/// finds no file it may run (Python raises), or `PATH` has an entry that
+/// is empty or relative.
+fn resolve(program: &str, cwd: &Path) -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let runnable = |path: &Path| {
+        std::fs::metadata(path)
+            .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+    };
+    if program.is_empty() {
+        return None;
+    }
+    if program.contains('/') {
+        let path = if program.starts_with('/') {
+            PathBuf::from(program)
+        } else {
+            cwd.join(program)
+        };
+        return runnable(&path).then_some(path);
+    }
+    let search = std::env::var("PATH").ok()?;
+    for dir in search.split(':') {
+        if !dir.starts_with('/') {
+            return None;
+        }
+        let path = Path::new(dir).join(program);
+        if runnable(&path) {
+            return Some(path);
+        }
+    }
+    None
+}
+
+/// Every plugin's `checkup` steps in lock order; None for a shape Python
+/// reads another way or raises on.
+fn plugin_steps(plugins: &[Installed]) -> Option<Vec<PluginStep>> {
+    let mut out = Vec::new();
+    for plugin in plugins {
+        let list = match plugin.manifest.get("checkup") {
+            None | Some(Value::Null) | Some(Value::Bool(false)) => continue,
+            Some(Value::String(text)) if text.is_empty() => continue,
+            Some(Value::Object(map)) if map.is_empty() => continue,
+            Some(Value::Array(items)) => items,
+            Some(_) => return None,
+        };
+        let owner = plugin.entry.get("name")?.as_str()?;
+        let allowed = redaction::exec_allowed(plugin)?;
+        for step in list {
+            let step = step.as_object()?;
+            let label = match step.get("name") {
+                None => "step",
+                Some(Value::String(text)) => text.as_str(),
+                Some(_) => return None,
+            };
+            let name = format!("{owner}: {label}");
+            if !allowed {
+                out.push(PluginStep::Skip(name));
+                continue;
+            }
+            let argv: Vec<String> = match step.get("run") {
+                Some(Value::Array(items)) if !items.is_empty() => items
+                    .iter()
+                    .map(|item| item.as_str().map(str::to_owned))
+                    .collect::<Option<_>>()?,
+                _ => return None,
+            };
+            if argv.iter().any(|arg| arg.contains('\0')) {
+                return None;
+            }
+            let program = resolve(&argv[0], &plugin.root)?;
+            out.push(PluginStep::Run {
+                name,
+                program,
+                argv,
+                cwd: plugin.root.clone(),
+            });
+        }
+    }
+    Some(out)
+}
+
+/// Runs one plugin step as `subprocess.run(..., capture_output=True,
+/// text=True)` does and returns its row; None when its output is not UTF-8
+/// (Python raises) or it cannot start.
+fn plugin_row(step: &PluginStep) -> Option<CheckRow> {
+    use std::os::unix::process::{CommandExt, ExitStatusExt};
+    let (name, program, argv, cwd) = match step {
+        PluginStep::Skip(name) => {
+            return Some(row(
+                &format!("{name} (skipped: plugin installed without --allow-exec)"),
+                true,
+                "",
+            ))
+        }
+        PluginStep::Run {
+            name,
+            program,
+            argv,
+            cwd,
+        } => (name, program, argv, cwd),
+    };
+    let out = std::process::Command::new(program)
+        .arg0(&argv[0])
+        .args(&argv[1..])
+        .current_dir(cwd)
+        .stdin(std::process::Stdio::inherit())
+        .output()
+        .ok()?;
+    String::from_utf8(out.stdout).ok()?;
+    String::from_utf8(out.stderr).ok()?;
+    let code = match out.status.code() {
+        Some(code) => code,
+        None => -out.status.signal()?,
+    };
+    Some(if code == 0 {
+        row(name, true, "")
+    } else {
+        row(name, false, &format!("exit {code}"))
+    })
 }
 
 /// `evidence._existing_ids()`: every stored row must be a JSON object with
@@ -214,7 +394,7 @@ fn stored_ids_ok(store: &careerbrew_vault::store::Store, path: &Path) -> Option<
 /// Runs `checkup` natively; None hands it over to Python.
 pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let offline = args.flag("offline");
-    if ctx.redact_inputs_present() || !review_clock_ok() {
+    if !review_clock_ok() {
         return None;
     }
     if careerbrew_setup::machine::role().ok()? == "corporate" {
@@ -226,6 +406,17 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
+    if store.encryption_enabled() && !context.key_file.is_file() {
+        return None;
+    }
+    let plugins = redaction::installed()?;
+    let terms = redaction::sensitive_terms(&ctx.root, &plugins)?;
+    let scan_terms = redaction::plugin_terms(&plugins)?;
+    let changed = redaction::verify(&plugins)?
+        .iter()
+        .filter(|(_, same)| !same)
+        .count();
+    let steps = plugin_steps(&plugins)?;
     let settings = match store
         .read_yaml(
             &ctx.root.join("settings.yaml"),
@@ -253,13 +444,13 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let arch = arch_row()?;
     let repo = repo_root()?;
     if !offline {
-        if !collect_free(&store, ctx, &repo) {
+        if !collect_free(&store, ctx, &repo, &plugins) {
             return None;
         }
         stored_ids_ok(&store, &ctx.root.join("work").join("evidence.jsonl"))?;
     }
     let web = repo.join("web").join("dist").join("index.html").exists();
-    let scan = careerbrew_setup::leak_check::scan_repo(&repo, false, &[]);
+    let scan = careerbrew_setup::leak_check::scan_repo(&repo, false, &scan_terms);
     if !scan.findings.is_empty() {
         return None;
     }
@@ -286,7 +477,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ),
     };
 
-    let rows = vec![
+    let mut rows = vec![
         row("project sources fresh (0 stale)", true, ""),
         row("pull-only clone (personal role: not required)", true, ""),
         row(
@@ -304,7 +495,15 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 "cd web && npm ci && npm run build"
             },
         ),
-        row("plugin files unchanged (0 changed)", true, ""),
+        row(
+            &format!("plugin files unchanged ({changed} changed)"),
+            changed == 0,
+            if changed == 0 {
+                ""
+            } else {
+                "careerbrew plugin refresh"
+            },
+        ),
         row(
             "corporate readiness (personal role: not required)",
             true,
@@ -327,6 +526,10 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         },
         row(&format!("promo coverage {pct:.0}% ({delta})"), true, ""),
     ];
+    // `checkup.plugin_steps`, run before any write (see the module notes).
+    for step in &steps {
+        rows.push(plugin_row(step)?);
+    }
 
     if !offline {
         // `evidence.collect` with no source: the folders `paths.sub` makes,
@@ -377,7 +580,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         again: if offline { AGAIN_OFFLINE } else { AGAIN_ONLINE },
         pass: "pass",
         headline: format!("checkup: {}/{total} passed", total - bad),
-        terms: &[],
+        terms: &terms,
     };
     finish_checks(ctx, &checks, &rows, pages, &kept, &root_text)
 }
