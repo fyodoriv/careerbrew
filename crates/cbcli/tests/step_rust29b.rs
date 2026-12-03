@@ -363,3 +363,266 @@ fn device_sign_in_and_feed_rules_stay_with_python() {
     with_env(&mut h, "SYNTH_TOKEN", "synthetic-token");
     assert!(!assert_same(&h, &COLLECT, false, "feed rules"));
 }
+
+/// A team roster the feed reads cleanly changes no Slack or PagerDuty
+/// evidence: it only turns a `noise` triage into `fyi`. One `team.load`
+/// cannot read stays with Python.
+#[test]
+fn a_team_roster_keeps_slack_and_pagerduty_native() {
+    strict(NOW);
+    const BOTH: (&str, &str) = (
+        "work/connectors.yaml",
+        "connectors:\n\
+         - kind: slack\n  token: env:SYNTH_TOKEN\n\
+         - kind: pagerduty\n  token: env:SYNTH_TOKEN\n  days: 0\n  feed_days: 3\n",
+    );
+    const TEAM: (&str, &str) = (
+        "work/team.yaml",
+        "team:\n- name: Synth Mate\n  chat: U0SYNTH\n  login: synth-mate\n- name: Other Synth\n",
+    );
+    let slack = r#"{"ok": true, "messages": {"matches": [
+      {"ts": "1763542800.123456", "channel": {"id": "C1", "name": "team-synth"}, "user": "U0SYNTH",
+       "text": "thanks <@U0SYNTH> and Synth Mate for the review"}
+    ]}}"#;
+    let entries = r#"{"log_entries": [
+      {"id": "L1", "type": "acknowledge_log_entry", "agent": {"id": "PSYNTH1"}, "created_at": "2026-11-19T10:00:00Z",
+       "incident": {"id": "I1", "summary": "Synth Mate paged about latency"}}
+    ], "more": false}"#;
+    let answers = [
+        ("slack.com/api_search.messages.json", slack),
+        (
+            "api.pagerduty.com/users_me.json",
+            r#"{"user": {"id": "PSYNTH1"}}"#,
+        ),
+        ("api.pagerduty.com/users_PSYNTH1_log_entries.json", entries),
+    ];
+    let mut h = home("rust29b-team", &[LINES, PLAIN, BOTH, TEAM]);
+    fixtures(&mut h, &answers);
+    with_env(&mut h, "SYNTH_TOKEN", "synthetic-token");
+    assert_same(&h, &COLLECT, true, "slack and pagerduty with a roster");
+    no_python(&mut h);
+    assert_same(&h, &COLLECT, true, "with a roster, without python");
+
+    const BAD: (&str, &str) = ("work/team.yaml", "team: 5\n");
+    let mut h = home("rust29b-team-bad", &[LINES, PLAIN, BOTH, BAD]);
+    fixtures(&mut h, &answers);
+    with_env(&mut h, "SYNTH_TOKEN", "synthetic-token");
+    assert!(!assert_same(
+        &h,
+        &COLLECT,
+        false,
+        "a roster team.load cannot read"
+    ));
+}
+
+/// A fixtures folder named in an odd form no longer stops a run with no
+/// connector: only a connector reads it.
+#[test]
+fn an_odd_fixtures_folder_leaves_other_sources_native() {
+    strict(NOW);
+    const COMMAND: (&str, &str) = ("work/sources.yaml", "sources:\n- kind: command\n");
+    let mut h = home("rust29b-odd-fixtures", &[LINES, PLAIN, COMMAND]);
+    with_env(&mut h, "CAREERBREW_HTTP_FIXTURES", "relative/fixtures");
+    assert_same(&h, &COLLECT, true, "command source with relative fixtures");
+}
+
+// ---------- the real network path: a local HTTP server ----------
+
+/// One answer of the local server: the status line text, extra header
+/// lines and the body.
+struct Reply {
+    status: &'static str,
+    extra: String,
+    body: String,
+}
+
+fn reply(status: &'static str, body: &str) -> Reply {
+    Reply {
+        status,
+        extra: String::new(),
+        body: body.to_owned(),
+    }
+}
+
+/// Serves plain HTTP on 127.0.0.1 (Python's `check_host` allows local
+/// hosts) until the test process ends. `answer` gets the request path
+/// (no query) and its `Accept` header. Returns the base URL.
+fn server<F>(answer: F) -> String
+where
+    F: Fn(&str, &str) -> Reply + Send + 'static,
+{
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else {
+                continue;
+            };
+            let Ok(clone) = stream.try_clone() else {
+                continue;
+            };
+            let mut reader = BufReader::new(clone);
+            let mut first = String::new();
+            if reader.read_line(&mut first).is_err() {
+                continue;
+            }
+            let target = first.split_whitespace().nth(1).unwrap_or("").to_owned();
+            let path = target.split('?').next().unwrap_or("").to_owned();
+            let mut accept = String::new();
+            loop {
+                let mut line = String::new();
+                match reader.read_line(&mut line) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {}
+                }
+                let line = line.trim_end();
+                if line.is_empty() {
+                    break;
+                }
+                if let Some((name, value)) = line.split_once(':') {
+                    if name.eq_ignore_ascii_case("accept") {
+                        value.trim().clone_into(&mut accept);
+                    }
+                }
+            }
+            let Reply {
+                status,
+                extra,
+                body,
+            } = answer(&path, &accept);
+            let text = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n{extra}\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(text.as_bytes());
+            let _ = stream.flush();
+        }
+    });
+    format!("http://127.0.0.1:{port}")
+}
+
+fn leak(text: String) -> &'static str {
+    Box::leak(text.into_boxed_str())
+}
+
+/// A home whose connectors file is `connectors` (built at runtime with the
+/// server's URL) and whose token is a synthetic variable. No
+/// `CAREERBREW_HTTP_FIXTURES`: every side makes real requests.
+fn net_home(id: &'static str, connectors: String) -> Home {
+    let files: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
+        LINES,
+        PLAIN,
+        ("work/connectors.yaml", leak(connectors)),
+    ]));
+    let mut h = home(id, files);
+    with_env(&mut h, "SYNTH_TOKEN", "synthetic-token");
+    h
+}
+
+const PR_SEARCH: &str = r#"{"items": [
+ {"id": 201, "title": "feat: synthetic local server", "created_at": "2026-11-18T10:00:00Z",
+  "html_url": "https://github.example.test/synth/repo/pull/9", "draft": false, "state": "closed",
+  "pull_request": {"merged_at": "2026-11-19T10:00:00Z"}}
+]}"#;
+
+fn github_at(base: &str) -> String {
+    format!("connectors:\n- kind: github\n  api: {base}\n  token: env:SYNTH_TOKEN\n  user: synth-user\n")
+}
+
+/// A 200 JSON answer over the real client: served natively, alone too.
+#[test]
+fn network_json_answer_is_native() {
+    strict(NOW);
+    let base = server(|path, _| match path {
+        "/search/issues" => reply("200 OK", PR_SEARCH),
+        _ => reply("404 Not Found", "{}"),
+    });
+    let mut h = net_home("rust29b-net-ok", github_at(&base));
+    assert_same(&h, &COLLECT, true, "network json");
+    no_python(&mut h);
+    assert_same(&h, &COLLECT, true, "network json without python");
+}
+
+/// A 401 and a 404 with their reason phrases are the source errors
+/// `HTTP Error <code>: <reason>`, as urllib prints them.
+#[test]
+fn network_http_errors_are_source_errors() {
+    strict(NOW);
+    let base = server(|path, _| match path {
+        "/search/issues" => reply("401 Unauthorized", r#"{"message": "Bad credentials"}"#),
+        "/me/calendarView" => reply("404 Not Found", r#"{"error": "synthetic"}"#),
+        _ => reply("500 Internal Server Error", "{}"),
+    });
+    let mut h = net_home(
+        "rust29b-net-errors",
+        format!(
+            "{}- kind: outlook\n  api: {base}\n  token: env:SYNTH_TOKEN\n",
+            github_at(&base)
+        ),
+    );
+    assert_same(&h, &COLLECT, true, "network 401 and 404");
+    no_python(&mut h);
+    assert_same(&h, &COLLECT, true, "network 401 and 404 without python");
+}
+
+/// PagerDuty's own `Accept` header replaces the JSON default: the server
+/// answers 406 to any other, so a wrong header shows as a source error
+/// Python does not record.
+#[test]
+fn network_pagerduty_sends_its_accept_header() {
+    strict(NOW);
+    let base = server(|path, accept| {
+        if accept != "application/vnd.pagerduty+json;version=2" {
+            return reply("406 Not Acceptable", "{}");
+        }
+        match path {
+            "/users/me" => reply("200 OK", r#"{"user": {"id": "PSYNTH1"}}"#),
+            "/users/PSYNTH1/log_entries" => reply(
+                "200 OK",
+                r#"{"log_entries": [{"id": "L1", "type": "resolve_log_entry", "agent": {"id": "PSYNTH1"},
+                  "created_at": "2026-11-19T10:00:00Z", "incident": {"id": "I1", "summary": "Synthetic page"}}],
+                  "more": false}"#,
+            ),
+            _ => reply("404 Not Found", "{}"),
+        }
+    });
+    let mut h = net_home(
+        "rust29b-net-pagerduty",
+        format!(
+            "connectors:\n- kind: pagerduty\n  api: {base}\n  token: env:SYNTH_TOKEN\n  days: 0\n  feed_days: 3\n"
+        ),
+    );
+    assert_same(&h, &COLLECT, true, "network pagerduty");
+    no_python(&mut h);
+    assert_same(&h, &COLLECT, true, "network pagerduty without python");
+}
+
+/// Python keeps what this client does not answer the same way: a redirect
+/// (urllib follows it), a proxy variable (urllib uses it), and a 200 that
+/// is not JSON (Python records its own parse error).
+#[test]
+fn network_redirect_proxy_and_non_json_stay_with_python() {
+    strict(NOW);
+    let base = server(|path, _| match path {
+        "/search/issues" => Reply {
+            status: "301 Moved Permanently",
+            extra: "Location: /moved/search/issues\r\n".to_owned(),
+            body: "{}".to_owned(),
+        },
+        "/moved/search/issues" | "/ok/search/issues" => reply("200 OK", PR_SEARCH),
+        "/text/search/issues" => reply("200 OK", "<html>synthetic</html>"),
+        _ => reply("404 Not Found", "{}"),
+    });
+    let h = net_home("rust29b-net-redirect", github_at(&base));
+    assert!(!assert_same(&h, &COLLECT, false, "network redirect"));
+
+    let mut h = net_home("rust29b-net-proxy", github_at(&format!("{base}/ok")));
+    // The URL is plain HTTP, so urllib skips this HTTPS proxy and connects
+    // directly; the native side still refuses any proxy variable.
+    with_env(&mut h, "https_proxy", "http://127.0.0.1:9");
+    assert!(!assert_same(&h, &COLLECT, false, "network proxy variable"));
+
+    let h = net_home("rust29b-net-text", github_at(&format!("{base}/text")));
+    assert!(!assert_same(&h, &COLLECT, false, "network non-json"));
+}

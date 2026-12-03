@@ -4081,11 +4081,18 @@ Python records. HTTP answers come from the recorded fixtures that
 `CAREERBREW_HTTP_FIXTURES` names, else from one HTTPS GET through
 `careerbrew_sources::net` (`ureq` with rustls, no redirects). Python still
 runs: an `outlook` device sign-in (it refreshes and stores a token), Slack
-or PagerDuty with `work/feed-rules.yaml`, `work/team.yaml` or a marked feed
-row (the port knows only the built-in feed rules), a proxy in the
-environment, a redirect, a transport or TLS error, a non-JSON answer, a
-field of a type Python would print or compare another way, and a stamp
-outside the plain ISO forms. Tests: `crates/cbcli/tests/step_rust29b.rs`.
+or PagerDuty with `work/feed-rules.yaml` or a marked feed row (the port
+knows only the built-in feed rules), a `work/team.yaml` that `team.load`
+cannot read (a readable roster only turns `noise` into `fyi`, which
+neither recognition nor evidence reads, so it stays native), a proxy in
+the environment or, on macOS, an HTTP or HTTPS proxy turned on in the
+system settings (`scutil --proxy`; urllib reads them through `_scproxy`), a
+redirect, a transport or TLS error, a non-JSON answer, a field of a type
+Python would print or compare another way, and a stamp outside the plain
+ISO forms. Only a run with a connector reads `CAREERBREW_HTTP_FIXTURES`.
+Tests: `crates/cbcli/tests/step_rust29b.rs`, recorded answers and a local
+HTTP server on 127.0.0.1 for the real client (200, 401, 404, PagerDuty's
+`Accept` header, and the redirect, proxy and non-JSON refusals).
 
 **work.linkedin since rust-28 (#452, `steps/rust28m_linkedin.rs`).** The
 native side runs the usual `work linkedin` itself: the block from

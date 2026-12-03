@@ -13,10 +13,12 @@
 //! Python before any write: an `outlook` device sign-in (it refreshes and
 //! stores a token), a real network answer that is a redirect, a transport
 //! error or not JSON, a field of a type Python would print or compare
-//! another way, and a stamp outside the plain ISO forms. Slack and
-//! PagerDuty evidence passes the work feed's rules; the caller serves them
-//! only with no owner rules, marks or team roster, where only the built-in
-//! rules decide (`feed.personal_check`, `feed.evidence_from`).
+//! another way, a stamp outside the plain ISO forms, and a proxy that the
+//! environment or the macOS system settings name. Slack and PagerDuty
+//! evidence passes the work feed's rules; the caller serves them only with
+//! no owner rules or marks, where only the built-in rules decide
+//! (`feed.personal_check`, `feed.evidence_from`); a team roster changes
+//! neither.
 use super::rust14::get;
 use super::rust28b2_collect::{
     json_float, key_error, py_format, py_strip, spawn_error, tags_for, universal,
@@ -89,6 +91,8 @@ pub(super) enum Ev {
 pub(super) struct Conn {
     /// `CAREERBREW_HTTP_FIXTURES`, when set and not empty.
     fixtures: Option<String>,
+    /// Whether the macOS system settings name a proxy (read once).
+    system_proxy: Option<bool>,
     pub(super) events: Vec<Ev>,
 }
 
@@ -115,6 +119,7 @@ impl Conn {
         };
         Some(Conn {
             fixtures,
+            system_proxy: None,
             events: Vec::new(),
         })
     }
@@ -227,12 +232,13 @@ impl Conn {
         if parts.scheme != "https" && parts.scheme != "http" {
             return Err(Fail::Refuse);
         }
-        // urllib goes through a proxy the environment names; this client
-        // does not, so such a run stays with Python.
+        // urllib goes through a proxy the environment names, or on macOS
+        // one the system settings name; this client does not, so such a
+        // run stays with Python.
         let proxy = PROXY_VARS
             .iter()
             .any(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty()));
-        if proxy {
+        if proxy || *self.system_proxy.get_or_insert_with(system_proxy) {
             return Err(Fail::Refuse);
         }
         let mut all: Vec<(&str, String)> = vec![
@@ -843,6 +849,32 @@ fn getuser() -> R<String> {
     Ok(user.to_owned())
 }
 
+/// urllib's `getproxies()` on macOS reads the system proxy settings
+/// (`_scproxy`) when no proxy variable is set: true when an HTTP or HTTPS
+/// proxy is on there, or when `scutil` cannot say. Always false elsewhere.
+fn system_proxy() -> bool {
+    if !cfg!(target_os = "macos") {
+        return false;
+    }
+    let Ok(output) = Command::new("/usr/sbin/scutil")
+        .arg("--proxy")
+        .stdin(Stdio::null())
+        .output()
+    else {
+        return true;
+    };
+    if !output.status.success() {
+        return true;
+    }
+    proxy_on(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// True when `scutil --proxy` output turns on an HTTP or HTTPS proxy.
+fn proxy_on(text: &str) -> bool {
+    text.lines()
+        .any(|line| matches!(line.trim(), "HTTPEnable : 1" | "HTTPSEnable : 1"))
+}
+
 /// `subprocess.run([...], capture_output=True, text=True)`: the stripped
 /// stdout on exit 0, else "".
 fn run_tool(tool: &str, args: &[&str]) -> R<String> {
@@ -1166,4 +1198,18 @@ fn utc(raw: &str) -> Option<String> {
         return None;
     }
     Some(shifted.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::proxy_on;
+
+    #[test]
+    fn a_system_proxy_is_read_from_scutil() {
+        let off = "<dictionary> {\n  HTTPEnable : 0\n  HTTPSEnable : 0\n}\n";
+        assert!(!proxy_on(off));
+        let on = "<dictionary> {\n  HTTPEnable : 0\n  HTTPSEnable : 1\n  HTTPSPort : 8080\n}\n";
+        assert!(proxy_on(on));
+        assert!(proxy_on("<dictionary> {\n  HTTPEnable : 1\n}\n"));
+    }
 }

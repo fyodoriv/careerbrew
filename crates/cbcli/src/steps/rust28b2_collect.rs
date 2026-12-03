@@ -17,8 +17,8 @@
 //!
 //! A connector source (`github`, `jira`, `slack`, `gdocs`, `zoom`, `outlook`,
 //! `pagerduty`) runs as `connectors.run` does since rust-29b
-//! (`rust29b_connectors`); Slack and PagerDuty only with no feed rules, team
-//! roster or feed marks.
+//! (`rust29b_connectors`); Slack and PagerDuty only with no feed rules or
+//! feed marks, and a team roster that reads cleanly.
 //!
 //! It refuses (exit 64, Python runs it) for a connector step that module
 //! refuses (an `outlook` device sign-in among them), an installed plugin (its sources, policy and
@@ -1064,16 +1064,27 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
         }
     }
     // Slack recognition and PagerDuty evidence pass the work feed's rules,
-    // marks and team roster; the port knows only the built-in rules.
+    // marks and team roster; the port knows only the built-in rules. A
+    // roster only turns a `noise` triage into `fyi`, which neither the
+    // personal flag nor the evidence (always `mine`) reads, so a roster
+    // that `team.load` reads cleanly changes nothing.
     let feed_judged = wanted.iter().any(
         |want| matches!(want, Want::Connector(kind, _) if kind == "slack" || kind == "pagerduty"),
     );
-    if feed_judged
-        && (!absent(&root.join("work/feed-rules.yaml")) || !absent(&root.join("work/team.yaml")))
-    {
+    if feed_judged && (!absent(&root.join("work/feed-rules.yaml")) || !team_reads(root)) {
         return None;
     }
-    let mut conn = super::rust29b_connectors::Conn::new()?;
+    // The connector state only when a connector runs: a fixtures folder
+    // named in an odd form must not stop a `gh`, `git` or `command` run.
+    let mut conn = if wanted
+        .iter()
+        .any(|want| matches!(want, Want::Connector(..)))
+    {
+        Some(super::rust29b_connectors::Conn::new()?)
+    } else {
+        None
+    };
+    let mut source_events: Vec<Ev> = Vec::new();
     let settings = pin_clock(root)?;
     let settings = match &settings {
         Value::Null => serde_json::Map::new(),
@@ -1123,13 +1134,18 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
                         .to_owned(),
                 ),
             ),
-            Want::Connector(kind, cfg) => (
-                kind.as_str(),
-                match conn.run(cfg, kind) {
-                    Ok(rows) => Ok(rows),
-                    Err(fail) => Err(fail.text()?),
-                },
-            ),
+            Want::Connector(kind, cfg) => {
+                let conn = conn.as_mut()?;
+                let result = conn.run(cfg, kind);
+                source_events.append(&mut conn.events);
+                (
+                    kind.as_str(),
+                    match result {
+                        Ok(rows) => Ok(rows),
+                        Err(fail) => Err(fail.text()?),
+                    },
+                )
+            }
         };
         match result {
             // Personal events never become evidence (issue #72).
@@ -1143,7 +1159,7 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
                     .take(200)
                     .collect();
                 reasons.push(format!("{kind}: {text}"));
-                conn.events.push(Ev::CollectError(kind.to_owned()));
+                source_events.push(Ev::CollectError(kind.to_owned()));
             }
         }
     }
@@ -1205,7 +1221,7 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
         }
     }
     // The source events, in the order Python writes them.
-    for event in &conn.events {
+    for event in &source_events {
         match event {
             Ev::Missing(kind) => emit(ctx, "secret.missing", &[("source_kind", F::S(kind))]),
             Ev::Run(kind, items) => emit(
@@ -1399,6 +1415,21 @@ fn fix_capture(after: &str) -> Option<&str> {
     }
     let end = group(after)?;
     Some(&after[..end])
+}
+
+/// True when `work/team.yaml` is absent, or `team.load` reads it with no
+/// error: a mapping (or an empty file) whose `team` is missing, null or a
+/// list. Any other form refuses, so Python raises as it does.
+fn team_reads(root: &Path) -> bool {
+    if absent(&root.join("work/team.yaml")) {
+        return true;
+    }
+    read_yaml(root, "work/team.yaml").is_some_and(|data| {
+        matches!(
+            get(&data, "team"),
+            None | Some(Canon::Null | Canon::List(_))
+        )
+    })
 }
 
 /// `str.strip()`.
