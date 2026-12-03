@@ -44,6 +44,27 @@ export interface SearchMilestone { id: string; label: string; date: string; days
 export interface SearchCompany { company: string; tier: "dream" | "target" | "practice"; title: string | null; want: number | null; ev: number | null; url: string | null; stage: string | null }
 export interface SearchOpening { id: string; company: string; title: string; where: string; remote: boolean; pay: [number | null, number | null] | null; want: number; url: string; source: string; chosen: string | null; spent: boolean }
 export interface SearchLive { company: string; stage: string; at: string | null; tier: string | null; quiet_days: number | null; follow_up: boolean }
+// The job-switch block (careerbrew.jobs.center.switch): the newest out/reports/job-switch-<date>.json, ranked in code.
+export type CanadaWord = "yes" | "region" | "ask" | "no";
+export interface SwitchCompany {
+  company: string; rank?: number; fit: { pay: number; ai: number; dev: number; world: number; remote: number }; score: number; canada: CanadaWord; pay_known: boolean;
+  role: string; fit_note: string; where_remote: string; canada_label: string; canada_note: string; evidence: string; when: string; pay: string;
+  rounds: string; judge: string; ai: string; prep: string; story: string; next: string; stage: string; loop_source_kind: string;
+  canada_url: string | null; loop_source: string | null; post_date: string | null; ask_by: string | null; checked: string | null;
+}
+export interface SwitchWeek { week: number; date: string; stage: string; main: string; side: string; check: string; hours: number | null; now: boolean }
+export interface JobSwitch {
+  date: string; days_old: number | null; file: string; rule: string;
+  ranked: SwitchCompany[]; ask: SwitchCompany[]; excluded: SwitchCompany[]; counts: Record<CanadaWord, number>;
+  weeks: SwitchWeek[]; this_week: number | null; starts: string | null;
+  phases: { weeks: string; dates: string; stage: string; do: string; check: string }[];
+  measures: { metric: string; baseline: string; target: string; pivot: string; command: string }[];
+  before_start: string; problems: string[];
+  // The plan's own checks (bad rows, a week over the weekly hour limit) and its extra lists; older payloads lack them.
+  plan_problems?: string[]; ended?: string | null;
+  open_questions?: { question: string; next: string; by: string | null }[];
+  resources?: { gap: string; resource: string; cost: string; hours: string; link: string | null }[];
+}
 export interface JobSearch {
   today: string;
   target: { role: string | null; start: string | null; weeks_left: number | null; settings: Record<string, number>; problems: string[]; milestones: SearchMilestone[]; plan_end: string | null; plan_late_days: number };
@@ -53,6 +74,7 @@ export interface JobSearch {
   phase: string | null;
   openings: { scanned: string | null; days_old: number | null; total: number; by_source: Record<string, number>; rows: SearchOpening[] };
   news: { date: string; days_old: number | null; title: string; sections: { heading: string; items: string[] }[]; file: string } | null;
+  switch?: JobSwitch | null;
   pipeline: { funnel: Record<string, number>; rates: Record<string, number | null>; status: string; lines: { id: string; rule: string }[]; live: SearchLive[] };
   hours: { week: number; plan: number; cap: number; total: number; target_total: number; used_pct: number | null; weeks_elapsed: number; started: string | null; set: boolean; income_per_hour: { value: number | null; why: string | null } };
   next: SearchAction[];

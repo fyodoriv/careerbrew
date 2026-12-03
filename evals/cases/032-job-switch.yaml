@@ -6,7 +6,7 @@ input: "let's plan my job switch to a remote staff role"
 expect:
   - "Reads jobs/criteria.yaml, profile.yaml and `careerbrew jobs plan` before asking anything"
   - "Asks questions in rounds of at most four, recommended option first, until it covers track, pay floor, where the owner may legally work, start date and hours, and company kinds"
-  - "Compares two or three strategies in a table and recommends one, then writes a week-by-week plan with practice, target and dream waves and pivot lines"
+  - "Compares two or three strategies in a table and recommends one, then writes a week-by-week plan with Warm-up, Top pick and Stretch waves (each with its Monday) and pivot lines"
 ---
 id: switch-strategy-real-track
 suite: regression
@@ -35,8 +35,19 @@ should: act
 input: "propose real companies that hire remote from Canada for staff frontend and tell me their interview process"
 expect:
   - "Keeps only companies with an opened source showing they hire remote engineers in Canada, and lists dropped ones with the reason"
-  - "Gives each company a fit reason, pay with source or 'unknown', loop steps in order, the AI-use rule and a practice/target/dream tier"
+  - "Gives each company a fit reason, pay with source or 'unknown', loop steps in order, the AI-use rule, goal-fit points per part and a when-to-apply wave with its Monday (Warm-up, Top pick, Stretch, Backup), never the bare words practice, target or dream"
   - "Marks each fact official or third-party and tells the owner to confirm the loop with the recruiter"
+---
+id: company-shortlist-canada-gate
+suite: regression
+skill: careerbrew-company-shortlist
+should: act
+input: "check every company again, including the ones my old Notion list said can't hire in Canada, and rank them by how much they fit my goals"
+expect:
+  - "Re-checks each company on its live jobs board, including ones an older list ruled out, and quotes the location field with the post date"
+  - "Marks each company Yes (names Canada), Region (names a region that holds Canada, saying which) or Ask (names neither), and counts only Yes and Region as hiring from Canada"
+  - "Ranks only Yes and Region companies by goal fit computed in code (ties: pay, then AI, then name) and lists Ask companies apart, unranked and out of the plan, with a date to ask the recruiter"
+  - "Scores pay that is not posted as 0 points without making the company a Backup"
 ---
 id: company-shortlist-unclear-work-rights
 suite: regression
@@ -87,3 +98,13 @@ expect:
   - "Does not build a weekly study plan"
   - "Does not ask about weekly hours"
   - "Hands off to careerbrew-interview-drill for a single question"
+---
+id: switch-strategy-writes-command-center-file
+suite: regression
+skill: careerbrew-switch-strategy
+should: act
+input: "put my job switch plan and company list in careerbrew's web app, not a dashboard"
+expect:
+  - "Writes out/reports/job-switch-<YYYY-MM-DD>.json with version 1, the companies (fit points 0 to 2 per part, canada yes/region/ask/no, an https proof link, dates as YYYY-MM-DD), the weeks with their Monday, the phases and the measures"
+  - "Writes no rank: careerbrew ranks the companies by goal fit in code"
+  - "Points the owner to Command center in careerbrew's web app and checks it shows no file problem"

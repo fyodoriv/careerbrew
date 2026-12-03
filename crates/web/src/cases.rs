@@ -4,7 +4,9 @@
 //! when the Python oracle has not already done so, starts the native server on
 //! a free OS port with no Python handler behind it, sends every native-owned
 //! case and prints one normalized JSON line per case. `tests/oracles/rust25.py
-//! --all` prints the same lines for the Python server.
+//! --all` prints the same lines for the Python server. Each line also holds
+//! the content-free event rows the case wrote (`events_since`), so a native
+//! view that drops or changes a logged event differs from Python too.
 
 use crate::server::{self, State};
 use careerbrew_vault::canon::Canon;
@@ -217,6 +219,31 @@ pub fn line(value: &Value) -> String {
     serde_json::to_string(&sorted(value)).expect("a JSON value serializes")
 }
 
+fn log_size(root: &Path) -> u64 {
+    std::fs::metadata(careerbrew_vault::events::log_path(root)).map_or(0, |m| m.len())
+}
+
+/// The event rows written after `offset`, without the time-dependent fields
+/// (`ts`, `v`, `ms`). Both servers write a row before they answer.
+pub fn events_since(root: &Path, offset: u64) -> Vec<Value> {
+    let bytes = std::fs::read(careerbrew_vault::events::log_path(root)).unwrap_or_default();
+    let start = usize::try_from(offset)
+        .unwrap_or(usize::MAX)
+        .min(bytes.len());
+    String::from_utf8_lossy(&bytes[start..])
+        .lines()
+        .filter_map(|row| serde_json::from_str::<Value>(row).ok())
+        .map(|mut row| {
+            if let Some(fields) = row.as_object_mut() {
+                for key in ["ts", "v", "ms"] {
+                    fields.remove(key);
+                }
+            }
+            row
+        })
+        .collect()
+}
+
 pub fn send_raw(port: u16, bytes: &[u8]) -> std::io::Result<Vec<u8>> {
     let mut stream = TcpStream::connect(("127.0.0.1", port))?;
     stream.set_read_timeout(Some(Duration::from_secs(30)))?;
@@ -255,10 +282,13 @@ pub fn run_all() -> Result<String, String> {
         }
         let setup = case.get("setup").cloned().unwrap_or(Value::Null);
         apply_setup(&ctx, &setup)?;
+        let offset = log_size(&root);
         let raw = send_raw(port, &request_bytes(case, port, &token));
         clear_setup(&root, &setup);
         let raw = raw.map_err(|_| "a case request failed")?;
-        out.push_str(&line(&normalize(text(case, "id"), &raw, port)));
+        let mut answer = normalize(text(case, "id"), &raw, port);
+        answer["events"] = Value::Array(events_since(&root, offset));
+        out.push_str(&line(&answer));
         out.push('\n');
     }
     Ok(out)

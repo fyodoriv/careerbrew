@@ -435,6 +435,8 @@ a.button:active { filter: brightness(0.95); }
 @media (prefers-reduced-motion: reduce) { .working::before { animation: none; } }
 fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 .row-details summary { cursor: pointer; }
+.row-now td { background: var(--accent-soft); }
+.row-now .badge { margin-left: var(--space-2); }
 .row-details dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); margin: var(--space-2) 0 0; }
 .row-details dt { color: var(--muted, inherit); }
 .row-details dd { margin: 0; overflow-wrap: anywhere; }
@@ -545,3 +547,12 @@ li[data-notification] > .quick-add > * { flex: 0 0 auto; }
 .indie-fact dt { color: var(--muted); }
 .indie-fact dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
 .indie-why { display: block; }
+
+/* US-117 job switch blocks: table text at body size, links tall enough to tap, and every summary and link reacts
+   to hover, press and focus with a short fade; under Reduce motion the style still changes, without the fade. */
+.switch table, .switch table .small, .switch th, .switch .badge, .switch summary, .switch td::before { font-size: var(--fs-body); }
+.switch td a, .switch li a { display: inline-flex; align-items: center; min-height: 44px; }
+.switch summary, .switch a { transition: color 150ms ease, background-color 150ms ease, opacity 150ms ease; }
+.switch summary:hover, .switch a:hover { color: var(--text); background-color: var(--hover); text-decoration: none; }
+.switch summary:active, .switch a:active { opacity: 0.7; }
+@media (prefers-reduced-motion: reduce) { .switch summary, .switch a { transition: none; } }

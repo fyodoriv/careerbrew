@@ -7,17 +7,24 @@
 //! (`work/research.py`), and the `@_writes` writers `link_task`,
 //! `add_source` and `check` (`work/projects.py`) are the reference.
 //!
-//! `work project absorb [<project>] <ref>` is served when stdout is no
-//! terminal and no plugin is installed (so `may_show_business()` is false
-//! and nothing is read), the ref is a task id, a tracker key or a
-//! `#channel`, and the saved projects have the shapes Python reads:
-//! - a task id: `link_task` under the project lock (its errors too);
-//! - a tracker key or a channel: `add_source` when the source is new (only
-//!   when `normalize_sources` would change nothing), then `check` with the
-//!   "ref only" status, stamped with `calendar.now()` in UTC; a source the
-//!   owner marked as a reference only prints its note;
+//! `work project absorb [<project>] <ref>` is served when no plugin is
+//! installed, for every ref `research.detect` reads (a task id, a tracker
+//! key, a `#channel`, a link, a local file or `owner/repo`; see
+//! `rust28absorb_link.rs`), and when the saved projects have the shapes
+//! Python reads:
+//! - a task id: `link_task` under the project lock (its errors too), in a
+//!   terminal run as well (Python reads nothing for a task);
+//! - any other ref: `add_source` when the source is new (only when
+//!   `normalize_sources` would change nothing), then, when stdout is no
+//!   terminal (so `may_show_business()` is false and nothing is read),
+//!   `check` with the "ref only" status, stamped with `calendar.now()` in
+//!   UTC; a source the owner marked as a reference, or a link to a sign-in
+//!   host, only gets its note (in a terminal run too);
 //! - the "no project matches", tie and unknown-project lines, which Python
 //!   raises before any writer, so no lock is taken.
+//!
+//! A terminal run of a ref careerbrew would read (a connector or a web
+//! fetch) still goes to Python.
 //!
 //! The writes take `work/.projects.yaml.lock` as `projects.locked()` does,
 //! decide again from the records read under it, and save only when both
@@ -26,6 +33,9 @@
 //! `work linkedin --since <text>` that is not a `YYYY-MM-DD` date prints
 //! Python's line (exit 2). Every other linkedin form calls the model route
 //! and goes to Python.
+#[path = "rust28absorb_link.rs"]
+mod refs;
+
 use super::rust24::{
     absent, emit_json, get, get_mut, load_projects, make_dirs, plain_map, pop, printable,
     project_error, put, quoted, record_mut, said, save_yaml, task_ids, truthy, under_lock,
@@ -36,7 +46,6 @@ use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
-use std::path::Path;
 
 /// The status `research.absorb` stamps when reading business data is off.
 const REF_ONLY: &str = "absorbed: ref only (reading business data is off)";
@@ -59,8 +68,10 @@ enum Plan {
 /// `work project absorb [<project>] <ref>`.
 pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `read_allowed=may_show_business()`: false only with no terminal, no
-    // owner UI (never on the CLI) and no plugin policy.
-    if ctx.env.stdout_is_terminal || !absent(&ctx.root.join("plugins.lock.json")) {
+    // owner UI (never on the CLI) and no plugin policy. A terminal run is
+    // served only where Python reads nothing either.
+    let terminal = ctx.env.stdout_is_terminal;
+    if !absent(&ctx.root.join("plugins.lock.json")) {
         return None;
     }
     let first = args.text("first")?;
@@ -72,7 +83,12 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if named.is_some_and(|n| !printable(n)) {
         return None;
     }
-    let (kind, norm) = detect(reference)?;
+    // `research.detect`; its `ReadError` goes to Python.
+    let (kind, norm) = refs::detect(reference)?.ok()?;
+    // A terminal run reads a local file to match its project.
+    if terminal && kind == "doc" && named.is_none() {
+        return None;
+    }
     let vault = vault_context()?;
     let store = vault.store();
     let work = ctx.root.join("work");
@@ -101,7 +117,7 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if kind == "task" {
             link(&store, ctx, every, &name, &norm)
         } else {
-            add_and_check(every, &name, kind, &norm, &stamp)
+            add_and_check(every, &name, kind, &norm, &stamp, terminal)
         }
     };
     let first = plan()?;
@@ -198,13 +214,15 @@ fn sources_of(record: &Canon) -> Option<&Vec<Canon>> {
     }
 }
 
-/// `research.absorb` for a tracker key or a channel, with reading off.
+/// `research.absorb` for any ref but a task: `add_source` when it is new,
+/// then the reference note, or (reading off) `check` with "ref only".
 fn add_and_check(
     mut every: Vec<(String, Canon)>,
     name: &str,
     kind: &str,
     norm: &str,
     stamp: &str,
+    terminal: bool,
 ) -> Option<Plan> {
     // `projects._get(projects._load(), name)`, before any writer.
     if let Some(message) = unknown_text(&every, name)? {
@@ -217,7 +235,11 @@ fn add_and_check(
     let exists = sources.iter().any(|s| kind_ref(s) == Some((kind, norm)));
     let mut events = Vec::new();
     if !exists {
-        // `add_source`: `normalize_sources()` must change nothing.
+        // `add_source`: `_source_ref(kind, ref)` keeps the ref, and
+        // `normalize_sources()` must change nothing.
+        if refs::source_ref(kind, norm)? != Ok(norm.to_owned()) {
+            return None;
+        }
         for (_, record) in &every {
             let mut seen: Vec<(&str, &str)> = Vec::new();
             for source in sources_of(record)? {
@@ -265,14 +287,28 @@ fn add_and_check(
         return None;
     };
     let src = list.iter().find(|s| kind_ref(s) == Some((kind, norm)))?;
-    if get(plain_map(src)?, "reference") == Some(&Canon::Bool(true)) {
-        // Only a saved source can be marked, so nothing was added.
-        if !events.is_empty() {
-            return None;
+    // `projects.reference_reason(src)`: the owner's choice wins.
+    let why = match get(plain_map(src)?, "reference") {
+        Some(Canon::Bool(true)) => "marked as a reference".to_owned(),
+        Some(Canon::Bool(false)) => String::new(),
+        _ => refs::no_reader(norm)?,
+    };
+    if !why.is_empty() {
+        let out = lines(&format!(
+            "kept as a reference ({why}): careerbrew never reads it and it never goes stale"
+        ));
+        if events.is_empty() {
+            return Some(Plan::Print(out));
         }
-        return Some(Plan::Print(lines(
-            "kept as a reference (marked as a reference): careerbrew never reads it and it never goes stale",
-        )));
+        return Some(Plan::Save {
+            yaml: save_yaml(&every)?,
+            out,
+            events,
+        });
+    }
+    // A terminal run reads the source (a connector or a web fetch).
+    if terminal {
+        return None;
     }
     // `projects.check(name, norm, REF_ONLY)`: every source saved as `norm`.
     let mut hits = 0usize;
@@ -300,33 +336,18 @@ fn add_and_check(
     })
 }
 
-/// Some when `normalize_sources` keeps this source's ref as saved: Python's
-/// `_source_ref(kind, ref)` returns it unchanged. None for every ref it
-/// would change and every ref this port cannot judge (a link, a file).
+/// Some when `normalize_sources` keeps this source's ref as saved: a
+/// marked reference (not a tracker), or Python's `_source_ref(kind, ref)`
+/// returns it unchanged or raises (`ValueError` keeps the ref). None for
+/// every ref it would change and every ref this port cannot judge.
 fn kept_as_is(kind: &str, reference: &str, marked: Option<&Canon>) -> Option<()> {
     if marked == Some(&Canon::Bool(true)) && kind != "tracker" {
         return Some(());
     }
-    if !printable(reference) || reference.trim() != reference {
-        return None;
+    match refs::source_ref(kind, reference)? {
+        Ok(saved) if saved != reference => None,
+        _ => Some(()),
     }
-    if kind == "memory" {
-        return Some(());
-    }
-    if kind == "chat" && channel_id(reference) {
-        return None;
-    }
-    if reference.contains("://") || reference.starts_with('~') {
-        return None;
-    }
-    if let Some((found, normalized)) = detect(reference) {
-        return (found != kind || normalized == reference).then_some(());
-    }
-    // `Path(r).is_file()` makes it a doc, resolved: only a doc changes.
-    if Path::new(reference).is_file() && kind == "doc" {
-        return None;
-    }
-    Some(())
 }
 
 /// `re.fullmatch(r"#[CGD][A-Z0-9]+", ref)`.
@@ -342,69 +363,10 @@ fn channel_id(reference: &str) -> bool {
             .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
 }
 
-/// `research.detect` for a task id, a tracker key or a `#channel` with
-/// ASCII word characters: (kind, normalized ref); None for anything else.
-fn detect(reference: &str) -> Option<(&'static str, String)> {
-    if reference.is_empty() || !printable(reference) || reference.trim() != reference {
-        return None;
-    }
-    let upper_digits = |s: &str| {
-        !s.is_empty()
-            && s.chars()
-                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
-    };
-    if let Some(rest) = reference.strip_prefix('t') {
-        if rest.len() >= 3 && rest.chars().all(|c| c.is_ascii_digit()) {
-            return Some(("task", reference.to_owned()));
-        }
-    }
-    if let Some(rest) = reference.strip_prefix('#') {
-        let word = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-');
-        if rest.is_empty() || !rest.chars().all(word) {
-            return None;
-        }
-        if channel_id(reference) {
-            return Some(("chat", rest.to_owned()));
-        }
-        return Some(("chat", reference.to_owned()));
-    }
-    if let Some((key, number)) = reference.split_once('-') {
-        let lead = key.chars().next().is_some_and(|c| c.is_ascii_uppercase());
-        if lead
-            && key.len() >= 2
-            && upper_digits(&key[1..])
-            && !number.is_empty()
-            && number.chars().all(|c| c.is_ascii_digit())
-        {
-            return Some(("tracker", reference.to_owned()));
-        }
-    }
-    None
-}
-
-/// `research._tokens` of a ref absorb can match: one token.
-fn token(kind: &str, reference: &str) -> String {
-    match kind {
-        "tracker" => format!("tracker:{}", reference.split('-').next().unwrap_or("")),
-        "chat" => format!("chat:{}", reference.to_ascii_lowercase()),
-        _ => format!("{kind}:{reference}"),
-    }
-}
-
-/// Whether a saved source's `_tokens` hold `mine`. A repo or url source's
-/// tokens start with `repo:` or `host:`, which `mine` never does.
-fn shares(kind: &str, reference: &str, mine: &str) -> Option<bool> {
-    match kind {
-        "repo" | "url" => Some(false),
-        "chat" if !printable(reference) => None,
-        _ => Some(token(kind, reference) == mine),
-    }
-}
-
 /// `research.match_project(kind, norm)`: Ok(name), or Err with the
 /// `ProjectError` text of no match or a tie.
 fn matched(every: &[(String, Canon)], kind: &str, norm: &str) -> Option<Result<String, String>> {
-    let mine = token(kind, norm);
+    let mine = refs::tokens(kind, norm)?;
     let lower = norm.to_ascii_lowercase();
     let mut scores: Vec<(&str, usize)> = Vec::new();
     for (name, record) in every {
@@ -417,9 +379,8 @@ fn matched(every: &[(String, Canon)], kind: &str, norm: &str) -> Option<Result<S
         let mut score = 0usize;
         for source in sources_of(record)? {
             let (k, r) = kind_ref(source)?;
-            if shares(k, r, &mine)? {
-                score += 1;
-            }
+            let theirs = refs::tokens(k, r)?;
+            score += mine.iter().filter(|t| theirs.contains(t)).count();
         }
         if lower.contains(name.as_str()) {
             score += 1;

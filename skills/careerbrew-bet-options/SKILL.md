@@ -1,13 +1,13 @@
 ---
 name: careerbrew-bet-options
-description: Proposes five income-bet options for one personal project when the owner cannot name its hypothesis, and shows only options that five independent judges all pass. Each option is a full bet (kind, hypothesis, metric, success line, pivot line, how to read the metric). Uses public facts about the repo only. The owner picks, edits, or rejects; the skill never saves or activates a bet by itself. Use when the owner says "I'm not sure" to a bet question from `/indie`, "give me options for this bet", "how could this project earn", or "help me pick a hypothesis". Don't use to run the indie day (use careerbrew-indie) or when the owner already gave a hypothesis.
+description: Proposes five income-bet options for one personal project when the owner cannot name its hypothesis, and shows only options that five independent judges all pass. Each option is a full bet (kind, hypothesis, metric, success line, pivot line, how to read the metric). Uses public facts about the repo only. The owner picks, edits, or rejects; the skill never saves or activates a bet by itself. Use when the owner says "I'm not sure" to a bet question from `/work indie`, "give me options for this bet", "how could this project earn", or "help me pick a hypothesis". Don't use to run the indie day (use careerbrew-indie) or when the owner already gave a hypothesis.
 ---
 
 # Bet options
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
 
-`/indie` gives a project no agent time until its bet has a hypothesis. That text is the owner's. When the owner is not sure, this skill gives them five judged options to choose from. The choice stays with the owner.
+`/work indie` gives a project no agent time until its bet has a hypothesis. That text is the owner's. When the owner is not sure, this skill gives them five judged options to choose from. The choice stays with the owner.
 
 ## Steps
 

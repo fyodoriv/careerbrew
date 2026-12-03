@@ -1,5 +1,5 @@
-"""`/work` and `/indie` sessions work the same way (US-107, US-112): one color source, one shared contract,
-and one shared rules block in both skills (each command loads its skill). A change to one side fails here
+"""`/work`'s work-day and indie tracks run sessions the same way (US-107, US-112, US-124): one color source, one shared contract,
+and one shared rules block in both skills (`/work` loads each track's skill). A change to one side fails here
 until the other side has it too. Synthetic names only."""
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from careerbrew.workday import plan as workday_plan
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = ("skills/careerbrew-work-day/SKILL.md", "skills/careerbrew-indie/SKILL.md")
-COMMANDS = ("commands/work.md", "commands/indie.md")
+COMMANDS = ("commands/work.md", "commands/work.md")  # US-124: /work runs both the work-day and the indie track
 BLOCK = re.compile(r"<!-- careerbrew:shared-sessions:start -->\n(.*?)<!-- careerbrew:shared-sessions:end -->", re.S)
 RUST_CONTRACT = re.compile(r'^pub const CONTRACT: &str = "(.*)";$', re.M)
 

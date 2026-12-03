@@ -3,8 +3,10 @@
 # them (docs/web.md, "Linux pictures"). A runner uploads no artifact (docs/ci.md), so a picture travels in the run's
 # log: its path, its SHA-256, and its bytes in base64.
 # Usage:
-#   scripts/visual-pictures.sh draw [changed|all|none]  on the runner (.github/workflows/visual-pictures.yml):
-#                                                       redraw, compare, then print each new or changed picture
+#   scripts/visual-pictures.sh draw [changed|all|none] [<test name pattern>]
+#                                                       on the runner (.github/workflows/visual-pictures.yml):
+#                                                       redraw, compare, then print each new or changed picture;
+#                                                       the pattern (Playwright --grep) limits the tests it runs
 #   scripts/visual-pictures.sh fetch <run-id>           on your machine: write the pictures of that run here
 #   scripts/visual-pictures.sh fetch --log <file>       the same, from a saved `gh run view <run-id> --log`
 #   scripts/visual-pictures.sh print <picture>...       print pictures the way `draw` does (paths from the repo root)
@@ -53,9 +55,12 @@ failures() {
 }
 
 draw() {
-  local mode="${1:-changed}" status=0 path
-  local -a changed=()
+  local mode="${1:-changed}" pattern="${2:-}" status=0 path
+  local -a changed=() only=()
   case "$mode" in changed | all | none) ;; *) die "draw takes changed, all or none (got: $mode)" ;; esac
+  # The pattern reaches Playwright as one argument; letters, digits, spaces and _ : | . - are enough for a test name.
+  [[ -z "$pattern" || "$pattern" =~ ^[A-Za-z0-9\ _:|.-]+$ ]] || die "the test name pattern may hold only letters, digits, spaces and _ : | . -"
+  [ -z "$pattern" ] || only=(--grep "$pattern")
   cd "$ROOT/web"
   [ "$(node -p process.platform)" = linux ] || die "draw runs on the hosted Linux runner only: gh workflow run visual-pictures.yml --ref <branch>"
   # What draws the pixels. When every picture fails at once in the gate, compare these lines with docs/ci.md.
@@ -64,11 +69,11 @@ draw() {
   echo "visual-environment sans-serif $(fc-match -f '%{family} %{fontversion} %{file}' 'Liberation Sans')"
   echo "visual-environment monospace $(fc-match -f '%{family} %{fontversion} %{file}' monospace)"
   if [ "$mode" != none ]; then
-    npx playwright test -c playwright.visual.config.ts --reporter=line --update-snapshots="$mode" \
+    npx playwright test -c playwright.visual.config.ts --reporter=line --update-snapshots="$mode" ${only[@]+"${only[@]}"} \
       || echo "visual-pictures: the drawing run failed; the comparison below decides"
   fi
   # A picture counts only when a second, fresh run draws the same pixels.
-  npx playwright test -c playwright.visual.config.ts --reporter=line || status=1
+  npx playwright test -c playwright.visual.config.ts --reporter=line ${only[@]+"${only[@]}"} || status=1
   cd "$ROOT"
   while IFS= read -r path; do
     [ -f "$path" ] && changed+=("$path")

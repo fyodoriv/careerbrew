@@ -28,8 +28,10 @@ web/visual/__screenshots__/us-11-review.spec.ts/outcome-metrics-desktop-linux.pn
 web/visual/__screenshots__/us-11-review.spec.ts/outcome-metrics-phone-linux.png	generated	d8c3e62adae655c26afe613ce5a19a0e998d1c6d3c9a5e55ee90dc9ed86a532c	web/visual/us-11-review.spec.ts
 web/visual/__screenshots__/us-110-pm-promise-outcomes.spec.ts/promise-outcome-confirmation-desktop-linux.png	generated	0c469307c0a475cf814548f8e96b7db9b9e193bbd5add764728045122b3d2c1c	web/visual/us-110-pm-promise-outcomes.spec.ts
 web/visual/__screenshots__/us-110-pm-promise-outcomes.spec.ts/promise-outcome-confirmation-phone-linux.png	generated	a4176559ed6b19ed7234ce679d6970e59511aff72ff4b5df11535c48f9617b28	web/visual/us-110-pm-promise-outcomes.spec.ts
-web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-desktop-linux.png	generated	34087ad8b0ce2a5b8dc5c40f8bb1e49f376ef9395e5a6b074eecbbdb1b124d2c	web/visual/us-117-job-search-center.spec.ts
-web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-phone-linux.png	generated	274275e54844cc211721eb7506d6c4ff70aaf6810dc31817bfa8ae4e8815bbbb	web/visual/us-117-job-search-center.spec.ts
+web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-desktop-linux.png	generated	af5ca2fecf1a40a6f0e579dda41061db2a7f7267dc95d4484253af302424ccb5	web/visual/us-117-job-search-center.spec.ts
+web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-phone-linux.png	generated	55d9ad445663ff73c3125adf3e512d0e90412a03ae1f7ee940152059ad79435d	web/visual/us-117-job-search-center.spec.ts
+web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-switch-desktop-linux.png	generated	a7c2c6a18b36c54f457b72690a4dfd6bd51e6f8d9b0807d79c5f5d7ad3227e03	web/visual/us-117-job-search-center.spec.ts
+web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-switch-phone-linux.png	generated	35003b27b2e979c922111877fcab4465174f9a46bae5a891d71254ec13e6a258	web/visual/us-117-job-search-center.spec.ts
 web/visual/__screenshots__/us-119-indie-dashboard.spec.ts/indie-projects-desktop-linux.png	generated	9d5774b8ecddbb1e62df2fef27c700beb2aad4fc8371b6f9d238642dae79f93f	web/visual/us-119-indie-dashboard.spec.ts
 web/visual/__screenshots__/us-119-indie-dashboard.spec.ts/indie-projects-phone-linux.png	generated	a79f4379cf8ec4755aa6c0c568f69d6c35ef0bcfaec97b0dcb7419605024f1d1	web/visual/us-119-indie-dashboard.spec.ts
 web/visual/__screenshots__/us-119-indie-dashboard.spec.ts/indie-summary-desktop-linux.png	generated	31d41948ae854eb70355ddbbe840aee64de152a7a02f7d306b21361d9407ac46	web/visual/us-119-indie-dashboard.spec.ts
@@ -78,8 +80,8 @@ web/visual/__screenshots__/us-35-web-app.spec.ts/view-reports-desktop-linux.png	
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-reports-phone-linux.png	generated	450c98262826316cb1c1d75770a7718ee6259e8ad91c2c12497d75381f4e35c5	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-review-desktop-linux.png	generated	853699a986a8463dda801936a3f513cb15f295323aa9465c32d86d4988803d3c	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-review-phone-linux.png	generated	b20e2c9c49e7a404559ad331f0b28e9df2b858fb4bb76cab2638a72187ecf0bf	web/visual/us-35-web-app.spec.ts
-web/visual/__screenshots__/us-35-web-app.spec.ts/view-search-desktop-linux.png	generated	12b0fd5a4effffafee8e4144753ac92b8f17533514f9bfa17fe24e0bf535ff7f	web/visual/us-35-web-app.spec.ts
-web/visual/__screenshots__/us-35-web-app.spec.ts/view-search-phone-linux.png	generated	9ca9530a02276b23a646b4def63d8811b12400750fe88941bacd1ec53805a5ba	web/visual/us-35-web-app.spec.ts
+web/visual/__screenshots__/us-35-web-app.spec.ts/view-search-desktop-linux.png	generated	d006d69a3d09160ab00c9f5790166303af98a442f3e093535f372413d3b264fb	web/visual/us-35-web-app.spec.ts
+web/visual/__screenshots__/us-35-web-app.spec.ts/view-search-phone-linux.png	generated	6e50e18dec91a0d81aba476b4ecd31691ac6c0ead5593ee9f41474678fe3d747	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-setup-desktop-linux.png	generated	9cb0a8878a45277f7762ad436d6ef21e1504ac1c222120243d2e6d5e0fd7db78	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-setup-phone-linux.png	generated	6921615a149b415bede334d697f9feb660ced90dccdca19856cf977bc7d34272	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-standup-desktop-linux.png	generated	8f60aed73a4c3dcc4208756cdcaede999b0e703b3a11dedadddfe5f496b7088a	web/visual/us-35-web-app.spec.ts

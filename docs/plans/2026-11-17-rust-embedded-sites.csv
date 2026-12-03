@@ -1,10 +1,7 @@
 kind,path,key,task
 agent-command,commands/careerbrew-checkup.md,"commands/careerbrew-checkup.md",rust-27
-agent-command,commands/careerbrew-corporate.md,"commands/careerbrew-corporate.md",rust-27
 agent-command,commands/careerbrew-grind.md,"commands/careerbrew-grind.md",rust-27
-agent-command,commands/careerbrew-learn.md,"commands/careerbrew-learn.md",rust-27
 agent-command,commands/careerbrew.md,"commands/careerbrew.md",rust-27
-agent-command,commands/indie.md,"commands/indie.md",rust-27
 agent-command,commands/work.md,"commands/work.md",rust-27
 agent-hook,Agentfile.yaml,"command: 'f=""$HOME/apps/careerbrew/hooks/block-local-tests.sh""; [ ! -f ""$f"" ] || bash ""$f""'",rust-27
 agent-skill,skills/careerbrew-best-practices/SKILL.md,"skills/careerbrew-best-practices/SKILL.md",rust-27
@@ -202,7 +199,7 @@ workflow-run,.github/workflows/public-readiness.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npm ci --no-audit --no-fund && npm run build",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium #2",rust-27
-workflow-run,.github/workflows/visual-pictures.yml,"run: scripts/visual-pictures.sh draw ""$UPDATE""",rust-27
+workflow-run,.github/workflows/visual-pictures.yml,"run: scripts/visual-pictures.sh draw ""$UPDATE"" ""$GREP""",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: uv sync --locked",rust-27
 embedded,evals/fixtures/artifact-proof/projector-v2-cases.json,"""<!doctype html><html><body><script>document.documentElement.dataset.artifactRan='yes'</script><p>Text</p></body></html>"",",rust-27
 embedded,evals/fixtures/artifact-proof/projector-v2-cases.json,"""environment_probe_html"": ""<!doctype html><html><body><script>document.documentElement.dataset.artifactRan='yes'</script><img src=\""https://projection.invalid/resource.png\""></body></html>"",",rust-27

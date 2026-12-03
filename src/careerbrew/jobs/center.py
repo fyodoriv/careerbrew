@@ -19,6 +19,7 @@ It is job-hunt data at `/api/jobs/search`, so the web app refuses it on a corpor
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from datetime import date, datetime, timedelta
@@ -43,6 +44,11 @@ STALE_DAYS = 7  # postings or job news older than this get a refresh action
 NEWS_GLOB = "job-trends-*.html"
 NEWS_NAME = re.compile(r"job-trends-(\d{4}-\d{2}-\d{2})\.html")
 TIER_ORDER = {"dream": 0, "target": 1, "practice": 2}
+SWITCH_GLOB = "job-switch-*.json"
+SWITCH_NAME = re.compile(r"job-switch-(\d{4}-\d{2}-\d{2})\.json")
+FIT_PARTS = ("pay", "ai", "dev", "world", "remote")  # goal-fit points, 0 to 2 each, out of 10
+CANADA = ("yes", "region", "ask", "no")  # can the owner work remote from their country: named, a region that holds it, unknown, no
+TEXT_MAX = 600
 
 
 def _today() -> date:
@@ -280,6 +286,186 @@ def _read(page: Path) -> str:
     return (store.read_text(page, create_key=False) or "")[:2_000_000]
 
 
+# ---------- job switch: ranked shortlist and study plan ----------
+
+
+def _text(v: Any) -> str:
+    return " ".join(str(v).split())[:TEXT_MAX] if isinstance(v, (str, int, float)) and not isinstance(v, bool) else ""
+
+
+def _link(v: Any) -> str | None:
+    t = _text(v)
+    return t if t.startswith("https://") else None  # never a javascript: or a local link
+
+
+def _fit(v: Any) -> dict[str, int] | None:
+    if not isinstance(v, dict):
+        return None
+    out = {}
+    for k in FIT_PARTS:
+        n = v.get(k)
+        if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n <= 2:
+            return None
+        out[k] = n
+    return out
+
+
+TEXT_KEYS = ("role", "fit_note", "where_remote", "canada_label", "canada_note", "evidence", "when", "pay", "rounds", "judge", "ai", "prep", "story", "next", "stage", "loop_source_kind")
+
+
+def _company(row: Any, i: int, problems: list[str]) -> dict[str, Any] | None:
+    name = _text(row.get("company")) if isinstance(row, dict) else ""
+    fit = _fit(row.get("fit")) if isinstance(row, dict) else None
+    canada = row.get("canada") if isinstance(row, dict) else None
+    if not name or fit is None or canada not in CANADA:
+        bad = "company" if not name else "fit" if fit is None else "canada"
+        problems.append(f"companies[{i}]: {bad} is missing or wrong")
+        return None
+    out: dict[str, Any] = {"company": name, "fit": fit, "score": sum(fit.values()), "canada": canada, "pay_known": row.get("pay_known") is True}
+    out |= {k: _text(row.get(k)) for k in TEXT_KEYS}
+    out["canada_url"], out["loop_source"] = _link(row.get("canada_url")), _link(row.get("loop_source"))
+    out["post_date"], out["ask_by"], out["checked"] = (_iso(_day(row.get(k))) if row.get(k) else None for k in ("post_date", "ask_by", "checked"))
+    return out
+
+
+def _list(data: dict[str, Any], key: str) -> list[Any]:
+    v = data.get(key)
+    return v if isinstance(v, list) else []
+
+
+MEASURE_KEYS = ("metric", "baseline", "target", "pivot", "command")
+PHASE_KEYS = ("weeks", "dates", "stage", "do", "check")
+
+
+def _whole(v: Any) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _week(row: Any, today: date) -> dict[str, Any] | None:
+    start = _day(row.get("date")) if isinstance(row, dict) else None
+    if start is None or not _whole(row.get("week")):
+        return None
+    hours = row.get("hours")
+    now = start <= today < start + timedelta(days=7)
+    return {
+        "week": row["week"],
+        "date": start.isoformat(),
+        "stage": _text(row.get("stage")),
+        "main": _text(row.get("main")),
+        "side": _text(row.get("side")),
+        "check": _text(row.get("check")),
+        "hours": hours if isinstance(hours, (int, float)) and not isinstance(hours, bool) and math.isfinite(hours) else None,
+        "now": now,
+    }
+
+
+def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
+    """The newest job-switch file in `out/reports/` (job-switch-<YYYY-MM-DD>.json, written by the
+    careerbrew-company-shortlist and careerbrew-switch-strategy skills): the companies ranked by goal fit in code,
+    the Ask-first and excluded ones apart, and the study plan with this week marked. None when there is no file.
+    `cap` is the owner's weekly hour limit (`jobs search-start`): a week planned above it is a plan problem."""
+    folder = paths.data_root() / "out" / "reports"
+    files = sorted((m.group(1), p) for p in folder.glob(SWITCH_GLOB) if (m := SWITCH_NAME.fullmatch(p.name)) and _day(m.group(1))) if folder.is_dir() else []
+    if not files:
+        return None
+    day, page = files[-1]
+    when = _day(day)
+    out: dict[str, Any] = {
+        "date": day,
+        "days_old": (today - when).days if when else None,
+        "file": f"out/reports/{page.name}",
+        "rule": "",
+        "ranked": [],
+        "ask": [],
+        "excluded": [],
+        "counts": dict.fromkeys(CANADA, 0),
+        "weeks": [],
+        "this_week": None,
+        "starts": None,
+        "phases": [],
+        "measures": [],
+        "before_start": "",
+        "ended": None,
+        "open_questions": [],
+        "resources": [],
+        "problems": [],
+        "plan_problems": [],
+    }
+    try:
+        data = json.loads(_read(page) or "null")
+    except (ValueError, RecursionError):  # a deeply nested file is broken too, never a server error
+        data = None
+    if not isinstance(data, dict) or data.get("version") != 1:
+        out["problems"].append("the file is not a version 1 job-switch object")
+        return out
+    rows = _list(data, "companies")
+    companies = []
+    seen: set[str] = set()
+    for i, r in enumerate(rows):
+        c = _company(r, i, out["problems"])
+        if c and c["company"].casefold() in seen:  # one row per company: a repeat is named, never shown or counted twice
+            out["problems"].append(f"companies: {c['company']} is listed twice")
+        elif c:
+            seen.add(c["company"].casefold())
+            companies.append(c)
+    for c in companies:
+        out["counts"][c["canada"]] += 1
+    ranked = sorted((c for c in companies if c["canada"] in ("yes", "region")), key=lambda c: (-c["score"], -c["fit"]["pay"], -c["fit"]["ai"], c["company"].lower()))
+    out["ranked"] = [{**c, "rank": i + 1} for i, c in enumerate(ranked)]
+    out["ask"] = sorted((c for c in companies if c["canada"] == "ask"), key=lambda c: (c["ask_by"] or "9999", c["company"].lower()))
+    out["excluded"] = sorted((c for c in companies if c["canada"] == "no"), key=lambda c: c["company"].lower())
+    out["rule"] = "Goal fit = Pay + AI + Dev (developer tools) + World (helps the world or creativity) + Remote (remote-first), 0 to 2 points each; Pay 0? means pay is not posted. Ties: pay, then AI, then name."
+    plan_problems: list[str] = out["plan_problems"]
+    weeks = []
+    for i, r in enumerate(_list(data, "weeks")):
+        w = _week(r, today)
+        if w is None:
+            plan_problems.append(f"weeks[{i}]: week or date is missing or wrong")
+        elif any(x["week"] == w["week"] for x in weeks):
+            plan_problems.append(f"weeks[{i}]: week {w['week']} is listed twice")
+        else:
+            weeks.append(w)
+            if cap is not None and w["hours"] is not None and w["hours"] > cap:
+                plan_problems.append(f"week {w['week']}: {w['hours']:g} h is over your limit of {cap:g} h a week")
+    weeks.sort(key=lambda w: w["date"])
+    out["weeks"] = weeks
+    now = next((w for w in weeks if w["now"]), None)
+    out["this_week"] = now["week"] if now else None
+    out["starts"] = weeks[0]["date"] if weeks else None
+    last = _day(weeks[-1]["date"]) if weeks else None
+    out["ended"] = (last + timedelta(days=7)).isoformat() if last and today >= last + timedelta(days=7) else None
+    for i, p in enumerate(_list(data, "phases")):
+        if isinstance(p, dict):
+            out["phases"].append({k: _text(p.get(k)) for k in PHASE_KEYS})
+        else:
+            plan_problems.append(f"phases[{i}]: not a phase")
+    for i, m in enumerate(_list(data, "measures")):
+        if not isinstance(m, dict):
+            plan_problems.append(f"measures[{i}]: not a measure")
+            continue
+        row = {k: _text(m.get(k)) for k in MEASURE_KEYS}
+        missing = [k for k in MEASURE_KEYS if not row[k]]
+        if missing:
+            plan_problems.append(f"measures[{i}]: {', '.join(missing)} missing")
+        elif not re.search(r"\d", row["pivot"]):
+            plan_problems.append(f"measures[{i}]: the pivot has no number")
+        out["measures"].append(row)
+    for i, q in enumerate(_list(data, "open_questions")):
+        text = _text(q.get("question")) if isinstance(q, dict) else ""
+        if not text:
+            plan_problems.append(f"open_questions[{i}]: question is missing")
+            continue
+        out["open_questions"].append({"question": text, "next": _text(q.get("next")), "by": _iso(_day(q.get("by"))) if q.get("by") else None})
+    for i, r in enumerate(_list(data, "resources")):
+        row = {k: _text(r.get(k)) for k in ("gap", "resource", "cost", "hours")} if isinstance(r, dict) else {}
+        if not row.get("gap") or not row.get("resource"):
+            plan_problems.append(f"resources[{i}]: gap or resource is missing")
+            continue
+        out["resources"].append(row | {"link": _link(r.get("link"))})
+    out["before_start"] = _text(data.get("before_start"))
+    return out
+
+
 # ---------- pipeline and hours ----------
 
 
@@ -360,6 +546,13 @@ def next_actions(c: dict[str, Any], today: date) -> list[dict[str, Any]]:
         out.append({"id": "start", "do": "Start the search clock and the week plan", "why": "hours, the funnel, and the pivot lines count from the start day", "command": "careerbrew jobs plan", "link": None})
     for line in pipe["lines"][:1]:
         out.append({"id": f"line-{line['id']}", "do": "Review the approach: a pivot line is crossed", "why": line["rule"], "command": "careerbrew jobs week", "link": None})
+    sw = c.get("switch")
+    now = next((w for w in sw["weeks"] if w["now"]), None) if sw else None
+    if now:
+        why = [now["stage"], f"done when: {now['check']}" if now["check"] else "", f"{now['hours']:g} h planned" if now["hours"] is not None else ""]
+        out.append({"id": "study-week", "do": f"Study week {now['week']}: {now['main']}", "why": "; ".join(x for x in why if x), "command": None, "link": None})
+    elif sw and sw["starts"] and sw["starts"] > today.isoformat():
+        out.append({"id": "study-start", "do": "Get ready: your study plan starts soon", "why": sw["before_start"] or "the study plan below starts on this day", "command": None, "link": None, "date": sw["starts"]})
     due = next((m for m in t["milestones"] if m["state"] == "next" and m["days"] <= 14 and m["id"] != "start"), None)
     if due:
         out.append({"id": f"milestone-{due['id']}", "do": due["label"], "why": f"due in {due['days']} day(s) on the timeline", "command": None, "link": None, "date": due["date"]})
@@ -375,7 +568,7 @@ def next_actions(c: dict[str, Any], today: date) -> list[dict[str, Any]]:
         )
     if opens["scanned"] is None or (opens["days_old"] or 0) >= STALE_DAYS:
         out.append({"id": "scan", "do": "Scan for new openings", "why": "no scan yet" if opens["scanned"] is None else f"the last scan is {opens['days_old']} days old", "command": "careerbrew jobs scan", "link": None})
-    if not c["companies_chosen"]:
+    if not c["companies_chosen"] and not (sw and sw["ranked"]):  # a job-switch shortlist is the choice
         if c["picked"]:
             out.append({"id": "choose", "do": "Re-plan the season with the jobs you chose", "why": f"{c['picked']} chosen job(s) are not in the strategy yet", "command": "careerbrew jobs strategy", "link": None})
         else:
@@ -404,6 +597,7 @@ def build(today: date | None = None) -> dict[str, Any]:
         "phase": plan.get("phase"),
         "openings": _openings(today),
         "news": news(today),
+        "switch": switch(today, data["pace"]["cap"]),
         "pipeline": _pipeline(data, latest, today),
         "hours": _hours(data),
     }

@@ -1,6 +1,6 @@
 """Career gain ledger and attribution judges (US-120).
 
-The owner's four tools (careerbrew, agentbrew, dotfiles, tasks-md) are career enablers: each `/indie` bet counts
+The owner's four tools (careerbrew, agentbrew, dotfiles, tasks-md) are career enablers: each `/work indie` bet counts
 the career gains (a reply, a screen, a passed round, an offer, staff-level evidence) that blind judges confirm the
 tool caused. A gain is one row in `<data root>/career/gains.jsonl`, encrypted at rest.
 
