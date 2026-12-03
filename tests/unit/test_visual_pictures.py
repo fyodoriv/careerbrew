@@ -12,8 +12,8 @@ SPEC = "web/visual/__screenshots__/us-24-day-next.spec.ts"
 PICTURE = f"{SPEC}/next-step-phone-linux.png"
 INVENTORY = "docs/proof/public-readiness-binaries.tsv"
 HEADER = "path\tprovenance\tsha256\tgenerator\n"
-# Any PNG of the repo stands in for a Linux picture: the script moves bytes, it draws nothing here.
-PNG = next((ROOT / "web/visual/__screenshots__").rglob("*-darwin.png")).read_bytes()
+# An approved picture of the repo stands in for a new one: the script moves bytes, it draws nothing here.
+PNG = next((ROOT / "web/visual/__screenshots__").rglob("*-linux.png")).read_bytes()
 
 
 def _run(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -84,6 +84,7 @@ def test_a_log_cannot_write_outside_the_linux_pictures(tmp_path):
     for path in (
         "web/visual/__screenshots__/../../../scripts/check.sh",
         "/tmp/next-step-phone-linux.png",
+        f"{SPEC}/next-step-phone-darwin.png",
         f"{SPEC}/next-step-phone-windows.png",
         f"{SPEC}/../x.spec.ts/next-step-phone-linux.png",
         ".github/workflows/ci.yml",
@@ -96,15 +97,6 @@ def test_a_log_cannot_write_outside_the_linux_pictures(tmp_path):
     log.write_text("draw\tstep\t2026-11-14T10:00:00Z nothing printed\n")
     done = _run(checkout, "fetch", "--log", str(log))
     assert done.returncode == 1 and "the log holds no picture" in done.stderr
-
-
-def test_a_darwin_picture_from_a_hosted_mac_run_is_written_too(tmp_path):
-    mac = f"{SPEC}/next-step-phone-darwin.png"
-    log = _log(tmp_path, {mac: PNG})
-    checkout = _checkout(tmp_path)
-    done = _run(checkout, "fetch", "--log", str(log))
-    assert done.returncode == 0, done.stderr
-    assert (checkout / mac).read_bytes() == PNG
 
 
 def test_draw_refuses_a_test_name_pattern_that_is_not_plain(tmp_path):
@@ -146,11 +138,25 @@ def test_fetch_reads_the_log_of_a_drawing_run_of_this_repository(tmp_path):
     assert (tmp_path / "gh-calls").exists()
 
 
-def test_the_hosted_linux_job_fails_when_it_has_no_linux_pictures():
+def test_us75_fails_on_every_os_without_linux_pictures_or_with_another_set():
     story = (ROOT / "tests/e2e/us-75-visual-stories.sh").read_text()
-    skip = story.index("skip US-75: no approved pictures")
-    guard = story.index('fail "the hosted Linux job found no approved linux pictures to compare"')
-    assert guard < skip, "the hosted Linux job must fail before the story can skip"
+    have = story.index('fail "approved linux pictures exist"')
+    only = story.index('fail "no picture of another platform is kept (only *-linux.png)"')
+    # Both checks run before the story checker and before any skip: no OS may pass with the pictures missing.
+    assert have < only < story.index("check-stories.py") < story.index("skip US-75")
+
+
+def test_draw_off_linux_names_the_hosted_drawing_run(tmp_path):
+    (tmp_path / "web").mkdir()
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "node").write_text("#!/bin/sh\necho darwin\n")
+    (bin_dir / "node").chmod(0o755)
+    env = {**os.environ, "VISUAL_PICTURES_ROOT": str(tmp_path), "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+    done = subprocess.run(["bash", str(SCRIPT), "draw"], capture_output=True, text=True, env=env, check=False)
+    assert done.returncode == 1
+    assert "draw runs on the hosted Linux runner only: gh workflow run visual-pictures.yml --ref <branch>" in done.stderr
+    assert "visual:update" not in done.stderr
 
 
 def test_the_drawing_workflow_keeps_the_hosted_safety_rules():
@@ -158,8 +164,8 @@ def test_the_drawing_workflow_keeps_the_hosted_safety_rules():
     gate = (ROOT / ".github/workflows/gate-part.yml").read_text()  # the steps every part of ci.yml runs
     assert "permissions:\n  contents: read\n" in text
     assert "pull_request_target" not in text and "upload-artifact" not in text and "secrets." not in text
-    # Linux by default; a hosted Mac (the gate's own image) only when a run asks for `platform: macos`.
-    assert "runs-on: ${{ inputs.platform == 'macos' && 'macos-15' || 'ubuntu-24.04' }}\n" in text
+    # Only the hosted Linux runner draws: its pictures are the only approved set (docs/web.md, "Visual tests").
+    assert "runs-on: ubuntu-24.04\n" in text and "macos" not in text
     assert "GREP: ${{ inputs.grep }}" in text, "the test name pattern reaches the script through the environment, never the shell line"
     uses = [line.split("uses:")[1].strip() for line in text.splitlines() if "uses:" in line]
     # Every action is one the gate already pins, at the same commit, and the browser is installed the same way.

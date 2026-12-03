@@ -96,6 +96,20 @@ def clear_setup(root: Path, setup: dict[str, Any] | None) -> None:
         (root / "machine.yaml").unlink(missing_ok=True)
 
 
+def take_after(root: Path, case: dict[str, Any]) -> dict[str, str | None] | None:
+    """The files a data-changing case names in `after`, read through the store (None when absent), then removed."""
+    from careerbrew import store
+
+    if "after" not in case:
+        return None
+    files: dict[str, str | None] = {}
+    for rel in case["after"]:
+        path = root / rel
+        files[rel] = store.read_text(path) if path.is_file() else None
+        path.unlink(missing_ok=True)
+    return files
+
+
 def request_bytes(case: dict[str, Any], port: int, token: str) -> bytes:
     body = case.get("body", "")
     head = f"{case['method']} {case['path']} HTTP/1.0\r\n"
@@ -194,9 +208,13 @@ def run_all() -> str:
             offset = log_size(root)
             try:
                 raw = send_raw(port, request_bytes(case, port, token))
+                files = take_after(root, case)
             finally:
                 clear_setup(root, case.get("setup"))
-            out.append(line({**normalize(case["id"], raw, port), "events": events_since(root, offset)}))
+            answer = {**normalize(case["id"], raw, port), "events": events_since(root, offset)}
+            if files is not None:
+                answer["files"] = files
+            out.append(line(answer))
     finally:
         srv.shutdown()
         srv.server_close()
@@ -247,6 +265,20 @@ def _ask_both(case: dict[str, Any], token: str, py_port: int, rs_port: int) -> d
     return answers
 
 
+def _ask_each(root: Path, case: dict[str, Any], token: str, py_port: int, rs_port: int) -> dict[str, Any]:
+    """A data-changing case: each server starts from the same files, and its answer carries the files it wrote."""
+    answers: dict[str, Any] = {}
+    for name, port in (("python", py_port), ("native", rs_port)):
+        apply_setup(root, case.get("setup"))
+        try:
+            answer = normalize(case["id"], send_raw(port, request_bytes(case, port, token)), port)
+            answer["files"] = take_after(root, case)
+        finally:
+            clear_setup(root, case.get("setup"))
+        answers[name] = answer
+    return answers
+
+
 def run_forward(candidate: str) -> str:
     """Both servers as processes in one data root; every case goes to both."""
     root = home()
@@ -267,6 +299,9 @@ def run_forward(candidate: str) -> str:
         _wait(py_port, token, py)
         _wait(rs_port, token, rs)
         for case in fx["cases"]:
+            if "after" in case:
+                out.append(line({"case": case["id"], "owner": case["owner"], **_ask_each(root, case, token, py_port, rs_port)}))
+                continue
             apply_setup(root, case.get("setup"))
             try:
                 answers = _ask_both(case, token, py_port, rs_port)

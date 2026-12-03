@@ -13,8 +13,8 @@
 //! `checkup --offline` runs natively for the usual personal run
 //! (`rust28a_checkup.rs`); every other checkup hands over as below.
 //!
-//! `start --no-watch --no-web --no-refresh` in a home that holds only what
-//! `init` writes is served natively (`rust28a_start.rs`, step `rust-28h`).
+//! `start --no-refresh` in a home that holds only what `init` writes is
+//! served natively (`rust28a_start.rs`, steps `rust-28h` and `rust-28j`).
 //! Every other `start`, and `checkup`, are long or streaming runs: the native
 //! binary checks its arguments, then hands the process over (`exec`) to the
 //! checkout's Python with `CAREERBREW_NATIVE=off`, so the watcher and the
@@ -125,6 +125,18 @@ fn notify_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// checkout Python, or a server that did not answer within the wait (the
 /// child is stopped and `day/web.json` cleared first, as Python does).
 fn running_url(ctx: &Ctx, view: &str) -> Option<(i64, String)> {
+    running_url_into(ctx, view, &mut false)
+}
+
+/// `running_url` for the start: Err(true) when a server was started and
+/// did not answer within the wait (Python raises its RuntimeError there),
+/// Err(false) for every other refusal.
+pub(super) fn start_url(ctx: &Ctx) -> Result<(i64, String), bool> {
+    let mut timed_out = false;
+    running_url_into(ctx, "", &mut timed_out).ok_or(timed_out)
+}
+
+fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64, String)> {
     let vault = Context::from_env().ok()?;
     let port = serve_port(&vault)?;
     let day = ctx.root.join("day");
@@ -167,7 +179,7 @@ fn running_url(ctx: &Ctx, view: &str) -> Option<(i64, String)> {
         if !listening_pids(port16).is_empty() {
             return None;
         }
-        start_server(&vault, ctx, &state_path, port16, &tok)?
+        start_server(&vault, ctx, &state_path, port16, &tok, timed_out)?
     };
     if !view.is_empty() {
         let (base, frag) = url.split_once('#').unwrap_or((&url, ""));
@@ -186,6 +198,7 @@ fn start_server(
     state_path: &std::path::Path,
     port: u16,
     tok: &str,
+    timed_out: &mut bool,
 ) -> Option<String> {
     use std::os::unix::process::CommandExt;
     use std::process::Stdio;
@@ -256,6 +269,7 @@ fn start_server(
     let _ = vault
         .store()
         .write_json(state_path, &Canon::Map(Vec::new()));
+    *timed_out = true;
     None
 }
 

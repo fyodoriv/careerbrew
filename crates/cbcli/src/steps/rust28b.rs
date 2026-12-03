@@ -7,8 +7,12 @@
 use super::Ctx;
 use crate::args::Parsed;
 
+#[path = "rust28b_day.rs"]
+mod day;
 #[path = "rust28b_fix.rs"]
 mod fix;
+#[path = "rust28b_newuser.rs"]
+mod newuser;
 #[path = "rust28b_start.rs"]
 pub(crate) mod start;
 use crate::Outcome;
@@ -30,8 +34,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// `day start --fix --update-only`: Python's `_workday_fail` refuses the pair
 /// before any refresh or repair, with exit 2 and a failed `cli.run` row.
 /// `day start --update-only` alone runs natively (`rust28b_start.rs`), and so
-/// does `--fix` when it changes nothing (`rust28b_fix.rs`); the plain day
-/// start (plan, preflight, sign-in probe) stays Python.
+/// does `--fix` when it changes nothing (`rust28b_fix.rs`) and the plain
+/// day start in a plan home (`rust28b_day.rs`).
 fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if args.flag("update_only") && !args.flag("fix") {
         return start::update_only(args, ctx);
@@ -39,8 +43,8 @@ fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if args.flag("fix") && !args.flag("update_only") {
         return fix::fix(args, ctx);
     }
-    if !(args.flag("fix") && args.flag("update_only")) {
-        return None;
+    if !args.flag("fix") && !args.flag("update_only") {
+        return day::day_start(args, ctx);
     }
     Some(Outcome {
         stdout: "error: run source updates and connector repair separately (breaks US-102)\n"
@@ -54,13 +58,15 @@ fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// `machine new-user` with no `--plugin` and no plugin lock file: Python's
 /// `machine.new_user` raises `ValueError` before it writes anything. The
 /// `git config` reads it makes first only fill values it never prints here.
+/// With one company plugin, the usual run is native (`rust28b_newuser.rs`).
 fn machine_new_user(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.text("plugin").is_some() || !super::rust14::event_version_ok() {
+    if !super::rust14::event_version_ok() {
         return None;
     }
     match std::fs::symlink_metadata(ctx.root.join("plugins.lock.json")) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        _ => return None,
+        Err(error)
+            if error.kind() == std::io::ErrorKind::NotFound && args.text("plugin").is_none() => {}
+        _ => return newuser::run(args, ctx),
     }
     Some(super::rust14::cli_error(
         ctx,

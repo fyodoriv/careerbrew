@@ -1,0 +1,1 @@
+crates/cbcli/tests/step_rust28j.rs,keep-native,rust-00,native CLI parity cases for the rust28j start: a running web app reused; a running watcher woken; the first start of the watcher and the web app; a started web app that exits at once; refused refresh and starts with no checkout Python

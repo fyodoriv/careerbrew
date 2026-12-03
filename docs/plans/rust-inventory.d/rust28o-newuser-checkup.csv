@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/rust28b_newuser.rs,keep-native,rust-00,native machine new-user owned by step rust28b: one company plugin (installed or a local folder); role; profile; sources; connectors; readiness rows; run page
+crates/cbcli/tests/step_rust28b_newuser.rs,keep-native,rust-00,native CLI parity cases for machine new-user with no Python: installed plugin page; pages off on a corporate sealed home; plugin folder install; hand-over cases

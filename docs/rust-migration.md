@@ -3318,6 +3318,34 @@ the crate until the rust-05 and rust-07 closure is native, so
   `/api/feed/health` with sources, `/api/notifications` with items and its
   POST routes (rust-14), `/api/work`, `/api/standup` (rust-18), `/api/exercises` (rust-22),
   `/api/drill/voice` (rust-23) and `/api/approvals/<id>/decide` (rust-04).
+- **Native controls (rust-28i, 2026-12-02, issue #452):**
+  `crates/web/src/acts.rs` answers six data-changing routes itself:
+  `POST /api/timing` (rust-24), `POST /api/tasks` and
+  `POST /api/tasks/<id>/done` (rust-09), `POST /api/approvals/<id>/decide`
+  (rust-04, through `careerbrew_vault::receipts`), and `POST /api/teach/draft`
+  and `POST /api/teach/feedback` (rust-21). It checks every input and builds
+  every file before the first write. Any shape it does not serve is
+  forwarded to the Python handler: a non-string text field, a text number, a
+  float or bool where Python calls `int()`, hours outside 0.05 to 200, a due
+  date that is not `YYYY-MM-DD`, a task file that PyYAML would not write back
+  byte for byte (`crates/cbcli/src/pyyaml.rs`, shared by path), or feedback
+  text with the separators U+001C to U+001F. `/api/timing` keeps the Python
+  cache (`KEEPS_CACHE`), and `web.act` is logged only for a route in
+  `WEB_ACTS`, as in Python. A case with `after` in
+  `tests/fixtures/web/rust25-cases.json` also compares the files the route
+  wrote, read back through the store; the forward run asks each server from
+  the same files. Each case line also holds the event rows it wrote
+  (`events`, without `ts`, `v` and `ms`), and
+  `test_ported_acts_leave_the_event_rows_python_leaves` checks each
+  control's own rows (`web.timing` with no `web.act`, `work.task`,
+  `approvals.decide`, `teach.feedback`, and `web.act` ok or refused). Once
+  `tasks/<id>/done` has saved the task file it never forwards: a failed
+  `metrics.jsonl` row answers 500, since Python would refuse the forwarded
+  request as "already done". Still forwarded: inbox and inbox-group controls (the day
+  log view is not native), `pm/draft` and `pm/send`, `watch/*` (process
+  control), `actions/*`, `drill/voice`, `teach/complete`, `goals` (replan),
+  `promises/*`, `notifications/*`, `cards/<id>/review`,
+  `explanations/<id>/flag` and `jobs/choose|unchoose`.
 
 ### rust-26: Complete native CLI coverage and default entry point
 
@@ -3733,6 +3761,29 @@ root Python could read another way. So checkup is narrow native: the plain
 `careerbrew checkup` still runs in Python. Tests:
 `crates/cbcli/tests/step_rust28a_checkup.rs` (no Python on the native side).
 
+**rust-28o, online checkup and `machine new-user` (2026-12-02, #452).**
+The plain `careerbrew checkup` now runs in Rust when there is no evidence
+source to collect: `work/sources.yaml` and `work/connectors.yaml` list none
+(no file, an empty file, or an empty list such as the `sources: []` that
+`careerbrew init` writes), no work feed and no base evidence sources (plus
+the offline conditions above). Plaintext and sealed homes both work, and
+stored `work note` rows are read. The collect row reads
+`evidence collect 0 new, 0 source error(s)`; the run makes `work/feed`,
+takes the evidence lock and writes the `work.collect` row, as Python does.
+A git or gh source, a connector, a feed, `sources: null` and an evidence id
+stored twice (Python rewrites the file) still hand over. A home with a
+`profile.yaml` or `sensitive-terms.txt` (every home `init` set up) still
+hands over too: the checkup does not redact yet. `machine new-user` runs in Rust with one company plugin
+(`crates/cbcli/src/steps/rust28b_newuser.rs`): the plugin is installed, or
+`--plugin` names a local folder and none is installed. It sets the
+corporate role, fills the placeholder name and employer, writes
+`work/sources.yaml` from the git repos under `--repos` and the plugin's
+connectors, then prints the readiness rows or writes the run page. A plugin
+git URL, two plugins, no email, an odd manifest, connectors or profile
+shape, and a folder in `out/reports` at the role change still run in
+Python. Tests: `crates/cbcli/tests/step_rust28a_checkup.rs` and
+`crates/cbcli/tests/step_rust28b_newuser.rs` (no Python on the native side).
+
 **rust-28a3 (2026-12-01):** `serve` routes native as a hand-over too.
 `server.start_background` records the pid of the `careerbrew serve` process
 it starts and checks it against the port's listener. The first try (PR 433)
@@ -3902,6 +3953,22 @@ sign-in probe and question store, the morning handoff recheck and the
 sealed status record) and the `--update-only` homes with a plugin, a
 `work_steps` setting or another checkout still run in Python.
 
+**rust-28k, the plain `day.start` (2026-12-02, #452).** The plain day
+start, in text or `--json`, now runs in Rust for a plain or sealed plan home
+(`crates/cbcli/src/steps/rust28b_day.rs`, cases in
+`crates/cbcli/tests/step_rust28b.rs`): the plan read, the own checkout's
+fast-forward, the shell rows, the MCP rows on macOS (the Claude and Codex
+configs, the launchd probes, the GitHub credential check; Codex TOML in a
+plain subset), the workflow rows with agentbrew's commands report for a
+primary agent folder, the cron row, the sign-in status with no probe, the
+morning recheck of the last handoff, the saved start record, the signin
+question close and the `workday.start` row. Projects with no PM promise, the
+machine record and a same-day rerun are served too. It exits 64 for sent PM
+text or a PM-update promise, a plugin, another checkout, a sign-in probe or
+a failed sign-in, a handoff recheck that is a sign-in probe, a review link or
+a plugin command, TOML beyond the subset, and an MCP URL with brackets, `@`
+or an odd port.
+
 **rust-28h prep, a callable day log (2026-12-02, #452).** The native start
 needs `daylog.save()` from another handler. `steps/rust28c.rs` now exposes
 it as `prepare_save(ctx, extra)` (every check and the whole log before any
@@ -3920,6 +3987,39 @@ plan, a plain task list, the event log and earlier run pages. It runs
 lines. Every other start (a watcher, the web app, a refresh, a terminal
 stdout, any other file) still hands over to Python, so `start` moved from
 the hand-over row to the narrow row.
+
+**rust-28j, the start with the watcher and the web app (2026-12-02,
+#452).** `careerbrew start --no-refresh` now also starts the watcher and the
+web app in Rust (`steps/rust28a_start.rs`, cases in
+`crates/cbcli/tests/step_rust28j.rs`), in the same homes as rust-28h plus
+the watcher and web app state files, and a `settings.yaml` that sets only
+`serve_port`, `start_watch` or `start_web` beyond its example. It ports
+`watch.start()` (a watcher that holds `day/watch.lock` gets `state: on` and
+a SIGUSR1; otherwise `state: on`, the checkout's `python -m
+careerbrew.day.watch` in a new session with its output in
+`logs/watcher.log`, up to 5 s for its lock, then its pid) and
+`server.start_background()` (the first token and its `web.token` row, then
+`rust28a::running_url`: reuse a tracked server that answers, or start the
+checkout's server), and adds their steps to the run page. The watcher loop
+and the server stay Python children by design, so a start that must launch
+one needs the checkout's Python; the usual second run (a running watcher, a
+tracked server that answers) needs none. Python still runs: the refresh
+(`watch.run_cycle`: the feed, evidence, memory, calendar, mail and changes
+sources, then the inbox, the log, PM learning and notifications), so a plain
+`careerbrew` with no flags still hands over; an expired or adopted token; a
+program on the port; a slow tracked server; and no checkout Python for a
+child. A server it started that exits or does not answer in 20 s prints
+Python's `error: the web app did not start ...` line (exit 2, a `cli.error`
+row); every other refusal is checked before the first write, and a write
+that fails after it ends the run (exit 1, a `cli.error` row) instead of
+handing a half-changed home to Python. Scope: this covers only
+`--no-refresh` in a home that holds what `init` writes. The usual run a
+person types (`careerbrew` with no flags, a terminal stdout, a home with
+goals, projects, a feed or evidence) still runs in Python, so `start` is
+not delivered yet: the next step is to port `watch.run_cycle` and the
+terminal lines (`say`, the inbox, stale sources, the telemetry question).
+The parity cases run the native side with a Python that runs only the
+watcher and server children, so a hand-over of the start fails them.
 
 **rust-28b wave 2 (2026-12-01, #387).** All five now route `native` (262 of
 263 with main), in step module `rust28b2` (`crates/cbcli/src/steps/rust28b2.rs`). The

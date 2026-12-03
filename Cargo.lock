@@ -525,7 +525,10 @@ name = "careerbrew-web"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "careerbrew-memory",
+ "careerbrew-policy",
  "careerbrew-purevec",
+ "careerbrew-reports",
  "careerbrew-vault",
  "chrono",
  "chrono-tz",
