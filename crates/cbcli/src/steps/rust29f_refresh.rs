@@ -468,7 +468,7 @@ fn usage() -> (f64, f64) {
     if unsafe { getrusage(0, &mut out) } != 0 {
         return (0.0, 0.0);
     }
-    let secs = |t: &TimeVal| t.sec as f64 + f64::from(t.usec as i32) / 1e6;
+    let secs = |t: &TimeVal| t.sec as f64 + t.usec as f64 / 1e6;
     let unit = if cfg!(target_os = "macos") {
         1024.0 * 1024.0
     } else {
