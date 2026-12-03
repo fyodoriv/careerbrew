@@ -224,6 +224,88 @@ def test_ported_views_answer_like_python_with_no_python_at_all(candidate: Path, 
     assert (status["quiet_now"], status["daily_cap"], status["backend_kind"]) == (True, 3, "none")
 
 
+# rust-28i: the data-changing controls the native front answers itself (crates/web/src/acts.rs).
+PORTED_ACTS = {
+    "timing-ok": 200,
+    "timing-bad-step": 400,
+    "timing-bad-seconds": 400,
+    "tasks-add-ok": 200,
+    "tasks-add-defaults": 200,
+    "tasks-add-yes-title": 200,
+    "tasks-done-ok": 200,
+    "tasks-done-whole-hours": 200,
+    "tasks-done-again": 400,
+    "tasks-done-unknown": 404,
+    "approvals-decide-ok": 200,
+    "approvals-decide-reject-no-note": 200,
+    "approvals-decide-already": 400,
+    "approvals-decide-bad-decision": 400,
+    "approvals-decide-unknown": 404,
+    "teach-draft-ok": 200,
+    "teach-draft-new": 200,
+    "teach-draft-no-id": 400,
+    "teach-feedback-ok": 200,
+    "teach-feedback-no-rating": 200,
+}
+
+
+def test_ported_acts_answer_and_write_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """rust-28i: each served control answers and writes its files like Python, with no Python handler on hand."""
+    assert set(PORTED_ACTS) <= NATIVE
+    env = synthetic_env(tmp_path)
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
+    actual = by_case(run([str(candidate), "--all"], native_env))
+    for case, status in PORTED_ACTS.items():
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["status"] == status, case
+    added = json.loads(actual["tasks-add-ok"])
+    assert added["body"]["task"]["id"] == "t003"
+    assert "- id: t003\n  title: write the doc\n" in added["files"]["work/tasks.yaml"]
+    done = json.loads(actual["tasks-done-ok"])["files"]
+    assert json.loads(done["metrics.jsonl"]) == {"at": "2026-11-20T10:00:00+00:00", "metric": "estimate_ratio", "source": "agent", "task": "t002", "value": 1.5}
+    unknown = json.loads(actual["tasks-done-unknown"])
+    assert unknown["body"] == {"error": "unknown task t999 (see `careerbrew work plan`)"}
+    assert unknown["files"]["metrics.jsonl"] is None
+    decided = json.loads(actual["approvals-decide-ok"])["body"]["approval"]
+    assert (decided["status"], decided["note"], decided["decided_at"]) == ("approved", "ship it", "2026-11-20T10:00:00+00:00")
+    feedback = json.loads(actual["teach-feedback-ok"])["body"]["feedback"]
+    assert feedback == {"at": "2026-11-20T10:00:00+00:00", "text": "too long a hint", "step": "exercise", "rating": 4}
+
+
+# rust-28i: the event rows each served control writes (`events`, without `ts`, `v` and `ms`), plumbing rows left out.
+PLUMBING_EVENTS = {"web.api", "web.session", "web.token", "web.view"}
+ACT_EVENTS = {
+    "timing-ok": [{"event": "web.timing", "saves": "pm_update", "step": "copy", "seconds": 12.3}],
+    "timing-bad-step": [],
+    "tasks-add-ok": [
+        {"event": "work.task", "status": "open", "source_kind": "user", "links": 0, "web_links": 0, "story": "us-70"},
+        {"event": "web.act", "route": "tasks", "status": "ok"},
+    ],
+    "tasks-done-ok": [{"event": "web.act", "route": "tasks.done", "status": "ok"}],
+    "tasks-done-again": [{"event": "web.act", "route": "tasks.done", "status": "refused"}],
+    "approvals-decide-ok": [
+        {"event": "approvals.decide", "status": "approved"},
+        {"event": "web.act", "route": "approvals.decide", "status": "ok"},
+    ],
+    "teach-feedback-ok": [
+        {"event": "teach.feedback", "status": "written"},
+        {"event": "web.act", "route": "teach.feedback", "status": "ok"},
+    ],
+}
+
+
+def test_ported_acts_leave_the_event_rows_python_leaves(candidate: Path, tmp_path: Path) -> None:
+    """rust-28i: each served control writes Python's event rows; the timing beacon leaves no `web.act` row."""
+    env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    for case, rows in ACT_EVENTS.items():
+        assert expected[case] == actual[case], case
+        events = json.loads(actual[case])["events"]
+        assert [e for e in events if e["event"] not in PLUMBING_EVENTS] == rows, case
+
+
 READ_VIEWS = (
     "actions-catalog",
     "reports-empty",
