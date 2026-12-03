@@ -3859,6 +3859,17 @@ could be written (a terminal with a projects file), and a `gh` answer or
 stored row this port does not read or write back the same way (a float, a
 number in a version field, a rare line break).
 
+**work.linkedin since rust-28 (#452, `steps/rust28m_linkedin.rs`).** The
+native side runs the usual `work linkedin` itself: the block from
+`careerbrew_career::linkedin::compose` (the model step is
+`careerbrew_voice::models::complete` on the business routes, so it logs
+`llm.call` or `llm.unavailable` and keeps the fallback intro when no model
+answers), `out/linkedin.md`, the metric row, the `work.linkedin` event,
+`--role`, `--max`, `--since` and `--show`, a sealed home, and the leak check
+error (exit 2). Every printed line is redacted with the same terms, so a
+terms list or a profile is served too. Python still runs: `--pack`, a
+plugin, a `--max` below 0, and an error before the model step.
+
 **What still needs Python, even for native commands:**
 
 1. The launcher. `careerbrew` is a Python console script; `cli._native_route`

@@ -198,9 +198,11 @@ fn work_linkedin_since_line() {
             "work.linkedin since",
         );
     }
-    assert_refused(
+    // A valid date: the usual run, native since rust-28 (#452).
+    assert_same(
         &h,
         &["work", "linkedin", "--since", "2026-09-01"],
+        true,
         "work.linkedin valid since",
     );
 }

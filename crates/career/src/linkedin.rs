@@ -1,8 +1,9 @@
 //! `work/linkedin.py`: a paste-ready LinkedIn Experience block, scrubbed.
 //!
-//! Models are off in this component (the fallback intro); a configured model
-//! route stays Python. The plugin policy is the default (`public_metrics`
-//! on): installed plugins are a later slice.
+//! `build` uses the fallback intro (no model). `compose` takes the model step
+//! as a closure (`models.complete` in Python), and `save` writes the block.
+//! The plugin policy is the default (`public_metrics` on): installed plugins
+//! are a later slice.
 
 use crate::py::{self, Re};
 use crate::{evidence, py_str, truthy, when, Error, Result};
@@ -211,8 +212,29 @@ fn joined(intro: &str, picked: &[String]) -> String {
     format!("{intro}\n\n{}", lines.join("\n"))
 }
 
-/// `build(role, max_bullets, since)`.
+/// The checked block before it is written: `build` up to its leak check.
+pub struct Composed {
+    pub text: String,
+    pub bullets: usize,
+    pub public_metrics: bool,
+}
+
+/// `build(role, max_bullets, since)` with the fallback intro (no model).
 pub fn build(role: &str, max_bullets: usize, since: Option<&str>) -> Result<Block> {
+    save(compose(role, max_bullets, since, &mut |intro| {
+        Ok(intro.to_owned())
+    })?)
+}
+
+/// `build` up to its leak check, writing nothing. `polish` is the model step:
+/// it gets the intro and returns the text `models.complete` gives (the
+/// intro itself when no model answers).
+pub fn compose(
+    role: &str,
+    max_bullets: usize,
+    since: Option<&str>,
+    polish: &mut dyn FnMut(&str) -> Result<String>,
+) -> Result<Composed> {
     let terms = sensitive_terms()?;
     let public_metrics = true;
     let items = evidence::load()?
@@ -286,7 +308,8 @@ pub fn build(role: &str, max_bullets: usize, since: Option<&str>) -> Result<Bloc
         format!("{role}. ")
     };
     let mut intro = format!("{lead}Focused on {focus}.");
-    let cleaned = clean(&intro, &repos, &terms, public_metrics)?;
+    let polished = polish(&intro)?;
+    let cleaned = clean(&polished, &repos, &terms, public_metrics)?;
     if !cleaned.is_empty() {
         intro = cleaned;
     }
@@ -314,17 +337,31 @@ pub fn build(role: &str, max_bullets: usize, since: Option<&str>) -> Result<Bloc
             ),
         ));
     }
+    Ok(Composed {
+        text,
+        bullets: picked.len(),
+        public_metrics,
+    })
+}
+
+/// The rest of `build`: writes `out/linkedin.md` and the metric row.
+pub fn save(block: Composed) -> Result<Block> {
+    let Composed {
+        text,
+        bullets,
+        public_metrics,
+    } = block;
     let out = crate::sub(&["out", "linkedin.md"])?;
     std::fs::write(&out, format!("{text}\n"))?;
     let at = when::iso_seconds(&crate::now()?.with_timezone(&chrono::Utc).fixed_offset());
     let row = careerbrew_setup::value::to_canon(
-        &json!({"metric": "linkedin_bullets", "value": picked.len(), "at": at}),
+        &json!({"metric": "linkedin_bullets", "value": bullets, "at": at}),
     );
     crate::append_jsonl(&crate::sub(&["metrics.jsonl"])?, &[row])?;
     Ok(Block {
         path: out,
         suspects: allow::public_suspects(&text),
-        bullets: picked.len(),
+        bullets,
         public_metrics,
         text,
     })

@@ -38,6 +38,9 @@
 //! printable ASCII, and a redaction input. `work linkedin` always calls the
 //! model route (or its fallback after a network try) and writes a fresh
 //! Fernet token, so it always goes to Python.
+#[path = "rust28m_linkedin.rs"]
+mod linkedin_native;
+
 use super::rust24::{get, load_projects, plain_map, said, vault_context, zone_safe, Pairs};
 use super::Ctx;
 use crate::args::Parsed;
@@ -58,6 +61,12 @@ pub const COMMANDS: &[&str] = &[
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // The usual `work linkedin` redacts its own lines (rust-28, #452).
+    if name == "work.linkedin" {
+        if let Some(out) = linkedin_native::usual(args, ctx) {
+            return Some(out);
+        }
+    }
     if ctx.redact_inputs_present() || !ctx.root.is_absolute() {
         return None;
     }
