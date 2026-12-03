@@ -6,24 +6,28 @@
 //!
 //! It serves the day start home `rust15::plan_with` accepts (plain or
 //! sealed; settings, day files, locks, projects with no PM promise, the
-//! machine record and dated handoffs; a saved start record whose sign-in did
-//! not fail), where careerbrew's checkout is the only one the day reads. A
-//! primary agent folder asks agentbrew for its commands report, as Python
-//! does. It refuses (exit 64), before any write but the folders and locks
-//! `plan.build` makes too:
-//! - a step whose `uses` names a `checkout:`, or whose file lives in another
-//!   checkout (a second checkout needs labels);
+//! machine record and dated handoffs; a saved start record), with every
+//! checkout the day reads (`work_checkouts`, a step's `checkout:` uses and
+//! its source), each labelled when stdout is not a terminal; the
+//! `work_signin_probe` run and its question record (rust-29h); and every
+//! handoff recheck (a sign-in probe, a review link with no GitHub
+//! connector, a plugin's command). A primary agent folder asks agentbrew
+//! for its commands report, as Python does. It refuses (exit 64), before
+//! any write but the folders and locks `plan.build` makes too:
+//! - a plugin's step;
 //! - a project whose promise came from a PM update (`pm_promises.view`);
-//! - a handoff item whose recheck is a sign-in probe, a review link or a
-//!   plugin's command;
-//! - an MCP config this reader cannot read as Python does (a TOML form
-//!   beyond plain tables, strings, numbers and one-line arrays; a URL with
-//!   brackets, `@` or an odd port);
+//! - a probe or recheck command `shlex` may split differently, a checkout
+//!   path pathlib would normalize (relative, `~user`, `//`, `.` parts);
+//! - an MCP config where Python and this reader may differ (non-ASCII, a
+//!   TOML 1.1 form, a date in TOML, a bracketed host with a `%` zone or an
+//!   IPv4 part);
 //! - a `~/.config/agentbrew/Agentfile.yaml` this reader cannot parse;
 //! - a `SHELL` or `CAREERBREW_GOAL_ACTIVE` that is not UTF-8, a `SHELL`
 //!   ending in `..`, a bash version that is not ASCII digits;
 //! - a redaction input (`say` runs `privacy.redact`).
 use super::start::{primary_agents, refresh_one, shown, toplevel, which, NOT_TOUCHED};
+#[path = "rust28b_day_rest.rs"]
+mod rest;
 use crate::args::Parsed;
 use crate::steps::rust14::{event_version_ok, get, inputs_ok};
 use crate::steps::rust15::{plan_locks, plan_with, step_source, Opts};
@@ -338,14 +342,14 @@ fn mcp_row(check: String, value: String, ok: bool, safe: String) -> J {
 
 /// `mcp_check._launchctl(var)`: Some(None) when the probe fails; None
 /// refuses output Python cannot decode (its `ValueError` changes the row).
-fn launchctl(var: &str) -> Option<Option<String>> {
+fn launchctl(var: &str) -> Result<Option<String>, ()> {
     let Some((code, out, err)) = capture(&["launchctl", "getenv", var], None, 5) else {
-        return Some(None);
+        return Ok(None);
     };
     let (Ok(out), Ok(_)) = (String::from_utf8(out), String::from_utf8(err)) else {
-        return None;
+        return Err(());
     };
-    Some((code == 0).then(|| out.trim_matches(py_space).to_owned()))
+    Ok((code == 0).then(|| out.trim_matches(py_space).to_owned()))
 }
 
 /// `str(server.get(key) or "")`; None refuses a value `str` would spell
@@ -418,66 +422,21 @@ fn vars_in(server: &Map<String, Value>) -> Option<Vec<String>> {
     Some(found.into_iter().collect())
 }
 
-/// `urlsplit(url)`'s lowercase scheme, `hostname` and `port`; Some(None)
-/// when it has no host. None refuses a form this reader does not follow
-/// (non-ASCII, a space or control, brackets, `@`, an odd port).
-#[allow(clippy::type_complexity)]
-fn url_parts(url: &str) -> Option<Option<(String, String, Option<u32>)>> {
-    if !url.is_ascii() || url.chars().any(|c| c <= ' ' || c == '\u{7f}') {
-        return None;
-    }
-    let Some((scheme, rest)) = url.split_once("://") else {
-        return if url.contains("//") { None } else { Some(None) };
-    };
-    let first = scheme.chars().next()?;
-    if !first.is_ascii_alphabetic()
-        || !scheme
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
-    {
-        return None;
-    }
-    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let netloc = &rest[..end];
-    if netloc.contains(['[', ']', '@']) {
-        return None;
-    }
-    let (host, port) = match netloc.split_once(':') {
-        Some((host, port)) => (host, port),
-        None => (netloc, ""),
-    };
-    let port = if port.is_empty() {
-        None
-    } else if port.len() <= 9 && port.bytes().all(|b| b.is_ascii_digit()) {
-        let n: u32 = port.parse().ok()?;
-        if n > 65535 {
-            return None;
-        }
-        Some(n)
-    } else {
-        return None;
-    };
-    if host.is_empty() {
-        return Some(None);
-    }
-    Some(Some((
-        scheme.to_ascii_lowercase(),
-        host.to_ascii_lowercase(),
-        port,
-    )))
-}
-
 /// `mcp_check._github_auth_header(server)` is not None. None refuses.
 fn github_header(server: &Map<String, Value>) -> Option<bool> {
     let url = text_field(server, "url")?;
-    let Some((scheme, host, port)) = url_parts(&url)? else {
+    let Ok(split) = rest::urlsplit(&url)? else {
         return Some(false);
     };
-    if scheme != "https"
+    let Ok(port) = split.port() else {
+        return Some(false);
+    };
+    if split.scheme != "https"
         || !matches!(
-            host.as_str(),
-            "github.com" | "api.github.com" | "api.githubcopilot.com"
+            split.hostname().as_deref(),
+            Some("github.com" | "api.github.com" | "api.githubcopilot.com")
         )
+        || split.has_userinfo()
         || !matches!(port, None | Some(443))
     {
         return Some(false);
@@ -670,9 +629,14 @@ fn port_open(host: &str, port: u32) -> bool {
         .any(|a| TcpStream::connect_timeout(&a, Duration::from_secs(1)).is_ok())
 }
 
-/// `mcp_check.check(entries, repair_host=host)` over a non-empty map.
-fn host_rows(host: &str, servers: &Map<String, Value>, home: &Path) -> Option<Vec<J>> {
-    let launchd_path = launchctl("PATH")?
+/// `mcp_check.check(entries, repair_host=host)` over a non-empty map: Err
+/// is a `ValueError` (launchd output that does not decode, a URL or port
+/// `urlsplit` refuses), which makes the host one unreadable row.
+fn host_rows(host: &str, servers: &Map<String, Value>, home: &Path) -> Option<Result<Vec<J>, ()>> {
+    let Ok(launchd_path) = launchctl("PATH") else {
+        return Some(Err(()));
+    };
+    let launchd_path = launchd_path
         .filter(|p| !p.is_empty())
         .unwrap_or_else(|| DEFAULT_LAUNCHD_PATH.to_owned());
     let mut rows = Vec::new();
@@ -681,7 +645,9 @@ fn host_rows(host: &str, servers: &Map<String, Value>, home: &Path) -> Option<Ve
         let check = format!("mcp {host}:{name}");
         let mut values: Vec<(String, Option<String>)> = Vec::new();
         for var in vars_in(server)? {
-            let value = launchctl(&var)?;
+            let Ok(value) = launchctl(&var) else {
+                return Some(Err(()));
+            };
             values.push((var, value));
         }
         let empty: Vec<&str> = values
@@ -722,11 +688,17 @@ fn host_rows(host: &str, servers: &Map<String, Value>, home: &Path) -> Option<Ve
         }
         let url = text_field(server, "url")?;
         if !url.is_empty() {
-            if let Some((scheme, host_name, port)) = url_parts(&url)? {
+            let Ok(split) = rest::urlsplit(&url)? else {
+                return Some(Err(()));
+            };
+            if let Some(host_name) = split.hostname() {
                 if matches!(host_name.as_str(), "localhost" | "127.0.0.1" | "::1") {
+                    let Ok(port) = split.port() else {
+                        return Some(Err(()));
+                    };
                     let port = match port {
                         Some(p) if p != 0 => p,
-                        _ if scheme == "https" => 443,
+                        _ if split.scheme == "https" => 443,
                         _ => 80,
                     };
                     if !port_open(&host_name, port) {
@@ -762,14 +734,17 @@ fn host_rows(host: &str, servers: &Map<String, Value>, home: &Path) -> Option<Ve
             "every MCP server resolves in the desktop app's launchd env".into(),
         ));
     }
-    Some(rows)
+    Some(Ok(rows))
 }
 
 /// `mcp_check.servers(path, strict=True)`: Ok holds the enabled entries,
 /// Err is Python's `ValueError`. None refuses a file only Python reads.
 fn mcp_servers(text: &str, toml: bool) -> Option<Result<Map<String, Value>, ()>> {
     let data = if toml {
-        toml_subset(text)?
+        match rest::toml_loads(text)? {
+            Ok(data) => data,
+            Err(()) => return Some(Err(())),
+        }
     } else {
         match serde_json::from_str::<Value>(text) {
             Ok(data) => data,
@@ -861,205 +836,13 @@ fn mcp_rows(home: &Path) -> Option<Vec<J>> {
             }
         };
         if !servers.is_empty() {
-            out.extend(host_rows(host, &servers, home)?);
+            match host_rows(host, &servers, home)? {
+                Ok(rows) => out.extend(rows),
+                Err(()) => out.push(unreadable),
+            }
         }
     }
     Some(out)
-}
-
-// ---------- a small TOML reader for the Codex config ----------
-
-fn toml_ws(text: &str) -> &str {
-    text.trim_start_matches([' ', '\t'])
-}
-
-/// The rest of a line after a value or a header: blank, or a comment.
-fn toml_tail(rest: &str) -> Option<()> {
-    let rest = toml_ws(rest);
-    (rest.is_empty() || rest.starts_with('#')).then_some(())
-}
-
-/// One key: bare, or quoted with no escape.
-fn toml_key(text: &str) -> Option<(String, &str)> {
-    let text = toml_ws(text);
-    if let Some(rest) = text.strip_prefix('"') {
-        let end = rest.find('"')?;
-        let key = &rest[..end];
-        if key.contains('\\') {
-            return None;
-        }
-        return Some((key.to_owned(), &rest[end + 1..]));
-    }
-    if let Some(rest) = text.strip_prefix('\'') {
-        let end = rest.find('\'')?;
-        return Some((rest[..end].to_owned(), &rest[end + 1..]));
-    }
-    let end = text
-        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-        .unwrap_or(text.len());
-    if end == 0 {
-        return None;
-    }
-    Some((text[..end].to_owned(), &text[end..]))
-}
-
-/// A dotted key path and the text after it.
-fn toml_keys(text: &str) -> Option<(Vec<String>, &str)> {
-    let (first, mut rest) = toml_key(text)?;
-    let mut keys = vec![first];
-    loop {
-        let after = toml_ws(rest);
-        let Some(next) = after.strip_prefix('.') else {
-            return Some((keys, after));
-        };
-        let (key, more) = toml_key(next)?;
-        keys.push(key);
-        rest = more;
-    }
-}
-
-/// One scalar: a string with no escape, a boolean, a decimal integer or a
-/// plain float.
-fn toml_scalar(text: &str) -> Option<(Value, &str)> {
-    if text.starts_with("\"\"\"") || text.starts_with("'''") {
-        return None;
-    }
-    if let Some(rest) = text.strip_prefix('"') {
-        let end = rest.find('"')?;
-        let body = &rest[..end];
-        if body.contains('\\') {
-            return None;
-        }
-        return Some((Value::String(body.to_owned()), &rest[end + 1..]));
-    }
-    if let Some(rest) = text.strip_prefix('\'') {
-        let end = rest.find('\'')?;
-        return Some((Value::String(rest[..end].to_owned()), &rest[end + 1..]));
-    }
-    let end = text
-        .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.' | '_')))
-        .unwrap_or(text.len());
-    let word = &text[..end];
-    let rest = &text[end..];
-    match word {
-        "true" => return Some((Value::Bool(true), rest)),
-        "false" => return Some((Value::Bool(false), rest)),
-        _ => {}
-    }
-    let digits = word.strip_prefix(['+', '-']).unwrap_or(word);
-    let (whole, fraction) = match digits.split_once('.') {
-        Some((whole, fraction)) => (whole, Some(fraction)),
-        None => (digits, None),
-    };
-    let plain = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
-    if !plain(whole) || (whole.len() > 1 && whole.starts_with('0')) {
-        return None;
-    }
-    match fraction {
-        None => Some((Value::from(word.parse::<i64>().ok()?), rest)),
-        Some(fraction) if plain(fraction) => {
-            let n = serde_json::Number::from_f64(word.parse::<f64>().ok()?)?;
-            Some((Value::Number(n), rest))
-        }
-        Some(_) => None,
-    }
-}
-
-/// One value: a scalar, or a one-line array of scalars.
-fn toml_value(text: &str) -> Option<(Value, &str)> {
-    let Some(mut rest) = text.strip_prefix('[') else {
-        return toml_scalar(text);
-    };
-    let mut items = Vec::new();
-    loop {
-        rest = toml_ws(rest);
-        if let Some(after) = rest.strip_prefix(']') {
-            return Some((Value::Array(items), after));
-        }
-        let (item, after) = toml_scalar(rest)?;
-        items.push(item);
-        rest = toml_ws(after);
-        if let Some(after) = rest.strip_prefix(',') {
-            rest = after;
-        } else if !rest.starts_with(']') {
-            return None;
-        }
-    }
-}
-
-/// The table at `path`, made on the way; None when a value is in the way.
-fn toml_table<'a>(
-    root: &'a mut Map<String, Value>,
-    path: &[String],
-) -> Option<&'a mut Map<String, Value>> {
-    let mut table = root;
-    for key in path {
-        table = table
-            .entry(key.clone())
-            .or_insert_with(|| Value::Object(Map::new()))
-            .as_object_mut()?;
-    }
-    Some(table)
-}
-
-/// `tomllib.loads` for plain tables, dotted keys, strings with no escape,
-/// booleans, decimal numbers and one-line arrays. None for anything else
-/// (an array of tables, an inline table, a date, a repeated key), so
-/// Python reads it.
-fn toml_subset(text: &str) -> Option<Value> {
-    if text
-        .chars()
-        .any(|c| (c < ' ' && c != '\t' && c != '\n') || c == '\u{7f}')
-    {
-        return None;
-    }
-    let mut root = Map::new();
-    let mut declared: Vec<Vec<String>> = Vec::new();
-    let mut dotted: Vec<Vec<String>> = Vec::new();
-    let mut current: Vec<String> = Vec::new();
-    for raw in text.split('\n') {
-        let line = raw.trim_matches([' ', '\t']);
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if let Some(inner) = line.strip_prefix('[') {
-            if inner.starts_with('[') {
-                return None;
-            }
-            let (path, after) = toml_keys(inner)?;
-            toml_tail(after.strip_prefix(']')?)?;
-            if declared.contains(&path) || dotted.contains(&path) {
-                return None;
-            }
-            toml_table(&mut root, &path)?;
-            declared.push(path.clone());
-            current = path;
-            continue;
-        }
-        let (keys, after) = toml_keys(line)?;
-        let after = toml_ws(after.strip_prefix('=')?);
-        let (value, after) = toml_value(after)?;
-        toml_tail(after)?;
-        let mut full = current.clone();
-        for (i, key) in keys.iter().enumerate() {
-            full.push(key.clone());
-            if i + 1 < keys.len() {
-                if declared.contains(&full) {
-                    return None;
-                }
-                if !dotted.contains(&full) {
-                    dotted.push(full.clone());
-                }
-            }
-        }
-        let (leaf, parent) = full.split_last()?;
-        let table = toml_table(&mut root, parent)?;
-        if table.contains_key(leaf) {
-            return None;
-        }
-        table.insert(leaf.clone(), value);
-    }
-    Some(Value::Object(root))
 }
 
 // ---------- the work command (`workflow_check.check`) ----------
@@ -1517,13 +1300,14 @@ struct Morning {
     live: Vec<Value>,
 }
 
-/// A recheck `questions.check_one` runs here: none, a link, or a command
-/// from no plugin. None refuses the others (sign-in, review, a plugin).
-fn recheck_ok(recheck: &str, source: &str) -> Option<()> {
+/// A recheck `questions.check_one` runs here as Python does: a command
+/// splits as `shlex` does (`questions.run_verify` errors otherwise), and
+/// the sign-in probe is one `rest::probe` runs. None refuses.
+fn recheck_ok(recheck: &str, probe: &str) -> Option<()> {
     match careerbrew_workday::questions::kind(recheck).as_str() {
-        "none" | "url" => Some(()),
-        "command" if !source.starts_with("plugin:") => Some(()),
-        _ => None,
+        "command" => rest::probe_ok(recheck),
+        "signin" if !probe.is_empty() => rest::probe_ok(probe),
+        _ => Some(()),
     }
 }
 
@@ -1538,7 +1322,7 @@ fn opt_text(item: &Map<String, Value>, key: &str) -> Option<String> {
 
 /// `end.last_handoff_day(today)`, its items and the open questions. None
 /// refuses.
-fn morning_plan(root: &Path, today: NaiveDate) -> Option<Morning> {
+fn morning_plan(root: &Path, today: NaiveDate, probe: &str) -> Option<Morning> {
     let mut from: Option<NaiveDate> = None;
     if let Ok(entries) = std::fs::read_dir(root.join("day")) {
         for entry in entries {
@@ -1588,22 +1372,16 @@ fn morning_plan(root: &Path, today: NaiveDate) -> Option<Morning> {
             opt_text(&item, "question")?;
         } else {
             let recheck = opt_text(&item, "recheck")?;
-            let source = opt_text(&item, "source")?;
+            opt_text(&item, "source")?;
             if !recheck.is_empty() {
-                let source = if source.is_empty() {
-                    "agent"
-                } else {
-                    source.as_str()
-                };
-                recheck_ok(&recheck, source)?;
+                recheck_ok(&recheck, probe)?;
             }
         }
         out.push(item);
     }
     for q in &live {
         let recheck = q.get("recheck").and_then(Value::as_str).unwrap_or("");
-        let source = q.get("source").and_then(Value::as_str).unwrap_or("agent");
-        recheck_ok(recheck, source)?;
+        recheck_ok(recheck, probe)?;
     }
     Some(Morning {
         from,
@@ -1662,7 +1440,8 @@ fn handoff_lines(handoff: &J) -> String {
 /// `end.morning(today)`: each item of the last handoff, rechecked; a closed
 /// one leaves the handoff. None stops (an unexpected error).
 fn morning(root: &Path, plan: &Morning) -> Option<J> {
-    use careerbrew_workday::questions::{check_one, close, LocalRechecks};
+    use careerbrew_workday::questions::{check_one, close};
+    use rest::StartRechecks;
     let Some(from) = plan.from else {
         return Some(J::M(vec![("from", s("")), ("items", J::L(Vec::new()))]));
     };
@@ -1684,7 +1463,7 @@ fn morning(root: &Path, plan: &Morning) -> Option<J> {
                     "the question was closed since".to_owned(),
                 ),
                 Some(q) => {
-                    let (state, why) = check_one(root, q, &LocalRechecks, None).ok()?;
+                    let (state, why) = check_one(root, q, &StartRechecks, None).ok()?;
                     if state == "closed" {
                         let qid = q.get("id").and_then(Value::as_str)?;
                         let day =
@@ -1717,7 +1496,7 @@ fn morning(root: &Path, plan: &Morning) -> Option<J> {
                     source
                 };
                 let q = serde_json::json!({"recheck": recheck, "source": source});
-                check_one(root, &q, &LocalRechecks, None).ok()?
+                check_one(root, &q, &StartRechecks, None).ok()?
             }
         };
         if state == "closed" {
@@ -1767,8 +1546,66 @@ fn attention(row: &J) -> Option<(&'static str, String)> {
     ))
 }
 
+/// `start.SIGNIN_ASK`.
+const SIGNIN_ASK: &str = "Sign in once in the shared browser for today's sign-in steps ({steps}), then run `careerbrew day start` again. Until then they run after every other step.";
+
+/// A field of a mapping this module built.
+fn jf<'a>(m: &'a J, key: &str) -> Option<&'a J> {
+    match m {
+        J::M(pairs) => pairs.iter().find(|(k, _)| *k == key).map(|(_, v)| v),
+        _ => None,
+    }
+}
+
+/// A text field of a mapping this module built, or "".
+fn jt<'a>(m: &'a J, key: &str) -> &'a str {
+    match jf(m, key) {
+        Some(J::S(v)) => v.as_str(),
+        _ => "",
+    }
+}
+
+/// A list field of a mapping this module built, or none.
+fn jl<'a>(m: &'a J, key: &str) -> &'a [J] {
+    match jf(m, key) {
+        Some(J::L(items)) => items,
+        _ => &[],
+    }
+}
+
+/// A saved question record in `questions.record`'s key order.
+fn question_j(q: &Value) -> Option<J> {
+    let text =
+        |key: &'static str| -> Option<(&'static str, J)> { Some((key, s(q.get(key)?.as_str()?))) };
+    let list = |key: &'static str| -> Option<(&'static str, J)> {
+        let items = q.get(key)?.as_array()?;
+        let items = items
+            .iter()
+            .map(|v| v.as_str().map(s))
+            .collect::<Option<Vec<_>>>()?;
+        Some((key, J::L(items)))
+    };
+    let mut pairs = vec![
+        text("id")?,
+        text("step")?,
+        text("text")?,
+        list("options")?,
+        text("pick")?,
+        text("createdAt")?,
+        text("recheck")?,
+        text("source")?,
+        text("closed")?,
+        text("closedAt")?,
+    ];
+    if q.get("steps").is_some() {
+        pairs.push(list("steps")?);
+    }
+    Some(J::M(pairs))
+}
+
 /// The plain `day start`, with or without `--json`.
 pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_workday::questions;
     if !inputs_ok(ctx) || !event_version_ok() {
         return None;
     }
@@ -1786,12 +1623,34 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !home.is_absolute() {
         return None;
     }
+    // `config.get("work_signin_probe") or ""` and `config.get("work_checkouts")`.
+    let settings =
+        careerbrew_workday::read_yaml(root, "settings.yaml", Value::Object(Map::new())).ok()?;
+    let probe = match settings.get("work_signin_probe") {
+        None | Some(Value::Null) => String::new(),
+        Some(Value::String(text)) => text.clone(),
+        Some(_) => return None,
+    };
+    if !probe.is_empty() {
+        rest::probe_ok(&probe)?;
+    }
+    let wanted: Vec<String> = match settings.get("work_checkouts") {
+        None => vec!["careerbrew".to_owned()],
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|v| v.as_str().map(str::to_owned))
+            .collect::<Option<_>>()?,
+        Some(_) => return None,
+    };
 
     // Every refusal before the first write.
     let mut sources = Vec::new();
     let mut need_signin = Vec::new();
     for step in &plan.steps {
         let name = step.get("step").and_then(Value::as_str)?.to_owned();
+        if name.contains('\\') {
+            return None; // a label is a `re.sub` replacement
+        }
         let from = step.get("from").and_then(Value::as_str)?;
         if !matches!(from, "careerbrew" | "settings") {
             return None;
@@ -1801,8 +1660,11 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             Some(Value::Array(items)) => items.iter().map(Value::as_str).collect::<Option<_>>()?,
             Some(_) => return None,
         };
-        if uses.iter().any(|u| u.starts_with("checkout:")) {
-            return None;
+        let mut outs = Vec::new();
+        for u in &uses {
+            if let Some(raw) = u.strip_prefix("checkout:") {
+                outs.push((raw.to_owned(), rest::checkout_path(raw, &home)?));
+            }
         }
         if uses.iter().any(|u| u.starts_with("browser:")) {
             need_signin.push(name.clone());
@@ -1812,12 +1674,27 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 expand(path, &home)?;
             }
         }
-        sources.push((name, step_source(root, step)?));
+        sources.push((name, outs, step_source(root, step)?));
+    }
+    if !need_signin.is_empty() && !probe.is_empty() {
+        // `questions.record` must take the ask (its text has a length limit).
+        let text = SIGNIN_ASK.replace("{steps}", &need_signin.join(", "));
+        questions::record(
+            "start",
+            &text,
+            None,
+            "",
+            "careerbrew:signin",
+            "careerbrew",
+            "signin",
+            Some(&need_signin),
+        )
+        .ok()?;
     }
     projects_ok(root)?;
     machine_ok(root)?;
     let day = careerbrew_workday::today();
-    let handoff = morning_plan(root, day)?;
+    let handoff = morning_plan(root, day, &probe)?;
     let agents = primary_agents(&home)?;
     let agentfile = home.join(".config/agentbrew/Agentfile.yaml");
     if agentfile.exists() {
@@ -1835,53 +1712,111 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
 
-    // `start.checkouts(declared)`: careerbrew's own checkout, then each
-    // step's source; only careerbrew's own is served.
+    // `start.checkouts(declared)`: each `work_checkouts` entry, then each
+    // step's `checkout:` uses and source, once each, with why; a dev
+    // checkout is watched before a clone of its remote.
     let self_top = toplevel(&repo);
-    let mut found: Vec<(String, Vec<String>)> = Vec::new();
-    let mut add = |top: Option<String>, why: String| {
+    let want_self = wanted.iter().any(|w| w == "careerbrew");
+    let mut found: Vec<(String, Vec<String>, bool)> = Vec::new();
+    let mut add = |top: Option<String>, why: String, dev: bool| {
         let Some(top) = top else { return };
-        match found.iter_mut().find(|(t, _)| *t == top) {
-            Some((_, reasons)) => {
+        if !want_self && Some(&top) == self_top.as_ref() {
+            return;
+        }
+        match found.iter_mut().find(|(t, _, _)| *t == top) {
+            Some((_, reasons, is_dev)) => {
                 if !reasons.contains(&why) {
                     reasons.push(why);
                 }
+                *is_dev |= dev;
             }
-            None => found.push((top, vec![why])),
+            None => found.push((top, vec![why], dev)),
         }
     };
-    add(self_top.clone(), "careerbrew".to_owned());
-    for (name, source) in &sources {
-        add(source.clone(), format!("step:{name}"));
+    for w in &wanted {
+        if w == "careerbrew" {
+            add(toplevel(&repo), "careerbrew".to_owned(), true);
+        } else {
+            let path = rest::checkout_path(w, &home)?;
+            add(toplevel(Path::new(&path)), "setting".to_owned(), true);
+        }
     }
-    if found.iter().any(|(top, _)| Some(top) != self_top.as_ref()) {
-        return None; // a second checkout needs labels
+    for (name, outs, source) in &sources {
+        for (_, path) in outs {
+            add(toplevel(Path::new(path)), format!("uses:{name}"), true);
+        }
+        add(source.clone(), format!("step:{name}"), false);
     }
+    let mut priority: Vec<usize> = (0..found.len()).collect();
+    priority.sort_by_key(|&i| !found[i].2);
+    let mut first_of: Vec<(String, usize)> = Vec::new();
+    let mut duplicate_of = vec![String::new(); found.len()];
+    for i in priority {
+        let key = rest::remote_key(&found[i].0);
+        if key.is_empty() {
+            continue;
+        }
+        match first_of.iter().find(|(k, _)| *k == key) {
+            Some((_, first)) => duplicate_of[i] = shown(&found[*first].0),
+            None => first_of.push((key, i)),
+        }
+    }
+
+    // `start.labels(declared)`: every checkout but careerbrew's own, and
+    // each `checkout:` path, shows as its first reason.
+    let self_shown = shown(
+        &self_top
+            .clone()
+            .unwrap_or_else(|| repo.display().to_string()),
+    );
+    let mut labels: Vec<(String, String)> = Vec::new();
+    for (top, why, _) in &found {
+        let path = shown(top);
+        if path != self_shown {
+            labels.push((path, why[0].clone()));
+        }
+    }
+    for (name, outs, _) in &sources {
+        for (raw, path) in outs {
+            for key in [raw.clone(), shown(path)] {
+                if !labels.iter().any(|(k, _)| *k == key) {
+                    labels.push((key, format!("uses:{name}")));
+                }
+            }
+        }
+    }
+    let hidden = crate::steps::rust16::business_hidden(ctx);
+    // The shell and MCP rows read and write nothing, so they run before
+    // the first write: a form only Python reads refuses with no fetch done.
+    let mut checks = shell_rows(&shell_env)?;
+    checks.extend(mcp_rows(&home)?);
 
     // Writes start here: `pm_promises.reconcile` and `plan.build` take the
     // sent-day lock and the feed lock.
     plan_locks(root, &plan)?;
     let mut refresh = Vec::new();
-    for (top, why) in &found {
-        refresh.push((refresh_one(top), why.clone()));
+    for (i, (top, why, _)) in found.iter().enumerate() {
+        refresh.push((refresh_one(top), why.clone(), duplicate_of[i].clone()));
     }
-    let mut checks = shell_rows(&shell_env)?;
-    checks.extend(mcp_rows(&home)?);
     checks.extend(workflow_rows(&repo, &home, &plan.steps, &agents)?);
     checks.push(cron_row(&goal));
     let (status, why) = if need_signin.is_empty() {
-        ("none needed", "")
-    } else {
+        ("none needed", String::new())
+    } else if probe.is_empty() {
         (
             "no probe",
-            "set work_signin_probe to check sign-in before stage 1",
+            "set work_signin_probe to check sign-in before stage 1".to_owned(),
         )
+    } else {
+        match rest::probe(&probe) {
+            (true, _) => ("ok", String::new()),
+            (false, why) => ("failed", why),
+        }
     };
     let handoff = morning(root, &handoff)?;
-    let handoff_text = handoff_lines(&handoff);
     let refresh_rows: Vec<J> = refresh
         .iter()
-        .map(|(r, why)| {
+        .map(|(r, why, dup)| {
             J::M(vec![
                 ("path", s(r.path.clone())),
                 ("status", s(r.status)),
@@ -1889,11 +1824,11 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 ("after", s(r.after.clone())),
                 ("behind", J::I(r.behind)),
                 ("for", names(why)),
-                ("duplicate_of", s("")),
+                ("duplicate_of", s(dup.clone())),
             ])
         })
         .collect();
-    let trap_lines: Vec<(&'static str, String)> = checks.iter().filter_map(attention).collect();
+    let traps = checks.iter().filter(|c| attention(c).is_some()).count();
     let mut record = vec![
         ("at", s(careerbrew_workday::stamp())),
         ("refresh", J::L(refresh_rows)),
@@ -1909,18 +1844,39 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ("handoff", handoff),
     ];
     careerbrew_workday::status::save_start(root, &to_value(&J::M(record.clone())), day).ok()?;
-    if status == "none needed" {
-        careerbrew_workday::questions::close(root, "signin", "no step needs sign-in", day, None)
-            .ok()?;
+    let mut asks = Vec::new();
+    if status == "failed" {
+        // A probe that fails again asks again.
+        let text = SIGNIN_ASK.replace("{steps}", &need_signin.join(", "));
+        let ask = questions::record(
+            "start",
+            &text,
+            None,
+            "",
+            "careerbrew:signin",
+            "careerbrew",
+            "signin",
+            Some(&need_signin),
+        )
+        .ok()?;
+        asks.push(question_j(&questions::save(root, &ask, day, true).ok()?)?);
     }
-    record.push(("questions", J::L(Vec::new())));
+    if matches!(status, "ok" | "none needed") {
+        let why = if status == "ok" {
+            "signed in"
+        } else {
+            "no step needs sign-in"
+        };
+        questions::close(root, "signin", why, day, None).ok()?;
+    }
+    record.push(("questions", J::L(asks)));
     let moved = refresh
         .iter()
-        .filter(|(r, _)| r.status == "fast-forwarded")
+        .filter(|(r, _, _)| r.status == "fast-forwarded")
         .count();
     let left = refresh
         .iter()
-        .filter(|(r, _)| NOT_TOUCHED.contains(&r.status))
+        .filter(|(r, _, _)| NOT_TOUCHED.contains(&r.status))
         .count();
     careerbrew_workday::emit(
         root,
@@ -1929,50 +1885,87 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "checkouts": refresh.len(),
             "fast_forwarded": moved,
             "not_touched": left,
-            "traps": trap_lines.len(),
+            "traps": traps,
             "signin": status.replace(' ', "-"),
         }),
     )
     .ok()?;
 
+    // `cmd_day_start`: a folder name may name the company.
+    let got = if hidden {
+        rest::redact(&J::M(record), &labels)
+    } else {
+        J::M(record)
+    };
     let mut stdout = String::new();
     if json {
-        dump(&J::M(record), &mut stdout);
+        dump(&got, &mut stdout);
         stdout.push('\n');
     } else {
-        for (r, _) in &refresh {
-            let note = if r.status == "fast-forwarded" {
+        for r in jl(&got, "refresh") {
+            let st = jt(r, "status");
+            let note = if st == "fast-forwarded" {
+                let behind = match jf(r, "behind") {
+                    Some(J::I(n)) => *n,
+                    _ => 0,
+                };
                 format!(
-                    "fast-forwarded {} commit(s) {} -> {}",
-                    r.behind, r.before, r.after
+                    "fast-forwarded {behind} commit(s) {} -> {}",
+                    jt(r, "before"),
+                    jt(r, "after")
                 )
-            } else if NOT_TOUCHED.contains(&r.status) {
-                format!("not touched: {}", r.status)
+            } else if NOT_TOUCHED.contains(&st) {
+                format!("not touched: {st}")
             } else {
-                format!("{} at {}", r.status, r.before)
+                format!("{st} at {}", jt(r, "before"))
             };
-            stdout.push_str(&format!("  {}  {note}\n", r.path));
+            let dup = jt(r, "duplicate_of");
+            let dup = if dup.is_empty() {
+                String::new()
+            } else {
+                format!(" (same remote as {dup}: not watched)")
+            };
+            stdout.push_str(&format!("  {}  {note}{dup}\n", jt(r, "path")));
         }
-        for (label, text) in &trap_lines {
-            stdout.push_str(&format!("  {label}  {text}\n"));
+        for row in jl(&got, "preflight") {
+            if let Some((label, text)) = attention(row) {
+                stdout.push_str(&format!("  {label}  {text}\n"));
+            }
         }
-        let traps =
+        let trap_file =
             careerbrew_setup::resolved(&repo).join("skills/careerbrew-work-day/shell-traps.md");
         stdout.push_str(&format!(
             "  every step reads the shell traps first: {}\n",
-            shown(&traps.display().to_string())
+            shown(&trap_file.display().to_string())
         ));
-        if status == "no probe" {
+        let sign = jf(&got, "signin")?;
+        let steps: Vec<&str> = jl(sign, "steps")
+            .iter()
+            .map(|v| match v {
+                J::S(t) => t.as_str(),
+                _ => "",
+            })
+            .collect();
+        if status == "failed" {
+            stdout.push_str(&format!(
+                "  sign-in probe failed ({}): {} need sign-in; operator-turn browser steps stay blocked until sign-in succeeds; other browser steps run after independent work\n",
+                jt(sign, "why"),
+                steps.join(", ")
+            ));
+            for q in jl(&got, "questions") {
+                stdout.push_str(&format!("  needs you: {}\n", jt(q, "text")));
+            }
+        } else if status == "no probe" {
             stdout.push_str(&format!(
                 "  sign-in: no probe set for {} (careerbrew config set work_signin_probe '<command>')\n",
-                need_signin.join(", ")
+                steps.join(", ")
             ));
         }
-        stdout.push_str(&handoff_text);
+        stdout.push_str(&handoff_lines(jf(&got, "handoff")?));
         stdout.push_str(&format!(
-            "work day start: {} checkout(s), {moved} fast-forwarded, {left} not touched; {} shell trap(s); sign-in {status}; 0 question(s)\n",
+            "work day start: {} checkout(s), {moved} fast-forwarded, {left} not touched; {traps} shell trap(s); sign-in {status}; {} question(s)\n",
             refresh.len(),
-            trap_lines.len()
+            jl(&got, "questions").len()
         ));
     }
     Some(Outcome {

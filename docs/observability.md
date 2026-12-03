@@ -157,6 +157,8 @@ Read the total back: `careerbrew telemetry users --days 28` (issue #365, the car
 
 Check it: `careerbrew telemetry status` (on or off and why, the answer, where the key comes from, events waiting, last send), `careerbrew telemetry send --dry-run` (the exact request; `--json` prints only the JSON). Tests set `CAREERBREW_POSTHOG_KEY=""` and a dead `CAREERBREW_TELEMETRY_URL`, and the hosted runners set `CI`, so no test reads the Keychain key or sends anything.
 
+Across installs: the PostHog dashboard "careerbrew: product and performance" has one tile per tile section of [`telemetry-tiles.md`](telemetry-tiles.md) (its last section is the four command timing tiles). This machine's own totals: `careerbrew metrics field`. Agents (`/careerbrew`) send the owner here for these answers.
+
 ## Errors
 
 - Every caught error writes an event with `ok: false`, the `story` it breaks, and an error code.
