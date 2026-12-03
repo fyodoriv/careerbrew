@@ -155,12 +155,9 @@ pub(super) fn remote_key(top: &str) -> String {
 /// `Path(raw).expanduser()` does, with no part pathlib would normalize.
 /// None refuses (a relative path, `~user`, `//`, `.` parts, a trailing `/`).
 pub(super) fn checkout_path(raw: &str, home: &Path) -> Option<String> {
-    let rest = if let Some(rest) = raw.strip_prefix("~/") {
-        rest
-    } else if let Some(rest) = raw.strip_prefix('/') {
-        rest
-    } else {
-        return None;
+    let rest = match raw.strip_prefix("~/") {
+        Some(rest) => rest,
+        None => raw.strip_prefix('/')?,
     };
     if rest.is_empty()
         || rest.ends_with('/')
@@ -188,8 +185,7 @@ fn sub_path(text: &str, path: &str, label: &str) -> String {
     let mut i = 0;
     while i <= text.len() {
         let rest = &text[i..];
-        if rest.starts_with(path) {
-            let after = &rest[path.len()..];
+        if let Some(after) = rest.strip_prefix(path) {
             let next = after.chars().next();
             if next.is_none_or(|c| c == '/' || c == ':' || stop(c)) {
                 let mut end = path.len();
@@ -234,7 +230,7 @@ pub(super) fn redact(value: &J, names: &[(String, String)]) -> J {
 }
 
 /// `str.partition(sep)`.
-fn partition<'a>(text: &'a str, sep: char) -> (&'a str, bool, &'a str) {
+fn partition(text: &str, sep: char) -> (&str, bool, &str) {
     match text.split_once(sep) {
         Some((a, b)) => (a, true, b),
         None => (text, false, ""),
@@ -242,7 +238,7 @@ fn partition<'a>(text: &'a str, sep: char) -> (&'a str, bool, &'a str) {
 }
 
 /// `str.rpartition(sep)`.
-fn rpartition<'a>(text: &'a str, sep: char) -> (&'a str, bool, &'a str) {
+fn rpartition(text: &str, sep: char) -> (&str, bool, &str) {
     match text.rsplit_once(sep) {
         Some((a, b)) => (a, true, b),
         None => ("", false, text),
@@ -446,7 +442,9 @@ pub(super) fn toml_loads(text: &str) -> Option<Result<Value, ()>> {
 mod tests {
     use super::*;
 
-    fn parts(url: &str) -> Option<Result<(String, Option<String>, Option<u32>, bool), ()>> {
+    type Parts = (String, Option<String>, Option<u32>, bool);
+
+    fn parts(url: &str) -> Option<Result<Parts, ()>> {
         Some(urlsplit(url)?.and_then(|s| {
             let port = s.port()?;
             Ok((s.scheme.clone(), s.hostname(), port, s.has_userinfo()))
@@ -467,7 +465,7 @@ mod tests {
         assert_eq!(parts("http://[1.2.3.4]/"), Some(Err(())));
         assert_eq!(parts("http://localhost:99999/"), Some(Err(())));
         assert_eq!(parts("http://localhost:x/"), Some(Err(())));
-        assert_eq!(parts("http://[fe80::1%en0]/"), None);
+        assert_eq!(parts("http://[2001:db8::1%en0]/"), None);
     }
 
     #[test]
