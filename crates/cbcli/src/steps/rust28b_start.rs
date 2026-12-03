@@ -19,7 +19,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// `start.NOT_TOUCHED`.
-const NOT_TOUCHED: &[&str] = &[
+pub(crate) const NOT_TOUCHED: &[&str] = &[
     "local changes",
     "local commits",
     "diverged",
@@ -89,7 +89,7 @@ fn git(where_: &Path, args: &[&str], seconds: u64) -> (i32, String) {
 }
 
 /// `start.shown`: the path with the home folder as `~`.
-fn shown(path: &str) -> String {
+pub(crate) fn shown(path: &str) -> String {
     let home = std::env::var("HOME").unwrap_or_default();
     if !home.is_empty() && (path == home || path.starts_with(&format!("{home}/"))) {
         format!("~{}", &path[home.len()..])
@@ -123,16 +123,16 @@ pub(crate) fn commit(top: &Path) -> String {
 }
 
 /// One `start.refresh_one` result.
-struct Refresh {
-    path: String,
-    status: &'static str,
-    before: String,
-    after: String,
-    behind: i64,
+pub(crate) struct Refresh {
+    pub(crate) path: String,
+    pub(crate) status: &'static str,
+    pub(crate) before: String,
+    pub(crate) after: String,
+    pub(crate) behind: i64,
 }
 
 /// `start.refresh_one`: fast-forward only; never resets, stashes or discards.
-fn refresh_one(top: &str) -> Refresh {
+pub(crate) fn refresh_one(top: &str) -> Refresh {
     let where_ = PathBuf::from(top);
     let mut out = Refresh {
         path: shown(top),
@@ -269,7 +269,13 @@ fn own_step_file(repo: &Path) -> Option<Option<PathBuf>> {
 
 /// `agent_workflows.primary_agent_roots()` is not empty. None refuses a
 /// state file this port could read otherwise.
-fn any_primary_agent(home: &Path) -> Option<bool> {
+pub(crate) fn any_primary_agent(home: &Path) -> Option<bool> {
+    primary_agents(home).map(|names| !names.is_empty())
+}
+
+/// The names `agent_workflows.primary_agent_roots()` returns. None refuses
+/// a state file this port could read otherwise.
+pub(crate) fn primary_agents(home: &Path) -> Option<Vec<&'static str>> {
     let state_path = home.join(".config/agentbrew/state.yaml");
     let state = if absent(&state_path) {
         Canon::Map(Vec::new())
@@ -287,6 +293,7 @@ fn any_primary_agent(home: &Path) -> Option<bool> {
         },
         _ => Vec::new(),
     };
+    let mut names = Vec::new();
     for (name, folder) in PRIMARY_AGENTS {
         // `by_name`: the last record with this name wins, as in a dict.
         let record = records.iter().rev().find(|r| {
@@ -328,14 +335,14 @@ fn any_primary_agent(home: &Path) -> Option<bool> {
             None => home.join(folder),
         };
         if root.is_dir() || matches!(detected, Some(Canon::Bool(true))) {
-            return Some(true);
+            names.push(*name);
         }
     }
-    Some(false)
+    Some(names)
 }
 
 /// `shutil.which(name)` on `PATH`.
-fn which(name: &str) -> Option<PathBuf> {
+pub(crate) fn which(name: &str) -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
     let path = std::env::var("PATH").ok()?;
     path.split(':').find_map(|dir| {
