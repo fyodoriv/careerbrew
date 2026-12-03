@@ -2,7 +2,7 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 268
+  "rows": 262
  },
  "notes": {
   "terminal_only": {
@@ -560,30 +560,9 @@
    "agent_note": null
   },
   {
-   "name": "jobs.scan",
-   "command": "careerbrew jobs scan",
-   "help": "fetch postings from your job sources",
-   "args": [
-    {
-     "name": "no_cache",
-     "flag": "--no-cache",
-     "kind": "flag",
-     "choices": null,
-     "required": false,
-     "many": false,
-     "help": "",
-     "default": null
-    }
-   ],
-   "ui": true,
-   "terminal_only": null,
-   "confirm": null,
-   "agent_note": null
-  },
-  {
    "name": "jobs.choose",
    "command": "careerbrew jobs choose",
-   "help": "choose a posting you want, and its tier (careerbrew never chooses for you)",
+   "help": "choose a job you want by its career-ops report number, and its tier (careerbrew never chooses for you)",
    "args": [
     {
      "name": "posting",
@@ -592,7 +571,7 @@
      "choices": null,
      "required": true,
      "many": false,
-     "help": "",
+     "help": "the career-ops report number",
      "default": null
     },
     {
@@ -618,7 +597,7 @@
   {
    "name": "jobs.unchoose",
    "command": "careerbrew jobs unchoose",
-   "help": "remove a posting from your chosen jobs",
+   "help": "remove a job from your chosen jobs",
    "args": [
     {
      "name": "posting",
@@ -627,28 +606,7 @@
      "choices": null,
      "required": true,
      "many": false,
-     "help": "",
-     "default": null
-    }
-   ],
-   "ui": true,
-   "terminal_only": null,
-   "confirm": null,
-   "agent_note": null
-  },
-  {
-   "name": "jobs.linkedin-import",
-   "command": "careerbrew jobs linkedin-import",
-   "help": "import your LinkedIn data export (zip)",
-   "args": [
-    {
-     "name": "zip",
-     "flag": null,
-     "kind": "text",
-     "choices": null,
-     "required": true,
-     "many": false,
-     "help": "",
+     "help": "the career-ops report number",
      "default": null
     }
    ],
@@ -679,112 +637,9 @@
    "agent_note": null
   },
   {
-   "name": "jobs.preset",
-   "command": "careerbrew jobs preset",
-   "help": "write the remote-first job source and region preset",
-   "args": [
-    {
-     "name": "force",
-     "flag": "--force",
-     "kind": "flag",
-     "choices": null,
-     "required": false,
-     "many": false,
-     "help": "",
-     "default": null
-    }
-   ],
-   "ui": true,
-   "terminal_only": null,
-   "confirm": null,
-   "agent_note": null
-  },
-  {
-   "name": "jobs.list",
-   "command": "careerbrew jobs list",
-   "help": "postings that pass your criteria, by Want score",
-   "args": [
-    {
-     "name": "top",
-     "flag": "--top",
-     "kind": "int",
-     "choices": null,
-     "required": false,
-     "many": false,
-     "help": "",
-     "default": 20
-    },
-    {
-     "name": "json",
-     "flag": "--json",
-     "kind": "flag",
-     "choices": null,
-     "required": false,
-     "many": false,
-     "help": "",
-     "default": null
-    }
-   ],
-   "ui": true,
-   "terminal_only": null,
-   "confirm": null,
-   "agent_note": null
-  },
-  {
-   "name": "jobs.rate",
-   "command": "careerbrew jobs rate",
-   "help": "rate a posting 1-5",
-   "args": [
-    {
-     "name": "id",
-     "flag": null,
-     "kind": "text",
-     "choices": null,
-     "required": true,
-     "many": false,
-     "help": "",
-     "default": null
-    },
-    {
-     "name": "rating",
-     "flag": null,
-     "kind": "int",
-     "choices": null,
-     "required": true,
-     "many": false,
-     "help": "",
-     "default": null
-    },
-    {
-     "name": "tags",
-     "flag": "--tags",
-     "kind": "text",
-     "choices": null,
-     "required": false,
-     "many": false,
-     "help": "",
-     "default": ""
-    }
-   ],
-   "ui": true,
-   "terminal_only": null,
-   "confirm": null,
-   "agent_note": null
-  },
-  {
-   "name": "jobs.learn",
-   "command": "careerbrew jobs learn",
-   "help": "refit Want weights to your ratings",
-   "args": [],
-   "ui": true,
-   "terminal_only": null,
-   "confirm": null,
-   "agent_note": null
-  },
-  {
    "name": "jobs.strategy",
    "command": "careerbrew jobs strategy",
-   "help": "build the season plan",
+   "help": "build the season plan from your career-ops reports",
    "args": [
     {
      "name": "json",
@@ -6521,7 +6376,7 @@
   {
    "name": "mail.scan",
    "command": "careerbrew mail scan",
-   "help": "find LinkedIn job alerts and interview emails",
+   "help": "find interview and recruiter emails",
    "args": [
     {
      "name": "days",
@@ -9334,16 +9189,10 @@
   "config unset": "usage: careerbrew config unset [-h] key\n\npositional arguments:\n  key\n\noptions:\n  -h, --help  show this help message and exit\n",
   "signals": "usage: careerbrew signals [-h] [--json] [{reset}] [kind] [source]\n\npositional arguments:\n  {reset}     reset: forget one signal's decisions so far\n  kind        with reset: the kind, as `careerbrew signals` names it (plugin,\n              impact, competency...)\n  source      with reset: the source, as `careerbrew signals` names it\n              (plugin:acme, github, project:billing...)\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "checkup": "usage: careerbrew checkup [-h] [--offline]\n\noptions:\n  -h, --help  show this help message and exit\n  --offline   skip the network evidence collect\n",
-  "jobs": "usage: careerbrew jobs [-h]\n                       {scan,choose,unchoose,linkedin-import,interview-gaps,preset,list,rate,learn,strategy,log,search-start,hours,metric,week,plan}\n                       ...\n\npositional arguments:\n  {scan,choose,unchoose,linkedin-import,interview-gaps,preset,list,rate,learn,strategy,log,search-start,hours,metric,week,plan}\n    scan                fetch postings from your job sources\n    choose              choose a posting you want, and its tier (careerbrew\n                        never chooses for you)\n    unchoose            remove a posting from your chosen jobs\n    linkedin-import     import your LinkedIn data export (zip)\n    interview-gaps      pipeline companies that still lack a sourced interview\n                        loop\n    preset              write the remote-first job source and region preset\n    list                postings that pass your criteria, by Want score\n    rate                rate a posting 1-5\n    learn               refit Want weights to your ratings\n    strategy            build the season plan\n    log                 log an application stage\n    search-start        start the job-search clock (week 1) and set the\n                        baseline: your last search's hours and weeks to an\n                        offer\n    hours               log job-search hours careerbrew did not time (cards\n                        and drills time themselves)\n    metric              print one job-search number against your last search;\n                        the last line is the number (for indie measure)\n    week                the weekly job-search page: hours, funnel and practice\n                        against your last search, with pivot lines\n    plan                write the dated week-by-week job-search plan (13\n                        weeks, at most 8 h a week) to your private data\n\noptions:\n  -h, --help            show this help message and exit\n",
-  "jobs scan": "usage: careerbrew jobs scan [-h] [--no-cache]\n\noptions:\n  -h, --help  show this help message and exit\n  --no-cache\n",
-  "jobs choose": "usage: careerbrew jobs choose [-h] posting {dream,target,practice}\n\npositional arguments:\n  posting\n  {dream,target,practice}\n\noptions:\n  -h, --help            show this help message and exit\n",
-  "jobs unchoose": "usage: careerbrew jobs unchoose [-h] posting\n\npositional arguments:\n  posting\n\noptions:\n  -h, --help  show this help message and exit\n",
-  "jobs linkedin-import": "usage: careerbrew jobs linkedin-import [-h] zip\n\npositional arguments:\n  zip\n\noptions:\n  -h, --help  show this help message and exit\n",
+  "jobs": "usage: careerbrew jobs [-h]\n                       {choose,unchoose,interview-gaps,strategy,log,search-start,hours,metric,week,plan}\n                       ...\n\npositional arguments:\n  {choose,unchoose,interview-gaps,strategy,log,search-start,hours,metric,week,plan}\n    choose              choose a job you want by its career-ops report number,\n                        and its tier (careerbrew never chooses for you)\n    unchoose            remove a job from your chosen jobs\n    interview-gaps      pipeline companies that still lack a sourced interview\n                        loop\n    strategy            build the season plan from your career-ops reports\n    log                 log an application stage\n    search-start        start the job-search clock (week 1) and set the\n                        baseline: your last search's hours and weeks to an\n                        offer\n    hours               log job-search hours careerbrew did not time (cards\n                        and drills time themselves)\n    metric              print one job-search number against your last search;\n                        the last line is the number (for indie measure)\n    week                the weekly job-search page: hours, funnel and practice\n                        against your last search, with pivot lines\n    plan                write the dated week-by-week job-search plan (13\n                        weeks, at most 8 h a week) to your private data\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "jobs choose": "usage: careerbrew jobs choose [-h] posting {dream,target,practice}\n\npositional arguments:\n  posting               the career-ops report number\n  {dream,target,practice}\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "jobs unchoose": "usage: careerbrew jobs unchoose [-h] posting\n\npositional arguments:\n  posting     the career-ops report number\n\noptions:\n  -h, --help  show this help message and exit\n",
   "jobs interview-gaps": "usage: careerbrew jobs interview-gaps [-h] [--top TOP]\n\noptions:\n  -h, --help  show this help message and exit\n  --top TOP\n",
-  "jobs preset": "usage: careerbrew jobs preset [-h] [--force]\n\noptions:\n  -h, --help  show this help message and exit\n  --force\n",
-  "jobs list": "usage: careerbrew jobs list [-h] [--top TOP] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --top TOP\n  --json\n",
-  "jobs rate": "usage: careerbrew jobs rate [-h] [--tags TAGS] id rating\n\npositional arguments:\n  id\n  rating\n\noptions:\n  -h, --help   show this help message and exit\n  --tags TAGS\n",
-  "jobs learn": "usage: careerbrew jobs learn [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "jobs strategy": "usage: careerbrew jobs strategy [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "jobs log": "usage: careerbrew jobs log [-h]\n                           company {practice,target,dream}\n                           {applied,screen,onsite,offer,rejected,withdrawn}\n\npositional arguments:\n  company\n  {practice,target,dream}\n  {applied,screen,onsite,offer,rejected,withdrawn}\n\noptions:\n  -h, --help            show this help message and exit\n",
   "jobs search-start": "usage: careerbrew jobs search-start [-h] [--date DATE]\n                                    [--baseline-hours BASELINE_HOURS]\n                                    [--baseline-weeks BASELINE_WEEKS]\n                                    [--hours-per-week HOURS_PER_WEEK]\n\noptions:\n  -h, --help            show this help message and exit\n  --date DATE           the first day of week 1, YYYY-MM-DD (default today)\n  --baseline-hours BASELINE_HOURS\n                        hours your last search took to an offer (default 234)\n  --baseline-weeks BASELINE_WEEKS\n                        calendar weeks your last search took to an offer\n                        (default 39)\n  --hours-per-week HOURS_PER_WEEK\n                        the planned pace, at most 8 (default 6)\n",
@@ -9537,7 +9386,7 @@
   "prep": "usage: careerbrew prep [-h] {check,story} ...\n\npositional arguments:\n  {check,story}\n    check        walk the readiness checklist for a company\n    story        add a STAR story to your bank\n\noptions:\n  -h, --help     show this help message and exit\n",
   "prep check": "usage: careerbrew prep check [-h] [--level LEVEL] [--yes YES]\n                             [--answers ANSWERS] [--json] [--top TOP]\n                             company\n\npositional arguments:\n  company\n\noptions:\n  -h, --help         show this help message and exit\n  --level LEVEL\n  --yes YES          comma list of item ids you have done\n  --answers ANSWERS  JSON file {item_id: true|false}\n  --json\n  --top TOP\n",
   "prep story": "usage: careerbrew prep story [-h] [--competencies COMPETENCIES]\n                             [--situation SITUATION] [--action ACTION]\n                             [--result RESULT]\n                             title\n\npositional arguments:\n  title\n\noptions:\n  -h, --help            show this help message and exit\n  --competencies COMPETENCIES\n  --situation SITUATION\n  --action ACTION\n  --result RESULT\n",
-  "mail": "usage: careerbrew mail [-h] {scan} ...\n\npositional arguments:\n  {scan}\n    scan      find LinkedIn job alerts and interview emails\n\noptions:\n  -h, --help  show this help message and exit\n",
+  "mail": "usage: careerbrew mail [-h] {scan} ...\n\npositional arguments:\n  {scan}\n    scan      find interview and recruiter emails\n\noptions:\n  -h, --help  show this help message and exit\n",
   "mail scan": "usage: careerbrew mail scan [-h] [--days DAYS]\n\noptions:\n  -h, --help   show this help message and exit\n  --days DAYS\n",
   "secret": "usage: careerbrew secret [-h] {set} ...\n\npositional arguments:\n  {set}\n    set       hidden prompt, then Keychain\n\noptions:\n  -h, --help  show this help message and exit\n",
   "secret set": "usage: careerbrew secret set [-h] service\n\npositional arguments:\n  service\n\noptions:\n  -h, --help  show this help message and exit\n",

@@ -94,14 +94,10 @@ web_stop() {
   return 0
 }
 
-seed_jobs() {
+seed_jobs() { # a profile and three synthetic career-ops evaluation reports (tests/fixtures/career-ops)
   cb init >/dev/null
-  cat > "$CAREERBREW_HOME/jobs/sources.yaml" <<YAML
-sources:
-  - {kind: greenhouse, board: northwind, company: Northwind, url: 'file://$FIX/ats/greenhouse-northwind.json'}
-  - {kind: lever, board: contoso, company: Contoso, url: 'file://$FIX/ats/lever-contoso.json'}
-  - {kind: ashby, board: fabrikam, company: Fabrikam, url: 'file://$FIX/ats/ashby-fabrikam.json'}
-YAML
+  mkdir -p "$CAREERBREW_HOME/career-ops"
+  cp -R "$FIX/career-ops/reports" "$FIX/career-ops/data" "$CAREERBREW_HOME/career-ops/"
   cat > "$CAREERBREW_HOME/profile.yaml" <<YAML
 name: $CANARY_PERSON
 employer: $CANARY_EMPLOYER

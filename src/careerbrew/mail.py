@@ -14,8 +14,8 @@ off corporate machines: on a corporate-role machine only corporate/any
 accounts are read.
 
 Uses:
-- job hunt: LinkedIn job-alert emails become postings (jobs/linkedin.py), and
-  recruiter or interview emails become suggested application updates;
+- job hunt: recruiter or interview emails become suggested application
+  updates (career-ops reads job alerts; LinkedIn mail is only counted);
 - work: nothing is stored beyond counts (the day watcher uses calendar facts).
 Sources: knowledge/research/api-notes.md sections 9-11.
 """

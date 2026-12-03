@@ -1,3 +1,0 @@
-event: message
-data: {"result": {"content": [{"type": "text", "text": "{\"jobFamilySlug\": \"software-engineer\", \"locationSlug\": \"united-states\", \"percentiles\": [10, 50, 90], \"currency\": \"USD\", \"companies\": [{\"companySlug\": \"exampleco\", \"levels\": [{\"level\": \"E4\", \"secondaryLevelName\": \"Senior Engineer\", \"medianTotalCompensation\": 260000, \"averageBaseSalary\": 190000}, {\"level\": \"E5\", \"secondaryLevelName\": \"Staff Engineer\", \"medianTotalCompensation\": 410000, \"averageBaseSalary\": 235000}, {\"level\": \"E6\", \"secondaryLevelName\": \"Principal Engineer\", \"medianTotalCompensation\": 560000, \"averageBaseSalary\": 270000}]}]}"}]}, "jsonrpc": "2.0", "id": 1}
-

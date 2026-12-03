@@ -33,7 +33,7 @@
 //!   left out of the DATA side effects (rule `data-ciphertext`: each home has
 //!   its own key); the reader phases prove the content;
 //! - role (steps with `role_contract`): the Python oracle makes a fresh home a corporate machine, then
-//!   each side runs a job-hunt command (`jobs list`); the oracle refuses it,
+//!   each side runs a job-hunt command (`jobs strategy`); the oracle refuses it,
 //!   and a candidate with another exit code, stdout or writes is a `role`
 //!   violation.
 //!
@@ -55,8 +55,8 @@
 //! candidate is refused, never passed.
 use crate::{
     baseline, capture_actions, capture_http, decide, depvec, normalize, rust05, rust06, rust07,
-    rust08, rust09, rust10, rust11, rust12, rust13, rust14, rust15, rust16, rust17, rust18, rust19,
-    rust20, rust21, rust22, rust23, rust24, rust25, vecdriver,
+    rust08, rust09, rust10, rust11, rust12, rust13, rust14, rust15, rust16, rust17, rust18, rust20,
+    rust21, rust22, rust23, rust24, rust25, vecdriver,
 };
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -206,7 +206,7 @@ fn sources_sha256(root: &Path) -> Result<String, String> {
         "xtask/src/capture_http.rs",
         "xtask/tests/fixtures/capture/http-v1.json",
         "xtask/tests/fixtures/capture/http_driver.py",
-        "xtask/tests/fixtures/capture/http-reference-career-ops-v13.json",
+        "xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json",
         DATA_DRIVER,
         DATA_FIXTURE,
     ] {
@@ -560,7 +560,7 @@ const DATA_TRIAL: &str = "first";
 /// The setup that makes a synthetic home a corporate machine (run with the
 /// Python oracle on both sides), and the job-hunt case it must refuse.
 const ROLE_SETUP: &[&str] = &["machine", "set", "corporate"];
-const ROLE_CASE: (&str, &[&str]) = ("role:jobs-list", &["jobs", "list"]);
+const ROLE_CASE: (&str, &[&str]) = ("role:jobs-strategy", &["jobs", "strategy"]);
 
 /// One write-trace entry: the final-state entry plus inode and mtime, so a
 /// rewrite with the same bytes still counts as a write.
@@ -1227,19 +1227,6 @@ pub fn record(
             );
         }
         return rust14::record(root, python, candidate, plant_write);
-    }
-    if id == "rust-19" {
-        if test_scope.is_some() || test_oracle.is_some() || wrong.is_some() {
-            return Err("rust-19 does not accept generic verify test overrides".into());
-        }
-        if plant_write.is_some_and(|plant| {
-            !matches!(plant, "extra" | "missing" | "duplicate" | "event-duplicate")
-        }) {
-            return Err(
-                "rust-19 write control must be extra, missing, duplicate or event-duplicate".into(),
-            );
-        }
-        return rust19::record(root, python, candidate, plant_write);
     }
     if id == "rust-20" {
         if test_scope.is_some() || test_oracle.is_some() || wrong.is_some() {
