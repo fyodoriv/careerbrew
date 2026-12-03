@@ -240,8 +240,8 @@ impl Drop for Stop<'_> {
 }
 
 /// One full `start --no-refresh` in a new home: stdout, exit code, the run
-/// summary and the start's own event rows (the watcher and server children
-/// write theirs at their own pace).
+/// summary and the event rows only the start writes (the watcher and server
+/// children write theirs at their own pace).
 fn first_start(h: &Home, side: &Side) -> (Option<i32>, String, String, Vec<String>) {
     restore(h);
     let args = ["start", "--no-refresh"];
@@ -261,13 +261,10 @@ fn first_start(h: &Home, side: &Side) -> (Option<i32>, String, String, Vec<Strin
     };
     let summary =
         std::fs::read_to_string(h.data.join("out/reports/latest.json")).unwrap_or_default();
-    let own = [
-        "web.token",
-        "day.plan",
-        "day.log",
-        "report.write",
-        "cli.run",
-    ];
+    // The started server warms its views and writes `day.plan` and
+    // `day.log` rows at its own pace, so only rows the start alone writes
+    // are compared.
+    let own = ["web.token", "report.write", "cli.run"];
     let events = std::fs::read_to_string(h.data.join("logs/events.jsonl"))
         .unwrap_or_default()
         .lines()
