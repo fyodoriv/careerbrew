@@ -333,7 +333,7 @@ fn decode_error(bytes: &[u8]) -> Option<String> {
     let first = bytes[start];
     let (end, reason) = match error.error_len() {
         None => (bytes.len(), "unexpected end of data"),
-        Some(len) if first < 0xc2 || first > 0xf4 => (start + len, "invalid start byte"),
+        Some(len) if !(0xc2..=0xf4).contains(&first) => (start + len, "invalid start byte"),
         Some(len) => (start + len, "invalid continuation byte"),
     };
     Some(if end == start + 1 {
