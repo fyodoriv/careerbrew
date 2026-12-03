@@ -48,9 +48,7 @@ fn urlsplit(url: &str) -> Option<Split<'_>> {
     }
     let mut netloc = "";
     if let Some(after) = rest.strip_prefix("//") {
-        let end = after
-            .find(|c| matches!(c, '/' | '?' | '#'))
-            .unwrap_or(after.len());
+        let end = after.find(['/', '?', '#']).unwrap_or(after.len());
         netloc = &after[..end];
         rest = &after[end..];
         if netloc.contains('[') || netloc.contains(']') {
