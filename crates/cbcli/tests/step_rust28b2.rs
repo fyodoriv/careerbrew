@@ -1127,8 +1127,8 @@ const NOTES_PROJECT: (&str, &str) = (
 );
 
 /// rust-28p (#452): the note writer of `memory_sync.sync_out` runs
-/// natively on a terminal: a new notes file (run pages on and off), a file
-/// with the owner's own text, and a second run that writes nothing new.
+/// natively on a terminal: a new notes file (run pages on and off) and a
+/// second run that writes nothing new. An owner edit not read yet hands over.
 #[test]
 fn work_collect_writes_project_notes_on_a_terminal() {
     strict(NOW);
@@ -1159,8 +1159,10 @@ fn work_collect_writes_project_notes_on_a_terminal() {
         ],
     );
     fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
-    no_python(&mut h);
-    assert_same_tty(&h, &["work", "collect"], "terminal, the owner's notes file");
+    // An owner edit careerbrew has not read yet is parsed into the projects
+    // file first, and the native YAML writer orders keys and lists another
+    // way than `yaml.safe_dump`: Python runs it.
+    assert_refused_tty(&h, &["work", "collect"], "terminal, an unread owner edit");
 
     // A second run: the first (Python) run's notes and state are kept, and
     // both sides find nothing new to write.

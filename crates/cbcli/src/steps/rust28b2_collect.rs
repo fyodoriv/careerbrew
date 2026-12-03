@@ -996,6 +996,12 @@ fn memory_inputs_ok(
             if !notes_file_ok(root, &memory) {
                 return None;
             }
+            // An edit careerbrew has not read yet is parsed into the
+            // projects file first; the native writer orders its keys
+            // and lists another way than `yaml.safe_dump`.
+            if careerbrew_memory::memory_sync::unread_edit(root, &memory).ok()? {
+                return None;
+            }
         }
     }
     Some(())

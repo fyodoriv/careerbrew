@@ -3962,7 +3962,9 @@ header, a `gh` killed by a signal, and stored rows with one id twice.
 Python still runs: a connector source (Jira, Slack, Google Docs, Zoom and
 the rest need an HTTPS client and the secret readers), a plugin (its
 sources, policy and `command` runs), a `~user/` or `..` notes path, a
-non-UTF-8 or non-JSON tool answer, and a stored row this port does not
+notes file with an owner edit careerbrew has not read yet (its parse
+rewrites `work/projects.yaml`, and the native YAML writer sorts keys and
+indents lists unlike `yaml.safe_dump`), a non-UTF-8 or non-JSON tool answer, and a stored row this port does not
 write back the same way (a float that would be written, a number in a
 version field, a raw line-end character).
 

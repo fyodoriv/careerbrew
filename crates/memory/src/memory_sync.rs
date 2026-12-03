@@ -547,6 +547,24 @@ fn catch_up(root: &Path, key: &str, text: Option<&str>, state: &mut Value) -> Re
     Ok(())
 }
 
+/// True when `sync_out` would first parse an edit of the notes file
+/// `memory` that careerbrew has not read yet (`catch_up`): the file exists
+/// and its digest differs from the one recorded for it.
+pub fn unread_edit(root: &Path, memory: &str) -> Result<bool> {
+    if !enabled(root)? {
+        return Ok(false);
+    }
+    let Some(text) = read(root, &path(root, memory))? else {
+        return Ok(false);
+    };
+    let state = read_json(root, "work/memory-sync.json", json!({"files": {}}))?;
+    let recorded = state["files"]
+        .get(key(root, memory))
+        .and_then(|rec| rec.get("hash"))
+        .and_then(Value::as_str);
+    Ok(recorded != Some(digest(&text).as_str()))
+}
+
 pub fn sync_in(root: &Path) -> Result<Value> {
     let mut out = empty_counts();
     if !enabled(root)? {
