@@ -4,10 +4,6 @@ evals/fixtures/artifact-proof/v3-assets/clear.png	synthetic	2e1ca551c5e0e11e73f6
 evals/fixtures/artifact-proof/v3-assets/oversizeImage.png	synthetic	228a04d8243b3934028adf8dfddbefd15fc5776d17b177741bf44e4880f5e241	-
 evals/fixtures/artifact-proof/v3-assets/red.png	synthetic	e8eec0d4fd5e30636177b752c42f0809c112f3dea487abb6e805dcdf6b14f229	-
 tests/fixtures/voice/behavioral-answer.wav	synthetic	2976da01e205a110c9fa41d47659e238a5c6d3c3f3137582f2949853faa201dd	-
-web/visual/__screenshots__/us-02-jobs-scan-filter.spec.ts/postings-desktop-linux.png	generated	1e5d3eff31e697590ad81b9bb163bda22e0f9e4ef84cfefcb2dfc0af4d6b3c9f	web/visual/us-02-jobs-scan-filter.spec.ts
-web/visual/__screenshots__/us-02-jobs-scan-filter.spec.ts/postings-phone-linux.png	generated	543fb8a785d126238ba12bd34ab691678e90089a0729fde1017185030805d6fa	web/visual/us-02-jobs-scan-filter.spec.ts
-web/visual/__screenshots__/us-03-want-rate-learn.spec.ts/suggestions-desktop-linux.png	generated	b24e24cf25998fd8f456919c887657a149f7efd9e55329c1c45366f5e933d5a4	web/visual/us-03-want-rate-learn.spec.ts
-web/visual/__screenshots__/us-03-want-rate-learn.spec.ts/suggestions-phone-linux.png	generated	47d37f522f5a48cb06e50ed388f4c61927cb926530beeeaf009e78c4c849ff64	web/visual/us-03-want-rate-learn.spec.ts
 web/visual/__screenshots__/us-04-strategy.spec.ts/season-strategy-desktop-linux.png	generated	9a9dda3ef6808d0eb143929cefe29f3803de590763fdb7d8a8d6a2eaaabf764d	web/visual/us-04-strategy.spec.ts
 web/visual/__screenshots__/us-04-strategy.spec.ts/season-strategy-phone-linux.png	generated	2157e495ed99d4bc81b0399a4b72d9617ab107c01dd4b14c8e850ce3ae77db5b	web/visual/us-04-strategy.spec.ts
 web/visual/__screenshots__/us-07-evidence.spec.ts/recent-evidence-desktop-linux.png	generated	46cc0b6fa5962dde7230e4b85946ed19c08c1f4925ccf2a8d65676bb51b345fe	web/visual/us-07-evidence.spec.ts

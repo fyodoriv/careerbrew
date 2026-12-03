@@ -8,7 +8,7 @@ What the events hold, and what they never hold, is in [`observability.md`](obser
 
 An install counts as active only on a `cli.run` event whose `command` is one a person runs. Background work never counts: the watcher, `telemetry send`, the web app's reads (`web.api`), and loops. The list is `telemetry.USER_COMMANDS` in `src/careerbrew/telemetry.py`; keep this copy equal to it:
 
-`start`, `open`, `review`, `checklist`, `day.log`, `day.plan`, `day.start`, `day.end`, `day.send`, `day.check`, `day.next`, `cards.review`, `cards.grade`, `drill.session`, `drill.answer`, `exercises.submit`, `teach`, `teach.next`, `jobs.scan`, `jobs.log`, `jobs.choose`, `jobs.hours`, `jobs.week`, `jobs.plan`, `work.task`, `work.collect`, `work.standup`, `work.note`, `work.promo`, `learn.start`, `prep.check`, `indie.dashboard`.
+`start`, `open`, `review`, `checklist`, `day.log`, `day.plan`, `day.start`, `day.end`, `day.send`, `day.check`, `day.next`, `cards.review`, `cards.grade`, `drill.session`, `drill.answer`, `exercises.submit`, `teach`, `teach.next`, `jobs.log`, `jobs.choose`, `jobs.hours`, `jobs.week`, `jobs.plan`, `work.task`, `work.collect`, `work.standup`, `work.note`, `work.promo`, `learn.start`, `prep.check`, `indie.dashboard`, `ops.run`.
 
 The queries below write it as `USER_COMMANDS`; paste the list in its place as `('start', 'open', ...)`. In the same way, `WEB_ACTS` stands for `telemetry.WEB_ACTS`, pasted as an array: `['inbox.accept', 'inbox.dismiss', ...]`.
 

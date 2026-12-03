@@ -33,8 +33,8 @@ def test_every_action_runs_in_an_e2e_test():
 
 
 def test_the_matcher_needs_the_whole_command():
-    stories = 'cb jobs scan\nout="$(cb work feed show)"\nexec "$ROOT/.venv/bin/careerbrew" serve --port 1\n'
-    assert covered("jobs.scan", stories)
+    stories = 'cb jobs strategy\nout="$(cb work feed show)"\nexec "$ROOT/.venv/bin/careerbrew" serve --port 1\n'
+    assert covered("jobs.strategy", stories)
     assert covered("work.feed.show", stories)
     assert covered("serve", stories)
     assert not covered("work.feed", "cb work feed-x"), "a longer word is another command"

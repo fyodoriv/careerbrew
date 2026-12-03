@@ -23,7 +23,6 @@ use careerbrew_career as _;
 use careerbrew_day as _;
 use careerbrew_exercises as _;
 use careerbrew_feed as _;
-use careerbrew_jobs as _;
 use careerbrew_learn as _;
 use careerbrew_live as _;
 use careerbrew_memory as _;

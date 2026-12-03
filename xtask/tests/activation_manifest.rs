@@ -412,13 +412,12 @@ fn binding<'a>(target: &'a str, source: &str) -> Option<&'a str> {
     let import = match target {
         "work.promo" => "from .work import promo",
         "day.planner" => "from .day import planner",
-        "jobs.sources" => "from .jobs import sources, strategy",
         "jobs.strategy"
             if source
                 .lines()
-                .any(|line| line.trim() == "from .jobs import sources, strategy") =>
+                .any(|line| line.trim() == "from .jobs import career_ops, strategy") =>
         {
-            "from .jobs import sources, strategy"
+            "from .jobs import career_ops, strategy"
         }
         "jobs.strategy" => "from .jobs import strategy",
         "tutor.engine" => "from ..tutor import engine as tutor",
@@ -438,7 +437,7 @@ fn binding<'a>(target: &'a str, source: &str) -> Option<&'a str> {
 }
 
 #[test]
-fn providers_pin_fifty_cross_module_sites() {
+fn providers_pin_forty_eight_cross_module_sites() {
     let input = combined_input();
     let manifest = parse(&input).unwrap();
     let calls: Vec<_> = provider_calls(&manifest)
@@ -462,7 +461,7 @@ fn providers_pin_fifty_cross_module_sites() {
             calls.len() - changes - teacher,
             teacher
         ],
-        [50, 22, 11, 17]
+        [48, 21, 10, 17]
     );
     for call in calls {
         let target = module_path(manifest.nodes[call.to].path).unwrap();

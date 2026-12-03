@@ -19,15 +19,9 @@ config.set native
 config.unset native
 signals native
 checkup native
-jobs.scan native
 jobs.choose python
 jobs.unchoose python
-jobs.linkedin-import native
 jobs.interview-gaps native
-jobs.preset python
-jobs.list python
-jobs.rate python
-jobs.learn python
 jobs.strategy python
 jobs.log native
 jobs.search-start native

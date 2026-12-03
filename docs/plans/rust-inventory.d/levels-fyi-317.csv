@@ -1,2 +1,0 @@
-src/careerbrew/jobs/levels.py,port,rust-19,levels.fyi official MCP adapter: open jobs and level pay bands (issue #317); runtime capability
-tests/unit/test_levels.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

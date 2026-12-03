@@ -21,7 +21,7 @@ test("Command center: every block shows from the seed, the openings with their s
   const openings = page.getByRole("region", { name: "Latest openings", exact: true });
   await expect(openings.locator("tbody tr").first()).toBeVisible();
   await expect(openings.locator("tbody tr a").first()).toHaveAttribute("target", "_blank");
-  await expect(openings.getByText(/From your last scan/)).toBeVisible();
+  await expect(openings.getByText(/From your career-ops reports/)).toBeVisible();
   await expect(page.getByRole("region", { name: "This week's job news", exact: true })).toContainText("careerbrew-job-hunt");
   await expect(page.getByRole("region", { name: "Study plan", exact: true })).toContainText("careerbrew-switch-strategy");
   await page.screenshot({ path: `${OUT}/job-search-center.png`, fullPage: true });
