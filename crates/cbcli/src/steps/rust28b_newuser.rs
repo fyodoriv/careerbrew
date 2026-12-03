@@ -58,7 +58,25 @@ const COMMANDS: [&str; 2] = ["careerbrew machine new-user", "careerbrew machine 
 const KEEP_PER_RUN: usize = 20;
 /// `runs.BUG_REPORT`.
 const BUG_LABEL: &str = "If careerbrew misbehaves, report it from here only if company policy allows, after `careerbrew privacy scan --file <draft>` passes (this clone is pull-only); else report it or open a PR from your personal machine";
-const BUG_COMMAND: &str = "gh issue create -R fyodoriv/careerbrew";
+
+/// `runs.BUG_REPORT.command`: `gh issue create -R {REPO}`, with `REPO` read
+/// from the checkout's package root (`careerbrew.REPO`), so the project's
+/// address lives in one file.
+fn bug_command() -> Option<String> {
+    let init = super::super::unowned::repo_root()?
+        .join("src")
+        .join("careerbrew")
+        .join("__init__.py");
+    let text = std::fs::read_to_string(init).ok()?;
+    let slug = text
+        .lines()
+        .find_map(|line| line.strip_prefix("REPO = \"")?.strip_suffix('"'))?;
+    let plain = !slug.is_empty()
+        && slug
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b));
+    plain.then(|| format!("gh issue create -R {slug}"))
+}
 
 fn s(text: &str) -> Canon {
     Canon::Str(text.to_owned())
@@ -510,6 +528,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let pages = pages_on(&settings)?;
     let root_text = shown_root(ctx)?;
+    let bug = bug_command()?;
 
     // Every input is read and checked before the first write.
     let company = company(args, ctx)?;
@@ -717,7 +736,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "corporate readiness: {}/{total}",
             total - bad
         )));
-        lines.push_str(&say(&format!("{BUG_LABEL}: `{BUG_COMMAND}`")));
+        lines.push_str(&say(&format!("{BUG_LABEL}: `{bug}`")));
         return ok(printable(lines)?, code);
     }
 
@@ -774,7 +793,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .to_owned(),
         AGAIN,
     ));
-    next.push(item("report-bug", BUG_LABEL.to_owned(), BUG_COMMAND));
+    next.push(item("report-bug", BUG_LABEL.to_owned(), &bug));
     let passed = total - bad;
     let headline = format!(
         "{} git repo(s) as evidence sources, {} connector(s), {} token(s) to type; corporate readiness: {passed}/{total}",

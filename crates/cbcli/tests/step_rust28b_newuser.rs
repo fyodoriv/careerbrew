@@ -30,7 +30,8 @@ fn home(
 
 /// Two git repos under `~/apps` (one a level deeper) and a plain folder.
 fn plant_repos(h: &Home) {
-    let snap = h._dir.path().join("snap/home/apps");
+    // The restored copy of `h.home` (see `common::prepare`).
+    let snap = h._dir.path().join("snap").join("home").join("apps");
     for dir in ["alpha/.git", "group/beta/.git", "notes"] {
         std::fs::create_dir_all(snap.join(dir)).unwrap();
     }
