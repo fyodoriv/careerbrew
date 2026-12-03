@@ -154,19 +154,19 @@ pub const ROUTES: &[Route] = &[
     post_prefix("/api/watch/", Python("rust-17")),
     post_prefix("/api/notifications/", Python("rust-14")),
     post_prefix("/api/promises/", Python("rust-09")),
-    post("/api/tasks", Python("rust-09")),
-    post_prefix("/api/tasks/", Python("rust-09")),
+    post("/api/tasks", Ported("rust-09")),
+    post_prefix("/api/tasks/", Ported("rust-09")),
     post_prefix("/api/actions/", Python("rust-26")),
-    post("/api/timing", Python("rust-24")),
+    post("/api/timing", Ported("rust-24")),
     post("/api/config", Ported("rust-02")),
     post("/api/drill/voice", Python("rust-23")),
     post("/api/teach/complete", Python("rust-21")),
-    post("/api/teach/draft", Python("rust-21")),
-    post("/api/teach/feedback", Python("rust-21")),
+    post("/api/teach/draft", Ported("rust-21")),
+    post("/api/teach/feedback", Ported("rust-21")),
     post("/api/goals", Python("rust-21")),
     post("/api/jobs/choose", Python("rust-19")),
     post("/api/jobs/unchoose", Python("rust-19")),
-    post_prefix("/api/approvals/", Python("rust-04")),
+    post_prefix("/api/approvals/", Ported("rust-04")),
     post_prefix("/api/cards/", Python("rust-20")),
     post_prefix("/api/explanations/", Python("rust-20")),
 ];
@@ -761,20 +761,27 @@ impl State {
         };
         let answer = match path {
             "/api/config" => crate::views::config_post(&self.ctx, &parsed)?,
-            _ => return None,
+            _ => crate::acts::post(&self.ctx, path, &parsed)?,
         };
-        // Python clears its response cache in a `finally`, after any answer.
-        self.clear_python_cache(req);
-        let status = if answer.is_ok() { "ok" } else { "refused" };
-        emit(
-            self.root(),
-            "web.act",
-            vec![
-                ("route", Canon::Str(act_route(path))),
-                ("status", Canon::Str(status.into())),
-                ("ms", int(t0.elapsed().as_millis() as i64)),
-            ],
-        );
+        // Python clears its response cache in a `finally`, after any answer,
+        // except for a route that changes no view (`KEEPS_CACHE`).
+        if !crate::acts::keeps_cache(path) {
+            self.clear_python_cache(req);
+        }
+        // Only a known control leaves a `web.act` row (`telemetry.WEB_ACTS`).
+        let route = act_route(path);
+        if crate::acts::web_act(&route) {
+            let status = if answer.is_ok() { "ok" } else { "refused" };
+            emit(
+                self.root(),
+                "web.act",
+                vec![
+                    ("route", Canon::Str(route)),
+                    ("status", Canon::Str(status.into())),
+                    ("ms", int(t0.elapsed().as_millis() as i64)),
+                ],
+            );
+        }
         Some(Outcome::Answer(match answer {
             Ok(data) => send_json(200, &data, &[]),
             Err((code, message)) => send_json(code, &json::error(message), &[]),
@@ -1018,7 +1025,7 @@ mod tests {
         );
         assert_eq!(owner("GET", "/api/nope"), None);
         assert_eq!(owner("POST", "/api/nope"), Some(Python("rust-25")));
-        assert_eq!(owner("POST", "/api/tasks/t1/done"), Some(Python("rust-09")));
+        assert_eq!(owner("POST", "/api/tasks/t1/done"), Some(Ported("rust-09")));
         assert_eq!(owner("GET", "/api/config"), Some(Ported("rust-02")));
         assert_eq!(owner("POST", "/api/config"), Some(Ported("rust-02")));
         assert_eq!(owner("GET", "/api/agents"), Some(Ported("rust-10")));

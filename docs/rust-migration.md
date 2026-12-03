@@ -3318,6 +3318,27 @@ the crate until the rust-05 and rust-07 closure is native, so
   `/api/feed/health` with sources, `/api/notifications` with items and its
   POST routes (rust-14), `/api/work`, `/api/standup` (rust-18), `/api/exercises` (rust-22),
   `/api/drill/voice` (rust-23) and `/api/approvals/<id>/decide` (rust-04).
+- **Native controls (rust-28i, 2026-12-02, issue #452):**
+  `crates/web/src/acts.rs` answers six data-changing routes itself:
+  `POST /api/timing` (rust-24), `POST /api/tasks` and
+  `POST /api/tasks/<id>/done` (rust-09), `POST /api/approvals/<id>/decide`
+  (rust-04, through `careerbrew_vault::receipts`), and `POST /api/teach/draft`
+  and `POST /api/teach/feedback` (rust-21). It checks every input and builds
+  every file before the first write. Any shape it does not serve is
+  forwarded to the Python handler: a non-string text field, a text number, a
+  float or bool where Python calls `int()`, hours outside 0.05 to 200, a due
+  date that is not `YYYY-MM-DD`, a task file that PyYAML would not write back
+  byte for byte (`crates/cbcli/src/pyyaml.rs`, shared by path), or feedback
+  text with the separators U+001C to U+001F. `/api/timing` keeps the Python
+  cache (`KEEPS_CACHE`), and `web.act` is logged only for a route in
+  `WEB_ACTS`, as in Python. A case with `after` in
+  `tests/fixtures/web/rust25-cases.json` also compares the files the route
+  wrote, read back through the store; the forward run asks each server from
+  the same files. Still forwarded: inbox and inbox-group controls (the day
+  log view is not native), `pm/draft` and `pm/send`, `watch/*` (process
+  control), `actions/*`, `drill/voice`, `teach/complete`, `goals` (replan),
+  `promises/*`, `notifications/*`, `cards/<id>/review`,
+  `explanations/<id>/flag` and `jobs/choose|unchoose`.
 
 ### rust-26: Complete native CLI coverage and default entry point
 

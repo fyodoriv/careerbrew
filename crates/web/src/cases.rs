@@ -117,6 +117,22 @@ fn clear_setup(root: &Path, setup: &Value) {
     }
 }
 
+/// The files a data-changing case names in `after`, read through the store
+/// (null when absent) and then removed, so the next case and the other side
+/// start from the same data root. None when the case names no files.
+pub fn take_after(ctx: &Context, case: &Value) -> Option<Value> {
+    let paths = case.get("after")?.as_array()?;
+    let store = ctx.store();
+    let mut files = Map::new();
+    for rel in paths.iter().filter_map(Value::as_str) {
+        let path = ctx.root.join(rel);
+        let text = store.read_text(&path, None, true).ok().flatten();
+        let _ = std::fs::remove_file(&path);
+        files.insert(rel.to_owned(), text.map_or(Value::Null, Value::String));
+    }
+    Some(Value::Object(files))
+}
+
 /// The raw request bytes of one case for a server on `port`.
 pub fn request_bytes(case: &Value, port: u16, token: &str) -> Vec<u8> {
     let fill = |s: &str| {
@@ -256,9 +272,14 @@ pub fn run_all() -> Result<String, String> {
         let setup = case.get("setup").cloned().unwrap_or(Value::Null);
         apply_setup(&ctx, &setup)?;
         let raw = send_raw(port, &request_bytes(case, port, &token));
+        let files = take_after(&ctx, case);
         clear_setup(&root, &setup);
         let raw = raw.map_err(|_| "a case request failed")?;
-        out.push_str(&line(&normalize(text(case, "id"), &raw, port)));
+        let mut answer = normalize(text(case, "id"), &raw, port);
+        if let Some(files) = files {
+            answer["files"] = files;
+        }
+        out.push_str(&line(&answer));
         out.push('\n');
     }
     Ok(out)
