@@ -4390,6 +4390,55 @@ def _indie_dashboard(a: argparse.Namespace, indie: Any) -> int:
     return 0
 
 
+def cmd_ops(a: argparse.Namespace) -> int:
+    """career-ops, the job-search engine careerbrew wraps (US-126). Prints versions, paths, counts and feature ids; the scripts' own output passes through."""
+    from .jobs import career_ops as co
+
+    machine.guard("jobs")
+    try:
+        return _ops(a, co)
+    except co.CareerOpsError as e:
+        say(f"error: {e} (breaks {co.STORY})")
+        return 2
+
+
+def _ops(a: argparse.Namespace, co: Any) -> int:
+    if a.sub in ("install", "status"):
+        st = co.install() if a.sub == "install" else co.status()
+        if a.json:
+            print(json.dumps(st, sort_keys=True))
+            return 0
+        say(f"career-ops {st['tag']} ({st['commit'][:12]}): {'installed' if st['installed'] else 'not installed'}{'' if not st['installed'] or st['head_matches'] else ', NOT at the pinned commit'}")
+        say(f"  code: {st['home']}")
+        say(f"  data: {st['data_root']}")
+        say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else ' (needs 22.13 or newer)'}")
+        if not st["installed"]:
+            say("next: careerbrew ops install")
+        return 0 if a.sub == "install" or st["installed"] else 1
+    if a.sub == "coverage":
+        feats = co.upstream_features(Path(a.checkout).expanduser()) if a.checkout else co.locked_features()
+        if a.write_lock:
+            if not a.checkout:
+                say("error: --write-lock needs --checkout")
+                return 2
+            co.FEATURES.write_text("# Features of the pinned career-ops release (careerbrew ops coverage --checkout <dir> --write-lock).\n" + "\n".join(feats) + "\n", encoding="utf-8")
+        cov = co.coverage(feats, co.manifest())
+        if a.json:
+            print(json.dumps(cov, sort_keys=True))
+        else:
+            for k in ("unmapped", "stale", "invalid"):
+                for f in cov[k]:
+                    say(f"  {k:<9} {f}")
+            say(f"career-ops coverage: {cov['mapped']} of {cov['total']} features mapped, {cov['reachable']} reachable through careerbrew, {len(cov['unmapped'])} unmapped")
+        return 0 if not (cov["unmapped"] or cov["stale"] or cov["invalid"]) else 1
+    if a.sub == "run":
+        args = a.args[1:] if a.args[:1] == ["--"] else a.args
+        return co.run(a.script, args)
+    print(co.mode_file(a.name))
+    say(f"run it with CAREER_OPS_ROOT={co.data_root()} and the career-ops checkout as the working folder")
+    return 0
+
+
 def cmd_peer(a: argparse.Namespace) -> int:
     """How `/indie` and `/work` improve each other: what a side has not reviewed of its peer, and one trial at a time."""
     from . import peers
@@ -5322,6 +5371,21 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--confirmed", action="store_true", help="only gains the judges confirmed")
     sp.add_argument("--since", default=None, help="gains on or after this day, YYYY-MM-DD")
     sp.add_argument("--json", action="store_true")
+
+    op = sub.add_parser("ops", help="career-ops, the job-search engine careerbrew wraps: install the pinned release, run any of its scripts or modes (US-126, docs/career-ops.md)").add_subparsers(dest="sub", required=True)
+    sp = add(op, "install", cmd_ops, "clone the pinned career-ops release outside the repo, check its commit, install its npm packages; its data goes in <data root>/career-ops")
+    sp.add_argument("--json", action="store_true")
+    sp = add(op, "status", cmd_ops, "the pinned release, whether it is installed at that commit, Node, and where code and data live")
+    sp.add_argument("--json", action="store_true")
+    sp = add(op, "coverage", cmd_ops, "how many career-ops features careerbrew maps (config/career-ops.yaml) against the pinned feature list, or a checkout's")
+    sp.add_argument("--checkout", default=None, help="a career-ops checkout to read features from (default: the pinned feature list)")
+    sp.add_argument("--write-lock", dest="write_lock", action="store_true", help="write the checkout's features to config/career-ops-features.txt (when moving the pin)")
+    sp.add_argument("--json", action="store_true")
+    sp = add(op, "run", cmd_ops, "run one career-ops npm script on your careerbrew data (for example scan, tracker, liveness, pdf, doctor)")
+    sp.add_argument("script")
+    sp.add_argument("args", nargs=argparse.REMAINDER, help="arguments passed to the script")
+    sp = add(op, "mode", cmd_ops, "print the prompt file of one career-ops agent mode (oferta, deep, interview-prep, ...) for the agent to follow")
+    sp.add_argument("name")
 
     pe = sub.add_parser("peer", help="how /indie and /work improve each other: unreviewed peer lessons and source changes, one trial at a time (US-113)").add_subparsers(dest="sub", required=True)
     sp = add(pe, "status", cmd_peer, "for each side: its peer's lessons with no verdict, peer source commits since its last review, both sides' numbers, what to do next")

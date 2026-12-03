@@ -1,0 +1,4 @@
+src/careerbrew/jobs/career_ops.py,port,rust-19,career-ops wrapper: pinned install, coverage, run and mode (US-126); runtime capability
+tests/unit/test_career_ops.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/unit/test_career_ops_reference_successor.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/e2e/us-126-career-ops.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

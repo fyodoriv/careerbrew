@@ -1,0 +1,166 @@
+# career-ops features and how careerbrew exposes each one (docs/career-ops.md).
+# via: run = `careerbrew ops run <script>`; mode = the agent runs it through the careerbrew-career-ops skill
+# (`careerbrew ops mode <name>` prints the prompt file); skip = careerbrew never runs it, with why.
+# extra: what careerbrew adds on top. A new upstream feature fails tests/unit/test_career_ops.py until mapped here.
+upstream: https://github.com/career-ops-hq/career-ops.git
+tag: career-ops-v1.41.0
+commit: 22a615dd3907d924bbb2995dbe76f64056a73f2e
+features:
+  "lang:ar": {via: mode}
+  "lang:at": {via: mode}
+  "lang:da": {via: mode}
+  "lang:de": {via: mode}
+  "lang:es": {via: mode}
+  "lang:fr": {via: mode}
+  "lang:hi": {via: mode}
+  "lang:id": {via: mode}
+  "lang:in": {via: mode}
+  "lang:it": {via: mode}
+  "lang:ja": {via: mode}
+  "lang:ko": {via: mode}
+  "lang:nb": {via: mode}
+  "lang:nl": {via: mode}
+  "lang:pl": {via: mode}
+  "lang:pt": {via: mode}
+  "lang:ru": {via: mode}
+  "lang:sg": {via: mode}
+  "lang:tr": {via: mode}
+  "lang:ua": {via: mode}
+  "lang:vi": {via: mode}
+  "lang:zh": {via: mode}
+  "lang:zh-TW": {via: mode}
+  "mode:add": {via: mode}
+  "mode:agent-inbox": {via: mode}
+  "mode:apply": {via: mode}
+  "mode:ats": {via: mode}
+  "mode:auto-pipeline": {via: mode}
+  "mode:batch": {via: mode}
+  "mode:calibrate": {via: mode, extra: "careerbrew adds the outcome metrics in `careerbrew review` and pre-registered pivots"}
+  "mode:capture": {via: mode}
+  "mode:contacto": {via: mode}
+  "mode:cover": {via: mode}
+  "mode:deep": {via: mode}
+  "mode:discover": {via: mode}
+  "mode:email": {via: mode}
+  "mode:eu-swe": {via: mode}
+  "mode:expand": {via: mode}
+  "mode:followup": {via: mode}
+  "mode:gambit": {via: mode}
+  "mode:ideas": {via: mode}
+  "mode:intake": {via: mode}
+  "mode:interview": {via: mode}
+  "mode:interview-prep": {via: mode, extra: "careerbrew adds company interview loops from knowledge/research and readiness gates"}
+  "mode:interview-redflag": {via: mode}
+  "mode:interview/debrief": {via: mode}
+  "mode:interview/plan": {via: mode}
+  "mode:interview/practice": {via: mode, extra: "careerbrew adds spaced-repetition cards, coding drills and the study coach (drill, cards, US-125)"}
+  "mode:latex": {via: mode}
+  "mode:latex-tex": {via: mode}
+  "mode:master-profile": {via: mode}
+  "mode:oferta": {via: mode, extra: "careerbrew adds the US$ pay floor rule with a dated FX rate and levels.fyi bands"}
+  "mode:ofertas": {via: mode}
+  "mode:offer-prep": {via: mode, extra: "careerbrew adds levels.fyi bands for the level (jobs levels)"}
+  "mode:outcome": {via: mode}
+  "mode:patterns": {via: mode, extra: "careerbrew adds the funnel measures and pivots of the job-switch plan"}
+  "mode:pdf": {via: mode}
+  "mode:pipeline": {via: mode}
+  "mode:project": {via: mode}
+  "mode:proposal": {via: mode}
+  "mode:reply-watch": {via: mode}
+  "mode:retro": {via: mode}
+  "mode:scan": {via: mode, extra: "careerbrew ranks the scan's results in its job-switch plan and Command center (jobs strategy, jobs plan)"}
+  "mode:text": {via: mode}
+  "mode:titles": {via: mode}
+  "mode:tracker": {via: mode, extra: "careerbrew's Command center shows the pipeline next to the plan, hours and weekly measures (jobs week, jobs metric)"}
+  "mode:training": {via: mode}
+  "mode:triage": {via: mode}
+  "mode:update": {via: skip, why: "moves the checkout off the pinned release; careerbrew moves the pin in config/career-ops.yaml instead (docs/career-ops.md)"}
+  "mode:upskill": {via: mode, extra: "careerbrew turns the gaps into a study plan and cards (careerbrew-study-plan)"}
+  "script:add": {via: run}
+  "script:application:init": {via: run}
+  "script:archive": {via: run}
+  "script:build:dashboard": {via: run}
+  "script:calibrate": {via: run, extra: "careerbrew adds the outcome metrics in `careerbrew review` and pre-registered pivots"}
+  "script:capture": {via: run}
+  "script:capture:server": {via: run}
+  "script:career-profile": {via: run}
+  "script:close-stale": {via: run}
+  "script:closing-soon": {via: run}
+  "script:company:funded": {via: run}
+  "script:cover-letter": {via: run}
+  "script:cv:verify-all": {via: run}
+  "script:cv:verify-ats": {via: run}
+  "script:cv:verify-facts": {via: run}
+  "script:dedup": {via: run}
+  "script:digest": {via: run}
+  "script:doctor": {via: run}
+  "script:eval:golden": {via: skip, why: "upstream's own scoring regression set, not a user feature"}
+  "script:extract": {via: run}
+  "script:filter-audit": {via: run}
+  "script:find": {via: run}
+  "script:fix-report-links": {via: run}
+  "script:freshness": {via: run}
+  "script:gemini:eval": {via: run}
+  "script:harvest:buildlist": {via: run}
+  "script:ics-interview": {via: run}
+  "script:img-to-pdf": {via: run}
+  "script:import-tracker": {via: run}
+  "script:interview-jd-terms": {via: run}
+  "script:invite-match": {via: run}
+  "script:jd-archive": {via: run}
+  "script:jd:similarity": {via: run}
+  "script:keyword-match": {via: run}
+  "script:lint": {via: skip, why: "upstream's own code checks, not a user feature"}
+  "script:liveness": {via: run}
+  "script:manifesto": {via: skip, why: "signs a public manifesto under your account; careerbrew never posts for you"}
+  "script:merge": {via: run}
+  "script:normalize": {via: run}
+  "script:ollama:eval": {via: run}
+  "script:openai:eval": {via: run}
+  "script:openai:tailor": {via: run}
+  "script:or": {via: run}
+  "script:or:apply": {via: run}
+  "script:or:eval": {via: run}
+  "script:or:pipeline": {via: run}
+  "script:or:scan": {via: run}
+  "script:panelist-roles": {via: run}
+  "script:paste-reply": {via: run}
+  "script:patterns": {via: run, extra: "careerbrew adds the funnel measures and pivots of the job-switch plan"}
+  "script:pdf": {via: run}
+  "script:pii:restore": {via: run}
+  "script:pii:scrub": {via: run}
+  "script:pii:status": {via: run}
+  "script:posting-guard": {via: run}
+  "script:postinstall": {via: skip, why: "npm runs it during `careerbrew ops install`; it is not a command"}
+  "script:prepare:application": {via: run}
+  "script:privacy:status": {via: run}
+  "script:reconcile": {via: run}
+  "script:reeval-candidates": {via: run}
+  "script:rejection-latency": {via: run}
+  "script:reposts": {via: run}
+  "script:role-clarity": {via: run}
+  "script:rollback": {via: skip, why: "undoes `update`, which careerbrew does not run; reinstall the pin with `careerbrew ops install`"}
+  "script:scan": {via: run, extra: "careerbrew ranks the scan's results in its job-switch plan and Command center (jobs strategy, jobs plan)"}
+  "script:scan:dayforce": {via: run}
+  "script:scan:full": {via: run}
+  "script:scan:hn": {via: run}
+  "script:scan:interamt": {via: run}
+  "script:scan:seeds": {via: run}
+  "script:scan:seek": {via: run}
+  "script:scan:topdev": {via: run}
+  "script:scan:yc": {via: run}
+  "script:serve:dashboard": {via: run}
+  "script:skill-proof": {via: run}
+  "script:star": {via: skip, why: "stars the career-ops repo under your GitHub account; careerbrew never posts for you"}
+  "script:sync-check": {via: run}
+  "script:test:cv-visual": {via: skip, why: "upstream's own visual tests, not a user feature"}
+  "script:test:cv-visual:update": {via: skip, why: "upstream's own visual tests, not a user feature"}
+  "script:tracker": {via: run, extra: "careerbrew's Command center shows the pipeline next to the plan, hours and weekly measures (jobs week, jobs metric)"}
+  "script:ui": {via: run}
+  "script:update": {via: skip, why: "moves the checkout off the pinned release; careerbrew moves the pin in config/career-ops.yaml instead (docs/career-ops.md)"}
+  "script:update:check": {via: run}
+  "script:update:test": {via: skip, why: "upstream's own updater tests, not a user feature"}
+  "script:upskill": {via: run, extra: "careerbrew turns the gaps into a study plan and cards (careerbrew-study-plan)"}
+  "script:validate:portals": {via: run}
+  "script:verify": {via: run}
+  "script:verify:portals": {via: run}
