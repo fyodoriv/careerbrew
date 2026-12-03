@@ -3853,6 +3853,32 @@ yet: `/api/ping` (the warmer state), `/api/overview`, `/api/today`,
 `/api/feed/health` and `/api/notifications` listed above, and every POST
 route.
 
+**rust-29e, tutor views (2026-12-03, #452):** the native web front now
+answers seven tutor GET routes and one control itself
+(`crates/web/src/tutor_views.rs`): `/api/mistakes`, `/api/goals`,
+`/api/exercises`, `/api/library`, `/api/library/<page>`, `/api/cards` (the
+queue of 30 and the stats, over the owner's decks and the public deck in
+`knowledge/cards/`) and `/api/teach/improvements`, and
+`POST /api/explanations/<id>/flag`. Output keeps Python's key order and
+float `repr`. The parsed public deck and exercise catalog stay in a
+process-scope cache keyed by path, size and modification time. A shape it
+cannot read the Python way forwards to the Python handler: a map with a key
+twice or a key that is not text, a YAML date, a field of another type, a
+stamp that is not `YYYY-MM-DDTHH:MM:SS[.ffffff]+HH:MM`, an FSRS state the
+`careerbrew_tutor` parser refuses, a hidden or non-file `*.yaml` entry, a
+Notion page file that is not a plain relative name, and an interview goal
+that names a company (its focus reads the company's loop). Still answered
+by the Python handler: `GET /api/teach` (the step timer and the next-step
+seams), `GET /api/drill` (FSRS mastery of every drill item),
+`POST /api/cards/<id>/review` (py-fsrs fuzzes intervals with `random()`),
+`POST /api/teach/complete` (runs learner code) and `POST /api/goals` (it
+re-plans the day). Cases: `mistakes-*`, `goals-*`, `exercises-catalog`,
+`library-*`, `teach-improvements-*`, `cards-*` and `explanations-flag-*` in
+`tests/fixtures/web/rust25-cases.json`, checked with no Python at all in
+`test_tutor_views_answer_like_python_with_no_python_at_all`, with their
+`web.view` and `web.act` rows. `forward-goals` now holds an interview goal
+with a company, so it still reaches the Python handler.
+
 **rust-29d, Work and Dashboard views (2026-12-03, #452):** the native web
 front answers four more GET routes without Python
 (`crates/web/src/work_views.rs`): `/api/promises` (open promises, overdue
