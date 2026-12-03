@@ -3720,6 +3720,41 @@ and `test_serve_execs_the_binary_in_place_so_the_started_pid_is_the_one_that_lis
 in `tests/unit/test_native_route.py` (the console script's pid survives both
 `exec`s). US-37, US-71 and US-72 run the real chain on hosted CI.
 
+**rust-28i, serve GET views (2026-12-02, #452):** `serve` still hands over
+to Python. The native web front (`crates/web`, opt-in with
+`web_server native`) now answers three more GET routes without Python
+(`crates/web/src/reads.rs`): `/api/actions` (the generated registry rows,
+with the `X-Careerbrew-Cache: miss` header of a cached view), `/api/reports`
+(every kept run page summary in `out/reports/`, newest first, at most 50) and
+`/api/reports/<ref>` (one page by id, `latest` or run name, and its
+summary; 404 with Python's text when there is none). An order-keeping JSON
+reader writes the stored summaries back in their file order, with Python's
+float `repr`. A shape it cannot read the Python way forwards to the Python
+handler: a duplicate key, a lone surrogate, NaN, a non-finite number, a file
+name that is not ASCII, an odd `seq` or `at`, two summaries with the same
+sort key, a `%` in the ref, or a summary `id` with a `/`. Cases:
+`tests/fixtures/web/rust25-cases.json` (`actions-catalog`, `reports-*`,
+`report-page-*`), checked with no Python at all in
+`test_read_only_views_answer_like_python_with_no_python_at_all`. Like
+Python's `telemetry.note_view`, a native GET view also writes `web.view`
+(story us-89) once per view per local day in one server, for the routes in
+`server::VIEW_ROUTES` (`agents` too). Each `--all` case line now holds the
+content-free event rows the case wrote (no `ts`, `v` or `ms`), and
+`test_every_native_case_writes_the_events_python_writes` compares them with
+the event log on. Still
+answered by the Python handler, so `serve` cannot switch to the native front
+yet: `/api/ping` (the warmer state), `/api/overview`, `/api/today`,
+`/api/week`, `/api/daylog` and `/api/daylog/<day>`, `/api/inbox`,
+`/api/jobs`, `/api/jobs/search`, `/api/interviews` and
+`/api/interviews/<company>`, `/api/work`, `/api/standup`, `/api/priority`,
+`/api/focus` and `/api/focus/<block>`, `/api/promises`, `/api/feed/asks`,
+`/api/checklist`, `/api/review`, `/api/time-saved`, `/api/setup`,
+`/api/cards`, `/api/library` and `/api/library/<page>`, `/api/teach`,
+`/api/teach/improvements`, `/api/drill`, `/api/goals`, `/api/mistakes`,
+`/api/exercises`, `/api/indie`, the stored-data shapes of `/api/agents`,
+`/api/feed/health` and `/api/notifications` listed above, and every POST
+route.
+
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
 `native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
 `crates/cbcli/tests/step_rust28c_policy.rs`). `connect` runs the shared

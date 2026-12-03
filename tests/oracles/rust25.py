@@ -3,9 +3,10 @@
 `--all` seeds the synthetic data root (`CAREERBREW_HOME`) from
 `tests/fixtures/web/rust25-cases.json` unless it is seeded already, starts
 `server.make_server` on a free OS port in this process, sends every case owned
-by the native front, and prints one normalized JSON line per case. The native
-`web-component --all` prints the same lines for the Rust server; the xtask
-`rust25` record compares the two. It never touches port 8765 or owner data.
+by the native front, and prints one normalized JSON line per case. Each line
+also holds the content-free event rows the case wrote (`events_since`). The
+native `web-component --all` prints the same lines for the Rust server; the
+xtask `rust25` record compares the two. It never touches port 8765 or owner data.
 
 `--forward <web-component>` instead starts the Python server and the native
 server (with its Python handler) as separate processes on free ports in the
@@ -148,6 +149,27 @@ def normalize(case_id: str, raw: bytes, port: int) -> dict[str, Any]:
     return {"case": case_id, "status": status, "reason": reason, "headers": headers, "body": parsed}
 
 
+def log_size(root: Path) -> int:
+    log = root / "logs" / "events.jsonl"
+    return log.stat().st_size if log.exists() else 0
+
+
+def events_since(root: Path, offset: int) -> list[dict[str, Any]]:
+    """The event rows written after `offset`, without the time-dependent fields (`ts`, `v`, `ms`)."""
+    log = root / "logs" / "events.jsonl"
+    if not log.exists():
+        return []
+    rows = []
+    for raw in log.read_bytes()[offset:].decode("utf-8", "replace").splitlines():
+        try:
+            row = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            rows.append({k: v for k, v in row.items() if k not in ("ts", "v", "ms")})
+    return rows
+
+
 def line(value: dict[str, Any]) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
@@ -169,11 +191,12 @@ def run_all() -> str:
             if case.get("owner") != "native":
                 continue
             apply_setup(root, case.get("setup"))
+            offset = log_size(root)
             try:
                 raw = send_raw(port, request_bytes(case, port, token))
             finally:
                 clear_setup(root, case.get("setup"))
-            out.append(line(normalize(case["id"], raw, port)))
+            out.append(line({**normalize(case["id"], raw, port), "events": events_since(root, offset)}))
     finally:
         srv.shutdown()
         srv.server_close()
