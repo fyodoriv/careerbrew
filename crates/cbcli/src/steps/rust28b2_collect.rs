@@ -534,11 +534,12 @@ fn command_in(text: &str) -> String {
 /// `runs.work_collect` with no memory notes.
 fn page(new: i64, total: i64, reasons: &[String]) -> Page {
     let errors = i64::try_from(reasons.len()).unwrap_or(0);
-    let headline = format!("evidence: {new} new, {total} total, {errors} source error(s)");
+    let evidence = format!("{new} new, {total} total, {errors} source error(s)");
+    let headline = format!("evidence: {evidence}");
     let done = vec![Item {
         label: "Collected work evidence".into(),
         id: "collect".into(),
-        evidence: headline.clone(),
+        evidence,
         command: COMMAND.into(),
         ..Item::default()
     }];
