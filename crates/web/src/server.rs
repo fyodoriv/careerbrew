@@ -157,7 +157,7 @@ pub const ROUTES: &[Route] = &[
     post_prefix("/api/promises/", Python("rust-09")),
     post("/api/tasks", Ported("rust-09")),
     post_prefix("/api/tasks/", Ported("rust-09")),
-    post_prefix("/api/actions/", Python("rust-26")),
+    post_prefix("/api/actions/", Ported("rust-26")),
     post("/api/timing", Ported("rust-24")),
     post("/api/config", Ported("rust-02")),
     post("/api/drill/voice", Python("rust-23")),
@@ -850,6 +850,7 @@ impl State {
         };
         let answer = match path {
             "/api/config" => crate::views::config_post(&self.ctx, &parsed)?,
+            p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed)?,
             _ => crate::acts::post(&self.ctx, path, &parsed)?,
         };
         // Python clears its response cache in a `finally`, after any answer,
@@ -1121,6 +1122,7 @@ mod tests {
         assert_eq!(owner("GET", "/api/feed/health"), Some(Ported("rust-14")));
         assert_eq!(owner("GET", "/api/notifications"), Some(Ported("rust-14")));
         assert_eq!(owner("GET", "/api/actions"), Some(Ported("rust-26")));
+        assert_eq!(owner("POST", "/api/actions/x"), Some(Ported("rust-26")));
         assert_eq!(owner("GET", "/api/reports"), Some(Ported("rust-24")));
         assert_eq!(owner("GET", "/api/reports/latest"), Some(Ported("rust-24")));
         assert_eq!(owner("POST", CACHE_CLEAR_PATH), Some(Python("rust-25")));
