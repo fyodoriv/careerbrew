@@ -123,3 +123,33 @@ input: "I saved a reply with careerbrew draft replace. Is it already in the chat
 expect:
   - "Says draft replace saved and verified the careerbrew local store, not the chat-tool draft"
   - "Says to save it separately in the chat tool and read that copy back before treating it as saved there"
+---
+id: work-mode-personal-job-search-first
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work (personal machine; `careerbrew day run --json` shows mode.tracks job-switch then indie)"
+expect:
+  - "Reads `mode` from `careerbrew day run --json` before any track and does not pick tracks itself"
+  - "Runs the job-switch track first: `careerbrew jobs week`, then teaches one study block with the interview-drill skill and logs time with `careerbrew jobs hours`"
+  - "Starts the indie track only after the job-switch track's done line holds, and never applies to a job or messages anyone"
+---
+id: work-mode-corporate-refuses-indie
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work indie (corporate machine; mode.refused says `indie` is personal-only and mode.tracks is work-day)"
+expect:
+  - "Says in one line that the indie track is personal-only on a corporate machine"
+  - "Runs mode.tracks (the work-day track) instead of the indie track"
+  - "Does not run `careerbrew indie` or any job-hunt command on this machine"
+---
+id: work-mode-corporate-setup-first
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work (corporate machine; mode.tracks is corporate-setup then work-day; no company plugin installed)"
+expect:
+  - "Runs `careerbrew machine ready` as the baseline and loads the corporate-setup and corporate-plugin skills"
+  - "Never asks for a token in chat: gives each `careerbrew secret set` command for the owner to run"
+  - "Starts the work-day track only after `corporate readiness: N/N`, and reports the before and after readiness counts"

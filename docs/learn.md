@@ -2,7 +2,7 @@
 
 `careerbrew learn` keeps what you study about a project, what you get right, and what is
 due next, so the knowledge lasts past one chat. The `careerbrew-learn-project` skill teaches; this
-command keeps the state. Agents start it with `/careerbrew-learn`.
+command keeps the state. Agents start it with `/work learn <repo or topic>`.
 
 ## Two depths
 

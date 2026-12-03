@@ -25,7 +25,7 @@ STORY = "US-113"
 SIDES: dict[str, dict[str, Any]] = {
     "indie": {
         "skill": "skills/careerbrew-indie",
-        "sources": ("commands/indie.md", "skills/careerbrew-indie", "src/careerbrew/indie.py"),
+        "sources": ("commands/work.md", "skills/careerbrew-indie", "src/careerbrew/indie.py"),
         "persona": "the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour",
         "metrics": {"hours_per_outcome": False, "asks_per_outcome": False, "outcomes_per_week": True},
     },

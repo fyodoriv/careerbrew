@@ -3523,9 +3523,9 @@ route is one of three kinds:
 | Kind | What the binary does | Commands |
 | --- | --- | --- |
 | Wide native | serves the usual run byte for byte with Python; refuses (exit 64) only rare inputs | 250 of 263 (every route not listed below) |
-| Hand-over | rebuilds the argv and `exec`s the checkout's Python, which does all the work | start, serve |
-| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list); every other run exits 64 and Python runs it | day.run (text in a plan home is served), work.collect (gh sources with run pages off are served), work.linkedin, work.project.import, work.project.absorb, day.send, day.pm-grade, work.focus, machine.new-user, day.start (`--update-only` and a `--fix` that changes nothing are served), checkup (serves `--offline` on a personal machine; every other checkup hands over to Python) |
-| **Total** | | **263** (250 wide, 2 hand-over, 11 narrow) |
+| Hand-over | rebuilds the argv and `exec`s the checkout's Python, which does all the work | serve |
+| Narrow native | serves only error lines, an empty data folder or one common case (`work.focus`, `day.send` and `day.pm-grade`: a home whose only career data is its task list; `start`: `--no-watch --no-web --no-refresh` in a home that holds only what `init` writes); every other run exits 64 and Python runs it (`start` hands over) | start, day.run (text in a plan home is served), work.collect (gh sources with run pages off are served), work.linkedin, work.project.import, work.project.absorb, day.send, day.pm-grade, work.focus, machine.new-user, day.start (`--update-only` and a `--fix` that changes nothing are served), checkup (serves `--offline` on a personal machine; every other checkup hands over to Python) |
+| **Total** | | **263** (250 wide, 1 hand-over, 12 narrow) |
 
 The hand-over and narrow rows are the work left (retirement plan step 1
 below). The per-step notes that follow say which cases each one serves.
@@ -3826,6 +3826,17 @@ write) and `SavedLog::write` (the focus plan write, the `day.plan` rows, the
 log file and the `day.log` row), plus the facts `runs.start` reads (next
 workday, planned, due soon, overdue tasks). `day send`, `day pm-grade` and
 `work focus` call the same code, so their parity cases are the control.
+
+**rust-28h, the bare start (2026-12-02, #452).** `careerbrew start
+--no-watch --no-web --no-refresh` runs in Rust (`steps/rust28a_start.rs`,
+cases in `crates/cbcli/tests/step_rust28h.rs`) for a home that holds only
+what `init` writes (each file still its example's text), today's log and
+plan, a plain task list, the event log and earlier run pages. It runs
+`init` when `profile.yaml` is missing, saves the day log
+(`rust28c::prepare_save`), and writes the `runs.start` page and its two
+lines. Every other start (a watcher, the web app, a refresh, a terminal
+stdout, any other file) still hands over to Python, so `start` moved from
+the hand-over row to the narrow row.
 
 **rust-28b wave 2 (2026-12-01, #387).** All five now route `native` (262 of
 263 with main), in step module `rust28b2` (`crates/cbcli/src/steps/rust28b2.rs`). The

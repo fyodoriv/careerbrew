@@ -646,6 +646,7 @@ fn workday_binding(target: &str, member: &str, named: bool, source: &str) -> boo
         ("workday.end", _, false) => &[
             "from . import end",
             "from . import end, gate, questions, stages, start, status, steps, timing",
+            "from . import end, gate, mode, questions, stages, start, status, steps, timing",
         ],
         ("day.watch", _, false) => &["from ..day import watch as day_watch"],
         ("day.log", _, false) => &[

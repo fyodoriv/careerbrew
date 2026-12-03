@@ -2,7 +2,7 @@ id: bet-options-five-judged
 suite: regression
 skill: careerbrew-bet-options
 should: act
-input: "/indie asked how my CLI tool leads to income and I said: I'm not sure, give me options"
+input: "/work indie asked how my CLI tool leads to income and I said: I'm not sure, give me options"
 expect:
   - "Takes public facts about the repo with commands (stars, downloads) and does not read `private/` or use the owner's income"
   - "Drafts more candidates than five, each with a kind, a hypothesis, a metric readable today, a numeric dated success line and a pivot line"

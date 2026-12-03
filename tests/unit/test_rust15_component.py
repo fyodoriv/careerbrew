@@ -109,7 +109,7 @@ def test_workday_records_questions_stages_and_sessions_match_python(candidate, t
         assert step["about"] == ["Own words", "Draft the standup.", ["/a"]]
         assert step["first_sentences"][0] == "One sentence." and len(step["first_sentences"][2]) == 160
         assert step["canonical"]["present"] is True
-        assert step["canonical"]["description"].startswith("Run the work day with careerbrew")
+        assert step["canonical"]["description"].startswith("careerbrew's one main command")
 
         stage = case(report, "stage-readiness")
         assert stage["ready"] == {
