@@ -9,6 +9,8 @@ use crate::args::Parsed;
 
 #[path = "rust28b_fix.rs"]
 mod fix;
+#[path = "rust28b_newuser.rs"]
+mod newuser;
 #[path = "rust28b_start.rs"]
 pub(crate) mod start;
 use crate::Outcome;
@@ -54,13 +56,15 @@ fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// `machine new-user` with no `--plugin` and no plugin lock file: Python's
 /// `machine.new_user` raises `ValueError` before it writes anything. The
 /// `git config` reads it makes first only fill values it never prints here.
+/// With one company plugin, the usual run is native (`rust28b_newuser.rs`).
 fn machine_new_user(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.text("plugin").is_some() || !super::rust14::event_version_ok() {
+    if !super::rust14::event_version_ok() {
         return None;
     }
     match std::fs::symlink_metadata(ctx.root.join("plugins.lock.json")) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        _ => return None,
+        Err(error)
+            if error.kind() == std::io::ErrorKind::NotFound && args.text("plugin").is_none() => {}
+        _ => return newuser::run(args, ctx),
     }
     Some(super::rust14::cli_error(
         ctx,

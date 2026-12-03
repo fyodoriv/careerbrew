@@ -3685,6 +3685,24 @@ root Python could read another way. So checkup is narrow native: the plain
 `careerbrew checkup` still runs in Python. Tests:
 `crates/cbcli/tests/step_rust28a_checkup.rs` (no Python on the native side).
 
+**rust-28o, online checkup and `machine new-user` (2026-12-02, #452).**
+The plain `careerbrew checkup` now runs in Rust when there is no evidence
+source to collect: no `work/sources.yaml`, no `work/connectors.yaml`, no
+work feed and no base evidence sources (plus the offline conditions above).
+The collect row reads `evidence collect 0 new, 0 source error(s)`; the run
+makes `work/feed`, takes the evidence lock and writes the `work.collect`
+row, as Python does. A git or gh source, a connector or a feed still hands
+over. `machine new-user` runs in Rust with one company plugin
+(`crates/cbcli/src/steps/rust28b_newuser.rs`): the plugin is installed, or
+`--plugin` names a local folder and none is installed. It sets the
+corporate role, fills the placeholder name and employer, writes
+`work/sources.yaml` from the git repos under `--repos` and the plugin's
+connectors, then prints the readiness rows or writes the run page. A plugin
+git URL, two plugins, no email, an odd manifest, connectors or profile
+shape, and a folder in `out/reports` at the role change still run in
+Python. Tests: `crates/cbcli/tests/step_rust28a_checkup.rs` and
+`crates/cbcli/tests/step_rust28b_newuser.rs` (no Python on the native side).
+
 **rust-28a3 (2026-12-01):** `serve` routes native as a hand-over too.
 `server.start_background` records the pid of the `careerbrew serve` process
 it starts and checks it against the port's listener. The first try (PR 433)

@@ -1,0 +1,134 @@
+//! rust-28b native `machine new-user` with one company plugin: parity with
+//! the Python CLI in synthetic homes. The plugin comes from `plugin new`
+//! (installed), or from its folder through `--plugin` after `plugin
+//! remove`. Git repos are planted under the synthetic `~/apps`. The native
+//! side runs with no Python (`CAREERBREW_NATIVE_PYTHON` names a missing
+//! file), so a hand-over could not hide a native mismatch.
+mod common;
+
+use common::*;
+
+const NOW: &str = "2026-11-30T09:00:00";
+const ME: [&str; 6] = [
+    "--email",
+    "a@example.com",
+    "--name",
+    "Synthetic Person",
+    "--github-user",
+    "synthetic-login",
+];
+
+fn home(
+    id: &'static str,
+    cli: &'static [&'static [&'static str]],
+    files: &'static [(&'static str, &'static str)],
+) -> Home {
+    let mut h = prepare_setup(&Setup { id, cli, files });
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    h
+}
+
+/// Two git repos under `~/apps` (one a level deeper) and a plain folder.
+fn plant_repos(h: &Home) {
+    let snap = h._dir.path().join("snap/home/apps");
+    for dir in ["alpha/.git", "group/beta/.git", "notes"] {
+        std::fs::create_dir_all(snap.join(dir)).unwrap();
+    }
+}
+
+fn args<'a>(extra: &[&'a str]) -> Vec<&'a str> {
+    let mut out = vec!["machine", "new-user"];
+    out.extend(ME);
+    out.extend_from_slice(extra);
+    out
+}
+
+/// An installed plugin with two tools on a personal machine: the role
+/// change, the profile, the sources, the connectors (an older jira entry is
+/// replaced), the readiness rows and the run page.
+#[test]
+fn new_user_with_an_installed_plugin_writes_the_same_page_as_python() {
+    strict(NOW);
+    let h = home(
+        "rust28b-newuser-page",
+        &[&[
+            "plugin",
+            "new",
+            "Zyxquo",
+            "--connect",
+            "github,jira",
+            "--no-prompt",
+        ]],
+        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    );
+    plant_repos(&h);
+    assert_same(&h, &args(&[]), true, "machine.new-user");
+}
+
+/// Pages off: the step lines, on a corporate machine, in a sealed home,
+/// with no tools and a `--repos` folder that does not exist.
+#[test]
+fn new_user_prints_the_steps_with_pages_off() {
+    strict(NOW);
+    let h = home(
+        "rust28b-newuser-text",
+        &[
+            &["machine", "set", "corporate"],
+            &["plugin", "new", "Zyxquo", "--no-prompt"],
+        ],
+        &[("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n")],
+    );
+    plant_repos(&h);
+    assert_same(&h, &args(&[]), true, "machine.new-user text");
+    let missing = args(&["--repos", "/nonexistent-synthetic"]);
+    assert_same(&h, &missing, true, "machine.new-user missing repos");
+}
+
+/// `--plugin <folder>` with no plugin installed: the install, then the run.
+#[test]
+fn new_user_installs_a_plugin_folder_like_python() {
+    strict(NOW);
+    let h = home(
+        "rust28b-newuser-install",
+        &[
+            &[
+                "plugin",
+                "new",
+                "Zyxquo",
+                "--connect",
+                "jira",
+                "--no-prompt",
+            ],
+            &["plugin", "remove", "zyxquo"],
+        ],
+        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    );
+    plant_repos(&h);
+    let folder = format!("{}/careerbrew-plugins/careerbrew-zyxquo", h.home.display());
+    assert_same(
+        &h,
+        &args(&["--plugin", &folder]),
+        true,
+        "machine.new-user install",
+    );
+}
+
+/// What stays Python: a plugin git URL, and no email at all (git has none).
+#[test]
+fn new_user_hands_over_what_it_cannot_match() {
+    strict(NOW);
+    let mut h = home(
+        "rust28b-newuser-refused",
+        &[&["plugin", "new", "Zyxquo", "--no-prompt"]],
+        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    );
+    fake_tools(&mut h, &[("git", "exit 1")]);
+    assert_refused(&h, &["machine", "new-user"], "machine.new-user no email");
+    let h = home(
+        "rust28b-newuser-url",
+        &[],
+        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    );
+    let url = args(&["--plugin", "https://example.com/plugin.git"]);
+    assert_refused(&h, &url, "machine.new-user url");
+}

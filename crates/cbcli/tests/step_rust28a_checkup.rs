@@ -1,4 +1,5 @@
-//! rust-28a native `checkup --offline`: parity with the Python CLI in
+//! rust-28a native `checkup` (online with no evidence source, and
+//! `--offline`): parity with the Python CLI in
 //! synthetic homes. Each case scans this checkout with no terms on both
 //! sides. The native side runs with no Python (`CAREERBREW_NATIVE_PYTHON`
 //! names a missing file), so a hand-over could not hide a native mismatch.
@@ -75,14 +76,44 @@ fn checkup_offline_writes_after_earlier_pages_like_python() {
     assert_same(&h, &["checkup", "--offline"], true, "checkup");
 }
 
-/// What the native run leaves to Python: the network collect, a projects
-/// file, and an unknown ladder. With no Python the hand-over refuses.
+/// The online run with no evidence source: the collect finds nothing, takes
+/// its lock and writes the `work.collect` row. Pages on, then off after an
+/// earlier checkup.
+#[test]
+fn checkup_online_with_no_source_matches_python() {
+    strict(NOW);
+    let h = home(
+        "rust28a-checkup-online-page",
+        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    );
+    assert_same(&h, &["checkup"], true, "checkup online");
+    let h = home(
+        "rust28a-checkup-online-text",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "checkup.json",
+                "{\n  \"at\": \"2026-11-01T09:00:00+00:00\",\n  \"coverage\": 0.5\n}",
+            ),
+        ],
+    );
+    assert_same(&h, &["checkup"], true, "checkup online text");
+}
+
+/// What the native run leaves to Python: an evidence source to collect, a
+/// projects file, and an unknown ladder. With no Python the hand-over
+/// refuses.
 #[test]
 fn checkup_hands_over_what_it_cannot_match() {
     strict(NOW);
     let h = home(
         "rust28a-checkup-online",
-        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("work/sources.yaml", "sources: []\n"),
+        ],
     );
     assert_refused(&h, &["checkup"], "checkup");
     let h = home(
