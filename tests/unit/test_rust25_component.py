@@ -222,3 +222,39 @@ def test_ported_views_answer_like_python_with_no_python_at_all(candidate: Path, 
     assert {k: stored["status"][k] for k in ("sent_today", "open", "unread")} == {"sent_today": 2, "open": 2, "unread": 1}
     status = json.loads(actual["notifications-empty-stored"])["body"]["status"]
     assert (status["quiet_now"], status["daily_cap"], status["backend_kind"]) == (True, 3, "none")
+
+
+READ_VIEWS = (
+    "actions-catalog",
+    "reports-empty",
+    "reports-stored",
+    "report-page-latest",
+    "report-page-id",
+    "report-page-run-no-html",
+    "report-page-missing-run",
+    "report-page-bad-ref",
+)
+
+
+def test_read_only_views_answer_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """rust-28i: the actions catalog and the run pages answer natively with no Python handler and no Python on hand."""
+    env = synthetic_env(tmp_path)
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
+    actual = by_case(run([str(candidate), "--all"], native_env))
+    for case in READ_VIEWS:
+        assert expected[case] == actual[case], case
+    status = {case: json.loads(actual[case])["status"] for case in READ_VIEWS}
+    assert status == {**dict.fromkeys(READ_VIEWS, 200), "report-page-run-no-html": 404, "report-page-missing-run": 404, "report-page-bad-ref": 404}
+    actions = json.loads(actual["actions-catalog"])
+    assert ["x-careerbrew-cache", "miss"] in actions["headers"]
+    registry = json.loads((ROOT / "crates" / "cbcli" / "registry" / "registry.json").read_text())
+    assert len(actions["body"]["actions"]) == len(registry["rows"])
+    assert json.loads(actual["reports-empty"])["body"] == {"reports": []}
+    stored = json.loads(actual["reports-stored"])["body"]["reports"]
+    assert [(r["id"], r["seq"]) for r in stored] == [("checkup-20261120-090000", 2), ("day-20261120-080000", 1)]
+    assert stored[1]["counts"] == {"seconds": 0.0001, "big": 1e16, "neg": 0}
+    latest = json.loads(actual["report-page-latest"])["body"]
+    assert latest["summary"]["id"] == "checkup-20261120-090000"
+    assert latest["html"] == "<!doctype html>\n<title>synthetic</title>\n<p>synthetic page</p>\n"
+    assert json.loads(actual["report-page-missing-run"])["body"]["error"].startswith("no run page nothing (run ")

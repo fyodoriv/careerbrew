@@ -131,11 +131,11 @@ pub const ROUTES: &[Route] = &[
     get("/api/notifications", Ported("rust-14")),
     get("/api/checklist", Python("rust-24")),
     get("/api/review", Python("rust-24")),
-    get("/api/reports", Python("rust-24")),
-    get_prefix("/api/reports/", Python("rust-24")),
+    get("/api/reports", Ported("rust-24")),
+    get_prefix("/api/reports/", Ported("rust-24")),
     get("/api/time-saved", Python("rust-24")),
     get("/api/config", Ported("rust-02")),
-    get("/api/actions", Python("rust-26")),
+    get("/api/actions", Ported("rust-26")),
     get("/api/setup", Python("rust-07")),
     get("/api/cards", Python("rust-20")),
     get("/api/library", Python("rust-20")),
@@ -677,6 +677,19 @@ impl State {
         }
     }
 
+    /// A ported GET view: `native_get`, or a read-only view of `reads`
+    /// (which may answer an API error). None forwards the request.
+    fn native_read(&self, path: &str) -> Option<crate::reads::Answer> {
+        if let Some(reference) = path.strip_prefix("/api/reports/") {
+            return crate::reads::report_page_get(&self.ctx, reference);
+        }
+        match path {
+            "/api/actions" => crate::reads::actions_get().map(Ok),
+            "/api/reports" => crate::reads::reports_get(&self.ctx).map(Ok),
+            _ => self.native_get(path).map(Ok),
+        }
+    }
+
     /// One request. `Forward` asks the caller to relay it to the Python handler.
     pub fn handle(&self, req: &Request, body: &[u8]) -> Outcome {
         let path = req.path().to_owned();
@@ -692,8 +705,11 @@ impl State {
                 }
                 let native = match owner("GET", &path) {
                     Some(Native) => Some(self.native_get(&path).expect("native GET route")),
-                    Some(Ported(step)) => match self.native_get(&path) {
-                        Some(data) => Some(data),
+                    Some(Ported(step)) => match self.native_read(&path) {
+                        Some(Ok(data)) => Some(data),
+                        Some(Err((status, message))) => {
+                            return Outcome::Answer(send_json(status, &json::error(message), &[]))
+                        }
                         None => return Outcome::Forward(step),
                     },
                     Some(Python(step)) => return Outcome::Forward(step),
@@ -712,7 +728,7 @@ impl State {
                             ],
                         );
                         // Python's response cache marks a cached view it rebuilt.
-                        let extra = if path == "/api/agents" {
+                        let extra = if matches!(path.as_str(), "/api/agents" | "/api/actions") {
                             vec![("X-Careerbrew-Cache".to_owned(), "miss".to_owned())]
                         } else {
                             Vec::new()
@@ -1024,6 +1040,9 @@ mod tests {
         assert_eq!(owner("GET", "/api/agents"), Some(Ported("rust-10")));
         assert_eq!(owner("GET", "/api/feed/health"), Some(Ported("rust-14")));
         assert_eq!(owner("GET", "/api/notifications"), Some(Ported("rust-14")));
+        assert_eq!(owner("GET", "/api/actions"), Some(Ported("rust-26")));
+        assert_eq!(owner("GET", "/api/reports"), Some(Ported("rust-24")));
+        assert_eq!(owner("GET", "/api/reports/latest"), Some(Ported("rust-24")));
         assert_eq!(owner("POST", CACHE_CLEAR_PATH), Some(Python("rust-25")));
         let mut seen = std::collections::HashSet::new();
         for r in ROUTES {
