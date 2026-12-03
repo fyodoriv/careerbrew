@@ -258,3 +258,32 @@ def test_read_only_views_answer_like_python_with_no_python_at_all(candidate: Pat
     assert latest["summary"]["id"] == "checkup-20261120-090000"
     assert latest["html"] == "<!doctype html>\n<title>synthetic</title>\n<p>synthetic page</p>\n"
     assert json.loads(actual["report-page-missing-run"])["body"]["error"].startswith("no run page nothing (run ")
+
+
+def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_path: Path) -> None:
+    """rust-28i: with the event log on, each case writes the same content-free rows (`web.api`, `web.view`, ...)."""
+    env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
+    actual = by_case(run([str(candidate), "--all"], native_env))
+    assert set(actual) == NATIVE
+    differing = sorted(case for case in NATIVE if expected[case] != actual[case])
+    assert differing == []
+    views = {case: [e for e in json.loads(actual[case])["events"] if e["event"] == "web.view"] for case in NATIVE}
+    # Once per view per local day in one server: the first answer of each view only.
+    assert {case: rows for case, rows in views.items() if rows} == {
+        case: [{"event": "web.view", "route": route, "story": "us-89"}] for case, route in (("agents-empty", "agents"), ("actions-catalog", "actions"), ("reports-empty", "reports"), ("report-page-latest", "reports.page"))
+    }
+    assert json.loads(actual["actions-catalog"])["events"][0] == {"cached": False, "event": "web.api", "route": "actions", "status": "ok"}
+    assert json.loads(actual["report-page-missing-run"])["events"] == []
+
+
+def test_the_native_view_routes_are_the_python_view_routes() -> None:
+    """rust-28i: `server::VIEW_ROUTES` (which views write `web.view`) is `telemetry.VIEW_ROUTES`."""
+    from careerbrew import telemetry
+
+    source = (ROOT / "crates" / "web" / "src" / "server.rs").read_text()
+    block = source.split("pub const VIEW_ROUTES: &[&str] = &[", 1)[1].split("];", 1)[0]
+    names = [part.strip().strip('"') for part in block.split(",") if part.strip()]
+    assert len(names) == len(set(names))
+    assert set(names) == set(telemetry.VIEW_ROUTES)

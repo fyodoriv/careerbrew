@@ -3717,7 +3717,13 @@ name that is not ASCII, an odd `seq` or `at`, two summaries with the same
 sort key, a `%` in the ref, or a summary `id` with a `/`. Cases:
 `tests/fixtures/web/rust25-cases.json` (`actions-catalog`, `reports-*`,
 `report-page-*`), checked with no Python at all in
-`test_read_only_views_answer_like_python_with_no_python_at_all`. Still
+`test_read_only_views_answer_like_python_with_no_python_at_all`. Like
+Python's `telemetry.note_view`, a native GET view also writes `web.view`
+(story us-89) once per view per local day in one server, for the routes in
+`server::VIEW_ROUTES` (`agents` too). Each `--all` case line now holds the
+content-free event rows the case wrote (no `ts`, `v` or `ms`), and
+`test_every_native_case_writes_the_events_python_writes` compares them with
+the event log on. Still
 answered by the Python handler, so `serve` cannot switch to the native front
 yet: `/api/ping` (the warmer state), `/api/overview`, `/api/today`,
 `/api/week`, `/api/daylog` and `/api/daylog/<day>`, `/api/inbox`,

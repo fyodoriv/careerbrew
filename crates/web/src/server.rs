@@ -19,12 +19,13 @@ use crate::version;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, FixedOffset};
+use std::collections::HashSet;
 use std::io::{BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::os::fd::FromRawFd;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU16, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// The listen backlog. Python's stdlib default of 5 reset the extra
@@ -213,7 +214,47 @@ pub struct State {
     pub dist: PathBuf,
     /// The Python handler's private port; 0 while none answers.
     pub backend: AtomicU16,
+    /// `telemetry._views_seen`: the (view, local day) pairs that already
+    /// wrote `web.view`. Server-instance scope: it lives and dies with this
+    /// `State`, like the Python handler's module set in its own process.
+    pub views_seen: Mutex<HashSet<(String, String)>>,
 }
+
+/// `telemetry.VIEW_ROUTES`: the web app's views by route name.
+pub const VIEW_ROUTES: &[&str] = &[
+    "today",
+    "focus",
+    "feed.asks",
+    "week",
+    "daylog",
+    "daylog.day",
+    "work",
+    "priority",
+    "agents",
+    "jobs",
+    "jobs.search",
+    "interviews",
+    "interviews.company",
+    "overview",
+    "inbox",
+    "checklist",
+    "standup",
+    "actions",
+    "review",
+    "setup",
+    "cards",
+    "library",
+    "library.page",
+    "teach",
+    "drill",
+    "goals",
+    "mistakes",
+    "exercises",
+    "reports",
+    "reports.page",
+    "promises",
+    "indie",
+];
 
 fn random_bytes(n: usize) -> Vec<u8> {
     let mut buf = vec![0u8; n];
@@ -384,6 +425,31 @@ impl State {
             tab_key: new_tab_key(),
             dist,
             backend: AtomicU16::new(0),
+            views_seen: Mutex::new(HashSet::new()),
+        }
+    }
+
+    /// `telemetry.note_view`: `web.view` for a view this server answered,
+    /// once per view per local day. A log line never fails a request.
+    fn note_view(&self, route: &str) {
+        if !VIEW_ROUTES.contains(&route) {
+            return;
+        }
+        let today = token::local_now(&self.ctx).date_naive().to_string();
+        let first = self
+            .views_seen
+            .lock()
+            .map(|mut seen| seen.insert((route.to_owned(), today)))
+            .unwrap_or(false);
+        if first {
+            emit(
+                self.root(),
+                "web.view",
+                vec![
+                    ("route", Canon::Str(route.into())),
+                    ("story", Canon::Str("us-89".into())),
+                ],
+            );
         }
     }
 
@@ -717,16 +783,18 @@ impl State {
                 };
                 match native {
                     Some(data) => {
+                        let route = route_name(&path);
                         emit(
                             self.root(),
                             "web.api",
                             vec![
                                 ("status", Canon::Str("ok".into())),
-                                ("route", Canon::Str(route_name(&path))),
+                                ("route", Canon::Str(route.clone())),
                                 ("cached", Canon::Bool(false)),
                                 ("ms", int(t0.elapsed().as_millis() as i64)),
                             ],
                         );
+                        self.note_view(&route);
                         // Python's response cache marks a cached view it rebuilt.
                         let extra = if matches!(path.as_str(), "/api/agents" | "/api/actions") {
                             vec![("X-Careerbrew-Cache".to_owned(), "miss".to_owned())]
