@@ -235,15 +235,16 @@ fn glob(root: &Path, pattern: &str) -> Option<Vec<PathBuf>> {
     for entry in entries {
         let entry = entry.ok()?;
         let name = entry.file_name().into_string().ok()?;
+        let hit = name.len() >= prefix.len() + suffix.len()
+            && name.starts_with(prefix)
+            && name.ends_with(suffix);
+        if !hit {
+            continue; // a name the pattern cannot match (`.DS_Store`)
+        }
         if name.starts_with('.') {
             return None; // `pathlib` and `glob` differ on hidden names
         }
-        if name.len() >= prefix.len() + suffix.len()
-            && name.starts_with(prefix)
-            && name.ends_with(suffix)
-        {
-            out.push(at.join(&name));
-        }
+        out.push(at.join(&name));
     }
     out.sort();
     Some(out)

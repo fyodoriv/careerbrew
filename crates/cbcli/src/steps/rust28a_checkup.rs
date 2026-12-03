@@ -15,8 +15,11 @@
 //! with the lock (`plugins.verify()`); a plugin ladder counts for promo
 //! coverage; and each plugin `checkup` step adds its row (skipped without
 //! `--allow-exec`, else its command runs in the plugin folder). The plugin
-//! commands run before this run writes anything, so a refusal never leaves
-//! a half run; Python runs them last.
+//! commands run last, as in Python. Every hand-over is decided before the
+//! first one starts: after that the run is answered natively, so no plugin
+//! command runs twice. A step that prints text that is not UTF-8 ends the
+//! run as Python's `UnicodeDecodeError` does (`error: ...`, one
+//! `cli.error` row, exit 2).
 //!
 //! Every other run returns None, and `rust28a` hands it over to the
 //! checkout's Python as before: a run without `--offline` that has an
@@ -26,8 +29,8 @@
 //! with a number or null `coverage`, a coverage that sits on a rounding
 //! tie, a venv Python built for another CPU than this binary, a plugin or
 //! terms input `careerbrew_setup::redaction` refuses, a plugin step whose
-//! command is not found or prints text that is not UTF-8, a sealed home
-//! with no key file, and a clock, zone or data root Python could read
+//! command is not found, a plugin step to run with a stdout Python would
+//! not decode as UTF-8, a sealed home with no key file, and a clock, zone or data root Python could read
 //! another way.
 //!
 //! Without `--offline` the evidence collect runs too (`checkup.collect_step`,
@@ -321,14 +324,46 @@ fn plugin_steps(plugins: &[Installed]) -> Option<Vec<PluginStep>> {
     Some(out)
 }
 
+/// The message of the `UnicodeDecodeError` Python's UTF-8 decoder raises
+/// for `bytes`, or None when they decode. Rust's `Utf8Error` and CPython
+/// both report the maximal invalid subpart.
+fn decode_error(bytes: &[u8]) -> Option<String> {
+    let error = std::str::from_utf8(bytes).err()?;
+    let start = error.valid_up_to();
+    let first = bytes[start];
+    let (end, reason) = match error.error_len() {
+        None => (bytes.len(), "unexpected end of data"),
+        Some(len) if first < 0xc2 || first > 0xf4 => (start + len, "invalid start byte"),
+        Some(len) => (start + len, "invalid continuation byte"),
+    };
+    Some(if end == start + 1 {
+        format!("'utf-8' codec can't decode byte 0x{first:02x} in position {start}: {reason}")
+    } else {
+        format!(
+            "'utf-8' codec can't decode bytes in position {start}-{}: {reason}",
+            end - 1
+        )
+    })
+}
+
+/// Why a plugin step ended the run after its command started: Python
+/// raised. The run is then answered natively, never handed over, so no
+/// plugin command runs twice.
+enum StepFail {
+    /// Output that is not UTF-8: `UnicodeDecodeError`, a `ValueError`.
+    Decode(String),
+    /// The command did not start, though `resolve` found it.
+    Start(String),
+}
+
 /// Runs one plugin step as `subprocess.run(..., capture_output=True,
-/// text=True)` does and returns its row; None when its output is not UTF-8
-/// (Python raises) or it cannot start.
-fn plugin_row(step: &PluginStep) -> Option<CheckRow> {
+/// text=True)` does and returns its row. Python decodes stdout, then
+/// stderr, and raises on the first that is not UTF-8.
+fn plugin_row(step: &PluginStep) -> Result<CheckRow, StepFail> {
     use std::os::unix::process::{CommandExt, ExitStatusExt};
     let (name, program, argv, cwd) = match step {
         PluginStep::Skip(name) => {
-            return Some(row(
+            return Ok(row(
                 &format!("{name} (skipped: plugin installed without --allow-exec)"),
                 true,
                 "",
@@ -347,14 +382,15 @@ fn plugin_row(step: &PluginStep) -> Option<CheckRow> {
         .current_dir(cwd)
         .stdin(std::process::Stdio::inherit())
         .output()
-        .ok()?;
-    String::from_utf8(out.stdout).ok()?;
-    String::from_utf8(out.stderr).ok()?;
+        .map_err(|error| StepFail::Start(error.to_string()))?;
+    if let Some(message) = decode_error(&out.stdout).or_else(|| decode_error(&out.stderr)) {
+        return Err(StepFail::Decode(message));
+    }
     let code = match out.status.code() {
         Some(code) => code,
-        None => -out.status.signal()?,
+        None => -out.status.signal().unwrap_or_default(),
     };
-    Some(if code == 0 {
+    Ok(if code == 0 {
         row(name, true, "")
     } else {
         row(name, false, &format!("exit {code}"))
@@ -417,6 +453,13 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .filter(|(_, same)| !same)
         .count();
     let steps = plugin_steps(&plugins)?;
+    // Once a plugin command starts, the run is never handed over (Python
+    // would run it again). So every hand-over a later step could need is
+    // decided here: a stdout or child decoding that is not UTF-8.
+    let runs = steps.iter().any(|s| matches!(s, PluginStep::Run { .. }));
+    if runs && !super::super::unowned::utf8_stdout() {
+        return None;
+    }
     let settings = match store
         .read_yaml(
             &ctx.root.join("settings.yaml"),
@@ -526,11 +569,6 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         },
         row(&format!("promo coverage {pct:.0}% ({delta})"), true, ""),
     ];
-    // `checkup.plugin_steps`, run before any write (see the module notes).
-    for step in &steps {
-        rows.push(plugin_row(step)?);
-    }
-
     if !offline {
         // `evidence.collect` with no source: the folders `paths.sub` makes,
         // the lock file `store.upsert_jsonl` opens, then its row.
@@ -561,6 +599,23 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ]),
         )
         .ok()?;
+    // `checkup.plugin_steps` runs after the other steps, as in Python. From
+    // the first command on, a failure is answered here (see `StepFail`).
+    for step in &steps {
+        match plugin_row(step) {
+            Ok(found) => rows.push(found),
+            Err(StepFail::Decode(message)) => {
+                let message = careerbrew_policy::outputs::redact(&message, &terms);
+                return Some(super::super::rust14::cli_error(
+                    ctx,
+                    "checkup",
+                    "unicodedecodeerror",
+                    &message,
+                ));
+            }
+            Err(StepFail::Start(message)) => return Some(not_finished(ctx, &message)),
+        }
+    }
     let bad = rows.iter().filter(|r| !r.ok).count();
     emit_fields(
         &ctx.root,
@@ -582,5 +637,31 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         headline: format!("checkup: {}/{total} passed", total - bad),
         terms: &terms,
     };
-    finish_checks(ctx, &checks, &rows, pages, &kept, &root_text)
+    match finish_checks(ctx, &checks, &rows, pages, &kept, &root_text) {
+        None if runs => Some(not_finished(ctx, "the run page could not be written")),
+        done => done,
+    }
+}
+
+/// A run that started plugin commands and then could not finish (a
+/// command that did not start, a page it could not write): Python raises
+/// an `OSError` there. It is answered natively, with one `cli.error` row
+/// and exit 1, and never handed over, so no plugin command runs twice.
+/// (Python's traceback text is not copied.)
+fn not_finished(ctx: &Ctx, message: &str) -> Outcome {
+    let _ = careerbrew_feed::emit(
+        &ctx.root,
+        "cli.error",
+        vec![
+            ("command", Canon::Str("checkup".into())),
+            ("error", Canon::Str("oserror".into())),
+            ("via", Canon::Str(ctx.env.caps.via.into())),
+        ],
+    );
+    Outcome {
+        stdout: String::new(),
+        stderr: format!("error: {message}\n"),
+        code: 1,
+        emit_event: false,
+    }
 }

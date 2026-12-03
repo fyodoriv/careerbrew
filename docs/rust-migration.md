@@ -3792,13 +3792,20 @@ the plugins' terms (`machine.plugin_terms()`), `plugins.verify()`, a
 plugin's provided files and its business-read policy. Checkup scans the repo
 with the plugin terms, flags a changed plugin, counts a plugin ladder, and
 adds each plugin `checkup` step (skipped without `--allow-exec`). Rust runs
-those steps before it writes anything; Python runs them last. `work collect`
-reads plugin `evidence_sources` files after the user's sources, with the
-plugin's origin. Still in Python: a plugin evidence source in the online
-checkup, a plugin step whose command is not found or prints text that is not
-UTF-8, plugin resource folders, a sealed home with no key file, and the
-plugin wiring of `day start` and `absorb`. Tests:
-`crates/cbcli/tests/step_rust29a.rs` (no Python on the native side).
+those steps last, as Python does. It decides every hand-over before the
+first step starts; after that it never hands over, so no plugin command runs
+twice. A step that prints text that is not UTF-8 ends the run as Python's
+`UnicodeDecodeError` does (`error: ...`, one `cli.error` row, exit 2). A
+page write that fails after a step ran ends with `error: ...` and exit 1
+(Python prints a traceback there). `work collect` reads plugin
+`evidence_sources` files after the user's sources, with the plugin's
+origin, and follows the plugins' `agent_may_read_business` policy. Still in
+Python: a plugin evidence source in the online checkup, a plugin step whose
+command is not found, a plugin step to run when stdout is not UTF-8, plugin
+resource folders, a sealed home with no key file, and the plugin wiring of
+`day start` and `absorb`. Tests: `crates/cbcli/tests/step_rust29a.rs` (no
+Python on the native side; sealed homes, a `.DS_Store` beside the plugin
+ladders, the business policy merge, and a step that must run once).
 
 **rust-28a3 (2026-12-01):** `serve` routes native as a hand-over too.
 `server.start_background` records the pid of the `careerbrew serve` process

@@ -26,11 +26,16 @@ const TERMS: (&str, &str) = (
 );
 
 fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
-    let mut h = prepare_setup(&Setup {
-        id,
-        cli: &[],
-        files,
-    });
+    home_cli(id, &[], files)
+}
+
+/// A home that the Python CLI sets up first (`data encrypt` seals it).
+fn home_cli(
+    id: &'static str,
+    cli: &'static [&'static [&'static str]],
+    files: &'static [(&'static str, &'static str)],
+) -> Home {
+    let mut h = prepare_setup(&Setup { id, cli, files });
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     h
 }
@@ -67,7 +72,13 @@ fn plugin_files(evidence: &str, extra: &str) -> Vec<(String, String)> {
 /// Installs a plugin with the Python CLI into the home, then keeps the
 /// result as the snapshot every run restores.
 fn install(h: &Home, files: &[(String, String)], allow_exec: bool) {
-    let folder = h.home.join("plugin-src");
+    install_from(h, "plugin-src", files, allow_exec);
+}
+
+/// `install` from the source folder `src` under the home (a second plugin
+/// needs its own).
+fn install_from(h: &Home, src: &str, files: &[(String, String)], allow_exec: bool) {
+    let folder = h.home.join(src);
     for (rel, text) in files {
         let path = folder.join(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -122,15 +133,24 @@ fn checkup_with_a_profile_and_terms_matches_python() {
 /// An installed plugin: its terms join the repo scan and the redaction,
 /// its ladder counts for promo coverage, its empty evidence file adds no
 /// source, and its checkup steps are skipped without `--allow-exec`. The
-/// online run with a profile and run pages on. (Each run with plugin terms
-/// scans the whole checkout for them, about a minute on a hosted Mac, so
-/// the plugin cases are few.)
+/// online run with a profile, a terms file and run pages on, in a sealed
+/// home (no `.plaintext`; `data encrypt` sealed the profile and the terms
+/// file, and the plugin lock is sealed). The plugin's `ladders/` folder
+/// holds a Finder `.DS_Store`, which `ladders/*.yaml` cannot match. (Each
+/// run with plugin terms scans the whole checkout for them, about a minute
+/// on a hosted Mac, so the plugin cases are few.)
 #[test]
 fn checkup_with_an_installed_plugin_matches_python() {
     strict(NOW);
     let steps = "checkup:\n- name: smoke\n  run: [/bin/sh, -c, 'exit 0']\n- run: ['true']\n";
-    let h = home("rust29a-checkup-plugin", &[PLAIN, ZONE, PROFILE]);
-    install(&h, &plugin_files("sources: []\n", steps), false);
+    let mut files = plugin_files("sources: []\n", steps);
+    files.push(("ladders/.DS_Store".to_owned(), "synthetic\n".to_owned()));
+    let h = home_cli(
+        "rust29a-checkup-plugin",
+        &[&["data", "encrypt"]],
+        &[ZONE, PROFILE, TERMS],
+    );
+    install(&h, &files, false);
     assert_same(&h, &["checkup"], true, "checkup plugin online");
 }
 
@@ -220,4 +240,109 @@ fn work_collect_reads_plugin_evidence_sources() {
     fake_tools(&mut h, &[("gh", &gh("[]", 0))]);
     install(&h, &plugin_files("", ""), false);
     assert_same(&h, &["work", "collect"], true, "collect plugin empty file");
+}
+
+/// The two `checkup` steps of the no-second-run case: the first appends a
+/// line to a counter file in the data folder, the second prints a byte that
+/// is not UTF-8 (Python's `subprocess.run(text=True)` raises).
+const COUNT_THEN_BYTES: &str = r#"checkup:
+- name: count
+  run: [/bin/sh, -c, 'echo x >> "$CAREERBREW_HOME/counter"']
+- name: bytes
+  run: [/bin/sh, -c, 'printf "ok\\377"']
+"#;
+
+/// A plugin step that prints text that is not UTF-8 after another step
+/// ran: both sides end with Python's `UnicodeDecodeError` line, and the
+/// first step ran once. The console script runs the native binary first:
+/// a native hand-over there would run the counter step twice.
+#[test]
+fn checkup_never_runs_a_plugin_step_twice() {
+    strict(NOW);
+    let h = home("rust29a-checkup-once", &[PLAIN, ZONE]);
+    install(&h, &plugin_files("sources: []\n", COUNT_THEN_BYTES), true);
+    assert_same(&h, &["checkup", "--offline"], true, "checkup bytes");
+    // The live folder holds the console script's run.
+    let counter = std::fs::read_to_string(h.data.join("counter")).unwrap();
+    assert_eq!(counter, "x\n", "the counter step ran more than once");
+}
+
+/// A sealed home (no `.plaintext`; `data encrypt` sealed the profile and
+/// the terms file): `checkup` offline and online, and `work collect`.
+#[test]
+fn sealed_home_with_a_profile_and_terms_matches_python() {
+    strict(NOW);
+    let h = home_cli(
+        "rust29a-sealed-checkup",
+        &[&["data", "encrypt"]],
+        &[ZONE, PROFILE, TERMS],
+    );
+    assert_same(&h, &["checkup", "--offline"], true, "sealed checkup");
+    assert_same(&h, &["checkup"], true, "sealed checkup online");
+    let mut h = home_cli(
+        "rust29a-sealed-collect",
+        &[&["data", "encrypt"]],
+        &[ZONE, PROFILE, TERMS, GH_SOURCE],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    assert_same(&h, &["work", "collect"], true, "sealed collect");
+}
+
+/// `work collect` in a sealed home with an installed plugin (its lock
+/// sealed too) whose evidence file lists a `gh` source, and whose
+/// `ladders/` folder holds a Finder `.DS_Store`. (The sealed plugin checkup
+/// is `checkup_with_an_installed_plugin_matches_python`.)
+#[test]
+fn sealed_home_with_a_plugin_and_a_ds_store_matches_python() {
+    strict(NOW);
+    let evidence = "sources:\n- kind: gh\n  author: \"@me\"\n  limit: 3\n";
+    let mut files = plugin_files(evidence, "");
+    files.push(("ladders/.DS_Store".to_owned(), "synthetic\n".to_owned()));
+    let mut h = home_cli(
+        "rust29a-sealed-plugin",
+        &[&["data", "encrypt"]],
+        &[ZONE, PROFILE, TERMS],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    install(&h, &files, false);
+    assert_same(&h, &["work", "collect"], true, "sealed plugin collect");
+}
+
+/// A projects file whose project keeps its notes in the data folder.
+const NOTES_PROJECT: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  synth:\n    memory: notes/synth.md\n    sources:\n    - kind: repo\n      ref: synth/repo\n",
+);
+
+/// `work collect` off a terminal with project memory sync on: a plugin
+/// policy with `agent_may_read_business: true` lets the notes be written;
+/// a second plugin that says `false` wins the strictest merge, and nothing
+/// is written.
+#[test]
+fn work_collect_follows_the_plugin_business_policy() {
+    strict(NOW);
+    let allow = "policy:\n  agent_may_read_business: true\n";
+    let mut h = home(
+        "rust29a-collect-policy",
+        &[PLAIN, ZONE, GH_SOURCE, NOTES_PROJECT],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    install(&h, &plugin_files("sources: []\n", allow), false);
+    assert_same(&h, &["work", "collect"], true, "collect policy allows");
+
+    let mut h = home(
+        "rust29a-collect-policy-strict",
+        &[PLAIN, ZONE, GH_SOURCE, NOTES_PROJECT],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    install(&h, &plugin_files("sources: []\n", allow), false);
+    let strict_plugin = vec![(
+        "careerbrew-plugin.yaml".to_owned(),
+        format!(
+            "name: {}-two\nversion: 0.1.0\ndescription: Synthetic plugin.\npolicy:\n  agent_may_read_business: false\n",
+            name()
+        ),
+    )];
+    install_from(&h, "plugin-two", &strict_plugin, false);
+    assert_same(&h, &["work", "collect"], true, "collect policy strictest");
 }
