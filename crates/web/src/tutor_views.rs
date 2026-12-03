@@ -43,6 +43,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 type Pairs = Vec<(Canon, Canon)>;
+/// A response object's fields, in order.
+type Fields = Vec<(String, J)>;
 
 /// `goals.KINDS`.
 const KINDS: &[&str] = &["interview", "learn", "job-search", "promotion", "custom"];
@@ -955,7 +957,7 @@ fn private_cards(ctx: &Context) -> Option<Vec<Canon>> {
 }
 
 /// `public._page(c, section)`.
-fn page(card: &Canon, section: String) -> Option<Vec<(String, J)>> {
+fn page(card: &Canon, section: String) -> Option<Fields> {
     let markdown = format!(
         "**Short answer.** {}\n\n{}",
         text(card, "answer")?,
@@ -970,7 +972,7 @@ fn page(card: &Canon, section: String) -> Option<Vec<(String, J)>> {
 }
 
 /// `public.library_entries()`: id of each page with its full page.
-fn library_entries(ctx: &Context, dist: &Path) -> Option<Vec<(Canon, Vec<(String, J)>)>> {
+fn library_entries(ctx: &Context, dist: &Path) -> Option<Vec<(Canon, Fields)>> {
     let mut public = public_cards(dist)?;
     let mut keyed = Vec::new();
     for card in public.drain(..) {
@@ -1595,7 +1597,7 @@ fn median(values: &[i64]) -> f64 {
     }
 }
 
-fn improvement(signal: &str, reference: J, proposal: String) -> Vec<(String, J)> {
+fn improvement(signal: &str, reference: J, proposal: String) -> Fields {
     vec![
         ("signal".into(), json::s(signal)),
         ("ref".into(), reference),
@@ -1612,7 +1614,7 @@ fn py_text(value: &Canon) -> String {
 
 fn improvements_view(ctx: &Context, dist: &Path) -> Option<J> {
     let rows = step_log(ctx)?;
-    let mut out: Vec<Vec<(String, J)>> = Vec::new();
+    let mut out: Vec<Fields> = Vec::new();
     let mut by_kind: Vec<(String, Vec<i64>)> = Vec::new();
     for r in &rows {
         let kind = text(r, "kind")?.to_owned();
