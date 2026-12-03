@@ -233,6 +233,10 @@ fn a_home_used_day_after_day_is_served() {
             files,
         });
         for args in FORMS {
+            // `work focus` names only task ids, so links never change it.
+            if id == "rust28l-links" && args[0] == "work" {
+                continue;
+            }
             assert_refused(&home, args, id);
         }
     }
