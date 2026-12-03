@@ -149,14 +149,17 @@ def fetch(days: int = 7) -> tuple[list[Message], list[str]]:
     return out, errors
 
 
-def classify(msgs: list[Message]) -> dict[str, list[Message]]:
-    from .jobs import linkedin
+# LinkedIn's own senders: its job alerts and its application notices stay apart from interview mail.
+ALERT_SENDERS = {"jobalerts-noreply@linkedin.com"}
+APPLICATION_SENDERS = {"jobs-noreply@linkedin.com"}
 
+
+def classify(msgs: list[Message]) -> dict[str, list[Message]]:
     out: dict[str, list[Message]] = {"linkedin_alert": [], "linkedin_application": [], "interview": [], "other": []}
     for m in msgs:
-        if m.sender in linkedin.ALERT_SENDERS:
+        if m.sender in ALERT_SENDERS:
             out["linkedin_alert"].append(m)
-        elif m.sender in linkedin.APPLICATION_SENDERS:
+        elif m.sender in APPLICATION_SENDERS:
             out["linkedin_application"].append(m)
         elif INTERVIEW.search(m.subject):
             out["interview"].append(m)

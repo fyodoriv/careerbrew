@@ -33,11 +33,10 @@ export interface FeedAsks { asks: FeedAsk[]; total: number; limit: number; event
 export interface TooBig { task: string; title?: string; minutes: number }
 export interface WeekDay { day: string; weekday: string; workday: boolean; meetings: Meeting[]; schedule: ScheduleItem[]; free_minutes: number; unplaced: string[]; unplaced_titles?: string[]; too_big?: TooBig[]; day_focus_minutes?: number; calendar_connected?: boolean }
 export interface Week { days: WeekDay[] }
-export interface Posting { id: string; company: string; title: string; location: string; region: string; want: number; rating: number | null; url: string; source: string; has_loop: boolean }
 export interface TierRow { company: string; title: string; want: number; p_offer: number; ev: number; url: string; posting_id?: string; chosen?: boolean }
 export interface Strategy { phase?: string; readiness?: number; steps?: string[]; tiers?: Record<"dream" | "target" | "practice", TierRow[]>; skill_gaps?: [string, number][]; used_this_season?: string[] }
 export interface BoardJob { id: string; company: string; role: string; stage: string | null; want: number | null; salary: number | null; location: string[] | null; remote: string | null; url: string | null; reason_no: string | null; last_their_contact: string | null; created: string | null }
-export interface Jobs { strategy: Strategy & { suggested?: Record<"dream" | "target" | "practice", TierRow[]> }; postings: Posting[]; rejected: Record<string, number>; board: BoardJob[] }
+export interface Jobs { strategy: Strategy & { suggested?: Record<"dream" | "target" | "practice", TierRow[]> }; board: BoardJob[] }
 // US-117: the job-search command center (`/api/jobs/search`, careerbrew.jobs.center). Dates are "YYYY-MM-DD".
 export interface SearchAction { id: string; do: string; why: string; command: string | null; link: string | null; date?: string; skill?: string }
 export interface SearchMilestone { id: string; label: string; date: string; days: number; state: "done" | "next" | "later" }

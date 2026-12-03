@@ -6,7 +6,7 @@ It reads only what careerbrew already keeps in the data folder, so any user gets
   plus `jobs/target.yaml` for the notice period, the longest gap between jobs, and the stage lead times;
 - the timeline: milestones planned back from the start day (offer, onsites, screens, applications);
 - ranked companies: the tiers you chose in the season strategy (`jobs/strategy.json`), by expected value;
-- latest openings: postings from `jobs scan` that pass `jobs/criteria.yaml`, best Want first;
+- latest openings: career-ops evaluation reports (`<data root>/career-ops/reports`), best score first;
 - this week's job news: the newest `out/reports/job-trends-<YYYY-MM-DD>.html` page (any agent or task may write it);
 - the pipeline: the funnel and stage pass rates of `jobs log` (and the Notion import), and each live application;
 - hours: this week against the planned pace (`jobs search-start`, `jobs hours`, careerbrew's own clocks), and
@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import calendar, goals, paths, store
-from . import criteria, search, sources, strategy, want
+from . import career_ops, search, strategy
 
 # `jobs/target.yaml`: every key is optional; a missing or bad value uses the default (and is named in `problems`).
 TARGET_DEFAULTS: dict[str, tuple[float, float, float]] = {  # key: (default, low, high), in weeks
@@ -190,39 +190,34 @@ def _companies(plan: dict[str, Any], latest: dict[str, dict[str, Any]]) -> tuple
 
 
 def _openings(today: date) -> dict[str, Any]:
-    path = sources.postings_path()
-    scanned = datetime.fromtimestamp(path.stat().st_mtime, tz=calendar.local_tz()).date() if path.exists() else None
-    crit = criteria.load()
-    kept, _rejected = criteria.apply(sources.load(), crit)
-    prof, weights, rated, picked = want.profile(), want.weights(), want.ratings(), strategy.chosen()
-    spent = strategy.used_companies()
-    rows = []
-    for p in kept:
-        score, _f = want.score(p, weights, prof, crit)
-        rows.append(
-            {
-                "id": p.id,
-                "company": p.company,
-                "title": p.title,
-                "where": p.region or p.location,
-                "remote": p.remote,
-                "pay": [p.salary_min, p.salary_max] if p.salary_min or p.salary_max else None,
-                "want": round(rated[p.id] * 20.0, 1) if p.id in rated else round(score, 1),
-                "url": p.url,
-                "source": p.source_name,
-                "chosen": picked.get(p.id),
-                "spent": p.company.casefold() in spent,
-            }
-        )
+    """career-ops evaluation reports, best score first. `scanned` is the newest report's file date."""
+    folder = career_ops.data_root() / "reports"
+    stamps = [f.stat().st_mtime for f in folder.glob("*.md")] if folder.is_dir() else []
+    scanned = datetime.fromtimestamp(max(stamps), tz=calendar.local_tz()).date() if stamps else None
+    picked, spent = strategy.chosen(), strategy.used_companies()
+    rows = [
+        {
+            "id": r["id"],
+            "company": r["company"],
+            "title": r["role"],
+            "where": "",
+            "remote": False,
+            "pay": None,
+            "want": round(r["score"] * 20.0, 1),
+            "url": r["url"],
+            "source": "career-ops",
+            "chosen": picked.get(r["id"]),
+            "spent": r["company"].casefold() in spent,
+        }
+        for r in career_ops.reports()
+        if r["score"] is not None
+    ]
     rows.sort(key=lambda r: (r["spent"], -r["want"], r["company"], r["id"]))
-    by_source: dict[str, int] = {}
-    for r in rows:
-        by_source[r["source"] or "other"] = by_source.get(r["source"] or "other", 0) + 1
     return {
         "scanned": _iso(scanned),
         "days_old": (today - scanned).days if scanned else None,
         "total": len(rows),
-        "by_source": dict(sorted(by_source.items(), key=lambda kv: (-kv[1], kv[0]))),
+        "by_source": {"career-ops": len(rows)} if rows else {},
         "rows": rows[:8],
     }
 
@@ -633,7 +628,15 @@ def next_actions(c: dict[str, Any], today: date) -> list[dict[str, Any]]:
             }
         )
     if opens["scanned"] is None or (opens["days_old"] or 0) >= STALE_DAYS:
-        out.append({"id": "scan", "do": "Scan for new openings", "why": "no scan yet" if opens["scanned"] is None else f"the last scan is {opens['days_old']} days old", "command": "careerbrew jobs scan", "link": None})
+        out.append(
+            {
+                "id": "scan",
+                "do": "Scan for new openings and evaluate them",
+                "why": "no career-ops report yet" if opens["scanned"] is None else f"the newest career-ops report is {opens['days_old']} days old",
+                "command": "careerbrew ops run scan",
+                "link": None,
+            }
+        )
     if not c["companies_chosen"] and not (sw and sw["ranked"]):  # a job-switch shortlist is the choice
         if c["picked"]:
             out.append({"id": "choose", "do": "Re-plan the season with the jobs you chose", "why": f"{c['picked']} chosen job(s) are not in the strategy yet", "command": "careerbrew jobs strategy", "link": None})
