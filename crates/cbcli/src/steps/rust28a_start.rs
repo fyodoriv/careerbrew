@@ -22,7 +22,11 @@
 //! the first token when none is stored, then `rust28a::running_url` (reuse a
 //! tracked server that answers, or start the checkout's server).
 //!
-//! Every other run returns None, and `rust28a` hands it over to Python:
+//! This is not the usual run yet: a plain `careerbrew` (a refresh) and a
+//! terminal stdout still run in Python.
+//!
+//! Every other run returns None before its first write, and `rust28a`
+//! hands it over to Python:
 //! a refresh (the default: `watch.run_cycle` is not ported), a terminal
 //! stdout (the telemetry question, the sign-in link), any other file in the
 //! data folder, an example file that was edited, another checkout, a clock
@@ -472,38 +476,60 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         now.format("%H:%M")
     );
 
-    // The writes, in Python's order: `cmd_init`, `daylog.save()`, the page.
-    // `cmd_init` runs only when `profile.yaml` is missing.
+    // The writes, in Python's order: `cmd_init`, `watch.start()`,
+    // `server.start_background()`, `daylog.save()`, the page. `cmd_init`
+    // runs only when `profile.yaml` is missing. From here on a failure never
+    // returns None: a hand-over would run the start a second time on a
+    // half-changed home, so it ends the run as Python's crash does.
     if init {
         for (rel, text) in &missing {
-            store.write_text(&root.join(rel), text).ok()?;
+            if store.write_text(&root.join(rel), text).is_err() {
+                return crash(ctx, "init");
+            }
         }
     }
     let _ = std::fs::create_dir_all(&root);
     let _ = std::fs::set_permissions(&root, std::os::unix::fs::PermissionsExt::from_mode(0o700));
     if let Some(running) = watch_plan {
-        let state = watch_start(&store, &root, running)?;
+        let Some(state) = watch_start(&store, &root, running) else {
+            return crash(ctx, "watch");
+        };
         run.done[watch_at].evidence = format!("state {state}");
     }
     if let Some(first) = new_token {
-        if first {
-            write_first_token(&vault, &root)?;
+        if first && write_first_token(&vault, &root).is_none() {
+            return crash(ctx, "web");
         }
-        if super::running_url(ctx, "").is_none() {
-            return cli_error(
-                ctx,
-                &format!("the web app did not start on port {port}: another program may use it (fix: careerbrew config set serve_port <free port>, or stop the other one)"),
-            );
+        match super::start_url(ctx) {
+            Ok(_) => {}
+            // Python's RuntimeError: the server it started did not answer.
+            Err(true) => {
+                return cli_error(
+                    ctx,
+                    &format!("the web app did not start on port {port}: another program may use it (fix: careerbrew config set serve_port <free port>, or stop the other one)"),
+                );
+            }
+            Err(false) => return crash(ctx, "web"),
         }
     }
     let html = page(&run, &when);
     let data = summary(&run, &page_path, seq);
-    saved.write(ctx)?;
-    std::fs::create_dir_all(&reports).ok()?;
-    std::fs::write(reports.join(format!("{}.html", run.id)), &html).ok()?;
-    std::fs::write(reports.join(format!("{}.json", run.id)), &data).ok()?;
-    std::fs::write(reports.join("latest.html"), &html).ok()?;
-    std::fs::write(reports.join("latest.json"), &data).ok()?;
+    if saved.write(ctx).is_none() {
+        return crash(ctx, "day-log");
+    }
+    let pages = [
+        (format!("{}.html", run.id), &html),
+        (format!("{}.json", run.id), &data),
+        ("latest.html".to_owned(), &html),
+        ("latest.json".to_owned(), &data),
+    ];
+    if std::fs::create_dir_all(&reports).is_err()
+        || pages
+            .iter()
+            .any(|(name, text)| std::fs::write(reports.join(name), text).is_err())
+    {
+        return crash(ctx, "report");
+    }
     for old in kept
         .iter()
         .filter(|s| s.get("run").and_then(Json::as_str) == Some(RUN))
@@ -878,6 +904,29 @@ fn write_first_token(vault: &Context, root: &Path) -> Option<()> {
         .ok()?;
     emit_fields(root, "web.token", &[("status", key("first"))]);
     Some(())
+}
+
+/// A write that failed after the start began writing: `cli.main` on an
+/// unexpected exception (one `cli.error` row with the class, no `cli.run`
+/// row, exit 1), with one short line on stderr in place of the traceback.
+fn crash(ctx: &Ctx, step: &str) -> Option<Outcome> {
+    emit_fields(
+        &ctx.root,
+        "cli.error",
+        &[
+            ("command", key(RUN)),
+            ("error", key("oserror")),
+            ("via", key(ctx.env.caps.via)),
+        ],
+    );
+    Some(Outcome {
+        stdout: String::new(),
+        stderr: format!(
+            "error: the start stopped at its {step} step: a file could not be written\n"
+        ),
+        code: 1,
+        emit_event: false,
+    })
 }
 
 /// `cli.main` on a RuntimeError: one `cli.error` row, `error: <message>`,

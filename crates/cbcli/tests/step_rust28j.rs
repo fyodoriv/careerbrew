@@ -239,10 +239,92 @@ impl Drop for Stop<'_> {
     }
 }
 
+/// A stand-in for the checkout's Python on the native side. It runs only
+/// the two children a start launches (`-m careerbrew.day.watch` and
+/// `-m careerbrew serve`) with the real interpreter, and exits 97 for
+/// anything else. So a start that hands over to Python fails the test.
+fn children_only(h: &Home) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = h._dir.path().join("children-only");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("python");
+    let real = repo().join(".venv/bin/python");
+    std::fs::write(
+        &path,
+        format!(
+            "#!/bin/sh\ncase \"$1 $2 $3\" in\n  \"-m careerbrew.day.watch\"*|\"-m careerbrew serve\") exec '{}' \"$@\" ;;\nesac\necho \"not a start child: $*\" >&2\nexit 97\n",
+            real.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path.display().to_string()
+}
+
+/// `text` with the value of each `"name": ...` line replaced, for a value
+/// that differs on every run (a pid, a random token).
+fn hide(text: &str, names: &[&str]) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        let at = names.iter().find_map(|name| {
+            line.find(&format!("\"{name}\": "))
+                .map(|at| at + name.len() + 4)
+        });
+        match at {
+            Some(cut) => {
+                out.push_str(&line[..cut]);
+                out.push_str("<hidden>");
+                if line.ends_with(',') {
+                    out.push(',');
+                }
+            }
+            None => out.push_str(line),
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// The files the start itself writes, as compared: the run pages and the
+/// day log and plan (size and content digest), the web token and
+/// `day/web.json` with the token and the pid hidden, and `day/watch.json`'s
+/// state and pid (the watcher loop adds its own fields at its own pace).
+fn start_files(data: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    walk(data, data, &mut files);
+    files.sort();
+    let mut out: Vec<String> = files
+        .into_iter()
+        .filter(|line| {
+            line.starts_with("out/reports/")
+                || line.starts_with("day/log-")
+                || line.starts_with("day/plan-")
+        })
+        .collect();
+    for rel in ["day/web-token.json", "day/web.json"] {
+        let text = std::fs::read_to_string(data.join(rel)).unwrap_or_default();
+        if text.starts_with("gAAAAA") || text.starts_with("CBV1\n") {
+            out.push(format!("{rel}: sealed"));
+        } else {
+            out.push(format!("{rel}: {}", hide(&text, &["pid", "token"])));
+        }
+    }
+    let watch = std::fs::read_to_string(data.join("day/watch.json")).unwrap_or_default();
+    out.push(format!(
+        "day/watch.json: state on {}, pid {}",
+        watch.contains("\"state\": \"on\""),
+        !watcher_pid(data).is_empty()
+    ));
+    out
+}
+
+/// Exit code, stdout, run summary, event rows and files of one start.
+type StartRun = (Option<i32>, String, String, Vec<String>, Vec<String>);
+
 /// One full `start --no-refresh` in a new home: stdout, exit code, the run
-/// summary and the event rows only the start writes (the watcher and server
-/// children write theirs at their own pace).
-fn first_start(h: &Home, side: &Side) -> (Option<i32>, String, String, Vec<String>) {
+/// summary, the event rows only the start writes (the watcher and server
+/// children write theirs at their own pace) and the files it writes.
+fn first_start(h: &Home, side: &Side) -> StartRun {
     restore(h);
     let args = ["start", "--no-refresh"];
     let out = match side {
@@ -250,7 +332,7 @@ fn first_start(h: &Home, side: &Side) -> (Option<i32>, String, String, Vec<Strin
             let mut cmd = Command::new(BIN);
             cmd.args(args);
             base(&mut cmd, h);
-            cmd.env("CAREERBREW_NATIVE_PYTHON", repo().join(".venv/bin/python"))
+            cmd.env("CAREERBREW_NATIVE_PYTHON", children_only(h))
                 .output()
                 .unwrap()
         }
@@ -279,6 +361,7 @@ fn first_start(h: &Home, side: &Side) -> (Option<i32>, String, String, Vec<Strin
         String::from_utf8(out.stdout).unwrap(),
         summary,
         events,
+        start_files(&h.data),
     )
 }
 
@@ -297,7 +380,9 @@ fn watcher_pid(data: &Path) -> String {
 
 /// The first full start: no watcher, no token and no server yet. Both
 /// sides write the first token, start the watcher loop and the server
-/// (Python children by design), and print and record the same run.
+/// (Python children by design), and print and record the same run. The
+/// native side's Python runs only those two children (`children_only`),
+/// so a hand-over of the start itself would fail here.
 #[test]
 fn start_starts_the_watcher_and_the_web_app_like_python() {
     strict(NOW);
@@ -314,9 +399,86 @@ fn start_starts_the_watcher_and_the_web_app_like_python() {
     assert_eq!(got.1, want.1, "stdout");
     assert_eq!(got.2, want.2, "run summary");
     assert_eq!(got.3, want.3, "event rows");
+    assert_eq!(got.4, want.4, "files the start writes");
     assert!(!watcher_pid(&h.data).is_empty(), "a recorded watcher");
     assert!(
         std::net::TcpStream::connect(("127.0.0.1", port)).is_ok(),
         "the started server answers"
     );
+}
+
+/// A started server that exits at once: both sides write the first token,
+/// print Python's `error: the web app did not start ...` line, exit 2,
+/// write one `cli.error` row and clear `day/web.json`. A `sitecustomize`
+/// on `PYTHONPATH` ends only the `-m careerbrew serve` child, on both
+/// sides. The native side's Python runs only the start's children.
+#[test]
+fn start_names_a_web_app_that_did_not_start_like_python() {
+    strict(NOW);
+    let port = free_port();
+    let mut h = home("rust28j-dead-web", port, vec![PLAIN]);
+    let site = h._dir.path().join("site");
+    std::fs::create_dir_all(&site).unwrap();
+    std::fs::write(
+        site.join("sitecustomize.py"),
+        "import os\nimport sys\n\nif sys.orig_argv[1:4] == [\"-m\", \"careerbrew\", \"serve\"]:\n    os._exit(3)\n",
+    )
+    .unwrap();
+    with_env(&mut h, "PYTHONPATH", &site.display().to_string());
+    let args = ["start", "--no-watch", "--no-refresh"];
+    let run = |side: &Side| {
+        restore(&h);
+        let out = match side {
+            Side::Native => {
+                let mut cmd = Command::new(BIN);
+                cmd.args(args);
+                base(&mut cmd, &h);
+                cmd.env("CAREERBREW_NATIVE_PYTHON", children_only(&h))
+                    .output()
+                    .unwrap()
+            }
+            _ => python(&h, &args)
+                .env("CAREERBREW_NATIVE", "off")
+                .output()
+                .unwrap(),
+        };
+        let mut files = Vec::new();
+        walk(&h.data, &h.data, &mut files);
+        files.sort();
+        // The token is random on each run: only its name is compared.
+        let files: Vec<String> = files
+            .into_iter()
+            .map(|line| {
+                if line.starts_with("day/web-token.json ") {
+                    "day/web-token.json".to_owned()
+                } else {
+                    line
+                }
+            })
+            .collect();
+        let events: Vec<String> = std::fs::read_to_string(h.data.join("logs/events.jsonl"))
+            .unwrap_or_default()
+            .lines()
+            .map(normalize)
+            .collect();
+        (
+            out.status.code(),
+            String::from_utf8(out.stdout).unwrap(),
+            files,
+            events,
+        )
+    };
+    let want = run(&Side::Python);
+    assert_eq!(want.0, Some(2), "python: {}", want.1);
+    assert!(
+        want.1
+            .starts_with("error: the web app did not start on port "),
+        "python: {}",
+        want.1
+    );
+    let got = run(&Side::Native);
+    assert_eq!(got.0, want.0, "exit code");
+    assert_eq!(got.1, want.1, "stdout");
+    assert_eq!(got.2, want.2, "files");
+    assert_eq!(got.3, want.3, "event rows");
 }

@@ -3858,8 +3858,18 @@ tracked server that answers) needs none. Python still runs: the refresh
 sources, then the inbox, the log, PM learning and notifications), so a plain
 `careerbrew` with no flags still hands over; an expired or adopted token; a
 program on the port; a slow tracked server; and no checkout Python for a
-child. A server that does not answer in 20 s prints Python's
-`error: the web app did not start ...` line (exit 2, a `cli.error` row).
+child. A server it started that exits or does not answer in 20 s prints
+Python's `error: the web app did not start ...` line (exit 2, a `cli.error`
+row); every other refusal is checked before the first write, and a write
+that fails after it ends the run (exit 1, a `cli.error` row) instead of
+handing a half-changed home to Python. Scope: this covers only
+`--no-refresh` in a home that holds what `init` writes. The usual run a
+person types (`careerbrew` with no flags, a terminal stdout, a home with
+goals, projects, a feed or evidence) still runs in Python, so `start` is
+not delivered yet: the next step is to port `watch.run_cycle` and the
+terminal lines (`say`, the inbox, stale sources, the telemetry question).
+The parity cases run the native side with a Python that runs only the
+watcher and server children, so a hand-over of the start fails them.
 
 **rust-28b wave 2 (2026-12-01, #387).** All five now route `native` (262 of
 263 with main), in step module `rust28b2` (`crates/cbcli/src/steps/rust28b2.rs`). The
