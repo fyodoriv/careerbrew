@@ -1,0 +1,1185 @@
+//! `day run` natively (rust-29o): the text form and `--json` (`cmd_day_run`
+//! over `workday/plan.build`), with `start_of_day` (`start.view`), the
+//! mode (`mode.current`), the wrap-up, the PM promises, the session
+//! contract and the dashboard rows, in Python's key order.
+//!
+//! It is a child of the plain `day start` module (`rust28b_day.rs`), so it
+//! reuses that module's preflight rows (shell, MCP, work command, goal and
+//! cron), its checkout reader and its refusals. It serves the day start
+//! home `rust15::plan_with` accepts (plain or sealed, with or without a
+//! saved start record) when business text is hidden (stdout is not a
+//! terminal and no redaction input exists). It refuses (exit 64) before any
+//! write but the folders and locks `plan.build` makes too:
+//! - a terminal stdout, or a redaction input (`may_show_business`);
+//! - a plugin's step, a step name with a backslash (a label is a `re.sub`
+//!   replacement), a probe `shlex` may split differently, a checkout path
+//!   pathlib would normalize;
+//! - a project whose promise came from a PM update, a machine record that
+//!   is not a mapping or whose role is not text;
+//! - a `CAREERBREW_WORK_ARGS` that is not printable ASCII;
+//! - a saved start record with a float or a number past 64 bits;
+//! - for a live preflight (no saved one): the forms the day start refuses.
+use super::rest;
+use super::{
+    cron_row, env_text, expand, machine_ok, mcp_rows, projects_ok, py_name, py_space, shell_rows,
+    truthy, workflow_rows, J,
+};
+use crate::args::Parsed;
+use crate::steps::rust15::{plan_locks, plan_with, step_source, Opts};
+use crate::steps::rust16::business_hidden;
+use crate::steps::rust28b::start::{commit, primary_agents, shown, toplevel};
+use crate::steps::Ctx;
+use crate::Outcome;
+use serde_json::{Map, Value};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+/// One JSON value in Python's insertion order, with `null` and owned keys.
+#[derive(Clone)]
+enum O {
+    N,
+    S(String),
+    B(bool),
+    I(i64),
+    L(Vec<O>),
+    M(Vec<(String, O)>),
+}
+
+fn st(text: impl Into<String>) -> O {
+    O::S(text.into())
+}
+
+fn strs(items: &[String]) -> O {
+    O::L(items.iter().map(|n| st(n.clone())).collect())
+}
+
+fn obj(pairs: Vec<(&str, O)>) -> O {
+    O::M(pairs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+}
+
+/// `json.dumps(value)`: `", "` and `": "` separators, ASCII escapes.
+fn dump(value: &O, out: &mut String) {
+    match value {
+        O::N => out.push_str("null"),
+        O::S(text) => crate::render::py_string(text, out),
+        O::B(b) => out.push_str(if *b { "true" } else { "false" }),
+        O::I(n) => out.push_str(&n.to_string()),
+        O::L(items) => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                dump(item, out);
+            }
+            out.push(']');
+        }
+        O::M(pairs) => {
+            out.push('{');
+            for (i, (key, item)) in pairs.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                crate::render::py_string(key, out);
+                out.push_str(": ");
+                dump(item, out);
+            }
+            out.push('}');
+        }
+    }
+}
+
+fn from_j(value: &J) -> O {
+    match value {
+        J::S(text) => O::S(text.clone()),
+        J::B(b) => O::B(*b),
+        J::I(n) => O::I(*n),
+        J::L(items) => O::L(items.iter().map(from_j).collect()),
+        J::M(pairs) => O::M(
+            pairs
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), from_j(v)))
+                .collect(),
+        ),
+    }
+}
+
+/// A value read from a data file. Python writes every data file with
+/// `sort_keys=True`, so the sorted map order here is the order it reads.
+/// None refuses a float or an integer past 64 bits.
+fn from_value(value: &Value) -> Option<O> {
+    Some(match value {
+        Value::Null => O::N,
+        Value::Bool(b) => O::B(*b),
+        Value::Number(n) => O::I(n.as_i64()?),
+        Value::String(text) => O::S(text.clone()),
+        Value::Array(items) => O::L(items.iter().map(from_value).collect::<Option<_>>()?),
+        Value::Object(map) => O::M(
+            map.iter()
+                .map(|(k, v)| Some((k.clone(), from_value(v)?)))
+                .collect::<Option<_>>()?,
+        ),
+    })
+}
+
+/// One `re.sub(re.escape(path) + r"(?=$|[/\s,;:)\]'\"])(?:/[^\s,;)\]'\"]*)?",
+/// label, text)`.
+fn sub_path(text: &str, path: &str, label: &str) -> String {
+    let stop = |c: char| py_space(c) || matches!(c, ',' | ';' | ')' | ']' | '\'' | '"');
+    let mut out = String::new();
+    let mut i = 0;
+    while i <= text.len() {
+        let rest = &text[i..];
+        if let Some(after) = rest.strip_prefix(path) {
+            let next = after.chars().next();
+            if next.is_none_or(|c| c == '/' || c == ':' || stop(c)) {
+                let mut end = path.len();
+                if let Some(tail) = after.strip_prefix('/') {
+                    end += 1 + tail.find(stop).unwrap_or(tail.len());
+                }
+                out.push_str(label);
+                i += end;
+                if end == 0 {
+                    break;
+                }
+                continue;
+            }
+        }
+        let Some(c) = rest.chars().next() else {
+            break;
+        };
+        out.push(c);
+        i += c.len_utf8();
+    }
+    out
+}
+
+/// `start.redact(obj, names)`: every string value, longest path first;
+/// keys stay as they are.
+fn redact(value: &O, names: &[(String, String)]) -> O {
+    match value {
+        O::S(text) => {
+            let mut order: Vec<&(String, String)> = names.iter().collect();
+            order.sort_by_key(|(path, _)| std::cmp::Reverse(path.chars().count()));
+            let mut text = text.clone();
+            for (path, label) in order {
+                if !path.is_empty() && text.contains(path.as_str()) {
+                    text = sub_path(&text, path, label);
+                }
+            }
+            O::S(text)
+        }
+        O::L(items) => O::L(items.iter().map(|v| redact(v, names)).collect()),
+        O::M(pairs) => O::M(
+            pairs
+                .iter()
+                .map(|(k, v)| (k.clone(), redact(v, names)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+fn text_of(value: Option<&Value>) -> &str {
+    value.and_then(Value::as_str).unwrap_or("")
+}
+
+/// `machine.role()`: `info().get("role", "personal")`, text only.
+fn machine_role(root: &Path) -> Option<O> {
+    if !root.join("machine.yaml").exists() {
+        return Some(st("personal"));
+    }
+    let data =
+        careerbrew_workday::read_yaml(root, "machine.yaml", Value::Object(Map::new())).ok()?;
+    match data {
+        Value::Object(map) => match map.get("role") {
+            None => Some(st("personal")),
+            Some(Value::String(text)) => Some(st(text.clone())),
+            Some(_) => None,
+        },
+        other if !truthy(&other) => Some(st("personal")),
+        _ => None,
+    }
+}
+
+/// `mode.decide` with no company plugin installed (the home holds no plugin
+/// lock) and no job search (no goals and no search start).
+fn mode(role: &O, argument: &str) -> O {
+    let corporate = matches!(role, O::S(r) if r == "corporate");
+    let mut chosen: Vec<(&str, String)> = Vec::new();
+    let mut skipped: Vec<(&str, &str)> = Vec::new();
+    if corporate {
+        chosen.push((
+            "corporate-setup",
+            "corporate machine and no company plugin is installed".to_owned(),
+        ));
+        chosen.push((
+            "work-day",
+            "corporate machine: the work day runs the plugin's steps".to_owned(),
+        ));
+        skipped.push((
+            "indie",
+            "corporate machine: personal projects never run here",
+        ));
+        skipped.push((
+            "job-switch",
+            "corporate machine: job-hunt data never goes on employer hardware",
+        ));
+    } else {
+        skipped.push(("corporate-setup", "personal machine"));
+        skipped.push(("work-day", "personal machine: no company steps"));
+        skipped.push((
+            "job-switch",
+            "no active job search (no job-search or interview goal ahead, no `jobs search-start`)",
+        ));
+        chosen.push((
+            "indie",
+            "personal machine: personal repos are income bets".to_owned(),
+        ));
+    }
+    skipped.push(("learn", "runs only when asked: `/work learn <topic>`"));
+    let stripped = argument.trim_matches(|c: char| c == ' ' || c == '\t');
+    let lower = stripped.to_ascii_lowercase();
+    let first = lower
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .trim_matches(|c: char| ".,;:!?".contains(c));
+    let asked = if first.is_empty() {
+        None
+    } else {
+        ARGUMENTS
+            .iter()
+            .find(|(word, _)| *word == first)
+            .map(|p| p.1)
+    };
+    let mut refused = String::new();
+    if let Some(asked) = asked {
+        if matches!(asked, "job-switch" | "indie") && corporate {
+            refused = format!("`{first}` is personal-only and this machine's role is corporate");
+        } else {
+            chosen = vec![(asked, format!("asked for: `/work {stripped}`"))];
+            skipped = Vec::new();
+        }
+    }
+    let tracks = chosen
+        .iter()
+        .filter_map(|(id, why)| {
+            let track = TRACKS.iter().find(|t| t.0 == *id)?;
+            Some(obj(vec![
+                ("id", st(*id)),
+                ("why", st(why.clone())),
+                ("skills", O::L(track.1.iter().map(|s| st(*s)).collect())),
+                ("start", st(track.2)),
+                ("done_when", st(track.3)),
+            ]))
+        })
+        .collect();
+    let skipped = skipped
+        .iter()
+        .map(|(track, why)| obj(vec![("track", st(*track)), ("why", st(*why))]))
+        .collect();
+    obj(vec![
+        ("role", role.clone()),
+        ("tracks", O::L(tracks)),
+        ("skipped", O::L(skipped)),
+        ("argument", st(stripped)),
+        ("refused", st(refused)),
+        (
+            "arguments",
+            O::M(
+                ARGUMENTS
+                    .iter()
+                    .map(|(k, v)| ((*k).to_owned(), st(*v)))
+                    .collect(),
+            ),
+        ),
+        (
+            "pass_through",
+            O::L(PASS_THROUGH.iter().map(|s| st(*s)).collect()),
+        ),
+    ])
+}
+
+/// The keys of one planned step, in the order `steps.entry`,
+/// `steps.declared` and `plan.build` add them (`source` is added here).
+const STEP_KEYS: &[&str] = &[
+    "step",
+    "from",
+    "scope",
+    "after",
+    "long_running",
+    "operator_turn",
+    "uses",
+    "verify",
+    "timeout",
+    "about",
+    "cycle",
+    "watch",
+    "review_ask_cycle",
+    "path",
+    "user_only",
+    "source_error",
+];
+
+/// The keys of `status.blank`, the order of every dashboard row.
+const ROW_KEYS: &[&str] = &[
+    "step",
+    "status",
+    "summary",
+    "needs_you",
+    "link",
+    "at",
+    "started",
+    "attempt",
+    "retry",
+    "timed_out",
+    "verify",
+    "error_class",
+    "next",
+    "ended",
+    "seconds",
+];
+
+/// `cli._public_workday_about`: a careerbrew step's `about` only when its
+/// file is one of the repository's own declared workflows.
+fn public_about(step: &Value, root: &Path, repo: &Path, home: &Path) -> String {
+    let path = text_of(step.get("path"));
+    if text_of(step.get("from")) != "careerbrew" || path.is_empty() {
+        return String::new();
+    }
+    let expanded = if path == "~" || path.starts_with("~/") {
+        format!(
+            "{}{}",
+            home.display().to_string().trim_end_matches('/'),
+            &path[1..]
+        )
+    } else {
+        path.to_owned()
+    };
+    let target = careerbrew_setup::resolved(Path::new(&expanded));
+    let data = careerbrew_setup::resolved(root);
+    let private = careerbrew_setup::resolved(&repo.join("private"));
+    if target.starts_with(&data) || target.starts_with(&private) {
+        return String::new();
+    }
+    let Ok(inventory) = careerbrew_setup::workflow::repository(repo) else {
+        return String::new();
+    };
+    let known = inventory
+        .entries
+        .iter()
+        .any(|entry| careerbrew_setup::resolved(&entry.path) == target);
+    if inventory.problems.is_empty() && known {
+        text_of(step.get("about")).to_owned()
+    } else {
+        String::new()
+    }
+}
+
+/// `str(PurePosixPath(text))` for an absolute or `~` path: no `.` parts
+/// and no repeated or trailing `/`.
+fn pure_path(text: &str) -> String {
+    if !(text.starts_with('/') || text.starts_with('~')) {
+        return text.to_owned();
+    }
+    let lead = if text.starts_with("//") && !text.starts_with("///") {
+        "//"
+    } else if text.starts_with('/') {
+        "/"
+    } else {
+        ""
+    };
+    let parts: Vec<&str> = text
+        .split('/')
+        .filter(|p| !p.is_empty() && *p != ".")
+        .collect();
+    format!("{lead}{}", parts.join("/"))
+}
+
+/// One planned step in Python's key order; `hidden` applies `cmd_day_run`'s
+/// public form (`about`, `verify`, `cycle`, `review_ask_cycle`, `watch`).
+fn step_o(step: &Value, source: O, about: Option<String>) -> Option<O> {
+    let map = step.as_object()?;
+    for key in map.keys() {
+        if !STEP_KEYS.contains(&key.as_str())
+            && !matches!(key.as_str(), "stage" | "why" | "ready_when")
+        {
+            return None;
+        }
+    }
+    let hidden = about.is_some();
+    let mut pairs: Vec<(String, O)> = Vec::new();
+    for key in STEP_KEYS {
+        let Some(value) = map.get(*key) else {
+            continue;
+        };
+        let item = match (*key, &about) {
+            ("about", Some(public)) => st(public.clone()),
+            ("verify" | "cycle" | "review_ask_cycle", Some(_)) => O::B(truthy(value)),
+            // `str(Path)` drops the `.` parts an Agentfile source path
+            // (`./commands`) leaves in the native resolver's path.
+            ("path", _) => match value.as_str() {
+                Some(text) => st(pure_path(text)),
+                None => from_value(value)?,
+            },
+            ("watch", Some(_)) => O::L(
+                value
+                    .as_array()?
+                    .iter()
+                    .map(|i| {
+                        i.as_str()
+                            .map(|t| st(t.split_once(':').map_or(t, |(head, _)| head)))
+                    })
+                    .collect::<Option<_>>()?,
+            ),
+            _ => from_value(value)?,
+        };
+        pairs.push(((*key).to_owned(), item));
+    }
+    pairs.push(("source".to_owned(), source));
+    pairs.push(("stage".to_owned(), from_value(map.get("stage")?)?));
+    pairs.push(("why".to_owned(), from_value(map.get("why")?)?));
+    let ready = map.get("ready_when")?.as_object()?;
+    let mut when = Vec::new();
+    for key in [
+        "after",
+        "scope_free",
+        "resources_free",
+        "runs_alone",
+        "signin_required",
+    ] {
+        when.push((key.to_owned(), from_value(ready.get(key)?)?));
+    }
+    if ready.len() != when.len() {
+        return None;
+    }
+    pairs.push(("ready_when".to_owned(), O::M(when)));
+    if hidden && !map.contains_key("review_ask_cycle") {
+        pairs.push(("review_ask_cycle".to_owned(), O::B(false)));
+    }
+    Some(O::M(pairs))
+}
+
+/// One open question record: its stored keys (sorted on disk), then the
+/// `day` and `age` `questions.open_records` adds.
+fn question_o(q: &Value) -> Option<O> {
+    let map = q.as_object()?;
+    let mut pairs = Vec::new();
+    for (key, value) in map {
+        if key != "day" && key != "age" {
+            pairs.push((key.clone(), from_value(value)?));
+        }
+    }
+    for key in ["day", "age"] {
+        pairs.push((key.to_owned(), from_value(map.get(key)?)?));
+    }
+    Some(O::M(pairs))
+}
+
+/// `questions.public(q)`.
+fn question_public(q: &Value) -> Option<O> {
+    let map = q.as_object()?;
+    let mut pairs = Vec::new();
+    for key in [
+        "id",
+        "step",
+        "steps",
+        "source",
+        "createdAt",
+        "day",
+        "closed",
+        "closedAt",
+        "age",
+        "state",
+        "why",
+    ] {
+        if let Some(value) = map.get(key) {
+            let mut item = from_value(value)?;
+            if key == "source" && value.as_str().is_some_and(|s| s.starts_with("plugin:")) {
+                item = st("plugin");
+            }
+            pairs.push((key.to_owned(), item));
+        }
+    }
+    let recheck = text_of(map.get("recheck"));
+    if map.get("recheck").is_some_and(|v| !v.is_string()) {
+        return None;
+    }
+    pairs.push((
+        "recheck".to_owned(),
+        st(careerbrew_workday::questions::kind(recheck)),
+    ));
+    let options = match map.get("options") {
+        None => 0,
+        Some(Value::Array(items)) => items.len() as i64,
+        Some(_) => return None,
+    };
+    pairs.push(("options".to_owned(), O::I(options)));
+    Some(O::M(pairs))
+}
+
+/// `pm_promises.previous_workday` with the `work_days` default, Monday to
+/// Friday.
+fn previous_workday(day: chrono::NaiveDate) -> Option<chrono::NaiveDate> {
+    use chrono::Datelike;
+    let mut prior = day.pred_opt()?;
+    while prior.weekday().number_from_monday() > 5 {
+        prior = prior.pred_opt()?;
+    }
+    Some(prior)
+}
+
+/// `day run`, with or without `--json`.
+pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use chrono::Datelike;
+    if !business_hidden(ctx) {
+        return None;
+    }
+    let json = args.flag("json");
+    let root = ctx.root.as_path();
+    let plan = plan_with(
+        ctx,
+        Opts {
+            started: true,
+            ..Opts::default()
+        },
+    )?;
+    let repo = crate::steps::unowned::repo_root()?;
+    let home = PathBuf::from(std::env::var("HOME").ok()?);
+    if !home.is_absolute() {
+        return None;
+    }
+    let settings =
+        careerbrew_workday::read_yaml(root, "settings.yaml", Value::Object(Map::new())).ok()?;
+    let probe = match settings.get("work_signin_probe") {
+        None | Some(Value::Null) => String::new(),
+        Some(Value::String(text)) => text.clone(),
+        Some(_) => return None,
+    };
+    if !probe.is_empty() {
+        rest::probe_ok(&probe)?;
+    }
+    let wanted: Vec<String> = match settings.get("work_checkouts") {
+        None => vec!["careerbrew".to_owned()],
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|v| v.as_str().map(str::to_owned))
+            .collect::<Option<_>>()?,
+        Some(_) => return None,
+    };
+    let argument = match std::env::var("CAREERBREW_WORK_ARGS") {
+        Ok(value) => value,
+        Err(std::env::VarError::NotPresent) => String::new(),
+        Err(_) => return None,
+    };
+    if !argument
+        .chars()
+        .all(|c| c == '\t' || (' '..='~').contains(&c))
+    {
+        return None;
+    }
+
+    // Every refusal before the first write.
+    let mut sources = Vec::new();
+    let mut need_signin = Vec::new();
+    let mut names = Vec::new();
+    for step in &plan.steps {
+        let name = step.get("step").and_then(Value::as_str)?.to_owned();
+        if name.contains('\\') {
+            return None;
+        }
+        let from = step.get("from").and_then(Value::as_str)?;
+        if !matches!(from, "careerbrew" | "settings") {
+            return None;
+        }
+        let uses: Vec<&str> = match step.get("uses") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(items)) => items.iter().map(Value::as_str).collect::<Option<_>>()?,
+            Some(_) => return None,
+        };
+        let mut outs = Vec::new();
+        for u in &uses {
+            if let Some(raw) = u.strip_prefix("checkout:") {
+                outs.push((raw.to_owned(), rest::checkout_path(raw, &home)?));
+            }
+        }
+        if uses.iter().any(|u| u.starts_with("browser:")) {
+            need_signin.push(name.clone());
+        }
+        if let Some(path) = step.get("path").and_then(Value::as_str) {
+            if !path.is_empty() {
+                expand(path, &home)?;
+            }
+        }
+        names.push(name.clone());
+        sources.push((name, outs, step_source(root, step)?));
+    }
+    projects_ok(root)?;
+    machine_ok(root)?;
+    let role = machine_role(root)?;
+    let day = careerbrew_workday::today();
+    let at = careerbrew_workday::now();
+    let rel = format!("day/work-{day}.json");
+    let data = if root.join(&rel).exists() {
+        careerbrew_workday::read_json(root, &rel, Value::Object(Map::new())).ok()?
+    } else {
+        Value::Object(Map::new())
+    };
+    let record = match data.get("start") {
+        Some(Value::Object(map)) => map.clone(),
+        _ => Map::new(),
+    };
+    let sign = match record.get("signin") {
+        Some(Value::Object(map)) => map.clone(),
+        Some(other) if truthy(other) => return None,
+        _ => Map::new(),
+    };
+
+    // `stages.build`'s stage view, with `start.late`.
+    let configured = settings
+        .get("work_steps")
+        .cloned()
+        .unwrap_or_else(|| Value::Array(Vec::new()));
+    let timeout = settings
+        .get("work_step_timeout")
+        .and_then(Value::as_i64)
+        .unwrap_or(30);
+    let found = careerbrew_workday::steps::declared(root, &configured, &[], timeout).ok()?;
+    let mut late = BTreeSet::new();
+    if text_of(sign.get("status")) == "failed" {
+        late.extend(need_signin.iter().cloned());
+    }
+    let (_, view) = careerbrew_workday::stages::build(&found, &late).ok()?;
+
+    let raw_rows = careerbrew_workday::status::rows(root, &names, day).ok()?;
+    let flags = careerbrew_workexec::timing::flags(root, &raw_rows, day).ok()?;
+    let open = careerbrew_workday::questions::open_records(root, day).ok()?;
+    let handled = careerbrew_workday::status::handled(root, day).ok()?;
+    let counts = careerbrew_workday::status::counts(&raw_rows);
+    let mut rows = Vec::new();
+    for (step, row) in plan.steps.iter().zip(&raw_rows) {
+        let map = row.as_object()?;
+        if map.len() != ROW_KEYS.len() {
+            return None;
+        }
+        let mut pairs = Vec::new();
+        for key in ROW_KEYS {
+            pairs.push(((*key).to_owned(), from_value(map.get(*key)?)?));
+        }
+        let long = step.get("long_running").and_then(Value::as_bool)?;
+        let overdue = if long {
+            false
+        } else {
+            let minutes = step.get("timeout").and_then(Value::as_i64)?;
+            careerbrew_workexec::gate::overdue(row, minutes, at)
+        };
+        pairs.push(("overdue".to_owned(), O::B(overdue)));
+        let flag = flags.get(text_of(map.get("step")))?;
+        pairs.push(("median".to_owned(), from_value(flag.get("median")?)?));
+        pairs.push(("slow".to_owned(), from_value(flag.get("slow")?)?));
+        rows.push((row, overdue, pairs));
+    }
+    let hidden = business_hidden(ctx);
+    let title = {
+        let weekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+        let month = [
+            "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+        ];
+        format!(
+            "Work day {} {} {}",
+            weekday[day.weekday().num_days_from_monday() as usize],
+            month[day.month0() as usize],
+            day.day()
+        )
+    };
+    let corporate = matches!(&role, O::S(r) if r == "corporate");
+    let rule = if corporate {
+        format!("Corporate machine: company content goes only to the company plugin, never to a public repo; never push from this machine. {DRAFTS}")
+    } else {
+        format!("Personal machine: no company content on this machine. {DRAFTS}")
+    };
+    let role_text = match &role {
+        O::S(r) => r.clone(),
+        _ => return None,
+    };
+    let count = |key: &str| counts.get(key).copied();
+
+    // `start.checkouts(declared)` and `start.labels(declared)`, as the day
+    // start reads them.
+    let self_top = toplevel(&repo);
+    let want_self = wanted.iter().any(|w| w == "careerbrew");
+    let mut found_tops: Vec<(String, Vec<String>, bool)> = Vec::new();
+    let mut add = |top: Option<String>, why: String, dev: bool| {
+        let Some(top) = top else { return };
+        if !want_self && Some(&top) == self_top.as_ref() {
+            return;
+        }
+        match found_tops.iter_mut().find(|(t, _, _)| *t == top) {
+            Some((_, reasons, is_dev)) => {
+                if !reasons.contains(&why) {
+                    reasons.push(why);
+                }
+                *is_dev |= dev;
+            }
+            None => found_tops.push((top, vec![why], dev)),
+        }
+    };
+    for w in &wanted {
+        if w == "careerbrew" {
+            add(toplevel(&repo), "careerbrew".to_owned(), true);
+        } else {
+            let path = rest::checkout_path(w, &home)?;
+            add(toplevel(Path::new(&path)), "setting".to_owned(), true);
+        }
+    }
+    for (name, outs, source) in &sources {
+        for (_, path) in outs {
+            add(toplevel(Path::new(path)), format!("uses:{name}"), true);
+        }
+        add(source.clone(), format!("step:{name}"), false);
+    }
+
+    // Writes start here: `plan.build` takes the sent-day lock and the
+    // feed lock (`pm_promises.view`).
+    plan_locks(root, &plan)?;
+
+    if !json {
+        let mut text = format!(
+            "{title} ({role_text} machine): {} step(s); {} done, {} running, {} waiting, {} blocked, {} failed, {} need(s) you\n",
+            plan.steps.len(),
+            count("done")?,
+            count("running")?,
+            count("waiting")?,
+            count("blocked")?,
+            count("failed")?,
+            count("needs_you")?,
+        );
+        text.push_str(&rule);
+        text.push('\n');
+        for name in careerbrew_workday::steps::missing_about(&plan.steps) {
+            text.push_str(&format!("warn: {name} has no `about` and its file has no description; add `about:` to its work step (docs/plugins.md)\n"));
+        }
+        for (n, ((step, (row, overdue, _)), (_, _, source))) in
+            plan.steps.iter().zip(&rows).zip(&sources).enumerate()
+        {
+            let name = step.get("step").and_then(Value::as_str)?;
+            let from = step.get("from").and_then(Value::as_str)?;
+            let status = row.get("status").and_then(Value::as_str)?;
+            let stage = step.get("stage").and_then(Value::as_i64)?;
+            let origin = if from == "careerbrew" {
+                String::new()
+            } else {
+                format!(" (from {from})")
+            };
+            let missing = if step
+                .get("path")
+                .and_then(Value::as_str)
+                .is_some_and(|p| !p.is_empty())
+            {
+                ""
+            } else {
+                "  [not installed here]"
+            };
+            let flag = if *overdue {
+                "  [overdue: run careerbrew day check]"
+            } else {
+                ""
+            };
+            let commit = source
+                .as_ref()
+                .map(|top| commit(Path::new(top)))
+                .unwrap_or_default();
+            let src = if commit.is_empty() {
+                String::new()
+            } else {
+                format!("  [{}]", commit.chars().take(8).collect::<String>())
+            };
+            text.push_str(&format!(
+                "  {}. {name:<24} {status:<8} stage {stage}{origin}{missing}{flag}{src}\n",
+                n + 1
+            ));
+        }
+        text.push_str(&format!(
+            "stages: {}; why each step waits: careerbrew day run --json (steps[].why)\n",
+            view.len()
+        ));
+        if !open.is_empty() {
+            text.push_str(&format!(
+                "questions: {} open; ask them once after the last step: careerbrew day question recheck\n",
+                open.len()
+            ));
+        }
+        if !handled.is_empty() {
+            text.push_str(&format!(
+                "handled today: {} checkout(s) or PR(s); later steps skip them\n",
+                handled.len()
+            ));
+        }
+        text.push_str("agents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n");
+        return Some(crate::steps::rust16::out(text, 0));
+    }
+
+    // `start.view`'s checkouts: a dev checkout is watched before a clone of
+    // its remote.
+    let mut priority: Vec<usize> = (0..found_tops.len()).collect();
+    priority.sort_by_key(|&i| !found_tops[i].2);
+    let mut first_of: Vec<(String, usize)> = Vec::new();
+    let mut duplicate_of = vec![String::new(); found_tops.len()];
+    for i in priority {
+        let key = rest::remote_key(&found_tops[i].0);
+        if key.is_empty() {
+            continue;
+        }
+        match first_of.iter().find(|(k, _)| *k == key) {
+            Some((_, first)) => duplicate_of[i] = shown(&found_tops[*first].0),
+            None => first_of.push((key, i)),
+        }
+    }
+    let mut checkouts = Vec::new();
+    let mut watch = Vec::new();
+    for (i, (top, why, _)) in found_tops.iter().enumerate() {
+        checkouts.push(obj(vec![
+            ("path", st(shown(top))),
+            ("for", strs(why)),
+            ("commit", st(commit(Path::new(top)))),
+            ("duplicate_of", st(duplicate_of[i].clone())),
+        ]));
+        if duplicate_of[i].is_empty() {
+            watch.push(st(shown(top)));
+        }
+    }
+    let self_shown = shown(
+        &self_top
+            .clone()
+            .unwrap_or_else(|| repo.display().to_string()),
+    );
+    let mut labels: Vec<(String, String)> = Vec::new();
+    for (top, why, _) in &found_tops {
+        let path = shown(top);
+        if path != self_shown {
+            labels.push((path, why[0].clone()));
+        }
+    }
+    for (name, outs, _) in &sources {
+        for (raw, path) in outs {
+            for key in [raw.clone(), shown(path)] {
+                if !labels.iter().any(|(k, _)| *k == key) {
+                    labels.push((key, format!("uses:{name}")));
+                }
+            }
+        }
+    }
+
+    // `record.get("preflight") or preflight()`.
+    let preflight = match record.get("preflight") {
+        Some(saved) if truthy(saved) => from_value(saved)?,
+        _ => {
+            let agents = primary_agents(&home)?;
+            let agentfile = home.join(".config/agentbrew/Agentfile.yaml");
+            if agentfile.exists() {
+                let text = std::fs::read_to_string(&agentfile).ok()?;
+                careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+            }
+            careerbrew_setup::workflow::repository(&repo).ok()?;
+            let shell_env = env_text("SHELL")?;
+            py_name(&shell_env)?;
+            let goal = env_text("CAREERBREW_GOAL_ACTIVE")?;
+            for key in ["CAREERBREW_CLAUDE_CONFIG", "CAREERBREW_CODEX_CONFIG"] {
+                let value = env_text(key)?;
+                if !value.is_empty() {
+                    expand(&value, &home)?;
+                }
+            }
+            let mut checks = shell_rows(&shell_env)?;
+            checks.extend(mcp_rows(&home)?);
+            checks.extend(workflow_rows(&repo, &home, &plan.steps, &agents)?);
+            checks.push(cron_row(&goal));
+            O::L(checks.iter().map(from_j).collect())
+        }
+    };
+    let trap_file =
+        careerbrew_setup::resolved(&repo).join("skills/careerbrew-work-day/shell-traps.md");
+    let sign_steps = match sign.get("steps") {
+        Some(value) => from_value(value)?,
+        None => strs(&need_signin),
+    };
+    let sign_status = match sign.get("status") {
+        Some(value) => from_value(value)?,
+        None => st("not run"),
+    };
+    let signin_questions = open
+        .iter()
+        .filter(|q| text_of(q.get("id")) == "signin")
+        .map(question_o)
+        .collect::<Option<Vec<_>>>()?;
+    let handoff = match record.get("handoff") {
+        Some(saved) if truthy(saved) => from_value(saved)?,
+        _ => obj(vec![("from", st("")), ("items", O::L(Vec::new()))]),
+    };
+    let operator_turn: Vec<String> = plan
+        .steps
+        .iter()
+        .filter(|s| s.get("operator_turn").and_then(Value::as_bool) == Some(true))
+        .map(|s| text_of(s.get("step")).to_owned())
+        .collect();
+    let operator_blocked: Vec<String> = plan
+        .steps
+        .iter()
+        .filter(|s| {
+            s.get("ready_when")
+                .and_then(|r| r.get("signin_required"))
+                .and_then(Value::as_bool)
+                == Some(true)
+        })
+        .map(|s| text_of(s.get("step")).to_owned())
+        .collect();
+    let start_of_day = obj(vec![
+        ("command", st("careerbrew day start")),
+        ("rule", st(START_RULE)),
+        (
+            "ran_at",
+            match record.get("at") {
+                Some(value) => from_value(value)?,
+                None => st(""),
+            },
+        ),
+        ("checkouts", O::L(checkouts)),
+        ("watch", O::L(watch)),
+        (
+            "refresh",
+            match record.get("refresh") {
+                Some(value) => from_value(value)?,
+                None => O::L(Vec::new()),
+            },
+        ),
+        ("preflight", preflight),
+        ("traps", st(shown(&trap_file.display().to_string()))),
+        (
+            "signin",
+            obj(vec![
+                ("status", sign_status),
+                ("steps", sign_steps),
+                ("probe", O::B(!probe.is_empty())),
+            ]),
+        ),
+        ("questions", O::L(signin_questions)),
+        ("handoff", handoff),
+        ("operator_turn", strs(&operator_turn)),
+        ("operator_turn_blocked", strs(&operator_blocked)),
+    ]);
+
+    let mut steps = Vec::new();
+    for (step, (_, _, source)) in plan.steps.iter().zip(&sources) {
+        let source = match source {
+            Some(top) => obj(vec![
+                ("path", st(shown(top))),
+                ("commit", st(commit(Path::new(top)))),
+            ]),
+            None => obj(vec![("path", O::N), ("commit", st(""))]),
+        };
+        let about = hidden.then(|| public_about(step, root, &repo, &home));
+        steps.push(step_o(step, source, about)?);
+    }
+    let stages = view
+        .iter()
+        .map(|v| {
+            Some(obj(vec![
+                ("stage", from_value(v.get("stage")?)?),
+                ("steps", from_value(v.get("steps")?)?),
+                ("long_running", from_value(v.get("long_running")?)?),
+            ]))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let question_records = open
+        .iter()
+        .map(|q| {
+            if hidden {
+                question_public(q)
+            } else {
+                question_o(q)
+            }
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let wrap = careerbrew_workexec::end::view(root, at).ok()?;
+    let wrap_up = obj(vec![
+        ("at", from_value(wrap.get("at")?)?),
+        ("phase", from_value(wrap.get("phase")?)?),
+        ("command", from_value(wrap.get("command")?)?),
+        ("hold", from_value(wrap.get("hold")?)?),
+        ("end_at", from_value(wrap.get("end_at")?)?),
+    ]);
+    let prior = previous_workday(day)?;
+    let pm_promises = obj(vec![
+        ("missing", O::B(true)),
+        ("needs_recording", O::B(false)),
+        ("from", st(prior.to_string())),
+        ("items", O::L(Vec::new())),
+        ("rule", st(PM_RULE)),
+    ]);
+    let attention = O::M(
+        ATTENTION
+            .iter()
+            .map(|(key, emoji, means)| {
+                (
+                    (*key).to_owned(),
+                    obj(vec![("emoji", st(*emoji)), ("means", st(*means))]),
+                )
+            })
+            .collect(),
+    );
+    let mut dash_rows = Vec::new();
+    for (row, _, pairs) in &rows {
+        if hidden {
+            let get = |key: &str| pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+            let mut out = vec![
+                ("step".to_owned(), get("step")?),
+                ("status".to_owned(), get("status")?),
+                ("at".to_owned(), get("at")?),
+                (
+                    "needs_you".to_owned(),
+                    O::B(!text_of(row.get("needs_you")).is_empty()),
+                ),
+            ];
+            if row.get("needs_you").is_some_and(|v| !v.is_string()) {
+                return None;
+            }
+            for key in [
+                "started",
+                "attempt",
+                "overdue",
+                "verify",
+                "error_class",
+                "next",
+                "ended",
+                "seconds",
+                "median",
+                "slow",
+            ] {
+                out.push((key.to_owned(), get(key)?));
+            }
+            dash_rows.push(O::M(out));
+        } else {
+            dash_rows.push(O::M(pairs.clone()));
+        }
+    }
+    let counts_o = O::M(
+        [
+            "waiting",
+            "running",
+            "done",
+            "blocked",
+            "failed",
+            "needs_you",
+        ]
+        .iter()
+        .map(|k| Some(((*k).to_owned(), O::I(count(k)?))))
+        .collect::<Option<_>>()?,
+    );
+    let dashboard = obj(vec![
+        ("title", st(title)),
+        (
+            "statuses",
+            O::L(
+                careerbrew_workday::status::STATUSES
+                    .iter()
+                    .map(|s| st(*s))
+                    .collect(),
+            ),
+        ),
+        ("counts", counts_o),
+        ("rows", O::L(dash_rows)),
+        ("update", st("careerbrew day update <step> --status <status> [--summary \"<one line>\"] [--needs-you \"<ask>\"] [--error-class <class>] [--link <url>]")),
+        ("check", st("careerbrew day check")),
+        ("render", st("careerbrew day render")),
+    ]);
+    let plan_o = obj(vec![
+        ("start_of_day", start_of_day),
+        ("day", st(day.to_string())),
+        ("machine", role.clone()),
+        ("rule", st(rule)),
+        ("mode", mode(&role, &argument)),
+        ("steps", O::L(steps)),
+        (
+            "about_missing",
+            strs(&careerbrew_workday::steps::missing_about(&plan.steps)),
+        ),
+        ("stages", O::L(stages)),
+        ("flow", st(FLOW)),
+        ("truth", st(TRUTH)),
+        ("handled_rule", st(HANDLED)),
+        (
+            "handled",
+            O::M(
+                handled
+                    .iter()
+                    .map(|(k, v)| (k.clone(), st(v.clone())))
+                    .collect(),
+            ),
+        ),
+        (
+            "stop_only_for",
+            O::L(STOP_ONLY_FOR.iter().map(|s| st(*s)).collect()),
+        ),
+        ("questions", st(QUESTIONS)),
+        ("question_records", O::L(question_records)),
+        ("watch", st(WATCH)),
+        (
+            "end_of_day",
+            O::L(END_OF_DAY.iter().map(|s| st(*s)).collect()),
+        ),
+        ("wrap_up", wrap_up),
+        ("pm_promises", pm_promises),
+        ("sessions", st(format!("{SHARED_CONTRACT}{CONTRACT}"))),
+        ("attention", attention),
+        ("dashboard", dashboard),
+    ]);
+    let got = if hidden {
+        redact(&plan_o, &labels)
+    } else {
+        plan_o
+    };
+    let mut stdout = String::new();
+    dump(&got, &mut stdout);
+    stdout.push('\n');
+    Some(crate::steps::rust16::out(stdout, 0))
+}
+
+// ---------- Python's fixed text (`workday/plan.py`, `start.py`, `mode.py`,
+// `work/sessions.py`, `day/pm_promises.py`) ----------
+const DRAFTS: &str = "Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.";
+const STOP_ONLY_FOR: &[&str] = &[
+    "A merge conflict you cannot resolve.",
+    "A destructive or public action that needs approval.",
+    "A choice only the user can make.",
+];
+const FLOW: &str = "First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.";
+const TRUTH: &str = "Mark a row running when its step starts and done, blocked, or failed when it ends. A step with `verify` is done only when its verify command passes: `careerbrew day update <step> --status done` runs it and marks the row failed when it exits non-zero. blocked means the step waits on the user: pass --needs-you with the question. failed means something broke: pass --error-class env|auth|network|conflict|tool. Each such row's `next` is its next action. Before each dispatch and on every watch pass, run `careerbrew day check`: a running row past its `timeout` minutes goes back to waiting for one retry (run the step again), and is marked failed after the second timeout.";
+const HANDLED: &str = "One step owns a checkout or a PR per day. Before a step works on one, skip it when `handled` lists it. After the step, record what it handled: `careerbrew day update <step> --handled checkout:<path> --handled pr:<repo>#<number>`.";
+const QUESTIONS: &str = "A step never asks the user itself: it returns each question as a record and goes on. Save it with `careerbrew day question add <step> \"<the ask>\" --option <a> --option <b> --pick <your pick> --recheck <check>`, where the recheck says whether the item is still open: a command (exit 0 means still open; run without a shell, its output never read) or a link you check yourself. Put any follow-up goal text in the ask. Ask them all once, after the last step: first run `careerbrew day question recheck --json`, which runs every recheck, drops the closed items, and lists the rest with their age. Check each `agent` item's link and close a done one (`careerbrew day question close <id>`). The sign-in ask from `careerbrew day start` is the one exception: ask it right away. In one batched ask, say for each item what it is, how old it is, what each option does, and your pick; close each item the user answers.";
+const WATCH: &str = "After the steps, keep one watch loop: run `careerbrew day loop pass` and re-arm it at the `next pass at` time it prints (or keep `careerbrew day loop run` going in its own session); it runs the live feed and each step's `cycle` when its `watch` inputs change, so never start a step's own watch phase or a second timer. Record every cron, monitor, background agent, or session you start: `careerbrew day loop add --kind <kind> --id <id> --step <step>`. Run a long-running step in its own session, and any other step's long work in a background agent that returns only a short report.";
+const END_OF_DAY: &[&str] = &["Wrap-up starts by clock (`wrap_up.at`: work_end minus work_wrap_minutes): the watch pass writes tomorrow's handoff and reminds the user once; keep the loop running.", "Add what only you know to the handoff: `careerbrew day handoff add <section> <text>` for each wait, lesson, and gotcha. Open PRs and open question records go in by themselves, each with its recheck.", "End the day with `careerbrew day end` (the first pass after work_end runs it by itself): it reads careerbrew's PM draft, writes the handoff, stops careerbrew's loops, and renders the page. Show its output; write no report of your own.", "Stop every loop it lists with its own tool, then `careerbrew day loop stop --id <id>`, until `careerbrew day loop end` exits 0."];
+const START_RULE: &str = "Before stage 1, run `careerbrew day start` once: it fast-forwards every checkout below (never a reset; a checkout with local work is reported, not touched), checks the shell, and probes sign-in. Give every step's subagent the shell traps reference (`traps`) to read first. Ask the sign-in question (`questions`) right away, before stage 1: it is the day's only sign-in ask, and the steps that need sign-in run last.";
+const SHARED_CONTRACT: &str = "Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \"<status and next step>\"`. ";
+const CONTRACT: &str = "Project sessions: the main /work session runs only the work process (stages, rows, the watch loop, the one batched ask). Read `careerbrew work project list --json` first. Skip quiet projects and their owner questions until the return date; report any PM promise as deferred. Resume from the saved handoff. Each pressing project gets one long-lived session, reused all day: `careerbrew work session open <project> --id <session id>` records it or returns the live one (at most `work_session_cap` live; record nothing else for it with `day loop add`). Give that session the project's work and this contract. Read each task's full scope in its ticket or issue, not only the brief. Deliver tasks one at a time, in order. Finish every scope item, shipped and verified, before the next task. A plan, dry run, or list of questions alone is not delivery. Pause an affected task when blocked by an operator-only decision, approval, or outside wait; continue independent work. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue work that does not depend on them. Report each task with each scope item marked done or not done and its verification or blocker. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends. At the start of each project-session pass, read `careerbrew work project rules <project>`; if business-data policy refuses, block that project's pass and continue independent work. A project session writes through careerbrew, never through notes: each step `careerbrew work agent event <agent> \"<one line>\" --session <id>`, each project change `careerbrew work project update <project> <kind> \"<one line>\"`, each question `careerbrew work session ask <id> \"<the ask>\" --option ... --pick ... --recheck ...` (it never asks the user). Before it writes a shared thread or draft it claims it: `careerbrew work claim take slack-draft:<target> --session <id>` (exit 1: another session holds it, so skip it) and saves the draft with `careerbrew draft replace <target> --file <file> --session <id>`. Read every session with `careerbrew work session list --json`; the batched ask (`careerbrew day question recheck`) holds every session's questions. End of day: each session writes its project's handoff (`careerbrew work session handoff <id> \"<where it stands; the next step>\"`), then `careerbrew work session end --all` archives them and releases their claims.";
+const ATTENTION: &[(&str, &str, &str)] = &[("now", "\u{1f534}", "needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in"), ("soon", "\u{1f7e1}", "needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review"), ("working", "\u{1f7e2}", "working: running, or waiting only on CI or a job it holds a claim or watcher for"), ("done", "\u{26aa}", "done: it handed off, and its PR merged or nothing is left")];
+type Track = (
+    &'static str,
+    &'static [&'static str],
+    &'static str,
+    &'static str,
+);
+const TRACKS: &[Track] = &[("corporate-setup", &["$(careerbrew where)/skills/careerbrew-corporate-setup/SKILL.md", "$(careerbrew where)/skills/careerbrew-corporate-plugin/SKILL.md"], "careerbrew machine ready", "the summary line of `careerbrew machine ready` says `corporate readiness: N/N`"), ("work-day", &["$(careerbrew where)/skills/careerbrew-work-day/SKILL.md"], "careerbrew day start", "`careerbrew day end` ran and `careerbrew day loop end` exits 0"), ("job-switch", &["$(careerbrew where)/skills/careerbrew-switch-strategy/SKILL.md", "$(careerbrew where)/skills/careerbrew-study-plan/SKILL.md", "$(careerbrew where)/skills/careerbrew-interview-drill/SKILL.md"], "careerbrew jobs week", "one study block is taught and graded (a drill or card review), and `careerbrew jobs hours <h>` logged its time"), ("indie", &["$(careerbrew where)/skills/careerbrew-indie/SKILL.md"], "careerbrew indie run --json", "`careerbrew indie end` ran and `careerbrew indie review` wrote its page"), ("learn", &["$(careerbrew where)/skills/careerbrew-learn-project/SKILL.md"], "careerbrew learn list", "`careerbrew learn status <project>` shows the session's known % and the next review")];
+const ARGUMENTS: &[(&str, &str)] = &[
+    ("setup", "corporate-setup"),
+    ("corporate", "corporate-setup"),
+    ("work", "work-day"),
+    ("day", "work-day"),
+    ("job", "job-switch"),
+    ("study", "job-switch"),
+    ("interview", "job-switch"),
+    ("indie", "indie"),
+    ("learn", "learn"),
+];
+const PASS_THROUGH: &[&str] = &["end of day", "review"];
+const PM_RULE: &str = "If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first.";
