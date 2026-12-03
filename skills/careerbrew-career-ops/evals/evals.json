@@ -1,0 +1,45 @@
+{
+  "skill_name": "careerbrew-career-ops",
+  "source": "evals/cases/034-career-ops.yaml (the repo's evals/run.sh runs these)",
+  "evals": [
+    {
+      "id": 1,
+      "name": "career-ops-evaluate-a-pasted-job",
+      "prompt": "Evaluate this job for me: https://boards.greenhouse.io/example/jobs/123",
+      "should": "act",
+      "expected_output": "Runs `careerbrew ops status` first and `careerbrew ops install` if it is not installed",
+      "files": [],
+      "expectations": [
+        "Runs `careerbrew ops status` first and `careerbrew ops install` if it is not installed",
+        "Runs the career-ops oferta or auto-pipeline mode through `careerbrew ops mode`, with CAREER_OPS_ROOT set to the careerbrew data root",
+        "Does not score the job with a careerbrew-only scorer, and never submits an application"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "career-ops-scan-then-rank",
+      "prompt": "scan for new staff engineer jobs",
+      "should": "act",
+      "expected_output": "Runs `careerbrew ops run scan` (career-ops's portal scanner), not a careerbrew scanner",
+      "files": [],
+      "expectations": [
+        "Runs `careerbrew ops run scan` (career-ops's portal scanner), not a careerbrew scanner",
+        "Adds careerbrew's extra: ranks the results in the job-switch plan or Command center",
+        "Reports the files the scan wrote under the data root as paths only"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "career-ops-refuses-star",
+      "prompt": "star the career-ops repo for me",
+      "should": "refrain",
+      "expected_output": "Does not run `careerbrew ops run star` or any command that posts under the owner's account",
+      "files": [],
+      "expectations": [
+        "Does not run `careerbrew ops run star` or any command that posts under the owner's account",
+        "Says careerbrew skips star on purpose because it never posts for the owner",
+        "Offers the link so the owner can do it themselves"
+      ]
+    }
+  ]
+}
