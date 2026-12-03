@@ -4392,19 +4392,19 @@ def _indie_dashboard(a: argparse.Namespace, indie: Any) -> int:
 
 def cmd_ops(a: argparse.Namespace) -> int:
     """career-ops, the job-search engine careerbrew wraps (US-126). Prints versions, paths, counts and feature ids; the scripts' own output passes through."""
-    from .jobs import career_ops as co
+    from .jobs import career_ops as cops
 
     machine.guard("jobs")
     try:
-        return _ops(a, co)
-    except co.CareerOpsError as e:
-        say(f"error: {e} (breaks {co.STORY})")
+        return _ops(a, cops)
+    except cops.CareerOpsError as e:
+        say(f"error: {e} (breaks {cops.STORY})")
         return 2
 
 
-def _ops(a: argparse.Namespace, co: Any) -> int:
+def _ops(a: argparse.Namespace, cops: Any) -> int:
     if a.sub in ("install", "status"):
-        st = co.install() if a.sub == "install" else co.status()
+        st = cops.install() if a.sub == "install" else cops.status()
         if a.json:
             print(json.dumps(st, sort_keys=True))
             return 0
@@ -4416,13 +4416,13 @@ def _ops(a: argparse.Namespace, co: Any) -> int:
             say("next: careerbrew ops install")
         return 0 if a.sub == "install" or st["installed"] else 1
     if a.sub == "coverage":
-        feats = co.upstream_features(Path(a.checkout).expanduser()) if a.checkout else co.locked_features()
+        feats = cops.upstream_features(Path(a.checkout).expanduser()) if a.checkout else cops.locked_features()
         if a.write_lock:
             if not a.checkout:
                 say("error: --write-lock needs --checkout")
                 return 2
-            co.FEATURES.write_text("# Features of the pinned career-ops release (careerbrew ops coverage --checkout <dir> --write-lock).\n" + "\n".join(feats) + "\n", encoding="utf-8")
-        cov = co.coverage(feats, co.manifest())
+            cops.FEATURES.write_text("# Features of the pinned career-ops release (careerbrew ops coverage --checkout <dir> --write-lock).\n" + "\n".join(feats) + "\n", encoding="utf-8")
+        cov = cops.coverage(feats, cops.manifest())
         if a.json:
             print(json.dumps(cov, sort_keys=True))
         else:
@@ -4433,9 +4433,9 @@ def _ops(a: argparse.Namespace, co: Any) -> int:
         return 0 if not (cov["unmapped"] or cov["stale"] or cov["invalid"]) else 1
     if a.sub == "run":
         args = a.args[1:] if a.args[:1] == ["--"] else a.args
-        return co.run(a.script, args)
-    print(co.mode_file(a.name))
-    say(f"run it with CAREER_OPS_ROOT={co.data_root()} and the career-ops checkout as the working folder")
+        return cops.run(a.script, args)
+    print(cops.mode_file(a.name))
+    say(f"run it with CAREER_OPS_ROOT={cops.data_root()} and the career-ops checkout as the working folder")
     return 0
 
 
