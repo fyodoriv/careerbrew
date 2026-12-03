@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { OUT, TOKEN } from "../playwright.config";
 
-// US-117: the job-search command center. On the shared seed (postings from `jobs scan`, a rating, a strategy, no
+// US-117: the job-search command center. On the shared seed (career-ops reports, a strategy, no
 // job-search goal yet) every block shows: the openings come from the scan with their source, and the empty target
 // asks for a goal first. Reading the page sends no write: it is a read-only view.
 

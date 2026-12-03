@@ -29,7 +29,7 @@ const views = [
   { name: "Notifications", heading: /^Open \(\d+\)$/, text: /PagerDuty: a page is assigned to you/ },
   { name: "Week", heading: "Plan ahead", text: /Mon/ },
   { name: "Command center", heading: "Target and timeline", text: /Next 3 actions/ },
-  { name: "Job hunt", heading: "Season strategy", text: /Postings that pass your criteria/ },
+  { name: "Job hunt", heading: "Season strategy", text: /Dream companies/ },
   { name: "Interviews", heading: /Shared patterns across \d+ companies/, text: /Typical order/ },
   { name: "Practice", heading: "Progress", text: /Due now/ },
   { name: "Library", heading: /Pages \(\d+\)/, text: /How to/ },

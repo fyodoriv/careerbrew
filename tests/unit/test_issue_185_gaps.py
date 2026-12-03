@@ -1,12 +1,12 @@
 """Issue #185, part 4: smaller gaps. Task grades, per-project calibration, snoozes, approval notes, and rating tags."""
 
 import pytest
+from careerbrew.jobs.sources import Posting
 
 from careerbrew import approvals, notify, store
 from careerbrew.cli import main
 from careerbrew.day import planner
 from careerbrew.jobs import want
-from careerbrew.jobs.sources import Posting
 from careerbrew.work import priorities, projects
 
 
