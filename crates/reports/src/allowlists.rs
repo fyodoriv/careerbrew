@@ -96,6 +96,8 @@ pub const EVENT_NAMES: &[&str] = &[
     "search.week",
     "secret.missing",
     "signals.reset",
+    "study.answer",
+    "study.ask",
     "sync.export",
     "sync.import",
     "teach.feedback",

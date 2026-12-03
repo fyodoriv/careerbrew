@@ -1,0 +1,4 @@
+src/careerbrew/tutor/study.py,port,rust-20,Study coach: FSRS adapter and learner model and teaching plan and metrics (US-125); runtime capability
+tests/unit/test_study.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/unit/test_study_reference_successor.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/e2e/us-125-study-coach.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
