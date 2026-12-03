@@ -186,6 +186,23 @@ def test_the_switch_block_ranks_confirmed_companies_in_code_and_keeps_ask_and_no
     assert by["Northwind"]["canada_url"] is None, "only https links reach the page"
 
 
+def test_a_company_that_misses_a_must_have_stays_listed_but_ranks_below_the_rest():
+    rows = [
+        {"company": "Underpaid", "fit": _fit(2, 2, 2, 2, 2), "canada": "yes", "misses": ["pay"]},
+        {"company": "Closed", "fit": _fit(2, 2, 2, 2), "canada": "yes", "misses": ["post"]},
+        {"company": "Both", "fit": _fit(2, 2, 2, 2, 2), "canada": "yes", "misses": ["pay", "post"]},
+        {"company": "Plain", "fit": _fit(0, 1), "canada": "region"},
+        {"company": "Fine", "fit": _fit(1, 1), "canada": "yes", "misses": []},
+        {"company": "Odd", "fit": _fit(2, 2), "canada": "yes", "misses": ["salary"]},
+    ]
+    _switch("2026-12-02", {**SWITCH, "companies": rows})
+    got = center.build(TODAY)["switch"]
+    assert [c["company"] for c in got["ranked"]] == ["Odd", "Fine", "Plain", "Closed", "Underpaid", "Both"], "all must-haves first, then no post, then pay under the floor last"
+    assert got["problems"] == ["companies[5]: misses is wrong"], "an unknown miss is named by place and the row still shows"
+    assert {c["company"]: c["misses"] for c in got["ranked"]}["Both"] == ["post", "pay"]
+    assert "ranks last" in got["rule"]
+
+
 def test_the_study_plan_marks_this_week_in_date_order():
     _switch("2026-12-02", SWITCH)
     got = center.build(TODAY)["switch"]
