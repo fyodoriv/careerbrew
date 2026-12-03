@@ -49,6 +49,7 @@ reading user data. Built in from the first commit, not added later.
 | `tutor.attempt` | each graded drill | `status` (FSRS rating), `score` |
 | `tutor.voice` | a voice or typed answer graded by `drill speak` or the web app | `status` (`audio` or `typed`), `words` (count only), `score` |
 | `cards.add`, `cards.review` | a flashcard added or graded | `status` (the grade) |
+| `study.ask`, `study.answer` | a study coach question asked, an answer recorded (US-125) | `status` (`ok` for an ask, `pass` or `fail` for an answer); never the item, the prediction or the answer |
 | `notion.import` | a Notion bundle imported | `status`, `items` (count only) |
 | `cards.publish` | public study cards published | `status`, `items` (cards published) |
 | `teach.step` | a teacher step finished | `status` (outcome), `seconds` |

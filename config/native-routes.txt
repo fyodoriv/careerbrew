@@ -44,6 +44,9 @@ cards.unsuspend native
 cards.explain-queue native
 cards.publish native
 cards.public-check native
+study.next python
+study.answer python
+study.stats python
 learn.list native
 learn.start native
 learn.note native

@@ -18,6 +18,10 @@ Tracks, in the order they run:
 - `learn`: only when asked (`/work learn <topic>`). Learn a project or a topic so it sticks.
 
 Job-hunt data never goes on a corporate machine, so `job-switch` is never chosen there.
+
+Beside the tracks, `study` (US-125) says whether `/work` opens its one study session: on every
+personal machine, whatever the tracks or the argument. The session teaches on a cadence with
+`skills/careerbrew-study-coach/SKILL.md`; never on a corporate machine.
 """
 
 from __future__ import annotations
@@ -68,6 +72,13 @@ ARGUMENTS: dict[str, str] = {
     "indie": "indie",
     "learn": "learn",
 }
+STUDY = {
+    "session": "study",
+    "skills": [f"{SKILLS}/careerbrew-study-coach/SKILL.md"],
+    "start": "careerbrew study next --json",
+    "cadence_minutes": 30,
+    "done_when": "the work day ends; `careerbrew study stats` shows today's answers",
+}
 # Words that pass through to the running track (the skill reads `$ARGUMENTS`), never pick one.
 PASS_THROUGH = ("end of day", "review")
 
@@ -111,9 +122,11 @@ def decide(*, role: str, plugins: int, plugin_problem: bool, job_search: bool, a
             chosen = [(asked, f"asked for: `/work {argument.strip()}`")]
             skipped = []
     tracks = [{"id": t, "why": why, **TRACKS[t]} for t, why in chosen]
+    study = {"runs": not corporate, "why": "corporate machine: job-hunt data never goes on employer hardware" if corporate else "personal machine: every /work run keeps one study session for the job switch", **STUDY}
     return {
         "role": role,
         "tracks": tracks,
+        "study": study,
         "skipped": skipped,
         "argument": argument.strip(),
         "refused": refused,

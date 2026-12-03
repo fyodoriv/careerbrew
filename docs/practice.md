@@ -86,8 +86,32 @@ The deck keeps improving: the `card-explainer` skill writes cards with `prompts/
 | Add a card | `careerbrew cards add "question" "answer" --tags "System design"` |
 | Stats | `careerbrew cards stats` |
 | Bring a leech back | `careerbrew cards unsuspend <id>` |
+| One study turn (agents) | `careerbrew study next --json`, then `careerbrew study answer <id> --correct yes\|no --confidence 1-4 --seconds N` |
+| Study numbers | `careerbrew study stats [--json]` |
 
 Cards are personal-only: a corporate-role machine refuses them, like the rest of interview prep.
+
+## Study coach (US-125)
+
+Every `/work` run on a personal machine keeps one study session open (`mode.study` in `careerbrew day run --json`; skill `skills/careerbrew-study-coach`). Every 30 minutes, or when you ask, it runs one turn:
+
+1. `careerbrew study next --json` picks one item and records a predicted recall probability before you see the question. It also records FSRS's own probability, so the two can be compared.
+2. The coach teaches a short lesson, then asks one question. You answer in chat.
+3. It grades your answer (rubric lines for a screen prompt, the key idea for a card) and asks how sure you were (1 to 4).
+4. `careerbrew study answer <id> --correct yes|no --confidence N --seconds N` schedules the next review with FSRS (a card goes through `cards.review`, so `careerbrew jobs metric card-retention` counts it), takes one learning step for the learner model, and rewrites the teaching plan.
+
+What it teaches: your flashcards (read only) and the recruiter-screen prompts in `knowledge/study/screen.yaml` (pitch, why now, staff scope, remote work, pay range). Groups: screen, behavioral, design, coding. The phase follows `careerbrew jobs search-start`: days 0 to 14 put the screen first, days 15 to 49 mix in design and coding for applications, then the interview loops. A group you miss more gets more weight; the next group is the one furthest under its target this week.
+
+The learner model: an online logistic regression on top of FSRS recall, in the spirit of half-life regression (Settles and Meeder 2016). Features: FSRS recall (or the group's recent rate for a new item), the item's run of right answers, and a lapse flag. It starts at "trust FSRS" and learns how much a streak or a lapse moves your recall. Sources: FSRS (Ye, Su and Cao 2022, KDD; [py-fsrs](https://github.com/open-spaced-repetition/py-fsrs)), half-life regression (Settles and Meeder 2016, ACL), knowledge tracing (Corbett and Anderson 1994), retrieval practice (Roediger and Karpicke 2006), desirable difficulties (Bjork 1994), learning techniques (Dunlosky et al. 2013), the Brier score (Brier 1950), and Anthropic's Learning mode (guide with questions, do not hand over answers).
+
+`careerbrew study stats [--json]` proves it:
+
+- calibration: Brier score and log loss of the predictions and of FSRS alone, the skill score (above 0: the model beats FSRS alone), and a predicted-against-observed table by bin;
+- retention at review, answers this week (and the last 4 weeks), minutes per work day (last 14 days, Monday to Friday);
+- theories with predicted and observed rates: a run of 3 right answers predicts the 4th, a lapse lowers recall, a right answer given while unsure fades faster;
+- the plan: phase, target mix, this week's share, weak topics, next group.
+
+Storage (encrypted, in the data root): `tutor/study-log.jsonl`, `tutor/study-model.json`, `tutor/study-state.json`, `tutor/study-plan.json`. Personal-only, like cards.
 
 ## Coding exercise checks
 

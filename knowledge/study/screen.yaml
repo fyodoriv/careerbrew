@@ -1,0 +1,71 @@
+# Recruiter-screen prompts for the study coach (US-125, src/careerbrew/tutor/study.py).
+# careerbrew's own words. Each item: a short lesson (explain), one question, and the rubric lines
+# a passing answer meets. The coach grades an answer as correct when it meets every rubric line.
+items:
+  - id: screen-pitch-60s
+    topic: pitch
+    explain: "A recruiter screen opens with 'tell me about yourself'. Answer in about 60 seconds: present (role and scope), past (one or two proofs with numbers), future (why this role). Stop there; let them ask."
+    question: "Give your 60-second answer to 'tell me about yourself' for a remote staff engineer role."
+    rubric:
+      - "Under about 60 seconds (roughly 150 spoken words)"
+      - "Present, past, future order"
+      - "At least one proof with a number (scope, users, money, time saved)"
+      - "Ends on why this role, not on a list of skills"
+  - id: screen-why-now
+    topic: pitch
+    explain: "'Why are you looking?' tests for risk. Lead with what you move toward (scope, problems, remote team), never what you run from. One sentence on timing, no complaints about a current employer."
+    question: "Why are you looking for a new role now?"
+    rubric:
+      - "Names what you move toward, not what you leave"
+      - "No complaint about a current or past employer"
+      - "Two or three sentences"
+  - id: screen-staff-scope
+    topic: staff-scope
+    explain: "Staff+ screens check scope: work that spans teams, sets technical direction, and multiplies others. Name one cross-team decision you drove, how you got agreement, and the result."
+    question: "Describe one piece of work that shows you operate at staff level."
+    rubric:
+      - "Spans more than one team"
+      - "Says how you got agreement (doc, review, prototype, data)"
+      - "Names a measurable result"
+      - "Says what you did, in first person, not 'we'"
+  - id: screen-remote
+    topic: remote
+    explain: "Remote employers screen for written communication and time zone overlap. Name your time zone, the hours you overlap, and one habit that makes async work (design docs, decision logs, clear handoffs)."
+    question: "How do you work well on a remote, distributed team?"
+    rubric:
+      - "Names a time zone and the overlap hours you offer"
+      - "Gives one concrete async habit"
+      - "Gives one example of it working"
+  - id: screen-pay-range
+    topic: pay
+    explain: "When asked for a number early, give a researched range for the level and location, anchored at the top of your target, and say you are flexible on the mix. Never give your current pay where it is not required."
+    question: "What are your salary expectations?"
+    rubric:
+      - "Gives a range, not one number"
+      - "Ties it to the level and market research"
+      - "Does not disclose current pay"
+      - "Leaves room on the mix (base, equity, bonus)"
+  - id: screen-why-company
+    topic: pitch
+    explain: "'Why us?' needs one fact about the company you checked, tied to one thing you have done. Generic praise ('great culture') fails."
+    question: "A recruiter asks: why do you want to work here? Answer for a company you know well."
+    rubric:
+      - "Names one specific fact about the company"
+      - "Links it to one thing you have done"
+      - "No generic praise alone"
+  - id: screen-questions-back
+    topic: process
+    explain: "End the screen with two or three questions that show you think at staff level: the team's biggest technical risk, how staff engineers are measured, and the interview loop's steps."
+    question: "What questions do you ask the recruiter at the end of a screen?"
+    rubric:
+      - "At least two questions"
+      - "One about how staff engineers are measured or what they own"
+      - "One about the next steps of the loop"
+  - id: screen-gap-or-risk
+    topic: process
+    explain: "If a recruiter probes a weak spot (a short stint, a gap, a missing skill), answer in three beats: the fact, what you learned or did, and why it is not a risk for this role. Keep it short; do not over-explain."
+    question: "The recruiter asks about a skill the job lists that you have not used in production. How do you answer?"
+    rubric:
+      - "States the fact plainly"
+      - "Names a close skill or recent hands-on work"
+      - "Says how fast you would close the gap, with a past example"

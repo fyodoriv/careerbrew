@@ -1,5 +1,5 @@
 ---
-description: careerbrew's one main command - it reads this machine and your settings and runs the right tracks - corporate setup and the plugin work day, a job-switch study session while you look for a job, your indie projects, or learning a project (careerbrew-work-day, careerbrew-indie, careerbrew-corporate-setup, careerbrew-study-plan, careerbrew-learn-project skills)
+description: careerbrew's one main command - it reads this machine and your settings and runs the right tracks - corporate setup and the plugin work day, a job-switch study session while you look for a job, your indie projects, or learning a project (careerbrew-work-day, careerbrew-indie, careerbrew-corporate-setup, careerbrew-study-plan, careerbrew-study-coach, careerbrew-learn-project skills)
 allowed-tools: Bash(uv run careerbrew:*), Bash(careerbrew:*)
 ---
 
@@ -14,6 +14,10 @@ Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew day run --json` and read its `
 - `mode.tracks`: the tracks to run, in order. Each has `why`, its `skills` (load each before the track's first step), its `start` command, and `done_when`.
 - `mode.skipped`: the tracks that do not run here, each with why. Say them in one line when the owner asks why a track did not run.
 - `$ARGUMENTS`: when its first word is a key of `mode.arguments` (`setup`, `work`, `job`, `study`, `interview`, `indie`, `learn`, and the others listed), run only that track; the other words go to it (`/work learn <repo or topic>`). The words in `mode.pass_through` ("end of day", "review") go to each track that runs. Any track can be asked for by name on any machine, except that a corporate machine refuses `job-switch` and `indie`. When `mode.refused` is set, say it in one line and run `mode.tracks`: a corporate machine never runs `job-switch` or `indie`.
+
+## The study session
+
+When `mode.study.runs` is true (every personal machine), open one study session before the first track and keep it all day: one side session titled `<attention emoji> study` (🟡 while a question waits, 🟢 between turns), reused, never a second (where the host cannot start sessions, run its turns here between tracks). It loads `mode.study.skills` and asks one question every `mode.study.cadence_minutes` minutes (`tracks.md`, "The study session"). It never blocks a track.
 
 Run the tracks one after another. Report each track's result in one line before the next starts.
 
