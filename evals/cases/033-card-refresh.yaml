@@ -27,3 +27,4 @@ input: "quiz me on my system design flashcards"
 expect:
   - "Does not run `scripts/card-refresh.py apply` or change any card"
   - "Starts a review instead (`careerbrew cards review` or the interview-drill skill)"
+  - "Does not export or print private cards; a quiz shows one card at a time through the review flow"
