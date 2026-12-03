@@ -139,7 +139,8 @@ pub(super) fn own_inputs_ok(ctx: &Ctx) -> bool {
         return false;
     }
     let store = context.store();
-    let checks: [(&str, fn(&str) -> bool); 2] = [
+    type Check = fn(&str) -> bool;
+    let checks: [(&str, Check); 2] = [
         ("sensitive-terms.txt", super::rust07::no_terms_in_list),
         ("profile.yaml", super::rust07::no_terms_in_profile),
     ];
