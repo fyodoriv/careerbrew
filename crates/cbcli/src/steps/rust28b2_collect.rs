@@ -1,22 +1,26 @@
 //! rust-28: the usual `work collect` run (`cmd_work_collect` with
 //! `evidence.collect`, `memory_sync.sync_out`, `runs.work_collect` and
-//! `report.finish`). Served in a plain-text or sealed home whose sources are
-//! `kind: gh` and `kind: git` maps (other kinds that `collect` skips are
-//! skipped here too), with no plugin, no connector file and no work feed.
-//! It runs `gh search prs` as `collect_gh` does and `git rev-parse` and
-//! `git log` as `collect_git` does (with its `store.cached` entry), stores
-//! the rows with `store.upsert_jsonl` (the vault store's port of it),
-//! records a failing or missing tool as a source error, and ends with the
-//! run page (or, with `run_pages` off, the evidence and source error lines).
-//! Every printed line, source error and summary field goes through
-//! `privacy.redact` with the terms of `sensitive-terms.txt` and
-//! `profile.yaml`, as Python's do.
+//! `report.finish`). Served in a plain-text or sealed home with no plugin.
+//! Its sources are the maps of `work/sources.yaml` and then
+//! `work/connectors.yaml`: `kind: gh` and `kind: git` run as `collect_gh`
+//! and `collect_git` do (with the `store.cached` entry), a `kind: command`
+//! source records the error `collect_command` raises with no plugin
+//! installed, and kinds `collect` skips are skipped. The work feed's own
+//! evidence rows (`feed.evidence_items`) come after them. The rows go
+//! through `store.upsert_jsonl` (the vault store's port of it), a failing or
+//! missing tool is a source error, and the project memory notes are written
+//! (or removed) by `careerbrew_memory::memory_sync::sync_out`. The run ends
+//! with the run page (or, with `run_pages` off, the evidence, source error
+//! and project memory lines). Every printed line, source error and summary
+//! field goes through `privacy.redact` with the terms of
+//! `sensitive-terms.txt` and `profile.yaml`, as Python's do.
 //!
-//! It refuses (exit 64, Python runs it) for a `command` or connector
-//! source, a tool answer this port does not read or spell the same way, a
-//! stored row Python could compare or write back differently, and a project
-//! memory plan that is not empty (a terminal, `project_memory_sync` on, and
-//! a recent work item that matches a project with a notes file).
+//! It refuses (exit 64, Python runs it) for a connector source (it needs an
+//! HTTPS client and the keychain, 1Password and OAuth secret readers, which
+//! this binary does not have), an installed plugin (its sources, policy and
+//! `command` runs), a tool answer that is not UTF-8 or not JSON Python
+//! reads, and a stored row or input Python raises on before any write, or
+//! could compare or write back another way.
 use super::rust14::{get, read_yaml};
 use super::rust16::pin_clock;
 use super::rust28b2::absent;
@@ -93,8 +97,8 @@ fn tags_for(title: &str) -> Vec<String> {
         .unwrap_or("")
         .split('(')
         .next()
-        .unwrap_or("")
-        .trim();
+        .unwrap_or("");
+    let head = py_strip(head);
     let mut tags: Vec<String> = KIND_TAGS
         .iter()
         .find(|(kind, _)| *kind == head)
@@ -119,13 +123,21 @@ fn odd_text(text: &str) -> bool {
     ])
 }
 
-/// `odd_text` for `git log` output, whose field separator is U+001F (which
-/// `str.splitlines` does not split on).
-fn odd_log(text: &str) -> bool {
-    text.contains([
-        '\r', '\u{0b}', '\u{0c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
-    ])
+/// `str.isspace`: Rust's whitespace and U+001C..U+001F.
+fn py_space(c: char) -> bool {
+    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
 }
+
+/// What `subprocess.run(..., text=True)` reads: `\r\n` and `\r` become `\n`.
+fn universal(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// The line ends of `str.splitlines` in text `universal` read (no `\r`
+/// is left). An empty last part is harmless to every caller here.
+const LINE_ENDS: [char; 9] = [
+    '\n', '\u{0b}', '\u{0c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
+];
 
 /// A data root Python's `Path` prints the same way.
 fn plain_root(root: &Path) -> bool {
@@ -195,6 +207,7 @@ struct GitSource {
 enum Want {
     Gh(Source),
     Git(GitSource),
+    Command,
 }
 
 fn source(item: &Canon) -> Option<Source> {
@@ -269,13 +282,47 @@ fn git_source(item: &Canon) -> Option<GitSource> {
     })
 }
 
-/// A string field of a pull request as Python stores it; None for a value
-/// this port does not carry the same way.
-fn text_of(value: Option<&Value>) -> Option<String> {
-    match value? {
+/// True when a JSON value holds a number Python reads as a float.
+fn json_float(value: &Value) -> bool {
+    match value {
+        Value::Number(n) => {
+            let text = n.to_string();
+            text.contains(['.', 'e', 'E'])
+                || text == "-0"
+                || (n.as_i64().is_none() && n.as_u64().is_none())
+        }
+        Value::Array(items) => items.iter().any(json_float),
+        Value::Object(map) => map.values().any(json_float),
+        _ => false,
+    }
+}
+
+/// A JSON value as the row Python stores; None for a float.
+fn canon_of(value: &Value) -> Option<Canon> {
+    (!json_float(value)).then(|| careerbrew_setup::value::to_canon(value))
+}
+
+/// `f"{value}"` of a JSON value; None for one this port does not spell.
+fn py_format(value: &Value) -> Option<String> {
+    match value {
         Value::String(text) => Some(text.clone()),
+        Value::Number(_) if !json_float(value) => Some(value.to_string()),
+        Value::Bool(true) => Some("True".to_owned()),
+        Value::Bool(false) => Some("False".to_owned()),
+        Value::Null => Some("None".to_owned()),
         _ => None,
     }
+}
+
+/// `str(KeyError(key))`, the text Python records for a missing field.
+fn key_error(key: &str) -> String {
+    format!("'{key}'")
+}
+
+/// The spawn error Python records for a tool that is not on `PATH`.
+fn spawn_error(tool: &str, error: &std::io::Error) -> Option<String> {
+    (error.kind() == std::io::ErrorKind::NotFound)
+        .then(|| format!("[Errno 2] No such file or directory: '{tool}'"))
 }
 
 /// `collect_gh` for one source: Ok(rows), or Err(the error text Python
@@ -298,20 +345,13 @@ fn collect_gh(src: &Source) -> Option<Result<Vec<Canon>, String>> {
     }
     let output = match cmd.output() {
         Ok(output) => output,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Some(Err("[Errno 2] No such file or directory: 'gh'".to_owned()));
-        }
-        Err(_) => return None,
+        Err(error) => return Some(Err(spawn_error("gh", &error)?)),
     };
-    let stdout = String::from_utf8(output.stdout).ok()?;
-    let stderr = String::from_utf8(output.stderr).ok()?;
-    // `text=True` turns `\r` into `\n`, and `strip` also drops U+001C..U+001F.
-    if odd_text(&stdout) || odd_text(&stderr) {
-        return None;
-    }
+    let stdout = universal(&String::from_utf8(output.stdout).ok()?);
+    let stderr = universal(&String::from_utf8(output.stderr).ok()?);
+    // A signal is a negative return code: a failure too.
     if !output.status.success() {
-        output.status.code()?;
-        let tail: String = stderr.trim().chars().take(160).collect();
+        let tail: String = py_strip(&stderr).chars().take(160).collect();
         return Some(Err(format!(
             "gh failed (fix: run `gh auth status`): {tail}"
         )));
@@ -335,19 +375,29 @@ fn collect_gh(src: &Source) -> Option<Result<Vec<Canon>, String>> {
             },
             Some(_) => return None,
         };
-        let number = pr.get("number")?.as_i64()?;
-        let title = text_of(pr.get("title"))?;
-        // Python's `strip` also drops U+001C..U+001F; `trim` keeps them.
-        if title.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
-            return None;
-        }
-        let url = text_of(pr.get("url"))?;
-        let at = text_of(pr.get("createdAt"))?;
-        let state = match pr.get("state") {
-            None | Some(Value::Null) => Canon::Null,
-            Some(Value::String(s)) => Canon::Str(s.clone()),
-            Some(_) => return None,
+        // The fields in the order Python's dict literal reads them; a
+        // missing one is a `KeyError` it records as the source's error.
+        let Some(number) = pr.get("number") else {
+            return Some(Err(key_error("number")));
         };
+        let number = py_format(number)?;
+        let Some(title) = pr.get("title") else {
+            return Some(Err(key_error("title")));
+        };
+        let Some(url) = pr.get("url") else {
+            return Some(Err(key_error("url")));
+        };
+        let Some(at) = pr.get("createdAt") else {
+            return Some(Err(key_error("createdAt")));
+        };
+        // `tags_for` of a title that is no string raises outside the catch.
+        let Value::String(title) = title else {
+            return None;
+        };
+        let title = title.clone();
+        let url = canon_of(url)?;
+        let at = canon_of(at)?;
+        let state = canon_of(pr.get("state").unwrap_or(&Value::Null))?;
         let draft = matches!(pr.get("isDraft"), Some(Value::Bool(true)));
         let tags = tags_for(&title).into_iter().map(Canon::Str).collect();
         let pairs = vec![
@@ -355,8 +405,8 @@ fn collect_gh(src: &Source) -> Option<Result<Vec<Canon>, String>> {
             ("kind", Canon::Str("pr".to_owned())),
             ("repo", Canon::Str(repo)),
             ("title", Canon::Str(title)),
-            ("url", Canon::Str(url)),
-            ("at", Canon::Str(at)),
+            ("url", url),
+            ("at", at),
             ("state", state),
             ("draft", Canon::Bool(draft)),
             ("tags", Canon::List(tags)),
@@ -389,7 +439,7 @@ fn set(pairs: &mut Vec<(Canon, Canon)>, key: &str, value: Canon) {
 
 /// `evidence._git`: Ok(stdout), or Err(the error text Python records) for a
 /// failing or missing `git`. None refuses.
-fn run_git(repo: &str, args: &[&str], log: bool) -> Option<Result<String, String>> {
+fn run_git(repo: &str, args: &[&str]) -> Option<Result<String, String>> {
     let output = match Command::new("git")
         .arg("-C")
         .arg(repo)
@@ -398,24 +448,12 @@ fn run_git(repo: &str, args: &[&str], log: bool) -> Option<Result<String, String
         .output()
     {
         Ok(output) => output,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Some(Err("[Errno 2] No such file or directory: 'git'".to_owned()));
-        }
-        Err(_) => return None,
+        Err(error) => return Some(Err(spawn_error("git", &error)?)),
     };
-    let stdout = String::from_utf8(output.stdout).ok()?;
-    let stderr = String::from_utf8(output.stderr).ok()?;
-    let odd_out = if log {
-        odd_log(&stdout)
-    } else {
-        odd_text(&stdout)
-    };
-    if odd_out || odd_text(&stderr) {
-        return None;
-    }
+    let stdout = universal(&String::from_utf8(output.stdout).ok()?);
+    let stderr = universal(&String::from_utf8(output.stderr).ok()?);
     if !output.status.success() {
-        output.status.code()?;
-        let tail: String = stderr.trim().chars().take(160).collect();
+        let tail: String = py_strip(&stderr).chars().take(160).collect();
         return Some(Err(format!(
             "git failed in a configured repo (fix: check the path in work/sources.yaml): {tail}"
         )));
@@ -437,8 +475,9 @@ fn count(text: &str) -> Option<i64> {
 }
 
 /// The `read()` inside `collect_git`: one row per commit by a wanted
-/// author, with its `--numstat` totals. None refuses.
-fn parse_log(out: &str, name: &str, authors: &[String]) -> Option<Vec<Canon>> {
+/// author, with its `--numstat` totals, or Err(the `ValueError` text) for
+/// a header line with too few fields. None refuses.
+fn parse_log(out: &str, name: &str, authors: &[String]) -> Option<Result<Vec<Canon>, String>> {
     struct Commit {
         id: String,
         title: String,
@@ -449,12 +488,15 @@ fn parse_log(out: &str, name: &str, authors: &[String]) -> Option<Vec<Canon>> {
     }
     let mut commits: Vec<Commit> = Vec::new();
     let mut current = false;
-    for line in out.split('\n') {
+    for line in out.split(LINE_ENDS) {
         if line.contains('\u{1f}') {
             let parts: Vec<&str> = line.splitn(4, '\u{1f}').collect();
             // Fewer fields raise a `ValueError` Python records as a source error.
             let &[sha, when, email, subject] = parts.as_slice() else {
-                return None;
+                return Some(Err(format!(
+                    "not enough values to unpack (expected 4, got {})",
+                    parts.len()
+                )));
             };
             current = false;
             if !authors.is_empty() && !authors.iter().any(|a| a == email) {
@@ -470,7 +512,7 @@ fn parse_log(out: &str, name: &str, authors: &[String]) -> Option<Vec<Canon>> {
                 files: 0,
             });
             current = true;
-        } else if current && !line.trim().is_empty() {
+        } else if current && !py_strip(line).is_empty() {
             let parts: Vec<&str> = line.split('\t').collect();
             if let &[added, deleted, _] = parts.as_slice() {
                 let commit = commits.last_mut()?;
@@ -480,8 +522,7 @@ fn parse_log(out: &str, name: &str, authors: &[String]) -> Option<Vec<Canon>> {
             }
         }
     }
-    Some(
-        commits
+    Some(Ok(commits
             .into_iter()
             .map(|c| {
                 map(vec![
@@ -495,8 +536,7 @@ fn parse_log(out: &str, name: &str, authors: &[String]) -> Option<Vec<Canon>> {
                     ("files", Canon::Int(c.files.into())),
                 ])
             })
-            .collect(),
-    )
+            .collect()))
 }
 
 /// A `store.cached` entry's `value`: the commit rows a run stored.
@@ -525,8 +565,8 @@ fn collect_git(
     writes: &mut Vec<(PathBuf, Vec<Canon>)>,
     cache_dir: &mut bool,
 ) -> Option<Result<Vec<Canon>, String>> {
-    let head = match run_git(&src.repo, &["rev-parse", "HEAD"], false)? {
-        Ok(out) => out.trim().to_owned(),
+    let head = match run_git(&src.repo, &["rev-parse", "HEAD"])? {
+        Ok(out) => py_strip(&out).to_owned(),
         Err(text) => return Some(Err(text)),
     };
     let key = careerbrew_vault::helpers::digest(&[
@@ -551,12 +591,14 @@ fn collect_git(
                 "--pretty=format:%H%x1f%aI%x1f%ae%x1f%s",
                 "--numstat",
             ],
-            true,
         )? {
             Ok(out) => out,
             Err(text) => return Some(Err(text)),
         };
-        let items = parse_log(&out, &src.name, &src.authors)?;
+        let items = match parse_log(&out, &src.name, &src.authors)? {
+            Ok(items) => items,
+            Err(text) => return Some(Err(text)),
+        };
         writes.push((file, items.clone()));
         items
     };
@@ -591,9 +633,10 @@ fn has_float(value: &Canon) -> bool {
     }
 }
 
-/// The stored rows' ids, or None when a row is one this port does not read
-/// or write back the same way, or an id is stored twice.
-fn stored(store: &careerbrew_vault::store::Store<'_>, path: &Path) -> Option<Vec<(String, Canon)>> {
+/// `store.read_jsonl` of a file: every row a map with a string `id`. None
+/// when Python could split or read a line another way (a raw line end
+/// `json.dumps` never writes), or would raise on a row before any write.
+fn jsonl_rows(store: &careerbrew_vault::store::Store<'_>, path: &Path) -> Option<Vec<(String, Canon)>> {
     match std::fs::symlink_metadata(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
         Ok(meta) if meta.is_file() => {}
@@ -609,25 +652,130 @@ fn stored(store: &careerbrew_vault::store::Store<'_>, path: &Path) -> Option<Vec
             continue;
         }
         let row = careerbrew_vault::json_yaml::json_read(line).ok()?;
-        if !matches!(row, Canon::Map(_)) || has_float(&row) {
+        if !matches!(row, Canon::Map(_)) {
             return None;
         }
         let Some(Canon::Str(id)) = get(&row, "id") else {
             return None;
         };
-        let id = id.clone();
-        // Python's `==` reads 1 and True (or 1 and 1.0) as equal.
-        for field in VERSION_FIELDS {
-            if matches!(get(&row, field), Some(Canon::Int(_) | Canon::Float(_))) {
-                return None;
-            }
-        }
-        if rows.iter().any(|(have, _)| *have == id) {
-            return None;
-        }
-        rows.push((id, row));
+        rows.push((id.clone(), row));
     }
     Some(rows)
+}
+
+/// A version field the vault store's `!=` and Python's `!=` could judge
+/// differently: a number (Python reads 1, 1.0 and True as equal) or a list
+/// or map (Python's dict `==` ignores key order).
+fn loose(value: Option<&Canon>) -> bool {
+    matches!(
+        value,
+        Some(Canon::Int(_) | Canon::Float(_) | Canon::List(_) | Canon::Map(_))
+    )
+}
+
+/// True when `store.upsert_jsonl` would compare or rewrite these rows in a
+/// way this port does not spell as Python does: a version field compared
+/// loosely, or a float it writes. None for a row with no text `id`.
+fn upsert_odd(have: &[(String, Canon)], found: &[Canon], seal: bool) -> Option<bool> {
+    let mut last: Vec<(&str, &Canon)> = Vec::new();
+    for row in found {
+        let Some(Canon::Str(id)) = get(row, "id") else {
+            return None;
+        };
+        match last.iter_mut().find(|(known, _)| *known == id) {
+            Some(slot) => slot.1 = row,
+            None => last.push((id, row)),
+        }
+    }
+    let mut rewrite = have
+        .iter()
+        .enumerate()
+        .any(|(n, (id, _))| have[..n].iter().any(|(other, _)| other == id));
+    for (id, row) in &last {
+        let Some((_, old)) = have.iter().rev().find(|(known, _)| known == id) else {
+            rewrite |= seal;
+            continue;
+        };
+        for field in VERSION_FIELDS {
+            let (a, b) = (get(old, field), get(row, field));
+            if loose(a) || loose(b) {
+                return Some(true);
+            }
+            if a.unwrap_or(&Canon::Null) != b.unwrap_or(&Canon::Null) {
+                rewrite = true;
+            }
+        }
+    }
+    // New rows are always written; stored ones only when the file is.
+    Some(found.iter().any(has_float) || (rewrite && have.iter().any(|(_, row)| has_float(row))))
+}
+
+/// `feed.evidence_items`: the feed's rows a rule marked evidence that are
+/// not personal, as `feed.as_evidence` turns them into evidence. None for a
+/// row Python would raise on or store another way.
+fn feed_evidence(rows: &[(String, Canon)]) -> Option<Vec<Canon>> {
+    let mut out = Vec::new();
+    for (id, row) in rows {
+        if !canon_truthy(get(row, "evidence")) || canon_truthy(get(row, "personal")) {
+            continue;
+        }
+        let (Some(Canon::Str(title)), Some(at @ Canon::Str(_)), Some(Canon::Str(source))) =
+            (get(row, "title"), get(row, "at"), get(row, "source"))
+        else {
+            return None;
+        };
+        let mut tags: Vec<String> = tags_for(title);
+        match get(row, "tags") {
+            None | Some(Canon::Null) => {}
+            Some(Canon::List(items)) => {
+                for item in items {
+                    let Canon::Str(tag) = item else {
+                        return None;
+                    };
+                    tags.push(tag.clone());
+                }
+            }
+            Some(_) => return None,
+        }
+        tags.sort();
+        tags.dedup();
+        let url = get(row, "url").cloned().unwrap_or(Canon::Str(String::new()));
+        let origin = get(row, "origin")
+            .cloned()
+            .unwrap_or(Canon::Str("user".to_owned()));
+        let kind = if source == "pagerduty" { "pagerduty" } else { "feed" };
+        out.push(map(vec![
+            ("id", Canon::Str(id.clone())),
+            ("kind", Canon::Str(kind.to_owned())),
+            ("title", Canon::Str(title.clone())),
+            ("at", at.clone()),
+            ("url", url),
+            ("tags", Canon::List(tags.into_iter().map(Canon::Str).collect())),
+            ("origin", origin),
+            ("feed_source", Canon::Str(source.clone())),
+        ]));
+    }
+    Some(out)
+}
+
+/// The feed rows `memory_sync` reads the way Python does: the fields its
+/// `candidates`, `personal_ids` and `targets` read are text, true or false,
+/// or a list of text, where the native port reads them the same way.
+fn feed_rows_ok(rows: &[(String, Canon)]) -> bool {
+    rows.iter().all(|(_, row)| {
+        let text = |key| matches!(get(row, key), None | Some(Canon::Null | Canon::Str(_)));
+        let flag = |key| matches!(get(row, key), None | Some(Canon::Null | Canon::Bool(_)));
+        let texts = |key| match get(row, key) {
+            None | Some(Canon::Null) => true,
+            Some(Canon::List(items)) => items.iter().all(|i| matches!(i, Canon::Str(_))),
+            _ => false,
+        };
+        flag("personal")
+            && ["triage", "title", "source", "url", "channel", "at"]
+                .into_iter()
+                .all(text)
+            && texts("team")
+    })
 }
 
 /// Python's truth value of a stored field.
@@ -706,18 +854,62 @@ fn item_of(row: &Canon) -> Option<Value> {
         "title": text("title")?,
         "url": text("url")?,
         "repo": text("repo")?,
+        "channel": text("channel")?,
+        "kind": text("kind")?,
     }))
 }
 
-/// The plan `memory_sync.sync_out` builds when it may write (a terminal and
-/// `project_memory_sync` on): Some(true) when it is empty, so no note, lock
-/// or state file is written; Some(false) when it is not. `rows` holds every
-/// stored and found evidence row. None refuses.
-fn memory_plan_empty(
+/// A notes file path `memory_sync._path` and `_key` read the way the native
+/// port does: `~` or `~/...` only, no `.` or `..` part, and (when it exists
+/// outside the data folder) a regular UTF-8 file, as Python's
+/// `errors="replace"` read and Rust's lossy read agree only on UTF-8.
+fn notes_file_ok(root: &Path, memory: &str) -> bool {
+    if memory.starts_with('~') && !memory.starts_with("~/") {
+        return false;
+    }
+    let path = Path::new(memory);
+    if path
+        .components()
+        .any(|c| matches!(c, std::path::Component::CurDir | std::path::Component::ParentDir))
+    {
+        return false;
+    }
+    let full = if let Some(rest) = memory.strip_prefix("~/") {
+        match std::env::var("HOME") {
+            Ok(home) => Path::new(&home).join(rest),
+            Err(_) => return false,
+        }
+    } else if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        root.join(path)
+    };
+    match std::fs::metadata(&full) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => true,
+        Ok(meta) if meta.is_file() => {
+            let inside = full
+                .canonicalize()
+                .ok()
+                .zip(root.canonicalize().ok())
+                .is_some_and(|(file, root)| file.starts_with(root));
+            inside || std::fs::read(&full).is_ok_and(|bytes| String::from_utf8(bytes).is_ok())
+        }
+        _ => false,
+    }
+}
+
+/// The inputs `memory_sync.sync_out` reads when it may write (a terminal and
+/// `project_memory_sync` on), checked before any write: the projects, the
+/// priority patterns, and every recent work item (`rows`: the stored and
+/// found evidence rows, and the feed's rows) that matches a project with a
+/// notes file. None when one is a form the native port could read another
+/// way.
+fn memory_inputs_ok(
     root: &Path,
     settings: &serde_json::Map<String, Value>,
     rows: &[&Canon],
-) -> Option<bool> {
+    feed: &[(String, Canon)],
+) -> Option<()> {
     match settings.get("project_priority") {
         None | Some(Value::Null) => {}
         Some(Value::Array(items)) if items.iter().all(Value::is_string) => {}
@@ -725,7 +917,7 @@ fn memory_plan_empty(
     }
     let every = careerbrew_projects::projects::load(root).ok()?;
     let projects = match &every {
-        Value::Null => return Some(true),
+        Value::Null => return Some(()),
         Value::Object(projects) => projects,
         _ => return None,
     };
@@ -733,15 +925,20 @@ fn memory_plan_empty(
         let Value::Object(fields) = project else {
             return None;
         };
-        for key in ["memory", "parent"] {
+        for key in ["memory", "parent", "archived_at"] {
             if !matches!(fields.get(key), None | Some(Value::Null | Value::String(_))) {
                 return None;
             }
         }
     }
     if projects.is_empty() {
-        return Some(true);
+        return Some(());
     }
+    let feed_items: Vec<&Canon> = feed
+        .iter()
+        .map(|(_, row)| row)
+        .filter(|row| !matches!(get(row, "triage"), Some(Canon::Str(t)) if t == "noise"))
+        .collect();
     let mut globs = BTreeMap::new();
     for entry in careerbrew_projects::project_priority::entries(root).ok()? {
         let name = entry.get("name")?.as_str()?.to_owned();
@@ -754,7 +951,7 @@ fn memory_plan_empty(
         globs.insert(name, patterns);
     }
     let cut = careerbrew_feed::now() - chrono::Duration::days(NOTE_DAYS);
-    for row in rows {
+    for row in rows.iter().copied().chain(feed_items) {
         if canon_truthy(get(row, "personal")) {
             continue;
         }
@@ -782,10 +979,12 @@ fn memory_plan_empty(
             {
                 continue;
             }
-            return Some(false);
+            if !notes_file_ok(root, &memory) {
+                return None;
+            }
         }
     }
-    Some(true)
+    Some(())
 }
 
 /// The usual `work collect`; None refuses.
@@ -800,24 +999,24 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     if store.encryption_enabled() && !context.key_file.is_file() {
         return None;
     }
-    for rel in [
-        "plugins.lock.json",
-        "work/connectors.yaml",
-        "work/feed/events.jsonl",
-    ] {
-        if !absent(&root.join(rel)) {
-            return None;
-        }
+    if !absent(&root.join("plugins.lock.json")) {
+        return None;
     }
     let terms = careerbrew_career::linkedin::sensitive_terms().ok()?;
-    let sources = read_yaml(root, "work/sources.yaml")?;
-    let items: &[Canon] = match get(&sources, "sources") {
-        None => &[],
-        Some(Canon::List(items)) => items,
-        Some(_) => return None,
-    };
+    // `evidence.sources_list`: the sources, then the connectors, both "user".
+    let mut items: Vec<Canon> = Vec::new();
+    for (rel, key) in [
+        ("work/sources.yaml", "sources"),
+        ("work/connectors.yaml", "connectors"),
+    ] {
+        match get(&read_yaml(root, rel)?, key) {
+            None => {}
+            Some(Canon::List(list)) => items.extend(list.iter().cloned()),
+            Some(_) => return None,
+        }
+    }
     let mut wanted = Vec::new();
-    for item in items {
+    for item in &items {
         if !matches!(item, Canon::Map(_)) {
             return None;
         }
@@ -827,6 +1026,9 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
         match kind.as_str() {
             "gh" => wanted.push(Want::Gh(source(item)?)),
             "git" => wanted.push(Want::Git(git_source(item)?)),
+            // `collect_command` with no plugin installed: the user's own
+            // source names no plugin that may run commands.
+            "command" => wanted.push(Want::Command),
             other if RUN_KINDS.contains(&other) => return None,
             _ => {}
         }
@@ -844,9 +1046,15 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     };
     let pages = flag("run_pages")?;
     let memory_sync = flag("project_memory_sync")?;
+    // `may_show_business`: a terminal (no plugin policy, no web request here).
+    let allowed = ctx.env.stdout_is_terminal;
 
     let path = root.join("work").join("evidence.jsonl");
-    let have = stored(&store, &path)?;
+    let have = jsonl_rows(&store, &path)?;
+    let feed = jsonl_rows(&store, &root.join("work/feed/events.jsonl"))?;
+    if !feed_rows_ok(&feed) {
+        return None;
+    }
     let mut found: Vec<Canon> = Vec::new();
     let mut reasons: Vec<(&'static str, String)> = Vec::new();
     let mut cache_writes: Vec<(PathBuf, Vec<Canon>)> = Vec::new();
@@ -858,9 +1066,17 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
                 "git",
                 collect_git(src, root, &store, &mut cache_writes, &mut cache_dir)?,
             ),
+            Want::Command => (
+                "command",
+                Err(
+                    "command sources from user need `careerbrew plugin add <src> --allow-exec`"
+                        .to_owned(),
+                ),
+            ),
         };
         match result {
-            Ok(rows) => found.extend(rows),
+            // Personal events never become evidence (issue #72).
+            Ok(rows) => found.extend(rows.into_iter().filter(|row| !canon_truthy(get(row, "personal")))),
             Err(text) => {
                 let text: String = careerbrew_policy::outputs::redact(&text, &terms)
                     .chars()
@@ -870,6 +1086,7 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
+    found.extend(feed_evidence(&feed)?);
     let at = careerbrew_feed::now_utc()
         .format("%Y-%m-%dT%H:%M:%S+00:00")
         .to_string();
@@ -881,16 +1098,25 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
             ));
         }
     }
-    // `_memory_notes` builds its plan only when business text may show.
-    if memory_sync && ctx.env.stdout_is_terminal {
+    // A sealed evidence file is rewritten for every new row.
+    if upsert_odd(&have, &found, store.encryption_enabled())? {
+        return None;
+    }
+    // `sync_out` builds its plan only when business text may show.
+    if memory_sync && allowed {
+        // `candidates` reads `personal` as Python truth, the port as `true`.
+        let odd = have.iter().map(|(_, row)| row).chain(found.iter()).any(|row| {
+            !matches!(get(row, "personal"), None | Some(Canon::Null | Canon::Bool(_)))
+        });
+        if odd {
+            return None;
+        }
         let rows: Vec<&Canon> = have
             .iter()
             .map(|(_, row)| row)
             .chain(found.iter())
             .collect();
-        if !memory_plan_empty(root, &settings, &rows)? {
-            return None;
-        }
+        memory_inputs_ok(root, &settings, &rows, &feed)?;
     }
 
     // Everything is read: now the writes and events, in Python's order.
@@ -919,7 +1145,11 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     }
     let (added, _replaced) = store.upsert_jsonl(&path, &found, VERSION_FIELDS).ok()?;
     let new = i64::try_from(added).ok()?;
-    let total = i64::try_from(have.len()).ok()? + new;
+    // `len(have)`: the stored ids, each once.
+    let mut ids: Vec<&str> = have.iter().map(|(id, _)| id.as_str()).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    let total = i64::try_from(ids.len()).ok()? + new;
     let errors = i64::try_from(reasons.len()).ok()?;
     emit(
         ctx,
@@ -930,15 +1160,46 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
             ("status", F::S("ok")),
         ],
     );
+    let memory = careerbrew_memory::memory_sync::sync_out(root, allowed).ok()?;
+    let count = |key: &str| memory.get(key).and_then(Value::as_i64).unwrap_or(0);
+    let (notes, projects, removed, failed) = (
+        count("notes"),
+        count("projects"),
+        count("removed"),
+        count("errors"),
+    );
+    if removed > 0 {
+        emit(
+            ctx,
+            "work.memory.forget",
+            &[("dropped", F::I(removed)), ("status", F::S("ok"))],
+        );
+    }
+    if notes > 0 || failed > 0 {
+        emit(
+            ctx,
+            "work.memory.out",
+            &[
+                ("errors", F::I(failed)),
+                ("notes", F::I(notes)),
+                ("projects", F::I(projects)),
+                ("status", F::S(if failed > 0 { "error" } else { "ok" })),
+            ],
+        );
+    }
     let line = format!("evidence: {new} new, {total} total, {errors} source error(s)");
     let texts: Vec<String> = reasons.iter().map(|(_, text)| text.clone()).collect();
+    let memory_parts = memory_parts(notes, projects, removed);
     let stdout = if pages {
-        let page = page(new, total, &texts);
+        let page = page(new, total, &texts, &memory_parts, notes, removed);
         finish(ctx, &page, &terms)?
     } else {
         let mut out = say(&line, &terms);
         for reason in &texts {
             out.push_str(&say(&format!("  source error {reason}"), &terms));
+        }
+        for part in &memory_parts {
+            out.push_str(&say(&format!("project memory: {part}"), &terms));
         }
         out
     };
@@ -963,6 +1224,20 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
         emit_event: false,
     })
 }
+
+/// The project memory lines `_memory_notes` prints and `runs.work_collect`
+/// joins into its "Updated project memory files" item.
+fn memory_parts(notes: i64, projects: i64, removed: i64) -> Vec<String> {
+    let mut parts = Vec::new();
+    if notes > 0 {
+        parts.push(format!("{notes} note(s) written to {projects} project(s)"));
+    }
+    if removed > 0 {
+        parts.push(format!("{removed} note(s) of events now personal removed"));
+    }
+    parts
+}
+
 
 #[derive(Default)]
 struct Item {
@@ -1018,13 +1293,13 @@ fn command_in(text: &str) -> String {
 /// The `([^()]+)` group after `fix:`, with the regex's backtracking: the
 /// longest text with no parenthesis after the spaces and an optional `run `.
 fn fix_capture(after: &str) -> Option<&str> {
-    let rest = after.trim_start_matches(char::is_whitespace);
+    let rest = after.trim_start_matches(py_space);
     let group = |text: &str| -> Option<usize> {
         let end = text.find(['(', ')']).unwrap_or(text.len());
         (end > 0).then_some(end)
     };
     if let Some(tail) = rest.strip_prefix("run") {
-        let spaces = tail.len() - tail.trim_start_matches(char::is_whitespace).len();
+        let spaces = tail.len() - tail.trim_start_matches(py_space).len();
         if spaces > 0 {
             let body = &tail[spaces..];
             if let Some(end) = group(body) {
@@ -1046,23 +1321,38 @@ fn fix_capture(after: &str) -> Option<&str> {
     Some(&after[..end])
 }
 
-/// `str.strip()` for the text this port reads (checked by `odd_text`).
+/// `str.strip()`.
 fn py_strip(text: &str) -> &str {
-    text.trim_matches(char::is_whitespace)
+    text.trim_matches(py_space)
 }
 
-/// `runs.work_collect` with no memory notes.
-fn page(new: i64, total: i64, reasons: &[String]) -> Page {
+/// `runs.work_collect`.
+fn page(
+    new: i64,
+    total: i64,
+    reasons: &[String],
+    memory_parts: &[String],
+    notes: i64,
+    removed: i64,
+) -> Page {
     let errors = i64::try_from(reasons.len()).unwrap_or(0);
     let evidence = format!("{new} new, {total} total, {errors} source error(s)");
     let headline = format!("evidence: {evidence}");
-    let done = vec![Item {
+    let mut done = vec![Item {
         label: "Collected work evidence".into(),
         id: "collect".into(),
         evidence,
         command: COMMAND.into(),
         ..Item::default()
     }];
+    if !memory_parts.is_empty() {
+        done.push(Item {
+            label: "Updated project memory files".into(),
+            id: "memory".into(),
+            evidence: memory_parts.join("; "),
+            ..Item::default()
+        });
+    }
     let mut blockers = Vec::new();
     for (n, reason) in reasons.iter().enumerate() {
         let (kind, why) = match reason.split_once(": ") {
@@ -1116,8 +1406,8 @@ fn page(new: i64, total: i64, reasons: &[String]) -> Page {
             ("new", new),
             ("total", total),
             ("source_errors", errors),
-            ("memory_notes", 0),
-            ("memory_removed", 0),
+            ("memory_notes", notes),
+            ("memory_removed", removed),
         ],
         headline,
     }
@@ -1327,7 +1617,11 @@ fn s(text: &str, terms: &[String]) -> Json {
 
 /// `report._clean`: `privacy.redact(" ".join(text.split()))[:300]`.
 fn clean(text: &str, terms: &[String]) -> String {
-    let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let joined = text
+        .split(py_space)
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
     careerbrew_policy::outputs::redact(&joined, terms)
         .chars()
         .take(300)

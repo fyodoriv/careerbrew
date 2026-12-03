@@ -1046,10 +1046,9 @@ fn assert_refused_tty(h: &Home, args: &[&str], label: &str) {
 }
 
 /// rust-28 (#505): `work collect` on a terminal with a projects file. The
-/// project memory plan is built as `memory_sync.sync_out` builds it; an
-/// empty plan (no project with a notes file matches, or the match's notes
-/// file is a `MEMORY.md` index) is served natively. A plan that would
-/// write a note still goes to Python.
+/// project memory plan is built and written as `memory_sync.sync_out`
+/// does it (rust-28p): no project with a notes file, a `MEMORY.md` index,
+/// and a note whose folder cannot be made are all served natively.
 #[test]
 fn work_collect_on_a_terminal_with_projects() {
     strict(NOW);
@@ -1098,5 +1097,284 @@ fn work_collect_on_a_terminal_with_projects() {
         ],
     );
     fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
-    assert_refused_tty(&h, &["work", "collect"], "terminal, a note to write");
+    no_python(&mut h);
+    // The note's folder cannot be made: both sides count one error and
+    // keep the file's record in `work/memory-sync.json` (rust-28p).
+    assert_same_tty(&h, &["work", "collect"], "terminal, a note it cannot write");
+
+    // A `~user/` notes path: `expanduser` reads the password database,
+    // which the native side does not; it still hands the run to Python.
+    let mut h = home(
+        "rust28p-collect-tty-user",
+        &[
+            ZONE,
+            PLAIN,
+            GH_SOURCE,
+            (
+                "work/projects.yaml",
+                "projects:\n  synth:\n    memory: ~synth-user/notes.md\n    sources:\n    - kind: repo\n      ref: synth/repo\n",
+            ),
+        ],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    assert_refused_tty(&h, &["work", "collect"], "terminal, a ~user notes path");
+}
+
+/// A projects file whose project keeps its notes in the data folder.
+const NOTES_PROJECT: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  synth:\n    memory: notes/synth.md\n    sources:\n    - kind: repo\n      ref: synth/repo\n",
+);
+
+/// rust-28p (#452): the note writer of `memory_sync.sync_out` runs
+/// natively on a terminal: a new notes file (run pages on and off), a file
+/// with the owner's own text, and a second run that writes nothing new.
+#[test]
+fn work_collect_writes_project_notes_on_a_terminal() {
+    strict(NOW);
+    let mut h = home(
+        "rust28p-collect-notes-on",
+        &[ZONE, PLAIN, GH_SOURCE, NOTES_PROJECT],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    no_python(&mut h);
+    assert_same_tty(&h, &["work", "collect"], "terminal, a new notes file");
+
+    let mut h = home(
+        "rust28p-collect-notes-off",
+        &[COLLECT, PLAIN, GH_SOURCE, NOTES_PROJECT],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    no_python(&mut h);
+    assert_same_tty(&h, &["work", "collect"], "terminal, pages off");
+
+    let mut h = home(
+        "rust28p-collect-notes-owner",
+        &[
+            ZONE,
+            PLAIN,
+            GH_SOURCE,
+            NOTES_PROJECT,
+            ("notes/synth.md", "# Synth\n\nThe owner's own line.\n"),
+        ],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    no_python(&mut h);
+    assert_same_tty(&h, &["work", "collect"], "terminal, the owner's notes file");
+
+    // A second run: the first (Python) run's notes and state are kept, and
+    // both sides find nothing new to write.
+    let mut h = home(
+        "rust28p-collect-notes-again",
+        &[ZONE, PLAIN, GH_SOURCE, NOTES_PROJECT],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    no_python(&mut h);
+    let first = observe_tty(&h, &["work", "collect"], &Side::Python);
+    assert_eq!(first.code, Some(0), "{first:?}");
+    for rel in [
+        "notes/synth.md",
+        "work/memory-sync.json",
+        "work/evidence.jsonl",
+    ] {
+        if let Ok(text) = std::fs::read_to_string(h.data.join(rel)) {
+            add_data(&h, rel, &text);
+        }
+    }
+    assert_same_tty(&h, &["work", "collect"], "terminal, a second run");
+}
+
+/// Work feed rows: two marked as evidence (one a PagerDuty page), one
+/// personal, and one that is not evidence.
+const FEED: (&str, &str) = (
+    "work/feed/events.jsonl",
+    "{\"id\": \"feed:pd-1\", \"source\": \"pagerduty\", \"title\": \"Resolved incident: latency\", \"at\": \"2026-11-19T10:00:00+00:00\", \"evidence\": true, \"tags\": [\"oncall\", \"oncall\"]}\n{\"id\": \"feed:sl-1\", \"source\": \"slack\", \"title\": \"design review notes\", \"at\": \"2026-11-19T11:00:00+00:00\", \"evidence\": true, \"url\": \"https://example.test/synth/1\", \"origin\": \"synth-plugin\"}\n{\"id\": \"feed:sl-2\", \"source\": \"slack\", \"title\": \"lunch plans\", \"at\": \"2026-11-19T12:00:00+00:00\", \"evidence\": true, \"personal\": true}\n{\"id\": \"feed:sl-3\", \"source\": \"slack\", \"title\": \"a question\", \"at\": \"2026-11-19T13:00:00+00:00\", \"evidence\": false}\n",
+);
+
+/// rust-28p (#452): the work feed's evidence rows (`feed.evidence_items`)
+/// are added natively, with their tags, kind and origin; personal rows stay
+/// out. A stored row is not added again.
+#[test]
+fn work_collect_adds_the_feed_evidence() {
+    strict(NOW);
+    let mut h = home("rust28p-collect-feed", &[COLLECT, PLAIN, GH_SOURCE, FEED]);
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    no_python(&mut h);
+    assert_same(&h, &["work", "collect"], true, "feed evidence");
+
+    let mut h = home("rust28p-collect-feed-only", &[ZONE, PLAIN, FEED]);
+    no_python(&mut h);
+    assert_same(&h, &["work", "collect"], true, "feed evidence, no source");
+
+    let mut h = home(
+        "rust28p-collect-feed-stored",
+        &[
+            COLLECT,
+            PLAIN,
+            FEED,
+            (
+                "work/evidence.jsonl",
+                "{\"id\": \"feed:pd-1\", \"kind\": \"pagerduty\", \"title\": \"Resolved incident: latency\"}\n",
+            ),
+        ],
+    );
+    no_python(&mut h);
+    assert_same(&h, &["work", "collect"], true, "feed evidence, stored");
+
+    // On a terminal with a notes project, the feed's rows reach the notes.
+    let mut h = home(
+        "rust28p-collect-feed-notes",
+        &[ZONE, PLAIN, GH_SOURCE, FEED, NOTES_PROJECT],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    no_python(&mut h);
+    assert_same_tty(&h, &["work", "collect"], "feed evidence, notes");
+}
+
+/// rust-28p (#452): a `command` source with no plugin to run it, in
+/// `sources.yaml` and in `connectors.yaml`, records Python's error line;
+/// a kind no collector knows is skipped. A real connector still goes to
+/// Python.
+#[test]
+fn work_collect_reads_command_sources_and_connectors() {
+    strict(NOW);
+    let mut h = home(
+        "rust28p-collect-command",
+        &[
+            COLLECT,
+            PLAIN,
+            (
+                "work/sources.yaml",
+                "sources:\n- kind: command\n  run: synth-tool\n- kind: gh\n",
+            ),
+        ],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    no_python(&mut h);
+    assert_same(&h, &["work", "collect"], true, "command source");
+
+    let mut h = home(
+        "rust28p-collect-connectors",
+        &[
+            ZONE,
+            PLAIN,
+            GH_SOURCE,
+            (
+                "work/connectors.yaml",
+                "connectors:\n- kind: command\n  run: synth-tool\n- kind: unknown-synth\n",
+            ),
+        ],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    no_python(&mut h);
+    assert_same(&h, &["work", "collect"], true, "connectors file");
+
+    // A real connector needs HTTPS and a secret store: still Python's.
+    let h = home(
+        "rust28p-collect-jira",
+        &[
+            COLLECT,
+            PLAIN,
+            (
+                "work/connectors.yaml",
+                "connectors:\n- kind: jira\n  base_url: https://jira.example.test\n",
+            ),
+        ],
+    );
+    let seen = observe(&h, &["work", "collect"], &Side::Native);
+    assert_eq!(seen.code, Some(64), "a connector source: {seen:?}");
+}
+
+/// rust-28p (#452): odd `gh` answers handled as Python handles them: line
+/// ends translated, a missing field (`KeyError`), a number that is a bool
+/// or a string, a `gh` killed by a signal, and stored rows with one id
+/// twice.
+#[test]
+fn work_collect_handles_odd_gh_answers() {
+    strict(NOW);
+    let cases: [(&str, String); 5] = [
+        (
+            "crlf",
+            "printf '[{\"number\": 3, \"title\": \"fix: a\", \"url\": \"u\", \"createdAt\": \"2026-11-19T10:00:00Z\"}]\\r\\n'"
+                .to_owned(),
+        ),
+        (
+            "no number",
+            gh(
+                r#"[{"title": "fix: a", "url": "u", "createdAt": "2026-11-19T10:00:00Z"}]"#,
+                0,
+            ),
+        ),
+        (
+            "no url",
+            gh(
+                r#"[{"number": 4, "title": "fix: a", "createdAt": "2026-11-19T10:00:00Z"}]"#,
+                0,
+            ),
+        ),
+        (
+            "odd numbers",
+            gh(
+                r#"[{"number": true, "title": "a", "url": "u", "createdAt": "x"}, {"number": "9", "title": "b", "url": null, "createdAt": 5, "state": null}]"#,
+                0,
+            ),
+        ),
+        ("killed", "printf 'x\\r\\n' >&2; kill -9 $$".to_owned()),
+    ];
+    for (label, body) in cases {
+        let mut h = home("rust28p-collect-odd-gh", &[COLLECT, PLAIN, GH_SOURCE]);
+        fake_tools(&mut h, &[("gh", &body)]);
+        no_python(&mut h);
+        assert_same(&h, &["work", "collect"], true, label);
+    }
+
+    let mut h = home(
+        "rust28p-collect-dup-ids",
+        &[
+            ZONE,
+            PLAIN,
+            GH_SOURCE,
+            (
+                "work/evidence.jsonl",
+                "{\"id\": \"note:x\", \"kind\": \"note\", \"title\": \"a\"}\n{\"id\": \"note:x\", \"kind\": \"note\", \"title\": \"b\"}\n",
+            ),
+        ],
+    );
+    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
+    no_python(&mut h);
+    assert_same(&h, &["work", "collect"], true, "stored duplicate ids");
+}
+
+/// rust-28p (#452): a `git` log whose header has too few fields (Python's
+/// `ValueError` text), and one with a form feed that `splitlines` breaks
+/// on.
+#[test]
+fn work_collect_handles_odd_git_logs() {
+    strict(NOW);
+    const SOURCES: (&str, &str) = (
+        "work/sources.yaml",
+        "sources:\n- kind: git\n  path: /nonexistent-synthetic/repo\n",
+    );
+    for (label, log, cached) in [
+        (
+            "short header",
+            "aaaa\u{1f}2026-11-19T10:00:00+00:00\u{1f}me@example.test\n",
+            false,
+        ),
+        (
+            "line breaks",
+            "aaaa\u{1f}2026-11-19T10:00:00+00:00\u{1f}me@example.test\u{1f}fix: one\u{0c}two\n1\t1\ta.txt\n",
+            true,
+        ),
+    ] {
+        let mut h = home("rust28p-collect-odd-git", &[COLLECT, PLAIN, SOURCES]);
+        fake_tools(&mut h, &[("git", FAKE_GIT)]);
+        std::fs::write(h._dir.path().join("fake-bin/git-log.txt"), log).unwrap();
+        no_python(&mut h);
+        if cached {
+            assert_same_cached(&h, &["work", "collect"], label);
+        } else {
+            assert_same(&h, &["work", "collect"], true, label);
+        }
+    }
 }
