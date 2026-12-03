@@ -3623,6 +3623,24 @@ installed plugin (Python then reads the source), saved sources that
 `work linkedin` run (a model call). Both routes stay in the narrow row.
 Parity cases: `crates/cbcli/tests/step_rust28absorb.rs`.
 
+**rust-28n projects (2026-12-02, #452,
+`crates/cbcli/src/steps/rust28absorb_link.rs`):** the agent's absorb run
+now also takes a link, a local file or an `owner/repo` ref. Rust ports
+`research.detect` and `_tokens`, `projects._source_ref` and `no_reader`
+(Python's `urlsplit` rules for the host, GitHub item links cut to
+`/pull/N`, `docs.google.com` and Slack archive ids, a sign-in link kept as a
+reference), and runs beside saved links that `normalize_sources` would keep
+as they are. `work project import` now takes non-ASCII CSV and JSON text
+(Python's Unicode `strip()`, `\s` and `lower()`) and JSON integers,
+booleans and nulls. Still Python (exit 64): an installed plugin, a terminal
+run that reads a source (or a doc file with no project name), a bracketed
+or `%` host, a `~user` path, a ref Python cannot tell (`ReadError`), saved
+sources that `normalize_sources` would rewrite, a JSON float or object, a
+non-ASCII ignored column name, a value PyYAML would escape, and a cased
+letter at or above U+0530 whose lowercase form Rust may write another way.
+Parity cases: `crates/cbcli/tests/step_rust28absorb.rs` and
+`crates/cbcli/tests/step_rust28ework.rs`.
+
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
 
 **rust-28e2 (`crates/cbcli/src/steps/rust28e2.rs`):** `day.sessions-page` (US-115) routes native, in all three forms: the host session list on stdin, `--save-url` and `--show-url`. It ports `daypage.parse` (every error message), `daypage.build` over `careerbrew_workday`'s session listing and open questions, `runs.day_sessions`, and the run page writer (`report.render`, the summary JSON, `latest.*`, pruning and the `report.write` event). The console script reads a piped stdin before it starts the binary and hands the same bytes to Python on a refusal (`NATIVE_STDIN` in `cli.py`). It refuses (exit 64) a redaction input, a host document Python's `json` could read another way (a surrogate escape, a duplicate key, a raw or odd control character, a malformed number), a non-ASCII unknown key, a session or question value of an unexpected type, and a non-boolean `run_pages`. Parity cases: `crates/cbcli/tests/step_rust28e2.rs`.

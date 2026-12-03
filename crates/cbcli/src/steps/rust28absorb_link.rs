@@ -1,0 +1,334 @@
+//! The ref reading of `work project absorb` for every kind (#452, rust-28n):
+//! `research.detect` (links, files and `owner/repo` too), `research._tokens`,
+//! `projects._source_ref` and `projects.no_reader`, over the printable ASCII
+//! refs Python reads the same way.
+//!
+//! Links follow Python 3.12's `urllib.parse.urlsplit` and `hostname`. A link
+//! with `[` or `]` in its host part (Python may raise "Invalid IPv6 URL") or
+//! a `%` in its host (a zone Python keeps in its case) refuses, and so does
+//! a path that `pathlib` reads another way (`~user`, a trailing `/` or
+//! `/.`). None in every function means: refuse (exit 64), Python runs it.
+use super::{channel_id, printable};
+use std::path::PathBuf;
+
+/// `projects.SIGN_IN_HOSTS`: links that open a sign-in page.
+const SIGN_IN_HOSTS: [&str; 8] = [
+    "docs.google.com",
+    "drive.google.com",
+    "outlook.office.com",
+    "outlook.office365.com",
+    "outlook.live.com",
+    "sharepoint.com",
+    "teams.microsoft.com",
+    "slack.com",
+];
+
+/// The parts of `urlsplit` that `research` reads.
+struct Split<'a> {
+    scheme: String,
+    netloc: &'a str,
+    path: &'a str,
+}
+
+/// `urllib.parse.urlsplit(url)` for printable ASCII text with no leading
+/// space; None for anything else and for brackets in the host part.
+fn urlsplit(url: &str) -> Option<Split<'_>> {
+    if !printable(url) || url.starts_with(' ') {
+        return None;
+    }
+    let mut rest = url;
+    let mut scheme = String::new();
+    if let Some(at) = url.find(':') {
+        let head = &url[..at];
+        let ok = |c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.');
+        if at > 0 && head.as_bytes()[0].is_ascii_alphabetic() && head.chars().all(ok) {
+            scheme = head.to_ascii_lowercase();
+            rest = &url[at + 1..];
+        }
+    }
+    let mut netloc = "";
+    if let Some(after) = rest.strip_prefix("//") {
+        let end = after
+            .find(|c| matches!(c, '/' | '?' | '#'))
+            .unwrap_or(after.len());
+        netloc = &after[..end];
+        rest = &after[end..];
+        if netloc.contains('[') || netloc.contains(']') {
+            return None;
+        }
+    }
+    let rest = rest.split('#').next().unwrap_or("");
+    let path = rest.split('?').next().unwrap_or("");
+    Some(Split {
+        scheme,
+        netloc,
+        path,
+    })
+}
+
+/// `SplitResult.hostname`: Some(None) for no host; None for a `%` zone.
+fn hostname(netloc: &str) -> Option<Option<String>> {
+    let info = netloc.rsplit_once('@').map_or(netloc, |(_, h)| h);
+    let host = info.split_once(':').map_or(info, |(h, _)| h);
+    if host.is_empty() {
+        return Some(None);
+    }
+    if host.contains('%') {
+        return None;
+    }
+    Some(Some(host.to_ascii_lowercase()))
+}
+
+/// `[p for p in path.split("/") if p]`.
+fn parts(path: &str) -> Vec<&str> {
+    path.split('/').filter(|p| !p.is_empty()).collect()
+}
+
+/// `research.github_item(ref)`: the owner/repo/item path of a GitHub PR or
+/// issue link, Some(None) for any other link.
+fn github_item(reference: &str) -> Option<Option<Vec<String>>> {
+    let u = urlsplit(reference)?;
+    let host = hostname(u.netloc)?.unwrap_or_default();
+    let p = parts(u.path);
+    let github = host == "github.com" || host.starts_with("github.");
+    let item = github
+        && p.len() >= 4
+        && matches!(p[2], "pull" | "issues")
+        && !p[3].is_empty()
+        && p[3].bytes().all(|b| b.is_ascii_digit());
+    Some(item.then(|| p[..4].iter().map(|s| (*s).to_owned()).collect()))
+}
+
+/// `re.search(marker + "(<run>)", path)`: the first run after any
+/// `marker` (a run of at least one char `take` keeps).
+fn after_marker(path: &str, marker: &str, take: impl Fn(char) -> bool) -> Option<String> {
+    for (at, _) in path.char_indices() {
+        let Some(rest) = path[at..].strip_prefix(marker) else {
+            continue;
+        };
+        let run: String = rest.chars().take_while(|c| take(*c)).collect();
+        if !run.is_empty() {
+            return Some(run);
+        }
+    }
+    None
+}
+
+/// `re.search(r"/browse/([A-Z][A-Z0-9]+-\d+)", path)`.
+fn browse_key(path: &str) -> Option<String> {
+    for (at, _) in path.char_indices() {
+        let Some(rest) = path[at..].strip_prefix("/browse/") else {
+            continue;
+        };
+        let b = rest.as_bytes();
+        if !b.first().is_some_and(u8::is_ascii_uppercase) {
+            continue;
+        }
+        let key = 1 + b[1..]
+            .iter()
+            .take_while(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+            .count();
+        if key < 2 || b.get(key) != Some(&b'-') {
+            continue;
+        }
+        let digits = b[key + 1..]
+            .iter()
+            .take_while(|c| c.is_ascii_digit())
+            .count();
+        if digits == 0 {
+            continue;
+        }
+        return Some(rest[..key + 1 + digits].to_owned());
+    }
+    None
+}
+
+/// The `"://" in r` branch of `research.detect`.
+fn detect_link(r: &str) -> Option<(&'static str, String)> {
+    let u = urlsplit(r)?;
+    if let Some(key) = browse_key(u.path) {
+        return Some(("tracker", key));
+    }
+    let host = hostname(u.netloc)?.unwrap_or_default();
+    if host == "github.com" || host.starts_with("github.") {
+        let p = parts(u.path);
+        if let Some(item) = github_item(r)? {
+            // `u._replace(path=..., query="", fragment="").geturl()`; a
+            // GitHub host means a non-empty netloc.
+            let mut url = format!("//{}/{}", u.netloc, item.join("/"));
+            if !u.scheme.is_empty() {
+                url = format!("{}:{url}", u.scheme);
+            }
+            return Some(("url", url));
+        }
+        if p.len() >= 2 {
+            return Some(("repo", format!("{}/{}", p[0], p[1])));
+        }
+    }
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    if host == "docs.google.com" {
+        if let Some(id) = after_marker(u.path, "/d/", |c| word(c) || c == '-') {
+            return Some(("doc", id));
+        }
+    }
+    if host.ends_with("slack.com") {
+        if let Some(id) = after_marker(u.path, "/archives/", word) {
+            return Some(("chat", id));
+        }
+    }
+    Some(("url", r.to_owned()))
+}
+
+/// `Path(r).expanduser()` as a path to stat, when `pathlib` and the OS
+/// read it the same way.
+fn local_path(r: &str) -> Option<PathBuf> {
+    if r.ends_with('/') || r.ends_with("/.") {
+        return None;
+    }
+    if r == "~" || r.starts_with("~/") {
+        let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
+        return Some(PathBuf::from(home).join(r.trim_start_matches('~').trim_start_matches('/')));
+    }
+    if r.starts_with('~') {
+        return None;
+    }
+    Some(PathBuf::from(r))
+}
+
+/// `research.detect(r)` for a stripped ref: Some(Ok((kind, normalized))),
+/// Some(Err(())) where Python raises `ReadError` ("cannot tell what ..."),
+/// None for a ref this port cannot judge.
+pub(super) fn detect(r: &str) -> Option<Result<(&'static str, String), ()>> {
+    if !printable(r) || r.trim() != r {
+        return None;
+    }
+    if let Some(rest) = r.strip_prefix('t') {
+        if rest.len() >= 3 && rest.bytes().all(|b| b.is_ascii_digit()) {
+            return Some(Ok(("task", r.to_owned())));
+        }
+    }
+    if let Some(rest) = r.strip_prefix('#') {
+        let word = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-');
+        if !rest.is_empty() && rest.chars().all(word) {
+            let norm = if channel_id(r) { rest } else { r };
+            return Some(Ok(("chat", norm.to_owned())));
+        }
+    }
+    if let Some((key, number)) = r.split_once('-') {
+        let upper_digits = |s: &str| {
+            !s.is_empty()
+                && s.bytes()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        };
+        if key.as_bytes().first().is_some_and(u8::is_ascii_uppercase)
+            && upper_digits(&key[1..])
+            && !number.is_empty()
+            && number.bytes().all(|c| c.is_ascii_digit())
+        {
+            return Some(Ok(("tracker", r.to_owned())));
+        }
+    }
+    if r.contains("://") {
+        return detect_link(r).map(Ok);
+    }
+    if !r.is_empty() {
+        let path = local_path(r)?;
+        if path.is_file() {
+            let real = path.canonicalize().ok()?;
+            let text = real.to_str()?;
+            if !printable(text) {
+                return None;
+            }
+            return Some(Ok(("doc", text.to_owned())));
+        }
+    }
+    let word = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-');
+    if let Some((owner, repo)) = r.split_once('/') {
+        if !owner.is_empty()
+            && !repo.is_empty()
+            && owner.chars().all(word)
+            && repo.chars().all(word)
+        {
+            return Some(Ok(("repo", r.to_owned())));
+        }
+    }
+    Some(Err(()))
+}
+
+/// `research._tokens(kind, ref)`, without repeats; None where Python's
+/// `lower()` or `urlsplit` may read the ref another way.
+pub(super) fn tokens(kind: &str, reference: &str) -> Option<Vec<String>> {
+    let mut out: Vec<String> = match kind {
+        "tracker" => vec![format!(
+            "tracker:{}",
+            reference.split('-').next().unwrap_or("")
+        )],
+        "repo" if printable(reference) => {
+            let owner = reference.split('/').next().unwrap_or("");
+            vec![
+                format!("repo:{}", owner.to_ascii_lowercase()),
+                format!("repo:{}", reference.to_ascii_lowercase()),
+            ]
+        }
+        "url" => {
+            let u = urlsplit(reference)?;
+            let host = hostname(u.netloc)?.unwrap_or_default();
+            let mut found = vec![format!("host:{host}")];
+            if let Some(item) = github_item(reference)? {
+                found.extend(tokens("repo", &format!("{}/{}", item[0], item[1]))?);
+            }
+            found
+        }
+        "chat" if printable(reference) => vec![format!("chat:{}", reference.to_ascii_lowercase())],
+        "repo" | "chat" => return None,
+        _ => vec![format!("{kind}:{reference}")],
+    };
+    let mut seen: Vec<String> = Vec::new();
+    out.retain(|t| {
+        let fresh = !seen.contains(t);
+        seen.push(t.clone());
+        fresh
+    });
+    Some(out)
+}
+
+/// `projects._source_ref(kind, ref)`: Some(Ok(ref to save)), Some(Err(()))
+/// where it raises `ProjectError` (a link saved under another kind), None
+/// where this port cannot judge.
+pub(super) fn source_ref(kind: &str, reference: &str) -> Option<Result<String, ()>> {
+    if kind == "memory" {
+        let space = |c: char| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c);
+        return (reference.trim_matches(space) == reference).then(|| Ok(reference.to_owned()));
+    }
+    if !printable(reference) || reference.trim() != reference {
+        return None;
+    }
+    if kind == "chat" && channel_id(reference) {
+        return Some(Ok(reference[1..].to_owned()));
+    }
+    Some(match detect(reference)? {
+        Err(()) => Ok(reference.to_owned()),
+        Ok((found, normalized)) if found == kind => Ok(normalized),
+        Ok(_) if reference.contains("://") && kind != "url" => Err(()),
+        Ok(_) => Ok(reference.to_owned()),
+    })
+}
+
+/// `projects.no_reader(ref, kind)` with no plugin installed (every host is
+/// allowed and no plugin reads for the agent): the sign-in host reason, or
+/// "" when careerbrew can try.
+pub(super) fn no_reader(reference: &str) -> Option<String> {
+    if !reference.contains("://") {
+        return Some(String::new());
+    }
+    let u = urlsplit(reference)?;
+    let host = hostname(u.netloc)?.unwrap_or_default();
+    for h in SIGN_IN_HOSTS {
+        if host == h || host.ends_with(&format!(".{h}")) {
+            return Some(format!(
+                "careerbrew has no reader for {host} links (they open a sign-in page)"
+            ));
+        }
+    }
+    Some(String::new())
+}

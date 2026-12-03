@@ -1,0 +1,5 @@
+crates/cbcli/src/steps/rust28absorb_link.rs,keep-native,rust-00,native ref detection for step rust-28n (work group): research.detect and _tokens; projects._source_ref and no_reader for links files and owner/repo refs
+tests/fixtures/rust28e/import-unicode.csv,keep-native,rust-00,synthetic sheet for the rust-28n import case: non-ASCII names titles groups and a slug link
+tests/fixtures/rust28e/import-unicode.json,keep-native,rust-00,synthetic JSON import for the rust-28n import case: non-ASCII text with integers booleans nulls and an ignored key
+tests/fixtures/rust28e/import-unicode-header.csv,keep-native,rust-00,synthetic sheet for the rust-28n import refusal case: a non-ASCII ignored column name
+tests/fixtures/rust28e/import-float.json,keep-native,rust-00,synthetic JSON import for the rust-28n import refusal case: a float cell
