@@ -138,6 +138,7 @@ def test_install_turns_off_the_community_asks_and_needs_node_22(tmp_path, monkey
     code = tmp_path / "code"
     code.mkdir()
     (code / "package.json").write_text("{}")
+    (code / ".git").mkdir()
     monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(code))
     monkeypatch.setattr(cops.shutil, "which", lambda name: "/usr/bin/node")
     pinned = cops.manifest()["commit"]
