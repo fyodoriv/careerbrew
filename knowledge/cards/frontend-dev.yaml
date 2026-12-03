@@ -2285,14 +2285,14 @@ cards:
 
     ```jsx
 
-    // Before: manual memoization
+    // before.jsx: manual memoization
 
     const visible = useMemo(() => filterTodos(todos, tab), [todos, tab]);
 
     const onToggle = useCallback((id) => toggle(id), [toggle]);
 
 
-    // With the compiler: plain code, cached automatically
+    // after.jsx: with the compiler, plain code is cached automatically
 
     const visible = filterTodos(todos, tab);
 
