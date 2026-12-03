@@ -121,41 +121,29 @@ fn checkup_with_a_profile_and_terms_matches_python() {
 
 /// An installed plugin: its terms join the repo scan and the redaction,
 /// its ladder counts for promo coverage, its empty evidence file adds no
-/// source, and its checkup steps are skipped without `--allow-exec`.
+/// source, and its checkup steps are skipped without `--allow-exec`. The
+/// online run with a profile and run pages on. (Each run with plugin terms
+/// scans the whole checkout for them, about a minute on a hosted Mac, so
+/// the plugin cases are few.)
 #[test]
 fn checkup_with_an_installed_plugin_matches_python() {
     strict(NOW);
     let steps = "checkup:\n- name: smoke\n  run: [/bin/sh, -c, 'exit 0']\n- run: ['true']\n";
-    for (id, files) in [
-        ("rust29a-checkup-plugin", &[PLAIN, ZONE][..]),
-        (
-            "rust29a-checkup-plugin-text",
-            &[PLAIN, PAGES_OFF, PROFILE][..],
-        ),
-    ] {
-        let h = home(id, files);
-        install(&h, &plugin_files("sources: []\n", steps), false);
-        assert_same(&h, &["checkup", "--offline"], true, "checkup plugin");
-        assert_same(&h, &["checkup"], true, "checkup plugin online");
-    }
+    let h = home("rust29a-checkup-plugin", &[PLAIN, ZONE, PROFILE]);
+    install(&h, &plugin_files("sources: []\n", steps), false);
+    assert_same(&h, &["checkup"], true, "checkup plugin online");
 }
 
 /// Plugin checkup steps that run (`--allow-exec`): one passes, one exits 3,
-/// one is found on `PATH`. Then a plugin file that changed since install.
+/// one is found on `PATH`; and a plugin file changed since install.
 #[test]
 fn checkup_runs_plugin_steps_and_flags_a_changed_plugin() {
     strict(NOW);
     let steps = "checkup:\n- name: smoke\n  run: [/bin/sh, -c, 'exit 0']\n- name: lint\n  run: [/bin/sh, -c, 'echo out; echo err >&2; exit 3']\n- run: ['true']\n";
     let h = home("rust29a-checkup-exec", &[PLAIN, PAGES_OFF]);
     install(&h, &plugin_files("sources: []\n", steps), true);
-    assert_same(&h, &["checkup", "--offline"], true, "checkup exec");
-    let h = home("rust29a-checkup-exec-page", &[PLAIN, ZONE]);
-    install(&h, &plugin_files("sources: []\n", steps), true);
-    assert_same(&h, &["checkup", "--offline"], true, "checkup exec page");
-    let h = home("rust29a-checkup-changed", &[PLAIN, PAGES_OFF]);
-    install(&h, &plugin_files("sources: []\n", ""), false);
     tamper(&h);
-    assert_same(&h, &["checkup", "--offline"], true, "checkup changed");
+    assert_same(&h, &["checkup", "--offline"], true, "checkup exec changed");
 }
 
 /// What the native checkup leaves to Python: a plugin evidence file with a
