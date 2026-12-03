@@ -36,6 +36,7 @@ cards:
   match:
   - d6de13e1b57b
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-f9033e30cf1c
   question: How can a Node.js application use multiple CPU cores?
   answer: Node.js runs JavaScript on one main thread, so one process uses one core for your code. To use
@@ -71,6 +72,7 @@ cards:
   match:
   - deb2d2c67e87
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-520e5403bfa2
   question: How can version counters tell concurrent writes apart from writes that happened one after
     another?
@@ -108,6 +110,7 @@ cards:
   match:
   - d08c9f787543
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-fbf64b14d6b2
   question: How do you decide whether a backend function belongs in your main service or in a serverless
     function?
@@ -182,6 +185,7 @@ cards:
   match:
   - 05b0f66bc692
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-bf1cde1017c5
   question: How do you handle errors in Node.js?
   answer: Use try/catch with async/await, handle rejected promises, pass errors to centralized middleware
@@ -218,6 +222,7 @@ cards:
   match:
   - 57186590fe98
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-41f0c0591cad
   question: How do you join data from two collections in MongoDB?
   answer: Use the `$lookup` stage in an aggregation pipeline, which performs a left outer join from one
@@ -251,44 +256,7 @@ cards:
   match:
   - 885144ae1008
   prompt: 1f344914
-- id: kb-b0e5ac54a55c
-  question: How do you validate data in MongoDB?
-  answer: MongoDB can enforce rules at the database level with a JSON Schema validator on a collection,
-    set via `validator` with `validationLevel` and `validationAction`. Most applications also validate
-    in code, for example with Mongoose schemas, to give clear errors before data reaches the database.
-  topic: backend dev
-  tags:
-  - mongodb
-  - validation
-  - schema
-  - databases
-  explanation: "## In plain words\nMongoDB is schema-flexible: by default any document can go into any\
-    \ collection. That freedom is handy, but bad data creeps in. Validation adds rules such as \"email\
-    \ is a required string\" so the database rejects documents that break them.\n\n## How it works\n-\
-    \ **Schema validation:** attach a `$jsonSchema` (or query-operator) validator when creating a collection\
-    \ or later with `collMod`.\n- **`validationLevel`:** `strict` checks every insert and update; `moderate`\
-    \ checks all inserts and updates to documents that are already valid, but skips updates to existing\
-    \ invalid documents, which helps when adding rules to old data.\n- **`validationAction`:** `error`\
-    \ rejects bad writes; `warn` allows them but logs a warning.\n- **Application layer:** ODMs like Mongoose\
-    \ define schemas, types, required fields, and custom validators in code. Libraries such as Joi or\
-    \ Zod validate API input.\n- Use both: app validation for friendly messages, database validation as\
-    \ the final guard against any client.\n\n## Example\n```javascript\ndb.createCollection(\"users\"\
-    , {\n  validator: {\n    $jsonSchema: {\n      bsonType: \"object\",\n      required: [\"email\",\
-    \ \"age\"],\n      properties: {\n        email: { bsonType: \"string\", pattern: \"^.+@.+$\" },\n\
-    \        age: { bsonType: \"int\", minimum: 0, maximum: 150 }\n      }\n    }\n  },\n  validationLevel:\
-    \ \"strict\",\n  validationAction: \"error\"\n});\n\ndb.users.insertOne({ email: \"a@example.com\"\
-    , age: -3 }); // fails validation\n```\n\n## Common mistakes\n- Assuming MongoDB has no validation\
-    \ at all.\n- Relying only on Mongoose, so scripts and other services bypass the rules.\n- Turning\
-    \ on `strict` for an existing messy collection and breaking writes in production.\n- Forgetting that\
-    \ some clients send numbers as `double` (for example `30.5`, or any number from tools that do not\
-    \ convert whole numbers to integers), so a strict `bsonType: \"int\"` rule rejects them; use `bsonType:\
-    \ [\"int\", \"long\", \"double\"]` or `\"number\"` when any numeric type is fine.\n\n## In the interview\n\
-    Explain the two layers and when each helps. Mention rolling out rules with `moderate` or `warn` first,\
-    \ then tightening. Trade-off: flexibility versus data quality. Follow-ups may cover unique indexes\
-    \ (another kind of constraint) and schema versioning fields for migrations.\n"
-  match:
-  - 8aa1da4b5dc5
-  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-58dc86017c11
   question: How does caching with Nginx work in front of an Express app?
   answer: Nginx sits in front of Express as a reverse proxy, stores responses on disk keyed by the request,
@@ -326,42 +294,43 @@ cards:
   match:
   - 8d3c3b78fb0d
   prompt: 1f344914
-- id: kb-1bbd84136769
-  question: How should a system store and protect user passwords?
-  answer: Never store passwords in plain text or with fast hashes. Hash each password with a slow, salted
-    algorithm built for passwords, such as Argon2id, bcrypt, or scrypt, compare hashes in constant time,
-    and add rate limiting, breached-password checks, and multi-factor authentication.
+  refreshed: 835056fa
+- id: kb-d4e540139501
+  question: How many workers should a pool have for CPU-bound versus I/O-bound work?
+  answer: 'For CPU-bound work, about one worker per core; more only adds context switches. For I/O-bound
+    work, use more, roughly cores × (1 + wait time / compute time), because most workers are waiting.
+    Then measure: Amdahl''s law caps the gain from the serial part, and lock contention can erase it.'
   topic: backend dev
   tags:
-  - security
-  - passwords
-  - hashing
-  - authentication
-  explanation: "## In plain words\nIf your database leaks, attackers should not be able to recover users'\
-    \ passwords. You store a one-way, deliberately slow fingerprint of each password instead of the password\
-    \ itself. When a user logs in, you compute the fingerprint again and compare.\n\n## How it works\n\
-    - **Hash, do not encrypt:** encryption can be reversed with the key; a hash cannot.\n- **Use a password\
-    \ hashing function:** Argon2id (current first choice), scrypt, or bcrypt. They are slow and, for Argon2\
-    \ and scrypt, memory-hard, which makes guessing billions of passwords expensive.\n- **Salt:** a unique\
-    \ random value per user, stored with the hash, so identical passwords produce different hashes and\
-    \ precomputed tables are useless. The libraries handle this.\n- **Tune the cost** so one hash takes\
-    \ tens to hundreds of milliseconds on your hardware, and raise it over time; rehash on next login.\n\
-    - **Optional pepper:** a secret kept outside the database and mixed in.\n- **Around the hash:** TLS\
-    \ in transit, rate limiting and lockouts, checks against known breached passwords, MFA, and secure\
-    \ reset flows with short-lived single-use tokens.\n\n## Example\n```python\nfrom argon2 import PasswordHasher\
-    \  # pip install argon2-cffi\n\nph = PasswordHasher()\nstored = ph.hash(\"correct horse battery staple\"\
-    )\n\ndef login(attempt: str) -> bool:\n    try:\n        return ph.verify(stored, attempt)\n    except\
-    \ Exception:\n        return False\n\nprint(login(\"correct horse battery staple\"))  # True\nprint(login(\"\
-    wrong\"))                          # False\n```\n\n## Common mistakes\n- Using MD5, SHA-1, or even\
-    \ plain SHA-256: they are far too fast.\n- One global salt for all users.\n- Writing your own crypto\
-    \ instead of using a vetted library.\n- Logging passwords in request logs or error messages.\n\n##\
-    \ In the interview\nSay \"salted, slow, adaptive hash such as Argon2id or bcrypt\" in the first sentence.\
-    \ Then cover the surrounding defences. Follow-ups: why slowness matters (offline brute force), how\
-    \ to migrate old hashes, and password reset security. Mention that delegating to an identity provider\
-    \ is often the best option.\n"
+  - concurrency
+  - multicore
+  - performance
+  - thread-pools
+  explanation: "## In plain words\nA modern server has many CPU cores, but a program only uses them if\
+    \ it gives each core its own work. The goal is to split work into independent pieces, run them side\
+    \ by side, and avoid having the pieces wait on each other.\n\n## How it works\n- **Pick the unit of\
+    \ parallelism:** processes (isolated, safer, more memory) or threads (shared memory, cheaper, need\
+    \ synchronisation).\n- **Size pools to the hardware:** about one worker per core for CPU-bound work;\
+    \ more for I/O-bound work that mostly waits.\n- **Share little:** pass messages or use immutable data;\
+    \ shared state needs locks, which create contention.\n- **Separate CPU and I/O work:** async I/O for\
+    \ network and disk, worker pools or background queues for heavy computation.\n- **Batch and partition:**\
+    \ give each worker a chunk of data to reduce coordination.\n- **Watch the hidden limits:** memory\
+    \ bandwidth, cache misses, false sharing, garbage-collection pauses, and global locks such as Python's\
+    \ GIL.\n- **Measure:** CPU utilisation per core, latency percentiles, and throughput under load.\n\
+    \n## Example\n```python\nfrom concurrent.futures import ProcessPoolExecutor\nimport os\n\ndef heavy(n:\
+    \ int) -> int:\n    return sum(i * i for i in range(n))\n\nif __name__ == \"__main__\":\n    with\
+    \ ProcessPoolExecutor(max_workers=os.cpu_count()) as pool:\n        print(sum(pool.map(heavy, [2_000_000]\
+    \ * 8)))\n```\nProcesses sidestep Python's GIL, so the eight tasks run on separate cores.\n\n## Common\
+    \ mistakes\n- Starting far more threads than cores for CPU work, causing context-switch overhead.\n\
+    - One global lock around everything, so only one core does useful work.\n- Assuming more cores always\
+    \ mean linear speed-up (Amdahl's law limits it).\n- Parallelising before profiling.\n\n## In the interview\n\
+    Mention Amdahl's law, the CPU-bound versus I/O-bound distinction, and the process-versus-thread trade-off.\
+    \ Give a language-specific note: Node.js cluster or worker threads, Python multiprocessing, Go goroutines,\
+    \ Java thread pools. Horizontal scaling across machines is the next step.\n"
   match:
-  - '122679650804'
+  - 35a55b959922
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-83bfc707c901
   question: How would you design caching for a video streaming service?
   answer: Split videos into small segments and serve them from a CDN close to users, caching popular content
@@ -430,6 +399,7 @@ cards:
   match:
   - '344628877066'
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-4192e43d024b
   question: What are best practices for organizing data in MongoDB?
   answer: 'Design the schema around your queries: embed data that is read and written together, reference
@@ -465,41 +435,7 @@ cards:
   match:
   - 5bce93ee4b85
   prompt: 1f344914
-- id: kb-d4e540139501
-  question: What are best practices for using multiple CPU cores in a backend service?
-  answer: Run work in parallel across cores with multiple processes or threads, sized to the core count,
-    and keep shared mutable state to a minimum. Offload CPU-heavy tasks to worker pools or queues, keep
-    I/O asynchronous, avoid lock contention, and measure with profiling before and after.
-  topic: backend dev
-  tags:
-  - concurrency
-  - multicore
-  - performance
-  - scalability
-  explanation: "## In plain words\nA modern server has many CPU cores, but a program only uses them if\
-    \ it gives each core its own work. The goal is to split work into independent pieces, run them side\
-    \ by side, and avoid having the pieces wait on each other.\n\n## How it works\n- **Pick the unit of\
-    \ parallelism:** processes (isolated, safer, more memory) or threads (shared memory, cheaper, need\
-    \ synchronisation).\n- **Size pools to the hardware:** about one worker per core for CPU-bound work;\
-    \ more for I/O-bound work that mostly waits.\n- **Share little:** pass messages or use immutable data;\
-    \ shared state needs locks, which create contention.\n- **Separate CPU and I/O work:** async I/O for\
-    \ network and disk, worker pools or background queues for heavy computation.\n- **Batch and partition:**\
-    \ give each worker a chunk of data to reduce coordination.\n- **Watch the hidden limits:** memory\
-    \ bandwidth, cache misses, false sharing, garbage-collection pauses, and global locks such as Python's\
-    \ GIL.\n- **Measure:** CPU utilisation per core, latency percentiles, and throughput under load.\n\
-    \n## Example\n```python\nfrom concurrent.futures import ProcessPoolExecutor\nimport os\n\ndef heavy(n:\
-    \ int) -> int:\n    return sum(i * i for i in range(n))\n\nif __name__ == \"__main__\":\n    with\
-    \ ProcessPoolExecutor(max_workers=os.cpu_count()) as pool:\n        print(sum(pool.map(heavy, [2_000_000]\
-    \ * 8)))\n```\nProcesses sidestep Python's GIL, so the eight tasks run on separate cores.\n\n## Common\
-    \ mistakes\n- Starting far more threads than cores for CPU work, causing context-switch overhead.\n\
-    - One global lock around everything, so only one core does useful work.\n- Assuming more cores always\
-    \ mean linear speed-up (Amdahl's law limits it).\n- Parallelising before profiling.\n\n## In the interview\n\
-    Mention Amdahl's law, the CPU-bound versus I/O-bound distinction, and the process-versus-thread trade-off.\
-    \ Give a language-specific note: Node.js cluster or worker threads, Python multiprocessing, Go goroutines,\
-    \ Java thread pools. Horizontal scaling across machines is the next step.\n"
-  match:
-  - 35a55b959922
-  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-641500b6a050
   question: What are Conflict-free Replicated Data Types (CRDTs)?
   answer: CRDTs are data structures designed so that replicas can be updated independently without coordination
@@ -537,6 +473,7 @@ cards:
   match:
   - 02ebcabaa546
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-5fac09a8d507
   question: What are consensus algorithms?
   answer: Consensus algorithms let a group of machines agree on one value or one ordered log of operations
@@ -609,6 +546,7 @@ cards:
   match:
   - 5fac09a8d507
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-0ba58834e011
   question: What are Protocol Buffers (Protobuf)?
   answer: Protocol Buffers are Google's language-neutral format for serialising structured data. You define
@@ -643,6 +581,7 @@ cards:
   match:
   - b70b9685d3fa
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-177b43b4a204
   question: What are Server-Sent Events (SSE)?
   answer: Server-Sent Events are a standard way for a server to push a stream of text events to the browser
@@ -678,6 +617,7 @@ cards:
   match:
   - 177b43b4a204
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-47fb6d529677
   question: What are the main types of NoSQL databases?
   answer: The four main types are key-value stores (Redis, DynamoDB), document stores (MongoDB), wide-column
@@ -745,6 +685,7 @@ cards:
   match:
   - ff4b111005d1
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-59d8e43ce015
   question: What are the pros and cons of MongoDB?
   answer: 'Pros: flexible JSON-like documents, fast development, natural mapping to objects, built-in
@@ -823,6 +764,7 @@ cards:
   match:
   - f23362336f46
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-7ea091107f5c
   question: What are the pros and cons of Node.js for backend development?
   answer: 'Pros: non-blocking I/O handles many concurrent connections efficiently, one language across
@@ -859,175 +801,13 @@ cards:
   match:
   - 0dd5e710a590
   prompt: 1f344914
-- id: kb-7f58645b3372
-  question: What are the pros and cons of NoSQL databases?
-  answer: 'Pros: flexible schemas, data models that match specific access patterns, easy horizontal scaling,
-    and high write throughput and availability. Cons: weaker or more limited transactions and joins, often
-    eventual consistency, data duplication, and less standardised query languages and tooling than SQL.'
-  topic: backend dev
-  tags:
-  - nosql
-  - databases
-  - trade-offs
-  - scalability
-  explanation: '## In plain words
-
-    "NoSQL" covers databases that do not use the classic table-and-SQL model: key-value stores, document
-    stores, wide-column stores, and graph databases. They give up some of the general-purpose guarantees
-    of relational databases to be faster or easier to scale for particular workloads.
-
-
-    ## How it works
-
-    **Pros**
-
-    - **Flexible schema:** store records with different fields without migrations.
-
-    - **Scale out:** most are built to spread data across many machines (sharding) and replicate it.
-
-    - **Performance for a pattern:** a key-value lookup or a time-ordered partition read is very fast.
-
-    - **Availability:** many accept writes during network partitions.
-
-    - **Natural models:** documents for nested objects, graphs for relationships.
-
-
-    **Cons**
-
-    - **Consistency:** often eventual by default; you must reason about stale reads.
-
-    - **Transactions:** limited scope (single key or partition) in many systems.
-
-    - **Joins and ad-hoc queries:** weak or absent; you design tables per query.
-
-    - **Duplication:** denormalised copies must be kept in sync.
-
-    - **Variety:** each product has its own API and operational quirks.
-
-
-    ## Example
-
-    A shopping cart service with millions of users can store each cart in a key-value store keyed by user
-    id: one fast read, one fast write, easy to shard. The finance team''s monthly revenue report joining
-    orders, refunds, and taxes is much easier in SQL.
-
-
-    ## Common mistakes
-
-    - Treating NoSQL as one technology; a graph database and a key-value store have little in common.
-
-    - Assuming NoSQL is always faster.
-
-    - Picking NoSQL to skip schema design, then struggling with queries you did not plan for.
-
-    - Saying none support transactions; several now do.
-
-
-    ## In the interview
-
-    Structure the answer as trade-offs and tie each to a workload. Mention CAP and the BASE model as background.
-    Interviewers like hearing that you would start from access patterns and consistency needs, and that
-    many systems use both SQL and NoSQL.
-
-    '
-  match:
-  - 5105f8102c2d
-  prompt: 1f344914
-- id: kb-91739c1ccefb
-  question: What are the pros and cons of relational (SQL) databases?
-  answer: 'Pros: a well-defined schema, ACID transactions, powerful joins and ad-hoc queries in standard
-    SQL, strong integrity constraints, and mature tooling. Cons: schema changes need migrations, horizontal
-    scaling of writes is harder, and object-to-table mapping adds friction for deeply nested or rapidly
-    changing data.'
-  topic: backend dev
-  tags:
-  - sql
-  - relational
-  - databases
-  - trade-offs
-  explanation: '## In plain words
-
-    A relational database stores data in tables of rows and columns and links tables through keys. It
-    is the general-purpose default: you can ask almost any question of the data with SQL, and the database
-    protects correctness with transactions and constraints.
-
-
-    ## How it works
-
-    **Pros**
-
-    - **ACID transactions** across many rows and tables.
-
-    - **Integrity:** primary keys, foreign keys, unique and check constraints stop bad data.
-
-    - **Flexible querying:** joins, aggregates, window functions; new questions do not need new tables.
-
-    - **Normalisation:** each fact stored once, so updates are simple.
-
-    - **Maturity:** decades of tooling, query optimisers, backups, and people who know SQL.
-
-
-    **Cons**
-
-    - **Rigid schema:** changes require migrations, which can be slow on huge tables.
-
-    - **Scaling writes:** one primary handles writes; sharding is possible but manual or product-specific.
-
-    - **Impedance mismatch:** nested objects in code become several tables and joins.
-
-    - **Performance at extreme scale** may need denormalisation, caching, or read replicas.
-
-
-    ## Example
-
-    ```sql
-
-    SELECT c.name, SUM(o.total) AS spent
-
-    FROM customers c
-
-    JOIN orders o ON o.customer_id = c.id
-
-    WHERE o.created_at >= ''2026-01-01''
-
-    GROUP BY c.name
-
-    ORDER BY spent DESC
-
-    LIMIT 10;
-
-    ```
-
-    A new business question answered in one query, with no schema change.
-
-
-    ## Common mistakes
-
-    - Claiming relational databases "cannot scale"; read replicas, partitioning, and distributed SQL systems
-    scale far.
-
-    - Over-normalising so every page needs ten joins.
-
-    - Ignoring indexes and then blaming SQL for slowness.
-
-    - Forgetting modern features such as JSON columns in PostgreSQL.
-
-
-    ## In the interview
-
-    Present the trade-offs and tie them to workloads: transactional business data favours SQL. Mention
-    vertical versus horizontal scaling, replicas, and distributed SQL (CockroachDB, Spanner). Good candidates
-    say SQL is a strong default unless a specific need points elsewhere.
-
-    '
-  match:
-  - a37f34cf8847
-  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-86c19fd1d232
-  question: What are the types of database replication?
-  answer: 'By topology: single-leader (primary-replica), multi-leader, and leaderless replication. By
-    timing: synchronous, asynchronous, or semi-synchronous. Each trades consistency, write availability,
-    and latency differently.'
+  question: What do you give up with asynchronous instead of synchronous database replication?
+  answer: Asynchronous replication confirms a write before replicas have it, so writes stay fast and survive
+    a replica outage, but a failover can lose recently committed writes and replicas serve stale reads.
+    Synchronous replication loses nothing on failover but adds latency to every write and can block writes
+    when a replica is down. Semi-synchronous waits for one replica.
   topic: backend dev
   tags:
   - replication
@@ -1096,6 +876,7 @@ cards:
   match:
   - bacd77ed157b
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-0ab2f99cf535
   question: What is a full outer join in SQL?
   answer: 'A full outer join returns every row from both tables: matching rows are combined, and rows
@@ -1181,6 +962,7 @@ cards:
   match:
   - f11c6d688c88
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-01eb861ffb09
   question: What is a gossip protocol?
   answer: 'A gossip protocol spreads information through a cluster the way rumours spread: each node periodically
@@ -1246,6 +1028,7 @@ cards:
   match:
   - 15b9eadae9c3
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-783451221647
   question: What is a graph database?
   answer: A graph database stores data as nodes (entities) and edges (relationships), both with properties,
@@ -1323,85 +1106,13 @@ cards:
   match:
   - '783451221647'
   prompt: 1f344914
-- id: kb-dd5ed1bbfc88
-  question: What is a JOIN in SQL databases?
-  answer: A JOIN combines rows from two or more tables based on a related column, usually a foreign key.
-    The main kinds are inner (only matches), left and right outer (all rows from one side), full outer
-    (all rows from both), and cross (every combination); there are also self-joins.
-  topic: backend dev
-  tags:
-  - sql
-  - joins
-  - databases
-  - relational
-  explanation: '## In plain words
-
-    Relational databases store each kind of thing in its own table to avoid duplication. A JOIN puts the
-    pieces back together for a query, like matching customer ids on orders with the customer table to
-    show names next to orders.
-
-
-    ## How it works
-
-    - **INNER JOIN:** rows that match in both tables.
-
-    - **LEFT (OUTER) JOIN:** all rows from the left table, matched data from the right or NULLs.
-
-    - **RIGHT (OUTER) JOIN:** the mirror image.
-
-    - **FULL (OUTER) JOIN:** all rows from both, NULLs where there is no match.
-
-    - **CROSS JOIN:** every row paired with every row (Cartesian product).
-
-    - **SELF JOIN:** a table joined with itself, for example employees and their managers.
-
-    - **Execution:** the optimiser chooses nested-loop (good with an index on the inner side), hash join
-    (large unsorted inputs), or merge join (both inputs sorted).
-
-
-    ## Example
-
-    ```sql
-
-    SELECT e.name AS employee, m.name AS manager
-
-    FROM employees e
-
-    LEFT JOIN employees m ON e.manager_id = m.id;
-
-    ```
-
-    A self-join with `LEFT JOIN` so the CEO, who has no manager, still appears with `manager = NULL`.
-
-
-    ## Common mistakes
-
-    - Forgetting the join condition and creating a cross product.
-
-    - Filtering the optional side of an outer join in `WHERE` (the right table of a `LEFT JOIN`, for example
-    `WHERE m.name = ''Ana''`), which drops the NULL rows and silently turns it into an inner join. Put
-    such conditions in `ON` instead.
-
-    - Joining on columns without indexes.
-
-    - Not expecting row multiplication in one-to-many joins.
-
-
-    ## In the interview
-
-    Draw the Venn diagrams quickly and give a short example. Mention join algorithms and index use for
-    depth. In design discussions, connect joins to normalisation and explain when denormalising to avoid
-    joins is worth it.
-
-    '
-  match:
-  - 95937547bbe3
-  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-85330cd712bc
   question: What is a left join in SQL?
-  answer: A left (outer) join returns every row from the left table and the matching rows from the right
-    table; where there is no match, the right-side columns are NULL. It is used when you want all records
-    from one table whether or not related data exists.
+  answer: A left (outer) join returns every row from the left table plus the matching rows from the right;
+    where there is no match, the right-side columns are NULL. A right join is the mirror image and is
+    usually rewritten as a left join by swapping table order. Adding `WHERE right.id IS NULL` turns it
+    into an anti-join.
   topic: backend dev
   tags:
   - sql
@@ -1484,161 +1195,9 @@ cards:
     '
   match:
   - 361ae0ef303a
-  prompt: 1f344914
-- id: kb-60693e2f3480
-  question: What is a multilevel index?
-  answer: 'A multilevel index is an index on top of an index: when a single sorted index is too large
-    to search quickly, an outer index points to blocks of the inner one, repeating until the top level
-    fits in one block. B-trees and B+ trees are the dynamic, self-balancing form of this idea.'
-  topic: backend dev
-  tags:
-  - indexing
-  - databases
-  - b-tree
-  - storage
-  explanation: '## In plain words
-
-    A big phone book has an index of letters on its spine, then each letter section has headers per page.
-    You do not scan every name; you narrow down level by level. A multilevel index works the same way
-    to keep the number of disk reads small.
-
-
-    ## How it works
-
-    - A **single-level index** is a sorted file of `(key, pointer)` entries. For millions of rows it spans
-    thousands of disk blocks, and binary search still needs many block reads.
-
-    - Build a **second level** with one entry per block of the first level (its first key and the block
-    address). This is far smaller.
-
-    - Repeat until the top level fits in one block.
-
-    - A lookup reads one block per level. If each block holds f entries (the fan-out), levels ≈ log_f(n).
-
-    - **B+ trees** make this dynamic: nodes split and merge on inserts and deletes, all leaves are at
-    the same depth, and leaves are linked for range scans.
-
-    - The top levels are usually cached in memory, so a lookup often costs one or two actual disk reads.
-
-
-    ## Example
-
-    100 million keys, 4 KB blocks holding 200 entries each:
-
-    - Level 1: 100,000,000 / 200 = 500,000 blocks.
-
-    - Level 2: 500,000 / 200 = 2,500 blocks.
-
-    - Level 3: 2,500 / 200 = 13 blocks.
-
-    - Level 4: 1 block.
-
-    A lookup reads about 4 index blocks plus the data block, versus about 19 block reads for binary search
-    over the 500,000-block single-level index.
-
-
-    ## Common mistakes
-
-    - Thinking it is a different structure from a B-tree; a B+ tree is the practical multilevel index.
-
-    - Forgetting the cost of keeping a static multilevel index sorted on inserts.
-
-    - Ignoring fan-out; small keys mean more entries per block and fewer levels.
-
-
-    ## In the interview
-
-    Explain the motivation (disk block reads), show the level calculation, and connect it to B+ trees.
-    Mention why databases prefer wide, shallow trees over binary trees: fewer disk or page reads.
-
-    '
-  match:
-  - 3c573204f8f5
-  prompt: 1f344914
-- id: kb-11d0c2f769a0
-  question: What is a right join in SQL?
-  answer: A right (outer) join returns every row from the right table plus matching rows from the left
-    table, with NULLs for left columns when there is no match. It is the mirror of a left join, and most
-    people rewrite it as a left join by swapping table order for readability.
-  topic: backend dev
-  tags:
-  - sql
-  - joins
-  - databases
-  explanation: '## In plain words
-
-    A right join keeps everything from the second table you name and attaches data from the first table
-    where it exists. It answers questions like "show all departments, with their employees if any".
-
-
-    ## How it works
-
-    - Syntax: `FROM A RIGHT JOIN B ON condition`.
-
-    - Every row of B appears at least once.
-
-    - Matching A rows fill in A''s columns; unmatched B rows get NULL for A''s columns.
-
-    - `A RIGHT JOIN B` gives the same rows as `B LEFT JOIN A`; only the column order of `SELECT *` differs.
-
-    - Most teams standardise on left joins because reading "main table first" is clearer, especially with
-    several joins.
-
-    - SQLite added `RIGHT JOIN` only in version 3.39.
-
-
-    ## Example
-
-    ```sql
-
-    -- employees: (1,''Ana'',10)
-
-    -- departments: (10,''Sales''), (20,''Legal'')
-
-
-    SELECT d.title, e.name
-
-    FROM employees e
-
-    RIGHT JOIN departments d ON e.dept_id = d.id;
-
-    -- Sales | Ana
-
-    -- Legal | NULL
-
-
-    -- Equivalent and more common:
-
-    SELECT d.title, e.name
-
-    FROM departments d
-
-    LEFT JOIN employees e ON e.dept_id = d.id;
-
-    ```
-
-
-    ## Common mistakes
-
-    - Mixing left and right joins in one query, making it hard to follow.
-
-    - Filtering left-table columns in `WHERE`, which removes the NULL rows.
-
-    - Forgetting which side is preserved.
-
-    - Assuming every database supports it.
-
-
-    ## In the interview
-
-    Explain it as the mirror of a left join and mention that you would usually write the left-join form.
-    Interviewers mostly check that you know which side is preserved and that NULLs appear on the other
-    side.
-
-    '
-  match:
   - e9fcdd1018f7
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-0200c0ad51c7
   question: What is a spatial database?
   answer: A spatial database stores and queries geometric and geographic data such as points, lines, and
@@ -1674,6 +1233,7 @@ cards:
   match:
   - f33415e6ca28
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-3ce2690f132b
   question: What is a time series database?
   answer: 'A time series database is optimised for data points indexed by time, such as metrics, sensor
@@ -1707,6 +1267,7 @@ cards:
   match:
   - 75994aa76c3e
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-541ab74896aa
   question: What is an ACID database transaction?
   answer: A transaction is a group of operations treated as one unit. ACID means Atomicity (all or nothing),
@@ -1785,6 +1346,7 @@ cards:
   match:
   - 1dd131a291a2
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-ab2f71a33ebc
   question: What is an API gateway?
   answer: An API gateway is a single entry point in front of backend services that routes each request
@@ -1818,6 +1380,7 @@ cards:
   match:
   - 9f03ac212c29
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-6fbdd2ebea50
   question: What is an inner join in SQL?
   answer: An inner join returns only the rows where the join condition matches in both tables, combining
@@ -1896,8 +1459,10 @@ cards:
 
     '
   match:
+  - 95937547bbe3
   - e2f209244663
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-32672ad4e92a
   question: What is Apache Kafka?
   answer: 'Kafka is a distributed event streaming platform: a durable, append-only log split into topics
@@ -1970,6 +1535,7 @@ cards:
   match:
   - 157f72ef020a
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-3ab3434a9787
   question: What is atomicity in ACID?
   answer: 'Atomicity means a transaction is all or nothing: either every operation in it takes effect,
@@ -2005,6 +1571,7 @@ cards:
   match:
   - 3ab3434a9787
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-2029fed4bfa6
   question: What is blob storage?
   answer: Blob (binary large object) storage, also called object storage, keeps unstructured files such
@@ -2073,79 +1640,7 @@ cards:
   match:
   - 2029fed4bfa6
   prompt: 1f344914
-- id: kb-741dbe68e3b0
-  question: What is BSON?
-  answer: BSON (Binary JSON) is the binary format MongoDB uses to store documents and send them over the
-    network. It encodes JSON-like data with length prefixes and extra types such as dates, 64-bit integers,
-    decimals, binary data, and ObjectId, making it fast to traverse at some cost in size.
-  topic: backend dev
-  tags:
-  - mongodb
-  - bson
-  - serialization
-  - data-formats
-  explanation: '## In plain words
-
-    JSON is text and only knows strings, numbers, booleans, null, arrays, and objects. BSON is a binary
-    cousin of JSON that MongoDB uses internally. It adds types databases need, such as real dates and
-    exact decimals, and it is quick for a machine to scan.
-
-
-    ## How it works
-
-    - A BSON document starts with its total length, then a list of elements, then a null byte.
-
-    - Each element is: a type byte, the field name, then the value.
-
-    - Strings and embedded documents also carry their length, so a reader can skip fields without parsing
-    them.
-
-    - Extra types include `ObjectId` (12-byte id), `Date`, `Int32`, `Int64`, `Decimal128`, `Binary`, `Timestamp`,
-    and regular expressions.
-
-    - Drivers convert between BSON and your language''s objects. Tools show it as Extended JSON, such
-    as `{"$date": "2026-01-01T00:00:00Z"}`.
-
-    - Maximum document size in MongoDB is 16 MB.
-
-
-    ## Example
-
-    The document `{"hello": "world"}` in BSON is 22 bytes:
-
-    ```text
-
-    \x16\x00\x00\x00            total length = 22
-
-    \x02 hello\x00               type 0x02 = string, field name
-
-    \x06\x00\x00\x00 world\x00   string length 6, value
-
-    \x00                        end of document
-
-    ```
-
-
-    ## Common mistakes
-
-    - Assuming BSON is always smaller than JSON; with field names and length prefixes it is often larger.
-
-    - Losing type information when exporting to plain JSON (dates become strings).
-
-    - Mixing `int` and `double` types accidentally and breaking queries or validation.
-
-    - Thinking BSON is only for MongoDB; other tools use it, but it is MongoDB''s core format.
-
-
-    ## In the interview
-
-    Explain why it exists: richer types and fast traversal. Compare with JSON, MessagePack, and Protobuf
-    (which needs a schema). Mention the 16 MB document limit as a practical consequence.
-
-    '
-  match:
-  - 741dbe68e3b0
-  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-584081724127
   question: What is consistency in ACID?
   answer: 'Consistency means a transaction takes the database from one valid state to another: every declared
@@ -2181,79 +1676,7 @@ cards:
   match:
   - '584081724127'
   prompt: 1f344914
-- id: kb-3a380512bb2d
-  question: What is data redundancy?
-  answer: Data redundancy means the same data is stored in more than one place. It can be deliberate,
-    through replicas, backups, or denormalised copies that improve availability and read speed, or accidental,
-    which wastes space and causes inconsistent copies.
-  topic: backend dev
-  tags:
-  - data-redundancy
-  - databases
-  - replication
-  - normalization
-  explanation: '## In plain words
-
-    Keeping copies of data is like having spare keys: helpful if one is lost, but you must remember where
-    they all are. In system design, redundancy is a tool for reliability and speed, and a risk when copies
-    get out of sync.
-
-
-    ## How it works
-
-    **Deliberate redundancy**
-
-    - **Replication:** copies on several servers or regions so one failure does not lose data or stop
-    service.
-
-    - **Backups and snapshots:** point-in-time copies to recover from mistakes or corruption.
-
-    - **RAID and erasure coding:** redundancy at the disk level.
-
-    - **Denormalisation and caches:** copies shaped for fast reads.
-
-
-    **Accidental redundancy**
-
-    - The same customer address typed into three tables. Updating one leaves the others stale: an *update
-    anomaly*.
-
-    - Normalisation removes it by storing each fact once and linking with keys.
-
-
-    **Managing it:** one source of truth, automated sync (change data capture, events), and checks for
-    drift.
-
-
-    ## Example
-
-    An `orders` table that stores `customer_email` on every row duplicates data. When a customer changes
-    email, 500 order rows must change or reports disagree. Storing `customer_id` and joining fixes this.
-    In contrast, a read replica holding a full copy of the database is intentional redundancy that keeps
-    the site up if the primary fails.
-
-
-    ## Common mistakes
-
-    - Treating all redundancy as bad or all as good.
-
-    - Calling replicas a backup; they copy deletions and corruption too.
-
-    - Denormalising without a plan for keeping copies consistent.
-
-    - Keeping redundant copies in the same failure domain (same rack or region).
-
-
-    ## In the interview
-
-    Distinguish intentional from accidental redundancy and give one example of each. Discuss the trade-off:
-    availability and performance versus storage cost and consistency effort. Follow-ups may lead to normalisation,
-    replication types, or backup strategy.
-
-    '
-  match:
-  - 3a380512bb2d
-  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-06d08e26d36d
   question: What is database indexing?
   answer: An index is an extra data structure, usually a B-tree, that keeps chosen column values sorted
@@ -2333,7 +1756,9 @@ cards:
     '
   match:
   - 06d08e26d36d
+  - 3c573204f8f5
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-e78a76312d3f
   question: What is database replication?
   answer: Replication keeps copies of the same data on multiple database servers. Changes made on one
@@ -2366,6 +1791,7 @@ cards:
   match:
   - 6c40bca27971
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-72daaee53bd8
   question: What is disaster recovery?
   answer: 'Disaster recovery is the plan and infrastructure for restoring a system after a major failure
@@ -2402,6 +1828,7 @@ cards:
   match:
   - 72daaee53bd8
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-fad0dcf7115f
   question: What is distributed caching?
   answer: A distributed cache spreads cached data across several servers' memory so many application instances
@@ -2436,6 +1863,7 @@ cards:
   match:
   - fad0dcf7115f
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-c10fda2e6194
   question: What is distributed locking?
   answer: A distributed lock lets processes on different machines agree that only one of them works on
@@ -2472,6 +1900,7 @@ cards:
   match:
   - c10fda2e6194
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-b1268ebb1edc
   question: What is durability in ACID?
   answer: Durability means once a transaction is committed, its changes survive crashes and power loss.
@@ -2538,6 +1967,7 @@ cards:
   match:
   - b1268ebb1edc
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-c857e2d190da
   question: What is event-driven architecture (EDA)?
   answer: In event-driven architecture, services communicate by publishing events that describe something
@@ -2572,6 +2002,7 @@ cards:
   match:
   - c857e2d190da
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-7cbc3799e37a
   question: What is eventual consistency in databases?
   answer: Eventual consistency means that if no new writes happen, all replicas of a piece of data will
@@ -2634,7 +2065,9 @@ cards:
     '
   match:
   - 9b93380a0b54
+  - f14cde2d2a9b
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-9e058688183d
   question: What is fault tolerance?
   answer: Fault tolerance is a system's ability to keep working correctly, possibly at reduced capacity,
@@ -2703,6 +2136,7 @@ cards:
   match:
   - 9e058688183d
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-0a347687f749
   question: What is Google Bigtable?
   answer: Bigtable is Google's distributed wide-column NoSQL database, built for petabyte-scale data with
@@ -2769,103 +2203,7 @@ cards:
   match:
   - 06b583704955
   prompt: 1f344914
-- id: kb-c69c71b889fe
-  question: What is Google Colossus?
-  answer: Colossus is Google's internal distributed file system and the successor to the Google File System
-    (GFS). It stores data for services like Bigtable, Spanner, YouTube, and Cloud Storage, using a scalable
-    metadata layer and Reed-Solomon encoding across many disk servers for durability and efficiency.
-  topic: backend dev
-  tags:
-  - distributed-file-system
-  - google
-  - storage
-  - gfs
-  explanation: '## In plain words
-
-    Google needs one storage layer that spreads exabytes of files over many thousands of machines while
-    hiding disk failures. Colossus is that layer. Applications see files; Colossus decides which machines
-    hold the bytes and keeps enough redundant pieces to survive failures.
-
-
-    ## How it works
-
-    Public details are limited, but the main ideas are:
-
-    - **Evolution from GFS:** GFS had a single master holding all metadata in memory, which limited the
-    number of files. Colossus spreads metadata across a scalable store (reported to be built on Bigtable).
-
-    - **Client library:** applications use a library that talks to metadata services and directly to storage
-    servers (called D servers) for data.
-
-    - **Erasure coding:** instead of keeping three full copies, data is split into pieces plus parity
-    (Reed-Solomon), so lost pieces can be rebuilt with less storage overhead than triple replication.
-
-    - **Mixed hardware:** hot data is placed on flash, colder data on disks, to balance cost and speed.
-
-    - **Shared infrastructure:** many services and users share the same clusters.
-
-
-    ## Example
-
-    Erasure coding in short: with a (6, 3) scheme, a file is cut into 6 data chunks and 3 parity chunks
-    on 9 different servers. Any 6 of the 9 chunks rebuild the file, so 3 servers can fail. Storage cost
-    is 9/6 = 1.5x, compared with 3x for three full copies.
-
-
-    ## Common mistakes
-
-    - Claiming detailed internals that Google has not published.
-
-    - Confusing Colossus with Google Cloud Storage; Cloud Storage is a product built on top of it.
-
-    - Thinking erasure coding is free; rebuilding lost chunks costs network and CPU.
-
-
-    ## In the interview
-
-    Use it to show you understand distributed file system design: metadata scaling, separating control
-    from data paths, and replication versus erasure coding. Relate it to open-source analogues such as
-    HDFS. Be honest about what is public.
-
-    '
-  match:
-  - ed2ca531b47a
-  prompt: 1f344914
-- id: kb-b3583e8d2bee
-  question: What is Google Compute Engine?
-  answer: Google Compute Engine is Google Cloud's infrastructure-as-a-service product for running virtual
-    machines on Google's data centres. You choose machine types, disks, images, and regions, and it adds
-    features like autoscaling managed instance groups, preemptible (Spot) VMs, and live migration during
-    maintenance.
-  topic: backend dev
-  tags:
-  - gcp
-  - cloud
-  - virtual-machines
-  - iaas
-  explanation: "## In plain words\nCompute Engine lets you rent virtual servers from Google instead of\
-    \ buying hardware. You decide how many CPUs and how much memory you need, start the machine in minutes,\
-    \ and pay for the time it runs. It is Google's equivalent of Amazon EC2 or Azure Virtual Machines.\n\
-    \n## How it works\n- **Machine types:** general purpose, compute-optimised, memory-optimised, and\
-    \ GPU or TPU-attached, or custom CPU and memory sizes.\n- **Images:** public operating system images\
-    \ or your own.\n- **Storage:** persistent disks (network-attached, replicated within a zone or region),\
-    \ local SSDs (fast, lost on stop), and Cloud Storage for objects.\n- **Networking:** VPC networks,\
-    \ firewall rules, load balancers.\n- **Managed instance groups:** identical VMs from a template, with\
-    \ autoscaling, autohealing via health checks, and rolling updates.\n- **Pricing:** per-second billing,\
-    \ sustained and committed use discounts, and Spot VMs that are cheap but can be reclaimed.\n- **Live\
-    \ migration** moves running VMs during host maintenance without a reboot.\n\n## Example\n```bash\n\
-    gcloud compute instances create web-1 \\\n  --zone=europe-west1-b \\\n  --machine-type=e2-medium \\\
-    \n  --image-family=debian-12 --image-project=debian-cloud\n```\nFor a scalable web tier, you would\
-    \ put a managed instance group of such VMs behind a load balancer and let autoscaling add VMs when\
-    \ CPU passes 60%.\n\n## Common mistakes\n- Using raw VMs when a managed service (Cloud Run, GKE, App\
-    \ Engine) would remove operations work.\n- Storing important data on local SSDs, which do not survive\
-    \ stops.\n- Running everything in one zone.\n- Forgetting to stop or right-size idle machines.\n\n\
-    ## In the interview\nPosition it in the IaaS-PaaS-serverless spectrum and say when you would choose\
-    \ it: full control of the OS, legacy software, special hardware. Mention managed instance groups,\
-    \ Spot VMs for batch work, and multi-zone design for resilience.\n"
-  match:
-  - b3583e8d2bee
-  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-43b937926e5e
   question: What is GraphQL?
   answer: GraphQL is a query language and runtime for APIs where the client sends a query describing exactly
@@ -2899,6 +2237,7 @@ cards:
   match:
   - 43b937926e5e
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-d9520666f855
   question: What is gRPC?
   answer: gRPC is an open-source RPC framework from Google that uses HTTP/2 for transport and Protocol
@@ -2934,6 +2273,7 @@ cards:
   match:
   - d9520666f855
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-1f1f5113bb5f
   question: What is hot and cold data storage?
   answer: Data storage is tiered by how often data is accessed. Hot data is used often and lives on fast,
@@ -2999,6 +2339,7 @@ cards:
   match:
   - 1f1f5113bb5f
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-11062702edfa
   question: What is isolation in ACID?
   answer: 'Isolation means concurrent transactions do not interfere with each other: each behaves as if
@@ -3075,6 +2416,7 @@ cards:
   match:
   - 11062702edfa
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-41394a5b4796
   question: What is Kubernetes?
   answer: Kubernetes is an open-source container orchestration system. You declare the desired state (which
@@ -3113,6 +2455,7 @@ cards:
   match:
   - 41394a5b4796
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-f74c6d822191
   question: What is MapReduce?
   answer: MapReduce is a programming model for processing huge datasets in parallel across a cluster.
@@ -3149,6 +2492,7 @@ cards:
   match:
   - f74c6d822191
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-e80d6d974bbc
   question: What is normalization versus denormalization in databases?
   answer: Normalization organises tables so each fact is stored once, removing redundancy and update anomalies
@@ -3234,6 +2578,7 @@ cards:
   match:
   - fe33c7fb5062
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-d5218a1b51b7
   question: What is optimistic locking in databases?
   answer: Optimistic locking lets transactions proceed without locks and checks for conflicts only at
@@ -3312,6 +2657,7 @@ cards:
   match:
   - 8b6a19736b71
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-1b9b11883675
   question: What is partitioning in databases?
   answer: Partitioning divides a large table or dataset into smaller pieces by a key, such as date ranges,
@@ -3347,6 +2693,7 @@ cards:
   match:
   - 42ad09d7eb54
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-4243a05d2fb8
   question: What is pessimistic locking in databases?
   answer: Pessimistic locking assumes conflicts are likely and locks data before changing it, so other
@@ -3436,6 +2783,7 @@ cards:
   match:
   - be6f990edb6c
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-46cd3c796216
   question: What is process.nextTick in Node.js?
   answer: '`process.nextTick(cb)` schedules a callback to run right after the current operation finishes,
@@ -3519,12 +2867,13 @@ cards:
   match:
   - 46cd3c796216
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-8c511c87da6c
   question: What is RabbitMQ?
-  answer: RabbitMQ is an open-source message broker that implements AMQP 0-9-1. Producers publish messages
-    to exchanges, which route them to queues based on bindings and routing keys; consumers receive messages
-    from queues and acknowledge them, after which they are removed. It suits task queues and flexible
-    routing.
+  answer: RabbitMQ is an open-source message broker. Producers publish to exchanges, which route messages
+    to queues by bindings and routing keys; consumers acknowledge each message, after which it is removed.
+    It speaks AMQP 0-9-1 and, since RabbitMQ 4.0 (2024), AMQP 1.0 natively, and replicates queues with
+    Raft-based quorum queues. It suits task queues and flexible routing.
   topic: backend dev
   tags:
   - rabbitmq
@@ -3554,6 +2903,7 @@ cards:
   match:
   - b6a49e2ec7eb
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-467556a929c9
   question: What is Redis?
   answer: Redis is an in-memory key-value data store known for sub-millisecond latency. It supports rich
@@ -3636,6 +2986,7 @@ cards:
   match:
   - 467556a929c9
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-af1004859181
   question: What is RPC (Remote Procedure Call)?
   answer: RPC lets a program call a function on another machine as if it were a local function call. A
@@ -3715,6 +3066,7 @@ cards:
   match:
   - af1004859181
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-a4b397eb02f4
   question: What is service discovery?
   answer: Service discovery is how services find the network addresses of other services when instances
@@ -3749,6 +3101,7 @@ cards:
   match:
   - a4b397eb02f4
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-1fdf0a7ca434
   question: What is sharding in databases?
   answer: Sharding splits one large dataset horizontally across multiple database servers, each holding
@@ -3783,6 +3136,7 @@ cards:
   match:
   - 1fdf0a7ca434
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-deccf149a46f
   question: What is strong consistency in databases?
   answer: Strong consistency means every read returns the result of the most recent completed write, as
@@ -3818,69 +3172,7 @@ cards:
   match:
   - bab304b3986a
   prompt: 1f344914
-- id: kb-9b0694fff34f
-  question: What is the BASE model for databases?
-  answer: BASE stands for Basically Available, Soft state, and Eventual consistency. It describes many
-    distributed NoSQL systems that stay available and fast by allowing replicas to be temporarily inconsistent,
-    in contrast with ACID's strict guarantees.
-  topic: backend dev
-  tags:
-  - base
-  - eventual-consistency
-  - nosql
-  - distributed-systems
-  explanation: '## In plain words
-
-    ACID promises that data is always correct and up to date, which is hard and slow across many servers.
-    BASE relaxes that: the system always answers, the data may be changing in the background, and replicas
-    agree eventually. It is a deliberate trade for scale and availability.
-
-
-    ## How it works
-
-    - **Basically Available:** the system responds to requests even when parts are failing, possibly with
-    stale or partial data.
-
-    - **Soft state:** the state of replicas can change over time without new input, as replication catches
-    up.
-
-    - **Eventual consistency:** if writes stop, all replicas converge to the same value.
-
-    - **Techniques:** asynchronous replication, quorum tuning, conflict resolution (last-writer-wins,
-    version vectors, CRDTs), read repair and anti-entropy.
-
-    - BASE is a design philosophy, not a strict standard, and many systems let you choose per operation
-    between BASE-like and stronger behaviour.
-
-
-    ## Example
-
-    A social network''s like counter is stored in a leaderless database across three regions. A like in
-    Tokyo is accepted locally and replicated to Europe within a second. For that second, a viewer in Paris
-    sees one fewer like. Nobody is harmed, and the site stays up even if a region is cut off.
-
-
-    ## Common mistakes
-
-    - Thinking BASE means "no guarantees"; it guarantees convergence.
-
-    - Using BASE storage for operations that must not double-spend or oversell.
-
-    - Forgetting conflict resolution for concurrent updates.
-
-    - Presenting ACID and BASE as the only two options; many systems sit in between.
-
-
-    ## In the interview
-
-    Define each letter and contrast with ACID in one table-like sentence each. Tie to CAP: BASE systems
-    usually choose availability under partitions. Give an example of when you would accept BASE and when
-    you would not.
-
-    '
-  match:
-  - f14cde2d2a9b
-  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-eccd10014afb
   question: What is the dead-letter queue pattern?
   answer: 'A dead-letter queue (DLQ) is a separate queue where messages go when they cannot be processed:
@@ -3945,6 +3237,7 @@ cards:
   match:
   - f0639888e267
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-74db4aed3b4f
   question: When is a REST API not the best choice?
   answer: REST is a weaker fit when clients need flexible, nested data in one request (GraphQL), when
@@ -4016,6 +3309,7 @@ cards:
   match:
   - 209dd4f0db5c
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-8bafce69d19c
   question: When should you use SQL and when NoSQL?
   answer: Choose SQL when data is relational, you need ACID transactions across entities, strong integrity,
@@ -4092,4 +3386,127 @@ cards:
     '
   match:
   - 0141fd29b451
+  - 5105f8102c2d
+  - a37f34cf8847
   prompt: 1f344914
+  refreshed: 835056fa
+- id: kb-86815c89f9bd
+  question: When would you choose an LSM-tree storage engine over a B-tree, and what do you give up?
+  answer: 'Choose an LSM tree (RocksDB, Cassandra) for write-heavy workloads: writes go to memory and
+    a log, then flush as sorted files, so disk writes are sequential and fast. You give up read speed
+    and predictability: a read may check several files, and background compaction costs CPU, disk I/O
+    and latency spikes. B-trees (PostgreSQL, InnoDB) favour reads and range scans.'
+  topic: backend dev
+  tags:
+  - storage-engines
+  - lsm-tree
+  - b-tree
+  - databases
+  - trade-offs
+  explanation: '## In plain words
+
+    A storage engine decides how a database lays data on disk. A B-tree keeps one sorted tree and edits
+    it in place, like correcting a printed phone book page by page. A log-structured merge tree (LSM tree)
+    never edits in place: it writes new data to a fresh sorted file and later merges files together, like
+    keeping a stack of dated update sheets and combining them at night.
+
+
+    ## How it works
+
+    **B-tree** (PostgreSQL, MySQL InnoDB, SQL Server):
+
+    - Fixed-size pages in a balanced tree; a lookup touches about log n pages.
+
+    - An update finds the page and rewrites it, plus a write-ahead log entry.
+
+    - Reads and range scans are fast and predictable; random writes cost more.
+
+
+    **LSM tree** (RocksDB, Cassandra, ScyllaDB, LevelDB):
+
+    - Writes go to a write-ahead log and an in-memory sorted table (memtable).
+
+    - A full memtable is flushed as an immutable sorted file (SSTable).
+
+    - Compaction merges files in the background and drops overwritten and deleted values.
+
+    - A read checks the memtable, then files from newest to oldest; Bloom filters skip files that cannot
+    hold the key.
+
+
+    **The three amplifications:** write amplification (bytes written per byte stored), read amplification
+    (files checked per read), space amplification (stale copies waiting for compaction). LSM trees trade
+    more read and space amplification for less write cost.
+
+
+    ## Example
+
+    A metrics service ingests 500,000 small writes per second and mostly reads recent ranges by series.
+    An LSM engine absorbs the writes as sequential flushes. A user-account service with many point reads,
+    secondary indexes and transactions fits a B-tree in PostgreSQL better.
+
+
+    ## Common mistakes
+
+    - Saying "LSM is faster" without naming the workload.
+
+    - Ignoring compaction: it competes with foreground traffic and causes p99 latency spikes if under-provisioned.
+
+    - Forgetting that deletes write tombstones, which slow reads until compaction removes them.
+
+    - Assuming B-trees cannot handle writes; they do fine for most OLTP loads.
+
+
+    ## In the interview
+
+    Tie the choice to the read/write ratio, latency targets and disk type. Mention Bloom filters, compaction
+    strategies (leveled for reads, size-tiered for writes), and tombstones. A strong answer says what
+    you would measure: write throughput, p99 read latency during compaction, and disk usage over time.
+    Source: Kleppmann and Riccomini, *Designing Data-Intensive Applications*, chapter on storage.
+
+    '
+  match: []
+  prompt: 1f344914
+  refreshed: 835056fa
+- id: kb-5eeeb3bdd9f3
+  question: Which anomaly can snapshot isolation still allow, and how do you prevent it?
+  answer: 'Write skew: two transactions read the same snapshot, each checks an invariant, then each writes
+    a different row, and together they break the invariant. Prevent it with SERIALIZABLE isolation and
+    retries (PostgreSQL aborts one transaction), with `SELECT ... FOR UPDATE` on the rows the check reads,
+    or with a constraint or row that makes the conflict a real write conflict.'
+  topic: backend dev
+  tags:
+  - transactions
+  - isolation
+  - postgresql
+  - concurrency
+  explanation: "## In plain words\nSnapshot isolation gives each transaction a frozen picture of the database\
+    \ taken when it starts. That stops dirty reads and most surprises, so many people think it is fully\
+    \ safe. It is not: two transactions can each look at the same old picture, each decide \"this is fine\"\
+    , and each change a different row. Neither overwrote the other, so the database sees no conflict,\
+    \ yet the combined result breaks a business rule. That is write skew.\n\n## How it works\n- Snapshot\
+    \ isolation (PostgreSQL's REPEATABLE READ, Oracle's SERIALIZABLE) detects only write-write conflicts\
+    \ on the same row.\n- Write skew needs three steps: read a set of rows, decide based on them, write\
+    \ to rows outside what the other transaction writes.\n- A phantom variant: both check \"no booking\
+    \ exists for 10:00\", both insert one. The rows did not exist, so there was nothing to lock.\n- Fixes,\
+    \ from strongest to most targeted:\n  - **SERIALIZABLE.** PostgreSQL uses serializable snapshot isolation\
+    \ (SSI): it tracks read-write dependencies and aborts one transaction with a serialization failure.\
+    \ The application must retry.\n  - **Explicit locks.** `SELECT ... FOR UPDATE` on the rows the decision\
+    \ reads turns the race into a wait.\n  - **Materialize the conflict.** Add a row both transactions\
+    \ must update (a counter or a time-slot row), or a constraint such as a unique or exclusion constraint,\
+    \ so the database sees a real conflict.\n\n## Example\nRule: at least one doctor is on call. Two doctors\
+    \ are on call.\n```sql\n-- Both transactions, at the same time, under REPEATABLE READ:\nBEGIN;\nSELECT\
+    \ count(*) FROM on_call WHERE shift = 7;  -- both see 2\nUPDATE on_call SET active = false WHERE shift\
+    \ = 7 AND doctor = :me;\nCOMMIT;  -- both commit; now 0 doctors are on call\n```\nUnder SERIALIZABLE,\
+    \ one `COMMIT` fails with SQLSTATE 40001 and the retry sees only one doctor left.\n\n## Common mistakes\n\
+    - Believing REPEATABLE READ in PostgreSQL prevents every anomaly.\n- Switching to SERIALIZABLE without\
+    \ retry logic, so users see random errors.\n- Locking with `FOR UPDATE` when the conflicting rows\
+    \ do not exist yet (the phantom case).\n- Assuming MySQL REPEATABLE READ behaves like PostgreSQL;\
+    \ locking reads differ by engine.\n\n## In the interview\nUse the on-call example; it shows depth\
+    \ fast. Name the trade-off: SERIALIZABLE is simple to reason about but adds aborts and needs retries;\
+    \ explicit locks are cheaper but easy to forget in one code path. Expect follow-ups on lost updates\
+    \ versus write skew, and how you would test a race like this (two sessions, a barrier, then check\
+    \ the invariant).\n"
+  match: []
+  prompt: 1f344914
+  refreshed: 835056fa
