@@ -72,7 +72,7 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     let home = prepare_setup(&Setup {
         id: "rust28c-settings",
         cli: &[],
-        files: &[("settings.yaml", "work_start: '08:00'\n")],
+        files: &[("settings.yaml", "pm_slack: '#synthetic'\n")],
     });
     for args in FORMS {
         assert!(!assert_same(&home, args, false, "rust28c-settings"));

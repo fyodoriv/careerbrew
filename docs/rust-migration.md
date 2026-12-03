@@ -3583,6 +3583,36 @@ not plain words (a digit, a colon or other mark, or a word a content check
 reads, such as "estimate"), `day pm-grade --record` when a line shows a
 competency, `day send --yes` (the Slack post) and `day send --text`.
 
+**rust-28l, a home used day after day (#452):** the same three commands now
+also run in Rust for a home that holds `settings.yaml`, tasks the CLI wrote
+(a `source`, a `why`, `added_at`, `done_at`, `actual_h` and empty `links`),
+other days' plan, log and shown-draft files, yesterday's plan and
+`metrics.jsonl`. The planner reads `work_start`, `work_end` and `work_days`;
+it puts yesterday's planned tasks first (`_carry`) and grows each estimate by
+the `estimate_ratio` median (`calibration`: the task's source with 3 rows or
+more, else everyone's). The day log marks an agent's task with "(added by
+...)". `day send` reads `pm_send_via`, `pm_email` and `pm_report_title`. It
+still refuses (exit 64) `pm_slack`, `timezone`, `project_priority`, another
+`ladder` or `target_level`, an unknown setting, an integer ratio, a plan row
+with no task, and every home with results, a calendar, projects, the feed,
+evidence or goals. Test: `crates/cbcli/tests/step_rust28l.rs`.
+
+The guard also serves what the watcher, the web app and `day next` write
+beside these files, since these commands never read it: `day/watch.json`,
+`day/cursors.json`, `day/notifications.json`, `day/web.json`,
+`day/web-token.json`, `day/suggestions.jsonl` and `changes/snapshot.json`.
+It serves `day/inbox.json` when no item in it is dismissed: then every
+signal weight is 1.0, so the open questions keep their stored order in the
+day log's "Open questions for me" section. A dismissed item, or an open
+proposal other than an agent task or a goal, still goes to Python. The test
+builds its homes with real CLI runs on the day before (`work task` for owner
+and agent tasks, `day accept`, `work done`, `work focus`, `day next`,
+`day watch once`, `day pm-grade`) and compares the decrypted files, not only
+their sizes. Open item for #452: a run whose stdout is a terminal (a person
+typing `careerbrew work focus` in a shell) still runs in Python, because
+Python then shows task titles (`may_show_business()`); only agent and piped
+runs reach Rust.
+
 **rust-28b3 (2026-12-01, #452).** `learn.replay.measure` now runs its real
 cases in Rust: Python is no longer the orchestrator. The other four keep the
 narrow forms above. Test: `replay_measure_runs_real_prs` (a fake git and a fake
