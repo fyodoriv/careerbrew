@@ -124,7 +124,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/standup", Python("rust-18")),
     get("/api/priority", Ported("rust-09")),
     get("/api/focus", Python("rust-09")),
-    get_prefix("/api/focus/", Ported("rust-09")),
+    get_prefix("/api/focus/", Python("rust-09")),
     get("/api/promises", Ported("rust-09")),
     get("/api/agents", Ported("rust-10")),
     get("/api/feed/asks", Ported("rust-13")),
@@ -137,7 +137,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/time-saved", Ported("rust-24")),
     get("/api/config", Ported("rust-02")),
     get("/api/actions", Ported("rust-26")),
-    get("/api/setup", Ported("rust-07")),
+    get("/api/setup", Python("rust-07")),
     get("/api/cards", Python("rust-20")),
     get("/api/library", Python("rust-20")),
     get_prefix("/api/library/", Python("rust-20")),
@@ -1111,7 +1111,7 @@ mod tests {
     #[test]
     fn every_route_has_one_owner_and_unknown_get_stays_native() {
         assert_eq!(owner("GET", "/api/changes"), Some(Native));
-        assert_eq!(owner("GET", "/api/focus/now"), Some(Ported("rust-09")));
+        assert_eq!(owner("GET", "/api/focus/now"), Some(Python("rust-09")));
         assert_eq!(owner("GET", "/api/focus"), Some(Python("rust-09")));
         assert_eq!(
             owner("GET", "/api/teach/improvements"),

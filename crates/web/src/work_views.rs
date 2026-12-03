@@ -1,20 +1,21 @@
-//! rust-29d: Work, Dashboard and Setup views the native front answers itself.
+//! rust-29d: Work and Dashboard views the native front answers itself.
 //!
 //! Each view below is `src/careerbrew/server.py`'s view of the same route,
 //! for the data shapes it reads the same way here:
 //!
-//! - `GET /api/focus/<block>` for a block that does not exist (404);
 //! - `GET /api/promises` (`promises.open_list`);
-//! - `GET /api/priority` with no projects file and no work rows today;
-//! - `GET /api/checklist` with no sources, plugins or goals file;
-//! - `GET /api/time-saved` (`time_saved.compute`);
-//! - `GET /api/setup` with no sources and no plugins.
+//! - `GET /api/priority` (`project_priority.summary`: open tasks, the
+//!   projects that link them, their links and ticket keys, and today's
+//!   work rows with their evidence links);
+//! - `GET /api/checklist` (`checklist.build`) with no plugin installed;
+//! - `GET /api/time-saved` (`time_saved.compute`).
 //!
 //! Any other data shape returns None, and the request goes to the Python
 //! handler unchanged.
 
 use crate::json::{self, J};
 use crate::views::{canon_to_j, effective_values, Answer};
+use careerbrew_projects::project_priority;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use serde_json::Value;
@@ -22,18 +23,12 @@ use std::path::Path;
 
 type Pairs = [(Canon, Canon)];
 
-/// `server.FOCUS_BLOCKS`, in its order.
-const FOCUS_BLOCKS: [&str; 9] = [
-    "now", "today", "week", "month", "quarter", "year", "company", "tomorrow", "stale",
-];
-
 /// The routes this module answers (or forwards when the data needs Python).
 pub fn serves(path: &str) -> bool {
-    path.starts_with("/api/focus/")
-        || matches!(
-            path,
-            "/api/promises" | "/api/priority" | "/api/checklist" | "/api/time-saved" | "/api/setup"
-        )
+    matches!(
+        path,
+        "/api/promises" | "/api/priority" | "/api/checklist" | "/api/time-saved"
+    )
 }
 
 /// A route Python's response cache marks (`X-Careerbrew-Cache: miss` on a rebuild).
@@ -43,15 +38,11 @@ pub fn cached(path: &str) -> bool {
 
 /// The view of one served route; None forwards the request.
 pub fn get(ctx: &Context, path: &str) -> Option<Answer> {
-    if let Some(block) = path.strip_prefix("/api/focus/") {
-        return focus_block(block);
-    }
     match path {
         "/api/promises" => promises(ctx).map(Ok),
         "/api/priority" => priority(ctx).map(Ok),
         "/api/checklist" => checklist(ctx).map(Ok),
         "/api/time-saved" => time_saved(ctx).map(Ok),
-        "/api/setup" => setup(ctx).map(Ok),
         _ => None,
     }
 }
@@ -189,23 +180,6 @@ fn order(value: J, keys: &[&str]) -> Option<J> {
         out.push(fields.remove(at));
     }
     Some(J::Obj(out))
-}
-
-// ---------- /api/focus/<block> ----------
-
-/// `focus_block` for a block name it refuses. A known block, or a name
-/// `unquote` would change, goes to Python.
-fn focus_block(block: &str) -> Option<Answer> {
-    if FOCUS_BLOCKS.contains(&block) || block.contains('%') {
-        return None;
-    }
-    Some(Err((
-        404,
-        format!(
-            "no such Dashboard block (one of {})",
-            FOCUS_BLOCKS.join(", ")
-        ),
-    )))
 }
 
 // ---------- /api/promises ----------
@@ -372,31 +346,142 @@ fn entry_of(text: &str) -> (String, Vec<String>) {
     (name.to_owned(), globs)
 }
 
-/// `fnmatch.fnmatchcase` for a pattern whose only wildcards are `*` and `?`.
-fn glob(text: &[u8], pat: &[u8]) -> bool {
-    let (mut t, mut p) = (0, 0);
-    let (mut star, mut mark) = (None, 0);
-    while t < text.len() {
-        if p < pat.len() && pat[p] == b'*' {
-            star = Some(p);
-            mark = t;
-            p += 1;
-        } else if p < pat.len() && (pat[p] == b'?' || pat[p] == text[t]) {
-            t += 1;
-            p += 1;
-        } else if let Some(s) = star {
-            p = s + 1;
-            mark += 1;
-            t = mark;
-        } else {
-            return false;
-        }
+/// `str(value)` for a scalar Python prints the same way here.
+fn py_str(value: &Canon) -> Option<String> {
+    match value {
+        Canon::Null => Some("None".to_owned()),
+        Canon::Bool(true) => Some("True".to_owned()),
+        Canon::Bool(false) => Some("False".to_owned()),
+        Canon::Int(n) => Some(n.to_string()),
+        Canon::Str(s) => Some(s.clone()),
+        _ => None,
     }
-    pat[p..].iter().all(|c| *c == b'*')
 }
 
-/// `project_priority.summary()` when no project file links a task and no
-/// work row is saved today (each `today` count is 0).
+/// `str(value or "")`.
+fn str_or_empty(value: Option<&Canon>) -> Option<String> {
+    match value {
+        None => Some(String::new()),
+        Some(v) if !truthy(v) => Some(String::new()),
+        Some(v) => py_str(v),
+    }
+}
+
+/// `projects.task_projects()`: task id to the first project that links it.
+fn task_projects(ctx: &Context) -> Option<Vec<(String, String)>> {
+    let top = read_stored(ctx, "work/projects.yaml", true)?;
+    let top = map_or_empty(&top)?;
+    let projects = map_or_empty(mget(top, "projects").unwrap_or(&Canon::Null))?;
+    let mut linked: Vec<(String, String)> = Vec::new();
+    for (name, record) in projects {
+        let Canon::Str(name) = name else { return None };
+        let Canon::Map(p) = record else { return None };
+        if !unique(p) {
+            return None;
+        }
+        let ids: &[Canon] = match mget(p, "tasks") {
+            None => &[],
+            Some(Canon::List(items)) => items,
+            Some(_) => return None,
+        };
+        for id in ids {
+            let Canon::Str(id) = id else { return None };
+            if !linked.iter().any(|(k, _)| k == id) {
+                linked.push((id.clone(), name.clone()));
+            }
+        }
+    }
+    Some(linked)
+}
+
+/// `[x["url"] for x in priorities.links(t)]` for links stored as maps.
+fn task_urls(t: &Pairs) -> Option<Vec<String>> {
+    let links: &[Canon] = match mget(t, "links") {
+        None => &[],
+        Some(Canon::List(items)) => items,
+        Some(other) if !truthy(other) => &[],
+        Some(_) => return None,
+    };
+    let mut urls = Vec::new();
+    for raw in links {
+        // A plain text link goes through `parse_link`, which this port does not make.
+        let Canon::Map(x) = raw else { return None };
+        if !unique(x) {
+            return None;
+        }
+        let url = str_or_empty(mget(x, "url"))?;
+        // `[:URL_MAX]`, and `strip()`'s whitespace Rust's `trim` reads another way.
+        if url.chars().count() > 300 || url.contains(|c: char| ('\u{1c}'..='\u{1f}').contains(&c)) {
+            return None;
+        }
+        if !url.trim().is_empty() {
+            urls.push(url);
+        }
+    }
+    Some(urls)
+}
+
+/// `{str(e["id"]): str(e.get("url") or "") for e in evidence.load()}`, empty
+/// when a row has no id (Python's `except` keeps the counts).
+fn evidence_urls(ctx: &Context) -> Option<Vec<(String, String)>> {
+    let path = ctx.root.join("work/evidence.jsonl");
+    match std::fs::symlink_metadata(&path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
+        Err(_) => return None,
+        Ok(meta) if !meta.is_file() => return None,
+        Ok(_) => {}
+    }
+    let rows = ctx.store().read_jsonl(&path, true).ok()?;
+    let mut urls: Vec<(String, String)> = Vec::new();
+    for row in &rows {
+        let Canon::Map(e) = row else {
+            return Some(Vec::new());
+        };
+        if !unique(e) {
+            return None;
+        }
+        let Some(id) = mget(e, "id") else {
+            return Some(Vec::new());
+        };
+        let id = py_str(id)?;
+        let url = str_or_empty(mget(e, "url"))?;
+        match urls.iter_mut().find(|(k, _)| *k == id) {
+            Some(slot) => slot.1 = url,
+            None => urls.push((id, url)),
+        }
+    }
+    Some(urls)
+}
+
+/// `results.load()` for today: each row a map.
+fn today_rows(ctx: &Context) -> Option<Vec<Canon>> {
+    let path = ctx.root.join(format!("day/{}.jsonl", today(ctx)));
+    match std::fs::symlink_metadata(&path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
+        Err(_) => return None,
+        Ok(meta) if !meta.is_file() => return None,
+        Ok(_) => {}
+    }
+    let text = String::from_utf8(std::fs::read(&path).ok()?).ok();
+    // Plain text the two line splitters split alike; a sealed file reads below.
+    if let Some(text) = text {
+        if text.contains([
+            '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
+        ]) {
+            return None;
+        }
+    }
+    let rows = ctx.store().read_jsonl(&path, true).ok()?;
+    for row in &rows {
+        match row {
+            Canon::Map(pairs) if unique(pairs) => {}
+            _ => return None,
+        }
+    }
+    Some(rows)
+}
+
+/// `project_priority.summary()`.
 fn priority(ctx: &Context) -> Option<J> {
     let values = effective_values(ctx)?;
     let raw: &[Value] = match value_of(&values, "project_priority") {
@@ -415,18 +500,27 @@ fn priority(ctx: &Context) -> Option<J> {
         }
         entries.push(entry_of(text));
     }
+    // `fnmatch` reads `[` and `**` another way than the glob crate.
     if entries
         .iter()
-        .any(|(_, globs)| globs.iter().any(|g| g.contains('[')))
+        .any(|(_, globs)| globs.iter().any(|g| g.contains('[') || g.contains("**")))
     {
         return None;
     }
-    if !clock_ok(ctx) || exists(ctx, "work/projects.yaml") {
+    if !clock_ok(ctx) {
         return None;
     }
-    if exists(ctx, &format!("day/{}.jsonl", today(ctx))) {
-        return None;
-    }
+    let es: Vec<Value> = entries
+        .iter()
+        .enumerate()
+        .map(|(i, (name, globs))| serde_json::json!({"name": name, "rank": i + 1, "match": globs}))
+        .collect();
+    let index = |keys: &[String]| -> Option<usize> {
+        let hit = project_priority::matching(keys, &es)?;
+        let name = hit.get("name")?.as_str()?.to_owned();
+        entries.iter().position(|(n, _)| *n == name)
+    };
+    let linked = task_projects(ctx)?;
     let tasks = crate::acts::task_list(&ctx.store(), &ctx.root.join("work/tasks.yaml"))?;
     let mut counts = vec![0_i64; entries.len()];
     for t in &tasks {
@@ -435,48 +529,68 @@ fn priority(ctx: &Context) -> Option<J> {
             Some(Canon::Str(s)) => s == "open",
             Some(_) => false,
         };
-        if !open || entries.is_empty() {
+        if !open {
             continue;
         }
-        match mget(t, "links") {
-            None | Some(Canon::Null) => {}
-            Some(Canon::List(items)) if items.is_empty() => {}
-            Some(_) => return None,
-        }
-        let title = match mget(t, "title") {
-            None | Some(Canon::Null) => "",
-            Some(Canon::Str(s)) if plain(s) => s.as_str(),
-            Some(_) => return None,
-        };
-        // A ticket key in the title adds keys this port does not make.
-        let b = title.as_bytes();
-        if b.windows(2).any(|w| w[0] == b'-' && w[1].is_ascii_digit()) {
-            return None;
-        }
-        if title.is_empty() {
+        let urls = task_urls(t)?;
+        let title = str_or_empty(mget(t, "title"))?;
+        let id = py_str(mget(t, "id")?)?;
+        if es.is_empty() {
             continue;
         }
-        let key = title.to_ascii_lowercase();
-        if let Some(at) = entries.iter().position(|(_, globs)| {
-            globs
-                .iter()
-                .any(|g| glob(key.as_bytes(), g.to_ascii_lowercase().as_bytes()))
-        }) {
+        let repo = urls
+            .iter()
+            .map(|u| project_priority::repo_of("", u))
+            .find(|r| !r.is_empty())
+            .unwrap_or_default();
+        let project = linked
+            .iter()
+            .find(|(k, _)| *k == id)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default();
+        let keys = project_priority::keys(&title, &repo, &urls.join(" "), &project, &es);
+        if let Some(at) = index(&keys) {
             counts[at] += 1;
+        }
+    }
+    let urls = evidence_urls(ctx)?;
+    let rows = today_rows(ctx)?;
+    let mut today_counts = vec![0_i64; entries.len()];
+    for row in &rows {
+        let Canon::Map(r) = row else { return None };
+        let rid = match mget(r, "id") {
+            None => String::new(),
+            Some(id) => py_str(id)?,
+        };
+        let title = str_or_empty(mget(r, "title"))?;
+        let url = urls
+            .iter()
+            .find(|(k, _)| *k == rid)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default();
+        let keys = project_priority::keys(
+            &title,
+            &project_priority::repo_of(&rid, &url),
+            &url,
+            "",
+            &es,
+        );
+        if let Some(at) = index(&keys) {
+            today_counts[at] += 1;
         }
     }
     make_dirs(ctx, &["work", "day"])?;
     let rows = entries
         .into_iter()
-        .zip(counts)
+        .zip(counts.into_iter().zip(today_counts))
         .enumerate()
-        .map(|(i, ((name, globs), open))| {
+        .map(|(i, ((name, globs), (open, today)))| {
             json::obj(vec![
                 ("name", json::s(name)),
                 ("rank", J::Int(i as i64 + 1)),
                 ("match", J::List(globs.into_iter().map(json::s).collect())),
                 ("open_tasks", J::Int(open)),
-                ("today", J::Int(0)),
+                ("today", J::Int(today)),
             ])
         })
         .collect();
@@ -495,9 +609,9 @@ const STEPS: [(&str, &str, &str, &str, &str); 6] = [
     ("pm", "Say where your PM update goes", "Copy update and Send use it", "#/setup", "careerbrew config set pm_slack <#channel>"),
 ];
 
-/// `evidence.sources_list()` is empty for sure: no sources or connectors
-/// file, no plugin lock, and no base sources folder in the checkout.
-fn no_sources(ctx: &Context) -> bool {
+/// The checkout this binary was built from has no base sources folder
+/// (`knowledge/evidence_sources`), and Python reads the same checkout.
+fn no_base_sources() -> bool {
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../knowledge/evidence_sources");
     let same_repo = match std::env::var_os("CAREERBREW_NATIVE_REPO") {
         None => true,
@@ -509,15 +623,74 @@ fn no_sources(ctx: &Context) -> bool {
             )
         }
     };
-    same_repo
-        && std::fs::symlink_metadata(base).is_err()
-        && ![
-            "work/sources.yaml",
-            "work/connectors.yaml",
-            "plugins.lock.json",
-        ]
-        .iter()
-        .any(|rel| exists(ctx, rel))
+    same_repo && std::fs::symlink_metadata(base).is_err()
+}
+
+/// `bool(evidence.sources_list())` with no plugin installed: the user's
+/// sources and connectors lists. An installed plugin goes to Python.
+fn connected(ctx: &Context) -> Option<bool> {
+    if !no_base_sources() {
+        return None;
+    }
+    if exists(ctx, "plugins.lock.json") {
+        let lock = read_stored(ctx, "plugins.lock.json", false)?;
+        let Canon::Map(lock) = lock else { return None };
+        if !unique(&lock) || !matches!(mget(&lock, "plugins"), Some(Canon::Map(p)) if p.is_empty())
+        {
+            return None;
+        }
+    }
+    let mut any = false;
+    for (rel, key) in [
+        ("work/sources.yaml", "sources"),
+        ("work/connectors.yaml", "connectors"),
+    ] {
+        let data = read_stored(ctx, rel, true)?;
+        let data = map_or_empty(&data)?;
+        match mget(data, key) {
+            None => {}
+            Some(Canon::List(items)) => {
+                for item in items {
+                    match item {
+                        Canon::Map(pairs) if unique(pairs) => any = true,
+                        _ => return None,
+                    }
+                }
+            }
+            Some(_) => return None,
+        }
+    }
+    Some(any)
+}
+
+/// `bool(g["queue"] or g["long_term"])` for `goals.load()`, with the
+/// legacy `upcoming` goal and the `_current` pick it runs.
+fn has_goal(ctx: &Context) -> Option<bool> {
+    let data = read_stored(ctx, "goals.yaml", true)?;
+    let data = map_or_empty(&data)?;
+    let queue: Vec<Canon> = match mget(data, "queue") {
+        None | Some(Canon::Null) => match mget(data, "upcoming") {
+            Some(goal) if truthy(goal) => vec![goal.clone()],
+            _ => Vec::new(),
+        },
+        Some(Canon::List(items)) => items.clone(),
+        Some(Canon::Str(s)) if s.is_empty() => Vec::new(),
+        Some(Canon::Map(pairs)) if pairs.is_empty() => Vec::new(),
+        Some(_) => return None,
+    };
+    for goal in &queue {
+        let Canon::Map(g) = goal else { return None };
+        if !unique(g) {
+            return None;
+        }
+        match mget(g, "date") {
+            None | Some(Canon::Str(_)) => {}
+            Some(other) if !truthy(other) => {}
+            Some(_) => return None,
+        }
+    }
+    let long_term = mget(data, "long_term").is_some_and(truthy);
+    Some(!queue.is_empty() || long_term)
 }
 
 /// `watch.read_state().get("state") in ("on", "paused")`.
@@ -552,18 +725,20 @@ fn decided(ctx: &Context) -> Option<bool> {
 }
 
 fn checklist(ctx: &Context) -> Option<J> {
-    if !no_sources(ctx) || exists(ctx, "goals.yaml") || !clock_ok(ctx) {
+    if !clock_ok(ctx) {
         return None;
     }
     let values = effective_values(ctx)?;
+    let connect = connected(ctx)?;
     let watch = watching(ctx)?;
     let task = !crate::acts::task_list(&ctx.store(), &ctx.root.join("work/tasks.yaml"))?.is_empty();
+    let goal = has_goal(ctx)?;
     let decide = decided(ctx)?;
     let pm =
         value_truthy(value_of(&values, "pm_slack")) || value_truthy(value_of(&values, "pm_email"));
     let hidden = !value_truthy(value_of(&values, "first_run_checklist"));
     make_dirs(ctx, &["work", "day"])?;
-    let marks = [false, watch, task, false, decide, pm];
+    let marks = [connect, watch, task, goal, decide, pm];
     let done = marks.iter().filter(|d| **d).count() as i64;
     let steps = STEPS
         .iter()
@@ -878,40 +1053,4 @@ fn time_saved(ctx: &Context) -> Option<J> {
         return None;
     }
     time_saved_order(number_j(&data)?)
-}
-
-// ---------- /api/setup ----------
-
-/// `plugins.merge_policy([], {})`.
-fn default_policy() -> J {
-    json::obj(vec![
-        ("allowed_routes", J::Null),
-        ("allowed_connectors", J::Null),
-        ("allowed_hosts", J::Null),
-        ("secret_backends", J::Null),
-        ("require_encrypted_backup", J::Bool(false)),
-        ("backup_targets", J::Null),
-        ("export_to_personal", J::Null),
-        ("agent_may_read_business", J::Bool(false)),
-        ("public_metrics", J::Bool(true)),
-    ])
-}
-
-fn setup(ctx: &Context) -> Option<J> {
-    if !no_sources(ctx) {
-        return None;
-    }
-    let info = read_stored(ctx, "machine.yaml", true)?;
-    let info = map_or_empty(&info)?;
-    let role = match mget(info, "role") {
-        None => json::s("personal"),
-        Some(value) => canon_to_j(value)?,
-    };
-    make_dirs(ctx, &["work"])?;
-    Some(json::obj(vec![
-        ("role", role),
-        ("plugins", J::List(Vec::new())),
-        ("policy", default_policy()),
-        ("connectors", J::List(Vec::new())),
-    ]))
 }
