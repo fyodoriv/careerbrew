@@ -114,6 +114,40 @@ fn new_user_installs_a_plugin_folder_like_python() {
     );
 }
 
+/// The usual new person: `careerbrew init` set up the home first, so it
+/// holds the example profile (`Your Name`, `Your Employer` and job-hunt
+/// fields), the example job files and `work/sources.yaml`. The role change
+/// clears the job files and minimizes the profile, then the name and the
+/// employer replace the placeholders. A plaintext home, then a sealed one.
+#[test]
+fn new_user_after_init_writes_the_same_profile_as_python() {
+    strict(NOW);
+    let h = home(
+        "rust28b-newuser-init",
+        &[
+            &["init"],
+            &[
+                "plugin",
+                "new",
+                "Zyxquo",
+                "--connect",
+                "github,jira",
+                "--no-prompt",
+            ],
+        ],
+        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    );
+    plant_repos(&h);
+    assert_same(&h, &args(&[]), true, "machine.new-user after init");
+    let h = home(
+        "rust28b-newuser-init-sealed",
+        &[&["init"], &["plugin", "new", "Zyxquo", "--no-prompt"]],
+        &[("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n")],
+    );
+    plant_repos(&h);
+    assert_same(&h, &args(&[]), true, "machine.new-user after init sealed");
+}
+
 /// What stays Python: a plugin git URL, and no email at all (git has none).
 #[test]
 fn new_user_hands_over_what_it_cannot_match() {

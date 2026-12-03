@@ -3687,12 +3687,17 @@ root Python could read another way. So checkup is narrow native: the plain
 
 **rust-28o, online checkup and `machine new-user` (2026-12-02, #452).**
 The plain `careerbrew checkup` now runs in Rust when there is no evidence
-source to collect: no `work/sources.yaml`, no `work/connectors.yaml`, no
-work feed and no base evidence sources (plus the offline conditions above).
-The collect row reads `evidence collect 0 new, 0 source error(s)`; the run
-makes `work/feed`, takes the evidence lock and writes the `work.collect`
-row, as Python does. A git or gh source, a connector or a feed still hands
-over. `machine new-user` runs in Rust with one company plugin
+source to collect: `work/sources.yaml` and `work/connectors.yaml` list none
+(no file, an empty file, or an empty list such as the `sources: []` that
+`careerbrew init` writes), no work feed and no base evidence sources (plus
+the offline conditions above). Plaintext and sealed homes both work, and
+stored `work note` rows are read. The collect row reads
+`evidence collect 0 new, 0 source error(s)`; the run makes `work/feed`,
+takes the evidence lock and writes the `work.collect` row, as Python does.
+A git or gh source, a connector, a feed, `sources: null` and an evidence id
+stored twice (Python rewrites the file) still hand over. A home with a
+`profile.yaml` or `sensitive-terms.txt` (every home `init` set up) still
+hands over too: the checkup does not redact yet. `machine new-user` runs in Rust with one company plugin
 (`crates/cbcli/src/steps/rust28b_newuser.rs`): the plugin is installed, or
 `--plugin` names a local folder and none is installed. It sets the
 corporate role, fills the placeholder name and employer, writes

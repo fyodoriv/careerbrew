@@ -9,12 +9,22 @@ use common::*;
 
 const NOW: &str = "2026-11-30T09:00:00";
 
+/// The exact `work/sources.yaml` that `careerbrew init` copies into every
+/// data root: `sources: []` and comments.
+const INIT_SOURCES: &str = include_str!("../../../profile/examples/work/sources.yaml");
+/// A git source Python reads (and fails on): the collect is not empty.
+const GIT_SOURCE: &str = "sources: [{kind: git, path: /nonexistent, authors: [a@example.com]}]\n";
+
 fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
-    let mut h = prepare_setup(&Setup {
-        id,
-        cli: &[],
-        files,
-    });
+    home_cli(id, &[], files)
+}
+
+fn home_cli(
+    id: &'static str,
+    cli: &'static [&'static [&'static str]],
+    files: &'static [(&'static str, &'static str)],
+) -> Home {
+    let mut h = prepare_setup(&Setup { id, cli, files });
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     h
 }
@@ -101,9 +111,64 @@ fn checkup_online_with_no_source_matches_python() {
     assert_same(&h, &["checkup"], true, "checkup online text");
 }
 
-/// What the native run leaves to Python: an evidence source to collect, a
-/// projects file, and an unknown ladder. With no Python the hand-over
-/// refuses.
+/// The online run in a home `careerbrew init` set up: its
+/// `work/sources.yaml` lists no source, so the collect finds nothing, as
+/// with no file. A plaintext home, then a sealed one (no `.plaintext`)
+/// where `data encrypt` sealed every file, the sources file too.
+#[test]
+fn checkup_online_with_the_init_sources_file_matches_python() {
+    strict(NOW);
+    let h = home(
+        "rust28a-checkup-init-plain",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("work/sources.yaml", INIT_SOURCES),
+            ("work/connectors.yaml", "connectors: []\n"),
+        ],
+    );
+    assert_same(&h, &["checkup"], true, "checkup init sources");
+    let h = home_cli(
+        "rust28a-checkup-init-sealed",
+        &[&["data", "encrypt"]],
+        &[
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("work/sources.yaml", INIT_SOURCES),
+        ],
+    );
+    assert_same(&h, &["checkup"], true, "checkup init sources sealed");
+}
+
+/// The online run with stored evidence from `work note`: the collect reads
+/// the stored ids and writes nothing. A plaintext home, then a sealed one.
+#[test]
+fn checkup_online_with_stored_notes_matches_python() {
+    strict(NOW);
+    let h = home_cli(
+        "rust28a-checkup-notes-plain",
+        &[
+            &["work", "note", "feat: synthetic launch"],
+            &["work", "note", "Synthetic incident fix", "--tags", "impact"],
+        ],
+        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    );
+    assert_same(&h, &["checkup"], true, "checkup notes");
+    let h = home_cli(
+        "rust28a-checkup-notes-sealed",
+        &[
+            &["work", "note", "feat: synthetic launch"],
+            &["work", "note", "Synthetic design review"],
+            &["data", "encrypt"],
+        ],
+        &[("settings.yaml", "timezone: Etc/UTC\n")],
+    );
+    assert_same(&h, &["checkup"], true, "checkup notes sealed");
+}
+
+/// What the native run leaves to Python: an evidence source to collect,
+/// `sources: null` (Python raises), an evidence id stored twice (Python
+/// rewrites the file), a projects file, and an unknown ladder. With no
+/// Python the hand-over refuses.
 #[test]
 fn checkup_hands_over_what_it_cannot_match() {
     strict(NOW);
@@ -112,10 +177,32 @@ fn checkup_hands_over_what_it_cannot_match() {
         &[
             (".plaintext", ""),
             ("settings.yaml", "timezone: Etc/UTC\n"),
-            ("work/sources.yaml", "sources: []\n"),
+            ("work/sources.yaml", GIT_SOURCE),
         ],
     );
     assert_refused(&h, &["checkup"], "checkup");
+    let h = home(
+        "rust28a-checkup-null-sources",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("work/sources.yaml", "sources:\n"),
+        ],
+    );
+    assert_refused(&h, &["checkup"], "checkup null sources");
+    let h = home(
+        "rust28a-checkup-twice",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/evidence.jsonl",
+                "{\"id\": \"note:same\", \"kind\": \"note\", \"title\": \"Synthetic\"}\n\
+                 {\"id\": \"note:same\", \"kind\": \"note\", \"title\": \"Synthetic two\"}\n",
+            ),
+        ],
+    );
+    assert_refused(&h, &["checkup"], "checkup id twice");
     let h = home(
         "rust28a-checkup-projects",
         &[

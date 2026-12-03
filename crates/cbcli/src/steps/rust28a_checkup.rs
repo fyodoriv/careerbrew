@@ -18,8 +18,9 @@
 //! root Python could read another way.
 //!
 //! Without `--offline` the evidence collect runs too (`checkup.collect_step`,
-//! `evidence.collect`). It is served when there is nothing to read: no
-//! `work/sources.yaml`, no `work/connectors.yaml`, no plugin, no base
+//! `evidence.collect`). It is served when there is nothing to read: a
+//! `work/sources.yaml` and `work/connectors.yaml` that list none (or are
+//! absent; `careerbrew init` writes `sources: []`), no plugin, no base
 //! evidence folder and no work feed. Then `evidence.collect` finds 0 new
 //! items and 0 errors: it makes the `work/` and `work/feed/` folders and the
 //! evidence lock file, reads the stored evidence ids, and logs a
@@ -148,25 +149,48 @@ fn absent(path: &Path) -> bool {
     matches!(std::fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
 }
 
-/// True when `evidence.collect` has no source to read: no user sources or
-/// connectors file, no base evidence folder and no work feed. (The caller
-/// refuses any plugin.)
-fn collect_free(ctx: &Ctx, repo: &Path) -> bool {
+/// True when `evidence.sources_list()` reads no entry under `key` from the
+/// YAML file at `path`: no file, a null or empty document, a map without
+/// `key`, or `key` holding an empty list. Any other shape (a source to
+/// collect, `sources: null` that makes Python raise) returns false.
+fn no_entries(store: &careerbrew_vault::store::Store, path: &Path, key: &str) -> bool {
+    match store.read_yaml(path, Canon::Map(Vec::new()), true) {
+        Ok(Canon::Map(pairs)) => {
+            match pairs
+                .iter()
+                .find(|(k, _)| matches!(k, Canon::Str(name) if name == key))
+            {
+                None => true,
+                Some((_, Canon::List(items))) => items.is_empty(),
+                Some(_) => false,
+            }
+        }
+        _ => false,
+    }
+}
+
+/// True when `evidence.collect` has no source to read: the user sources
+/// and connectors files list none (`careerbrew init` writes
+/// `sources: []`), and there is no base evidence folder and no work feed.
+/// (The caller refuses any plugin.)
+fn collect_free(store: &careerbrew_vault::store::Store, ctx: &Ctx, repo: &Path) -> bool {
     let work = ctx.root.join("work");
-    absent(&work.join("sources.yaml"))
-        && absent(&work.join("connectors.yaml"))
+    no_entries(store, &work.join("sources.yaml"), "sources")
+        && no_entries(store, &work.join("connectors.yaml"), "connectors")
         && absent(&work.join("feed").join("events.jsonl"))
         && absent(&repo.join("knowledge").join("evidence_sources"))
 }
 
 /// `evidence._existing_ids()`: every stored row must be a JSON object with
 /// a text `id`, read line by line as Python's `splitlines` does; None
-/// (refuse) for anything else.
+/// (refuse) for anything else. An id stored twice also refuses:
+/// `store.upsert_jsonl` then rewrites the file with one row per id.
 fn stored_ids_ok(store: &careerbrew_vault::store::Store, path: &Path) -> Option<()> {
     if absent(path) {
         return Some(());
     }
     let text = store.read_text(path, Some(""), true).ok()??;
+    let mut seen = std::collections::HashSet::new();
     for line in text.split('\n') {
         if line.contains([
             '\r', '\u{0b}', '\u{0c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}',
@@ -179,7 +203,10 @@ fn stored_ids_ok(store: &careerbrew_vault::store::Store, path: &Path) -> Option<
         }
         let row: careerbrew_setup::serde_json::Value =
             careerbrew_setup::serde_json::from_str(line).ok()?;
-        row.as_object()?.get("id")?.as_str()?;
+        let id = row.as_object()?.get("id")?.as_str()?;
+        if !seen.insert(id.to_owned()) {
+            return None;
+        }
     }
     Some(())
 }
@@ -226,7 +253,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let arch = arch_row()?;
     let repo = repo_root()?;
     if !offline {
-        if !collect_free(ctx, &repo) {
+        if !collect_free(&store, ctx, &repo) {
             return None;
         }
         stored_ids_ok(&store, &ctx.root.join("work").join("evidence.jsonl"))?;
