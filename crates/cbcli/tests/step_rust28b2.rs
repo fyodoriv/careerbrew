@@ -1033,8 +1033,14 @@ fn assert_same_tty(h: &Home, args: &[&str], label: &str) {
 fn assert_refused_tty(h: &Home, args: &[&str], label: &str) {
     let direct = observe_tty(h, args, &Side::Native);
     assert_eq!(direct.code, Some(64), "{label}: served natively");
+    // On a terminal, stderr shares the pty, so the hand-over notice is the
+    // only line allowed.
     assert!(
-        direct.stdout.is_empty() && direct.events.is_empty(),
+        direct
+            .stdout
+            .lines()
+            .all(|line| line.starts_with("native: unsupported"))
+            && direct.events.is_empty(),
         "{label}: {direct:?}"
     );
 }
