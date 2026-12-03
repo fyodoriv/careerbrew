@@ -527,6 +527,7 @@ dependencies = [
  "careerbrew-learn",
  "careerbrew-memory",
  "careerbrew-policy",
+ "careerbrew-projects",
  "careerbrew-purevec",
  "careerbrew-reports",
  "careerbrew-tutor",

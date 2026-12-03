@@ -308,7 +308,7 @@ fn iso_date(value: &str) -> bool {
 /// `priorities.load()` for a task file PyYAML wrote: each task a map with
 /// an `id` and no legacy `link`. Any other shape returns None, and so does
 /// text PyYAML would not write back the same way.
-fn task_list(store: &Store, path: &Path) -> Option<Vec<Pairs>> {
+pub(crate) fn task_list(store: &Store, path: &Path) -> Option<Vec<Pairs>> {
     match std::fs::symlink_metadata(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
         Err(_) => return None,

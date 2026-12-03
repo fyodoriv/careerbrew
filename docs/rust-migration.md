@@ -3641,6 +3641,23 @@ typing `careerbrew work focus` in a shell) still runs in Python, because
 Python then shows task titles (`may_show_business()`); only agent and piped
 runs reach Rust.
 
+**rust-29g, real-home inputs (#452):** `work focus`, `day pm-grade` and
+`day send` now also run in Rust when the inbox holds decided items. The
+port reads each item's `decided_at`, the `decided_group` of one Accept all
+or Dismiss all, and `day/signal-resets.json`, and sorts the open questions
+by `signals.weights`, as `inbox.open_items` does. It serves the `pm_slack`
+and `timezone` settings (a zone name `chrono_tz` knows), and it skips
+`telemetry.json`, `day/loops.json` and `work/feed/feed-cycle.json`, which
+these commands never read. `day pm-grade --record` keeps the tagged lines
+as evidence (`ladder_grade.record`, one `work.note` row each). `day send
+--text` runs the content checks and the unlinked-reference refusal
+(`crates/day/src/pm_checks.rs`) for printable ASCII text plus a few marks.
+Still in Python: `day send --yes` (no native Slack client exists on main),
+other text, results, a calendar, projects, the feed, evidence, goals,
+`project_priority`, another ladder, tasks with links or impact records, a
+terminal stdout, and `day run --json` (its start of day runs the shell and
+MCP preflight). Test: `crates/cbcli/tests/step_rust29g.rs`.
+
 **rust-28b3 (2026-12-01, #452).** `learn.replay.measure` now runs its real
 cases in Rust: Python is no longer the orchestrator. The other four keep the
 narrow forms above. Test: `replay_measure_runs_real_prs` (a fake git and a fake
@@ -3862,6 +3879,32 @@ re-plans the day). Cases: `mistakes-*`, `goals-*`, `exercises-catalog`,
 `web.view` and `web.act` rows. `forward-goals` now holds an interview goal
 with a company, so it still reaches the Python handler.
 
+**rust-29d, Work and Dashboard views (2026-12-03, #452):** the native web
+front answers four more GET routes without Python
+(`crates/web/src/work_views.rs`): `/api/promises` (open promises, overdue
+first, with the http(s) link rule), `/api/priority` (`project_priority.summary`:
+open tasks, the projects that link them, task links and ticket keys, and
+today's work rows with their evidence links, through the shared
+`careerbrew_projects::project_priority` keys and matching; with
+`X-Careerbrew-Cache: miss`), `/api/checklist` (every step, the goal file and
+the user's sources and connectors lists included) and `/api/time-saved`
+(`careerbrew_reports::time_saved::compute`, in Python's key order and float
+`repr`). The shared ticket-key reader now also keeps a tracker-link key when
+a pattern names a ticket project, as Python does. Each view forwards only
+for rare shapes: a priority pattern with `[` or `**`, a non-ASCII priority
+setting, a task link stored as text, an installed plugin (the checklist's
+plugin sources), and a record shape Python would read another way. Cases:
+`priority-*` (with `priority-active`, a home in use), `promises-*`,
+`checklist-*` (with `checklist-connected` and `checklist-legacy-goal`) and
+`time-saved-*` in `tests/fixtures/web/rust25-cases.json`, checked with no
+Python at all in `test_work_views_answer_like_python_with_no_python_at_all`.
+Still answered by the Python handler: `/api/focus` and every
+`/api/focus/<block>`, `/api/setup` (the plugin list, merged policy and
+connector status), `/api/work`, `/api/standup`, `/api/feed/asks`,
+`/api/jobs`, `/api/jobs/search`, `/api/interviews` and
+`/api/interviews/<company>`, `/api/review`, `/api/indie`, and every POST
+route of this group.
+
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
 `native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
 `crates/cbcli/tests/step_rust28c_policy.rs`). `connect` runs the shared
@@ -4077,12 +4120,22 @@ a source error (the `work.collect.error` row, exit 1), and the run page
 printed line, source error and summary field is redacted with the terms of
 `sensitive-terms.txt` and `profile.yaml`, as Python's are (#505). On a
 terminal with `project_memory_sync` on, it builds the project memory plan
-as `memory_sync.sync_out` does and serves the run when the plan is empty.
-Python still runs: `command` and connector sources, a plugin, a work feed,
-a memory plan that would write a note (the note writer is not ported), and
-a tool answer or stored row this port does not read or write back the same
-way (a float, a number in a version field, a rare line break, a log line
-with too few fields).
+and writes its notes through `careerbrew_memory::memory_sync::sync_out`,
+with the `work.memory.out` and `work.memory.forget` rows and the "Updated
+project memory files" page item (rust-28p). It also runs `command` sources
+with no plugin (Python's error line), the sources in
+`work/connectors.yaml` that are `gh`, `git` or `command`, the work feed's
+evidence rows (`feed.evidence_items`), `\r\n` tool output, Python's
+`KeyError` and `ValueError` texts for a missing `gh` field or a short log
+header, a `gh` killed by a signal, and stored rows with one id twice.
+Python still runs: a connector source (Jira, Slack, Google Docs, Zoom and
+the rest need an HTTPS client and the secret readers), a plugin (its
+sources, policy and `command` runs), a `~user/` or `..` notes path, a
+notes file with an owner edit careerbrew has not read yet (its parse
+rewrites `work/projects.yaml`, and the native YAML writer sorts keys and
+indents lists unlike `yaml.safe_dump`), a non-UTF-8 or non-JSON tool answer, and a stored row this port does not
+write back the same way (a float that would be written, a number in a
+version field, a raw line-end character).
 
 **work.linkedin since rust-28 (#452, `steps/rust28m_linkedin.rs`).** The
 native side runs the usual `work linkedin` itself: the block from

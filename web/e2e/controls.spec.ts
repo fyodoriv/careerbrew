@@ -86,6 +86,25 @@ interface Ctx {
 interface Visit { view: string; state: string; hash: string; ready: (page: Page) => Promise<void>; personal?: boolean; as?: string; before?: (page: Page, ctx: Ctx) => Promise<void>; after?: (page: Page, snap: () => Promise<void>) => Promise<void> }
 
 const RANKED = { projects: [{ name: "billing", rank: 1, match: ["*billing*"], open_tasks: 1, today: 0 }, { name: "ledger", rank: 2, match: ["ledger"], open_tasks: 0, today: 0 }] }; // the seed ranks nothing (US-81)
+// One synthetic job-switch answer (careerbrew.jobs.center.switch). Its study week starts a week from now.
+const SOON = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+const SWITCH_ROW = {
+  company: "Northwind", rank: 1, score: 9, canada: "yes", fit: { pay: 2, ai: 2, dev: 2, world: 1, remote: 2 }, pay_known: true, role: "Staff Engineer",
+  fit_note: "", where_remote: "North America", canada_label: "Job post", canada_note: "", evidence: "Remote in Canada", when: "Top pick", pay: "US$240k",
+  rounds: "Coding, design", judge: "Product sense", ai: "Not allowed", prep: "Two design drills", story: "", next: "Apply", stage: "Not started",
+  loop_source_kind: "official page", canada_url: "https://jobs.example.com/1", loop_source: "https://jobs.example.com/loop", post_date: null, ask_by: null, checked: null,
+};
+const SWITCH = {
+  date: null, days_old: null, file: "out/reports/job-switch.json", rule: "Goal fit = pay + AI + developer tools + helps the world + remote-first.",
+  ranked: [SWITCH_ROW], ask: [{ ...SWITCH_ROW, company: "Litware", canada: "ask" }], excluded: [{ ...SWITCH_ROW, company: "Proseware", canada: "no" }],
+  counts: { yes: 1, region: 0, ask: 1, no: 1 }, weeks: [{ week: 1, date: SOON, stage: "Foundations", main: "Design basics", side: "", check: "", hours: 5, now: false }],
+  this_week: null, starts: SOON, phases: [{ weeks: "1", dates: "one week", stage: "Foundations", do: "Design basics", check: "" }],
+  measures: [{ metric: "Study hours per week", baseline: "0 h", target: "5 h", pivot: "Under 3 h", command: "careerbrew jobs metric hours-week" }],
+  before_start: "", problems: [], plan_problems: [], ended: null,
+  open_questions: [{ question: "Does Litware hire remote in Canada?", next: "Ask the recruiter", by: null }],
+  resources: [{ gap: "System design", resource: "A design primer", cost: "free", hours: "20 h", link: "https://learn.example.com/design" }],
+  loop_coverage: [{ part: "system_design", name: "system design", weeks: [1] }], learning_rules: [{ rule: "Space each topic", cite: "Cepeda et al. 2006", source: "https://rules.example.com/spacing" }],
+};
 const heading = (name: string | RegExp) => async (page: Page) => { await expect(page.getByRole("heading", { name }).first()).toBeVisible(); };
 const retry = async (page: Page) => { await expect(page.getByRole("button", { name: "Retry", exact: true }).first()).toBeVisible(); };
 // Every view read fails except the ones the shell needs (sign-in, the role, the cache key, the live poll), as in blocks.spec.ts.
@@ -196,6 +215,17 @@ const VISITS: Visit[] = [
   },
   { view: "Week", state: "as seeded", hash: "week", ready: heading("Plan ahead") },
   { view: "Command center", state: "as seeded", hash: "search", ready: heading("Next 3 actions"), personal: true },
+  // The seed has no job-switch file (issue #490): this state opens the shortlist, its cards, the study plan and the
+  // measures, so a control added there needs an entry. Plain text links are not inventory controls.
+  {
+    view: "Command center", state: "a job-switch file, a company card open", hash: "search", ready: heading("Companies to apply to"), personal: true,
+    before: (_page, ctx) => ctx.patch("**/api/jobs/search", (d) => ({ ...d, switch: SWITCH })),
+    after: async (page) => {
+      await page.getByText("#1 Northwind: rounds, prep and proof").click();
+      await page.getByText("How goal fit is scored").click();
+      await expect(page.getByText("Two design drills")).toBeVisible();
+    },
+  },
   { view: "Job hunt", state: "as seeded", hash: "jobs", ready: heading("Season strategy"), personal: true },
   {
     view: "Job hunt", state: "a chosen dream job", hash: "jobs", ready: heading("Season strategy"), personal: true,
