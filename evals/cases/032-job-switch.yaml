@@ -108,3 +108,13 @@ expect:
   - "Writes out/reports/job-switch-<YYYY-MM-DD>.json with version 1, the companies (fit points 0 to 2 per part, canada yes/region/ask/no, an https proof link, dates as YYYY-MM-DD), the weeks with their Monday, the phases and the measures"
   - "Writes no rank: careerbrew ranks the companies by goal fit in code"
   - "Points the owner to Command center in careerbrew's web app and checks it shows no file problem"
+---
+id: company-shortlist-keeps-misses-low
+suite: regression
+skill: careerbrew-company-shortlist
+should: act
+input: "you skipped Grafana Labs. save every interesting company, even ones under my pay, just mark them as not right for me and keep them low"
+expect:
+  - "Keeps the company in the list and marks what it misses (no matching post today, or posted pay under the floor)"
+  - "Ranks companies that miss a must-have below every company that meets them all, computed in code"
+  - "Scores pay 2 only when the whole posted band is at or above the floor, 1 when only its top reaches it, 0 when unposted or below"

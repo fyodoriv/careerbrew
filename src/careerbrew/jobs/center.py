@@ -310,6 +310,9 @@ def _fit(v: Any) -> dict[str, int] | None:
     return out
 
 
+# A company that misses one of the owner's must-haves stays on the list but ranks below every company that meets them all:
+# "post" (no matching post open today), then "pay" (posted pay below the floor) last.
+MISSES = ("post", "pay")
 TEXT_KEYS = ("role", "fit_note", "where_remote", "canada_label", "canada_note", "evidence", "when", "pay", "rounds", "judge", "ai", "prep", "story", "next", "stage", "loop_source_kind")
 
 
@@ -325,6 +328,11 @@ def _company(row: Any, i: int, problems: list[str]) -> dict[str, Any] | None:
     out |= {k: _text(row.get(k)) for k in TEXT_KEYS}
     out["canada_url"], out["loop_source"] = _link(row.get("canada_url")), _link(row.get("loop_source"))
     out["post_date"], out["ask_by"], out["checked"] = (_iso(_day(row.get(k))) if row.get(k) else None for k in ("post_date", "ask_by", "checked"))
+    misses = row.get("misses", [])
+    if not isinstance(misses, list) or any(m not in MISSES for m in misses):
+        problems.append(f"companies[{i}]: misses is wrong")
+        misses = []
+    out["misses"] = [m for m in MISSES if m in misses]
     for k in CELL_KEYS:  # the table cell keeps about 15 words; the company card shows the whole text
         out[f"{k}_cell"] = _cell(out[k])
     return out
@@ -472,11 +480,13 @@ def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
             companies.append(c)
     for c in companies:
         out["counts"][c["canada"]] += 1
-    ranked = sorted((c for c in companies if c["canada"] in ("yes", "region")), key=lambda c: (-c["score"], -c["fit"]["pay"], -c["fit"]["ai"], c["company"].lower()))
+    ranked = sorted((c for c in companies if c["canada"] in ("yes", "region")), key=lambda c: ("pay" in c["misses"], "post" in c["misses"], -c["score"], -c["fit"]["pay"], -c["fit"]["ai"], c["company"].lower()))
     out["ranked"] = [{**c, "rank": i + 1} for i, c in enumerate(ranked)]
     out["ask"] = sorted((c for c in companies if c["canada"] == "ask"), key=lambda c: (c["ask_by"] or "9999", c["company"].lower()))
     out["excluded"] = sorted((c for c in companies if c["canada"] == "no"), key=lambda c: c["company"].lower())
-    out["rule"] = "Goal fit = Pay + AI + Dev (developer tools) + World (helps the world or creativity) + Remote (remote-first), 0 to 2 points each; Pay 0? means pay is not posted. Ties: pay, then AI, then name."
+    out["rule"] = (
+        "Goal fit = Pay + AI + Dev (developer tools) + World (helps the world or creativity) + Remote (remote-first), 0 to 2 points each; Pay 0? means pay is not posted. A company with no matching post today ranks below the rest, and one whose posted pay is under your floor ranks last. Ties: pay, then AI, then name."
+    )
     plan_problems: list[str] = out["plan_problems"]
     weeks = []
     for i, r in enumerate(_list(data, "weeks")):
