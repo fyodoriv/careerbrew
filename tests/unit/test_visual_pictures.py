@@ -84,7 +84,7 @@ def test_a_log_cannot_write_outside_the_linux_pictures(tmp_path):
     for path in (
         "web/visual/__screenshots__/../../../scripts/check.sh",
         "/tmp/next-step-phone-linux.png",
-        f"{SPEC}/next-step-phone-darwin.png",
+        f"{SPEC}/next-step-phone-windows.png",
         f"{SPEC}/../x.spec.ts/next-step-phone-linux.png",
         ".github/workflows/ci.yml",
     ):
@@ -96,6 +96,21 @@ def test_a_log_cannot_write_outside_the_linux_pictures(tmp_path):
     log.write_text("draw\tstep\t2026-11-14T10:00:00Z nothing printed\n")
     done = _run(checkout, "fetch", "--log", str(log))
     assert done.returncode == 1 and "the log holds no picture" in done.stderr
+
+
+def test_a_darwin_picture_from_a_hosted_mac_run_is_written_too(tmp_path):
+    mac = f"{SPEC}/next-step-phone-darwin.png"
+    log = _log(tmp_path, {mac: PNG})
+    checkout = _checkout(tmp_path)
+    done = _run(checkout, "fetch", "--log", str(log))
+    assert done.returncode == 0, done.stderr
+    assert (checkout / mac).read_bytes() == PNG
+
+
+def test_draw_refuses_a_test_name_pattern_that_is_not_plain(tmp_path):
+    for pattern in ("US-117; rm -rf .", "$(id)", "a`b`"):
+        done = _run(tmp_path, "draw", "changed", pattern)
+        assert done.returncode == 1 and "the test name pattern may hold only" in done.stderr, pattern
 
 
 def _fake_gh(tmp_path: Path, origin: str) -> dict[str, str]:
@@ -143,7 +158,9 @@ def test_the_drawing_workflow_keeps_the_hosted_safety_rules():
     gate = (ROOT / ".github/workflows/gate-part.yml").read_text()  # the steps every part of ci.yml runs
     assert "permissions:\n  contents: read\n" in text
     assert "pull_request_target" not in text and "upload-artifact" not in text and "secrets." not in text
-    assert "runs-on: ubuntu-24.04\n" in text and "runs-on: macos" not in text
+    # Linux by default; a hosted Mac (the gate's own image) only when a run asks for `platform: macos`.
+    assert "runs-on: ${{ inputs.platform == 'macos' && 'macos-15' || 'ubuntu-24.04' }}\n" in text
+    assert "GREP: ${{ inputs.grep }}" in text, "the test name pattern reaches the script through the environment, never the shell line"
     uses = [line.split("uses:")[1].strip() for line in text.splitlines() if "uses:" in line]
     # Every action is one the gate already pins, at the same commit, and the browser is installed the same way.
     assert uses and all(f"uses: {use}\n" in gate for use in uses), uses

@@ -210,6 +210,10 @@ A pull request that changes a screen needs both sets. Draw the darwin pictures o
 2. Find the run: `gh run list --workflow visual-pictures.yml --limit 3`. When it is green, run `scripts/visual-pictures.sh fetch <run-id>`. It checks each picture's path and SHA-256, writes the files, and updates their rows in `docs/proof/public-readiness-binaries.tsv`. A cut or changed log writes nothing.
 3. Open every picture it wrote and read it, as for the darwin ones. Commit the pictures and the inventory file, and push.
 
+#### Mac pictures on a hosted Mac
+
+When nobody can run `npm run visual:update` on a Mac, a hosted Mac can draw the darwin pictures: `gh workflow run visual-pictures.yml --ref <branch> -f platform=macos -f grep="US-117"`, then `scripts/visual-pictures.sh fetch <run-id>` as above. Always pass `grep` with the tests of the changed screens: a hosted Mac draws text a little differently from a developer Mac, so a run over every test would redraw every darwin picture. The pictures it draws match the hosted Mac, so a later `npm run visual` on a developer Mac may need `npm run visual:update` for them. The gate compares only the Linux pictures; it checks that each darwin picture exists.
+
 The gate fails with all Linux pictures at once when the runner image gets another font or Playwright another Chromium. The drawing run prints what it drew with (`visual-environment` lines); compare them with the lines in [`docs/ci.md`](ci.md), then redraw with `-f update=all`.
 
 To add a story's visual test: give the story a **Web views** line, write the spec with the helpers (`open`, `region`, `shot`, `patch`, `answer`, `teachStep`, `hold`; `splitDates` and `overflowing` check for a date split over two lines and for content cut off at a card's edge), then follow the steps above. A story that names the web app but shows no screen of its own says why: `**Web views**: none (...)`.

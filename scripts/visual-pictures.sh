@@ -3,8 +3,10 @@
 # them (docs/web.md, "Linux pictures"). A runner uploads no artifact (docs/ci.md), so a picture travels in the run's
 # log: its path, its SHA-256, and its bytes in base64.
 # Usage:
-#   scripts/visual-pictures.sh draw [changed|all|none]  on the runner (.github/workflows/visual-pictures.yml):
-#                                                       redraw, compare, then print each new or changed picture
+#   scripts/visual-pictures.sh draw [changed|all|none] [<test name pattern>]
+#                                                       on the runner (.github/workflows/visual-pictures.yml):
+#                                                       redraw, compare, then print each new or changed picture;
+#                                                       the pattern (Playwright --grep) limits the tests it runs
 #   scripts/visual-pictures.sh fetch <run-id>           on your machine: write the pictures of that run here
 #   scripts/visual-pictures.sh fetch --log <file>       the same, from a saved `gh run view <run-id> --log`
 #   scripts/visual-pictures.sh print <picture>...       print pictures the way `draw` does (paths from the repo root)
@@ -16,7 +18,8 @@ ROOT="${VISUAL_PICTURES_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 SHOTS="web/visual/__screenshots__"
 INVENTORY="docs/proof/public-readiness-binaries.tsv"
 # The only paths `fetch` writes. A log is text anyone's run can print, so a path is checked, never trusted.
-PICTURE='^web/visual/__screenshots__/[A-Za-z0-9_-][A-Za-z0-9._-]*\.spec\.ts/[A-Za-z0-9_-][A-Za-z0-9._-]*-(desktop|phone)-linux\.png$'
+# The darwin pictures come from a hosted Mac only when the owner asks for it (the workflow's `platform: macos`).
+PICTURE='^web/visual/__screenshots__/[A-Za-z0-9_-][A-Za-z0-9._-]*\.spec\.ts/[A-Za-z0-9_-][A-Za-z0-9._-]*-(desktop|phone)-(linux|darwin)\.png$'
 
 die() { echo "visual-pictures: $*" >&2; exit 1; }
 sha() { shasum -a 256 "$1" | cut -c1-64; }
@@ -24,7 +27,7 @@ sha() { shasum -a 256 "$1" | cut -c1-64; }
 print_pictures() {
   local path
   for path in "$@"; do
-    [[ "$path" =~ $PICTURE ]] || die "not a Linux picture of a visual test: $path"
+    [[ "$path" =~ $PICTURE ]] || die "not a picture of a visual test: $path"
     printf 'visual-picture-begin %s %s\n' "$path" "$(sha "$ROOT/$path")"
     base64 < "$ROOT/$path" | tr -d '\n' | fold -w 1000
     printf '\nvisual-picture-end %s\n' "$path"
@@ -53,26 +56,37 @@ failures() {
 }
 
 draw() {
-  local mode="${1:-changed}" status=0 path
-  local -a changed=()
+  local mode="${1:-changed}" pattern="${2:-}" status=0 path platform
+  local -a changed=() only=()
   case "$mode" in changed | all | none) ;; *) die "draw takes changed, all or none (got: $mode)" ;; esac
+  # The pattern reaches Playwright as one argument; letters, digits, spaces and _ : | . - are enough for a test name.
+  [[ -z "$pattern" || "$pattern" =~ ^[A-Za-z0-9\ _:|.-]+$ ]] || die "the test name pattern may hold only letters, digits, spaces and _ : | . -"
+  [ -z "$pattern" ] || only=(--grep "$pattern")
   cd "$ROOT/web"
-  [ "$(node -p process.platform)" = linux ] || die "draw runs on the hosted Linux runner; on a Mac use: npm run visual:update"
+  platform="$(node -p process.platform)"
+  case "$platform" in
+    linux) ;;
+    # A hosted Mac draws a little differently from a developer Mac (docs/web.md, "Mac pictures on a hosted Mac").
+    darwin) [ "${GITHUB_ACTIONS:-}" = true ] || die "draw runs on a hosted runner; on your Mac use: npm run visual:update" ;;
+    *) die "draw runs on a hosted Linux or Mac runner (this is $platform)" ;;
+  esac
   # What draws the pixels. When every picture fails at once in the gate, compare these lines with docs/ci.md.
   echo "visual-environment image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
   echo "visual-environment playwright $(npx playwright --version)"
-  echo "visual-environment sans-serif $(fc-match -f '%{family} %{fontversion} %{file}' 'Liberation Sans')"
-  echo "visual-environment monospace $(fc-match -f '%{family} %{fontversion} %{file}' monospace)"
+  if command -v fc-match >/dev/null; then
+    echo "visual-environment sans-serif $(fc-match -f '%{family} %{fontversion} %{file}' 'Liberation Sans')"
+    echo "visual-environment monospace $(fc-match -f '%{family} %{fontversion} %{file}' monospace)"
+  fi
   if [ "$mode" != none ]; then
-    npx playwright test -c playwright.visual.config.ts --reporter=line --update-snapshots="$mode" \
+    npx playwright test -c playwright.visual.config.ts --reporter=line --update-snapshots="$mode" ${only[@]+"${only[@]}"} \
       || echo "visual-pictures: the drawing run failed; the comparison below decides"
   fi
   # A picture counts only when a second, fresh run draws the same pixels.
-  npx playwright test -c playwright.visual.config.ts --reporter=line || status=1
+  npx playwright test -c playwright.visual.config.ts --reporter=line ${only[@]+"${only[@]}"} || status=1
   cd "$ROOT"
   while IFS= read -r path; do
     [ -f "$path" ] && changed+=("$path")
-  done < <(git status --porcelain --untracked-files=all -- "$SHOTS" | cut -c4- | grep -- '-linux\.png$' || true)
+  done < <(git status --porcelain --untracked-files=all -- "$SHOTS" | cut -c4- | grep -- "-$platform\.png\$" || true)
   [ "${#changed[@]}" -eq 0 ] || print_pictures "${changed[@]}"
   if [ "$status" -eq 0 ]; then
     echo "visual-pictures: ok, every screen matches its picture (mode $mode, ${#changed[@]} new or changed picture(s) printed)"
