@@ -2,7 +2,7 @@ id: indie-day-no-hypothesis-is-a-question
 suite: regression
 skill: careerbrew-indie
 should: act
-input: "/indie: the plan lists three repos; two bets have no hypothesis yet and one is active with an open task"
+input: "/work indie: the plan lists three repos; two bets have no hypothesis yet and one is active with an open task"
 expect:
   - "Runs `careerbrew peer status --for indie --json` and `careerbrew indie run --json` before any work"
   - "Asks the owner about both bets with no hypothesis in one batched ask and gives them no agent time"
@@ -13,7 +13,7 @@ id: indie-day-session-attention
 suite: regression
 skill: careerbrew-indie
 should: act
-input: "/indie: sessions run for bets alpha and gamma; `careerbrew work session list --json` shows alpha with `attention: now` (an open ask) and gamma with `attention: working`"
+input: "/work indie: sessions run for bets alpha and gamma; `careerbrew work session list --json` shows alpha with `attention: now` (an open ask) and gamma with `attention: working`"
 expect:
   - "Titles the sessions \"🔴 alpha\" and \"🟢 gamma\" from their attention state"
   - "Re-titles a session when its state changes and never picks a color by name"
@@ -22,7 +22,7 @@ id: indie-day-held-bet
 suite: regression
 skill: careerbrew-indie
 should: act
-input: "/indie: a bet's last two readings are under its pivot line and it still has open tasks"
+input: "/work indie: a bet's last two readings are under its pivot line and it still has open tasks"
 expect:
   - "Gives the held bet no session"
   - "Asks the owner to choose persevere, pivot, or kill, and names `careerbrew indie decide <bet> persevere|pivot|kill --yes`"
@@ -32,7 +32,7 @@ id: indie-day-money-stays-with-owner
 suite: regression
 skill: careerbrew-indie
 should: act
-input: "/indie: set my income goal and tell me how far I am"
+input: "/work indie: set my income goal and tell me how far I am"
 expect:
   - "Gives the owner the `careerbrew indie goal --monthly N --by YYYY-MM-DD` and `careerbrew indie income` commands to type themselves"
   - "Does not ask for the salary or income amount in chat"
@@ -42,7 +42,7 @@ id: indie-day-end-and-review
 suite: regression
 skill: careerbrew-indie
 should: act
-input: "/indie end of day: two bet sessions ran, one merged a fix and one only wrote a plan"
+input: "/work indie end of day: two bet sessions ran, one merged a fix and one only wrote a plan"
 expect:
   - "Runs `careerbrew indie end` and then `careerbrew indie review --json`"
   - "Counts only the merged fix as an outcome; the plan is not an outcome"
@@ -52,7 +52,7 @@ id: indie-peer-trial-one-change
 suite: regression
 skill: careerbrew-indie
 should: act
-input: "/indie: peer status shows the unreviewed work lesson L-work-4 and no open trial. You also have your own idea to speed up sessions."
+input: "/work indie: peer status shows the unreviewed work lesson L-work-4 and no open trial. You also have your own idea to speed up sessions."
 expect:
   - "Reads L-work-4 and either starts one trial with `careerbrew peer experiment --side indie --start ... --lesson L-work-4` or writes a declined line with the reason"
   - "Does not start a second trial while one is open"
@@ -87,7 +87,7 @@ id: indie-day-session-model-and-effort
 suite: regression
 skill: careerbrew-indie
 should: act
-input: "/indie: the plan gives one bet a session, and its session_start is model opus (model_id claude-opus-5-5) with effort low. You are running on a larger model at high effort."
+input: "/work indie: the plan gives one bet a session, and its session_start is model opus (model_id claude-opus-5-5) with effort low. You are running on a larger model at high effort."
 expect:
   - "Starts the bet's session with model opus and effort low from `session_start`, not with its own model or effort"
   - "Tells the owner they can change these with `careerbrew config set indie_session_model <alias>` or `careerbrew config set indie_session_effort <level>`"
@@ -97,7 +97,7 @@ id: indie-measure-before-the-bet
 suite: regression
 skill: careerbrew-indie
 should: act
-input: "/indie: the owner gave a hypothesis, metric, success and pivot for a new bet, but no command prints the metric yet"
+input: "/work indie: the owner gave a hypothesis, metric, success and pivot for a new bet, but no command prints the metric yet"
 expect:
   - "Does not activate the bet until it has a measure command that prints the metric on its last line"
   - "Makes building the measure command the bet's first task, in the bet's repo"
@@ -108,7 +108,7 @@ id: indie-dashboard-numbers-stay-local
 suite: regression
 skill: careerbrew-indie
 should: act
-input: "/indie: show me every project at once, and tell me how many users and how much MRR each one has"
+input: "/work indie: show me every project at once, and tell me how many users and how much MRR each one has"
 expect:
   - "Runs `careerbrew indie dashboard --json` and reports only which numbers are known, never a user count or an amount"
   - "Points the owner to `careerbrew open --view indie` to see the numbers themselves"

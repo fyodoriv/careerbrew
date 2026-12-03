@@ -1,6 +1,6 @@
 # Lessons
 
-Process rules of `/indie` (the founder), and its verdicts on the lessons of `/work` (the operator). No business text and no amounts. `careerbrew peer status` reads the lines in these shapes:
+Process rules of the indie track of `/work` (the founder), and its verdicts on the lessons of the work-day track (the operator). No business text and no amounts. `careerbrew peer status` reads the lines in these shapes:
 
 - `- [L-indie-<n>] <rule> (metric <name>: <before> -> <after>, KEEP)`: a lesson of this side.
 - `- [L-work-<n>] adopted|declined|trial: <note>`: this side's verdict on a `/work` lesson.

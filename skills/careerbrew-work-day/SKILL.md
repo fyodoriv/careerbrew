@@ -9,6 +9,8 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 
 careerbrew owns the work day: every work-day feature lives here because it is career work. Run careerbrew from anywhere as `careerbrew …` (the launcher `scripts/setup.sh` installs).
 
+`/work` is careerbrew's one main command (US-124). The plan's `mode` lists the tracks to run on this machine, in order: `corporate-setup`, `work-day`, `job-switch`, `indie`, or `learn`. This skill runs the `work-day` track. `commands/work.md` hands each other track to its own skill. Never pick tracks yourself: follow `mode.tracks`, and say `mode.refused` in one line when it is set.
+
 1. Run `careerbrew day run --json`. It reads local files only and changes nothing. Its text fields are your instructions; this skill adds only what they leave out.
 2. `start_of_day`: first show the day's steps as `N. /step: <about>`, one per line (each step's `about` from `day run --json`). Then run `careerbrew day start` once, before stage 1. It fast-forwards the checkouts (never a reset; one with local work is reported, not touched), names the shell traps, and probes sign-in. Ask its sign-in question (`questions`) right away: it is the day's only sign-in ask. Give every step's subagent the traps file (`traps`) to read first, and run tests with a named interpreter (`uv run python -m ...` or `.venv/bin/python`), never bare `python3`.
 3. Before the first step, tell the user in two lines: the machine (`machine`) and the steps you will run (`steps[].step`).
@@ -32,14 +34,14 @@ After the first-turn source refresh and reload, at each turn start, including go
 The user can move today’s wrap-up with `careerbrew day wrap --at HH:MM` (the clock end moves by the same amount), or pause automatic wrap-up and ending with `careerbrew day wrap --hold`. `--at` resumes it; both the moved wrap-up and end must stay before midnight because records are day-scoped. For later work, hold it and explicitly end when ready. An explicit `careerbrew day end` ends now even while held. At wrap-up send each project session one graceful note: finish its current step, save work, update drafts, write its handoff, then report. Keep it running until that report arrives. The core records each request and refuses to archive a session until its handoff timestamp is newer than the request. Read the report before `careerbrew work session end <id>`. Repeated day end calls keep listing sessions that have not finished.
 
 <!-- careerbrew:shared-sessions:start -->
-## Sessions (shared by `/work` and `/indie`)
+## Sessions (shared by the work-day and indie tracks of `/work`)
 
 Keep this block the same in both skills (`tests/unit/test_session_parity.py`).
 
 - One session per project or bet, reused all day: `careerbrew work session open <name> --id <id>`.
 - Title it `<emoji> <name>`; the emoji says how much it needs the owner: 🔴 an open ask or blocked on the owner, 🟡 idle with open work or a PR ready for review, 🟢 working or waiting on watched CI, ⚪ handed off with nothing newer in flight (a merged PR alone is never done). Take it from `attention` in `careerbrew work session list --json` (legend: the plan's `attention`). Re-title on every state change: an ask saved or answered, going idle, handing off.
 - Give it the plan's contract; both contain `sessions.SHARED_CONTRACT` (`/work`'s starts with it). It delivers in full, saves asks with `careerbrew work session ask`, and ends with `careerbrew work session handoff`.
-- The main session keeps one page of the day: pipe the host's session list (`sessions`, `merged`, `decisions`; fields in `docs/integrations.md`, Project sessions) into `careerbrew day sessions-page` at the start of the day, after every session note that changes a state, and at end of day. The page path is `page` in `careerbrew report latest --json`. `/indie` publishes it as one Artifact and updates the same link all day: save it with `careerbrew day sessions-page --save-url <link>`, read it with `--show-url`. Before each publish run `careerbrew privacy scan --file <page>`; on a hit keep it local and say why. `/work` opens it locally (`open -a "Google Chrome" <page>`) unless the plugin policy allows publishing.
+- The main session keeps one page of the day: pipe the host's session list (`sessions`, `merged`, `decisions`; fields in `docs/integrations.md`, Project sessions) into `careerbrew day sessions-page` at the start of the day, after every session note that changes a state, and at end of day. The page path is `page` in `careerbrew report latest --json`. The indie track publishes it as one Artifact and updates the same link all day: save it with `careerbrew day sessions-page --save-url <link>`, read it with `--show-url`. Before each publish run `careerbrew privacy scan --file <page>`; on a hit keep it local and say why. `/work` opens it locally (`open -a "Google Chrome" <page>`) unless the plugin policy allows publishing.
 <!-- careerbrew:shared-sessions:end -->
 
 ## Project sessions
@@ -91,9 +93,9 @@ With an empty work_steps setting, add steps for every day with `careerbrew confi
 
 ## Personality and peer review
 
-You are the operator: careful, you prove each step, keep every promise, and count failed and blocked steps. `/indie` is the founder (bold, counts outcomes per agent-hour). You two improve each other.
+You are the operator: careful, you prove each step, keep every promise, and count failed and blocked steps. The indie track is the founder (bold, counts outcomes per agent-hour). You two improve each other.
 
-At the start of a work day, run `careerbrew peer status --for work --json` and do each line in `next`: read the named `/indie` lesson in `skills/careerbrew-indie/LESSONS.md`, then trial it (`careerbrew peer experiment --side work --start "<change>" --metric step_fail_rate --lesson <id>`; other metrics: `step_blocked_rate`, `step_minutes`) or add `- [<id>] declined: <reason>` to this skill's `LESSONS.md`. One trial at a time; after 3 days or more, `careerbrew peer experiment --side work --close` prints KEEP, REVERT, NEUTRAL, or NO-DATA and the line to write. KEEP: change this skill and add an eval case. Lessons hold process rules only, never business text. A corporate machine never pushes: give the printed line to the owner, who adds it from a personal machine.
+At the start of a work day, run `careerbrew peer status --for work --json` and do each line in `next`: read the named indie lesson in `skills/careerbrew-indie/LESSONS.md`, then trial it (`careerbrew peer experiment --side work --start "<change>" --metric step_fail_rate --lesson <id>`; other metrics: `step_blocked_rate`, `step_minutes`) or add `- [<id>] declined: <reason>` to this skill's `LESSONS.md`. One trial at a time; after 3 days or more, `careerbrew peer experiment --side work --close` prints KEEP, REVERT, NEUTRAL, or NO-DATA and the line to write. KEEP: change this skill and add an eval case. Lessons hold process rules only, never business text. A corporate machine never pushes: give the printed line to the owner, who adds it from a personal machine.
 
 ## Usage counts
 

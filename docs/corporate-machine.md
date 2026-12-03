@@ -3,7 +3,7 @@
 This is the runbook for an agent, or you, on a corporate laptop.
 
 Your company already has a plugin? Go to [A second person at the company](#a-second-person-at-the-company) to reuse it. Otherwise, follow the steps below to build the first plugin.
-The `corporate-setup` skill runs these steps. The `corporate-plugin` skill runs step 3 and step 5. In Claude Code, `/careerbrew-corporate` starts both.
+The `corporate-setup` skill runs these steps. The `corporate-plugin` skill runs step 3 and step 5. In Claude Code, `/work` starts both on a corporate machine with no company plugin (or `/work setup` on its own).
 
 **Done when** `careerbrew machine ready` prints `corporate readiness: N/N`.
 
@@ -152,7 +152,7 @@ scripts/install.sh --role corporate
 uv run careerbrew machine new-user --plugin <company plugin git URL or folder>
 ```
 
-`machine new-user` sets the corporate role, fills their profile from `git config user.name` and `user.email`, adds their repos under `~/apps` as evidence sources (authored by their email), writes their own connectors from the plugin's `connector_defaults`, prints the `careerbrew secret set` lines for them to type, and ends with `corporate readiness: N/N`. Agents run it through `/careerbrew-corporate`.
+`machine new-user` sets the corporate role, fills their profile from `git config user.name` and `user.email`, adds their repos under `~/apps` as evidence sources (authored by their email), writes their own connectors from the plugin's `connector_defaults`, prints the `careerbrew secret set` lines for them to type, and ends with `corporate readiness: N/N`. Agents run it through `/work setup`.
 
 The plugin holds only shared content: ladders, rules, policy, sensitive terms, and where the company's tools live. Your own values (your email, login, tokens, repo paths) live in your private data; `machine ready` fails if the plugin's evidence file holds any. One exception: a plugin may carry a team roster for the live feed (`live/team.yaml`: teammates' names, chat ids, logins, and emails). It is a plaintext file, it makes the feed read those coworkers' messages, and it needs company policy approval ([plugins.md](plugins.md#live-feed-sources-and-roster)).
 

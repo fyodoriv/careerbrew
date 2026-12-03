@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from . import end, gate, questions, stages, start, status, steps, timing
+from . import end, gate, mode, questions, stages, start, status, steps, timing
 
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -104,6 +104,7 @@ def build(day: date | None = None, *, lookup: start.CheckoutLookup | None = None
         "day": day.isoformat(),
         "machine": role,
         "rule": rule,
+        "mode": mode.current(),  # US-124: the tracks /work runs on this machine today
         "steps": declared,
         "about_missing": steps.missing_about(declared),  # issue #311: steps with no one-line `about`
         "stages": run_stages,

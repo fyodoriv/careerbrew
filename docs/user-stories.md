@@ -2108,7 +2108,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** an owner who wants to replace a salary with income from my own software, **I want** `/indie` to treat each personal repo as a bet with a hypothesis, a metric, a success line and a pivot line, and to put agent sessions on the bets whose work pays back, **so that** every day with my agents moves me closer to that income at a lower cost per outcome.
+- **As** an owner who wants to replace a salary with income from my own software, **I want** `/work indie` to treat each personal repo as a bet with a hypothesis, a metric, a success line and a pivot line, and to put agent sessions on the bets whose work pays back, **so that** every day with my agents moves me closer to that income at a lower cost per outcome.
 - **Acceptance criteria**:
   - Given personal repos under `indie_roots`, when I run `careerbrew indie run --json`, then every repo is a bet with a rank, a reason, and a next action; a bet with no hypothesis is a question for me and gets no session.
   - Given a bet, when an agent runs `careerbrew indie decide <bet> activate` with no `--yes` or with a field missing, then it is refused: only I activate, pause, pivot, or kill a bet.
@@ -2124,11 +2124,11 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 |---|---|---|
 | question not work, owner-only decisions, ranking, pivot hold, privacy, end and review | `tests/e2e/us-112-indie-day.sh` | `indie.run`, `indie.end`, `indie.measure`, `indie.review` |
 
-## US-113: `/indie` and `/work` improve each other
+## US-113: the indie and work-day tracks of `/work` improve each other
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** the owner of both runners, **I want** `/indie` (the founder) and `/work` (the operator) to detect each other's new lessons and source changes and to trial them on their own metrics, **so that** a gain on one side reaches the other and neither falls behind.
+- **As** the owner of both runners, **I want** the indie track (the founder) and the work-day track (the operator) to detect each other's new lessons and source changes and to trial them on their own metrics, **so that** a gain on one side reaches the other and neither falls behind.
 - **Acceptance criteria**:
   - Given a new numbered lesson or source commit on one side, when I run `careerbrew peer status --for <other side> --json`, then it lists the lesson as unreviewed and the commits since that side's review marker, with the next step.
   - Given a side with an open trial, when it starts a second one or closes the first before 3 days, then the command is refused: one change at a time.
@@ -2163,13 +2163,13 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** an owner who runs many agent sessions at once, **I want** the main `/work` or `/indie` session to keep one page of the day, **so that** I see in one place what needs me, what each session is doing, and what merged today.
+- **As** an owner who runs many agent sessions at once, **I want** the main `/work` session to keep one page of the day, **so that** I see in one place what needs me, what each session is doing, and what merged today.
 - **Acceptance criteria**:
   - Given the host's session list as JSON on stdin, when the main session runs `careerbrew day sessions-page`, then one run page shows totals, Needed from you (every open ask), Sessions sorted 🔴 🟡 🟢 ⚪ with a totals row, and Done today (merged `feat`, `fix`, `perf` PRs and decisions).
   - Given a session careerbrew also records, when the page is built, then careerbrew's attention wins, and a host `running: true` lifts it to working unless an ask is open; a host-only session is working when running, else soon.
   - Given an unknown key, a wrong type, or an over-long string, when the command reads its input, then it exits non-zero with the field's name and never its value.
   - Given the page, when an agent reads `careerbrew report latest --json` or the summary line, then it holds no session title, status line, ask, or PR name.
-  - Given a published page on `/indie`, when the main session saves its link with `--save-url`, then `--show-url` gives the same link back all day.
+  - Given a published page on the indie track of `/work`, when the main session saves its link with `--save-url`, then `--show-url` gives the same link back all day.
 - **Metric**: open asks on the page that the owner first saw there, of all asks answered that day. **Target**: every ask of the day is on the page before the owner answers it.
 - **Skill**: `skills/careerbrew-work-day`, `skills/careerbrew-indie`
 - **Web views**: none
@@ -2262,7 +2262,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** an owner whose four tools (careerbrew, agentbrew, dotfiles, tasks-md) are career enablers for a remote staff+ job, **I want** to record each career gain with one evidence pointer and have three blind judges decide whether the tool caused it, **so that** each `/indie` enabler bet measures real career gains, not effort.
+- **As** an owner whose four tools (careerbrew, agentbrew, dotfiles, tasks-md) are career enablers for a remote staff+ job, **I want** to record each career gain with one evidence pointer and have three blind judges decide whether the tool caused it, **so that** each `/work indie` enabler bet measures real career gains, not effort.
 - **Acceptance criteria**:
   - Given a stage, a tool, a one-line how, an evidence pointer that exists (a public PR or commit URL, an event id, or a drill score id) and the month's tool spend, when I run `careerbrew career gain add`, then the gain is saved encrypted under my private data, and output and events never hold my how text.
   - Given a pending gain and a model that answers, when I run `careerbrew career gain judge`, then three judges, each a fresh call that sees only the content-free record, answer caused, helped or no, and the gain is confirmed when 2 of 3 say caused or helped and cite the pointer.
@@ -2328,3 +2328,22 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | skill published with its rules and eval cases | `tests/e2e/us-123-study-plan.sh` | none |
+
+## US-124: Run everything from one /work command that knows what this machine needs
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** an owner who uses careerbrew on a corporate machine, on a personal machine, and while I look for a job, **I want** one `/work` command that reads the machine and my settings and runs the right tracks, **so that** I never pick between `/work indie`, `/work setup` and `/work learn`, and every improvement lands in the one main feature.
+- **Acceptance criteria**:
+  - Given a corporate machine with no company plugin, when I run `careerbrew day run --json`, then `mode.tracks` is `corporate-setup`, then `work-day`; with a working plugin it is `work-day` alone; a refused plugin manifest puts `corporate-setup` back first (tests: `test_the_machine_and_settings_pick_the_tracks_in_order`, `test_corporate_machine_with_and_without_a_plugin`).
+  - Given a corporate machine, when I run `careerbrew day run --json`, then `indie` and `job-switch` never run, each skipped with why, and `/work indie` or `/work job` is refused in `mode.refused` while the corporate plan stays (tests: `test_a_corporate_machine_says_why_job_switch_and_indie_never_run`, `test_a_corporate_machine_refuses_a_personal_only_track_and_keeps_its_plan`).
+  - Given a personal machine, when I run `careerbrew day run --json`, then `mode.tracks` is `indie`; with a job-search or interview goal ahead, or after `careerbrew jobs search-start`, it is `job-switch` (the study session) first, then `indie`; a past goal does not count (tests: `test_a_job_search_goal_ahead_adds_the_study_session_first`, `test_search_start_alone_turns_the_study_session_on`, `test_a_past_job_search_goal_does_not_count`).
+  - Given a word that is a key of `mode.arguments` (`indie`, `setup`, `learn`, `job`, `study`), when I run `/work <word>`, then only that track runs, and the rest of the words go to it (test: `test_an_argument_that_names_a_track_runs_it_alone`).
+  - Given the repo, when agentbrew deploys its commands, then `commands/` holds `/work` and no `/work indie`, `/work setup` or `/work learn`, and `/work` names every track with its skills (test: `test_work_is_the_one_career_command_and_routes_by_mode`).
+- **Metric**: career-work entry commands an owner must choose between (`ls commands/{work,indie,careerbrew-corporate,careerbrew-learn}.md | wc -l`). **Target**: 1 (was 4); the pivot line is 2.
+- **Skill**: `skills/careerbrew-work-day` (it hands each track to its own skill: `careerbrew-corporate-setup`, `careerbrew-corporate-plugin`, `careerbrew-switch-strategy`, `careerbrew-study-plan`, `careerbrew-interview-drill`, `careerbrew-indie`, `careerbrew-learn-project`)
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| personal, job search, corporate without a plugin, one command | `tests/e2e/us-124-work-mode.sh` | none |
