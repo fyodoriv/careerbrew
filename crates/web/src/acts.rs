@@ -13,6 +13,8 @@
 //!   and urgency, hours, string competencies and a `YYYY-MM-DD` due date.
 //! - `POST /api/tasks/<id>/done`: `priorities.done` and its
 //!   `metrics.jsonl` row, the "already done" and "unknown task" refusals.
+//!   Once the task file is written, a failed row answers 500 and never
+//!   forwards (`save_done`).
 //! - `POST /api/approvals/<id>/decide`: `approvals.decide` through the
 //!   shared receipt IO (`careerbrew_vault::receipts`).
 //! - `POST /api/teach/draft`: `teacher.save_draft`.
@@ -474,10 +476,30 @@ fn task_done(ctx: &Context, id: &str, body: &Body) -> Option<Answer> {
     ]);
     let answer = canon_j(&Canon::Map(task.clone()))?;
     let written = tasks_text(&tasks)?;
-    store.write_text(&path, &written).ok()?;
-    store
-        .append_jsonl(&sub(&ctx.root, "metrics.jsonl")?, &[row])
-        .ok()?;
+    let metrics = sub(&ctx.root, "metrics.jsonl")?;
+    save_done(&store, &path, &written, &metrics, row, answer)
+}
+
+/// `priorities.save(tasks)`, then the `estimate_ratio` row. None (forward)
+/// only when the task file write fails, before anything changed. Once the
+/// task is saved as done the request never forwards: Python would then
+/// refuse it as "already done" and lose the row. A failed row answers 500,
+/// where Python's unhandled `OSError` would fail the request after saving.
+fn save_done(
+    store: &Store,
+    tasks: &Path,
+    written: &str,
+    metrics: &Path,
+    row: Canon,
+    answer: J,
+) -> Option<Answer> {
+    store.write_text(tasks, written).ok()?;
+    if store.append_jsonl(metrics, &[row]).is_err() {
+        return Some(Err((
+            500,
+            "the task is done, but its estimate ratio was not saved".into(),
+        )));
+    }
     Some(Ok(json::obj(vec![("task", answer)])))
 }
 
@@ -617,6 +639,30 @@ mod tests {
         assert!(!iso_date("0000-01-01"));
         assert!(web_act("tasks.done") && web_act("config") && !web_act("timing"));
         assert!(keeps_cache("/api/timing") && !keeps_cache("/api/tasks"));
+    }
+
+    #[test]
+    fn a_failed_ratio_row_after_the_task_write_answers_and_never_forwards() {
+        let tmp = tempfile::tempdir().unwrap();
+        let keys = |_: bool| -> Result<String, careerbrew_vault::atomic::StoreError> {
+            Err(careerbrew_vault::atomic::StoreError::NoKey)
+        };
+        let store = Store::new(tmp.path(), false, &keys);
+        let tasks = tmp.path().join("work/tasks.yaml");
+        std::fs::create_dir_all(tasks.parent().unwrap()).unwrap();
+        // A folder where the metrics file belongs: the append must fail.
+        let metrics = tmp.path().join("metrics.jsonl");
+        std::fs::create_dir_all(&metrics).unwrap();
+        let row = Canon::Map(vec![(text("metric"), text("estimate_ratio"))]);
+        let answer = save_done(&store, &tasks, "tasks: []\n", &metrics, row, J::Null);
+        assert_eq!(
+            answer,
+            Some(Err((
+                500,
+                "the task is done, but its estimate ratio was not saved".into()
+            )))
+        );
+        assert_eq!(std::fs::read_to_string(&tasks).unwrap(), "tasks: []\n");
     }
 
     #[test]

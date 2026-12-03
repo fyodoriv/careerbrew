@@ -117,18 +117,70 @@ fn clear_setup(root: &Path, setup: &Value) {
     }
 }
 
+/// Event rows the server writes for itself, not for the control a case
+/// sends: a case's event log leaves them out.
+const PLUMBING_EVENTS: &[&str] = &["web.api", "web.session", "web.token", "web.warm"];
+
+/// Before a data-changing case: remove each `after` file its setup does not
+/// write, so rows an earlier case left (an event log) never reach it.
+pub fn clear_after(root: &Path, case: &Value) {
+    let setup = case["setup"]["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|file| text(file, "path"))
+        .collect::<Vec<_>>();
+    for rel in case["after"].as_array().into_iter().flatten() {
+        let rel = rel.as_str().unwrap_or("");
+        if !rel.is_empty() && !setup.contains(&rel) {
+            let _ = std::fs::remove_file(root.join(rel));
+        }
+    }
+}
+
+/// An event log as its rows, without the plumbing rows and with the fields
+/// that change on every run (`ts`, `v`, `ms`) made fixed.
+fn event_rows(text: &str) -> Value {
+    let mut rows = Vec::new();
+    for line in text.lines() {
+        let Ok(Value::Object(mut row)) = serde_json::from_str::<Value>(line) else {
+            rows.push(Value::String(line.to_owned()));
+            continue;
+        };
+        let event = row.get("event").and_then(Value::as_str).unwrap_or("");
+        if PLUMBING_EVENTS.contains(&event) {
+            continue;
+        }
+        row.remove("ts");
+        row.remove("v");
+        if row.contains_key("ms") {
+            row.insert("ms".into(), json!(0));
+        }
+        rows.push(Value::Object(row));
+    }
+    Value::Array(rows)
+}
+
 /// The files a data-changing case names in `after`, read through the store
 /// (null when absent) and then removed, so the next case and the other side
-/// start from the same data root. None when the case names no files.
+/// start from the same data root. An event log (plaintext by design) reads
+/// as its rows (`event_rows`). None when the case names no files.
 pub fn take_after(ctx: &Context, case: &Value) -> Option<Value> {
     let paths = case.get("after")?.as_array()?;
     let store = ctx.store();
     let mut files = Map::new();
     for rel in paths.iter().filter_map(Value::as_str) {
         let path = ctx.root.join(rel);
-        let text = store.read_text(&path, None, true).ok().flatten();
+        let value = if rel == "logs/events.jsonl" {
+            std::fs::read_to_string(&path)
+                .ok()
+                .map_or(Value::Null, |text| event_rows(&text))
+        } else {
+            let text = store.read_text(&path, None, true).ok().flatten();
+            text.map_or(Value::Null, Value::String)
+        };
         let _ = std::fs::remove_file(&path);
-        files.insert(rel.to_owned(), text.map_or(Value::Null, Value::String));
+        files.insert(rel.to_owned(), value);
     }
     Some(Value::Object(files))
 }
@@ -271,6 +323,7 @@ pub fn run_all() -> Result<String, String> {
         }
         let setup = case.get("setup").cloned().unwrap_or(Value::Null);
         apply_setup(&ctx, &setup)?;
+        clear_after(&root, case);
         let raw = send_raw(port, &request_bytes(case, port, &token));
         let files = take_after(&ctx, case);
         clear_setup(&root, &setup);

@@ -271,3 +271,33 @@ def test_ported_acts_answer_and_write_like_python_with_no_python_at_all(candidat
     assert (decided["status"], decided["note"], decided["decided_at"]) == ("approved", "ship it", "2026-11-20T10:00:00+00:00")
     feedback = json.loads(actual["teach-feedback-ok"])["body"]["feedback"]
     assert feedback == {"at": "2026-11-20T10:00:00+00:00", "text": "too long a hint", "step": "exercise", "rating": 4}
+
+
+# rust-28i: the event rows each served control leaves, after `ts`, `v` and `ms` are made fixed (oracle `event_rows`).
+ACT_EVENTS = {
+    "timing-ok": [{"event": "web.timing", "saves": "pm_update", "step": "copy", "seconds": 12.3}],
+    "timing-bad-step": None,
+    "tasks-add-ok": [
+        {"event": "work.task", "status": "open", "source_kind": "user", "links": 0, "web_links": 0, "story": "us-70"},
+        {"event": "web.act", "route": "tasks", "status": "ok", "ms": 0},
+    ],
+    "tasks-done-ok": [{"event": "web.act", "route": "tasks.done", "status": "ok", "ms": 0}],
+    "approvals-decide-ok": [
+        {"event": "approvals.decide", "status": "approved"},
+        {"event": "web.act", "route": "approvals.decide", "status": "ok", "ms": 0},
+    ],
+    "teach-feedback-ok": [
+        {"event": "teach.feedback", "status": "written"},
+        {"event": "web.act", "route": "teach.feedback", "status": "ok", "ms": 0},
+    ],
+}
+
+
+def test_ported_acts_leave_the_event_rows_python_leaves(candidate: Path, tmp_path: Path) -> None:
+    """rust-28i: each served control writes Python's event rows; the timing beacon leaves no `web.act` row."""
+    env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    for case, rows in ACT_EVENTS.items():
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["files"]["logs/events.jsonl"] == rows, case

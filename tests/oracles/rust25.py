@@ -95,16 +95,53 @@ def clear_setup(root: Path, setup: dict[str, Any] | None) -> None:
         (root / "machine.yaml").unlink(missing_ok=True)
 
 
-def take_after(root: Path, case: dict[str, Any]) -> dict[str, str | None] | None:
-    """The files a data-changing case names in `after`, read through the store (None when absent), then removed."""
+# Event rows the server writes for itself, not for the control a case sends.
+PLUMBING_EVENTS = {"web.api", "web.session", "web.token", "web.warm"}
+
+
+def clear_after(root: Path, case: dict[str, Any]) -> None:
+    """Before a data-changing case: remove each `after` file its setup does not write (an event log an earlier case left)."""
+    written = {f["path"] for f in (case.get("setup") or {}).get("files", [])}
+    for rel in case.get("after", []):
+        if rel not in written:
+            (root / rel).unlink(missing_ok=True)
+
+
+def event_rows(text: str) -> list[Any]:
+    """An event log as its rows, without plumbing rows, with `ts`, `v` and `ms` made fixed."""
+    rows: list[Any] = []
+    for raw in text.splitlines():
+        try:
+            row = json.loads(raw)
+        except ValueError:
+            rows.append(raw)
+            continue
+        if not isinstance(row, dict):
+            rows.append(raw)
+            continue
+        if row.get("event") in PLUMBING_EVENTS:
+            continue
+        row.pop("ts", None)
+        row.pop("v", None)
+        if "ms" in row:
+            row["ms"] = 0
+        rows.append(row)
+    return rows
+
+
+def take_after(root: Path, case: dict[str, Any]) -> dict[str, Any] | None:
+    """The files a data-changing case names in `after`, read through the store (None when absent), then removed; an event log reads as its rows."""
     from careerbrew import store
 
     if "after" not in case:
         return None
-    files: dict[str, str | None] = {}
+    files: dict[str, Any] = {}
     for rel in case["after"]:
         path = root / rel
-        files[rel] = store.read_text(path) if path.is_file() else None
+        if rel == "logs/events.jsonl":
+            files[rel] = event_rows(path.read_text(encoding="utf-8")) if path.is_file() else None
+        else:
+            files[rel] = store.read_text(path) if path.is_file() else None
         path.unlink(missing_ok=True)
     return files
 
@@ -183,6 +220,7 @@ def run_all() -> str:
             if case.get("owner") != "native":
                 continue
             apply_setup(root, case.get("setup"))
+            clear_after(root, case)
             try:
                 raw = send_raw(port, request_bytes(case, port, token))
                 files = take_after(root, case)
@@ -247,6 +285,7 @@ def _ask_each(root: Path, case: dict[str, Any], token: str, py_port: int, rs_por
     answers: dict[str, Any] = {}
     for name, port in (("python", py_port), ("native", rs_port)):
         apply_setup(root, case.get("setup"))
+        clear_after(root, case)
         try:
             answer = normalize(case["id"], send_raw(port, request_bytes(case, port, token)), port)
             answer["files"] = take_after(root, case)

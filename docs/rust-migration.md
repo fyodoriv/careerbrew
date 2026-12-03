@@ -3334,7 +3334,13 @@ the crate until the rust-05 and rust-07 closure is native, so
   `WEB_ACTS`, as in Python. A case with `after` in
   `tests/fixtures/web/rust25-cases.json` also compares the files the route
   wrote, read back through the store; the forward run asks each server from
-  the same files. Still forwarded: inbox and inbox-group controls (the day
+  the same files. A case that lists `logs/events.jsonl` compares its event
+  rows too, with `ts`, `v` and `ms` made fixed and the server's own
+  `web.api`, `web.session`, `web.token` and `web.warm` rows left out
+  (`test_ported_acts_leave_the_event_rows_python_leaves`). Once
+  `tasks/<id>/done` has saved the task file it never forwards: a failed
+  `metrics.jsonl` row answers 500, since Python would refuse the forwarded
+  request as "already done". Still forwarded: inbox and inbox-group controls (the day
   log view is not native), `pm/draft` and `pm/send`, `watch/*` (process
   control), `actions/*`, `drill/voice`, `teach/complete`, `goals` (replan),
   `promises/*`, `notifications/*`, `cards/<id>/review`,
