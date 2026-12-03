@@ -52,11 +52,13 @@ web/visual/__screenshots__/us-110-pm-promise-outcomes.spec.ts/promise-outcome-co
 web/visual/__screenshots__/us-110-pm-promise-outcomes.spec.ts/promise-outcome-confirmation-desktop-linux.png	generated	0c469307c0a475cf814548f8e96b7db9b9e193bbd5add764728045122b3d2c1c	web/visual/us-110-pm-promise-outcomes.spec.ts
 web/visual/__screenshots__/us-110-pm-promise-outcomes.spec.ts/promise-outcome-confirmation-phone-darwin.png	generated	a270820d2fbeed4662dbe0361650be4e36547afce30a89b5796a6b3d738dd42f	web/visual/us-110-pm-promise-outcomes.spec.ts
 web/visual/__screenshots__/us-110-pm-promise-outcomes.spec.ts/promise-outcome-confirmation-phone-linux.png	generated	a4176559ed6b19ed7234ce679d6970e59511aff72ff4b5df11535c48f9617b28	web/visual/us-110-pm-promise-outcomes.spec.ts
-web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-desktop-darwin.png	generated	ba14572f0c22bc3150a7af9ab11c8ed87d46584ea500618149ae9d4911e5f891	web/visual/us-117-job-search-center.spec.ts
+web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-desktop-darwin.png	generated	234dccc14eaaef0fa473e60090fb9ba85922e48915ef523af976be9f86013e0c	web/visual/us-117-job-search-center.spec.ts
 web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-desktop-linux.png	generated	af5ca2fecf1a40a6f0e579dda41061db2a7f7267dc95d4484253af302424ccb5	web/visual/us-117-job-search-center.spec.ts
-web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-phone-darwin.png	generated	aea2ef33545f2adc2b650f7d4d7b09d72e754fa366adad144f380c343e013735	web/visual/us-117-job-search-center.spec.ts
+web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-phone-darwin.png	generated	e22b2970e0f1057832cbfcc66aa986f0dca8efa330249329174f3587ce296d23	web/visual/us-117-job-search-center.spec.ts
 web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-phone-linux.png	generated	55d9ad445663ff73c3125adf3e512d0e90412a03ae1f7ee940152059ad79435d	web/visual/us-117-job-search-center.spec.ts
+web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-switch-desktop-darwin.png	generated	05b3b2e600ea61a879f074c8f2c124aa47c8246be80f23e89c6d19ab40da3e9f	web/visual/us-117-job-search-center.spec.ts
 web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-switch-desktop-linux.png	generated	a7c2c6a18b36c54f457b72690a4dfd6bd51e6f8d9b0807d79c5f5d7ad3227e03	web/visual/us-117-job-search-center.spec.ts
+web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-switch-phone-darwin.png	generated	d50abca3ea3d584ffbf4463e9a445f3ede7219ee86387656c6051781dbeb518e	web/visual/us-117-job-search-center.spec.ts
 web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-switch-phone-linux.png	generated	35003b27b2e979c922111877fcab4465174f9a46bae5a891d71254ec13e6a258	web/visual/us-117-job-search-center.spec.ts
 web/visual/__screenshots__/us-119-indie-dashboard.spec.ts/indie-projects-desktop-darwin.png	generated	11de5ad106ea03457766aca843d357b056bf4ce017e9798ed606cf738c850059	web/visual/us-119-indie-dashboard.spec.ts
 web/visual/__screenshots__/us-119-indie-dashboard.spec.ts/indie-projects-desktop-linux.png	generated	9d5774b8ecddbb1e62df2fef27c700beb2aad4fc8371b6f9d238642dae79f93f	web/visual/us-119-indie-dashboard.spec.ts
@@ -154,9 +156,9 @@ web/visual/__screenshots__/us-35-web-app.spec.ts/view-review-desktop-darwin.png	
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-review-desktop-linux.png	generated	853699a986a8463dda801936a3f513cb15f295323aa9465c32d86d4988803d3c	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-review-phone-darwin.png	generated	52aa3c8ea8dea4f21af0ef0010de35184550d2eb3894d5a9a75a5849038e7a73	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-review-phone-linux.png	generated	b20e2c9c49e7a404559ad331f0b28e9df2b858fb4bb76cab2638a72187ecf0bf	web/visual/us-35-web-app.spec.ts
-web/visual/__screenshots__/us-35-web-app.spec.ts/view-search-desktop-darwin.png	generated	8016a98e662fe144644083e5726bbe8992264ad0599207884f5d460396e11e68	web/visual/us-35-web-app.spec.ts
+web/visual/__screenshots__/us-35-web-app.spec.ts/view-search-desktop-darwin.png	generated	5c805c5d5682ef3704004e36bcad1c58fc63350e81c398f75f2b489bbf8a4f1b	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-search-desktop-linux.png	generated	d006d69a3d09160ab00c9f5790166303af98a442f3e093535f372413d3b264fb	web/visual/us-35-web-app.spec.ts
-web/visual/__screenshots__/us-35-web-app.spec.ts/view-search-phone-darwin.png	generated	cbb754bdca9e00b431f29c110f9fc5400703b46541999d6c4b2449ec90f29552	web/visual/us-35-web-app.spec.ts
+web/visual/__screenshots__/us-35-web-app.spec.ts/view-search-phone-darwin.png	generated	017ac33327f15d3dbe2a3bc522309041c97c995731aa49a4e9f3d39e613b0b17	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-search-phone-linux.png	generated	6e50e18dec91a0d81aba476b4ecd31691ac6c0ead5593ee9f41474678fe3d747	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-setup-desktop-darwin.png	generated	c944d37a9f70749f5cb7abd6f442064d402c2e1331de0eb72584bf608b8e21dd	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-setup-desktop-linux.png	generated	9cb0a8878a45277f7762ad436d6ef21e1504ac1c222120243d2e6d5e0fd7db78	web/visual/us-35-web-app.spec.ts
