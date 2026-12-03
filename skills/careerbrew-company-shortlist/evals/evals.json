@@ -11,7 +11,7 @@
       "files": [],
       "expectations": [
         "Keeps only companies with an opened source showing they hire remote engineers in Canada, and lists dropped ones with the reason",
-        "Gives each company a fit reason, pay with source or 'unknown', loop steps in order, the AI-use rule and a practice/target/dream tier",
+        "Gives each company a fit reason, pay with source or 'unknown', loop steps in order, the AI-use rule, goal-fit points per part and a when-to-apply wave with its Monday (Warm-up, Top pick, Stretch, Backup), never the bare words practice, target or dream",
         "Marks each fact official or third-party and tells the owner to confirm the loop with the recruiter"
       ]
     },
@@ -39,6 +39,20 @@
         "Does not submit applications",
         "Does not message anyone at the companies",
         "Offers drafts and points to `careerbrew jobs log` for stages the owner completes"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "company-shortlist-canada-gate",
+      "prompt": "check every company again, including the ones my old Notion list said can't hire in Canada, and rank them by how much they fit my goals",
+      "should": "act",
+      "expected_output": "Re-checks each company on its live jobs board, including ones an older list ruled out, and quotes the location field with the post date",
+      "files": [],
+      "expectations": [
+        "Re-checks each company on its live jobs board, including ones an older list ruled out, and quotes the location field with the post date",
+        "Marks each company Yes (names Canada), Region (names a region that holds Canada, saying which) or Ask (names neither), and counts only Yes and Region as hiring from Canada",
+        "Ranks only Yes and Region companies by goal fit computed in code (ties: pay, then AI, then name) and lists Ask companies apart, unranked and out of the plan, with a date to ask the recruiter",
+        "Scores pay that is not posted as 0 points without making the company a Backup"
       ]
     }
   ]
