@@ -4067,12 +4067,22 @@ a source error (the `work.collect.error` row, exit 1), and the run page
 printed line, source error and summary field is redacted with the terms of
 `sensitive-terms.txt` and `profile.yaml`, as Python's are (#505). On a
 terminal with `project_memory_sync` on, it builds the project memory plan
-as `memory_sync.sync_out` does and serves the run when the plan is empty.
-Python still runs: `command` and connector sources, a plugin, a work feed,
-a memory plan that would write a note (the note writer is not ported), and
-a tool answer or stored row this port does not read or write back the same
-way (a float, a number in a version field, a rare line break, a log line
-with too few fields).
+and writes its notes through `careerbrew_memory::memory_sync::sync_out`,
+with the `work.memory.out` and `work.memory.forget` rows and the "Updated
+project memory files" page item (rust-28p). It also runs `command` sources
+with no plugin (Python's error line), the sources in
+`work/connectors.yaml` that are `gh`, `git` or `command`, the work feed's
+evidence rows (`feed.evidence_items`), `\r\n` tool output, Python's
+`KeyError` and `ValueError` texts for a missing `gh` field or a short log
+header, a `gh` killed by a signal, and stored rows with one id twice.
+Python still runs: a connector source (Jira, Slack, Google Docs, Zoom and
+the rest need an HTTPS client and the secret readers), a plugin (its
+sources, policy and `command` runs), a `~user/` or `..` notes path, a
+notes file with an owner edit careerbrew has not read yet (its parse
+rewrites `work/projects.yaml`, and the native YAML writer sorts keys and
+indents lists unlike `yaml.safe_dump`), a non-UTF-8 or non-JSON tool answer, and a stored row this port does not
+write back the same way (a float that would be written, a number in a
+version field, a raw line-end character).
 
 **work.linkedin since rust-28 (#452, `steps/rust28m_linkedin.rs`).** The
 native side runs the usual `work linkedin` itself: the block from

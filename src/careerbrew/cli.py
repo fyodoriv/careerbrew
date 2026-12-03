@@ -5484,6 +5484,8 @@ def _native_route(argv: list[str]) -> int | None:
     sys.stdout.flush()
     # The binary cannot find this package's repo, so it gets it here for the default `private/` data root.
     child_env = {**os.environ, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
+    # Its output is captured below, so it cannot see a terminal itself (`may_show_business`, rust-28p).
+    child_env["CAREERBREW_NATIVE_STDOUT_TTY"] = "1" if sys.stdout.isatty() else "0"
     if name in NATIVE_HANDOFF:  # it hands the process to Python (rust-28a): shared streams, so output stays live
         child_env |= {"CAREERBREW_NATIVE_HANDOFF": "1", "CAREERBREW_NATIVE_PYTHON": sys.executable}
         if name in NATIVE_EXEC:

@@ -183,3 +183,64 @@ test("Command center: open questions and what to study show before the plan has 
   await expect(plan.getByRole("link", { name: "A design primer" })).toBeVisible();
   await expect(plan).not.toContainText("0 weeks");
 });
+
+// A file name with month 13, day 45: never a real day, whatever year the suite runs in.
+const badName = (today: string) => `job-switch-${today.slice(0, 4)}-13-45.json`;
+
+test("Command center: a broken job-switch file shows only its problem, and unknown pay reads Pay 0?", async ({ page }) => {
+  let broken = true;
+  await page.route("**/api/jobs/search", async (route) => {
+    const res = await route.fetch();
+    const d = (await res.json()) as Payload;
+    const s = switchData(d.today);
+    d.switch = broken
+      ? { ...s, date: null, days_old: null, file: "out/reports", rule: "", ranked: [], ask: [], excluded: [], counts: { yes: 0, region: 0, ask: 0, no: 0 }, weeks: [], this_week: null, starts: null, phases: [], measures: [], before_start: "", open_questions: [], resources: [], problems: [`${badName(d.today)}: the date in its name is not a real day, so it is not read`] }
+      : { ...s, ranked: [company("Northwind", 1, 7, "yes", { fit: { pay: 0, ai: 2, dev: 2, world: 1, remote: 2 }, pay_known: false })] };
+    await route.fulfill({ response: res, json: d });
+  });
+  await page.goto(`/#/search&token=${TOKEN}`);
+  const companies = page.getByRole("region", { name: "Companies to apply to", exact: true });
+  await expect(companies.locator(".callout-warn")).toContainText("the date in its name is not a real day");
+  await expect(companies.locator(".callout-warn")).toContainText("-13-45.json");
+  await expect(companies.locator(".callout-warn")).toContainText("careerbrew-company-shortlist");
+  await expect(companies.locator("table")).toHaveCount(0);
+  await expect(companies.getByText("How goal fit is scored")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Study plan", exact: true })).toContainText("No study plan yet");
+  await expect(page.getByRole("region", { name: "Measures", exact: true })).toContainText("No measures yet");
+  broken = false;
+  await page.reload();
+  await expect(companies.locator("tbody tr").first()).toContainText("Pay 0? · AI 2");
+  await expect(companies.locator("tbody tr").first()).toContainText("7/10");
+});
+
+test("Command center: long remote text keeps a short table cell, and Study plan shows loop coverage and cited learning rules", async ({ page }) => {
+  const long = "Remote in the United States and Canada, with travel to an office twice a year for planning; contractors elsewhere in the Americas";
+  await page.route("**/api/jobs/search", async (route) => {
+    const res = await route.fetch();
+    const d = (await res.json()) as Payload;
+    const s = switchData(d.today);
+    d.switch = {
+      ...s,
+      ranked: [company("Northwind", 1, 9, "region", { where_remote: long, where_remote_cell: "Remote in the United States and Canada, with travel to an office twice a year …", when_cell: "Top pick · Mon Apr 26" })],
+      loop_coverage: [{ part: "system_design", name: "system design", weeks: [4, 5] }, { part: "behavioral", name: "behavioral (scope and influence)", weeks: [2] }, { part: "deep_dive", name: "technical deep dive", weeks: [] }],
+      learning_rules: [{ rule: "Space each topic over several weeks", cite: "Cepeda et al. 2006", source: "https://rules.example.com/spacing" }, { rule: "Test yourself instead of rereading", cite: "Dunlosky et al. 2013", source: null }],
+    };
+    await route.fulfill({ response: res, json: d });
+  });
+  await page.goto(`/#/search&token=${TOKEN}`);
+  const companies = page.getByRole("region", { name: "Companies to apply to", exact: true });
+  await expect(companies.locator("tbody tr").first()).toContainText("twice a year …");
+  await expect(companies.locator("tbody tr").first()).not.toContainText("contractors elsewhere");
+  const card = companies.locator("details").filter({ hasText: "#1 Northwind" });
+  await card.locator("summary").click();
+  await expect(card).toContainText("contractors elsewhere in the Americas");
+  const plan = page.getByRole("region", { name: "Study plan", exact: true });
+  await expect(plan.getByRole("heading", { name: "Interview loop coverage" })).toBeVisible();
+  await expect(plan).toContainText("system design: weeks 4, 5");
+  await expect(plan).toContainText("behavioral (scope and influence): week 2");
+  await expect(plan).toContainText("technical deep dive: no week yet");
+  await expect(plan.getByRole("heading", { name: "Why the plan works this way" })).toBeVisible();
+  await expect(plan.getByRole("link", { name: "Cepeda et al. 2006" })).toHaveAttribute("href", "https://rules.example.com/spacing");
+  await expect(plan).toContainText("Dunlosky et al. 2013");
+  await expect(plan.getByRole("link", { name: "Dunlosky et al. 2013" })).toHaveCount(0);
+});
