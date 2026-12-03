@@ -3836,6 +3836,27 @@ yet: `/api/ping` (the warmer state), `/api/overview`, `/api/today`,
 `/api/feed/health` and `/api/notifications` listed above, and every POST
 route.
 
+**rust-29d, Work and Dashboard views (2026-12-03, #452):** the native web
+front answers six more GET routes without Python
+(`crates/web/src/work_views.rs`): `/api/focus/<block>` for a block that does
+not exist (404, Python's text), `/api/promises` (open promises, overdue first,
+with the http(s) link rule), `/api/priority` (the ranked projects and their
+open-task counts, with `X-Careerbrew-Cache: miss`), `/api/checklist`,
+`/api/time-saved` (`careerbrew_reports::time_saved::compute`, in Python's key
+order and float `repr`) and `/api/setup`. Each serves only the data shapes it
+reads the Python way; anything else forwards: a known focus block, a
+projects file or work rows today for priority, a title with a ticket key, a
+sources, connectors, plugin lock or goals file for the checklist and Setup,
+an event log row the two readers could split differently, and a record shape
+Python would read another way. Cases: `focus-unknown-block`, `priority-*`,
+`promises-*`, `checklist-*`, `time-saved-*` and `setup-*` in
+`tests/fixtures/web/rust25-cases.json`, checked with no Python at all in
+`test_work_views_answer_like_python_with_no_python_at_all`. Still answered by
+the Python handler: `/api/work`, `/api/standup`, `/api/focus` and the known
+focus blocks, `/api/feed/asks`, `/api/jobs`, `/api/jobs/search`,
+`/api/interviews` and `/api/interviews/<company>`, `/api/review`,
+`/api/indie`, and every POST route of this group.
+
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
 `native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
 `crates/cbcli/tests/step_rust28c_policy.rs`). `connect` runs the shared

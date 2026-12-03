@@ -1,0 +1,1 @@
+crates/web/src/work_views.rs,port,rust-25,Native Work Dashboard and Setup views with Python fallback: GET /api/focus/<block> 404 for an unknown block; GET /api/promises; GET /api/priority with no projects file and no work rows today; GET /api/checklist with no sources plugins or goals file; GET /api/time-saved; GET /api/setup with no sources and no plugins

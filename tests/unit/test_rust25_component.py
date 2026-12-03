@@ -342,6 +342,52 @@ def test_read_only_views_answer_like_python_with_no_python_at_all(candidate: Pat
     assert json.loads(actual["report-page-missing-run"])["body"]["error"].startswith("no run page nothing (run ")
 
 
+# rust-29d: the Work, Dashboard and Setup views the native front answers itself (crates/web/src/work_views.rs).
+WORK_VIEWS = {
+    "focus-unknown-block": 404,
+    "priority-empty": 200,
+    "priority-ranked": 200,
+    "promises-empty": 200,
+    "promises-stored": 200,
+    "checklist-empty": 200,
+    "checklist-done": 200,
+    "checklist-hidden": 200,
+    "time-saved-empty": 200,
+    "time-saved-runs": 200,
+    "setup-empty": 200,
+    "setup-corporate": 200,
+}
+
+
+def test_work_views_answer_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """rust-29d: each served view answers like Python, with no Python handler and no Python on hand."""
+    assert set(WORK_VIEWS) <= NATIVE
+    env = synthetic_env(tmp_path)
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
+    actual = by_case(run([str(candidate), "--all"], native_env))
+    for case, status in WORK_VIEWS.items():
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["status"] == status, case
+    answer = {case: json.loads(actual[case]) for case in WORK_VIEWS}
+    assert answer["focus-unknown-block"]["body"]["error"].startswith("no such Dashboard block (one of now, ")
+    assert ["x-careerbrew-cache", "miss"] in answer["priority-ranked"]["headers"]
+    ranked = answer["priority-ranked"]["body"]["projects"]
+    assert [(p["name"], p["rank"], p["open_tasks"], p["today"]) for p in ranked] == [("docs", 1, 2, 0), ("shop", 2, 0, 0)]
+    promises = answer["promises-stored"]["body"]["promises"]
+    assert [(p["name"], p["overdue"], p["next"]) for p in promises] == [("zeta", True, "research"), ("alpha", True, "draft"), ("gamma", False, "status"), ("beta", False, "research")]
+    assert [p["url"] for p in promises] == ["", "https://chat.example.com/t/1", "", ""]
+    done = answer["checklist-done"]["body"]
+    assert ([s["done"] for s in done["steps"]], done["done"], done["show"]) == ([False, True, True, False, True, True], 4, True)
+    assert (answer["checklist-hidden"]["body"]["hidden"], answer["checklist-hidden"]["body"]["show"]) == (True, False)
+    runs = answer["time-saved-runs"]["body"]
+    assert (runs["runs_total"], runs["minutes_saved_total"], runs["measured_baselines"]) == (3, 43.0, 2)
+    assert [w["week"] for w in runs["weeks"]] == ["2026-W46", "2026-W47"]
+    assert answer["time-saved-empty"]["body"]["weeks"] == []
+    assert answer["setup-corporate"]["body"]["role"] == "corporate"
+    assert answer["setup-empty"]["body"]["policy"]["public_metrics"] is True
+
+
 def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_path: Path) -> None:
     """rust-28i: with the event log on, each case writes the same content-free rows (`web.api`, `web.view`, ...)."""
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
@@ -354,7 +400,17 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
     views = {case: [e for e in json.loads(actual[case])["events"] if e["event"] == "web.view"] for case in NATIVE}
     # Once per view per local day in one server: the first answer of each view only.
     assert {case: rows for case, rows in views.items() if rows} == {
-        case: [{"event": "web.view", "route": route, "story": "us-89"}] for case, route in (("agents-empty", "agents"), ("actions-catalog", "actions"), ("reports-empty", "reports"), ("report-page-latest", "reports.page"))
+        case: [{"event": "web.view", "route": route, "story": "us-89"}]
+        for case, route in (
+            ("agents-empty", "agents"),
+            ("actions-catalog", "actions"),
+            ("reports-empty", "reports"),
+            ("report-page-latest", "reports.page"),
+            ("priority-empty", "priority"),
+            ("promises-empty", "promises"),
+            ("checklist-empty", "checklist"),
+            ("setup-empty", "setup"),
+        )
     }
     assert json.loads(actual["actions-catalog"])["events"][0] == {"cached": False, "event": "web.api", "route": "actions", "status": "ok"}
     assert json.loads(actual["report-page-missing-run"])["events"] == []
