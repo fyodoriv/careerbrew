@@ -25,7 +25,7 @@ One programmer (the owner) who runs careerbrew through a coding agent and the CL
 
 ## Non-goals
 
-- Never applies, sends messages, or posts on your behalf. It drafts; you send.
+- You apply, post, and send replies yourself. Careerbrew prepares drafts. A configured PM update can post to Slack after you explicitly approve the send.
 - Never scrapes logged-in sites (LinkedIn, internal wikis). Use public ATS APIs or a plugin you control.
 - Never stores company content in this repo. That goes in a corporate plugin.
 - No hosted service; a local web app only. CLI, agent skills, local HTML reports, and the local web app.
