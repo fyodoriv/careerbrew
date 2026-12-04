@@ -32,6 +32,8 @@ If careerbrew saves you time, you can [sponsor its author on GitHub](https://git
 
 ## Features
 
+See the [ranked feature guide](docs/features.md) for what to use first, what each workflow gives you, and how much attention it takes. The [feature inventory](docs/feature-inventory.md) maps workflows to CLI actions, web views and agent skills.
+
 - **One main command (`/work`):** `careerbrew day run --json` prints `mode`, the tracks `/work` runs on this machine, in order, each with why, its skills and its done line. `corporate-setup` runs while a corporate machine has no working company plugin; `work-day` runs the plugin's steps; `job-switch` teaches one study block while a job-search or interview goal is ahead (or after `careerbrew jobs search-start`); `indie` runs your own repos as income bets; `learn` runs when you ask. Skipped tracks say why. `/work indie`, `/work setup`, `/work learn <topic>` or `/work job` runs one track alone. It replaced `/indie`, `/careerbrew-corporate` and `/careerbrew-learn` (US-124).
 - **Job search command center:** one private page with your target and its timeline, ranked target companies, the latest matching openings by source, this week's job news, your pipeline with pass rates, hours against your plan, and the next 3 actions.
 - **Job-switch strategy:** ask Claude "plan my job switch". It asks about your track, pay floor, where you may work, start date and hours, checks the track against the code you shipped this year, recommends one strategy with a dated plan, proposes real matching companies with their sourced interview loops, and builds a study plan (skills `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`).
