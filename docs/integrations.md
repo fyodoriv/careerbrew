@@ -178,7 +178,11 @@ careerbrew no longer reads job boards itself (owner decision 2026-12-03). career
 
 ### levels.fyi
 
-Pay bands come from the `levels` MCP server, levels.fyi's official free MCP ([levels.fyi/mcp](https://www.levels.fyi/mcp/)), never the website (it refuses scripts, and scraping is not allowed). careerbrew's code no longer calls it.
+careerbrew reads levels.fyi only through its official free MCP ([levels.fyi/mcp](https://www.levels.fyi/mcp/)), never the website (it refuses scripts, and scraping is not allowed). Pay bands are a careerbrew extra on career-ops's offer modes (`oferta`, `offer-prep`); career-ops has no levels.fyi data.
+
+- **Pay bands**: `careerbrew jobs levels <company>...` fetches each company's level pay (`get-salaries-by-company-level`, five companies a call, cached 7 days; `--no-cache` asks again) into `jobs/pay-bands.json`, and prints each level's median yearly total pay in USD. With no company it shows the saved bands and calls nothing. `--location` and `--family` take levels.fyi slugs (default `united-states`, `software-engineer`).
+- **Sign-in**: levels.fyi answers level pay only for a signed-in user. Sign in with your own free account, store your access token with `careerbrew secret set levels-fyi` (the macOS Keychain); `--token` takes another secret reference. The token lasts one hour; a refusal says to sign in again. careerbrew ships no shared token and has no sign-in command yet (issue #414).
+- **Limits**: one process waits at least 60/18 s between calls (levels.fyi allows 20 a minute); a call times out after 30 s. Code calls only read tools (`levels.ALLOWED_TOOLS`).
 
 - **Agents**: the `levels` MCP server is declared in `Agentfile.yaml` (`agentbrew sync` registers it). Without agentbrew: `claude mcp add --transport http levels https://mcp.levels.fyi/`. The job-hunt and interview-coach skills say when to use it.
 - **Terms**: its consent screen grants free access for *your own personal, non-commercial use*. Each user signs in with their own account; never share a token.

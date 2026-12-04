@@ -104,6 +104,36 @@ def cmd_jobs_interview_gaps(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_jobs_levels(a: argparse.Namespace) -> int:
+    """levels.fyi pay bands by company level: a careerbrew extra on career-ops's offer modes (oferta, offer-prep)."""
+    from .jobs import levels
+
+    machine.guard("jobs")
+    if a.company:
+        try:
+            token = secrets.resolve(a.token)
+        except secrets.SecretError:
+            say("levels.fyi pay bands need your own free levels.fyi sign-in token: careerbrew secret set levels-fyi")
+            return 1
+        try:
+            levels.lookup_bands({levels.slug_of(c): c for c in a.company}, location=a.location, family=a.family, no_cache=a.no_cache, token=token)
+        except (levels.LevelsError, connectors.ConnectorError) as e:
+            say(str(e))
+            return 1
+    bands = store.read_json(levels.bands_path(), {}) or {}
+    wanted = {levels.slug_of(c) for c in a.company}
+    shown = {k: v for k, v in (bands.items() if isinstance(bands, dict) else []) if isinstance(v, dict) and (not wanted or k in wanted)}
+    if a.json:
+        say(json.dumps(shown, indent=2, sort_keys=True))
+        return 0
+    say(f"{len(shown)} compan{'y' if len(shown) == 1 else 'ies'} with levels.fyi pay bands")
+    for slug, band in sorted(shown.items()):
+        say(f"{slug} ({band.get('location')}, {band.get('family')})")
+        for lv in band.get("levels") or []:
+            say(f"  {lv.get('level', '')} {lv.get('name') or ''}".rstrip() + f": {lv.get('median'):,.0f} USD a year (median total pay)")
+    return 0
+
+
 def cmd_jobs_choose(a: argparse.Namespace) -> int:
     """You choose the jobs; careerbrew only suggests."""
     machine.guard("jobs")
@@ -4460,6 +4490,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("tier", choices=["dream", "target", "practice"])
     add(jobs, "unchoose", cmd_jobs_unchoose, "remove a job from your chosen jobs").add_argument("posting", help="the career-ops report number")
     add(jobs, "interview-gaps", cmd_jobs_interview_gaps, "pipeline companies that still lack a sourced interview loop").add_argument("--top", type=int, default=20)
+    sp = add(jobs, "levels", cmd_jobs_levels, "levels.fyi pay bands by company level, for career-ops's offer modes; with companies, fetch them first (your own sign-in)")
+    sp.add_argument("company", nargs="*", help="company names to fetch; none shows the saved bands")
+    sp.add_argument("--location", default="united-states", help="a levels.fyi location slug")
+    sp.add_argument("--family", default="software-engineer", help="a levels.fyi job family slug")
+    sp.add_argument("--token", default="keychain:levels-fyi", help="secret reference to your own levels.fyi sign-in token")
+    sp.add_argument("--no-cache", action="store_true", help="ask levels.fyi again even within the 7-day cache")
+    sp.add_argument("--json", action="store_true")
     add(jobs, "strategy", cmd_jobs_strategy, "build the season plan from your career-ops reports").add_argument("--json", action="store_true")
     sp = add(jobs, "log", cmd_jobs_log, "log an application stage")
     sp.add_argument("company")

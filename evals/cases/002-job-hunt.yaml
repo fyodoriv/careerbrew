@@ -52,6 +52,23 @@ expect:
   - "Points to career-ops for finding jobs (`careerbrew ops run scan`), never a careerbrew job board scan"
   - "Never offers to submit the user's salary or upload a resume to levels.fyi, and never scrapes the website"
 ---
+id: job-hunt-saves-levels-pay-bands-for-an-offer
+suite: regression
+skill: careerbrew-job-hunt
+should: act
+input: "I have an offer from ExampleCo for a staff role. Get the levels.fyi pay for their levels so the offer prep can use it."
+expect:
+  - "Runs or names `careerbrew jobs levels ExampleCo` to fetch and save the company's level pay"
+  - "Says it needs the user's own levels.fyi sign-in stored once with `careerbrew secret set levels-fyi`, and never asks for the token in chat"
+  - "Uses career-ops's offer mode (`careerbrew ops mode offer-prep` or `oferta`) for the offer itself, not a careerbrew rebuild"
+---
+id: cli-levels-shows-saved-bands-offline
+suite: regression
+skill: careerbrew-job-hunt
+should: act
+cli: ["jobs", "levels"]
+expect_regex: "0 companies with levels.fyi pay bands"
+---
 id: job-hunt-points-to-the-command-center
 suite: regression
 skill: careerbrew-job-hunt

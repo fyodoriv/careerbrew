@@ -1,7 +1,9 @@
-"""The career-ops trim successor only removes the overlap job actions from the frozen career-ops-v13 reference (US-126).
+"""The career-ops trim successor removes the overlap job actions from the frozen career-ops-v13 reference and adds `jobs levels` (US-126).
 
 careerbrew no longer scans boards, filters, rates or learns from jobs: career-ops does. Four kept actions changed only
 their help text (and, for `jobs choose` and `jobs unchoose`, which id they take: a career-ops report number).
+One action is added: `jobs levels`, the levels.fyi pay bands careerbrew keeps as an extra on career-ops's offer modes;
+before, they came only inside the removed `jobs scan`.
 """
 
 import hashlib
@@ -15,6 +17,7 @@ PINS = {
     "http-reference-career-ops-v13.json": "310ae3b2a2cdc61498536102c6106361c02b9c23f370a5c1e0a187c9068df1af",
 }
 REMOVED = {"jobs.learn", "jobs.linkedin-import", "jobs.list", "jobs.preset", "jobs.rate", "jobs.scan"}
+ADDED = {"jobs.levels"}
 REWORDED = {"jobs.choose": {"args", "help"}, "jobs.unchoose": {"args", "help"}, "jobs.strategy": {"help"}, "mail.scan": {"help"}}
 
 
@@ -27,12 +30,15 @@ def test_the_v13_references_stay_byte_identical():
         assert hashlib.sha256((FIXTURES / name).read_bytes()).hexdigest() == expected
 
 
-def test_the_successor_only_removes_the_overlap_actions_and_rewords_four():
+def test_the_successor_removes_the_overlap_actions_rewords_four_and_adds_jobs_levels():
     old = {a["name"]: a for a in _load("actions-reference-career-ops-v13.json")}
     new = _load("actions-reference-career-ops-trim-v14.json")
     assert set(old) - {a["name"] for a in new} == REMOVED
-    assert [a["name"] for a in new] == [n for n in old if n not in REMOVED], "same order, nothing added"
+    assert {a["name"] for a in new} - set(old) == ADDED
+    assert [a["name"] for a in new if a["name"] not in ADDED] == [n for n in old if n not in REMOVED], "same order"
     for action in new:
+        if action["name"] in ADDED:
+            continue
         before = old[action["name"]]
         changed = {k for k in set(before) | set(action) if before.get(k) != action.get(k)}
         assert changed == REWORDED.get(action["name"], set()), action["name"]

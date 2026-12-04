@@ -537,6 +537,77 @@
           "agent_note": null
         },
         {
+          "name": "jobs.levels",
+          "command": "careerbrew jobs levels",
+          "help": "levels.fyi pay bands by company level, for career-ops's offer modes; with companies, fetch them first (your own sign-in)",
+          "args": [
+            {
+              "name": "company",
+              "flag": null,
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": true,
+              "help": "company names to fetch; none shows the saved bands",
+              "default": null
+            },
+            {
+              "name": "location",
+              "flag": "--location",
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "a levels.fyi location slug",
+              "default": "united-states"
+            },
+            {
+              "name": "family",
+              "flag": "--family",
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "a levels.fyi job family slug",
+              "default": "software-engineer"
+            },
+            {
+              "name": "token",
+              "flag": "--token",
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "secret reference to your own levels.fyi sign-in token",
+              "default": "keychain:levels-fyi"
+            },
+            {
+              "name": "no_cache",
+              "flag": "--no-cache",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "ask levels.fyi again even within the 7-day cache",
+              "default": null
+            },
+            {
+              "name": "json",
+              "flag": "--json",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": null
+        },
+        {
           "name": "jobs.strategy",
           "command": "careerbrew jobs strategy",
           "help": "build the season plan from your career-ops reports",
@@ -9067,7 +9138,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "166955",
+      "content-length": "168291",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -9684,6 +9755,77 @@
           "agent_note": null
         },
         {
+          "name": "jobs.levels",
+          "command": "careerbrew jobs levels",
+          "help": "levels.fyi pay bands by company level, for career-ops's offer modes; with companies, fetch them first (your own sign-in)",
+          "args": [
+            {
+              "name": "company",
+              "flag": null,
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": true,
+              "help": "company names to fetch; none shows the saved bands",
+              "default": null
+            },
+            {
+              "name": "location",
+              "flag": "--location",
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "a levels.fyi location slug",
+              "default": "united-states"
+            },
+            {
+              "name": "family",
+              "flag": "--family",
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "a levels.fyi job family slug",
+              "default": "software-engineer"
+            },
+            {
+              "name": "token",
+              "flag": "--token",
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "secret reference to your own levels.fyi sign-in token",
+              "default": "keychain:levels-fyi"
+            },
+            {
+              "name": "no_cache",
+              "flag": "--no-cache",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "ask levels.fyi again even within the 7-day cache",
+              "default": null
+            },
+            {
+              "name": "json",
+              "flag": "--json",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": null
+        },
+        {
           "name": "jobs.strategy",
           "command": "careerbrew jobs strategy",
           "help": "build the season plan from your career-ops reports",
@@ -18214,7 +18356,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "166955",
+      "content-length": "168291",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
