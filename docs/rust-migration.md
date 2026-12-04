@@ -3884,6 +3884,32 @@ yet: `/api/ping` (the warmer state), `/api/overview`, `/api/today`,
 `/api/feed/health` and `/api/notifications` listed above, and every POST
 route.
 
+**rust-29d, Work and Dashboard views (2026-12-03, #452):** the native web
+front answers four more GET routes without Python
+(`crates/web/src/work_views.rs`): `/api/promises` (open promises, overdue
+first, with the http(s) link rule), `/api/priority` (`project_priority.summary`:
+open tasks, the projects that link them, task links and ticket keys, and
+today's work rows with their evidence links, through the shared
+`careerbrew_projects::project_priority` keys and matching; with
+`X-Careerbrew-Cache: miss`), `/api/checklist` (every step, the goal file and
+the user's sources and connectors lists included) and `/api/time-saved`
+(`careerbrew_reports::time_saved::compute`, in Python's key order and float
+`repr`). The shared ticket-key reader now also keeps a tracker-link key when
+a pattern names a ticket project, as Python does. Each view forwards only
+for rare shapes: a priority pattern with `[` or `**`, a non-ASCII priority
+setting, a task link stored as text, an installed plugin (the checklist's
+plugin sources), and a record shape Python would read another way. Cases:
+`priority-*` (with `priority-active`, a home in use), `promises-*`,
+`checklist-*` (with `checklist-connected` and `checklist-legacy-goal`) and
+`time-saved-*` in `tests/fixtures/web/rust25-cases.json`, checked with no
+Python at all in `test_work_views_answer_like_python_with_no_python_at_all`.
+Still answered by the Python handler: `/api/focus` and every
+`/api/focus/<block>`, `/api/setup` (the plugin list, merged policy and
+connector status), `/api/work`, `/api/standup`, `/api/feed/asks`,
+`/api/jobs`, `/api/jobs/search`, `/api/interviews` and
+`/api/interviews/<company>`, `/api/review`, `/api/indie`, and every POST
+route of this group.
+
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
 `native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
 `crates/cbcli/tests/step_rust28c_policy.rs`). `connect` runs the shared
@@ -4016,6 +4042,24 @@ text or a PM-update promise, a plugin, another checkout, a sign-in probe or
 a failed sign-in, a handoff recheck that is a sign-in probe, a review link or
 a plugin command, TOML beyond the subset, and an MCP URL with brackets, `@`
 or an odd port.
+
+**rust-29h, the rest of the plain `day.start` (2026-12-03, #452).** The
+native day start (`steps/rust28b_day.rs` with `steps/rust28b_day_rest.rs`,
+cases in `crates/cbcli/tests/step_rust29h.rs`) now also runs the
+`work_signin_probe` as `gate.run_verify` does and saves or closes its
+`signin` question, rechecks a handoff item of every kind (a sign-in probe, a
+review link with no GitHub connector, a plugin's command), reads every
+checkout the day names (`work_checkouts`, a step's `checkout:` uses and its
+source) with duplicate remotes and the labels a non-terminal reader sees,
+and reads MCP URLs with brackets, user info or a port through a port of
+Python's `urlsplit` and the Codex config through the `toml` crate (a launchd
+value or URL Python rejects gives the same unreadable-config row). It still
+exits 64 for sent PM text or a PM-update promise (`pm_promises.reconcile`),
+a plugin's step, a probe or recheck command with a non-ASCII or control
+character, a checkout path pathlib would rewrite (relative, `~user`, `//`,
+`.` parts), TOML where 1.0 and 1.1 differ or with a date, a bracketed host
+with a `%` zone or an IPv4 part, and an agentbrew registry the YAML reader
+cannot parse.
 
 **rust-28h prep, a callable day log (2026-12-02, #452).** The native start
 needs `daylog.save()` from another handler. `steps/rust28c.rs` now exposes

@@ -181,7 +181,7 @@ pub fn config_post(ctx: &Context, body: &Value) -> Option<Answer> {
 }
 
 /// `{r["key"]: r["value"] for r in config.effective()}` for the stored settings.
-fn effective_values(ctx: &Context) -> Option<Vec<(String, Value)>> {
+pub(crate) fn effective_values(ctx: &Context) -> Option<Vec<(String, Value)>> {
     let Value::Array(rows) = settings_op("effective", &stored_settings(ctx)?, None)? else {
         return None;
     };

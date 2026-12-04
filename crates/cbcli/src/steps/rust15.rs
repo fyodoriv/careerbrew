@@ -858,6 +858,9 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         "work_steps" => value
             .as_array()
             .is_some_and(|items| items.iter().all(work_step_ok)),
+        // `day start` reads its probe and checkouts itself (rust-29h).
+        "work_signin_probe" => opts.started && value.is_string(),
+        "work_checkouts" => opts.started && value.is_array() && strings_ok(value),
         _ => false,
     })
 }
@@ -900,7 +903,7 @@ fn row_ok(row: &Value) -> bool {
         })
 }
 
-fn question_ok(question: &Value) -> bool {
+fn question_ok(question: &Value, started: bool) -> bool {
     let Some(map) = question.as_object() else {
         return false;
     };
@@ -908,10 +911,11 @@ fn question_ok(question: &Value) -> bool {
     map.get("id")
         .and_then(Value::as_str)
         .is_some_and(|id| !id.is_empty())
-        && matches!(
-            careerbrew_workday::questions::kind(recheck).as_str(),
-            "none" | "url"
-        )
+        && (started
+            || matches!(
+                careerbrew_workday::questions::kind(recheck).as_str(),
+                "none" | "url"
+            ))
         && map.iter().all(|(key, value)| match key.as_str() {
             "id" | "step" | "text" | "pick" | "createdAt" | "recheck" | "source" | "closed"
             | "closedAt" => value.is_string(),
@@ -944,7 +948,7 @@ fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
             .is_some_and(|items| items.values().all(Value::is_string)),
         "questions" => value
             .as_array()
-            .is_some_and(|items| items.iter().all(question_ok)),
+            .is_some_and(|items| items.iter().all(|q| question_ok(q, opts.started))),
         "start" => value
             .as_object()
             .is_some_and(|start| start.is_empty() || (opts.started && start_ok(start))),
@@ -964,15 +968,31 @@ fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
     })
 }
 
-/// A saved `day start` record `start.late` reads without moving a step: no
-/// `signin`, or one whose `status` is not `failed`.
+/// A saved `day start` record `start.late` reads: no `signin`, or a
+/// mapping (a failed one moves the sign-in steps last, `signin_failed`).
 fn start_ok(start: &serde_json::Map<String, Value>) -> bool {
     match start.get("signin") {
         None => true,
         Some(sign) => sign
             .as_object()
-            .is_some_and(|sign| sign.get("status").and_then(Value::as_str) != Some("failed")),
+            .is_some_and(|sign| sign.get("status").is_none_or(Value::is_string)),
     }
+}
+
+/// `start.late`'s test: today's start record says the sign-in probe failed.
+fn signin_failed(root: &Path, day: chrono::NaiveDate) -> Option<bool> {
+    let rel = format!("day/work-{day}.json");
+    if !root.join(&rel).exists() {
+        return Some(false);
+    }
+    let data = careerbrew_workday::read_json(root, &rel, Value::Object(Default::default())).ok()?;
+    Some(
+        data.get("start")
+            .and_then(|start| start.get("signin"))
+            .and_then(|sign| sign.get("status"))
+            .and_then(Value::as_str)
+            == Some("failed"),
+    )
 }
 
 fn history_entry_ok(entry: &Value) -> bool {
@@ -1077,7 +1097,22 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         .and_then(Value::as_i64)
         .unwrap_or(30);
     let found = careerbrew_workday::steps::declared(root, &configured, &[], timeout).ok()?;
-    let late = std::collections::BTreeSet::new();
+    // `start.late`: today's failed sign-in probe moves the sign-in steps last.
+    let mut late = std::collections::BTreeSet::new();
+    if opts.started && signin_failed(root, day)? {
+        for step in &found {
+            let browser = step
+                .get("uses")
+                .and_then(Value::as_array)
+                .is_some_and(|uses| {
+                    uses.iter()
+                        .any(|u| u.as_str().is_some_and(|u| u.starts_with("browser:")))
+                });
+            if browser {
+                late.insert(step.get("step").and_then(Value::as_str)?.to_owned());
+            }
+        }
+    }
     let (steps, stages) = careerbrew_workday::stages::build(&found, &late).ok()?;
     let stages = stages.len();
     let names = steps
