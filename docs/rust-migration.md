@@ -3726,6 +3726,13 @@ file order), keys that meet after lowercasing, any ignored column name,
 values PyYAML escapes, and cased letters of the scripts whose case pairs
 were set by Unicode 14.0 (`lower_same`). `work project absorb` strips the
 ref as `research.detect` does and prints its `ReadError` line.
+Import and absorb no longer refuse a home with redaction inputs (the
+example `profile.yaml` that `careerbrew init` writes, a
+`sensitive-terms.txt`, an installed plugin's terms): every printed line goes
+through `privacy.redact` with the terms `machine_facts::sensitive_terms`
+reads, as Python's `say` does. Absorb with a plugin installed reads the
+merged plugin policy; when it allows business reading, the run counts as a
+terminal run. Only a terms source the port cannot read still refuses.
 `machine new-user` with no email prints Python's `ValueError` line, after
 the `--plugin` install. Still Python (exit 64): a Google Sheets link (no
 HTTPS client in the native build), non-ASCII text inside a printed

@@ -42,9 +42,15 @@
 //! (Python's message names its own parser) or that holds a lone surrogate
 //! or non-ASCII text inside a value printed as a `repr`, a cased letter
 //! `lower_same` does not list, an absorb with a project name or with projects saved
-//! (the absorb write path serves those), and a redaction input. `work linkedin` always calls the
-//! model route (or its fallback after a network try) and writes a fresh
-//! Fernet token, so it always goes to Python.
+//! (the absorb write path serves those), and a terms source
+//! (`sensitive-terms.txt`, `profile.yaml`, a plugin's terms) that
+//! `machine_facts::sensitive_terms` cannot read as Python does. Since
+//! rust-29n every printed line goes through `privacy.redact` with those
+//! terms, as Python's `say` does, so an initialized home (its example
+//! `profile.yaml`) or a terms file no longer sends the run to Python.
+//! The `work linkedin` forms `rust28m_linkedin.rs` does not serve call the
+//! model route (or its fallback after a network try) and write a fresh
+//! Fernet token, so they go to Python.
 #[path = "rust29n_import.rs"]
 mod import29;
 #[path = "rust28m_linkedin.rs"]
@@ -77,17 +83,60 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return Some(out);
         }
     }
-    if ctx.redact_inputs_present() || !ctx.root.is_absolute() {
+    if !ctx.root.is_absolute() {
         return None;
     }
-    match name {
+    // Read the terms before any write: a terms source this port cannot
+    // read refuses here, and Python runs the whole command.
+    let terms = redaction_terms(ctx)?;
+    let out = match name {
         "work.project.import" => project_import(args, ctx),
         "work.project.absorb" => {
             project_absorb(args, ctx).or_else(|| super::rust28absorb::absorb(args, ctx))
         }
         "work.linkedin" => super::rust28absorb::linkedin(args, ctx),
         _ => None,
+    }?;
+    Some(redacted(out, &terms))
+}
+
+/// `privacy.sensitive_terms()`: the data root's terms file, the profile and
+/// each plugin's terms, deduplicated, longest first. None when a source
+/// could read differently from Python.
+fn redaction_terms(ctx: &Ctx) -> Option<Vec<String>> {
+    let plugins = super::machine_facts::plugins()?;
+    let mut terms = super::machine_facts::sensitive_terms(ctx, &plugins)?;
+    let mut seen = std::collections::HashSet::new();
+    terms.retain(|term| seen.insert(term.clone()));
+    // `sorted(set(terms), key=len, reverse=True)`: equal lengths keep set
+    // order in Python, which no overlap of two distinct terms can show.
+    terms.sort_by_key(|term| std::cmp::Reverse(term.chars().count()));
+    Some(terms)
+}
+
+/// Python's `say` on each printed line: `print(privacy.redact(text))`.
+/// An error outcome (exit 2) is one `say` call, so its text is redacted as
+/// a whole; every other outcome prints one `say` call per line.
+fn redacted(mut out: Outcome, terms: &[String]) -> Outcome {
+    if terms.is_empty() {
+        return out;
     }
+    let red = |text: &str| careerbrew_policy::outputs::redact(text, terms);
+    out.stdout = if out.code != 0 {
+        match out.stdout.strip_suffix('\n') {
+            Some(text) => format!("{}\n", red(text)),
+            None => red(&out.stdout),
+        }
+    } else {
+        out.stdout
+            .split_inclusive('\n')
+            .map(|line| match line.strip_suffix('\n') {
+                Some(text) => format!("{}\n", red(text)),
+                None => red(line),
+            })
+            .collect()
+    };
+    out
 }
 
 /// `project_import.COLUMNS`, as the error lines print them.

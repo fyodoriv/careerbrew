@@ -7,8 +7,9 @@
 //! (`work/research.py`), and the `@_writes` writers `link_task`,
 //! `add_source` and `check` (`work/projects.py`) are the reference.
 //!
-//! `work project absorb [<project>] <ref>` is served when no plugin is
-//! installed, for every ref `research.detect` reads (a task id, a tracker
+//! `work project absorb [<project>] <ref>` is served (with a plugin
+//! installed too: its merged policy decides `may_show_business`) for
+//! every ref `research.detect` reads (a task id, a tracker
 //! key, a `#channel`, a link, a local file or `owner/repo`; see
 //! `rust28absorb_link.rs`), and when the saved projects have the shapes
 //! Python reads:
@@ -75,11 +76,22 @@ enum Plan {
 pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `read_allowed=may_show_business()`: false only with no terminal, no
     // owner UI (never on the CLI) and no plugin policy. A terminal run is
-    // served only where Python reads nothing either.
-    let terminal = ctx.env.stdout_is_terminal;
-    if !absent(&ctx.root.join("plugins.lock.json")) {
-        return None;
-    }
+    // served only where Python reads nothing either. Since rust-29n an
+    // installed plugin is read too: when its merged policy allows the
+    // read, the run counts as a terminal run here.
+    let policy_reads = if absent(&ctx.root.join("plugins.lock.json")) {
+        false
+    } else {
+        match careerbrew_setup::plugins::effective_policy()
+            .ok()?
+            .get("agent_may_read_business")
+        {
+            Some(careerbrew_setup::serde_json::Value::Bool(allowed)) => *allowed,
+            Some(careerbrew_setup::serde_json::Value::Null) | None => false,
+            Some(_) => return None,
+        }
+    };
+    let terminal = ctx.env.stdout_is_terminal || policy_reads;
     let first = args.text("first")?;
     // `(a.first, a.second) if a.second else (None, a.first)`.
     let (named, reference) = match args.text("second").filter(|s| !s.is_empty()) {

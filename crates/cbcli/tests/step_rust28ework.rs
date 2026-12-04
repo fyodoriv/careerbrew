@@ -690,6 +690,106 @@ fn work_project_import_a_data_root_file_natively() {
         true,
         "sealed data root file",
     );
+    // A sealed sheet with real rows: the added project and its `\r` title
+    // match Python only when the file was decrypted with no newline change.
+    seal(&h, "sheet.csv", "name,title\r\nroot-one,\"x\ry\"\r\n");
+    let raw = std::fs::read(h.data.join("sheet.csv")).unwrap();
+    assert!(
+        raw.starts_with(careerbrew_vault::MAGIC),
+        "the sheet is sealed"
+    );
+    assert!(!String::from_utf8_lossy(&raw).contains("root-one"));
+    let path = h.data.join("sheet.csv").to_str().unwrap().to_owned();
+    import_parity(&h, &path, "sealed data root sheet");
+}
+
+/// Writes `text` sealed at `rel` in the data root with the home's key, then
+/// takes a new snapshot so every side starts from it.
+fn seal(h: &Home, rel: &str, text: &str) {
+    let key = std::fs::read_to_string(&h.key).unwrap().trim().to_owned();
+    let keys = move |_create: bool| -> Result<String, careerbrew_vault::atomic::StoreError> {
+        Ok(key.clone())
+    };
+    let store = careerbrew_vault::store::Store::new(&h.data, true, &keys);
+    store.write_text(&h.data.join(rel), text).unwrap();
+    let live = h.home.parent().unwrap();
+    let snap = live.with_file_name("snap");
+    std::fs::remove_dir_all(&snap).unwrap();
+    copy_tree(live, &snap);
+}
+
+/// rust-29n: an initialized home (the example `profile.yaml` with a
+/// synthetic `sensitive` term) and a terms file no longer send import or
+/// absorb to Python: every printed line is redacted as Python's `say` does.
+#[test]
+fn work_project_import_and_absorb_redact_in_an_initialized_home() {
+    strict(NOW);
+    const PROFILE: (&str, &str) = (
+        "profile.yaml",
+        "# Your profile. Synthetic example values.\nname: Your Name\nemployer: Your Employer\ncurrent_level: 3\nsensitive: [zephyrine]\n",
+    );
+    const TERMS: (&str, &str) = (
+        "sensitive-terms.txt",
+        "# synthetic terms\nbillingcore\nab\n",
+    );
+    let h = no_python(home(
+        "rust29n-import-redact",
+        &[ZONE, PLAIN, SAVED, PROFILE, TERMS],
+    ));
+    let files = [
+        (
+            "redact.csv",
+            "name,title,BillingCore notes\r\nzephyrine-api,Zephyrine API,x\r\nplain-one,Plain,y\r\n",
+        ),
+        (
+            "redact-bad.csv",
+            "name,title,parent\r\nbillingcore-sync,T,zephyrine-missing\r\n",
+        ),
+    ];
+    for (name, text) in files {
+        let (_dir, path) = sheet(name, text);
+        import_parity(&h, &path, name);
+    }
+    assert_same(
+        &h,
+        &["work", "project", "import", "no-zephyrine-sheet.csv"],
+        true,
+        "work.project.import missing file with a term",
+    );
+    for reference in ["ZEPHYRINE-12", "t1234", "#billingcore", "zephyrine thing"] {
+        assert_same(
+            &h,
+            &["work", "project", "absorb", reference],
+            true,
+            "work.project.absorb with terms",
+        );
+    }
+    assert_same(
+        &h,
+        &["work", "project", "absorb", "alpha", "ZEPHYRINE-7"],
+        true,
+        "work.project.absorb named with terms",
+    );
+    // The example profile alone (no terms at all) is served too.
+    let h = no_python(home(
+        "rust29n-import-init-profile",
+        &[
+            ZONE,
+            PLAIN,
+            (
+                "profile.yaml",
+                "name: Your Name\nemployer: Your Employer\nsensitive: []\n",
+            ),
+        ],
+    ));
+    let (_dir, path) = sheet("init.csv", "name,title\r\ninit-one,Init\r\n");
+    import_parity(&h, &path, "init profile");
+    assert_same(
+        &h,
+        &["work", "project", "absorb", "PROJ-3"],
+        true,
+        "work.project.absorb init profile",
+    );
 }
 
 /// rust-29n: absorb strips the ref as `research.detect` does, and a ref it
