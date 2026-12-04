@@ -149,7 +149,7 @@ ERRORS = frozenset(
 USER_COMMANDS = frozenset(
     """start open review checklist day.log day.plan day.start day.end day.send day.check day.next cards.review cards.grade
     drill.session drill.answer exercises.submit teach teach.next jobs.scan jobs.log jobs.choose work.task work.collect
-    work.standup work.note work.promo learn.start prep.check jobs.hours jobs.week jobs.plan indie.dashboard""".split()
+    work.standup work.note work.promo learn.start prep.check jobs.hours jobs.week jobs.plan indie.dashboard ops.run""".split()
 )
 WHAT = "the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id"
 NEVER = "content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile"

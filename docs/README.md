@@ -5,6 +5,7 @@ One row per doc: the question it answers and who reads it.
 | Doc | Answers | Audience |
 |---|---|---|
 | [VISION.md](VISION.md) | Why does this exist, what is out of scope, when do we stop? | both |
+| [career-ops.md](career-ops.md) | How does careerbrew run career-ops, keep it pinned, and stay in step with new releases? | both |
 | [user-stories.md](user-stories.md) | What can a user do, end to end? | both |
 | [feedback-signals.md](feedback-signals.md) | Which of my decisions change what careerbrew does next, and how? | both |
 | [decisions/](decisions/) | Why was a hard-to-undo choice made? | both |
