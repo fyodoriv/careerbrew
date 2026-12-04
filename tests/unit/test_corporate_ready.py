@@ -179,6 +179,7 @@ def test_refused_corporate_switch_changes_nothing(home):
     _init()
     p = home / "profile.yaml"
     store.write_text(p, store.read_text(p).replace("180000", "123456"))
+    (home / "jobs").mkdir(exist_ok=True)  # personal data the switch would delete; `init` no longer writes job files
     with pytest.raises(machine.RoleError):
         machine.set_role("corporate")
     assert (home / "jobs").exists(), "the refusal comes before any deletion"
