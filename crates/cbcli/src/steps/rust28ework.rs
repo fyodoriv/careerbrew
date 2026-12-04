@@ -27,21 +27,32 @@
 //!   (`new_record` with a fresh `incarnation_id`, then title, group,
 //!   parent, links and tracker sources), the same lines and the same
 //!   `work.project` row, in a plaintext or a sealed data folder. Since
-//!   rust-28n the text may hold non-ASCII letters (`safe_char`): Python's
-//!   Unicode `strip()`, `\s` and `lower()` are followed (`py_space`,
-//!   `py_lower`).
+//!   rust-28n the text may hold non-ASCII letters: Python's Unicode
+//!   `strip()`, `\s` and `lower()` are followed (`py_space`, `py_lower`).
+//!   Since rust-29n (`rust29n_import.rs`): a file inside the data root
+//!   (read through the vault store, sealed or not), any extension (only
+//!   `.json` reads as JSON), universal newlines outside the root, JSON
+//!   floats, big integers and objects (Python's `str()` and `repr()`), keys
+//!   that meet after lowercasing (first place, last value), any ignored
+//!   column name, values PyYAML escapes, and the cased letters of the
+//!   scripts `import29::lower_same` lists.
 //!
 //! Every other form refuses (exit 64, Python runs it) before any write: a
-//! Google Sheets link (a network read), a data-root file or another
-//! extension, JSON that `serde_json` rejects (Python's message names its
-//! own parser) or that holds floats, objects or keys that meet after
-//! lowercasing, a value that would save a control character or a
-//! character PyYAML escapes, a cased letter outside Latin, Greek, Cyrillic
-//! and Armenian (`py_lower`), an ignored column name that is not printable
-//! ASCII (it prints), an absorb with a project name or with projects saved
-//! (the absorb write path serves those), and a redaction input. `work linkedin` always calls the
-//! model route (or its fallback after a network try) and writes a fresh
-//! Fernet token, so it always goes to Python.
+//! Google Sheets link (a network read), JSON that `serde_json` rejects
+//! (Python's message names its own parser) or that holds a lone surrogate
+//! or non-ASCII text inside a value printed as a `repr`, a cased letter
+//! `lower_same` does not list, an absorb with a project name or with projects saved
+//! (the absorb write path serves those), and a terms source
+//! (`sensitive-terms.txt`, `profile.yaml`, a plugin's terms) that
+//! `machine_facts::sensitive_terms` cannot read as Python does. Since
+//! rust-29n every printed line goes through `privacy.redact` with those
+//! terms, as Python's `say` does, so an initialized home (its example
+//! `profile.yaml`) or a terms file no longer sends the run to Python.
+//! The `work linkedin` forms `rust28m_linkedin.rs` does not serve call the
+//! model route (or its fallback after a network try) and write a fresh
+//! Fernet token, so they go to Python.
+#[path = "rust29n_import.rs"]
+mod import29;
 #[path = "rust28m_linkedin.rs"]
 mod linkedin_native;
 
@@ -49,6 +60,7 @@ use super::rust24::{get, load_projects, plain_map, said, vault_context, zone_saf
 use super::Ctx;
 use crate::args::Parsed;
 use crate::{events, Outcome};
+use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::io::Write;
@@ -71,17 +83,60 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return Some(out);
         }
     }
-    if ctx.redact_inputs_present() || !ctx.root.is_absolute() {
+    if !ctx.root.is_absolute() {
         return None;
     }
-    match name {
+    // Read the terms before any write: a terms source this port cannot
+    // read refuses here, and Python runs the whole command.
+    let terms = redaction_terms(ctx)?;
+    let out = match name {
         "work.project.import" => project_import(args, ctx),
         "work.project.absorb" => {
             project_absorb(args, ctx).or_else(|| super::rust28absorb::absorb(args, ctx))
         }
         "work.linkedin" => super::rust28absorb::linkedin(args, ctx),
         _ => None,
+    }?;
+    Some(redacted(out, &terms))
+}
+
+/// `privacy.sensitive_terms()`: the data root's terms file, the profile and
+/// each plugin's terms, deduplicated, longest first. None when a source
+/// could read differently from Python.
+fn redaction_terms(ctx: &Ctx) -> Option<Vec<String>> {
+    let plugins = super::machine_facts::plugins()?;
+    let mut terms = super::machine_facts::sensitive_terms(ctx, &plugins)?;
+    let mut seen = std::collections::HashSet::new();
+    terms.retain(|term| seen.insert(term.clone()));
+    // `sorted(set(terms), key=len, reverse=True)`: equal lengths keep set
+    // order in Python, which no overlap of two distinct terms can show.
+    terms.sort_by_key(|term| std::cmp::Reverse(term.chars().count()));
+    Some(terms)
+}
+
+/// Python's `say` on each printed line: `print(privacy.redact(text))`.
+/// An error outcome (exit 2) is one `say` call, so its text is redacted as
+/// a whole; every other outcome prints one `say` call per line.
+fn redacted(mut out: Outcome, terms: &[String]) -> Outcome {
+    if terms.is_empty() {
+        return out;
     }
+    let red = |text: &str| careerbrew_policy::outputs::redact(text, terms);
+    out.stdout = if out.code != 0 {
+        match out.stdout.strip_suffix('\n') {
+            Some(text) => format!("{}\n", red(text)),
+            None => red(&out.stdout),
+        }
+    } else {
+        out.stdout
+            .split_inclusive('\n')
+            .map(|line| match line.strip_suffix('\n') {
+                Some(text) => format!("{}\n", red(text)),
+                None => red(line),
+            })
+            .collect()
+    };
+    out
 }
 
 /// `project_import.COLUMNS`, as the error lines print them.
@@ -297,7 +352,8 @@ struct Row {
 /// text), or a JSON list of strings.
 enum Val {
     Text(String),
-    List(Vec<String>),
+    /// The items' `str()` (None as empty text) and the list's `repr`.
+    List(Vec<String>, String),
 }
 
 /// `(where, {column: cell})` for each row `_rows` keeps.
@@ -315,26 +371,13 @@ fn py_space(c: char) -> bool {
     c.is_whitespace() || ('\x1c'..='\x1f').contains(&c)
 }
 
-/// A character this module reads and saves as Python does (#452, rust-28n):
-/// printable ASCII, or a character PyYAML writes as itself with
-/// `allow_unicode=True` (from U+00A0 up, but no line or paragraph
-/// separator, byte order mark or noncharacter at a plane's end).
-fn safe_char(c: char) -> bool {
-    (' '..='~').contains(&c)
-        || (c >= '\u{a0}'
-            && !matches!(
-                c,
-                '\u{2028}' | '\u{2029}' | '\u{feff}' | '\u{fffe}' | '\u{ffff}' | '\u{10ffff}'
-            ))
-}
-
-/// Python's `str.lower()` where Rust's `to_lowercase` reads it the same:
-/// ASCII, letters below U+0530 (Latin, Greek, Cyrillic, Armenian), and
-/// characters with no lowercase form. None for any other cased letter,
-/// whose mapping may differ between the two Unicode versions.
+/// Python's `str.lower()` where Rust's `to_lowercase` reads it the same
+/// (`import29::lower_same`). None for any other cased letter, whose
+/// mapping may differ between the two Unicode versions.
 fn py_lower(text: &str) -> Option<String> {
-    let same = |c: char| c.is_ascii() || (c as u32) < 0x530 || c.to_lowercase().eq([c]);
-    text.chars().all(same).then(|| text.to_lowercase())
+    text.chars()
+        .all(import29::lower_same)
+        .then(|| text.to_lowercase())
 }
 
 /// `project_import.slug`: lowered, every run of other characters one dash,
@@ -362,7 +405,7 @@ fn text_of(value: Option<&Val>) -> Option<String> {
     match value {
         None => Some(String::new()),
         Some(Val::Text(s)) => Some(s.trim_matches(py_space).to_owned()),
-        Some(Val::List(_)) => None,
+        Some(Val::List(_, repr)) => Some(repr.trim_matches(py_space).to_owned()),
     }
 }
 
@@ -375,7 +418,7 @@ fn many(value: Option<&Val>) -> Vec<String> {
             .split(|c: char| matches!(c, ',' | ';' | '|') || py_space(c))
             .map(str::to_owned)
             .collect(),
-        Some(Val::List(items)) => items
+        Some(Val::List(items, _)) => items
             .iter()
             .map(|i| i.trim_matches(py_space).to_owned())
             .collect(),
@@ -493,22 +536,26 @@ fn csv_records(text: &str) -> Option<Vec<Vec<String>>> {
 /// root: Ok((rows, ignored columns)) or Err(the `ProjectError` line); None
 /// for anything Python may read another way.
 fn read_rows(path: &Path, ctx: &Ctx) -> Option<ReadRows> {
-    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
-    let json = match ext.as_str() {
-        "json" => true,
-        "csv" => false,
-        _ => return None,
-    };
+    let name = path.file_name()?.to_str()?;
+    let json = import29::json_suffix(name)?;
     let real = path.canonicalize().ok()?;
-    if real.starts_with(ctx.root.canonicalize().ok()?) {
-        return None;
-    }
-    let bytes = std::fs::read(&real).ok()?;
-    let Ok(text) = String::from_utf8(bytes) else {
-        let name = path.file_name()?.to_str()?;
-        return Some(Err(format!(
+    let not_text = || {
+        Some(Err(format!(
             "{name} is not a text file (fix: save the sheet as CSV, File > Download > CSV, and import that)"
-        )));
+        )))
+    };
+    let text = if real.starts_with(ctx.root.canonicalize().ok()?) {
+        // `store.read_text`: a sealed file opens, and no newline changes.
+        match vault_context()?.store().read_text(path, None, true) {
+            Ok(text) => text.unwrap_or_default(),
+            Err(StoreError::Utf8) => return not_text(),
+            Err(_) => return None,
+        }
+    } else {
+        let Ok(text) = String::from_utf8(std::fs::read(&real).ok()?) else {
+            return not_text();
+        };
+        import29::universal_newlines(&text)
     };
     let text = text.trim_start_matches('\u{feff}');
     let (rows, ignored) = if json {
@@ -517,12 +564,6 @@ fn read_rows(path: &Path, ctx: &Ctx) -> Option<ReadRows> {
             Err(message) => return Some(Err(message)),
         }
     } else {
-        if !text
-            .chars()
-            .all(|c| matches!(c, '\n' | '\r') || safe_char(c))
-        {
-            return None;
-        }
         let records = csv_records(text)?;
         let header: Vec<String> = match records.first() {
             Some(h) => h
@@ -543,10 +584,6 @@ fn read_rows(path: &Path, ctx: &Ctx) -> Option<ReadRows> {
             .collect();
         ignored.sort_unstable();
         ignored.dedup();
-        // The ignored names print: they must print the same everywhere.
-        if !ignored.iter().all(|h| printable(h)) {
-            return None;
-        }
         let rows = records
             .iter()
             .enumerate()
@@ -577,40 +614,17 @@ fn is_column(name: &str) -> bool {
     COLUMNS.split(", ").any(|c| c == name)
 }
 
-/// Text a JSON string may hold here: `safe_char` text and the ASCII
-/// whitespace `strip()` removes.
-fn json_text(s: &str) -> bool {
-    s.chars()
-        .all(|c| matches!(c, '\t' | '\n' | '\r') || safe_char(c))
-}
-
-/// `_text(v)` of a JSON scalar the import reads: null (empty text), a
-/// string, an integer that fits 64 bits, or a boolean; None for any other value (a float, whose
-/// `repr` Rust writes another way, an object, or text this module refuses).
-fn json_scalar(value: &serde_json::Value) -> Option<String> {
-    use serde_json::Value;
-    match value {
-        Value::Null => Some(String::new()),
-        Value::String(s) if json_text(s) => Some(s.clone()),
-        // `as_i64` writes `-0` as `0`, as Python's `int` does.
-        Value::Number(n) => n
-            .as_i64()
-            .map(|v| v.to_string())
-            .or_else(|| n.as_u64().map(|v| v.to_string())),
-        Value::Bool(true) => Some("True".to_owned()),
-        Value::Bool(false) => Some("False".to_owned()),
-        _ => None,
-    }
-}
-
-/// The JSON half of `_rows`; None when `json.loads` fails (its message
-/// names Python's parser) or a value is not a string, a 64-bit integer, a
-/// boolean, null or a list of those.
+/// The JSON half of `_rows`, with objects in file order (`import29`);
+/// None when `json.loads` fails (its message names Python's parser) or a
+/// value's `str()` may differ.
 fn json_rows(text: &str) -> Option<ReadRows> {
-    use serde_json::Value;
-    let data: Value = serde_json::from_str(text).ok()?;
-    let data = match data {
-        Value::Object(mut map) => map.remove("projects").unwrap_or(Value::Null),
+    use import29::Json;
+    serde_json::from_str::<serde_json::Value>(text).ok()?;
+    let data = match import29::parse(text)? {
+        Json::Obj(pairs) => pairs
+            .into_iter()
+            .find(|(k, _)| k == "projects")
+            .map_or(Json::Null, |(_, v)| v),
         other => other,
     };
     let shape = || -> Option<ReadRows> {
@@ -618,31 +632,30 @@ fn json_rows(text: &str) -> Option<ReadRows> {
             "a JSON import is a list of objects, or {\"projects\": [...]}".to_owned(),
         ))
     };
-    let Value::Array(items) = data else {
+    let Json::Arr(items) = data else {
         return shape();
     };
-    if !items.iter().all(Value::is_object) {
+    if !items.iter().all(|i| matches!(i, Json::Obj(_))) {
         return shape();
     }
     let mut rows = Vec::new();
     let mut keys: Vec<String> = Vec::new();
     for (i, item) in items.iter().enumerate() {
-        let Value::Object(map) = item else {
+        let Json::Obj(map) = item else {
             return None;
         };
-        let mut row: Vec<(String, Val)> = Vec::new();
-        let mut seen: Vec<String> = Vec::new();
+        // `{str(k).strip().lower(): v ...}`: a key that meets an earlier
+        // one keeps the first place and takes the last value.
+        let mut found: Vec<(String, &Json)> = Vec::new();
         for (key, value) in map {
-            if !key.chars().all(safe_char) {
-                return None;
-            }
             let key = py_lower(key.trim_matches(py_space))?;
-            // Two keys that meet after `strip().lower()` keep the one Python
-            // saw last in the file: refuse rather than guess the order.
-            if seen.contains(&key) {
-                return None;
+            match found.iter_mut().find(|(k, _)| *k == key) {
+                Some(slot) => slot.1 = value,
+                None => found.push((key, value)),
             }
-            seen.push(key.clone());
+        }
+        let mut row: Vec<(String, Val)> = Vec::new();
+        for (key, value) in found {
             if !keys.contains(&key) {
                 keys.push(key.clone());
             }
@@ -650,15 +663,18 @@ fn json_rows(text: &str) -> Option<ReadRows> {
                 continue;
             }
             let val = match value {
-                Value::Null => Val::Text(String::new()),
-                Value::Array(list) => {
+                Json::Null => Val::Text(String::new()),
+                Json::Arr(list) => {
                     let mut out = Vec::new();
                     for v in list {
-                        out.push(json_scalar(v)?);
+                        out.push(match v {
+                            Json::Null => String::new(),
+                            v => import29::py_str(v)?,
+                        });
                     }
-                    Val::List(out)
+                    Val::List(out, import29::py_repr(value)?)
                 }
-                other => Val::Text(json_scalar(other)?),
+                other => Val::Text(import29::py_str(other)?),
             };
             row.push((key, val));
         }
@@ -666,10 +682,6 @@ fn json_rows(text: &str) -> Option<ReadRows> {
     }
     let mut ignored: Vec<String> = keys.into_iter().filter(|k| !is_column(k)).collect();
     ignored.sort_unstable();
-    // The ignored names print: they must print the same everywhere.
-    if !ignored.iter().all(|k| printable(k)) {
-        return None;
-    }
     Some(Ok((rows, ignored)))
 }
 
@@ -718,10 +730,6 @@ fn parse_rows(rows: &[RowIn]) -> Option<(Vec<Row>, Vec<String>)> {
                 "{place} ({name}): a tracker is at most 200 characters"
             ));
             continue;
-        }
-        let control = |s: &String| !s.chars().all(safe_char);
-        if control(&title) || control(&group) || trackers.iter().any(control) {
-            return None;
         }
         let mut links: Vec<String> = Vec::new();
         for link in many(cell(r, "links")) {

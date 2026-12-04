@@ -3716,6 +3716,37 @@ letter at or above U+0530 whose lowercase form Rust may write another way.
 Parity cases: `crates/cbcli/tests/step_rust28absorb.rs` and
 `crates/cbcli/tests/step_rust28ework.rs`.
 
+**rust-29n projects rest (2026-12-03, #452,
+`crates/cbcli/src/steps/rust29n_import.rs`, `rust29n_absorb.rs`):**
+`work project import` now also reads a file inside the data root (through
+the vault store, sealed or not, with no newline change), any extension
+(only `.json` reads as JSON), universal newlines outside the root, JSON
+floats, big integers and objects (Python's `str()` and `repr()`, objects in
+file order), keys that meet after lowercasing, any ignored column name,
+values PyYAML escapes, and cased letters of the scripts whose case pairs
+were set by Unicode 14.0 (`lower_same`). `work project absorb` strips the
+ref as `research.detect` does and prints its `ReadError` line.
+Import and absorb no longer refuse a home with redaction inputs (the
+example `profile.yaml` that `careerbrew init` writes, a
+`sensitive-terms.txt`, an installed plugin's terms): every printed line goes
+through `privacy.redact` with the terms `machine_facts::sensitive_terms`
+reads, as Python's `say` does. Absorb with a plugin installed reads the
+merged plugin policy; when it allows business reading, the run counts as a
+terminal run. Only a terms source the port cannot read still refuses.
+`machine new-user` with no email prints Python's `ValueError` line, after
+the `--plugin` install. Still Python (exit 64): a Google Sheets link (no
+HTTPS client in the native build), non-ASCII text inside a printed
+`repr`, a lone surrogate; for absorb, bracketed or `%` hosts, `~user`
+paths, saved sources `normalize_sources` would rewrite, and a terminal run
+that reads a source; for `work linkedin`, `--pack`, a `--max` below 0 (the
+shared argv parser refuses a negative value), odd zone, clock or event
+version, and errors before the model step; for `machine new-user`, a git
+URL, two or more plugins, `settings_defaults` past the ladder and level,
+multi-key `connector_defaults`, unusual profile or connectors shapes, and
+a folder in `out/reports`. Parity cases:
+`crates/cbcli/tests/step_rust28ework.rs` and
+`crates/cbcli/tests/step_rust28b_newuser.rs`.
+
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
 
 **rust-28e2 (`crates/cbcli/src/steps/rust28e2.rs`):** `day.sessions-page` (US-115) routes native, in all three forms: the host session list on stdin, `--save-url` and `--show-url`. It ports `daypage.parse` (every error message), `daypage.build` over `careerbrew_workday`'s session listing and open questions, `runs.day_sessions`, and the run page writer (`report.render`, the summary JSON, `latest.*`, pruning and the `report.write` event). The console script reads a piped stdin before it starts the binary and hands the same bytes to Python on a refusal (`NATIVE_STDIN` in `cli.py`). It refuses (exit 64) a redaction input, a host document Python's `json` could read another way (a surrogate escape, a duplicate key, a raw or odd control character, a malformed number), a non-ASCII unknown key, a session or question value of an unexpected type, and a non-boolean `run_pages`. Parity cases: `crates/cbcli/tests/step_rust28e2.rs`.

@@ -7,8 +7,9 @@
 //! (`work/research.py`), and the `@_writes` writers `link_task`,
 //! `add_source` and `check` (`work/projects.py`) are the reference.
 //!
-//! `work project absorb [<project>] <ref>` is served when no plugin is
-//! installed, for every ref `research.detect` reads (a task id, a tracker
+//! `work project absorb [<project>] <ref>` is served (with a plugin
+//! installed too: its merged policy decides `may_show_business`) for
+//! every ref `research.detect` reads (a task id, a tracker
 //! key, a `#channel`, a link, a local file or `owner/repo`; see
 //! `rust28absorb_link.rs`), and when the saved projects have the shapes
 //! Python reads:
@@ -30,11 +31,17 @@
 //! decide again from the records read under it, and save only when both
 //! plans agree. A sealed folder is written through the vault store too.
 //!
+//! Since rust-29n a ref with white space around it is stripped first, as
+//! `detect` strips it, and a ref `detect` cannot tell prints its
+//! `ReadError` line (`rust29n_absorb.rs`).
+//!
 //! `work linkedin --since <text>` that is not a `YYYY-MM-DD` date prints
 //! Python's line (exit 2). Every other linkedin form calls the model route
 //! and goes to Python.
 #[path = "rust28absorb_link.rs"]
 mod refs;
+#[path = "rust29n_absorb.rs"]
+mod rest29;
 
 use super::rust24::{
     absent, emit_json, get, get_mut, load_projects, make_dirs, plain_map, pop, printable,
@@ -69,11 +76,22 @@ enum Plan {
 pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `read_allowed=may_show_business()`: false only with no terminal, no
     // owner UI (never on the CLI) and no plugin policy. A terminal run is
-    // served only where Python reads nothing either.
-    let terminal = ctx.env.stdout_is_terminal;
-    if !absent(&ctx.root.join("plugins.lock.json")) {
-        return None;
-    }
+    // served only where Python reads nothing either. Since rust-29n an
+    // installed plugin is read too: when its merged policy allows the
+    // read, the run counts as a terminal run here.
+    let policy_reads = if absent(&ctx.root.join("plugins.lock.json")) {
+        false
+    } else {
+        match careerbrew_setup::plugins::effective_policy()
+            .ok()?
+            .get("agent_may_read_business")
+        {
+            Some(careerbrew_setup::serde_json::Value::Bool(allowed)) => *allowed,
+            Some(careerbrew_setup::serde_json::Value::Null) | None => false,
+            Some(_) => return None,
+        }
+    };
+    let terminal = ctx.env.stdout_is_terminal || policy_reads;
     let first = args.text("first")?;
     // `(a.first, a.second) if a.second else (None, a.first)`.
     let (named, reference) = match args.text("second").filter(|s| !s.is_empty()) {
@@ -83,8 +101,12 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if named.is_some_and(|n| !printable(n)) {
         return None;
     }
-    // `research.detect`; its `ReadError` goes to Python.
-    let (kind, norm) = refs::detect(reference)?.ok()?;
+    // `research.detect` strips the ref, then may raise `ReadError`.
+    let reference = rest29::py_strip(reference);
+    let (kind, norm) = match refs::detect(reference)? {
+        Ok(found) => found,
+        Err(()) => return rest29::read_error(ctx, reference),
+    };
     // A terminal run reads a local file to match its project.
     if terminal && kind == "doc" && named.is_none() {
         return None;
