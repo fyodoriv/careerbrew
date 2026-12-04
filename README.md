@@ -238,7 +238,8 @@ uv run careerbrew work project sync   # memory file <-> project, both ways (the 
 # `careerbrew checkup` reads what changed in stale sources, writes notes, and proposes related sources (child epics)
 uv run careerbrew work linkedin --role "Senior Engineer" --show  # public-safe LinkedIn Experience block
 uv run careerbrew work linkedin --pack --role "Staff Engineer"  # private proof pack page: accomplishments, public proof links, a suggested headline, about text and bullets (public facts only; plugins add rows with `provides.proofs`)
-# job boards, filters, scores and LinkedIn: career-ops (`ops run scan`, `ops mode oferta`); pay bands: the levels.fyi MCP server
+# job boards, filters, scores and LinkedIn: career-ops (`ops run scan`, `ops mode oferta`); pay bands: `jobs levels` below
+uv run careerbrew jobs levels Stripe   # levels.fyi pay by level for career-ops's offer modes (your own sign-in: `careerbrew secret set levels-fyi`)
 uv run careerbrew mail scan            # interview and recruiter emails (Outlook, Fastmail, Proton)
 uv run careerbrew interview Stripe --show    # every step of the loop, tips, traps, sources
 uv run careerbrew prep check Stripe    # interactive readiness check with gaps

@@ -2290,10 +2290,11 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given Node 22.13 or newer, when I run `careerbrew ops install`, then the pinned release is cloned outside the repo, a checkout at another commit is refused, and career-ops's community asks are off (tests: `test_install_refuses_a_checkout_at_another_commit`, `test_install_turns_off_the_community_asks_and_needs_node_22`).
   - Given an install, when I run `careerbrew ops run <script>`, then npm runs that script in the pinned checkout with `CAREER_OPS_ROOT` set to `<data root>/career-ops`; an unknown script or one that posts for me (`star`, `manifesto`) is refused before npm runs (tests: `test_run_passes_the_script_to_npm_with_the_careerbrew_data_root`, `test_run_refuses_unknown_and_skipped_scripts_before_calling_npm`).
   - Given a newer career-ops release with a new feature, when the weekly drift job runs, then it files one task issue to map it (test: `test_the_drift_workflow_compares_the_latest_release_with_the_lock`).
+  - Given my own levels.fyi sign-in token, when I run `careerbrew jobs levels <company>`, then careerbrew fetches that company's level pay through levels.fyi's official MCP and saves it for career-ops's offer modes; with no token it names `careerbrew secret set levels-fyi` and calls nothing, and with no company it shows the saved bands (tests: `test_jobs_levels_fetches_and_shows_a_companys_level_pay`, `test_jobs_levels_without_a_sign_in_asks_for_one_and_calls_nothing`).
 - **Metric**: career-ops features reachable through careerbrew (`careerbrew ops coverage --json`, `reachable` of `total`). **Target**: every feature mapped, 90% or more reachable (was 0); the pivot line is an unmapped feature for more than one week after a release.
 - **Skill**: `skills/careerbrew-career-ops`
 - **Web views**: none
 
 | Case | Test | Log event |
 |---|---|---|
-| coverage, install, run, mode, refusals, drift | `tests/e2e/us-126-career-ops.sh` | `cli.run` |
+| coverage, install, run, mode, refusals, drift, levels.fyi pay bands | `tests/e2e/us-126-career-ops.sh` | `cli.run` |

@@ -20,7 +20,7 @@ const HISTORICAL_REFERENCE_SHA256: &str =
     "e58db0db976b3205bc206437141e3877a440a3a8a46f9da713e4a215fdb9eaf3";
 const REFERENCE: &str =
     include_str!("../tests/fixtures/capture/http-reference-career-ops-trim-v14.json");
-const REFERENCE_SHA256: &str = "a41ac57c662d4f85b9c54cdb6b127676af5e35bc5e3c86b34564fd11ab3e82ac";
+const REFERENCE_SHA256: &str = "4b5047628dd789a322bb7e409d29a1b92a5f684af50e121f9104f95e7056ac23";
 const ACTIONS: &str =
     include_str!("../tests/fixtures/capture/actions-reference-career-ops-trim-v14.json");
 const LIMIT: usize = 4 * 1024 * 1024;
