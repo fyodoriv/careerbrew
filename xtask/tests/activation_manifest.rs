@@ -412,13 +412,12 @@ fn binding<'a>(target: &'a str, source: &str) -> Option<&'a str> {
     let import = match target {
         "work.promo" => "from .work import promo",
         "day.planner" => "from .day import planner",
-        "jobs.sources" => "from .jobs import sources, strategy",
         "jobs.strategy"
             if source
                 .lines()
-                .any(|line| line.trim() == "from .jobs import sources, strategy") =>
+                .any(|line| line.trim() == "from .jobs import career_ops, strategy") =>
         {
-            "from .jobs import sources, strategy"
+            "from .jobs import career_ops, strategy"
         }
         "jobs.strategy" => "from .jobs import strategy",
         "tutor.engine" => "from ..tutor import engine as tutor",
@@ -438,7 +437,7 @@ fn binding<'a>(target: &'a str, source: &str) -> Option<&'a str> {
 }
 
 #[test]
-fn providers_pin_fifty_cross_module_sites() {
+fn providers_pin_forty_eight_cross_module_sites() {
     let input = combined_input();
     let manifest = parse(&input).unwrap();
     let calls: Vec<_> = provider_calls(&manifest)
@@ -462,7 +461,7 @@ fn providers_pin_fifty_cross_module_sites() {
             calls.len() - changes - teacher,
             teacher
         ],
-        [50, 22, 11, 17]
+        [48, 21, 10, 17]
     );
     for call in calls {
         let target = module_path(manifest.nodes[call.to].path).unwrap();
@@ -537,7 +536,7 @@ fn providers_keep_deferred_execution_boundaries() {
     assert_eq!(
         new,
         BTreeSet::from([
-            ("research.page", 29, "connectors.http_get(url)"),
+            ("research.page", 37, "connectors.http_get(url)"),
             (
                 "tutor.engine.mastery",
                 184,
@@ -819,12 +818,12 @@ fn workday_keeps_seven_runtime_boundaries() {
     assert_eq!(
         new,
         BTreeSet::from([
-            ("day.watch.run_cycle", 334, "fn(day)"),
-            ("day.watch._rebuild", 307, "fn()"),
+            ("day.watch.run_cycle", 332, "fn(day)"),
+            ("day.watch._rebuild", 305, "fn()"),
             ("workday.watch.run_pass", 460, "runner(s[\"cycle\"]"),
             ("workday.gate.run_verify", 62, "subprocess.run(argv"),
-            ("day.watch.start", 496, "subprocess.Popen(cmd"),
-            ("day.watch._reexec", 431, "os.execv(sys.executable, args)"),
+            ("day.watch.start", 494, "subprocess.Popen(cmd"),
+            ("day.watch._reexec", 429, "os.execv(sys.executable, args)"),
             (
                 "workday.start.preflight",
                 253,
@@ -838,13 +837,13 @@ fn workday_keeps_seven_runtime_boundaries() {
     check_anchor(
         &manifest,
         "day.watch._rebuild",
-        301,
+        299,
         "lambda: daylog.save(day)",
     );
     let source = read_source(&manifest.nodes["day.watch.run_cycle"]);
     assert!(source
         .lines()
-        .nth(271)
+        .nth(269)
         .unwrap()
         .contains("\"changes\": _src_changes"));
 }

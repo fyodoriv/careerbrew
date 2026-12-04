@@ -41,7 +41,7 @@ const FULL = {
   hours: { week: 3.5, plan: 6, cap: 8, total: 21, target_total: 78, used_pct: 26.9, weeks_elapsed: 4, started: addDays(TODAY, -28), set: true, income_per_hour: { value: null, why: "set your salaries in jobs/preferences-2027.yaml" } },
   next: [
     { id: "follow-up-fabrikam", do: "Follow up with Fabrikam", why: "applied with no change for 9 days", command: "careerbrew jobs log 'Fabrikam' practice <stage>", link: null },
-    { id: "plan-step", do: "Send 3 referral asks", why: "week 5 (applications and referrals): 3.5 of 6 planned hours done", command: "careerbrew jobs list", link: null },
+    { id: "plan-step", do: "Send 3 referral asks", why: "week 5 (applications and referrals): 3.5 of 6 planned hours done", command: "careerbrew jobs strategy", link: null },
     { id: "milestone-apply", do: "Applications out to your target companies", why: "due in 21 day(s) on the timeline", command: null, link: null, date: addDays(TODAY, 21) },
   ],
 };

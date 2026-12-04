@@ -58,7 +58,7 @@ expect "$ready" "machine-ready: ok: " "no failing readiness check"
 total="$(printf '%s' "$ready" | sed -n 's/.*corporate readiness: \([0-9]*\)\/\([0-9]*\).*/\1 \2/p')"
 [ -n "$total" ] && [ "${total% *}" = "${total#* }" ] || fail "readiness is N/N (got: $total)"
 refute "$ready" "$org" "company name redacted from output"
-expect "$(cb jobs list 2>&1 || true)" "personal-only" "job hunt blocked on the corporate machine"
+expect "$(cb jobs strategy 2>&1 || true)" "personal-only" "job hunt blocked on the corporate machine"
 # 5. The runbook's push block passes the checkup (issue #13).
 CAREERBREW_REPO_DIR="$SCRATCH/clone" cb checkup --offline >/dev/null 2>&1 || { cb report latest >&2; fail "checkup --offline passes on a runbook clone"; }
 expect "$(cb report latest)" "done     pull-only clone" "runbook push block accepted"

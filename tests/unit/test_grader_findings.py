@@ -6,7 +6,7 @@ import pytest
 
 from careerbrew import backup, goals, machine, plugins, review, secrets, store, sync
 from careerbrew.cli import main
-from careerbrew.jobs import sources, strategy
+from careerbrew.jobs import strategy
 from careerbrew.work import evidence, promo
 
 
@@ -279,14 +279,13 @@ def test_collect_reports_literal_token_reason(home, capsys):
     assert "xoxp-literal" not in (home / "out" / "reports" / "latest.html").read_text(), "nor on the run page"
 
 
-def test_strategy_skips_companies_whose_loop_is_used_and_folds_case(ats_sources):
-    sources.scan()
-    strategy.log_application("northwind", "target", "applied")
-    strategy.log_application("northwind", "target", "rejected")
+def test_strategy_skips_companies_whose_loop_is_used_and_folds_case(job_home):
+    strategy.log_application("example shop", "target", "applied")
+    strategy.log_application("example shop", "target", "rejected")
     plan = strategy.build()
     names = [r["company"].lower() for group in (plan["tiers"], plan["suggested"]) for rows in group.values() for r in rows]
-    assert "northwind" not in names
-    assert "Northwind" in plan["used_this_season"]
+    assert "example shop" not in names and "synthetic labs" in names
+    assert "Example Shop" in plan["used_this_season"]
 
 
 def test_dashboard_pivot_direction_for_lower_is_better(home):
@@ -294,12 +293,11 @@ def test_dashboard_pivot_direction_for_lower_is_better(home):
     assert "pivot &gt; 2.0" in html and "keep ≤ 1.3" in html
 
 
-def test_json_outputs_are_redacted(ats_sources, capsys):
-    (ats_sources / "sensitive-terms.txt").write_text("Northwind\n")
-    sources.scan()
-    for argv in (["jobs", "list", "--json"], ["jobs", "strategy", "--json"], ["drill", "next", "--json"]):
+def test_json_outputs_are_redacted(job_home, capsys):
+    (job_home / "sensitive-terms.txt").write_text("Synthetic Labs\n")
+    for argv in (["jobs", "strategy", "--json"], ["drill", "next", "--json"]):
         main(argv)
-        assert "northwind" not in capsys.readouterr().out.lower(), argv
+        assert "synthetic labs" not in capsys.readouterr().out.lower(), argv
 
 
 def test_corporate_import_counts_only_applied_settings(tmp_path, monkeypatch):

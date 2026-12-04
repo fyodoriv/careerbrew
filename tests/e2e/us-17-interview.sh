@@ -16,6 +16,5 @@ out="$(cb interview "Tiny Unknown Startup")"
 expect "$out" "shared default loop" "error case: unknown company falls back to the default loop, marked as such"
 expect "$(cb interview "Tiny Unknown Startup" --level 1 --show)" "Recruiter screen" "default loop has the shared steps"
 seed_jobs
-cb jobs scan >/dev/null
 expect "$(cb jobs interview-gaps)" "research next:" "pipeline companies without a loop are listed"
 echo "ok US-17 interview"

@@ -24,7 +24,7 @@ from typing import Any
 
 from . import __version__, backup, connectors, events, machine, paths, plugins, privacy, review, secrets, store, sync, vault
 from .charts import Report
-from .jobs import criteria, sources, strategy, want
+from .jobs import strategy
 from .tutor import engine as tutor
 from .work import evidence, linkedin, priorities, promo
 
@@ -79,46 +79,18 @@ def cmd_init(_a: argparse.Namespace) -> int:
     if corporate:
         say("next: set name and employer with `careerbrew data set profile.yaml --name '<name>' --employer '<employer>'`, then follow docs/corporate-machine.md")
     else:
-        say("next: `careerbrew data edit profile.yaml` (also jobs/criteria.yaml, jobs/sources.yaml), then `careerbrew jobs scan`")
+        say("next: `careerbrew data edit profile.yaml`, then `careerbrew ops install` to scan and evaluate jobs with career-ops")
     return 0
 
 
 # ---------- jobs ----------
-def _scored() -> list[tuple[float, sources.Posting, dict[str, float]]]:
-    prof, crit = want.profile(), criteria.load()
-    kept, _ = criteria.apply(sources.load(), crit)
-    w = want.weights()
-    rows = []
-    for p in kept:
-        s, f = want.score(p, w, prof, crit)
-        rows.append((s, p, f))
-    return sorted(rows, key=lambda t: -t[0])
-
-
-def cmd_jobs_scan(a: argparse.Namespace) -> int:
-    skipped: list[str] = []
-
-    def warn_missing(warning: str) -> None:
-        skipped.append(warning)
-        say(f"warn: {warning}")
-
-    ps = sources.scan(no_cache=a.no_cache, on_skip=warn_missing)
-    kept, rejected = criteria.apply(ps)
-    completed = len(sources.configured_sources()) - len(skipped)
-    skipped_note = f"{len(skipped)} skipped; " if skipped else ""
-    say(f"scanned {len(ps)} posting(s) from {completed} source(s); {skipped_note}{len(kept)} pass your criteria{sources.by_source_note(ps)}")
-    if rejected:
-        say("filtered out: " + ", ".join(f"{k}={v}" for k, v in rejected.most_common()))
-    return 0
-
-
 def cmd_jobs_interview_gaps(a: argparse.Namespace) -> int:
     from . import interview
 
     plan = store.read_json(paths.sub("jobs", "strategy.json"), {}) or {}
     tiered = [(t, r["company"], r.get("want", 0)) for t in ("dream", "target", "practice") for r in (plan.get("tiers") or {}).get(t, [])]
     if not tiered:
-        tiered = [("unplanned", s[1].company, s[0]) for s in _scored()[: a.top]]
+        tiered = [("unplanned", r["company"], r["want"]) for r in sorted(strategy.report_rows(), key=lambda r: -r["want"])[: a.top]]
     seen, missing = set(), []
     for tier, company, want_score in tiered:
         if company.casefold() in seen:
@@ -132,61 +104,33 @@ def cmd_jobs_interview_gaps(a: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_jobs_preset(a: argparse.Namespace) -> int:
-    from .jobs import platforms
+def cmd_jobs_levels(a: argparse.Namespace) -> int:
+    """levels.fyi pay bands by company level: a careerbrew extra on career-ops's offer modes (oferta, offer-prep)."""
+    from .jobs import levels
 
-    src_path = paths.sub("jobs", "sources.yaml")
-    crit_path = paths.sub("jobs", "criteria.yaml")
-    current = (store.read_yaml(src_path, {}) or {}).get("sources") or []
-    if current and not a.force:
-        say(f"{src_path} already lists {len(current)} source(s); rerun with --force to replace them")
-        return 1
-    store.write_yaml(src_path, platforms.REMOTE_PRESET)
-    crit = store.read_yaml(crit_path, {}) or {}
-    crit.update(platforms.REMOTE_CRITERIA)
-    store.write_yaml(crit_path, crit)
-    say("Remote preset written: Himalayas, Remotive, Remote OK, We Work Remotely, HN Who is hiring, Adzuna (set its country and where for roles near you)")
-    say("criteria: regions global (remote roles limited to regions you did not allow are filtered out; a remote role whose location is only a country name reads as global unless that country is one of your labels in regions_ok)")
-    say("Adzuna needs a free key: careerbrew secret set careerbrew.adzuna.id && careerbrew secret set careerbrew.adzuna.key")
-    return 0
-
-
-def cmd_jobs_list(a: argparse.Namespace) -> int:
-    rated = want.ratings()
-    rows = _scored()[: a.top]
+    machine.guard("jobs")
+    if a.company:
+        try:
+            token = secrets.resolve(a.token)
+        except secrets.SecretError:
+            say("levels.fyi pay bands need your own free levels.fyi sign-in token: careerbrew secret set levels-fyi")
+            return 1
+        try:
+            levels.lookup_bands({levels.slug_of(c): c for c in a.company}, location=a.location, family=a.family, no_cache=a.no_cache, token=token)
+        except (levels.LevelsError, connectors.ConnectorError) as e:
+            say(str(e))
+            return 1
+    bands = store.read_json(levels.bands_path(), {}) or {}
+    wanted = {levels.slug_of(c) for c in a.company}
+    shown = {k: v for k, v in (bands.items() if isinstance(bands, dict) else []) if isinstance(v, dict) and (not wanted or k in wanted)}
     if a.json:
-        say(json.dumps([{"id": p.id, "company": p.company, "title": p.title, "want": s, "features": f, "rating": rated.get(p.id)} for s, p, f in rows], indent=2))
+        say(json.dumps(shown, indent=2, sort_keys=True))
         return 0
-    for s, p, f in rows:
-        top = ", ".join(f"{k} {v:.1f}" for k, v in sorted(f.items(), key=lambda kv: -kv[1])[:3])
-        say(f"{s:5.1f}  {p.company:<16} {p.title[:48]:<48} [{p.id}] rated={rated.get(p.id, '-')}  ({top})")
-    credits = sorted({p.source_name for _s, p, _f in rows if p.source_name})
-    if credits:
-        say("jobs via " + ", ".join(credits) + " (links go to each source's own page, per their terms)")
-    say(f"rate with: careerbrew jobs rate <id> <1-5>   ({len(rated)} rated so far; 5+ ratings let `jobs learn` refit your Want weights)")
-    return 0
-
-
-def cmd_jobs_rate(a: argparse.Namespace) -> int:
-    known = {p.id for p in sources.load()}
-    if a.id not in known:
-        say(f"unknown posting id {a.id} (see `careerbrew jobs list`)")
-        return 2
-    want.rate(a.id, a.rating, a.tags.split(",") if a.tags else [])
-    say(f"rated {a.id} = {a.rating}")
-    n = len(want.ratings())
-    if n >= want.AUTO_LEARN_EVERY and n % want.AUTO_LEARN_EVERY == 0:  # issue #185: ratings refit Want on their own
-        res = want.learn_weights(sources.load(), want.profile(), criteria.load())
-        if res["status"] == "kept":
-            say(f"{n} ratings: your Want weights were refit (agreement {res['before']} -> {res['after']}); `jobs list` uses them now")
-        elif res["status"] == "reverted":
-            say(f"{n} ratings: a refit agreed less with you ({res['before']} -> {res['after']}), so the weights stay")
-    return 0
-
-
-def cmd_jobs_learn(_a: argparse.Namespace) -> int:
-    res = want.learn_weights(sources.load(), want.profile(), criteria.load())
-    say(json.dumps(res))
+    say(f"{len(shown)} compan{'y' if len(shown) == 1 else 'ies'} with levels.fyi pay bands")
+    for slug, band in sorted(shown.items()):
+        say(f"{slug} ({band.get('location')}, {band.get('family')})")
+        for lv in band.get("levels") or []:
+            say(f"  {lv.get('level', '')} {lv.get('name') or ''}".rstrip() + f": {lv.get('median'):,.0f} USD a year (median total pay)")
     return 0
 
 
@@ -2423,32 +2367,20 @@ def cmd_prep_story(a: argparse.Namespace) -> int:
     return 0
 
 
-# ---------- mail / linkedin ----------
+# ---------- mail ----------
 def cmd_mail_scan(a: argparse.Namespace) -> int:
     from . import mail
-    from .jobs import linkedin
 
     msgs, errors = mail.fetch(a.days)
     groups = mail.classify(msgs)
     say(f"mail: {len(msgs)} message(s) from {len(mail.accounts())} account(s) in {a.days} day(s): " + ", ".join(f"{k}={len(v)}" for k, v in groups.items()))
     if machine.role() == "corporate":
         say("corporate machine: job-hunt mail is not processed here")
-    else:
-        added = linkedin.add_alert_postings(groups["linkedin_alert"])
-        say(f"LinkedIn alerts: {added} new posting(s) (see careerbrew jobs list)")
-        if groups["interview"]:
-            store.append_jsonl(paths.sub("jobs", "inbox.jsonl"), [{"id": m.id, "sender_domain": m.sender.split("@")[-1], "subject": m.subject, "received": m.received} for m in groups["interview"]])
-            say(f"{len(groups['interview'])} interview or recruiter email(s): update stages with careerbrew jobs log <company> <tier> <stage>")
+    elif groups["interview"]:
+        store.append_jsonl(paths.sub("jobs", "inbox.jsonl"), [{"id": m.id, "sender_domain": m.sender.split("@")[-1], "subject": m.subject, "received": m.received} for m in groups["interview"]])
+        say(f"{len(groups['interview'])} interview or recruiter email(s): update stages with careerbrew jobs log <company> <tier> <stage>")
     for err in errors:
         say(f"  account error {err}")
-    return 0
-
-
-def cmd_jobs_linkedin_import(a: argparse.Namespace) -> int:
-    from .jobs import linkedin
-
-    r = linkedin.import_export(Path(a.zip))
-    say(f"LinkedIn export: {r['positions']} position(s), {r['saved_jobs']} saved job(s), {r['applications_logged']} application(s) logged, {r['skills_suggested']} skill(s) to consider adding to profile.yaml")
     return 0
 
 
@@ -4553,23 +4485,19 @@ def build_parser() -> argparse.ArgumentParser:
     add(sub, "checkup", cmd_checkup, "one pass/fail line per step: pull-only clone, venv, plugins, readiness, privacy, collect, promo coverage").add_argument("--offline", action="store_true", help="skip the network evidence collect")
 
     jobs = sub.add_parser("jobs", help="job-hunt mode").add_subparsers(dest="sub", required=True)
-    add(jobs, "scan", cmd_jobs_scan, "fetch postings from your job sources").add_argument("--no-cache", action="store_true")
-    sp = add(jobs, "choose", cmd_jobs_choose, "choose a posting you want, and its tier (careerbrew never chooses for you)")
-    sp.add_argument("posting")
+    sp = add(jobs, "choose", cmd_jobs_choose, "choose a job you want by its career-ops report number, and its tier (careerbrew never chooses for you)")
+    sp.add_argument("posting", help="the career-ops report number")
     sp.add_argument("tier", choices=["dream", "target", "practice"])
-    add(jobs, "unchoose", cmd_jobs_unchoose, "remove a posting from your chosen jobs").add_argument("posting")
-    add(jobs, "linkedin-import", cmd_jobs_linkedin_import, "import your LinkedIn data export (zip)").add_argument("zip")
+    add(jobs, "unchoose", cmd_jobs_unchoose, "remove a job from your chosen jobs").add_argument("posting", help="the career-ops report number")
     add(jobs, "interview-gaps", cmd_jobs_interview_gaps, "pipeline companies that still lack a sourced interview loop").add_argument("--top", type=int, default=20)
-    add(jobs, "preset", cmd_jobs_preset, "write the remote-first job source and region preset").add_argument("--force", action="store_true")
-    sp = add(jobs, "list", cmd_jobs_list, "postings that pass your criteria, by Want score")
-    sp.add_argument("--top", type=int, default=20)
+    sp = add(jobs, "levels", cmd_jobs_levels, "levels.fyi pay bands by company level, for career-ops's offer modes; with companies, fetch them first (your own sign-in)")
+    sp.add_argument("company", nargs="*", help="company names to fetch; none shows the saved bands")
+    sp.add_argument("--location", default="united-states", help="a levels.fyi location slug")
+    sp.add_argument("--family", default="software-engineer", help="a levels.fyi job family slug")
+    sp.add_argument("--token", default="keychain:levels-fyi", help="secret reference to your own levels.fyi sign-in token")
+    sp.add_argument("--no-cache", action="store_true", help="ask levels.fyi again even within the 7-day cache")
     sp.add_argument("--json", action="store_true")
-    sp = add(jobs, "rate", cmd_jobs_rate, "rate a posting 1-5")
-    sp.add_argument("id")
-    sp.add_argument("rating", type=int)
-    sp.add_argument("--tags", default="")
-    add(jobs, "learn", cmd_jobs_learn, "refit Want weights to your ratings")
-    add(jobs, "strategy", cmd_jobs_strategy, "build the season plan").add_argument("--json", action="store_true")
+    add(jobs, "strategy", cmd_jobs_strategy, "build the season plan from your career-ops reports").add_argument("--json", action="store_true")
     sp = add(jobs, "log", cmd_jobs_log, "log an application stage")
     sp.add_argument("company")
     sp.add_argument("tier", choices=["practice", "target", "dream"])
@@ -5155,7 +5083,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--action")
     sp.add_argument("--result")
     ml = sub.add_parser("mail", help="read-only mail metadata: Outlook, Fastmail, Proton").add_subparsers(dest="sub", required=True)
-    add(ml, "scan", cmd_mail_scan, "find LinkedIn job alerts and interview emails").add_argument("--days", type=int, default=7)
+    add(ml, "scan", cmd_mail_scan, "find interview and recruiter emails").add_argument("--days", type=int, default=7)
     sc = sub.add_parser("secret", help="store a secret in the macOS Keychain").add_subparsers(dest="sub", required=True)
     add(sc, "set", cmd_secret_set, "hidden prompt, then Keychain").add_argument("service")
     con = sub.add_parser("connectors", help="configured connectors").add_subparsers(dest="sub", required=True)

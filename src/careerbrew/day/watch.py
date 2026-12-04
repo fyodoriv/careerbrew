@@ -232,9 +232,8 @@ def _src_memory(day) -> list[dict[str, Any]]:
 
 
 def _src_mail(day) -> list[dict[str, Any]]:
-    """Interview emails and LinkedIn alerts (metadata only). Job-hunt mail is never kept on a corporate machine."""
+    """Interview emails (metadata only). Job-hunt mail is never kept on a corporate machine."""
     from .. import machine, mail
-    from ..jobs import linkedin
 
     if not mail.accounts():
         return []
@@ -242,7 +241,6 @@ def _src_mail(day) -> list[dict[str, Any]]:
     groups = mail.classify(msgs)
     if machine.role() == "corporate":
         return []
-    linkedin.add_alert_postings(groups["linkedin_alert"])
     rows = [{"id": f"mail:{store.digest(m.id)[:16]}", "at": m.received, "kind": "mail-interview", "title": m.subject, "source": "mail", "origin": "user"} for m in groups["interview"]]
     if rows:
         store.append_jsonl(paths.sub("jobs", "inbox.jsonl"), [{"id": m.id, "sender_domain": m.sender.split("@")[-1], "subject": m.subject, "received": m.received} for m in groups["interview"]])

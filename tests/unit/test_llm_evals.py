@@ -229,7 +229,7 @@ def test_evals_llm_url_moves_both_routes_but_only_on_this_machine(evals_env, mon
         make(fake)
 
 
-def test_model_payloads_hold_repo_text_only_never_data_root_canaries(evals_env, ats_sources):
+def test_model_payloads_hold_repo_text_only_never_data_root_canaries(evals_env, job_home):
     fake = FakeJudge()
     j = make(fake)
     cases = [c for c in CASES if "cli" not in c]

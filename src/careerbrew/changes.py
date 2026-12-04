@@ -100,7 +100,7 @@ def companies_for_source(source_id: str) -> list[str]:
 def pivot(change: dict[str, Any]) -> str:
     """Re-run whatever depends on the changed thing. Returns a short action note."""
     from .day import planner
-    from .jobs import sources, strategy
+    from .jobs import career_ops, strategy
     from .work import promo
 
     kind = change["kind"]
@@ -118,7 +118,7 @@ def pivot(change: dict[str, Any]) -> str:
     if kind in ("company", "page"):
         from . import interview, prep
 
-        if sources.load():
+        if career_ops.reports():
             strategy.build()
         if kind == "company":
             c = interview.companies().get(change["id"].casefold())

@@ -164,8 +164,8 @@ const PHASES: &[(i64, i64, &str, &str, &[Block])] = &[
         &[
             (
                 1.5,
-                "scan sources and rate the top postings",
-                "careerbrew jobs scan",
+                "scan for openings and evaluate the best with career-ops",
+                "careerbrew ops run scan",
             ),
             (
                 1.5,
@@ -198,7 +198,7 @@ const PHASES: &[(i64, i64, &str, &str, &[Block])] = &[
             (
                 0.75,
                 "draft 2 referral asks (you send them)",
-                "careerbrew jobs list",
+                "careerbrew jobs strategy",
             ),
             (
                 1.0,

@@ -16,7 +16,7 @@ expect "$(cb ladder list)" "acme-platform-eng" "team ladder available"
 data_cat settings.yaml | grep -q "ladder: acme-platform-eng" || fail "team plugin set the default ladder"
 expect "$(cb plugin list)" '"export_to_personal": "aggregates"' "strictest export policy wins (team narrows company)"
 expect "$(cb plugin remove acme 2>&1 || true)" "extended by ['acme-platform']" "error case: company plugin cannot be removed under its team plugin"
-expect "$(cb jobs list 2>&1 || true)" "personal-only" "job hunt blocked on Bob's corporate machine"
+expect "$(cb jobs strategy 2>&1 || true)" "personal-only" "job hunt blocked on Bob's corporate machine"
 if data_cat profile.yaml | grep -q "target_salary"; then fail "corporate profile has job-hunt fields"; fi
 expect "$(cb machine ready 2>&1 || true)" "corporate readiness: " "readiness score printed"
 ready="$(cb report latest)"  # the run page as text

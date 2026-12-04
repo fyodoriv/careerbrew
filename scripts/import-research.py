@@ -38,7 +38,6 @@ EXTRA_SOURCES = {
     "sep-expected-utility": {"title": "Stanford Encyclopedia of Philosophy: Normative Theories of Rational Choice: Expected Utility", "url": "https://plato.stanford.edu/entries/rationality-normative-utility/", "kind": "research"},
 }
 RULES = [
-    ("want-learning", "Want weights are refit to your ratings and kept only if rank agreement (Spearman) does not drop.", ["spearman-1904"]),
     ("season-tiers", "Apply to practice companies before target and dream companies; practice loops raise later pass rates.", ["practice-interviews-before-target-companies"]),
     ("one-loop-per-season", "Each company gives about one loop per season; reapply cooldowns are 6-12 months or more, so a used company leaves the plan.", ["company-cooldown-periods"]),
     ("readiness-gates", "Move from practice to target to dream only when drill readiness and practice pass rate clear their gates.", ["practice-interviews-before-target-companies", "retrieval-practice"]),
