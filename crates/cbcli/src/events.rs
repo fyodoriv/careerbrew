@@ -44,7 +44,15 @@ impl Caps {
         Caps {
             home,
             events_on: get("CAREERBREW_EVENTS").as_deref() != Some("off"),
-            via: if agent { "agent" } else { "cli" },
+            // The web front's Actions run (rust-29m) is `ui`, as Python's
+            // `ran_via` is under `OWNER_UI`.
+            via: if get("CAREERBREW_NATIVE_VIA").as_deref() == Some("ui") {
+                "ui"
+            } else if agent {
+                "agent"
+            } else {
+                "cli"
+            },
         }
     }
 

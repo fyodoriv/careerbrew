@@ -20,6 +20,10 @@
 //! - `POST /api/teach/draft`: `teacher.save_draft`.
 //! - `POST /api/teach/feedback`: `teacher.feedback`.
 //!
+//! Rare shapes (rust-29m): a text number, a bool or a float where Python
+//! calls `int()` or `float()`, and the `ValueError` or `TypeError` text it
+//! answers when that fails; `str()` of an int, bool or null text field.
+//!
 //! A task file goes through PyYAML's own emitter (`pyyaml.rs`, shared with
 //! the native CLI) and must read back to the same text first, so the native
 //! write is the text Python would write.
@@ -74,13 +78,115 @@ fn text(s: &str) -> Canon {
     Canon::Str(s.to_owned())
 }
 
-/// `str(body.get(name, ""))` for a missing or string field; None otherwise.
-fn text_field<'a>(body: &'a Body, name: &str) -> Option<&'a str> {
-    match body.get(name) {
-        None => Some(""),
-        Some(Value::String(s)) => Some(s.as_str()),
-        Some(_) => None,
+/// `str(body.get(name, ""))` for a missing field, a string, an integer, a
+/// bool or null; None otherwise (a float's `repr`, a list, an object).
+fn text_field(body: &Body, name: &str) -> Option<String> {
+    Some(match body.get(name) {
+        None => String::new(),
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Null) => "None".into(),
+        Some(Value::Bool(b)) => if *b { "True" } else { "False" }.into(),
+        Some(Value::Number(n)) if n.is_i64() || n.is_u64() => n.to_string(),
+        Some(_) => return None,
+    })
+}
+
+/// `repr(s)` for printable ASCII with no quote or backslash; None else.
+fn plain_repr(s: &str) -> Option<String> {
+    s.chars()
+        .all(|c| (' '..='~').contains(&c) && c != '\'' && c != '\\')
+        .then(|| format!("'{s}'"))
+}
+
+/// `repr(f)` for a Python float.
+fn float_repr(f: f64) -> Option<String> {
+    Some(match f {
+        f if f.is_nan() => "nan".into(),
+        f if f.is_infinite() => if f > 0.0 { "inf" } else { "-inf" }.into(),
+        f => careerbrew_vault::json_yaml::json_compact_python(&Canon::Float(f)).ok()?,
+    })
+}
+
+/// A JSON number serde read as a float though its text may be a Python
+/// int (past u64): Python's answer could differ, so such a value forwards.
+fn big(n: &serde_json::Number) -> bool {
+    !n.is_i64() && !n.is_u64() && n.as_f64().is_none_or(|f| f.abs() >= 9.2e18)
+}
+
+fn type_name(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "NoneType",
+        Value::Array(_) => "list",
+        Value::Object(_) => "dict",
+        Value::Bool(_) => "bool",
+        Value::Number(_) => "float",
+        Value::String(_) => "str",
     }
+}
+
+/// Python's `int(value)`: Ok, Err(Some(message)) for its `ValueError` or
+/// `TypeError`, Err(None) to forward.
+fn py_int(value: &Value) -> Result<i64, Option<String>> {
+    match value {
+        Value::Bool(b) => Ok(i64::from(*b)),
+        Value::Number(n) if big(n) => Err(None),
+        Value::Number(n) => n
+            .as_i64()
+            .or_else(|| n.as_f64().map(|f| f.trunc() as i64))
+            .ok_or(None),
+        Value::String(s) if crate::actions_run::undecided(s) => Err(None),
+        Value::String(s) if crate::actions_run::int_text(s) => s.parse().map_err(|_| None),
+        Value::String(s) => Err(Some(format!(
+            "invalid literal for int() with base 10: {}",
+            plain_repr(s).ok_or(None)?
+        ))),
+        other => Err(Some(format!(
+            "int() argument must be a string, a bytes-like object or a real number, not '{}'",
+            type_name(other)
+        ))),
+    }
+}
+
+/// Python's `float(value)`, as `py_int`.
+fn py_float(value: &Value) -> Result<f64, Option<String>> {
+    match value {
+        Value::Bool(b) => Ok(f64::from(u8::from(*b))),
+        Value::Number(n) if big(n) => Err(None),
+        Value::Number(n) => n.as_f64().ok_or(None),
+        Value::String(s) if crate::actions_run::undecided(s) => Err(None),
+        Value::String(s) if crate::actions_run::float_text(s) => s.parse().map_err(|_| None),
+        Value::String(s) => Err(Some(format!(
+            "could not convert string to float: {}",
+            plain_repr(s).ok_or(None)?
+        ))),
+        other => Err(Some(format!(
+            "float() argument must be a string or a real number, not '{}'",
+            type_name(other)
+        ))),
+    }
+}
+
+/// `repr(value)` of a JSON value Python read; None for a list or object.
+fn value_repr(value: &Value) -> Option<String> {
+    match value {
+        Value::Null => Some("None".into()),
+        Value::Bool(b) => Some(if *b { "True" } else { "False" }.into()),
+        Value::Number(n) if big(n) => None,
+        Value::Number(n) if n.is_i64() || n.is_u64() => Some(n.to_string()),
+        Value::Number(n) => float_repr(n.as_f64()?),
+        Value::String(s) => plain_repr(s),
+        _ => None,
+    }
+}
+
+/// A conversion's refusal as the handler's 400, or a forward.
+fn refusal(error: Option<String>) -> Option<Answer> {
+    error.map(|message| bad_request(&message))
+}
+
+/// `priorities.hours(h)`'s range check on a float.
+fn in_range(h: f64) -> bool {
+    h.is_finite() && (0.05..=MAX_HOURS).contains(&h)
 }
 
 /// `f"bad request: {exc}"[:300]`: a `ValueError` the handler turns into 400.
@@ -105,7 +211,7 @@ fn key_error(message: String) -> Option<Answer> {
 
 /// `urllib.parse.unquote` for an ASCII path part whose escapes decode to
 /// UTF-8; None for anything else (Python would put U+FFFD in it).
-fn unquote(part: &str) -> Option<String> {
+pub(crate) fn unquote(part: &str) -> Option<String> {
     if !part.is_ascii() {
         return None;
     }
@@ -274,24 +380,6 @@ const TASKS: &str = "work/tasks.yaml";
 const MAX_HOURS: f64 = 200.0;
 const MAX_RATIO: f64 = 10.0;
 
-/// `int(body.get(name, default))` for a missing field or a JSON integer.
-fn int_field(body: &Body, name: &str, default: i64) -> Option<i64> {
-    match body.get(name) {
-        None => Some(default),
-        Some(value @ Value::Number(_)) => value.as_i64(),
-        Some(_) => None,
-    }
-}
-
-/// `priorities.hours(value)` for a JSON number in range; None otherwise.
-fn hours_of(value: &Value) -> Option<f64> {
-    let Value::Number(_) = value else {
-        return None;
-    };
-    let h = value.as_f64()?;
-    (h.is_finite() && (0.05..=MAX_HOURS).contains(&h)).then_some(h)
-}
-
 /// A `YYYY-MM-DD` text `date.fromisoformat` reads as the same date.
 fn iso_date(value: &str) -> bool {
     let b = value.as_bytes();
@@ -303,6 +391,27 @@ fn iso_date(value: &str) -> bool {
             .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
         && &value[..4] != "0000"
         && chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").is_ok()
+}
+
+/// A text Python 3.12's `date.fromisoformat` surely refuses: ASCII with no
+/// `W` (no ISO week form), and either a length no form has or the
+/// `YYYY-MM-DD` shape with a date that does not exist.
+fn bad_date(value: &str) -> bool {
+    let b = value.as_bytes();
+    // Only an upper-case `W` starts the week form.
+    if !value.is_ascii() || value.contains('W') {
+        return false;
+    }
+    if ![7, 8, 10].contains(&b.len()) {
+        return true;
+    }
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && b.iter()
+            .enumerate()
+            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+        && !iso_date(value)
 }
 
 /// `priorities.load()` for a task file PyYAML wrote: each task a map with
@@ -352,32 +461,65 @@ fn tasks_text(tasks: &[Pairs]) -> Option<String> {
 }
 
 fn task_add(ctx: &Context, body: &Body) -> Option<Answer> {
-    let Some(Value::String(title)) = body.get("title") else {
-        return None;
+    // Python reads the fields in this order; the first failure answers.
+    let title = match body.get("title") {
+        None => return Some(bad_request("'title'")),
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Bool(b)) => if *b { "True" } else { "False" }.into(),
+        Some(Value::Number(n)) if n.is_i64() || n.is_u64() => n.to_string(),
+        Some(_) => return None,
     };
     let title = title.chars().take(200).collect::<String>();
-    let impact = int_field(body, "impact", 3)?;
-    let urgency = int_field(body, "urgency", 3)?;
-    let hours = match body.get("hours") {
-        None => 1.0,
-        Some(value) => hours_of(value)?,
+    let int_of = |name: &str| match body.get(name) {
+        None => Ok(3),
+        Some(value) => py_int(value),
+    };
+    let impact = match int_of("impact") {
+        Ok(n) => n,
+        Err(error) => return refusal(error),
+    };
+    let urgency = match int_of("urgency") {
+        Ok(n) => n,
+        Err(error) => return refusal(error),
+    };
+    let hours = match body.get("hours").map_or(Ok(1.0), py_float) {
+        Ok(h) => h,
+        Err(error) => return refusal(error),
     };
     let competencies = match body.get("competencies") {
         None => Vec::new(),
         Some(Value::Array(items)) => items
             .iter()
-            .map(|c| c.as_str().map(text))
+            .map(|c| match c {
+                Value::String(s) => Some(text(s)),
+                Value::Number(n) if n.is_i64() || n.is_u64() => Some(text(&n.to_string())),
+                _ => None,
+            })
             .collect::<Option<Vec<_>>>()?
             .into_iter()
             .take(10)
             .collect(),
+        // Iterating a text gives its characters.
+        Some(Value::String(s)) => s.chars().take(10).map(|c| text(&c.to_string())).collect(),
         Some(_) => return None,
     };
     let due = match body.get("due") {
         None | Some(Value::Null) => Canon::Null,
         Some(Value::String(s)) if s.is_empty() || iso_date(s) => text(s),
+        Some(Value::String(s)) if bad_date(s) => {
+            return Some(bad_request(&format!(
+                "due must be a date like 2026-10-21, not {}",
+                plain_repr(s)?
+            )))
+        }
         Some(_) => return None,
     };
+    if !in_range(hours) {
+        return Some(bad_request(&format!(
+            "hours must be a number from 0.05 to 200, not {}",
+            float_repr(hours)?
+        )));
+    }
     let store = ctx.store();
     let path = sub(&ctx.root, TASKS)?;
     let mut tasks = task_list(&store, &path)?;
@@ -445,7 +587,19 @@ fn source_of(task: &[(Canon, Canon)]) -> Option<String> {
 }
 
 fn task_done(ctx: &Context, id: &str, body: &Body) -> Option<Answer> {
-    let hours = hours_of(body.get("hours")?)?;
+    let Some(value) = body.get("hours") else {
+        return Some(bad_request("'hours'"));
+    };
+    let hours = match py_float(value) {
+        Ok(h) => h,
+        Err(error) => return refusal(error),
+    };
+    if !in_range(hours) {
+        return Some(bad_request(&format!(
+            "hours must be a number from 0.05 to 200, not {}",
+            value_repr(value)?
+        )));
+    }
     let store = ctx.store();
     let path = sub(&ctx.root, TASKS)?;
     let mut tasks = task_list(&store, &path)?;
@@ -531,7 +685,7 @@ fn approval_decide(ctx: &Context, id: &str, body: &Body) -> Option<Answer> {
         root: &ctx.root,
         stamp: now_utc_iso(&ctx.root)?,
     };
-    match Receipts::new(&store, &runtime).decide(id, decision, note) {
+    match Receipts::new(&store, &runtime).decide(id, &decision, &note) {
         Ok(decided) => Some(Ok(json::obj(vec![("approval", out_j(&decided))]))),
         Err(ReceiptError::Policy(error)) => match error.class {
             "KeyError" => key_error(error.message.trim_matches(['\'', '"']).to_owned()),
@@ -573,7 +727,7 @@ fn teach_draft(ctx: &Context, body: &Body) -> Option<Answer> {
         other if !truthy(&other) => Vec::new(),
         _ => return None,
     };
-    set(&mut drafts, id, text(code));
+    set(&mut drafts, &id, text(&code));
     store.write_json(&path, &Canon::Map(drafts)).ok()?;
     Some(Ok(json::obj(vec![("saved", J::Bool(true))])))
 }
@@ -583,8 +737,10 @@ fn teach_feedback(ctx: &Context, body: &Body) -> Option<Answer> {
     let step = text_field(body, "step")?;
     let rating = match body.get("rating") {
         None | Some(Value::Null) => Canon::Null,
-        Some(value @ Value::Number(_)) => Canon::Int(value.as_i64()?.into()),
-        Some(_) => return None,
+        Some(value) => match py_int(value) {
+            Ok(n) => Canon::Int(n.into()),
+            Err(error) => return refusal(error),
+        },
     };
     // `str.split()` also splits at U+001C..U+001F, which Rust does not.
     if words.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
