@@ -115,7 +115,7 @@ It is for one programmer at a time (you). It has two modes:
 
 Company content (an internal ladder, internal job boards, sensitive terms, data rules) comes from a **corporate plugin**. It never comes from this repo. careerbrew keeps personal and business data in `private/`, which git never tracks. The few files outside it are listed in [privacy](docs/privacy.md#where-data-lives).
 
-Practise interview knowledge with flashcards in the web Practice view or `careerbrew cards review` ([docs/practice.md](docs/practice.md)). Every card has a full, public explanation in `knowledge/cards/` (read it in Library → Interview knowledge); the `careerbrew-card-explainer` skill keeps writing and improving them. To bring your Notion career pages in, ask your agent to run the `careerbrew-notion-import` skill.
+Practise interview knowledge with flashcards in the web Practice view or `careerbrew cards review` ([docs/practice.md](docs/practice.md)). Every card has a full, public explanation in `knowledge/cards/` (read it in Library → Interview knowledge); the `careerbrew-card-explainer` skill keeps writing and improving them, and the `careerbrew-card-refresh` skill re-checks every card, yours too, against sourced card rules (merge, rewrite, delete, add). To bring your Notion career pages in, ask your agent to run the `careerbrew-notion-import` skill.
 
 On a corporate laptop, follow [docs/corporate-machine.md](docs/corporate-machine.md). It ends when `careerbrew machine ready` says `corporate readiness: N/N`.
 

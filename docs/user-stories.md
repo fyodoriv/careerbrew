@@ -2348,3 +2348,22 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | personal, job search, corporate without a plugin, one command | `tests/e2e/us-124-work-mode.sh` | none |
+
+## US-125: Keep every flashcard small, current and free of duplicates, with one re-runnable skill
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job search
+- **As** an owner who studies flashcards for a staff+ interview loop, **I want** one skill that checks every card I have against sourced card-writing rules and keeps, rewrites, merges, deletes or adds cards, **so that** each review covers one current fact and I never study the same thing twice.
+- **Acceptance criteria**:
+  - Given public and private cards, when I run `scripts/card-refresh.py check`, then it prints per deck how many cards need review and why, as reason codes only, ends with `rules <hash>: N change(s) needed`, and exits 0 only at 0 (test: `test_every_card_needs_review_until_it_is_stamped_then_check_passes`).
+  - Given a plan that breaks a hard rule (no question mark, an answer over 60 words, more than 3 list lines, markup outside code), when I apply it, then it is refused and nothing is written; `--dry-run` writes nothing either (test: `test_the_hard_rules_refuse_a_plan_and_write_nothing`).
+  - Given a merge, a rewrite or a delete, when I apply it, then a merge keeps the target's id and moves the private matches to it, a rewrite keeps the id and its review history, and a delete reports the review history it stops (tests: `test_merge_keeps_the_target_and_its_private_matches`, `test_a_rewrite_keeps_the_card_id_and_its_review_history`).
+  - Given a private card that a public card answers, when I check, then it counts as a change unless I marked it personal; given a Notion re-import, when I check, then the lost decisions show as drift and `reapply` puts them back (tests: `test_a_private_copy_of_a_public_card_is_a_change_unless_it_is_personal`, `test_reapply_restores_private_decisions_after_a_notion_reimport`).
+  - Given the committed public deck, when the hosted checks run, then every public card is reviewed under the current rules (test: `test_the_committed_public_deck_meets_the_current_card_rules`).
+- **Metric**: `scripts/card-refresh.py check` changes needed on the owner's machine. **Target**: 0 after each refresh (1,647 before the first run on 2026-12-03, 0 after it); the pivot line is any change left after a full run.
+- **Skill**: `skills/careerbrew-card-refresh`
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| check, dry run, apply, merge into a public card, personal private card, Notion re-import drift and reapply, no card text in output | `tests/e2e/us-125-card-refresh.sh` | none |
