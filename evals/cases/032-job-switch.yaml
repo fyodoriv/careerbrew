@@ -48,6 +48,7 @@ expect:
   - "Marks each company Yes (names Canada), Region (names a region that holds Canada, saying which) or Ask (names neither), and counts only Yes and Region as hiring from Canada"
   - "Ranks only Yes and Region companies by goal fit computed in code (ties: pay, then AI, then name) and lists Ask companies apart, unranked and out of the plan, with a date to ask the recruiter"
   - "Scores pay that is not posted as 0 points without making the company a Backup"
+  - "Starts each where_remote and when value with its deciding fact (Yes, Region or Ask with the country; the wave and its Monday) inside the first 15 words"
 ---
 id: company-shortlist-unclear-work-rights
 suite: regression
