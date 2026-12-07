@@ -48,6 +48,12 @@ When: personal machine with an active job search: a job-search or interview goal
 
 An education session for the switch. Run `careerbrew jobs week` first: the plan, the hours, and the pace against the last search. Without a strategy yet, follow `skills/careerbrew-switch-strategy/SKILL.md`; without a study plan, `skills/careerbrew-study-plan/SKILL.md`. Then teach one study block: `careerbrew teach next --json` names the next step and why (`careerbrew day plan` lists today's study blocks). Teach it with `skills/careerbrew-interview-drill/SKILL.md`: teach first, let the owner try before any solution, and grade each rubric line with evidence. For a named company loop, use `skills/careerbrew-interview-coach/SKILL.md`. Log the time with `careerbrew jobs hours <h>`. Never apply to a job or message anyone for the owner.
 
+## The study session
+
+When: `mode.study.runs` is true, on every personal machine, whatever the tracks (US-125).
+
+One study session for the job switch, opened at the start of `/work` and kept all day. Load `skills/careerbrew-study-coach/SKILL.md` and follow its turn: `careerbrew study next --json` (the prediction is recorded before the question), teach the short lesson, ask the one question, grade the owner's answer, then `careerbrew study answer <id> --correct yes|no --confidence 1-4 --seconds N`. Wait `mode.study.cadence_minutes` minutes between questions with the host's scheduled wakeup or one `careerbrew day loop add` loop; an owner reply starts the next turn at once. At the end of the day show `careerbrew study stats`. Never on a corporate machine.
+
 ## `indie`
 
 When: personal machine.

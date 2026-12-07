@@ -858,7 +858,7 @@ fn repeated_data_stderr_canaries_count_in_each_case() {
 
 /// The frozen catalog the live `actions --json` oracle must print.
 fn reference() -> PathBuf {
-    root().join("xtask/tests/fixtures/capture/actions-reference-career-gains-v12.json")
+    root().join("xtask/tests/fixtures/capture/actions-reference-study-v13.json")
 }
 
 #[test]

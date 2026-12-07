@@ -735,6 +735,58 @@ def cmd_cards_unsuspend(a: argparse.Namespace) -> int:
     return 0
 
 
+# ---------- the study coach (US-125) ----------
+def cmd_study(a: argparse.Namespace) -> int:
+    """One study turn at a time: predict, ask, grade, record (skills/careerbrew-study-coach)."""
+    from .tutor import study
+
+    try:
+        return _study(a, study)
+    except (study.StudyError, KeyError, ValueError) as e:
+        say(f"error: {e} (breaks {study.STORY})")
+        return 2
+
+
+def _study(a: argparse.Namespace, study: Any) -> int:
+    if a.sub == "next":
+        q = study.next_item()
+        if a.json:
+            print(json.dumps(q, sort_keys=True))
+            return 0
+        say(f"{q['id']}  [{q['group']} · {q['topic']}]  predicted recall {q['p']:.0%} (FSRS alone {q['p_fsrs']:.0%})" + ("  (still open)" if q["repeat"] else ""))
+        if q["explain"]:
+            say(f"  lesson: {q['explain']}")
+        say(f"  question: {q['question']}")
+        say(f"  answer it, then: careerbrew study answer {q['id']} --correct yes|no --confidence 1-4 --seconds N")
+        return 0
+    if a.sub == "answer":
+        r = study.answer(a.id, a.correct == "yes", a.confidence, a.seconds)
+        if a.json:
+            print(json.dumps(r, sort_keys=True))
+            return 0
+        say(f"{r['id']}: {'right' if r['correct'] else 'wrong'} (predicted {r['p']:.0%}), graded {r['rating']}; next review {r['due'][:10]}; next group {r['plan']['next_group']}")
+        return 0
+    s = study.stats()
+    if a.json:
+        print(json.dumps(s, sort_keys=True))
+        return 0
+
+    def n(v: Any, fmt: str = "{:.3f}") -> str:
+        return "n/a" if v is None else fmt.format(v)
+
+    say(f"study: {s['answered']} answered · Brier {n(s['brier'])} (FSRS alone {n(s['brier_fsrs'])}, skill {n(s['skill'])}) · log loss {n(s['log_loss'])}")
+    say(f"  retention at review {n(s['retention_at_review'], '{:.0%}')} ({s['reviews']} reviews) · this week {s['reviews_week']} answers · {s['minutes_per_workday']} min per work day (14 d)")
+    say("  calibration: " + "  ".join(f"{c['bin']}: {c['n']} asked, {n(c['observed'], '{:.0%}')} right" for c in s["calibration"]))
+    for t in s["theories"]:
+        if "observed" in t:
+            say(f"  theory {t['id']}: {t['claim']}: predicted {n(t['predicted'], '{:.0%}')}, observed {n(t['observed'], '{:.0%}')} (n={t['n']})")
+        else:
+            say(f"  theory {t['id']}: {t['claim']}: unsure {n(t['unsure']['observed'], '{:.0%}')} (n={t['unsure']['n']}), sure {n(t['sure']['observed'], '{:.0%}')} (n={t['sure']['n']})")
+    pl = s["plan"]
+    say(f"  plan: phase {pl['phase']} · target " + ", ".join(f"{g} {v:.0%}" for g, v in pl["target"].items()) + f" · next {pl['next_group']}")
+    return 0
+
+
 def cmd_import_notion(a: argparse.Namespace) -> int:
     from . import notion_import
 
@@ -4567,6 +4619,15 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--keep", action="store_true", help="keep the input file")
     sp.add_argument("--dry-run", action="store_true", help="check the cards without writing anything")
     add(cd, "public-check", cmd_cards_public_check, "check every public card against the bar")
+    sd = sub.add_parser("study", help="the study coach: one predicted, graded question at a time, scheduled with FSRS (US-125)").add_subparsers(dest="sub", required=True)
+    add(sd, "next", cmd_study, "the next study question with a short lesson; its predicted recall is recorded first").add_argument("--json", action="store_true")
+    sp = add(sd, "answer", cmd_study, "record the answer to one question: right or wrong, confidence, seconds")
+    sp.add_argument("id")
+    sp.add_argument("--correct", required=True, choices=["yes", "no"])
+    sp.add_argument("--confidence", required=True, type=int, choices=[1, 2, 3, 4], help="1 guess, 2 unsure, 3 sure, 4 certain")
+    sp.add_argument("--seconds", type=int, default=None, help="how long the answer took")
+    sp.add_argument("--json", action="store_true")
+    add(sd, "stats", cmd_study, "calibration (Brier, log loss, table), retention at review, reviews per week, minutes per work day, theories, the plan").add_argument("--json", action="store_true")
     ln = sub.add_parser("learn", help="learn a project: sources, cited concepts, mastery, spaced reviews (skills/careerbrew-learn-project)").add_subparsers(dest="sub", required=True)
     add(ln, "list", cmd_learn_list, "your learn projects with mastery and what is due")
     sp = add(ln, "start", cmd_learn_start, "stage sources: repos by path and commit, fetched text stored encrypted")
