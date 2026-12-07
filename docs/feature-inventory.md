@@ -1,0 +1,487 @@
+# Feature inventory
+
+Use this index to find the workflow for a CLI action, web view, user story, agent skill or agent command. The [ranked guide](features.md) explains the benefits, attention estimates and scoring.
+
+Snapshot coverage is 43 workflows, 263 registered actions, 18 web views, 121 user stories, 31 skills and 4 repo-owned agent commands.
+
+Each entry has one primary home. Other workflows can reuse the same action or view. The shared action catalog lists command arguments, browser availability, confirmation requirements and agent notes. A command in the catalog may have role or policy checks when it runs.
+
+## Source maps
+
+- CLI action IDs come from the [generated registry](../crates/cbcli/registry/registry.json). Use `careerbrew actions --json` for the live catalog and `careerbrew <command> --help` for usage.
+- Web view IDs come from the [router](../web/src/router.ts). View controls, blocked views and detailed routes are in the [web guide](web.md).
+- Acceptance and metric IDs come from the [user stories](user-stories.md). Read the story for its test, outcome metric and linked skills and views.
+- Agent skill and command names come from [skills/](../skills/) and [commands/](../commands/) (see [Agentfile.yaml](../Agentfile.yaml) and [host setup](agent-hosts.md)).
+
+## By workflow
+
+<a name="standup"></a>
+### Evidence-backed standup
+
+**Work · Rank 1.** Standup, `careerbrew work standup`. [Workflow guide](integrations.md).
+
+**Setup (3/5)** — Configured reports and evidence.
+
+- **Actions** — `work.standup`
+- **Web views** — `standup`
+- **Stories** — `US-65`, `US-95`
+- **Skills** — `careerbrew-work-companion`
+
+<a name="search"></a>
+### Job-search command center
+
+**Job search · Rank 1.** Command center, `careerbrew jobs plan`. [Workflow guide](web.md).
+
+**Setup (2/5)** — Personal role and search target.
+
+- **Web views** — `search`
+- **Stories** — `US-117`
+
+<a name="data"></a>
+### Local data, role boundaries and private browser access
+
+**Foundation · Rank 1.** `careerbrew data status`, `careerbrew privacy scan`. [Workflow guide](privacy.md).
+
+**Setup (1/5)** — First setup. Backups and pairing have their own setup.
+
+- **Actions** — `data.status`, `data.encrypt`, `data.decrypt`, `data.edit`, `data.set`, `data.show`, `privacy.scan`, `web.rotate-token`
+- **Stories** — `US-13`, `US-37`, `US-43`, `US-71`
+- **Skills** — `careerbrew-privacy-guard`
+
+<a name="today"></a>
+### Today, Dashboard and day planning
+
+**Work · Rank 1.** Today, Dashboard, Week, `careerbrew day next`. [Workflow guide](web.md).
+
+**Setup (2/5)** — Projects and calendar improve the plan.
+
+- **Actions** — `day.plan`, `day.next`, `work.plan`
+- **Web views** — `today`, `dashboard`, `week`
+- **Stories** — `US-24`, `US-25`, `US-36`, `US-41`, `US-63`
+- **Skills** — `careerbrew-day-planner`
+
+<a name="connect"></a>
+### Connectors and corporate setup
+
+**Foundation · Rank 5.** `careerbrew connect`, `careerbrew plugin verify`, `careerbrew machine ready`. [Workflow guide](corporate-machine.md).
+
+**Setup (5/5)** — Employer-approved provider, tool permissions, sign-ins and plugin policy.
+
+- **Actions** — `plugin.add`, `plugin.remove`, `plugin.list`, `plugin.refresh`, `plugin.new`, `plugin.verify`, `connect`, `secret.set`, `connectors.list`, `machine.ready`, `machine.split-plugin-evidence`
+- **Stories** — `US-12`, `US-14`, `US-22`, `US-40`, `US-42`, `US-55`, `US-81`
+- **Skills** — `careerbrew-corporate-plugin`, `careerbrew-corporate-setup`
+
+<a name="handoff"></a>
+### Day wrap, handoff and session recap
+
+**Work · Rank 5.** `careerbrew day wrap`, `careerbrew day handoff`, `careerbrew day sessions-page`. [Workflow guide](integrations.md).
+
+**Setup (2/5)** — Workday logs and session records.
+
+- **Actions** — `day.handoff`, `day.end`, `day.wrap`, `day.sessions-page`
+- **Stories** — `US-85`, `US-106`, `US-115`
+
+<a name="backup"></a>
+### Encrypted backup and machine pairing
+
+**Foundation · Rank 5.** `careerbrew backup verify`, `careerbrew sync export`. [Workflow guide](privacy.md).
+
+**Setup (4/5)** — Backup key or trusted pairing material and second machine if needed.
+
+- **Actions** — `backup.create`, `backup.verify`, `backup.restore`, `pair.init`, `pair.join`, `sync.export`, `sync.import`
+- **Stories** — `US-08`, `US-15`
+
+<a name="indie-dashboard"></a>
+### Indie dashboard
+
+**Indie · Rank 5.** Indie, `careerbrew indie dashboard`. [Workflow guide](indie.md).
+
+**Setup (3/5)** — Personal role, project list and metrics sources.
+
+- **Actions** — `indie.dashboard`
+- **Web views** — `indie`
+- **Stories** — `US-119`
+
+<a name="job-scan"></a>
+### Job discovery, Want scores and shortlist
+
+**Job search · Rank 5.** Job hunt, `careerbrew jobs scan`, `careerbrew jobs rate`, `careerbrew jobs choose`. [Workflow guide](integrations.md).
+
+**Setup (2/5)** — Personal role, criteria and compatible sources.
+
+- **Actions** — `jobs.scan`, `jobs.choose`, `jobs.unchoose`, `jobs.linkedin-import`, `jobs.preset`, `jobs.list`, `jobs.rate`, `jobs.learn`
+- **Web views** — `jobs`
+- **Stories** — `US-02`, `US-03`, `US-19`, `US-20`, `US-48`
+- **Skills** — `careerbrew-job-hunt`
+
+<a name="promises"></a>
+### Personal commitments
+
+**Work · Rank 5.** Dashboard, `careerbrew work promise list`. [Workflow guide](web.md).
+
+**Setup (3/5)** — Tracked projects and approved message sources for detection.
+
+- **Actions** — `work.promise.list`, `work.promise.scan`, `work.promise.add`, `work.promise.accept`, `work.promise.stats`, `work.promise.done`, `work.promise.dropped`, `work.promise.step`
+- **Stories** — `US-99`
+
+<a name="pm"></a>
+### PM update, ladder grade and promise outcomes
+
+**Work · Rank 5.** Today, `careerbrew day send`, `careerbrew day pm-grade`, `careerbrew work promise outcomes`. [Workflow guide](integrations.md).
+
+**Setup (3/5)** — Projects, ladder and evidence improve the draft.
+
+- **Actions** — `day.send`, `day.pm-sent`, `day.pm-grade`, `work.promise.outcomes`
+- **Stories** — `US-59`, `US-88`, `US-110`
+
+<a name="proof"></a>
+### Private proof pack and LinkedIn draft
+
+**Work · Rank 5.** `careerbrew work linkedin --pack`. [Workflow guide](privacy.md).
+
+**Setup (3/5)** — Work evidence. A plugin can supply extra proof rows.
+
+- **Actions** — `work.linkedin`
+- **Stories** — `US-16`, `US-118`
+- **Skills** — `careerbrew-linkedin-profile`
+
+<a name="projects"></a>
+### Project registry, priorities and source checks
+
+**Work · Rank 5.** Work, `careerbrew work project list`, `careerbrew work priority show`. [Workflow guide](web.md).
+
+**Setup (2/5)** — Project names, priorities and optional linked sources.
+
+- **Actions** — `work.priority.show`, `work.priority.set`, `work.priority.remove`, `work.project.add`, `work.project.set`, `work.project.import`, `work.project.source`, `work.project.check`, `work.project.list`, `work.project.archive`, `work.project.unarchive`, `work.project.remove`, `work.project.show`
+- **Stories** — `US-50`, `US-60`, `US-70`, `US-77`, `US-82`
+
+<a name="collect"></a>
+### Work evidence and day watcher
+
+**Work · Rank 5.** `careerbrew work collect`, `careerbrew day watch`, `careerbrew day results`. [Workflow guide](integrations.md).
+
+**Setup (3/5)** — Repositories or approved work sources and watcher setup.
+
+- **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`
+- **Stories** — `US-07`, `US-23`
+- **Skills** — `careerbrew-day-watch`
+
+<a name="job-plan"></a>
+### Job-search strategy and measurement
+
+**Job search · Rank 15.** `careerbrew jobs strategy`, `careerbrew jobs week`, `careerbrew jobs metric`. [Workflow guide](web.md).
+
+**Setup (2/5)** — Personal role, goals, a target and regular search inputs.
+
+- **Actions** — `jobs.strategy`, `jobs.log`, `jobs.search-start`, `jobs.hours`, `jobs.metric`, `jobs.week`, `jobs.plan`
+- **Stories** — `US-04`, `US-116`
+
+<a name="project-push"></a>
+### Project push, memory sync and prep gates
+
+**Work · Rank 15.** `careerbrew work project next`, `careerbrew work project gate`, `careerbrew work project sync`. [Workflow guide](integrations.md).
+
+**Setup (3/5)** — A tracked project, source links and any memory file or gate.
+
+- **Actions** — `work.project.reference`, `work.project.absorb`, `work.project.memory`, `work.project.rules`, `work.project.rules-set`, `work.project.sync`, `work.project.next`, `work.project.gate`, `work.project.quiz`, `work.project.update`
+- **Stories** — `US-51`, `US-68`, `US-69`, `US-93`
+- **Skills** — `careerbrew-project-push`
+
+<a name="promotion"></a>
+### Promotion case and ladder gaps
+
+**Work · Rank 15.** Work, `careerbrew work promo`, `careerbrew work gaps`. [Workflow guide](plugins.md).
+
+**Setup (4/5)** — Evidence and your actual promotion ladder.
+
+- **Actions** — `work.promo`, `work.gaps`, `ladder.list`, `ladder.import`, `ladder.levels`
+- **Web views** — `work`
+- **Stories** — `US-09`, `US-28`
+- **Skills** — `careerbrew-promo-research`
+
+<a name="inbox"></a>
+### Proposal inbox and decisions
+
+**Work · Rank 15.** Today, `careerbrew day inbox`, `careerbrew approvals list`. [Workflow guide](feedback-signals.md).
+
+**Setup (1/5)** — Suggestions or approvals available.
+
+- **Actions** — `approvals.request`, `approvals.list`, `approvals.guidance`, `approvals.show`, `approvals.decide`, `day.inbox`, `day.accept-all`, `day.dismiss-all`, `day.reopen`, `day.accept`, `day.dismiss`, `day.answer`, `day.suggest`, `day.suggestions`, `signals`
+- **Stories** — `US-74`, `US-84`
+
+<a name="workday"></a>
+### Role-aware runner and workday orchestration
+
+**Work · Rank 15.** `/work`, `careerbrew day run --json`, `careerbrew day check --json`. [Workflow guide](agent-hosts.md).
+
+**Setup (4/5)** — Agent host, configured steps and any needed plugin access.
+
+- **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
+- **Stories** — `US-52`, `US-94`, `US-96`, `US-100`, `US-102`, `US-103`, `US-104`, `US-105`, `US-124`
+- **Skills** — `careerbrew-work-day`
+- **Agent commands** — `/work`
+
+<a name="prep"></a>
+### Targeted interview checks and story preparation
+
+**Learning · Rank 15.** `careerbrew prep check`, `careerbrew prep story`. [Workflow guide](practice.md).
+
+**Setup (1/5)** — A company, stage, interview context or story.
+
+- **Actions** — `prep.check`, `prep.story`, `jobs.interview-gaps`
+- **Stories** — `US-18`
+
+<a name="feed"></a>
+### Unified work feed and proactive follow-up
+
+**Work · Rank 15.** `careerbrew work feed show`, `careerbrew work live status`. [Workflow guide](integrations.md).
+
+**Setup (4/5)** — Approved sources and source or plugin setup.
+
+- **Actions** — `work.feed.show`, `work.feed.pull`, `work.feed.add`, `work.feed.transcript`, `work.feed.cycle`, `work.feed.mark`, `work.feed.rules`, `work.feed.retriage`, `work.feed.links`, `work.feed.research`, `work.feed.open`, `work.live.start`, `work.live.cycle`, `work.live.status`, `work.live.stop`, `work.team.add`, `work.team.remove`, `work.team.list`, `work.team.feed`, `draft.fit`, `draft.replace`, `draft.show`, `draft.check`, `draft.route`, `draft.judge`
+- **Stories** — `US-61`, `US-78`, `US-97`, `US-98`, `US-101`
+- **Skills** — `careerbrew-live-feed`
+
+<a name="surfaces"></a>
+### Browser controls and shared action catalog
+
+**Foundation · Rank 22.** Actions, `careerbrew actions --json`. [Workflow guide](web.md).
+
+**Setup (2/5)** — A running local web app or compatible agent host.
+
+- **Actions** — `actions`
+- **Web views** — `actions`
+- **Stories** — `US-35`, `US-53`, `US-64`, `US-72`, `US-73`, `US-75`, `US-76`
+
+<a name="setup"></a>
+### Install, start, settings and update
+
+**Foundation · Rank 22.** `/careerbrew`, `careerbrew config`, Setup. [Workflow guide](../INSTALL.md).
+
+**Setup (3/5)** — Local dependencies and machine role at first install.
+
+- **Actions** — `init`, `start`, `checklist`, `config.show`, `config.set`, `config.unset`, `machine.show`, `machine.new-user`, `machine.set`, `serve`, `changes`
+- **Web views** — `setup`
+- **Stories** — `US-01`, `US-29`, `US-30`
+- **Skills** — `careerbrew-start-session`
+- **Agent commands** — `/careerbrew`
+
+<a name="research"></a>
+### Interview research and common patterns
+
+**Job search · Rank 22.** Interviews, `careerbrew interview`, `careerbrew interview-patterns`. [Workflow guide](integrations.md).
+
+**Setup (1/5)** — Company or role. Fresh research needs source access.
+
+- **Actions** — `interview`, `interview-patterns`, `research.page`, `research.stale`
+- **Web views** — `interviews`
+- **Stories** — `US-17`, `US-26`, `US-32`, `US-33`
+- **Skills** — `careerbrew-company-research`, `careerbrew-browser-research`
+
+<a name="reports"></a>
+### Run reports and agent activity
+
+**Foundation · Rank 22.** Reports, `careerbrew report latest --json`, `careerbrew work agent show`. [Workflow guide](web.md).
+
+**Setup (1/5)** — A run or agent emits a record.
+
+- **Actions** — `report.latest`, `report.list`, `open`, `work.agent.event`, `work.agent.show`
+- **Web views** — `reports`
+- **Stories** — `US-58`, `US-67`, `US-91`
+
+<a name="learn"></a>
+### Codebase study, replay and tours
+
+**Learning · Rank 26.** `careerbrew learn start`, `careerbrew learn replay list`. [Workflow guide](learn.md).
+
+**Setup (3/5)** — Local checkout, suitable history or source links.
+
+- **Actions** — `learn.list`, `learn.start`, `learn.note`, `learn.concepts`, `learn.next`, `learn.answer`, `learn.status`, `learn.replay.list`, `learn.replay.start`, `learn.replay.check`, `learn.replay.measure`, `learn.tour.add`, `learn.tour.approve`, `learn.tour.export`
+- **Stories** — `US-80`, `US-83`
+- **Skills** — `careerbrew-learn-project`
+
+<a name="indie-run"></a>
+### Income bets, independent day and review
+
+**Indie · Rank 26.** `/work` indie track, `careerbrew indie review`. [Workflow guide](indie.md).
+
+**Setup (4/5)** — Personal projects, income goal, signals and active bets.
+
+- **Actions** — `indie.goal`, `indie.income`, `indie.scan`, `indie.bets`, `indie.bet`, `indie.decide`, `indie.measure`, `indie.review`, `indie.run`, `indie.end`, `peer.status`, `peer.experiment`
+- **Stories** — `US-112`, `US-113`, `US-114`
+- **Skills** — `careerbrew-indie`, `careerbrew-bet-options`
+
+<a name="drills"></a>
+### Interview drills and voice practice
+
+**Learning · Rank 26.** `careerbrew drill session`, `careerbrew drill speak`. [Workflow guide](practice.md).
+
+**Setup (3/5)** — Practice material. Voice needs local transcription setup.
+
+- **Actions** — `drill.next`, `drill.answer`, `drill.speak`, `drill.session`, `drill.progress`, `drill.list`
+- **Stories** — `US-05`, `US-06`, `US-57`
+- **Skills** — `careerbrew-interview-drill`, `careerbrew-interview-coach`
+
+<a name="switch"></a>
+### Staff-level switch plan, company shortlist and study schedule
+
+**Job search · Rank 26.** `/work` job-switch study track. [Workflow guide](../commands/work.md).
+
+**Setup (4/5)** — Personal role, target level, availability and fresh sources.
+
+- **Stories** — `US-121`, `US-122`, `US-123`
+- **Skills** — `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`
+
+<a name="notice"></a>
+### Actionable notifications
+
+**Work · Rank 30.** Notifications, `careerbrew notify status`. [Workflow guide](integrations.md).
+
+**Setup (3/5)** — Active feed or watched source and notification setup.
+
+- **Actions** — `notify.status`, `notify.check`, `notify.list`, `notify.act`, `notify.open`
+- **Web views** — `notifications`
+- **Stories** — `US-62`
+
+<a name="project-explain"></a>
+### Project explanation and PRD
+
+**Work · Rank 30.** `careerbrew work project explain`, `careerbrew work project prd`. [Workflow guide](learn.md).
+
+**Setup (2/5)** — A tracked project and evidence sources.
+
+- **Actions** — `work.project.explain`, `work.project.prd`
+- **Stories** — `US-56`
+- **Skills** — `careerbrew-project-explainer`
+
+<a name="job-mail"></a>
+### Recruiter and interview mail triage
+
+**Job search · Rank 30.** `careerbrew mail scan`. [Workflow guide](integrations.md).
+
+**Setup (3/5)** — Personal role and authorized mailbox access.
+
+- **Actions** — `mail.scan`
+- **Stories** — `US-21`
+- **Skills** — `careerbrew-inbox-triage`
+
+<a name="review-ask"></a>
+### Review requests
+
+**Work · Rank 30.** `careerbrew work review-ask`. [Workflow guide](integrations.md).
+
+**Setup (3/5)** — GitHub access and repository rules or reviewer configuration.
+
+- **Actions** — `work.review-ask`
+- **Stories** — `US-90`
+
+<a name="task"></a>
+### Task ranking, focus and impact
+
+**Work · Rank 30.** `careerbrew work focus`, `careerbrew work task`, `careerbrew work impact`. [Workflow guide](feedback-signals.md).
+
+**Setup (2/5)** — Tasks, project context and impact estimates.
+
+- **Actions** — `work.focus`, `work.task-set`, `work.impact`, `work.task`, `work.done`
+- **Stories** — `US-10`, `US-87`
+
+<a name="review"></a>
+### Weekly review and time saved
+
+**Cross-track · Rank 30.** Review, `careerbrew review`, `careerbrew metrics time-saved`. [Workflow guide](metrics.md).
+
+**Setup (2/5)** — Baseline and outcome records for meaningful comparisons.
+
+- **Actions** — `review`, `metrics.weekly`, `metrics.time-saved`, `time.baseline`
+- **Web views** — `review`
+- **Stories** — `US-11`, `US-31`, `US-86`
+- **Skills** — `careerbrew-weekly-review`
+
+<a name="gains"></a>
+### Career gains with blind judges
+
+**Cross-track · Rank 36.** `careerbrew career gains`. [Workflow guide](indie.md).
+
+**Setup (3/5)** — A real outcome, evidence and judge inputs.
+
+- **Actions** — `career.gain.add`, `career.gain.judge`, `career.gains`
+- **Stories** — `US-120`
+- **Skills** — `careerbrew-career-gains`
+
+<a name="cards"></a>
+### Flashcards and public deck
+
+**Learning · Rank 36.** Practice, `careerbrew cards review`. [Workflow guide](practice.md).
+
+**Setup (2/5)** — Practice deck. Publishing needs a public-content check.
+
+- **Actions** — `cards.review`, `cards.next`, `cards.grade`, `cards.add`, `cards.stats`, `cards.unsuspend`, `cards.explain-queue`, `cards.publish`, `cards.public-check`
+- **Web views** — `practice`
+- **Stories** — `US-39`, `US-44`
+- **Skills** — `careerbrew-card-explainer`
+
+<a name="goals"></a>
+### Goals, teacher and learning feedback
+
+**Learning · Rank 36.** Goals, Teach me, `careerbrew teach next`. [Workflow guide](practice.md).
+
+**Setup (2/5)** — An owner-set goal and learning context.
+
+- **Actions** — `goals.show`, `goals.set`, `goals.add-long-term`, `teach.next`, `teach.improvements`, `teach.feedback`
+- **Web views** — `goals`, `teach`
+- **Stories** — `US-45`, `US-47`, `US-49`
+- **Skills** — `careerbrew-teacher`
+
+<a name="sessions"></a>
+### Project sessions and claims
+
+**Work and Indie · Rank 36.** `careerbrew work session list`, `careerbrew work claim list`. [Workflow guide](agent-hosts.md).
+
+**Setup (3/5)** — Agent host controls or sequential fallback and tracked projects.
+
+- **Actions** — `work.session.open`, `work.session.list`, `work.session.ask`, `work.session.handoff`, `work.session.end`, `work.claim.take`, `work.claim.release`, `work.claim.list`
+- **Stories** — `US-107`
+
+<a name="exercises"></a>
+### Coding exercises
+
+**Learning · Rank 40.** `careerbrew exercises list`, `careerbrew exercises submit`. [Workflow guide](practice.md).
+
+**Setup (3/5)** — Language tools and exercise files.
+
+- **Actions** — `exercises.check`, `exercises.list`, `exercises.sync`, `exercises.submit`
+- **Stories** — `US-46`
+
+<a name="quality"></a>
+### Checkup, repo health and quality checks
+
+**Maintainer · Rank 41.** `/careerbrew-checkup`, `/careerbrew-grind`, `careerbrew checkup`. [Workflow guide](ci.md).
+
+**Setup (3/5)** — Contributor checkout, and hosted CI where applicable.
+
+- **Actions** — `checkup`, `report.public`
+- **Stories** — `US-27`, `US-34`, `US-66`, `US-79`, `US-111`
+- **Skills** — `careerbrew-best-practices`
+- **Agent commands** — `/careerbrew-checkup`, `/careerbrew-grind`
+
+<a name="notion"></a>
+### Notion import and local library
+
+**Learning · Rank 41.** Library, `careerbrew import notion`. [Workflow guide](practice.md).
+
+**Setup (3/5)** — Notion access and an export or connector.
+
+- **Actions** — `import.notion`, `library.list`, `library.show`
+- **Web views** — `library`
+- **Stories** — `US-38`
+- **Skills** — `careerbrew-notion-import`
+
+<a name="metrics"></a>
+### Opt-in team and field signals
+
+**Maintainer · Rank 41.** `careerbrew telemetry status`, `careerbrew metrics field`. [Workflow guide](observability.md).
+
+**Setup (3/5)** — Consent and role/policy eligibility.
+
+- **Actions** — `telemetry.status`, `telemetry.on`, `telemetry.off`, `telemetry.send`, `telemetry.users`, `telemetry.record-install`, `metrics.field`
+- **Stories** — `US-54`, `US-89`
