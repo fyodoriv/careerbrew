@@ -1,0 +1,561 @@
+//! rust-29j: more Work and Dashboard routes the native front answers itself.
+//!
+//! Each answer below is `src/careerbrew/server.py`'s answer for the same
+//! route, for the data shapes it reads the same way here:
+//!
+//! - `GET /api/feed/asks` with a work feed that holds no events;
+//! - `GET /api/indie` with no live bet (none, or only killed ones), no goal
+//!   file, and income rows that each name a month and an amount;
+//! - `POST /api/promises/<name>/done|dropped` (`promises.close`), then the
+//!   Commitments view;
+//! - `POST /api/notifications/<id>/<action>` (`notify.act` from the browser)
+//!   when the notifications view itself is native (no suggestion, a feed with
+//!   no events), then that view.
+//!
+//! Any other data shape returns None, and the request goes to the Python
+//! handler unchanged. Every write happens only after every check passed, so
+//! a forwarded request never finds half of a change.
+
+use crate::json::{self, J};
+use crate::views::{effective_values, Answer};
+use crate::work_views::{clock_ok, make_dirs, read_stored, truthy, unique};
+use careerbrew_vault::canon::Canon;
+use careerbrew_vault::transfer::Context;
+use chrono::{DateTime, Datelike, Duration, FixedOffset, TimeZone, Utc};
+use serde_json::Value;
+
+use crate::acts::pyyaml;
+
+type Pairs = Vec<(Canon, Canon)>;
+
+/// `server.ASKS_LIMIT`.
+const ASKS_LIMIT: i64 = 1000;
+
+/// The GET routes this module answers (or forwards when the data needs Python).
+pub fn serves(path: &str) -> bool {
+    matches!(path, "/api/feed/asks" | "/api/indie")
+}
+
+/// A route Python's response cache marks (`X-Careerbrew-Cache: miss` on a rebuild).
+pub fn cached(path: &str) -> bool {
+    path == "/api/feed/asks"
+}
+
+/// The view of one served GET route; None forwards the request.
+pub fn get(ctx: &Context, path: &str) -> Option<Answer> {
+    match path {
+        "/api/feed/asks" => feed_asks(ctx).map(Ok),
+        "/api/indie" => indie(ctx).map(Ok),
+        _ => None,
+    }
+}
+
+/// A POST this module may answer: `/api/promises/<name>/done|dropped` or
+/// `/api/notifications/<id>/<read|accept|dismiss|snooze>`.
+pub fn posts(path: &str) -> bool {
+    target(path).is_some()
+}
+
+/// The answer of one served POST; None forwards the request.
+pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
+    match target(path)? {
+        ("promises", name, how) => promise_close(ctx, name, how),
+        ("notifications", id, action) => notify_act(ctx, id, action),
+        _ => None,
+    }
+}
+
+/// `(route, name, action)` for a served POST path. Python reads the name as
+/// `path.split("/")[3]` and unquotes it; a name with an escape, outside
+/// printable ASCII, or a path with more parts goes to Python.
+fn target(path: &str) -> Option<(&str, &str, &str)> {
+    let parts: Vec<&str> = path.split('/').collect();
+    let ["", "api", route, name, action] = parts.as_slice() else {
+        return None;
+    };
+    let known = match *route {
+        "promises" => matches!(*action, "done" | "dropped"),
+        "notifications" => matches!(*action, "read" | "accept" | "dismiss" | "snooze"),
+        _ => false,
+    };
+    let plain_name = !name.is_empty()
+        && name
+            .bytes()
+            .all(|b| (0x21..0x7f).contains(&b) && b != b'%' && b != b'?' && b != b'#');
+    (known && plain_name).then_some((*route, *name, *action))
+}
+
+// ---------- shared helpers ----------
+
+fn text(s: &str) -> Canon {
+    Canon::Str(s.to_owned())
+}
+
+fn int(n: i64) -> Canon {
+    Canon::Int(n.into())
+}
+
+/// Every map in the value has distinct string keys, so Python reads it as
+/// stored (a repeated key would keep only its last value there).
+fn all_unique(value: &Canon) -> bool {
+    match value {
+        Canon::Map(pairs) => unique(pairs) && pairs.iter().all(|(_, v)| all_unique(v)),
+        Canon::List(items) => items.iter().all(all_unique),
+        _ => true,
+    }
+}
+
+fn mget<'a>(pairs: &'a [(Canon, Canon)], key: &str) -> Option<&'a Canon> {
+    pairs
+        .iter()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
+        .map(|(_, v)| v)
+}
+
+/// `d[key] = value`: in place when the key is there, else at the end.
+fn set(pairs: &mut Pairs, key: &str, value: Canon) {
+    match pairs
+        .iter_mut()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
+    {
+        Some(slot) => slot.1 = value,
+        None => pairs.push((text(key), value)),
+    }
+}
+
+fn value_of<'a>(values: &'a [(String, Value)], key: &str) -> Option<&'a Value> {
+    values.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+}
+
+/// `dt.isoformat(timespec="seconds")` for an aware time.
+fn iso_seconds(at: DateTime<FixedOffset>) -> String {
+    at.format("%Y-%m-%dT%H:%M:%S%:z").to_string()
+}
+
+/// A stored JSON-lines file: its rows, an empty list when absent, None for
+/// a non-file or a line Python could not read.
+fn jsonl(ctx: &Context, rel: &str) -> Option<Vec<Canon>> {
+    let path = ctx.root.join(rel);
+    match std::fs::symlink_metadata(&path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
+        Err(_) => return None,
+        Ok(meta) if !meta.is_file() => return None,
+        Ok(_) => {}
+    }
+    ctx.store().read_jsonl(&path, true).ok()
+}
+
+fn emit(ctx: &Context, event: &str, fields: Vec<(&str, Canon)>) {
+    crate::server::emit(&ctx.root, event, fields);
+}
+
+// ---------- GET /api/feed/asks ----------
+
+/// `server.feed_asks(count)` for a feed with no events: no ask to list,
+/// nothing closed today, whatever the `limit` query asks for.
+fn feed_asks(ctx: &Context) -> Option<J> {
+    if !clock_ok(ctx) {
+        return None;
+    }
+    let values = effective_values(ctx)?;
+    // `feed.work_hours()` and `project_priority.entries()` read these.
+    for key in ["work_start", "work_end"] {
+        let Value::String(hhmm) = value_of(&values, key)? else {
+            return None;
+        };
+        chrono::NaiveTime::parse_from_str(hhmm, "%H:%M").ok()?;
+    }
+    let Value::Array(days) = value_of(&values, "work_days")? else {
+        return None;
+    };
+    if !days.iter().all(Value::is_i64) {
+        return None;
+    }
+    match value_of(&values, "project_priority") {
+        None | Some(Value::Null) | Some(Value::Array(_)) => {}
+        Some(_) => return None,
+    }
+    let hours = value_of(&values, "feed_ask_overdue_hours")?.as_i64()?;
+    make_dirs(ctx, &["work", "work/feed"])?;
+    if !jsonl(ctx, "work/feed/events.jsonl")?.is_empty() {
+        return None;
+    }
+    Some(json::obj(vec![
+        ("asks", J::List(Vec::new())),
+        ("total", J::Int(0)),
+        ("limit", J::Int(ASKS_LIMIT)),
+        ("events", J::Int(0)),
+        ("overdue_hours", J::Int(hours)),
+        ("closed_today", J::Int(0)),
+    ]))
+}
+
+// ---------- GET /api/indie ----------
+
+/// `indie_dashboard.board()` with no live bet: no project rows, empty totals,
+/// and the income goal's progress with no goal set.
+fn indie(ctx: &Context) -> Option<J> {
+    if !clock_ok(ctx) {
+        return None;
+    }
+    make_dirs(ctx, &["indie"])?;
+    jsonl(ctx, "indie/measures.jsonl")?;
+    jsonl(ctx, "indie/days.jsonl")?;
+    let bets = read_stored(ctx, "indie/bets.yaml", true)?;
+    match &bets {
+        Canon::Null => {}
+        Canon::Map(top) if unique(top) => match mget(top, "bets") {
+            None => {}
+            Some(Canon::Map(all)) if unique(all) => {
+                for (_, b) in all {
+                    let Canon::Map(b) = b else { return None };
+                    if !unique(b)
+                        || !matches!(mget(b, "state"), Some(Canon::Str(s)) if s == "killed")
+                    {
+                        return None;
+                    }
+                }
+            }
+            Some(_) => return None,
+        },
+        Canon::Map(_) => return None,
+        other if !truthy(other) => {}
+        _ => return None,
+    }
+    if !matches!(read_stored(ctx, "indie/goal.yaml", true)?, Canon::Null) {
+        return None;
+    }
+    let mut months: Vec<String> = Vec::new();
+    for row in jsonl(ctx, "indie/income.jsonl")? {
+        let Canon::Map(row) = row else { return None };
+        if !unique(&row) {
+            return None;
+        }
+        let Some(Canon::Str(month)) = mget(&row, "month") else {
+            return None;
+        };
+        match mget(&row, "amount") {
+            Some(Canon::Int(_)) => {}
+            Some(Canon::Float(f)) if f.is_finite() => {}
+            _ => return None,
+        }
+        if !months.contains(month) {
+            months.push(month.clone());
+        }
+    }
+    let at = crate::token::local_now(ctx);
+    let first = at.date_naive().with_day(1)?;
+    let last = (first - Duration::days(1)).format("%Y-%m").to_string();
+    emit(
+        ctx,
+        "indie.dashboard",
+        vec![
+            ("projects", int(0)),
+            ("cached", int(0)),
+            ("unknown", int(0)),
+            ("refresh", int(0)),
+        ],
+    );
+    let totals = json::obj(vec![
+        ("projects", J::Int(0)),
+        ("users", J::Null),
+        ("mrr", J::Null),
+        ("revenue", J::Null),
+        ("open_source", J::Int(0)),
+        ("ci_green", J::Int(0)),
+        ("rust", J::Int(0)),
+        ("open_tasks", J::Int(0)),
+        ("outcomes", J::Int(0)),
+        ("agent_hours", J::Null),
+        ("needs_you", J::Int(0)),
+    ]);
+    let goal = json::obj(vec![
+        ("set", J::Bool(false)),
+        ("by", json::s("")),
+        ("month", json::s(last)),
+        ("percent", J::Null),
+        ("previous_percent", J::Null),
+        ("months_recorded", J::Int(months.len() as i64)),
+    ]);
+    Some(json::obj(vec![
+        ("generated_at", json::s(iso_seconds(at))),
+        ("projects", J::List(Vec::new())),
+        ("totals", totals),
+        ("cache_hours", J::Num("6.0".into())),
+        ("goal", goal),
+    ]))
+}
+
+// ---------- POST /api/promises/<name>/<done|dropped> ----------
+
+const PROJECTS: &str = "work/projects.yaml";
+
+/// The stored projects file as `projects._load()` reads it: the top map and
+/// its `projects` map. None for any shape Python would read differently.
+fn load_projects(ctx: &Context) -> Option<(Pairs, Pairs)> {
+    let top = read_stored(ctx, PROJECTS, true)?;
+    if !all_unique(&top) {
+        return None;
+    }
+    let top = match top {
+        Canon::Map(pairs) => pairs,
+        other if !truthy(&other) => Vec::new(),
+        _ => return None,
+    };
+    let projects = match mget(&top, "projects") {
+        None => Vec::new(),
+        Some(Canon::Map(pairs)) => pairs.clone(),
+        Some(other) if !truthy(other) => Vec::new(),
+        Some(_) => return None,
+    };
+    Some((top, projects))
+}
+
+/// `promises.close(name, how)`, then `promises_view()`.
+fn promise_close(ctx: &Context, name: &str, how: &str) -> Option<Answer> {
+    if !clock_ok(ctx) {
+        return None;
+    }
+    // The answer is the Commitments view: it must be one this front builds.
+    crate::work_views::promises(ctx)?;
+    make_dirs(ctx, &["work"])?;
+    let (_, projects) = load_projects(ctx)?;
+    // `promises._get(name)`.
+    let found = match mget(&projects, name) {
+        None => false,
+        Some(p) if !truthy(p) => false,
+        Some(Canon::Map(p)) => matches!(mget(p, "kind"), Some(Canon::Str(k)) if k == "promise"),
+        Some(_) => return None,
+    };
+    if !found {
+        return Some(Err((
+            400,
+            format!("no promise {name} (see: careerbrew work promise list)"),
+        )));
+    }
+    let archived_at = iso_seconds(crate::token::now(ctx).with_timezone(&Utc).fixed_offset());
+    let path = ctx.root.join(PROJECTS);
+    // `projects.close_promise` under `projects.locked()`: load again, change, save.
+    let saved = careerbrew_vault::lock::with_lock(&path, || -> Option<()> {
+        let (_, mut projects) = load_projects(ctx)?;
+        let slot = projects
+            .iter_mut()
+            .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))?;
+        let Canon::Map(p) = &mut slot.1 else {
+            return None;
+        };
+        let mut promise: Pairs = match mget(p, "promise") {
+            None => Vec::new(),
+            Some(Canon::Map(pr)) => pr
+                .iter()
+                .filter(|(k, _)| {
+                    !matches!(k, Canon::Str(k) if k == "pm_removed" || k == "manual_kept_day")
+                })
+                .cloned()
+                .collect(),
+            Some(other) if !truthy(other) => Vec::new(),
+            Some(_) => return None,
+        };
+        set(&mut promise, "closed", text(how));
+        set(p, "promise", Canon::Map(promise));
+        set(p, "archived_at", text(&archived_at));
+        let written =
+            pyyaml::safe_dump(&Canon::Map(vec![(text("projects"), Canon::Map(projects))]))?;
+        ctx.store().write_text(&path, &written).ok()
+    })
+    .ok()?;
+    saved?;
+    emit(
+        ctx,
+        "work.promise",
+        vec![
+            ("status", text("ok")),
+            ("action", text(how)),
+            ("count", int(1)),
+        ],
+    );
+    Some(match crate::work_views::promises(ctx) {
+        Some(view) => Ok(view),
+        None => Err((
+            500,
+            "the promise is closed, but its view did not build".into(),
+        )),
+    })
+}
+
+// ---------- POST /api/notifications/<id>/<action> ----------
+
+const NOTIFICATIONS: &str = "day/notifications.json";
+const OPEN: [&str; 3] = ["new", "snoozed", "read"];
+
+/// `notify.load()`: the stored items and pop-ups, each a list of maps.
+fn notify_state(ctx: &Context) -> Option<(Vec<Pairs>, Vec<Canon>)> {
+    let stored = read_stored(ctx, NOTIFICATIONS, false)?;
+    if !all_unique(&stored) {
+        return None;
+    }
+    let top = match stored {
+        Canon::Map(pairs) => pairs,
+        other if !truthy(&other) => Vec::new(),
+        _ => return None,
+    };
+    let items = match mget(&top, "items") {
+        None => Vec::new(),
+        Some(Canon::List(items)) => items
+            .iter()
+            .map(|item| match item {
+                Canon::Map(pairs) => Some(pairs.clone()),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?,
+        Some(_) => return None,
+    };
+    let popups = match mget(&top, "popups") {
+        None => Vec::new(),
+        Some(Canon::List(popups)) => popups.clone(),
+        Some(_) => return None,
+    };
+    Some((items, popups))
+}
+
+/// `now + timedelta(minutes=m)` as Python adds it to `calendar.now()`: on a
+/// fixed offset for a pinned clock with one, else wall time in the zone.
+/// None when the wall time falls in a gap or a fold.
+fn later(ctx: &Context, now: DateTime<FixedOffset>, minutes: i64) -> Option<DateTime<FixedOffset>> {
+    let fixed = std::env::var("CAREERBREW_NOW")
+        .ok()
+        .filter(|v| !v.is_empty())
+        .and_then(|v| crate::token::parse_iso(&v))
+        .is_some_and(|(_, offset)| offset.is_some());
+    if fixed {
+        return Some(now + Duration::minutes(minutes));
+    }
+    let zone: chrono_tz::Tz = crate::token::zone_name(ctx).parse().ok()?;
+    let wall = now.naive_local() + Duration::minutes(minutes);
+    zone.from_local_datetime(&wall)
+        .single()
+        .map(|at| at.fixed_offset())
+}
+
+/// `notify.act(nid, action, via="ui")`, then `notify.view()`.
+fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
+    if !clock_ok(ctx) {
+        return None;
+    }
+    // The answer is the notifications view: it must be one this front builds
+    // (no suggestion, so `accept` never reaches the inbox).
+    crate::views::notifications_get(ctx)?;
+    let values = effective_values(ctx)?;
+    let snooze_minutes = value_of(&values, "notify_snooze_minutes")?.as_i64()?;
+    let now = crate::token::local_now(ctx);
+    let stamp = iso_seconds(now);
+    let until = if action == "snooze" {
+        iso_seconds(later(ctx, now, snooze_minutes)?)
+    } else {
+        String::new()
+    };
+    make_dirs(ctx, &["day"])?;
+    let path = ctx.root.join(NOTIFICATIONS);
+    let outcome = careerbrew_vault::lock::with_exact_lock(
+        &ctx.root.join("day/notifications.lock"),
+        || -> Option<Result<(), String>> {
+            let (mut items, popups) = notify_state(ctx)?;
+            for item in &items {
+                let Some(Canon::Str(_)) = mget(item, "id") else {
+                    return None;
+                };
+            }
+            let Some(index) = items
+                .iter()
+                .position(|x| matches!(mget(x, "id"), Some(Canon::Str(id)) if id == nid))
+            else {
+                return Some(Err(format!(
+                    "no notification {nid} (see: careerbrew notify list)"
+                )));
+            };
+            let r = &mut items[index];
+            let Some(Canon::Str(status)) = mget(r, "status").cloned() else {
+                return None;
+            };
+            let Some(Canon::Str(kind)) = mget(r, "kind") else {
+                return None;
+            };
+            if kind == "suggestion" {
+                return None;
+            }
+            let open = OPEN.contains(&status.as_str());
+            if action != "read" && !open {
+                return Some(Err(format!("{nid} is already {status}")));
+            }
+            if action == "accept" {
+                return Some(Err(format!(
+                    "{nid} is not a suggestion: open it, snooze it, or dismiss it"
+                )));
+            }
+            // `set(r.get("held_refs") or []) | set(r.get("snoozed_until_by_ref") or {})`
+            // must not raise, though the browser's empty selection never uses it.
+            match mget(r, "held_refs") {
+                None | Some(Canon::Null) => {}
+                Some(Canon::List(refs)) if refs.iter().all(|x| matches!(x, Canon::Str(_))) => {}
+                Some(other) if !truthy(other) => {}
+                Some(_) => return None,
+            }
+            match mget(r, "snoozed_until_by_ref") {
+                None | Some(Canon::Null) | Some(Canon::Map(_)) => {}
+                Some(other) if !truthy(other) => {}
+                Some(_) => return None,
+            }
+            match action {
+                "read" => {
+                    if open {
+                        set(r, "status", text("read"));
+                    }
+                }
+                "snooze" => {
+                    let mut snoozes = match mget(r, "snoozes") {
+                        None => Vec::new(),
+                        Some(Canon::List(items)) => items.clone(),
+                        Some(_) => return None,
+                    };
+                    set(r, "status", text("snoozed"));
+                    set(r, "snooze_until", text(&until));
+                    set(r, "popup", Canon::Null);
+                    snoozes.push(text(&stamp));
+                    let keep = snoozes.len().saturating_sub(10);
+                    set(r, "snoozes", Canon::List(snoozes.split_off(keep)));
+                }
+                _ => {
+                    set(r, "status", text("dismissed"));
+                    set(r, "resolved", text("dismissed"));
+                }
+            }
+            set(r, "acted_at", text(&stamp));
+            set(r, "updated_at", text(&stamp));
+            let state = Canon::Map(vec![
+                (
+                    text("items"),
+                    Canon::List(items.into_iter().map(Canon::Map).collect()),
+                ),
+                (text("popups"), Canon::List(popups)),
+            ]);
+            ctx.store().write_json_if_changed(&path, &state).ok()?;
+            Some(Ok(()))
+        },
+    )
+    .ok()??;
+    if let Err(message) = outcome {
+        return Some(Err((400, message)));
+    }
+    emit(
+        ctx,
+        "notify.act",
+        vec![("status", text(action)), ("source_kind", text("ui"))],
+    );
+    Some(match crate::views::notifications_get(ctx) {
+        Some(view) => Ok(view),
+        None => Err((
+            500,
+            "the notification changed, but its view did not build".into(),
+        )),
+    })
+}

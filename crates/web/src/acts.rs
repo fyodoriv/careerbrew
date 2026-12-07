@@ -37,7 +37,7 @@ use std::path::{Path, PathBuf};
 
 #[allow(dead_code)]
 #[path = "../../cbcli/src/pyyaml.rs"]
-mod pyyaml;
+pub(crate) mod pyyaml;
 
 type Body = Map<String, Value>;
 type Pairs = Vec<(Canon, Canon)>;

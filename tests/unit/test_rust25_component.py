@@ -394,6 +394,59 @@ def test_work_views_answer_like_python_with_no_python_at_all(candidate: Path, tm
     assert answer["time-saved-empty"]["body"]["weeks"] == []
 
 
+# rust-29j: more Work and Dashboard routes the native front answers itself (crates/web/src/work_rest.rs).
+WORK_REST = {
+    "feed-asks-empty": 200,
+    "feed-asks-limit": 200,
+    "indie-empty": 200,
+    "indie-killed-bets": 200,
+    "promises-close-done": 200,
+    "promises-close-dropped": 200,
+    "promises-close-no-block": 200,
+    "promises-close-unknown": 400,
+    "promises-close-not-promise": 400,
+    "notifications-act-read": 200,
+    "notifications-act-snooze": 200,
+    "notifications-act-dismiss": 200,
+    "notifications-act-read-closed": 200,
+    "notifications-act-accept-dm": 400,
+    "notifications-act-already": 400,
+    "notifications-act-unknown": 400,
+}
+
+
+def test_work_rest_answers_and_writes_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """rust-29j: each served route answers, writes its files and leaves its event rows like Python, with no Python on hand."""
+    assert set(WORK_REST) <= NATIVE
+    env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
+    actual = by_case(run([str(candidate), "--all"], native_env))
+    for case, status in WORK_REST.items():
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["status"] == status, case
+    answer = {case: json.loads(actual[case]) for case in WORK_REST}
+    names = {case: [e["event"] for e in a["events"] if e["event"] not in PLUMBING_EVENTS] for case, a in answer.items()}
+    assert ["x-careerbrew-cache", "miss"] in answer["feed-asks-limit"]["headers"]
+    assert answer["feed-asks-limit"]["body"] == {"asks": [], "total": 0, "limit": 1000, "events": 0, "overdue_hours": 12, "closed_today": 0}
+    indie = answer["indie-killed-bets"]["body"]
+    assert (indie["projects"], indie["generated_at"], indie["goal"]["month"], indie["goal"]["months_recorded"]) == ([], "2026-11-20T10:00:00+00:00", "2026-10", 2)
+    assert names["indie-empty"] == ["indie.dashboard"]
+    done = answer["promises-close-done"]
+    assert [p["name"] for p in done["body"]["promises"]] == ["gamma", "beta"]
+    assert "    promise:\n      due: '2026-11-18'\n" in done["files"]["work/projects.yaml"]
+    assert "pm_removed" not in done["files"]["work/projects.yaml"]
+    assert "closed: done\n    title: send the numbers\n    archived_at: '2026-11-20T10:00:00+00:00'\n" in done["files"]["work/projects.yaml"]
+    assert names["promises-close-done"] == ["work.promise", "web.act"]
+    assert answer["promises-close-unknown"]["body"] == {"error": "no promise nobody (see: careerbrew work promise list)"}
+    assert names["promises-close-unknown"] == ["web.act"]
+    snoozed = json.loads(answer["notifications-act-snooze"]["files"]["day/notifications.json"])["items"][2]
+    assert (snoozed["status"], snoozed["snooze_until"], snoozed["snoozes"]) == ("snoozed", "2026-11-20T11:00:00+00:00", ["2026-11-19T10:00:00+00:00", "2026-11-20T10:00:00+00:00"])
+    assert names["notifications-act-snooze"] == ["notify.act", "web.act"]
+    assert answer["notifications-act-already"]["body"] == {"error": "n2 is already dismissed"}
+    assert answer["notifications-act-unknown"]["body"] == {"error": "no notification n9 (see: careerbrew notify list)"}
+
+
 def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_path: Path) -> None:
     """rust-28i: with the event log on, each case writes the same content-free rows (`web.api`, `web.view`, ...)."""
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
@@ -415,6 +468,8 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
             ("priority-empty", "priority"),
             ("promises-empty", "promises"),
             ("checklist-empty", "checklist"),
+            ("feed-asks-empty", "feed.asks"),
+            ("indie-empty", "indie"),
         )
     }
     assert json.loads(actual["actions-catalog"])["events"][0] == {"cached": False, "event": "web.api", "route": "actions", "status": "ok"}
