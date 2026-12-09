@@ -1,0 +1,76 @@
+name: career-ops drift
+
+# careerbrew wraps career-ops (docs/career-ops.md, US-126). This weekly job reads
+# the newest career-ops release, lists its features, and compares them with
+# config/career-ops.yaml. When the release adds or drops a feature careerbrew
+# does not map, it files one task issue (label tasks.md), so the wrapper keeps
+# every upstream feature. Moving the pin is then a normal PR:
+# `careerbrew ops coverage --checkout <dir> --write-lock`, map each new feature,
+# bump tag and commit. It never changes the repo itself.
+
+on:
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: career-ops-drift
+  cancel-in-progress: false
+
+env:
+  # Never send usage data from a runner: an empty key means nothing is sent.
+  CAREERBREW_POSTHOG_KEY: ""
+  DO_NOT_TRACK: "1"
+
+jobs:
+  drift:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: false
+          python-version: "3.12.16"
+
+      - name: Python packages
+        run: uv sync --locked
+
+      - name: Compare the newest career-ops release with the manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh api repos/career-ops-hq/career-ops/releases/latest --jq .tag_name)"
+          dir="$RUNNER_TEMP/career-ops"
+          git clone --quiet --depth 1 --branch "$tag" https://github.com/career-ops-hq/career-ops.git "$dir"
+          export CAREERBREW_HOME="$RUNNER_TEMP/home"
+          set +e
+          uv run careerbrew ops coverage --checkout "$dir" > "$RUNNER_TEMP/coverage.txt" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/coverage.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$rc" -eq 0 ] && exit 0
+          title="career-ops $tag: map its new features in careerbrew"
+          if gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq 'length' | grep -qx 0; then
+            {
+              echo "- **ID**: career-ops-drift-$tag"
+              echo "- **Details**: career-ops $tag has features config/career-ops.yaml does not map (lines below). Move the pin: \`careerbrew ops coverage --checkout <clone of $tag> --write-lock\`, give each new feature via run, mode, or skip with a why, update tag and commit, and check docs/career-ops.md."
+              echo "- **Hypothesis**: mapping every feature keeps careerbrew a full wrapper of career-ops."
+              echo "- **Measurement**: \`uv run careerbrew ops coverage\` (exit 0, 0 unmapped)."
+              echo "- **Success**: 0 unmapped and 0 stale for $tag."
+              echo "- **Pivot**: a feature careerbrew cannot run gets via skip with a why, never a careerbrew copy."
+              echo "- **Anchor**: docs/VISION.md (wrap the best tool that fits); docs/career-ops.md."
+              echo
+              echo '```'
+              cat "$RUNNER_TEMP/coverage.txt"
+              echo '```'
+            } > "$RUNNER_TEMP/body.md"
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/body.md" --label tasks.md --label priority/P1
+          fi

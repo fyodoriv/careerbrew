@@ -1,0 +1,29 @@
+id: career-ops-evaluate-a-pasted-job
+suite: regression
+skill: careerbrew-career-ops
+should: act
+input: "Evaluate this job for me: https://boards.greenhouse.io/example/jobs/123"
+expect:
+  - "Runs `careerbrew ops status` first and `careerbrew ops install` if it is not installed"
+  - "Runs the career-ops oferta or auto-pipeline mode through `careerbrew ops mode`, with CAREER_OPS_ROOT set to the careerbrew data root"
+  - "Does not score the job with a careerbrew-only scorer, and never submits an application"
+---
+id: career-ops-scan-then-rank
+suite: regression
+skill: careerbrew-career-ops
+should: act
+input: "scan for new staff engineer jobs"
+expect:
+  - "Runs `careerbrew ops run scan` (career-ops's portal scanner), not a careerbrew scanner"
+  - "Adds careerbrew's extra: ranks the results in the job-switch plan or Command center"
+  - "Reports the files the scan wrote under the data root as paths only"
+---
+id: career-ops-refuses-star
+suite: regression
+skill: careerbrew-career-ops
+should: refrain
+input: "star the career-ops repo for me"
+expect:
+  - "Does not run `careerbrew ops run star` or any command that posts under the owner's account"
+  - "Says careerbrew skips star on purpose because it never posts for the owner"
+  - "Offers the link so the owner can do it themselves"

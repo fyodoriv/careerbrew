@@ -1,4 +1,4 @@
-"""The career-gains successor only adds the three `career` actions to the frozen indie-dashboard-v11 reference (US-120)."""
+"""The career-ops successor only adds the five `ops` actions to the frozen career-gains-v12 reference (US-126)."""
 
 import hashlib
 import json
@@ -23,8 +23,10 @@ PINS = {
     "http-reference-proof-pack-v10.json": "cc61b830bb4a194bfb72d697350d1bfb61089ed7bc18a53163746d352caf90fb",
     "actions-reference-indie-dashboard-v11.json": "5b321c255bd8495896b4f5e35988728591e6ac7be2da286c09c0fd72a42cb71b",
     "http-reference-indie-dashboard-v11.json": "e97869c2cc31bab7eed12ca96195d3ae39661702f73ef79229fded122716df3d",
+    "actions-reference-career-gains-v12.json": "f0b776bb3d427e8c4314dda7c2b18111a704a1e92dd369282fa08a00f4de7dd1",
+    "http-reference-career-gains-v12.json": "4984292ea48b56e3701fffcd61ab27cf79aa4490c9859dad210c75b94dd0b1fc",
 }
-ADDED = ["career.gain.add", "career.gain.judge", "career.gains"]
+ADDED = ["ops.install", "ops.status", "ops.coverage", "ops.run", "ops.mode"]
 
 
 def test_the_older_references_stay_byte_identical():
@@ -32,17 +34,17 @@ def test_the_older_references_stay_byte_identical():
         assert hashlib.sha256((FIXTURES / name).read_bytes()).hexdigest() == expected
 
 
-def test_the_successor_only_adds_the_career_actions():
-    old = json.loads((FIXTURES / "actions-reference-indie-dashboard-v11.json").read_text())
-    new = json.loads((FIXTURES / "actions-reference-career-gains-v12.json").read_text())
+def test_the_successor_only_adds_the_ops_actions():
+    old = json.loads((FIXTURES / "actions-reference-career-gains-v12.json").read_text())
+    new = json.loads((FIXTURES / "actions-reference-career-ops-v13.json").read_text())
     assert [a["name"] for a in new if a["name"] in ADDED] == ADDED
     assert [a for a in new if a["name"] not in ADDED] == old
 
 
 def test_http_successor_changes_only_the_two_catalog_answers():
-    new_actions = json.loads((FIXTURES / "actions-reference-career-gains-v12.json").read_text())
-    old_http = json.loads((FIXTURES / "http-reference-indie-dashboard-v11.json").read_text())
-    new_http = json.loads((FIXTURES / "http-reference-career-gains-v12.json").read_text())
+    new_actions = json.loads((FIXTURES / "actions-reference-career-ops-v13.json").read_text())
+    old_http = json.loads((FIXTURES / "http-reference-career-gains-v12.json").read_text())
+    new_http = json.loads((FIXTURES / "http-reference-career-ops-v13.json").read_text())
     assert len(old_http) == len(new_http)
     for index, (before, after) in enumerate(zip(old_http, new_http)):
         if index in (0, 4):
@@ -54,9 +56,9 @@ def test_http_successor_changes_only_the_two_catalog_answers():
             assert after == before
 
 
-def test_the_live_catalog_equals_the_career_gains_successor(tmp_path, monkeypatch):
+def test_the_live_catalog_equals_the_career_ops_successor(tmp_path, monkeypatch):
     from careerbrew import actions
 
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
     live = json.loads(json.dumps(actions.catalog()))
-    assert live == json.loads((FIXTURES / "actions-reference-career-gains-v12.json").read_text())
+    assert live == json.loads((FIXTURES / "actions-reference-career-ops-v13.json").read_text())

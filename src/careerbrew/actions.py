@@ -52,6 +52,7 @@ TERMINAL_ONLY = {
     "day.loop": "`run` keeps going until end of day and a pass can run for many minutes; the /work agent runs it in its own session",
 }
 CONFIRM = {
+    "ops.install": "downloads career-ops and its npm packages (network, about 15 s)",
     "work.project.rules-set": "replaces or removes the project's standing rules",
     "data.decrypt": "writes every data file as plaintext",
     "backup.restore": "replaces data with a backup",
@@ -85,6 +86,7 @@ CONFIRM = {
 YES_FROM_CONFIRM = {"day.send", "web.rotate-token", "day.accept-all", "day.dismiss-all", "work.project.remove", "day.start", "work.promise.accept", "work.project.rules-set", "data.decrypt", "indie.decide"}
 # What an agent must do differently, shown in `careerbrew actions` (issue #46).
 AGENT_NOTES = {
+    "ops.mode": "agents: read the printed mode file and follow it with the career-ops checkout as the working folder; never submit, send or post",
     "indie.decide": "agents (/indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
     "indie.goal": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type",
     "indie.income": "agents: never ask for the amount in chat and never pass --amount yourself; give the owner the command to type",
