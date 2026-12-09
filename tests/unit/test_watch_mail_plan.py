@@ -5,7 +5,6 @@ import yaml
 from careerbrew import machine
 from careerbrew.cli import main
 from careerbrew.day import results, watch
-from careerbrew.jobs import sources
 
 from .conftest import CANARIES, FIXTURES
 
@@ -24,7 +23,6 @@ def test_watcher_reads_mail_once_per_15_minutes_and_notifies_without_content(hom
     monkeypatch.setattr(watch, "notify", lambda text: sent.append(text))
     s = watch.run_cycle()
     assert s["added"] == 1 and results.summary().get("mail-interview") == 1
-    assert any(p.source_name == "LinkedIn alert" for p in sources.load()), "alerts become postings"
     assert "1 new interview email(s). Log each stage with: careerbrew jobs log <company> <tier> <stage>" in sent
     assert all(re.fullmatch(r"(\d+ new interview email.*|careerbrew has \d+ proposal\(s\) and \d+ question\(s\) for you\. Open: careerbrew)", t) for t in sent), "counts only, no titles"
     calls = []
@@ -53,8 +51,7 @@ def test_morning_plan_notification_once_per_day_counts_only(home, monkeypatch):
     assert len(sent) == 1 and sent[0].startswith("Today's plan is ready:") and CANARIES[1] not in sent[0]
 
 
-def test_interview_gaps_lists_pipeline_companies_without_loops(ats_sources, capsys):
-    sources.scan()
+def test_interview_gaps_lists_pipeline_companies_without_loops(job_home, capsys):
     assert main(["jobs", "interview-gaps"]) == 0
     out = capsys.readouterr().out
     assert "pipeline companies have a sourced interview loop" in out and "research next:" in out

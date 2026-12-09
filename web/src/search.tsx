@@ -298,7 +298,7 @@ export function JobSearchView() {
           <Section title="Latest openings" block="search-openings" action={<span className="count">{d.openings.total}</span>}>
             {d.openings.rows.length ? (
               <>
-                <p className="muted small">From your last scan{d.openings.scanned ? ` on ${friendlyDay(d.openings.scanned)}` : ""}, that pass your criteria. Best Want first. {Object.entries(d.openings.by_source).map(([s, n]) => `${s} ${n}`).join(" · ")}</p>
+                <p className="muted small">From your career-ops reports{d.openings.scanned ? `, the newest on ${friendlyDay(d.openings.scanned)}` : ""}. Best score first. {Object.entries(d.openings.by_source).map(([s, n]) => `${s} ${n}`).join(" · ")}</p>
                 <DataTable>
                   <thead><tr><th className="num">Want</th><th>Company</th><th>Role</th><th>Where</th><th>Pay</th><th>Source</th></tr></thead>
                   <tbody>{d.openings.rows.map((r) => (
@@ -306,7 +306,7 @@ export function JobSearchView() {
                   ))}</tbody>
                 </DataTable>
               </>
-            ) : <Empty>No openings yet: run <code>careerbrew jobs scan</code>.</Empty>}
+            ) : <Empty>No openings yet: run <code>careerbrew ops run scan</code>, then evaluate the best ones with career-ops.</Empty>}
           </Section>
           <Section title="This week's job news" block="search-news" action={d.news ? <span className="count">{friendlyDay(d.news.date)}</span> : undefined}>
             {d.news ? (

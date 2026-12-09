@@ -165,7 +165,7 @@ fn a_candidate_identical_to_the_oracle_passes() {
     }
     assert_eq!(find("data:3")["phases"], 2);
     // The corporate-role case: the job-hunt command is refused on both sides.
-    let role = find("role:jobs-list");
+    let role = find("role:jobs-strategy");
     assert_eq!(role["kind"], "role");
     assert_eq!(role["passed"], true);
     assert_eq!(role["oracle_refused"], true);
@@ -733,7 +733,10 @@ fn a_planted_role_bypass_fails_the_role_case() {
     );
     let (code, value) = verify_with(scratch.path(), &bypass);
     assert_eq!(code, Some(1));
-    assert_eq!(value["failed_cases"], serde_json::json!(["role:jobs-list"]));
+    assert_eq!(
+        value["failed_cases"],
+        serde_json::json!(["role:jobs-strategy"])
+    );
     assert_eq!(value["violations"]["role"], 1);
     assert_eq!(value["violations"]["contract"], 0);
 }
@@ -858,7 +861,7 @@ fn repeated_data_stderr_canaries_count_in_each_case() {
 
 /// The frozen catalog the live `actions --json` oracle must print.
 fn reference() -> PathBuf {
-    root().join("xtask/tests/fixtures/capture/actions-reference-career-ops-v13.json")
+    root().join("xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json")
 }
 
 #[test]

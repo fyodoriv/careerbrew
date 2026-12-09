@@ -172,48 +172,25 @@ Set the role once per data folder: `careerbrew machine set corporate` or `career
 
 Bundles are encrypted with the pairing key (Fernet). A changed file or a wrong key fails to import. There is no server and no network sync, so nothing leaves the two machines except the file you move.
 
-## Job platforms (remote and nearby)
+## Job platforms (career-ops)
 
-`careerbrew jobs preset` writes a remote-first source set and `regions_ok: [global]`. For jobs near you, add your country and city to the Adzuna source (`country`, `where`) and your place names to `locations_any` in `jobs/criteria.yaml`. Details and terms: [`knowledge/research/api-notes.md`](../knowledge/research/api-notes.md).
-
-`jobs scan` skips a source when an allowed secret reference has no value. It prints a warning and saves postings from the sources that completed. The preset Adzuna warning gives both local `careerbrew secret set` commands. Custom references get a generic source-file repair instruction. If every source is skipped, the command fails and preserves previous postings. A successful empty source can still replace the old snapshot. Policy denials, invalid references and provider errors remain hard failures.
-
-| Platform | Key | Cache | Terms careerbrew follows |
-|---|---|---|---|
-| Himalayas (optional `country`) | none | 12 h | link back, credit, never resubmit |
-| Remotive | none | 6 h (≤ 4 fetches a day) | link back, credit |
-| Remote OK | none | 6 h | keep the Remote OK job URL, credit |
-| We Work Remotely RSS | none | 1 h | link to the job |
-| HN "Who is hiring" | none | 24 h | posts that mention remote (set `must_mention` for your own places) |
-| Adzuna (`country` required; optional `where`) | free `app_id` + `app_key` (`careerbrew secret set careerbrew.adzuna.id` / `.key`) | 6 h | personal research use |
-| levels.fyi (`kind: levels`; opt-in) | none for jobs; pay bands need your own free levels.fyi sign-in (`token`) | 6 h jobs, 7 days pay bands | official free MCP (`https://mcp.levels.fyi/`); no scraping of the website; rate limit 20 per minute without sign-in (careerbrew stays at 18); free access is for personal, non-commercial use only: each user signs in with their own account, never a shared token |
+careerbrew no longer reads job boards itself (owner decision 2026-12-03). career-ops scans the boards, filters by your profile and scores each job; careerbrew reads its evaluation reports from `<data root>/career-ops/reports/` and builds the season strategy and the Command center from them ([`career-ops.md`](career-ops.md)). Run `careerbrew ops run scan` to scan, and `careerbrew ops mode oferta` for the evaluation mode.
 
 ### levels.fyi
 
-careerbrew reads levels.fyi only through its official free MCP server ([levels.fyi/mcp](https://www.levels.fyi/mcp/)), never the website (it refuses scripts, and scraping is not allowed). Add it to `jobs/sources.yaml`:
+careerbrew reads levels.fyi only through its official free MCP ([levels.fyi/mcp](https://www.levels.fyi/mcp/)), never the website (it refuses scripts, and scraping is not allowed). Pay bands are a careerbrew extra on career-ops's offer modes (`oferta`, `offer-prep`); career-ops has no levels.fyi data.
 
-```yaml
-sources:
-  - kind: levels
-    query: staff software engineer   # role words; default "software engineer"
-    levels: [mid_staff, principal]   # optional levels.fyi standard levels
-    pages: 2                         # each page: up to 2 jobs from each of 25 companies
-    token: keychain:levels-fyi       # optional: your own sign-in token, only for pay bands
-```
+- **Pay bands**: `careerbrew jobs levels <company>...` fetches each company's level pay (`get-salaries-by-company-level`, five companies a call, cached 7 days; `--no-cache` asks again) into `jobs/pay-bands.json`, and prints each level's median yearly total pay in USD. With no company it shows the saved bands and calls nothing. `--location` and `--family` take levels.fyi slugs (default `united-states`, `software-engineer`).
+- **Sign-in**: levels.fyi answers level pay only for a signed-in user. Sign in with your own free account, store your access token with `careerbrew secret set levels-fyi` (the macOS Keychain); `--token` takes another secret reference. The token lasts one hour; a refusal says to sign in again. careerbrew ships no shared token and has no sign-in command yet (issue #414).
+- **Limits**: one process waits at least 60/18 s between calls (levels.fyi allows 20 a minute); a call times out after 30 s. Code calls only read tools (`levels.ALLOWED_TOOLS`).
 
-- **Open jobs**: `jobs scan` calls `search-jobs`. `remote: required` in `jobs/criteria.yaml` asks for remote jobs only; `min_salary` is the floor for the top of the posted base range. Each posting keeps its pay range (USD only), its remote flag, the apply link, and the levels.fyi page in its description. A remote job limited to the United States reads as region `us`. The scan summary counts postings by source (`by source: levels.fyi 22, ...`).
-- **Pay bands**: for up to `pay_band_companies` (10) companies whose postings name no pay, the scan calls `get-salaries-by-company-level` (5 companies a call, `pay_location` `united-states`, `job_family` `software-engineer`) and saves each level's median yearly total pay in `jobs/pay-bands.json`. levels.fyi answers this tool only for a signed-in user ("Sign in to Levels.fyi (free) to use get-salaries-by-company-level"), so the scan asks for bands only when the source has a `token` that resolves; without one, the jobs still come in and a posting with no pay keeps a neutral comp feature. The Want score's comp feature then uses the company's Staff level median (Principal, then Staff, for a principal posting; Senior for a senior one) when a posting has no range. It matches whole level names, in any order of the ladder: an exact name ("Staff Engineer") wins, and a longer title for another level never counts ("Senior Staff" is not Staff or Senior; "Member of Technical Staff" is not Staff). A company with no named level gets no guess, and an off-shape levels.fyi reply saves nothing.
-- **Limits**: one process waits at least 60/18 s between calls; a call times out after 30 s; a 429 says "rate limit reached". When levels.fyi does not answer, the scan skips it with the reason and keeps the other sources; jobs already fetched in that scan are kept.
-- **Sign-in (manual)**: levels.fyi uses OAuth 2.1 with PKCE and dynamic client registration (discovery at `https://mcp.levels.fyi/.well-known/oauth-authorization-server`, scope `mcp`, `resource=https://mcp.levels.fyi/`). Its consent screen grants free access for *your own personal, non-commercial use*, and not for work for or on behalf of a company or other organization. So each user signs in with their own account, stores their own access token with `careerbrew secret set levels-fyi` (the macOS Keychain), and sets `token: keychain:levels-fyi`. careerbrew sends it only as `Authorization: Bearer` on the pay call, never in a cache key, log or output, and ships no shared token and no client secret. The token lasts one hour; a 401 says to sign in again. careerbrew has no sign-in command yet (issue #414).
-- **Never called by code**: `add-salary-submission`, `upload-resume`, `get-profile`, `send-feedback`. `jobs/levels.py` allows only read tools (`ALLOWED_TOOLS`).
 - **Agents**: the `levels` MCP server is declared in `Agentfile.yaml` (`agentbrew sync` registers it). Without agentbrew: `claude mcp add --transport http levels https://mcp.levels.fyi/`. The job-hunt and interview-coach skills say when to use it.
-
-The built-in region labels (`us`, `americas`, `europe`, `asia`, `global`) drop remote roles limited to regions you did not allow in `regions_ok`. No country label is built in: add your own label to `regions_ok` (for example `examplia`), and it matches a posting whose location holds that name as a whole word. To match more words, add `region_words: {examplia: [examplian]}` to `jobs/criteria.yaml`; your own labels are checked before the built-in ones. A criteria file that already lists a country label needs no edit: the label keeps matching by its name, and `region_words` adds its other word forms. A remote posting whose location is only a country name reads as `global` unless that country is one of your labels. LinkedIn, Indeed, Glassdoor, Wellfound, and Welcome to the Jungle have no usable public API and forbid scraping.
+- **Terms**: its consent screen grants free access for *your own personal, non-commercial use*. Each user signs in with their own account; never share a token.
 
 ## LinkedIn
 
-- `careerbrew jobs linkedin-import <export.zip>`: your own "Download your data" archive. It reads Positions, Skills, Saved Jobs, and Job Applications by header name.
-- Job-alert emails from `jobalerts-noreply@linkedin.com` become postings during `careerbrew mail scan`.
+- Saved jobs and job alerts: career-ops reads them; careerbrew no longer imports the LinkedIn export.
+- `careerbrew mail scan` counts LinkedIn job-alert and application emails, and saves nothing from them.
 - careerbrew never scrapes LinkedIn or uses its cookies.
 
 ## Mail (read-only metadata)
@@ -243,7 +220,7 @@ Meetings you led (issue #239): a meeting you organized (Graph `isOrganizer`; for
 | `careerbrew day watch on/off/pause/resume/status` | the background watcher (ADR 0005) |
 | `careerbrew day results [--show]` | the results-of-the-day list; `--show` displays times in your configured time zone, oldest first, with a blank time for an undated result |
 
-The watcher reads evidence sources (git, gh, plugin connectors), calendars, and mail. Calendars and mail run at most every 15 minutes. On a personal machine, interview emails go into today's results and LinkedIn alerts become postings; on a corporate machine no job-hunt mail is kept. It runs only inside work hours (`work_start`/`work_end` in settings.yaml), backs off from 5 to 30 minutes when nothing changes, runs at nice 10, and logs CPU and memory per cycle.
+The watcher reads evidence sources (git, gh, plugin connectors), calendars, and mail. Calendars and mail run at most every 15 minutes. On a personal machine, interview emails go into today's results; on a corporate machine no job-hunt mail is kept. It runs only inside work hours (`work_start`/`work_end` in settings.yaml), backs off from 5 to 30 minutes when nothing changes, runs at nice 10, and logs CPU and memory per cycle.
 
 Notifications (redacted; `CAREERBREW_NOTIFY=off` silences them):
 - once each morning: "Today's plan is ready: N task(s) around M meeting(s)";

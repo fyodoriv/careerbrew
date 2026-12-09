@@ -43,7 +43,7 @@ reading user data. Built in from the first commit, not added later.
 | `web.act` | the owner clicked a web control that changes data (a POST that passed the token and host check, to a route in `telemetry.WEB_ACTS`; never the page's own timing beacon) | `route` (a name from `telemetry.WEB_ACTS`, such as `promises.done`, `inbox.accept`, or `actions.run`; the id in the path never), `status` (`ok`, `refused`, `error`), `ms`; an action run from the web app also logs its own `cli.run` with `via` `ui` |
 | `web.view` | the web app served a view, at most once per view per day in one server process (US-89) | `route` (a name from `telemetry.VIEW_ROUTES`, such as `today` or `interviews.company`; a company or page name in the path is never part of it), `story` |
 | `careerbrew.week` | at most once per ISO week, for the last finished week, just before the watcher's daily send (US-89) | `days_active` (days with a user-run command), `cards_reviewed`, `exercises_solved` (distinct exercises), `work_days_started`, `evidence_items` (counts only; a count that cannot be read is left out), `story` |
-| `jobs.source`, `jobs.rate`, `jobs.learn`, `jobs.strategy`, `jobs.application` | job-hunt steps; a missing optional source credential records `jobs.source` status `missing_secret` | `source_kind`, `status`, `tier`; never the credential, reference or error payload |
+| `jobs.strategy`, `jobs.application` | job-hunt steps (career-ops scans and scores jobs) | `status`, `tier` |
 | `search.start`, `search.hours`, `search.plan`, `search.week` | the job-search measure (US-116): the search clock started, hours logged, the week plan written, the weekly page shown | `action`, and numbers only: `baseline_hours`, `baseline_weeks`, `hours_per_week`, `hours`, `weeks`, `offers`, `applied`, `screen`, `onsite`, `lines` (pivot lines crossed); never a company, a kind of hour, or a note |
 | `career.gain`, `career.judge` | career gains (US-120): a gain added, a judge round run | numbers only: `gains`, `stage_index`, `tool_index`, `answered`, `confirmed`, `rejected`, `rounds`; never the owner's `--how`, the evidence pointer, or a judge's reason |
 | `tutor.attempt` | each graded drill | `status` (FSRS rating), `score` |
@@ -132,7 +132,6 @@ reading user data. Built in from the first commit, not added later.
 | `web.api` | the web app's API answered a read | `status`, `route` (the view, such as `daylog` or `feed.asks`; a company, page name, or run page id in the path is never logged), `cached` (answered from memory), `ms` |
 | `web.warm` | the web server built its warm views at start or after new data (issue #142) | `status` (`ok`, or `error` when a warm cycle failed), `views`, `rebuilt` (how many were not in memory yet), `ms` |
 | `calendar.error`, `mail.fetch`, `mail.error` | calendar and mail reads | `source_kind`, `messages`, `error` |
-| `jobs.linkedin.import` | LinkedIn export imported | `positions`, `saved`, `applied` |
 | `prep.check` | preparation check run | `score`, `gaps` |
 
 A cold PM read can create an empty sent-day control lock. That file is not a
@@ -180,7 +179,7 @@ missing qualifier can change the number several times over.
 | Success metric: share of outcome metrics in KEEP (see `docs/VISION.md`) | >= 75% | < 50% after 12 weeks | `uv run careerbrew review` |
 | Capability coverage (build) | 17/17 | < 15/17 | `scripts/metrics.sh capability-coverage` |
 | Errors per day, by story | 0 broken stories | any story failing 2 days running | `grep '"cli.error"' private/logs/events.jsonl \| cut -c1-11 \| sort \| uniq -c` |
-| Speed of `work collect` and `jobs scan` (wall time) | < 10 s with cache | > 60 s | `time uv run careerbrew work collect` |
+| Speed of `work collect` (wall time) | < 10 s with cache | > 60 s | `time uv run careerbrew work collect` |
 | Watcher CPU per cycle (p95) | < 500 ms | > 2000 ms | `grep '"day.cycle"' private/logs/events.jsonl` (field `cpu_ms`) |
 | Watcher peak memory | < 120 MB | > 300 MB | same events, field `rss_mb` |
 | Notifications acted on (opened, accepted, or dismissed) per pop-up | >= 0.5 | < 0.5 after 2 weeks: pop up pages only, keep the rest in the web app | `grep -c '"notify.act"' private/logs/events.jsonl` against the sum of `sent` in `"notify.check"` events |

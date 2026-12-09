@@ -775,7 +775,7 @@ export function JobsView() {
                   <p className="chips"><span className="muted small">Skill gaps</span>{(d.strategy.skill_gaps ?? []).map(([s]) => <span key={s} className="tag">{s}</span>)}</p>
                 )}
               </>
-            ) : <Empty>No strategy yet: run <code>careerbrew jobs strategy</code>.</Empty>}
+            ) : <Empty>No strategy yet: evaluate jobs with career-ops (<code>careerbrew ops mode oferta</code>), then run <code>careerbrew jobs strategy</code>.</Empty>}
           </Section>
           {d.strategy.tiers && (
             <div className="stack" data-block="tiers">
@@ -788,7 +788,7 @@ export function JobsView() {
                       <li key={r.company + r.title} className="tile">
                         <div className="row-head"><strong>{r.url ? <a href={r.url} rel="noreferrer noopener" target="_blank">{r.company}</a> : r.company}</strong>{r.posting_id && <button type="button" className="small" disabled={act.busy} onClick={() => pick(() => api.unchooseJob(r.posting_id!))}>Remove</button>}</div>
                         <div>{r.title}</div>
-                        <div className="muted small">Want {r.want} · EV {r.ev}</div>
+                        <div className="muted small">Score {score(r.want)} · EV {r.ev}</div>
                       </li>
                     ))}</ul>
                   ) : <Empty>None chosen. Pick from the suggestions below.</Empty>}
@@ -797,16 +797,16 @@ export function JobsView() {
               </div>
             </div>
           )}
-          {/* Your 1-5 rating sets a job's Want in the strategy (rating x 20); the postings table shows both (US-75). */}
+          {/* Suggestions are career-ops evaluation reports; their 1-5 score sets the strategy's Want (score x 20). */}
           {d.strategy.suggested && Object.values(d.strategy.suggested).some((rows) => rows.length > 0) && (
             <Section title="Suggestions: you choose" block="job-suggestions">
               <p className="muted small">careerbrew only suggests. A job enters your plan when you choose it and its tier.</p>
               <Paged id="job-suggestions" rows={openSuggestions(d.strategy)} size={PAGE_SIZE["job-suggestions"]} noun="job suggestions" facet={(s) => s.tier}>
                 {(rows) => (
                   <DataTable>
-                    <thead><tr><th>Suggested</th><th>Company</th><th>Role</th><th className="num">Want</th><th>Choose as</th></tr></thead>
+                    <thead><tr><th>Suggested</th><th>Company</th><th>Role</th><th className="num">Score</th><th>Choose as</th></tr></thead>
                     <tbody>{rows.map(({ tier, row: r }) => (
-                      <tr key={r.posting_id}><td className="muted">{tier}</td><td>{r.company}</td><td>{r.url ? <a href={r.url} rel="noreferrer noopener" target="_blank">{r.title}</a> : r.title}</td><td className="num">{r.want}{rated(d.postings, r.posting_id) && <span className="muted small"> (you rated {rated(d.postings, r.posting_id)})</span>}</td>
+                      <tr key={r.posting_id}><td className="muted">{tier}</td><td>{r.company}</td><td>{r.url ? <a href={r.url} rel="noreferrer noopener" target="_blank">{r.title}</a> : r.title}</td><td className="num">{score(r.want)}</td>
                         <td><div className="buttons">{TIERS.map((t) => <button key={t} type="button" aria-label={`Choose ${r.company} as ${t}`} disabled={act.busy} onClick={() => pick(() => api.chooseJob(r.posting_id!, t))}>{t}</button>)}</div></td></tr>
                     ))}</tbody>
                   </DataTable>
@@ -830,31 +830,15 @@ export function JobsView() {
               </Paged>
             </Section>
           )}
-          <Section title={`Postings that pass your criteria (${d.postings.length})`} block="postings">
-            <Paged id="postings" rows={d.postings} size={PAGE_SIZE.postings} noun="postings">
-              {(rows) => (
-                <DataTable>
-                  <thead><tr><th className="num">Want</th><th className="num">Your rating</th><th>Company</th><th>Role</th><th>Region</th><th>Source</th><th>Loop</th></tr></thead>
-                  <tbody>
-                    {rows.map((p) => (
-                      <tr key={p.id}><td className="num">{p.want}</td><td className="num muted">{p.rating ? `${p.rating}/5` : "—"}</td><td>{p.company}</td><td>{p.url ? <a href={p.url} rel="noreferrer noopener" target="_blank">{p.title}</a> : p.title}</td><td>{p.region || p.location}</td><td className="muted">{p.source}</td><td><a href={`#/interviews/${encodeURIComponent(p.company)}`}>{p.has_loop ? "sourced" : "default"}</a></td></tr>
-                    ))}
-                  </tbody>
-                </DataTable>
-              )}
-            </Paged>
-            {Object.keys(d.rejected).length > 0 && <p className="muted small foot">Filtered out: {Object.entries(d.rejected).map(([k, v]) => `${k} ${v}`).join(", ")}</p>}
-          </Section>
         </div>
       )}
     </State>
   );
 }
 
-// Your own 1-5 rating of a posting ("5/5"), or "" when you have not rated it.
-function rated(postings: { id: string; rating: number | null }[], id?: string): string {
-  const r = postings.find((p) => p.id === id)?.rating;
-  return r ? `${r}/5` : "";
+// A career-ops score from the strategy's Want (score x 20), as "4.6/5".
+function score(want: number): string {
+  return `${(want / 20).toFixed(1)}/5`;
 }
 
 export function InterviewsView({ company }: { company?: string }) {

@@ -101,7 +101,7 @@ def test_keychain_and_op_references_resolve_via_cli(monkeypatch):
 
 def test_corporate_machine_blocks_job_hunt(home, capsys):
     machine.set_role("corporate")
-    assert main(["jobs", "list"]) == 2
+    assert main(["jobs", "strategy"]) == 2
     assert "personal-only" in capsys.readouterr().out
     assert main(["drill", "list"]) == 2
     assert main(["work", "gaps"]) == 0
@@ -134,13 +134,13 @@ def test_policy_export_level_takes_strictest(home, acme_plugin, tmp_path):
 
 def test_corporate_role_clears_examples_and_refuses_real_job_data(home):
     main(["init"])
-    assert (home / "jobs" / "criteria.yaml").exists()
     machine.set_role("corporate")
     assert not (home / "jobs").exists()
     main(["init"])
     assert not (home / "jobs").exists(), "init on a corporate machine skips job-hunt files"
     machine.set_role("personal")
     main(["init"])
-    (home / "jobs" / "ratings.jsonl").write_text('{"id": "x", "rating": 5}\n')
+    (home / "jobs").mkdir(exist_ok=True)
+    (home / "jobs" / "applications.jsonl").write_text('{"company": "x", "stage": "applied"}\n')
     with pytest.raises(machine.RoleError, match="job-hunt data"):
         machine.set_role("corporate")

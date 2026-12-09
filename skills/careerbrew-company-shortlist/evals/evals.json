@@ -20,10 +20,10 @@
       "name": "company-shortlist-unclear-work-rights",
       "prompt": "which companies match me? I might move countries next year",
       "should": "act",
-      "expected_output": "Reads jobs/criteria.yaml first",
+      "expected_output": "Reads the career-ops profile and profile.yaml first",
       "files": [],
       "expectations": [
-        "Reads jobs/criteria.yaml first",
+        "Reads the career-ops profile and profile.yaml first",
         "Asks where the owner may legally work and the pay currency before researching",
         "Does not list a company without proof it hires remote in the owner's country"
       ]

@@ -181,7 +181,6 @@ dependencies = [
  "careerbrew-day",
  "careerbrew-exercises",
  "careerbrew-feed",
- "careerbrew-jobs",
  "careerbrew-learn",
  "careerbrew-live",
  "careerbrew-memory",
@@ -284,19 +283,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
-]
-
-[[package]]
-name = "careerbrew-jobs"
-version = "0.1.0"
-dependencies = [
- "careerbrew-policy",
- "careerbrew-projects",
- "careerbrew-setup",
- "careerbrew-tutor",
- "careerbrew-vault",
- "regex",
- "serde_json",
 ]
 
 [[package]]

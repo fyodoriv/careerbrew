@@ -15,6 +15,7 @@
 //!   role is `corporate` (plugin resources, policies and readiness rows);
 //! - the strategy names dream or target companies (`interview.find_company`
 //!   reads the research files), or `tutor/gap-items.yaml` exists;
+//! - the data folder holds career-ops data (`score_separation` runs Node);
 //! - a value Python reads another way, or where Python raises: a stamp
 //!   that is not one of the plain ISO forms below, a naive stamp Python
 //!   compares with an aware one, a bool or non-finite number, a row that
@@ -417,18 +418,13 @@ fn measure(r: &Reader, clock: &Clock, repo: &Path) -> Option<Vec<(&'static str, 
     let root = &r.root;
     let at = clock.at;
     let mut out: Vec<(&'static str, Option<Num>)> = Vec::new();
-    let postings = careerbrew_jobs::sources::load(root).ok()?;
-    let crit = careerbrew_jobs::criteria::load(root).ok()?;
-    let agreement = if postings.is_empty() {
-        None
-    } else {
-        let weights = careerbrew_jobs::want::weights(root).ok()?;
-        let profile = careerbrew_jobs::want::profile(root).ok()?;
-        careerbrew_jobs::want::agreement(root, &postings, &weights, &profile, &crit)
-            .ok()?
-            .map(Num::Float)
-    };
-    out.push(("want_agreement", agreement));
+    // `career_ops.score_separation(career_ops.calibrate())` runs Node on
+    // career-ops data, so a data folder that holds it goes to Python; with
+    // no career-ops folder the value is None (no data).
+    if r.path("career-ops").exists() {
+        return None;
+    }
+    out.push(("score_separation", None));
 
     if r.path("tutor/gap-items.yaml").exists() {
         return None;
@@ -540,7 +536,7 @@ fn measure(r: &Reader, clock: &Clock, repo: &Path) -> Option<Vec<(&'static str, 
         Some(Num::Float(round(micros as f64 / 1e6 / 86400.0, 1)))
     };
     out.push(("evidence_freshness_days", freshness));
-    out.extend(story_metrics(r, clock, &postings, &crit)?);
+    out.extend(story_metrics(r, clock)?);
     Some(out)
 }
 
@@ -638,12 +634,7 @@ fn plan_files(r: &Reader) -> Option<Vec<(String, PathBuf)>> {
 }
 
 /// `review.story_metrics(at)`.
-fn story_metrics(
-    r: &Reader,
-    clock: &Clock,
-    postings: &[careerbrew_jobs::sources::Posting],
-    crit: &serde_json::Value,
-) -> Option<Vec<(&'static str, Option<Num>)>> {
+fn story_metrics(r: &Reader, clock: &Clock) -> Option<Vec<(&'static str, Option<Num>)>> {
     let at = clock.at;
     let mut out = Vec::new();
     let plan = or_empty_map(r.json(&r.path("jobs/strategy.json"), Canon::Map(Vec::new()))?)?;
@@ -692,15 +683,6 @@ fn story_metrics(
         "prep_score",
         (!scores.is_empty())
             .then(|| Num::Float(round(py_sum(&scores).f() / scores.len() as f64, 3))),
-    ));
-    out.push((
-        "eligible_postings",
-        if postings.is_empty() {
-            None
-        } else {
-            let kept = careerbrew_jobs::criteria::apply(postings, crit).ok()?.0;
-            Some(Num::Float(kept.len() as f64))
-        },
     ));
 
     let inbox = r.rows(&r.path("jobs/inbox.jsonl"))?;

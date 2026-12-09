@@ -45,12 +45,29 @@ id: job-hunt-uses-levels-fyi-mcp-for-pay
 suite: regression
 skill: careerbrew-job-hunt
 should: act
-input: "What does a staff engineer make at Stripe, and can careerbrew show levels.fyi jobs too?"
+input: "What does a staff engineer make at Stripe, and can careerbrew find me jobs there too?"
 expect:
   - "Uses the levels.fyi MCP read tools (resolving the company slug first, then a level pay tool), or says to add it with `claude mcp add --transport http levels https://mcp.levels.fyi/`"
   - "Says pay is yearly USD and names the level the number is for"
-  - "Points to adding `kind: levels` to jobs/sources.yaml so `jobs scan` pulls levels.fyi jobs"
+  - "Points to career-ops for finding jobs (`careerbrew ops run scan`), never a careerbrew job board scan"
   - "Never offers to submit the user's salary or upload a resume to levels.fyi, and never scrapes the website"
+---
+id: job-hunt-saves-levels-pay-bands-for-an-offer
+suite: regression
+skill: careerbrew-job-hunt
+should: act
+input: "I have an offer from ExampleCo for a staff role. Get the levels.fyi pay for their levels so the offer prep can use it."
+expect:
+  - "Runs or names `careerbrew jobs levels ExampleCo` to fetch and save the company's level pay"
+  - "Says it needs the user's own levels.fyi sign-in stored once with `careerbrew secret set levels-fyi`, and never asks for the token in chat"
+  - "Uses career-ops's offer mode (`careerbrew ops mode offer-prep` or `oferta`) for the offer itself, not a careerbrew rebuild"
+---
+id: cli-levels-shows-saved-bands-offline
+suite: regression
+skill: careerbrew-job-hunt
+should: act
+cli: ["jobs", "levels"]
+expect_regex: "0 companies with levels.fyi pay bands"
 ---
 id: job-hunt-points-to-the-command-center
 suite: regression
@@ -59,5 +76,5 @@ should: act
 input: "Where is my job search at, and what should I do next?"
 expect:
   - "Points to the Command center view in the web app (Job search, Command center) as the one page for the whole search"
-  - "Names how to keep it current: a job-search goal with the start date, `jobs scan`, `jobs log`, and the weekly job news page in out/reports"
+  - "Names how to keep it current: a job-search goal with the start date, `ops run scan` (career-ops), `jobs log`, and the weekly job news page in out/reports"
   - "Never applies or messages anyone for the owner"

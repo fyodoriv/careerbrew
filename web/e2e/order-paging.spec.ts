@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
 import { NOW, OUT, TOKEN, TRACE_IN_SANDBOX } from "../playwright.config";
-import type { BoardJob, DayLogView, FeedAsk, FeedAsks, FocusBlock, InboxItem, Jobs, Posting, ProjectRow, PromiseRow, Promises, ResultRow, RunSummary, StaleSource, Standup, StandupAction, StandupRow, Task, TierRow, Today, Work } from "../src/api";
+import type { BoardJob, DayLogView, FeedAsk, FeedAsks, FocusBlock, InboxItem, Jobs, ProjectRow, PromiseRow, Promises, ResultRow, RunSummary, StaleSource, Standup, StandupAction, StandupRow, Task, TierRow, Today, Work } from "../src/api";
 import { PAGE_SIZE, VIEW_BLOCKS } from "../src/order";
 import { VIEWS } from "../src/router";
 
@@ -218,7 +218,6 @@ const action = (i: number): StandupAction => ({ title: `Synthetic action ${i}`, 
 const standupRow = (i: number): StandupRow => ({ title: `Synthetic standup row ${i}`, status: "on track", owner: "", mine: true, keys: [], url: "", talking_point: "a synthetic row", actions: [] });
 const tierRow = (i: number): TierRow => ({ company: `Company ${i}`, title: `Synthetic suggestion ${i}`, want: 50 - i, p_offer: 0.1, ev: 1, url: "", posting_id: `sug-${i}` });
 const boardJob = (i: number): BoardJob => ({ id: `b-${i}`, company: `Company ${i}`, role: `Synthetic board job ${i}`, stage: null, want: 50 - i, salary: null, location: null, remote: null, url: null, reason_no: null, last_their_contact: null, created: null });
-const posting = (i: number): Posting => ({ id: `p-${i}`, company: `Company ${i}`, title: `Synthetic posting ${i}`, location: "", region: "remote", want: 50 - i, rating: null, url: "", source: "synthetic", has_loop: false });
 const task = (i: number): Task => ({ id: `t${i}`, title: `Synthetic task ${i}`, impact: 3, urgency: 3, estimate_h: 1, competencies: [], due: null, score: 50 - i, promo_bonus: 0, project: null });
 const project = (i: number): ProjectRow => ({ name: `Synthetic project ${i}`, title: "", group: "", parent: "", links: [], children: 0, depth: 0, sources: 1, stale: 0 });
 const evidence = (i: number) => ({ id: `e-${i}`, kind: "note", title: `Synthetic evidence ${i}`, at: at(i), tags: [] });
@@ -291,12 +290,10 @@ const PAGED_VIEWS: { view: string; label: string; setup: (page: Page) => Promise
       const s = synthetic(PAGE_SIZE["job-suggestions"], tierRow);
       b.strategy.suggested = { dream: s.slice(0, 3), target: s.slice(3, 8), practice: s.slice(8) };
       b.board = synthetic(PAGE_SIZE.board, boardJob);
-      b.postings = synthetic(PAGE_SIZE.postings, posting);
     }),
     lists: [
       longList("job-suggestions", "job-suggestions", PAGE_SIZE["job-suggestions"], "job suggestions", "Synthetic suggestion"),
       longList("board", "board", PAGE_SIZE.board, "jobs on the board", "Synthetic board job"),
-      longList("postings", "postings", PAGE_SIZE.postings, "postings", "Synthetic posting"),
     ],
   },
   {

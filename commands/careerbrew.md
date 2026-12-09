@@ -25,7 +25,7 @@ Every other thing careerbrew can do is in its action catalog: `uv run careerbrew
 
 On a personal machine, for "is my job search on track?", run `uv run careerbrew jobs week` (US-116; plan: `jobs plan`, log hours: `jobs hours <h>`). For "plan my job switch", "which companies match me" or "what should I study", use the `careerbrew-switch-strategy`, `careerbrew-company-shortlist` and `careerbrew-study-plan` skills. For "this tool got me a reply" or "log a career gain", use the `careerbrew-career-gains` skill (`careerbrew career gain add`, then `career gain judge`; US-120). When the user wants to work on their own projects, asks which project to work on, or asks how close they are to living off their own software, use `/work` (its indie track; `/work indie` alone; guide: `docs/indie.md`). When they ask whether the indie and work-day tracks of `/work` learn from each other, run `careerbrew peer status`.
 
-For "what does this level pay at X?" or levels.fyi jobs: use the `levels` MCP server and add `- kind: levels` to `jobs/sources.yaml` for `jobs scan` (careerbrew-job-hunt skill).
+For "what does this level pay at X?": use the `levels` MCP server. To find, filter or score jobs: career-ops (`careerbrew ops run scan`, `careerbrew ops mode oferta`; careerbrew-job-hunt skill).
 
 Long runs (`review`, `work collect`, `day plan`, `day render`, `checkup`, `machine ready`, `machine new-user`, `plugin new`) end the same way, with two lines instead of their step text: read `uv run careerbrew report latest --json`, open the page with `uv run careerbrew open --report latest`, and ask which Next item to take.
 
