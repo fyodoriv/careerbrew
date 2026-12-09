@@ -17,7 +17,7 @@ The agent explains the plan, asks one round of questions (use or contribute, the
 ## Use cases
 
 - Do your career work from one agent command, `/work`: it reads this machine and your settings and runs what you need today. On a corporate machine: company setup and plugins first, then the work day. On a personal machine: a job-switch study session while you look for a job, then your own projects. `/work learn <topic>` learns a codebase or topic.
-- Find your next job: scan job boards, keep the postings that fit you, and plan a season from practice companies to your dream one.
+- Find your next job: career-ops scans and scores the jobs, and careerbrew plans a season from practice companies to your dream one.
 - Prepare for interviews: drill flashcards, coding exercises, and voice answers, and see your readiness climb.
 - Get promoted: collect evidence of your work, match it to a ladder, and write the promotion doc you could file today.
 - Run your workday: one Today page with what asks you, your plan, and a PM update ready to copy into Slack.
@@ -36,7 +36,7 @@ If careerbrew saves you time, you can [sponsor its author on GitHub](https://git
 - **Job search command center:** one private page with your target and its timeline, ranked target companies, the latest matching openings by source, this week's job news, your pipeline with pass rates, hours against your plan, and the next 3 actions.
 - **Job-switch strategy:** ask Claude "plan my job switch". It asks about your track, pay floor, where you may work, start date and hours, checks the track against the code you shipped this year, recommends one strategy with a dated plan, proposes real matching companies with their sourced interview loops, and builds a study plan (skills `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`).
 - **LinkedIn, read only:** ask Claude "search LinkedIn for remote staff roles". The `careerbrew-linkedin` MCP server runs a pinned [linkedin-mcp-server](https://github.com/stickerdaniel/linkedin-mcp-server) in a browser profile of its own; you sign in there once with `uv run python -m careerbrew.linkedin_mcp login`. It only reads (jobs, companies, people, your conversations): sending, connecting, applying and saving are refused, and no cookie is copied from your normal browser (skill `careerbrew-linkedin-search`, [decision 0011](docs/decisions/0011-linkedin-read-only-browser.md)).
-- **Job hunt:** job board scan, your criteria, a Want score you teach by rating, tiers (dream, target, practice), and a season strategy.
+- **Job hunt:** career-ops scans job boards and scores each job; careerbrew turns the scores into tiers (dream, target, practice) and a season strategy.
 - **Interview prep:** spaced-repetition flashcards with public explanations, graded coding exercises, voice drills transcribed locally, readiness charts, and a teacher that plans each day toward your next goal.
 - **Promotion:** evidence from git, GitHub, and plugins; ladder matching; a promotion doc and chart; gaps by priority; each PM update graded against your next ladder level (`careerbrew day pm-grade`, for you only), and the same ladder grading ranks your plan; a public-safe LinkedIn block.
 - **Workday:** a day watcher, a daily log, and a PM update draft (Copy and Send). A work feed of Slack, PagerDuty, and Outlook asks, ranked projects (Active now), a day plan, and a week view.
@@ -111,7 +111,7 @@ PM drafts flag no-action status checks and unfinished work missing `In draft` wh
 
 It is for one programmer at a time (you). It has two modes:
 
-- **Job hunt**: scan job boards → filter by your criteria → propose a Want score → you rate → a season strategy (learn → practice companies → target → dream). Then it drills you with spaced repetition and binary rubrics, and charts your readiness.
+- **Job hunt**: career-ops scans job boards and scores each job → you choose the jobs → a season strategy (learn → practice companies → target → dream). Then it drills you with spaced repetition and binary rubrics, and charts your readiness.
 - **Current job**: collect evidence of your work → encrypted backups → match it to a promotion ladder → write the best promotion doc you can file today. Then: list what is missing, by priority → plan each day's work → measure outcomes and tell you when to pivot. It also writes a public-safe LinkedIn Experience block of your results to paste.
 
 Company content (an internal ladder, internal job boards, sensitive terms, data rules) comes from a **corporate plugin**. It never comes from this repo. careerbrew keeps personal and business data in `private/`, which git never tracks. The few files outside it are listed in [privacy](docs/privacy.md#where-data-lives).
@@ -182,10 +182,8 @@ uv run careerbrew data edit profile.yaml   # open the profile in an editor
 uv run careerbrew data set profile.yaml --name "<your name>" --employer "<your employer>"  # replace the placeholders; no editor
 uv run careerbrew ops install         # career-ops, the job-search engine careerbrew wraps (docs/career-ops.md)
 uv run careerbrew ops run scan        # any career-ops script; `ops mode oferta` prints an agent mode
-uv run careerbrew jobs scan            # fetch private/jobs/sources.yaml; skip missing optional keys
-uv run careerbrew jobs list            # postings that pass your criteria, by Want score
-uv run careerbrew jobs rate <id> 4     # teach it what you want (5+ ratings, then `jobs learn`)
-uv run careerbrew jobs strategy        # the season plan -> private/out/strategy.md
+uv run careerbrew jobs strategy        # the season plan from your career-ops reports -> private/out/strategy.md
+uv run careerbrew jobs choose 001 target   # you choose a career-ops report for a tier; careerbrew never chooses
 uv run careerbrew jobs plan            # the dated 13-week search plan (at most 8 h a week) and its run page
 uv run careerbrew jobs week            # hours, funnel and practice against your last search, with pivot lines
 uv run careerbrew jobs metric hours-per-offer   # one number; the last line is the number (for indie measure)
@@ -241,10 +239,9 @@ uv run careerbrew work project sync   # memory file <-> project, both ways (the 
 # `careerbrew checkup` reads what changed in stale sources, writes notes, and proposes related sources (child epics)
 uv run careerbrew work linkedin --role "Senior Engineer" --show  # public-safe LinkedIn Experience block
 uv run careerbrew work linkedin --pack --role "Staff Engineer"  # private proof pack page: accomplishments, public proof links, a suggested headline, about text and bullets (public facts only; plugins add rows with `provides.proofs`)
-uv run careerbrew jobs preset          # remote-first platforms (Himalayas, Remotive, Remote OK, WWR, HN, Adzuna)
-uv run careerbrew jobs linkedin-import ~/Downloads/linkedin-export.zip
-# levels.fyi (official free MCP): add `- kind: levels` to jobs/sources.yaml; `jobs scan` then pulls its open jobs and staff-level pay
-uv run careerbrew mail scan            # LinkedIn alerts + interview emails (Outlook, Fastmail, Proton)
+# job boards, filters, scores and LinkedIn: career-ops (`ops run scan`, `ops mode oferta`); pay bands: `jobs levels` below
+uv run careerbrew jobs levels Stripe   # levels.fyi pay by level for career-ops's offer modes (your own sign-in: `careerbrew secret set levels-fyi`)
+uv run careerbrew mail scan            # interview and recruiter emails (Outlook, Fastmail, Proton)
 uv run careerbrew interview Stripe --show    # every step of the loop, tips, traps, sources
 uv run careerbrew prep check Stripe    # interactive readiness check with gaps
 uv run careerbrew day plan             # today's time-blocked plan from your calendar

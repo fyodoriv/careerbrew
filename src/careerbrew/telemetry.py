@@ -83,7 +83,7 @@ EVENT_NAMES = frozenset(
     data.show day.cycle day.inbox day.inbox.accept day.inbox.answer day.inbox.expire day.inbox.group day.inbox.reopen
     day.inbox.suggest day.log day.plan day.pm.draft day.pm.learned day.pm.send day.source.error day.watch.reload
     day.watch.start day.watch.stop draft.fit draft.replace exercise.submit exercise.sync goals.update jobs.application
-    jobs.choose jobs.learn jobs.linkedin.import jobs.rate jobs.source jobs.strategy learn.answer learn.concepts learn.replay
+    jobs.choose jobs.strategy learn.answer learn.concepts learn.replay
     learn.start learn.tour llm.call llm.unavailable machine.split_evidence mail.error mail.fetch metrics.weekly
     metrics.weekly.skip notify.act notify.error notify.remind notion.import plugin.add plugin.remove prep.check report.public
     report.write research.page review.run secret.missing signals.reset sync.export sync.import teach.feedback teach.step
@@ -148,7 +148,7 @@ ERRORS = frozenset(
 # background work (the watcher, telemetry itself, the web app's reads) never counts.
 USER_COMMANDS = frozenset(
     """start open review checklist day.log day.plan day.start day.end day.send day.check day.next cards.review cards.grade
-    drill.session drill.answer exercises.submit teach teach.next jobs.scan jobs.log jobs.choose work.task work.collect
+    drill.session drill.answer exercises.submit teach teach.next jobs.log jobs.choose work.task work.collect
     work.standup work.note work.promo learn.start prep.check jobs.hours jobs.week jobs.plan indie.dashboard ops.run""".split()
 )
 WHAT = "the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id"

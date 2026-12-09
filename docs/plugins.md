@@ -13,7 +13,7 @@ version: 1.0.0
 requires: ">=0.1.0"             # minimum careerbrew version
 provides:                       # every path must exist and stay inside the plugin
   ladders: ladders/*.yaml       # promotion ladders (schema: knowledge/ladders/generic-swe.yaml)
-  job_sources: job-sources.yaml # extra ATS boards: {sources: [{kind, board, company, tier}]}
+  job_sources: job-sources.yaml # still validated, no longer read: career-ops owns job boards (docs/career-ops.md)
   knowledge: knowledge/*.yaml   # extra drill items: {items: [...]} (schema: knowledge/topics.yaml)
   rubrics: rubrics/*.yaml       # extra interview rubrics
   evidence_sources: evidence.yaml  # shared sources only; per-person values (email, user, authors, home paths) fail `machine ready` (move them with `machine split-plugin-evidence`)

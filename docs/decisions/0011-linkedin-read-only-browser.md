@@ -4,7 +4,7 @@ Date: 2026-12-09. Status: accepted. Issue #554, story US-128.
 
 ## Context
 
-The January job search needs LinkedIn: most remote roles and most hiring managers are there. Until now careerbrew read LinkedIn only from the owner's own data export and job-alert emails. The vision said careerbrew "never scrapes logged-in sites". The owner decided on 2026-12-09: "Read-only, your browser" and "Never write".
+The January job search needs LinkedIn: most remote roles and most hiring managers are there. Until now careerbrew read LinkedIn only through career-ops (saved jobs and job alerts) and job-alert email counts. The vision said careerbrew "never scrapes logged-in sites". The owner decided on 2026-12-09: "Read-only, your browser" and "Never write".
 
 [stickerdaniel/linkedin-mcp-server](https://github.com/stickerdaniel/linkedin-mcp-server) (Apache-2.0) already drives a real browser profile for LinkedIn over MCP. It also has write tools (send a message, connect, apply, dismiss a job) and, by default, imports a session from the owner's normal browser.
 
@@ -23,6 +23,6 @@ The January job search needs LinkedIn: most remote roles and most hiring manager
 ## Consequences
 
 - The vision non-goal now allows owner-run, read-only LinkedIn browsing. Internal wikis and every other logged-in site stay a non-goal.
-- LinkedIn's terms do not allow automated access. The owner accepts that risk for their own account. The pivot line: an account warning or a sign-in challenge loop on 2 of 5 sessions means careerbrew goes back to the data export and job-alert emails.
+- LinkedIn's terms do not allow automated access. The owner accepts that risk for their own account. The pivot line: an account warning or a sign-in challenge loop on 2 of 5 sessions means careerbrew goes back to career-ops's LinkedIn import and job-alert emails.
 - A new upstream release can add tools. They stay hidden until a careerbrew PR adds them to the allowlist after reading their source.
 - Tests: `tests/unit/test_linkedin_mcp.py` and `tests/e2e/us-128-linkedin-read-only.sh` run a fake upstream (`tests/fixtures/linkedin/fake_upstream.py`), never real LinkedIn.

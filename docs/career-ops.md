@@ -36,6 +36,32 @@ Skipped on purpose (each with its `why`): `star`, `manifesto` (they post for
 you), `update`, `rollback`, `mode:update` (careerbrew moves the pin in a PR),
 and upstream's own lint and test scripts.
 
+## Start a search (runbook)
+
+Run these once, on the personal machine, before the first scan.
+
+1. Install the pinned engine and check it:
+   `uv run careerbrew ops install`, then `uv run careerbrew ops run doctor`.
+2. Install `pdftotext` so intake can read PDFs: `brew install poppler`.
+3. Export your LinkedIn profile with **More → Save to PDF**. Put the file in
+   `<data root>/career-ops/documents/linkedin/`. A master CV, if you have one,
+   goes in `documents/cv/`.
+4. Ask your agent to follow the `intake` mode:
+   `uv run careerbrew ops mode intake` prints its prompt. It reads the
+   documents locally and proposes edits to `config/profile.yml`, `cv.md` and
+   `modes/_profile.md`. It writes nothing until you approve each item.
+5. Set the search target in `config/profile.yml`. For fully remote roles at
+   companies that hire from anywhere:
+   - `location.country`: the country you live in;
+   - `location.authorized_in`: the countries where you may work without a visa;
+   - `location.needs_sponsorship`: `true` only if you need a visa outside them;
+   - `compensation.location_flexibility`: `"Remote only, any time zone overlap"`;
+   - `compensation.minimum`: your walk-away number (careerbrew's pay check reads it too).
+6. Run a first scan with `uv run careerbrew ops run scan`, then score the
+   results with the `oferta` mode. careerbrew ranks them in the job-switch plan.
+
+career-ops never submits an application. You send each one yourself.
+
 ## Keep it integrated
 
 - `.github/workflows/career-ops-drift.yml` runs every Monday. It reads the

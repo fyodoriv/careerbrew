@@ -31,8 +31,8 @@ CLAIMS = [
     (
         "Find your next job",
         "jobs",
-        ["us-02-jobs-scan-filter", "us-03-want-rate-learn", "us-04-strategy", "us-19-job-platforms", "us-20-linkedin-import", "us-48-job-choice"],
-        "Design rationale, no citation: a score learned from your own ratings should rank postings better than fixed filters.",
+        ["us-04-strategy", "us-48-job-choice", "us-126-career-ops"],
+        "Design rationale, no citation: one maintained job-search engine (career-ops) scores postings; careerbrew orders the loops it spends.",
     ),
     (
         "Prepare for interviews",

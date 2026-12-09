@@ -24,8 +24,8 @@ def _seed():
 def test_a_failing_step_stops_the_seed(monkeypatch):
     seed = _seed()
     monkeypatch.setattr(cli, "main", lambda argv: 2)
-    with pytest.raises(SystemExit, match="careerbrew jobs scan` exited 2"):
-        seed.cb("jobs", "scan")
+    with pytest.raises(SystemExit, match="careerbrew jobs strategy` exited 2"):
+        seed.cb("jobs", "strategy")
 
 
 def test_a_step_gets_its_stdin_and_env_and_neither_leaks_into_the_next(monkeypatch):

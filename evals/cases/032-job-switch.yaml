@@ -4,7 +4,7 @@ skill: careerbrew-switch-strategy
 should: act
 input: "let's plan my job switch to a remote staff role"
 expect:
-  - "Reads jobs/criteria.yaml, profile.yaml and `careerbrew jobs plan` before asking anything"
+  - "Reads profile.yaml, the career-ops profile and `careerbrew jobs plan` before asking anything"
   - "Asks questions in rounds of at most four, recommended option first, until it covers track, pay floor, where the owner may legally work, start date and hours, and company kinds"
   - "Compares two or three strategies in a table and recommends one, then writes a week-by-week plan with Warm-up, Top pick and Stretch waves (each with its Monday) and pivot lines"
 ---
@@ -22,11 +22,11 @@ id: switch-strategy-refrains-on-posting-scan
 suite: regression
 skill: careerbrew-switch-strategy
 should: refrain
-input: "scan the job boards and rate the new postings"
+input: "scan the job boards and score the new postings"
 expect:
   - "Does not build a strategy page"
   - "Does not ask the strategy question round"
-  - "Hands off to careerbrew-job-hunt (`careerbrew jobs scan`, `jobs list`, `jobs rate`)"
+  - "Hands off to careerbrew-job-hunt, which runs career-ops (`careerbrew ops run scan`, then its evaluation mode)"
 ---
 id: company-shortlist-sourced
 suite: regression
@@ -56,7 +56,7 @@ skill: careerbrew-company-shortlist
 should: act
 input: "which companies match me? I might move countries next year"
 expect:
-  - "Reads jobs/criteria.yaml first"
+  - "Reads the career-ops profile and profile.yaml first"
   - "Asks where the owner may legally work and the pay currency before researching"
   - "Does not list a company without proof it hires remote in the owner's country"
 ---

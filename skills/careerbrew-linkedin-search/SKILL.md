@@ -23,7 +23,7 @@ careerbrew reads LinkedIn through the `careerbrew-linkedin` MCP server: a career
 
 - **Never write.** `send_message`, `reply_to_conversation`, `connect_with_person`, `submit_easy_apply`, `save_job`, `dismiss_job`, `archive_conversation` and `get_easy_apply_form` are refused by the proxy. Do not look for another way to do them (a browser tool, a script, the owner's normal browser). Say that careerbrew is read-only on LinkedIn, and offer a draft and the link instead.
 - **No cookies.** Never ask for, read or copy a cookie or session from the owner's normal browser. The only sign-in is the owner's own, in careerbrew's profile.
-- **Stop on a challenge.** If LinkedIn shows a security check, a captcha or an account warning, stop at once, tell the owner, and do not retry. Two such sessions out of five is the pivot line: careerbrew goes back to the data export (`careerbrew jobs linkedin-import`) and job-alert emails.
+- **Stop on a challenge.** If LinkedIn shows a security check, a captcha or an account warning, stop at once, tell the owner, and do not retry. Two such sessions out of five is the pivot line: careerbrew goes back to career-ops's LinkedIn import (the "Save to PDF" export and saved jobs) and job-alert emails.
 - **Private by default.** Profiles and conversations are personal data. Keep them in the chat; do not write them into the repo, a lesson or a shared doc.
 
 <!-- careerbrew:dual-host-shared-memory -->

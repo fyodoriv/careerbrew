@@ -53,7 +53,7 @@ pub fn cmd_init() -> Result<String> {
     let next = if corporate {
         "next: set name and employer with `careerbrew data set profile.yaml --name '<name>' --employer '<employer>'`, then follow docs/corporate-machine.md"
     } else {
-        "next: `careerbrew data edit profile.yaml` (also jobs/criteria.yaml, jobs/sources.yaml), then `careerbrew jobs scan`"
+        "next: `careerbrew data edit profile.yaml`, then `careerbrew ops install` to scan and evaluate jobs with career-ops"
     };
     Ok(format!(
         "data root: {}\ncreated {} file(s): {}\n{next}\n",

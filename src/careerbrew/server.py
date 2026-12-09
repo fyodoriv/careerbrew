@@ -118,36 +118,12 @@ def job_search() -> dict[str, Any]:
 
 
 def jobs() -> dict[str, Any]:
-    from . import interview
-    from .jobs import criteria, sources, want
-
-    plan = store.read_json(paths.sub("jobs", "strategy.json"), {}) or {}
-    prof, crit = want.profile(), criteria.load()
-    kept, rejected = criteria.apply(sources.load(), crit)
-    rated = want.ratings()
-    rows = []
-    for p in kept:
-        s, f = want.score(p, want.weights(), prof, crit)
-        rows.append(
-            {
-                "id": p.id,
-                "company": p.company,
-                "title": p.title,
-                "location": p.location,
-                "region": p.region,
-                "want": s,
-                "features": f,
-                "rating": rated.get(p.id),
-                "url": p.url,
-                "source": p.source_name,
-                "has_loop": bool(interview.find_company(p.company)),
-            }
-        )
-    rows.sort(key=lambda r: -r["want"])
+    """The season strategy (tiers from career-ops reports, docs/career-ops.md) and the Notion jobs board."""
     from . import notion_import
 
+    plan = store.read_json(paths.sub("jobs", "strategy.json"), {}) or {}
     board = [{k: j.get(k) for k in ("id", "company", "role", "stage", "want", "salary", "location", "remote", "url", "reason_no", "last_their_contact", "created")} for j in notion_import.jobs_board()]
-    return {"strategy": plan, "postings": rows[:200], "rejected": dict(rejected), "board": board}
+    return {"strategy": plan, "board": board}
 
 
 def teach_view() -> dict[str, Any]:

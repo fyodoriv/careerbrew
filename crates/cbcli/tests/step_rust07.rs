@@ -29,7 +29,7 @@ fn init_skips_files_that_are_already_there() {
         id: "init-partial",
         cli: &[],
         files: &[
-            ("jobs/criteria.yaml", "synthetic: kept\n"),
+            ("work/sources.yaml", "synthetic: kept\n"),
             ("mail.yaml", "synthetic: kept\n"),
         ],
     });
@@ -136,8 +136,8 @@ fn init_negative_controls() {
     let python = observe(&corporate, &["init"], &Side::Python);
     assert_ne!(personal.stdout, python.stdout);
     assert_ne!(personal.files, python.files);
-    assert!(personal.stdout.contains("jobs/criteria.yaml"));
-    assert!(!python.stdout.contains("jobs/criteria.yaml"));
+    assert!(personal.stdout.contains("careerbrew ops install"));
+    assert!(!python.stdout.contains("careerbrew ops install"));
 }
 
 fn machine_set(home: &Home, args: &[&str], must_serve: bool) -> bool {

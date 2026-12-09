@@ -44,8 +44,6 @@ impl Workspace {
         let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../profile/examples");
         for relative in [
             "day/calendars.yaml",
-            "jobs/criteria.yaml",
-            "jobs/sources.yaml",
             "mail.yaml",
             "profile.yaml",
             "sensitive-terms.txt",

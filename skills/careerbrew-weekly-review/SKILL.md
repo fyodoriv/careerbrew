@@ -9,7 +9,7 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 
 1. `uv run careerbrew review --html`, then `uv run careerbrew report latest` (the run prints only its page path and one summary line). Show the table: metric, value, status, pivot action. KEEP and no-data metrics are `done` lines, PIVOT metrics are blockers, and WATCH metrics are next items.
 2. For each PIVOT, propose the pivot action as one concrete task with a date. Never quietly lower a threshold. A threshold change is a separate, explicit decision with a reason in `private/goals.yaml`.
-3. Job hunt: if 5+ new ratings exist, run `uv run careerbrew jobs learn`. Then rebuild the strategy.
+3. Job hunt: rebuild the strategy from the newest career-ops reports (`uv run careerbrew jobs strategy`).
 4. Work: compare promo coverage with last week (`gap_closure`). If flat, ask which competency the manager wants to see.
 5. Propose memory and knowledge clean-ups in `private/memory/MEMORY.md` for the user to approve. Never rewrite silently.
 6. Run `uv run careerbrew backup create`.

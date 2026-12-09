@@ -79,17 +79,11 @@ def home(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def ats_sources(home):
+def job_home(home):
+    """A home with a profile and three synthetic career-ops evaluation reports (tests/fixtures/career-ops)."""
     (home / "jobs").mkdir(parents=True, exist_ok=True)
-    ats = FIXTURES / "ats"
-    (home / "jobs" / "sources.yaml").write_text(
-        "sources:\n"
-        f"  - {{kind: greenhouse, board: northwind, company: Northwind, url: 'file://{ats}/greenhouse-northwind.json'}}\n"
-        f"  - {{kind: lever, board: contoso, company: Contoso, url: 'file://{ats}/lever-contoso.json'}}\n"
-        f"  - {{kind: ashby, board: fabrikam, company: Fabrikam, url: 'file://{ats}/ashby-fabrikam.json'}}\n"
-    )
+    shutil.copytree(FIXTURES / "career-ops", home / "career-ops")
     (home / "profile.yaml").write_text(f"name: {CANARIES[0]}\nemployer: {CANARIES[1]}\ncurrent_level: 3\ntarget_salary: 180000\nremote_preference: remote\nskills: {{python: 4, typescript: 3, sql: 3}}\nwant_to_learn: [llm, rust]\n")
-    (home / "jobs" / "criteria.yaml").write_text("min_seniority: 3\nlocations_any: [Remote, Example City]\nmin_salary: 150000\n")
     return home
 
 

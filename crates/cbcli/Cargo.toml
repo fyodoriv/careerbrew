@@ -31,7 +31,6 @@ careerbrew-workday = { path = "../workday" }
 careerbrew-workexec = { path = "../workexec" }
 careerbrew-day = { path = "../day" }
 careerbrew-career = { path = "../career" }
-careerbrew-jobs = { path = "../jobs" }
 careerbrew-tutor = { path = "../tutor" }
 careerbrew-teacher = { path = "../teacher" }
 careerbrew-exercises = { path = "../exercises" }

@@ -2,13 +2,13 @@
 # `success` keeps the current approach; below `pivot` the review recommends the pivot.
 # Override any entry in <data root>/goals.yaml. `higher_is_better: false` flips the test.
 metrics:
-  want_agreement:
-    question: Does the proposed Want score rank jobs the way you do?
-    success: 0.6
-    pivot: 0.3
-    pivot_action: Re-run `careerbrew jobs learn`; if it stays low, add a dimension you care about to the criteria (company_scores) or rate 10 more jobs.
-    anchor: Spearman rank correlation; Kendall & Gibbons 1990, Rank Correlation Methods.
-    sources: [spearman-1904]
+  score_separation:
+    question: Do your higher-scored career-ops applications reach interviews more often (highest score band minus lowest, in points)?
+    success: 10
+    pivot: 0
+    pivot_action: Run the career-ops calibrate mode (`careerbrew ops mode calibrate`), read what the high-score rejections share, and adjust `modes/_profile.md`.
+    anchor: career-ops `calibrate.mjs` (a 10-point gap is its "separating" verdict); Goal-Question-Metric, Basili, Caldiera & Rombach 1994.
+    sources: [cs-basili-caldiera-rombach-1994-the-goal]
   readiness:
     question: Are you interview-ready on the topics your target jobs need?
     success: 0.7
@@ -74,13 +74,6 @@ metrics:
     pivot_action: Work the top 3 gaps from `careerbrew prep check <company>` before scheduling more interviews.
     anchor: Practice before target interviews; interviewing.io mock-interview data.
     sources: [interviewing-interviewing-io-we-analyzed, interviewing-interviewing-io-how-do-i-kn]
-  eligible_postings:
-    question: How many postings currently pass your criteria?
-    success: 30
-    pivot: 10
-    pivot_action: Add platforms with `careerbrew jobs preset`, widen regions_ok, or relax one hard criterion.
-    anchor: Goal-Question-Metric; Basili, Caldiera & Rombach 1994.
-    sources: [cs-basili-caldiera-rombach-1994-the-goal]
   interview_followup:
     question: Are interview and recruiter emails followed by a logged stage within 2 days?
     success: 0.9

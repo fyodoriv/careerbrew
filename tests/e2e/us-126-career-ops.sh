@@ -67,5 +67,13 @@ NEW="$SCRATCH/newer"; mkdir -p "$NEW/modes"; echo '{"scripts":{"brand-new":"node
 out="$(cb ops coverage --checkout "$NEW" || true)"
 expect "$out" "unmapped  script:brand-new" "a new upstream feature is reported"
 
+# 8. Extra: levels.fyi pay bands for career-ops's offer modes, on a recorded synthetic reply (issue #317).
+# Pay by level needs the user's own levels.fyi sign-in; the token here is a synthetic stand-in.
+out="$(cb jobs levels ExampleCo --token env:CB_LEVELS_TOKEN || true)"
+expect "$out" "careerbrew secret set levels-fyi" "error case: no sign-in asks for one and calls nothing"
+out="$(CAREERBREW_HTTP_FIXTURES="$FIX/http" CB_LEVELS_TOKEN=e2e-synthetic-token cb jobs levels ExampleCo --token env:CB_LEVELS_TOKEN)"
+expect "$out" "E5 Staff Engineer: 410,000 USD a year" "a company's level pay is fetched and shown"
+expect "$(cb jobs levels)" "exampleco (united-states, software-engineer)" "saved bands show with no call"
+
 event_seen cli.run
 echo "PASS US-126"

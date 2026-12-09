@@ -110,7 +110,6 @@ embedded,tests/e2e/us-110-pm-promise-outcomes.sh,"proposal=""$(printf '%s' ""$ou
 embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import json,sys; p=json.load(sys.stdin); assert p[""max_week_hours""] <= 8, p[""max_week_hours""]; assert p[""change_pct""][""weeks""] < -60' <<<""$plan"" || fail ""a plan week is over 8 h, or the plan is not 3x faster""",rust-27
 embedded,tests/e2e/us-18-prep.sh,"ids=""$(cb prep check Amazon --json | python3 -c 'import json,sys; g=json.load(sys.stdin)[""gaps""]; print("","".join(x[""id""] for x in g if not x.get(""auto"")))')""",rust-27
 embedded,tests/e2e/us-18-prep.sh,"python3 - ""$json"" <<'PY' || fail ""story bank and behavioral readiness are measured automatically""",rust-27
-embedded,tests/e2e/us-20-linkedin-import.sh,"python3 - ""$SCRATCH/export.zip"" <<'PY'",rust-27
 embedded,tests/e2e/us-23-day-watch.sh,"python3 - ""$st"" <<'PY' || fail ""cycle stays under 500 ms CPU and 120 MB""",rust-27
 embedded,tests/e2e/us-23-day-watch.sh,"uv run python - ""$SCRATCH/plugin-results"" <<'RESULT_TIMES'",rust-27
 embedded,tests/e2e/us-23-day-watch.sh,"uv run python - ""$out"" <<'RESULT_ORDER'",rust-27
