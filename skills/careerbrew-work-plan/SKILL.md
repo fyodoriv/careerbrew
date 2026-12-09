@@ -5,7 +5,7 @@ description: Runs the plan track of careerbrew's `/work` - this session coordina
 
 # The plan track of `/work`
 
-Load `skills/careerbrew-best-practices/SKILL.md` first.
+First, load `careerbrew-best-practices` (privacy, machine role, never send, measure, iterate).
 
 This session is the **coordinator**. Workers do the tasks. Only the coordinator merges.
 
