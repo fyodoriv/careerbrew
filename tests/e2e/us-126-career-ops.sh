@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# US-126: careerbrew wraps career-ops. A fake career-ops release (made here) and fake git, node and npm
+# stand in for the network: install checks the pinned commit, run passes the script to npm on the
+# careerbrew data root, mode prints a prompt file, coverage maps every feature, and posting scripts are refused.
+source "$(dirname "$0")/lib.sh"
+cb init >/dev/null
+PIN="$(awk '/^commit:/ {print $2}' "$ROOT/config/career-ops.yaml")"
+S="$(cd "$SCRATCH" && pwd)"  # macOS TMPDIR ends in /, so $SCRATCH has a //
+FAKE="$S/bin"; CODE="$S/career-ops-code"; LOG="$S/calls.log"
+mkdir -p "$FAKE"
+cat >"$FAKE/node" <<'SH'
+#!/usr/bin/env bash
+echo "v22.13.0"
+SH
+cat >"$FAKE/git" <<SH
+#!/usr/bin/env bash
+case "\$*" in
+  *checkout*) d="\$2"; mkdir -p "\$d/modes/regional"; echo '{"scripts":{"scan":"node scan.mjs"}}' >"\$d/package.json"; echo "# Mode: oferta" >"\$d/modes/oferta.md"; echo "checkout \$*" >>"$LOG" ;;
+  *fetch*) echo "fetch \$*" >>"$LOG" ;;
+  *rev-parse*) echo "\${GIT_FAKE_HEAD:-$PIN}" ;;
+esac
+SH
+cat >"$FAKE/npm" <<SH
+#!/usr/bin/env bash
+echo "npm \$* root=\$CAREER_OPS_ROOT cwd=\$PWD" >>"$LOG"
+SH
+chmod +x "$FAKE"/*
+export PATH="$FAKE:$PATH" CAREERBREW_CAREER_OPS_DIR="$CODE"
+
+# 1. Coverage: every feature of the pinned release is mapped; the last line says so.
+cov="$(cb ops coverage)" || fail "coverage of the pinned list must exit 0"
+expect "$cov" "0 unmapped" "every pinned feature is mapped"
+
+# 2. Before install: status says how to install, and run refuses.
+st="$(cb ops status || true)"
+expect "$st" "not installed" "status before install"
+expect "$st" "next: careerbrew ops install" "status names the next step"
+out="$(cb ops run scan 2>&1 || true)"
+expect "$out" "run \`careerbrew ops install\`" "run before install says how to install"
+
+# 3. Install: fetches the pinned commit, installs npm packages, turns off the community asks.
+cb ops install >/dev/null
+expect "$(cat "$LOG")" "origin $PIN" "install fetches the pinned commit"
+expect "$(cat "$LOG")" "npm install" "install runs npm install"
+[ -f "$CAREERBREW_HOME/career-ops/data/.community-asks/off" ] || fail "the community asks are off"
+expect "$(cb ops status)" "installed" "status after install"
+
+# 4. Run: npm gets the script, on the careerbrew data root, in the career-ops checkout.
+cb ops run scan -- --dry-run
+# /var is a link to /private/var, and npm sees the resolved working folder.
+root_dir="$(cd "$CAREERBREW_HOME" && pwd)/career-ops"; code_dir="$(cd "$CODE" && pwd -P)"
+expect "$(tail -n1 "$LOG")" "npm run --silent scan -- --dry-run root=$root_dir cwd=$code_dir" "run passes the script and the data root"
+
+# 5. Mode: prints the prompt file an agent follows.
+expect "$(cb ops mode oferta)" "$CODE/modes/oferta.md" "mode prints its prompt file"
+
+# 6. Refusals: posting scripts, unknown scripts, and a checkout at another commit.
+out="$(cb ops run star 2>&1 || true)"
+expect "$out" "never posts for you" "star is refused"
+out="$(cb ops run no-such 2>&1 || true)"
+expect "$out" "not a career-ops script" "an unknown script is refused"
+out="$(GIT_FAKE_HEAD=0000000000000000000000000000000000000000 cb ops install 2>&1 || true)"
+expect "$out" "not the pinned" "a checkout at another commit is refused"
+
+# 7. Drift: a checkout with a new feature fails coverage and names it.
+NEW="$SCRATCH/newer"; mkdir -p "$NEW/modes"; echo '{"scripts":{"brand-new":"node x.mjs"}}' >"$NEW/package.json"
+out="$(cb ops coverage --checkout "$NEW" || true)"
+expect "$out" "unmapped  script:brand-new" "a new upstream feature is reported"
+
+event_seen cli.run
+echo "PASS US-126"

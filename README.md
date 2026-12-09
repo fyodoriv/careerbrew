@@ -179,6 +179,8 @@ git clone git@github.com:fyodoriv/careerbrew.git && cd careerbrew && scripts/set
 uv run careerbrew init                 # create private/ files from profile/examples
 uv run careerbrew data edit profile.yaml   # open the profile in an editor
 uv run careerbrew data set profile.yaml --name "<your name>" --employer "<your employer>"  # replace the placeholders; no editor
+uv run careerbrew ops install         # career-ops, the job-search engine careerbrew wraps (docs/career-ops.md)
+uv run careerbrew ops run scan        # any career-ops script; `ops mode oferta` prints an agent mode
 uv run careerbrew jobs scan            # fetch private/jobs/sources.yaml; skip missing optional keys
 uv run careerbrew jobs list            # postings that pass your criteria, by Want score
 uv run careerbrew jobs rate <id> 4     # teach it what you want (5+ ratings, then `jobs learn`)
