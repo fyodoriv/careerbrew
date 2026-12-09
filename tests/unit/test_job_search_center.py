@@ -3,13 +3,17 @@
 from datetime import date
 
 from careerbrew import goals, machine, paths, server, store
-from careerbrew.jobs import center, search, sources, strategy
+from careerbrew.jobs import center, search, strategy
 
 TODAY = date(2026, 12, 7)
 
 
-def _posting(pid: str, company: str, title: str = "Staff Engineer", source: str = "Greenhouse", **kw) -> sources.Posting:
-    return sources.Posting(id=pid, company=company, title=title, location="Remote", remote=True, url=f"https://jobs.example.com/{pid}", description="remote role", source_name=source, **kw)
+def _report(num: int, company: str, score: str, role: str = "Staff Engineer") -> None:
+    """One career-ops evaluation report in the data folder (docs/career-ops.md)."""
+    folder = paths.data_root() / "career-ops" / "reports"
+    folder.mkdir(parents=True, exist_ok=True)
+    text = f"# Evaluation: {company} — {role}\n\n**URL:** https://jobs.example.com/{num}\n**Score:** {score}\n"
+    (folder / f"{num:03d}-{company.lower()}.md").write_text(text, encoding="utf-8")
 
 
 def _goal(day: str) -> None:
@@ -49,18 +53,15 @@ def test_a_past_goal_is_not_the_target():
     assert center.build(TODAY)["target"]["start"] is None
 
 
-def test_openings_pass_the_criteria_best_want_first_with_counts_by_source():
-    sources.save(
-        [
-            _posting("gh:a:1", "Northwind"),
-            _posting("hn:1", "Contoso", source="Hacker News"),
-            _posting("gh:b:2", "Fabrikam", title="Engineering Manager"),  # a title the default criteria leave out
-        ]
-    )
+def test_openings_are_career_ops_reports_best_score_first():
+    _report(1, "Northwind", "4.2/5")
+    _report(2, "Contoso", "4.8/5")
+    _report(3, "Fabrikam", "N/A")  # a report with no score is not ranked
     strategy.log_application("Contoso", "practice", "rejected")
     got = center.build(TODAY)["openings"]
-    assert got["total"] == 2 and got["by_source"] == {"Greenhouse": 1, "Hacker News": 1}
+    assert got["total"] == 2 and got["by_source"] == {"career-ops": 2}
     assert [r["company"] for r in got["rows"]] == ["Northwind", "Contoso"], "a company already spent this season goes last"
+    assert got["rows"][0]["want"] == 84.0 and got["rows"][0]["id"] == "1"
     assert got["rows"][1]["spent"] is True and got["scanned"] is not None
 
 

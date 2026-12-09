@@ -8,17 +8,16 @@ node	changes.snapshot_path	rust-24	src/careerbrew/changes.py	56
 node	day.planner.build	rust-17	src/careerbrew/day/planner.py	122
 node	interview.companies	rust-19	src/careerbrew/interview.py	50
 node	interview.sources	rust-19	src/careerbrew/interview.py	34
-node	jobs.sources.load	rust-19	src/careerbrew/jobs/sources.py	244
-node	jobs.strategy.applications_path	rust-19	src/careerbrew/jobs/strategy.py	45
-node	jobs.strategy.build	rust-19	src/careerbrew/jobs/strategy.py	115
-node	jobs.strategy.log_application	rust-19	src/careerbrew/jobs/strategy.py	49
-node	plugins.resources	rust-07	src/careerbrew/plugins.py	499
+node	jobs.strategy.applications_path	rust-19	src/careerbrew/jobs/strategy.py	44
+node	jobs.strategy.build	rust-19	src/careerbrew/jobs/strategy.py	122
+node	jobs.strategy.log_application	rust-19	src/careerbrew/jobs/strategy.py	48
+node	plugins.resources	rust-07	src/careerbrew/plugins.py	509
 node	plugins.tree_hash	rust-07	src/careerbrew/plugins.py	194
 node	prep.mark_stale	rust-19	src/careerbrew/prep.py	100
-node	research.page	rust-19	src/careerbrew/research.py	26
-node	store.append_jsonl	rust-05	src/careerbrew/store.py	116
-node	store.read_jsonl	rust-05	src/careerbrew/store.py	107
-node	store.write_json_if_changed	rust-05	src/careerbrew/store.py	103
+node	research.page	rust-19	src/careerbrew/research.py	34
+node	store.append_jsonl	rust-05	src/careerbrew/store.py	120
+node	store.read_jsonl	rust-05	src/careerbrew/store.py	111
+node	store.write_json_if_changed	rust-05	src/careerbrew/store.py	107
 node	teacher._retry_due	rust-21	src/careerbrew/teacher.py	208
 node	teacher._sent_jobs	rust-21	src/careerbrew/teacher.py	112
 node	teacher.complete	rust-21	src/careerbrew/teacher.py	243
@@ -64,13 +63,11 @@ cross	changes.pivot	work.promo.assess	110	promo.assess(
 cross	changes.pivot	work.promo.write_doc	111	promo.write_doc(
 cross	changes.pivot	work.promo.gaps	112	promo.gaps(
 cross	changes.pivot	day.planner.build	113	planner.build()
-cross	changes.pivot	jobs.sources.load	121	sources.load()
 cross	changes.pivot	jobs.strategy.build	122	strategy.build()
 cross	changes.pivot	interview.companies	124	interview.companies()
 cross	changes.pivot	prep.mark_stale	129	prep.mark_stale(
-cross	jobs.strategy.build	tutor.engine.add_gap_items	173	tutor.add_gap_items(
-cross	jobs.strategy.build	tutor.engine.readiness	175	tutor.readiness(
-cross	jobs.strategy.build	store.write_json	205	store.write_json(
+cross	jobs.strategy.build	tutor.engine.readiness	150	tutor.readiness(
+cross	jobs.strategy.build	store.write_json	179	store.write_json(
 cross	tutor.engine.add_gap_items	store.read_yaml	60	store.read_yaml(
 cross	tutor.engine.add_gap_items	store.write_yaml	79	store.write_yaml(
 cross	tutor.engine.items	store.read_yaml	47	store.read_yaml(
@@ -125,9 +122,9 @@ local	tutor.exercises.next_exercise	tutor.exercises.status	417	status()
 local	tutor.exercises.next_exercise	tutor.exercises.load	418	load()
 local	tutor.exercises.status	tutor.exercises.attempts	401	attempts()
 local	tutor.exercises.get	tutor.exercises.load	221	load()
-unresolved	research.page	29	connectors.http_get(url)	network depends on fetch, pipeline and source URL
+unresolved	research.page	37	connectors.http_get(url)	network depends on fetch, pipeline and source URL
 unresolved	tutor.engine.mastery	184	sched.get_card_retrievability(	provider call depends on stored card and scored attempt
 unresolved	tutor.exercises._child	270	[sys.executable, "-I", "-c", HARNESS]	embedded learner interpreter runs in a child process
-data	strategy-snapshot	write	jobs.strategy.build	205	paths.sub("jobs", "strategy.json")
+data	strategy-snapshot	write	jobs.strategy.build	179	paths.sub("jobs", "strategy.json")
 data	strategy-snapshot	read	changes.current	40	paths.sub("jobs", "strategy.json")
 data	strategy-snapshot	read	teacher.next_step	184	paths.sub("jobs", "strategy.json")

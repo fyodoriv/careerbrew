@@ -34,8 +34,6 @@ pub const COMMANDS: &[&str] = &[
     "work.agent.show",
     "draft.show",
     "draft.replace",
-    "jobs.scan",
-    "jobs.linkedin-import",
     "research.page",
     "mail.scan",
 ];
@@ -55,8 +53,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.agent.show" => work::agent_show(args, ctx),
         "draft.show" => work::draft_show(args, ctx),
         "draft.replace" => work::draft_replace(args, ctx),
-        "jobs.scan" => hunt::jobs_scan(ctx),
-        "jobs.linkedin-import" => hunt::linkedin_import(args, ctx),
         "research.page" => hunt::research_page(args, ctx),
         "mail.scan" => hunt::mail_scan(args, ctx),
         _ => None,
@@ -1712,47 +1708,23 @@ pub(crate) mod work {
     }
 }
 
-// ---------- wave 10: jobs scan, jobs linkedin-import, research page, mail scan ----------
+// ---------- wave 10: research page, mail scan ----------
 
-/// The cases of four job-hunt commands that need no network, no mail
-/// account, no zip reader and no posting filter:
-/// - `jobs scan` with no job source, no criteria file and no LinkedIn
-///   posting kept: it saves an empty posting store;
-/// - `jobs linkedin-import` of a file that does not exist;
+/// The cases of two job-hunt commands that need no network and no mail
+/// account:
 /// - `research page` of a URL that is not `https://`;
-/// - `mail scan` with no mail account: on a personal machine it saves the
-///   posting store unchanged.
+/// - `mail scan` with no mail account: it prints the empty groups and
+///   writes nothing.
 ///
-/// `jobs` is personal-only: on a corporate role both `jobs` commands print
-/// the guard's error. Every other input goes to Python, before any write.
+/// Every other input goes to Python, before any write.
 mod hunt {
     use super::super::Ctx;
-    use super::work::{emit, get, keys_unique, quote, read_map_yaml, vault};
+    use super::work::{emit, get, quote, read_map_yaml, vault};
     use crate::args::Parsed;
     use crate::Outcome;
     use careerbrew_vault::canon::Canon;
     use careerbrew_vault::store::Store;
     use std::path::Path;
-
-    /// The fields of `jobs.sources.Posting`, each one required here (a
-    /// default Python fills in would change the saved store).
-    const POSTING_FIELDS: &[&str] = &[
-        "id",
-        "company",
-        "title",
-        "location",
-        "remote",
-        "url",
-        "description",
-        "salary_min",
-        "salary_max",
-        "seniority",
-        "skills",
-        "origin",
-        "tier_hint",
-        "region",
-        "source_name",
-    ];
 
     /// `cli.main` on a caught error: one `cli.error` row, `error: <message>`,
     /// exit 2, and no `cli.run` row.
@@ -1812,164 +1784,6 @@ mod hunt {
         }
     }
 
-    /// True when no float sits anywhere in `value` (its spelling is the one
-    /// part of a JSON round trip this module does not prove) and every map
-    /// has distinct keys.
-    fn no_float(value: &Canon) -> bool {
-        match value {
-            Canon::Float(_) => false,
-            Canon::List(items) => items.iter().all(no_float),
-            Canon::Map(pairs) => {
-                keys_unique(pairs) && pairs.iter().all(|(k, v)| no_float(k) && no_float(v))
-            }
-            _ => true,
-        }
-    }
-
-    /// `jobs/postings.json` as `sources.load()` reads it: each entry a
-    /// posting with every field, keyed by its own id, so `save(load())`
-    /// writes the same map. None for anything Python would read another way.
-    fn postings(store: &Store, root: &Path) -> Option<Vec<(Canon, Canon)>> {
-        let rel = "jobs/postings.json";
-        if absent(root, rel)? {
-            return Some(Vec::new());
-        }
-        let pairs = match store.read_json(&root.join(rel), Canon::Null, false).ok()? {
-            Canon::Null => return Some(Vec::new()),
-            Canon::Map(pairs) => pairs,
-            _ => return None,
-        };
-        if !keys_unique(&pairs) {
-            return None;
-        }
-        for (key, value) in &pairs {
-            let Canon::Map(fields) = value else {
-                return None;
-            };
-            if !no_float(value)
-                || !matches!(key, Canon::Str(_))
-                || fields.len() != POSTING_FIELDS.len()
-                || !POSTING_FIELDS
-                    .iter()
-                    .all(|name| get(fields, name).is_some())
-                || get(fields, "id") != Some(key)
-                || !matches!(get(fields, "source_name"), Some(Canon::Str(_)))
-            {
-                return None;
-            }
-        }
-        Some(pairs)
-    }
-
-    fn is_linkedin(posting: &Canon) -> bool {
-        let Canon::Map(fields) = posting else {
-            return false;
-        };
-        matches!(get(fields, "source_name"), Some(Canon::Str(name)) if name.starts_with("LinkedIn"))
-    }
-
-    /// `machine.guard("jobs")` on a corporate role.
-    fn guard_error(ctx: &Ctx, command: &str) -> Option<Outcome> {
-        cli_error(
-            ctx,
-            command,
-            "roleerror",
-            "`jobs` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).",
-        )
-    }
-
-    // ---- jobs scan ----
-
-    pub(super) fn jobs_scan(ctx: &Ctx) -> Option<Outcome> {
-        let started = std::time::Instant::now();
-        let vault = vault()?;
-        let store = vault.store();
-        let root = &ctx.root;
-        if corporate(&store, root)? {
-            return guard_error(ctx, "jobs.scan");
-        }
-        // No criteria file: the defaults hold no region label to check.
-        if !absent(root, "jobs/criteria.yaml")? {
-            return None;
-        }
-        // No job source: none of the owner's, and no plugin (its lock file
-        // is a redaction input, refused before this).
-        no_rows(&store, root, "jobs/sources.yaml", "sources")?;
-        let current = postings(&store, root)?;
-        // A kept LinkedIn posting goes through the criteria: Python runs it.
-        if current.iter().any(|(_, posting)| is_linkedin(posting)) {
-            return None;
-        }
-        // A sealed write differs on every run: Python writes it.
-        if store.encryption_enabled() {
-            return None;
-        }
-        store
-            .write_json(&root.join("jobs/postings.json"), &Canon::Map(Vec::new()))
-            .ok()?;
-        // `cli.run` for `jobs scan` carries `saves`, which the shared row
-        // has no field for.
-        let ms = started.elapsed().as_millis().to_string();
-        emit(
-            ctx,
-            "cli.run",
-            &[
-                ("command", quote("jobs.scan")),
-                ("ms", ms),
-                ("saves", quote("job_scan")),
-                ("status", quote("ok")),
-                ("via", quote(ctx.env.caps.via)),
-            ],
-        );
-        Some(Outcome {
-            stdout: "scanned 0 posting(s) from 0 source(s); 0 pass your criteria\n".into(),
-            stderr: String::new(),
-            code: 0,
-            emit_event: false,
-        })
-    }
-
-    // ---- jobs linkedin-import ----
-
-    /// True when `pathlib.Path` prints `path` unchanged and Python's `repr`
-    /// quotes it with plain single quotes.
-    fn plain_path(path: &str) -> bool {
-        !path.is_empty()
-            && path
-                .bytes()
-                .all(|b| (b' '..=b'~').contains(&b) && b != b'\'' && b != b'\\')
-            && !(path.contains("//")
-                || path.contains("/./")
-                || path.starts_with("./")
-                || path.ends_with("/.")
-                || (path.len() > 1 && path.ends_with('/'))
-                || path == ".")
-    }
-
-    pub(super) fn linkedin_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        let zip = args.text("zip")?;
-        if !plain_path(zip) {
-            return None;
-        }
-        let vault = vault()?;
-        let store = vault.store();
-        if corporate(&store, &ctx.root)? {
-            return guard_error(ctx, "jobs.linkedin-import");
-        }
-        // Only a file that does not exist: `zipfile.ZipFile` raises
-        // FileNotFoundError before anything is read or written.
-        match std::fs::metadata(zip) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            _ => return None,
-        }
-        cli_error(
-            ctx,
-            "jobs.linkedin-import",
-            "filenotfounderror",
-            &format!("[Errno 2] No such file or directory: '{zip}'"),
-        )
-    }
-
     // ---- research page ----
 
     pub(super) fn research_page(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -2000,23 +1814,8 @@ mod hunt {
         let mut out = format!(
             "mail: 0 message(s) from 0 account(s) in {days} day(s): linkedin_alert=0, linkedin_application=0, interview=0, other=0\n"
         );
-        let mut save = None;
         if corporate(&store, root)? {
             out.push_str("corporate machine: job-hunt mail is not processed here\n");
-        } else {
-            // `add_alert_postings([])` saves the store it loaded.
-            let current = postings(&store, root)?;
-            if store.encryption_enabled() {
-                return None;
-            }
-            out.push_str("LinkedIn alerts: 0 new posting(s) (see careerbrew jobs list)\n");
-            save = Some(current);
-        }
-        // The file first, so a failed write refuses before any row.
-        if let Some(current) = save {
-            store
-                .write_json(&root.join("jobs/postings.json"), &Canon::Map(current))
-                .ok()?;
         }
         emit(
             ctx,

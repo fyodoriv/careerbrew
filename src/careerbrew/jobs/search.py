@@ -395,7 +395,7 @@ PHASES: list[tuple[range, str, str, list[tuple[float, str, str]]]] = [
         "target list",
         "30 remote staff+ companies tiered practice / target / dream; pay band checked",
         [
-            (1.5, "scan sources and rate the top postings", "careerbrew jobs scan"),
+            (1.5, "scan for openings and evaluate the best with career-ops", "careerbrew ops run scan"),
             (1.5, "research the top 10 companies' loops", "careerbrew research page <url>"),
             (1.0, "tier the list and read the season plan", "careerbrew jobs strategy"),
             (0.5, "story bank: fill the numbers in each story", "careerbrew prep story <title>"),
@@ -407,7 +407,7 @@ PHASES: list[tuple[range, str, str, list[tuple[float, str, str]]]] = [
         "5 to 8 applications a week (practice tier first); 2 referral asks drafted a week",
         [
             (2.0, "apply: practice tier first, then target when the gates pass", "careerbrew jobs log <company> <tier> applied"),
-            (0.75, "draft 2 referral asks (you send them)", "careerbrew jobs list"),
+            (0.75, "draft 2 referral asks (you send them)", "careerbrew jobs strategy"),
             (1.0, "2 drills: one coding, one staff system design (faded example)", "careerbrew drill session"),
             (0.5, "log any hours careerbrew did not time", "careerbrew jobs hours <hours> --kind apply"),
         ],

@@ -8,6 +8,7 @@ expect "$out" "Lesson:" "lesson shown before the first attempt"
 expect "$out" "Rubric (binary):" "rubric shown"
 item="$(cb drill next --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
 crit="$(cb drill next --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["rubric"])')"
+expect "$(cb drill list)" "$item" "the drill list names every item, the next one included"
 case "$crit" in coding) met="clarify,approach";; system-design) met="requirements";; *) met="star";; esac
 out="$(cb drill answer "$item" --met "$met")"
 expect "$out" "-> again" "low score maps to FSRS Again"

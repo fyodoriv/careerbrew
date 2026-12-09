@@ -10,7 +10,7 @@ cb machine set corporate --label work-laptop >/dev/null
 [ ! -d "$CORP/jobs" ] || fail "example job-hunt files left on the corporate machine"
 cb plugin add "$SCRATCH/plugin-acme" >/dev/null
 cb work note "feat: launch PROJECTZEBRA billing" --tags delivery >/dev/null
-out="$(cb jobs list 2>&1 || true)"
+out="$(cb jobs strategy 2>&1 || true)"
 expect "$out" "personal-only" "job hunt blocked on corporate machine"
 out="$(cb pair init)"
 expect "$out" "not printed" "pairing key is not printed into a piped transcript"
@@ -20,11 +20,11 @@ expect "$(cb sync export "$SCRATCH/to-personal.cbsync" 2>&1 || true)" "corporate
 export CAREERBREW_HOME="$PERS"
 cb init >/dev/null
 cb machine set personal >/dev/null
-cb jobs rate x 5 >/dev/null 2>&1 || true
+cb jobs log "Example Shop" practice applied >/dev/null
 cb sync export "$SCRATCH/to-corp.cbsync" >/dev/null
 export CAREERBREW_HOME="$CORP"
 expect "$(cb sync import "$SCRATCH/to-corp.cbsync")" "imported bundle from personal" "corporate imports settings only"
-[ ! -e "$CORP/jobs/ratings.jsonl" ] || fail "job-hunt data reached the corporate machine"
+[ ! -e "$CORP/jobs/applications.jsonl" ] || fail "job-hunt data reached the corporate machine"
 export CAREERBREW_HOME="$PERS"
 expect "$(cb sync import "$SCRATCH/to-corp.cbsync" 2>&1 || true)" "another personal machine" "error case: same-role bundle refused"
 if grep -rq PROJECTZEBRA "$PERS"; then fail "corporate data reached the personal machine"; fi

@@ -22,10 +22,6 @@ The share of goal capabilities with a passing e2e test. Measured by `scripts/met
 
 | # | Capability | E2E test |
 |---|---|---|
-| 1 | Scan public job boards (Greenhouse, Lever, Ashby) | `tests/e2e/us-02-jobs-scan-filter.sh` |
-| 2 | Filter by personal criteria | `tests/e2e/us-02-jobs-scan-filter.sh` |
-| 3 | Propose a Want score per posting | `tests/e2e/us-03-want-rate-learn.sh` |
-| 4 | Rate postings and refit Want weights | `tests/e2e/us-03-want-rate-learn.sh` |
 | 5 | Season strategy: learn → practice → target → dream | `tests/e2e/us-04-strategy.sh` |
 | 6 | Drills with FSRS and binary rubrics | `tests/e2e/us-05-drill.sh` |
 | 7 | Progress charts from real attempts | `tests/e2e/us-06-progress-chart.sh` |
@@ -44,8 +40,6 @@ The share of goal capabilities with a passing e2e test. Measured by `scripts/met
 | 20 | Every interview step described, for every seeded company loop | `tests/e2e/us-17-interview.sh` |
 | 21 | Tips and traps for every interview step | `tests/e2e/us-17-interview.sh` |
 | 22 | Interactive preparation check | `tests/e2e/us-18-prep.sh` |
-| 23 | Remote and nearby job platforms | `tests/e2e/us-19-job-platforms.sh` |
-| 24 | LinkedIn export and job-alert integration | `tests/e2e/us-20-linkedin-import.sh` |
 | 25 | Outlook, Fastmail, and Proton mail integration | `tests/e2e/us-21-mail.sh` |
 | 26 | A skill with evals for every user story | `tests/e2e/us-27-stories-skills.sh` |
 | 27 | One-command plugin for a new job | `tests/e2e/us-22-plugin-new.sh` |

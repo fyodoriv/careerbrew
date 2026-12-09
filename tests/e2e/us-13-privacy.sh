@@ -5,7 +5,7 @@ seed_jobs
 cp -R "$FIX/plugin-acme" "$SCRATCH/plugin-acme"
 cb plugin add "$SCRATCH/plugin-acme" --allow-exec >/dev/null
 cb work note "Worked with $CANARY_EMPLOYER on PROJECTZEBRA" --tags delivery >/dev/null
-out="$( { cb jobs scan; cb work collect; cb work promo; cb work gaps; cb review --html; cb plugin list; } 2>&1 || true)"
+out="$( { cb jobs strategy; cb work collect; cb work promo; cb work gaps; cb review --html; cb plugin list; } 2>&1 || true)"
 for t in "$CANARY_PERSON" "$CANARY_EMPLOYER" PROJECTZEBRA AcmeSecretCustomer; do
   refute "$out" "$t" "sensitive term in CLI output"
   if grep -rqF "$t" "$CAREERBREW_HOME/logs/"; then fail "sensitive term in event log"; fi

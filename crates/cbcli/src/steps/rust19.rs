@@ -1,7 +1,7 @@
-//! Native CLI handlers owned by `rust-19` (see `steps/mod.rs`): the job
-//! choices, the application log, the remote preset, the first story of
-//! the prep bank, and the interview knowledge readers (`interview`,
-//! `interview-patterns`, `research stale`, `jobs interview-gaps`).
+//! Native CLI handlers owned by `rust-19` (see `steps/mod.rs`): the
+//! application log, the first story of the prep bank, the prep check, and
+//! the interview knowledge readers (`interview`, `interview-patterns`,
+//! `research stale`, `jobs interview-gaps`).
 //!
 //! The knowledge readers read the tracked `knowledge/` files of the checkout
 //! this binary was built from (`rust18::same_repo`). An installed plugin
@@ -11,10 +11,10 @@
 //!
 //! `jobs` and `prep` are personal-only: on a corporate machine Python raises
 //! `RoleError` and logs `cli.error`, so those runs refuse. Every refusal comes
-//! before any write. YAML is written only where the PyYAML text is fixed
-//! (the preset) or built from plain words this module checks (the first
-//! story); any other YAML write stays Python, as the vault emitter indents
-//! lists differently from `yaml.safe_dump`.
+//! before any write. YAML is written only where it is built from plain
+//! words this module checks (the first story); any other YAML write stays
+//! Python, as the vault emitter indents lists differently from
+//! `yaml.safe_dump`.
 use super::rust18::{emit, ok, py_now, py_now_utc, read_map_yaml, same_repo};
 use super::Ctx;
 use crate::args::Parsed;
@@ -26,20 +26,13 @@ use std::path::{Path, PathBuf};
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust19.rs`.
 pub const COMMANDS: &[&str] = &[
-    "jobs.choose",
-    "jobs.unchoose",
     "jobs.log",
-    "jobs.preset",
     "prep.story",
     "interview",
     "interview-patterns",
     "research.stale",
     "jobs.interview-gaps",
-    "jobs.list",
-    "jobs.rate",
-    "jobs.learn",
     "prep.check",
-    "jobs.strategy",
 ];
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
@@ -50,20 +43,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let io = Io { ctx: &store_ctx };
     match name {
-        "jobs.choose" => jobs_choose(args, ctx, &io),
-        "jobs.unchoose" => jobs_unchoose(args, ctx, &io),
         "jobs.log" => jobs_log(args, ctx, &io),
-        "jobs.preset" => jobs_preset(args, ctx, &io),
         "prep.story" => prep_story(args, ctx, &io),
         "interview" if same_repo() => interview(args, ctx, &io),
         "interview-patterns" if same_repo() => interview_patterns(args, &io),
         "research.stale" if same_repo() => research_stale(args, ctx, &io),
         "jobs.interview-gaps" if same_repo() => jobs_interview_gaps(&io),
-        "jobs.list" => jobs_list(args, &io),
-        "jobs.rate" => jobs_rate(args, ctx, &io),
-        "jobs.learn" => jobs_learn(&io),
         "prep.check" if same_repo() => prep_check(args, ctx, &io),
-        "jobs.strategy" if same_repo() => jobs_strategy(args, ctx, &io),
         _ => None,
     }
 }
@@ -124,6 +110,17 @@ fn truthy(value: &Canon) -> bool {
     }
 }
 
+/// True when `pathlib.Path` prints `path` unchanged (copied from
+/// `crate::routed`, which keeps it private).
+fn plain_path(path: &str) -> bool {
+    !(path.contains("//")
+        || path.contains("/./")
+        || path.starts_with("./")
+        || path.ends_with("/.")
+        || (path.len() > 1 && path.ends_with('/'))
+        || path == ".")
+}
+
 /// `value or {}` as mapping pairs, or None for a truthy non-mapping.
 fn pairs(value: Canon) -> Option<Vec<(Canon, Canon)>> {
     match value {
@@ -131,130 +128,6 @@ fn pairs(value: Canon) -> Option<Vec<(Canon, Canon)>> {
         other if !truthy(&other) => Some(Vec::new()),
         _ => None,
     }
-}
-
-// ---------- jobs choose / unchoose ----------
-
-const POSTING_FIELDS: &[&str] = &[
-    "id",
-    "company",
-    "title",
-    "location",
-    "remote",
-    "url",
-    "description",
-    "salary_min",
-    "salary_max",
-    "seniority",
-    "skills",
-    "origin",
-    "tier_hint",
-    "region",
-    "source_name",
-];
-const POSTING_REQUIRED: &[&str] = &[
-    "id",
-    "company",
-    "title",
-    "location",
-    "remote",
-    "url",
-    "description",
-];
-
-/// The posting ids `sources.load()` builds, when every stored posting is one
-/// `Posting(**v)` accepts with a text id; else None.
-fn posting_ids(io: &Io) -> Option<Vec<String>> {
-    let path = io.sub(&["jobs", "postings.json"])?;
-    let mut ids = Vec::new();
-    for (_, posting) in pairs(io.read_json(&path)?)? {
-        let Canon::Map(fields) = posting else {
-            return None;
-        };
-        let mut keys = Vec::new();
-        for (key, _) in &fields {
-            let Canon::Str(key) = key else { return None };
-            if !POSTING_FIELDS.contains(&key.as_str()) || keys.contains(key) {
-                return None;
-            }
-            keys.push(key.clone());
-        }
-        if POSTING_REQUIRED
-            .iter()
-            .any(|k| !keys.iter().any(|have| have == k))
-        {
-            return None;
-        }
-        let id = fields.iter().find_map(|(k, v)| match (k, v) {
-            (Canon::Str(k), Canon::Str(v)) if k == "id" => Some(v.clone()),
-            _ => None,
-        })?;
-        ids.push(id);
-    }
-    Some(ids)
-}
-
-/// `strategy.chosen()` as ordered pairs with text keys.
-fn chosen(io: &Io) -> Option<(PathBuf, Vec<(Canon, Canon)>)> {
-    let path = io.sub(&["jobs", "chosen.json"])?;
-    let items = pairs(io.read_json(&path)?)?;
-    for (i, (key, _)) in items.iter().enumerate() {
-        if !matches!(key, Canon::Str(_)) || items[..i].iter().any(|(k, _)| k == key) {
-            return None;
-        }
-    }
-    Some((path, items))
-}
-
-/// True when `str(KeyError(msg)).strip("'\"")` gives `msg` back: plain
-/// printable ASCII with no quote or backslash, so `repr` adds only quotes.
-fn plain_ascii(text: &str) -> bool {
-    text.bytes()
-        .all(|b| (b' '..=b'~').contains(&b) && b != b'\'' && b != b'"' && b != b'\\')
-}
-
-fn jobs_choose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
-    let posting = args.text("posting")?;
-    let tier = args.text("tier")?;
-    if !["dream", "target", "practice"].contains(&tier) {
-        return None;
-    }
-    let ids = posting_ids(io)?;
-    if !ids.iter().any(|id| id == posting) {
-        if !plain_ascii(posting) {
-            return None;
-        }
-        return ok(
-            format!("unknown posting {posting} (see `careerbrew jobs list`)\n"),
-            1,
-        );
-    }
-    let (path, mut items) = chosen(io)?;
-    let key = Canon::Str(posting.to_owned());
-    let value = Canon::Str(tier.to_owned());
-    match items.iter_mut().find(|(k, _)| *k == key) {
-        Some(slot) => slot.1 = value,
-        None => items.push((key, value)),
-    }
-    let count = items.len();
-    io.write_json(&path, &Canon::Map(items))?;
-    emit(ctx, "jobs.choose", &[("status", "ok"), ("tier", tier)]);
-    ok(
-        format!(
-            "chosen: {posting} as {tier} ({count} job(s) chosen). Run `careerbrew jobs strategy` to re-plan.\n"
-        ),
-        0,
-    )
-}
-
-fn jobs_unchoose(args: &Parsed, _ctx: &Ctx, io: &Io) -> Option<Outcome> {
-    let posting = args.text("posting")?;
-    let (path, items) = chosen(io)?;
-    let key = Canon::Str(posting.to_owned());
-    let kept: Vec<(Canon, Canon)> = items.into_iter().filter(|(k, _)| *k != key).collect();
-    let count = kept.len();
-    io.write_json(&path, &Canon::Map(kept))?;
-    ok(format!("removed {posting}; {count} job(s) chosen\n"), 0)
 }
 
 // ---------- jobs log ----------
@@ -294,64 +167,6 @@ fn jobs_log(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         &[("status", stage), ("tier", tier)],
     );
     ok(format!("logged {tier} {stage}\n"), 0)
-}
-
-// ---------- jobs preset ----------
-
-/// `yaml.safe_dump(platforms.REMOTE_PRESET, sort_keys=False, allow_unicode=True)`.
-const REMOTE_PRESET_YAML: &str = "sources:\n- kind: himalayas\n  q: software engineer\n- kind: remotive\n  category: software-development\n- kind: remoteok\n  tags:\n  - dev\n  - engineer\n  - backend\n  - frontend\n  - python\n  - typescript\n- kind: wwr\n  feed: programming\n- kind: hn\n  must_mention:\n  - remote\n- kind: adzuna\n  what: software engineer\n  app_id: keychain:careerbrew.adzuna.id\n  app_key: keychain:careerbrew.adzuna.key\n";
-
-/// The same dump of `{} | platforms.REMOTE_CRITERIA`.
-const REMOTE_CRITERIA_YAML: &str = "regions_ok:\n- global\n";
-
-/// True when `pathlib.Path` prints `path` unchanged (copied from
-/// `crate::routed`, which keeps it private).
-fn plain_path(path: &str) -> bool {
-    !(path.contains("//")
-        || path.contains("/./")
-        || path.starts_with("./")
-        || path.ends_with("/.")
-        || (path.len() > 1 && path.ends_with('/'))
-        || path == ".")
-}
-
-fn jobs_preset(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
-    let src_path = io.sub(&["jobs", "sources.yaml"])?;
-    let crit_path = io.sub(&["jobs", "criteria.yaml"])?;
-    let sources = read_map_yaml(&src_path)?;
-    let current = sources.get("sources");
-    let count = match current.and_then(|value| value.as_array()) {
-        Some(items) => items.len(),
-        None if !careerbrew_career::truthy(current) => 0,
-        None => return None,
-    };
-    if count > 0 && !args.flag("force") {
-        let shown = src_path.to_str()?;
-        if !plain_path(ctx.root.to_str()?) {
-            return None;
-        }
-        return ok(
-            format!(
-                "{shown} already lists {count} source(s); rerun with --force to replace them\n"
-            ),
-            1,
-        );
-    }
-    // The criteria merge keeps the file's other keys; their YAML stays
-    // Python. Only an empty or missing file is served (checked before any
-    // write).
-    let crit = read_map_yaml(&crit_path)?;
-    if !crit.is_empty() {
-        return None;
-    }
-    io.write_text(&src_path, REMOTE_PRESET_YAML)?;
-    io.write_text(&crit_path, REMOTE_CRITERIA_YAML)?;
-    let out = [
-        "Remote preset written: Himalayas, Remotive, Remote OK, We Work Remotely, HN Who is hiring, Adzuna (set its country and where for roles near you)",
-        "criteria: regions global (remote roles limited to regions you did not allow are filtered out; a remote role whose location is only a country name reads as global unless that country is one of your labels in regions_ok)",
-        "Adzuna needs a free key: careerbrew secret set careerbrew.adzuna.id && careerbrew secret set careerbrew.adzuna.key",
-    ];
-    ok(out.join("\n") + "\n", 0)
 }
 
 // ---------- prep story ----------
@@ -1373,163 +1188,9 @@ fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     ok(stdout, 0)
 }
 
-// ---------- jobs list / rate / learn ----------
-
-/// `want.ratings()`: posting id to its latest rating, in first-seen order.
-/// None when a row has a shape `int(row["rating"])` or the dict key could
-/// read another way (only text ids and whole-number ratings are served).
-fn ratings(io: &Io) -> Option<Vec<(String, i64)>> {
-    let path = io.sub(&["jobs", "ratings.jsonl"])?;
-    let context = io.ctx;
-    let rows = context.store().read_jsonl(&path, true).ok()?;
-    let mut out: Vec<(String, i64)> = Vec::new();
-    for row in rows {
-        let Canon::Map(fields) = row else { return None };
-        // `json.loads` keeps the last of a repeated key.
-        if fields
-            .iter()
-            .enumerate()
-            .any(|(i, (k, _))| fields[..i].iter().any(|(have, _)| have == k))
-        {
-            return None;
-        }
-        let Canon::Str(id) = get(&fields, "id")? else {
-            return None;
-        };
-        let Canon::Int(rating) = get(&fields, "rating")? else {
-            return None;
-        };
-        let rating: i64 = rating.to_string().parse().ok()?;
-        match out.iter_mut().find(|(have, _)| have == id) {
-            Some(slot) => slot.1 = rating,
-            None => out.push((id.clone(), rating)),
-        }
-    }
-    Some(out)
-}
-
-/// `criteria.load()` does not raise: the file is missing, empty or a
-/// mapping (`{**DEFAULTS, **user}` needs one).
-fn criteria_ok(io: &Io) -> Option<()> {
-    let context = io.ctx;
-    let path = context.root.join("jobs").join("criteria.yaml");
-    yaml_map(io, &path).map(|_| ())
-}
-
-/// `want.weights()` does not raise: each known weight `float()` reads is a
-/// number (text and other shapes go to Python).
-fn weights_ok(io: &Io) -> Option<()> {
-    let context = io.ctx;
-    let path = context.root.join("jobs").join("weights.yaml");
-    let saved = yaml_map(io, &path)?;
-    let known = [
-        "comp",
-        "tech_match",
-        "growth",
-        "learning",
-        "remote",
-        "company",
-    ];
-    for (key, value) in &saved {
-        let Canon::Str(key) = key else { return None };
-        if known.contains(&key.as_str()) && !matches!(value, Canon::Int(_) | Canon::Float(_)) {
-            return None;
-        }
-    }
-    Some(())
-}
-
-fn jobs_list(args: &Parsed, io: &Io) -> Option<Outcome> {
-    let rated = ratings(io)?;
-    // Scored rows stay Python; only a home with no postings is served.
-    if !posting_ids(io)?.is_empty() {
-        return None;
-    }
-    criteria_ok(io)?;
-    weights_ok(io)?;
-    args.int("top")?;
-    if args.flag("json") {
-        return ok("[]\n".into(), 0);
-    }
-    ok(
-        format!(
-            "rate with: careerbrew jobs rate <id> <1-5>   ({} rated so far; 5+ ratings let `jobs learn` refit your Want weights)\n",
-            rated.len()
-        ),
-        0,
-    )
-}
-
-/// `want.AUTO_LEARN_EVERY`.
-const AUTO_LEARN_EVERY: usize = 5;
-
-fn jobs_learn(io: &Io) -> Option<Outcome> {
-    let ids = posting_ids(io)?;
-    criteria_ok(io)?;
-    let rated = ratings(io)?;
-    let count = ids
-        .iter()
-        .filter(|id| rated.iter().any(|(have, _)| have == *id))
-        .count();
-    // A refit runs 2000 float steps; that stays Python.
-    if count >= AUTO_LEARN_EVERY {
-        return None;
-    }
-    ok(
-        format!("{{\"status\": \"need-more-ratings\", \"rated\": {count}}}\n"),
-        0,
-    )
-}
-
-fn jobs_rate(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
-    let id = args.text("id")?;
-    let rating = args.int("rating")?;
-    let ids = posting_ids(io)?;
-    if !ids.iter().any(|have| have == id) {
-        return ok(
-            format!("unknown posting id {id} (see `careerbrew jobs list`)\n"),
-            2,
-        );
-    }
-    // `want.rate` raises ValueError: Python prints it and logs `cli.error`.
-    if !(1..=5).contains(&rating) {
-        return None;
-    }
-    let rated = ratings(io)?;
-    let n = rated.len() + usize::from(!rated.iter().any(|(have, _)| have == id));
-    // Every fifth rating refits the weights; that stays Python.
-    if n >= AUTO_LEARN_EVERY && n % AUTO_LEARN_EVERY == 0 {
-        return None;
-    }
-    // A sealed append rewrites the file with a new ciphertext.
-    let context = io.ctx;
-    let store = context.store();
-    if store.encryption_enabled() {
-        return None;
-    }
-    let tags: Vec<Canon> = match args.text("tags").filter(|t| !t.is_empty()) {
-        Some(text) => text.split(',').map(|t| Canon::Str(t.to_owned())).collect(),
-        None => Vec::new(),
-    };
-    let at = careerbrew_career::when::iso_seconds(&py_now_utc(ctx)?);
-    let number = careerbrew_vault::json_yaml::json_read(&rating.to_string()).ok()?;
-    let path = io.sub(&["jobs", "ratings.jsonl"])?;
-    let s = |text: &str| Canon::Str(text.to_owned());
-    let row = Canon::Map(vec![
-        (s("id"), s(id)),
-        (s("rating"), number),
-        (s("tags"), Canon::List(tags)),
-        (s("at"), s(&at)),
-        (s("origin"), s("user")),
-    ]);
-    store.append_jsonl(&path, &[row]).ok()?;
-    emit(ctx, "jobs.rate", &[("status", "ok")]);
-    ok(format!("rated {id} = {rating}\n"), 0)
-}
-
-// ---------- prep check (prep.py) and jobs strategy (jobs/strategy.py) ----------
+// ---------- prep check (prep.py) ----------
 //
-// Both are served only where the tutor readiness is certain: no tutor card,
+// It is served only where the tutor readiness is certain: no tutor card,
 // attempt or gap-item file exists, so every item is unseen and
 // `tutor.readiness(...)` is 0.0. Any tutor file sends the run to Python, as
 // FSRS retrievability is a float this module does not recompute.
@@ -2192,253 +1853,6 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     ok(out, 0)
 }
 
-// ---------- jobs strategy ----------
-
-/// `strategy.pass_rates()` per tier (practice, target, dream): loops and the
-/// pass rate. Every row must hold a text company and stage and a tier, so
-/// `used_companies` and `pass_rates` cannot raise.
-fn pass_rates(io: &Io) -> Option<Vec<(&'static str, usize, f64)>> {
-    let path = io.sub(&["jobs", "applications.jsonl"])?;
-    let rows = io.store().read_jsonl(&path, true).ok()?;
-    let mut latest: Vec<(String, Canon, Vec<String>)> = Vec::new();
-    for row in rows {
-        let Canon::Map(fields) = row else {
-            return None;
-        };
-        if !unique(&fields) {
-            return None;
-        }
-        let Some(Canon::Str(company)) = get(&fields, "company") else {
-            return None;
-        };
-        let Some(Canon::Str(stage)) = get(&fields, "stage") else {
-            return None;
-        };
-        let tier = get(&fields, "tier")?.clone();
-        match latest.iter_mut().find(|(have, _, _)| have == company) {
-            Some(slot) => {
-                slot.1 = tier;
-                if !slot.2.contains(stage) {
-                    slot.2.push(stage.clone());
-                }
-            }
-            None => latest.push((company.clone(), tier, vec![stage.clone()])),
-        }
-    }
-    let mut out = Vec::new();
-    for tier in ["practice", "target", "dream"] {
-        let comps: Vec<&Vec<String>> = latest
-            .iter()
-            .filter(|(_, t, reached)| {
-                *t == Canon::Str(tier.to_owned()) && reached.iter().any(|s| s != "applied")
-            })
-            .map(|(_, _, reached)| reached)
-            .collect();
-        let passed = comps
-            .iter()
-            .filter(|reached| reached.iter().any(|s| s == "onsite" || s == "offer"))
-            .count();
-        let rate = if comps.is_empty() {
-            0.0
-        } else {
-            round3(passed, comps.len())?
-        };
-        out.push((tier, comps.len(), rate));
-    }
-    Some(out)
-}
-
-/// `want.profile()` cannot make `build` raise: a mapping (or nothing) whose
-/// `skills` are text keys with whole-number levels.
-fn profile_ok(io: &Io, root: &Path) -> Option<()> {
-    let prof = yaml_map(io, &root.join("profile.yaml"))?;
-    match get(&prof, "skills") {
-        None => Some(()),
-        Some(value) if !truthy(value) => Some(()),
-        Some(Canon::Map(skills)) => skills
-            .iter()
-            .all(|(k, v)| matches!((k, v), (Canon::Str(_), Canon::Int(_))))
-            .then_some(()),
-        Some(_) => None,
-    }
-}
-
-/// `strategy._steps` for the learn phase with no chosen job, no gap and no
-/// practice row.
-fn strategy_steps() -> Vec<String> {
-    vec![
-        "First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <posting id> dream|target|practice` (or Job hunt in the web app).".into(),
-        "NOW → Learn: close the top skill gaps (none) with `careerbrew drill` daily until readiness >= 50% (now 0%).".into(),
-        "Practice: apply to 0 practice companies, best skill transfer first; log each stage with `careerbrew jobs log`.".into(),
-        "Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.".into(),
-        "Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.".into(),
-    ]
-}
-
-/// `strategy.render(plan)` for a plan with no tier row and no suggestion.
-fn strategy_md(generated: &str, steps: &[String]) -> String {
-    let mut lines = vec![
-        "# Job-search strategy".to_owned(),
-        String::new(),
-        format!("Phase now: **learn** · readiness 0% · generated {generated}"),
-        String::new(),
-        "## Steps".to_owned(),
-    ];
-    lines.extend(
-        steps
-            .iter()
-            .enumerate()
-            .map(|(i, s)| format!("{}. {s}", i + 1)),
-    );
-    lines.extend([
-        String::new(),
-        "## Skill gaps (weighted by Want)".to_owned(),
-        "- none".to_owned(),
-    ]);
-    for tier in ["Dream", "Target", "Practice"] {
-        lines.extend([
-            String::new(),
-            format!("## {tier} companies (your choice)"),
-            String::new(),
-            "| Company | Role | Want | P(offer) | EV |".to_owned(),
-            "|---|---|---|---|---|".to_owned(),
-            "| none chosen | | | | |".to_owned(),
-        ]);
-    }
-    lines.extend([
-        String::new(),
-        "## Suggestions (not chosen: choose with `careerbrew jobs choose <posting id> <tier>`)"
-            .to_owned(),
-        String::new(),
-        "| Suggested tier | Company | Role | Posting | Want |".to_owned(),
-        "|---|---|---|---|---|".to_owned(),
-    ]);
-    lines.join("\n") + "\n"
-}
-
-/// A plan value as insertion-ordered JSON (floats kept).
-fn plan_json(value: &Canon) -> Option<J> {
-    Some(match value {
-        Canon::Float(f) => J::Float(*f),
-        Canon::List(items) => J::List(items.iter().map(plan_json).collect::<Option<_>>()?),
-        Canon::Map(pairs) => J::Map(
-            pairs
-                .iter()
-                .map(|(k, v)| match k {
-                    Canon::Str(k) => Some((k.clone(), plan_json(v)?)),
-                    _ => None,
-                })
-                .collect::<Option<_>>()?,
-        ),
-        other => j_of(other)?,
-    })
-}
-
-/// `jobs strategy` for a home with no posting and no tutor file: every
-/// tier is empty, readiness is 0.0 and the phase is `learn`. Any posting
-/// stays Python (the Want score is float work this module does not redo).
-fn jobs_strategy(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
-    let json = args.flag("json");
-    if io.store().encryption_enabled() || !plain_path(ctx.root.to_str()?) {
-        return None;
-    }
-    profile_ok(io, &ctx.root)?;
-    criteria_ok(io)?;
-    if !posting_ids(io)?.is_empty() {
-        return None;
-    }
-    weights_ok(io)?;
-    ratings(io)?;
-    let rates = pass_rates(io)?;
-    let (_, picks) = chosen(io)?;
-    if !tutor_blank(io)? {
-        return None;
-    }
-    let s = |text: &str| Canon::Str(text.to_owned());
-    let int = |n: usize| Canon::Int((n as i64).into());
-    let empty_list = || Canon::List(Vec::new());
-    // `tutor.add_gap_items([])` on a missing file writes `{"items": []}`.
-    let gap_yaml = crate::pyyaml::safe_dump(&Canon::Map(vec![(s("items"), empty_list())]))?;
-    let generated = careerbrew_career::when::iso_seconds(&py_now_utc(ctx)?);
-    let steps = strategy_steps();
-    let tiers = || {
-        Canon::Map(
-            ["dream", "target", "practice"]
-                .iter()
-                .map(|t| (s(t), empty_list()))
-                .collect(),
-        )
-    };
-    let plan = Canon::Map(vec![
-        (s("generated_at"), s(&generated)),
-        (s("phase"), s("learn")),
-        (s("readiness"), Canon::Float(0.0)),
-        (
-            s("gates"),
-            Canon::Map(vec![
-                (s("practice"), Canon::Float(0.5)),
-                (s("target"), Canon::Float(0.7)),
-                (s("dream"), Canon::Float(0.8)),
-                (s("pass_rate"), Canon::Float(0.5)),
-                (s("min_practice_loops"), int(3)),
-            ]),
-        ),
-        (
-            s("pass_rates"),
-            Canon::Map(
-                rates
-                    .iter()
-                    .map(|(tier, loops, rate)| {
-                        (
-                            s(tier),
-                            Canon::Map(vec![
-                                (s("loops"), int(*loops)),
-                                (s("pass_rate"), Canon::Float(*rate)),
-                            ]),
-                        )
-                    })
-                    .collect(),
-            ),
-        ),
-        (s("filtered_out"), Canon::Map(Vec::new())),
-        (s("tiers"), tiers()),
-        (s("suggested"), tiers()),
-        (s("chosen"), int(picks.len())),
-        (s("skill_gaps"), empty_list()),
-        (s("used_this_season"), empty_list()),
-        (
-            s("steps"),
-            Canon::List(steps.iter().map(|step| s(step)).collect()),
-        ),
-    ]);
-    let stdout = if json {
-        let mut out = String::new();
-        j_write(&plan_json(&plan)?, 0, &mut out)?;
-        out.push('\n');
-        out
-    } else {
-        let mut out = String::from("phase: learn  readiness: 0%\n");
-        for step in &steps {
-            out.push_str(&format!("- {step}\n"));
-        }
-        out.push_str("tiers: dream=0, target=0, practice=0\n");
-        out.push_str("gaps: none (added as drill items)\n");
-        out.push_str(&format!(
-            "full plan: {}\n",
-            ctx.root.join("out").join("strategy.md").to_str()?
-        ));
-        out
-    };
-    let gap_path = io.sub(&["tutor", "gap-items.yaml"])?;
-    let plan_path = io.sub(&["jobs", "strategy.json"])?;
-    let md_path = io.sub(&["out", "strategy.md"])?;
-    io.write_text(&gap_path, &gap_yaml)?;
-    io.write_json(&plan_path, &plan)?;
-    std::fs::write(&md_path, strategy_md(&generated, &steps)).ok()?;
-    emit(ctx, "jobs.strategy", &[("status", "ok"), ("tier", "learn")]);
-    ok(stdout, 0)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2451,11 +1865,5 @@ mod tests {
         ] {
             assert!(!plain_word(text), "{text:?}");
         }
-    }
-
-    #[test]
-    fn the_preset_criteria_are_fixed() {
-        assert!(REMOTE_PRESET_YAML.starts_with("sources:\n- kind: himalayas\n"));
-        assert_eq!(REMOTE_CRITERIA_YAML, "regions_ok:\n- global\n");
     }
 }

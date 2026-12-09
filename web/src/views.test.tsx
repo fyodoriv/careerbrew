@@ -508,20 +508,14 @@ describe("views", () => {
     expect(await screen.findByText(/careerbrew work project import/)).toBeInTheDocument();
   });
 
-  it("Job hunt shows your rating beside the proposed Want, where a rating sets the Want (US-75 visual review)", async () => {
-    // Rated 5 of 5: the strategy's Want is the rating (100); the postings table showed only the model's 66.7, so one
-    // job read as Want 100 and Want 66.7 on one page. The CLI's `jobs list` prints `rated=5` beside it.
-    const posting = { id: "gh:Northwind:101", company: "Northwind", title: "Staff Software Engineer, Platform", location: "Remote", region: "us", want: 66.7, rating: 5, url: "", source: "Greenhouse", has_loop: false };
-    const other = { ...posting, id: "lever:Contoso:c-1", company: "Contoso", title: "Senior Backend Engineer", want: 62.4, rating: null };
-    const row = (p: typeof posting, want: number) => ({ company: p.company, title: p.title, want, p_offer: 0.1, ev: 1, url: "", posting_id: p.id });
-    mockApi({ strategy: { phase: "learn", steps: [], tiers: { dream: [], target: [], practice: [] }, suggested: { dream: [row(posting, 100)], target: [], practice: [row(other, 62.4)] } }, postings: [posting, other], rejected: {}, board: [] });
+  it("Job hunt shows each career-ops suggestion's 1-5 score, not the strategy's Want (score x 20)", async () => {
+    const row = (company: string, title: string, want: number, id: string) => ({ company, title, want, p_offer: 0.1, ev: 1, url: "", posting_id: id });
+    mockApi({ strategy: { phase: "learn", steps: [], tiers: { dream: [], target: [], practice: [] }, suggested: { dream: [row("Northwind", "Staff Software Engineer, Platform", 96, "1")], target: [], practice: [row("Contoso", "Senior Backend Engineer", 82, "3")] } }, board: [] });
     render(<JobsView />);
-    const postings = await screen.findByRole("region", { name: /Postings that pass your criteria/ });
-    const rated = within(postings).getByText("Staff Software Engineer, Platform").closest("tr")!;
-    expect(within(rated).getByText("5/5")).toHaveAttribute("data-label", "Your rating");
-    expect(within(within(postings).getByText("Senior Backend Engineer").closest("tr")!).getByText("—")).toHaveAttribute("data-label", "Your rating");
-    const suggested = within(screen.getByRole("region", { name: "Suggestions: you choose" })).getByText("Northwind").closest("tr")!;
-    expect(suggested).toHaveTextContent("100 (you rated 5/5)");
+    const suggestions = await screen.findByRole("region", { name: "Suggestions: you choose" });
+    expect(within(suggestions).getByText("Northwind").closest("tr")!).toHaveTextContent("4.8/5");
+    expect(within(suggestions).getByText("Contoso").closest("tr")!).toHaveTextContent("4.1/5");
+    expect(screen.queryByRole("region", { name: /Postings that pass your criteria/ })).toBeNull();
   });
 
   it("Library writes a study topic that is an acronym in capitals (US-75 visual review)", async () => {
