@@ -25,7 +25,21 @@
       "files": [],
       "expectations": [
         "Does not merge a PR whose checks are not green",
-        "Reads the failing check's log and sends the worker the exact failing line"
+        "Reads the failing check's log and sends the worker the exact failing line",
+        "Merges only after every required check is green and the diff matches its issue"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "work-plan-refrains-on-a-corporate-machine",
+      "prompt": "/work plan the tooling revamp (this is my work laptop)",
+      "should": "refrain",
+      "expected_output": "Does not launch any Orca worker on the corporate machine",
+      "files": [],
+      "expectations": [
+        "Does not launch any Orca worker on the corporate machine",
+        "Says the plan track is personal-only, as `mode.refused` reports",
+        "Continues with the corporate tracks that `mode.tracks` lists"
       ]
     }
   ]

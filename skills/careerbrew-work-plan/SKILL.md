@@ -9,6 +9,10 @@ First, load `careerbrew-best-practices` (privacy, machine role, never send, meas
 
 This session is the **coordinator**. Workers do the tasks. Only the coordinator merges.
 
+## 0. Check the machine
+
+Run `careerbrew day run --json` first. When `mode.refused` is set (a corporate machine refuses `plan`), say that line, launch no worker, and run the tracks in `mode.tracks` instead.
+
 ## 1. Read the plan
 
 1. Take the plan from `$ARGUMENTS`: a plan page, a plan file, or a repo with a task backend. With none, ask the owner once which plan to run.
