@@ -5,7 +5,8 @@
 source "$(dirname "$0")/lib.sh"
 cb init >/dev/null
 PIN="$(awk '/^commit:/ {print $2}' "$ROOT/config/career-ops.yaml")"
-FAKE="$SCRATCH/bin"; CODE="$SCRATCH/career-ops-code"; LOG="$SCRATCH/calls.log"
+S="$(cd "$SCRATCH" && pwd)"  # macOS TMPDIR ends in /, so $SCRATCH has a //
+FAKE="$S/bin"; CODE="$S/career-ops-code"; LOG="$S/calls.log"
 mkdir -p "$FAKE"
 cat >"$FAKE/node" <<'SH'
 #!/usr/bin/env bash
@@ -45,7 +46,9 @@ expect "$(cb ops status)" "installed" "status after install"
 
 # 4. Run: npm gets the script, on the careerbrew data root, in the career-ops checkout.
 cb ops run scan -- --dry-run
-expect "$(tail -n1 "$LOG")" "npm run --silent scan -- --dry-run root=$CAREERBREW_HOME/career-ops cwd=$CODE" "run passes the script and the data root"
+# /var is a link to /private/var, and npm sees the resolved working folder.
+root_dir="$(cd "$CAREERBREW_HOME" && pwd)/career-ops"; code_dir="$(cd "$CODE" && pwd -P)"
+expect "$(tail -n1 "$LOG")" "npm run --silent scan -- --dry-run root=$root_dir cwd=$code_dir" "run passes the script and the data root"
 
 # 5. Mode: prints the prompt file an agent follows.
 expect "$(cb ops mode oferta)" "$CODE/modes/oferta.md" "mode prints its prompt file"
