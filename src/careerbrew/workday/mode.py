@@ -16,6 +16,8 @@ Tracks, in the order they run:
   ahead, or `careerbrew jobs search-start` was run). An education session for the switch.
 - `indie`: a personal machine. Personal repos as income bets.
 - `learn`: only when asked (`/work learn <topic>`). Learn a project or a topic so it sticks.
+- `plan`: only when asked (`/work plan <plan>`), personal machine only. Work a multi-repo plan with
+  one Orca worker per agent host; workers stop at a green PR and this session merges.
 
 Job-hunt data never goes on a corporate machine, so `job-switch` is never chosen there.
 """
@@ -55,6 +57,11 @@ TRACKS: dict[str, dict[str, Any]] = {
         "start": "careerbrew learn list",
         "done_when": "`careerbrew learn status <project>` shows the session's known % and the next review",
     },
+    "plan": {
+        "skills": [f"{SKILLS}/careerbrew-work-plan/SKILL.md"],
+        "start": "careerbrew where",
+        "done_when": "each host has one worker on a ready task or a stated reason for none, and each green worker PR is merged or sent back with review notes",
+    },
 }
 # `/work <argument>`: the first word names one track to run alone.
 ARGUMENTS: dict[str, str] = {
@@ -67,6 +74,7 @@ ARGUMENTS: dict[str, str] = {
     "interview": "job-switch",
     "indie": "indie",
     "learn": "learn",
+    "plan": "plan",
 }
 # Words that pass through to the running track (the skill reads `$ARGUMENTS`), never pick one.
 PASS_THROUGH = ("end of day", "review")
@@ -99,13 +107,14 @@ def decide(*, role: str, plugins: int, plugin_problem: bool, job_search: bool, a
             skipped.append({"track": "job-switch", "why": "no active job search (no job-search or interview goal ahead, no `jobs search-start`)"})
         chosen.append(("indie", "personal machine: personal repos are income bets"))
     skipped.append({"track": "learn", "why": "runs only when asked: `/work learn <topic>`"})
+    skipped.append({"track": "plan", "why": "runs only when asked: `/work plan <plan>`"})
 
     words = argument.strip().lower().split()
     first = words[0].strip(".,;:!?") if words else ""  # `/work indie.` names the indie track too
     asked = ARGUMENTS.get(first) if first else None
     refused = ""
     if asked:
-        if asked in ("job-switch", "indie") and corporate:
+        if asked in ("job-switch", "indie", "plan") and corporate:
             refused = f"`{first}` is personal-only and this machine's role is corporate"
         else:
             chosen = [(asked, f"asked for: `/work {argument.strip()}`")]

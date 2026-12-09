@@ -2342,9 +2342,25 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a word that is a key of `mode.arguments` (`indie`, `setup`, `learn`, `job`, `study`), when I run `/work <word>`, then only that track runs, and the rest of the words go to it (test: `test_an_argument_that_names_a_track_runs_it_alone`).
   - Given the repo, when agentbrew deploys its commands, then `commands/` holds `/work` and no `/work indie`, `/work setup` or `/work learn`, and `/work` names every track with its skills (test: `test_work_is_the_one_career_command_and_routes_by_mode`).
 - **Metric**: career-work entry commands an owner must choose between (`ls commands/{work,indie,careerbrew-corporate,careerbrew-learn}.md | wc -l`). **Target**: 1 (was 4); the pivot line is 2.
-- **Skill**: `skills/careerbrew-work-day` (it hands each track to its own skill: `careerbrew-corporate-setup`, `careerbrew-corporate-plugin`, `careerbrew-switch-strategy`, `careerbrew-study-plan`, `careerbrew-interview-drill`, `careerbrew-indie`, `careerbrew-learn-project`)
+- **Skill**: `skills/careerbrew-work-day` (it hands each track to its own skill: `careerbrew-corporate-setup`, `careerbrew-corporate-plugin`, `careerbrew-switch-strategy`, `careerbrew-study-plan`, `careerbrew-interview-drill`, `careerbrew-indie`, `careerbrew-learn-project`, `careerbrew-work-plan`)
 - **Web views**: none
 
 | Case | Test | Log event |
 |---|---|---|
 | personal, job search, corporate without a plugin, one command | `tests/e2e/us-124-work-mode.sh` | none |
+
+## US-127: Move a multi-repo plan with one agent worker per host
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: platform
+- **As** an owner with about 30 minutes a day and several agent hosts (Claude, Codex, Kimi), **I want** `/work plan <plan>` to start one Orca worker per host on the plan's ready tasks and merge only their green PRs, **so that** the plan moves every day without me picking tasks or watching workers.
+- **Acceptance criteria**:
+  - Given a personal machine, when I run `/work plan <plan>`, then only the `plan` track runs: this session coordinates one Orca worker per agent host, workers stop at a green PR, and only this session merges; a corporate machine refuses it (tests: `test_an_argument_that_names_a_track_runs_it_alone`, `test_a_corporate_machine_refuses_a_personal_only_track_and_keeps_its_plan`).
+  - Given the `plan` track, when it loads, then its skill tells the coordinator to launch Kimi through Orca directly, to call a worker started only when `orca agent list --json` shows it working, and to merge only green PRs (evals: `work-plan-one-worker-per-host`, `work-plan-coordinator-merges-only-green`).
+- **Metric**: hosts with a live worker on a ready task at each report time. **Target**: 3 of 3 when tasks and quota allow; the pivot line is 1 of 3 for a week.
+- **Skill**: `skills/careerbrew-work-plan`
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| personal runs the plan track alone, corporate refuses it | `tests/e2e/us-127-work-plan.sh` | none |

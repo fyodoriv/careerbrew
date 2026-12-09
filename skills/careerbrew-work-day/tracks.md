@@ -59,3 +59,9 @@ Load `skills/careerbrew-indie/SKILL.md` and follow its pass (peer review, `caree
 When: only when asked: `/work learn <repo, tracked project, or topic> [quick|deep]`.
 
 Load `skills/careerbrew-learn-project/SKILL.md` and follow it. Start with `careerbrew learn list`; when the project is there, resume at `careerbrew learn next <project>`. Learning state lives in careerbrew's private data folder, never in the repo being learned. End with `careerbrew learn status <project>`: known % per section, what is due and when, the +7-day retest result, and the Brier score.
+
+## `plan`
+
+When: only when asked, on a personal machine: `/work plan <plan page, plan file, or repo>`.
+
+Load `skills/careerbrew-work-plan/SKILL.md` and follow it. This session is the coordinator: it picks ready tasks, starts one Orca worker per agent host (Claude, Codex, Kimi), reviews each green worker PR, and merges. Workers never merge. careerbrew tasks come first while a job search is near. Report at the owner's report times (default 9 am and 6 pm).
