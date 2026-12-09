@@ -97,7 +97,7 @@ EVENT_NAMES = frozenset(
     workday.recheck workday.start workday.timeout workday.update workday.verify notify.check careerbrew.install careerbrew.week careerbrew.upgrade web.view
     web.act cli.native_fallback cli.native_unsupported indie.scan indie.decide indie.measure indie.end indie.review
     indie.run indie.dashboard peer.status peer.experiment search.start search.hours search.plan search.week
-    career.gain career.judge""".split()
+    career.gain career.judge linkedin.start linkedin.tool linkedin.list""".split()
 )
 STATUSES = frozenset(
     """ok error fail failed refused new done pass open kept held gap ended added written wrap-up waiting upcoming text
