@@ -8,7 +8,7 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
 ## What careerbrew does
 
 - **Installs one pinned release** outside the repo: `careerbrew ops install`.
-  - Code: `~/.local/share/careerbrew/career-ops/<tag>` (or `CAREERBREW_CAREER_OPS_DIR`).
+  - Code: `~/.local/share/careerbrew/career-ops/<tag>-<commit 12>` (or `CAREERBREW_CAREER_OPS_DIR`).
   - Data: `<data root>/career-ops`, through career-ops's own `CAREER_OPS_ROOT`.
   - It refuses a checkout at any other commit, needs Node 22.13 or newer, and
     turns off career-ops's community asks (`data/.community-asks/off`).
@@ -46,6 +46,10 @@ and upstream's own lint and test scripts.
   2. `uv run careerbrew ops coverage --checkout <dir> --write-lock`
   3. Map each new feature in `config/career-ops.yaml` (run, mode, or skip with a why).
   4. Set `tag` and `commit` to the new release.
+- The pin may be a commit ahead of its tag, when an upstream fix lands before
+  the next release (2026-12-09: `cd3a80d7`, PR #6557, the US-only location fix
+  on top of `career-ops-v1.41.0`). `careerbrew ops install` fetches the exact
+  commit, so clone with `git fetch --depth 1 origin <commit>` in that case.
 - Never write a careerbrew copy of a career-ops feature. Report a gap upstream
   (`report-upstream` skill) or mark it `skip` with a why.
 

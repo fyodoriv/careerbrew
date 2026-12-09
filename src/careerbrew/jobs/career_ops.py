@@ -87,9 +87,9 @@ def home(m: dict[str, Any] | None = None) -> Path:
     env = os.environ.get("CAREERBREW_CAREER_OPS_DIR")
     if env:
         return Path(env).expanduser()
-    tag = (m or manifest())["tag"]
+    m = m or manifest()
     base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-    return base / "careerbrew" / "career-ops" / tag
+    return base / "careerbrew" / "career-ops" / f"{m['tag']}-{m['commit'][:12]}"
 
 
 def data_root() -> Path:
@@ -135,15 +135,21 @@ def status(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
 
 
 def install(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
-    """Clone the pinned release, refuse any other commit, install its npm deps, and turn off its community asks."""
+    """Fetch the pinned commit, refuse any other commit, install its npm deps, and turn off its community asks."""
     m = manifest()
     h = home(m)
     nv = node_version(runner)
     if not nv or nv < MIN_NODE:
         raise CareerOpsError(f"career-ops needs Node {MIN_NODE[0]}.{MIN_NODE[1]} or newer; found {nv and '.'.join(map(str, nv))}. Install it (brew install node) and run `careerbrew ops install` again")
     if not (h / "package.json").is_file():
-        h.parent.mkdir(parents=True, exist_ok=True)
-        _ok(runner(["git", "clone", "--quiet", "--depth", "1", "--branch", m["tag"], m["upstream"], str(h)], check=False), "git clone")
+        # Fetch the exact commit: the pin may be a fix that is ahead of the tag.
+        h.mkdir(parents=True, exist_ok=True)
+        git = ["git", "-C", str(h)]
+        if not (h / ".git").exists():
+            _ok(runner([*git, "init", "--quiet"], check=False), "git init")
+            _ok(runner([*git, "remote", "add", "origin", m["upstream"]], check=False), "git remote add")
+        _ok(runner([*git, "fetch", "--quiet", "--depth", "1", "origin", m["commit"]], check=False), "git fetch")
+        _ok(runner([*git, "checkout", "--quiet", "FETCH_HEAD"], check=False), "git checkout")
     head = runner(["git", "-C", str(h), "rev-parse", "HEAD"], capture_output=True, text=True, check=False).stdout.strip()
     if head != m["commit"]:
         raise CareerOpsError(f"{h} is at {head[:12] or 'no commit'}, not the pinned {m['commit'][:12]} ({m['tag']}); remove that folder and run `careerbrew ops install` again")

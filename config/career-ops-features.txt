@@ -1,4 +1,4 @@
-# Features of career-ops-v1.41.0 (careerbrew ops coverage --write-lock <checkout>).
+# Features of the pinned career-ops release (careerbrew ops coverage --checkout <dir> --write-lock).
 lang:ar
 lang:at
 lang:da
@@ -72,6 +72,7 @@ mode:upskill
 script:add
 script:application:init
 script:archive
+script:attach-pdf
 script:build:dashboard
 script:calibrate
 script:capture
@@ -123,6 +124,7 @@ script:pdf
 script:pii:restore
 script:pii:scrub
 script:pii:status
+script:plan-ics
 script:posting-guard
 script:postinstall
 script:prepare:application

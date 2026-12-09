@@ -15,7 +15,8 @@ SH
 cat >"$FAKE/git" <<SH
 #!/usr/bin/env bash
 case "\$*" in
-  *clone*) d="\${@: -1}"; mkdir -p "\$d/modes/regional"; echo '{"scripts":{"scan":"node scan.mjs"}}' >"\$d/package.json"; echo "# Mode: oferta" >"\$d/modes/oferta.md"; echo "clone \$*" >>"$LOG" ;;
+  *checkout*) d="\$2"; mkdir -p "\$d/modes/regional"; echo '{"scripts":{"scan":"node scan.mjs"}}' >"\$d/package.json"; echo "# Mode: oferta" >"\$d/modes/oferta.md"; echo "checkout \$*" >>"$LOG" ;;
+  *fetch*) echo "fetch \$*" >>"$LOG" ;;
   *rev-parse*) echo "\${GIT_FAKE_HEAD:-$PIN}" ;;
 esac
 SH
@@ -37,9 +38,9 @@ expect "$st" "next: careerbrew ops install" "status names the next step"
 out="$(cb ops run scan 2>&1 || true)"
 expect "$out" "run \`careerbrew ops install\`" "run before install says how to install"
 
-# 3. Install: clones the pinned tag, installs npm packages, turns off the community asks.
+# 3. Install: fetches the pinned commit, installs npm packages, turns off the community asks.
 cb ops install >/dev/null
-expect "$(cat "$LOG")" "--branch career-ops-v" "install clones a release tag"
+expect "$(cat "$LOG")" "origin $PIN" "install fetches the pinned commit"
 expect "$(cat "$LOG")" "npm install" "install runs npm install"
 [ -f "$CAREERBREW_HOME/career-ops/data/.community-asks/off" ] || fail "the community asks are off"
 expect "$(cb ops status)" "installed" "status after install"

@@ -4,7 +4,8 @@
 # extra: what careerbrew adds on top. A new upstream feature fails tests/unit/test_career_ops.py until mapped here.
 upstream: https://github.com/career-ops-hq/career-ops.git
 tag: career-ops-v1.41.0
-commit: 22a615dd3907d924bbb2995dbe76f64056a73f2e
+# The commit may be ahead of the tag when a fix lands before the next release.
+commit: cd3a80d754fe31ccb2866452d59915f3c7e3a0ba
 features:
   "lang:ar": {via: mode}
   "lang:at": {via: mode}
@@ -79,6 +80,7 @@ features:
   "script:add": {via: run}
   "script:application:init": {via: run}
   "script:archive": {via: run}
+  "script:attach-pdf": {via: run}
   "script:build:dashboard": {via: run}
   "script:calibrate": {via: run, extra: "careerbrew adds the outcome metrics in `careerbrew review` and pre-registered pivots"}
   "script:capture": {via: run}
@@ -128,6 +130,7 @@ features:
   "script:patterns": {via: run, extra: "careerbrew adds the funnel measures and pivots of the job-switch plan"}
   "script:pdf": {via: run}
   "script:pii:restore": {via: run}
+  "script:plan-ics": {via: run}
   "script:pii:scrub": {via: run}
   "script:pii:status": {via: run}
   "script:posting-guard": {via: run}
