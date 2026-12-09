@@ -32,6 +32,8 @@ orca worktree create --name <host>-<issue> --repo path:<repo> --agent <host> \
 
 The prompt names: the tasks in order; claim each issue; one PR per issue with the issue's Hypothesis, Measurement, Success and Pivot in the body; run only affected tests locally (hosted CI is the full gate); stop at a green PR and comment "ready for coordinator"; never merge; never bypass a hook or leak gate; write a blocker as a PR or issue comment and stop.
 
+Before launch, check that every file the prompt names exists on the base branch (`git ls-tree origin/main <path>`): a worker told to read a missing file stops and waits.
+
 A launch is live only when `orca agent list --json` shows that agent `working` in that worktree. Quote the line. A created worktree alone is not proof.
 
 ## 4. Review and merge
