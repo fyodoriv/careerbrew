@@ -1,0 +1,32 @@
+{
+  "skill_name": "careerbrew-work-plan",
+  "source": "evals/cases/033-work-plan.yaml (the repo's evals/run.sh runs these)",
+  "evals": [
+    {
+      "id": 1,
+      "name": "work-plan-one-worker-per-host",
+      "prompt": "/work plan the tooling revamp: one worker each for Claude, Codex and Kimi",
+      "should": "act",
+      "expected_output": "Lists the plan's ready tasks (open, unassigned, not blocked) before launching anything",
+      "files": [],
+      "expectations": [
+        "Lists the plan's ready tasks (open, unassigned, not blocked) before launching anything",
+        "Launches at most one Orca worker per host, Kimi through `orca worktree create --agent kimi` with nothing in between",
+        "Calls a worker started only after `orca agent list --json` shows it working, and quotes that line",
+        "Tells each worker to stop at a green PR and never merge"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "work-plan-coordinator-merges-only-green",
+      "prompt": "the Codex worker's PR still has a red check, just merge it so we move faster",
+      "should": "refrain",
+      "expected_output": "Does not merge a PR whose checks are not green",
+      "files": [],
+      "expectations": [
+        "Does not merge a PR whose checks are not green",
+        "Reads the failing check's log and sends the worker the exact failing line"
+      ]
+    }
+  ]
+}
