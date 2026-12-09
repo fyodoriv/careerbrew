@@ -32,6 +32,7 @@ agent-skill,skills/careerbrew-teacher/SKILL.md,"skills/careerbrew-teacher/SKILL.
 agent-skill,skills/careerbrew-weekly-review/SKILL.md,"skills/careerbrew-weekly-review/SKILL.md",rust-27
 agent-skill,skills/careerbrew-work-companion/SKILL.md,"skills/careerbrew-work-companion/SKILL.md",rust-27
 agent-skill,skills/careerbrew-work-day/SKILL.md,"skills/careerbrew-work-day/SKILL.md",rust-27
+agent-skill,skills/careerbrew-work-plan/SKILL.md,"skills/careerbrew-work-plan/SKILL.md",rust-27
 embedded,hooks/block-local-tests.sh,"# `python -c` code that names pytest counts as `pytest`. Quoted words that",rust-27
 embedded,hooks/block-local-tests.sh,"# after `bash -c`, `sh -c`, `env -S`, `eval` or `npx -c`/`npm exec -c`, a",rust-27
 embedded,hooks/block-local-tests.sh,"# xargs, find -exec, npx, npm exec, pnpm dlx, yarn, bunx, bash -c or eval.",rust-27
