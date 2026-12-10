@@ -187,6 +187,21 @@ def test_the_switch_block_ranks_confirmed_companies_in_code_and_keeps_ask_and_no
     assert by["Northwind"]["canada_url"] is None, "only https links reach the page"
 
 
+def test_unposted_pay_cannot_improve_a_job_switch_rank():
+    rows = [
+        {"company": "Row A", "fit": _fit(2, 1), "canada": "yes", "pay_known": False},
+        {"company": "Row B", "fit": _fit(1, 1), "canada": "yes", "pay_known": True},
+        {"company": "Row C", "fit": _fit(2, 1), "canada": "yes"},
+    ]
+    _switch("2026-12-02", {"version": 1, "companies": rows})
+    ranked = center.build(TODAY)["switch"]["ranked"]
+    assert [(row["company"], row["fit"]["pay"], row["score"]) for row in ranked] == [
+        ("Row B", 1, 6),
+        ("Row A", 0, 5),
+        ("Row C", 0, 5),
+    ]
+
+
 def test_the_study_plan_marks_this_week_in_date_order():
     _switch("2026-12-02", SWITCH)
     got = center.build(TODAY)["switch"]
