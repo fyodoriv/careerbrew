@@ -8,11 +8,12 @@ every action has its help text and a route line.
 
 import importlib.util
 import json
-import re
 import sys
 from pathlib import Path
 
 from careerbrew import actions
+
+from .test_catalog_successor import current_revision, pair
 
 ROOT = Path(__file__).resolve().parents[2]
 FIX = "fix: uv run python scripts/gen-registry.py"
@@ -28,15 +29,6 @@ def _gen():
 
 def _committed() -> dict:
     return json.loads(actions.REGISTRY.read_text(encoding="utf-8"))
-
-
-def _reference() -> Path:
-    """The actions reference the Rust capture tests point at (REFERENCE in capture_actions.rs)."""
-    src = (ROOT / "xtask" / "src" / "capture_actions.rs").read_text(encoding="utf-8")
-    m = re.search(r'const REFERENCE: &str =\s*include_str!\("([^"]+)"\)', src)
-    assert m, "capture_actions.rs names its REFERENCE"
-    name = Path(m.group(1)).name
-    return ROOT / "xtask" / "tests" / "fixtures" / "capture" / name
 
 
 def test_the_committed_registry_and_routes_equal_a_fresh_export():
@@ -58,7 +50,7 @@ def test_the_registry_rows_equal_the_parser_walk():
 
 
 def test_the_rows_print_byte_equal_to_the_frozen_actions_reference():
-    reference = _reference()
+    reference, _ = pair(ROOT, current_revision())
     assert reference.is_file(), reference
     assert json.dumps(actions.catalog(), indent=1) + "\n" == reference.read_text(encoding="utf-8"), (
         f"`careerbrew actions --json` moved from {reference.name}: a catalog change needs a successor reference pair (AGENTS.md Gotchas, 2026-11-15)"

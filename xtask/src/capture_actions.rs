@@ -13,15 +13,19 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[allow(dead_code)]
+pub(crate) mod catalog {
+    include!("../tests/fixtures/capture/catalog.rs");
+}
+
 const CASE: &str = include_str!("../tests/fixtures/capture/actions-v1.json");
 const HISTORICAL_REFERENCE: &str =
     include_str!("../tests/fixtures/capture/actions-reference-v1.json");
 const HISTORICAL_REFERENCE_SHA256: &str =
     "99cc30068c2264989d166acc38f114494b6252d0a4860a32506af25a53ccbba0";
-const REFERENCE: &str =
-    include_str!("../tests/fixtures/capture/actions-reference-career-ops-trim-v14.json");
+const REFERENCE: &str = catalog::ACTIONS;
 const OBSERVER: &str = include_str!("../tests/fixtures/capture/observer/sitecustomize.py");
-const REFERENCE_SHA256: &str = "9f606d2290812d41e46ce1019af9f2494ba546186b26f1b1d5c2be363ad425d6";
+const REFERENCE_SHA256: &str = catalog::ACTIONS_SHA256;
 const LIMIT: u64 = 4 * 1024 * 1024;
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
@@ -126,8 +130,8 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         "xtask/tests/fixtures/capture/http-reference-career-gains-v12.json",
         "xtask/tests/fixtures/capture/actions-reference-career-ops-v13.json",
         "xtask/tests/fixtures/capture/http-reference-career-ops-v13.json",
-        "xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json",
-        "xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json",
+        "xtask/tests/fixtures/capture/catalog-chain.in",
+        "xtask/tests/fixtures/capture/catalog.rs",
         // rust-03: `careerbrew actions` and /api/actions read their rows from this file.
         "crates/cbcli/registry/registry.json",
     ] {
@@ -135,6 +139,13 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
             name.to_owned(),
             digest(&fs::read(root.join(name)).map_err(|_| "source input missing")?),
         );
+    }
+    for &(name, pin) in catalog::PINS {
+        let bytes = fs::read(root.join(name)).map_err(|_| "source input missing")?;
+        if digest(&bytes) != pin {
+            return Err("reference input differs".into());
+        }
+        hashes.insert(name.to_owned(), pin.to_owned());
     }
     for (name, pin) in [
         (
@@ -244,14 +255,6 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         (
             "xtask/tests/fixtures/capture/http-reference-career-ops-v13.json",
             "310ae3b2a2cdc61498536102c6106361c02b9c23f370a5c1e0a187c9068df1af",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json",
-            REFERENCE_SHA256,
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json",
-            "4b5047628dd789a322bb7e409d29a1b92a5f684af50e121f9104f95e7056ac23",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-rules-promise-v3.json",
@@ -1262,13 +1265,11 @@ pub fn validate(receipt: &Value) -> Result<(), String> {
             .map_err(|_| "historical action reference missing")?
             != HISTORICAL_REFERENCE.as_bytes()
         || digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
-        || fs::read(
-            root.join("xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json"),
-        )
-        .map_err(|_| "current action reference missing")?
+        || fs::read(root.join(catalog::ACTIONS_PATH))
+            .map_err(|_| "current action reference missing")?
             != REFERENCE.as_bytes()
         || receipt["reference_sha256"] != REFERENCE_SHA256
-        || receipt["reference_revision"] != "career-ops-trim-v14"
+        || receipt["reference_revision"] != catalog::REVISION
         || receipt["historical_reference_sha256"] != HISTORICAL_REFERENCE_SHA256
         || receipt["observer_sha256"] != digest(OBSERVER.as_bytes())
     {
@@ -1375,7 +1376,7 @@ fn capture_mode(
         "source_revision": source_revision.trim(),
         "capture_executable_sha256": digest(&fs::read(observer_executable).map_err(|_| "cannot hash capture executable")?),
         "fixture_sha256": digest(CASE.as_bytes()),
-        "reference_sha256": REFERENCE_SHA256, "reference_revision":"career-ops-trim-v14", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
+        "reference_sha256": REFERENCE_SHA256, "reference_revision":catalog::REVISION, "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
         "sources_before": source_before, "sources_after": sources(root)?,
         "python_before": python_before, "python_after": identity()?,
         "executions": [first, second],

@@ -1026,6 +1026,27 @@ binary cannot find the repo on its own, so the console script passes it in
 Python's `expanduser` does. An empty `CAREERBREW_HOME`, `~user`, or no repo
 value exits 64, so Python runs and keeps its own behavior.
 
+#### Catalog successors
+
+After editing the CLI, regenerate its registry with `uv run python scripts/gen-registry.py`.
+Run `uv run python scripts/catalog-successor.py <name>` with a new lowercase name such as
+`review-help-v15`. Review and commit the two JSON fixtures and `catalog-chain.in`.
+The first entry pins the current action and HTTP files, action count and Python source count.
+Older entries keep their byte pins. Only HTTP cases 0 and 4 receive new response bodies and lengths.
+Add a feature test for the intended action changes.
+
+If another catalog change reaches main first, commit your branch work and run:
+
+```sh
+git fetch origin main
+uv run python scripts/catalog-successor.py --rebase
+```
+
+The command starts a merge from the fetched main and leaves it open for review.
+If feature files conflict, resolve the source edits, regenerate the registry and stage those resolutions.
+Leave the catalog chain conflicted, then rerun the same command. It rebuilds and stages only the branch's
+reference pair and the merged chain. Review the staged changes before committing the merge.
+
 ### rust-04: Port privacy, policy and approval enforcement
 
 - **Depends on:** `rust-02`, `rust-03`.
