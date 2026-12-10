@@ -3326,19 +3326,23 @@ def cmd_day_start(a: argparse.Namespace) -> int:
     from .workday import start as workday_start
     from .workday.steps import StepError
 
+    if a.force and not a.update_only:
+        return _workday_fail("--force requires --update-only", "US-102")
     if getattr(a, "fix", False) and getattr(a, "update_only", False):
         return _workday_fail("run source updates and connector repair separately", "US-102")
     if getattr(a, "update_only", False):
         from .workday import self_update
 
         try:
-            got = self_update.run()
+            got = self_update.run(force=a.force)
         except StepError as e:
             return _workday_fail(str(e), "US-102")
-        if not may_show_business():
+        if "skipped_minutes_ago" not in got and not may_show_business():
             got = workday_start.redact(got, workday_start.labels([]))
         if a.json:
             print(json.dumps(got))
+        elif "skipped_minutes_ago" in got:
+            say(f"refresh: skipped, passed {got['skipped_minutes_ago']} min ago")
         else:
             say(f"updated: {'yes' if got['updated'] else 'no'}")
             for name in got["changed_files"]:
@@ -5178,6 +5182,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sp = add(dy, "start", cmd_day_start, "start the /work day once, before the first step: fast-forward every checkout the steps read (never a reset), check the shell, and probe sign-in")
     sp.add_argument("--json", action="store_true", help="each checkout's refresh, the shell checks, and the sign-in result, for an agent")
+    sp.add_argument("--force", action="store_true", help="with --update-only, refresh even after a recent success")
     sp.add_argument("--update-only", action="store_true", help="first refresh source checkouts, dependencies, launcher, plugins and configured agent commands; read no old plan")
 
     sp.add_argument("--fix", action="store_true", help="repair only an empty launchd GITHUB_TOKEN connector in Claude settings; requires explicit owner approval with --yes; does not start the day")
@@ -5464,6 +5469,8 @@ def _native_route(argv: list[str]) -> int | None:
     routes = _native_routes()
     if (name := _native_action(rest, routes)) is None:
         return None
+    if name == "day.start" and ("--update-only" in rest or "--force" in rest):
+        return None  # All launcher invocations share the Python refresh stamp and lock.
     override = os.environ.get("CAREERBREW_ROUTE_" + re.sub(r"[^A-Z0-9]", "_", name.upper()), "").strip().lower()
     if (override if override in ("native", "python") else routes[name]) != "native":
         return None
