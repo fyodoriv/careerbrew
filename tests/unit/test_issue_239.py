@@ -154,3 +154,20 @@ def test_a_reply_to_an_ask_is_not_a_check_in():
     ask = {**_post("slack:C1:1.0000", "<@U1> can you look?"), "actor": "other", "kind": "mention", "to_me": True, "title": "Mention from sam"}
     feed.ingest([ask, _post("slack:C1:2.0002", "done, see the PR", thread="slack:C1:1.0000", channel="billing-initiative")])
     assert daylog.pm_lines(daylog.build(DAY), learn=False) == ["Nothing recorded yet."]
+
+
+@pytest.mark.parametrize(("state", "suffix", "visible"), [("done", "", True), ("dropped", "", False), ("open", "", False), ("done", "0", False)])
+def test_promised_chore_survives_a_crowded_pm_line(state, suffix, visible):
+    from careerbrew.work import evidence, promises
+
+    rid = "pr:acme/billing#9"
+    url = "https://github.example.com/acme/billing/pull/9"
+    store.append_jsonl(evidence.evidence_path(), [{"id": rid, "url": url}])
+    promise = promises.add("Update the build config", link=url + suffix)
+    if state != "open":
+        promises.close(promise, state)
+    rows = [_row(f"pr:acme/billing#{i}", "pr", f"Deliver billing feature {i}") for i in range(1, 9)]
+    results.append([*rows, _row(rid, "pr", "chore: update build config")], DAY)
+    (line,) = daylog.pm_lines(daylog.build(DAY), learn=False)
+    assert ("update build config" in line) is visible
+    assert "1 more" in line

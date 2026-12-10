@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import calendar, config, events, paths, store
-from ..work import feed, priorities, project_priority, projects
+from ..work import feed, priorities, project_priority, projects, promises
 from . import inbox, planner, results
 
 GROUPS = (("Shipped", {"commit", "pr", "github", "jira"}), ("Meetings", {"meeting"}), ("Notes", {"note"}), ("Other work", {"gdocs", "slack", "zoom", "outlook", "pagerduty", "feed", "external"}))
@@ -480,7 +480,7 @@ def _all(items: list[str]) -> str:
 
 def _done_phrase(items: list[dict[str, Any]], label: str, ticket: re.Pattern[str]) -> str:
     """Done work named by its plain titles (issue #214), with the counts of rows (each has a source, so it can be checked)."""
-    work = sorted((i for i in items if i["noun"] in TITLED), key=lambda i: bool(_LOW.search(str(i["title"]))))
+    work = sorted((i for i in items if i["noun"] in TITLED), key=lambda i: (not i.get("promise_done"), bool(_LOW.search(str(i["title"])))))
     counts = " and ".join(_n(k, noun) for noun in TITLED if (k := sum(1 for i in work if i["noun"] == noun)))
     repos = sorted({r for i in work if (r := str(i["repo"]).rsplit("/", 1)[-1]) and r != label})
     where = "" if not repos else f" in {repos[0]}" if len(repos) == 1 else f" in {len(repos)} repos ({', '.join(repos[:3])}{', and more' if len(repos) > 3 else ''})"
@@ -531,6 +531,7 @@ def _pm_build(d: dict[str, Any]) -> tuple[list[str], dict[str, str]]:
         return groups.setdefault(label, {"done": [], "next": [], "late": [], "impact": [], "tasks": []})
 
     tasks = {t["id"]: t for t in priorities.load()}
+    kept_links = {p["url"] for p in promises.open_list(business=False, include_closed=True) if p["closed"] == "done" and p["url"]}
 
     for name, default in PM_GROUPS.items():
         titles = d["done"].get(name, [])
@@ -542,7 +543,9 @@ def _pm_build(d: dict[str, Any]) -> tuple[list[str], dict[str, str]]:
             noun = "review" if m else NOUN.get(kind, "PR" if kind == "github" else default)
             if noun in ("meeting", "hosted meeting") and (x.get("led") or kind == "zoom") and not x.get("recurring") and not STANDUP.search(text):
                 noun = "led meeting"  # issue #239: named, not counted
-            group(_label(x, text, ticket))["done"].append({"title": _HOSTED.sub("", text), "noun": noun, "repo": x.get("repo", ""), "reviews": int(m.group(1)) if m else 0, "state_note": _state_note({**x, "title": text})})
+            group(_label(x, text, ticket))["done"].append(
+                {"title": _HOSTED.sub("", text), "noun": noun, "promise_done": noun == "PR" and x.get("url") in kept_links, "repo": x.get("repo", ""), "reviews": int(m.group(1)) if m else 0, "state_note": _state_note({**x, "title": text})}
+            )
     for s in details.get("signals") or []:  # issue #239: launches and initiative check-ins, each with its link
         group(_label({"project": s.get("project")}, "", ticket))["done"].append({"title": s["channel"], "noun": s["signal"], "url": s["url"], "repo": "", "reviews": 0})
     late = details.get("blockers") or [{"title": m.group(1), "due": m.group(2)} for x in d.get("blockers", []) if (m := OVERDUE.match(x))]
