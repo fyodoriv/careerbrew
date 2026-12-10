@@ -158,12 +158,13 @@ def test_a_reply_to_an_ask_is_not_a_check_in():
 
 @pytest.mark.parametrize(("state", "suffix", "visible"), [("done", "", True), ("dropped", "", False), ("open", "", False), ("done", "0", False)])
 def test_promised_chore_survives_a_crowded_pm_line(state, suffix, visible):
-    from careerbrew.work import evidence, promises
+    from careerbrew.work import evidence, projects, promises
 
     rid = "pr:acme/billing#9"
     url = "https://github.example.com/acme/billing/pull/9"
     store.append_jsonl(evidence.evidence_path(), [{"id": rid, "url": url}])
-    promise = promises.add("Update the build config", link=url + suffix)
+    promise = promises.add("Update the build config", link="https://chat.example.com/thread/1")
+    projects.add_source(promise, "url", url + suffix)
     if state != "open":
         promises.close(promise, state)
     rows = [_row(f"pr:acme/billing#{i}", "pr", f"Deliver billing feature {i}") for i in range(1, 9)]
@@ -178,5 +179,6 @@ def test_meeting_notes_require_exact_work_meeting(ref, personal, visible):
     results.append([_row("meeting:1", "meeting", "Billing planning", led=True)], DAY)
     feed.ingest([_post("notes:1", "", thread=ref, kind="meeting-notes", personal=personal, original={"goal": "Agree scope", "outcome": "Approved pilot"})])
     draft = " ".join(daylog.pm_lines(daylog.build(DAY), learn=False)).lower()
+    assert "checked in" not in draft
     assert ("agree scope" in draft) == visible
     assert ("approved pilot" in draft) == visible

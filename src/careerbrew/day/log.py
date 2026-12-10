@@ -58,6 +58,7 @@ def build(day: date | None = None) -> dict[str, Any]:
     links = _evidence_links()
     ranked = project_priority.entries()
     seen: dict[str, str] = {}  # normalized title -> group it was listed in (issue #43)
+    notes = _meeting_notes(rows)
     for r in sorted(rows, key=lambda r: r.get("kind") not in ("pr", "github")):  # PR rows first: they carry the link
         title = str(r.get("title") or "").strip()
         if r.get("kind") not in WORK_KINDS or not title:
@@ -68,7 +69,10 @@ def build(day: date | None = None) -> dict[str, Any]:
         group = next(name for name, kinds in GROUPS if r.get("kind") in kinds)
         seen[key] = group
         done[group].append(title[:160])
-        done_details[group].append(_done_detail(r, title[:160], links, ranked))
+        detail = _done_detail(r, title[:160], links, ranked)
+        if summary := notes.get(r.get("ref") or r["id"]):
+            detail["meeting_summary"] = summary
+        done_details[group].append(detail)
     tomorrow = next_workday(day)
     # Tomorrow's plan is that day of the week plan from now: a task today's plan still holds is not planned again,
     # and what no longer fits today moves to tomorrow. A log built for another day sees that day as over.
@@ -171,6 +175,22 @@ def _done_detail(r: dict[str, Any], title: str, links: dict[str, str], ranked: l
         **({"led": True} if r.get("led") else {}),  # issue #239: a meeting the owner organized
         **({"recurring": True} if r.get("recurring") else {}),
     }
+
+
+def _meeting_notes(rows: list[dict[str, Any]]) -> dict[str, str]:
+    ids = {r.get("ref") or r["id"] for r in rows if r.get("kind") == "meeting" and r.get("led") and not r.get("recurring") and not STANDUP.search(str(r.get("title", "")))}
+    if not ids:
+        return {}
+    matches = [e for e in feed.load() if e.get("kind") == "meeting-notes" and not e.get("personal") and e.get("thread") in ids]
+    originals = feed.originals() if matches else {}
+    summaries = {}
+    for event in matches:
+        fields = originals.get(event["id"], {}).get("original")
+        if isinstance(fields, dict):
+            parts = [f"{key}: {' '.join(value.split())[:160]}" for key in ("goal", "outcome") if isinstance(value := fields.get(key), str) and value.strip()]
+            if parts:
+                summaries[event["thread"]] = ", ".join(parts)
+    return summaries
 
 
 def _signals(day: date, ranked: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -486,7 +506,7 @@ def _done_phrase(items: list[dict[str, Any]], label: str, ticket: re.Pattern[str
     where = "" if not repos else f" in {repos[0]}" if len(repos) == 1 else f" in {len(repos)} repos ({', '.join(repos[:3])}{', and more' if len(repos) > 3 else ''})"
     named = list(dict.fromkeys(p for i in work if (p := _plain(i["title"], ticket=ticket))))
     parts = [f"launched ({_link(f'announced in #{i["title"]}', i['url'])})" for i in items if i["noun"] == "launch"]
-    parts += [f"led {p}" for i in items if i["noun"] == "led meeting" and (p := _plain(i["title"], ticket=ticket))]
+    parts += [f"led {p}" + (f" ({i['meeting_summary']})" if i.get("meeting_summary") else "") for i in items if i["noun"] == "led meeting" and (p := _plain(i["title"], ticket=ticket))]
     if work:
         parts.append(f"{_all(named)} ({counts}{where})" if named else counts + where)
     parts += [_n(k, noun) for noun in COUNTED if (k := sum(1 for i in items if i["noun"] == noun))]
@@ -531,7 +551,7 @@ def _pm_build(d: dict[str, Any]) -> tuple[list[str], dict[str, str]]:
         return groups.setdefault(label, {"done": [], "next": [], "late": [], "impact": [], "tasks": []})
 
     tasks = {t["id"]: t for t in priorities.load()}
-    kept_links = {p["url"] for p in promises.open_list(business=False, include_closed=True) if p["closed"] == "done" and p["url"]}
+    kept_links = promises.completed_source_links()
 
     for name, default in PM_GROUPS.items():
         titles = d["done"].get(name, [])
@@ -544,7 +564,15 @@ def _pm_build(d: dict[str, Any]) -> tuple[list[str], dict[str, str]]:
             if noun in ("meeting", "hosted meeting") and (x.get("led") or kind == "zoom") and not x.get("recurring") and not STANDUP.search(text):
                 noun = "led meeting"  # issue #239: named, not counted
             group(_label(x, text, ticket))["done"].append(
-                {"title": _HOSTED.sub("", text), "noun": noun, "promise_done": noun == "PR" and x.get("url") in kept_links, "repo": x.get("repo", ""), "reviews": int(m.group(1)) if m else 0, "state_note": _state_note({**x, "title": text})}
+                {
+                    "title": _HOSTED.sub("", text),
+                    "noun": noun,
+                    "meeting_summary": x.get("meeting_summary"),
+                    "promise_done": noun == "PR" and x.get("url") in kept_links,
+                    "repo": x.get("repo", ""),
+                    "reviews": int(m.group(1)) if m else 0,
+                    "state_note": _state_note({**x, "title": text}),
+                }
             )
     for s in details.get("signals") or []:  # issue #239: launches and initiative check-ins, each with its link
         group(_label({"project": s.get("project")}, "", ticket))["done"].append({"title": s["channel"], "noun": s["signal"], "url": s["url"], "repo": "", "reviews": 0})
