@@ -1,7 +1,7 @@
 //! Controls for the rust-03 pilot binary: byte parity with the frozen
 //! actions reference, the argparse error text, the exit-64 refusals, the
 //! event row, and the Python-compatible JSON writer.
-use careerbrew_cli::registry::{Json, parse};
+use careerbrew_cli::registry::{parse, Json};
 use careerbrew_cli::render::{py_dumps, py_string};
 use std::path::Path;
 use std::process::{Command, Output};

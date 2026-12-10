@@ -17,6 +17,7 @@ import fcntl
 import os
 import re
 import tempfile
+from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -197,35 +198,44 @@ def close(side: str) -> dict[str, Any]:
     return {**done, "write": lesson_line(done)}
 
 
-def lesson_line(e: dict[str, Any]) -> str:
-    """The line the agent adds to the side's LESSONS.md (by pull request) for a closed trial."""
+def _lesson_body(e: dict[str, Any]) -> str:
     if e["verdict"] == "NO-DATA":
-        return ""  # no number: neither adopted nor declined
+        return ""
     numbers = f"(metric {e['metric']}: {e['baseline']} -> {e['value']}, {e['verdict']})"
     if e["lesson"]:
         word = "adopted" if e["verdict"] == "KEEP" else "declined"
-        return f"- [{e['lesson']}] {word}: {e['change']} {numbers}"
-    if e["verdict"] != "KEEP":
+        return f"{word}: {e['change']} {numbers}"
+    return f"{e['change']} {numbers}" if e["verdict"] == "KEEP" else ""
+
+
+def lesson_line(e: dict[str, Any]) -> str:
+    """The line the agent adds to the side's LESSONS.md (by pull request) for a closed trial."""
+    body = _lesson_body(e)
+    if not body:
         return ""
-    n = max([int(k.rsplit("-", 1)[1]) for k in read_lessons(e["side"])["own"]] or [0]) + 1
-    return f"- [L-{e['side']}-{n}] {e['change']} {numbers}"
+    lesson = e["lesson"]
+    if not lesson:
+        number = max((int(k.rsplit("-", 1)[1]) for k in read_lessons(e["side"])["own"]), default=0) + 1
+        lesson = f"L-{e['side']}-{number}"
+    return f"- [{lesson}] {body}"
 
 
 _NUMBER = r"[0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?"
 _CARRY = re.compile(rf"- \[(L-(work|indie)-[1-9][0-9]*)\] (.+) \(metric (step_fail_rate|step_blocked_rate|step_minutes): {_NUMBER} -> {_NUMBER}, (KEEP|REVERT|NEUTRAL)\)")
 
 
-def _check_carry(lines: list[str]) -> None:
+def _checked_entries(lines: list[str]) -> list[tuple[str, str]]:
     terms = privacy.sensitive_terms()
     report = privacy.ScanReport()
     privacy.scan_draft_text(report, "lessons", "\n".join(lines), terms)
     if report.findings:
         raise PeerError("lesson transfer blocked by the privacy scan")
+    entries = []
     for line in lines:
         match = _CARRY.fullmatch(line)
         if not match or not line.isprintable():
             raise PeerError("expected a closed work trial lesson line")
-        _, side, rule, _, result = match.groups()
+        lesson, side, rule, _, result = match.groups()
         if side == "indie":
             prefix = "adopted: " if result == "KEEP" else "declined: "
             if not rule.startswith(prefix):
@@ -235,30 +245,40 @@ def _check_carry(lines: list[str]) -> None:
             raise PeerError("a new work lesson needs a kept trial")
         if not 8 <= len(rule) <= 300 or privacy.scrub_public(rule, terms) != rule or privacy.public_suspects(rule):
             raise PeerError("lesson transfer needs a plain process rule")
+        entries.append((lesson, line[match.start(3) :]))
+    return entries
+
+
+def _pending_work_lines(original: str, entries: Iterable[tuple[str, str]]) -> list[str]:
+    existing = set(original.splitlines())
+    bodies = set()
+    number = 0
+    for line in existing:
+        match = _LESSON.fullmatch(line.strip())
+        if match and match[2] == "work":
+            bodies.add(match[4])
+            number = max(number, int(match[3]))
+    pending = []
+    for lesson, body in entries:
+        if not body:
+            continue
+        if not lesson or lesson.startswith("L-work-"):
+            if body in bodies:
+                continue
+            bodies.add(body)
+            number += 1
+            lesson = f"L-work-{number}"
+        line = f"- [{lesson}] {body}"
+        if line not in existing:
+            existing.add(line)
+            pending.append(line)
+    return pending
 
 
 def export_lessons() -> list[str]:
-    existing = lessons_path("work").read_text(encoding="utf-8").splitlines()
-    own = read_lessons("work")["own"]
-    bodies = set(own.values())
-    number = max((int(k.rsplit("-", 1)[1]) for k in own), default=0)
-    lines = []
-    for trial in experiments():
-        if trial["side"] != "work" or not trial.get("closed"):
-            continue
-        line = lesson_line(trial)
-        if not line:
-            continue
-        if not trial["lesson"]:
-            body = line.split("] ", 1)[1]
-            if body in bodies:
-                continue
-            number += 1
-            line = f"- [L-work-{number}] {body}"
-            bodies.add(body)
-        if line not in existing and line not in lines:
-            lines.append(line)
-    _check_carry(lines)
+    entries = ((trial["lesson"], _lesson_body(trial)) for trial in experiments() if trial["side"] == "work" and trial.get("closed"))
+    lines = _pending_work_lines(lessons_path("work").read_text(encoding="utf-8"), entries)
+    _checked_entries(lines)
     return lines
 
 
@@ -268,28 +288,13 @@ def import_lessons(source: Path) -> int:
     if source.resolve().is_relative_to(paths.data_root().resolve()) or not source.is_file():
         raise PeerError("choose a plain lesson file outside the data folder")
     lines = source.read_text(encoding="utf-8").splitlines()
-    _check_carry(lines)
+    entries = _checked_entries(lines)
     target = lessons_path("work")
     directory = os.open(target.parent, os.O_RDONLY)
     try:
         fcntl.flock(directory, fcntl.LOCK_EX)
         original = target.read_text(encoding="utf-8")
-        existing = set(original.splitlines())
-        own = read_lessons("work")["own"]
-        bodies = set(own.values())
-        number = max((int(k.rsplit("-", 1)[1]) for k in own), default=0)
-        pending = []
-        for line in lines:
-            if line.startswith("- [L-work-"):
-                body = line.split("] ", 1)[1]
-                if body in bodies:
-                    continue
-                number += 1
-                line = f"- [L-work-{number}] {body}"
-                bodies.add(body)
-            if line not in existing:
-                pending.append(line)
-                existing.add(line)
+        pending = _pending_work_lines(original, entries)
         if pending:
             with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as tmp:
                 temp = Path(tmp.name)

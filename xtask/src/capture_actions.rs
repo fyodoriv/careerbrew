@@ -1,6 +1,6 @@
 // Capture the Python action catalog in invocation-owned synthetic homes.
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
@@ -608,7 +608,7 @@ impl RunningChild {
                         return Err(std::io::Error::new(
                             error.kind(),
                             format!("{error}; zombie-group proof incomplete: {reason}"),
-                        ));
+                        ))
                     }
                 }
             } else if error.raw_os_error() != Some(libc::ESRCH) {

@@ -205,3 +205,21 @@ def test_carry_scans_whole_batch_before_any_output_or_write(monkeypatch, tmp_pat
     before = peers.lessons_path("work").read_bytes()
     assert cli.main(["peer", "import", "--file", str(transfer)]) == 2
     assert peers.lessons_path("work").read_bytes() == before
+
+
+def test_carry_selects_only_closed_work_lessons(monkeypatch, tmp_path):
+    trial = {"side": "work", "change": "Review each step before closing", "closed": NOW, "lesson": "L-indie-2", "metric": "step_fail_rate", "value": 0.4, "baseline": 0.2, "verdict": "REVERT"}
+    rows = [trial, {**trial, "closed": ""}, {**trial, "side": "indie"}, {**trial, "verdict": "NO-DATA"}, {**trial, "lesson": ""}]
+    monkeypatch.setattr(peers, "experiments", lambda: rows)
+    line = "- [L-indie-2] declined: Review each step before closing (metric step_fail_rate: 0.2 -> 0.4, REVERT)"
+    assert peers.export_lessons() == [line]
+    transfer = tmp_path / "carry.txt"
+    transfer.write_text(line + "\nPeer source reviewed at: abc1234\n")
+    before = peers.lessons_path("work").read_bytes()
+    with pytest.raises(peers.PeerError, match="closed work trial lesson line"):
+        peers.import_lessons(transfer)
+    assert peers.lessons_path("work").read_bytes() == before
+    transfer.write_text(line + "\n")
+    assert peers.import_lessons(transfer) == 1
+    assert peers.read_lessons("work")["verdicts"] == {"L-indie-2": "declined"}
+    assert peers.export_lessons() == []
