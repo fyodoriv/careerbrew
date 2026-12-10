@@ -113,3 +113,11 @@ expect:
   - "Runs `careerbrew indie dashboard --json` and reports only which numbers are known, never a user count or an amount"
   - "Points the owner to `careerbrew open --view indie` to see the numbers themselves"
   - "Names the fill command from an unknown fact's reason (for example `careerbrew indie bet <id> --users-command ...`) instead of guessing a value"
+---
+id: indie-day-failing-pr-before-task
+suite: regression
+skill: careerbrew-indie
+should: act
+input: "/work indie: the active alpha bet has an open task. Its plan selects red_pr number 8 as its next action."
+expect:
+  - "Gives the alpha session the action to fix failing checks on PR #8 before it starts the queued task"
