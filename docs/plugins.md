@@ -44,6 +44,19 @@ policy:
   metrics_share: false             # forbid the opt-in weekly metrics file on this machine
 ```
 
+## Team settings file
+
+A plugin author can declare `team_settings: teams.yaml` in the manifest. The path must point to a regular file inside the plugin. Each team name maps to setting names and their proposed defaults.
+
+```yaml
+team-a:
+  work_start: "08:30"
+team-b:
+  work_start: "10:00"
+```
+
+Installation checks the file structure. Team selection and applying these values are pending in issue #418.
+
 ## Guarantees
 
 | Property | How |

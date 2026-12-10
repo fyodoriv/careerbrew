@@ -218,6 +218,27 @@ def validate_manifest(data: Any, root: Path) -> dict[str, Any]:
     return validate_manifest_data(data, manifest_facts(data, root), __version__, step_error)
 
 
+def _valid_team_settings(root: Path, rel: Any) -> bool:
+    if not isinstance(rel, str) or not rel or "\0" in rel or Path(rel).is_absolute() or ".." in Path(rel).parts:
+        return False
+    file = root / rel
+    try:
+        if not file.resolve().is_relative_to(root.resolve()) or not file.is_file():
+            return False
+        with file.open(encoding="utf-8") as stream:
+            teams = yaml.safe_load(stream)
+    except (OSError, UnicodeError, yaml.YAMLError):
+        return False
+    if not isinstance(teams, dict):
+        return False
+    for name, defaults in teams.items():
+        if not isinstance(name, str) or not name.strip() or not isinstance(defaults, dict):
+            return False
+        if any(not isinstance(key, str) or not key.strip() for key in defaults):
+            return False
+    return True
+
+
 def manifest_facts(data: Any, root: Path) -> dict[str, Any]:
     """The filesystem facts `validate_manifest_data` needs, keyed by the manifest's own strings."""
     real = root.resolve()
@@ -246,6 +267,8 @@ def manifest_facts(data: Any, root: Path) -> dict[str, Any]:
         for rel in live.values():
             target = (root / str(rel)).resolve()
             facts["live"][str(rel)] = {"inside": target.is_relative_to(real), "is_file": target.is_file()}
+    if "team_settings" in data:
+        facts["team_settings_valid"] = not facts["symlinks"] and _valid_team_settings(root, data["team_settings"])
     terms = data.get("sensitive_terms")
     if isinstance(terms, str) and terms and not Path(terms).is_absolute() and ".." not in Path(terms).parts:
         facts["terms_inside"] = (root / terms).resolve().is_relative_to(real)
@@ -300,6 +323,8 @@ def validate_manifest_data(data: Any, facts: dict[str, Any], version: str, step_
         fact = facts["live"][str(rel)]
         if Path(str(rel)).is_absolute() or not fact["inside"] or not fact["is_file"]:
             raise PluginError(f"live.{key} must be a file inside the plugin folder: {rel}")
+    if "team_settings" in data and not facts.get("team_settings_valid"):
+        raise PluginError("team_settings must name a YAML file inside the plugin that maps team names to settings mappings")
     err = step_error(data.get("work_steps"), f"plugin:{name}")
     if err is not None:
         raise PluginError(f"{err} (fix: list names like /standup under `work_steps:`)")
