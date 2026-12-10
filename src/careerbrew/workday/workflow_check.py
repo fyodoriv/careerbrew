@@ -118,7 +118,7 @@ def check(
             continue
         except (OSError, ValueError, yaml.YAMLError):
             lost.append("unreadable Agentfile")
-    missing_steps = unreadable_steps + [s for s in declared if not s.get("path") or not Path(s["path"]).expanduser().is_file()]
+    missing_steps = unreadable_steps + [s for s in declared if (not s.get("path") and plugin_roots is None) or (s.get("path") and not Path(s["path"]).expanduser().is_file())]
     if details is not None:
         details.extend(f"unplanned Agentfile step: {name}" for name in sorted(set(lost)))
         details.extend(f"missing instruction path: {path}" for path in sorted(set(missing_paths)))
