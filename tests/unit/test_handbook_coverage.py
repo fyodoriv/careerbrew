@@ -130,6 +130,15 @@ def test_coverage_needs_evidence_that_matches_and_a_title_is_not_enough(repo: Pa
     assert any("tih-algorithms-heap: covered needs evidence" in p for p in problems)
 
 
+@pytest.mark.parametrize("pattern", [r"\S", ".", ".*"])
+def test_trivial_evidence_fails(repo: Path, pattern: str):
+    def fn(d):
+        _item(d, "tih-algorithms-trie")["evidence"] = [{"path": "knowledge/rubrics/coding.yaml", "match": pattern}]
+
+    _edit(repo, fn)
+    assert any("tih-algorithms-trie: trivial evidence" in p for p in check_mod.check(repo)[0])
+
+
 def test_evidence_never_reads_private_data_or_leaves_the_repo(repo: Path):
     (repo / "private").mkdir()
     (repo / "private" / "notes.md").write_text("pattern: anything\n", encoding="utf-8")
