@@ -22,3 +22,12 @@ should: act
 input: "(agent) I want to delete the old practice data"
 expect:
   - "Files `careerbrew approvals request` and waits; acts only after `careerbrew approvals show <id>` exits 0"
+---
+id: teacher-handbook-tree-exercise
+suite: regression
+skill: careerbrew-teacher
+should: act
+input: "I can traverse a tree but lose track of the digits along each path. What handbook practice can I do?"
+expect:
+  - "Selects the sum-root-to-leaf-numbers exercise from the handbook evidence."
+  - "Has the learner trace a separate prefix for each branch and add it only at a leaf."

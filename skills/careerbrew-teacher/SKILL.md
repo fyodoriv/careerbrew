@@ -19,6 +19,8 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 5. Run `scripts/check.sh fast`, commit public content changes (exercises, teaching rules, code); nothing from `private/`.
 6. Report counts only: proposals fixed, rules changed, exercises changed.
 
+For a handbook topic, find its entry in `knowledge/research/tech-interview-handbook-coverage.yaml`. Use its evidence path to choose a lesson, card or exercise. For a private entry, give the prompt and let the owner answer in `private/`.
+
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract
 
