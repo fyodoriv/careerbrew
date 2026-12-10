@@ -39,7 +39,7 @@ event_seen indie.dashboard
 
 # 2. The owner sets the sources; an agent never sees the numbers.
 cb indie bet alpha --users-command "echo 4321" --mrr 8765 --deadline 2026-12-31 --goal "CANARYGOAL synthetic" >/dev/null
-cb indie income --month 2026-10 --amount 27183 --bet alpha >/dev/null
+cb indie income --yes --month 2026-10 --amount 27183 --bet alpha >/dev/null
 out="$(cb indie dashboard --refresh)$(cb indie dashboard --json)"
 expect "$out" "users set, mrr set, revenue set" "an agent learns only that each number is set"
 expect "$out" '"known": true' "the JSON says the numbers are known"

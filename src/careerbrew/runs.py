@@ -583,7 +583,7 @@ def indie_day(plan: dict[str, Any]) -> Run:
             r.done.append(item)
     g = plan["goal"]
     if not g["set"]:
-        r.next.append(Item("Set your income target (you type it; it stays encrypted)", id="goal", command="careerbrew indie goal --monthly <amount> --by YYYY-MM-DD"))
+        r.next.append(Item("Set your income target (you type it; it stays encrypted)", id="goal", command="careerbrew indie goal --yes --monthly <amount> --by YYYY-MM-DD"))
     _cap(r)
     cov = plan["coverage"]
     r.counts = {"bets": cov["repos"], "with_next_action": cov["with_next_action"], "sessions": len(plan["sessions"]), "questions": len(plan["questions"])}

@@ -154,8 +154,8 @@ def test_mrr_reads_stripe_with_a_read_only_key(no_gh, monkeypatch):
 
 
 def test_revenue_is_last_months_income_with_its_change(no_gh):
-    assert cli.main(["indie", "income", "--month", "2026-09", "--amount", "100", "--bet", "alpha"]) == 0
-    assert cli.main(["indie", "income", "--month", "2026-10", "--amount", "150", "--bet", "alpha"]) == 0
+    assert cli.main(["indie", "income", "--yes", "--month", "2026-09", "--amount", "100", "--bet", "alpha"]) == 0
+    assert cli.main(["indie", "income", "--yes", "--month", "2026-10", "--amount", "150", "--bet", "alpha"]) == 0
     r = _project(_board(), "alpha")["revenue"]
     assert r["value"] == 150.0 and r["change_pct"] == 50.0 and r["month"] == "2026-10"
     assert _project(_board(), "beta")["revenue"]["value"] is None
@@ -176,7 +176,7 @@ def test_numbers_and_words_never_reach_an_agent_or_the_event_log(no_gh, monkeypa
     monkeypatch.setenv("CAREERBREW_EVENTS", "on")
     indie.set_bet("alpha", kind="product", hypothesis=f"{CANARY} people pay", metric="weekly users", success=10, pivot=3, goal=f"{CANARY} goal")
     assert cli.main(["indie", "bet", "alpha", "--users", str(USERS), "--mrr", str(MRR_TYPED)]) == 0
-    assert cli.main(["indie", "income", "--month", "2026-10", "--amount", INCOME, "--bet", "alpha"]) == 0
+    assert cli.main(["indie", "income", "--yes", "--month", "2026-10", "--amount", INCOME, "--bet", "alpha"]) == 0
     capsys.readouterr()
     assert cli.main(["indie", "dashboard", "--json"]) == 0  # not a tty: an agent
     out = capsys.readouterr().out

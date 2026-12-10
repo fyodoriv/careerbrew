@@ -720,7 +720,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         next.push(Item {
             label: "Set your income target (you type it; it stays encrypted)".into(),
             id: "goal".into(),
-            command: "careerbrew indie goal --monthly <amount> --by YYYY-MM-DD".into(),
+            command: "careerbrew indie goal --yes --monthly <amount> --by YYYY-MM-DD".into(),
             ..Item::default()
         });
     }

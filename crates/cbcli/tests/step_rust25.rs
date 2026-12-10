@@ -11,10 +11,24 @@ const TERMS: (&str, &str) = ("sensitive-terms.txt", "zebrafruit\n");
 /// A goal and three income rows, written by the Python CLI (sealed when
 /// the vault is on): 2026-10 is 25.05% of the target, 2026-09 33.3%.
 const INCOME: &[&[&str]] = &[
-    &["indie", "goal", "--monthly", "1000", "--by", "2027-06-30"],
-    &["indie", "income", "--month", "2026-10", "--amount", "250"],
-    &["indie", "income", "--month", "2026-09", "--amount", "333"],
-    &["indie", "income", "--month", "2026-10", "--amount", "0.5"],
+    &[
+        "indie",
+        "goal",
+        "--yes",
+        "--monthly",
+        "1000",
+        "--by",
+        "2027-06-30",
+    ],
+    &[
+        "indie", "income", "--yes", "--month", "2026-10", "--amount", "250",
+    ],
+    &[
+        "indie", "income", "--yes", "--month", "2026-09", "--amount", "333",
+    ],
+    &[
+        "indie", "income", "--yes", "--month", "2026-10", "--amount", "0.5",
+    ],
 ];
 
 /// Two synthetic bets: `alpha` is complete and has two PIVOT readings in a
@@ -82,7 +96,7 @@ fn indie_goal_matches_python() {
     assert_same(&home, &["indie", "goal", "--json"], true, "indie.goal json");
     assert_same(
         &home,
-        &["indie", "goal", "--monthly", "0"],
+        &["indie", "goal", "--yes", "--monthly", "0"],
         true,
         "indie.goal zero target",
     );
@@ -123,7 +137,7 @@ fn indie_goal_matches_python() {
             cli: &[],
             files: &[],
         },
-        &["indie", "goal", "--monthly", "1200"],
+        &["indie", "goal", "--yes", "--monthly", "1200"],
         "indie.goal write",
     );
     // 12.5 of 1000 is 1.25%: an exact tie for round(..., 1).
@@ -131,8 +145,10 @@ fn indie_goal_matches_python() {
         &Setup {
             id: "goal-tie",
             cli: &[
-                &["indie", "goal", "--monthly", "1000"],
-                &["indie", "income", "--month", "2026-10", "--amount", "12.5"],
+                &["indie", "goal", "--yes", "--monthly", "1000"],
+                &[
+                    "indie", "income", "--yes", "--month", "2026-10", "--amount", "12.5",
+                ],
             ],
             files: &[],
         },
@@ -177,20 +193,22 @@ fn indie_income_matches_python() {
     );
     assert_same(
         &home,
-        &["indie", "income", "--amount", "5"],
+        &["indie", "income", "--yes", "--amount", "5"],
         true,
         "indie.income no month",
     );
     assert_same(
         &home,
-        &["indie", "income", "--month", "2026-13", "--amount", "5"],
+        &[
+            "indie", "income", "--yes", "--month", "2026-13", "--amount", "5",
+        ],
         true,
         "indie.income bad month",
     );
     assert_same(
         &home,
         &[
-            "indie", "income", "--month", "2026-10", "--amount", "5", "--bet", "nobody",
+            "indie", "income", "--yes", "--month", "2026-10", "--amount", "5", "--bet", "nobody",
         ],
         true,
         "indie.income unknown bet",
@@ -207,7 +225,9 @@ fn indie_income_matches_python() {
             cli: &[],
             files: &[],
         },
-        &["indie", "income", "--month", "2026-10", "--amount", "5"],
+        &[
+            "indie", "income", "--yes", "--month", "2026-10", "--amount", "5",
+        ],
         "indie.income write",
     );
     refuses(
@@ -377,7 +397,7 @@ fn indie_measure_matches_python() {
             cli: &[],
             files: &[BETS],
         },
-        &["indie", "measure", "alpha", "--value", "3"],
+        &["indie", "measure", "--yes", "alpha", "--value", "3"],
         "indie.measure write",
     );
 }

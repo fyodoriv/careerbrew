@@ -53,7 +53,9 @@
    "day.dismiss-all": "dismisses every suggestion of the group at once; they do not come back",
    "work.session.end": "archives each project session that wrote its handoff and releases its claims (an ended session is not reopened)",
    "indie.decide": "records the owner's decision on a bet: it starts, keeps, pauses, or ends the bet's agent time",
-   "indie.measure": "runs the bet's measure command on this machine (unless you pass a value)",
+   "indie.goal": "changes the income target when you supply a monthly amount",
+   "indie.income": "records income when you supply an amount",
+   "indie.measure": "records the reading you supply or runs the stored measure command on this machine",
    "day.question.recheck": "runs each open question's recheck command on this machine (a plugin's only with --allow-exec) and closes the ones it finds closed"
   },
   "yes_from_confirm": [
@@ -63,6 +65,9 @@
    "day.send",
    "day.start",
    "indie.decide",
+   "indie.goal",
+   "indie.income",
+   "indie.measure",
    "web.rotate-token",
    "work.project.remove",
    "work.project.rules-set",
@@ -71,6 +76,7 @@
   "agent_notes": {
    "ops.mode": "agents: read the printed mode file and follow it with the career-ops checkout as the working folder; never submit, send or post",
    "indie.decide": "agents (/indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
+   "indie.measure": "agents: run the stored measure command freely; pass --value with --yes only for a reading the owner confirmed",
    "indie.goal": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type",
    "indie.income": "agents: never ask for the amount in chat and never pass --amount yourself; give the owner the command to type",
    "peer.experiment": "agents: one open trial per side; a kept or declined lesson reaches LESSONS.md by pull request, with the numbers",
@@ -8011,6 +8017,16 @@
      "default": null
     },
     {
+     "name": "yes",
+     "flag": "--yes",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the owner confirmed --monthly",
+     "default": null
+    },
+    {
      "name": "json",
      "flag": "--json",
      "kind": "flag",
@@ -8023,7 +8039,7 @@
    ],
    "ui": true,
    "terminal_only": null,
-   "confirm": null,
+   "confirm": "changes the income target when you supply a monthly amount",
    "agent_note": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type"
   },
   {
@@ -8062,6 +8078,16 @@
      "default": null
     },
     {
+     "name": "yes",
+     "flag": "--yes",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the owner confirmed --amount",
+     "default": null
+    },
+    {
      "name": "json",
      "flag": "--json",
      "kind": "flag",
@@ -8074,7 +8100,7 @@
    ],
    "ui": true,
    "terminal_only": null,
-   "confirm": null,
+   "confirm": "records income when you supply an amount",
    "agent_note": "agents: never ask for the amount in chat and never pass --amount yourself; give the owner the command to type"
   },
   {
@@ -8369,6 +8395,16 @@
      "default": null
     },
     {
+     "name": "yes",
+     "flag": "--yes",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the owner confirmed --value",
+     "default": null
+    },
+    {
      "name": "json",
      "flag": "--json",
      "kind": "flag",
@@ -8381,8 +8417,8 @@
    ],
    "ui": true,
    "terminal_only": null,
-   "confirm": "runs the bet's measure command on this machine (unless you pass a value)",
-   "agent_note": null
+   "confirm": "records the reading you supply or runs the stored measure command on this machine",
+   "agent_note": "agents: run the stored measure command freely; pass --value with --yes only for a reading the owner confirmed"
   },
   {
    "name": "indie.review",
@@ -9517,13 +9553,13 @@
   "notify act": "usage: careerbrew notify act [-h] id {read,accept,dismiss,snooze}\n\npositional arguments:\n  id\n  {read,accept,dismiss,snooze}\n\noptions:\n  -h, --help            show this help message and exit\n",
   "notify open": "usage: careerbrew notify open [-h] [id]\n\npositional arguments:\n  id\n\noptions:\n  -h, --help  show this help message and exit\n",
   "indie": "usage: careerbrew indie [-h]\n                        {goal,income,scan,bets,bet,decide,measure,review,run,dashboard,end}\n                        ...\n\npositional arguments:\n  {goal,income,scan,bets,bet,decide,measure,review,run,dashboard,end}\n    goal                your monthly independent-income target; prints\n                        progress as a percentage only, never the amount\n    income              record a month's independent income (you type it);\n                        prints only the percentage of the target\n    scan                find the repos under indie_roots; each new one becomes\n                        a proposed bet with no agent time\n    bets                every bet: state, kind, what it lacks, its metric's\n                        last status\n    bet                 show or fill in one bet: kind, hypothesis, metric,\n                        success and pivot lines, measure command\n    decide              the owner's call on a bet: activate, persevere, pause,\n                        pivot, or kill\n    measure             record one reading of a bet's metric (its measure\n                        command, or --value): KEEP, WATCH, or PIVOT\n    review              per week: outcomes, agent-hours, hours per outcome,\n                        asks per outcome; each bet's status (numbers only)\n    run                 today's indie day: every bet ranked, who gets a\n                        session, each next action, the questions for you\n    dashboard           every personal project on one page: users, revenue,\n                        open source, license, CI, Rust, tasks, bet, next goal\n    end                 end the indie day: record each bet's agent-hours and\n                        asks from its session\n\noptions:\n  -h, --help            show this help message and exit\n",
-  "indie goal": "usage: careerbrew indie goal [-h] [--monthly MONTHLY] [--by BY] [--json]\n\noptions:\n  -h, --help         show this help message and exit\n  --monthly MONTHLY  the target per month (you type it; stored encrypted)\n  --by BY            the date you want to reach it, YYYY-MM-DD\n  --json\n",
-  "indie income": "usage: careerbrew indie income [-h] [--month MONTH] [--amount AMOUNT]\n                               [--bet BET] [--json]\n\noptions:\n  -h, --help       show this help message and exit\n  --month MONTH    YYYY-MM\n  --amount AMOUNT\n  --bet BET        the bet that earned it\n  --json\n",
+  "indie goal": "usage: careerbrew indie goal [-h] [--monthly MONTHLY] [--by BY] [--yes]\n                             [--json]\n\noptions:\n  -h, --help         show this help message and exit\n  --monthly MONTHLY  the target per month (you type it; stored encrypted)\n  --by BY            the date you want to reach it, YYYY-MM-DD\n  --yes              the owner confirmed --monthly\n  --json\n",
+  "indie income": "usage: careerbrew indie income [-h] [--month MONTH] [--amount AMOUNT]\n                               [--bet BET] [--yes] [--json]\n\noptions:\n  -h, --help       show this help message and exit\n  --month MONTH    YYYY-MM\n  --amount AMOUNT\n  --bet BET        the bet that earned it\n  --yes            the owner confirmed --amount\n  --json\n",
   "indie scan": "usage: careerbrew indie scan [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "indie bets": "usage: careerbrew indie bets [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "indie bet": "usage: careerbrew indie bet [-h]\n                            [--kind {product,sponsors,audience,consulting,enabler}]\n                            [--hypothesis HYPOTHESIS] [--metric METRIC]\n                            [--success SUCCESS] [--pivot PIVOT]\n                            [--lower-is-better] [--measure MEASURE]\n                            [--deadline DEADLINE] [--goal GOAL]\n                            [--users USERS] [--users-command USERS_COMMAND]\n                            [--mrr MRR] [--mrr-command MRR_COMMAND]\n                            [--mrr-stripe MRR_STRIPE] [--json]\n                            id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help            show this help message and exit\n  --kind {product,sponsors,audience,consulting,enabler}\n                        how it leads to income (enabler: a tool that serves\n                        the other bets)\n  --hypothesis HYPOTHESIS\n                        one line: who pays or follows, for what, and why\n  --metric METRIC       the number that shows it (users, stars, revenue,\n                        replies)\n  --success SUCCESS     at or past this, keep going\n  --pivot PIVOT         under this twice in a row, the bet is held until you\n                        decide\n  --lower-is-better\n  --measure MEASURE     a command that prints the metric's value on its last\n                        line (run in the repo, no shell)\n  --deadline DEADLINE   the date the bet must show its result by, YYYY-MM-DD\n  --goal GOAL           the project's strategic next goal, one line (else the\n                        dashboard reads VISION.md)\n  --users USERS         the project's user count, typed by you (a --users-\n                        command reading wins)\n  --users-command USERS_COMMAND\n                        a command that prints the user count on its last line\n                        (PostHog, D1, a script)\n  --mrr MRR             monthly recurring revenue, typed by you (stays local)\n  --mrr-command MRR_COMMAND\n                        a command that prints the MRR on its last line (a\n                        read-only payment script)\n  --mrr-stripe MRR_STRIPE\n                        read MRR from Stripe with a read-only key: a secret\n                        reference such as keychain:<item>\n  --json\n",
   "indie decide": "usage: careerbrew indie decide [-h] [--yes]\n                               id {activate,persevere,pause,pivot,kill}\n\npositional arguments:\n  id\n  {activate,persevere,pause,pivot,kill}\n\noptions:\n  -h, --help            show this help message and exit\n  --yes                 the owner said so\n",
-  "indie measure": "usage: careerbrew indie measure [-h] [--value VALUE] [--json] id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help     show this help message and exit\n  --value VALUE\n  --json\n",
+  "indie measure": "usage: careerbrew indie measure [-h] [--value VALUE] [--yes] [--json] id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help     show this help message and exit\n  --value VALUE\n  --yes          the owner confirmed --value\n  --json\n",
   "indie review": "usage: careerbrew indie review [-h] [--weeks 1..26] [--json]\n\noptions:\n  -h, --help     show this help message and exit\n  --weeks 1..26\n  --json\n",
   "indie run": "usage: careerbrew indie run [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "indie dashboard": "usage: careerbrew indie dashboard [-h] [--refresh] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --refresh   read gh, the user and MRR commands and Stripe again (else a\n              cache of up to 6 hours)\n  --json\n",

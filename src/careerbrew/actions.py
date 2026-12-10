@@ -79,15 +79,32 @@ CONFIRM = {
     "day.dismiss-all": "dismisses every suggestion of the group at once; they do not come back",
     "work.session.end": "archives each project session that wrote its handoff and releases its claims (an ended session is not reopened)",
     "indie.decide": "records the owner's decision on a bet: it starts, keeps, pauses, or ends the bet's agent time",
-    "indie.measure": "runs the bet's measure command on this machine (unless you pass a value)",
+    "indie.goal": "changes the income target when you supply a monthly amount",
+    "indie.income": "records income when you supply an amount",
+    "indie.measure": "records the reading you supply or runs the stored measure command on this machine",
     "day.question.recheck": "runs each open question's recheck command on this machine (a plugin's only with --allow-exec) and closes the ones it finds closed",
 }
 # Actions whose CLI asks for --yes: the confirm above is the owner's yes, so a web run passes it on.
-YES_FROM_CONFIRM = {"day.send", "web.rotate-token", "day.accept-all", "day.dismiss-all", "work.project.remove", "day.start", "work.promise.accept", "work.project.rules-set", "data.decrypt", "indie.decide"}
+YES_FROM_CONFIRM = {
+    "day.send",
+    "web.rotate-token",
+    "day.accept-all",
+    "day.dismiss-all",
+    "work.project.remove",
+    "day.start",
+    "work.promise.accept",
+    "work.project.rules-set",
+    "data.decrypt",
+    "indie.decide",
+    "indie.goal",
+    "indie.income",
+    "indie.measure",
+}
 # What an agent must do differently, shown in `careerbrew actions` (issue #46).
 AGENT_NOTES = {
     "ops.mode": "agents: read the printed mode file and follow it with the career-ops checkout as the working folder; never submit, send or post",
     "indie.decide": "agents (/indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
+    "indie.measure": "agents: run the stored measure command freely; pass --value with --yes only for a reading the owner confirmed",
     "indie.goal": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type",
     "indie.income": "agents: never ask for the amount in chat and never pass --amount yourself; give the owner the command to type",
     "peer.experiment": "agents: one open trial per side; a kept or declined lesson reaches LESSONS.md by pull request, with the numbers",
@@ -263,7 +280,7 @@ def argv_for(action: dict[str, Any], values: dict[str, Any]) -> list[str]:
         raise ActionError(f"unknown field(s) {sorted(unknown)} for {action['name']}")
     for a in action["args"]:
         v = values.get(a["name"])
-        if v in (None, "", [], False):
+        if v is False or v in (None, "", []):
             if a["required"]:
                 raise ActionError(f"{a['name']} is required for {action['name']}")
             continue
