@@ -123,7 +123,7 @@ ORDER BY sent_week
 
 ## Job funnel per week
 
-- **Question**: how many applications reach each stage each week?
+- **Question**: how many applications reach each stage each week? For an individual comparison, run `careerbrew jobs metric funnel --json` locally. A null rate means no applications entered that stage.
 - **Reads**: `jobs.application` (`status`: `applied`, `screen`, `onsite`, `offer`, `rejected`, or `withdrawn`; `tier`).
 - **Empty until**: an install that said yes logs an application with `careerbrew jobs log`.
 

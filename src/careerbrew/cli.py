@@ -195,6 +195,19 @@ def cmd_jobs_metric(a: argparse.Namespace) -> int:
     """One job-search number (US-116), content-free; the last line is the number alone."""
     from .jobs import search
 
+    if a.name == "funnel":
+        comparison = search.funnel_comparison()
+        if a.json:
+            print(json.dumps(comparison, sort_keys=True))
+        else:
+            stage = comparison["focus_stage"]
+            rate = comparison["current_rates"].get(stage)
+            if rate is None:
+                say("no measured pass rate for the previous funnel's weakest stage")
+                return 1
+            say(f"{stage}: current pass rate")
+            print(f"{rate:g}")
+        return 0
     value, data = search.metric(a.name)
     if a.json:
         print(json.dumps({"metric": a.name, "value": value, "unit": search.METRICS[a.name][0], "baseline": data["baseline"], "change_pct": data["change_pct"].get(a.name), "started": data["started"]}, sort_keys=True))
@@ -4512,7 +4525,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--kind", default="other", choices=["apply", "referral", "research", "prep", "interview", "negotiate", "other"])
     sp.add_argument("--date", default=None, help="the day, YYYY-MM-DD (default today)")
     sp = add(jobs, "metric", cmd_jobs_metric, "print one job-search number against your last search; the last line is the number (for indie measure)")
-    sp.add_argument("name", choices=["hours-per-offer", "weeks-to-offer", "hours-total", "hours-week", "applied-to-screen", "screen-to-onsite", "onsite-to-offer", "drill-score", "card-retention", "income-per-hour"])
+    sp.add_argument("name", choices=["hours-per-offer", "weeks-to-offer", "hours-total", "hours-week", "applied-to-screen", "screen-to-onsite", "onsite-to-offer", "drill-score", "card-retention", "income-per-hour", "funnel"])
     sp.add_argument("--json", action="store_true")
     add(jobs, "week", cmd_jobs_week, "the weekly job-search page: hours, funnel and practice against your last search, with pivot lines").add_argument("--json", action="store_true")
     sp = add(jobs, "plan", cmd_jobs_plan, "write the dated week-by-week job-search plan (13 weeks, at most 8 h a week) to your private data")

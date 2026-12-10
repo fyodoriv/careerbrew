@@ -223,7 +223,7 @@ def decode(value):
 # Validators that call workday modules with I/O, `_tz` (tzdata), and
 # `_session_model` (reads config/models.yaml): the candidate refuses them,
 # so the oracle does not run them either.
-DELEGATED = {"work_steps", "work_checkouts", "work_signin_probe", "standup_tz", "indie_session_model"}
+DELEGATED = {"jobs_weakest_first", "jobs_last_funnel", "work_steps", "work_checkouts", "work_signin_probe", "standup_tz", "indie_session_model"}
 
 
 def settings(op, data):

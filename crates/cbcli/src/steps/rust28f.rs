@@ -12,6 +12,7 @@
 //!   hours and practice numbers through the tutor modules, which stay
 //!   Python. With no tutor file both clocks are empty and both practice
 //!   numbers are 0.
+//! - plans with owner drill or funnel settings, and the funnel comparison metric;
 //! - every error path (a bad date or number, a cap under the plan's week),
 //!   a corporate machine, and any value Python would read or print in a way
 //!   this module does not copy byte for byte (a non-ISO date Python still
@@ -1290,6 +1291,12 @@ fn week(ctx: &Ctx, io: &Io) -> Option<Outcome> {
 }
 
 fn plan(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
+    let preferences = read_map_yaml(&ctx.root.join("settings.yaml"))?;
+    if preferences.contains_key("jobs_weakest_first")
+        || preferences.contains_key("jobs_last_funnel")
+    {
+        return None; // Python allocates the configured practice time before writing the plan.
+    }
     let cur = settings(io)?;
     // `start()` runs with `--start`, or when no start day is set yet.
     let start = match args.text("start") {
