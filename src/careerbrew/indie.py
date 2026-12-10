@@ -329,6 +329,7 @@ def review(weeks: int = 4, at: datetime | None = None) -> dict[str, Any]:
     use_adapter = bool(config.get("indie_agent_time_command"))
     cum = {i: [_adapter_hours(i, 7 * k) for k in range(weeks + 1)] for i in active} if use_adapter else {}
     out_weeks = []
+    weeks_with_day_rows = set()
     for k in range(weeks - 1, -1, -1):
         start, end = at - timedelta(days=7 * (k + 1)), at - timedelta(days=7 * k)
         n = sum(1 for ts in times.values() for t in ts if start < t <= end)
@@ -340,7 +341,10 @@ def review(weeks: int = 4, at: datetime | None = None) -> dict[str, Any]:
         else:
             hours = round(sum(r["hours"] for r in mine), 2) if mine else None
         asks = sum(r.get("asks", 0) for r in mine)
-        out_weeks.append({"week_ending": end.date().isoformat(), "outcomes": n, "agent_hours": hours, "asks": asks, "hours_per_outcome": _ratio(hours, n), "asks_per_outcome": _ratio(float(asks), n) if mine else None})
+        week_ending = end.date().isoformat()
+        if mine:
+            weeks_with_day_rows.add(week_ending)
+        out_weeks.append({"week_ending": week_ending, "outcomes": n, "agent_hours": hours, "asks": asks, "hours_per_outcome": _ratio(hours, n), "asks_per_outcome": _ratio(float(asks), n) if mine else None})
     rows = readings()
     per_bet = []
     for i, b in sorted(active.items()):
@@ -353,15 +357,18 @@ def review(weeks: int = 4, at: datetime | None = None) -> dict[str, Any]:
         vals = [r[key] for r in rows_ if r[key] is not None]
         return round(sum(vals) / len(vals), 2) if vals else None
 
-    def cost(rows_: list[dict[str, Any]], key: str, per: str) -> float | None:
+    def cost(rows_: list[dict[str, Any]], key: str) -> float | None:
         """Total cost over total outcomes for the weeks that have the cost: a week with hours and no outcome still counts."""
-        have = [r for r in rows_ if r[key] is not None and r[per] is not None]
+        if key == "asks":
+            have = [r for r in rows_ if r["week_ending"] in weeks_with_day_rows]
+        else:
+            have = [r for r in rows_ if r[key] is not None]
         return _ratio(float(sum(r[key] for r in have)), sum(r["outcomes"] for r in have)) if have else None
 
     trend = {
         "outcomes": {"earlier": mean(old, "outcomes"), "recent": mean(new, "outcomes")},
-        "hours_per_outcome": {"earlier": cost(old, "agent_hours", "agent_hours"), "recent": cost(new, "agent_hours", "agent_hours")},
-        "asks_per_outcome": {"earlier": cost(old, "asks", "agent_hours"), "recent": cost(new, "asks", "agent_hours")},
+        "hours_per_outcome": {"earlier": cost(old, "agent_hours"), "recent": cost(new, "agent_hours")},
+        "asks_per_outcome": {"earlier": cost(old, "asks"), "recent": cost(new, "asks")},
     }
     events.emit("indie.review", weeks=weeks, outcomes=sum(w["outcomes"] for w in out_weeks), bets=len(active))
     return {"weeks": out_weeks, "bets": per_bet, "trend": trend, "goal": progress(at), "hours_source": "adapter" if use_adapter else "sessions"}
