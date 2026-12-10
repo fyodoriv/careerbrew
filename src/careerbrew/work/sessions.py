@@ -417,13 +417,16 @@ def ask(session: str, text: str, options: list[str] | None = None, pick: str = "
     return q
 
 
-def write_handoff(target: str, text: str, link: str = "") -> dict[str, Any]:
+def write_handoff(target: str, text: str, link: str = "", *, actual_model: str | None = None, actual_effort: str | None = None) -> dict[str, Any]:
     """The project's end-of-day handoff: one item per project in the day's handoff ("Project sessions"); a new one replaces the last."""
     from ..day import handoff
 
     text = " ".join(str(text or "").split())
     if not text:
         raise SessionError("the handoff is empty: say in one line where the project stands and the next step")
+    if actual_model is not None or actual_effort is not None:
+        if not actual_model or not actual_model.strip() or actual_effort not in config.SESSION_EFFORTS:
+            raise SessionError("provide both --actual-model and --actual-effort from the started session")
     if link and not link.startswith(("https://", "http://")):
         raise SessionError("--link must be a full http(s) URL")
     with _changing() as st:
@@ -431,6 +434,8 @@ def write_handoff(target: str, text: str, link: str = "") -> dict[str, Any]:
         item = handoff.add(HANDOFF_SECTION, f"{s['project']}: {text}", link)
         if s.get("handoff_id") and s["handoff_id"] != item["id"]:
             handoff.done(s["handoff_id"])
+        if actual_model is not None:
+            s["session_start_actual"] = {"model": actual_model.strip(), "effort": actual_effort}
         s.update(handoff=text, handoff_link=link, handoff_id=item["id"])
         stamp = _now()
         if s.get("wrap_requested_at"):
@@ -539,13 +544,23 @@ def listing(include_ended: bool = False) -> list[dict[str, Any]]:
                 "has_handoff": _fresh_handoff(s),
             }
         )
+        if "session_start_actual" in s:
+            out[-1]["session_start_actual"] = s["session_start_actual"]
         out[-1]["attention"] = attention(out[-1])
     return out
 
 
 def public(row: dict[str, Any]) -> dict[str, Any]:
     """A session row without business data: no project, handoff, claimed resource, or event title."""
+    from .. import models
+
+    observed = row.get("session_start_actual")
+    actual = {}
+    if isinstance(observed, dict) and observed.get("effort") in config.SESSION_EFFORTS:
+        model = observed.get("model")
+        actual["session_start_actual"] = {"model": model if model in models.session_models().values() else "(hidden)", "effort": observed["effort"]}
     return {
+        **actual,
         "id": row["id"],
         "project": hashlib.sha256(row["project"].encode()).hexdigest()[:8],
         **{k: row[k] for k in ("day", "started", "ended", "state", "questions", "has_handoff", "wrap_requested_at", "handoff_at", "attention")},

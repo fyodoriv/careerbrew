@@ -174,6 +174,9 @@ fn day_file_ok(root: &Path, day: &str) -> bool {
 }
 
 fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
+    if args.text("actual_model").is_some() || args.text("actual_effort").is_some() {
+        return None;
+    }
     let root = &ctx.root;
     let target = args.text("id")?;
     let raw = args.text("text")?;

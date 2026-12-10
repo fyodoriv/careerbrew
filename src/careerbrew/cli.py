@@ -939,7 +939,7 @@ def cmd_work_session(a: argparse.Namespace) -> int:
             say(f"question {q['id']} saved for {q['step']} ({questions.kind(q['recheck'])} recheck); the main session asks it in the one batched ask (careerbrew day question recheck)")
             return 0
         if a.action == "handoff":
-            s = sessions.write_handoff(a.id, a.text, a.link or "")
+            s = sessions.write_handoff(a.id, a.text, a.link or "", actual_model=a.actual_model, actual_effort=a.actual_effort)
             say(f"handoff written for session {s['id']} (Project sessions in careerbrew day handoff show); end it: careerbrew work session end {s['id']}")
             return 0
         if a.action == "end":
@@ -4877,6 +4877,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("id", help="the session's id (or its project)")
     sp.add_argument("text", help="one line: where the project stands and the next step")
     sp.add_argument("--link", help="an http(s) link to the detail")
+    sp.add_argument("--actual-model", help="model ID reported by the started session (pair with --actual-effort)")
+    sp.add_argument("--actual-effort", help="effort reported by the started session (pair with --actual-model)")
     sp = ss.add_parser("end", help="archive a session that wrote its handoff and release its claims (exit 1 while one has no handoff)")
     sp.add_argument("id", nargs="?", default="", help="the session's id (or its project)")
     sp.add_argument("--all", action="store_true", help="every open session (end of day)")
