@@ -1,4 +1,4 @@
-"""Peer improvement (US-113): `/indie` and `/work` learn from each other.
+"""Peer improvement (US-113): the indie and work-day tracks of `/work` learn from each other.
 
 Each side keeps its lessons in its skill's `LESSONS.md` (process rules only, never business text):
 

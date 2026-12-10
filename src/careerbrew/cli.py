@@ -4088,7 +4088,7 @@ def cmd_learn_tour_export(a: argparse.Namespace) -> int:
 
 # ---------- independent mode (US-112) and peer improvement (US-113) ----------
 def cmd_indie(a: argparse.Namespace) -> int:
-    """`/indie`: the owner's own repos as income bets. Prints ids, counts and percentages; never an amount, never a hypothesis off the owner's terminal."""
+    """`/work indie`: the owner's own repos as income bets. Prints ids, counts and percentages; never an amount, never a hypothesis off the owner's terminal."""
     from . import indie, report, runs
 
     try:
@@ -4372,7 +4372,7 @@ def _ops(a: argparse.Namespace, cops: Any) -> int:
 
 
 def cmd_peer(a: argparse.Namespace) -> int:
-    """How `/indie` and `/work` improve each other: what a side has not reviewed of its peer, and one trial at a time."""
+    """How the indie and work-day tracks of `/work` improve each other: what a side has not reviewed of its peer, and one trial at a time."""
     from . import peers
 
     try:
@@ -5281,7 +5281,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--hours", action="append", metavar="BET=HOURS", help="override the clock for one bet (repeat)")
     sp.add_argument("--json", action="store_true")
 
-    cr = sub.add_parser("career", help="career gains your tools caused, confirmed by 3 blind judges; the measure of the /indie enabler bets (US-120)").add_subparsers(dest="sub", required=True)
+    cr = sub.add_parser("career", help="career gains your tools caused, confirmed by 3 blind judges; the measure of enabler bets in /work indie (US-120)").add_subparsers(dest="sub", required=True)
     gn = cr.add_parser("gain", help="add a career gain or judge it").add_subparsers(dest="action", required=True)
     sp = add(gn, "add", cmd_career, "record a career gain one of your tools led to (reply, screen, passed round, offer, staff evidence) with one evidence pointer")
     sp.add_argument("--stage", required=True, choices=["reply", "screen", "round-passed", "offer", "staff-evidence"])
@@ -5315,7 +5315,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add(op, "mode", cmd_ops, "print the prompt file of one career-ops agent mode (oferta, deep, interview-prep, ...) for the agent to follow")
     sp.add_argument("name")
 
-    pe = sub.add_parser("peer", help="how /indie and /work improve each other: unreviewed peer lessons and source changes, one trial at a time (US-113)").add_subparsers(dest="sub", required=True)
+    pe = sub.add_parser("peer", help="how the indie and work-day tracks of /work improve each other: unreviewed peer lessons and source changes, one trial at a time (US-113)").add_subparsers(dest="sub", required=True)
     sp = add(pe, "status", cmd_peer, "for each side: its peer's lessons with no verdict, peer source commits since its last review, both sides' numbers, what to do next")
     sp.add_argument("--for", dest="side", choices=["indie", "work"])
     sp.add_argument("--json", action="store_true")
