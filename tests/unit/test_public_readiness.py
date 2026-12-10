@@ -1593,6 +1593,15 @@ def test_s22_python_attribute_reference(repo, plant_host):
     assert code == int(plant_host)
 
 
+def test_s22_keeps_host_prefix_in_python_text(repo):
+    host = f"calendar.{LOCAL}"
+    repo.planted.append(host)
+    repo.write("src/clock.py", f'address = "{host}_tz"  # {host}_tz\n')
+    repo.commit()
+    code, got, _ = repo.run()
+    assert code == 1 and got["S22"] == ("fail", 2)
+
+
 def test_text_that_only_looks_like_an_identifier_passes_s22(repo):
     repo.write("docs/notes.md", "".join(f"{text}\n" for text in NOT_IDENTIFIERS))
     repo.commit()
