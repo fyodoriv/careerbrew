@@ -500,13 +500,25 @@ def _names_private_path(text: str) -> bool:
     return False
 
 
-def scan_files(files: list[Path], terms: list[str] | None = None) -> ScanReport:
-    """Check drafts before they leave the machine: terms, `private/` paths, the data root. Findings hold term ids, never terms."""
-    terms = sensitive_terms() if terms is None else terms
+def scan_draft_text(report: ScanReport, name: str, text: str, terms: list[str]) -> None:
+    """Scan a draft in memory before printing or writing it."""
+    text = normalize(text)
     root = paths.data_root().resolve()
     home = str(Path.home())
     root_names = {str(root), str(paths.data_root())}
     root_names |= {"~" + n[len(home) :] for n in root_names if n.startswith(home + "/")}
+    report.files_scanned += 1
+    report.add_terms(name, text, terms)
+    if _names_private_path(text):
+        report.findings.append((name, "mentions-private-path"))
+    if any(n in text for n in root_names):
+        report.findings.append((name, "mentions-data-root"))
+
+
+def scan_files(files: list[Path], terms: list[str] | None = None) -> ScanReport:
+    """Check drafts before they leave the machine: terms, `private/` paths, the data root. Findings hold term ids, never terms."""
+    terms = sensitive_terms() if terms is None else terms
+    root = paths.data_root().resolve()
     report = ScanReport()
     for path in files:
         name = str(path)
@@ -516,14 +528,9 @@ def scan_files(files: list[Path], terms: list[str] | None = None) -> ScanReport:
             report.findings.append((name, "path-under-private"))
             continue
         try:
-            text = normalize(path.read_text(encoding="utf-8"))
+            text = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             report.findings.append((name, "not-text"))
             continue
-        report.files_scanned += 1
-        report.add_terms(name, text, terms)
-        if _names_private_path(text):
-            report.findings.append((name, "mentions-private-path"))
-        if any(n in text for n in root_names):
-            report.findings.append((name, "mentions-data-root"))
+        scan_draft_text(report, name, text, terms)
     return report

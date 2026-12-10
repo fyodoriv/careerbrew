@@ -4376,6 +4376,13 @@ def cmd_peer(a: argparse.Namespace) -> int:
     from . import peers
 
     try:
+        if a.sub == "export":
+            for line in peers.export_lessons():
+                print(line)
+            return 0
+        if a.sub == "import":
+            say(f"imported {peers.import_lessons(Path(a.file))} lesson line(s)")
+            return 0
         if a.sub == "status":
             rows = [peers.status(s) for s in ([a.side] if a.side else ["indie", "work"])]
             if a.json:
@@ -4417,7 +4424,13 @@ def cmd_peer(a: argparse.Namespace) -> int:
             say(f"  {e['id']:<12} {e['metric']:<20} {e['verdict'] or 'open':<8} {e['change']}")
         say(f"trials: {len(rows)}, {sum(not e['closed'] for e in rows)} open, {sum(e['verdict'] == 'KEEP' for e in rows)} kept")
         return 0
+    except (OSError, UnicodeError):
+        print("could not read or write the lesson file (breaks US-113)", file=sys.stderr)
+        return 2
     except peers.PeerError as e:
+        if a.sub in ("export", "import"):
+            print(str(e), file=sys.stderr)
+            return 2
         say(f"error: {e} (breaks {peers.STORY})")
         return 2
 
@@ -5316,6 +5329,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("name")
 
     pe = sub.add_parser("peer", help="how /indie and /work improve each other: unreviewed peer lessons and source changes, one trial at a time (US-113)").add_subparsers(dest="sub", required=True)
+    add(pe, "export", cmd_peer, "print pending work lesson lines after a privacy scan")
+    add(pe, "import", cmd_peer, "add scanned work lessons to the personal checkout").add_argument("--file", required=True, help="plain text from peer export")
     sp = add(pe, "status", cmd_peer, "for each side: its peer's lessons with no verdict, peer source commits since its last review, both sides' numbers, what to do next")
     sp.add_argument("--for", dest="side", choices=["indie", "work"])
     sp.add_argument("--json", action="store_true")

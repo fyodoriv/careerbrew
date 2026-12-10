@@ -95,7 +95,9 @@ The two tracks of `/work` have two personalities. The indie track is the founder
 - `careerbrew peer experiment --side indie --start "<change>" --metric hours_per_outcome --lesson L-work-4` starts a trial. One trial per side at a time.
 - After 3 days or more, `careerbrew peer experiment --side indie --close` compares the metric with its 14-day baseline: `KEEP` or `REVERT` needs a 10% move, less is `NEUTRAL`, no number is `NO-DATA`. It prints the line to add to `LESSONS.md`.
 
-Lessons hold process rules only. A corporate machine never pushes, so a `/work` lesson learned there reaches the repo when you add its line from a personal machine.
+On the corporate machine, run `careerbrew peer export > lessons.txt`. The command scans the pending work lesson lines before printing any of them. Open trials and trials without a lesson produce no lines. Review the file for business details and carry only approved process rules to the personal machine.
+
+On the personal machine, run `careerbrew peer import --file lessons.txt`. It scans the file again and adds missing lines to `skills/careerbrew-work-day/LESSONS.md`. New work lessons get the next local number. Repeating the import skips existing lines. Review the diff and submit it by pull request.
 
 ## See every project at once
 

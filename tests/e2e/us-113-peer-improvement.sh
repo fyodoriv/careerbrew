@@ -51,4 +51,9 @@ expect "$out" '"unreviewed_lessons": []' "the reviewed lesson is gone from the l
 expect "$out" '"peer_commits": []' "the marker clears the reviewed commits"
 expect "$out" '"declined": 1' "the verdict is counted"
 expect "$(cb peer status --for work --json)" '"unreviewed_lessons": ["L-indie-1"]' "work now has the indie lesson to review"
+# Carry a reviewed work lesson on the personal side and verify retry behavior.
+printf '%s\n' '- [L-work-1] Verify results before closing (metric step_fail_rate: 0.4 -> 0.2, KEEP)' > "$SCRATCH/carry.txt"
+expect "$(cb peer import --file "$SCRATCH/carry.txt")" "imported 1" "a colliding work number gets a new local number"
+expect "$(cb peer import --file "$SCRATCH/carry.txt")" "imported 0" "repeating the import is harmless"
+expect "$(cb peer status --for indie --json)" '"unreviewed_lessons": ["L-work-2"]' "indie sees the carried lesson"
 echo "ok US-113"
