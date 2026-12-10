@@ -84,11 +84,11 @@ def test_both_contracts_hold_the_shared_rules():
 
 
 def test_project_brief_template_opens_with_a_measurable_goal():
-    contract = workday_plan.build()["sessions"]
-    goal = contract.splitlines()[0]
-    assert goal.startswith("/goal ")
-    assert "<item>" in goal and "<end state>" in goal and "<check>" in goal
-    assert "Tried:" in contract and "Blocked because:" in contract
+    for contract in (workday_plan.build()["sessions"], indie.plan()["contract"]):
+        goal = contract.splitlines()[0]
+        assert goal.startswith("/goal ")
+        assert "<item>" in goal and "<end state>" in goal and "<check>" in goal
+        assert "Tried:" in contract and "Blocked because:" in contract
 
 
 def test_both_plans_show_the_same_attention_legend_and_no_name_colors(tmp_path, monkeypatch, capsys):
