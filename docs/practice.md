@@ -55,6 +55,20 @@ Why it is built this way. Each line is a rule in `knowledge/strategy.yaml` with 
 | `drill-fading` | system design goes worked, faded, then alone | Renkl & Atkinson 2003; Atkinson et al. 2000 |
 | `weekly-calibration` | each week, compare your "ready" rating with your scored drills and mocks | Dunlosky & Rawson 2012 (overconfidence leads to less study; the weekly check is careerbrew's response, not their finding) |
 
+### A weekly drill block
+
+One week covers all three parts of the staff+ loop. Mix them across the week; do not do one part all week (`drill-interleave`).
+
+| Day | Loop part | Drill | Rule it uses |
+|---|---|---|---|
+| 1 | System design | one `sd-staff-*` item at your current stage (worked, faded or solo) | `drill-fading` |
+| 2 | Behavioral: scope and influence | one `beh-staff-*` item, answered out loud before you read the rubric | `drill-retrieval` |
+| 3 | Technical deep dive | one `deep-dive-*` item on your own project | `drill-deliberate` |
+| 4 | Mixed | due reviews first, then the weakest of the three parts | `drill-spacing`, `drill-deliberate` |
+| 5 | Check | compare your "ready" rating with the week's scores | `weekly-calibration` |
+
+Run each day with `careerbrew drill next` (one item) or `careerbrew drill session` (several).
+
 Self-test methods (retrieval, spacing) rank highest in Dunlosky et al. 2013. `careerbrew jobs plan` (US-116) schedules these drills, timed mocks, and the weekly calibration over the 13-week search.
 
 ## The public study deck
