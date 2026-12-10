@@ -132,6 +132,7 @@ work.agent.show native
 work.session.open native
 work.session.list native
 work.session.ask native
+work.session.pr-state python
 work.session.handoff native
 work.session.end native
 work.claim.take native

@@ -2,7 +2,7 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 263
+  "rows": 264
  },
  "notes": {
   "terminal_only": {
@@ -4459,6 +4459,41 @@
      "required": false,
      "many": false,
      "help": "a command (exit 0 means still open) or an http(s):// link an agent checks",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "work.session.pr-state",
+   "command": "careerbrew work session pr-state",
+   "help": "record the current PR state for session attention",
+   "args": [
+    {
+     "name": "id",
+     "flag": null,
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "the session's id",
+     "default": null
+    },
+    {
+     "name": "state",
+     "flag": null,
+     "kind": "choice",
+     "choices": [
+      "ready",
+      "merged",
+      "none"
+     ],
+     "required": true,
+     "many": false,
+     "help": "ready for review, merged, or none to clear the previous PR",
      "default": null
     }
    ],
@@ -9389,10 +9424,11 @@
   "work agent": "usage: careerbrew work agent [-h] {event,show} ...\n\npositional arguments:\n  {event,show}\n    event       report one step now (never batch at the end of a cycle): Agent\n                activity shows it within seconds\n    show        each background agent's run: status, project, and last event\n                (titles and links only to your terminal)\n\noptions:\n  -h, --help    show this help message and exit\n",
   "work agent event": "usage: careerbrew work agent event [-h] [--status {running,done,failed}]\n                                   [--project PROJECT] [--url URL] [--run RUN]\n                                   [--session SESSION]\n                                   agent title\n\npositional arguments:\n  agent                 the agent's name, for example review-bot\n  title                 one line: what the agent did or does now (up to 200\n                        characters)\n\noptions:\n  -h, --help            show this help message and exit\n  --status {running,done,failed}\n                        running (default) while it works; done or failed ends\n                        the run\n  --project PROJECT     the project it works for; Agent activity groups by it\n  --url URL             an http(s) link to what it works on (a PR, a ticket, a\n                        run page)\n  --run RUN             the run id when one agent runs several jobs at once\n                        (default: the agent's name)\n  --session SESSION     a project session's id (`work session open`): sets the\n                        run and the project\n",
   "work agent show": "usage: careerbrew work agent show [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json      the runs as JSON (titles and links only where business data may\n              show)\n",
-  "work session": "usage: careerbrew work session [-h] {open,list,ask,handoff,end} ...\n\npositional arguments:\n  {open,list,ask,handoff,end}\n    open                record a project's session, or get its live one (one\n                        per project; at most work_session_cap live)\n    list                every open project session: state, last agent event,\n                        claims, open questions, handoff (projects only to your\n                        terminal)\n    ask                 save a session's question for the main session's one\n                        batched ask (a session never asks the user)\n    handoff             write the project's end-of-day handoff (one per\n                        project; a new one replaces it)\n    end                 archive a session that wrote its handoff and release\n                        its claims (exit 1 while one has no handoff)\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "work session": "usage: careerbrew work session [-h] {open,list,ask,pr-state,handoff,end} ...\n\npositional arguments:\n  {open,list,ask,pr-state,handoff,end}\n    open                record a project's session, or get its live one (one\n                        per project; at most work_session_cap live)\n    list                every open project session: state, last agent event,\n                        claims, open questions, handoff (projects only to your\n                        terminal)\n    ask                 save a session's question for the main session's one\n                        batched ask (a session never asks the user)\n    pr-state            record the current PR state for session attention\n    handoff             write the project's end-of-day handoff (one per\n                        project; a new one replaces it)\n    end                 archive a session that wrote its handoff and release\n                        its claims (exit 1 while one has no handoff)\n\noptions:\n  -h, --help            show this help message and exit\n",
   "work session open": "usage: careerbrew work session open [-h] [--id ID] [--json] project\n\npositional arguments:\n  project     the project's name (careerbrew work project list)\n\noptions:\n  -h, --help  show this help message and exit\n  --id ID     the agent tool's own id for the new session (not needed to get\n              the live one)\n  --json\n",
   "work session list": "usage: careerbrew work session list [-h] [--all] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --all       also the archived (ended) sessions\n  --json\n",
   "work session ask": "usage: careerbrew work session ask [-h] [--option OPTION] [--pick PICK]\n                                   [--recheck RECHECK]\n                                   id text\n\npositional arguments:\n  id                 the session's id\n  text               the ask, one line (at most 200 characters)\n\noptions:\n  -h, --help         show this help message and exit\n  --option OPTION    one answer the user can pick (repeat it, at most 6)\n  --pick PICK        your pick: one of the --option values\n  --recheck RECHECK  a command (exit 0 means still open) or an http(s):// link\n                     an agent checks\n",
+  "work session pr-state": "usage: careerbrew work session pr-state [-h] id {ready,merged,none}\n\npositional arguments:\n  id                   the session's id\n  {ready,merged,none}  ready for review, merged, or none to clear the previous\n                       PR\n\noptions:\n  -h, --help           show this help message and exit\n",
   "work session handoff": "usage: careerbrew work session handoff [-h] [--link LINK] id text\n\npositional arguments:\n  id           the session's id (or its project)\n  text         one line: where the project stands and the next step\n\noptions:\n  -h, --help   show this help message and exit\n  --link LINK  an http(s) link to the detail\n",
   "work session end": "usage: careerbrew work session end [-h] [--all] [--json] [id]\n\npositional arguments:\n  id          the session's id (or its project)\n\noptions:\n  -h, --help  show this help message and exit\n  --all       every open session (end of day)\n  --json\n",
   "work claim": "usage: careerbrew work claim [-h] {take,release,list} ...\n\npositional arguments:\n  {take,release,list}\n    take               claim a resource before writing it, or renew your claim\n                       (exit 1: another session holds it, so skip it)\n    release            drop your claim when the write is done\n    list               every claim held now: resource, session, and until when\n                       (resources only to your terminal)\n\noptions:\n  -h, --help           show this help message and exit\n",

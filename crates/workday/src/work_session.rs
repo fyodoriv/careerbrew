@@ -234,12 +234,15 @@ pub fn ask_cli(
     recheck: &str,
 ) -> Value {
     match ask(root, session, question, options, pick, recheck) {
-        Ok(question) => invocation_text(0, format!(
-            "question {} saved for {} ({} recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n",
-            text(field(&question, "id")),
-            text(field(&question, "step")),
-            crate::questions::kind(&text(field(&question, "recheck")))
-        )),
+        Ok(question) => invocation_text(
+            0,
+            format!(
+                "question {} saved for {} ({} recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n",
+                text(field(&question, "id")),
+                text(field(&question, "step")),
+                crate::questions::kind(&text(field(&question, "recheck")))
+            ),
+        ),
         Err(error) => failure(&error),
     }
 }
@@ -256,11 +259,14 @@ pub fn handoff_cli(root: &Path, target: &str, handoff: &str, link: &str) -> Valu
             ) {
                 return failure(&error);
             }
-            invocation_text(0, format!(
-                "handoff written for session {} (Project sessions in careerbrew day handoff show); end it: careerbrew work session end {}\n",
-                text(field(&session, "id")),
-                text(field(&session, "id"))
-            ))
+            invocation_text(
+                0,
+                format!(
+                    "handoff written for session {} (Project sessions in careerbrew day handoff show); end it: careerbrew work session end {}\n",
+                    text(field(&session, "id")),
+                    text(field(&session, "id"))
+                ),
+            )
         }
         Err(error) => failure(&error),
     }
@@ -453,6 +459,9 @@ pub fn attention(row: &Value) -> &'static str {
     if !ended && (text(field(&activity, "status")) == "running" || claims || newer) {
         return "working";
     }
+    if text(field(row, "pr_state")) == "ready" {
+        return "soon";
+    }
     if ended
         || field(row, "has_handoff")
             .and_then(Value::as_bool)
@@ -514,6 +523,10 @@ pub fn listing(root: &Path, include_ended: bool) -> Result<Vec<Value>> {
             "handoff_at",
         ] {
             row[key] = session.get(key).cloned().unwrap_or_else(|| json!(""));
+        }
+        if let Some(state @ ("ready" | "merged")) = session.get("pr_state").and_then(Value::as_str)
+        {
+            row["pr_state"] = json!(state);
         }
         row["attention"] = json!(attention(&row));
         out.push(row);

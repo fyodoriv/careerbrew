@@ -59,9 +59,9 @@ def test_http_successor_changes_only_the_two_catalog_answers():
             assert after == before
 
 
-def test_the_live_catalog_equals_the_trim_successor(tmp_path, monkeypatch):
+def test_the_live_catalog_adds_only_the_session_pr_state_action(tmp_path, monkeypatch):
     from careerbrew import actions
 
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
     live = json.loads(json.dumps(actions.catalog()))
-    assert live == _load("actions-reference-career-ops-trim-v14.json")
+    assert [row for row in live if row["name"] != "work.session.pr-state"] == _load("actions-reference-career-ops-trim-v14.json")

@@ -938,6 +938,10 @@ def cmd_work_session(a: argparse.Namespace) -> int:
             q = sessions.ask(a.id, a.text, a.option, a.pick or "", a.recheck or "")
             say(f"question {q['id']} saved for {q['step']} ({questions.kind(q['recheck'])} recheck); the main session asks it in the one batched ask (careerbrew day question recheck)")
             return 0
+        if a.action == "pr-state":
+            sessions.record_pr_state(a.id, a.state)
+            say(f"session PR state recorded: {a.state}")
+            return 0
         if a.action == "handoff":
             s = sessions.write_handoff(a.id, a.text, a.link or "")
             say(f"handoff written for session {s['id']} (Project sessions in careerbrew day handoff show); end it: careerbrew work session end {s['id']}")
@@ -4873,6 +4877,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--option", action="append", default=[], help="one answer the user can pick (repeat it, at most 6)")
     sp.add_argument("--pick", help="your pick: one of the --option values")
     sp.add_argument("--recheck", help="a command (exit 0 means still open) or an http(s):// link an agent checks")
+    from .work.sessions import PR_STATES
+
+    sp = ss.add_parser("pr-state", help="record the current PR state for session attention")
+    sp.add_argument("id", help="the session's id")
+    sp.add_argument("state", choices=PR_STATES, help="ready for review, merged, or none to clear the previous PR")
     sp = ss.add_parser("handoff", help="write the project's end-of-day handoff (one per project; a new one replaces it)")
     sp.add_argument("id", help="the session's id (or its project)")
     sp.add_argument("text", help="one line: where the project stands and the next step")

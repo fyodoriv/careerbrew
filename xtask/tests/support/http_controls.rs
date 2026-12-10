@@ -25,7 +25,7 @@ mod capture_http {
                 != HISTORICAL_REFERENCE.as_bytes()
             || shared::digest(HISTORICAL_REFERENCE.as_bytes()) != HISTORICAL_REFERENCE_SHA256
             || std::fs::read(
-                root.join("xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json"),
+                root.join("xtask/tests/fixtures/capture/http-reference-session-pr-v15.json"),
             )
             .unwrap()
                 != REFERENCE.as_bytes()
@@ -116,7 +116,9 @@ pub fn rejects_changed_reference_inputs_before_python() {
         "xtask/tests/fixtures/capture/actions-reference-career-ops-v13.json",
         "xtask/tests/fixtures/capture/http-reference-career-ops-v13.json",
         "xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json",
+        "xtask/tests/fixtures/capture/actions-reference-session-pr-v15.json",
         "xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json",
+        "xtask/tests/fixtures/capture/http-reference-session-pr-v15.json",
         "xtask/tests/fixtures/capture/actions-reference-v1.json",
         "xtask/tests/fixtures/capture/actions-reference-promise-v2.json",
         "xtask/tests/fixtures/capture/http-reference-v1.json",
@@ -348,7 +350,9 @@ fn assert_publication_child_reaped(evidence: &serde_json::Value) -> u32 {
     let wait_error = std::io::Error::last_os_error().raw_os_error();
     let exists = unsafe { libc::kill(pid, 0) };
     let existence_error = std::io::Error::last_os_error().raw_os_error();
-    eprintln!("publication-child-postconditions: pid={pid} waitid_wnowait={waited} wait_errno={wait_error:?} existence={exists} existence_errno={existence_error:?}");
+    eprintln!(
+        "publication-child-postconditions: pid={pid} waitid_wnowait={waited} wait_errno={wait_error:?} existence={exists} existence_errno={existence_error:?}"
+    );
     assert_eq!(waited, -1);
     assert_eq!(wait_error, Some(libc::ECHILD));
     assert_eq!(exists, -1);
