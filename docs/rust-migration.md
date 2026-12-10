@@ -917,7 +917,9 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
     Run `uv run python scripts/gen-registry.py`. The catalog row contains
     `route`. POST JSON such as `{"values":{"count":2}}` to that route on the
     authenticated local web app. Include `"confirm": true` after approval
-    when required. The handler must produce output suitable for agents.
+    when required. The handler must produce output suitable for agents. In
+    the feature’s Playwright story, POST to the literal route with
+    `await page.request.post(...)` so the action coverage check can find it.
   - `scripts/gen-registry.py` combines CLI leaves and web-only declarations
     and writes one committed file,
     `crates/cbcli/registry/registry.json`: `meta` (Python minor version, help
