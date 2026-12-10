@@ -134,10 +134,7 @@ fn report_list_matches_python() {
     assert_same(
         &home,
         &["report", "list", "--top", "-1"],
-        // Refused natively on both hosted OSes, likely because the argument
-        // parser reads `-1` as an option (task
-        // `native-report-list-negative-top`); a served answer must match.
-        false,
+        true,
         "report.list negative top",
     );
     assert_same(
