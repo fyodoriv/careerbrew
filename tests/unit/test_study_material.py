@@ -3,6 +3,7 @@
 Synthetic checks on repo files only; no private data.
 """
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
@@ -65,6 +66,28 @@ def test_a_new_learner_is_served_the_worked_example_before_the_faded_ones(home):
         engine.record(it["id"], [])
     stages = {x["id"]: x.get("stage") for x in _items()}
     assert [stages[i] for i in order] == ["worked", "faded", "faded"], order
+
+
+def test_unfiltered_picker_reviews_then_teaches_worked_example_from_weakest_topic(monkeypatch):
+    from careerbrew.tutor import engine
+
+    bank = {iid: it for iid, it in engine.items().items() if it["topic"] in {"behavioral", "staff system design"}}
+    monkeypatch.setattr(engine, "items", lambda: bank)
+
+    # A successful review gives behavioral some mastery. Its other new drill sorts before the staff IDs.
+    review_id = "beh-conflict-1"
+    met = [c["id"] for c in engine.rubrics()["behavioral"]["criteria"]]
+    engine.record(review_id, met, at=datetime(2026, 1, 1, tzinfo=UTC))
+    due = engine.cards()[review_id].due
+
+    review = engine.next_item(at=due)
+    assert review is not None
+    assert (review["mode"], review["id"]) == ("review", review_id)
+    engine.record(review_id, met, at=due)
+
+    new = engine.next_item(at=due)
+    assert new is not None
+    assert (new["mode"], new["topic"], new.get("stage")) == ("learn", "staff system design", "worked")
 
 
 def test_the_staff_loop_is_covered():
