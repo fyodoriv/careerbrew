@@ -3287,13 +3287,21 @@ def _error_classes() -> tuple[str, ...]:
 
 def cmd_day_check(a: argparse.Namespace) -> int:
     """The next pass (#259): a running step past its timeout is set back for one retry, then marked failed."""
-    from .workday import gate
+    from .workday import gate, workflow_check
     from .workday import plan as workday_plan
     from .workday.steps import StepError
 
     try:
         plan = workday_plan.build()
         declared = plan["steps"]
+        findings = workflow_check.plugin_preflight(declared, show=may_show_business())
+        if findings:
+            if a.json:
+                print(json.dumps({"preflight": findings, "ready": []}))
+            else:
+                for finding in findings:
+                    say(finding)
+            return 1
         got = gate.check(declared)
         from .workday import stages as workday_stages
         from .workday import status as workday_status
