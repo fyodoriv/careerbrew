@@ -99,6 +99,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("work_session_cap", D::Int(3), P::Int(1, 10), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
     ("indie_roots", D::Str("~/apps"), P::Same, "folders that hold your own repos, comma-separated; `careerbrew indie scan` looks two levels deep (US-112)"),
     ("indie_repos", D::Str(""), P::Same, "the repos that are your bets, comma-separated folder names (empty: every repo under indie_roots)"),
+    ("indie_red_first", D::Bool(false), P::Bool, "prefer an owned GitHub pull request with failing checks over the next indie task"),
     ("indie_agent_time_command", D::Str(""), P::Same, "a command that prints JSON with `toolMs` for one repo; {project} is the bet and {days} the window (empty: hours come from the day's sessions)"),
     ("indie_session_model", D::Str("opus"), P::Delegated, "the model each /indie bet session starts on: an alias from session_models in config/models.yaml (opus, sonnet, haiku, fable)"),
     ("indie_session_effort", D::Str("low"), P::Choice(&["low", "medium", "high", "xhigh", "max"]), "the reasoning effort each /indie bet session starts with: low, medium, high, xhigh, or max"),

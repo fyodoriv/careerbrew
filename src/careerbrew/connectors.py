@@ -164,6 +164,47 @@ def _item(origin: str, kind: str, iid: str, title: str, at: str, url: str = "", 
     return {"id": f"{kind}:{iid}", "kind": kind, "title": title[:200], "at": at, "url": url, "tags": sorted(set(tags or []) | set(tags_for(title))), "origin": origin}
 
 
+_RED_PR_QUERY = """query($filter: String!) {
+  search(type: ISSUE, first: 10, query: $filter) {
+    nodes { ... on PullRequest { number state viewerDidAuthor repository { nameWithOwner }
+      commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+    } }
+  }
+}"""
+
+
+def github_red_pr(origin: str) -> int | None:
+    """Read only PR and check metadata for a personal GitHub repository."""
+    from .work.evidence import sources_list
+
+    match = re.fullmatch(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+?)(?:\.git)?/?", origin)
+    if not match:
+        return None
+    repo = match[1]
+    try:
+        allowed = plugins.effective_policy().get("allowed_connectors")
+        if allowed is not None and "github" not in allowed:
+            return None
+        cfg = next((s for s in sources_list() if s.get("kind") == "github" and (s.get("api") or "https://api.github.com").rstrip("/") == "https://api.github.com"), None)
+        if not cfg:
+            return None
+        query = f"repo:{repo} is:pr is:open author:@me status:failure sort:created-asc"
+        headers = {"Authorization": f"Bearer {secrets.resolve(cfg['token'])}"}
+        result = http_json("https://api.github.com/graphql", headers, {"query": _RED_PR_QUERY, "variables": {"filter": query}}, allow_redirects=False, timeout=5)
+        if result.get("errors"):
+            return None
+        for pr in result["data"]["search"]["nodes"]:
+            if pr["state"] != "OPEN" or pr["viewerDidAuthor"] is not True or pr["repository"]["nameWithOwner"].casefold() != repo.casefold():
+                continue
+            commits = pr["commits"]["nodes"]
+            rollup = commits[-1]["commit"].get("statusCheckRollup") if commits else None
+            if rollup and rollup.get("state") in ("FAILURE", "ERROR") and type(pr["number"]) is int and pr["number"] > 0:
+                return pr["number"]
+    except (RuntimeError, OSError, ValueError, TypeError, KeyError, AttributeError):
+        pass
+    return None
+
+
 def github(cfg: dict[str, Any], origin: str) -> list[dict[str, Any]]:
     api = cfg.get("api", "https://api.github.com").rstrip("/")
     tok = secrets.resolve(cfg["token"])

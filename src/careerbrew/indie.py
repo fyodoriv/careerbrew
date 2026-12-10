@@ -21,7 +21,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import calendar, config, events, paths, store
+from . import calendar, config, connectors, events, paths, store
 
 STORY = "US-112"
 KINDS = ("product", "sponsors", "audience", "consulting", "enabler")
@@ -375,7 +375,11 @@ def ucb(outcomes: float, hours: float, plays: int, total_plays: int, explore: fl
 
 
 def next_action(b: dict[str, Any]) -> dict[str, Any]:
-    """The first open, unblocked task in the repo's TASKS.md (id and priority only), or what to do when there is none."""
+    """Pick an owned red PR when enabled, then the first open, unblocked task."""
+    if config.get("indie_red_first") is True:
+        origin = git_out(b["path"], "remote", "get-url", "origin")
+        if number := connectors.github_red_pr(origin):
+            return {"kind": "red_pr", "number": number, "do": f"fix failing checks on PR #{number}"}
     path = Path(b["path"]) / "TASKS.md"
     try:
         lines = path.read_text(encoding="utf-8").splitlines()  # a repo's own tracked task list, not a careerbrew data record
