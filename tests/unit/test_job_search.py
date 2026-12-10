@@ -249,6 +249,22 @@ def test_income_per_hour_from_the_cli_ends_with_the_number(capsys):
     assert capsys.readouterr().out.strip().splitlines()[-1] == "52.08", "100000 / 1920 h, rounded to cents"
 
 
+@pytest.mark.parametrize(("ratio", "expected"), [(12345.67, "12345.67"), (5_000_000, "5000000.00")])
+def test_income_per_hour_cli_preserves_cents(ratio, expected, capsys):
+    from careerbrew import cli
+
+    _prefs({"current_pay_cad_year": ratio, "current_hours_week": 1, "working_weeks_year": 1})
+    assert cli.main(["jobs", "metric", "income-per-hour"]) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == expected
+
+
+def test_income_per_hour_refuses_invalid_preferences_yaml():
+    store.write_text(search._preferences_path(), "synthetic-marker: [")
+    with pytest.raises(search.SearchError) as err:
+        search.income_per_hour()
+    assert str(err.value) == "income-per-hour: jobs/preferences-2027.yaml is not valid YAML"
+
+
 # ---------- issue 534: the hours and weeks target comes from the saved job-switch plan ----------
 
 
