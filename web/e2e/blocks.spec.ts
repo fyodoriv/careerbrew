@@ -1,3 +1,4 @@
+import { appendFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { TOKEN, TRACE_IN_SANDBOX } from "../playwright.config";
@@ -109,28 +110,31 @@ for (const v of VIEWS) {
 
     // 1. Loading: a visible "Loading …" label within 100 ms of opening the view.
     reads.hold();
-    await page.evaluate(() => {
-      const w = window as unknown as { __loadingAt: number };
-      w.__loadingAt = 0;
-      new MutationObserver((_, obs) => {
-        if ([...document.querySelectorAll("main .skeleton-label")].some((e) => /^Loading .+…/.test(e.textContent ?? ""))) {
-          w.__loadingAt = performance.now();
-          obs.disconnect();
-        }
-      }).observe(document.querySelector("main")!, { childList: true, subtree: true, characterData: true });
-    });
-    const opened = await page.evaluate((id) => {
-      const t = performance.now();
-      document.querySelector<HTMLAnchorElement>(`nav a[href="#/${id}"]`)!.click();
-      return t;
-    }, v.id);
+    const timing = await page.evaluate((id) => new Promise<{ labelMs: number; hashMs: number | null }>((resolve) => {
+      const main = document.querySelector("main")!;
+      const link = document.querySelector<HTMLAnchorElement>(`nav a[href="#/${id}"]`)!;
+      let hashMs: number | null = null;
+      const onHash = () => { hashMs = performance.now() - opened; };
+      window.addEventListener("hashchange", onHash, { capture: true, once: true });
+      const observer = new MutationObserver(() => {
+        const label = [...main.querySelectorAll<HTMLElement>(".skeleton-label")].find((e) =>
+          /^Loading .+…/.test(e.textContent ?? "") && e.getBoundingClientRect().height > 0 && getComputedStyle(e).visibility === "visible");
+        if (!label) return;
+        const labelMs = performance.now() - opened;
+        observer.disconnect();
+        window.removeEventListener("hashchange", onHash, true);
+        resolve({ labelMs, hashMs });
+      });
+      observer.observe(main, { childList: true, subtree: true, characterData: true, attributes: true });
+      const opened = performance.now();
+      link.click();
+    }), v.id);
+    const sample = `US-58 ${v.name}: click to hashchange ${timing.hashMs?.toFixed(1) ?? "pending"} ms, click to loading label ${timing.labelMs.toFixed(1)} ms`;
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${sample}\n`);
     await expect(page.locator("main .skeleton-label").first()).toBeVisible();
     await expect(page.locator("main .skeleton-label").first()).toHaveText(/^Loading .+…/);
-    const loadingAt = await page.evaluate(() => (window as unknown as { __loadingAt: number }).__loadingAt);
-    // The product target is 100 ms. A shared hosted runner adds scheduling delay
-    // (106 ms seen on macOS), so CI checks 3x the target as a hang guard.
     const budget = process.env.CI ? 300 : 100;
-    expect(loadingAt - opened, "ms from opening the view to a visible loading label").toBeLessThan(budget);
+    expect(timing.labelMs, sample).toBeLessThan(budget);
 
     // 2. Errors: each block that failed says why, with the fix and Retry; the page keeps its title.
     reads.release("fail");
