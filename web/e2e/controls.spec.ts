@@ -295,6 +295,7 @@ const VISITS: Visit[] = [
   {
     view: "Sign-in page", state: "signed out", hash: "today", as: "Sign-in page", ready: heading("Sign in to careerbrew"),
     before: async (page, ctx) => {
+      expect(page.url() === "about:blank", "the signed-out visit starts on a fresh page").toBe(true);
       await page.evaluate(() => sessionStorage.clear());
       await ctx.fail((url) => url.pathname === "/api/session");
     },
