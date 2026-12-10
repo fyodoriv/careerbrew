@@ -83,7 +83,7 @@ interface Ctx {
 }
 // `after` shows more controls (a revealed answer, an open form); it calls `snap` to record the ones a click hides.
 // `as` names the controls after a page that shows inside any view (the sign-in page), not after the view's title.
-interface Visit { view: string; state: string; hash: string; ready: (page: Page) => Promise<void>; personal?: boolean; as?: string; before?: (page: Page, ctx: Ctx) => Promise<void>; after?: (page: Page, snap: () => Promise<void>) => Promise<void> }
+interface Visit { view: string; state: string; hash: string; ready: (page: Page) => Promise<void>; personal?: boolean; signedOut?: boolean; as?: string; before?: (page: Page, ctx: Ctx) => Promise<void>; after?: (page: Page, snap: () => Promise<void>) => Promise<void> }
 
 const RANKED = { projects: [{ name: "billing", rank: 1, match: ["*billing*"], open_tasks: 1, today: 0 }, { name: "ledger", rank: 2, match: ["ledger"], open_tasks: 0, today: 0 }] }; // the seed ranks nothing (US-81)
 // One synthetic job-switch answer (careerbrew.jobs.center.switch). Its study week starts a week from now.
@@ -293,11 +293,10 @@ const VISITS: Visit[] = [
   },
   // Last: a tab with no sign-in (no token, the server gives it none) shows the sign-in page in place of the view (issue #141).
   {
-    view: "Sign-in page", state: "signed out", hash: "today", as: "Sign-in page", ready: heading("Sign in to careerbrew"),
-    before: async (page, ctx) => {
+    view: "Sign-in page", state: "signed out", signedOut: true, hash: "today", as: "Sign-in page", ready: heading("Sign in to careerbrew"),
+    before: async (page) => {
       expect(page.url() === "about:blank", "the signed-out visit starts on a fresh page").toBe(true);
-      await page.evaluate(() => sessionStorage.clear());
-      await ctx.fail((url) => url.pathname === "/api/session");
+      await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: {} }));
     },
   },
 ];
@@ -353,7 +352,7 @@ for (const corporate of [false, true]) {
             await page.route(url, handler);
           },
         };
-        await page.goto(`/#token=${TOKEN}`);
+        if (!v.signedOut) await page.goto(`/#token=${TOKEN}`);
         await v.before?.(page, ctx);
         await page.goto("about:blank");
         await page.goto(`/#/${v.hash}`);
