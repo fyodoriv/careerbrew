@@ -48,6 +48,7 @@ If careerbrew saves you time, you can [sponsor its author on GitHub](https://git
 - **Standup:** a report since the previous standup day, with short speaking bullets and evidence per row. The window is one context line below the title, with Copy beside it. Rows with no update are hidden; with live proofs, a row shows only when a fresh check backs it.
 - **Learning by doing:** `careerbrew learn` keeps a project's sources, concepts, and retests across days.
 - **Decisions that teach it:** what you dismiss sinks, questions you skip stop, and `careerbrew signals` says what changed.
+- **Scheduled plugin steps:** Use `careerbrew day active` to check whether today's work day is still open and within 14 hours of its latest start. [Plugin cycle commands](docs/plugins.md) can choose a shorter or longer window.
 - **GitHub connector repair:** after your explicit approval, `careerbrew day start --fix --yes` replaces an empty launchd header with connection-time authentication; [reconnect and verify it](docs/integrations.md#repair-an-empty-github-header-in-claude).
 - **One command, three ways:** `careerbrew` starts everything; every action runs from the CLI, an agent, and the web app's Actions view.
 - **Notifications:** opt-in pop-ups for important events, with quiet hours and a daily cap.

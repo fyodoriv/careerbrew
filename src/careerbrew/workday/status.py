@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import fcntl
 import re
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -115,6 +115,24 @@ def start_record(day: date | None = None) -> dict[str, Any]:
     """Today's `careerbrew day start` record (issue #260), or {} before it ran."""
     got = _data(day).get("start", {})
     return got if isinstance(got, dict) else {}
+
+
+def active(window_hours: int) -> bool:
+    """Whether today's latest start is within the elapsed-time window and the day is still open."""
+    from ..calendar import now
+
+    at = now()
+    data = _data(at.date())
+    start = data.get("start")
+    if "end" in data or not isinstance(start, dict) or not isinstance(start.get("at"), str):
+        return False
+    try:
+        started = datetime.fromisoformat(start["at"])
+    except ValueError:
+        return False
+    if started.tzinfo is None or started.date() != at.date():
+        return False
+    return 0 <= at.timestamp() - started.timestamp() < window_hours * 3600
 
 
 def save_start(record: dict[str, Any], day: date | None = None) -> None:
