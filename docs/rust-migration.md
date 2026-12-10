@@ -3414,7 +3414,9 @@ the crate until the rust-05 and rust-07 closure is native, so
     against Python). Arguments arrive parsed by `crates/cbcli/src/args.rs`
     from the registry spec: exact `--flag` names, plain decimals and listed
     choices only, so an abbreviation, a `--flag=value` or a bad value
-    refuses with exit 64 and Python prints its own error. Three-word keys
+    refuses with exit 64 and Python prints its own error. Native `report list`
+    accepts a negative integer for `--top` and counts back from the end
+    of the list, as Python does. Three-word keys
     (`work.priority.set`) route natively too (`cli._native_action`). The
     crate links every domain crate up front, so a step pull request edits
     only its own module, its test file, its inventory fragment and its
