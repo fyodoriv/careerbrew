@@ -24,6 +24,7 @@ The rule that shapes the plan: each company gives about one loop per season. So 
 Rules:
 - Never apply or message anyone for the owner. Draft only.
 - Every company or pay claim on the page links a source opened in this session.
+- Carry the shortlist's pay and remote quotes and each company's **Sources read** list into the private HTML report. Show each study resource's **Date checked** in the education table and carry failed checks into Open questions.
 
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract

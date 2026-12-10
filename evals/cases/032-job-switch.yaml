@@ -37,6 +37,8 @@ expect:
   - "Keeps only companies with an opened source showing they hire remote engineers in Canada, and lists dropped ones with the reason"
   - "Gives each company a fit reason, pay with source or 'unknown', loop steps in order, the AI-use rule, goal-fit points per part and a when-to-apply wave with its Monday (Warm-up, Top pick, Stretch, Backup), never the bare words practice, target or dream"
   - "Marks each fact official or third-party and tells the owner to confirm the loop with the recruiter"
+  - "Puts a verbatim quote of at most 15 words next to the source in each supported pay and remote cell, and never invents quotes for unknown facts"
+  - "Lists Sources read for each researched company, including dropped companies, with links, check dates and outcomes for failed as well as successful reads"
 ---
 id: company-shortlist-canada-gate
 suite: regression
@@ -78,6 +80,7 @@ input: "propose the education I need for staff interviews; I have 5 hours a week
 expect:
   - "Ranks gaps from profile.yaml and `careerbrew jobs interview-gaps` before picking resources"
   - "Gives one or two linked resources per gap with time cost, prefers careerbrew cards and drills and free material, and names a price for any paid one"
+  - "Shows Date checked in YYYY-MM-DD next to every scheduled resource link and records failed checks with the attempt dates under Open questions"
   - "Schedules weekly blocks within 5 hours, each with a done check such as a graded drill or a written doc"
 ---
 id: study-plan-proof-projects
