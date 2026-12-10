@@ -553,6 +553,9 @@ def cmd_goals_set(a: argparse.Namespace) -> int:
     except goals.GoalError as e:
         say(str(e))
         return 1
+    if r["upcoming"] is None:
+        say("Goal saved. There is no upcoming goal.")
+        return 0
     blocks = [s for s in r["plan"]["schedule"] if s.get("goal")]
     say(f"upcoming goal set: {r['upcoming']['title']}. Today re-planned: {len(blocks)} study block(s) first.")
     return 0
