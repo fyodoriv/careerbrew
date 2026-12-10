@@ -496,9 +496,7 @@ fn a_planted_http_write_fails_the_http_side_effect_case() {
             "{}\nif [ \"$1\" = '{HTTP_FLAG}' ]; then : > \"$CAREERBREW_HOME/planted-http\"; exec '{}' -B '{}'; fi\nexec '{}' -B -m careerbrew \"$@\"",
             data_dispatch("", ""),
             python().display(),
-            root()
-                .join("xtask/tests/fixtures/capture/http_driver.py")
-                .display(),
+            root().join("xtask/tests/fixtures/capture/http_driver.py").display(),
             python().display(),
         ),
     );

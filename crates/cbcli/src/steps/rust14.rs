@@ -1282,6 +1282,8 @@ fn session_json(cap: i64, rows: &[Row]) -> Option<String> {
         // `sessions.attention`: this route sees no asks and no agent events.
         let attention = if row.state != "ended" && row.claims > 0 {
             "working"
+        } else if string(s, "pr_state") == Some("ready") {
+            "soon"
         } else if row.state == "ended" || row.fresh {
             "done"
         } else {

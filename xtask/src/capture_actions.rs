@@ -608,7 +608,7 @@ impl RunningChild {
                         return Err(std::io::Error::new(
                             error.kind(),
                             format!("{error}; zombie-group proof incomplete: {reason}"),
-                        ));
+                        ))
                     }
                 }
             } else if error.raw_os_error() != Some(libc::ESRCH) {

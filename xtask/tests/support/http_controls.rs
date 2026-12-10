@@ -350,9 +350,7 @@ fn assert_publication_child_reaped(evidence: &serde_json::Value) -> u32 {
     let wait_error = std::io::Error::last_os_error().raw_os_error();
     let exists = unsafe { libc::kill(pid, 0) };
     let existence_error = std::io::Error::last_os_error().raw_os_error();
-    eprintln!(
-        "publication-child-postconditions: pid={pid} waitid_wnowait={waited} wait_errno={wait_error:?} existence={exists} existence_errno={existence_error:?}"
-    );
+    eprintln!("publication-child-postconditions: pid={pid} waitid_wnowait={waited} wait_errno={wait_error:?} existence={exists} existence_errno={existence_error:?}");
     assert_eq!(waited, -1);
     assert_eq!(wait_error, Some(libc::ECHILD));
     assert_eq!(exists, -1);

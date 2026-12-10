@@ -231,21 +231,12 @@ fn validate_case(response: &Value, case: &Value, token: &str) -> Result<(), Stri
     if response["status"] != case["status"] {
         return Err(format!("HTTP status differs for {}", case["name"]));
     }
-    for (name, value) in [
-        ("content-type", "application/json"),
-        ("cache-control", "no-store"),
-        ("x-content-type-options", "nosniff"),
-        ("referrer-policy", "no-referrer"),
-        ("cross-origin-resource-policy", "same-origin"),
-        (
-            "content-security-policy",
-            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-        ),
-    ] {
-        if response["headers"][name] != value {
-            return Err(format!("HTTP security header differs: {name}"));
-        }
-    }
+    for (name,value) in [
+        ("content-type","application/json"), ("cache-control","no-store"),
+        ("x-content-type-options","nosniff"), ("referrer-policy","no-referrer"),
+        ("cross-origin-resource-policy","same-origin"),
+        ("content-security-policy","default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"),
+    ] { if response["headers"][name] != value { return Err(format!("HTTP security header differs: {name}")); } }
     let name = case["name"].as_str().unwrap();
     if matches!(name, "actions" | "localhost") {
         if response["body"]
