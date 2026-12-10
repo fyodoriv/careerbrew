@@ -2339,3 +2339,20 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | read tools pass, write tools refused, unknown tools hidden, fixed flags, corporate refused | `tests/e2e/us-128-linkedin-read-only.sh` | `linkedin.tool` |
+
+## US-481: Decide what happens to every open item in one project
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** a project owner, **I want** to decide what happens to stalled items in short rounds, **so that** each item has a next step.
+- **Acceptance criteria**:
+  - Given five open items, when I start a round, then the agent asks about at most four at once and keeps the fifth for the next batch.
+  - Given an item waiting for replies, when I choose a dated deferral in my own words, then the agent updates the item and records my choice on the project.
+  - Given a relayed approval, when I have not explicitly chosen to close that item, then it stays open.
+- **Metric**: answered items with an approval note divided by all answered items in the round. **Target**: 100%, with zero unauthorized closures.
+- **Skill**: `skills/careerbrew-decision-round`
+- **Web views**: none (agent conversation)
+
+| Case | Test | Log event |
+|---|---|---|
+| Record an item decision without revealing the note in restricted output | `tests/e2e/us-481-decision-round.sh` | none |
