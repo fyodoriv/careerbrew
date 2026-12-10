@@ -54,9 +54,14 @@ is_public origin/main || stop "origin/main does not start at the public first co
 # Find the newest reflog entry outside the public history that no ref the bundle
 # holds reaches yet. Step 1 saves it. Prints "sha branch" per tip.
 reflog_tips() {
-  local sha ref old
+  local sha ref old roots
   while read -r sha ref; do
     is_public "$sha" || continue # an old branch: step 2 saves its tip
+    # One walk finds all roots reachable from this branch's reflog entries.
+    # If the walk fails or finds another root, inspect entries newest first.
+    if roots="$(git reflog show --format=%H "$ref" | git rev-list --max-parents=0 --stdin)" && [ "$roots" = "$PUBLIC_ROOT" ]; then
+      continue
+    fi
     while read -r old; do
       git cat-file -e "$old^{commit}" 2>/dev/null || continue
       is_public "$old" && continue
