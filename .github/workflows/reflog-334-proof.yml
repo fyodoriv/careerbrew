@@ -1,0 +1,41 @@
+name: Reflog regression proof
+on:
+  push:
+    branches: [fyodoriv/sprint-334]
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - name: Check migration cases
+        run: uv run pytest tests/unit/test_migrate_history.py -q
+      - name: Compare one thousand public entries
+        if: success()
+        run: |
+          set -eu
+          sudo apt-get update -qq
+          sudo apt-get install -y hyperfine
+          git fetch --depth=1 origin 35cd61297be2eccb9391db7ceb93272daec0a1ac
+          git show FETCH_HEAD:scripts/migrate-history.sh > "$RUNNER_TEMP/before.sh"
+          cp scripts/migrate-history.sh "$RUNNER_TEMP/after.sh"
+          cd "$RUNNER_TEMP"
+          git init -qb main source
+          cd source
+          mkdir -p src/careerbrew
+          touch Agentfile.yaml src/careerbrew/fixture
+          git add .
+          git -c user.name=T -c user.email=t@example.com commit -qm root
+          cd ..
+          git clone -q source benchmark
+          cd benchmark
+          git config user.name T
+          git config user.email t@example.com
+          export CAREERBREW_PUBLIC_ROOT=$(git rev-parse HEAD)
+          for i in $(seq 999); do git commit --allow-empty -qm "public $i"; done
+          test "$(git reflog show main --format=%H | wc -l)" -eq 1000
+          hyperfine --warmup 1 --runs 5 --export-json "$RUNNER_TEMP/times.json" "bash ../before.sh" "bash ../after.sh"
+          jq '[.results[].median] as $t | {before_s:$t[0],after_s:$t[1],improvement_percent:(100*(1-$t[1]/$t[0]))}' "$RUNNER_TEMP/times.json"
