@@ -103,7 +103,10 @@ fn unassigned_planted_site_is_refused() {
     planted[0].1.extend_from_slice(b"bash -c 'planted'\n");
     assert_eq!(
         verify_sites(&found(&planted), &manifest()),
-        Err("unassigned embedded site or entry point")
+        Err(
+            "unassigned embedded site or entry point: scripts/a.sh [embedded] bash -c 'planted'"
+                .into()
+        )
     );
 }
 
@@ -113,7 +116,7 @@ fn removed_site_is_refused() {
     removed[0].1 = b"echo hi\nnode -e 'x'\n".to_vec();
     assert_eq!(
         verify_sites(&found(&removed), &manifest()),
-        Err("assigned site no longer exists")
+        Err("assigned site no longer exists".into())
     );
 }
 
@@ -123,16 +126,16 @@ fn duplicate_and_bad_task_rows_are_refused() {
     let first = base.lines().nth(1).unwrap();
     assert_eq!(
         verify_sites(&found(&files()), &format!("{base}{first}\n")),
-        Err("duplicate site assignment")
+        Err("duplicate site assignment".into())
     );
     let bad = base.replacen("rust-27", "later", 1);
     assert_eq!(
         verify_sites(&found(&files()), &bad),
-        Err("invalid site assignment")
+        Err("invalid site assignment".into())
     );
     assert_eq!(
         verify_sites(&found(&files()), "kind,path\n"),
-        Err("invalid site inventory header")
+        Err("invalid site inventory header".into())
     );
 }
 
@@ -167,7 +170,7 @@ fn a_repeated_identical_line_is_a_second_site() {
     assert_eq!(found(&twice).len(), found(&files()).len() + 1);
     assert_eq!(
         verify_sites(&found(&twice), &manifest()),
-        Err("unassigned embedded site or entry point")
+        Err("unassigned embedded site or entry point: scripts/a.sh [embedded] python3 -c 'print(1)' #2".into())
     );
 }
 

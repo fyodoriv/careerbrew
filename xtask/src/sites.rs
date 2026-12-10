@@ -301,37 +301,39 @@ fn package_entries(path: &str, text: &str, found: &mut Found) -> Result<(), &'st
     Ok(())
 }
 
-pub fn verify_sites(found: &BTreeSet<Site>, manifest: &str) -> Result<usize, &'static str> {
+pub fn verify_sites(found: &BTreeSet<Site>, manifest: &str) -> Result<usize, String> {
     let mut lines = manifest.lines();
     if lines.next() != Some(HEADER) {
-        return Err("invalid site inventory header");
+        return Err("invalid site inventory header".into());
     }
     let mut assigned = BTreeSet::new();
     for line in lines {
         let parsed = crate::inventory::fields(line).ok_or("invalid site inventory row")?;
         let [kind, path, key, task] = parsed.as_slice() else {
-            return Err("invalid site inventory row");
+            return Err("invalid site inventory row".into());
         };
         if kind.is_empty()
             || path.is_empty()
             || key.is_empty()
             || !crate::inventory::migration_task(task)
         {
-            return Err("invalid site assignment");
+            return Err("invalid site assignment".into());
         }
         if !assigned.insert((kind.clone(), path.clone(), key.clone())) {
-            return Err("duplicate site assignment");
+            return Err("duplicate site assignment".into());
         }
     }
     let discovered: BTreeSet<(String, String, String)> = found
         .iter()
         .map(|s| (s.kind.to_owned(), s.path.clone(), s.key.clone()))
         .collect();
-    if discovered.iter().any(|site| !assigned.contains(site)) {
-        return Err("unassigned embedded site or entry point");
+    if let Some((kind, path, key)) = discovered.difference(&assigned).next() {
+        return Err(format!(
+            "unassigned embedded site or entry point: {path} [{kind}] {key}"
+        ));
     }
     if assigned.iter().any(|site| !discovered.contains(site)) {
-        return Err("assigned site no longer exists");
+        return Err("assigned site no longer exists".into());
     }
     Ok(assigned.len())
 }
@@ -408,7 +410,7 @@ fn manifest() -> Result<String, &'static str> {
     String::from_utf8(output.stdout).map_err(|_| "site inventory is not UTF-8")
 }
 
-pub fn check() -> Result<usize, &'static str> {
+pub fn check() -> Result<usize, String> {
     verify_sites(&discover(&staged_files()?)?, &manifest()?)
 }
 

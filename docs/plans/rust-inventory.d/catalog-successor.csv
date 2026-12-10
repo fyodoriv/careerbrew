@@ -1,0 +1,2 @@
+scripts/catalog-successor.py,port,rust-26,Rebuild the successor pair and its active consumers from the parser
+tests/unit/test_catalog_successor.py,port,rust-27,Exercise catalog successors on a synthetic branch after main advances
