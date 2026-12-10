@@ -57,7 +57,9 @@ expect "$plan" '"id": "open-alpha"' "the next action is the first unblocked task
 refute "$plan" '"id": "blocked-1"' "a blocked task is never the next action"
 expect "$(cb work session open alpha --id sess-alpha)" "session sess-alpha opened" "the bet's session is a project session"
 cb work session ask sess-alpha "Ship the synthetic change?" >/dev/null
-cb work session handoff sess-alpha "Shipped the synthetic change; next: measure" >/dev/null
+jq -e '.session_start.model_id == "claude-opus-5-5" and .session_start.effort == "low"' <<<"$plan" >/dev/null
+cb work session handoff sess-alpha "Shipped the synthetic change; next: measure" --actual-model claude-sonnet-5-5 --actual-effort medium >/dev/null
+cb work session list --json | jq -e '.sessions[] | select(.id == "sess-alpha") | .session_start_actual == {"model":"claude-sonnet-5-5","effort":"medium"}' >/dev/null
 export CAREERBREW_NOW="2026-11-19T12:00+00:00"
 expect "$(cb indie end --hours beta=2)" "indie day recorded: 2 bet(s), 4.0 agent-hour(s), 1 ask(s)" "the day's hours and asks are recorded"
 plan="$(cb indie run --json)"
