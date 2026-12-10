@@ -44,16 +44,6 @@ HOURS_PER_WEEK = 6.0  # the planned pace
 CAP_HOURS_WEEK = 8.0  # never plan more than this
 KINDS = ("apply", "referral", "research", "prep", "interview", "negotiate", "other")
 FUNNEL = ("applied", "screen", "onsite", "offer")
-# Leading pivot lines, pre-registered (US-116): (id, week from which it counts, the rule in plain words).
-EARLY_LINES = (
-    ("over-cap", 1, f"two weeks in a row over {CAP_HOURS_WEEK:g} h: cut scope, do not add hours"),
-    ("few-screens", 6, "by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals"),
-    ("no-onsite", 10, "by week 10, no onsite: change the target list or the loop prep"),
-    ("past-target", 14, f"past week {BASELINE_WEEKS / TARGET_FACTOR:g} with no offer: the 3x target is missed"),
-    ("past-pivot", 20, f"past week {BASELINE_WEEKS / PIVOT_FACTOR:g} with no offer: under 2x better, pivot the approach"),
-    ("past-target-hours", 1, f"over {BASELINE_HOURS / TARGET_FACTOR:g} h with no offer: the 3x hours target is missed"),
-    ("past-pivot-hours", 1, f"over {BASELINE_HOURS / PIVOT_FACTOR:g} h with no offer: under 2x better, pivot the approach"),
-)
 PIVOT_LINES = ("past-pivot", "past-pivot-hours")  # a crossed pivot line sets status "pivot"; any other crossed line sets "watch"
 METRICS = {
     "hours-per-offer": ("hours", "hours of job-search work per offer; with no offer yet, hours so far (a lower bound)"),
@@ -125,6 +115,12 @@ def _number(value: Any, name: str, low: float, high: float) -> float:
     return n
 
 
+def _funnel_counts(counts: list[Any]) -> dict[str, int]:
+    if len(counts) != len(FUNNEL) or any(type(n) is not int or n < 0 for n in counts) or counts != sorted(counts, reverse=True):
+        raise SearchError("baseline funnel needs four nonnegative counts in descending stage order: applied,screen,onsite,offer")
+    return dict(zip(FUNNEL, counts, strict=True))
+
+
 def settings() -> dict[str, Any]:
     """The search settings: start day (or None), baseline, and the weekly cap."""
     raw = store.read_json(_settings_path(), {}) or {}
@@ -138,9 +134,15 @@ def settings() -> dict[str, Any]:
             return default
         return n if math.isfinite(n) and n > 0 else default
 
+    saved = raw.get("baseline_funnel")
+    try:
+        prior = _funnel_counts([saved.get(k) for k in FUNNEL]) if isinstance(saved, dict) else None
+    except SearchError:
+        prior = None
     started = raw.get("started")
     return {
         "started": started if isinstance(started, str) and _parses(started) else None,
+        **({"baseline_funnel": prior} if prior is not None else {}),
         "baseline_hours": num("baseline_hours", BASELINE_HOURS),
         "baseline_weeks": num("baseline_weeks", BASELINE_WEEKS),
         "cap_hours_week": num("cap_hours_week", CAP_HOURS_WEEK),
@@ -148,9 +150,11 @@ def settings() -> dict[str, Any]:
     }
 
 
-def start(day: str | None = None, baseline_hours: Any = None, baseline_weeks: Any = None, hours_per_week: Any = None) -> dict[str, Any]:
+def start(day: str | None = None, baseline_hours: Any = None, baseline_weeks: Any = None, hours_per_week: Any = None, baseline_funnel: str | None = None) -> dict[str, Any]:
     """Set the search start (default today) and, optionally, the baseline and the planned pace."""
     cur = settings()
+    if baseline_funnel is not None and day is None:
+        day = cur["started"]
     new = {
         "started": (_day(day) if day else _today()).isoformat(),
         "baseline_hours": _number(baseline_hours, "baseline hours", 1, 5000) if baseline_hours is not None else cur["baseline_hours"],
@@ -158,6 +162,14 @@ def start(day: str | None = None, baseline_hours: Any = None, baseline_weeks: An
         "cap_hours_week": cur["cap_hours_week"],
         "hours_per_week": _number(hours_per_week, "hours per week", 0.5, CAP_HOURS_WEEK) if hours_per_week is not None else cur["hours_per_week"],
     }
+    if baseline_funnel is not None:
+        try:
+            counts = [int(part) for part in baseline_funnel.split(",")]
+        except ValueError:
+            raise SearchError("baseline funnel needs four integer counts: applied,screen,onsite,offer") from None
+        new["baseline_funnel"] = _funnel_counts(counts)
+    elif "baseline_funnel" in cur:
+        new["baseline_funnel"] = cur["baseline_funnel"]
     store.write_json(_settings_path(), new)
     events.emit("search.start", action="start", baseline_hours=new["baseline_hours"], baseline_weeks=new["baseline_weeks"], hours_per_week=new["hours_per_week"])
     return new
@@ -243,6 +255,26 @@ def _pct(value: float, base: float) -> float:
     return round((value - base) / base * 100, 1) if base else 0.0
 
 
+# Weekly review policy. A ratio has no observation until it has a denominator.
+# The first funnel gate retains the existing ten-application minimum.
+RATIO_LIMITS = {
+    "applied-to-screen": (0.25, 0.2, 10),
+    "screen-to-onsite": (0.5, 0.25, 1),
+    "onsite-to-offer": (0.5, 0.25, 1),
+    "drill-score": (0.7, 0.3, 1),
+    "card-retention": (0.8, 0.6, 1),
+}
+
+
+def _practice(rows: list[dict[str, Any]], key: str, end: date, days: int) -> tuple[float | None, int]:
+    scores = []
+    for row in rows:
+        day = _local_day(str(row.get("at") or ""))
+        if day and end - timedelta(days=days) < day <= end:
+            scores.append(float(row.get(key) or 0) if key == "score" else float(row[key] != "again"))
+    return (round(sum(scores) / len(scores), 3) if scores else None, len(scores))
+
+
 def compute(at: date | None = None) -> dict[str, Any]:
     """Every search number for `at` (default today), with the baseline comparison and the pivot lines."""
     s = settings()
@@ -256,9 +288,15 @@ def compute(at: date | None = None) -> dict[str, Any]:
     weeks_elapsed = round(max((today - since).days + 1, 0) / 7, 2)
     weeks_to_offer = round(((offer_day - since).days + 1) / 7, 2) if offer_day else weeks_elapsed
     hours_per_offer = round(total / f["offer"], 2) if f["offer"] else total
-    recent = [a for a in tutor.attempts() if (d := _local_day(str(a.get("at") or ""))) and today - timedelta(days=14) < d <= today]
-    drill = round(sum(float(a.get("score") or 0) for a in recent) / len(recent), 3) if recent else 0.0
-    ret = cards.stats().get("retention_30d")
+    prior = s["baseline_funnel"] if "baseline_funnel" in s else funnel(None, since)
+    attempts = tutor.attempts()
+    reviews = cards.reviews()
+    if reviews:
+        known_cards = cards.all_cards()
+        reviews = [r for r in reviews if r.get("card") in known_cards]
+    before = since - timedelta(days=1)
+    drill, drills = _practice(attempts, "score", today, 14)
+    ret, reviewed = _practice(reviews, "rating", today, 30)
     weeks = []
     for i in range(max(math.ceil(((today - since).days + 1) / 7), 0)):
         lo = since + timedelta(days=7 * i)
@@ -273,12 +311,37 @@ def compute(at: date | None = None) -> dict[str, Any]:
         "applied-to-screen": _ratio(f["screen"], f["applied"]),
         "screen-to-onsite": _ratio(f["onsite"], f["screen"]),
         "onsite-to-offer": _ratio(f["offer"], f["onsite"]),
-        "drill-score": drill,
-        "card-retention": round(float(ret), 3) if isinstance(ret, int | float) else 0.0,
+        "drill-score": drill or 0.0,
+        "card-retention": ret or 0.0,
     }
     bh, bw = s["baseline_hours"], s["baseline_weeks"]
     target = plan_target(today) or {"hours": round(bh / TARGET_FACTOR, 1), "weeks": round(bw / TARGET_FACTOR, 1), "source": "factor"}
-    lines = _lines(weeks, f, offer_day is not None, s["cap_hours_week"], target, total, bh, bw)
+    lines = _lines(weeks, f, offer_day is not None, s["cap_hours_week"], target, total, bh, bw, weeks_elapsed)
+
+    def comparison(base: float | None, goal: float, pivot: float, line: str) -> dict[str, Any]:
+        return {"baseline": base, "target": goal, "pivot": pivot, "line": line}
+
+    hours_limit = comparison(bh, target["hours"], round(bh / PIVOT_FACTOR, 1), "past-pivot-hours")
+    comparisons = {
+        "hours-total": hours_limit,
+        "hours-per-offer": hours_limit,
+        "weeks-to-offer": comparison(bw, target["weeks"], round(bw / PIVOT_FACTOR, 1), "past-pivot"),
+        "hours-week": comparison(round(bh / bw, 3), s["hours_per_week"], s["cap_hours_week"], "over-cap"),
+    }
+    history = {}
+    samples = {}
+    for previous, stage in zip(FUNNEL, FUNNEL[1:], strict=False):
+        name = f"{previous}-to-{stage}"
+        history[name] = _ratio(prior[stage], prior[previous]) if prior[previous] else None
+        samples[name] = f[previous]
+    history["drill-score"], _ = _practice(attempts, "score", before, 14)
+    history["card-retention"], _ = _practice(reviews, "rating", before, 30)
+    samples.update({"drill-score": drills, "card-retention": reviewed})
+    for name, (goal, pivot, minimum) in RATIO_LIMITS.items():
+        line = "few-screens" if name == "applied-to-screen" else f"low-{name}"
+        comparisons[name] = {**comparison(history[name], goal, pivot, line), "samples": samples[name]}
+        if name != "applied-to-screen":
+            lines.append({"id": line, "from_week": 6, "rule": f"from week 6, {name} below {pivot:g} with observations", "tripped": len(weeks) >= 6 and samples[name] >= minimum and values[name] < pivot})
     return {
         "started": since.isoformat(),
         "set": s["started"] is not None,
@@ -287,17 +350,27 @@ def compute(at: date | None = None) -> dict[str, Any]:
         "pace": {"plan": s["hours_per_week"], "cap": s["cap_hours_week"]},
         "offers": f["offer"],
         "funnel": f,
-        "baseline_funnel": funnel(None, since),
+        "baseline_funnel": prior,
+        "comparisons": comparisons,
         "values": values,
         "baseline": {"hours": bh, "weeks": bw, "target_hours": target["hours"], "target_weeks": target["weeks"], "target_source": target["source"], "pivot_hours": round(bh / PIVOT_FACTOR, 1), "pivot_weeks": round(bw / PIVOT_FACTOR, 1)},
         # With no offer yet the primary numbers are lower bounds, so a % change would flatter them: show the share used instead.
-        "change_pct": {"hours-per-offer": _pct(hours_per_offer, bh) if offer_day else None, "weeks-to-offer": _pct(weeks_to_offer, bw) if offer_day else None, "hours-week": _pct(week, bh / bw)},
+        "change_pct": {"hours-per-offer": _pct(hours_per_offer, bh) if offer_day else None, "weeks-to-offer": _pct(weeks_to_offer, bw) if offer_day else None, "hours-week": _pct(week, bh / bw) if (today - since).days >= 6 else None},
         "used_pct": {"hours": round(total / bh * 100, 1), "weeks": round(weeks_elapsed / bw * 100, 1)},
         "sources": {src: round(sum(r["hours"] for r in rows if r["source"] == src), 2) for src in ("log", "cards", "drills")},
         "weeks": weeks,
         "lines": lines,
         "status": "offer" if offer_day else ("pivot" if any(x["tripped"] and x["id"] in PIVOT_LINES for x in lines) else "on-track" if not any(x["tripped"] for x in lines) else "watch"),
     }
+
+
+def comparison_text(name: str, data: dict[str, Any]) -> str:
+    row = data["comparisons"][name]
+    baseline = "unknown" if row["baseline"] is None else f"{row['baseline']:g}"
+    value = "no observations" if row.get("samples") == 0 else f"{data['values'][name]:g}"
+    if name == "hours-week" and data["change_pct"][name] is None:
+        value += " so far (weekly comparison starts on day seven)"
+    return f"{name:<18} {value} (baseline {baseline}, target {row['target']:g}, pivot {row['pivot']:g})"
 
 
 def plan_target(today: date) -> dict[str, Any] | None:
@@ -315,23 +388,22 @@ def plan_target(today: date) -> dict[str, Any] | None:
     return {"hours": round(float(sum(w["hours"] for w in weeks)), 1), "weeks": float(len(weeks)), "source": "plan"}
 
 
-def _lines(weeks: list[dict[str, Any]], f: dict[str, int], has_offer: bool, cap: float, target: dict[str, Any], hours: float, base_hours: float, base_weeks: float) -> list[dict[str, Any]]:
+def _lines(weeks: list[dict[str, Any]], f: dict[str, int], has_offer: bool, cap: float, target: dict[str, Any], hours: float, base_hours: float, base_weeks: float, elapsed: float) -> list[dict[str, Any]]:
     n = len(weeks)
-    over = [w["hours"] > cap for w in weeks[:-1]]  # whole weeks only: the current one is still running
-    tripped = {
-        "over-cap": any(a and b for a, b in zip(over, over[1:], strict=False)),
-        "few-screens": n >= 6 and f["applied"] >= 10 and f["screen"] * 5 < f["applied"],
-        "no-onsite": n >= 10 and f["onsite"] == 0,
-        "past-target": not has_offer and n > target["weeks"],
-        "past-pivot": not has_offer and n > base_weeks / PIVOT_FACTOR,
-        "past-target-hours": not has_offer and hours > target["hours"],
-        "past-pivot-hours": not has_offer and hours > base_hours / PIVOT_FACTOR,
-    }
-    rules = {i: (w, rule) for i, w, rule in EARLY_LINES}
-    if target["source"] == "plan":  # the saved plan's target replaces the 3x one, in the rule's words too
-        rules["past-target"] = (int(target["weeks"]) + 1, f"past week {target['weeks']:g} with no offer: the saved plan's target is missed")
-        rules["past-target-hours"] = (1, f"over {target['hours']:g} h with no offer: the saved plan's hours target is missed")
-    return [{"id": i, "from_week": rules[i][0], "rule": rules[i][1], "tripped": bool(tripped[i])} for i, _, _ in EARLY_LINES]
+    over = [w["hours"] > cap for w in weeks[:-1]]
+    pivot_hours = round(base_hours / PIVOT_FACTOR, 1)
+    pivot_weeks = round(base_weeks / PIVOT_FACTOR, 1)
+    source = "saved plan's" if target["source"] == "plan" else "3x"
+    rules = [
+        ("over-cap", 1, f"two weeks in a row over {cap:g} h: cut scope, do not add hours", any(a and b for a, b in zip(over, over[1:], strict=False))),
+        ("few-screens", 6, "by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals", n >= 6 and f["applied"] >= 10 and f["screen"] * 5 < f["applied"]),
+        ("no-onsite", 10, "by week 10, no onsite: change the target list or the loop prep", n >= 10 and f["onsite"] == 0),
+        ("past-target", int(target["weeks"]) + 1, f"past week {target['weeks']:g} with no offer: the {source} target is missed", not has_offer and elapsed > target["weeks"]),
+        ("past-pivot", int(pivot_weeks) + 1, f"past week {pivot_weeks:g} with no offer: under 2x better, pivot the approach", not has_offer and elapsed > pivot_weeks),
+        ("past-target-hours", 1, f"over {target['hours']:g} h with no offer: the {source} hours target is missed", not has_offer and hours > target["hours"]),
+        ("past-pivot-hours", 1, f"over {pivot_hours:g} h with no offer: under 2x better, pivot the approach", not has_offer and hours > pivot_hours),
+    ]
+    return [{"id": line, "from_week": week, "rule": rule, "tripped": crossed} for line, week, rule, crossed in rules]
 
 
 def _preferences_path():
@@ -408,7 +480,7 @@ PHASES: list[tuple[range, str, str, list[tuple[float, str, str]]]] = [
         [
             (1.5, "LinkedIn headline, about and top 3 roles for staff+ remote (draft only)", "careerbrew work linkedin"),
             (1.5, "story bank: 6 stories (scope, ambiguity, influence, conflict, failure, mentoring)", "careerbrew prep story <title>"),
-            (1.0, "first staff system design drill with the worked example", "careerbrew drill next"),
+            (1.0, "first staff system design drill with the worked example", "careerbrew drill next --item sd-staff-feed-1-worked"),
             (0.5, "set the interview goal and the daily minutes", "careerbrew goals set"),
         ],
     ),

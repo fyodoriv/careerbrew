@@ -1822,7 +1822,12 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
     } else {
         items.iter().collect()
     };
-    let out = match pool.into_iter().min_by(|a, b| a.0.cmp(&b.0)) {
+    let selected = if let Some(id) = args.text("item") {
+        Some(items.iter().find(|(key, _)| key == id)?)
+    } else {
+        pool.into_iter().min_by(|a, b| a.0.cmp(&b.0))
+    };
+    let out = match selected {
         None => "nothing due and no new items. Come back when reviews are due.\n".to_owned(),
         Some((id, item)) => drill_item(args, &repo, id, item)?,
     };

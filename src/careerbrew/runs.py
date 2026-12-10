@@ -667,6 +667,8 @@ def search_week(got: dict[str, Any]) -> Run:
     """The weekly job-search page (US-116): each week's hours and funnel, the two primary numbers against the baseline, and the pivot lines."""
     r = Run("job-search-week", "Job search: this week against the last search")
     b, v, pct = got["baseline"], got["values"], got["change_pct"]
+    from .jobs import search
+
     used = got["used_pct"]
     source = " from the saved plan" if b.get("target_source") == "plan" else ""
     hours_vs = f"{pct['hours-per-offer']:+.1f}% against the baseline" if pct["hours-per-offer"] is not None else f"no offer yet: {used['hours']:g}% of the baseline's hours used"
@@ -679,7 +681,9 @@ def search_week(got: dict[str, Any]) -> Run:
         )
     )
     r.done.append(Item(f"Weeks so far: {v['weeks-to-offer']} (baseline {b['weeks']:g}, target {b['target_weeks']:g}{source}, pivot over {b['pivot_weeks']:g})", id="weeks", evidence=weeks_vs))
-    r.done.append(Item(f"This week: {v['hours-week']} h (plan {got['pace']['plan']:g}, cap {got['pace']['cap']:g})", id="pace", evidence=f"{pct['hours-week']:+.1f}% against the baseline's {b['hours'] / b['weeks']:.1f} h a week"))
+    pace_change = pct["hours-week"]
+    pace_evidence = "Weekly comparison starts after seven search days" if pace_change is None else f"{pace_change:+.1f}% against the baseline's {b['hours'] / b['weeks']:.1f} h a week"
+    r.done.append(Item(f"This week: {v['hours-week']} h (plan {got['pace']['plan']:g}, cap {got['pace']['cap']:g})", id="pace", evidence=pace_evidence))
     f = got["funnel"]
     r.done.append(
         Item(
@@ -689,6 +693,8 @@ def search_week(got: dict[str, Any]) -> Run:
         )
     )
     r.done.append(Item(f"Practice: drill score {v['drill-score']:.0%} (14 days), card retention {v['card-retention']:.0%} (30 days)", id="practice", command="careerbrew drill progress"))
+    for name in search.RATIO_LIMITS:
+        r.done.append(Item(search.comparison_text(name, got), id=name))
     for w in got["weeks"]:
         r.done.append(Item(f"Week {w['week']} from {w['from']}: {w['hours']} h", id=f"week-{w['week']}", evidence=f"{w['applied']} applied, {w['screen']} screen, {w['onsite']} onsite, {w['offer']} offer"))
     for line in got["lines"]:

@@ -19,9 +19,9 @@ const HISTORICAL_REFERENCE: &str =
 const HISTORICAL_REFERENCE_SHA256: &str =
     "99cc30068c2264989d166acc38f114494b6252d0a4860a32506af25a53ccbba0";
 const REFERENCE: &str =
-    include_str!("../tests/fixtures/capture/actions-reference-career-ops-trim-v14.json");
+    include_str!("../tests/fixtures/capture/actions-reference-search-measures-v15.json");
 const OBSERVER: &str = include_str!("../tests/fixtures/capture/observer/sitecustomize.py");
-const REFERENCE_SHA256: &str = "9f606d2290812d41e46ce1019af9f2494ba546186b26f1b1d5c2be363ad425d6";
+const REFERENCE_SHA256: &str = "03e74f88b229429b9fa84aa9361cf14e5bd20dccbdb4c2a43457c1b5bd33cf31";
 const LIMIT: u64 = 4 * 1024 * 1024;
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
@@ -127,7 +127,9 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         "xtask/tests/fixtures/capture/actions-reference-career-ops-v13.json",
         "xtask/tests/fixtures/capture/http-reference-career-ops-v13.json",
         "xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json",
+        "xtask/tests/fixtures/capture/actions-reference-search-measures-v15.json",
         "xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json",
+        "xtask/tests/fixtures/capture/http-reference-search-measures-v15.json",
         // rust-03: `careerbrew actions` and /api/actions read their rows from this file.
         "crates/cbcli/registry/registry.json",
     ] {
@@ -247,11 +249,19 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         ),
         (
             "xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json",
-            REFERENCE_SHA256,
+            "9f606d2290812d41e46ce1019af9f2494ba546186b26f1b1d5c2be363ad425d6",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json",
             "4b5047628dd789a322bb7e409d29a1b92a5f684af50e121f9104f95e7056ac23",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-search-measures-v15.json",
+            REFERENCE_SHA256,
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-search-measures-v15.json",
+            "88aed0bef5c69c3e5c4f1221552e957b5d42bb51115a5f7b8201bbaf9dffaa7e",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-rules-promise-v3.json",
@@ -1263,12 +1273,12 @@ pub fn validate(receipt: &Value) -> Result<(), String> {
             != HISTORICAL_REFERENCE.as_bytes()
         || digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
         || fs::read(
-            root.join("xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json"),
+            root.join("xtask/tests/fixtures/capture/actions-reference-search-measures-v15.json"),
         )
         .map_err(|_| "current action reference missing")?
             != REFERENCE.as_bytes()
         || receipt["reference_sha256"] != REFERENCE_SHA256
-        || receipt["reference_revision"] != "career-ops-trim-v14"
+        || receipt["reference_revision"] != "search-measures-v15"
         || receipt["historical_reference_sha256"] != HISTORICAL_REFERENCE_SHA256
         || receipt["observer_sha256"] != digest(OBSERVER.as_bytes())
     {
@@ -1375,7 +1385,7 @@ fn capture_mode(
         "source_revision": source_revision.trim(),
         "capture_executable_sha256": digest(&fs::read(observer_executable).map_err(|_| "cannot hash capture executable")?),
         "fixture_sha256": digest(CASE.as_bytes()),
-        "reference_sha256": REFERENCE_SHA256, "reference_revision":"career-ops-trim-v14", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
+        "reference_sha256": REFERENCE_SHA256, "reference_revision":"search-measures-v15", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
         "sources_before": source_before, "sources_after": sources(root)?,
         "python_before": python_before, "python_after": identity()?,
         "executions": [first, second],

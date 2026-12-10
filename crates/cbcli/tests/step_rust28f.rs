@@ -84,6 +84,11 @@ fn search_start_matches_python() {
     strict(NOW);
     let h = home("rust28f-start", &[ZONE, PLAIN]);
     same(&h, &["jobs", "search-start"], "search-start default");
+    refused(
+        &h,
+        &["jobs", "search-start", "--baseline-funnel", "40,10,4,1"],
+        "an aggregate baseline is written by Python",
+    );
     same(
         &h,
         &[
