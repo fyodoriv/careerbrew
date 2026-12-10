@@ -1,7 +1,9 @@
-"""Issue #30: the complexity check fits growth over 3+ sizes from the fastest of several runs.
+"""Issue #30: the complexity check fits growth over 3+ sizes from the median of several runs.
 
 Gate flake 2026-10-22: each run is timed in CPU time, so time spent waiting for a CPU on a busy machine is not growth.
 """
+
+from statistics import median
 
 import pytest
 
@@ -21,13 +23,39 @@ def test_noisy_linear_timings_pass_and_quadratic_fails():
     assert not exercises._complexity(ex, quadratic)["ok"]
 
 
+def test_one_fast_small_sample_does_not_reject_quadratic_growth():
+    # Charge synthetic CPU seconds per call. At n=2 one of five calls costs half as much.
+    # Minima imply n^3, while the typical times at n=2, 3 and 4 follow n^2.
+    generator = """
+import time
+elapsed = 0.0
+calls = 0
+time.process_time = lambda: elapsed
+
+def make(n):
+    return [n]
+"""
+    solution = """
+def square(n):
+    global calls, elapsed
+    calls += 1
+    elapsed += n * n / (128 if calls == 1 else 64)
+    return n * n
+"""
+    ex = {"function": "square", "tests": [], "scale": {"expected": "O(n^2)", "sizes": [2, 3, 4], "generator": generator}}
+    scale = exercises.run(ex, solution)["scale"]
+    cx = exercises._complexity(ex, scale)
+    assert cx["ok"], cx
+    assert cx["slope"] == 2.0
+
+
 def test_two_sizes_become_three_and_each_size_runs_several_times(monkeypatch):
     monkeypatch.delenv("CAREERBREW_EXERCISES", raising=False)  # the real deck, not the fixtures
     assert exercises._scale_sizes([20000, 200000]) == [20000, 63246, 200000]
     ex = exercises.get("copy-list-with-random-pointer")  # the exercise from issue #30
     out = exercises.run(ex, ex["solution"])
     assert len(out["scale"]) == 3, out["scale"]  # a failure shows the child's reason (task exercises-slope-noise)
-    assert all(len(s["runs"]) == exercises.SCALE_REPEATS and s["ms"] == min(s["runs"]) for s in out["scale"])
+    assert all(len(s["runs"]) == exercises.SCALE_REPEATS and s["ms"] == median(s["runs"]) for s in out["scale"])
 
 
 # A busy machine, made deterministic: a run longer than one time slice waits for a CPU twice as long as it
