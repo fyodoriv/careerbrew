@@ -2314,3 +2314,24 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | personal runs the plan track alone, corporate refuses it | `tests/e2e/us-127-work-plan.sh` | none |
+
+## US-128: Read LinkedIn for my job search, with no way to write
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job search
+- **As** a programmer looking for a remote job, **I want** my agent to search and read LinkedIn jobs, companies, people and my own conversations in a browser profile I sign into once, **so that** I stop copying postings by hand, while careerbrew can never send, connect, apply or save for me and never copies a cookie from my normal browser.
+- **Acceptance criteria**:
+  - Given the `careerbrew-linkedin` MCP server, when an agent lists its tools, then it sees only the 13 allowlisted read tools; every other upstream tool, a new one included, is hidden (tests: `test_a_tool_list_keeps_only_the_allowlist`, `test_an_unknown_tool_is_hidden_and_refused`).
+  - Given an agent, when it calls an allowlisted tool, then the call reaches the upstream and its answer comes back; when it calls `send_message`, `reply_to_conversation`, `connect_with_person`, `submit_easy_apply`, `save_job`, `dismiss_job`, `archive_conversation` or `get_easy_apply_form`, then careerbrew refuses it and the upstream never sees it (tests: `test_an_allowed_call_reaches_the_upstream`, `test_every_write_tool_is_refused_before_the_upstream`).
+  - Given any start (`serve`, `login`, `status`), when careerbrew launches the upstream, then it always passes `--no-auto-import` and `--no-daemon` with careerbrew's own profile folder, and removes the cookie-import environment (tests: `test_every_mode_passes_the_fixed_flags`, `test_the_cookie_import_environment_is_removed`).
+  - Given a batch or a method other than initialize, ping, tools and notifications, when an agent sends it, then careerbrew refuses it (test: `test_a_batch_and_an_unknown_method_are_refused`).
+  - Given two tool calls in a row, when the second comes early, then careerbrew waits until the calls are 3 seconds apart (test: `test_tool_calls_keep_a_human_pace`).
+  - Given a corporate-role machine, when an agent starts the server, then it refuses with exit 3 and never starts the upstream (test: `test_a_corporate_machine_refuses_to_start`).
+  - Given any run, when tools are called, then the event log holds the tool name and `allowed` or `refused` only, never arguments or results (test: `test_the_event_log_holds_tool_names_and_verdicts_only`).
+- **Metric**: LinkedIn postings scored in the first search week (`uv run careerbrew jobs week --json`, postings with source `linkedin`) and write calls let through (`linkedin.tool` events with `status: allowed` for a non-allowlisted tool). **Target**: 20 or more scored postings, 0 write calls, 0 account warnings (was 0 postings: copied by hand); the pivot line is an account warning or a sign-in challenge loop on 2 of 5 sessions.
+- **Skill**: `skills/careerbrew-linkedin-search`
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| read tools pass, write tools refused, unknown tools hidden, fixed flags, corporate refused | `tests/e2e/us-128-linkedin-read-only.sh` | `linkedin.tool` |

@@ -1,0 +1,321 @@
+"""Read-only LinkedIn for agents: a filtering MCP proxy (US-128, issue #554, docs/decisions/0011).
+
+careerbrew runs one pinned release of the upstream server (stickerdaniel/linkedin-mcp-server,
+Apache-2.0) on a browser profile of its own, and passes through only read tools. Deny by default:
+a tool that is not on `ALLOWED_TOOLS` is hidden from the tool list and refused when called, and a
+JSON-RPC method that is not on `ALLOWED_METHODS` is refused. careerbrew drafts; the owner sends.
+
+The upstream always gets `--no-auto-import` (it never copies a cookie out of the owner's normal
+browser) and `--no-daemon` (the browser lives only while the agent session runs it). Tool calls
+are spaced at least `min_gap()` seconds apart (human pace). The event log gets the tool name and
+the verdict only, never arguments or results (docs/observability.md).
+
+Usage (the Agentfile MCP entry starts `serve`; the owner runs `login` once):
+  python -m careerbrew.linkedin_mcp serve    the stdio MCP server agents talk to
+  python -m careerbrew.linkedin_mcp login    sign in once, in the dedicated browser profile
+  python -m careerbrew.linkedin_mcp status   is the dedicated profile signed in
+  python -m careerbrew.linkedin_mcp tools    the allow and block lists
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shlex
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import IO, Any
+
+from . import events, machine
+
+# The pinned upstream release (PyPI `mcp-server-linkedin`). Moving the pin is a careerbrew PR that
+# re-checks the tool names below against that release's source.
+UPSTREAM_PACKAGE = "mcp-server-linkedin"
+UPSTREAM_VERSION = "4.31.0"
+
+# Read tools of the pinned release. Everything else is hidden and refused.
+ALLOWED_TOOLS = frozenset(
+    {
+        "search_jobs",
+        "get_job_details",
+        "get_saved_jobs",
+        "get_job_apply_url",
+        "get_company_profile",
+        "search_companies",
+        "get_person_profile",
+        "get_my_profile",
+        "search_people",
+        "search_conversations",
+        "get_conversation",
+        "get_session_status",
+        "close_session",
+    }
+)
+# Tools that write, act for the owner, or step into an application. Not needed for the filter
+# (deny by default covers them); named so tests and docs can prove each one is refused.
+BLOCKED_TOOLS = frozenset(
+    {
+        "send_message",
+        "reply_to_conversation",
+        "connect_with_person",
+        "submit_easy_apply",
+        "save_job",
+        "dismiss_job",
+        "archive_conversation",
+        "get_easy_apply_form",
+    }
+)
+# JSON-RPC methods a client may send. Responses (no method) to the server's own requests pass.
+ALLOWED_METHODS = frozenset({"initialize", "ping", "tools/list", "tools/call"})
+# Environment the upstream reads that could undo a fixed flag (cookie import, profile, daemon).
+SCRUBBED_ENV = ("IMPORT_FROM_BROWSER", "AUTO_IMPORT_FROM_BROWSER", "USER_DATA_DIR", "DAEMON_ENABLED", "TRANSPORT")
+FIXED_FLAGS = ("--no-auto-import", "--no-daemon")
+DEFAULT_MIN_GAP = 3.0  # seconds between two tool calls
+
+READ_ONLY = "careerbrew blocks this LinkedIn tool: careerbrew is read-only on LinkedIn. It drafts; you send from LinkedIn yourself."
+HIDDEN = "careerbrew does not offer this LinkedIn tool: only the read tools on its allowlist pass."
+CORPORATE = "LinkedIn search is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware)."
+
+
+def profile_dir() -> Path:
+    """The dedicated browser profile: outside the data root, so no backup, sync or encryption pass touches its session."""
+    env = os.environ.get("CAREERBREW_LINKEDIN_PROFILE_DIR")
+    if env:
+        return Path(env).expanduser()
+    base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    return base / "careerbrew" / "linkedin-browser" / "profile"
+
+
+def min_gap() -> float:
+    raw = os.environ.get("CAREERBREW_LINKEDIN_MIN_GAP", "")
+    try:
+        value = float(raw) if raw else DEFAULT_MIN_GAP
+    except ValueError:
+        return DEFAULT_MIN_GAP
+    return value if 0 <= value <= 60 else DEFAULT_MIN_GAP
+
+
+def launcher() -> list[str]:
+    """How to start the upstream. Tests point CAREERBREW_LINKEDIN_UPSTREAM at a fake server; the fixed flags still follow."""
+    override = os.environ.get("CAREERBREW_LINKEDIN_UPSTREAM", "").strip()
+    return shlex.split(override) if override else ["uvx", f"{UPSTREAM_PACKAGE}@{UPSTREAM_VERSION}"]
+
+
+def upstream_argv(mode: str = "serve") -> list[str]:
+    """The upstream command line: the fixed flags always, then the mode's own."""
+    argv = [*launcher(), *FIXED_FLAGS, "--user-data-dir", str(profile_dir())]
+    if mode == "login":
+        return [*argv, "--login"]
+    if mode == "status":
+        return [*argv, "--status"]
+    return [*argv, "--transport", "stdio", "--browser-idle-timeout", "300", "--tool-timeout", "120"]
+
+
+def upstream_env(base: dict[str, str] | None = None) -> dict[str, str]:
+    env = dict(os.environ if base is None else base)
+    for key in SCRUBBED_ENV:
+        env.pop(key, None)
+    return env
+
+
+def tool_verdict(name: object) -> str:
+    """`allowed` for a tool on the allowlist, `blocked` for a known write tool, else `hidden`."""
+    if isinstance(name, str) and name in ALLOWED_TOOLS:
+        return "allowed"
+    if isinstance(name, str) and name in BLOCKED_TOOLS:
+        return "blocked"
+    return "hidden"
+
+
+def filter_tools(result: Any) -> tuple[Any, int, int]:
+    """Keep only allowlisted tools in a tools/list result. Returns (result, shown, hidden)."""
+    if not isinstance(result, dict) or not isinstance(result.get("tools"), list):
+        return {"tools": []}, 0, 0
+    kept = [t for t in result["tools"] if isinstance(t, dict) and tool_verdict(t.get("name")) == "allowed"]
+    return {**result, "tools": kept}, len(kept), len(result["tools"]) - len(kept)
+
+
+def _error(msg_id: Any, code: int, message: str) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": code, "message": message}}
+
+
+def _key(msg_id: Any) -> str:
+    return json.dumps(msg_id, sort_keys=True)
+
+
+class Proxy:
+    """Pass newline-delimited JSON-RPC between an agent (client) and the upstream, filtering both ways."""
+
+    def __init__(self, client_out: IO[str], upstream_in: IO[str], *, gap: float = 0.0, clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> None:
+        self.client_out = client_out
+        self.upstream_in = upstream_in
+        self.gap = gap
+        self.clock = clock
+        self.sleep = sleep
+        self.lock = threading.Lock()
+        self.lists: set[str] = set()
+        self.last_call: float | None = None
+
+    def _to_client(self, message: dict[str, Any]) -> None:
+        with self.lock:
+            self.client_out.write(json.dumps(message, separators=(",", ":")) + "\n")
+            self.client_out.flush()
+
+    def _to_upstream(self, message: dict[str, Any]) -> None:
+        self.upstream_in.write(json.dumps(message, separators=(",", ":")) + "\n")
+        self.upstream_in.flush()
+
+    def from_client(self, line: str) -> None:
+        """One line from the agent: forward it, or answer it with a refusal."""
+        if not line.strip():
+            return
+        try:
+            message = json.loads(line)
+        except ValueError:
+            self._to_client(_error(None, -32700, "parse error"))
+            return
+        if not isinstance(message, dict):  # a batch could hide a call from the filter: refused whole
+            self._to_client(_error(None, -32600, "careerbrew accepts one JSON-RPC message per line, not a batch"))
+            return
+        method = message.get("method")
+        msg_id = message.get("id")
+        if method is None:  # a response to the upstream's own request
+            self._to_upstream(message)
+            return
+        if not isinstance(method, str) or not (method in ALLOWED_METHODS or method.startswith("notifications/")):
+            if msg_id is not None:
+                self._to_client(_error(msg_id, -32601, f"careerbrew does not pass this method to LinkedIn: {method if isinstance(method, str) else ''}"[:200]))
+            return
+        if method == "tools/list" and msg_id is not None:
+            self.lists.add(_key(msg_id))
+        if method == "tools/call":
+            params = message.get("params")
+            name = params.get("name") if isinstance(params, dict) else None
+            verdict = tool_verdict(name)
+            if verdict != "allowed":
+                events.emit("linkedin.tool", command=name if isinstance(name, str) else "", status="refused")
+                if msg_id is not None:
+                    self._to_client(_error(msg_id, -32602, READ_ONLY if verdict == "blocked" else HIDDEN))
+                return
+            events.emit("linkedin.tool", command=name, status="allowed")
+            self._pace()
+        self._to_upstream(message)
+
+    def _pace(self) -> None:
+        if self.gap > 0 and self.last_call is not None:
+            wait = self.last_call + self.gap - self.clock()
+            if wait > 0:
+                self.sleep(wait)
+        self.last_call = self.clock()
+
+    def from_upstream(self, line: str) -> None:
+        """One line from the upstream: filter a tools/list answer, pass the rest."""
+        if not line.strip():
+            return
+        try:
+            message = json.loads(line)
+        except ValueError:
+            return  # not protocol: never forward unparsed bytes to the agent
+        if not isinstance(message, dict):
+            return
+        msg_id = message.get("id")
+        if "method" not in message and msg_id is not None and _key(msg_id) in self.lists:
+            self.lists.discard(_key(msg_id))
+            if "result" in message:
+                result, shown, hidden = filter_tools(message["result"])
+                message = {**message, "result": result}
+                events.emit("linkedin.list", shown=shown, hidden=hidden)
+        self._to_client(message)
+
+
+def _refuse_on_corporate() -> bool:
+    if machine.role() == "corporate":
+        events.emit("linkedin.start", status="refused")
+        print(CORPORATE, file=sys.stderr)
+        return True
+    return False
+
+
+def serve(stdin: IO[str] | None = None, stdout: IO[str] | None = None) -> int:
+    """Run the upstream and proxy stdio until the agent closes its side."""
+    client_in = stdin or sys.stdin
+    client_out = stdout or sys.stdout
+    if _refuse_on_corporate():
+        return 3
+    profile = profile_dir()
+    profile.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        child = subprocess.Popen(upstream_argv("serve"), stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=upstream_env(), text=True, encoding="utf-8", bufsize=1)
+    except OSError as exc:
+        events.emit("linkedin.start", status="failed", error=type(exc).__name__)
+        print(f"could not start the LinkedIn server ({type(exc).__name__}); is uv installed? (`uvx` runs {UPSTREAM_PACKAGE})", file=sys.stderr)
+        return 2
+    events.emit("linkedin.start", status="ok")
+    assert child.stdin is not None and child.stdout is not None
+    proxy = Proxy(client_out, child.stdin, gap=min_gap())
+    upstream_stdout = child.stdout
+
+    def pump_upstream() -> None:
+        for line in upstream_stdout:
+            proxy.from_upstream(line)
+
+    reader = threading.Thread(target=pump_upstream, daemon=True)
+    reader.start()
+    try:
+        for line in client_in:
+            proxy.from_client(line)
+    except (BrokenPipeError, KeyboardInterrupt):
+        pass
+    finally:
+        try:
+            child.stdin.close()
+        except OSError:
+            pass
+    try:
+        code = child.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        child.terminate()
+        code = child.wait(timeout=10)
+    reader.join(timeout=10)
+    return 0 if code in (0, None) else 1
+
+
+def run_mode(mode: str) -> int:
+    """`login` or `status`: the upstream in the terminal, on the dedicated profile."""
+    if _refuse_on_corporate():
+        return 3
+    profile_dir().parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        code = subprocess.call(upstream_argv(mode), env=upstream_env())
+    except OSError as exc:
+        events.emit("linkedin.start", status="failed", error=type(exc).__name__)
+        print(f"could not start the LinkedIn server ({type(exc).__name__}); is uv installed?", file=sys.stderr)
+        return 2
+    events.emit("linkedin.start", status=mode if code == 0 else "failed")
+    return code
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    mode = args[0] if args else "serve"
+    if mode == "serve":
+        return serve()
+    if mode in ("login", "status"):
+        return run_mode(mode)
+    if mode == "tools":
+        print(f"upstream: {UPSTREAM_PACKAGE}=={UPSTREAM_VERSION}")
+        print("allowed: " + " ".join(sorted(ALLOWED_TOOLS)))
+        print("blocked: " + " ".join(sorted(BLOCKED_TOOLS)))
+        print("every other tool: hidden and refused")
+        print(f"profile: {profile_dir()}")
+        return 0
+    print("usage: python -m careerbrew.linkedin_mcp [serve|login|status|tools]", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
