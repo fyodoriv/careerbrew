@@ -16,6 +16,15 @@ Load this first. Every other skill builds on it.
 7. **career-ops first.** Before you build or change a job-search feature (scan, score, CV, tracker, interview prep, outreach), check `config/career-ops.yaml`. If career-ops has the feature, run it through careerbrew (`careerbrew ops run` with the feature's script name, or `careerbrew ops mode` with its mode name) and add only what it lacks. Record every add-on (a schedule, a loop step, a trigger) as an `extra:` note on that feature, even when its code lives elsewhere. Write new code under `src/careerbrew/jobs/` only for a feature the file does not map; then say so and quote the closest feature keys you checked (for example `"mode:tracker"`). `careerbrew ops coverage` must stay at 0 unmapped.
 8. **Iterate (end of every skill).** Append one dated line to the skill's `LESSONS.md`: what worked, what failed, and why. If the skill should behave differently next time, add or update a case in `evals/cases/` and change the skill text.
 
+## Review history beside an open PR
+
+When a work report, draft, or status line mentions the user's own open PR, keep the PR link and show its review history beside **every mention**.
+
+1. Resolve shorthand such as `sample#12` to the exact PR URL. In each run, use the approved chat search to search the user's sent messages for that URL (on Slack, `from:me "<PR URL>"`). Include thread replies and follow every results page. Reuse the result for that PR only within this run.
+2. Count messages where the user actually asks someone to review that exact PR, including reminders. Skip FYIs, other authors, and similar PR numbers. Deduplicate hits by message permalink.
+3. Show the requests oldest first, with the message date as its link text. For example, `[sample#12](<PR URL>) (review asked [11-18](<first message permalink>), [11-23](<second message permalink>))`. Keep distinct requests on the same day as separate links.
+4. Write `(never asked)` only after a complete live search finds no requests. If search is unavailable, restricted, or incomplete, write `(review history unavailable)`. Never fill gaps from memory, a saved draft, or GitHub reviewer assignments. Only include message links in output whose audience may see them.
+
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract
 
