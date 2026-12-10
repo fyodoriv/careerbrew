@@ -433,3 +433,23 @@ def test_the_shipped_models_yaml_has_the_default_session_alias():
 
     known = models.session_models()
     assert known[str(config.DEFAULTS["indie_session_model"][0])].startswith("claude-")
+
+
+def test_declared_issue_queue_prefers_the_active_bet(tmp_path, monkeypatch):
+    import json
+    import subprocess
+
+    (tmp_path / "Agentfile.yaml").write_text("task_backend: github-issues\nrepo: example/project\n")
+    rows = [
+        {"number": 1, "body": "- **ID**: general", "labels": [{"name": "priority/P0"}]},
+        {"number": 2, "body": "- **ID**: waiting\n- **Bet**: sample", "labels": [{"name": "blocked"}]},
+        {"number": 3, "body": "- **ID**: sample-task\n- **Bet**: sample", "labels": [{"name": "priority/P1"}]},
+    ]
+
+    def read_issues(args, **kwargs):
+        assert "example/project" in args
+        return subprocess.CompletedProcess(args, 0, json.dumps(rows), "")
+
+    monkeypatch.setattr(subprocess, "run", read_issues)
+    assert indie.next_action({"path": str(tmp_path)}, "sample")["id"] == "sample-task"
+    assert indie.next_action({"path": str(tmp_path)}, "other")["id"] == "general"
