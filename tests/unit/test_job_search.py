@@ -310,3 +310,47 @@ def center_target_total():
     from careerbrew.jobs import center
 
     return center.build(date(2027, 3, 8))["hours"]["target_total"]
+
+
+def test_future_start_cannot_replace_the_current_search(monkeypatch):
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-12-02T02:00:00+00:00")
+    saved = search.start("2026-12-01")
+    with pytest.raises(search.SearchError, match="future"):
+        search.start("2026-12-02")
+    assert search.settings() == saved
+
+
+def test_every_interview_week_budgets_attendance():
+    weeks = search.build_plan(START)["weeks"]
+    for week in weeks[5:10]:
+        [attendance] = [step for step in week["steps"] if "--kind interview" in step["command"]]
+        assert attendance["hours"] >= 1
+        assert week["hours"] == sum(step["hours"] for step in week["steps"])
+
+
+def test_first_design_step_opens_the_worked_lesson(capsys):
+    from careerbrew import cli
+
+    [step] = [s for s in search.build_plan(START)["weeks"][0]["steps"] if "system design" in s["do"]]
+    assert cli.main(step["command"].split()[1:]) == 0
+    output = capsys.readouterr().out
+    assert "sd-staff-feed-1-worked" in output and "Lesson: Worked example" in output
+    assert search.tutor.attempts() == []
+
+
+def test_report_stops_at_the_end_of_the_requested_local_day():
+    search.start(START)
+    _apps(("a", "screen", "2026-12-03T03:59:00+00:00"), ("a", "offer", "2026-12-03T04:00:00+00:00"))
+    snapshot = search.compute(date(2026, 12, 2))
+    assert snapshot["funnel"] == {"applied": 1, "screen": 1, "onsite": 0, "offer": 0}
+    assert snapshot["weeks"][-1]["offer"] == 0 and snapshot["status"] == "on-track"
+    assert snapshot["change_pct"]["weeks-to-offer"] is None
+    assert search.compute(date(2026, 12, 3))["offers"] == 1
+
+
+def test_hour_log_read_bounds_and_an_untimed_card_review(monkeypatch):
+    search.start(START)
+    store.append_jsonl(search._hours_path(), [{"day": START, "hours": h} for h in (0.01, 0.05, 16, 17, True)])
+    monkeypatch.setattr(search.cards, "reviews", lambda: [{"at": START, "card": "synthetic"}])
+    rows = search.hour_rows(date.fromisoformat(START))
+    assert [(row["source"], row["hours"]) for row in rows] == [("log", 0.05), ("log", 16.0)]
