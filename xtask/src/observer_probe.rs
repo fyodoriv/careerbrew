@@ -877,6 +877,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import sys
 import time
 root = Path(__file__).parent
@@ -891,8 +892,7 @@ if op == "info":
     count = int(counter.read_text()) + 1 if counter.exists() else 1
     counter.write_text(str(count))
     if mode == "precheck-timeout" and count == 4:
-        (root / "precheck-paused").touch()
-        time.sleep(3)
+        signal.pause()
     print("daemon-v1")
 elif op == "create":
     (root / "created").touch()
@@ -910,7 +910,6 @@ elif op == "inspect":
 elif op == "start":
     (root / "started").touch()
     if "--attach" in args:
-        (root / "attached").touch()
         time.sleep(3)
 elif op == "exec":
     if args[4].startswith("--export-"):
@@ -1057,10 +1056,15 @@ else:
     }
     #[test]
     fn o09_daemon_timeout_cannot_prove_attached_execution() {
-        let (dir, mut docker, mut own) = fixture("precheck-timeout");
+        let (_dir, mut docker, mut own) = fixture("precheck-timeout");
         let result = client_death(&mut docker, &mut own);
-        assert!(dir.path().join("precheck-paused").exists());
-        assert!(!dir.path().join("attached").exists());
+        // The deadline can expire before the child runs its first instruction.
+        let info = json!(["info", "--format", "{{.ID}}"]);
+        let probes: Vec<_> = docker.calls.iter().filter(|c| c["argv"] == info).collect();
+        assert_eq!(probes.len(), 4);
+        assert_eq!(probes[3]["owner_cause"], "Deadline");
+        assert_eq!(probes[3]["execution"]["wait_signal"], libc::SIGKILL);
+        assert!(docker.calls.iter().all(|c| c["argv"][0] != "start"));
         assert!(
             result.is_err(),
             "accepted a daemon timeout without attached execution"
