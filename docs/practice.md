@@ -106,6 +106,7 @@ Cards are personal-only: a corporate-role machine refuses them, like the rest of
 ## Coding exercise checks
 
 `careerbrew exercises check` validates reference solutions and their scaling.
+The growth estimate uses the median of five CPU timings at each input size.
 A failed scaling run now names the observed failure: wall timeout, signal exit,
 nonzero exit, malformed result, scale execution error, or numeric growth rejection.
 The diagnostic includes the test/scale stage, observed exit code or signal, and

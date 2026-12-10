@@ -67,7 +67,7 @@ PATTERNS = (
     "math and geometry",
     "bit manipulation",
 )
-SCALE_REPEATS = 5  # timing runs per input size; the check uses the fastest (issue #30)
+SCALE_REPEATS = 5  # timing runs per input size; the slope uses the median (#337)
 # Max growth exponent k in time ~ n^k, fitted on log-log over 3+ sizes. Each limit sits halfway to the next
 # class up (O(n) is 1, O(n^2) is 2), so timing noise cannot fail a correct solution, but a wrong class still fails.
 # Timing cannot tell O(n) from O(n log n); the check exists to catch a wrong class such as quadratic code.
@@ -172,7 +172,7 @@ for i, t in enumerate(payload["tests"]):
 scale = []
 if payload.get("scale"):
     exec(payload["scale"]["generator"], ns)
-    import gc
+    import gc, statistics
     for n in payload["scale"]["sizes"]:
         runs = []; k = 1
         try:
@@ -188,8 +188,8 @@ if payload.get("scale"):
                 if k == 1 and runs[-1] < 20: k = min(50, int(20 / max(runs[-1], 0.5)) + 1); runs.clear()
         except Exception as e:
             scale.append({"n": n, "error": type(e).__name__}); break
-        # The minimum is the run least disturbed by other load (timeit's advice), so noise cannot fail a correct solution.
-        scale.append({"n": n, "ms": min(runs), "runs": runs})
+        # One unusually fast small sample can inflate the fitted growth exponent.
+        scale.append({"n": n, "ms": statistics.median(runs), "runs": runs})
 print(json.dumps({"results": results, "scale": scale}))
 """
 
