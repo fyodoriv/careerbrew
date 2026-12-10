@@ -197,3 +197,17 @@ def test_a_slow_action_does_not_block_or_mix_with_another(home, monkeypatch):
     t.join(30)
     assert "slow" not in fast["output"] and "saved to settings.yaml" in fast["output"]
     assert out["slow"]["output"] == "slow started\nslow done\n"
+
+
+def test_agent_shortlist_preserves_full_rows_and_operational_commands(home, capsys):
+    full = actions.catalog()
+    assert main(["actions", "@agent", "--json"]) == 0
+    short = json.loads(capsys.readouterr().out)
+    names = {row["name"] for row in short}
+    omitted = [row for row in full if row["name"] not in names]
+    assert len(omitted) == 20
+    assert all(row["ui"] and not row["terminal_only"] for row in omitted)
+    assert short == [row for row in full if row["name"] in names]
+    assert {"backup.verify", "backup.restore", "sync.export", "sync.import", "plugin.verify", "data.status", "notify.check"} <= names
+    assert main(["actions", "config.show", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out) == [row for row in omitted if row["name"] == "config.show"]
