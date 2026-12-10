@@ -245,6 +245,13 @@ def readings(ident: str = "") -> list[dict[str, Any]]:
     return [r for r in store.read_jsonl(_file("measures.jsonl")) if not ident or r.get("bet") == ident]
 
 
+def _measure_arg(arg: str) -> str:
+    prefix, slash, rest = arg.partition("/")
+    if prefix in ("~", "$HOME"):
+        return os.path.expanduser("~" + slash + rest)
+    return arg
+
+
 def measure(ident: str, value: float | None = None, baseline: bool = False) -> dict[str, Any]:
     """Record one reading of the bet's metric: the given value, or the last line its `measure` command prints (run in the repo, no shell).
     A `baseline` reading is the one `decide activate` takes before the bet starts."""
@@ -253,7 +260,8 @@ def measure(ident: str, value: float | None = None, baseline: bool = False) -> d
         if not b.get("measure"):
             raise IndieError(f"bet {ident} has no measure command: pass --value, or set one with careerbrew indie bet {ident} --measure '<command>'")
         try:
-            r = subprocess.run(shlex.split(b["measure"]), cwd=b["path"], capture_output=True, text=True, timeout=120, check=False)
+            argv = [_measure_arg(arg) for arg in shlex.split(b["measure"])]
+            r = subprocess.run(argv, cwd=b["path"], capture_output=True, text=True, timeout=120, check=False)
         except (OSError, subprocess.TimeoutExpired) as e:
             raise IndieError(f"the measure command of {ident} did not run ({type(e).__name__})") from None
         if r.returncode != 0:
