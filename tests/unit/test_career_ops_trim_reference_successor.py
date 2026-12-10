@@ -8,7 +8,10 @@ before, they came only inside the removed `jobs scan`.
 
 import hashlib
 import json
+import runpy
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "xtask/tests/fixtures/capture"
@@ -65,3 +68,31 @@ def test_the_live_catalog_equals_the_trim_successor(tmp_path, monkeypatch):
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
     live = json.loads(json.dumps(actions.catalog()))
     assert live == _load("actions-reference-career-ops-trim-v14.json")
+
+
+def test_generator_reproduces_the_reviewed_successor_and_refuses_drift(tmp_path, capsys):
+    generate = runpy.run_path(str(ROOT / "scripts/action-reference.py"))["generate"]
+    for filename in PINS:
+        (tmp_path / filename).write_bytes((FIXTURES / filename).read_bytes())
+    before = "career-ops-v13"
+    after = "career-ops-trim-v14"
+    rows = _load(f"actions-reference-{after}.json")
+
+    generate(tmp_path, before, after, rows, check=False)
+    printed = capsys.readouterr().out.splitlines()
+    for line, kind in zip(printed, ["actions", "http"], strict=True):
+        name = f"{kind}-reference-{after}.json"
+        frozen = (FIXTURES / name).read_bytes()
+        assert (tmp_path / name).read_bytes() == frozen
+        assert line == f"{hashlib.sha256(frozen).hexdigest()}  {name}"
+    generate(tmp_path, before, after, rows, check=True)
+
+    changed = tmp_path / f"http-reference-{after}.json"
+    changed.write_bytes(b"altered")
+    for check in [False, True]:
+        with pytest.raises(ValueError, match="frozen reference differs"):
+            generate(tmp_path, before, after, rows, check=check)
+        assert changed.read_bytes() == b"altered"
+
+    generate(tmp_path, before, "unchanged", _load(f"actions-reference-{before}.json"), check=False)
+    assert not list(tmp_path.glob("*-unchanged.json"))

@@ -889,6 +889,16 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
 
 ### rust-03: Introduce the native CLI and one read-only pilot
 
+After regenerating the registry, use
+`uv run python scripts/action-reference.py <predecessor> <successor>` to prepare a
+catalog change. Use the revision names from the fixture filenames. The command
+writes the action listing and the two updated responses in the HTTP snapshot.
+It prints both SHA-256 pins. An unchanged catalog needs no successor. An existing
+snapshot must already match byte for byte. Add `--check` to verify without writing.
+Review the delta and register the new paths and pins as described in `AGENTS.md`.
+Source-only changes need no snapshot or count edit. The copy probe checks census
+paths against the Git index and checks the copied contents and modes.
+
 - **Depends on:** `rust-02`.
 - **Boundary:** the CLI parser and one generated action registry.
 - **Change:**

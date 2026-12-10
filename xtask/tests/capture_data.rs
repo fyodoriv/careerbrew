@@ -3078,7 +3078,10 @@ fn source_copy_probe_accepts_new_indexed_python_modules() {
     let bytes = std::fs::read(output.join("copy-index.json")).unwrap();
     let receipt: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     let known = receipt["index"]["known"].as_object().unwrap();
-    assert_eq!(known.len(), sources.as_object().unwrap().len() + added.len());
+    assert_eq!(
+        known.len(),
+        sources.as_object().unwrap().len() + added.len()
+    );
     for name in added {
         assert!(known.contains_key(name));
     }
