@@ -856,9 +856,11 @@ fn execute_during_observed_inner(
             })?,
         );
     let mut child = RunningChild {
-        child: command
-            .spawn()
-            .map_err(|_| before_spawn(OwnerFailureCause::Spawn, "cannot execute capture child"))?,
+        child: command.spawn().map_err(|error| OwnerFailure {
+            cause: OwnerFailureCause::Spawn,
+            observation: None,
+            message: format!("cannot execute capture child: {:?}", error.kind()),
+        })?,
         released: false,
         #[cfg(test)]
         group_signals: probe.unwrap_or_default(),

@@ -985,17 +985,8 @@ else:
             root.join("exporter.py"),
         )
         .unwrap();
-        let python = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .join(".venv/bin/python");
-        let cli = root.join("unit-transport");
-        fs::write(
-            &cli,
-            format!("#!{}\n{}", python.display(), CONTROLLER_TRANSPORT),
-        )
-        .unwrap();
-        fs::set_permissions(&cli, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::write(root.join("unit-transport"), CONTROLLER_TRANSPORT).unwrap();
+        let cli = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake-docker.sh");
         let docker = Docker {
             endpoint: "unix:///synthetic/docker.sock".into(),
             owned: root.to_owned(),
