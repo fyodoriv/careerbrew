@@ -212,7 +212,7 @@ def test_end_records_hours_and_asks_from_the_days_sessions(monkeypatch):
     indie.scan()
     _activate("alpha")
     sessions.open_session("alpha", "sess-alpha")
-    sessions.ask("sess-alpha", "Ship the synthetic change?")
+    sessions.ask("sess-alpha", "Ship the synthetic change?", recheck="https://example.com/decision")
     monkeypatch.setenv("CAREERBREW_NOW", "2026-11-19T11:30+00:00")
     rows = indie.end()
     assert rows == [{"id": "2026-11-19:alpha", "day": "2026-11-19", "bet": "alpha", "hours": 1.5, "asks": 1, "session": "sess-alpha"}]

@@ -3456,7 +3456,7 @@ def cmd_day_question(a: argparse.Namespace) -> int:
             say("live check recorded")
             return 0
         if a.action == "close":
-            if not workday_questions.close(a.id, "answered"):
+            if not workday_questions.close(a.id, "already done" if a.already_done else "answered"):
                 raise ValueError(f"no open question {a.id} (see: careerbrew day question list)")
             say(f"question {a.id} closed")
             return 0
@@ -4884,7 +4884,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("text", help="the ask, one line (at most 200 characters)")
     sp.add_argument("--option", action="append", default=[], help="one answer the user can pick (repeat it, at most 6)")
     sp.add_argument("--pick", help="your pick: one of the --option values")
-    sp.add_argument("--recheck", help="a command (exit 0 means still open) or an http(s):// link an agent checks")
+    sp.add_argument("--recheck", help="required for a new ask: a command (exit 0 means still open) or an http(s):// link an agent checks")
     sp = ss.add_parser("handoff", help="write the project's end-of-day handoff (one per project; a new one replaces it)")
     sp.add_argument("id", help="the session's id (or its project)")
     sp.add_argument("text", help="one line: where the project stands and the next step")
@@ -5215,7 +5215,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("text", help="the ask, one line (at most 200 characters; put any follow-up goal text here)")
     sp.add_argument("--option", action="append", default=[], help="one answer the user can pick (repeat it, at most 6)")
     sp.add_argument("--pick", help="your pick: one of the --option values")
-    sp.add_argument("--recheck", help="a command (exit 0 means still open; run without a shell, its output never read) or an http(s):// link an agent checks")
+    sp.add_argument("--recheck", help="required for a new ask: a command (exit 0 means still open; run without a shell, its output never read) or an http(s):// link an agent checks")
     sp.add_argument("--plugin", help="the installed plugin whose manifest names the recheck (its command runs only with --allow-exec)")
     sp = dq.add_parser("list", help="open questions of today and earlier days, each with its step and age (text only when business data may show)")
     sp.add_argument("--json", action="store_true")
@@ -5227,7 +5227,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--evidence", required=True, help="HTTPS link to the evidence, valid for 15 minutes")
     sp = dq.add_parser("recheck", help="the batched ask: run every recheck, drop the closed items, and list the rest with their age")
     sp.add_argument("--json", action="store_true")
-    dq.add_parser("close", help="close a question the user answered, or one an agent found done").add_argument("id")
+    sp = dq.add_parser("close", help="close a question the user answered, or one an agent found done")
+    sp.add_argument("id")
+    sp.add_argument("--already-done", action="store_true", help="count a repeat ask the owner had already completed")
     dy.choices["question"].set_defaults(fn=cmd_day_question, story_cmd="question", action="list", json=False)
     for sp in dq.choices.values():
         sp.set_defaults(fn=cmd_day_question, story_cmd="question")

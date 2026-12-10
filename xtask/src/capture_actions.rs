@@ -21,7 +21,7 @@ const HISTORICAL_REFERENCE_SHA256: &str =
 const REFERENCE: &str =
     include_str!("../tests/fixtures/capture/actions-reference-questions-v15.json");
 const OBSERVER: &str = include_str!("../tests/fixtures/capture/observer/sitecustomize.py");
-const REFERENCE_SHA256: &str = "d49fda88497c67b92093210ae486498561837c3661a50d9390c04749f12a315a";
+const REFERENCE_SHA256: &str = "be0973ba023c73ec84a177a13c8f04ffffd15d178234732ebd3ce9a0e2fd05d8";
 const LIMIT: u64 = 4 * 1024 * 1024;
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
@@ -261,7 +261,7 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-questions-v15.json",
-            "7fc0b0b24e1dadfc7053fca5fc638f4c97d0e235cdf40932c6a08875b371dc07",
+            "263e1883fe2ea7a7123722150d7f0b54348c1f96afdfe3d716769c798ee70027",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-rules-promise-v3.json",

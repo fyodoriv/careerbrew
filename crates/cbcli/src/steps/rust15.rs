@@ -79,6 +79,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `MAX_TEXT` in `day/handoff.py`.
+const MISSING_RECHECK: &str =
+    "supply --recheck so the ask can be checked before it reaches the owner";
 const MAX_TEXT: usize = 200;
 
 /// Characters Python's `str.split()` treats as whitespace and Rust's
@@ -607,10 +609,19 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             return Some(cli_error(ctx, "work.session", "valueerror", &message));
         }
     };
-    // Only an empty recheck or a link can be saved without a live probe.
+    if recheck.is_empty() {
+        let _lock = lock_beside(root, "work", "projects.yaml")?;
+        return Some(cli_error(
+            ctx,
+            "work.session",
+            "valueerror",
+            MISSING_RECHECK,
+        ));
+    }
+    // Only a link can be saved without a live probe.
     // Python owns command, sign-in and PR probes.
     let kind = careerbrew_workday::questions::kind(recheck);
-    if !(recheck.is_empty() || (kind == "url" && !recheck.chars().any(char::is_whitespace))) {
+    if kind != "url" || recheck.chars().any(char::is_whitespace) {
         return None;
     }
     // A sealed write differs on every run.
@@ -1607,6 +1618,9 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Ok(_) => {}
         Err(error) if error.class == "ValueError" => return fail(error.message),
         Err(_) => return None,
+    }
+    if kind == "none" {
+        return fail(MISSING_RECHECK.to_owned());
     }
     let day = careerbrew_workday::today();
     plan_locks(root, &plan)?;

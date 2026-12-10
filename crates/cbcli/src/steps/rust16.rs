@@ -582,6 +582,9 @@ fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn question_close(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if args.flag("already_done") {
+        return None;
+    }
     if !business_hidden(ctx) {
         return None;
     }

@@ -239,7 +239,15 @@ const PLAIN: &[(&str, &str)] = &[(".plaintext", "")];
 const ASKED_ONCE: &[&[&str]] = &[
     &["work", "project", "add", "synth-proj"],
     &["work", "session", "open", "synth-proj", "--id", "sess-1"],
-    &["work", "session", "ask", "sess-1", "an earlier question"],
+    &[
+        "work",
+        "session",
+        "ask",
+        "sess-1",
+        "an earlier question",
+        "--recheck",
+        "https://example.com/questions/an-earlier-question",
+    ],
 ];
 
 const QUIET: &[&[&str]] = &[
@@ -279,8 +287,18 @@ fn work_session_ask_saves_a_new_question_like_python() {
             "ask",
             "sess-1",
             "Which branch should I use?",
+            "--recheck",
+            "https://example.com/questions/which-branch-should-i-use",
         ][..],
-        &["work", "session", "ask", "synth-proj", "Merge now?"][..],
+        &[
+            "work",
+            "session",
+            "ask",
+            "synth-proj",
+            "Merge now?",
+            "--recheck",
+            "https://example.com/questions/merge-now",
+        ][..],
         &[
             "work",
             "session",
@@ -295,6 +313,8 @@ fn work_session_ask_saves_a_new_question_like_python() {
             " main ",
             "--pick",
             "dev",
+            "--recheck",
+            "https://example.com/questions/pick-a-base",
         ][..],
         &[
             "work",
@@ -305,7 +325,15 @@ fn work_session_ask_saves_a_new_question_like_python() {
             "--recheck",
             "https://example.com/pr/1",
         ][..],
-        &["work", "session", "ask", "sess-1", "caf\u{e9} \u{2014} ok?"][..],
+        &[
+            "work",
+            "session",
+            "ask",
+            "sess-1",
+            "caf\u{e9} \u{2014} ok?",
+            "--recheck",
+            "https://example.com/questions/caf-u-e9---u-2014--ok",
+        ][..],
     ] {
         assert_same(&home, argv, true, &format!("{ASK} new"));
     }
@@ -316,8 +344,16 @@ fn work_session_ask_saves_a_new_question_like_python() {
     });
     assert_same(
         &again,
-        &["work", "session", "ask", "sess-1", "a second question"],
-        true,
+        &[
+            "work",
+            "session",
+            "ask",
+            "sess-1",
+            "a second question",
+            "--recheck",
+            "https://example.com/questions/a-second-question",
+        ],
+        false,
         &format!("{ASK} second"),
     );
 }
@@ -433,7 +469,15 @@ fn work_session_ask_refuses_what_it_cannot_copy() {
         (
             "same question again",
             &again,
-            &["work", "session", "ask", "sess-1", "an earlier question"][..],
+            &[
+                "work",
+                "session",
+                "ask",
+                "sess-1",
+                "an earlier question",
+                "--recheck",
+                "https://example.com/questions/an-earlier-question",
+            ][..],
         ),
         (
             "command recheck",
@@ -456,7 +500,15 @@ fn work_session_ask_refuses_what_it_cannot_copy() {
         (
             "sealed folder",
             &sealed,
-            &["work", "session", "ask", "sess-1", "q"][..],
+            &[
+                "work",
+                "session",
+                "ask",
+                "sess-1",
+                "q",
+                "--recheck",
+                "https://example.com/open",
+            ][..],
         ),
         (
             "quiet project",
@@ -488,12 +540,28 @@ fn the_ask_comparison_detects_a_planted_difference() {
     });
     let one = observe(
         &home,
-        &["work", "session", "ask", "sess-1", "first"],
+        &[
+            "work",
+            "session",
+            "ask",
+            "sess-1",
+            "first",
+            "--recheck",
+            "https://example.com/questions/first",
+        ],
         &Side::Native,
     );
     let two = observe(
         &home,
-        &["work", "session", "ask", "sess-1", "second"],
+        &[
+            "work",
+            "session",
+            "ask",
+            "sess-1",
+            "second",
+            "--recheck",
+            "https://example.com/questions/second",
+        ],
         &Side::Python,
     );
     assert_eq!(one.code, Some(0));
@@ -557,6 +625,8 @@ const ASKED: &[&[&str]] = &[&[
     "synth-a",
     "--option",
     "synth-b",
+    "--recheck",
+    "https://example.com/questions/pick-a-reviewer",
 ]];
 
 #[test]
@@ -732,6 +802,8 @@ fn day_question_add_matches_python() {
             "synth-b",
             "--pick",
             "synth-a",
+            "--recheck",
+            "https://example.com/questions/pick-a-reviewer",
         ],
         &[
             "day",
@@ -742,7 +814,15 @@ fn day_question_add_matches_python() {
             "--recheck",
             "https://example.com/x",
         ],
-        &["day", "question", "add", "/careerbrew", "  spaced   ask  "],
+        &[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "  spaced   ask  ",
+            "--recheck",
+            "https://example.com/questions/spaced---ask",
+        ],
         &["day", "question", "add", "/synth-missing", "q"],
         &[
             "day",
@@ -780,12 +860,22 @@ fn day_question_add_matches_python() {
             "synth-a",
             "--option",
             "synth-b",
+            "--recheck",
+            "https://example.com/questions/pick-a-reviewer",
         ],
-        &["day", "question", "add", "/careerbrew", "another ask"],
+        &[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "another ask",
+            "--recheck",
+            "https://example.com/questions/another-ask",
+        ],
     ];
     for argv in asked_cases {
         let served = assert_same(&asked, argv, false, &format!("{QUESTION_ADD} asked"));
-        assert_eq!(served, argv[4] == "another ask");
+        assert!(!served);
     }
 }
 
@@ -897,7 +987,15 @@ const RENDER: &str = "day.render";
 const END: &str = "day.end";
 
 const LINKED: &[&[&str]] = &[
-    &["day", "question", "add", "/careerbrew", "pick a reviewer"],
+    &[
+        "day",
+        "question",
+        "add",
+        "/careerbrew",
+        "pick a reviewer",
+        "--recheck",
+        "https://example.com/questions/pick-a-reviewer",
+    ],
     &[
         "day",
         "question",
@@ -979,7 +1077,15 @@ const MIXED: &[&[&str]] = &[
         "tool",
     ],
     &["day", "update", "/careerbrew", "--needs-you", "pick one"],
-    &["day", "question", "add", "/careerbrew", "another ask"],
+    &[
+        "day",
+        "question",
+        "add",
+        "/careerbrew",
+        "another ask",
+        "--recheck",
+        "https://example.com/questions/another-ask",
+    ],
 ];
 
 #[test]

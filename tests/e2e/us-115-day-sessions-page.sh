@@ -10,13 +10,14 @@ cb init >/dev/null
 sid=sess-alpha
 cb work project add zq-alpha >/dev/null
 cb work session open zq-alpha --id "$sid" >/dev/null
-cb work session ask "$sid" "CANARYASK pick a name?" >/dev/null
+cb work session ask "$sid" "CANARYASK pick a name?" --recheck https://example.com/decision >/dev/null
 doc=$(cat <<JSON
 {"sessions":[
  {"id":"$sid","title":"zq-alpha","cwd":"/w/zq-alpha","branch":"feat/a","pr":"https://github.com/example/zq-alpha/pull/3","ci":"pending","running":true,"last":"CANARYDOING building","waits":"CI","deadline":"14:00"},
  {"id":"host-beta","title":"zq-beta","running":true},
  {"id":"host-gamma","title":"zq-gamma"}],
  "merged":[{"repo":"zq-alpha","number":2,"url":"https://github.com/example/zq-alpha/pull/2","kind":"feat"}],
+ "messages":[{"from":"$sid","to":"host-beta","sent":"10:00","read":"10:05"}],
  "decisions":["CANARYDECISION keep the plan"]}
 JSON
 )
@@ -26,6 +27,8 @@ expect "$out" "1 now, 1 soon, 1 working, 0 done" "an open ask wins over running;
 expect "$out" "1 PR(s) merged" "merged PRs are counted"
 refute "$out" "CANARY" "privacy: no session text in the summary line"
 html="$(cat "$CAREERBREW_HOME/out/reports/latest.html")"
+expect "$html" "Session messages" "the page includes host message receipts"
+expect "$html" "10:05" "the page shows when the recipient read the handoff"
 expect "$html" "Needed from you" "the page lists the asks"
 expect "$html" "CANARYASK pick a name?" "the ask text is on the page"
 expect "$html" "Done today" "the page lists merged PRs"

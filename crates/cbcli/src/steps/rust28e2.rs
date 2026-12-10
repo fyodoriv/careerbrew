@@ -913,12 +913,12 @@ fn day_sessions(model: &Model, day: &str, before: Option<i64>) -> Page {
         .asks
         .iter()
         .map(|q| {
-            let key = q.step.strip_prefix("session:").unwrap_or(&q.step);
+            let key = q.step.strip_prefix("session:");
             let who = model
                 .sessions
                 .iter()
                 .rev()
-                .find(|s| s.id == key)
+                .find(|s| Some(s.id.as_str()) == key)
                 .map_or(q.step.clone(), |s| s.title.clone());
             vec![
                 t(q.text.clone()),

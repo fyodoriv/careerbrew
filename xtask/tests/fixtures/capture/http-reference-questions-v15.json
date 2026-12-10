@@ -4358,7 +4358,7 @@
               "choices": null,
               "required": false,
               "many": false,
-              "help": "a command (exit 0 means still open) or an http(s):// link an agent checks",
+              "help": "required for a new ask: a command (exit 0 means still open) or an http(s):// link an agent checks",
               "default": null
             }
           ],
@@ -7609,7 +7609,7 @@
               "choices": null,
               "required": false,
               "many": false,
-              "help": "a command (exit 0 means still open; run without a shell, its output never read) or an http(s):// link an agent checks",
+              "help": "required for a new ask: a command (exit 0 means still open; run without a shell, its output never read) or an http(s):// link an agent checks",
               "default": null
             },
             {
@@ -7745,6 +7745,16 @@
               "required": true,
               "many": false,
               "help": "",
+              "default": null
+            },
+            {
+              "name": "already_done",
+              "flag": "--already-done",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "count a repeat ask the owner had already completed",
               "default": null
             }
           ],
@@ -9200,7 +9210,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "169528",
+      "content-length": "169774",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -13638,7 +13648,7 @@
               "choices": null,
               "required": false,
               "many": false,
-              "help": "a command (exit 0 means still open) or an http(s):// link an agent checks",
+              "help": "required for a new ask: a command (exit 0 means still open) or an http(s):// link an agent checks",
               "default": null
             }
           ],
@@ -16889,7 +16899,7 @@
               "choices": null,
               "required": false,
               "many": false,
-              "help": "a command (exit 0 means still open; run without a shell, its output never read) or an http(s):// link an agent checks",
+              "help": "required for a new ask: a command (exit 0 means still open; run without a shell, its output never read) or an http(s):// link an agent checks",
               "default": null
             },
             {
@@ -17025,6 +17035,16 @@
               "required": true,
               "many": false,
               "help": "",
+              "default": null
+            },
+            {
+              "name": "already_done",
+              "flag": "--already-done",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "count a repeat ask the owner had already completed",
               "default": null
             }
           ],
@@ -18480,7 +18500,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "169528",
+      "content-length": "169774",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",

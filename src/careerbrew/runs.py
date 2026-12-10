@@ -628,11 +628,11 @@ def day_sessions(model: dict[str, Any], day: str, before_merged: int | None = No
     if before_merged:  # % change only where a before number exists (the last page of an earlier day)
         r.counts["merged_change_pct"] = round(100 * (len(merged) - before_merged) / before_merged)
         change = f" ({r.counts['merged_change_pct']:+d}% vs {before_merged})"
-    names = {s["id"]: s["title"] for s in model["sessions"]}
+    names = {f"session:{s['id']}": s["title"] for s in model["sessions"]}
     asks = []
     for q in model["asks"]:
         step = str(q.get("step", ""))
-        who = names.get(step.removeprefix("session:"), step)
+        who = names.get(step, step)
         asks.append([q.get("text", ""), who, f"careerbrew day question close {q.get('id', '')} (after you answer)"])
     r.tables.append(Table("Needed from you", ["Ask", "From", "Where to act"], asks, empty="Nothing needs you now."))
     rows = []

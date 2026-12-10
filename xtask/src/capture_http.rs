@@ -19,7 +19,7 @@ const HISTORICAL_REFERENCE: &str = include_str!("../tests/fixtures/capture/http-
 const HISTORICAL_REFERENCE_SHA256: &str =
     "e58db0db976b3205bc206437141e3877a440a3a8a46f9da713e4a215fdb9eaf3";
 const REFERENCE: &str = include_str!("../tests/fixtures/capture/http-reference-questions-v15.json");
-const REFERENCE_SHA256: &str = "7fc0b0b24e1dadfc7053fca5fc638f4c97d0e235cdf40932c6a08875b371dc07";
+const REFERENCE_SHA256: &str = "263e1883fe2ea7a7123722150d7f0b54348c1f96afdfe3d716769c798ee70027";
 const ACTIONS: &str =
     include_str!("../tests/fixtures/capture/actions-reference-questions-v15.json");
 const LIMIT: usize = 4 * 1024 * 1024;

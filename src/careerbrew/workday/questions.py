@@ -245,6 +245,8 @@ def add(step: str, text: str, options: list[str] | None = None, pick: str = "", 
 def checked_record(step: str, text: str, options: list[str] | None, pick: str, recheck: str, source: str) -> dict[str, Any]:
     """Validate an incoming ask and run its live check before taking a writer lock."""
     rec = record(step, text, options, pick, recheck, source)
+    if not rec["recheck"]:
+        raise ValueError("supply --recheck so the ask can be checked before it reaches the owner")
     state, why = check_one(rec)
     if state == "closed":
         raise ValueError(f"question {rec['id']} already closed: {why}")
@@ -443,7 +445,7 @@ def public(q: dict[str, Any]) -> dict[str, Any]:
     out = {k: q[k] for k in (*PUBLIC, "age", "state", "why") if k in q}
     if str(out.get("source", "")).startswith("plugin:"):
         out["source"] = "plugin"  # a plugin's name may name the company (#260)
-    if out.get("closed") and out["closed"] != "answered":
+    if out.get("closed") and out["closed"] not in {"answered", "already done"}:
         out["closed"] = "closed"
     out["recheck"] = kind(q.get("recheck", ""))
     out["options"] = len(q.get("options", []))

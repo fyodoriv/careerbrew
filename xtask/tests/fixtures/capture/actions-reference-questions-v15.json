@@ -4355,7 +4355,7 @@
     "choices": null,
     "required": false,
     "many": false,
-    "help": "a command (exit 0 means still open) or an http(s):// link an agent checks",
+    "help": "required for a new ask: a command (exit 0 means still open) or an http(s):// link an agent checks",
     "default": null
    }
   ],
@@ -7606,7 +7606,7 @@
     "choices": null,
     "required": false,
     "many": false,
-    "help": "a command (exit 0 means still open; run without a shell, its output never read) or an http(s):// link an agent checks",
+    "help": "required for a new ask: a command (exit 0 means still open; run without a shell, its output never read) or an http(s):// link an agent checks",
     "default": null
    },
    {
@@ -7742,6 +7742,16 @@
     "required": true,
     "many": false,
     "help": "",
+    "default": null
+   },
+   {
+    "name": "already_done",
+    "flag": "--already-done",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "count a repeat ask the owner had already completed",
     "default": null
    }
   ],
