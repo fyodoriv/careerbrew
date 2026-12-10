@@ -22,5 +22,5 @@ The first 20 subsequent main-branch Ubuntu jobs with a Day log suite result all 
 To check an individual job, substitute its numeric job ID in this command. Look for a passing suite result beside the file name.
 
 ```sh
-gh api --allow-escape-sequences repos/fyodoriv/careerbrew/actions/jobs/136621450572/logs | rg 'src/daylog\.test\.tsx'
+gh api --allow-escape-sequences 'repos/{owner}/{repo}/actions/jobs/136621450572/logs' | rg 'src/daylog\.test\.tsx'
 ```
