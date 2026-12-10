@@ -1014,6 +1014,17 @@ else:
         };
         (dir, docker, owner)
     }
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn transport_runs_with_an_open_script_writer() {
+        let (dir, mut docker, _) = fixture("empty-cp");
+        // Model a fork that inherited the fixture writer before it closed.
+        let _writer = fs::OpenOptions::new()
+            .write(true)
+            .open(dir.path().join("unit-transport"))
+            .unwrap();
+        docker.check_daemon().unwrap();
+    }
     #[test]
     fn transport_t01_empty_cp_is_not_complete_evidence() {
         let (dir, mut docker, mut own) = fixture("empty-cp");
