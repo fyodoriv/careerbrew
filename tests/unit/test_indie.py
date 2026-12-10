@@ -164,6 +164,13 @@ def test_measure_rejects_shell_syntax_before_saving(command, reason, capsys):
     assert indie.bet("alpha")["measure"] == BASELINE
 
 
+def test_measure_accepts_quoted_and_escaped_literals():
+    indie.scan()
+    command = rf"""{sys.executable} -c "import sys; print(len(sys.argv) - 1)" '~/demo' "&&" \| ';' cd"""
+    indie.set_bet("alpha", measure=command)
+    assert indie.measure("alpha")["value"] == 5
+
+
 def test_a_measure_command_runs_in_the_repo_without_a_shell(apps):
     indie.scan()
     _activate("alpha")
