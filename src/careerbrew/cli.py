@@ -16,6 +16,7 @@ import io
 import json
 import os
 import re
+import shlex
 import sys
 import time
 from collections.abc import Callable
@@ -1371,8 +1372,24 @@ def cmd_work_project(a: argparse.Namespace) -> int:
             say(f"  ignored columns: {', '.join(r['ignored'])} (import reads {', '.join(project_import.COLUMNS)})")
         say("nothing written: run it again without --dry-run to save" if r["dry_run"] else "see them: careerbrew work project list, or the Work view")
     elif a.action == "source":
-        projects.add_source(a.name, a.kind, a.ref)
-        say(f"source added to {a.name}: {a.kind} {a.ref}")
+        if a.remove is not None:
+            if a.ref is not None:
+                raise projects.ProjectError("give only the saved ref after --remove")
+            token = projects.remove_source(a.name, a.remove, a.kind)
+            undo = shlex.join(["careerbrew", "work", "project", "source", "--undo-remove", token, "--", a.name])
+            say(f"source removed from {a.name}")
+            say(f"undo: {undo}")
+        elif a.undo_remove is not None:
+            if a.kind is not None or a.ref is not None:
+                raise projects.ProjectError("give only the project name and --undo-remove token to undo removal")
+            projects.restore_source(a.name, a.undo_remove)
+            say(f"source restored to {a.name}")
+        else:
+            if a.kind is None or a.ref is None:
+                raise projects.ProjectError("give <kind> <ref> to add a source, or --remove <ref> to remove one")
+            project = projects.add_source(a.name, a.kind, a.ref)
+            source = project["sources"][-1]
+            say(f"source added to {a.name}: {source['kind']} {a.ref}")
     elif a.action == "check" and a.since:
         from .work import research
 
@@ -4695,10 +4712,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp = pj.add_parser("import", help="add or update projects from a sheet: a CSV or JSON file, or a Google Sheets link")
     sp.add_argument("source", help="a .csv or .json file with columns name, title, group, parent, links, trackers (recommended: a CSV download); or a Google Sheets link only when the sheet's owner and your company policy allow it")
     sp.add_argument("--dry-run", dest="dry_run", action="store_true", help="check every row and show what would change; write nothing")
-    sp = pj.add_parser("source", help="add a source: doc, tracker, repo, chat, memory, or url")
+    sp = pj.add_parser("source", help="add a doc, tracker, repo, chat, memory, or URL source, or remove one")
     sp.add_argument("name")
-    sp.add_argument("kind")
-    sp.add_argument("ref")
+    sp.add_argument("kind", nargs="?")
+    sp.add_argument("ref", nargs="?")
+    removal = sp.add_mutually_exclusive_group()
+    removal.add_argument("--undo-remove", metavar="TOKEN", help="restore the last removed source using its undo token")
+    removal.add_argument("--remove", metavar="REF", help="remove the exact saved ref and print its undo command")
     sp = pj.add_parser("check", help="stamp checked_at now on one source (by ref) or all")
     sp.add_argument("name")
     sp.add_argument("ref", nargs="?")

@@ -845,6 +845,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Acceptance criteria**:
   - Given a project, when I add sources and run `work project check <name> [<ref>]`, then `checked_at` (UTC) is stamped on one source or all of them, with an optional one-line status.
   - Given `--stale-after 7d`, when a source was never checked or is older than 7 days, then `show`, `list`, `checkup`, `day next`, and `work focus` (and the Dashboard) list it first.
+  - Removing one exact source drops it from the watch list. The printed undo command restores its position, check status and reference setting until the next removal in that project. Links with a path starting in `/pages/` keep the full URL.
   - Given an unknown project or a duplicate source, when I run a command, then it refuses and names the fix.
   - Given the record, when it is on disk, then it is encrypted at rest and holds pointers and dates only.
   - Given `--memory` naming an agent memory index (`MEMORY.md`), when I add the project, then it refuses and suggests `<project>-research-log.md`; a folder gets that log; checkup flags old records that point at an index.

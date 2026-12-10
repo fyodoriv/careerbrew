@@ -251,6 +251,13 @@ fn work_project_absorb_links_files_and_repos_natively() {
             "work",
             "project",
             "absorb",
+            "alpha",
+            "https://github.example.com/pages/demo/issues/42/report.html?q=1#section",
+        ],
+        &[
+            "work",
+            "project",
+            "absorb",
             "https://github.com/example/beta/pull/12/files",
         ],
         &[

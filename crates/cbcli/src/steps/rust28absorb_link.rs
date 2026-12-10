@@ -90,6 +90,7 @@ fn github_item(reference: &str) -> Option<Option<Vec<String>>> {
     let p = parts(u.path);
     let github = host == "github.com" || host.starts_with("github.");
     let item = github
+        && !u.path.starts_with("/pages/")
         && p.len() >= 4
         && matches!(p[2], "pull" | "issues")
         && !p[3].is_empty()
@@ -144,6 +145,9 @@ fn browse_key(path: &str) -> Option<String> {
 /// The `"://" in r` branch of `research.detect`.
 fn detect_link(r: &str) -> Option<(&'static str, String)> {
     let u = urlsplit(r)?;
+    if u.path.starts_with("/pages/") {
+        return Some(("url", r.to_owned()));
+    }
     if let Some(key) = browse_key(u.path) {
         return Some(("tracker", key));
     }

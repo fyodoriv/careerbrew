@@ -61,6 +61,7 @@ pub fn github_item(reference: &str) -> Option<Vec<String>> {
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>();
     if (host == "github.com" || host.starts_with("github."))
+        && !url.path.starts_with("/pages/")
         && parts.len() >= 4
         && matches!(parts[2], "pull" | "issues")
         && parts[3].chars().all(careerbrew_policy::text::is_digit)
@@ -90,6 +91,9 @@ pub fn detect(reference: &str) -> Result<(String, String)> {
     }
     if raw.contains("://") {
         let url = split_url(raw).ok_or_else(|| read_error("invalid URL"))?;
+        if url.path.starts_with("/pages/") {
+            return Ok(("url".into(), raw.into()));
+        }
         if let Some(found) = Regex::new(r"/browse/([A-Z][A-Z0-9]+-\d+)")
             .unwrap()
             .captures(url.path)

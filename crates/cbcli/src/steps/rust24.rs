@@ -664,6 +664,9 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 const SOURCE_KINDS: &[&str] = &["doc", "tracker", "repo", "chat", "memory", "url"];
 
 fn project_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if args.text("remove").is_some() || args.text("undo_remove").is_some() {
+        return None;
+    }
     printable_name(args)?;
     let kind = args.text("kind")?;
     args.text("ref")?;

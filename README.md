@@ -215,7 +215,9 @@ uv run careerbrew checklist            # getting started: the first steps for a 
 uv run careerbrew work task "Tell the repo owner about the file" --why "..." --link https://... --link 'ticket=https://...'   # --link repeats (LABEL=URL names one); Dashboard, Today, and Week show each as a link that opens in a new tab, and the why's URLs too; a value that is not a full http(s):// URL warns and shows as text
 uv run careerbrew work impact t3 --expect "fewer failed exports" --who support --metric "failed exports per day"   # at the start; at delivery: --result "40 to 3 per day" --evidence https://... (or --not-sure); the daily update and promo evidence read it
 uv run careerbrew work project add <name> --memory <notes folder or file> --stale-after 7d   # track a long-lived project (a folder gets <name>-research-log.md; a MEMORY.md index is refused)
+uv run careerbrew work project source <name> --remove <ref>    # exact saved ref; prints an undo command for this project’s latest removal
 uv run careerbrew work project source <name> tracker PROJ-123   # doc | tracker | repo | chat | memory | url
+# A link whose path starts with /pages/ keeps its full URL, including query and fragment.
 uv run careerbrew work project reference <name> <ref> [--off]   # reference-only: never read, never stale (a Google, Outlook, or Slack link that opens a sign-in page is one already); --off tracks it again
 uv run careerbrew work project import team-goals.csv [--dry-run]   # add or update many projects from a sheet: columns name, title, group, parent, links, trackers (a CSV download is the recommended way; JSON works too; a Google Sheets link only when the sheet's owner and your company policy allow it); one bad row writes nothing
 uv run careerbrew work project set <name> --parent <project> --link <project> [--unlink <project>] [--group <label>]   # relate projects; `none` clears a value; a loop or an unknown name is refused
