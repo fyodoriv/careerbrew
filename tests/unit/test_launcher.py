@@ -2,6 +2,7 @@
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,6 +22,16 @@ def test_the_launcher_prints_its_checkout_and_runs_careerbrew_there(tmp_path):
     where = subprocess.run([str(launcher), "where"], capture_output=True, text=True, timeout=10)
     assert where.stdout.strip() == str(ROOT)
     assert 'uv run --project "$root" careerbrew' in launcher.read_text()
+
+
+def test_console_script_prints_its_checkout_from_another_directory(tmp_path):
+    console = Path(sys.executable).with_name("careerbrew")
+    data = tmp_path / "data"
+    env = {**os.environ, "HOME": str(tmp_path), "CAREERBREW_HOME": str(data)}
+    result = subprocess.run([str(console), "where"], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == f"{ROOT}\n"
+    assert not data.exists()
 
 
 def test_a_linked_worktree_does_not_take_over_the_launcher(tmp_path):
