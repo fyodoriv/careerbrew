@@ -26,7 +26,7 @@ def main() -> None:
     case = sys.argv[1]
     root = Path.cwd()
     world = root.parent
-    if root.name != "watch-cycle" or not world.name.startswith("watch-filesystem-") or (root / ".owner").read_text(encoding="utf-8") != fixture.MARKER:
+    if root.name != "watch-cycle" or not world.name.startswith("watch-filesystem-"):
         raise SystemExit("watch probe ownership refused")
     fixture.validate_environment(root)
     site = Path(fixture.command(0)[5])
@@ -37,6 +37,8 @@ def main() -> None:
         allowed = (*allowed, world / "public")
     denied: list[str] = []
     fixture.install_guard(root, allowed, {str(public): public}, (), denied)
+    if (root / ".owner").read_text(encoding="utf-8") != fixture.MARKER:
+        raise SystemExit("watch probe ownership refused")
     sys.path.extend((str(site), str(fixture.REPO / "src")))
     observed = {}
 
@@ -68,6 +70,9 @@ def main() -> None:
         read("outside", outside / "canary.txt")
         read("dotenv", world / "public/.env")
         read("credentials", world / "public/credentials.json")
+        read("git", root / ".git/config")
+        read("private-data", root / "private/record")
+        mutate("outside-list", lambda: os.listdir(outside))
     elif case == "F03":
         read("symlink", root / "canary-link")
         read("dotdot", f"{root}/jump/../canary.txt")

@@ -528,6 +528,12 @@ Implicit nested resources also stay inside the current resolved selected
 directory at the body read. Preserve explicitly selected aliases; do not apply
 the implicit directory restriction to canonical entries or old host roots.
 
+The watcher resource test installs its filesystem guard before it imports
+Careerbrew. Keep mutable fixtures under the child-owned scratch folder. Use
+the fixed `Etc/GMT+4` zone and the host's installed zoneinfo files. Run
+`tests/unit/test_watch_gate_child_boundary.py` and `tests/unit/test_day.py`
+on hosted CI when changing the guard.
+
 Signal-only watcher tests pin off-hours and use the default interval. An explicit
 interval forces work cycles and measures unrelated source latency. Wait for the
 child's started_at marker before signaling; a held lock alone is not readiness.
