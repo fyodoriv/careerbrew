@@ -185,7 +185,7 @@ uv run careerbrew ops run scan        # any career-ops script; `ops mode oferta`
 uv run careerbrew jobs strategy        # the season plan from your career-ops reports -> private/out/strategy.md
 uv run careerbrew jobs choose 001 target   # you choose a career-ops report for a tier; careerbrew never chooses
 uv run careerbrew jobs plan            # the dated 13-week search plan (at most 8 h a week) and its run page
-uv run careerbrew jobs week            # hours, funnel and practice against your last search, with pivot lines
+uv run careerbrew jobs week            # hours, funnel and practice against your last search, with pivot lines; a saved job-switch plan sets the target
 uv run careerbrew jobs metric hours-per-offer   # one number; the last line is the number (for indie measure)
 uv run careerbrew career gain add --stage screen --tool careerbrew --how "..." --evidence <pointer> --spend-usd 80   # a career gain one of your tools led to
 uv run careerbrew career gain judge    # 3 blind judges: would it have happened in the same time without the tool?

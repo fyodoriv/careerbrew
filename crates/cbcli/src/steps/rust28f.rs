@@ -16,6 +16,10 @@
 //!   a corporate machine, and any value Python would read or print in a way
 //!   this module does not copy byte for byte (a non-ISO date Python still
 //!   parses, a non-ASCII company, a float outside the plain `repr` range).
+//! - a folder with a saved job-switch plan (`out/reports/job-switch-*.json`):
+//!   its weeks set the hours and weeks target (issue 534), and reading that
+//!   plan stays Python (`center.switch`). Without one the target is 3x the
+//!   baseline and `target_source` is "factor".
 //!
 //! Every refusal comes before any write.
 use super::rust18::{ok, py_now, py_now_utc, read_map_yaml, zone_name};
@@ -834,6 +838,23 @@ fn tutor_blank(ctx: &Ctx) -> Option<()> {
     Some(())
 }
 
+/// A folder with a saved job-switch plan: its target comes from
+/// `center.switch`, which stays Python.
+fn switch_blank(ctx: &Ctx) -> Option<()> {
+    let dir = ctx.root.join("out").join("reports");
+    if !dir.exists() {
+        return Some(());
+    }
+    for entry in std::fs::read_dir(&dir).ok()? {
+        let name = entry.ok()?.file_name();
+        let name = name.to_str()?;
+        if name.starts_with("job-switch-") && name.ends_with(".json") {
+            return None;
+        }
+    }
+    Some(())
+}
+
 /// `_started()`: the set day, else the first logged day, else today.
 fn started(s: &Settings, rows: &[LogRow], today: i64) -> i64 {
     if let Some(d) = s.started {
@@ -861,6 +882,7 @@ fn pct(value: f64, base: f64) -> f64 {
 /// `search.compute()` with empty tutor clocks.
 fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
     tutor_blank(ctx)?;
+    switch_blank(ctx)?;
     let s = settings(io)?;
     let today = today(ctx)?;
     let logs = log_rows(io)?;
@@ -1003,6 +1025,7 @@ fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
                 ("weeks", J::Float(bw)),
                 ("target_hours", J::Float(py_round(bh / TARGET_FACTOR, 1))),
                 ("target_weeks", J::Float(py_round(bw / TARGET_FACTOR, 1))),
+                ("target_source", J::str("factor")),
                 ("pivot_hours", J::Float(py_round(bh / PIVOT_FACTOR, 1))),
                 ("pivot_weeks", J::Float(py_round(bw / PIVOT_FACTOR, 1))),
             ]),

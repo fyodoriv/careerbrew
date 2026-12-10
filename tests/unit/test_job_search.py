@@ -247,3 +247,66 @@ def test_income_per_hour_from_the_cli_ends_with_the_number(capsys):
     _prefs({"current_pay_cad_year": [90000, 110000], "current_hours_week": 40})
     assert cli.main(["jobs", "metric", "income-per-hour"]) == 0
     assert capsys.readouterr().out.strip().splitlines()[-1] == "52.08", "100000 / 1920 h, rounded to cents"
+
+
+# ---------- issue 534: the hours and weeks target comes from the saved job-switch plan ----------
+
+
+def _switch_plan(weeks: int, hours: object, day: str = "2026-11-30") -> None:
+    from careerbrew import paths
+
+    folder = paths.data_root() / "out" / "reports"
+    folder.mkdir(parents=True, exist_ok=True)
+    rows = [{"week": n, "date": date.fromordinal(date.fromisoformat(START).toordinal() + 7 * (n - 1)).isoformat(), "stage": "Study", "hours": hours} for n in range(1, weeks + 1)]
+    (folder / f"job-switch-{day}.json").write_text(json.dumps({"version": 1, "companies": [], "weeks": rows}), encoding="utf-8")
+
+
+def test_a_saved_plan_of_24_weeks_at_5_hours_sets_the_target_in_the_metric_json(capsys):
+    from careerbrew import cli
+
+    search.start(START)
+    _switch_plan(24, 5)
+    assert cli.main(["jobs", "metric", "hours-per-offer", "--json"]) == 0
+    got = json.loads(capsys.readouterr().out)["baseline"]
+    assert (got["target_hours"], got["target_weeks"], got["target_source"]) == (120, 24, "plan")
+    assert (got["pivot_hours"], got["pivot_weeks"]) == (117, 19.5), "the pivot stays 2x the baseline"
+
+
+def test_with_no_saved_plan_the_target_stays_3x_the_baseline(capsys):
+    from careerbrew import cli
+
+    search.start(START)
+    assert cli.main(["jobs", "metric", "hours-per-offer", "--json"]) == 0
+    got = json.loads(capsys.readouterr().out)["baseline"]
+    assert (got["target_hours"], got["target_weeks"], got["target_source"]) == (78, 13, "factor")
+
+
+def test_a_plan_week_with_no_hours_keeps_the_3x_target():
+    search.start(START)
+    _switch_plan(24, None)
+    b = search.compute(date(2026, 12, 3))["baseline"]
+    assert (b["target_hours"], b["target_weeks"], b["target_source"]) == (78, 13, "factor")
+
+
+def test_the_week_page_and_the_target_lines_use_the_saved_plans_target():
+    from careerbrew import runs
+
+    search.start(START)
+    _switch_plan(24, 5)
+    search.log_hours(16, "prep", "2026-12-01")
+    got = search.compute(date(2027, 3, 8))  # week 15: past the 3x week 13, inside the plan's 24 weeks
+    lines = {x["id"]: x for x in got["lines"]}
+    assert lines["past-target"]["tripped"] is False and lines["past-target"]["from_week"] == 25
+    assert lines["past-target"]["rule"] == "past week 24 with no offer: the saved plan's target is missed"
+    assert lines["past-target-hours"]["rule"] == "over 120 h with no offer: the saved plan's hours target is missed"
+    page = runs.search_week(got)
+    [hours] = [i for i in page.done if i.id == "hours"]
+    [weeks] = [i for i in page.done if i.id == "weeks"]
+    assert "target 120 from the saved plan" in hours.label and "target 24 from the saved plan" in weeks.label
+    assert center_target_total() == 120, "the command center shows the same target"
+
+
+def center_target_total():
+    from careerbrew.jobs import center
+
+    return center.build(date(2027, 3, 8))["hours"]["target_total"]

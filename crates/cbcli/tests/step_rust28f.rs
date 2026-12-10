@@ -269,3 +269,37 @@ fn tutor_data_and_odd_rows_refuse() {
         "metric corporate",
     );
 }
+
+#[test]
+fn a_saved_job_switch_plan_refuses() {
+    // Issue 534: a saved plan's weeks set the target; reading it stays Python.
+    strict(NOW);
+    let plan = home(
+        "rust28f-switch",
+        &[
+            ZONE,
+            PLAIN,
+            SETTINGS,
+            (
+                "out/reports/job-switch-2026-11-02.json",
+                "{\"version\": 1, \"companies\": [], \"weeks\": [{\"week\": 1, \"date\": \"2026-11-02\", \"hours\": 5}]}",
+            ),
+        ],
+    );
+    refused(
+        &plan,
+        &["jobs", "metric", "hours-per-offer", "--json"],
+        "metric switch plan",
+    );
+    refused(&plan, &["jobs", "week", "--json"], "week switch plan");
+    let other = home(
+        "rust28f-other-report",
+        &[
+            ZONE,
+            PLAIN,
+            SETTINGS,
+            ("out/reports/job-trends-2026-11-02.html", ""),
+        ],
+    );
+    every_metric(&other, "metric other report");
+}

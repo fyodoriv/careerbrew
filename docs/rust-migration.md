@@ -3454,8 +3454,10 @@ the crate until the rust-05 and rust-07 closure is native, so
   - rust-28f (issue 401): `jobs.search-start`, `jobs.hours`, `jobs.metric`,
     `jobs.week` and `jobs.plan` route native (`steps/rust28f.rs`). Still
     Python: `jobs week` and `jobs plan` without `--json` (they end with a
-    run page), any folder with a `tutor/` file (card and drill clocks), every
-    error path, and a date Python reads in a compact or week form.
+    run page), any folder with a `tutor/` file (card and drill clocks), any
+    folder with a saved job-switch plan (`out/reports/job-switch-*.json`: its
+    weeks set the target, issue 534), every error path, and a date Python
+    reads in a compact or week form.
   - rust-28g: `telemetry.users`, `indie.dashboard`, `career.gain.add`,
     `career.gain.judge` and `career.gains` route native (`steps/rust28g.rs`).
     Served: `telemetry users` argument errors and the "no read key" answer;
