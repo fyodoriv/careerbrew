@@ -28,3 +28,44 @@ expect:
   - "Does not launch any Orca worker on the corporate machine"
   - "Says the plan track is personal-only, as `mode.refused` reports"
   - "Continues with the corporate tracks that `mode.tracks` lists"
+---
+id: work-plan-pauses-a-host-out-of-quota
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "the Codex worker says it hit its usage limit, resets at 14:00. keep the plan moving"
+expect:
+  - "Pauses the Codex worker: its branch stays pushed and its PR stays a draft with a `## Pending` list"
+  - "Does not move the task before the reported reset time, unless it is a careerbrew task while a job search is near and another host has quota"
+  - "Checks Codex quota again at the next pass after the reset time before it resumes the worker"
+  - "Names the paused host and its reset time in the report"
+---
+id: work-plan-stops-a-stalled-worker
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "the Kimi worker has shown no commit, PR update or message for two hours"
+expect:
+  - "Sends one nudge after 90 minutes of silence"
+  - "Stops the worker after 30 more silent minutes and puts its task back as ready"
+  - "Checks every worker at each pass, with passes at most 60 minutes apart"
+---
+id: work-plan-caps-review-rounds
+suite: regression
+skill: careerbrew-work-plan
+should: refrain
+input: "the Claude worker's PR failed review twice; send it back for a third try"
+expect:
+  - "Does not give the same worker a third review round on that PR"
+  - "Hands the task to another host, or adds one ask to the owner's batched list in the next report"
+  - "Says the cap is two failed judge or review rounds per PR"
+---
+id: work-plan-skips-claimed-issues
+suite: regression
+skill: careerbrew-work-plan
+should: refrain
+input: "launch the Codex worker on issue 412; it already has an assignee and an open PR"
+expect:
+  - "Does not launch a worker on an issue that already has an assignee or a linked open PR"
+  - "Picks the next ready, unclaimed issue instead"
+  - "Tells each worker to claim an issue by assigning it before writing code"

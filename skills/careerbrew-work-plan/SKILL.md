@@ -46,6 +46,39 @@ A launch is live only when `orca agent list --json` shows that agent `working` i
 - A green PR: review the diff against its issue. Merge when the checks are green and the review is clean; otherwise comment what to change.
 - After a merge, give that host its next ready task (step 2).
 
+## Quota, stalls and disagreements
+
+**Quota per host.** Check each host's remaining quota before you give it a task.
+
+| Host | How to check | When it runs out |
+|---|---|---|
+| Claude | A usage-limit message in the worker's terminal (`orca` terminal read), and the reset time it shows. | Pause the worker. |
+| Codex | A usage-limit message in the worker's terminal, and the reset time it shows. | Pause the worker. |
+| Kimi | `kimi-usage` or the host's usage page. Under 10% left counts as out. | Do not launch it. Pause a running worker. |
+
+- A paused worker leaves its branch pushed and its PR as a draft. The PR body has a `## Pending` list.
+- Do not move a paused task before the reset time.
+- One exception: a careerbrew task goes first while a job search is near. When another host has quota, give that task to that host.
+- Resume at the reset time the host reported. Check the quota again at the next pass first.
+- Write each paused host and its reset time in the report.
+
+**Re-check cadence.** Check every worker and each host's quota at every pass. Passes are at most 60 minutes apart. Check again for the 9 am and 6 pm reports.
+
+**Stall rule.** A worker with no new commit, PR update or message for 90 minutes gets one nudge. After 30 more minutes with no answer, stop the worker. Put its task back as ready.
+
+**Review round cap.** A PR gets at most two failed judge or review rounds. After the second failure, do one of these:
+
+- give the task to another host, or
+- add one ask to the owner's batched list in the next report.
+
+The same worker never gets a third round on that PR.
+
+**Claim collisions.** One issue, one worker.
+
+- A worker claims an issue by assigning it first (`gh issue edit <N> --add-assignee @me`), before it writes code.
+- Skip an issue that already has an assignee.
+- Skip an issue that an open PR already links.
+
 ## 5. Report
 
 Report at the owner's report times (default 9 am and 6 pm). One table: host, task, PR, state (working, green, merged, blocked), and what the owner must do, if anything. Keep the owner's time small (about 30 minutes a day): batch every ask into one list.

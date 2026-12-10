@@ -59,8 +59,31 @@ Run these once, on the personal machine, before the first scan.
    - `compensation.minimum`: your walk-away number (careerbrew's pay check reads it too).
 6. Run a first scan with `uv run careerbrew ops run scan`, then score the
    results with the `oferta` mode. careerbrew ranks them in the job-switch plan.
+7. Start the search clock. Job-search prep starts in January 2027 (owner
+   answer). Set week 1 and the baseline:
+   `uv run careerbrew jobs search-start --date 2027-01-04 --baseline-hours <h> --baseline-weeks <w>`.
+   The baseline is your last search: the hours and calendar weeks it took to
+   an offer. Without the two flags, careerbrew uses 234 h and 39 weeks. These
+   defaults are an estimate of the owner's last search until the owner
+   confirms them.
+8. Write the dated week plan: `uv run careerbrew jobs plan --start 2027-01-04`.
 
 career-ops never submits an application. You send each one yourself.
+
+The owner's "about 30 min a day" answer is time for overseeing the agent
+fleet. It is not job-search time. Job-search hours per week are still an open
+question.
+
+### Open questions for you
+
+Answer these once. Each one changes the plan or the scan.
+
+- **Baseline**: the real hours and calendar weeks of your last search, to an
+  offer (`--baseline-hours`, `--baseline-weeks`).
+- **Target**: the roles and the level you aim for.
+- **Pace**: job-search hours per week (`jobs search-start --hours-per-week`).
+- **Salary floor**: your walk-away number (`compensation.minimum`).
+- **Week 1**: the first day of week 1 (`--date`; the plan above assumes 2027-01-04).
 
 ## Keep it integrated
 
