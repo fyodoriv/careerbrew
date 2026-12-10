@@ -5,6 +5,14 @@ runners ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
 **The hosted checks are the merge gate.** A pull request merges when
 they are green. Nobody waits for a full gate on their own machine.
 
+## Local gate queue
+
+When installed, `heavy-run` should take one slot per direct invocation of
+`scripts/check.sh` or `scripts/e2e.sh`. A nested gate with `HEAVY_RUN_HELD`
+set should take zero additional slots. Help and `scripts/check.sh inputs`
+should also take zero slots. Without `heavy-run`, both scripts run directly.
+The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
+
 ## What runs
 
 | Check | Runner | Commands |
