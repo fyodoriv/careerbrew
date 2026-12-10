@@ -49,6 +49,9 @@ that `rust-toolchain.toml` pins, gitleaks (a pinned release with a checked
 SHA-256), and Playwright's Chromium. Then it runs the same two commands a
 contributor runs.
 
+Both the gate parts and public-readiness retry a failed gitleaks download up to
+five times, waiting five seconds between attempts. This includes HTTP 618 errors.
+
 The uv step pins the exact Python version, because the frozen HTTP reference
 of the Rust capture tests holds it in a `Server` header
 (`tests/unit/test_hosted_ci.py` keeps the two equal). The uv cache is off, so
