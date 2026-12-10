@@ -310,3 +310,28 @@ def center_target_total():
     from careerbrew.jobs import center
 
     return center.build(date(2027, 3, 8))["hours"]["target_total"]
+
+
+def test_jobs_plan_uses_the_saved_strategy_schedule(capsys):
+    from datetime import timedelta
+
+    from careerbrew import cli, paths
+
+    search.start(START)
+    first = date(2027, 1, 4)
+    weeks = [{"week": i + 1, "date": (first + timedelta(weeks=i)).isoformat(), "hours": 4 if i < 8 else 3, "stage": "private-stage-canary"} for i in range(34)]
+    store.write_json(paths.sub("out", "reports", "job-switch-2026-12-01.json"), {"version": 1, "companies": [], "weeks": weeks})
+    assert cli.main(["jobs", "plan", "--json"]) == 0
+    out = capsys.readouterr().out
+    got = json.loads(out)
+    assert (len(got["weeks"]), got["total_hours"]) == (34, 110)
+    assert [(w["from"], w["hours"]) for w in got["weeks"]] == [(w["date"], w["hours"]) for w in weeks]
+    assert "private-stage-canary" not in out
+    assert all("apply" not in json.dumps(w) for w in got["weeks"] if w["from"] < "2027-04-01")
+
+
+def test_unlogged_weeks_are_never_reported_as_done():
+    from careerbrew import runs
+
+    page = runs.search_plan(search.build_plan(START))
+    assert not any(item.id.startswith("week-") for item in page.done)
