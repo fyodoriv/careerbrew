@@ -19,6 +19,10 @@ on:
         description: the e2e share i/n (E2E_SHARD), empty when the part runs no e2e
         type: string
         default: ""
+      rust_suite:
+        description: Rust package selection for a macOS native part
+        type: string
+        default: ""
       gitleaks_asset:
         type: string
         required: true
@@ -128,6 +132,7 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Gate part (scripts/check.sh)
         env:
+          RUST_TEST_SUITE: ${{ inputs.rust_suite }}
           CHECK_STEPS: ${{ inputs.steps }}
           E2E_SHARD: ${{ inputs.shard }}
           # xtask/tests/resources.rs appends its calibration lines here (docs/rust-migration.md).
