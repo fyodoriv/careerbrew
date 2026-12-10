@@ -13,6 +13,14 @@ they are green. Nobody waits for a full gate on their own machine.
 | `gate (macos-15)` | `macos-15` | the same four parts on macOS |
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
 
+## Repeat the control inventory on macOS
+
+Run `gh workflow run control-inventory-repeat.yml --ref <branch>` to check
+the sign-in flake from #329 on a branch. Four macOS jobs each repeat the
+personal and corporate inventories five times, using synthetic data and zero
+Playwright retries. All four jobs must pass to record 20 clean repeats.
+The ordinary PR gate still runs the inventory once per machine role.
+
 ## Parallel parts
 
 Each OS runs the gate as four parts at the same time

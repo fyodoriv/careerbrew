@@ -1,0 +1,52 @@
+name: Issue 329 control inventory measurement
+on: workflow_dispatch
+permissions:
+  contents: read
+env:
+  CAREERBREW_POSTHOG_KEY: ""
+jobs:
+  inventory:
+    runs-on: macos-15
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        batch: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+          python-version: "3.12.16"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Python packages (the seeded server)
+        run: uv sync --locked
+
+      - name: Web app
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build
+
+      # A hung apt or download once held a gate part for its whole 60-minute
+      # limit. Each try gets 10 minutes; a failed or stuck first try runs once more.
+      - name: Playwright browser (Chromium), as in the gate
+        id: browser
+        working-directory: web
+        timeout-minutes: 10
+        continue-on-error: true
+        run: npx playwright install --with-deps chromium
+
+      - name: Playwright browser (Chromium), as in the gate, second try
+        if: steps.browser.outcome != 'success'
+        working-directory: web
+        timeout-minutes: 10
+        run: npx playwright install --with-deps chromium
+      - name: Five independent repeats per batch
+        working-directory: web
+        run: npx playwright test e2e/controls.spec.ts --repeat-each 5 --reporter=line
