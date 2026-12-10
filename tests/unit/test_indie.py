@@ -104,6 +104,26 @@ def test_an_active_bet_gets_a_session_and_its_first_unblocked_task():
     assert top["next"]["id"] == "open-alpha" and top["next"]["priority"] == "P1"
 
 
+def test_active_bet_prefers_its_first_open_unblocked_task(apps):
+    indie.scan()
+    _activate("alpha")
+    queue = apps / "alpha" / "TASKS.md"
+    queue.write_text(
+        "## P0\n- [ ] Project work\n  - **ID**: general\n"
+        "- [x] Finished\n  - **ID**: finished\n  - **Bet**: alpha\n"
+        "- [ ] Another bet\n  - **ID**: other\n  - **Bet**: alpha-two\n"
+        "- [ ] Waiting\n  - **ID**: waiting\n  - **Bet**: alpha\n  - **Blocked by**: owner\n"
+        "## P1\n- [ ] First matching task\n  - **Bet**: alpha\n  - **ID**: sample\n"
+        "- [ ] Later matching task\n  - **ID**: later\n  - **Bet**: alpha\n",
+        encoding="utf-8",
+    )
+    action = _plan()["bets"][0]["next"]
+    assert action["id"] == "sample"
+    assert action["priority"] == "P1"
+    queue.write_text(queue.read_text(encoding="utf-8").replace("**Bet**: alpha\n", "**Bet**: beta\n"), encoding="utf-8")
+    assert _plan()["bets"][0]["next"]["id"] == "general"
+
+
 def test_the_plan_carries_the_attention_legend_and_no_name_colors():
     indie.scan()
     _activate("alpha")
