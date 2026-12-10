@@ -1,9 +1,4 @@
-"""Every careerbrew action runs three ways: CLI, agents, and the web app (goal 2026-10-20).
-
-The registry is generated from the CLI parser. This file fails when a command misses a path:
-not in the registry, not in the agent catalog, not runnable from the web app without a written
-terminal-only reason, or the agent command does not point at the catalog.
-"""
+"""CLI commands and web-only actions share the agent catalog and web forms."""
 
 import argparse
 import json
@@ -26,7 +21,7 @@ def _cli_leaves() -> set[str]:
 def test_every_cli_command_is_an_action_with_a_ui_path_or_a_reason():
     cat = {a["name"]: a for a in actions.catalog()}
     leaves = _cli_leaves()
-    assert leaves == set(cat), "registry = CLI leaves, nothing missing, nothing extra"
+    assert set(cat) == leaves | actions.WEB_ACTIONS.keys()
     for name, a in cat.items():
         assert a["ui"] or a["terminal_only"], f"{name}: runs in the web app or names why it cannot"
     assert set(actions.TERMINAL_ONLY) <= leaves, "no stale terminal-only entries"
@@ -37,7 +32,7 @@ def test_every_cli_command_is_an_action_with_a_ui_path_or_a_reason():
 def test_agents_get_the_same_catalog(capsys):
     assert main(["actions", "--json"]) == 0
     agent = {a["name"] for a in json.loads(capsys.readouterr().out)}
-    assert agent == _cli_leaves()
+    assert agent == _cli_leaves() | actions.WEB_ACTIONS.keys()
     cmd = (ROOT / "commands" / "careerbrew.md").read_text()
     assert "careerbrew actions" in cmd, "the /careerbrew agent command points agents at the catalog"
 
@@ -45,7 +40,7 @@ def test_agents_get_the_same_catalog(capsys):
 def test_web_app_lists_every_action(home):
     from careerbrew import server
 
-    assert {a["name"] for a in server.actions_view()["actions"]} == _cli_leaves()
+    assert {a["name"] for a in server.actions_view()["actions"]} == _cli_leaves() | actions.WEB_ACTIONS.keys()
 
 
 def test_the_catalog_builds_no_parser_and_a_web_run_builds_it_once(home, monkeypatch):
@@ -68,7 +63,7 @@ SAFE_SKIP = {"day.watch"}  # needs an argument; covered by test_day.py
 
 
 def test_confirmation_supplies_each_confirmed_yes_flag():
-    names = {a["name"] for a in actions.catalog() if a["confirm"] and any(arg["name"] == "yes" and arg["flag"] == "--yes" and arg["kind"] == "flag" for arg in a["args"])}
+    names = {a["name"] for a in actions.catalog() if "route" not in a and a["confirm"] and any(arg["name"] == "yes" and arg["flag"] == "--yes" and arg["kind"] == "flag" for arg in a["args"])}
     assert len(names) == 10
     assert names == actions.YES_FROM_CONFIRM
 

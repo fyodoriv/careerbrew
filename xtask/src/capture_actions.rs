@@ -1129,10 +1129,24 @@ fn validate_schema(text: &str) -> Result<(), String> {
             .as_str()
             .filter(|name| !name.is_empty())
             .ok_or("invalid action name")?;
-        if object.keys().map(String::as_str).collect::<Vec<_>>() != keys("action_keys")
+        let command = if let Some(route) = object.get("route") {
+            let path = format!("/api/actions/{name}");
+            if route.as_str() != Some(path.as_str()) || action["ui"] != true {
+                return Err("web action route differs".into());
+            }
+            format!("POST {path}")
+        } else {
+            format!("careerbrew {}", name.replace('.', " "))
+        };
+        let base_keys: Vec<_> = object
+            .keys()
+            .map(String::as_str)
+            .filter(|key| *key != "route")
+            .collect();
+        if base_keys != keys("action_keys")
             || !names.insert(name)
             || !action["help"].is_string()
-            || action["command"] != format!("careerbrew {}", name.replace('.', " "))
+            || action["command"] != command
             || !action["ui"].is_boolean()
             || !["agent_note", "confirm", "terminal_only"]
                 .iter()
