@@ -3295,27 +3295,24 @@ def cmd_day_check(a: argparse.Namespace) -> int:
         plan = workday_plan.build()
         declared = plan["steps"]
         findings = workflow_check.plugin_preflight(declared, show=may_show_business())
-        if findings:
-            if a.json:
-                print(json.dumps({"preflight": findings, "ready": []}))
-            else:
-                for finding in findings:
-                    say(finding)
-            return 1
         got = gate.check(declared)
         from .workday import stages as workday_stages
         from .workday import status as workday_status
 
-        got["ready"] = workday_stages.ready(declared, workday_status.rows([s["step"] for s in declared]))
+        got["ready"] = [] if findings else workday_stages.ready(declared, workday_status.rows([s["step"] for s in declared]))
     except StepError as e:
         return _workday_fail(str(e), "US-100")
     wrap_up = plan.get("wrap_up", {})
     held = wrap_up.get("phase") == "held"
+    if findings:
+        got["preflight"] = findings
     if a.json:
         if held:
             got["wrap_up"] = wrap_up
         print(json.dumps(got))
-        return 0
+        return int(bool(findings))
+    for finding in findings:
+        say(finding)
     limits = {s["step"]: s["timeout"] for s in declared}
     for step in got["retry"]:
         say(f"  {step} timed out after {limits[step]} min: retry {gate.MAX_ATTEMPTS} of {gate.MAX_ATTEMPTS} (run {step} again)")
@@ -3325,7 +3322,7 @@ def cmd_day_check(a: argparse.Namespace) -> int:
         say("automatic day end is paused. Resume with careerbrew day wrap --at HH:MM.")
     say("ready: " + (", ".join(got["ready"]) or "none"))
     say(f"work day check: {got['checked']} running, {len(got['retry'])} to retry, {len(got['failed'])} failed after a timeout")
-    return 0
+    return int(bool(findings))
 
 
 def cmd_day_start(a: argparse.Namespace) -> int:
