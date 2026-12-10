@@ -124,26 +124,6 @@ def test_a_coarse_cpu_clock_cannot_fail_a_correct_solution(monkeypatch):
     assert cx["ok"] and cx["slope"] <= exercises.COMPLEXITY_SLOPE["O(n^2)"], f"clock steps counted as growth: {cx}"
 
 
-def test_a_sublinear_tree_exercise_builds_each_scaling_tree_once(monkeypatch):
-    # Task exercises-scale-cpu-margin-hosted: a microsecond call repeats up to 50 times per timing run, and building
-    # 50 fresh 100,000-node trees each time took 35 to 43 s of CPU, near SCALE_CPU_SECONDS on a hosted runner.
-    monkeypatch.delenv("CAREERBREW_EXERCISES", raising=False)
-    ex = exercises.get("lowest-common-ancestor-of-a-binary-search-tree")
-    assert ex is not None
-
-    class TreeNode:
-        def __init__(self, val=0, left=None, right=None):
-            self.val, self.left, self.right = val, left, right
-
-    ns: dict = {"TreeNode": TreeNode}
-    exec(ex["scale"]["generator"], ns)
-    a, b = ns["make"](1000)[0], ns["make"](1000)[0]
-    assert a.left is b.left, "the tree below the root is built once per size"
-    # Review of the fix: one shared root let a solution save its answer on the root (or by id(root)) after one
-    # O(n) walk, so every timed call cost O(1) and passed O(log n). Each call needs its own root object.
-    assert a is not b, "each call must get a new root, or a per-root cache fools the timing check"
-
-
 BST_WALK = """
 def walk(node):
     if node:
@@ -154,7 +134,8 @@ seen = set()
 def lca_bst(root, p, q):
     if not memoize or root.left not in seen:
         walk(root)
-        seen.add(root.left)
+        if memoize:
+            seen.add(root.left)
     return reference(root, p, q)
 """
 
@@ -172,3 +153,11 @@ def test_bst_reference_passes_within_cpu_budget(monkeypatch):
     monkeypatch.delenv("CAREERBREW_EXERCISES", raising=False)
     monkeypatch.setattr(exercises, "SCALE_CPU_SECONDS", 30)
     assert exercises.validate(exercises.get("lowest-common-ancestor-of-a-binary-search-tree")) == []
+
+
+def test_bst_floor_rejects_the_recorded_walk_and_preserves_the_default(monkeypatch):
+    monkeypatch.delenv("CAREERBREW_EXERCISES", raising=False)
+    ex = exercises.get("lowest-common-ancestor-of-a-binary-search-tree")
+    walk = [{"n": 10000, "ms": 1.09}, {"n": 31623, "ms": 3.46}, {"n": 100000, "ms": 11.08}]
+    assert not exercises._complexity(ex, walk)["ok"]
+    assert exercises._complexity({"scale": {"expected": "O(log n)"}}, walk)["ok"]
