@@ -893,7 +893,7 @@ fn indie_measure(args: &Parsed, files: &Files) -> Option<Outcome> {
     };
     if value.is_none() && plain_map(&b) && get(&b, "measure").is_none_or(falsy) {
         files.touch("indie")?;
-        return indie_error(&format!("bet {ident} has no measure command: pass --value, or set one with careerbrew indie bet {ident} --measure '<command>'"));
+        return indie_error(&format!("bet {ident} has no measure command: pass --value with --yes, or set one with careerbrew indie bet {ident} --measure '<command>'"));
     }
     None
 }

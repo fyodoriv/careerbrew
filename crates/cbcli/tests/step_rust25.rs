@@ -92,6 +92,12 @@ fn indie_goal_matches_python() {
         cli: INCOME,
         files: &[],
     });
+    assert_same(
+        &home,
+        &["indie", "goal", "--monthly", "2", "--json"],
+        true,
+        "indie.goal without confirmation",
+    );
     assert_same(&home, &["indie", "goal"], true, "indie.goal set");
     assert_same(&home, &["indie", "goal", "--json"], true, "indie.goal json");
     assert_same(
@@ -184,6 +190,14 @@ fn indie_income_matches_python() {
         cli: INCOME,
         files: &[],
     });
+    assert_same(
+        &home,
+        &[
+            "indie", "income", "--month", "2026-10", "--amount", "0", "--json",
+        ],
+        true,
+        "indie.income without confirmation",
+    );
     assert_same(&home, &["indie", "income"], true, "indie.income recorded");
     assert_same(
         &home,
@@ -379,6 +393,12 @@ fn indie_measure_matches_python() {
         cli: &[],
         files: &[BETS],
     });
+    assert_same(
+        &home,
+        &["indie", "measure", "alpha", "--value", "0", "--json"],
+        true,
+        "indie.measure without confirmation",
+    );
     assert_same(
         &home,
         &["indie", "measure", "nobody"],
