@@ -16,6 +16,8 @@ pub mod json_yaml;
 pub mod keyfile;
 pub mod lock;
 pub mod receipts;
+#[cfg(unix)]
+pub mod restic;
 pub mod secrets;
 pub mod settings;
 pub mod store;

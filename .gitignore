@@ -91,6 +91,10 @@ __pycache__/
 !/crates/vault/src/cli.rs
 !/crates/vault/src/data.rs
 !/crates/vault/src/synthetic.rs
+!/crates/vault/tests/
+/crates/vault/tests/*
+!/crates/vault/tests/restic.rs
+!/crates/vault/src/restic.rs
 !/crates/vault/src/backup.rs
 !/crates/vault/src/sync.rs
 !/crates/vault/src/transfer.rs
