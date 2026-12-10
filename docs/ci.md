@@ -83,6 +83,24 @@ The lesson of a change goes in the pull request body (Predicted / Observed /
 Lesson). Do not add a file to the learnings folder under `docs/`: the public
 tree leaves that folder out, so `public-readiness` fails that pull request.
 
+### Wait for a change in an upstream repository
+
+Run `scripts/watch-upstream.py OWNER/REPO --timeout 1800 --interval 60`
+with an authenticated GitHub CLI. Both options take seconds. The first poll
+sets a silent baseline. After that, the helper prints one line per observed
+change to the default branch head or the update time of an open or closed
+issue. A new issue also prints a line. Pull requests are excluded.
+
+```text
+example/core head main 0123456789abcdef0123456789abcdef01234567
+example/core issue #4 2026-01-02T10:00:00Z
+```
+
+The watcher reads all issue pages. Several edits to one issue between polls
+appear as one update. The timeout includes API calls and sleeps. Expiry
+exits with status 0. A rate limit prints a notice to stderr and delays the
+next poll by at least five minutes. Other read failures exit with status 1.
+
 ## Tests run on hosted CI only
 
 The `hooks/block-local-tests.sh` hook (Claude Code PreToolUse on Bash,
