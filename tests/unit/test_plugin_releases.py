@@ -1,6 +1,8 @@
 """Issue #417. Exercise release selection and signer trust through the plugin CLI."""
 
+import json
 import subprocess
+from pathlib import Path
 
 from careerbrew import plugins
 from careerbrew.cli import main
@@ -59,3 +61,11 @@ def test_signed_release_lifecycle(home, tmp_path, monkeypatch, capsys):
     assert plugins.installed()[0]["version"] == "1"
     assert main(["plugin", "update", "demo", "v2"]) == 0
     assert plugins.installed()[0]["version"] == "2"
+
+
+def test_the_live_catalog_equals_the_signed_release_successor(tmp_path, monkeypatch):
+    from careerbrew import actions
+
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
+    live = json.loads(json.dumps(actions.catalog()))
+    assert live == json.loads((Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture/actions-reference-signed-releases-v15.json").read_text())

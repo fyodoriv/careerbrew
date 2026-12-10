@@ -1900,8 +1900,14 @@ def cmd_backup_restore(a: argparse.Namespace) -> int:
 
 
 def cmd_plugin_add(a: argparse.Namespace) -> int:
-    e = plugins.add(a.source, allow_exec=a.allow_exec)
+    e = plugins.add(a.source, allow_exec=a.allow_exec, signer=a.signer)
     say(f"added plugin {e['name']} {e['version']} ({e['origin']}), exec_allowed={e['exec_allowed']}")
+    return 0
+
+
+def cmd_plugin_update(a: argparse.Namespace) -> int:
+    entry = plugins.update(a.name, a.tag)
+    say(f"updated plugin {entry['name']} to {entry['tag']}")
     return 0
 
 
@@ -1923,7 +1929,8 @@ def cmd_plugin_list(_a: argparse.Namespace) -> int:
         say("no plugins installed")
     for p in ps:
         provides = ",".join(sorted((p["manifest"].get("provides") or {}).keys()))
-        say(f"{p['name']:<16} {p['version']:<8} provides={provides} exec={p['exec_allowed']}")
+        tag = f" tag={p['tag']}" if "tag" in p else ""
+        say(f"{p['name']:<16} {p['version']:<8} provides={provides} exec={p['exec_allowed']}{tag}")
     pol = plugins.effective_policy()
     say(f"effective policy: {json.dumps(pol)}")
     return 0
@@ -5003,6 +5010,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add(pl, "add", cmd_plugin_add, "install a plugin from a folder or git URL")
     sp.add_argument("source")
     sp.add_argument("--allow-exec", action="store_true")
+    sp.add_argument("--signer", help="SSH public key or allowed-signers file for a source ending in @<tag>")
+    sp = add(pl, "update", cmd_plugin_update, "install another signed release of a pinned plugin")
+    sp.add_argument("name")
+    sp.add_argument("tag")
     sp = add(pl, "remove", cmd_plugin_remove, "uninstall a plugin")
     sp.add_argument("name")
     sp.add_argument("--purge-data", action="store_true")

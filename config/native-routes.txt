@@ -166,6 +166,7 @@ backup.create native
 backup.verify native
 backup.restore native
 plugin.add native
+plugin.update python
 plugin.remove native
 plugin.list native
 plugin.refresh native

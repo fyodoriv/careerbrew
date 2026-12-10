@@ -19,10 +19,10 @@ const HISTORICAL_REFERENCE: &str = include_str!("../tests/fixtures/capture/http-
 const HISTORICAL_REFERENCE_SHA256: &str =
     "e58db0db976b3205bc206437141e3877a440a3a8a46f9da713e4a215fdb9eaf3";
 const REFERENCE: &str =
-    include_str!("../tests/fixtures/capture/http-reference-career-ops-trim-v14.json");
-const REFERENCE_SHA256: &str = "4b5047628dd789a322bb7e409d29a1b92a5f684af50e121f9104f95e7056ac23";
+    include_str!("../tests/fixtures/capture/http-reference-signed-releases-v15.json");
+const REFERENCE_SHA256: &str = "1da406ba808dd211db6596e42550cb6426a13abf05d3a300edcd61169a052914";
 const ACTIONS: &str =
-    include_str!("../tests/fixtures/capture/actions-reference-career-ops-trim-v14.json");
+    include_str!("../tests/fixtures/capture/actions-reference-signed-releases-v15.json");
 const LIMIT: usize = 4 * 1024 * 1024;
 
 fn live(check: &mut dyn FnMut() -> Result<bool, String>) -> Result<(), String> {
@@ -723,7 +723,7 @@ fn run_mode(root: &Path, python: &Path, output: &Path, fault: &str) -> Result<()
             != HISTORICAL_REFERENCE.as_bytes()
         || shared::digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
         || fs::read(
-            root.join("xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json"),
+            root.join("xtask/tests/fixtures/capture/http-reference-signed-releases-v15.json"),
         )
         .map_err(|_| "current HTTP reference missing")?
             != REFERENCE.as_bytes()
@@ -765,6 +765,6 @@ fn run_mode(root: &Path, python: &Path, output: &Path, fault: &str) -> Result<()
     }
     source_revision.push_str(out.trim());
     let executable = std::env::current_exe().map_err(|_| "HTTP capture executable missing")?;
-    let receipt = json!({"schema":fixture["schema"],"scope":"Python make_server handler oracle; no CLI startup or warmer qualification","qualification":"bounded-handler-contract" ,"reference_sha256":REFERENCE_SHA256,"reference_revision":"career-ops-trim-v14","historical_reference_sha256":HISTORICAL_REFERENCE_SHA256,"source_revision":source_revision,"source_revision_scope":"HEAD identity only; actual implementation files are bound by sources hashes","sources":sources,"python":identity,"capture_executable_sha256":shared::digest(&fs::read(executable).map_err(|_| "cannot hash HTTP capture executable")?),"fixture_sha256":shared::digest(CASE.as_bytes()),"driver_sha256":shared::digest(DRIVER.as_bytes()),"observer_sha256":shared::digest(OBSERVER.as_bytes()),"semantic_projection":projection(&first),"executions":[first,second]});
+    let receipt = json!({"schema":fixture["schema"],"scope":"Python make_server handler oracle; no CLI startup or warmer qualification","qualification":"bounded-handler-contract" ,"reference_sha256":REFERENCE_SHA256,"reference_revision":"signed-releases-v15","historical_reference_sha256":HISTORICAL_REFERENCE_SHA256,"source_revision":source_revision,"source_revision_scope":"HEAD identity only; actual implementation files are bound by sources hashes","sources":sources,"python":identity,"capture_executable_sha256":shared::digest(&fs::read(executable).map_err(|_| "cannot hash HTTP capture executable")?),"fixture_sha256":shared::digest(CASE.as_bytes()),"driver_sha256":shared::digest(DRIVER.as_bytes()),"observer_sha256":shared::digest(OBSERVER.as_bytes()),"semantic_projection":projection(&first),"executions":[first,second]});
     shared::write_receipt(&receipt, output)
 }
