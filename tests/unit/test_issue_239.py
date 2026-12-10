@@ -171,3 +171,12 @@ def test_promised_chore_survives_a_crowded_pm_line(state, suffix, visible):
     (line,) = daylog.pm_lines(daylog.build(DAY), learn=False)
     assert ("update build config" in line) is visible
     assert "1 more" in line
+
+
+@pytest.mark.parametrize(("ref", "personal", "visible"), [("meeting:1", False, True), ("meeting:2", False, False), ("meeting:1", True, False)])
+def test_meeting_notes_require_exact_work_meeting(ref, personal, visible):
+    results.append([_row("meeting:1", "meeting", "Billing planning", led=True)], DAY)
+    feed.ingest([_post("notes:1", "", thread=ref, kind="meeting-notes", personal=personal, original={"goal": "Agree scope", "outcome": "Approved pilot"})])
+    draft = " ".join(daylog.pm_lines(daylog.build(DAY), learn=False)).lower()
+    assert ("agree scope" in draft) == visible
+    assert ("approved pilot" in draft) == visible
