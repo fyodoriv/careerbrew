@@ -202,7 +202,7 @@ def cmd_jobs_metric(a: argparse.Namespace) -> int:
     unit, what = search.METRICS[a.name]
     change = data["change_pct"].get(a.name)
     say(f"{a.name}: {what}" + (f"; {change:+.1f}% against the baseline" if change is not None else ""))
-    print(f"{value:g}")
+    print(f"{value:.2f}" if a.name == "income-per-hour" else f"{value:g}")
     return 0
 
 
