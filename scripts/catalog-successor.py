@@ -2,6 +2,7 @@
 """Freeze the CLI catalog, or rebuild a branch's frozen pair during a merge from main."""
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -93,12 +94,14 @@ def branch_inputs():
     unresolved = set(git("diff", "--name-only", "--diff-filter=U").splitlines())
     if unresolved != {str(CHAIN)}:
         raise ValueError("resolve and stage feature conflicts, regenerate the registry, and leave catalog-chain.in conflicted before retrying")
+    if git("diff", "--name-only", "--", "crates/cbcli/registry/registry.json"):
+        raise ValueError("stage the merged registry before rebuilding")
     return main, branch[0], base[0]
 
 
 def live_catalog():
     with tempfile.TemporaryDirectory() as home:
-        env = {"HOME": home, "CAREERBREW_HOME": home, "PATH": os.defpath, "PYTHONPATH": str(ROOT / "src"), "PYTHONDONTWRITEBYTECODE": "1"}
+        env = {"HOME": home, "CAREERBREW_HOME": home, "CAREERBREW_EVENTS": "off", "CAREERBREW_TELEMETRY": "0", "PATH": os.defpath, "PYTHONPATH": str(ROOT / "src"), "PYTHONDONTWRITEBYTECODE": "1"}
         return subprocess.check_output([sys.executable, "-c", "from careerbrew.cli import main; raise SystemExit(main(['actions', '--json']))"], cwd=ROOT, env=env)
 
 
@@ -179,7 +182,12 @@ def main():
     args = parser.parse_args()
     os.chdir(ROOT)
     try:
-        generate(args.name, args.rebase)
+        directory = os.open(FIXTURES, os.O_RDONLY)
+        try:
+            fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            generate(args.name, args.rebase)
+        finally:
+            os.close(directory)
     except (ValueError, OSError, KeyError, IndexError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"catalog-successor: {error}\n")
 

@@ -45,7 +45,8 @@ def assert_http_delta(before, after, actions):
 
 
 def test_parallel_catalog_merge(tmp_path):
-    root = tmp_path
+    root = tmp_path / "checkout"
+    root.mkdir()
     run(root, "git", "init", "-b", "main")
     run(root, "git", "config", "user.name", "Fixture")
     run(root, "git", "config", "user.email", "fixture@example.invalid")
