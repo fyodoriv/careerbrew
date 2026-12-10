@@ -2220,6 +2220,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given my profile and answers, when I ask for a job-switch strategy, then the agent compares 2 or 3 strategies, recommends one, and writes a dated plan with a measure table and open questions to a private report.
   - Given my criteria, when I ask for a company shortlist, then every fact has a source link and a checked date, and facts it could not open go to an Unverified section.
   - The private report preserves pay and remote quotes, each company's Sources read list, and the date checked for each study resource.
+  - Given seven ranked companies in one stage, when I open the strategy report, then all seven appear under that stage in rank order.
   - Given the plan, when I ask for a study plan, then each learning rule cites its source and hours fit my weekly limit.
   - The agent never applies or messages anyone.
 - **Metric**: sourced shortlist companies matching the owner's criteria. **Target**: 12; the pivot line is 8.
@@ -2254,7 +2255,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: job search
 - **As** an owner who wants a remote staff+ job, **I want** a study plan that fits my weekly hours, **so that** my job-switch plan (US-121) rests on facts I can check.
 - **Acceptance criteria**:
-  - Given the strategy, when I ask for a study plan, then it covers system design, behavioral and a technical deep dive, each learning rule cites its source, and hours fit my weekly limit.
+  - Given the strategy, when I ask for a study plan, then it covers system design, behavioral and a technical deep dive. Each study week pairs two different round types inside my weekly hours. Each learning rule cites its source.
   - Each resource shows the date its link was checked. Failed checks appear under Open questions.
   - Given a request to apply or message a company, when the skill runs, then it refuses and only plans.
 - **Metric**: sourced shortlist companies matching the owner's criteria (US-121). **Target**: 12; the pivot line is 8.
