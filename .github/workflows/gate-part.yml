@@ -121,6 +121,10 @@ jobs:
         continue-on-error: true
         run: npx playwright install --with-deps chromium
 
+      - name: Wait for apt to release its package-list lock
+        if: runner.os == 'Linux' && steps.browser.outcome != 'success'
+        run: sudo timeout 120s python3 -I scripts/wait-for-apt.py
+
       - name: Playwright browser (Chromium), second try
         if: steps.browser.outcome != 'success'
         working-directory: web
