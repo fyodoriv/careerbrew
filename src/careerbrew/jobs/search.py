@@ -6,8 +6,10 @@ The main question: is careerbrew making the search cheaper? Two primary numbers 
 - calendar weeks from the search start to the first offer.
 
 Both compare with a baseline the owner sets once (default: the last search, about 6 h a week
-for 39 weeks, 234 hours). The target is 3x better (78 hours, 13 weeks). The pivot line is 2x
-(117 hours, 19.5 weeks): below 2x, the approach changes, not only the plan.
+for 39 weeks, 234 hours). The target is 3x better (78 hours, 13 weeks), unless a saved job-switch
+plan (`out/reports/job-switch-<day>.json`) sets its own: then the target is the sum of its weeks'
+hours and its week count, as on the plan page. The pivot line is 2x (117 hours, 19.5 weeks):
+below 2x, the approach changes, not only the plan.
 
 Leading numbers: the funnel (applied -> screen -> onsite -> offer, by company), drill scores
 over time, and card retention. Hours come from two clocks, added together:
@@ -275,7 +277,8 @@ def compute(at: date | None = None) -> dict[str, Any]:
         "card-retention": round(float(ret), 3) if isinstance(ret, int | float) else 0.0,
     }
     bh, bw = s["baseline_hours"], s["baseline_weeks"]
-    lines = _lines(weeks, f, offer_day is not None, s["cap_hours_week"], bw, total, bh)
+    target = plan_target(today) or {"hours": round(bh / TARGET_FACTOR, 1), "weeks": round(bw / TARGET_FACTOR, 1), "source": "factor"}
+    lines = _lines(weeks, f, offer_day is not None, s["cap_hours_week"], target, total, bh, bw)
     return {
         "started": since.isoformat(),
         "set": s["started"] is not None,
@@ -286,7 +289,7 @@ def compute(at: date | None = None) -> dict[str, Any]:
         "funnel": f,
         "baseline_funnel": funnel(None, since),
         "values": values,
-        "baseline": {"hours": bh, "weeks": bw, "target_hours": round(bh / TARGET_FACTOR, 1), "target_weeks": round(bw / TARGET_FACTOR, 1), "pivot_hours": round(bh / PIVOT_FACTOR, 1), "pivot_weeks": round(bw / PIVOT_FACTOR, 1)},
+        "baseline": {"hours": bh, "weeks": bw, "target_hours": target["hours"], "target_weeks": target["weeks"], "target_source": target["source"], "pivot_hours": round(bh / PIVOT_FACTOR, 1), "pivot_weeks": round(bw / PIVOT_FACTOR, 1)},
         # With no offer yet the primary numbers are lower bounds, so a % change would flatter them: show the share used instead.
         "change_pct": {"hours-per-offer": _pct(hours_per_offer, bh) if offer_day else None, "weeks-to-offer": _pct(weeks_to_offer, bw) if offer_day else None, "hours-week": _pct(week, bh / bw)},
         "used_pct": {"hours": round(total / bh * 100, 1), "weeks": round(weeks_elapsed / bw * 100, 1)},
@@ -297,19 +300,38 @@ def compute(at: date | None = None) -> dict[str, Any]:
     }
 
 
-def _lines(weeks: list[dict[str, Any]], f: dict[str, int], has_offer: bool, cap: float, base_weeks: float, hours: float, base_hours: float) -> list[dict[str, Any]]:
+def plan_target(today: date) -> dict[str, Any] | None:
+    """The saved job-switch plan's own target (issue 534): the sum of its weeks' hours and its week count.
+
+    One target, one source (Basili et al. 1994): the tool then shows the target the plan page shows.
+    None with no plan, or when the plan's weeks do not add up to one target (a week with no hours or a broken week row).
+    """
+    from . import center  # center imports this module, so the import waits until a call
+
+    sw = center.switch(today) or {}
+    weeks = sw.get("weeks") or []
+    if not weeks or any(w["hours"] is None for w in weeks) or any(p.startswith("weeks[") for p in sw["plan_problems"]):
+        return None
+    return {"hours": round(float(sum(w["hours"] for w in weeks)), 1), "weeks": float(len(weeks)), "source": "plan"}
+
+
+def _lines(weeks: list[dict[str, Any]], f: dict[str, int], has_offer: bool, cap: float, target: dict[str, Any], hours: float, base_hours: float, base_weeks: float) -> list[dict[str, Any]]:
     n = len(weeks)
     over = [w["hours"] > cap for w in weeks[:-1]]  # whole weeks only: the current one is still running
     tripped = {
         "over-cap": any(a and b for a, b in zip(over, over[1:], strict=False)),
         "few-screens": n >= 6 and f["applied"] >= 10 and f["screen"] * 5 < f["applied"],
         "no-onsite": n >= 10 and f["onsite"] == 0,
-        "past-target": not has_offer and n > base_weeks / TARGET_FACTOR,
+        "past-target": not has_offer and n > target["weeks"],
         "past-pivot": not has_offer and n > base_weeks / PIVOT_FACTOR,
-        "past-target-hours": not has_offer and hours > base_hours / TARGET_FACTOR,
+        "past-target-hours": not has_offer and hours > target["hours"],
         "past-pivot-hours": not has_offer and hours > base_hours / PIVOT_FACTOR,
     }
-    return [{"id": i, "from_week": w, "rule": rule, "tripped": bool(tripped[i])} for i, w, rule in EARLY_LINES]
+    rules = {i: (w, rule) for i, w, rule in EARLY_LINES}
+    if target["source"] == "plan":  # the saved plan's target replaces the 3x one, in the rule's words too
+        rules["past-target"] = (int(target["weeks"]) + 1, f"past week {target['weeks']:g} with no offer: the saved plan's target is missed")
+        rules["past-target-hours"] = (1, f"over {target['hours']:g} h with no offer: the saved plan's hours target is missed")
+    return [{"id": i, "from_week": rules[i][0], "rule": rules[i][1], "tripped": bool(tripped[i])} for i, _, _ in EARLY_LINES]
 
 
 def _preferences_path():

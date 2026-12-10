@@ -668,16 +668,17 @@ def search_week(got: dict[str, Any]) -> Run:
     r = Run("job-search-week", "Job search: this week against the last search")
     b, v, pct = got["baseline"], got["values"], got["change_pct"]
     used = got["used_pct"]
+    source = " from the saved plan" if b.get("target_source") == "plan" else ""
     hours_vs = f"{pct['hours-per-offer']:+.1f}% against the baseline" if pct["hours-per-offer"] is not None else f"no offer yet: {used['hours']:g}% of the baseline's hours used"
     weeks_vs = f"{pct['weeks-to-offer']:+.1f}% against the baseline" if pct["weeks-to-offer"] is not None else f"no offer yet: {used['weeks']:g}% of the baseline's weeks used"
     r.done.append(
         Item(
-            f"Hours so far: {v['hours-total']} (baseline {b['hours']:g} per offer, target {b['target_hours']:g}, pivot over {b['pivot_hours']:g})",
+            f"Hours so far: {v['hours-total']} (baseline {b['hours']:g} per offer, target {b['target_hours']:g}{source}, pivot over {b['pivot_hours']:g})",
             id="hours",
             evidence=f"hours per offer {v['hours-per-offer']} ({hours_vs}); {got['offers']} offer(s)",
         )
     )
-    r.done.append(Item(f"Weeks so far: {v['weeks-to-offer']} (baseline {b['weeks']:g}, target {b['target_weeks']:g}, pivot over {b['pivot_weeks']:g})", id="weeks", evidence=weeks_vs))
+    r.done.append(Item(f"Weeks so far: {v['weeks-to-offer']} (baseline {b['weeks']:g}, target {b['target_weeks']:g}{source}, pivot over {b['pivot_weeks']:g})", id="weeks", evidence=weeks_vs))
     r.done.append(Item(f"This week: {v['hours-week']} h (plan {got['pace']['plan']:g}, cap {got['pace']['cap']:g})", id="pace", evidence=f"{pct['hours-week']:+.1f}% against the baseline's {b['hours'] / b['weeks']:.1f} h a week"))
     f = got["funnel"]
     r.done.append(

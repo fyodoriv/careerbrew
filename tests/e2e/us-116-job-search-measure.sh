@@ -60,6 +60,17 @@ json="$(cb jobs metric weeks-to-offer --json)"
 refute "$json" '"change_pct": null' "with an offer, weeks to offer has a % change"
 expect "$(tail -n1 <<<"$(cb jobs metric hours-per-offer)")" "22" "hours per offer: 22 h for 1 offer"
 
+# 7b. A saved job-switch plan sets the target (issue 534): 24 weeks at 5 h is 120 h over 24 weeks, as on its plan page.
+rows=""
+for n in $(seq 1 24); do rows+="${rows:+, }{\"week\": $n, \"date\": \"2026-11-30\", \"hours\": 5}"; done  # only week numbers and hours set the target
+printf '{"version": 1, "companies": [], "weeks": [%s]}' "$rows" | data_write out/reports/job-switch-2026-11-30.json
+json="$(cb jobs metric hours-per-offer --json)"
+expect "$json" '"target_hours": 120.0' "the hours target is the plan's sum of week hours"
+expect "$json" '"target_weeks": 24.0' "the weeks target is the plan's week count"
+expect "$json" '"target_source": "plan"' "the target names its source"
+cb jobs week >/dev/null
+expect "$(cb report latest)" "target 120 from the saved plan" "the weekly page shows the same target"
+
 # 8. Income per hour: yearly pay / (hours a week x 48 weeks), from the owner's private preferences file.
 expect "$(cb jobs metric income-per-hour 2>&1 || true)" "no jobs/preferences-2027.yaml" "error case: no preferences file"
 cb jobs metric income-per-hour >/dev/null 2>&1 && fail "a missing preferences file must exit nonzero"
