@@ -224,7 +224,7 @@ uv run careerbrew work project check <name> --since   # stamps nothing: which so
 uv run careerbrew work project show <name>   # group, parent, children, links, then sources stalest first, then next-step task ids
 uv run careerbrew work project list [--all] [--json]   # the active projects (--all: archived too); --json gives an agent's routine each project's sources, last check, and latest update
 uv run careerbrew work project update <name> <company|project|team|other> "one line"   # note a change you saw; the Work view's Watch list shows the latest
-uv run careerbrew work project archive <name>   # stop watching a finished project (record and notes stay; `unarchive` watches it again); `remove <name> --yes` deletes the record, never the memory file
+uv run careerbrew work project archive <name>   # pause a project and block new or reused session opens (record and notes stay; `unarchive` enables opens again); `remove <name> --yes` deletes the record, never the memory file
 uv run careerbrew work project add <name> --kind prep --event-on 2026-11-03   # prep for an event (an interview, a meeting, a demo, a talk): done only after 4 gates pass; the event's day (and the workday before) starts with the open ones, and the Work view shows them
 uv run careerbrew work project gate <name> tool|questions [--undo]   # you tried the tool hands-on, or your own questions are ready; `gate <name> links <ref>...` marks each source link you read yourself
 uv run careerbrew work project quiz <name> --asked 10 --missed 2   # an agent's quiz result, counts only; misses keep the gate open until a re-quiz of each comes back clean; `archive` waits for all 4 gates (`--force` when the event was cancelled)

@@ -136,6 +136,14 @@ expect "$(cb work project list)" "quiet until 2026-11-04" "the saved quiet date 
 expect "$(cb work session open quiet-test --id quiet-session 2>&1 || true)" "project is quiet" "a quiet project gets no new session"
 cb work project set quiet-test --quiet-until none >/dev/null
 expect "$(cb work session open quiet-test --id quiet-session)" "session quiet-session opened" "clearing the date resumes the project"
+cb work project archive quiet-test >/dev/null
+if out="$(cb work session open quiet-test 2>&1)"; then
+    echo "an archived project reused a live session" >&2
+    exit 1
+fi
+expect "$out" "work project unarchive" "a refused open shows how to resume"
+cb work project unarchive quiet-test >/dev/null
+expect "$(cb work session open quiet-test)" "session quiet-session reused" "unarchiving restores session admission"
 # The next day's opened session can resume its prior-day handoff without leaking it in restricted output.
 cb config set work_session_cap 3 >/dev/null
 cb work project add resume-test >/dev/null
