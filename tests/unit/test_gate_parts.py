@@ -29,11 +29,13 @@ def _gate_steps() -> list[str]:
     return names
 
 
-def _parts() -> list[dict]:
+def _parts(platform: str) -> list[dict]:
     jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
-    linux, macos = (jobs[os]["strategy"]["matrix"]["part"] for os in ("linux", "macos"))
-    assert linux == macos, "both OSes run the same parts"
-    return linux
+    return jobs[platform]["strategy"]["matrix"]["part"]
+
+
+def test_each_pr_requests_at_most_two_macos_runners():
+    assert len(_parts("macos")) <= 2
 
 
 def test_both_oses_run_their_parts_through_the_one_part_workflow():
@@ -42,24 +44,23 @@ def test_both_oses_run_their_parts_through_the_one_part_workflow():
     assert {jobs[os]["uses"] for os in ("linux", "macos")} == {"./.github/workflows/gate-part.yml"}
 
 
-def test_the_parts_run_every_gate_step_exactly_once():
+@pytest.mark.parametrize("platform", ["linux", "macos"])
+def test_the_parts_run_every_gate_step_exactly_once(platform):
     steps = _gate_steps()
     # The JavaScript-only steps (a root package.json) never run here; evals run only with CHECK_EVALS=1.
     expected = [s for s in steps if s != "evals"]
     seen: list[str] = []
-    for part in _parts():
+    for part in _parts(platform):
         names = part["steps"].split()
-        if "e2e" in names:
-            assert names == ["e2e"], "an e2e part runs only e2e, or its other steps would run once per shard"
-            continue  # e2e runs in every e2e shard; the shards split its story files
-        seen += names
+        seen.extend(name for name in names if name != "e2e")
     seen += ["e2e"]
     assert sorted(seen) == sorted(set(seen)), "a step runs in two parts"
     assert set(seen) == set(expected), {"missing": set(expected) - set(seen), "extra": set(seen) - set(expected)}
 
 
-def test_the_e2e_parts_name_every_shard_once():
-    shards = [p["shard"] for p in _parts() if "e2e" in p["steps"].split()]
+@pytest.mark.parametrize("platform", ["linux", "macos"])
+def test_the_e2e_parts_name_every_shard_once(platform):
+    shards = [p.get("shard", "1/1") for p in _parts(platform) for step in p["steps"].split() if step == "e2e"]
     total = {s.split("/")[1] for s in shards}
     assert len(total) == 1, shards
     n = int(total.pop())
