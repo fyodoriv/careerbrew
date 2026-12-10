@@ -191,7 +191,11 @@ careerbrew reads levels.fyi only through its official free MCP ([levels.fyi/mcp]
 
 - Saved jobs and job alerts: career-ops reads them; careerbrew no longer imports the LinkedIn export.
 - `careerbrew mail scan` counts LinkedIn job-alert and application emails, and saves nothing from them.
-- careerbrew never scrapes LinkedIn or uses its cookies.
+- Read-only LinkedIn browsing (US-128, [decision 0011](decisions/0011-linkedin-read-only-browser.md)): the `careerbrew-linkedin` MCP server (`python -m careerbrew.linkedin_mcp serve`, registered in `Agentfile.yaml`) runs the pinned [linkedin-mcp-server](https://github.com/stickerdaniel/linkedin-mcp-server) `4.31.0` in a browser profile of its own, `~/.local/share/careerbrew/linkedin-browser/profile`. Sign in there once: `uv run python -m careerbrew.linkedin_mcp login` from the careerbrew checkout. Skill: `careerbrew-linkedin-search`.
+  - Allowed (read only): `search_jobs`, `get_job_details`, `get_saved_jobs`, `get_job_apply_url`, `get_company_profile`, `search_companies`, `get_person_profile`, `get_my_profile`, `search_people`, `search_conversations`, `get_conversation`, `get_session_status`, `close_session`.
+  - Refused: `send_message`, `reply_to_conversation`, `connect_with_person`, `submit_easy_apply`, `save_job`, `dismiss_job`, `archive_conversation`, `get_easy_apply_form`, and every tool not on the allowlist (hidden from the list too). careerbrew drafts; you send.
+  - It never imports cookies from your normal browser (`--no-auto-import` is always passed). Tool calls are at least 3 s apart, the browser closes after 5 idle minutes, and it runs only while an agent session runs it. A corporate-role machine refuses to start it.
+  - `python -m careerbrew.linkedin_mcp tools` prints the pin and both lists; `status` checks the sign-in.
 
 ## Mail (read-only metadata)
 

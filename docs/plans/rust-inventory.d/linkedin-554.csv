@@ -1,0 +1,4 @@
+src/careerbrew/linkedin_mcp.py,port,rust-19,read-only LinkedIn MCP proxy over the pinned linkedin-mcp-server: allowlist filter and fixed flags (US-128); runtime capability
+tests/unit/test_linkedin_mcp.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/fixtures/linkedin/fake_upstream.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/e2e/us-128-linkedin-read-only.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

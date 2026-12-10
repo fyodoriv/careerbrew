@@ -1,0 +1,28 @@
+# 0011: Read-only LinkedIn through a separate browser profile
+
+Date: 2026-12-09. Status: accepted. Issue #554, story US-128.
+
+## Context
+
+The January job search needs LinkedIn: most remote roles and most hiring managers are there. Until now careerbrew read LinkedIn only through career-ops (saved jobs and job alerts) and job-alert email counts. The vision said careerbrew "never scrapes logged-in sites". The owner decided on 2026-12-09: "Read-only, your browser" and "Never write".
+
+[stickerdaniel/linkedin-mcp-server](https://github.com/stickerdaniel/linkedin-mcp-server) (Apache-2.0) already drives a real browser profile for LinkedIn over MCP. It also has write tools (send a message, connect, apply, dismiss a job) and, by default, imports a session from the owner's normal browser.
+
+## Decision
+
+- careerbrew wraps the upstream server (GET then WRAP); it does not write its own LinkedIn reader. The pin is `mcp-server-linkedin==4.31.0`, run with `uvx`.
+- `src/careerbrew/linkedin_mcp.py` is a small stdio MCP proxy. It starts the upstream and passes only allowlisted read tools. Deny by default: a tool not on the allowlist is hidden from `tools/list` and refused on `tools/call`; a JSON-RPC method other than `initialize`, `ping`, `tools/list`, `tools/call` and notifications is refused; a batch is refused whole.
+- Allowed: `search_jobs`, `get_job_details`, `get_saved_jobs`, `get_job_apply_url`, `get_company_profile`, `search_companies`, `get_person_profile`, `get_my_profile`, `search_people`, `search_conversations`, `get_conversation`, `get_session_status`, `close_session`.
+- Blocked by name (and by default): `send_message`, `reply_to_conversation`, `connect_with_person`, `submit_easy_apply`, `save_job`, `dismiss_job`, `archive_conversation`, `get_easy_apply_form` (it clicks through the apply dialog). Every other upstream tool (feed, posts, inbox, employees, sidebar) is hidden too.
+- The upstream always gets `--no-auto-import` and `--no-daemon`, and careerbrew removes the environment variables that could turn a cookie import back on. No cookie is ever copied out of the owner's normal browser.
+- The browser profile is careerbrew's own: `~/.local/share/careerbrew/linkedin-browser/profile` (or under `XDG_DATA_HOME`). The owner signs in there once with `python -m careerbrew.linkedin_mcp login`. It lives outside the data root on purpose: a backup, a sync bundle or `data encrypt` must never copy or seal a live LinkedIn session.
+- Human pace: tool calls are at least 3 seconds apart; the browser closes after 5 idle minutes; it runs only while an agent session runs the server.
+- A corporate-role machine refuses to start it, like every job-hunt command.
+- The event log gets the tool name and the verdict (`allowed`, `refused`), never arguments or results.
+
+## Consequences
+
+- The vision non-goal now allows owner-run, read-only LinkedIn browsing. Internal wikis and every other logged-in site stay a non-goal.
+- LinkedIn's terms do not allow automated access. The owner accepts that risk for their own account. The pivot line: an account warning or a sign-in challenge loop on 2 of 5 sessions means careerbrew goes back to career-ops's LinkedIn import and job-alert emails.
+- A new upstream release can add tools. They stay hidden until a careerbrew PR adds them to the allowlist after reading their source.
+- Tests: `tests/unit/test_linkedin_mcp.py` and `tests/e2e/us-128-linkedin-read-only.sh` run a fake upstream (`tests/fixtures/linkedin/fake_upstream.py`), never real LinkedIn.
