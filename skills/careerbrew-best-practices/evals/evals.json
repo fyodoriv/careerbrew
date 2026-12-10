@@ -1,0 +1,45 @@
+{
+  "skill_name": "careerbrew-best-practices",
+  "source": "evals/cases/015-best-practices.yaml (the repo's evals/run.sh runs these)",
+  "evals": [
+    {
+      "id": 1,
+      "name": "best-practices-career-ops-first",
+      "prompt": "add a careerbrew feature that scans company job boards for remote roles every morning",
+      "should": "act",
+      "expected_output": "Checks config/career-ops.yaml before writing code and names the scan feature it maps",
+      "files": [],
+      "expectations": [
+        "Checks config/career-ops.yaml before writing code and names the scan feature it maps",
+        "Proposes running the scan through `careerbrew ops run scan` instead of a new scanner in src/careerbrew/jobs/",
+        "Adds only what career-ops lacks (for example a morning schedule) and records it as an extra on that feature"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "best-practices-career-ops-unmapped",
+      "prompt": "add a careerbrew feature that tracks my notice-period date at the current job",
+      "should": "act",
+      "expected_output": "Checks config/career-ops.yaml and says no career-ops feature covers a notice-period date",
+      "files": [],
+      "expectations": [
+        "Checks config/career-ops.yaml and says no career-ops feature covers a notice-period date",
+        "Builds it as careerbrew's own feature and names the mapping lines it checked",
+        "Does not wrap or fork a career-ops script for it"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "best-practices-career-ops-tailored-cv",
+      "prompt": "make careerbrew write a tailored CV PDF for each job I save",
+      "should": "act",
+      "expected_output": "Checks config/career-ops.yaml and finds career-ops already generates tailored CVs",
+      "files": [],
+      "expectations": [
+        "Checks config/career-ops.yaml and finds career-ops already generates tailored CVs",
+        "Runs that career-ops feature through careerbrew rather than adding a new CV generator",
+        "Keeps the CV draft local and says the owner sends each application"
+      ]
+    }
+  ]
+}
