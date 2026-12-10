@@ -73,11 +73,18 @@ def catalog_input(path: Path, base: str) -> str:
     main_side = 0 if main_stages == ["2"] else 1
 
     def neutral(fragment: str) -> str:
-        fragment = re.sub(r"[a-z][a-z0-9-]*-v[0-9]+", "<revision>", fragment)
-        fragment = re.sub(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])", "<digest>", fragment)
-        if path in {CLI_TEST, MANIFEST, Path("xtask/src/capture_data.rs")}:
-            fragment = re.sub(r"\b[0-9]+\b", "<count>", fragment)
-        return re.sub(r",\)", ")", "".join(fragment.split()))
+        fragment = re.sub(r"((?:actions|http)-reference-)[a-z0-9-]+-v[0-9]+(\.json)", r"\1<revision>\2", fragment)
+        fragment = re.sub(r'("reference_revision"(?:\] != |:))"[a-z0-9-]+-v[0-9]+"', r'\1"<revision>"', fragment)
+        if path in {ACTIONS, HTTP}:
+            fragment = re.sub(r'"[0-9a-f]{64}"', '"<digest>"', fragment)
+        if path == CLI_TEST:
+            fragment = re.sub(r"((?:rows\.as_array\(\)\.unwrap\(\)\.len|out\.lines\(\)\.count)\(\), )\d+", r"\1<count>", fragment)
+            fragment = re.sub(r"(\\n)\d+( action\(s\))", r"\1<count>\2", fragment)
+        elif path == MANIFEST:
+            fragment = re.sub(r"(?<=\t)\d+(?=\t|\n)", "<line>", fragment)
+        elif path == Path("xtask/src/capture_data.rs"):
+            fragment = re.sub(r"(m\.len\(\) != )\d+", r"\1<count>", fragment)
+        return fragment
 
     def choose(match: re.Match[str]) -> str:
         ours, theirs = match.group(1, 2)
