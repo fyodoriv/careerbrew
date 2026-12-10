@@ -36,6 +36,12 @@ def _parts() -> list[dict]:
     return linux
 
 
+def test_macos_splits_rust_tests_by_package():
+    jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
+    parts = jobs["macos"]["strategy"]["matrix"]["part"]
+    assert sorted(part.get("rust_suite", "") for part in parts if "rust-test" in part["steps"].split()) == ["cli", "workspace-except-cli"]
+
+
 def test_both_oses_run_their_parts_through_the_one_part_workflow():
     jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
     assert [jobs[os]["with"]["os"] for os in ("linux", "macos")] == ["ubuntu-24.04", "macos-15"]
