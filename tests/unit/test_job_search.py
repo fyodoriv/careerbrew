@@ -181,7 +181,7 @@ def test_income_per_hour_divides_yearly_pay_by_yearly_hours():
     assert data["change_pct"] == {} and data["baseline"] is None
 
 
-def test_income_metric_reports_the_configured_bets_activation_and_lines(capsys):
+def test_income_metric_reports_the_configured_bets_activation_and_lines(capsys, monkeypatch):
     from careerbrew import cli, indie
 
     _prefs({"current_pay_cad_year": 48, "current_hours_week": 1})
@@ -194,6 +194,10 @@ def test_income_metric_reports_the_configured_bets_activation_and_lines(capsys):
     result = json.loads(capsys.readouterr().out)
     assert (result["baseline"], result["target"], result["pivot"]) == (0.8, 1.05, 1.0)
     assert (result["started"], result["change_pct"]) == (started, 25.0)
+
+    monkeypatch.setattr(cli, "may_show_business", lambda: False)
+    assert cli.main(["indie", "bet", "careerbrew"]) == 0
+    assert "success: 1.05, pivot: 1.0" in capsys.readouterr().out
 
     indie.set_bet("careerbrew", measure="careerbrew jobs metric hours-total")
     assert cli.main(["jobs", "metric", "income-per-hour", "--json"]) == 0

@@ -31,7 +31,7 @@ from typing import Any
 
 import yaml
 
-from .. import calendar, events, paths, store
+from .. import calendar, events, indie, paths, store
 from ..tutor import cards
 from ..tutor import engine as tutor
 from . import strategy
@@ -391,7 +391,17 @@ def metric(name: str, at: date | None = None) -> tuple[float, dict[str, Any]]:
     if name not in METRICS:
         raise SearchError(f"metric must be one of {', '.join(METRICS)}")
     if name == "income-per-hour":
-        return income_per_hour()
+        value, data = income_per_hour()
+        b = indie.bets().get("careerbrew", {})
+        data.update(target=None, pivot=None)
+        if lines := indie.income_bet_lines("careerbrew", b):
+            data.update(lines)
+            baseline = next((row for row in reversed(indie.readings("careerbrew")) if row.get("baseline")), None)
+            if baseline is not None:
+                data.update(baseline=baseline["value"], started=baseline["at"][:10])
+                if baseline["value"]:
+                    data["change_pct"][name] = _pct(value, baseline["value"])
+        return value, data
     data = compute(at)
     return float(data["values"][name]), data
 
