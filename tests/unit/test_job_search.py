@@ -310,3 +310,22 @@ def center_target_total():
     from careerbrew.jobs import center
 
     return center.build(date(2027, 3, 8))["hours"]["target_total"]
+
+
+def test_weekly_hours_wait_for_seven_search_days():
+    search.start(START)
+    search.log_hours(6, "prep", START)
+    assert search.compute(date(2026, 12, 1))["change_pct"]["hours-week"] is None
+    assert search.compute(date(2026, 12, 6))["change_pct"]["hours-week"] == 0.0
+
+
+def test_week_one_command_serves_the_staff_worked_example(capsys):
+    import shlex
+
+    from careerbrew import cli
+
+    steps = search.build_plan(START)["weeks"][0]["steps"]
+    command = next(s["command"] for s in steps if "worked example" in str(s.values()))
+    assert cli.main(shlex.split(command)[1:]) == 0
+    output = capsys.readouterr().out
+    assert "sd-staff-feed-1-worked" in output and "Lesson: Worked example" in output
