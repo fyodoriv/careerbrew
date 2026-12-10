@@ -154,6 +154,16 @@ def test_readings_are_keep_watch_or_pivot_and_lower_is_better_flips_them():
     assert [indie.measure("alpha", v)["status"] for v in (2, 5, 12)] == ["KEEP", "WATCH", "PIVOT"]
 
 
+@pytest.mark.parametrize(("command", "reason"), [("~/bin/tool", "~"), ("tool&&next", "&&"), ("tool|next", "|"), ("tool;next", ";"), ("cd folder", "cd")])
+def test_measure_rejects_shell_syntax_before_saving(command, reason, capsys):
+    indie.scan()
+    indie.set_bet("alpha", measure=BASELINE)
+    assert cli.main(["indie", "bet", "alpha", "--measure", command]) == 2
+    error = capsys.readouterr().out
+    assert "no shell" in error and reason in error
+    assert indie.bet("alpha")["measure"] == BASELINE
+
+
 def test_a_measure_command_runs_in_the_repo_without_a_shell(apps):
     indie.scan()
     _activate("alpha")
