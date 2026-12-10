@@ -240,3 +240,12 @@ def test_the_generic_why_card_exists_in_the_deck():
     # conftest points the public deck at an empty folder, so read the committed deck files directly.
     ids = {c.get("id") for f in public.REPO_CARDS.glob("*.yaml") for c in (yaml.safe_load(f.read_text(encoding="utf-8")) or {}).get("cards", [])}
     assert public.GENERIC_WHY in ids, "the fix hint must point at a real card"
+
+
+def test_publish_warns_once_when_application_log_is_unreadable(deck, home, capsys):
+    path = home / "jobs" / "applications.jsonl"
+    path.parent.mkdir()
+    path.write_text("invalid synthetic row\n", encoding="utf-8")
+    result = public.publish([card(), card("What is a queue?")], dry_run=True)
+    assert result["published"] == 2
+    assert capsys.readouterr().err.splitlines() == ["Warning: application log unreadable. Skipped the applied-company check."]
