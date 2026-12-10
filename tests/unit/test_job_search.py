@@ -11,6 +11,11 @@ from careerbrew.jobs import search, strategy
 START = "2026-11-30"
 
 
+@pytest.fixture(autouse=True)
+def search_clock(monkeypatch):
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-12-21T12:00:00+00:00")
+
+
 def _apps(*rows: tuple[str, str, str]) -> None:
     store.append_jsonl(strategy.applications_path(), [{"company": c, "tier": "practice", "stage": s, "at": at, "origin": "user"} for c, s, at in rows])
 
@@ -348,9 +353,9 @@ def test_report_stops_at_the_end_of_the_requested_local_day():
     assert search.compute(date(2026, 12, 3))["offers"] == 1
 
 
-def test_hour_log_read_bounds_and_an_untimed_card_review(monkeypatch):
+def test_hour_log_read_bounds_and_an_untimed_card_review():
     search.start(START)
     store.append_jsonl(search._hours_path(), [{"day": START, "hours": h} for h in (0.01, 0.05, 16, 17, True)])
-    monkeypatch.setattr(search.cards, "reviews", lambda: [{"at": START, "card": "synthetic"}])
-    rows = search.hour_rows(date.fromisoformat(START))
+    store.append_jsonl(search.cards._reviews_path(), [{"at": START, "card": "synthetic"}, {"at": "2026-12-01T12:00:00Z", "seconds": 600}])
+    rows = search.hour_rows(date.fromisoformat(START), date.fromisoformat(START))
     assert [(row["source"], row["hours"]) for row in rows] == [("log", 0.05), ("log", 16.0)]

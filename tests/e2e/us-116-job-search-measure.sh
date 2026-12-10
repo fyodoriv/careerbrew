@@ -11,7 +11,12 @@ expect "$(tail -n1 <<<"$out")" "0" "no data: the last line is 0"
 
 # 2. The plan: 13 dated weeks, at most 8 h each, saved to private data, with a % change against the baseline.
 cb jobs search-start --date 2026-11-30 --baseline-hours 234 --baseline-weeks 39 >/dev/null
+if cb jobs search-start --date 2026-12-22 >/dev/null 2>&1; then
+    fail "a future start must exit nonzero"
+fi
 plan="$(cb jobs plan --json)"
+expect "$plan" 'careerbrew jobs hours <hours> --kind interview' "the plan budgets interview attendance"
+expect "$(cb drill speak sd-staff-feed-1-worked)" "Lesson: Worked example" "week one opens the design lesson"
 expect "$plan" '"week": 13' "the plan has 13 weeks"
 expect "$plan" '"from": "2026-11-30"' "week 1 starts on the start day"
 refute "$plan" '"week": 14' "the plan stops at 13 weeks (3x the baseline)"

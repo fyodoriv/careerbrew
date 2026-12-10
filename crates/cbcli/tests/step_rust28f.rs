@@ -35,6 +35,7 @@ const APPS: (&str, &str) = (
      {\"company\": \"Example Org\", \"tier\": \"target\", \"stage\": \"rejected\", \"at\": \"2026-10-30T09:00:00\"}\n\
      {\"company\": \"Old Corp\", \"tier\": \"dream\", \"stage\": \"onsite\", \"at\": \"2026-09-01T09:00:00+00:00\"}\n\
      {\"company\": \"\", \"stage\": \"applied\", \"at\": \"2026-10-09T09:00:00+00:00\"}\n\
+     {\"company\": \"a\", \"stage\": \"offer\", \"at\": \"2026-12-01T00:00:00Z\"}\n\
      {\"company\": \"No Date\", \"stage\": \"applied\"}\n",
 );
 
@@ -110,6 +111,11 @@ fn search_start_matches_python() {
         &h,
         &["jobs", "search-start", "--date", "2026-02-30"],
         "search-start bad date",
+    );
+    refused(
+        &h,
+        &["jobs", "search-start", "--date", "2026-12-01"],
+        "future search start",
     );
     refused(
         &h,
@@ -192,7 +198,7 @@ fn long_searches_cross_the_pivot_lines() {
             ),
             (
                 "jobs/search-hours.jsonl",
-                "{\"day\": \"2026-03-03\", \"hours\": 60}\n{\"day\": \"2026-04-03\", \"hours\": 10.125}\n",
+                "{\"day\": \"2026-03-03\", \"hours\": 15}\n{\"day\": \"2026-03-04\", \"hours\": 15}\n{\"day\": \"2026-03-05\", \"hours\": 15}\n{\"day\": \"2026-03-06\", \"hours\": 15}\n{\"day\": \"2026-04-03\", \"hours\": 10.125}\n",
             ),
         ],
     );
@@ -207,8 +213,13 @@ fn plan_matches_python() {
     same(&h, &["jobs", "plan", "--json"], "plan json set");
     same(
         &h,
-        &["jobs", "plan", "--json", "--start", "2026-12-07"],
+        &["jobs", "plan", "--json", "--start", "2026-11-23"],
         "plan json restart",
+    );
+    refused(
+        &h,
+        &["jobs", "plan", "--json", "--start", "2026-12-07"],
+        "future plan start",
     );
     refused(&h, &["jobs", "plan"], "plan run page");
     refused(

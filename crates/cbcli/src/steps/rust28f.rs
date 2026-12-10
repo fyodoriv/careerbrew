@@ -151,7 +151,7 @@ const PHASES: &[(i64, i64, &str, &str, &[Block])] = &[
             (
                 1.0,
                 "first staff system design drill with the worked example",
-                "careerbrew drill next",
+                "careerbrew drill speak sd-staff-feed-1-worked",
             ),
             (
                 0.5,
@@ -223,7 +223,7 @@ const PHASES: &[(i64, i64, &str, &str, &[Block])] = &[
         "every screen and onsite prepped; one timed mock a week; drill score rising",
         &[
             (
-                1.5,
+                1.0,
                 "prep the next loop step for each live company",
                 "careerbrew prep check <company>",
             ),
@@ -233,9 +233,9 @@ const PHASES: &[(i64, i64, &str, &str, &[Block])] = &[
                 "careerbrew drill session",
             ),
             (
-                1.0,
-                "project deep-dive and behavioral drills (staff signals)",
-                "careerbrew drill next",
+                1.5,
+                "attend interviews and log the actual time",
+                "careerbrew jobs hours <hours> --kind interview",
             ),
             (
                 0.75,
@@ -619,7 +619,8 @@ fn py_day(text: &str) -> Option<Parsed2> {
 
 fn today(ctx: &Ctx) -> Option<i64> {
     let now = py_now(ctx)?;
-    day_number(&when::iso_seconds(&now)[..10])
+    let local = when::into(&now, when::zone(&zone_name(ctx)?).ok()?);
+    day_number(&when::iso_seconds(&local)[..10])
 }
 
 /// `_local_day(stamp)`: the local day of a stored time, None-in-Python as
@@ -749,7 +750,9 @@ fn log_rows(io: &Io) -> Option<Vec<LogRow>> {
             Some(Canon::Float(x)) => *x,
             _ => return None,
         };
-        out.push(LogRow { day, hours });
+        if (0.05..=16.0).contains(&hours) {
+            out.push(LogRow { day, hours });
+        }
     }
     Some(out)
 }
@@ -890,17 +893,18 @@ fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
     let rows: Vec<(i64, f64)> = logs
         .iter()
         .filter_map(|r| Some((r.day?, r.hours)))
-        .filter(|(d, h)| *d >= since && h.is_finite() && *h > 0.0 && *d <= today)
+        .filter(|(d, _)| *d >= since && *d <= today)
         .collect();
     let total = sum_round(rows.iter().map(|r| r.1), 2);
     let week = sum_round(rows.iter().filter(|r| r.0 > today - 7).map(|r| r.1), 2);
     let apps = applications(ctx, io)?;
-    let f = funnel(&apps, Some(since), None);
+    let before = today + 1;
+    let f = funnel(&apps, Some(since), Some(before));
     let offer_day = apps
         .iter()
-        .filter(|a| a.stage.as_deref() == Some("offer"))
+        .filter(|a| a.stage.as_deref() == Some("offer") && !a.company.is_empty())
         .filter_map(|a| a.day)
-        .filter(|d| *d >= since)
+        .filter(|d| *d >= since && *d < before)
         .min();
     let weeks_elapsed = py_round((today - since + 1).max(0) as f64 / 7.0, 2);
     let weeks_to_offer = match offer_day {
@@ -918,7 +922,7 @@ fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
     let mut week_hours = Vec::new();
     for i in 0..n_weeks {
         let lo = since + 7 * i;
-        let hi = lo + 7;
+        let hi = (lo + 7).min(before);
         let wf = funnel(&apps, Some(lo), Some(hi));
         let hours = sum_round(
             rows.iter().filter(|r| lo <= r.0 && r.0 < hi).map(|r| r.1),
@@ -1015,7 +1019,7 @@ fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
         ("funnel", funnel_json(f)),
         (
             "baseline_funnel",
-            funnel_json(funnel(&apps, None, Some(since))),
+            funnel_json(funnel(&apps, None, Some(since.min(before)))),
         ),
         ("values", values),
         (
@@ -1133,8 +1137,12 @@ fn start_values(
     bw: Option<&str>,
     hpw: Option<&str>,
 ) -> Option<Start> {
+    let today = today(ctx)?;
+    let started = arg_day(day, today)?;
+    if started > today {
+        return None;
+    }
     let cur = settings(io)?;
-    let started = arg_day(day, today(ctx)?)?;
     let bh = number(bh, 1.0, 5000.0)?.unwrap_or(cur.baseline_hours);
     let bw = number(bw, 1.0, 260.0)?.unwrap_or(cur.baseline_weeks);
     let hpw = number(hpw, 0.5, CAP_HOURS_WEEK)?.unwrap_or(cur.hours_per_week);
