@@ -1,0 +1,49 @@
+name: Issue 523 mutation proof
+on:
+  push:
+    branches: [test/523-mutation-proof]
+permissions:
+  contents: read
+jobs:
+  mutations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          python-version: "3.12.16"
+          enable-cache: false
+      - run: uv sync --locked
+      - name: Check the real command and three single changes
+        shell: python
+        run: |
+          from pathlib import Path
+          import subprocess
+
+          path = Path("commands/careerbrew.md")
+          original = path.read_bytes()
+          suite = "tests/unit/test_careerbrew_command.py"
+
+          def run(name, content, expected_failure=None):
+              path.write_bytes(content)
+              result = subprocess.run(["uv", "run", "pytest", suite, "-q"], text=True, stdout=subprocess.PIPE)
+              print(name, result.stdout, flush=True)
+              if expected_failure:
+                  assert result.returncode == 1
+                  assert f"FAILED {suite}::{expected_failure}" in result.stdout
+                  assert "1 failed, 1 passed" in result.stdout
+              else:
+                  assert result.returncode == 0
+                  assert "2 passed" in result.stdout
+
+          try:
+              run("Original", original)
+              run("200 extra bytes", original + b" " * 200, "test_command_fits_agentbrew_byte_limit")
+              for clause in (b"Never answer the consent question", b"only after they say yes"):
+                  assert clause in original
+                  run(f"Remove first {clause!r}", original.replace(clause, b"", 1), "test_telemetry_requires_user_consent")
+          finally:
+              path.write_bytes(original)
