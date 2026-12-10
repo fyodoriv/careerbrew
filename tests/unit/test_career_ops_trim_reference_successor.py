@@ -59,9 +59,12 @@ def test_http_successor_changes_only_the_two_catalog_answers():
             assert after == before
 
 
-def test_the_live_catalog_equals_the_trim_successor(tmp_path, monkeypatch):
+def test_feed_analysis_extends_the_frozen_trim_catalog(tmp_path, monkeypatch):
     from careerbrew import actions
 
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
     live = json.loads(json.dumps(actions.catalog()))
-    assert live == _load("actions-reference-career-ops-trim-v14.json")
+    assert live == _load("actions-reference-feed-analysis-v15.json")
+    added = {"work.feed.pending", "work.feed.analyze"}
+    assert {a["name"] for a in live} >= added
+    assert [a for a in live if a["name"] not in added] == _load("actions-reference-career-ops-trim-v14.json")

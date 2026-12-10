@@ -89,6 +89,20 @@ refreshes at its next expiry, with a one-minute bound, and on visibility return.
 Timers stop while hidden and are removed on unmount. No clock enters the shared
 data-version hash.
 
+### Review pending events
+
+Run `careerbrew work feed pending` to list events without an agent review, oldest first. Equal timestamps sort by event ID. In a terminal, the web app, or an agent session allowed to read business data, the result is a JSON array with each event's ID, time, source, and title. Other callers see the count.
+
+Store a review with `careerbrew work feed analyze <id> --json <row>`. Pass `--json -` to read the row from standard input and keep the text out of shell history. The row must have exactly these three fields:
+
+```json
+{"summary":"Check the sample change","project":"sample","needs_user":true}
+```
+
+Use a nonblank summary of up to 500 characters, a project label of up to 120 characters (empty if unknown), and a JSON boolean. Repeat the command to replace the review. Ingesting the event again or running `work feed retriage` keeps the review.
+
+Today uses the summary for an open ask when `needs_user` is true. The next inbox refresh proposes adding its follow-up to Week. A false value removes the event from open asks and future suggestions. Owner marks, answered threads, and personal-event filters still apply.
+
 ### Work feed inputs
 
 `careerbrew work feed` is one local store for the rest of the day: Slack asks, PagerDuty pages, and Outlook mail and meetings ([ADR 0008](decisions/0008-work-feed-keeps-originals.md)). The watcher pulls it every 15 minutes; `careerbrew work feed pull` pulls now.

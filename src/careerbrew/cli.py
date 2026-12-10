@@ -1050,6 +1050,21 @@ def cmd_work_feed(a: argparse.Namespace) -> int:
             for s in r["not_stored"]:
                 say(f"not stored  {s}: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)")
         return 1 if r["not_stored"] else 0
+    if a.action == "pending":
+        pending = feed.pending()
+        if may_show_business():
+            say(json.dumps([{k: row[k] for k in ("id", "at", "source", "title")} for row in pending]))
+        else:
+            say(f"{len(pending)} pending event(s)")
+        return 0
+    if a.action == "analyze":
+        try:
+            analysis = json.loads(sys.stdin.read() if a.json == "-" else a.json)
+        except json.JSONDecodeError:
+            raise feed.FeedError("analysis must be a valid JSON object") from None
+        feed.store_analysis(a.id, analysis)
+        say("analysis stored")
+        return 0
     if a.action == "mark" and a.value in (*feed.ASK_MARKS, "ask"):
         row = feed.mark_ask(a.id, a.value)
         say(
@@ -4798,6 +4813,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("id")
     sp.add_argument("value", choices=("personal", "work", "not-ask", "done", "ask"), help="personal or work; for an ask: not-ask (it never asked you), done (handled elsewhere), or ask (open again)")
     fd.add_parser("rules", help="the triage rules in the order they run: yours (work/feed-rules.yaml), then the built-in ones")
+    fd.add_parser("pending", help="list events without an agent analysis, oldest first (counts only for restricted output)")
+    sp = fd.add_parser("analyze", help="store or replace one event's agent analysis")
+    sp.add_argument("id")
+    sp.add_argument("--json", required=True, help="object with summary, project and boolean needs_user (- for stdin)")
     fd.add_parser("retriage", help="run the rules again over every event whose original is still kept (after a rules or team change)")
     sp = fd.add_parser("links", help="kept events with links, and the links not researched yet (--pending: only those)")
     sp.add_argument("--pending", action="store_true")

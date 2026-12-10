@@ -149,6 +149,30 @@ def load() -> list[dict[str, Any]]:
     return store.read_jsonl(events_path())
 
 
+def pending() -> list[dict[str, Any]]:
+    """Events without an agent review, in chronological order with stable ties."""
+    return sorted((row for row in load() if "agent_analysis" not in row), key=lambda row: (row["at"], row["id"]))
+
+
+def store_analysis(event_id: str, analysis: Any) -> None:
+    if not isinstance(analysis, dict) or set(analysis) != {"summary", "project", "needs_user"}:
+        raise FeedError("analysis requires exactly summary, project and needs_user")
+    summary, project, needs_user = analysis["summary"], analysis["project"], analysis["needs_user"]
+    if not isinstance(summary, str) or not summary.strip() or len(summary) > 500:
+        raise FeedError("summary must be nonempty text of at most 500 characters")
+    if not isinstance(project, str) or len(project) > 120 or not isinstance(needs_user, bool):
+        raise FeedError("project must be text of at most 120 characters and needs_user must be a boolean")
+    review = {"summary": summary.strip(), "project": project.strip(), "needs_user": needs_user}
+    with _locked():
+        rows = load()
+        row = next((row for row in rows if row["id"] == event_id), None)
+        if row is None:
+            raise FeedError("unknown feed event")
+        if row.get("agent_analysis") != review:
+            row["agent_analysis"] = review
+            store.write_jsonl(events_path(), rows)
+
+
 def originals() -> dict[str, dict[str, Any]]:
     return {o["id"]: o for o in store.read_jsonl(originals_path())}
 
@@ -676,6 +700,8 @@ ASK_MARKS = ("not-ask", "done")
 
 def _keep_marks(row: dict[str, Any], old: dict[str, Any] | None) -> dict[str, Any]:
     """A new analysis keeps the owner's ask mark (not an ask, done): their call wins over the next pull."""
+    if old and "agent_analysis" in old:
+        row["agent_analysis"] = old["agent_analysis"]
     if old and old.get("ask_mark"):
         row["ask_mark"] = old["ask_mark"]
         if old.get("ask_marked_at"):
@@ -880,6 +906,12 @@ def thread_key(row: dict[str, Any], es: list[dict[str, Any]] | None = None) -> s
     return ""
 
 
+def _needs_user(row: dict[str, Any]) -> bool:
+    if "agent_analysis" in row:
+        return row["agent_analysis"]["needs_user"]
+    return row.get("triage") == "act"
+
+
 def open_asks(rows: list[dict[str, Any]] | None = None, include_personal: bool = False) -> list[dict[str, Any]]:
     """Asks with a timestamp and no later event of yours in the same thread, PR, or ticket."""
     from . import project_priority
@@ -891,7 +923,11 @@ def open_asks(rows: list[dict[str, Any]] | None = None, include_personal: bool =
     for r in rows:
         if r.get("actor") == "me" and (k := keys[r["id"]]):
             answered[k] = max(answered.get(k, ""), r["at"])
-    return [r for r in rows if r["triage"] == "act" and not r.get("ask_mark") and (include_personal or not r.get("personal")) and not (keys[r["id"]] and answered.get(keys[r["id"]], "") >= r["at"])]
+    return [
+        {**r, "title": r["agent_analysis"]["summary"], "project": r["agent_analysis"]["project"]} if "agent_analysis" in r else r
+        for r in rows
+        if _needs_user(r) and not r.get("ask_mark") and (include_personal or not r.get("personal")) and not (keys[r["id"]] and answered.get(keys[r["id"]], "") >= r["at"])
+    ]
 
 
 def _closure_instant(value: Any) -> datetime | None:
@@ -924,7 +960,7 @@ def closed_today(rows: list[dict[str, Any]], at: datetime, timezone: tzinfo) -> 
     counted: set[str] = set()
     for row in rows:
         mark, event_id = row.get("ask_mark"), row.get("id")
-        if row.get("triage") != "act" or row.get("personal") or mark == "not-ask" or not isinstance(event_id, str):
+        if not _needs_user(row) or row.get("personal") or mark == "not-ask" or not isinstance(event_id, str):
             continue
         ask_at = _closure_instant(row.get("at"))
         if ask_at is None or ask_at > cutoff:
