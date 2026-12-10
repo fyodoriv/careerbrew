@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # US-16: a public-safe LinkedIn Experience block from my work results, ready to paste.
 source "$(dirname "$0")/lib.sh"
+# Keep the reported file path in the regression case from #422.
+export CAREERBREW_HOME="$SCRATCH/svc-data"
 seed_jobs
 seed_repo "$SCRATCH/svc"
 echo "sources: [{kind: git, path: '$SCRATCH/svc', authors: [me@example.com]}]" > "$CAREERBREW_HOME/work/sources.yaml"
