@@ -689,3 +689,28 @@ def test_exercises_step_rechecks_external_runner(repo):
     uncached = repo.run("fast")
     assert uncached.returncode != 0, uncached.stdout + uncached.stderr
     assert "step 'exercises' failed" in uncached.stderr
+
+
+@pytest.mark.parametrize("whole_file", [True, False])
+def test_whole_file_resolution(repo, whole_file):
+    path = repo.root / "notes.txt"
+    gap = "".join(f"line {i}\n" for i in range(12))
+    path.write_text(f"base\n{gap}old\n")
+    repo.git("commit", "-qam", "base")
+    repo.git("branch", "topic")
+    path.write_text(f"main\n{gap}incoming\n")
+    repo.git("commit", "-qam", "incoming changes")
+    repo.git("update-ref", "refs/remotes/origin/main", "main")
+    repo.git("switch", "topic")
+    path.write_text(f"topic\n{gap}old\n")
+    repo.git("commit", "-qam", "topic change")
+    with pytest.raises(subprocess.CalledProcessError) as conflict:
+        repo.git("merge", "--no-edit", "main")
+    assert conflict.value.returncode == 1
+    path.write_text(f"topic\n{gap}{'old' if whole_file else 'incoming'}\n")
+    repo.git("add", "notes.txt")
+    repo.git("commit", "-qm", "resolve conflict")
+    result = repo.run("fast")
+    assert result.returncode == int(whole_file), result.stdout + result.stderr
+    if whole_file:
+        assert "notes.txt" in result.stdout + result.stderr
