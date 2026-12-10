@@ -1,0 +1,33 @@
+name: Issue 519 cell boundary proof
+on:
+  push:
+    branches: [test/519-hosted-measurement]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - name: Verify the original cutoff
+        run: uv run --locked pytest tests/unit/test_job_search_center.py -q
+      - name: Verify the strict cutoff fails only the 15-word case
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("src/careerbrew/jobs/center.py")
+          original = path.read_text()
+          assert original.count("len(words) <= CELL_WORDS") == 1
+          path.write_text(original.replace("len(words) <= CELL_WORDS", "len(words) < CELL_WORDS"))
+          PY
+          result=0
+          uv run --locked pytest tests/unit/test_job_search_center.py -q --tb=short > "$RUNNER_TEMP/results" || result=$?
+          cat "$RUNNER_TEMP/results"
+          test "$result" -eq 1
+          grep -F 'test_command_center_cell_word_limit[exactly-15]' "$RUNNER_TEMP/results"
+          grep -E '(^| )1 failed, [0-9]+ passed' "$RUNNER_TEMP/results"
+          git restore src/careerbrew/jobs/center.py
