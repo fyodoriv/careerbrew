@@ -1,79 +1,58 @@
-name: noise floor
-
-# Measures the noise floor of one Rust migration step on each hosted OS
-# (task rust-00-measure-noise-floors; docs/rust-migration.md, "Noise floors and
-# normalization rules"). Each job runs the step's baseline twice on a clean
-# checkout, then `migration noise-floor` on each record, and prints the two
-# content-free proposals to the log and the job summary. Registering a floor
-# stays a reviewed edit of xtask/src/noise_floor.rs that names this run id.
-#
-# Same safety rules as ci.yml (docs/ci.md): no secret, no artifact, a read-only
-# token, the standard runners. The baseline runs in fresh synthetic homes.
+name: Exercise timing measurement for issue 431
 
 on:
   workflow_dispatch:
     inputs:
-      step:
-        description: "Migration step whose Python oracle is measured."
+      revision:
+        description: Commit of the exercise grader to measure
+        required: true
+      mode:
         type: choice
-        options: [rust-03, rust-02, rust-04]
-        default: rust-03
+        description: Run the regression controls or the full 20-run measurement
+        options: [controls, measurement]
 
 permissions:
   contents: read
 
-concurrency:
-  group: noise-floor-${{ github.ref }}-${{ inputs.step }}
-  cancel-in-progress: true
-
 env:
-  # Never send usage data from a runner: an empty key means nothing is sent.
   CAREERBREW_POSTHOG_KEY: ""
-  STEP: ${{ inputs.step }}
+  CAREERBREW_EVENTS: "off"
 
 jobs:
   measure:
-    name: measure (${{ matrix.os }})
+    runs-on: macos-15
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+        group: ${{ fromJSON(inputs.mode == 'measurement' && '[1,2,3,4]' || '[1]') }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ inputs.revision }}
           persist-credentials: false
-
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
           enable-cache: false
           python-version: "3.12.16"
-
-      - name: Python packages (the oracle)
-        run: uv sync --locked
-
-      - name: Rust toolchain (the pin in rust-toolchain.toml)
+      - run: uv sync --locked
+      - name: Regression controls
+        if: inputs.mode == 'controls'
+        run: uv run pytest -q tests/unit/test_issue_431.py
+      - name: Install web dependencies required by the gate
+        if: inputs.mode == 'measurement'
+        working-directory: web
+        run: npm ci
+      - name: Five full exercise checks
+        if: inputs.mode == 'measurement'
+        env:
+          CHECK_STEPS: exercises
+          NO_CACHE: 1
         run: |
-          pin="$(sed -nE 's/^channel = "([0-9.]+)"$/\1/p' rust-toolchain.toml)"
-          [ -n "$pin" ] || { echo "no Rust pin found in rust-toolchain.toml" >&2; exit 1; }
-          rustup toolchain install "$pin" --profile minimal --no-self-update
-          dirname "$(rustup which --toolchain "$pin" rustc)" >> "$GITHUB_PATH"
-
-      - name: Build xtask before timing
-        run: cargo build -p careerbrew-xtask
-
-      - name: Two baselines and their proposed floors
-        run: |
-          out="$RUNNER_TEMP/noise-floor"
-          mkdir -p "$out"
-          for n in 1 2; do
-            cargo xtask migration baseline --step "$STEP" --python "$PWD/.venv/bin/python" --out "$out/baseline-$n.json"
-            cargo xtask migration noise-floor --baseline "$out/baseline-$n.json" > "$out/floor-$n.json"
+          status=0
+          for sample in 1 2 3 4 5; do
+            echo "::group::Exercise gate sample $sample"
+            scripts/check.sh || status=1
+            echo "::endgroup::"
           done
-          {
-            echo "### noise floor: $STEP on ${{ matrix.os }} (run $GITHUB_RUN_ID, $GITHUB_SHA)"
-            echo '```json'
-            cat "$out/floor-1.json" "$out/floor-2.json"
-            echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$status"
