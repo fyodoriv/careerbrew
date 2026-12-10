@@ -120,7 +120,9 @@ Practise interview knowledge with flashcards in the web Practice view or `career
 
 On a corporate laptop, follow [docs/corporate-machine.md](docs/corporate-machine.md). It ends when `careerbrew machine ready` says `corporate readiness: N/N`.
 
-`careerbrew checkup` then checks each step and ends with its run page, one pass or fail item per step. The steps: pull-only clone, venv architecture, plugin files, readiness, privacy scan, data encryption, evidence collect, promo coverage change. When encryption is on, it reports the count of files not sealed by data encryption and the command to seal them. `--offline` skips the network collect.
+`careerbrew checkup` then checks each step and ends with its run page, one pass or fail item per step. The steps: pull-only clone, venv architecture, web build freshness, plugin files, readiness, privacy scan, data encryption, evidence collect, promo coverage change. When encryption is on, it reports the count of files not sealed by data encryption and the command to seal them. `--offline` skips the network collect.
+
+After a pull, checkup compares the timestamp of `web/dist/index.html` with files under `web/src/`, the source `web/index.html`, and the package manifest and lockfile. For a stale build, run `cd web && npm run build`. If the lockfile is newer than the build, run `cd web && npm ci && npm run build`.
 
 Docs map: [docs/README.md](docs/README.md) · user stories: [docs/user-stories.md](docs/user-stories.md) · privacy: [docs/privacy.md](docs/privacy.md)
 
