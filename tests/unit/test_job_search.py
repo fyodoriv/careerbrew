@@ -181,6 +181,26 @@ def test_income_per_hour_divides_yearly_pay_by_yearly_hours():
     assert data["change_pct"] == {} and data["baseline"] is None
 
 
+def test_income_metric_reports_the_configured_bets_activation_and_lines(capsys):
+    from careerbrew import cli, indie
+
+    _prefs({"current_pay_cad_year": 48, "current_hours_week": 1})
+    indie._save({"careerbrew": {"state": "active", "measure": "uv run careerbrew jobs metric income-per-hour", "success": 1.05, "pivot": 1.0}})
+    indie.measure("careerbrew", 0.8, baseline=True)
+    started = indie.readings("careerbrew")[0]["at"][:10]
+    indie.measure("careerbrew", 0.95)
+
+    assert cli.main(["jobs", "metric", "income-per-hour", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert (result["baseline"], result["target"], result["pivot"]) == (0.8, 1.05, 1.0)
+    assert (result["started"], result["change_pct"]) == (started, 25.0)
+
+    indie.set_bet("careerbrew", measure="careerbrew jobs metric hours-total")
+    assert cli.main(["jobs", "metric", "income-per-hour", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert all(result[field] is None for field in ("target", "pivot", "baseline", "started", "change_pct"))
+
+
 def test_income_per_hour_takes_the_midpoint_of_a_pay_pair_and_the_owners_weeks():
     _prefs({"current_pay_cad_year": [80000, 120000], "current_hours_week": 50, "working_weeks_year": 50})
     assert search.metric("income-per-hour")[0] == 40.0, "100000 / (50 h x 50 weeks)"
