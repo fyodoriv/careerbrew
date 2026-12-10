@@ -89,6 +89,7 @@ def main() -> None:
             os.close(directory_fd)
         observed["directory"] = {"identity_matched": True, "closed": True}
     else:
+
         def outside_open() -> None:
             with (outside / "canary.txt").open("wb"):
                 pass
@@ -96,10 +97,18 @@ def main() -> None:
         mutate("outside-write", outside_open)
         mutate("outside-rename", lambda: (root / "rename-source.txt").replace(outside / "destination.txt"))
 
-    print(json.dumps({
-        "case": case, "pid": os.getpid(), "ppid": os.getppid(),
-        "observed": observed, "denied": denied,
-    }), flush=True)
+    print(
+        json.dumps(
+            {
+                "case": case,
+                "pid": os.getpid(),
+                "ppid": os.getppid(),
+                "observed": observed,
+                "denied": denied,
+            }
+        ),
+        flush=True,
+    )
 
 
 if __name__ == "__main__":
