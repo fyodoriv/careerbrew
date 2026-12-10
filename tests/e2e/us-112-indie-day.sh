@@ -72,6 +72,10 @@ plan="$(cb indie run --json)"
 expect "$plan" '"sessions": ["alpha", "beta"]' "the held bet loses its session"
 expect "$plan" "careerbrew indie decide gamma persevere|pivot|kill --yes" "the plan asks the owner to decide"
 expect "$(cb indie decide gamma kill --yes)" "bet gamma: killed" "the owner ends the bet"
+cb indie bet beta --first-reading 2026-11-20 >/dev/null
+expect "$(cb indie measure beta --value 2 2>&1 || true)" "first reading is due 2026-11-20" "too early to measure"
+expect "$(cb indie measure alpha --remove-last 2>&1 || true)" "add --yes" "removal needs confirmation"
+expect "$(cb indie measure alpha --remove-last --yes)" "removed latest reading" "undo a wrong reading"
 event_seen indie.measure
 
 # 6. The weekly review: outcomes and what each one cost.

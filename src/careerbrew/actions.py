@@ -79,7 +79,7 @@ CONFIRM = {
     "day.dismiss-all": "dismisses every suggestion of the group at once; they do not come back",
     "work.session.end": "archives each project session that wrote its handoff and releases its claims (an ended session is not reopened)",
     "indie.decide": "records the owner's decision on a bet: it starts, keeps, pauses, or ends the bet's agent time",
-    "indie.measure": "runs the bet's measure command on this machine (unless you pass a value)",
+    "indie.measure": "records a value or runs the bet's measure command locally. Removing its latest reading requires --remove-last and --yes",
     "day.question.recheck": "runs each open question's recheck command on this machine (a plugin's only with --allow-exec) and closes the ones it finds closed",
 }
 # Actions whose CLI asks for --yes: the confirm above is the owner's yes, so a web run passes it on.

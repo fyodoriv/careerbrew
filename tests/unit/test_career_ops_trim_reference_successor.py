@@ -59,9 +59,12 @@ def test_http_successor_changes_only_the_two_catalog_answers():
             assert after == before
 
 
-def test_the_live_catalog_equals_the_trim_successor(tmp_path, monkeypatch):
+def test_latest_successor_changes_only_indie_bet_and_measure(tmp_path, monkeypatch):
     from careerbrew import actions
 
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
     live = json.loads(json.dumps(actions.catalog()))
-    assert live == _load("actions-reference-career-ops-trim-v14.json")
+    old = _load("actions-reference-career-ops-trim-v14.json")
+    assert live == _load("actions-reference-indie-reading-v15.json")
+    assert [a["name"] for a in live] == [a["name"] for a in old]
+    assert [a["name"] for a, b in zip(live, old) if a != b] == ["indie.bet", "indie.measure"]

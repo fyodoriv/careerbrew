@@ -4133,7 +4133,15 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
     if sub == "bets":
         rows = indie.readings()
         out = [
-            {"bet": i, "state": b["state"], "kind": b.get("kind", ""), "lacks": indie.ready(b), "held": indie.held(i, b, rows), "metric_status": ([r["status"] for r in rows if r["bet"] == i] or ["no-data"])[-1]}
+            {
+                "bet": i,
+                "state": b["state"],
+                "kind": b.get("kind", ""),
+                "lacks": indie.ready(b),
+                "held": indie.held(i, b, rows),
+                "early_readings": sum(1 for r in rows if r["bet"] == i and not r.get("baseline") and r["at"][:10] < b.get("first_reading", "")),
+                "metric_status": ([r["status"] for r in rows if r["bet"] == i] or ["no-data"])[-1],
+            }
             for i, b in sorted(indie.bets().items())
         ]
         if a.json:
@@ -4144,7 +4152,7 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
         say(f"bets: {len(out)}, {sum(r['state'] == 'active' for r in out)} active, {sum(r['state'] == 'proposed' for r in out)} waiting for a hypothesis")
         return 0
     if sub == "bet":
-        fields = {k: getattr(a, k) for k in ("kind", "hypothesis", "metric", "success", "pivot", "measure", "deadline", "goal", "users_command", "mrr_command", "mrr_stripe")}
+        fields = {k: getattr(a, k) for k in ("kind", "hypothesis", "metric", "success", "pivot", "measure", "first_reading", "deadline", "goal", "users_command", "mrr_command", "mrr_stripe")}
         if a.lower_is_better:
             fields["higher_is_better"] = False
         b = indie.set_bet(a.id, **fields) if any(v is not None for v in fields.values()) else indie.bet(a.id)
@@ -4164,6 +4172,7 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
             "higher_is_better": b.get("higher_is_better", True),
             "has_measure": bool(b.get("measure")),
             "deadline": b.get("deadline", ""),
+            "first_reading": b.get("first_reading", ""),
             "has_goal": bool(b.get("goal")),
             "has_users_source": bool(b.get("users_command")),
             "has_mrr_source": bool(b.get("mrr_command") or b.get("mrr_stripe")),
@@ -4193,6 +4202,15 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
         say(f"bet {a.id}: {b['state']}")
         return 0
     if sub == "measure":
+        if a.remove_last:
+            if not a.yes:
+                raise indie.IndieError("add --yes to remove the latest reading")
+            indie.remove_last_reading(a.id)
+            if a.json:
+                print(json.dumps({"bet": a.id, "removed": True}))
+            else:
+                say(f"bet {a.id}: removed latest reading")
+            return 0
         r = indie.measure(a.id, a.value)
         if a.json:
             print(json.dumps(r if may_show_business() else {k: v for k, v in r.items() if k != "value"}))
@@ -5254,6 +5272,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--pivot", type=float, help="under this twice in a row, the bet is held until you decide")
     sp.add_argument("--lower-is-better", dest="lower_is_better", action="store_true")
     sp.add_argument("--measure", help="a command that prints the metric's value on its last line (run in the repo, no shell)")
+    sp.add_argument("--first-reading", help="first day to measure after the activation baseline, YYYY-MM-DD (empty to clear)")
     sp.add_argument("--deadline", help="the date the bet must show its result by, YYYY-MM-DD")
     sp.add_argument("--goal", help="the project's strategic next goal, one line (else the dashboard reads VISION.md)")
     sp.add_argument("--users", type=float, help="the project's user count, typed by you (a --users-command reading wins)")
@@ -5268,7 +5287,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--yes", action="store_true", help="the owner said so")
     sp = add(ind, "measure", cmd_indie, "record one reading of a bet's metric (its measure command, or --value): KEEP, WATCH, or PIVOT")
     sp.add_argument("id")
-    sp.add_argument("--value", type=float)
+    mode = sp.add_mutually_exclusive_group()
+    mode.add_argument("--value", type=float)
+    mode.add_argument("--remove-last", action="store_true", help="remove this bet's latest reading")
+    sp.add_argument("--yes", action="store_true", help="confirm removal of the latest reading")
     sp.add_argument("--json", action="store_true")
     sp = add(ind, "review", cmd_indie, "per week: outcomes, agent-hours, hours per outcome, asks per outcome; each bet's status (numbers only)")
     sp.add_argument("--weeks", type=int, default=4, choices=range(1, 27), metavar="1..26")

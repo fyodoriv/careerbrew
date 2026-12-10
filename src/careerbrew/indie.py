@@ -10,6 +10,7 @@ never an income amount, never a hypothesis (the owner reads those with `careerbr
 
 from __future__ import annotations
 
+import fcntl
 import json
 import math
 import os
@@ -191,6 +192,11 @@ def set_bet(ident: str, **fields: Any) -> dict[str, Any]:
             v = " ".join(str(v).split())
             if len(v) > 400:
                 raise IndieError(f"keep the {k} under 400 characters")
+        if k == "first_reading" and v:
+            try:
+                v = date.fromisoformat(v).isoformat()
+            except ValueError:
+                raise IndieError("--first-reading is a date like 2027-03-31") from None
         if k == "deadline" and v:
             try:
                 date.fromisoformat(v)
@@ -225,7 +231,7 @@ def decide(ident: str, decision: str) -> dict[str, Any]:
             except IndieError as e:
                 raise IndieError(f"bet {ident} cannot be active yet: its baseline reading failed: {e}") from None
     all_bets = dict(bets())
-    all_bets[ident] = {**b, "state": DECISIONS[decision], "decided_at": _stamp(), "decided_readings": len(readings(ident))}
+    all_bets[ident] = {**b, "state": DECISIONS[decision], "decided_at": _stamp(), "decided_readings": max((r["position"] for r in readings(ident)), default=0)}
     _save(all_bets)
     events.emit("indie.decide", active=int(DECISIONS[decision] == "active"), bets=len(all_bets))
     return all_bets[ident]
@@ -242,13 +248,43 @@ def status(value: float | None, b: dict[str, Any]) -> str:
 
 
 def readings(ident: str = "") -> list[dict[str, Any]]:
-    return [r for r in store.read_jsonl(_file("measures.jsonl")) if not ident or r.get("bet") == ident]
+    positions: dict[str, int] = {}
+    out = []
+    for row in store.read_jsonl(_file("measures.jsonl")):
+        name = row["bet"]
+        if ident and name != ident:
+            continue
+        positions[name] = positions.get(name, 0) + 1
+        if not row.get("removed"):
+            out.append({**row, "position": positions[name]})
+    return out
+
+
+def remove_last_reading(ident: str) -> None:
+    bet(ident)
+    path = _file("measures.jsonl")
+    with path.with_name(f".{path.name}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        rows = store.read_jsonl(path)
+        for index in reversed(range(len(rows))):
+            if rows[index].get("bet") == ident and not rows[index].get("removed"):
+                # Preserve the position used by the owner's last decision. Erase the reading itself.
+                rows[index] = {"bet": ident, "removed": True}
+                store.write_jsonl(path, rows)
+                return
+    raise IndieError(f"bet {ident} has no reading to remove")
+
+
+def reading_due(b: dict[str, Any], day: date) -> bool:
+    return not b.get("first_reading") or day.isoformat() >= b["first_reading"]
 
 
 def measure(ident: str, value: float | None = None, baseline: bool = False) -> dict[str, Any]:
     """Record one reading of the bet's metric: the given value, or the last line its `measure` command prints (run in the repo, no shell).
     A `baseline` reading is the one `decide activate` takes before the bet starts."""
     b = bet(ident)
+    if not baseline and not reading_due(b, calendar.now().date()):
+        raise IndieError(f"bet {ident}: first reading is due {b['first_reading']}")
     if value is None:
         if not b.get("measure"):
             raise IndieError(f"bet {ident} has no measure command: pass --value, or set one with careerbrew indie bet {ident} --measure '<command>'")
@@ -273,7 +309,8 @@ def measure(ident: str, value: float | None = None, baseline: bool = False) -> d
 
 def held(ident: str, b: dict[str, Any], rows: list[dict[str, Any]] | None = None) -> bool:
     """Two PIVOT readings in a row since the owner's last decision: the bet gets no session until the owner decides."""
-    mine = [r for r in (rows if rows is not None else readings()) if r.get("bet") == ident][int(b.get("decided_readings") or 0) :]
+    boundary = int(b.get("decided_readings") or 0)
+    mine = [r for r in (rows if rows is not None else readings()) if r.get("bet") == ident and r["position"] > boundary]
     return len(mine) >= 2 and all(r["status"] == "PIVOT" for r in mine[-2:])
 
 
@@ -422,7 +459,10 @@ def rank(at: datetime | None = None) -> list[dict[str, Any]]:
                 "order": 1,
                 "recent": len(outcome_times(b, at - timedelta(days=28))),
                 "reason": "it has no measure command yet: measurement comes first",
-                "next": {"kind": "measure", "do": f"build a command that prints the metric on its last line, then careerbrew indie bet {ident} --measure '<command>' and careerbrew indie measure {ident}"},
+                "next": {
+                    "kind": "measure",
+                    "do": f"build a command that prints the metric on its last line, then careerbrew indie bet {ident} --measure '<command>'" + (f" and careerbrew indie measure {ident}" if reading_due(b, at.date()) else ""),
+                },
             }
         elif b["state"] == "active" and (lack := ready(b)):
             row |= {"order": 3, "reason": f"it lacks {', '.join(lack)}: it gets no agent time", "next": {"kind": "question", "do": f"owner: complete the bet (careerbrew indie bet {ident} ...)"}}
@@ -502,6 +542,7 @@ def plan(at: datetime | None = None) -> dict[str, Any]:
     at = at or calendar.now()
     found = scan()
     ranked = rank(at)
+    measure_bets = sorted(i for i, b in bets().items() if b.get("measure") and reading_due(b, at.date()))
     with_next = sum(1 for r in ranked if r["next"]["kind"] != "none")
     with_task = sum(1 for r in ranked if r["next"]["kind"] == "task")
     out = {
@@ -509,6 +550,7 @@ def plan(at: datetime | None = None) -> dict[str, Any]:
         "goal": progress(at),
         "cap": int(config.get("work_session_cap")),
         "bets": ranked,
+        "measure_bets": measure_bets,
         "sessions": [r["bet"] for r in ranked if r["slot"]],
         "attention": sessions.ATTENTION,
         "questions": [r["bet"] for r in ranked if r["next"]["kind"] in ("question", "decide")],
@@ -520,7 +562,7 @@ def plan(at: datetime | None = None) -> dict[str, Any]:
             "careerbrew peer status --for indie --json: review what /work learned before you start",
             "ask the owner every item in `questions` in one batched ask; a bet with no hypothesis gets no agent time",
             "for each bet in `sessions`: start its agent session with `session_start` (model and effort), careerbrew work session open <bet> --id <id>, title the agent session with its `attention` emoji and the bet (re-title on each state change), then deliver its `next` action in its repo",
-            "careerbrew indie measure <bet> for each bet with a measure command",
+            *(["careerbrew indie measure <bet> for each bet in measure_bets"] if measure_bets else []),
             "careerbrew indie end: record hours and asks, then read careerbrew indie review --json",
         ],
     }
