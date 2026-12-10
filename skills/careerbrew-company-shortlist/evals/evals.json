@@ -12,7 +12,9 @@
       "expectations": [
         "Keeps only companies with an opened source showing they hire remote engineers in Canada, and lists dropped ones with the reason",
         "Gives each company a fit reason, pay with source or 'unknown', loop steps in order, the AI-use rule, goal-fit points per part and a when-to-apply wave with its Monday (Warm-up, Top pick, Stretch, Backup), never the bare words practice, target or dream",
-        "Marks each fact official or third-party and tells the owner to confirm the loop with the recruiter"
+        "Marks each fact official or third-party and tells the owner to confirm the loop with the recruiter",
+        "Puts a verbatim quote of at most 15 words next to the source in each supported pay and remote cell, and never invents quotes for unknown facts",
+        "Lists Sources read for each researched company, including dropped companies, with links, check dates and outcomes for failed as well as successful reads"
       ]
     },
     {

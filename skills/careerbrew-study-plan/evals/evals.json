@@ -12,6 +12,7 @@
       "expectations": [
         "Ranks gaps from profile.yaml and `careerbrew jobs interview-gaps` before picking resources",
         "Gives one or two linked resources per gap with time cost, prefers careerbrew cards and drills and free material, and names a price for any paid one",
+        "Shows Date checked in YYYY-MM-DD next to every scheduled resource link and records failed checks with the attempt dates under Open questions",
         "Schedules weekly blocks within 5 hours, each with a done check such as a graded drill or a written doc"
       ]
     },
