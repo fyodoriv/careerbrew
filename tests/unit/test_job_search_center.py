@@ -2,6 +2,8 @@
 
 from datetime import date
 
+import pytest
+
 from careerbrew import goals, machine, paths, server, store
 from careerbrew.jobs import center, search, strategy
 
@@ -358,6 +360,27 @@ def test_long_remote_and_when_text_keeps_15_words_in_the_table_cell():
     assert c["where_remote_cell"] == " ".join(f"word{i}" for i in range(15)) + " …"
     assert c["where_remote"] == long, "the card keeps the whole text"
     assert c["when_cell"] == c["when"] == "Apply in week 3", "short text is not cut"
+
+
+FIFTEEN_WORDS = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [(FIFTEEN_WORDS, FIFTEEN_WORDS), (FIFTEEN_WORDS + " sixteen", FIFTEEN_WORDS + " …")],
+    ids=["exactly-15", "exactly-16"],
+)
+def test_command_center_cell_word_limit(text, expected):
+    row = {"company": "Example", "fit": _fit(1, 1), "canada": "yes", "where_remote": text, "when": text}
+    _switch("2026-12-02", {"version": 1, "companies": [row]})
+    ranked = center.build(TODAY)["switch"]["ranked"][0]
+    assert ranked["where_remote_cell"] == expected
+    assert ranked["when_cell"] == expected
+
+
+def test_short_cell_preserves_mixed_whitespace():
+    text = "one\ttwo  three four five six seven eight nine ten"
+    assert center._cell(text) == text
 
 
 def test_loop_coverage_and_cited_learning_rules():
