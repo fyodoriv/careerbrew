@@ -117,3 +117,7 @@ These diagnostics do not change scaling thresholds, timing, or verdicts. They
 exclude child output and exception text. Existing learner error fields stay
 available. The check validates every exercise on each run. Old saved passes are not
 reused because validation and runtime inputs are not fully bound.
+
+For `last-stone-weight`, the grader fits CPU time across five sizes from 1,000
+to 100,000 stones. The wider range reduces the effect of a single slow timing
+on the fitted slope. The limit for an O(n log n) solution is 1.6.

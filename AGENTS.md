@@ -185,6 +185,10 @@ Run every command from the repo root.
 
 ## Gotchas
 
+For exercise timing failures, check the sizes used by `_scale_sizes`. With two
+configured endpoints it adds their geometric midpoint, which has almost zero
+weight in the log-log slope. Issue #431 widens the range for the heap exercise.
+
 The synthetic storage signal fixture may read back SA_NOCLDWAIT along with
 SIG_IGN on macOS. Verify the requested ignored handler and fail closed on either
 incompatible condition; a start-attempt marker needs stderr before process exit
