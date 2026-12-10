@@ -94,6 +94,19 @@ def test_only_the_owner_activates_a_bet_and_only_with_a_full_hypothesis(capsys):
     assert "alpha" in projects._load()  # noqa: SLF001 (a session needs the project record)
 
 
+@pytest.mark.parametrize("args", [["goal", "--monthly", "2"], ["income", "--month", "2026-10", "--amount", "0"], ["measure", "alpha", "--value", "0"]])
+def test_indie_write_requires_owner_confirmation(args, capsys):
+    indie.scan()
+    _activate("alpha")
+    before = indie.progress(), indie.readings()
+    capsys.readouterr()
+    assert cli.main(["indie", *args, "--json"]) == 2
+    out = capsys.readouterr().out
+    assert "--yes" in out
+    assert all(word not in out for word in ("percent", "KEEP", "WATCH", "PIVOT"))
+    assert (indie.progress(), indie.readings()) == before
+
+
 def test_an_active_bet_gets_a_session_and_its_first_unblocked_task():
     indie.scan()
     _activate("alpha")
