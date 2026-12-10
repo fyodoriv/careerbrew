@@ -94,6 +94,8 @@ work.project.list native
 work.project.archive native
 work.project.gate native
 work.project.quiz native
+work.project.deactivate python
+work.project.activate python
 work.project.unarchive native
 work.project.remove native
 work.project.update native

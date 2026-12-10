@@ -1352,6 +1352,8 @@ def cmd_work_project(a: argparse.Namespace) -> int:
     from .work import projects
 
     if a.action == "add":
+        if projects.overlaps_inactive(a.name, a.parent or ""):
+            say("warning: the name or parent overlaps an inactive project. Use --parent for related work, or resume the original with careerbrew work project activate <name>.")
         projects.add(a.name, a.memory or "", a.stale_after, a.title or "", a.group or "", a.parent or "", a.link, a.kind or "", a.event_on or "")
         say(f"project {a.name} added (stale after {projects.parse_days(a.stale_after)}d)")
         if a.kind == "prep":
@@ -1474,18 +1476,26 @@ def cmd_work_project(a: argparse.Namespace) -> int:
         say(f"wrote {out}: fill it from the sources, then: careerbrew work project prd {a.name} --check {out}")
         events.emit("work.prd", status="ok", problems=-1)
     elif a.action == "list" and a.json:
-        say(json.dumps(projects.watch_list(active=not a.all, business=may_show_business()), indent=2))
+        scope = a.status or ("all" if a.all else "active")
+        rows = projects.watch_list(active=scope == "active", business=may_show_business())
+        say(json.dumps([row for row in rows if scope == "all" or row["status"] == scope], indent=2))
     elif a.action == "list":
-        rows = [r for r in projects.list_rows() if a.all or not r["archived"]]
+        scope = a.status or ("all" if a.all else "active")
+        all_rows = projects.list_rows(business=may_show_business())
+        rows = [r for r in all_rows if scope == "all" or r["status"] == scope]
         for r in rows:
             related = "".join(f"  {k} {v}" for k, v in (("group", r["group"]), ("parent", r["parent"]), ("links", ",".join(r["links"]))) if v)
             refs = f"  references {r['references']}" if r["references"] else ""
             done = "  archived" if r["archived"] else ""
+            detail = "  ".join(str(v) for v in (r["status"], r["status_since"], r["status_reason"]) if v)
             prep = f"  prep ready {r['prep']['done']}/{r['prep']['total']}" if r["prep"] else ""
             quiet = f"  quiet until {r['quiet_until']}" if r["quiet"] else ""
-            say(f"{r['name']:<24} sources {r['sources']}  stale {r['stale']}{refs}  oldest check {r['oldest_checked_at'] or 'never'}{related}{prep}{done}{quiet}")
+            say(f"{r['name']:<24} sources {r['sources']}  stale {r['stale']}{refs}  oldest check {r['oldest_checked_at'] or 'never'}{related}{prep}{done}{quiet}  {detail}")
         if not rows:
-            archived = not a.all and any(r["archived"] for r in projects.list_rows())
+            if scope == "inactive":
+                say("no inactive projects")
+                return 0
+            archived = scope == "active" and any(r["archived"] for r in all_rows)
             say("no active projects: careerbrew work project add <name>, or see the archived ones: careerbrew work project list --all" if archived else "no projects yet: careerbrew work project add <name>")
     elif a.action == "gate":
         _say_prep(a.name, projects.gate(a.name, a.gate, undo=a.undo, refs=a.refs))
@@ -1496,6 +1506,10 @@ def cmd_work_project(a: argparse.Namespace) -> int:
         if q["missed"]:
             say(f"re-quiz the {q['missed']} miss(es), then store it: careerbrew work project quiz {a.name} --asked {q['missed']} --missed <n>")
         _say_prep(a.name, r)
+    elif a.action in ("activate", "deactivate"):
+        inactive = a.action == "deactivate"
+        projects.archive(a.name, on=inactive, reason=a.reason if inactive else "", project_only=True)
+        say(f"{a.name} is now {'inactive' if inactive else 'active'}")
     elif a.action == "archive":
         projects.archive(a.name, force=a.force)
         say(f"{a.name} archived: off the watch list, never stale; its record and notes stay (undo: careerbrew work project unarchive {a.name})")
@@ -4729,6 +4743,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("task")
     sp = pj.add_parser("list", help="one line per active project: stale sources first; --json gives an agent each project's sources to watch")
     scope = sp.add_mutually_exclusive_group()
+    scope.add_argument("--status", choices=("active", "inactive", "all"), help="filter projects by status")
     scope.add_argument("--active", action="store_true", help="only the active projects (the default)")
     scope.add_argument("--all", action="store_true", help="archived projects too")
     sp.add_argument("--json", action="store_true", help="each project with its sources, last check, and latest update, as JSON")
@@ -4744,6 +4759,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("name")
     sp.add_argument("--asked", type=int, required=True, help="how many questions the quiz asked")
     sp.add_argument("--missed", type=int, required=True, help="how many of them were missed")
+    sp = pj.add_parser("deactivate", help="pause a project and record why")
+    sp.add_argument("name")
+    sp.add_argument("--reason", required=True, help="why the project is inactive")
+    pj.add_parser("activate", help="resume an inactive project").add_argument("name")
     pj.add_parser("unarchive", help="watch an archived project again").add_argument("name")
     sp = pj.add_parser("remove", help="delete a project's record (needs --yes); its memory file and tasks stay")
     sp.add_argument("name")

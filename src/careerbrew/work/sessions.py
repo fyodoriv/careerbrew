@@ -244,8 +244,8 @@ def open_session(project: str, ident: str = "") -> dict[str, Any]:
         before, loop_before = repr(st), repr(loop_state)
         today = _today()
         record, all_projects, migrated = projects.session_record(project)
-        if record.get("archived_at"):
-            raise SessionError("this project is inactive; resume it with careerbrew work project unarchive <name>")
+        if projects.status_fields(record)["status"] == "inactive":
+            raise SessionError("this project is inactive; resume it with careerbrew work project activate <name> (or careerbrew work project unarchive <name>)")
         incarnation = record["incarnation_id"]
         if sum(row.get("incarnation_id") == incarnation for row in all_projects.values()) != 1:
             raise SessionError("saved project identity is ambiguous; repair the project record before opening a session")
