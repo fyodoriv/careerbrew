@@ -497,6 +497,9 @@ fn parse(text: &str) -> Option<Checked<Host>> {
     if !plain_value(&doc) {
         return None;
     }
+    if doc.get("messages").is_some() {
+        return None;
+    }
     parse_doc(&doc)
 }
 

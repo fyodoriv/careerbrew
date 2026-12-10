@@ -305,15 +305,6 @@ fn work_session_ask_saves_a_new_question_like_python() {
             "--recheck",
             "https://example.com/pr/1",
         ][..],
-        &[
-            "work",
-            "session",
-            "ask",
-            "sess-1",
-            "Sign in again?",
-            "--recheck",
-            "careerbrew:signin",
-        ][..],
         &["work", "session", "ask", "sess-1", "caf\u{e9} \u{2014} ok?"][..],
     ] {
         assert_same(&home, argv, true, &format!("{ASK} new"));
@@ -448,6 +439,19 @@ fn work_session_ask_refuses_what_it_cannot_copy() {
             "command recheck",
             &home,
             &["work", "session", "ask", "sess-1", "q", "--recheck", "true"][..],
+        ),
+        (
+            "live sign-in probe",
+            &again,
+            &[
+                "work",
+                "session",
+                "ask",
+                "sess-1",
+                "Sign in again?",
+                "--recheck",
+                "careerbrew:signin",
+            ][..],
         ),
         (
             "sealed folder",
@@ -780,7 +784,8 @@ fn day_question_add_matches_python() {
         &["day", "question", "add", "/careerbrew", "another ask"],
     ];
     for argv in asked_cases {
-        assert_same(&asked, argv, true, &format!("{QUESTION_ADD} asked"));
+        let served = assert_same(&asked, argv, false, &format!("{QUESTION_ADD} asked"));
+        assert_eq!(served, argv[4] == "another ask");
     }
 }
 

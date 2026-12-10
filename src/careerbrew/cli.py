@@ -3441,11 +3441,19 @@ def cmd_day_question(a: argparse.Namespace) -> int:
             if a.plugin and origin.startswith("plugin:") and origin != f"plugin:{a.plugin}":
                 raise ValueError(f"step {step} comes from {origin}: its question's recheck is that plugin's, so leave out --plugin")
             source = origin if origin.startswith("plugin:") else f"plugin:{a.plugin}" if a.plugin else "agent"
-            q = workday_questions.add(step, a.text, a.option, a.pick or "", a.recheck or "", source)
+            rec = workday_questions.checked_record(step, a.text, a.option, a.pick or "", a.recheck or "", source)
+            q = workday_questions.save_ask(rec)
             if q.get("closed"):
                 say(f"question {q['id']} for {step} was already closed ({q['closed']}): it is not asked again")
                 return 0
-            say(f"question {q['id']} saved for {step} ({workday_questions.kind(q['recheck'])} recheck); ask it after the last step: careerbrew day question recheck")
+            say(f"question {q['id']} saved for {q['step']} ({workday_questions.kind(q['recheck'])} recheck); ask it after the last step: careerbrew day question recheck")
+            return 0
+        if a.action == "check-text":
+            say(f"question {workday_questions.check_text(a.text)} is still open")
+            return 0
+        if a.action == "stamp":
+            workday_questions.stamp(a.id, a.evidence)
+            say("live check recorded")
             return 0
         if a.action == "close":
             if not workday_questions.close(a.id, "answered"):
@@ -3468,12 +3476,16 @@ def cmd_day_question(a: argparse.Namespace) -> int:
             say(f"  check each [agent] item's link yourself, then: careerbrew day question close <id> ({len(got['agent'])} item(s))")
         say(f"questions: {len(got['ask'])} to ask, {len(got['dropped'])} dropped as closed, {len(got['agent'])} for an agent to check")
         return 0
-    rows = workday_questions.open_records()
+    include_closed = getattr(a, "all", False)
+    rows = workday_questions.listed(include_closed=include_closed)
     if a.json:
         print(json.dumps({"questions": rows if show else [workday_questions.public(q) for q in rows]}))
         return 0
     for q in rows:
-        say(_question_line(q, show))
+        say(_question_line(q, show) + (" [closed]" if q.get("closed") else ""))
+    if include_closed:
+        say(f"questions: {len(rows)} total")
+        return 0
     say(f"questions: {len(rows)} open" + ("; before the batched ask: careerbrew day question recheck" if rows else ""))
     return 0
 
@@ -5198,7 +5210,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--save-url", dest="save_url", help="save today's published artifact link for the page (https)")
     sp.add_argument("--show-url", dest="show_url", action="store_true", help="print today's saved artifact link (exit 1 when none)")
     dq = dy.add_parser("question", help="the work day's question records: a step saves each ask (never asks mid-run); recheck drops closed ones before the one batched ask").add_subparsers(dest="action")
-    sp = dq.add_parser("add", help="save a step's question for the batched ask: the ask, its options, your pick, and a recheck that says whether it is still open")
+    sp = dq.add_parser("add", help="check a step's question before saving it for the batched ask and reuse a matching open record")
     sp.add_argument("step", help="the step that raises it, for example /careerbrew (see `careerbrew day run`)")
     sp.add_argument("text", help="the ask, one line (at most 200 characters; put any follow-up goal text here)")
     sp.add_argument("--option", action="append", default=[], help="one answer the user can pick (repeat it, at most 6)")
@@ -5207,6 +5219,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--plugin", help="the installed plugin whose manifest names the recheck (its command runs only with --allow-exec)")
     sp = dq.add_parser("list", help="open questions of today and earlier days, each with its step and age (text only when business data may show)")
     sp.add_argument("--json", action="store_true")
+    sp.add_argument("--all", action="store_true", help="include closed questions in the carry window")
+    sp = dq.add_parser("check-text", help="check one proposed ask against an open question and its live recheck")
+    sp.add_argument("text", help="the proposed ask")
+    sp = dq.add_parser("stamp", help="record that an agent checked an HTTPS question live and found it open")
+    sp.add_argument("id")
+    sp.add_argument("--evidence", required=True, help="HTTPS link to the evidence, valid for 15 minutes")
     sp = dq.add_parser("recheck", help="the batched ask: run every recheck, drop the closed items, and list the rest with their age")
     sp.add_argument("--json", action="store_true")
     dq.add_parser("close", help="close a question the user answered, or one an agent found done").add_argument("id")

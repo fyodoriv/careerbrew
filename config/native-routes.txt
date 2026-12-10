@@ -227,6 +227,8 @@ day.wrap native
 day.sessions-page native
 day.question.add native
 day.question.list native
+day.question.check-text python
+day.question.stamp python
 day.question.recheck native
 day.question.close native
 day.loop native

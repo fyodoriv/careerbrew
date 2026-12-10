@@ -13,7 +13,9 @@ YAML
 cb plugin add "$SCRATCH/plugin-ask" >/dev/null  # no --allow-exec: its rechecks never run
 touch "$SCRATCH/draft-open"
 expect "$(cb day question add /careerbrew 'Send the synthetic-canary-ask draft?' --option send --option hold --pick hold --recheck "test -f $SCRATCH/draft-open")" "saved for /careerbrew (command recheck)" "a step saves its question as a record"
-cb day question add /careerbrew 'Merge the synthetic PR?' --recheck "test -f $SCRATCH/pr-gone-already" >/dev/null
+touch "$SCRATCH/pr-open"
+cb day question add /careerbrew 'Merge the synthetic PR?' --recheck "test -f $SCRATCH/pr-open" >/dev/null
+rm "$SCRATCH/pr-open"
 export CAREERBREW_NOW="2026-10-28T08:30+00:00"
 cb day question add /careerbrew 'Review the synthetic link?' --recheck https://example.com/synthetic/1 >/dev/null
 cb day question add /synthetic-review 'Approve the synthetic step?' --recheck "touch $SCRATCH/plugin-ran" >/dev/null

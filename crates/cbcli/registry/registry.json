@@ -2,7 +2,7 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 263
+  "rows": 265
  },
  "notes": {
   "terminal_only": {
@@ -54,6 +54,9 @@
    "work.session.end": "archives each project session that wrote its handoff and releases its claims (an ended session is not reopened)",
    "indie.decide": "records the owner's decision on a bet: it starts, keeps, pauses, or ends the bet's agent time",
    "indie.measure": "runs the bet's measure command on this machine (unless you pass a value)",
+   "day.question.add": "runs the proposed recheck before saving the ask",
+   "work.session.ask": "runs the proposed recheck before saving the session ask",
+   "day.question.check-text": "runs the matching question's live recheck on this machine",
    "day.question.recheck": "runs each open question's recheck command on this machine (a plugin's only with --allow-exec) and closes the ones it finds closed"
   },
   "yes_from_confirm": [
@@ -4464,7 +4467,7 @@
    ],
    "ui": true,
    "terminal_only": null,
-   "confirm": null,
+   "confirm": "runs the proposed recheck before saving the session ask",
    "agent_note": null
   },
   {
@@ -7660,7 +7663,7 @@
   {
    "name": "day.question.add",
    "command": "careerbrew day question add",
-   "help": "save a step's question for the batched ask: the ask, its options, your pick, and a recheck that says whether it is still open",
+   "help": "check a step's question before saving it for the batched ask and reuse a matching open record",
    "args": [
     {
      "name": "step",
@@ -7725,7 +7728,7 @@
    ],
    "ui": true,
    "terminal_only": null,
-   "confirm": null,
+   "confirm": "runs the proposed recheck before saving the ask",
    "agent_note": "agents (/work): a step never asks the user mid-run; save each ask here with --option, --pick, and --recheck (a command that exits 0 while it is still open, or a link you check), then go on"
   },
   {
@@ -7741,6 +7744,68 @@
      "required": false,
      "many": false,
      "help": "",
+     "default": null
+    },
+    {
+     "name": "all",
+     "flag": "--all",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "include closed questions in the carry window",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "day.question.check-text",
+   "command": "careerbrew day question check-text",
+   "help": "check one proposed ask against an open question and its live recheck",
+   "args": [
+    {
+     "name": "text",
+     "flag": null,
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "the proposed ask",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": "runs the matching question's live recheck on this machine",
+   "agent_note": null
+  },
+  {
+   "name": "day.question.stamp",
+   "command": "careerbrew day question stamp",
+   "help": "record that an agent checked an HTTPS question live and found it open",
+   "args": [
+    {
+     "name": "id",
+     "flag": null,
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "",
+     "default": null
+    },
+    {
+     "name": "evidence",
+     "flag": "--evidence",
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "HTTPS link to the evidence, valid for 15 minutes",
      "default": null
     }
    ],
@@ -9504,9 +9569,11 @@
   "day end": "usage: careerbrew day end [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json      counts, ids, and the page path for an agent (never the draft\n              text)\n",
   "day wrap": "usage: careerbrew day wrap [-h] [--at AT | --hold] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --at AT     move today's wrap-up to local HH:MM; wrap-up and clock end must\n              both stay before midnight; clears hold\n  --hold      hold automatic wrap-up and clock ending until --at resumes it\n  --json      today's wrap-up time, hold and phase, without business text\n",
   "day sessions-page": "usage: careerbrew day sessions-page [-h] [--save-url SAVE_URL] [--show-url]\n\noptions:\n  -h, --help           show this help message and exit\n  --save-url SAVE_URL  save today's published artifact link for the page\n                       (https)\n  --show-url           print today's saved artifact link (exit 1 when none)\n",
-  "day question": "usage: careerbrew day question [-h] {add,list,recheck,close} ...\n\npositional arguments:\n  {add,list,recheck,close}\n    add                 save a step's question for the batched ask: the ask,\n                        its options, your pick, and a recheck that says\n                        whether it is still open\n    list                open questions of today and earlier days, each with\n                        its step and age (text only when business data may\n                        show)\n    recheck             the batched ask: run every recheck, drop the closed\n                        items, and list the rest with their age\n    close               close a question the user answered, or one an agent\n                        found done\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "day question": "usage: careerbrew day question [-h]\n                               {add,list,check-text,stamp,recheck,close} ...\n\npositional arguments:\n  {add,list,check-text,stamp,recheck,close}\n    add                 check a step's question before saving it for the\n                        batched ask and reuse a matching open record\n    list                open questions of today and earlier days, each with\n                        its step and age (text only when business data may\n                        show)\n    check-text          check one proposed ask against an open question and\n                        its live recheck\n    stamp               record that an agent checked an HTTPS question live\n                        and found it open\n    recheck             the batched ask: run every recheck, drop the closed\n                        items, and list the rest with their age\n    close               close a question the user answered, or one an agent\n                        found done\n\noptions:\n  -h, --help            show this help message and exit\n",
   "day question add": "usage: careerbrew day question add [-h] [--option OPTION] [--pick PICK]\n                                   [--recheck RECHECK] [--plugin PLUGIN]\n                                   step text\n\npositional arguments:\n  step               the step that raises it, for example /careerbrew (see\n                     `careerbrew day run`)\n  text               the ask, one line (at most 200 characters; put any\n                     follow-up goal text here)\n\noptions:\n  -h, --help         show this help message and exit\n  --option OPTION    one answer the user can pick (repeat it, at most 6)\n  --pick PICK        your pick: one of the --option values\n  --recheck RECHECK  a command (exit 0 means still open; run without a shell,\n                     its output never read) or an http(s):// link an agent\n                     checks\n  --plugin PLUGIN    the installed plugin whose manifest names the recheck\n                     (its command runs only with --allow-exec)\n",
-  "day question list": "usage: careerbrew day question list [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
+  "day question list": "usage: careerbrew day question list [-h] [--json] [--all]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n  --all       include closed questions in the carry window\n",
+  "day question check-text": "usage: careerbrew day question check-text [-h] text\n\npositional arguments:\n  text        the proposed ask\n\noptions:\n  -h, --help  show this help message and exit\n",
+  "day question stamp": "usage: careerbrew day question stamp [-h] --evidence EVIDENCE id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help           show this help message and exit\n  --evidence EVIDENCE  HTTPS link to the evidence, valid for 15 minutes\n",
   "day question recheck": "usage: careerbrew day question recheck [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "day question close": "usage: careerbrew day question close [-h] id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help  show this help message and exit\n",
   "day loop": "usage: careerbrew day loop [-h]\n                           [--kind {cron,monitor,agent,session,day-watcher}]\n                           [--id ID] [--step STEP] [--json]\n                           {pass,run,status,add,stop,end,catch-up}\n\npositional arguments:\n  {pass,run,status,add,stop,end,catch-up}\n\noptions:\n  -h, --help            show this help message and exit\n  --kind {cron,monitor,agent,session,day-watcher}\n                        add: what kind of loop you started\n  --id ID               add, stop: the loop's id in its own tool\n  --step STEP           add: the work step the loop serves, for example\n                        /checkup\n  --json                pass, status, end: ids, kinds, counts, and times for\n                        an agent\n\nTo pause automatic day end while watching, use careerbrew day wrap --hold.\n",

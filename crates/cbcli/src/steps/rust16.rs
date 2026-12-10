@@ -544,7 +544,7 @@ fn public_json(q: &Value, out: &mut String) -> Option<()> {
 }
 
 fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !business_hidden(ctx) {
+    if args.flag("all") || !business_hidden(ctx) {
         return None;
     }
     let root = ctx.root.as_path();

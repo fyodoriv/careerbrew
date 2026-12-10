@@ -30,7 +30,9 @@ refute "$out" "SYNTHETIC-RULE-438" "restricted output does not leak the rule"
 expect "$(cb work project rules-set billing --yes --clear)" "standing rules saved" "a project can clear its rules"
 expect "$(cb work project list --json)" '"kind": "approval"' "the latest project update exposes its approval kind"
 expect "$(cb work session ask sess-a1 'Send the synthetic release reply?' --option send --option hold --pick hold --recheck true)" "saved for session:sess-a1" "a session saves its question for the batched ask"
-cb work session ask sess-b2 'Merge the synthetic ledger PR?' --recheck false >/dev/null
+touch "$SCRATCH/ledger-open"
+cb work session ask sess-b2 'Merge the synthetic ledger PR?' --recheck "test -f $SCRATCH/ledger-open" >/dev/null
+rm "$SCRATCH/ledger-open"
 
 # 3. Claims: the second session skips a claimed draft.
 printf 'Looks good, approved.\n' >"$SCRATCH/draft-a.txt"

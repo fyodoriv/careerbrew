@@ -411,8 +411,11 @@ def ask(session: str, text: str, options: list[str] | None = None, pick: str = "
     from . import projects
 
     with projects.locked():
-        s = live(session)
-        q = questions.add(step_of(s["id"]), text, options, pick, recheck, "agent")
+        sid = live(session)["id"]
+    rec = questions.checked_record(step_of(sid), text, options, pick, recheck, "agent")
+    with projects.locked():
+        live(sid)
+        q = questions.save_ask(rec)
     events.emit("work.session", action="ask", status="ok")
     return q
 

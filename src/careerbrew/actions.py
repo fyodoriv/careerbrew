@@ -80,6 +80,9 @@ CONFIRM = {
     "work.session.end": "archives each project session that wrote its handoff and releases its claims (an ended session is not reopened)",
     "indie.decide": "records the owner's decision on a bet: it starts, keeps, pauses, or ends the bet's agent time",
     "indie.measure": "runs the bet's measure command on this machine (unless you pass a value)",
+    "day.question.add": "runs the proposed recheck before saving the ask",
+    "work.session.ask": "runs the proposed recheck before saving the session ask",
+    "day.question.check-text": "runs the matching question's live recheck on this machine",
     "day.question.recheck": "runs each open question's recheck command on this machine (a plugin's only with --allow-exec) and closes the ones it finds closed",
 }
 # Actions whose CLI asks for --yes: the confirm above is the owner's yes, so a web run passes it on.

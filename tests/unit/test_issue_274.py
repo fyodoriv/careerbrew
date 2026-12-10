@@ -204,11 +204,14 @@ def test_bad_claims_are_refused_with_the_fix():
 # 4. One question queue.
 
 
-def test_session_questions_land_in_the_one_batched_ask(capsys):
+def test_session_questions_land_in_the_one_batched_ask(tmp_path):
     sessions.open_session("billing", "sess-q")
     sessions.open_session("ledger", "sess-r")
     assert cli.main(["work", "session", "ask", "sess-q", "Merge the synthetic PR?", "--option", "merge", "--option", "wait", "--pick", "wait", "--recheck", "true"]) == 0
-    cli.main(["work", "session", "ask", "sess-r", "Reply in the synthetic thread?", "--recheck", "false"])
+    marker = tmp_path / "open"
+    marker.touch()
+    assert cli.main(["work", "session", "ask", "sess-r", "Reply in the synthetic thread?", "--recheck", f"test -f {marker}"]) == 0
+    marker.unlink()
     questions.add("/careerbrew", "A main-session ask")
     got = questions.recheck()
     assert sorted(q["step"] for q in got["ask"]) == ["/careerbrew", "session:sess-q"], "every session's open asks are in the main session's one ask"

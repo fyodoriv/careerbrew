@@ -78,7 +78,7 @@ def parse(text: str) -> dict[str, Any]:
         doc = json.loads(text)
     except ValueError:
         raise PageInputError("input: not valid JSON") from None
-    doc = _obj("input", doc, {"sessions": 0, "merged": 0, "decisions": 0}, ("sessions",))
+    doc = _obj("input", doc, {"sessions": 0, "merged": 0, "decisions": 0, "messages": 0}, ("sessions",))
     out: dict[str, Any] = {"sessions": [], "merged": [], "decisions": []}
     seen: set[str] = set()
     for n, s in enumerate(_list("sessions", doc["sessions"])):
@@ -121,6 +121,16 @@ def parse(text: str) -> dict[str, Any]:
         if not d.strip():
             raise PageInputError(f"decisions[{n}]: empty")
         out["decisions"].append(d)
+    if "messages" in doc:
+        out["messages"] = []
+        fields = {"from": 80, "to": 80, "sent": 40, "read": 40}
+        for n, m in enumerate(_list("messages", doc["messages"])):
+            w = f"messages[{n}]"
+            m = _obj(w, m, fields, ("from", "to", "sent"))
+            row = {k: _text(f"{w}.{k}", m.get(k, ""), limit) for k, limit in fields.items()}
+            if not ID_RE.fullmatch(row["from"]) or not ID_RE.fullmatch(row["to"]) or not row["sent"].strip():
+                raise PageInputError(f"{w}: needs sender and recipient session ids and a sent time")
+            out["messages"].append(row)
     return out
 
 
@@ -174,7 +184,7 @@ def build(host: dict[str, Any], rows: list[dict[str, Any]], open_q: list[dict[st
         )
     out.sort(key=lambda s: (ORDER.index(s["attention"]), s["title"].lower(), s["id"]))
     counts = {k: sum(1 for s in out if s["attention"] == k) for k in ORDER}
-    return {"sessions": out, "asks": list(open_q), "merged": host["merged"], "decisions": host["decisions"], "counts": counts}
+    return {"sessions": out, "asks": list(open_q), "merged": host["merged"], "decisions": host["decisions"], "counts": counts, "messages": host.get("messages", [])}
 
 
 # ---------- the day's artifact URL ----------
