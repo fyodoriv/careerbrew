@@ -115,7 +115,9 @@ company sites when you run scan or liveness; it never submits an application.
 - Story: US-126 in `docs/user-stories.md`; e2e `tests/e2e/us-126-career-ops.sh`.
 - Skill: `skills/careerbrew-career-ops`; eval `evals/cases/034-career-ops.yaml`.
 
-### Integration status and retro · 2026-12-10
+## Integration status and retro
+
+**2026-12-10.** The wrapper shipped and passed all three independent reviews.
 
 The pinned engine installed from `main`. Its doctor exited 0 in an empty
 data folder and reported four missing onboarding files. A template scan found
