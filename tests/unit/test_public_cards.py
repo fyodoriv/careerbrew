@@ -244,7 +244,7 @@ def test_the_generic_why_card_exists_in_the_deck():
 
 def test_publish_warns_once_when_application_log_is_unreadable(deck, home, capsys):
     path = home / "jobs" / "applications.jsonl"
-    path.parent.mkdir()
+    path.parent.mkdir(parents=True)
     path.write_text("invalid synthetic row\n", encoding="utf-8")
     result = public.publish([card(), card("What is a queue?")], dry_run=True)
     assert result["published"] == 2
