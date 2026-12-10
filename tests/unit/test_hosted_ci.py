@@ -3,6 +3,8 @@
 import re
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/gate-part.yml"  # each part of ci.yml runs this workflow
 REFERENCE = ROOT / "xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json"
@@ -47,7 +49,15 @@ def test_every_playwright_browser_install_has_a_time_limit_and_retries():
     # stuck first try runs once more.
     for name in ("gate-part.yml", "visual-pictures.yml"):
         text = (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
-        assert text.count("run: npx playwright install --with-deps chromium") == 2, name
-        assert text.count("timeout-minutes: 10") >= 2, name
-        assert "continue-on-error: true" in text, name
-        assert "if: steps.browser.outcome != 'success'" in text, name
+        jobs = yaml.safe_load(text)["jobs"]
+        steps = next(job["steps"] for job in jobs.values() if "steps" in job)
+        install = "npx playwright install --with-deps chromium"
+        first, retry = (i for i, step in enumerate(steps) if step.get("run") == install)
+        assert steps[first]["id"] == "browser"
+        assert steps[first]["continue-on-error"] is True
+        assert steps[first]["timeout-minutes"] == steps[retry]["timeout-minutes"] == 10
+        assert steps[retry]["if"] == "steps.browser.outcome != 'success'"
+        assert retry == first + 2, name
+        wait = steps[first + 1]
+        assert wait["if"] == "runner.os == 'Linux' && steps.browser.outcome != 'success'"
+        assert wait["run"] == "sudo timeout 120s python3 -I scripts/wait-for-apt.py"
