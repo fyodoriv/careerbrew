@@ -7,10 +7,10 @@ they are green. Nobody waits for a full gate on their own machine.
 
 ## Local gate queue
 
-When installed, `heavy-run` should take one slot per direct invocation of
+When installed, `heavy-run` takes one slot per direct invocation of
 `scripts/check.sh` or `scripts/e2e.sh`. A nested gate with `HEAVY_RUN_HELD`
-set should take zero additional slots. Help and `scripts/check.sh inputs`
-should also take zero slots. Without `heavy-run`, both scripts run directly.
+set uses the same slot. Help and `scripts/check.sh inputs`
+run outside the queue. Without `heavy-run`, both scripts run directly.
 The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
 
 ## What runs
