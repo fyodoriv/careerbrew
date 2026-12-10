@@ -21,7 +21,7 @@ On 10 December the database showed an update date of 9 December. In **TM lookup*
 | "SLASH CARRIER" | 0 |
 | COMPUTER (control) | 802 |
 
-For a possible slash motif, repeat **TM lookup** with a second criterion, **AND → Vienna code → 26.11.9** (oblique lines or bands). Both SLASHCAREER and "SLASH CAREER" returned zero. Broadening the first term to CAREER returned five. Three were expunged (0702032, 1238340, 1225265), one abandoned (1840758), and one registered (1840588, classes 35, 36, 38 and 41). The registered record warrants comparison if a slash logo is proposed. A word-dependent search can miss a design with no indexed career wording. [Registered CIPO record](https://ised-isde.canada.ca/cipo/trademark-search/1840588?lang=eng) · [USPTO design search guidance](https://www.uspto.gov/trademarks/search/design-search-codes)
+For a possible slash motif, repeat **TM lookup** with a second criterion, **AND → Vienna code → 26.11.9** (oblique lines or bands). Both SLASHCAREER and "SLASH CAREER" returned zero. Broadening the first term to CAREER returned five. Three were expunged (0702032, 1238340, 1225265), one abandoned (1840758), and one registered (1840588, classes 35, 36, 38 and 41). The registered design uses diagonal bands in one quarter of a shield beside a college wordmark. CAREER appears in its tagline. Its listed services include career planning, job placement and career counselling. Compare those elements if the project proposes artwork. A word-dependent search can miss a design with no indexed career wording. [Registered CIPO record](https://ised-isde.canada.ca/cipo/trademark-search/1840588?lang=eng) · [USPTO design search guidance](https://www.uspto.gov/trademarks/search/design-search-codes)
 
 ## Domain record
 
