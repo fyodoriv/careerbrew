@@ -142,3 +142,33 @@ def test_a_sublinear_tree_exercise_builds_each_scaling_tree_once(monkeypatch):
     # Review of the fix: one shared root let a solution save its answer on the root (or by id(root)) after one
     # O(n) walk, so every timed call cost O(1) and passed O(log n). Each call needs its own root object.
     assert a is not b, "each call must get a new root, or a per-root cache fools the timing check"
+
+
+BST_WALK = """
+def walk(node):
+    if node:
+        walk(node.left)
+        walk(node.right)
+
+seen = set()
+def lca_bst(root, p, q):
+    if not memoize or root.left not in seen:
+        walk(root)
+        seen.add(root.left)
+    return reference(root, p, q)
+"""
+
+
+@pytest.mark.parametrize("memoize", [False, True])
+def test_bst_grader_rejects_a_full_walk(monkeypatch, memoize):
+    monkeypatch.delenv("CAREERBREW_EXERCISES", raising=False)
+    ex = exercises.get("lowest-common-ancestor-of-a-binary-search-tree")
+    code = ex["solution"].replace("def lca_bst(", "def reference(") + f"\nmemoize = {memoize}\n" + BST_WALK
+    problems = exercises.validate({**ex, "solution": code})
+    assert len(problems) == 1 and "misses its own complexity" in problems[0], problems
+
+
+def test_bst_reference_passes_within_cpu_budget(monkeypatch):
+    monkeypatch.delenv("CAREERBREW_EXERCISES", raising=False)
+    monkeypatch.setattr(exercises, "SCALE_CPU_SECONDS", 30)
+    assert exercises.validate(exercises.get("lowest-common-ancestor-of-a-binary-search-tree")) == []
