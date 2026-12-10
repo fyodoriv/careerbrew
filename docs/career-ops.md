@@ -122,7 +122,7 @@ company sites when you run scan or liveness; it never submits an application.
 The pinned engine installed from `main`. Its doctor exited 0 in an empty
 data folder and reported four missing onboarding files. A template scan found
 2,789 new offers in dry-run mode and saved none. The overlap removal shipped
-in #553, which replaced #542. [Install transcript](https://github.com/fyodoriv/careerbrew/pull/538#issuecomment-7565582955) · [Overlap removal](https://github.com/fyodoriv/careerbrew/pull/553)
+in #553, which replaced #542.
 
 Three independent reviewers assessed the shipped integration at `35cd6129`.
 All three passed it in the first round.
@@ -135,11 +135,11 @@ All three passed it in the first round.
 
 The first skill evaluation scored 7/9. It missed where to record an add-on
 and which feature keys to cite for an unmapped request. Making both steps
-explicit brought the second evaluation to 9/9. [Rule and evaluation results](https://github.com/fyodoriv/careerbrew/pull/555)
+explicit brought the second evaluation to 9/9.
 
 **Three-month check.** After each job-search PR, run
 `uv run careerbrew ops coverage` to check the map. Each month, compare new
 modules under `src/careerbrew/jobs/` with the mapped features. Coverage checks
 the manifest and cannot detect a second implementation. The target is zero
 duplicates over three months. If one lands, require a mapping note for each
-new job-search module in CI. [Goal and measurement](https://github.com/fyodoriv/careerbrew/issues/546)
+new job-search module in CI.
