@@ -1290,6 +1290,10 @@ fn week(ctx: &Ctx, io: &Io) -> Option<Outcome> {
 }
 
 fn plan(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
+    switch_blank(ctx)?;
+    if io.jobs("preferences-2027.yaml")?.try_exists().ok()? {
+        return None;
+    }
     let cur = settings(io)?;
     // `start()` runs with `--start`, or when no start day is set yet.
     let start = match args.text("start") {

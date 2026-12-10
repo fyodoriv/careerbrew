@@ -137,6 +137,8 @@ ORDER BY week, stage
 
 ## Job-search hours per offer
 
+The `search.plan` event counts scheduled weeks and budgeted hours. This tile uses recorded work.
+
 - **Question**: is careerbrew making a job search cheaper? Hours logged and shown per install against offers, by week (US-116).
 - **Reads**: `search.hours` (`hours`), `search.week` (`hours`, `offers`, `applied`, `screen`, `onsite`, `lines`).
 - **Empty until**: an install that said yes logs job-search hours with `careerbrew jobs hours` or opens `careerbrew jobs week`.

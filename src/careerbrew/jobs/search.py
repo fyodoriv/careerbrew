@@ -459,14 +459,11 @@ PHASES: list[tuple[range, str, str, list[tuple[float, str, str]]]] = [
 ]
 
 
-def build_plan(start_day: str | None = None) -> dict[str, Any]:
-    """The dated week plan (13 weeks: 3x faster than the baseline), saved to the private data folder."""
-    if start_day:
-        start(start_day)
-    elif not settings()["started"]:
-        start()
-    s = settings()
-    since = _started()
+# Free-text stage names can contain private notes. Only these labels may reach the CLI.
+STRATEGY_STAGES = {"study", "foundations", "prep", "warm-up", "applications", "top pick", "stretch", "interview loops", "negotiation"}
+
+
+def _starter_weeks(since: date) -> list[dict[str, Any]]:
     weeks = []
     for phase_weeks, phase, outcome, steps in PHASES:
         for n in phase_weeks:
@@ -484,6 +481,40 @@ def build_plan(start_day: str | None = None) -> dict[str, Any]:
                     "steps": [{"hours": h, "do": d, "command": c} for h, d, c in blocks],
                 }
             )
+    return weeks
+
+
+def build_plan(start_day: str | None = None) -> dict[str, Any]:
+    """Use the dated switch strategy when present. Its free text stays in Command center."""
+    from . import center
+
+    s = settings()
+    switch = center.switch(_today())
+    if switch is not None:
+        rows = switch["weeks"]
+        if not rows or any(p.startswith("weeks[") for p in switch["plan_problems"]) or any(w["hours"] is None or w["hours"] < 0 for w in rows):
+            raise SearchError("open the strategy page in Command center and update its dated weeks and hours")
+        since = _day(rows[0]["date"])
+        if start_day and _day(start_day) != since:
+            raise SearchError("the start date differs from the saved strategy; update the strategy or omit --start")
+        weeks = [
+            {
+                "week": w["week"],
+                "from": w["date"],
+                "to": (_day(w["date"]) + timedelta(days=6)).isoformat(),
+                "phase": stage if (stage := w["stage"].casefold()) in STRATEGY_STAGES else "saved strategy",
+                "outcome": "See the weekly task and checkpoint in Command center.",
+                "hours": w["hours"],
+                "steps": [],
+            }
+            for w in rows
+        ]
+    else:
+        if _preferences_path().exists():
+            raise SearchError("use the private strategy page; run careerbrew-switch-strategy to save its dated weeks for Command center")
+        first_day = start_day or s["started"]
+        since = _day(first_day) if first_day else _today()
+        weeks = _starter_weeks(since)
     total = round(sum(w["hours"] for w in weeks), 1)
     plan = {
         "started": since.isoformat(),
@@ -496,6 +527,8 @@ def build_plan(start_day: str | None = None) -> dict[str, Any]:
     }
     if plan["max_week_hours"] > s["cap_hours_week"]:
         raise SearchError(f"a plan week needs {plan['max_week_hours']} h, over the {s['cap_hours_week']:g} h cap")
+    if start_day or not s["started"]:
+        start(since.isoformat())
     store.write_json(_plan_path(), plan)
     events.emit("search.plan", action="set", weeks=len(weeks), hours=total)
     return plan
