@@ -374,8 +374,47 @@ def ucb(outcomes: float, hours: float, plays: int, total_plays: int, explore: fl
     return y / (y + 1) + explore * math.sqrt(math.log(total_plays + 1) / plays)
 
 
+def _issue_action(repo: str, ident: str) -> dict[str, Any]:
+    unavailable = {"kind": "plan", "do": "check the GitHub task queue for this bet"}
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+        return unavailable
+    try:
+        result = subprocess.run(
+            ["gh", "api", "--hostname", "github.com", "--paginate", "--slurp", f"repos/{repo}/issues?state=open&labels=tasks.md&per_page=100"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        )
+        pages = json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return unavailable
+    choices = []
+    for page in pages:
+        for issue in page:
+            labels = {label["name"] for label in issue["labels"]}
+            body = issue["body"] or ""
+            if "pull_request" in issue or "blocked" in labels or re.search(r"^- \*\*Blocked(?: by)?\*\*:", body, re.M):
+                continue
+            task = re.search(r"^- \*\*ID\*\*: ([a-zA-Z0-9_-]+)\s*$", body, re.M)
+            tag = re.search(r"^- \*\*Bet\*\*: (\S+)\s*$", body, re.M)
+            priority = next((f"P{i}" for i in range(4) if f"priority/P{i}" in labels), "")
+            number = issue["number"]
+            choices.append((not (tag and tag[1] == ident), priority or "Z", number, task[1] if task else str(number)))
+    if not choices:
+        return {"kind": "plan", "do": "no open unblocked issue: add the next task for this bet, or pause the bet"}
+    _, priority, number, task_id = min(choices)
+    return {"kind": "task", "id": task_id, "priority": "" if priority == "Z" else priority, "do": f"deliver task {task_id} in issue #{number}"}
+
+
 def next_action(b: dict[str, Any], ident: str) -> dict[str, Any]:
     """Prefer the first unblocked task tagged for the bet, then the first unblocked project task."""
+    from .indie_dashboard import slug, task_backend
+
+    backend = task_backend(Path(b["path"]))
+    if backend["backend"] == "github-issues":
+        repo = backend["repo"] or "/".join(slug(b.get("origin", "")) or ())
+        return _issue_action(repo, ident)
     path = Path(b["path"]) / "TASKS.md"
     try:
         lines = path.read_text(encoding="utf-8").splitlines()  # a repo's own tracked task list, not a careerbrew data record

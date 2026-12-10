@@ -447,8 +447,8 @@ def test_declared_issue_queue_prefers_the_active_bet(tmp_path, monkeypatch):
     ]
 
     def read_issues(args, **kwargs):
-        assert "example/project" in args
-        return subprocess.CompletedProcess(args, 0, json.dumps(rows), "")
+        assert any("repos/example/project/issues?" in arg for arg in args)
+        return subprocess.CompletedProcess(args, 0, json.dumps([rows]), "")
 
     monkeypatch.setattr(subprocess, "run", read_issues)
     assert indie.next_action({"path": str(tmp_path)}, "sample")["id"] == "sample-task"
