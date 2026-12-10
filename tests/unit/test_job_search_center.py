@@ -150,9 +150,9 @@ def _switch(day: str, body: object) -> None:
 SWITCH = {
     "version": 1,
     "companies": [
-        {"company": "Fabrikam", "fit": _fit(2, 1), "canada": "region", "role": "Staff Engineer", "canada_url": "https://jobs.example.com/f", "post_date": "2026-11-01"},
-        {"company": "Northwind", "fit": _fit(2, 2), "canada": "yes", "role": "Staff Engineer", "canada_url": "javascript:alert(1)"},
-        {"company": "Contoso", "fit": _fit(2, 1), "canada": "yes", "role": "Senior Engineer"},
+        {"company": "Fabrikam", "fit": _fit(2, 1), "pay_known": True, "canada": "region", "role": "Staff Engineer", "canada_url": "https://jobs.example.com/f", "post_date": "2026-11-01"},
+        {"company": "Northwind", "fit": _fit(2, 2), "pay_known": True, "canada": "yes", "role": "Staff Engineer", "canada_url": "javascript:alert(1)"},
+        {"company": "Contoso", "fit": _fit(2, 1), "pay_known": True, "canada": "yes", "role": "Senior Engineer"},
         {"company": "Adatum", "fit": _fit(0, 2, 2, 2, 2), "canada": "yes"},
         {"company": "Litware", "fit": _fit(2, 2), "canada": "ask", "ask_by": "2027-03-22"},
         {"company": "Proseware", "fit": _fit(2, 2), "canada": "no", "evidence": "0 of 12 open posts name Canada"},
