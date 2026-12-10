@@ -1011,7 +1011,8 @@ fn public_check() -> Option<Outcome> {
             }
         }
     }
-    let samples = careerbrew_tutor::public::sample_companies(&repo()?.join("knowledge/companies"));
+    let samples =
+        careerbrew_tutor::public::sample_companies(&repo()?.join("knowledge/companies")).ok()?;
     let problems = careerbrew_tutor::public::check_with(&public, &samples).ok()?;
     let total = careerbrew_tutor::public::load(&public).ok()?.len();
     let mut out = String::new();

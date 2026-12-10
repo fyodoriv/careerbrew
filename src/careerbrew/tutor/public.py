@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -160,7 +161,10 @@ def _sample_companies() -> set[str]:
     out = set()
     for f in (paths.REPO_ROOT / "knowledge" / "companies").glob("*.yaml"):
         d = yaml.safe_load(f.read_text(encoding="utf-8"))
-        out |= {f.stem.casefold(), str((d if isinstance(d, dict) else {}).get("name") or "").casefold()}
+        out.add(f.stem.casefold())
+        name = d.get("name") if isinstance(d, dict) else None
+        if isinstance(name, str):
+            out.add(name.casefold())
     return out - {""}
 
 
@@ -173,14 +177,16 @@ def _is_sample(name: str, samples: set[str]) -> bool:
 def _applied_companies() -> set[str]:
     """Companies in the owner's application log, as written, without a legal suffix. Read locally, never printed.
 
-    A check never writes: no data root, folder, or key is created, and an unreadable or odd log counts as empty.
+    A check never writes: no data root, folder, or key is created, and an unreadable log produces one content-free warning.
     """
     path = paths.data_root(create=False) / "jobs" / "applications.jsonl"
     try:
-        if not path.exists():
-            return set()
+        path.stat()
         rows = store.read_jsonl(path, create_key=False)
+    except FileNotFoundError:
+        return set()
     except (ValueError, OSError, vault.VaultError):
+        print("Warning: application log unreadable. Skipped the applied-company check.", file=sys.stderr)
         return set()
     names = {_SUFFIX.sub("", str(r.get("company") or "").strip()).strip() for r in rows if isinstance(r, dict)}
     return names - {""}

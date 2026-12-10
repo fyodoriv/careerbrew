@@ -59,7 +59,7 @@ print(json.dumps(sorted(public._sample_companies())))
         assert!(output.status.success());
         let expected: BTreeSet<String> = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(
-            public::sample_companies(&root.join("knowledge/companies")),
+            public::sample_companies(&root.join("knowledge/companies")).unwrap(),
             expected
         );
     }

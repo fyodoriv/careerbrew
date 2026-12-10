@@ -190,10 +190,11 @@ def test_public_check_fails_on_a_planted_company_named_card(deck):
     assert any(p.startswith("kb-planted: names a company") for p in public.check())
 
 
-def test_the_company_check_creates_no_folder(deck, home):
+def test_the_company_check_creates_no_folder(deck, home, capsys):
     # rust-20 parity counts every write: a publish must not create the jobs folder.
     public.publish([card()])
     assert not (home / "jobs").exists()
+    assert capsys.readouterr().err == ""
 
 
 def test_a_technology_question_is_not_a_company_question(deck, home):
