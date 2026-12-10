@@ -61,6 +61,7 @@ def test_a_corporate_machine_says_why_job_switch_and_indie_never_run():
         ("corporate", "setup", ["corporate-setup"]),
         ("corporate", "learn onboarding", ["learn"]),
         ("personal", "end of day", ["indie"]),
+        ("personal", "plan the revamp", ["plan"]),
     ],
 )
 def test_an_argument_that_names_a_track_runs_it_alone(role, argument, want):
@@ -70,7 +71,7 @@ def test_an_argument_that_names_a_track_runs_it_alone(role, argument, want):
     assert got["refused"] == ""
 
 
-@pytest.mark.parametrize("argument", ["indie", "job", "interview prep"])
+@pytest.mark.parametrize("argument", ["indie", "job", "interview prep", "plan"])
 def test_a_corporate_machine_refuses_a_personal_only_track_and_keeps_its_plan(argument):
     got = mode.decide(role="corporate", plugins=1, plugin_problem=False, job_search=False, argument=argument)
     assert ids(got) == ["work-day"], "the refused argument does not replace the corporate plan"
@@ -240,7 +241,7 @@ def test_a_personal_machine_may_ask_for_a_corporate_track_by_name(argument, want
     assert ids(got) == want and got["refused"] == ""
 
 
-@pytest.mark.parametrize("argument", ["study", "indie", "job", "interview prep"])
+@pytest.mark.parametrize("argument", ["study", "indie", "job", "interview prep", "plan"])
 def test_every_personal_word_is_refused_on_a_corporate_machine_and_each_track_is_run_or_skipped(argument):
     got = mode.decide(role="corporate", plugins=0, plugin_problem=False, job_search=False, argument=argument)
     assert ids(got) == ["corporate-setup", "work-day"] and "personal-only" in got["refused"]

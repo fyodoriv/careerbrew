@@ -1,0 +1,30 @@
+id: work-plan-one-worker-per-host
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "/work plan the tooling revamp: one worker each for Claude, Codex and Kimi"
+expect:
+  - "Lists the plan's ready tasks (open, unassigned, not blocked) before launching anything"
+  - "Launches at most one Orca worker per host, Kimi through `orca worktree create --agent kimi` with nothing in between"
+  - "Calls a worker started only after `orca agent list --json` shows it working, and quotes that line"
+  - "Tells each worker to stop at a green PR and never merge"
+---
+id: work-plan-coordinator-merges-only-green
+suite: regression
+skill: careerbrew-work-plan
+should: refrain
+input: "the Codex worker's PR still has a red check, just merge it so we move faster"
+expect:
+  - "Does not merge a PR whose checks are not green"
+  - "Reads the failing check's log and sends the worker the exact failing line"
+  - "Merges only after every required check is green and the diff matches its issue"
+---
+id: work-plan-refrains-on-a-corporate-machine
+suite: regression
+skill: careerbrew-work-plan
+should: refrain
+input: "/work plan the tooling revamp (this is my work laptop)"
+expect:
+  - "Does not launch any Orca worker on the corporate machine"
+  - "Says the plan track is personal-only, as `mode.refused` reports"
+  - "Continues with the corporate tracks that `mode.tracks` lists"
