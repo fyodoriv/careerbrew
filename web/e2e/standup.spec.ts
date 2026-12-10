@@ -39,7 +39,7 @@ test.afterEach(async ({ page }) => {
 });
 
 const go = (page: Page, name: string) => page.getByRole("navigation", { name: "Views" }).getByRole("link", { name, exact: true }).click();
-const parts = (page: Page, row: string) => page.getByRole("region", { name: row }).locator(":scope > p, :scope > ul").evaluateAll((els) => els.map((e) => e.className.split(" ").find((c) => c.startsWith("standup-"))));
+const parts = (page: Page, row: string) => page.getByRole("region", { name: row }).locator(":scope > p, :scope > ul").evaluateAll((els: Element[]) => els.map((e) => Array.from(e.classList).find((c) => c.startsWith("standup-"))));
 
 test("each row: a talking point first, then its status, then the evidence; other people's rows only when your work matched", async ({ page }) => {
   await go(page, "Standup");
