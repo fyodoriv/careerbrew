@@ -1,0 +1,38 @@
+name: Issue 397 drill order proof
+on:
+  push:
+    branches: [fyodoriv/proof-397-picker]
+permissions:
+  contents: read
+jobs:
+  drill-order:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CASE: tests/unit/test_study_material.py::test_unfiltered_picker_reviews_then_teaches_worked_example_from_weakest_topic
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          enable-cache: false
+          python-version: "3.12.16"
+      - name: Test the current picker
+        run: uv run --locked pytest -q "$CASE"
+      - name: Put drill ID before topic mastery and verify the test fails
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          source = Path("src/careerbrew/tutor/engine.py")
+          text = source.read_text()
+          order = '(m.get(it["topic"], 0.0), it["id"])'
+          assert text.count(order) == 1
+          source.write_text(text.replace(order, '(it["id"], m.get(it["topic"], 0.0))'))
+          PY
+          result=0
+          uv run --locked pytest -q "$CASE" > mutation.log 2>&1 || result=$?
+          cat mutation.log
+          test "$result" = 1
+          grep -F '1 failed' mutation.log
+          grep -E '^E +At index 1 diff: .*behavioral.*staff system design' mutation.log
