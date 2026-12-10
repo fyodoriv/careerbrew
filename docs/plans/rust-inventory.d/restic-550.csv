@@ -1,0 +1,3 @@
+crates/vault/src/restic.rs,port,rust-06,Local restic snapshot and staged restore adapter
+crates/vault/tests/restic.rs,keep-native,rust-00,Hosted scratch vault round trip using the pinned restic binary
+.github/workflows/restic.yml,keep-native,rust-00,Hosted transport qualification for the restic migration
