@@ -12,9 +12,14 @@ KINDS = ("slack", "pagerduty", "outlook")
 def test_three_one_second_sources_finish_in_under_two_seconds(monkeypatch):
     monkeypatch.setattr(evidence, "sources_list", lambda: [{"kind": kind} for kind in KINDS])
     stored = []
+    last_read = Event()
 
     def read(cfg):
         sleep(1)
+        if cfg["kind"] == KINDS[-1]:
+            last_read.set()
+        else:
+            assert last_read.wait(2)
         return [cfg["kind"]]
 
     def ingest(items, origin, source_kind, sources):
@@ -31,6 +36,7 @@ def test_three_one_second_sources_finish_in_under_two_seconds(monkeypatch):
 
 
 def test_timeout_keeps_healthy_sources_and_discards_late_result(monkeypatch):
+    feed.ingest([], sources=["slack"])
     release = Event()
     finished = Event()
     monkeypatch.setattr(feed, "PULL_TIMEOUT_SECONDS", 0.5, raising=False)
@@ -53,4 +59,31 @@ def test_timeout_keeps_healthy_sources_and_discards_late_result(monkeypatch):
     assert finished.wait(2)
     cycle = feed.mark_cycle(KINDS)
     assert cycle["not_stored"] == ["slack"]
-    assert cycle["stored"] == ["outlook", "pagerduty"]
+    assert cycle["stored"] == ["outlook", "pagerduty", "slack"]
+
+
+def test_repeated_connector_kind_preserves_configuration_order(monkeypatch):
+    configs = [{"kind": "outlook", "origin": "first"}, {"kind": "outlook", "origin": "second"}, {"kind": "slack", "origin": "third"}]
+    monkeypatch.setattr(evidence, "sources_list", lambda: configs)
+    independent_read = Event()
+    first_finished = Event()
+    stored = []
+
+    def read(cfg):
+        if cfg["kind"] == "slack":
+            independent_read.set()
+        elif cfg["origin"] == "first":
+            assert independent_read.wait(2)
+            first_finished.set()
+        else:
+            assert first_finished.is_set()
+        return [cfg["origin"]]
+
+    def ingest(items, origin, source_kind, sources):
+        stored.append((items[0], origin))
+        return {"new": 1, "updated": 0}
+
+    monkeypatch.setattr(connectors, "feed", read)
+    monkeypatch.setattr(feed, "ingest", ingest)
+    assert feed.pull()["errors"] == 0
+    assert stored == [(label, label) for label in ("first", "second", "third")]
