@@ -265,9 +265,13 @@ fn outcomes_since(path: &str, since: &chrono::DateTime<chrono::FixedOffset>) -> 
 /// `indie.next_action`: (kind, do).
 fn next_action(path: &str, bet: &str) -> Option<(&'static str, String)> {
     // Python resolves declared task backends and reads GitHub issue queues.
-    if ["Agentfile.yaml", ".agents/tasks.config.yaml", ".tasksmd.json"]
-        .iter()
-        .any(|name| Path::new(path).join(name).is_file())
+    if [
+        "Agentfile.yaml",
+        ".agents/tasks.config.yaml",
+        ".tasksmd.json",
+    ]
+    .iter()
+    .any(|name| Path::new(path).join(name).is_file())
     {
         return None;
     }
