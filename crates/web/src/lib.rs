@@ -6,6 +6,7 @@ pub mod actions_run;
 pub mod acts;
 pub mod cases;
 pub mod http;
+pub mod jobs_views;
 pub mod json;
 pub mod mime;
 pub mod reads;
