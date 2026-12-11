@@ -34,6 +34,8 @@ Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
 | `e2e-1` | `e2e` with `E2E_SHARD=1/2` | about 13 min |
 | `e2e-2` | `e2e` with `E2E_SHARD=2/2` | about 9 min |
 
+- `web-types` runs `npm run typecheck` in `web/`. It checks the app, Vite config,
+  and Playwright specs and helpers in `e2e/`, `visual/`, and `issue373/`.
 - `CHECK_STEPS="<step> ..."` runs only those steps of `scripts/check.sh`. A
   name that does not run (a typo, or a step whose tool is missing) fails it.
 - `E2E_SHARD=i/n` runs one share of the story files. A story's line

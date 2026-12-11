@@ -181,7 +181,7 @@ test("an edit with a time estimate shows a content check for the owner, and stil
 type CopyPolicy = "accept" | "missing-rich" | "reject-rich" | "reject-both";
 type CopyAttempt = { method: "plain" | "rich"; accepted: boolean; plain?: string; html?: string };
 type CopyRecorder = { policy: CopyPolicy; attempts: CopyAttempt[] };
-type CopyWindow = Window & { issue376Clipboard: CopyRecorder };
+type CopyWindow = typeof window & { issue376Clipboard: CopyRecorder };
 
 const COPY_WORLD = process.env.ISSUE376_WORLD ?? "after";
 if (COPY_WORLD !== "before" && COPY_WORLD !== "after") throw new Error("BLOCKED: unknown issue376 world");

@@ -191,7 +191,7 @@ if (MODE === "dates") {
 if (MODE === "comfort") {
   for (const mode of MODES) {
     test.describe(mode.id, () => {
-      test.use({ viewport: mode.viewport, colorScheme: mode.colorScheme, hasTouch: mode.hasTouch, reducedMotion: "reduce" });
+      test.use({ viewport: mode.viewport, colorScheme: mode.colorScheme, hasTouch: mode.hasTouch, contextOptions: { reducedMotion: "reduce" } });
       test(`comfort ${mode.id} complete and unknown`, async ({ page, proof }, info) => {
         const ready = await open(page, proof, "crowded");
         expect(ready.labels).toHaveLength(15);
@@ -250,7 +250,7 @@ if (MODE === "proof-before" || MODE === "proof-after") {
     const mode = MODES.find((m) => m.id === modeId);
     if (!mode) throw new Error("BLOCKED: undeclared capture mode");
     test.describe(`${part}-${modeId}`, () => {
-      test.use({ viewport: mode.viewport, colorScheme: mode.colorScheme, hasTouch: mode.hasTouch, reducedMotion: "reduce" });
+      test.use({ viewport: mode.viewport, colorScheme: mode.colorScheme, hasTouch: mode.hasTouch, contextOptions: { reducedMotion: "reduce" } });
       test(`${MODE} ${part} ${modeId}`, async ({ page, proof }, info) => {
         const ready = await open(page, proof, "crowded");
         proof.measured = true;
