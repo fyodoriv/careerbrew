@@ -1,0 +1,2 @@
+crates/setup/src/redaction.rs,keep-native,rust-00,native privacy terms (sensitive-terms.txt; profile; plugin terms) and the plugin lock reader shared by checkup and work collect: verify; resources; exec flag; business policy
+crates/cbcli/tests/step_rust29a.rs,keep-native,rust-00,native CLI parity cases for checkup and work collect with a profile; terms and installed plugins (no Python): plugin steps; a changed plugin; plugin evidence sources; hand-over cases

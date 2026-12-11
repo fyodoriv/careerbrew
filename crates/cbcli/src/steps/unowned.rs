@@ -77,7 +77,7 @@ fn plain_path(path: &str) -> bool {
 
 /// True when Python's stdout encodes UTF-8: no `PYTHONIOENCODING`, and a
 /// UTF-8 or C/POSIX (coerced to UTF-8) locale, or UTF-8 mode on.
-fn utf8_stdout() -> bool {
+pub(super) fn utf8_stdout() -> bool {
     let get = |key: &str| std::env::var(key).ok().filter(|v| !v.is_empty());
     if get("PYTHONIOENCODING").is_some() {
         return false;

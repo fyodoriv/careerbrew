@@ -101,20 +101,30 @@ fn sorted_files(dir: &std::path::Path, yaml_only: bool) -> Result<Vec<PathBuf>> 
     Ok(out)
 }
 
-/// `ladders()`: the base ladders, then the user's (installed plugins are a
-/// rust-followup: none are installed in the synthetic workload).
+/// `ladders()`: the base ladders, then the installed plugins' ladders
+/// (`plugins.resources("ladders")`, rust-29a), then the user's.
 pub fn ladders() -> Result<BTreeMap<String, Value>> {
     let mut found = sorted_files(&base_dir(), false)?
         .into_iter()
-        .map(|p| ("base", p))
+        .map(|p| ("base".to_owned(), p))
         .collect::<Vec<_>>();
+    let plugins = careerbrew_setup::plugins::installed()
+        .map_err(|error| crate::Error::new(error.class, error.message))?;
+    found.extend(
+        careerbrew_setup::redaction::plugin_resources(&plugins, "ladders")
+            .ok_or_else(|| crate::Error::value("a plugin ladder this port does not read"))?,
+    );
     let user = crate::root()?.join("ladders");
-    found.extend(sorted_files(&user, true)?.into_iter().map(|p| ("user", p)));
+    found.extend(
+        sorted_files(&user, true)?
+            .into_iter()
+            .map(|p| ("user".to_owned(), p)),
+    );
     let mut out = BTreeMap::new();
     for (origin, path) in found {
         let data = validate_ladder(&crate::read_yaml(&path, json!({}))?)?;
         let mut data = data;
-        data["origin"] = Value::String(origin.into());
+        data["origin"] = Value::String(origin);
         out.insert(key_text(data.get("id")), data);
     }
     Ok(out)
