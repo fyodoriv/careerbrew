@@ -41,5 +41,5 @@ jobs:
         env:
           CAREERBREW_TEST_RESTIC: ${{ runner.temp }}/restic
         run: |
-          cargo build --release --locked -p careerbrew-cli --bin careerbrew-restic
+          cargo build --release --locked -p careerbrew-cli --bin careerbrew-restic --bin careerbrew-native
           uv run --locked pytest -q tests/unit/test_restic_backup.py

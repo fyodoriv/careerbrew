@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from careerbrew import backup, keyfile, store
+from careerbrew import backup, keyfile, paths, store
 
 
 @pytest.mark.skipif("CAREERBREW_TEST_RESTIC" not in os.environ, reason="hosted restic workflow supplies the executable")
@@ -26,6 +26,15 @@ def test_restic_commands_and_role_policy(home, tmp_path, monkeypatch):
     assert backup.restore(snapshot, dest) == 1
     assert (dest / "record").read_bytes() == b"fixture"
     assert not (dest / "machine.yaml").exists()
+    native = paths.REPO_ROOT / "target/release/careerbrew-native"
+    made = subprocess.run([native, "backup", "create"], check=True, capture_output=True, text=True)
+    native_snapshot = Path(made.stdout.strip().removeprefix("backup written and verified: "))
+    assert native_snapshot.parent == snapshot.parent
+    subprocess.run([native, "backup", "verify", native_snapshot], check=True, capture_output=True)
+    native_dest = tmp_path / "native-restored"
+    subprocess.run([native, "backup", "restore", native_snapshot, native_dest], check=True, capture_output=True)
+    assert (native_dest / "record").read_bytes() == b"fixture"
+    assert not (native_dest / "machine.yaml").exists()
     (home / "jobs").mkdir()
     (home / "jobs" / "fixture").write_bytes(b"fixture")
     (restricted,) = backup.create()

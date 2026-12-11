@@ -448,8 +448,8 @@ fn open_member(data: &[u8], key: &str) -> Result<String, BackupError> {
     String::from_utf8(raw).map_err(|_| BackupError::Value)
 }
 
-fn job_hunt_member(member: &Member, key: &str) -> bool {
-    let name = member.name.to_lowercase();
+fn job_hunt_file(name: &str, read_text: impl FnOnce() -> Result<String, BackupError>) -> bool {
+    let name = name.to_lowercase();
     if name
         .split('/')
         .next()
@@ -461,7 +461,7 @@ fn job_hunt_member(member: &Member, key: &str) -> bool {
     if !matches!(name.as_str(), "profile.yaml" | "goals.yaml") {
         return false;
     }
-    let Ok(text) = open_member(&member.data, key) else {
+    let Ok(text) = read_text() else {
         return true;
     };
     if name == "goals.yaml" {
@@ -469,6 +469,48 @@ fn job_hunt_member(member: &Member, key: &str) -> bool {
     } else {
         profile_has_job_hunt(&text)
     }
+}
+
+/// Check a private restic restore before the caller publishes the entire directory.
+pub fn validate_stage(stage: &Path, key: &str, role: Role) -> Result<usize, BackupError> {
+    fn walk(stage: &Path, dir: &Path, key: &str, role: Role) -> Result<usize, BackupError> {
+        let mut count = 0;
+        for entry in std::fs::read_dir(dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            let name = path
+                .strip_prefix(stage)
+                .ok()
+                .and_then(Path::to_str)
+                .ok_or(BackupError::InvalidNames)?;
+            let kind = entry.file_type()?;
+            if name.contains('\\') || !(kind.is_file() || kind.is_dir()) {
+                return Err(BackupError::InvalidNames);
+            }
+            if name.eq_ignore_ascii_case("machine.yaml") {
+                if kind.is_dir() {
+                    return Err(BackupError::InvalidNames);
+                }
+                std::fs::remove_file(path)?;
+            } else if kind.is_dir() {
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700))?;
+                count += walk(stage, &path, key, role)?;
+            } else {
+                if role == Role::Corporate
+                    && job_hunt_file(name, || open_member(&std::fs::read(&path)?, key))
+                {
+                    return Err(BackupError::Role);
+                }
+                let mode = entry.metadata()?.permissions().mode() & 0o755;
+                std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode | 0o600))?;
+                count += 1;
+            }
+        }
+        Ok(count)
+    }
+
+    std::fs::set_permissions(stage, std::fs::Permissions::from_mode(0o700))?;
+    walk(stage, stage, key, role)
 }
 
 /// Validate every member and every existing destination link before the first
@@ -483,6 +525,9 @@ pub fn restore(
     verify(path, key_path, root, None)?;
     let raw = read_archive(path, key_path, root)?;
     let all = members(&raw)?;
+    if all.iter().any(|member| !plain_name(member)) {
+        return Err(BackupError::InvalidNames);
+    }
     // Non-regular entries carry no bytes in the synthetic archives. Reject
     // them during a second typed pass, including links and directories.
     let decoder = GzDecoder::new(raw.as_slice());
@@ -493,64 +538,16 @@ pub fn restore(
             return Err(BackupError::InvalidNames);
         }
     }
-    restore_members(&all, destination, key_path, root, role)
-}
-
-/// Apply the same member and machine-role policy to a verified restic stage.
-/// The caller owns the private stage and checks the destination's cloud policy.
-pub fn restore_stage(
-    stage: &Path,
-    destination: &Path,
-    key_path: &Path,
-    root: &Path,
-    role: Role,
-) -> Result<usize, BackupError> {
-    fn visit(base: &Path, folder: &Path, all: &mut Vec<Member>) -> Result<(), BackupError> {
-        for entry in std::fs::read_dir(folder)? {
-            let entry = entry?;
-            let path = entry.path();
-            let kind = entry.file_type()?;
-            if kind.is_dir() {
-                visit(base, &path, all)?;
-            } else if kind.is_file() {
-                let name = path
-                    .strip_prefix(base)
-                    .ok()
-                    .and_then(Path::to_str)
-                    .ok_or(BackupError::InvalidNames)?;
-                all.push(Member {
-                    name: name.to_owned(),
-                    data: std::fs::read(&path)?,
-                    mode: entry.metadata()?.permissions().mode() & 0o777,
-                });
-            } else {
-                return Err(BackupError::InvalidNames);
-            }
-        }
-        Ok(())
-    }
-
-    let mut all = Vec::new();
-    visit(stage, stage, &mut all)?;
-    restore_members(&all, destination, key_path, root, role)
-}
-
-fn restore_members(
-    all: &[Member],
-    destination: &Path,
-    key_path: &Path,
-    root: &Path,
-    role: Role,
-) -> Result<usize, BackupError> {
-    if all.iter().any(|member| !plain_name(member)) {
-        return Err(BackupError::InvalidNames);
-    }
     let selected = all
         .iter()
         .filter(|member| member.name.to_lowercase() != "machine.yaml")
         .collect::<Vec<_>>();
     let key = load_key(root, key_path, false)?;
-    if role == Role::Corporate && selected.iter().any(|member| job_hunt_member(member, &key)) {
+    if role == Role::Corporate
+        && selected
+            .iter()
+            .any(|member| job_hunt_file(&member.name, || open_member(&member.data, &key)))
+    {
         return Err(BackupError::Role);
     }
     let destination = keyfile::resolve(destination);

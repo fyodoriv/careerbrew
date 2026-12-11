@@ -13,7 +13,6 @@ use crate::store::Store;
 use crate::sync::{self, SyncError};
 use chrono::{DateTime, SecondsFormat, Utc};
 use std::collections::BTreeMap;
-use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug)]
@@ -697,15 +696,8 @@ impl Context {
             let scratch = tempfile::tempdir_in(parent)?;
             let stage = scratch.path().join("restore");
             repository.restore(id, &stage)?;
-            let output = scratch.path().join("validated");
-            std::fs::DirBuilder::new().mode(0o700).create(&output)?;
-            let count = backup::restore_stage(
-                &stage,
-                &output,
-                &self.key_file,
-                &self.root,
-                self.backup_role()?,
-            )?;
+            let key = backup::load_key(&self.root, &self.key_file, false)?;
+            let count = backup::validate_stage(&stage, &key, self.backup_role()?)?;
             if role == sync::Role::Corporate {
                 let store = self.store();
                 let info = store.read_yaml(
@@ -713,9 +705,9 @@ impl Context {
                     Canon::Map(Vec::new()),
                     true,
                 )?;
-                store.write_yaml(&output.join("machine.yaml"), &info)?;
+                store.write_yaml(&stage.join("machine.yaml"), &info)?;
             }
-            std::fs::rename(output, destination)?;
+            std::fs::rename(stage, destination)?;
             count
         } else {
             backup::restore(file, dest, &self.key_file, &self.root, self.backup_role()?)?
