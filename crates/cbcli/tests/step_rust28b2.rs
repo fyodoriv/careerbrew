@@ -1271,7 +1271,8 @@ fn work_collect_reads_command_sources_and_connectors() {
     no_python(&mut h);
     assert_same(&h, &["work", "collect"], true, "connectors file");
 
-    // A real connector needs HTTPS and a secret store: still Python's.
+    // A connector source runs natively since rust-29b (`step_rust29b.rs`):
+    // a Jira source with no token is Python's `KeyError`.
     let h = home(
         "rust28p-collect-jira",
         &[
@@ -1283,8 +1284,7 @@ fn work_collect_reads_command_sources_and_connectors() {
             ),
         ],
     );
-    let seen = observe(&h, &["work", "collect"], &Side::Native);
-    assert_eq!(seen.code, Some(64), "a connector source: {seen:?}");
+    assert_same(&h, &["work", "collect"], true, "a connector source");
 }
 
 /// rust-28p (#452): odd `gh` answers handled as Python handles them: line

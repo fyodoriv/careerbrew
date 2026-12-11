@@ -29,6 +29,8 @@ Agentfile.yaml
 S10 python:recurring-ical-events LGPL-3.0-or-later an unmodified dependency installed from the registry, not bundled
 S10 python:x-wr-timezone LGPL-3.0-or-later an unmodified dependency of recurring-ical-events installed from the registry, not bundled
 S10 rust:fernet@0.2.2 MPL-2.0 an unmodified crate from the registry; MPL-2.0 is file-level copyleft, so static linking is allowed
+S10 rust:webpki-roots@0.26.11 CDLA-Permissive-2.0 an unmodified crate from the registry that only re-exports the next one; a permissive data licence
+S10 rust:webpki-roots@1.0.12 CDLA-Permissive-2.0 an unmodified crate from the registry: the Mozilla root certificate list ureq trusts, under a permissive data licence
 S10 python:python-dateutil (BSDLicense)AND(Apache-2.0) its licence file gives Apache-2.0 for new work and the 3-clause BSD licence for old work; an unmodified dependency from the registry
 # S22 <path> <rule>:<matched text> <reason>: an identifier-shaped text that is not one, in that file only.
 # The same text in another file counts again. The path and the matched text hold no space here:

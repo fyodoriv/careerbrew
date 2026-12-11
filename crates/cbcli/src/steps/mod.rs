@@ -79,6 +79,7 @@ pub mod rust28e3;
 pub mod rust28ework;
 pub mod rust28f;
 pub mod rust28g;
+pub mod rust29b_connectors;
 pub mod unowned;
 
 /// What a handler may read: the run's environment, the resolved data root
