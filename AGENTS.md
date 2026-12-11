@@ -185,6 +185,8 @@ Run every command from the repo root.
 
 ## Gotchas
 
+- Draft PRs run Linux only. Mark ready to get macOS. Use one manual repro run per branch.
+
 The synthetic storage signal fixture may read back SA_NOCLDWAIT along with
 SIG_IGN on macOS. Verify the requested ignored handler and fail closed on either
 incompatible condition; a start-attempt marker needs stderr before process exit

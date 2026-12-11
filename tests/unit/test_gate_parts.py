@@ -75,8 +75,8 @@ def test_each_os_has_one_required_check_name_that_waits_for_all_its_parts():
     assert waits == {"gate (ubuntu-24.04)": "linux", "gate (macos-15)": "macos"}
     for job in jobs.values():
         if job.get("name", "").startswith("gate ("):
-            # Without always() a failed part would skip the check, and a skipped required check reads as missing.
-            assert "always()" in job["if"]
+            # Report failed parts, but release the branch group when the whole run is cancelled.
+            assert "!cancelled()" in job["if"]
             assert "= success ]" in job["steps"][-1]["run"]
 
 
