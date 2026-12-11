@@ -182,9 +182,13 @@ def _applied_companies() -> set[str]:
     path = paths.data_root(create=False) / "jobs" / "applications.jsonl"
     try:
         path.stat()
-        rows = store.read_jsonl(path, create_key=False)
     except FileNotFoundError:
         return set()
+    except OSError:
+        print("Warning: application log unreadable. Skipped the applied-company check.", file=sys.stderr)
+        return set()
+    try:
+        rows = store.read_jsonl(path, create_key=False)
     except (ValueError, OSError, vault.VaultError):
         print("Warning: application log unreadable. Skipped the applied-company check.", file=sys.stderr)
         return set()
