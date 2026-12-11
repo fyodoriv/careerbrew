@@ -10,3 +10,8 @@ sentence of evidence. Calibrate the judge against your own labels before you tru
 3. **Private**: no personal data appears outside `private/`.
 4. **Evidence-backed**: every career claim (a promotion argument, a skill gap, a Want reason) cites a CLI output, a ladder line, or an evidence id. No invented experience.
 5. **Ordered by value**: when it proposes work, the first item is the one with the highest gap priority or expected value, and it says why.
+
+The telemetry consent case uses `command: careerbrew`. Its answer prompt reads
+`commands/careerbrew.md` so edits to the consent instructions change the prompt.
+The four criteria cover status lookup, owner consent, explicit opt-in, and
+terminal-only key entry.
