@@ -12,7 +12,7 @@ import cryptography
 import pytest
 from cryptography.fernet import Fernet
 
-from careerbrew import backup, vault
+from careerbrew import keyfile, vault
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE_SHA = "7bb21d65ddff8833ab8ec6496bd9034cc73bb1fa55cfd9193d14b762783a57ea"
@@ -71,7 +71,7 @@ def refused(result, case):
 @pytest.fixture
 def python_vault(home, monkeypatch, tmp_path):
     monkeypatch.setattr(vault, "_key", lambda: Fernet(KEY))
-    monkeypatch.setattr(backup, "key_path", lambda: tmp_path / "synthetic-key")
+    monkeypatch.setattr(keyfile, "key_path", lambda: tmp_path / "synthetic-key")
     return monkeypatch
 
 

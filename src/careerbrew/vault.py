@@ -2,7 +2,7 @@
 
 Every data record careerbrew writes under the data root goes through `seal` (in `store`)
 and, with encryption on (the default), is stored as `MAGIC + Fernet token` (AES-128-CBC + HMAC-SHA256). The key is
-the backup key (`backup.key_path()`, outside the data root, mode 600), so a
+the backup key (`keyfile.key_path()`, outside the data root, mode 600), so a
 copied `private/` folder, a stray sync, or a tool that greps the disk sees ciphertext
 for those records (the plaintext folders are listed below), and one key in your password manager opens both data and backups.
 
@@ -39,15 +39,15 @@ class VaultError(RuntimeError):
 
 @lru_cache(maxsize=4)
 def _fernet(key_file: str) -> Fernet:
-    from . import backup
+    from . import keyfile
 
-    return Fernet(backup.load_key(create=True))
+    return Fernet(keyfile.load_key(create=True))
 
 
 def _key() -> Fernet:
-    from . import backup
+    from . import keyfile
 
-    path = backup.key_path()
+    path = keyfile.key_path()
     paths.require_outside_data_root(path, "backup key")
     if not path.exists() and _has_sealed_data():
         # A new key would split the data in two: old files under the lost key, new ones under the new key.
@@ -93,14 +93,14 @@ def open_bytes(raw: bytes, *, create_key: bool = True) -> bytes:
         if create_key:
             cipher = _key()
         else:
-            from . import backup
+            from . import keyfile
 
-            cipher = Fernet(backup.load_key(create=False))
+            cipher = Fernet(keyfile.load_key(create=False))
         return cipher.decrypt(raw[len(MAGIC) :])
     except InvalidToken as e:
-        from . import backup
+        from . import keyfile
 
-        raise VaultError(f"cannot decrypt a data file: the key at {backup.key_path()} is not the one it was written with (fix: restore the key from your password manager)") from e
+        raise VaultError(f"cannot decrypt a data file: the key at {keyfile.key_path()} is not the one it was written with (fix: restore the key from your password manager)") from e
 
 
 def encode(path: Path, text: str) -> bytes:

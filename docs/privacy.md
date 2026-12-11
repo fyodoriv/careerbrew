@@ -181,6 +181,8 @@ inbox id and `new`, `updated` or `decided` status (`test_issue_371.py`).
 
 ## Backups
 
+Vault encryption reads its existing data key directly through the key-file provider.
+
 The hosted restic migration check uses a generated scratch vault, a local repository, and a fixture password file outside both. It restores a specific snapshot into a new staging directory and compares file names and bytes with the originals. The production commands below still use the verified archive format.
 
 `careerbrew backup create` writes an encrypted, verified archive of `private/` (minus the cache) to every target in `private/settings.yaml` (default `~/Backups/careerbrew`), and keeps the last 10. Point a second target at an external drive, or at a synced drive on a personal machine only (a corporate machine refuses a cloud-synced target). Store the key in your password manager. Test a restore once: `careerbrew backup restore <file> /tmp/restore-test`.
