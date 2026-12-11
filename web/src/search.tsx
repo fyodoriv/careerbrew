@@ -33,12 +33,16 @@ function phaseHolds(weeks: string, week: number | null) {
   return week !== null && n.length > 0 && week >= n[0] && week <= (n[1] ?? n[0]);
 }
 
+function postDateLabel(c: SwitchCompany) {
+  return c.post_date ? `posted ${friendlyDay(c.post_date)}` : "Post date unavailable";
+}
+
 function CanadaCell({ c }: { c: SwitchCompany }) {
   return (
     <>
       <span className={CANADA_BADGE[c.canada]}>{CANADA_WORD[c.canada]}</span>
       {c.canada_url && <> <a href={c.canada_url} rel="noreferrer noopener" target="_blank">{c.canada_label || "Job post"}</a></>}
-      {c.post_date && <div className="muted small">posted {friendlyDay(c.post_date)}</div>}
+      <div className="muted small">{postDateLabel(c)}</div>
       {c.canada_note && <div className="muted small">{c.canada_note}</div>}
     </>
   );
@@ -58,7 +62,7 @@ function CompanyCard({ c }: { c: SwitchCompany }) {
     ["Your story", c.story],
     ["Next step", c.next],
     ["Stage", c.stage],
-    ["Proof", c.evidence ? <>“{c.evidence}”{c.post_date ? ` (post of ${friendlyDay(c.post_date)})` : ""}</> : ""],
+    ["Proof", c.evidence ? <>“{c.evidence}” ({postDateLabel(c)})</> : ""],
     ["Loop source", c.loop_source ? <a href={c.loop_source} rel="noreferrer noopener" target="_blank">{c.loop_source_kind || "source"}</a> : ""],
     ["Checked", c.checked ? friendlyDay(c.checked) : ""],
   ];
@@ -106,7 +110,7 @@ function SwitchCompanies({ s }: { s: JobSwitch }) {
           <h3>Ask first</h3>
           <p className="muted small">Their posts name neither Canada nor a region that holds it. Ask the recruiter; apply only on a yes.</p>
           <ul className="rows">{s.ask.map((c, i) => (
-            <li key={i}><strong>{c.company}</strong>{c.ask_by ? `: ask by ${friendlyDay(c.ask_by)}` : ""}. Goal fit {c.score}/10. {c.canada_note || c.where_remote}{c.evidence && <>. Their post: “{c.evidence}”</>}{c.canada_url && <> <a href={c.canada_url} rel="noreferrer noopener" target="_blank">{c.canada_label || "Job post"}</a></>}</li>
+            <li key={i}><strong>{c.company}</strong>{c.ask_by ? `: ask by ${friendlyDay(c.ask_by)}` : ""}. Goal fit {c.score}/10. {c.canada_note || c.where_remote}{c.evidence && <>. Their post: “{c.evidence}” ({postDateLabel(c)})</>}{c.canada_url && <> <a href={c.canada_url} rel="noreferrer noopener" target="_blank">{c.canada_label || "Job post"}</a></>}</li>
           ))}</ul>
         </>
       )}
@@ -114,7 +118,7 @@ function SwitchCompanies({ s }: { s: JobSwitch }) {
         <>
           <h3>Excluded: can't work from Canada</h3>
           <ul className="rows">{s.excluded.map((c, i) => (
-            <li key={i}><strong>{c.company}</strong>{c.evidence ? `: ${c.evidence}` : ""}{c.canada_url && <> <a href={c.canada_url} rel="noreferrer noopener" target="_blank">{c.canada_label || "Source"}</a></>}{c.checked ? <span className="muted small"> · checked {friendlyDay(c.checked)}</span> : null}</li>
+            <li key={i}><strong>{c.company}</strong>{c.evidence && <>: {c.evidence} ({postDateLabel(c)})</>}{c.canada_url && <> <a href={c.canada_url} rel="noreferrer noopener" target="_blank">{c.canada_label || "Source"}</a></>}{c.checked ? <span className="muted small"> · checked {friendlyDay(c.checked)}</span> : null}</li>
           ))}</ul>
         </>
       )}
