@@ -181,6 +181,11 @@ workflow-run,.github/workflows/career-ops-drift.yml,"run: uv sync --locked",rust
 workflow-run,.github/workflows/career-ops-drift.yml,"run: |",rust-27
 workflow-run,.github/workflows/ci.yml,"run: |",rust-27
 workflow-run,.github/workflows/ci.yml,"run: | #2",rust-27
+workflow-run,.github/workflows/control-inventory-repeat.yml,"run: npm ci --no-audit --no-fund && npm run build",rust-27
+workflow-run,.github/workflows/control-inventory-repeat.yml,"run: npx playwright install --with-deps chromium #2",rust-27
+workflow-run,.github/workflows/control-inventory-repeat.yml,"run: npx playwright install --with-deps chromium",rust-27
+workflow-run,.github/workflows/control-inventory-repeat.yml,"run: npx playwright test e2e/controls.spec.ts --repeat-each 5 --reporter=line",rust-27
+workflow-run,.github/workflows/control-inventory-repeat.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: git show-ref --verify --quiet refs/heads/main || git branch main origin/main",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with-deps chromium",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with-deps chromium #2",rust-27
