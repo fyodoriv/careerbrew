@@ -93,9 +93,9 @@ const SWITCH = {
       { weeks: "4–8", dates: "five weeks", stage: "Staff design", do: "Staff and frontend design drills.", check: "Mock 4 of 5" },
     ],
     measures: [
-      { metric: "Planned hours per offer", baseline: `${priorHours} h last search`, target: `${plannedHours} h (${Math.round(100 * (1 - plannedHours / priorHours))}% planned reduction)`, pivot: "Review after 60 h without an offer", command: "careerbrew jobs metric hours-per-offer" },
-      { metric: "Study hours per week", baseline: "0 h", target: "5 h a week", pivot: "Under 3 h two weeks in a row: drop a resource", command: "careerbrew jobs metric hours-week" },
-      { metric: "System design mock score", baseline: "0.4 on the first mock", target: "0.8", pivot: "Under 0.6: add 4 weeks", command: "careerbrew jobs metric drill-score" },
+      { metric: "Search hours per offer", baseline: `${priorHours} h last search`, target: `${plannedHours} h (${Math.round(100 * (1 - plannedHours / priorHours))}% planned reduction)`, pivot: `Review after ${priorHours / 2} h without an offer`, command: "careerbrew jobs metric hours-per-offer" },
+      { metric: "Search hours this week", baseline: `${FULL.hours.week} h so far`, target: "5 h a week", pivot: "Under 3 h two weeks in a row: drop a resource", command: "careerbrew jobs metric hours-week" },
+      { metric: "Mean drill score over 14 days", baseline: "0.4 across recent drills", target: "0.8", pivot: "Under 0.6: add 4 weeks", command: "careerbrew jobs metric drill-score" },
     ],
     before_start: "Block 5 hours a week in your calendar.", problems: [], plan_problems: [], ended: null,
     open_questions: [{ question: "Does Litware hire remote in Canada?", next: "Ask the recruiter on the first call", by: addDays(TODAY, 7) }],
@@ -111,6 +111,11 @@ const SWITCH = {
 test("US-117: the command center with a job-switch file", async ({ page }) => {
   await patch(page, "**/api/jobs/search", () => SWITCH);
   await open(page, "search");
+  const hours = page.getByRole("region", { name: "Hours", exact: true });
+  await expect(hours).toContainText("target 40 h (52.5% used)");
+  const measure = page.getByRole("row").filter({ hasText: "Search hours per offer" });
+  await expect(measure).toContainText("40 h (49% planned reduction)");
+  await expect(measure).toContainText("Review after 39 h without an offer");
   const excluded = page.getByRole("listitem").filter({ hasText: "0 of 31" });
   await expect(excluded).toContainText("Post date unavailable");
   await shot(page, "command-center-switch");
