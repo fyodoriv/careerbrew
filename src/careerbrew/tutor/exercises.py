@@ -186,6 +186,7 @@ if payload.get("scale"):
                     for args in batch: target(*args)
                 finally:
                     runs.append((time.process_time() - t0) * 1000 / k); gc.enable()
+                del args  # Release the loop reference before the next batch is replaced.
                 if k == 1 and max_batch > 1 and runs[-1] < 20: k = min(max_batch, int(20 / max(runs[-1], 0.5)) + 1); runs.clear()
         except Exception as e:
             scale.append({"n": n, "error": type(e).__name__}); break
