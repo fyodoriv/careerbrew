@@ -159,6 +159,9 @@ __pycache__/
 !/crates/cbcli/Cargo.toml
 !/crates/cbcli/src/
 /crates/cbcli/src/*
+!/crates/cbcli/src/bin/
+/crates/cbcli/src/bin/*
+!/crates/cbcli/src/bin/careerbrew-restic.rs
 !/crates/cbcli/src/lib.rs
 !/crates/cbcli/src/main.rs
 !/crates/cbcli/src/registry.rs

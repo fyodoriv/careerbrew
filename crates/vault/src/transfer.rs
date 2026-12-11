@@ -662,6 +662,14 @@ impl Context {
     }
 
     pub fn cmd_backup_restore(&self, file: &Path, dest: &Path) -> Result<String, TransferError> {
+        let count = self.restore_count(file, dest)?;
+        Ok(format!(
+            "restored {count} file(s) to {}\nthe machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`\n",
+            dest.display()
+        ))
+    }
+
+    pub fn restore_count(&self, file: &Path, dest: &Path) -> Result<usize, TransferError> {
         let role = self.role()?;
         if role == sync::Role::Corporate {
             let cloud = self.cloud_synced(dest);
@@ -728,10 +736,7 @@ impl Context {
                 (Canon::Str("files".into()), Canon::Int(count.into())),
             ]),
         )?;
-        Ok(format!(
-            "restored {count} file(s) to {}\nthe machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`\n",
-            dest.display()
-        ))
+        Ok(count)
     }
 
     pub fn cmd_pair_join(&self, key: &str) -> Result<String, TransferError> {

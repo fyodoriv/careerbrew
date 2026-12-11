@@ -4,6 +4,10 @@ on:
     paths:
       - ".github/workflows/restic.yml"
       - "crates/vault/**"
+      - "crates/cbcli/**"
+      - "src/careerbrew/backup.py"
+      - "src/careerbrew/snapshots.py"
+      - "tests/unit/test_restic_backup.py"
       - "Cargo.lock"
   workflow_dispatch:
 
@@ -13,7 +17,7 @@ permissions:
 jobs:
   round-trip:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,3 +33,13 @@ jobs:
         env:
           CAREERBREW_TEST_RESTIC: ${{ runner.temp }}/restic
         run: cargo test --locked -p careerbrew-vault --test restic -- --ignored
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+          python-version: "3.12.16"
+      - name: Verify configured snapshot targets and corporate restore policy
+        env:
+          CAREERBREW_TEST_RESTIC: ${{ runner.temp }}/restic
+        run: |
+          cargo build --release --locked -p careerbrew-cli --bin careerbrew-restic
+          uv run --locked pytest -q tests/unit/test_restic_backup.py

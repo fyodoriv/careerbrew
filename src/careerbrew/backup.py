@@ -22,7 +22,7 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from . import events, keyfile, paths, plugins, store
+from . import events, keyfile, paths, plugins, snapshots, store
 
 EXCLUDE_DIRS = {"cache", ".staging"}
 KEEP = 10
@@ -90,6 +90,12 @@ def _archive() -> bytes:
 
 def create() -> list[Path]:
     destinations = targets()
+    if any(snapshots.repository(path) for path in destinations):
+        if not all(snapshots.repository(path) for path in destinations):
+            raise RuntimeError("configure all backup targets as dedicated restic repositories")
+        written = [target / "snapshots" / snapshots.run("create", target) for target in destinations]
+        events.emit("backup.create", status="ok", targets=len(written))
+        return written
     raw = _archive()
     sha = hashlib.sha256(raw).hexdigest()
     token = Fernet(load_key()).encrypt(raw)
@@ -111,6 +117,8 @@ def create() -> list[Path]:
 
 def verify(path: Path, expect_sha: str | None = None) -> int:
     """Decrypt and check integrity. Returns the number of files inside."""
+    if snapshots.reference(path):
+        return int(snapshots.run("verify", path))
     token = path.read_bytes()
     try:
         # Strict decode first: Fernet's own decoder ignores appended junk, which would hide tampering.
@@ -131,7 +139,11 @@ def verify(path: Path, expect_sha: str | None = None) -> int:
 
 def latest() -> Path | None:
     found = []
-    for t in targets():
+    destinations = targets()
+    snapshot = snapshots.latest(destinations)
+    if snapshot:
+        return snapshot
+    for t in destinations:
         found.extend(t.glob("careerbrew-*.cbk"))
     return max(found, key=lambda p: p.name) if found else None
 
@@ -170,6 +182,8 @@ def restore(path: Path, dest: Path) -> int:
     cloud = machine.cloud_synced(dest) if machine.role() == "corporate" else ""
     if cloud:
         raise RuntimeError(f"restore destination is in a cloud-synced folder ({cloud}); choose a local folder on a corporate machine")
+    if snapshots.reference(path):
+        return int(snapshots.run("restore", path, dest))
     verify(path)
     raw = Fernet(load_key(create=False)).decrypt(path.read_bytes())
     with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
