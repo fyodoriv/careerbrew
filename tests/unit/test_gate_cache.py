@@ -714,3 +714,59 @@ def test_whole_file_resolution(repo, whole_file):
     assert result.returncode == int(whole_file), result.stdout + result.stderr
     if whole_file:
         assert "notes.txt" in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("whole_file", [True, False])
+def test_whole_file_resolution_in_a_pull_request_merge(repo, whole_file):
+    """A hosted pull-request checkout merges the branch (parent 2) into origin/main (parent 1)."""
+    path = repo.root / "notes.txt"
+    gap = "".join(f"line {i}\n" for i in range(12))
+    path.write_text(f"base\n{gap}old\n")
+    repo.git("commit", "-qam", "base")
+    repo.git("branch", "topic")
+    path.write_text(f"main\n{gap}incoming\n")
+    repo.git("commit", "-qam", "incoming changes")
+    repo.git("update-ref", "refs/remotes/origin/main", "main")
+    repo.git("switch", "topic")
+    path.write_text(f"topic\n{gap}old\n")
+    repo.git("commit", "-qam", "topic change")
+    repo.git("switch", "main")
+    with pytest.raises(subprocess.CalledProcessError) as conflict:
+        repo.git("merge", "--no-edit", "topic")
+    assert conflict.value.returncode == 1
+    path.write_text(f"topic\n{gap}{'old' if whole_file else 'incoming'}\n")
+    repo.git("add", "notes.txt")
+    repo.git("commit", "-qm", "pull request merge")
+    result = repo.run("fast")
+    assert result.returncode == int(whole_file), result.stdout + result.stderr
+    if whole_file:
+        assert "notes.txt" in result.stdout + result.stderr
+    else:
+        assert repo.gate("fast")["merges"] is False
+        assert repo.gate("fast")["merges"] is False, "merges reads refs, so it must never reuse a cached pass"
+
+
+def test_whole_file_resolution_allows_pure_conflicts_and_kept_deletions(repo):
+    path = repo.root / "notes.txt"
+    path.write_text("base\n")
+    (repo.root / "gone.txt").write_text("base\n")
+    repo.git("add", "-A")
+    repo.git("commit", "-qm", "base")
+    repo.git("branch", "topic")
+    path.write_text("main\n")
+    (repo.root / "gone.txt").write_text("main changed\n")
+    repo.git("commit", "-qam", "main edits")
+    repo.git("update-ref", "refs/remotes/origin/main", "main")
+    repo.git("switch", "topic")
+    path.write_text("topic\n")
+    (repo.root / "gone.txt").unlink()
+    repo.git("commit", "-qam", "topic edits and deletes")
+    with pytest.raises(subprocess.CalledProcessError) as conflict:
+        repo.git("merge", "--no-edit", "main")
+    assert conflict.value.returncode == 1
+    path.write_text("topic\n")
+    repo.git("add", "notes.txt")
+    repo.git("rm", "-q", "gone.txt")
+    repo.git("commit", "-qm", "resolve")
+    result = repo.run("fast")
+    assert result.returncode == 0, result.stdout + result.stderr
