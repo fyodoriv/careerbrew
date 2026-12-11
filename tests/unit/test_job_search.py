@@ -366,7 +366,7 @@ def test_week_six_reports_each_comparison_and_its_crossed_line(name, expected_li
     for day in ("2026-12-01", "2026-12-08", "2027-01-08"):
         search.log_hours(9, "prep", day)
     _apps(*[(f"c{i}", "onsite" if i == 0 else "screen" if i < 5 else "applied", "2026-12-10T12:00:00Z") for i in range(30)])
-    card = next(iter(search.cards.all_cards()))
+    card = search.cards.add("Synthetic question", "Synthetic answer", ["practice"])["id"]
     for day, score, rating in [("2026-11-28", 0.75, "good"), ("2027-01-07", 0.0, "again")]:
         store.append_jsonl(search.tutor._attempts_path(), [{"at": f"{day}T12:00:00Z", "score": score}])
         store.append_jsonl(search.cards._reviews_path(), [{"at": f"{day}T12:00:00Z", "card": card, "rating": rating}])
