@@ -95,7 +95,7 @@ jobs:
   gate-linux:
     name: gate (ubuntu-24.04)
     needs: linux
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -109,7 +109,7 @@ jobs:
   gate-macos:
     name: gate (macos-15)
     needs: macos
-    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

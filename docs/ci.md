@@ -45,8 +45,8 @@ Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
   step exactly once, when a share is missing, or when the two OSes run
   different parts. Add a new gate step to one part in `ci.yml` (both lists).
 - The required checks `gate (ubuntu-24.04)` and `gate (macos-15)` are small
-  jobs that wait for their OS's parts (`if: always()`), so the branch rule on
-  `main` did not change. A part that fails, is cancelled, or is skipped makes
+  jobs that wait for their OS's parts. Cancelling the workflow also cancels
+  its summaries so the next branch run can start. A part that fails, is cancelled, or is skipped makes
   its OS's check red when that OS is required to run.
 - When a story becomes much slower or faster, change its weight line to the
   time in the log line `e2e: ok <file> (<s> s)`.
