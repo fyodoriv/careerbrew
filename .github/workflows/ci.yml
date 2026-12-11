@@ -32,9 +32,8 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && github.run_id) || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Each OS runs the same parts. Together they run every step of scripts/check.sh
-# once, and the e2e shares run every story file once
-# (tests/unit/test_gate_parts.py). Keep the two part lists equal.
+# Both platforms cover the full gate. Linux shards stories across two jobs.
+# macOS runs all stories after checks to reduce demand for hosted Macs (#541).
 jobs:
   linux:
     name: ${{ matrix.part.name }} (ubuntu-24.04)
@@ -69,21 +68,14 @@ jobs:
       fail-fast: false
       matrix:
         part:
-          - name: checks
-            steps: docs learnings leaks sources handbook stories secrets tasks format lint types unit registry public-cards card-code web-types web-lint web-unit web-build
+          - name: checks-and-e2e
+            steps: docs learnings leaks sources handbook stories secrets tasks format lint types unit registry public-cards card-code web-types web-lint web-unit web-build e2e
           - name: native
             steps: exercises rust-fmt rust-clippy rust-test rust-inventory rust-policy-io
-          - name: e2e-1
-            steps: e2e
-            shard: 1/2
-          - name: e2e-2
-            steps: e2e
-            shard: 2/2
     uses: ./.github/workflows/gate-part.yml
     with:
       os: macos-15
       steps: ${{ matrix.part.steps }}
-      shard: ${{ matrix.part.shard || '' }}
       gitleaks_asset: darwin_arm64
       cold: ${{ inputs.cold == true }}
       gitleaks_sha256: b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5

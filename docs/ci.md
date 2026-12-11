@@ -10,22 +10,20 @@ they are green. Nobody waits for a full gate on their own machine.
 | Check | Runner | Commands |
 |---|---|---|
 | `gate (ubuntu-24.04)` | `ubuntu-24.04` | green when all four parts of the Linux gate passed (see "Parallel parts") |
-| `gate (macos-15)` | `macos-15` | the same four parts on macOS |
+| `gate (macos-15)` | `ubuntu-24.04` | green when both `macos-15` parts passed |
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
 
 ## Parallel parts
 
-Each OS runs the gate as four parts at the same time
-([`gate-part.yml`](../.github/workflows/gate-part.yml), called by `ci.yml`).
-Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
-`CHECK_STEPS`, the list of gate steps it runs:
+Each workflow run requests four Linux gate parts and two macOS gate parts.
+Each part runs `scripts/setup.sh`, then `scripts/check.sh` with the listed
+steps. Both platforms use [the same reusable workflow](../.github/workflows/gate-part.yml).
 
-| Part | `CHECK_STEPS` | Usual time (macOS) |
+| Work | Linux part | macOS part |
 |---|---|---|
-| `checks` | `docs` to `tasks`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | about 10 min |
-| `native` | `exercises` and the four Rust steps | about 10 min |
-| `e2e-1` | `e2e` with `E2E_SHARD=1/2` | about 13 min |
-| `e2e-2` | `e2e` with `E2E_SHARD=2/2` | about 9 min |
+| Repository, Python and web checks | `checks` | `checks-and-e2e` |
+| End-to-end stories | `e2e-1` and `e2e-2`, one share each | `checks-and-e2e`, all stories after checks |
+| Exercises and Rust checks | `native` | `native` |
 
 - `CHECK_STEPS="<step> ..."` runs only those steps of `scripts/check.sh`. A
   name that does not run (a typo, or a step whose tool is missing) fails it.
@@ -35,8 +33,8 @@ Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
   weight so far. US-72 (the whole browser suite, about 12 minutes) is the
   longest part, so it has a share almost to itself.
 - `tests/unit/test_gate_parts.py` fails when the parts do not run every gate
-  step exactly once, when a share is missing, or when the two OSes run
-  different parts. Add a new gate step to one part in `ci.yml` (both lists).
+  step exactly once, when a share is missing, or when macOS requests more than
+  two runners. Add a new gate step to one part in `ci.yml` (both lists).
 - The required checks `gate (ubuntu-24.04)` and `gate (macos-15)` are small
   jobs that wait for their OS's parts (`if: always()`), so the branch rule on
   `main` did not change. A part that fails, is cancelled, or is skipped makes
@@ -67,6 +65,39 @@ corporate rehearsal (US-40) then bundles a `main` that has no parents and
 cannot be cloned.
 
 The runners set `UNIT_JOBS=2` and `E2E_JOBS=2`: a standard runner has few CPUs.
+
+### Measure the macOS queue
+
+Ten simultaneous PRs used to request 40 Macs before counting pushes to
+`main`. They now request 20. Each PR has its own concurrency group. A new
+commit cancels older runs of the same PR. Other PRs still compete for Macs.
+The required `gate (macos-15)` summary runs on Ubuntu.
+
+On December 10, 2026, the latest completed CI runs for 20 distinct PRs
+had a median queue delay of 55.1 minutes. Of 80 requested Mac jobs, 75
+received a runner. Five had no assigned runner and were excluded from the
+delay calculation. These records show contention but do not identify an
+account-wide runner limit.
+
+Repeat after 20 distinct PRs use the two-job layout. Select the latest completed
+`ci.yml` PR run per PR. For each run, inspect attempt 1 to avoid mixing retries.
+
+```sh
+gh run list --workflow ci.yml --event pull_request --status completed -L 100 --json databaseId,headBranch,createdAt
+# Set run to the selected run ID.
+api="repos/{owner}/{repo}/actions/runs/$run/attempts/1"
+start=$(gh api "$api" --jq .run_started_at)
+gh api "$api/jobs" | jq --arg start "$start" '
+  [.jobs[] | select(.labels | index("macos-15"))] as $jobs |
+  [$jobs[] | select(.runner_id > 0 and .started_at != null) |
+   ((.started_at | fromdateiso8601) - ($start | fromdateiso8601)) / 60] |
+  {minutes: sort, missing: (($jobs | length) - length)}'
+```
+
+Take the median of the started jobs for each PR, then the median across PRs.
+Report missing starts alongside it. The target is half the baseline and under
+30 minutes. If the median exceeds 60 minutes, review a nightly macOS run on
+`main` with the owner before changing branch protection.
 
 ## Work with the hosted checks
 

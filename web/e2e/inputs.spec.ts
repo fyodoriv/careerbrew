@@ -647,6 +647,7 @@ test("Setup: the day watcher turns on, pauses, resumes, and turns off", async ({
 // ---------- Actions ----------
 
 test("Actions: the filter ignores case, and each action in the list opens its generated form", async ({ page }) => {
+  test.slow(); // Opens and verifies every registered action on hosted runners.
   await go(page, "Actions");
   const list = page.getByRole("region", { name: /^Actions \(\d+\)$/ });
   await page.getByLabel("Filter actions").fill("CONFIG.SET");
