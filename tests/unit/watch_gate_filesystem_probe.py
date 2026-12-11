@@ -39,7 +39,7 @@ def main() -> None:
     fixture.install_guard(root, allowed, {str(public): public}, (), denied)
     if (root / ".owner").read_text(encoding="utf-8") != fixture.MARKER:
         raise SystemExit("watch probe ownership refused")
-    sys.path.extend((str(site), str(fixture.REPO / "src")))
+    fixture.configure_import_path(site)
     observed = {}
 
     def read(label: str, path: str | Path) -> None:

@@ -67,6 +67,11 @@ def import_roots(site: Path) -> tuple[Path, ...]:
     return (REPO / "src", site, Path(os.__file__).resolve().parent)
 
 
+def configure_import_path(site: Path) -> None:
+    source, packages, stdlib = import_roots(site)
+    sys.path[:] = [str(stdlib), str(stdlib / "lib-dynload"), str(packages), str(source)]
+
+
 def public_reads() -> dict[str, Path]:
     reads = {
         str(REPO / "knowledge/ladders/generic-swe.yaml"): REPO / "knowledge/ladders/generic-swe.yaml",
@@ -202,7 +207,7 @@ def main() -> None:
     if (root / ".owner").read_text(encoding="utf-8") != MARKER:
         raise SystemExit("watch fixture ownership refused")
     startup = rss_mib()
-    sys.path.extend((str(site), str(REPO / "src")))
+    configure_import_path(site)
     from careerbrew import store
     from careerbrew.day import watch
     from careerbrew.work import evidence

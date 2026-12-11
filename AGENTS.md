@@ -529,7 +529,8 @@ directory at the body read. Preserve explicitly selected aliases; do not apply
 the implicit directory restriction to canonical entries or old host roots.
 
 The watcher resource test installs its filesystem guard before it imports
-Careerbrew. Keep mutable fixtures under the child-owned scratch folder. Use
+Careerbrew. Set its import path to the runtime, installed packages and source
+directories so package discovery scans only allowed directories. Keep mutable fixtures under the child-owned scratch folder. Use
 the fixed `Etc/GMT+4` zone and the host's installed zoneinfo files. Run
 `tests/unit/test_watch_gate_child_boundary.py` and `tests/unit/test_day.py`
 on hosted CI when changing the guard.
