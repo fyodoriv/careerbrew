@@ -1,6 +1,6 @@
 # Slashcareer name check, 10 December 2026
 
-**Hold spending on the rename.** A paid career publication already uses the same spoken name. The Canadian register and domain checks below resolve two of the three gaps in [issue #525](https://github.com/fyodoriv/careerbrew/issues/525). The owner has yet to accept the remaining risk.
+**Hold spending on the rename.** A paid career publication already uses the same spoken name. The Canadian register and domain checks below resolve two of the three gaps in the name check. The owner has yet to accept the remaining risk.
 
 | Status | Gap | Result |
 | --- | --- | --- |
