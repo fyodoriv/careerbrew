@@ -11,7 +11,7 @@ node	interview.sources	rust-19	src/careerbrew/interview.py	34
 node	jobs.strategy.applications_path	rust-19	src/careerbrew/jobs/strategy.py	44
 node	jobs.strategy.build	rust-19	src/careerbrew/jobs/strategy.py	122
 node	jobs.strategy.log_application	rust-19	src/careerbrew/jobs/strategy.py	48
-node	plugins.resources	rust-07	src/careerbrew/plugins.py	509
+node	plugins.resources	rust-07	src/careerbrew/plugins.py	534
 node	plugins.tree_hash	rust-07	src/careerbrew/plugins.py	194
 node	prep.mark_stale	rust-19	src/careerbrew/prep.py	100
 node	research.page	rust-19	src/careerbrew/research.py	34

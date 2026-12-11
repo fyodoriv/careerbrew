@@ -24,8 +24,8 @@ node	machine.info	rust-07	src/careerbrew/machine.py	89
 node	machine.role	rust-07	src/careerbrew/machine.py	93
 node	machine.suggest	rust-07	src/careerbrew/machine.py	182
 node	plugins._lock	rust-07	src/careerbrew/plugins.py	186
-node	plugins.effective_policy	rust-07	src/careerbrew/plugins.py	529
-node	plugins.installed	rust-07	src/careerbrew/plugins.py	474
+node	plugins.effective_policy	rust-07	src/careerbrew/plugins.py	554
+node	plugins.installed	rust-07	src/careerbrew/plugins.py	499
 node	server.Handler._guard	rust-25	src/careerbrew/server.py	1030
 node	store.read_json	rust-05	src/careerbrew/store.py	94
 node	store.read_text	rust-05	src/careerbrew/store.py	38
@@ -59,7 +59,7 @@ cross	server.Handler._guard	machine.role	1034	machine.role()
 cross	machine.info	store.read_yaml	90	store.read_yaml(
 cross	machine.suggest	plugins.installed	183	plugins.installed()
 cross	plugins._lock	store.read_json	187	store.read_json(
-cross	plugins.installed	store.read_yaml	484	store.read_yaml(
+cross	plugins.installed	store.read_yaml	509	store.read_yaml(
 cross	store.read_text	vault.decode	41	vault.decode(
 cross	store.write_text	vault.encode	60	vault.encode(
 cross	calendar.local_tz	store.read_yaml	44	store.read_yaml(
@@ -81,8 +81,8 @@ local	approvals.request	approvals.load	85	load()
 local	approvals.decide	approvals.load	98	load()
 local	machine.guard	machine.role	197	role()
 local	machine.role	machine.info	94	info()
-local	plugins.effective_policy	plugins.installed	531	installed()
-local	plugins.installed	plugins._lock	481	_lock()
+local	plugins.effective_policy	plugins.installed	556	installed()
+local	plugins.installed	plugins._lock	506	_lock()
 local	store.read_yaml	store.read_text	83	read_text(path)
 local	store.write_yaml	store.write_text	91	write_text(path,
 local	store.read_json	store.read_text	95	read_text(path)
