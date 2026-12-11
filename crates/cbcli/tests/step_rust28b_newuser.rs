@@ -148,17 +148,52 @@ fn new_user_after_init_writes_the_same_profile_as_python() {
     assert_same(&h, &args(&[]), true, "machine.new-user after init sealed");
 }
 
-/// What stays Python: a plugin git URL, and no email at all (git has none).
+/// rust-29n: no email at all (git has none) prints Python's error line,
+/// with the plugin installed, and after installing a `--plugin` folder.
 #[test]
-fn new_user_hands_over_what_it_cannot_match() {
+fn new_user_with_no_email_prints_the_error() {
     strict(NOW);
     let mut h = home(
-        "rust28b-newuser-refused",
+        "rust29n-newuser-no-email",
         &[&["plugin", "new", "Zyxquo", "--no-prompt"]],
         &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     );
     fake_tools(&mut h, &[("git", "exit 1")]);
-    assert_refused(&h, &["machine", "new-user"], "machine.new-user no email");
+    assert_same(
+        &h,
+        &["machine", "new-user"],
+        true,
+        "machine.new-user no email",
+    );
+    let mut h = home(
+        "rust29n-newuser-no-email-install",
+        &[
+            &[
+                "plugin",
+                "new",
+                "Zyxquo",
+                "--connect",
+                "jira",
+                "--no-prompt",
+            ],
+            &["plugin", "remove", "zyxquo"],
+        ],
+        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    );
+    fake_tools(&mut h, &[("git", "exit 1")]);
+    let folder = format!("{}/careerbrew-plugins/careerbrew-zyxquo", h.home.display());
+    assert_same(
+        &h,
+        &["machine", "new-user", "--plugin", &folder],
+        true,
+        "machine.new-user no email install",
+    );
+}
+
+/// What stays Python: a plugin git URL.
+#[test]
+fn new_user_hands_over_what_it_cannot_match() {
+    strict(NOW);
     let h = home(
         "rust28b-newuser-url",
         &[],
