@@ -187,7 +187,7 @@ def income_bet_lines(ident: str, b: dict[str, Any]) -> dict[str, float | None] |
 
     def line(key: str) -> float | None:
         value = b.get(key)
-        return value if type(value) in (float, int) and math.isfinite(value) else None
+        return value if (type(value) is float or type(value) is int) and math.isfinite(value) else None
 
     return {"target": line("success"), "pivot": line("pivot")}
 
