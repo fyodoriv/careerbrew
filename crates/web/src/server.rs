@@ -110,11 +110,11 @@ pub const ROUTES: &[Route] = &[
     get("/api/tab-key", Native),
     // The warm state lives in the Python response cache that holds the cached views.
     get("/api/ping", Python("rust-25")),
-    get("/api/overview", Python("rust-17")),
+    get("/api/overview", Ported("rust-17")),
     get("/api/today", Python("rust-17")),
     get("/api/week", Python("rust-17")),
     get("/api/daylog", Python("rust-17")),
-    get_prefix("/api/daylog/", Python("rust-17")),
+    get_prefix("/api/daylog/", Ported("rust-17")),
     get("/api/inbox", Python("rust-17")),
     get("/api/jobs", Python("rust-19")),
     get("/api/jobs/search", Python("rust-19")),
@@ -752,7 +752,11 @@ impl State {
         if let Some(reference) = path.strip_prefix("/api/reports/") {
             return crate::reads::report_page_get(&self.ctx, reference);
         }
+        if let Some(day) = path.strip_prefix("/api/daylog/") {
+            return crate::day_views::daylog_day_get(&self.ctx, day);
+        }
         match path {
+            "/api/overview" => crate::day_views::overview_get(&self.ctx).map(Ok),
             "/api/actions" => crate::reads::actions_get().map(Ok),
             "/api/reports" => crate::reads::reports_get(&self.ctx).map(Ok),
             _ => self.native_get(path).map(Ok),
