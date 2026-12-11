@@ -74,7 +74,7 @@ function switchData(today: string, weekDays = [-7, 0, 7, 14, 21, 28]) {
   return {
     date: at(-1), days_old: 1, file: `out/reports/job-switch-${at(-1)}.json`, rule: "Goal fit = pay + AI + developer tools + helps the world or creativity + remote-first.",
     ranked: [company("Northwind", 1, 9, "region", { post_date: at(-30), checked: at(-1) }), company("Contoso", 2, 8, "yes", { where_remote: "US + Canada" })],
-    ask: [company("Litware", 0, 8, "ask", { ask_by: at(20), canada_note: "Names Remote, no country" })],
+    ask: [company("Litware", 0, 8, "ask", { post_date: at(-30), ask_by: at(20), canada_note: "Names Remote, no country" })],
     excluded: [company("Proseware", 0, 8, "no", { evidence: "0 of 12 open posts name Canada" })],
     counts: { yes: 1, region: 1, ask: 1, no: 1 },
     weeks: weekDays.map((n, i) => ({ week: i + 1, date: at(n), stage: i < 3 ? "Foundations" : "Staff design", main: `Main task ${i + 1}`, side: `Side task ${i + 1}`, check: i === 2 ? "8 stories ready" : "", hours: 5, now: i === now })),
@@ -122,6 +122,11 @@ test("Command center: a job-switch file shows the ranked companies, Ask first, E
   await card.locator("summary").click();
   await expect(card.getByText("Two design drills")).toBeVisible();
   await expect(card).toContainText("1 Recruiter · 2 Coding · 3 Design");
+  const rankedDate = await companies.locator("tbody tr").first().getByText(/^posted /).innerText();
+  await expect(card).toContainText(rankedDate);
+  await expect(companies.locator("tbody tr").nth(1)).toContainText("Post date unavailable");
+  await expect(companies.locator("li").filter({ hasText: "Their post:" })).toContainText(rankedDate);
+  await expect(companies.locator("li").filter({ hasText: "0 of 12" })).toContainText("Post date unavailable");
   await expect(companies).toContainText("Litware: ask by");
   await expect(companies).toContainText("Proseware: 0 of 12 open posts name Canada");
   await expect(page.getByRole("region", { name: "Target companies", exact: true })).toHaveCount(0);
