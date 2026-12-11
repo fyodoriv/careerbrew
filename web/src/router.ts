@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import type { MouseEvent } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 
 // `group` builds the sidebar sections: Plan (your work and goals), Job search, System (careerbrew itself) (#66).
 // `hint` is the one-line subtitle under each page title.
@@ -57,18 +58,36 @@ export function parseHash(hash: string): Route {
   return { view: (known ? view : "dashboard") as ViewId, param: param ? decodeURIComponent(param) : undefined };
 }
 
+// Sent when a sidebar link sets the hash in its click handler, so the route updates in that click's task
+// instead of waiting for the browser's queued hashchange event (issue #311).
+const ROUTE_EVENT = "careerbrew:route";
+
 export function useRoute(): Route {
-  const [route, setRoute] = useState(() => parseHash(window.location.hash));
-  useEffect(() => {
-    // Keep the same object while the view and its parameter stay: a change of a list's page is no new route.
-    const on = () => setRoute((old) => {
-      const next = parseHash(window.location.hash);
-      return next.view === old.view && next.param === old.param ? old : next;
-    });
-    window.addEventListener("hashchange", on);
-    return () => window.removeEventListener("hashchange", on);
+  const subscribe = useCallback((onChange: () => void) => {
+    window.addEventListener("hashchange", onChange);
+    window.addEventListener(ROUTE_EVENT, onChange);
+    return () => {
+      window.removeEventListener("hashchange", onChange);
+      window.removeEventListener(ROUTE_EVENT, onChange);
+    };
   }, []);
-  return route;
+  // React rechecks the URL around subscription, so a hash change before the effect runs is never missed.
+  const hash = useSyncExternalStore(subscribe, () => window.location.hash);
+  // Keep the same object while the view and its parameter stay: a change of a list's page is no new route.
+  const part = routePart(hash);
+  return useMemo(() => parseHash(part), [part]);
+}
+
+// Follows an unmodified same-tab sidebar link at once. Left to the browser's default action, the new route only
+// renders when the queued hashchange task runs, then as a yieldable concurrent render. Setting the hash and
+// notifying the store inside the click commits the destination (and its loading label) before paint; the later
+// hashchange event sees the same URL and changes nothing. Modified clicks still open a new tab or window.
+export function followLink(event: MouseEvent<HTMLAnchorElement>, hash: string): void {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (event.currentTarget.target && event.currentTarget.target !== "_self") return;
+  event.preventDefault();
+  if (window.location.hash !== hash) window.location.hash = hash;
+  window.dispatchEvent(new Event(ROUTE_EVENT));
 }
 
 // The view's state in the hash after "?" (issue #146): each list's page and filter, Week's day count. The app owns
