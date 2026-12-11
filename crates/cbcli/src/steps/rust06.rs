@@ -776,6 +776,23 @@ fn restore_row(files: usize) -> String {
     out
 }
 
+fn snapshot_outcome(result: Result<String, careerbrew_vault::transfer::TransferError>) -> Outcome {
+    match result {
+        Ok(stdout) => Outcome {
+            stdout,
+            stderr: String::new(),
+            code: 0,
+            emit_event: true,
+        },
+        Err(error) => Outcome {
+            stdout: String::new(),
+            stderr: format!("error: {}\n", error.message),
+            code: 1,
+            emit_event: false,
+        },
+    }
+}
+
 fn restore(file: &str, dest: &str, ctx: &Ctx) -> Option<Outcome> {
     use std::os::unix::fs::MetadataExt;
     // The output lines go through `privacy.redact`; with none of its inputs
@@ -816,21 +833,9 @@ fn restore(file: &str, dest: &str, ctx: &Ctx) -> Option<Outcome> {
     }
     let backup = Path::new(file);
     if careerbrew_vault::restic::snapshot_reference(backup).is_some() {
-        let result = vault.cmd_backup_restore(backup, &resolved);
-        return Some(match result {
-            Ok(stdout) => Outcome {
-                stdout,
-                stderr: String::new(),
-                code: 0,
-                emit_event: true,
-            },
-            Err(error) => Outcome {
-                stdout: String::new(),
-                stderr: format!("error: {}\n", error.message),
-                code: 1,
-                emit_event: false,
-            },
-        });
+        return Some(snapshot_outcome(
+            vault.cmd_backup_restore(backup, &resolved),
+        ));
     }
     careerbrew_vault::backup::verify(backup, &vault.key_file, &ctx.root, None).ok()?;
     // A trial extraction proves the archive's names, member types and
@@ -1043,6 +1048,12 @@ fn create(ctx: &Ctx) -> Option<Outcome> {
             Err(_) => return None,
         }
         paths.push(PathBuf::from(target));
+    }
+    if paths
+        .iter()
+        .any(|path| careerbrew_vault::transfer::is_snapshot_target(path))
+    {
+        return Some(snapshot_outcome(vault.cmd_backup_create()));
     }
     // Only regular files and folders with text names: a link or a special
     // file could be walked or skipped otherwise.

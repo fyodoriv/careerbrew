@@ -41,6 +41,16 @@ impl Repository {
         Ok(result)
     }
 
+    pub fn installed(repo: &Path, password_file: &Path) -> io::Result<Self> {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let binary = std::env::split_paths(&path)
+            .filter(|dir| dir.is_absolute())
+            .map(|dir| dir.join("restic"))
+            .find(|path| path.is_file())
+            .ok_or_else(|| io::Error::other("restic executable missing"))?;
+        Self::open(&binary, repo, password_file)
+    }
+
     fn command(&self) -> Command {
         let mut command = Command::new(&self.binary);
         command
@@ -70,20 +80,17 @@ impl Repository {
         let mut files = tempfile::tempfile()?;
         list_files(&vault, Path::new(""), &mut files)?;
         files.rewind()?;
-        let output = run(self
-            .command()
-            .current_dir(&vault)
-            .args([
-                "--json",
-                "backup",
-                "--host",
-                "vault",
-                "--tag",
-                "careerbrew",
-                "--files-from-raw",
-                "-",
-            ])
-            .stdin(files))?;
+        let mut command = self.command();
+        command.args(["--json", "backup", "--host", "vault", "--tag", "careerbrew"]);
+        let output = if files.metadata()?.len() == 0 {
+            let empty = tempfile::tempdir()?;
+            run(command.current_dir(empty.path()).arg("."))?
+        } else {
+            run(command
+                .current_dir(&vault)
+                .args(["--files-from-raw", "-"])
+                .stdin(files))?
+        };
         for line in output
             .split(|byte| *byte == b'\n')
             .filter(|s| !s.is_empty())
@@ -98,11 +105,61 @@ impl Repository {
         Err(io::Error::other("restic returned no snapshot id"))
     }
 
+    pub fn latest(&self) -> io::Result<Option<(chrono::DateTime<chrono::FixedOffset>, String)>> {
+        #[derive(Deserialize)]
+        struct Snapshot {
+            time: String,
+            id: String,
+        }
+        let output = run(self.command().args([
+            "--json",
+            "snapshots",
+            "--host",
+            "vault",
+            "--tag",
+            "careerbrew",
+        ]))?;
+        let snapshots: Vec<Snapshot> = serde_json::from_slice(&output)?;
+        snapshots
+            .into_iter()
+            .map(|snapshot| {
+                if !valid_id(&snapshot.id) {
+                    return Err(io::Error::other("invalid snapshot id"));
+                }
+                let time = chrono::DateTime::parse_from_rfc3339(&snapshot.time)
+                    .map_err(|_| io::Error::other("invalid snapshot time"))?;
+                Ok((time, snapshot.id))
+            })
+            .collect::<io::Result<Vec<_>>>()
+            .map(|rows| rows.into_iter().max())
+    }
+
+    pub fn verify(&self, id: &str, scratch_parent: &Path) -> io::Result<usize> {
+        fn count(folder: &Path) -> io::Result<usize> {
+            let mut files = 0;
+            for entry in fs::read_dir(folder)? {
+                let entry = entry?;
+                let kind = entry.file_type()?;
+                if kind.is_dir() {
+                    files += count(&entry.path())?;
+                } else if kind.is_file() {
+                    files += 1;
+                } else {
+                    return Err(io::Error::other("unexpected snapshot entry"));
+                }
+            }
+            Ok(files)
+        }
+
+        let scratch = tempfile::tempdir_in(scratch_parent)?;
+        let stage = scratch.path().join("verified");
+        self.restore(id, &stage)?;
+        count(&stage)
+    }
+
     /// Verify this snapshot before applying retention in this dedicated vault repository.
     pub fn verify_and_retain(&self, id: &str, scratch_parent: &Path) -> io::Result<()> {
-        let scratch = tempfile::tempdir_in(scratch_parent)?;
-        self.restore(id, &scratch.path().join("verified"))?;
-        scratch.close()?;
+        self.verify(id, scratch_parent)?;
         run(self.command().args([
             "forget",
             "--host",

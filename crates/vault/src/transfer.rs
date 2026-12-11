@@ -591,12 +591,27 @@ impl Context {
 
     pub fn cmd_backup_create(&self) -> Result<String, TransferError> {
         std::fs::create_dir_all(&self.root)?;
-        let paths = backup::create(
-            &self.root,
-            &self.key_file,
-            &self.targets()?,
-            &backup_stamp(),
-        )?;
+        let targets = self.targets()?;
+        let paths = if targets.iter().any(|path| is_snapshot_target(path)) {
+            if !targets.iter().all(|path| is_snapshot_target(path)) {
+                return Err(TransferError::runtime(
+                    "configure all backup targets as dedicated restic repositories",
+                ));
+            }
+            let repositories = targets
+                .iter()
+                .map(|path| crate::restic::Repository::installed(path, &self.key_file))
+                .collect::<Result<Vec<_>, _>>()?;
+            let mut paths = Vec::new();
+            for (repository, target) in repositories.iter().zip(targets) {
+                let snapshot = repository.backup(&self.root)?;
+                repository.verify_and_retain(&snapshot, &std::env::temp_dir())?;
+                paths.push(target.join("snapshots").join(snapshot));
+            }
+            paths
+        } else {
+            backup::create(&self.root, &self.key_file, &targets, &backup_stamp())?
+        };
         let mut out = String::new();
         for path in &paths {
             out.push_str(&format!(
@@ -617,10 +632,28 @@ impl Context {
     pub fn cmd_backup_verify(&self, file: Option<&Path>) -> Result<String, TransferError> {
         let path = match file {
             Some(path) => path.to_path_buf(),
-            None => backup::latest(&self.targets()?)?.ok_or_else(|| {
-                TransferError::runtime("no backup found (run `careerbrew backup create`)")
-            })?,
+            None => {
+                let targets = self.targets()?;
+                let mut found = Vec::new();
+                for target in targets.iter().filter(|path| is_snapshot_target(path)) {
+                    let repository = crate::restic::Repository::installed(target, &self.key_file)?;
+                    if let Some((time, id)) = repository.latest()? {
+                        found.push((time, target.join("snapshots").join(id)));
+                    }
+                }
+                match found.into_iter().max() {
+                    Some((_, path)) => path,
+                    None => backup::latest(&targets)?.ok_or_else(|| {
+                        TransferError::runtime("no backup found (run `careerbrew backup create`)")
+                    })?,
+                }
+            }
         };
+        if let Some((repo, id)) = crate::restic::snapshot_reference(&path) {
+            let repository = crate::restic::Repository::installed(repo, &self.key_file)?;
+            let count = repository.verify(id, &std::env::temp_dir())?;
+            return Ok(format!("ok: {id} verified, {count} file(s)\n"));
+        }
         let count = backup::verify(&path, &self.key_file, &self.root, None)?;
         Ok(format!(
             "ok: {} decrypts, hash matches, {count} file(s)\n",
@@ -652,13 +685,7 @@ impl Context {
             let parent = destination
                 .parent()
                 .ok_or_else(|| TransferError::runtime("missing restore parent"))?;
-            let search_path = std::env::var_os("PATH").unwrap_or_default();
-            let binary = std::env::split_paths(&search_path)
-                .filter(|dir| dir.is_absolute())
-                .map(|dir| dir.join("restic"))
-                .find(|path| path.is_file())
-                .ok_or_else(|| TransferError::runtime("restic is required to restore a snapshot"))?;
-            let repository = crate::restic::Repository::open(&binary, &repository, &self.key_file)?;
+            let repository = crate::restic::Repository::installed(&repository, &self.key_file)?;
             let scratch = tempfile::tempdir_in(parent)?;
             let stage = scratch.path().join("restore");
             repository.restore(id, &stage)?;
@@ -771,6 +798,10 @@ impl Context {
         }
         Ok(out)
     }
+}
+
+pub fn is_snapshot_target(path: &Path) -> bool {
+    path.join("config").is_file() && path.join("snapshots").is_dir()
 }
 
 fn encryption_env() -> bool {
