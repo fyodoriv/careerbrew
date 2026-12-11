@@ -284,9 +284,9 @@ fn verifies_twenty_eight_cross_module_calls() {
         ("config_io.write_settings", "store.write_yaml"),
         ("backup.key_path", "keyfile.key_path"),
         ("backup.load_key", "keyfile.load_key"),
-        ("vault._fernet", "backup.load_key"),
-        ("vault._key", "backup.key_path"),
-        ("vault.open_bytes", "backup.key_path"),
+        ("vault._fernet", "keyfile.load_key"),
+        ("vault._key", "keyfile.key_path"),
+        ("vault.open_bytes", "keyfile.key_path"),
         ("approvals.load", "store.read_json"),
         ("approvals.request", "store.write_json"),
         ("approvals.request", "events.emit"),
@@ -391,7 +391,7 @@ fn has_only_singleton_components_in_bounded_graph() {
 #[test]
 fn detects_planted_three_function_cycle() {
     let manifest = parse(MANIFEST).unwrap();
-    let groups = components(&manifest, Some(("backup.load_key", "vault._key")));
+    let groups = components(&manifest, Some(("keyfile.load_key", "vault._key")));
     let nontrivial: Vec<_> = groups.into_iter().filter(|group| group.len() > 1).collect();
     assert_eq!(
         nontrivial,
