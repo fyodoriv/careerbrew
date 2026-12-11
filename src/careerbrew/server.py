@@ -303,6 +303,31 @@ def work() -> dict[str, Any]:
     }
 
 
+def work_projects() -> dict[str, Any]:
+    """Every project once, grouped by status (issue #520): Active and Inactive, with why and since when for inactive ones."""
+    from .work import projects
+
+    rows = []
+    for row in projects.watch_list(active=False, business=True):
+        latest = row.get("latest_update") or {}
+        rows.append(
+            {
+                "name": row["name"],
+                "title": row.get("title", ""),
+                "group": row.get("group", ""),
+                "parent": row.get("parent", ""),
+                "status": row["status"],
+                "status_reason": row["status_reason"],
+                "status_since": row["status_since"],
+                "last_update": latest.get("at") or row.get("last_checked_at"),
+                "sources": len(row["sources"]),
+                "stale": row["stale"],
+                **({"prep": row["prep"]} if row.get("prep") else {}),
+            }
+        )
+    return {"projects": rows}
+
+
 def priority_view() -> dict[str, Any]:
     """Active now (issue #198): the ranked projects, rank 1 first, with the counts `work priority show` prints."""
     from .work import project_priority
@@ -595,6 +620,7 @@ CACHED_VIEWS = {
     "/api/week": "minute",
     "/api/daylog": "minute",
     "/api/work": "day",
+    "/api/work/projects": "day",
     "/api/priority": "minute",
     "/api/agents": "minute",
     "/api/jobs": "day",
@@ -802,6 +828,7 @@ def view(url: SplitResult, cache: ResponseCache | None = None) -> Any:
         "/api/jobs/search": job_search,
         "/api/interviews": interviews,
         "/api/work": work,
+        "/api/work/projects": work_projects,
         "/api/priority": priority_view,
         "/api/agents": agents_view,
         "/api/focus": focus,

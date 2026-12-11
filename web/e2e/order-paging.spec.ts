@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
 import { NOW, OUT, TOKEN, TRACE_IN_SANDBOX } from "../playwright.config";
-import type { BoardJob, DayLogView, FeedAsk, FeedAsks, FocusBlock, InboxItem, Jobs, ProjectRow, PromiseRow, Promises, ResultRow, RunSummary, StaleSource, Standup, StandupAction, StandupRow, Task, TierRow, Today, Work } from "../src/api";
+import type { BoardJob, DayLogView, FeedAsk, FeedAsks, FocusBlock, InboxItem, Jobs, ProjectRow, PromiseRow, Promises, ResultRow, RunSummary, StaleSource, Standup, StandupAction, StandupRow, Task, TierRow, Today, Work, WorkProject, WorkProjects } from "../src/api";
 import { PAGE_SIZE, VIEW_BLOCKS } from "../src/order";
 import { VIEWS } from "../src/router";
 
@@ -12,7 +12,7 @@ import { VIEWS } from "../src/router";
 
 // Blocks the seed may not have: Getting started (gone once every step is done or hidden), two days of logs, other
 // work in the standup, closed notifications, chosen jobs, and Active now on Today (shown once a project is ranked).
-const OPTIONAL: Partial<Record<string, string[]>> = { dashboard: ["first-run", "commitments"], today: ["active-now", "earlier-days"], standup: ["groups"], notifications: ["closed"], jobs: ["tiers", "job-suggestions"] };
+const OPTIONAL: Partial<Record<string, string[]>> = { dashboard: ["first-run", "commitments"], today: ["active-now", "earlier-days"], standup: ["groups"], notifications: ["closed"], jobs: ["tiers", "job-suggestions"], work: ["projects-active", "projects-inactive"] };
 
 test.beforeEach(async ({ page }) => {
   const errors: string[] = [];
@@ -45,6 +45,13 @@ for (const v of VIEWS) {
     if (v.id === "today" || v.id === "dashboard") await page.screenshot({ path: `${OUT}/order-${v.id}.png`, fullPage: true });
   });
 }
+
+test("Projects: the Active and Inactive blocks follow the order in docs/web.md", async ({ page }) => {
+  await page.goto(`/#/work/projects&token=${TOKEN}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
+  await expect(page.locator("main .skeleton")).toHaveCount(0);
+  expect(await blocksOnPage(page)).toEqual(["projects-active", "projects-inactive"]);
+});
 
 const suggestion = (i: number, kind: string) => ({ id: `synthetic-${i}`, type: "proposal", kind, text: `Synthetic suggestion ${i}`, status: "open" });
 
@@ -222,6 +229,8 @@ const task = (i: number): Task => ({ id: `t${i}`, title: `Synthetic task ${i}`, 
 const project = (i: number): ProjectRow => ({ name: `Synthetic project ${i}`, title: "", group: "", parent: "", links: [], children: 0, depth: 0, sources: 1, stale: 0 });
 const evidence = (i: number) => ({ id: `e-${i}`, kind: "note", title: `Synthetic evidence ${i}`, at: at(i), tags: [] });
 const run = (i: number): RunSummary => ({ id: `synthetic-${i}`, run: "checkup", title: `Synthetic run ${i}`, at: at(i), status: "ok", personal: true, counts: {}, commands: [], done: [], blockers: [], next: [] });
+const daysAgo = (n: number) => new Date(new Date(`${NOW.slice(0, 10)}T00:00:00Z`).getTime() - n * 86_400_000).toISOString().slice(0, 10);
+const workProject = (i: number, status: "active" | "inactive"): WorkProject => ({ name: `synthetic-${status}-${String(i).padStart(2, "0")}`, title: `Synthetic ${status} ${i}`, group: "", parent: "", status, status_reason: status === "inactive" ? "archived" : "", status_since: daysAgo(status === "active" ? i : 28 - i), last_update: null, sources: 1, stale: 0 });
 
 const PAGED_VIEWS: { view: string; label: string; setup: (page: Page) => Promise<unknown>; lists: LongList[] }[] = [
   {
@@ -307,6 +316,16 @@ const PAGED_VIEWS: { view: string; label: string; setup: (page: Page) => Promise
       longList("tasks", "tasks", PAGE_SIZE.tasks, "tasks", "Synthetic task"),
       longList("projects", "projects", PAGE_SIZE.projects, "projects", "Synthetic project"),
       longList("evidence", "evidence", PAGE_SIZE.evidence, "evidence", "Synthetic evidence"),
+    ],
+  },
+  {
+    view: "work/projects", label: "Projects",
+    setup: (page) => patch<WorkProjects>(page, "/api/work/projects", (b) => {
+      b.projects = [...synthetic(PAGE_SIZE["projects-active"], (i) => workProject(i, "active")), ...synthetic(PAGE_SIZE["projects-inactive"], (i) => workProject(i, "inactive"))];
+    }),
+    lists: [
+      longList("projects-active", "projects-active", PAGE_SIZE["projects-active"], "active projects", "Synthetic active"),
+      longList("projects-inactive", "projects-inactive", PAGE_SIZE["projects-inactive"], "inactive projects", "Synthetic inactive"),
     ],
   },
   {

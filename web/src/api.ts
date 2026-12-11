@@ -110,6 +110,9 @@ export interface AgentRun { agent: string; run: string; project: string; status:
 export interface Agents { counts: Record<AgentStatus, number>; quiet_minutes: number; groups: { project: string; running: number; last_at: string; runs: AgentRun[] }[] }
 export interface PriorityRow { name: string; rank: number; match: string[]; open_tasks: number; today: number }
 export interface Work { promo: { ladder?: string; level?: string; overall?: number; competencies: Competency[]; error?: string }; gaps: Competency[]; tasks: Task[]; projects?: ProjectRow[]; watched?: WatchedProject[]; evidence: { id: string; kind: string; title: string; at: string; tags: string[] }[] }
+// Issue #520: the Projects page (`#/work/projects`, `/api/work/projects`): every project once, grouped by status.
+export interface WorkProject { name: string; title: string; group: string; parent: string; status: "active" | "inactive"; status_reason: string; status_since: string; last_update: string | null; sources: number; stale: number; prep?: Prep }
+export interface WorkProjects { projects: WorkProject[] }
 export interface FocusItem extends TaskContext { title: string; why: string; ref?: string | null; project?: string | null }
 export interface Horizon { id: string; label: string; items: FocusItem[]; empty: string }
 export interface StaleSource { project: string; kind: string; ref: string; age_days: number | null; limit: number }
@@ -331,6 +334,7 @@ export const api = {
   interviews: view<Interviews>("/api/interviews"),
   interview: (company: string) => call<InterviewDetail>(`/api/interviews/${encodeURIComponent(company)}`),
   work: view<Work>("/api/work"),
+  workProjects: view<WorkProjects>("/api/work/projects"),
   priority: view<{ projects: PriorityRow[] }>("/api/priority"),
   agents: view<Agents>("/api/agents"),
   focus: view<Focus>("/api/focus"),

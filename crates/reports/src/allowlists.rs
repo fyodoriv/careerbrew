@@ -299,6 +299,7 @@ pub const VIEW_ROUTES: &[&str] = &[
     "today",
     "week",
     "work",
+    "work.projects",
 ];
 
 pub const WEB_ACTS: &[&str] = &[

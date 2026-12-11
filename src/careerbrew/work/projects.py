@@ -13,7 +13,10 @@ Record: `<data root>/work/projects.yaml` (encrypted at rest like every data file
       parent: <name>           # the project this one belongs to
       links: [<name>]          # related projects
       proposed: [{kind, ref, title, parent, via}]  # sources research or the memory file found; the inbox asks (issue #147)
-      archived_at: ISO UTC     # set by `work project archive`: not watched, never stale (issue #172)
+      archived_at: ISO UTC     # set by `work project archive` or `deactivate`: not watched, never stale (issue #172)
+      status: active | inactive  # default active; inactive refuses session opens (issue #520)
+      status_reason: one line  # why the project is inactive ("archived" for `archive`); business data
+      status_since: YYYY-MM-DD # when the project entered its current status (legacy records: archived_at or created_at)
       updates: [{at: ISO UTC, kind, text}]  # the last UPDATES_KEPT changes an agent saw, newest last (issue #172)
       kind: prep               # optional: it prepares the owner for an event; done only after its readiness gate (issue #276)
       event_on: YYYY-MM-DD     # a prep project's event day: that day's plan starts with its open gates
@@ -230,16 +233,19 @@ def label(value: str, what: str, limit: int) -> str:
 
 def status_fields(p: dict[str, Any], *, business: bool = False) -> dict[str, str]:
     """Project status for current and legacy records. A free-text reason requires business access."""
-    archived = str(p.get("archived_at") or "")
-    status = "inactive" if archived else p.get("status", "active")
-    reason = p.get("status_reason", "archived" if archived else "")
-    return {"status": status, "status_reason": reason if business or reason == "archived" else "", "status_since": p.get("status_since") or (archived or str(p.get("created_at") or ""))[:10]}
+    archived = str(p.get("archived_at") or "")[:10]
+    status = "inactive" if archived else str(p.get("status") or "active")
+    reason = str(p.get("status_reason") or ("archived" if archived else ""))
+    since = str(p.get("status_since") or (archived or str(p.get("created_at") or ""))[:10])[:10]
+    return {"status": status, "status_reason": reason if business or reason == "archived" else "", "status_since": since}
 
 
 def overlaps_inactive(name: str, parent: str) -> bool:
-    words = set(name.split("-"))
+    words = {w for w in name.split("-") if w}
+    parent = "" if parent == CLEAR else parent.strip()
     return any(
-        record.get("kind") != "promise" and status_fields(record)["status"] == "inactive" and (words.intersection(existing.split("-")) or (parent and parent in (existing, record.get("parent")))) for existing, record in _load().items()
+        record.get("kind") != "promise" and status_fields(record)["status"] == "inactive" and (bool(words.intersection(w for w in existing.split("-") if w)) or bool(parent and parent in (existing, record.get("parent"))))
+        for existing, record in _load().items()
     )
 
 

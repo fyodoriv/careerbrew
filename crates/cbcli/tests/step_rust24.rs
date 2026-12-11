@@ -193,10 +193,28 @@ fn work_project_list_matches_python() {
         &["work", "project", "list", "--json"],
         "work.project.list empty json",
     );
+    for status in ["active", "inactive", "all"] {
+        same(
+            &empty,
+            &["work", "project", "list", "--status", status],
+            "work.project.list empty status",
+        );
+        same(
+            &empty,
+            &["work", "project", "list", "--status", status, "--json"],
+            "work.project.list empty status json",
+        );
+    }
+    let with_projects = projects_home("list-projects");
     refused(
-        &projects_home("list-projects"),
+        &with_projects,
         &["work", "project", "list"],
         "work.project.list with projects",
+    );
+    refused(
+        &with_projects,
+        &["work", "project", "list", "--status", "inactive"],
+        "work.project.list inactive with projects",
     );
 }
 

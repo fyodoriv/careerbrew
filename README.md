@@ -222,7 +222,8 @@ uv run careerbrew work project set <name> --parent <project> --link <project> [-
 uv run careerbrew work project check <name> [<ref>] --status "one line"   # stamp checked_at after you read it
 uv run careerbrew work project check <name> --since   # stamps nothing: which sources changed since their last check, so you read only those (skill: project-push pushes one project forward in one pass)
 uv run careerbrew work project show <name>   # group, parent, children, links, then sources stalest first, then next-step task ids
-uv run careerbrew work project list [--all] [--json]   # the active projects (--all: archived too); --json gives an agent's routine each project's sources, last check, and latest update
+uv run careerbrew work project list [--status active|inactive|all] [--all] [--json]   # the active projects (--status all / --all: inactive too); --json gives an agent's routine each project's status, sources, last check, and latest update
+uv run careerbrew work project deactivate <name> --reason "<why>"   # pause a project and block new or reused session opens (activate <name> resumes it; also on the Projects page: careerbrew open, then #/work/projects)
 uv run careerbrew work project update <name> <company|project|team|other> "one line"   # note a change you saw; the Work view's Watch list shows the latest
 uv run careerbrew work project archive <name>   # pause a project and block new or reused session opens (record and notes stay; `unarchive` enables opens again); `remove <name> --yes` deletes the record, never the memory file
 uv run careerbrew work project add <name> --kind prep --event-on 2026-11-03   # prep for an event (an interview, a meeting, a demo, a talk): done only after 4 gates pass; the event's day (and the workday before) starts with the open ones, and the Work view shows them
