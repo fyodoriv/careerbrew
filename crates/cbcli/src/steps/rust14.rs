@@ -1147,13 +1147,6 @@ fn work_day_files(root: &Path) -> bool {
     })
 }
 
-struct Row<'a> {
-    session: &'a Canon,
-    state: &'static str,
-    claims: usize,
-    fresh: bool,
-}
-
 fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
     // Projects and handoffs show only on a terminal (a plugin policy is
@@ -1206,7 +1199,7 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .filter(|s| string(s, "ended") == Some(""))
         .filter_map(|s| string(s, "id"))
         .collect();
-    let held: Vec<&Canon> = claims
+    let held: Vec<serde_json::Value> = claims
         .iter()
         .filter(|c| {
             string(c, "until")
@@ -1214,36 +1207,34 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 .is_some_and(|until| until > now)
                 && string(c, "session").is_some_and(|s| open_ids.contains(&s))
         })
+        .map(careerbrew_setup::value::from_canon)
         .collect();
-    let all = args.flag("all");
-    let mut rows = Vec::new();
-    for session in sessions.iter().rev() {
-        let ended = !string(session, "ended")?.is_empty();
-        let day = string(session, "day")?;
-        if ended && (!all || day < keep.as_str()) {
-            continue;
+    let mut inputs = Vec::new();
+    for session in sessions {
+        let mut input = careerbrew_setup::value::from_canon(session);
+        if string(session, "wrap_requested_at") == Some("") {
+            input.as_object_mut()?.remove("wrap_requested_at");
         }
-        let id = string(session, "id")?;
-        rows.push(Row {
-            session,
-            state: if ended {
-                "ended"
-            } else if day == today {
-                "live"
-            } else {
-                "stale"
-            },
-            claims: held
-                .iter()
-                .filter(|c| string(c, "session") == Some(id))
-                .count(),
-            fresh: fresh_handoff(session)?,
-        });
+        // Keep the CLI fallback for timestamp forms its validator cannot compare.
+        if fresh_handoff(session)? != careerbrew_sessions::sessions::fresh_handoff(&input) {
+            return None;
+        }
+        inputs.push(input);
     }
+    let rows = careerbrew_workday::work_session::listing_rows(
+        &inputs,
+        &held,
+        &[],
+        &[],
+        now.date_naive(),
+        keep.parse().ok()?,
+        args.flag("all"),
+    )
+    .ok()?;
     let stdout = if args.flag("json") {
         session_json(cap, &rows)?
     } else {
-        session_text(cap, &rows)?
+        careerbrew_workday::work_session::listing_text(&rows, cap, false)
     };
     Some(Outcome {
         stdout,
@@ -1254,81 +1245,44 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `json.dumps({"cap": ..., "sessions": [public(row), ...]})`.
-fn session_json(cap: i64, rows: &[Row]) -> Option<String> {
+fn session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
     use crate::render::py_string;
     let mut out = format!("{{\"cap\": {cap}, \"sessions\": [");
     for (n, row) in rows.iter().enumerate() {
-        let s = row.session;
+        let s = |key: &str| row.get(key)?.as_str();
         if n > 0 {
             out.push_str(", ");
         }
         out.push_str("{\"id\": ");
-        py_string(string(s, "id")?, &mut out);
+        py_string(s("id")?, &mut out);
         out.push_str(", \"project\": ");
-        let hash = careerbrew_sessions::digest(string(s, "project")?);
+        let hash = careerbrew_sessions::digest(s("project")?);
         py_string(hash.get(..8)?, &mut out);
         for key in ["day", "started", "ended"] {
             out.push_str(&format!(", \"{key}\": "));
-            py_string(string(s, key)?, &mut out);
+            py_string(s(key)?, &mut out);
         }
         out.push_str(", \"state\": ");
-        py_string(row.state, &mut out);
+        py_string(s("state")?, &mut out);
         out.push_str(", \"questions\": 0, \"has_handoff\": ");
-        out.push_str(if row.fresh { "true" } else { "false" });
+        out.push_str(if row["has_handoff"].as_bool()? {
+            "true"
+        } else {
+            "false"
+        });
         for key in ["wrap_requested_at", "handoff_at"] {
             out.push_str(&format!(", \"{key}\": "));
-            py_string(string(s, key).unwrap_or(""), &mut out);
+            py_string(s(key).unwrap_or(""), &mut out);
         }
-        // `sessions.attention`: this route sees no asks and no agent events.
-        let attention = if row.state != "ended" && row.claims > 0 {
-            "working"
-        } else if row.state == "ended" || row.fresh {
-            "done"
-        } else {
-            "soon"
-        };
         out.push_str(", \"attention\": ");
-        py_string(attention, &mut out);
+        py_string(s("attention")?, &mut out);
         out.push_str(
             ", \"activity\": {\"status\": \"none\", \"at\": \"\", \"events\": 0}, \"claims\": ",
         );
-        out.push_str(&row.claims.to_string());
+        out.push_str(&row["claims"].as_array()?.len().to_string());
         out.push('}');
     }
     out.push_str("]}\n");
-    Some(out)
-}
-
-/// `cmd_work_session`'s listing with business data hidden.
-fn session_text(cap: i64, rows: &[Row]) -> Option<String> {
-    if rows.is_empty() {
-        return Some("no project sessions: the /work agent opens one per pressing project with careerbrew work session open <project> --id <session id>\n".to_owned());
-    }
-    let mut out = String::new();
-    for row in rows {
-        let s = row.session;
-        let handoff = if row.fresh {
-            "written"
-        } else if !string(s, "handoff").unwrap_or("").is_empty() {
-            "stale or unverified: write a fresh handoff"
-        } else {
-            "not yet"
-        };
-        out.push_str(&format!(
-            "  {:<6} {}  no event yet, {} claim(s), 0 open question(s), handoff {handoff}\n",
-            row.state,
-            string(s, "id")?,
-            row.claims
-        ));
-    }
-    let live = rows.iter().filter(|r| r.state == "live").count();
-    let stale = rows.iter().filter(|r| r.state == "stale").count();
-    out.push_str(&format!("sessions: {live} of {cap} live"));
-    if stale > 0 {
-        out.push_str(&format!(", {stale} left from an earlier day"));
-    }
-    out.push('\n');
-    out.push_str("projects and handoffs hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n");
     Some(out)
 }
 
