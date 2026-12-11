@@ -41,6 +41,7 @@ MENTIONS = {
 }
 # Walks over the whole repo in code that some excluding step runs, each checked by hand.
 WALKS = {
+    "scripts/catalog-successor.py": "counts Python files under src/careerbrew only",
     "tests/e2e/us-01-setup.sh": "copies the repo, then runs scripts/setup.sh and doctor.sh in the copy; those scripts are in this test's grep",
     "tests/e2e/us-26-sources.sh": "copies knowledge/, config/, and scripts/: none holds a left-out path",
     "tests/e2e/us-40-corporate-rehearsal.sh": "bundles the committed main branch (never in any cache key) and reads only its push remote and checkup state",
