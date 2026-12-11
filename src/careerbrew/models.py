@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import connectors, events, machine, paths, privacy, store
+from .connectors import LOCAL_HOSTS
 
 Transport = Callable[[dict[str, Any], str], str]
 
@@ -66,7 +67,7 @@ def _on_this_machine(r: Route) -> bool:
 
 
 def _local_url(url: str) -> bool:
-    return urllib.parse.urlsplit(url).hostname in connectors.LOCAL_HOSTS
+    return urllib.parse.urlsplit(url).hostname in LOCAL_HOSTS
 
 
 def allowed_routes(sensitivity: str) -> list[Route]:
