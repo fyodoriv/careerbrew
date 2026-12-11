@@ -815,6 +815,23 @@ fn restore(file: &str, dest: &str, ctx: &Ctx) -> Option<Outcome> {
         Err(_) => return None,
     }
     let backup = Path::new(file);
+    if careerbrew_vault::restic::snapshot_reference(backup).is_some() {
+        let result = vault.cmd_backup_restore(backup, &resolved);
+        return Some(match result {
+            Ok(stdout) => Outcome {
+                stdout,
+                stderr: String::new(),
+                code: 0,
+                emit_event: true,
+            },
+            Err(error) => Outcome {
+                stdout: String::new(),
+                stderr: format!("error: {}\n", error.message),
+                code: 1,
+                emit_event: false,
+            },
+        });
+    }
     careerbrew_vault::backup::verify(backup, &vault.key_file, &ctx.root, None).ok()?;
     // A trial extraction proves the archive's names, member types and
     // layout (no file where another member needs a folder) before the

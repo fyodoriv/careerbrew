@@ -13,6 +13,7 @@ use crate::store::Store;
 use crate::sync::{self, SyncError};
 use chrono::{DateTime, SecondsFormat, Utc};
 use std::collections::BTreeMap;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug)]
@@ -637,7 +638,53 @@ impl Context {
                 )));
             }
         }
-        let count = backup::restore(file, dest, &self.key_file, &self.root, self.backup_role()?)?;
+        let count = if let Some((repo, id)) = crate::restic::snapshot_reference(file) {
+            let destination = keyfile::resolve(dest);
+            let repository = repo.canonicalize()?;
+            if destination.starts_with(&repository) || repository.starts_with(&destination) {
+                return Err(TransferError::runtime(
+                    "restore destination overlaps repository",
+                ));
+            }
+            if destination.try_exists()? {
+                return Err(TransferError::runtime("choose a new restore folder"));
+            }
+            let parent = destination
+                .parent()
+                .ok_or_else(|| TransferError::runtime("missing restore parent"))?;
+            let search_path = std::env::var_os("PATH").unwrap_or_default();
+            let binary = std::env::split_paths(&search_path)
+                .filter(|dir| dir.is_absolute())
+                .map(|dir| dir.join("restic"))
+                .find(|path| path.is_file())
+                .ok_or_else(|| TransferError::runtime("restic is required to restore a snapshot"))?;
+            let repository = crate::restic::Repository::open(&binary, &repository, &self.key_file)?;
+            let scratch = tempfile::tempdir_in(parent)?;
+            let stage = scratch.path().join("restore");
+            repository.restore(id, &stage)?;
+            let output = scratch.path().join("validated");
+            std::fs::DirBuilder::new().mode(0o700).create(&output)?;
+            let count = backup::restore_stage(
+                &stage,
+                &output,
+                &self.key_file,
+                &self.root,
+                self.backup_role()?,
+            )?;
+            if role == sync::Role::Corporate {
+                let store = self.store();
+                let info = store.read_yaml(
+                    &self.root.join("machine.yaml"),
+                    Canon::Map(Vec::new()),
+                    true,
+                )?;
+                store.write_yaml(&output.join("machine.yaml"), &info)?;
+            }
+            std::fs::rename(output, destination)?;
+            count
+        } else {
+            backup::restore(file, dest, &self.key_file, &self.root, self.backup_role()?)?
+        };
         if role == sync::Role::Corporate && !keyfile::resolve(dest).join("machine.yaml").exists() {
             let store = self.store();
             let info = store.read_yaml(

@@ -139,6 +139,15 @@ impl Repository {
     }
 }
 
+/// Recognize a full snapshot path inside a local restic repository.
+pub fn snapshot_reference(path: &Path) -> Option<(&Path, &str)> {
+    let id = path.file_name()?.to_str()?;
+    let snapshots = path.parent()?;
+    let repo = snapshots.parent()?;
+    (valid_id(id) && snapshots.file_name()? == "snapshots" && repo.join("config").is_file())
+        .then_some((repo, id))
+}
+
 fn valid_id(id: &str) -> bool {
     id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit())
 }

@@ -483,9 +483,6 @@ pub fn restore(
     verify(path, key_path, root, None)?;
     let raw = read_archive(path, key_path, root)?;
     let all = members(&raw)?;
-    if all.iter().any(|member| !plain_name(member)) {
-        return Err(BackupError::InvalidNames);
-    }
     // Non-regular entries carry no bytes in the synthetic archives. Reject
     // them during a second typed pass, including links and directories.
     let decoder = GzDecoder::new(raw.as_slice());
@@ -495,6 +492,58 @@ pub fn restore(
         if !entry.header().entry_type().is_file() {
             return Err(BackupError::InvalidNames);
         }
+    }
+    restore_members(&all, destination, key_path, root, role)
+}
+
+/// Apply the same member and machine-role policy to a verified restic stage.
+/// The caller owns the private stage and checks the destination's cloud policy.
+pub fn restore_stage(
+    stage: &Path,
+    destination: &Path,
+    key_path: &Path,
+    root: &Path,
+    role: Role,
+) -> Result<usize, BackupError> {
+    fn visit(base: &Path, folder: &Path, all: &mut Vec<Member>) -> Result<(), BackupError> {
+        for entry in std::fs::read_dir(folder)? {
+            let entry = entry?;
+            let path = entry.path();
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                visit(base, &path, all)?;
+            } else if kind.is_file() {
+                let name = path
+                    .strip_prefix(base)
+                    .ok()
+                    .and_then(Path::to_str)
+                    .ok_or(BackupError::InvalidNames)?;
+                all.push(Member {
+                    name: name.to_owned(),
+                    data: std::fs::read(&path)?,
+                    mode: entry.metadata()?.permissions().mode() & 0o777,
+                });
+            } else {
+                return Err(BackupError::InvalidNames);
+            }
+        }
+        Ok(())
+    }
+
+    let mut all = Vec::new();
+    visit(stage, stage, &mut all)?;
+    restore_members(&all, destination, key_path, root, role)
+}
+
+fn restore_members(
+    all: &[Member],
+    destination: &Path,
+    key_path: &Path,
+    root: &Path,
+    role: Role,
+) -> Result<usize, BackupError> {
+    if all.iter().any(|member| !plain_name(member)) {
+        return Err(BackupError::InvalidNames);
     }
     let selected = all
         .iter()

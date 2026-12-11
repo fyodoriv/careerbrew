@@ -52,6 +52,19 @@ fn scratch_vault_round_trip() -> io::Result<()> {
     restic.restore(&snapshot, &stage)?;
     assert_eq!(tree(&stage, &stage)?, expected);
     assert!(restic.restore(&snapshot, &stage).is_err());
+    let reference = repo.join("snapshots").join(&snapshot);
+    let dest = root.join("from-command");
+    let command = std::process::Command::new(env!("CARGO_BIN_EXE_vault-sync"))
+        .env("HOME", root)
+        .env("CAREERBREW_HOME", &vault)
+        .env("CAREERBREW_KEY_FILE", &key)
+        .env("PATH", Path::new(&binary).parent().unwrap())
+        .args(["backup", "restore"])
+        .arg(reference)
+        .arg(&dest)
+        .output()?;
+    assert!(command.status.success());
+    assert_eq!(tree(&dest, &dest)?, expected);
     let mut retained_ids = Vec::new();
     for version in 1..=10 {
         fs::write(vault.join("version"), [version])?;
