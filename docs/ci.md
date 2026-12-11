@@ -17,12 +17,12 @@ the older branch run, including an active PR run on that branch.
 | Check | Runner | Commands |
 |---|---|---|
 | `gate (ubuntu-24.04)` | `ubuntu-24.04` | green when all four parts of the Linux gate passed (see "Parallel parts") |
-| `gate (macos-15)` | `macos-15` | the same four parts on macOS |
+| `gate (macos-15)` | `macos-15` | green when all five macOS parts pass |
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
 
 ## Parallel parts
 
-Each OS runs the gate as four parts at the same time
+Linux runs four parallel parts. macOS runs five
 ([`gate-part.yml`](../.github/workflows/gate-part.yml), called by `ci.yml`).
 Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
 `CHECK_STEPS`, the list of gate steps it runs:
@@ -30,7 +30,8 @@ Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
 | Part | `CHECK_STEPS` | Usual time (macOS) |
 |---|---|---|
 | `checks` | `docs` to `tasks`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | about 10 min |
-| `native` | `exercises` and the four Rust steps | about 10 min |
+| `native` | Exercises and the Rust steps. On macOS, `rust-test` excludes the CLI package. | Measure on the PR |
+| `native-cli` (macOS only) | `rust-test` for the CLI package | Measure on the PR |
 | `e2e-1` | `e2e` with `E2E_SHARD=1/2` | about 13 min |
 | `e2e-2` | `e2e` with `E2E_SHARD=2/2` | about 9 min |
 
@@ -41,9 +42,16 @@ Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
   means 10). The heaviest story goes first, each to the share with the least
   weight so far. US-72 (the whole browser suite, about 12 minutes) is the
   longest part, so it has a share almost to itself.
-- `tests/unit/test_gate_parts.py` fails when the parts do not run every gate
-  step exactly once, when a share is missing, or when the two OSes run
-  different parts. Add a new gate step to one part in `ci.yml` (both lists).
+- On macOS the two native jobs each build the workspace executables. Some
+  integration tests launch a binary from another package. One job runs
+  `cargo test --package careerbrew-cli`. The other runs
+  `cargo test --workspace --exclude careerbrew-cli`, which includes new workspace
+  packages automatically. Linux and the default local gate run `cargo test --all`.
+- For issue #450, measure the longer native job in each macOS run, including
+  setup. The target is a median below 45 minutes and zero job timeouts in
+  30 runs. Check the slowest package if a share takes over 50 minutes.
+- `tests/unit/test_gate_parts.py` checks each OS for complete step and share
+  coverage. Add each new gate step to one part per OS in `ci.yml`.
 - The required checks `gate (ubuntu-24.04)` and `gate (macos-15)` are small
   jobs that wait for their OS's parts. Cancelling the workflow also cancels
   its summaries so the next branch run can start. A part that fails, is cancelled, or is skipped makes

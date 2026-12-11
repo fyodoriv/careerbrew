@@ -70,7 +70,7 @@ step_key() { # step_key <name>: set k to one step's cache key, from its inputs (
 # The filter is this run's only: a test that runs check.sh in a scratch repo
 # must not inherit it (export -n keeps the value here, hides it from children).
 steps_filter="${CHECK_STEPS:-}" only=" ${steps_filter//,/ } " seen=" "
-export -n CHECK_STEPS
+export -n CHECK_STEPS RUST_TEST_SUITE
 step() {
   # step <name> <command...>: run, time, and log one gate step; skip it on a cache hit.
   name="$1"; shift
@@ -138,7 +138,16 @@ fi
 if [ -f Cargo.toml ]; then
   step rust-fmt cargo fmt --all --check
   step rust-clippy cargo clippy --all-targets -- -D warnings
-  step rust-test cargo test --all
+  rust_package_tests() {
+    # Integration tests launch sibling workspace executables from the build directory.
+    cargo build --workspace --bins && cargo test "$@"
+  }
+  case "${RUST_TEST_SUITE:-}" in
+    "") step rust-test cargo test --all ;;
+    cli) step rust-test rust_package_tests --package careerbrew-cli ;;
+    workspace-except-cli) step rust-test rust_package_tests --workspace --exclude careerbrew-cli ;;
+    *) echo "check.sh: unknown RUST_TEST_SUITE" >&2; exit 2 ;;
+  esac
   step rust-inventory cargo xtask migration inventory --check
   # The policy crate's library does no IO (rust-04d; docs/rust-migration.md, rust-04 "Ownership split").
   step rust-policy-io uv run --quiet python -I scripts/policy-no-io.py

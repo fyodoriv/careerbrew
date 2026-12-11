@@ -29,11 +29,19 @@ def _gate_steps() -> list[str]:
     return names
 
 
-def _parts() -> list[dict]:
+def _parts(os_name: str) -> list[dict]:
+    return yaml.safe_load(WORKFLOW.read_text())["jobs"][os_name]["strategy"]["matrix"]["part"]
+
+
+def test_macos_splits_rust_tests_by_package():
+    parts = _parts("macos")
+    assert sorted(part.get("rust_suite", "") for part in parts if "rust-test" in part["steps"].split()) == ["cli", "workspace-except-cli"]
+    assert all("rust_suite" not in part for part in _parts("linux"))
     jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
-    linux, macos = (jobs[os]["strategy"]["matrix"]["part"] for os in ("linux", "macos"))
-    assert linux == macos, "both OSes run the same parts"
-    return linux
+    assert jobs["macos"]["with"]["rust_suite"] == "${{ matrix.part.rust_suite || '' }}"
+    reusable = yaml.safe_load((WORKFLOW.parent / "gate-part.yml").read_text())
+    gate = next(step for step in reusable["jobs"]["part"]["steps"] if step.get("run") == "scripts/check.sh")
+    assert gate["env"]["RUST_TEST_SUITE"] == "${{ inputs.rust_suite }}"
 
 
 def test_both_oses_run_their_parts_through_the_one_part_workflow():
@@ -42,24 +50,29 @@ def test_both_oses_run_their_parts_through_the_one_part_workflow():
     assert {jobs[os]["uses"] for os in ("linux", "macos")} == {"./.github/workflows/gate-part.yml"}
 
 
-def test_the_parts_run_every_gate_step_exactly_once():
+@pytest.mark.parametrize("os_name", ["linux", "macos"])
+def test_the_parts_run_every_gate_step_exactly_once(os_name):
     steps = _gate_steps()
     # The JavaScript-only steps (a root package.json) never run here; evals run only with CHECK_EVALS=1.
     expected = [s for s in steps if s != "evals"]
     seen: list[str] = []
-    for part in _parts():
+    for part in _parts(os_name):
         names = part["steps"].split()
         if "e2e" in names:
             assert names == ["e2e"], "an e2e part runs only e2e, or its other steps would run once per shard"
             continue  # e2e runs in every e2e shard; the shards split its story files
+        if part.get("rust_suite") == "cli":
+            assert names == ["rust-test"]
+            continue  # The other native job runs the complementary package selection.
         seen += names
     seen += ["e2e"]
     assert sorted(seen) == sorted(set(seen)), "a step runs in two parts"
     assert set(seen) == set(expected), {"missing": set(expected) - set(seen), "extra": set(seen) - set(expected)}
 
 
-def test_the_e2e_parts_name_every_shard_once():
-    shards = [p["shard"] for p in _parts() if "e2e" in p["steps"].split()]
+@pytest.mark.parametrize("os_name", ["linux", "macos"])
+def test_the_e2e_parts_name_every_shard_once(os_name):
+    shards = [p["shard"] for p in _parts(os_name) if "e2e" in p["steps"].split()]
     total = {s.split("/")[1] for s in shards}
     assert len(total) == 1, shards
     n = int(total.pop())
@@ -99,6 +112,26 @@ def _check(root: Path, steps: str, *args: str) -> subprocess.CompletedProcess[st
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update({"CHECK_STEPS": steps, "NO_CACHE": "1", "CHECK_OFFLINE": "1", "PATH": "/usr/bin:/bin"})
     return subprocess.run(["bash", "scripts/check.sh", *args], cwd=root, env=env, capture_output=True, text=True, timeout=60, check=False)
+
+
+@pytest.mark.parametrize(
+    ("suite", "expected"),
+    [
+        ("", ["test --all"]),
+        ("cli", ["build --workspace --bins", "test --package careerbrew-cli"]),
+        ("workspace-except-cli", ["build --workspace --bins", "test --workspace --exclude careerbrew-cli"]),
+    ],
+)
+def test_rust_test_runs_the_selected_packages(tmp_path, suite, expected):
+    root = _check_repo(tmp_path)
+    (root / "Cargo.toml").touch()
+    cargo = root / "cargo"
+    cargo.write_text('#!/bin/sh\n[ -z "${RUST_TEST_SUITE:-}" ] || exit 1\necho "$*" >> calls\n')
+    cargo.chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(CHECK_STEPS="rust-test", NO_CACHE="1", CHECK_OFFLINE="1", PATH=f"{root}:/usr/bin:/bin", RUST_TEST_SUITE=suite)
+    subprocess.run(["bash", "scripts/check.sh"], cwd=root, env=env, check=True, timeout=60)
+    assert (root / "calls").read_text().splitlines() == expected
 
 
 def test_check_steps_runs_only_the_named_steps(tmp_path):

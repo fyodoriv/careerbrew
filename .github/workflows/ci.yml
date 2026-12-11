@@ -33,9 +33,7 @@ concurrency:
   group: ci-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref && format('refs/heads/{0}', github.head_ref) || github.ref }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
-# Each OS runs the same parts. Together they run every step of scripts/check.sh
-# once, and the e2e shares run every story file once
-# (tests/unit/test_gate_parts.py). Keep the two part lists equal.
+# Each OS covers all gate steps. macOS splits the Rust packages across two jobs.
 jobs:
   linux:
     name: ${{ matrix.part.name }} (ubuntu-24.04)
@@ -75,6 +73,10 @@ jobs:
             steps: docs learnings leaks sources handbook stories secrets tasks format lint types unit registry public-cards card-code web-types web-lint web-unit web-build
           - name: native
             steps: exercises rust-fmt rust-clippy rust-test rust-inventory rust-policy-io
+            rust_suite: workspace-except-cli
+          - name: native-cli
+            steps: rust-test
+            rust_suite: cli
           - name: e2e-1
             steps: e2e
             shard: 1/2
@@ -84,6 +86,7 @@ jobs:
     uses: ./.github/workflows/gate-part.yml
     with:
       os: macos-15
+      rust_suite: ${{ matrix.part.rust_suite || '' }}
       steps: ${{ matrix.part.steps }}
       shard: ${{ matrix.part.shard || '' }}
       gitleaks_asset: darwin_arm64
