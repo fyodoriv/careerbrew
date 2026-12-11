@@ -239,10 +239,7 @@ def status_fields(p: dict[str, Any], *, business: bool = False) -> dict[str, str
 def overlaps_inactive(name: str, parent: str) -> bool:
     words = set(name.split("-"))
     return any(
-        record.get("kind") != "promise"
-        and status_fields(record)["status"] == "inactive"
-        and (words.intersection(existing.split("-")) or (parent and parent in (existing, record.get("parent"))))
-        for existing, record in _load().items()
+        record.get("kind") != "promise" and status_fields(record)["status"] == "inactive" and (words.intersection(existing.split("-")) or (parent and parent in (existing, record.get("parent")))) for existing, record in _load().items()
     )
 
 
