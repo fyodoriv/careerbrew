@@ -34,7 +34,7 @@ permissions:
 
 concurrency:
   group: migration-measure-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   # Never send usage data from a runner: an empty key means nothing is sent.
