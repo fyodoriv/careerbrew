@@ -396,7 +396,7 @@ fn detects_planted_three_function_cycle() {
     assert_eq!(
         nontrivial,
         [BTreeSet::from([
-            "backup.load_key",
+            "keyfile.load_key",
             "vault._fernet",
             "vault._key"
         ])]
