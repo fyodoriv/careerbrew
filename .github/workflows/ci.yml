@@ -25,45 +25,6 @@ jobs:
       matrix:
         sample: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
-        description: the gate steps this part runs (CHECK_STEPS)
-        type: string
-        required: true
-      shard:
-        description: the e2e share i/n (E2E_SHARD), empty when the part runs no e2e
-        type: string
-        default: ""
-      gitleaks_asset:
-        type: string
-        required: true
-      gitleaks_sha256:
-        type: string
-        required: true
-      cold:
-        description: skip the Playwright cache, to re-measure its gain (docs/ci.md, "Dependency caches")
-        type: boolean
-        default: false
-
-permissions:
-  contents: read
-
-env:
-  # Never send usage data from a runner: an empty key means nothing is sent.
-  # Not DO_NOT_TRACK: the telemetry story tests that switch itself.
-  CAREERBREW_POSTHOG_KEY: ""
-  # The Linux part compares the pictures drawn on its own image, the only approved set (docs/ci.md).
-  CAREERBREW_VISUAL_PICTURES: hosted
-  UNIT_JOBS: "2"
-  E2E_JOBS: "2"
-  GITLEAKS_VERSION: "8.30.1"
-  # A Linux runner has `gh` in /usr/bin, so one readiness test cannot hide it; the test asks for this switch.
-  PUBLIC_READINESS_TESTS_ALLOW_SYSTEM_GH: "1"
-
-jobs:
-  part:
-    runs-on: ${{ inputs.os }}
-    # The native part (rust tests) took over 60 minutes on slow macOS runners.
-    timeout-minutes: 90
-    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The gate compares the branch with origin/main.
