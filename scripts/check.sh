@@ -95,6 +95,7 @@ step() {
 }
 
 step docs scripts/check-docs.sh
+step activation-anchors uv run --quiet python -I scripts/check-activation-anchors.py
 step learnings uv run --quiet python scripts/learnings-table.py --check
 # Leak terms can change outside the tracked tree. Always scan the current terms.
 content_key="$key"; key=""

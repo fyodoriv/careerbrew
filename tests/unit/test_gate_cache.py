@@ -283,6 +283,7 @@ RUST_CARGO_VECTORS = {
     ("test", "--workspace", "--locked", "--offline"): "unit",
 }
 RUST_UV_VECTORS = (
+    ("run", "--quiet", "python", "-I", "scripts/check-activation-anchors.py"),
     ("run", "--quiet", "python", "scripts/learnings-table.py", "--check"),
     ("run", "--quiet", "python", "scripts/check-sources.py"),
     ("run", "--quiet", "python", "scripts/check-handbook-coverage.py"),

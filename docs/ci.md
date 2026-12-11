@@ -22,7 +22,7 @@ Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
 
 | Part | `CHECK_STEPS` | Usual time (macOS) |
 |---|---|---|
-| `checks` | `docs` to `tasks`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | about 10 min |
+| `checks` | `docs`, `activation-anchors`, `learnings` to `tasks`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | about 10 min |
 | `native` | `exercises` and the four Rust steps | about 10 min |
 | `e2e-1` | `e2e` with `E2E_SHARD=1/2` | about 13 min |
 | `e2e-2` | `e2e` with `E2E_SHARD=2/2` | about 9 min |
@@ -316,11 +316,11 @@ record in `.metrics/cache/`. A runner starts with that folder empty. The
 workflow does not save and restore it with `actions/cache`. This was measured
 on 2026-11-14 and stopped before any code:
 
-- Only 11 steps may reuse a pass: `docs`, `learnings`, `sources`, `stories`,
-  `secrets`, `tasks`, `public-cards`, `card-code`, `web-lint`, `web-unit` and
-  `web-build`. The other steps always run by design, because their inputs are
-  not fully keyed (the list is at the top of `scripts/check.sh`; the reasons
-  are in `AGENTS.md`, "Gotchas").
+- Only 12 steps may reuse a pass: `docs`, `activation-anchors`, `learnings`,
+  `sources`, `stories`, `secrets`, `tasks`, `public-cards`, `card-code`,
+  `web-lint`, `web-unit` and `web-build`. The other steps always run by design,
+  because their inputs are not fully keyed (the list is at the top of
+  `scripts/check.sh`; the reasons are in `AGENTS.md`, "Gotchas").
 - In run 43571680438 (a push to `main`), those 11 steps took at most 29 seconds
   in each job. The times come from the log timestamps of the gate step:
 
