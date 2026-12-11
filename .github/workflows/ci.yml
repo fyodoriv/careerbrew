@@ -15,6 +15,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
   push:
     branches: [main]
@@ -29,8 +30,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && github.run_id) || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref && format('refs/heads/{0}', github.head_ref) || github.ref }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 # Each OS runs the same parts. Together they run every step of scripts/check.sh
 # once, and the e2e shares run every story file once
@@ -64,6 +65,7 @@ jobs:
       gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
   macos:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: ${{ matrix.part.name }} (macos-15)
     strategy:
       fail-fast: false
@@ -107,7 +109,7 @@ jobs:
   gate-macos:
     name: gate (macos-15)
     needs: macos
-    if: always()
+    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

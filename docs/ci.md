@@ -5,6 +5,13 @@ runners ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
 **The hosted checks are the merge gate.** A pull request merges when
 they are green. Nobody waits for a full gate on their own machine.
 
+Draft PRs run Linux only. Mark a PR ready for review to run both operating systems.
+The required macOS gate reports skipped on drafts. Pushes to main and manual CI runs
+run both systems. Each main push has its own commit group so its post-merge checks finish.
+
+Use one manual repro run per branch. A newer run of the same workflow replaces
+the older branch run, including an active PR run on that branch.
+
 ## What runs
 
 | Check | Runner | Commands |
@@ -40,7 +47,7 @@ Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
 - The required checks `gate (ubuntu-24.04)` and `gate (macos-15)` are small
   jobs that wait for their OS's parts (`if: always()`), so the branch rule on
   `main` did not change. A part that fails, is cancelled, or is skipped makes
-  its OS's check red.
+  its OS's check red when that OS is required to run.
 - When a story becomes much slower or faster, change its weight line to the
   time in the log line `e2e: ok <file> (<s> s)`.
 
@@ -303,7 +310,7 @@ Re-measure:
      (`Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0`, v2.9.3).
 2. Run one warm priming run and discard it.
 3. Run 5 warm and 5 cold, interleaved: `gh workflow run ci.yml --ref <branch>`
-   and `gh workflow run ci.yml --ref <branch> -f cold=true`.
+   and `gh workflow run ci.yml --ref <branch> -f cold=true`. Wait for each run to finish before starting the next.
 4. List them: `gh run list --workflow ci.yml --event workflow_dispatch --branch <branch>`.
 5. Read each step's times with `gh run view <run-id> --json jobs`. Log each
    restore's cache-hit output (`gh run view <run-id> --log`). Drop a run whose
