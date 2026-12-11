@@ -207,7 +207,7 @@ section's text folded under Details) and prints only the page path and one
 summary line; `careerbrew report latest --json` gives agents the same facts with
 no page text. `scripts/check.sh` skips a
 cache-eligible step that passed while its declared inputs are unchanged (an input hash, like the
-nx cache). The leak scan, format, lint, `types`, unit, exercises, `web-types`, e2e and Rust steps do not reuse cache entries.
+nx cache). The leak scan, `merges`, format, lint, `types`, unit, exercises, `web-types`, e2e and Rust steps do not reuse cache entries.
 The `types` step runs each available root checker; an unavailable Python checker
 is still skipped. The separately named `web-types` and e2e steps also run each time: synthetic
 external-input changes can make their old cached passes stale. With per-task caching (Nx, Turborepo), list every file a task
@@ -220,7 +220,7 @@ The input hash covers file content only (tracked and untracked files that git
 does not ignore). It is the same for `fast` and full mode, and the same before
 and after `git add` or `git commit`. So a second `scripts/check.sh
 fast` reuses eligible checks on the same files (the pre-push hook runs no gate since 2026-11-13; see [ci.md](ci.md)). Format, lint and unit checks (Python and root
-JavaScript), exercise checks, web type checks, end-to-end tests, Rust checks, and `leaks` always
+JavaScript), exercise checks, web type checks, end-to-end tests, Rust checks, `leaks`, and `merges` always
 run because their external inputs are not fully keyed. The `rust-inventory` step checks tracked
 source assignments against the staged Git index on every Rust gate. A changed file reruns each affected cached step. Sensitive
 terms and plugin sources can change outside the tracked tree. The `secrets`

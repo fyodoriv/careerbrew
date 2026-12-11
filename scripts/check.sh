@@ -5,7 +5,7 @@
 # Each step's time goes to .metrics/events.jsonl; scripts/metrics.sh reports it.
 #
 # A cache-eligible step that passed can be skipped while its inputs are unchanged,
-# except `leaks`, format, lint, types, registry, unit, web-types, e2e and Rust checks, whose inputs are not fully keyed
+# except `leaks`, `merges`, format, lint, types, registry, unit, web-types, e2e and Rust checks, whose inputs are not fully keyed
 # (hash of the content of tracked and untracked files, like the nx cache). A
 # step's inputs are every file, or the git pathspecs `inputs_of` names for it,
 # like an nx target's inputs; `scripts/check.sh inputs <step>...` prints them.
@@ -78,7 +78,7 @@ step() {
     case "$only" in *" $name "*) seen="$seen$name " ;; *) return 0 ;; esac
   fi
   local k; step_key "$name"
-  case "$name" in format | lint | types | registry | unit | exercises | web-types | e2e | rust-fmt | rust-clippy | rust-test | rust-inventory) k="" ;; esac
+  case "$name" in format | lint | types | registry | unit | exercises | web-types | e2e | merges | rust-fmt | rust-clippy | rust-test | rust-inventory) k="" ;; esac
   if [ -n "$k" ] && [ "$(cat ".metrics/cache/$name" 2>/dev/null)" = "$k" ]; then
     printf '{"ts":"%s","event":"check.step","name":"%s","seconds":0,"ok":true,"cached":true}\n' \
       "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$name" >> .metrics/events.jsonl
@@ -116,6 +116,58 @@ no_task_file() {
   return 1
 }
 step tasks no_task_file
+
+# A whole-file conflict resolution (checkout --ours, or merge -s ours) drops incoming
+# edits git could merge cleanly (#379). Replay each merge in origin/main..HEAD with
+# -X ours (the branch wins conflicting hunks, clean incoming hunks stay) and refuse a
+# file whose committed result is the branch's whole file while the replay kept an
+# incoming edit. A hosted pull-request merge commit has origin/main as parent 1 and
+# the branch as parent 2, so the parent on origin/main is the incoming side.
+check_merges() {
+  local main_ref=refs/remotes/origin/main
+  git rev-parse --verify --quiet "$main_ref" >/dev/null || return 0
+  git rev-parse --verify --quiet HEAD >/dev/null || return 0
+  local merges merge p1 p2 extra branch incoming mt_out mt_rc replay file
+  local bad=0
+  merges="$(git rev-list --merges "$main_ref..HEAD")" || {
+    echo "check.sh: cannot list merges against $main_ref" >&2
+    return 1
+  }
+  while IFS= read -r merge; do
+    [ -n "$merge" ] || continue
+    p1=""; p2=""; extra=""
+    read -r _ p1 p2 extra <<< "$(git rev-list --parents -n 1 "$merge")" || return 1
+    # Octopus merges have no single two-parent replay.
+    [ -n "$p1" ] && [ -n "$p2" ] && [ -z "$extra" ] || continue
+    if git merge-base --is-ancestor "$p2" "$main_ref" && ! git merge-base --is-ancestor "$p1" "$main_ref"; then
+      branch="$p1" incoming="$p2"
+    elif git merge-base --is-ancestor "$p1" "$main_ref" && ! git merge-base --is-ancestor "$p2" "$main_ref"; then
+      branch="$p2" incoming="$p1"
+    else
+      branch="$p1" incoming="$p2"
+    fi
+    # Unrelated histories have no merge base to replay from.
+    git merge-base "$branch" "$incoming" >/dev/null || continue
+    mt_rc=0
+    mt_out="$(git merge-tree --write-tree -X ours "$branch" "$incoming")" || mt_rc=$?
+    replay="${mt_out%%$'\n'*}"
+    if [ "$mt_rc" -gt 1 ] || [ -z "$replay" ]; then
+      echo "check.sh: cannot replay merge $merge (git merge-tree failed)" >&2
+      return 1
+    fi
+    while IFS= read -r -d '' file; do
+      # A file kept deleted on a modify/delete conflict exists in neither tree.
+      git rev-parse --verify --quiet "$branch:$file" >/dev/null || continue
+      if git diff --quiet --no-ext-diff "$branch" "$merge" -- "$file"; then
+        printf 'check.sh: merge %s resolved %s as a whole file, dropping incoming edits git could merge cleanly\n' "${merge:0:12}" "$file" >&2
+        bad=1
+      fi
+    done < <(git diff --name-only -z --no-ext-diff "$replay" "$merge")
+  done <<< "$merges"
+  [ "$bad" -eq 0 ] || return 1
+  return 0
+}
+step merges check_merges
 
 if [ -f package.json ]; then
   pm=npm; [ -f pnpm-lock.yaml ] && pm=pnpm

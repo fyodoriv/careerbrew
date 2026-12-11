@@ -22,7 +22,7 @@ Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
 
 | Part | `CHECK_STEPS` | Usual time (macOS) |
 |---|---|---|
-| `checks` | `docs` to `tasks`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | about 10 min |
+| `checks` | `docs` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | about 10 min |
 | `native` | `exercises` and the four Rust steps | about 10 min |
 | `e2e-1` | `e2e` with `E2E_SHARD=1/2` | about 13 min |
 | `e2e-2` | `e2e` with `E2E_SHARD=2/2` | about 9 min |
@@ -43,6 +43,33 @@ Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
   its OS's check red.
 - When a story becomes much slower or faster, change its weight line to the
   time in the log line `e2e: ok <file> (<s> s)`.
+
+### Whole-file merge resolutions (`merges`)
+
+Resolving a conflicted file with `git checkout --ours <file>` (or merging with
+`-s ours`) takes the branch's whole file and silently drops incoming edits
+from `main` that git could have merged cleanly (issue #379). The `merges` step
+in `scripts/check.sh` refuses that:
+
+- It replays every two-parent merge commit in `origin/main..HEAD` with
+  `git merge-tree --write-tree -X ours <branch> <incoming>`. `-X ours` resolves
+  only conflicting hunks to the branch and keeps every clean incoming edit.
+- A file fails when the merge commit kept the branch's whole file unchanged
+  (same content and mode), while the replay kept an incoming edit the merge
+  dropped. Resolving a conflicted hunk by hand, taking `--ours` when every
+  incoming hunk conflicted, or keeping a file deleted on a modify/delete
+  conflict all pass.
+- On a hosted pull-request checkout, GitHub's synthetic merge commit has
+  `origin/main` as parent 1 and the branch as parent 2. The step finds the
+  parent on `origin/main` instead of assuming parent 1 is the branch.
+- It reads git refs and history rather than file content, so it never reuses a
+  cached pass. With no merge commits it finishes in a few milliseconds.
+
+When it fails, restore the incoming edits git could merge cleanly in each named
+file (keep only the conflicting hunks resolved to your side) before committing
+the merge, or amend the merge commit before pushing. Do not use `-s ours` to
+sync a branch with `main`; use `git merge origin/main` (or `git merge -X ours
+origin/main`).
 
 Each part installs the tools a new machine lacks: uv, Node 24, the Rust version
 that `rust-toolchain.toml` pins, gitleaks (a pinned release with a checked
