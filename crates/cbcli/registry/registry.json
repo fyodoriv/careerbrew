@@ -63,6 +63,7 @@
    "day.send",
    "day.start",
    "indie.decide",
+   "indie.measure",
    "web.rotate-token",
    "work.project.remove",
    "work.project.rules-set",
