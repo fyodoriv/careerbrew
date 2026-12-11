@@ -52,5 +52,17 @@ fn scratch_vault_round_trip() -> io::Result<()> {
     restic.restore(&snapshot, &stage)?;
     assert_eq!(tree(&stage, &stage)?, expected);
     assert!(restic.restore(&snapshot, &stage).is_err());
+    let mut retained_ids = Vec::new();
+    for version in 1..=10 {
+        fs::write(vault.join("version"), [version])?;
+        retained_ids.push(restic.backup(&vault)?);
+    }
+    restic.verify_and_retain(retained_ids.last().unwrap(), root)?;
+    assert!(restic.restore(&snapshot, &root.join("expired")).is_err());
+    for (index, id) in retained_ids.iter().enumerate() {
+        let retained = root.join(format!("retained-{index}"));
+        restic.restore(id, &retained)?;
+        assert_eq!(fs::read(retained.join("version"))?, [(index + 1) as u8]);
+    }
     Ok(())
 }

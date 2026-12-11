@@ -78,6 +78,8 @@ impl Repository {
                 "backup",
                 "--host",
                 "vault",
+                "--tag",
+                "careerbrew",
                 "--files-from-raw",
                 "-",
             ])
@@ -94,6 +96,26 @@ impl Repository {
             }
         }
         Err(io::Error::other("restic returned no snapshot id"))
+    }
+
+    /// Verify this snapshot before applying retention in this dedicated vault repository.
+    pub fn verify_and_retain(&self, id: &str, scratch_parent: &Path) -> io::Result<()> {
+        let scratch = tempfile::tempdir_in(scratch_parent)?;
+        self.restore(id, &scratch.path().join("verified"))?;
+        scratch.close()?;
+        run(self.command().args([
+            "forget",
+            "--host",
+            "vault",
+            "--tag",
+            "careerbrew",
+            "--group-by",
+            "host,tags",
+            "--keep-last",
+            "10",
+            "--prune",
+        ]))
+        .map(|_| ())
     }
 
     /// Restore only to a new staging directory under a caller-owned parent.
