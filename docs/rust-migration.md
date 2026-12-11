@@ -895,6 +895,13 @@ catalog change. Use the revision names from the fixture filenames. The command
 writes the action listing and the two updated responses in the HTTP snapshot.
 It prints both SHA-256 pins. An unchanged catalog needs no successor. An existing
 snapshot must already match byte for byte. Add `--check` to verify without writing.
+For changes from parallel branches, pass `--changes <directory>`. Give each
+action its own `<action-name>.json` file with the fields `before`, `after`, and
+`insert_after`. Use the complete frozen and proposed rows, with null for an
+absent row. Existing rows retain their position and use a null anchor. For a
+new row, name a predecessor action as its anchor, or use an empty string to
+insert at the start. Additions at the same anchor sort by filename. The command
+checks the composed rows and their order against the registry before writing.
 Review the delta and register the new paths and pins as described in `AGENTS.md`.
 Source-only changes need no snapshot or count edit. The copy probe checks census
 paths against the Git index and checks the copied contents and modes.

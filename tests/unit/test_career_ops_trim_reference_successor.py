@@ -9,6 +9,7 @@ before, they came only inside the removed `jobs scan`.
 import hashlib
 import json
 import runpy
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -96,3 +97,35 @@ def test_generator_reproduces_the_reviewed_successor_and_refuses_drift(tmp_path,
 
     generate(tmp_path, before, "unchanged", _load(f"actions-reference-{before}.json"), check=False)
     assert not list(tmp_path.glob("*-unchanged.json"))
+
+
+def test_disjoint_action_edits_merge_and_generate_both_responses(tmp_path):
+    tool = runpy.run_path(str(ROOT / "scripts/action-reference.py"))
+
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", "-c", "commit.gpgSign=false", *args], cwd=tmp_path, check=True)
+
+    git("init", "-b", "base", "--template=")
+    git("config", "core.hooksPath", "/dev/null")
+    before = "career-ops-trim-v14"
+    for kind in ("actions", "http"):
+        name = f"{kind}-reference-{before}.json"
+        (tmp_path / name).write_bytes((FIXTURES / name).read_bytes())
+    git("add", ".")
+    git("commit", "-m", "fixture")
+    previous = _load(f"actions-reference-{before}.json")
+    edits = tmp_path / "changes"
+    for branch in ("left", "right"):
+        git("checkout", "-b", branch, "base")
+        edits.mkdir(exist_ok=True)
+        row = {**previous[0], "name": branch}
+        (edits / f"{branch}.json").write_text(json.dumps({"before": None, "after": row, "insert_after": previous[0]["name"]}))
+        git("add", "changes")
+        git("commit", "-m", branch)
+    git("merge", "--no-edit", "left")
+    merged = tool["compose"](previous, edits)
+    assert [r["name"] for r in merged] == [previous[0]["name"], "left", "right", *[r["name"] for r in previous[1:]]]
+    tool["generate"](tmp_path, before, "merged", merged, check=False)
+    assert json.loads((tmp_path / "actions-reference-merged.json").read_bytes()) == merged
+    http = json.loads((tmp_path / "http-reference-merged.json").read_bytes())
+    assert [case["body"]["actions"] for case in http if case["path"] == "/api/actions" and case["status"] == 200] == [merged, merged]
