@@ -4036,6 +4036,20 @@ character, a checkout path pathlib would rewrite (relative, `~user`, `//`,
 with a `%` zone or an IPv4 part, and an agentbrew registry the YAML reader
 cannot parse.
 
+**rust-29o, the whole `day.run` (2026-12-03, #452).** `day run` and
+`day run --json` now run natively in the day start home
+(`steps/rust29o_day_run.rs`, a child of the native day start so it shares
+its preflight rows and checkout reader; cases in
+`crates/cbcli/tests/step_rust29o.rs`) when business text is hidden. The
+JSON keeps Python's key order: `start_of_day` (the saved start record, or a
+live preflight before the first start), the steps with their public fields,
+stages, rows, question records, handled items, wrap-up, PM promises, the
+`/work` mode (machine role and `CAREERBREW_WORK_ARGS`), the session
+contract and the dashboard, then the checkout labels. It still exits 64 for
+a terminal or a redaction run, a plugin's step, a machine record that is
+not a mapping, sent PM text or a PM-update promise, any other file the plan
+home does not hold (goals, sessions), and the forms the day start refuses.
+
 **rust-28h prep, a callable day log (2026-12-02, #452).** The native start
 needs `daylog.save()` from another handler. `steps/rust28c.rs` now exposes
 it as `prepare_save(ctx, extra)` (every check and the whole log before any

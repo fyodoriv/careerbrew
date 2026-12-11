@@ -324,8 +324,9 @@ fn day_run_with_a_work_steps_setting_that_is_no_list() {
     // rust-28: a list may now be served by the usual plan run; either way
     // the output must match Python.
     assert_same(&h, &["day", "run"], false, "day.run list");
+    // rust-29o: the default plan's JSON is served natively now.
     let h = home("rust28b2-day-none", &[ZONE, PLAIN]);
-    assert_refused(&h, &["day", "run", "--json"], "day.run default");
+    assert_same(&h, &["day", "run", "--json"], true, "day.run default");
 }
 
 /// rust-28: the usual `day run` (text) in a plan home: careerbrew's own

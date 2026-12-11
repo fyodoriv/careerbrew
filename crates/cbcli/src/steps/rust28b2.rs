@@ -38,7 +38,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
         "learn.replay.measure" => replay_measure(args, ctx),
         "peer.status" => peer_status(args, ctx),
-        "day.run" => day_run(ctx).or_else(|| super::rust15::day_run(args, ctx)),
+        "day.run" => day_run(ctx)
+            .or_else(|| super::rust28b::day::run::day_run(args, ctx))
+            .or_else(|| super::rust15::day_run(args, ctx)),
         "indie.run" => indie_run(ctx).or_else(|| super::rust28b2_indie::usual(args, ctx)),
         "work.collect" => work_collect(ctx).or_else(|| super::rust28b2_collect::work_collect(ctx)),
         _ => None,
