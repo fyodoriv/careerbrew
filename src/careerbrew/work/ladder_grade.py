@@ -18,9 +18,9 @@ STRONG = 2  # lines that show a dimension before its coverage is strong
 
 
 def target() -> tuple[str, str]:
-    from .. import paths, store
+    from .. import config
 
-    settings = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
+    settings = config.workflow_settings()
     return str(settings.get("ladder", "generic-swe")), str(settings.get("target_level", "senior"))
 
 

@@ -218,25 +218,25 @@ def validate_manifest(data: Any, root: Path) -> dict[str, Any]:
     return validate_manifest_data(data, manifest_facts(data, root), __version__, step_error)
 
 
-def _valid_team_settings(root: Path, rel: Any) -> bool:
+def read_team_settings(root: Path, rel: Any) -> dict[str, dict[str, Any]] | None:
     if not isinstance(rel, str) or not rel or "\0" in rel or Path(rel).is_absolute() or ".." in Path(rel).parts:
-        return False
+        return None
     file = root / rel
     try:
         if not file.resolve().is_relative_to(root.resolve()) or not file.is_file():
-            return False
+            return None
         with file.open(encoding="utf-8") as stream:
             teams = yaml.safe_load(stream)
     except (OSError, UnicodeError, yaml.YAMLError):
-        return False
+        return None
     if not isinstance(teams, dict):
-        return False
+        return None
     for name, defaults in teams.items():
         if not isinstance(name, str) or not name.strip() or not isinstance(defaults, dict):
-            return False
+            return None
         if any(not isinstance(key, str) or not key.strip() for key in defaults):
-            return False
-    return True
+            return None
+    return teams
 
 
 def manifest_facts(data: Any, root: Path) -> dict[str, Any]:
@@ -268,7 +268,7 @@ def manifest_facts(data: Any, root: Path) -> dict[str, Any]:
             target = (root / str(rel)).resolve()
             facts["live"][str(rel)] = {"inside": target.is_relative_to(real), "is_file": target.is_file()}
     if "team_settings" in data:
-        facts["team_settings_valid"] = not facts["symlinks"] and _valid_team_settings(root, data["team_settings"])
+        facts["team_settings_valid"] = not facts["symlinks"] and read_team_settings(root, data["team_settings"]) is not None
     terms = data.get("sensitive_terms")
     if isinstance(terms, str) and terms and not Path(terms).is_absolute() and ".." not in Path(terms).parts:
         facts["terms_inside"] = (root / terms).resolve().is_relative_to(real)
@@ -373,7 +373,7 @@ def add(source: str, allow_exec: bool = False) -> dict[str, Any]:
     dest.chmod(0o700)
     commands = _install_commands(name, manifest, dest, lock)
     defaults = manifest.get("settings_defaults") or {}
-    if defaults:
+    if defaults and "team_settings" not in manifest:
         settings_path = paths.data_root() / "settings.yaml"
         settings = store.read_yaml(settings_path, {}) or {}
         # Values the user has not chosen themselves: the generic ones, or the base plugin's own defaults.

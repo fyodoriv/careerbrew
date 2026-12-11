@@ -90,6 +90,15 @@ pub struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
+    pub fn team_defaults_present(&self) -> bool {
+        self.root.join("plugins.lock.json").is_file()
+            && careerbrew_setup::plugins::installed_with_check(false).map_or(true, |plugins| {
+                plugins
+                    .iter()
+                    .any(|p| p.manifest.get("team_settings").is_some())
+            })
+    }
+
     /// True when Python's `privacy.redact` would read an input file.
     pub fn redact_inputs_present(&self) -> bool {
         REDACT_INPUTS

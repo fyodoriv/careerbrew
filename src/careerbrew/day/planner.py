@@ -24,7 +24,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
-from .. import calendar, events, goals, paths, store, team_settings
+from .. import calendar, config, events, goals, paths, store
 from ..work import feed, priorities, projects, promo
 from . import results
 
@@ -44,9 +44,8 @@ class Block:
 
 
 def settings() -> dict[str, Any]:
-    s = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
-    inherited = {key: value for key, (value, _) in team_settings.layers(s.get("selected_team")).items()}
-    return {"work_start": "09:00", "work_end": "17:30", **inherited, **s}
+    s = config.workflow_settings()
+    return {"work_start": "09:00", "work_end": "17:30", **s}
 
 
 def _at(day: date, hhmm: str) -> datetime:
@@ -97,7 +96,7 @@ def calibration(t: dict[str, Any] | None = None, rows: list[dict[str, Any]] | No
 
 
 def _gap_priorities() -> dict[str, float]:
-    s = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
+    s = config.workflow_settings()
     try:
         asm = promo.assess(s.get("ladder", "generic-swe"), s.get("target_level", "senior"))
     except promo.LadderError:

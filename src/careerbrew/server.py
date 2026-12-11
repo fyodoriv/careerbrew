@@ -279,7 +279,7 @@ def _ranked_first(rows: list[dict[str, Any]], rank: dict[str, int]) -> list[dict
 def work() -> dict[str, Any]:
     from .work import evidence, priorities, project_priority, projects, promo
 
-    s = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
+    s = config.workflow_settings()
     try:
         asm = promo.assess(s.get("ladder", "generic-swe"), s.get("target_level", "senior"))
         gaps = promo.gaps(asm)

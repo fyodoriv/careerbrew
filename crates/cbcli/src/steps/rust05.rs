@@ -444,7 +444,7 @@ fn stored_settings(store: &Store) -> Option<Canon> {
 }
 
 fn config_show(ctx: &Ctx, store: &Store) -> Option<Outcome> {
-    if ctx.root.join("plugins.lock.json").is_file() {
+    if ctx.team_defaults_present() {
         return None;
     }
     let started = std::time::Instant::now();

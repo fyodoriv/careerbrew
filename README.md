@@ -276,6 +276,7 @@ See [coverage, completion and separate review ages](docs/integrations.md#direct-
 
 ```bash
 uv run careerbrew plugin add git@github.example.com:you/careerbrew-acme.git   # or a local folder
+uv run careerbrew settings team team-a   # if the installed plugin defines team-a
 uv run careerbrew plugin list      # what each plugin provides + the merged (strictest) policy
 uv run careerbrew plugin verify    # detect changed plugin files
 uv run careerbrew plugin remove acme --purge-data

@@ -18,7 +18,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from . import calendar, events, paths, plugins, store
+from . import calendar, config, events, paths, plugins, store
 
 
 def _h(obj: Any) -> str:
@@ -105,7 +105,7 @@ def pivot(change: dict[str, Any]) -> str:
 
     kind = change["kind"]
     if kind in ("ladder", "plugin"):
-        s = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
+        s = config.workflow_settings()
         try:
             asm = promo.assess(s.get("ladder", "generic-swe"), s.get("target_level", "senior"))
             promo.write_doc(asm)

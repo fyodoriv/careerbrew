@@ -22,7 +22,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import __version__, backup, connectors, events, machine, paths, plugins, privacy, review, secrets, store, sync, vault
+from . import __version__, backup, config, connectors, events, machine, paths, plugins, privacy, review, secrets, store, sync, vault
 from .charts import Report
 from .jobs import strategy
 from .tutor import engine as tutor
@@ -776,7 +776,7 @@ def cmd_work_note(a: argparse.Namespace) -> int:
 
 
 def _assessment(a: argparse.Namespace) -> dict[str, Any]:
-    settings = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
+    settings = config.workflow_settings()
     ladder = a.ladder or settings.get("ladder", "generic-swe")
     level = a.level or settings.get("target_level", "senior")
     return promo.assess(ladder, level)

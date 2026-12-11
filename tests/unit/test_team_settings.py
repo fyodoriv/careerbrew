@@ -56,3 +56,22 @@ def test_select_switch_and_override_schedule(home, tmp_path, capsys):
     output = capsys.readouterr()
     assert "fix:" in output.out + output.err
     assert config.get("work_start") == "10:30"
+
+
+def test_refresh_and_removal_preserve_explicit_level(home, tmp_path):
+    from careerbrew import config
+    from careerbrew.work import ladder_grade
+
+    root = tmp_path / "example-plugin"
+    root.mkdir()
+    (root / plugins.MANIFEST).write_text("name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {ladder: example, target_level: principal}\n")
+    (root / "teams.yaml").write_text("team-a: {target_level: staff}\n")
+    config.set_value("target_level", "senior")
+    plugins.add(str(root))
+    assert main(["settings", "team", "team-a"]) == 0
+    plugins.refresh()
+    assert ladder_grade.target() == ("example", "senior")
+    config.unset("target_level")
+    assert ladder_grade.target() == ("example", "staff")
+    plugins.remove("example-plugin")
+    assert ladder_grade.target() == ("generic-swe", "senior")

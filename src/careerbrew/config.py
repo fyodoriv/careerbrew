@@ -291,7 +291,7 @@ def get(key: str) -> Any:
     from . import team_settings
 
     data = _file()
-    if key in data or key not in team_settings.SCHEDULE_KEYS:
+    if key in data or key not in team_settings.WORKFLOW_KEYS:
         return data.get(key, DEFAULTS[key][0])
     return team_settings.layers(data.get("selected_team")).get(key, (DEFAULTS[key][0], "default"))[0]
 
@@ -339,3 +339,12 @@ def _settings_lock() -> Iterator[None]:
     with (root / ".settings.yaml.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield
+
+
+def workflow_settings() -> dict[str, Any]:
+    """Read workflow defaults and personal overrides for one operation."""
+    from . import team_settings
+
+    data = _file()
+    inherited = {key: value for key, (value, _) in team_settings.layers(data.get("selected_team")).items()}
+    return {**inherited, **data}

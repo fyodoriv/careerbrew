@@ -5,7 +5,8 @@ node	changes.companies_for_source	rust-24	src/careerbrew/changes.py	85
 node	changes.current	rust-24	src/careerbrew/changes.py	28
 node	changes.pivot	rust-24	src/careerbrew/changes.py	100
 node	changes.snapshot_path	rust-24	src/careerbrew/changes.py	56
-node	day.planner.build	rust-17	src/careerbrew/day/planner.py	123
+node	config.workflow_settings	rust-05	src/careerbrew/config.py	344
+node	day.planner.build	rust-17	src/careerbrew/day/planner.py	122
 node	interview.companies	rust-19	src/careerbrew/interview.py	50
 node	interview.sources	rust-19	src/careerbrew/interview.py	34
 node	jobs.strategy.applications_path	rust-19	src/careerbrew/jobs/strategy.py	44
@@ -58,7 +59,7 @@ cross	changes.check	store.append_jsonl	80	store.append_jsonl(
 cross	changes.check	calendar.now_utc	80	calendar.now_utc()
 cross	changes.check	events.emit	81	events.emit(
 cross	changes.companies_for_source	interview.companies	89	interview.companies()
-cross	changes.pivot	store.read_yaml	108	store.read_yaml(
+cross	changes.pivot	config.workflow_settings	108	config.workflow_settings()
 cross	changes.pivot	work.promo.assess	110	promo.assess(
 cross	changes.pivot	work.promo.write_doc	111	promo.write_doc(
 cross	changes.pivot	work.promo.gaps	112	promo.gaps(

@@ -113,6 +113,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
+    if ctx.team_defaults_present() {
+        return None;
+    }
     let cfg = settings(&store, &ctx.root, true)?;
     let via = match args.text("via") {
         None => cfg.via,
@@ -1440,6 +1443,9 @@ pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<Sa
     }
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
+    if ctx.team_defaults_present() {
+        return None;
+    }
     let cfg = settings(&store, &ctx.root, false)?;
     let day_plan = DayPlan::new(local_now(&ctx.root)?, cfg.inputs.end_min);
     let home = home(&ctx.root, day_plan.day, true, false, extra)?;

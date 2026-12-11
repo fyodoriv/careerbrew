@@ -54,6 +54,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** an employee, **I want** to add my company's ladder, sources, terms, and policy, and remove them cleanly, **so that** company content never sits in the base repo.
 - **Acceptance criteria**:
   - Given a plugin folder or git URL, when I run `plugin add`, then its ladder and policy apply and `plugin verify` reports it intact.
+  - Given two teams in a plugin, selecting either team applies its defaults. A saved personal setting wins until the owner unsets it.
   - Given a changed plugin file, when I run `plugin verify`, then it reports TAMPERED.
   - Given an installed plugin, when I run `plugin remove --purge-data`, then its files, its origin-tagged records, and derived outputs are gone (drafts and project updates made from them stay).
 - **Metric**: failed `plugin.add` events per month. **Target**: 0.

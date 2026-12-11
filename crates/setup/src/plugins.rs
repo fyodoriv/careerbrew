@@ -1321,7 +1321,10 @@ pub fn add_source(source: &str, allow_exec: bool) -> Result<Value> {
         .iter()
         .map(|path| Value::String(path.file_name().unwrap().to_string_lossy().into_owned()))
         .collect::<Vec<_>>();
-    if let Some(defaults) = value::get(&manifest, "settings_defaults").and_then(Value::as_object) {
+    if let Some(defaults) = value::get(&manifest, "settings_defaults")
+        .filter(|_| value::get(&manifest, "team_settings").is_none())
+        .and_then(Value::as_object)
+    {
         let path = ctx.root.join("settings.yaml");
         let mut settings = value::from_canon(&ctx.store().read_yaml(
             &path,
