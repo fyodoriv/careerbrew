@@ -1,0 +1,762 @@
+//! The start's refresh (`watch.run_cycle`, step `rust-29f`, #452) in the
+//! homes the native start serves (`rust28a_start`).
+//!
+//! In such a home every source has nothing to read, so each one that runs
+//! adds no row: `feed` emits `work.feed.pull`, `evidence` takes its lock and
+//! emits `work.collect`, `memory` takes its two locks, `calendar` and `mail`
+//! do nothing, and `changes` records its baseline snapshot. Each source
+//! touches the day's results lock and checkpoints `day/cursors.json`. A
+//! source whose cursor is younger than its gap (`MIN_GAP_S`, on the wall
+//! clock as Python measures it) is skipped, and a paused watcher skips all.
+//!
+//! With no row added, the rebuild runs only when today's log is missing:
+//! the project refresh (`work.project`), `inbox.regenerate` (the goal
+//! proposal for the top promotion gap, as `rust13::day_inbox` merges it),
+//! `daylog.save`, the sent-update locks, and the inbox notice. Otherwise only
+//! the sent-update locks. Then `notify.check` (off by default) and
+//! `day.cycle`, and the cycle's stats go into `day/watch.json`.
+//!
+//! `plan` checks everything before the start's first write and returns None
+//! for any home this port could read another way: a task list, a stored
+//! open item other than one goal proposal, a sent update, a cursor or a
+//! snapshot Python reads differently, a change to pivot on.
+use super::{get_pair, key, read_state, update_state, update_state_with, Item};
+use crate::steps::unowned::{canon_int, emit_fields};
+use crate::steps::Ctx;
+use careerbrew_vault::canon::Canon;
+use careerbrew_vault::store::Store;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+/// `watch.SOURCES` in order, each with its `MIN_GAP_S` (0: no throttle).
+const SOURCES: [(&str, i64); 6] = [
+    ("feed", 900),
+    ("evidence", 0),
+    ("memory", 0),
+    ("calendar", 900),
+    ("mail", 900),
+    ("changes", 3600),
+];
+
+/// The settings keys a served `settings.yaml` may hold (the example's and
+/// the start's); none of them moves the top promotion gap.
+const GAP_KEYS: [&str; 7] = [
+    "ladder",
+    "target_level",
+    "timezone",
+    "backup_targets",
+    "serve_port",
+    "start_watch",
+    "start_web",
+];
+
+/// The files `inbox.regenerate` would read besides the inbox, the settings
+/// and the ladders (`rust13::INBOX_ABSENT`, less the example evidence
+/// sources). Any of them sends a rebuild to Python. `{day}` is today.
+const INBOX_ABSENT: [&str; 12] = [
+    "day/{day}.jsonl",
+    "work/tasks.yaml",
+    "work/feed/events.jsonl",
+    "work/feed-rules.yaml",
+    "day/notifications.json",
+    "day/suggestions.jsonl",
+    "work/connectors.yaml",
+    "work/projects.yaml",
+    "goals.yaml",
+    "work/evidence.jsonl",
+    "day/signal-resets.json",
+    "plugins",
+];
+
+/// The inbox rebuild: `_merge` runs again under the lock on the items
+/// stored then, as Python's does, so a write another process made between
+/// the plan and the run (the watcher's own cycle) is merged, not lost.
+struct Inbox {
+    lock: PathBuf,
+    path: PathBuf,
+    /// The one fresh candidate: the goal proposal for the top gap.
+    fresh: Option<crate::steps::rust13::Goal>,
+}
+
+/// One planned cycle, checked before any write.
+pub(super) struct Refresh {
+    day: String,
+    yesterday: String,
+    runs: Vec<&'static str>,
+    cursors: Vec<(Canon, Canon)>,
+    snapshot: Option<String>,
+    rebuild: Option<Inbox>,
+    backend: &'static str,
+    /// The goal proposal the page lists after the cycle.
+    pub(super) goal: Option<Item>,
+}
+
+fn absent(path: &Path) -> bool {
+    matches!(std::fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+}
+
+fn touch(path: &Path) -> Option<()> {
+    std::fs::create_dir_all(path.parent()?).ok()?;
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .ok()?;
+    Some(())
+}
+
+fn text(value: &str) -> Canon {
+    Canon::Str(value.to_owned())
+}
+
+fn get<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
+    match value {
+        Canon::Map(pairs) => get_pair(pairs, name),
+        _ => None,
+    }
+}
+
+fn get_str<'a>(value: &'a Canon, name: &str) -> Option<&'a str> {
+    match get(value, name) {
+        Some(Canon::Str(s)) => Some(s),
+        _ => None,
+    }
+}
+
+/// Python's truth value of a JSON value.
+fn truthy(value: &Canon) -> bool {
+    match value {
+        Canon::Null => false,
+        Canon::Bool(b) => *b,
+        Canon::Int(n) => n.to_string() != "0",
+        Canon::Float(f) => *f != 0.0,
+        Canon::Str(s) => !s.is_empty(),
+        Canon::List(items) => !items.is_empty(),
+        Canon::Map(pairs) => !pairs.is_empty(),
+        Canon::Date(_) | Canon::DateTime(_) => true,
+    }
+}
+
+/// `datetime.now().isoformat(timespec="seconds")`: the local wall clock.
+fn wall_now() -> chrono::NaiveDateTime {
+    chrono::Local::now().naive_local()
+}
+
+/// `shutil.which(name)` on the `PATH` this process has.
+fn which(name: &str) -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path)
+        .map(|dir| {
+            if dir.as_os_str().is_empty() {
+                PathBuf::from(".").join(name)
+            } else {
+                dir.join(name)
+            }
+        })
+        .find(|full| {
+            std::fs::metadata(full)
+                .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+        })
+}
+
+/// `notify.backend()[0]` with the default `notify_backend: auto`.
+fn backend() -> &'static str {
+    if std::env::var("CAREERBREW_NOTIFY").as_deref() == Ok("off") {
+        return "none";
+    }
+    for kind in ["alerter", "terminal-notifier"] {
+        if which(kind).is_some() {
+            return kind;
+        }
+    }
+    if cfg!(target_os = "macos") && which("osascript").is_some() {
+        return "osascript";
+    }
+    "none"
+}
+
+/// `watch.notify` shows a pop-up only on macOS with notifications on.
+fn pops_up() -> bool {
+    cfg!(target_os = "macos") && std::env::var("CAREERBREW_NOTIFY").as_deref() != Ok("off")
+}
+
+/// The one open item the page lists, as `inbox.open_items` and
+/// `runs.start` show it: None refuses (an open question, another kind, two
+/// open items, a value Python formats another way).
+fn open_goal(items: &[Canon]) -> Option<Option<Item>> {
+    let open: Vec<&Canon> = items
+        .iter()
+        .filter(|item| get_str(item, "status") == Some("open"))
+        .collect();
+    let [item] = open.as_slice() else {
+        return open.is_empty().then_some(None);
+    };
+    if get_str(item, "type")? != "proposal" || get_str(item, "kind")? != "goal" {
+        return None;
+    }
+    let id = get_str(item, "id")?;
+    let data = get(item, "data").cloned().unwrap_or(Canon::Null);
+    let field = |name: &str| -> Option<String> {
+        match get(&data, name) {
+            None => Some(String::new()),
+            Some(Canon::Str(s)) => Some(s.clone()),
+            Some(_) => None,
+        }
+    };
+    if !matches!(data, Canon::Map(_)) && truthy(&data) {
+        return None;
+    }
+    let what = format!("New goal: {} by {}", field("title")?, field("date")?);
+    let why = match get(item, "why") {
+        None => String::new(),
+        Some(Canon::Str(s)) => s.clone(),
+        Some(_) => return None,
+    };
+    let mut goal = Item::new(
+        id,
+        &format!("Approve or dismiss goal proposal {id} (web app only)"),
+        "careerbrew open --view today",
+    );
+    goal.detail = if why.is_empty() {
+        what
+    } else {
+        format!("{what} {why}")
+    };
+    Some(Some(goal))
+}
+
+/// The open goal the page lists when no refresh runs (`--no-refresh`).
+pub(super) fn stored_goal(store: &Store<'_>, root: &Path) -> Option<Option<Item>> {
+    let (_, items) = crate::steps::rust13::inbox_items(store, &root.join("day/inbox.json"))?;
+    open_goal(&items)
+}
+
+/// `inbox._merge` of `stored` with the one fresh candidate: keep every
+/// decided item, drop each open item that is no longer a candidate, update
+/// the fresh goal in place when it is stored open, or append it. `strict`
+/// (the plan) refuses an open fresh item that is not a plain goal
+/// proposal, since the page could not list it as Python does.
+fn merge(
+    stored: &[Canon],
+    fresh: Option<&crate::steps::rust13::Goal>,
+    created_at: &str,
+    strict: bool,
+) -> Option<Vec<Canon>> {
+    let mut items: Vec<Canon> = Vec::new();
+    let mut known = false;
+    for item in stored {
+        let id = get_str(item, "id")?;
+        let open = get_str(item, "status")? == "open";
+        let is_fresh = fresh.is_some_and(|(fid, ..)| fid == id);
+        known |= is_fresh;
+        if !open {
+            items.push(item.clone());
+            continue;
+        }
+        if !is_fresh {
+            continue;
+        }
+        if strict
+            && (get_str(item, "type") != Some("proposal")
+                || get_str(item, "kind") != Some("goal")
+                || get(item, "group").is_some())
+        {
+            return None;
+        }
+        let Canon::Map(mut pairs) = item.clone() else {
+            return None;
+        };
+        let (_, new_text, why, data) = fresh?;
+        super::set_pair(&mut pairs, "text", Canon::Str(new_text.clone()));
+        super::set_pair(&mut pairs, "why", Canon::Str(why.clone()));
+        super::set_pair(&mut pairs, "data", data.clone());
+        items.push(Canon::Map(pairs));
+    }
+    if let (Some((id, new_text, why, data)), false) = (fresh, known) {
+        items.push(Canon::Map(vec![
+            (text("id"), Canon::Str(id.clone())),
+            (text("type"), text("proposal")),
+            (text("kind"), text("goal")),
+            (text("text"), Canon::Str(new_text.clone())),
+            (text("why"), Canon::Str(why.clone())),
+            (text("data"), data.clone()),
+            (text("status"), text("open")),
+            (text("created_at"), text(created_at)),
+        ]));
+    }
+    Some(items)
+}
+
+/// (proposals, questions) among the open items, as `_rebuild` counts them.
+fn open_counts(items: &[Canon]) -> (usize, usize) {
+    let open = |kind: &str| {
+        items
+            .iter()
+            .filter(|i| get_str(i, "status") == Some("open") && get_str(i, "type") == Some(kind))
+            .count()
+    };
+    (open("proposal"), open("question"))
+}
+
+/// `inbox.regenerate(day)` in a served home, planned: the fresh candidate
+/// and the items the merge gives now (to list the goal and check the
+/// notice). The run merges again under the lock.
+fn regenerate(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    root: &Path,
+    at: &careerbrew_career::when::At,
+    day: chrono::NaiveDate,
+) -> Option<(Inbox, Vec<Canon>)> {
+    let today = day.to_string();
+    for rel in INBOX_ABSENT {
+        if !absent(&root.join(rel.replace("{day}", &today))) {
+            return None;
+        }
+    }
+    let path = root.join("day/inbox.json");
+    let lock = root.join("day/inbox.lock");
+    if std::fs::symlink_metadata(&lock).is_ok_and(|m| !m.is_file()) {
+        return None;
+    }
+    let (_, stored) = crate::steps::rust13::inbox_items(store, &path)?;
+    let mut when = day;
+    for _ in 0..90 {
+        when = when.succ_opt()?;
+    }
+    let fresh = match crate::steps::rust13::top_gap_with(ctx, at, &GAP_KEYS)? {
+        None => None,
+        Some(gap) => Some(crate::steps::rust13::goal_item(gap, when.to_string())?),
+    };
+    let items = merge(
+        &stored,
+        fresh.as_ref(),
+        &careerbrew_career::when::iso_seconds(at),
+        true,
+    )?;
+    Some((Inbox { lock, path, fresh }, items))
+}
+
+/// See the module doc. `watch_on`: the start turns the watcher on first,
+/// so a stored pause no longer holds.
+pub(super) fn plan(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    vault: &careerbrew_vault::transfer::Context,
+    watch_on: bool,
+) -> Option<Refresh> {
+    let root = ctx.root.as_path();
+    let at = crate::steps::rust18::py_now(ctx)?;
+    let day = at.date_naive();
+    let yesterday = day.pred_opt()?;
+    // A sent update or its receipt makes `pm_learn` learn from it.
+    for d in [yesterday, day] {
+        for rel in [
+            format!("day/pm-sent-{d}.md"),
+            format!("day/pm-sent-receipt-{d}.json"),
+        ] {
+            if !absent(&root.join(rel)) {
+                return None;
+            }
+        }
+    }
+    let state = read_state(store, root)?;
+    let paused = !watch_on && get_pair(&state, "state") == Some(&key("paused"));
+    match get_pair(&state, "cpu_history") {
+        None | Some(Canon::List(_)) => {}
+        Some(other) if !truthy(other) => {}
+        Some(_) => return None,
+    }
+    let cursors = match store
+        .read_json(&root.join("day/cursors.json"), Canon::Null, false)
+        .ok()?
+    {
+        Canon::Map(pairs) => pairs,
+        other if !truthy(&other) => Vec::new(),
+        _ => return None,
+    };
+    let now = wall_now();
+    let mut runs = Vec::new();
+    if !paused {
+        for (name, gap) in SOURCES {
+            let last = match get_pair(&cursors, name) {
+                None => None,
+                Some(Canon::Map(entry)) => match get_pair(entry, "at") {
+                    None => None,
+                    Some(Canon::Str(s)) if s.is_empty() => None,
+                    Some(Canon::Str(s)) => Some(s.clone()),
+                    Some(other) if !truthy(other) => None,
+                    Some(_) => return None,
+                },
+                Some(other) if !truthy(other) => None,
+                Some(_) => return None,
+            };
+            if let Some(last) = last {
+                if last.len() != 19 {
+                    return None;
+                }
+                let last =
+                    chrono::NaiveDateTime::parse_from_str(&last, "%Y-%m-%dT%H:%M:%S").ok()?;
+                if gap > 0 && now - last < chrono::Duration::seconds(gap) {
+                    continue;
+                }
+            }
+            runs.push(name);
+        }
+    }
+    let snapshot = if runs.contains(&"changes") {
+        let (old, new) = crate::steps::rust25::snapshot_check(root, vault)?;
+        (old.as_deref() != Some(new.as_str())).then_some(new)
+    } else {
+        None
+    };
+    let log = root.join(format!("day/log-{day}.md"));
+    let (rebuild, goal) = if absent(&log) {
+        let (inbox, items) = regenerate(ctx, store, root, &at, day)?;
+        let goal = open_goal(&items)?;
+        // A notice may pop up: `watch.notify` runs `osascript` from PATH.
+        let (p, q) = open_counts(&items);
+        if p + q > 0 && pops_up() && which("osascript").is_none() {
+            return None;
+        }
+        (Some(inbox), goal)
+    } else {
+        (None, stored_goal(store, root)?)
+    };
+    Some(Refresh {
+        day: day.to_string(),
+        yesterday: yesterday.to_string(),
+        runs,
+        cursors,
+        snapshot,
+        rebuild,
+        backend: backend(),
+        goal,
+    })
+}
+
+#[repr(C)]
+struct TimeVal {
+    sec: i64,
+    #[cfg(target_os = "macos")]
+    usec: i32,
+    #[cfg(not(target_os = "macos"))]
+    usec: i64,
+}
+
+#[repr(C)]
+struct RUsage {
+    utime: TimeVal,
+    stime: TimeVal,
+    /// `ru_maxrss` first, then the other counters.
+    rest: [i64; 14],
+}
+
+extern "C" {
+    fn getrusage(who: i32, usage: *mut RUsage) -> i32;
+}
+
+/// (CPU seconds, peak RSS in MB) of this process, as `resource` reads them.
+fn usage() -> (f64, f64) {
+    let mut out = RUsage {
+        utime: TimeVal { sec: 0, usec: 0 },
+        stime: TimeVal { sec: 0, usec: 0 },
+        rest: [0; 14],
+    };
+    // SAFETY: `out` is a writable `struct rusage` for RUSAGE_SELF (0).
+    if unsafe { getrusage(0, &mut out) } != 0 {
+        return (0.0, 0.0);
+    }
+    let secs = |t: &TimeVal| t.sec as f64 + t.usec as f64 / 1e6;
+    let unit = if cfg!(target_os = "macos") {
+        1024.0 * 1024.0
+    } else {
+        1024.0
+    };
+    (
+        secs(&out.utime) + secs(&out.stime),
+        out.rest[0] as f64 / unit,
+    )
+}
+
+/// `watch.notify(text)`: `osascript` shows one pop-up (10 s at most).
+fn pop_up(message: &str) -> Option<()> {
+    if !pops_up() {
+        return Some(());
+    }
+    let mut child = std::process::Command::new(which("osascript")?)
+        .args([
+            "-e",
+            "on run argv",
+            "-e",
+            "display notification (item 1 of argv) with title \"careerbrew\"",
+            "-e",
+            "end run",
+            message,
+        ])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .ok()?;
+    for _ in 0..200 {
+        if child.try_wait().ok()?.is_some() {
+            return Some(());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    None
+}
+
+impl Refresh {
+    /// The cycle's writes, in Python's order. `extra`: the files the
+    /// start's `daylog.save` accepts. Err names the step that failed.
+    pub(super) fn run(
+        &self,
+        ctx: &Ctx,
+        store: &Store<'_>,
+        extra: &dyn Fn(&str) -> bool,
+    ) -> Result<(), &'static str> {
+        let root = ctx.root.as_path();
+        let (cpu_before, _) = usage();
+        let mut cursors = self.cursors.clone();
+        let results_lock = root.join(format!("day/.{}.jsonl.lock", self.day));
+        for name in &self.runs {
+            match *name {
+                "feed" => emit_fields(
+                    root,
+                    "work.feed.pull",
+                    &[
+                        ("errors", canon_int(0)),
+                        ("new", canon_int(0)),
+                        ("sources", canon_int(0)),
+                        ("status", key("ok")),
+                    ],
+                ),
+                "evidence" => {
+                    touch(&root.join("work/.evidence.jsonl.lock")).ok_or("refresh")?;
+                    emit_fields(
+                        root,
+                        "work.collect",
+                        &[
+                            ("errors", canon_int(0)),
+                            ("new", canon_int(0)),
+                            ("status", key("ok")),
+                        ],
+                    );
+                }
+                "memory" => {
+                    touch(&root.join("work/.projects.yaml.lock")).ok_or("refresh")?;
+                    touch(&root.join("work/.memory-sync.lock")).ok_or("refresh")?;
+                }
+                "changes" => {
+                    if let Some(snapshot) = &self.snapshot {
+                        std::fs::create_dir_all(root.join("changes")).map_err(|_| "refresh")?;
+                        store
+                            .write_text(&root.join("changes/snapshot.json"), snapshot)
+                            .map_err(|_| "refresh")?;
+                    }
+                }
+                _ => {}
+            }
+            touch(&results_lock).ok_or("refresh")?;
+            let stamp = wall_now().format("%Y-%m-%dT%H:%M:%S").to_string();
+            super::set_pair(
+                &mut cursors,
+                name,
+                Canon::Map(vec![
+                    (key("at"), Canon::Str(stamp)),
+                    (key("ok"), Canon::Bool(true)),
+                ]),
+            );
+            store
+                .write_json(&root.join("day/cursors.json"), &Canon::Map(cursors.clone()))
+                .map_err(|_| "refresh")?;
+        }
+        let sent_locks = || -> Result<(), &'static str> {
+            for d in [&self.yesterday, &self.day] {
+                touch(&root.join(format!("day/.pm-sent-{d}.lock"))).ok_or("refresh")?;
+            }
+            Ok(())
+        };
+        if let Some(inbox) = &self.rebuild {
+            touch(&root.join("work/.projects.yaml.lock")).ok_or("refresh")?;
+            emit_fields(
+                root,
+                "work.project",
+                &[
+                    ("action", key("refresh")),
+                    ("count", canon_int(0)),
+                    ("status", key("ok")),
+                ],
+            );
+            // `_merge` under the lock reads the items stored now.
+            let created_at = crate::steps::rust18::py_now(ctx)
+                .map(|at| careerbrew_career::when::iso_seconds(&at))
+                .ok_or("inbox")?;
+            let (p, q) = careerbrew_vault::lock::with_exact_lock(&inbox.lock, || {
+                let (_, stored) = crate::steps::rust13::inbox_items(store, &inbox.path)?;
+                let items = merge(&stored, inbox.fresh.as_ref(), &created_at, false)?;
+                let body = careerbrew_vault::json_yaml::json_write(&Canon::Map(vec![(
+                    text("items"),
+                    Canon::List(items.clone()),
+                )]))
+                .ok()?;
+                store.write_text(&inbox.path, &body).ok()?;
+                Some(open_counts(&items))
+            })
+            .ok()
+            .flatten()
+            .ok_or("inbox")?;
+            emit_fields(
+                root,
+                "day.inbox",
+                &[("items", canon_int(p + q)), ("status", key("ok"))],
+            );
+            crate::steps::rust28c::prepare_save(ctx, extra)
+                .and_then(|saved| saved.write(ctx))
+                .ok_or("day-log")?;
+            sent_locks()?;
+            // `_rebuild`'s notice, against the state as it is now.
+            let wanted = format!("{p}:{q}");
+            let last = read_state(store, root).ok_or("refresh")?;
+            if p + q > 0 && get_pair(&last, "last_inbox") != Some(&Canon::Str(wanted.clone())) {
+                update_state(store, root, vec![("last_inbox", Canon::Str(wanted))])
+                    .ok_or("refresh")?;
+                pop_up(&format!(
+                    "careerbrew has {p} proposal(s) and {q} question(s) for you. Open: careerbrew"
+                ))
+                .ok_or("refresh")?;
+            }
+        } else {
+            sent_locks()?;
+        }
+        emit_fields(
+            root,
+            "notify.check",
+            &[
+                ("batched", canon_int(0)),
+                ("capped", canon_int(0)),
+                ("held", canon_int(0)),
+                ("new", canon_int(0)),
+                ("sent", canon_int(0)),
+                ("source_kind", key(self.backend)),
+                ("status", key("off")),
+            ],
+        );
+        let (cpu_after, rss) = usage();
+        let cpu_ms = (((cpu_after - cpu_before) * 1000.0) as i64).max(0);
+        let rss_mb = (rss * 10.0).round() / 10.0;
+        emit_fields(
+            root,
+            "day.cycle",
+            &[
+                ("added", canon_int(0)),
+                ("cpu_ms", Canon::Int(cpu_ms.into())),
+                ("rss_mb", Canon::Float(rss_mb)),
+            ],
+        );
+        let stats = Canon::Map(vec![
+            (key("added"), canon_int(0)),
+            (key("cpu_ms"), Canon::Int(cpu_ms.into())),
+            (key("rss_mb"), Canon::Float(rss_mb)),
+            (
+                key("at"),
+                Canon::Str(wall_now().format("%Y-%m-%dT%H:%M:%S").to_string()),
+            ),
+        ]);
+        // `(s.get("cpu_history") or [])[-49:] + [cpu_ms]`, read under the
+        // state lock so a cycle the watcher ends at the same time keeps its
+        // entry.
+        update_state_with(store, root, |state| {
+            let mut history = match get_pair(state, "cpu_history") {
+                Some(Canon::List(items)) => items.clone(),
+                Some(other) if truthy(other) => return None,
+                _ => Vec::new(),
+            };
+            if history.len() > 49 {
+                history.drain(..history.len() - 49);
+            }
+            history.push(Canon::Int(cpu_ms.into()));
+            Some(vec![
+                ("last_cycle", stats),
+                ("cpu_history", Canon::List(history)),
+            ])
+        })
+        .ok_or("refresh")?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(id: &str, status: &str, created_at: &str) -> Canon {
+        Canon::Map(vec![
+            (text("id"), text(id)),
+            (text("type"), text("proposal")),
+            (text("kind"), text("goal")),
+            (text("text"), text("old text")),
+            (text("why"), text("old why")),
+            (text("data"), Canon::Map(Vec::new())),
+            (text("status"), text(status)),
+            (text("created_at"), text(created_at)),
+        ])
+    }
+
+    fn fresh() -> crate::steps::rust13::Goal {
+        (
+            "goal-1".into(),
+            "new text".into(),
+            "new why".into(),
+            Canon::Map(vec![(text("title"), text("Close the gap"))]),
+        )
+    }
+
+    /// The run merges what is stored under the lock, as `_merge` does: a
+    /// goal another process wrote after the plan keeps its own
+    /// `created_at` and gets the fresh words; a decided item stays; a
+    /// stale open item goes.
+    #[test]
+    fn the_run_merges_an_inbox_written_after_the_plan() {
+        let stored = vec![
+            item("stale", "open", "2026-11-29T08:00:00"),
+            item("goal-1", "open", "2026-11-30T09:00:01"),
+            item("done", "accepted", "2026-11-28T08:00:00"),
+        ];
+        let fresh = fresh();
+        let items = merge(&stored, Some(&fresh), "2026-11-30T09:00:00", false).unwrap();
+        let ids: Vec<&str> = items.iter().map(|i| get_str(i, "id").unwrap()).collect();
+        assert_eq!(ids, ["goal-1", "done"]);
+        assert_eq!(
+            get_str(&items[0], "created_at"),
+            Some("2026-11-30T09:00:01")
+        );
+        assert_eq!(get_str(&items[0], "text"), Some("new text"));
+        assert_eq!(get_str(&items[0], "why"), Some("new why"));
+        assert_eq!(get(&items[0], "data"), Some(&fresh.3));
+        assert_eq!(open_counts(&items), (1, 0));
+    }
+
+    /// With nothing stored the fresh goal is appended with the run's stamp;
+    /// a decided goal of the same id is kept and nothing is appended.
+    #[test]
+    fn the_merge_appends_only_an_unknown_goal() {
+        let fresh = fresh();
+        let items = merge(&[], Some(&fresh), "2026-11-30T09:00:00", false).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(
+            get_str(&items[0], "created_at"),
+            Some("2026-11-30T09:00:00")
+        );
+        assert_eq!(get_str(&items[0], "status"), Some("open"));
+        let decided = vec![item("goal-1", "dismissed", "2026-11-29T08:00:00")];
+        let items = merge(&decided, Some(&fresh), "2026-11-30T09:00:00", false).unwrap();
+        assert_eq!(items, decided);
+        assert_eq!(open_counts(&items), (0, 0));
+    }
+}

@@ -1512,6 +1512,37 @@ fn changes(args: &Parsed, files: &Files) -> Option<Outcome> {
     if args.flag("fetch") {
         return None;
     }
+    let (old_text, text) = snapshot_check(&files.root, files.vault)?;
+    if old_text.as_deref() != Some(text.as_str()) {
+        if files.vault.store().encryption_enabled() {
+            // A sealed write differs on every run.
+            return None;
+        }
+        std::fs::create_dir_all(files.root.join("changes")).ok()?;
+        files
+            .vault
+            .store()
+            .write_text(&files.root.join("changes/snapshot.json"), &text)
+            .ok()?;
+    }
+    ok(
+        "no changes since the last check (the first run only records a baseline)\n".to_owned(),
+        0,
+    )
+}
+
+/// The check `changes.check(fetch=False)` makes when nothing changed:
+/// Some((the stored snapshot text, the text to store)), written by the
+/// caller only when they differ. None for a change (Python pivots), a
+/// plugin, or a snapshot Python would read another way.
+pub(crate) fn snapshot_check(
+    root: &std::path::Path,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<(Option<String>, String)> {
+    let files = &Files {
+        root: root.to_path_buf(),
+        vault,
+    };
     // An installed plugin adds ladders, companies and a tree hash.
     match std::fs::symlink_metadata(files.root.join("plugins.lock.json")) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -1526,8 +1557,7 @@ fn changes(args: &Parsed, files: &Files) -> Option<Outcome> {
         ("companies", &companies),
         ("pages", &none),
     ];
-    let folder = files.root.join("changes");
-    let path = folder.join("snapshot.json");
+    let path = files.root.join("changes/snapshot.json");
     let store = files.vault.store();
     let old_text = store.read_text(&path, None, false).ok()?;
     let prev = match &old_text {
@@ -1551,16 +1581,5 @@ fn changes(args: &Parsed, files: &Files) -> Option<Outcome> {
             .collect(),
     );
     let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
-    if old_text.as_deref() != Some(text.as_str()) {
-        if store.encryption_enabled() {
-            // A sealed write differs on every run.
-            return None;
-        }
-        std::fs::create_dir_all(&folder).ok()?;
-        store.write_text(&path, &text).ok()?;
-    }
-    ok(
-        "no changes since the last check (the first run only records a baseline)\n".to_owned(),
-        0,
-    )
+    Some((old_text, text))
 }

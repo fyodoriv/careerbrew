@@ -4085,6 +4085,36 @@ person types (`careerbrew` with no flags, a terminal stdout, a home with
 goals, projects, a feed or evidence) still runs in Python, so `start` is
 not delivered yet: the next step is to port `watch.run_cycle` and the
 terminal lines (`say`, the inbox, stale sources, the telemetry question).
+
+**rust-29f, the start's refresh (2026-12-03, #452).** A plain
+`careerbrew start` (with or without `--no-watch` and `--no-web`) now runs
+its refresh in Rust (`steps/rust29f_refresh.rs`, cases in
+`crates/cbcli/tests/step_rust29f.rs`), in the homes rust-28j serves. In
+such a home every source has nothing to read: each source that runs takes
+its locks and emits its row, `changes` records its baseline, and
+`day/cursors.json` is checkpointed after each one; the wall-clock throttle
+(`MIN_GAP_S`) and a stored pause are read as Python reads them. When
+today's log is missing, the rebuild runs: `work.project`, the inbox merge
+with the goal proposal for the top promotion gap, the day log, the
+sent-update locks, and the inbox notice (`last_inbox`, and the `osascript`
+pop-up unless `CAREERBREW_NOTIFY=off`). Then `notify.check` (off by
+default), `day.cycle` with this process's CPU time and peak RSS, and the
+cycle stats in `day/watch.json`. The page adds the refresh step and lists
+an open goal proposal; `--no-refresh` now counts a stored one too. The
+inbox merge runs again under `day/inbox.lock` on the items stored then, as
+`inbox._merge` does, so a watcher that rebuilds at the same time loses
+nothing; the CPU history is appended inside the locked state update. The
+parity cases mask only the wall-clock and usage values (a masked number
+keeps its integer or float form), and cover a start after the gap with
+aged cursors and an inbox notice through a fake `osascript`. This serves
+only fresh homes, so `start` is still not delivered: the usual run of a
+real home still runs in Python. Python still runs: a terminal stdout (the
+step lines, the inbox list, stale sources, the telemetry question); the
+watcher loop child; and every used home: a task list (its competency
+questions and agent-task proposals), a feed, evidence, projects (the
+research refresh and source proposals), goals, plugins or connectors, a
+stored open question or a proposal of another kind, a sent update, a
+changed snapshot (the pivot), and a cursor in another form.
 The parity cases run the native side with a Python that runs only the
 watcher and server children, so a hand-over of the start fails them.
 
