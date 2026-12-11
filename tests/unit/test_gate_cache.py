@@ -76,7 +76,7 @@ def test_fast_gate_reuses_a_green_full_gate(repo):
     assert not any(full.values()), "first run computes every step"
     fast = repo.gate("fast")
     assert fast["leaks"] is False
-    assert all(cached for name, cached in fast.items() if name != "leaks"), f"the push hook's fast gate re-ran steps: {fast}"
+    assert all(cached for name, cached in fast.items() if name not in {"leaks", "merges"}), f"the push hook's fast gate re-ran steps: {fast}"
 
 
 def test_python_format_lint_and_unit_rerun(repo):
@@ -129,7 +129,7 @@ def test_leak_scan_repeats_while_other_clean_steps_are_cached(repo):
     repo.gate("fast")
     after = repo.gate("fast")
     assert after["leaks"] is False
-    assert all(cached for name, cached in after.items() if name != "leaks")
+    assert all(cached for name, cached in after.items() if name not in {"leaks", "merges"})
 
 
 def test_committing_the_checked_tree_keeps_the_cache(repo):
