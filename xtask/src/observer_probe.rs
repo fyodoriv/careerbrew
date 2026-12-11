@@ -1063,7 +1063,7 @@ else:
         let probes: Vec<_> = docker.calls.iter().filter(|c| c["argv"] == info).collect();
         assert_eq!(probes.len(), 4);
         assert_eq!(probes[3]["owner_cause"], "Deadline");
-        assert_eq!(probes[3]["execution"]["wait_signal"], libc::SIGKILL);
+        assert_eq!(probes[3]["execution"]["actual_wait_signal"], libc::SIGKILL);
         assert!(docker.calls.iter().all(|c| c["argv"][0] != "start"));
         assert!(
             result.is_err(),
