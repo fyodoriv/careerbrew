@@ -100,41 +100,102 @@ function cardGaps(page: Page): Promise<number[]> {
   });
 }
 
+interface LoadingSample {
+  view: string;
+  open: number;
+  hashMs: number | null;
+  labelMs: number;
+  baselineMs: number;
+  timeOrigin: number;
+}
+
+// Click a sidebar link and time the browser's hashchange delivery and the first visible loading label on the
+// browser clock. `baselineMs` appends and lays out a hidden node in the same page, so a slow-runner miss can be
+// compared with the page's own layout cost. A 0 ms timer resolves after the queued hashchange task, even when
+// the label commits before it.
+function measureLoading(page: Page, id: string, view: string, open: number): Promise<LoadingSample> {
+  return page.evaluate(({ id, view, open }) => new Promise<LoadingSample>((resolve) => {
+    const main = document.querySelector("main")!;
+    const link = document.querySelector<HTMLAnchorElement>(`nav a[href="#/${id}"]`)!;
+    const probe = document.createElement("span");
+    probe.textContent = " ";
+    probe.style.cssText = "position:absolute;visibility:hidden";
+    const baselineStart = performance.now();
+    main.appendChild(probe);
+    probe.getBoundingClientRect();
+    probe.remove();
+    const baselineMs = performance.now() - baselineStart;
+    let hashMs: number | null = null;
+    const onHash = () => { hashMs = performance.now() - opened; };
+    window.addEventListener("hashchange", onHash, { capture: true, once: true });
+    const observer = new MutationObserver(() => {
+      const label = [...main.querySelectorAll<HTMLElement>(".skeleton-label")].find((e) =>
+        /^Loading .+…/.test(e.textContent ?? "") && e.getBoundingClientRect().height > 0 && getComputedStyle(e).visibility === "visible");
+      if (!label) return;
+      const labelMs = performance.now() - opened;
+      observer.disconnect();
+      window.setTimeout(() => {
+        window.removeEventListener("hashchange", onHash, true);
+        resolve({ view, open, hashMs, labelMs, baselineMs, timeOrigin: performance.timeOrigin });
+      }, 0);
+    });
+    observer.observe(main, { childList: true, subtree: true, characterData: true, attributes: true });
+    const opened = performance.now();
+    link.click();
+  }), { id, view, open });
+}
+
+function recordLoading(sample: LoadingSample, readsBeforeLabel: number): string {
+  const line = `US-58 ${sample.view} #${sample.open}: click to hashchange ${sample.hashMs?.toFixed(1) ?? "pending"} ms, `
+    + `click to loading label ${sample.labelMs.toFixed(1)} ms, same-page layout ${sample.baselineMs.toFixed(1)} ms, `
+    + `api reads before label ${readsBeforeLabel}`;
+  if (process.env.CAREERBREW_US58_RECORD) appendFileSync(process.env.CAREERBREW_US58_RECORD, `${line}\n`);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${line}\n`);
+  return line;
+}
+
 for (const v of VIEWS) {
   test(`${v.name}: loading label at once, an error with Retry, the last data on a reload, gaps between cards`, async ({ page }) => {
     const reads = await holdReads(page);
     const start = v.id === "goals" ? "review" : "goals";  // another view first: this one is not in the page's memory yet
+    const apiReads: number[] = [];
+    page.on("request", (req) => {
+      if (new URL(req.url()).pathname === `/api/${v.id}`) apiReads.push(req.timing().startTime);
+    });
     await page.goto(`/#/${start}&token=${TOKEN}`);
     await expect(page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: v.name, exact: true })).toBeVisible();
     await expect(page.locator("main .skeleton")).toHaveCount(0);
 
     // 1. Loading: a visible "Loading …" label within 100 ms of opening the view.
     reads.hold();
-    const timing = await page.evaluate((id) => new Promise<{ labelMs: number; hashMs: number | null }>((resolve) => {
-      const main = document.querySelector("main")!;
-      const link = document.querySelector<HTMLAnchorElement>(`nav a[href="#/${id}"]`)!;
-      let hashMs: number | null = null;
-      const onHash = () => { hashMs = performance.now() - opened; };
-      window.addEventListener("hashchange", onHash, { capture: true, once: true });
-      const observer = new MutationObserver(() => {
-        const label = [...main.querySelectorAll<HTMLElement>(".skeleton-label")].find((e) =>
-          /^Loading .+…/.test(e.textContent ?? "") && e.getBoundingClientRect().height > 0 && getComputedStyle(e).visibility === "visible");
-        if (!label) return;
-        const labelMs = performance.now() - opened;
-        observer.disconnect();
-        window.removeEventListener("hashchange", onHash, true);
-        resolve({ labelMs, hashMs });
-      });
-      observer.observe(main, { childList: true, subtree: true, characterData: true, attributes: true });
-      const opened = performance.now();
-      link.click();
-    }), v.id);
-    const sample = `US-58 ${v.name}: click to hashchange ${timing.hashMs?.toFixed(1) ?? "pending"} ms, click to loading label ${timing.labelMs.toFixed(1)} ms`;
-    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${sample}\n`);
+    const samples: { timing: LoadingSample; line: string }[] = [];
+    const take = async (open: number) => {
+      const before = apiReads.length;
+      const timing = await measureLoading(page, v.id, v.name, open);
+      const readsBeforeLabel = apiReads.slice(before).filter((t) => t <= timing.timeOrigin + timing.labelMs).length;
+      samples.push({ timing, line: recordLoading(timing, readsBeforeLabel) });
+    };
+    await take(1);
     await expect(page.locator("main .skeleton-label").first()).toBeVisible();
     await expect(page.locator("main .skeleton-label").first()).toHaveText(/^Loading .+…/);
-    const budget = process.env.CI ? 300 : 100;
-    expect(timing.labelMs, sample).toBeLessThan(budget);
+
+    if (v.id === "goals") {
+      // Issue #311: 20 cold-cache opens of Goals. Leaving before the held read answers drops it without caching,
+      // so every open mounts Goals with an empty memory cache, as on the first visit.
+      for (let open = 2; open <= 20; open++) {
+        await page.evaluate(() => { window.location.hash = "#/review"; });
+        await expect(page.locator("main .skeleton-label").first()).toHaveText(/^Loading metrics…/);
+        reads.release("pass");
+        await expect(page.locator("main .skeleton")).toHaveCount(0);
+        await expect(page.getByText(/estimate_ratio/).first()).toBeVisible();
+        reads.hold();
+        await take(open);
+      }
+      for (const { timing, line } of samples) expect(timing.labelMs, line).toBeLessThan(100);
+    } else {
+      // Other views keep the 3x CI hang guard; the product target is 100 ms (300 ms on hosted CI).
+      expect(samples[0].timing.labelMs, samples[0].line).toBeLessThan(process.env.CI ? 300 : 100);
+    }
 
     // 2. Errors: each block that failed says why, with the fix and Retry; the page keeps its title.
     reads.release("fail");
