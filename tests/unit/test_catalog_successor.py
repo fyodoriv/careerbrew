@@ -3,7 +3,6 @@
 import hashlib
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -28,48 +27,65 @@ def test_rebuild_after_main_gains_a_successor(tmp_path):
     def run(*args, check=True):
         return subprocess.run(args, cwd=tmp_path, env=env, capture_output=True, text=True, check=check)
 
-    pointer = Path("xtask/src/capture_actions.rs")
     consumer = Path("xtask/src/verify.rs")
-
-    def save_base(message):
-        run("git", "add", "-f", str(pointer), str(consumer))
-        run("git", "commit", "-m", message)
 
     run("git", "init", "-b", "main")
     run("git", "config", "user.name", "Fixture")
     run("git", "config", "user.email", "fixture@example.com")
-    save_base("initial catalog")
-    run("git", "switch", "-c", "feature")
-    # This consumer still points to the feature's original successor when main gets another.
-    verifier = tmp_path / consumer
-    original = verifier.read_text()
-    changed, replacements = re.subn(r"http-reference-[a-z0-9-]+-v[0-9]+\.json", "http-reference-branch-v99.json", original)
-    assert replacements == 1
-    verifier.write_text(changed)
-    save_base("branch catalog pointer")
-    run("git", "switch", "main")
+    run("git", "add", ".")
+    run("git", "commit", "-m", "initial catalog")
     cli = tmp_path / "src/careerbrew/cli.py"
     initial = cli.read_text()
     help_text = "create the private data folder from examples"
-    assert initial.count(help_text) == 1
     script = [sys.executable, "scripts/catalog-successor.py"]
+    manifest = tmp_path / "docs/plans/2026-11-04-rust-activation-manifest.tsv"
+    main_node = "node\tcli.main\trust-26\tsrc/careerbrew/cli.py\t"
 
-    cli.write_text(initial.replace(help_text, "synthetic main help"))
+    def anchor():
+        return int(next(line.removeprefix(main_node) for line in manifest.read_text().splitlines() if line.startswith(main_node)))
+
+    original_anchor = anchor()
+
+    def add_action(source, topic, before):
+        assert source.count(before) == 1
+        return source.replace(before, f'    add(sub, "{topic}", cmd_init, "synthetic action")\n' + before)
+
+    feature = add_action(initial, "fixture-feature", '    tl = sub.add_parser("telemetry"')
+    main = add_action(initial, "fixture-main", '    mt = sub.add_parser("metrics"')
+    run("git", "switch", "-c", "feature")
+    cli.write_text(feature.replace(help_text, "synthetic feature help"))
+    run(*script, "branch", "--base", "main")
+    run("git", "add", ".")
+    run("git", "commit", "-m", "feature gains an action")
+    run("git", "switch", "main")
+    cli.write_text(main.replace(help_text, "synthetic main help"))
     run(*script, "first", "--base", "main")
-    save_base("main gains a successor")
+    run("git", "add", ".")
+    run("git", "commit", "-m", "main gains an action")
     files = list((tmp_path / FIXTURES).glob("*-reference-first-v*.json"))
     assert len(files) == 2
     frozen = {p: hashlib.sha256(p.read_bytes()).digest() for p in files}
     run("git", "switch", "feature")
     assert run("git", "merge", "main", check=False).returncode == 1
-    assert "<<<<<<<" in verifier.read_text()
-    cli.write_text(cli.read_text().replace("synthetic main help", "synthetic feature help") + "\n")
-    result = run(*script, "second", "--base", "main")
-    actions, http = sorted((tmp_path / FIXTURES).glob("*-reference-second-v*.json"))
+    verifier = tmp_path / consumer
+    assert "<<<<<<<" in verifier.read_text() and "<<<<<<<" in cli.read_text()
+    cli.write_text(add_action(main, "fixture-feature", '    tl = sub.add_parser("telemetry"').replace(help_text, "synthetic feature help"))
+    run("git", "add", "src/careerbrew/cli.py")
+    result = run(*script, "combined", "--base", "main")
+    actions, http = sorted((tmp_path / FIXTURES).glob("*-reference-combined-v*.json"))
     assert str(actions.relative_to(tmp_path)) in result.stdout
     assert http.name in verifier.read_text() and "<<<<<<<" not in verifier.read_text()
     assert int(actions.stem.rsplit("-v", 1)[1]) == int(files[0].stem.rsplit("-v", 1)[1]) + 1
     rows = json.loads(actions.read_text())
+    names = [row["name"] for row in rows]
+    routes = (tmp_path / "config/native-routes.txt").read_text().splitlines()
+    for name in ("fixture-main", "fixture-feature"):
+        assert names.count(name) == 1 and routes.count(f"{name} python") == 1
+    previous = json.loads(next(p for p in files if p.name.startswith("actions")).read_text())
+    assert len(rows) == len(previous) + 1
+    assert f"rows.as_array().unwrap().len(), {len(rows)});" in (tmp_path / "crates/cbcli/tests/cli.rs").read_text()
+    assert anchor() == original_anchor + 2
+    assert cli.read_text().splitlines()[anchor() - 1].startswith("def main(")
     assert rows[0]["help"] == "synthetic feature help"
     assert rows == json.loads((tmp_path / "crates/cbcli/registry/registry.json").read_text())["rows"]
     assert all(hashlib.sha256(p.read_bytes()).digest() == digest for p, digest in frozen.items())
