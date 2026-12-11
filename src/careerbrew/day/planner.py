@@ -24,7 +24,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
-from .. import calendar, events, goals, paths, store
+from .. import calendar, events, goals, paths, store, team_settings
 from ..work import feed, priorities, projects, promo
 from . import results
 
@@ -45,7 +45,8 @@ class Block:
 
 def settings() -> dict[str, Any]:
     s = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
-    return {"work_start": s.get("work_start", "09:00"), "work_end": s.get("work_end", "17:30"), **s}
+    inherited = {key: value for key, (value, _) in team_settings.layers(s.get("selected_team")).items()}
+    return {"work_start": "09:00", "work_end": "17:30", **inherited, **s}
 
 
 def _at(day: date, hhmm: str) -> datetime:

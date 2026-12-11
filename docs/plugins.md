@@ -55,7 +55,9 @@ team-b:
   work_start: "10:00"
 ```
 
-Installation checks the file structure. Team selection and applying these values are pending in issue #418.
+Run `careerbrew settings team team-a` to select a unique team from the installed plugins. For schedules, core defaults apply first, followed by plugin defaults, the selected team, and personal overrides. Use `careerbrew config unset work_start` to return to the inherited value. A rejected selection preserves the previous team.
+
+Supported schedule keys are `work_start`, `work_end`, `work_days`, `work_wrap_minutes`, `standup_time`, `standup_days`, `standup_minutes`, `standup_tz`, and `standup_window`.
 
 ## Guarantees
 

@@ -33,3 +33,26 @@ def test_invalid_team_reference(tmp_path, ref):
     (tmp_path / "teams.yaml").write_text("team-a: {}")
     with pytest.raises(plugins.PluginError, match="team_settings"):
         plugins.validate_manifest({"name": "example-plugin", "version": "1", "team_settings": ref}, root)
+
+
+def test_select_switch_and_override_schedule(home, tmp_path, capsys):
+    from careerbrew import config
+    from careerbrew.day import planner
+
+    root = tmp_path / "example-plugin"
+    root.mkdir()
+    (root / plugins.MANIFEST).write_text("name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {work_start: '08:00'}\n")
+    (root / "teams.yaml").write_text("team-a: {work_start: '07:30'}\nteam-b: {work_start: '10:30'}\n")
+    assert config.get("work_start") == "09:00"
+    assert main(["plugin", "add", str(root)]) == 0
+    assert config.get("work_start") == "08:00"
+    assert main(["settings", "team", "team-a"]) == 0
+    assert planner.settings()["work_start"] == "07:30"
+    config.set_value("work_start", "09:00")
+    assert main(["settings", "team", "team-b"]) == 0
+    assert config.get("work_start") == "09:00"
+    config.unset("work_start")
+    assert main(["settings", "team", "missing"]) != 0
+    output = capsys.readouterr()
+    assert "fix:" in output.out + output.err
+    assert config.get("work_start") == "10:30"
