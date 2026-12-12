@@ -31,8 +31,7 @@ git rev-list --count --since='7 days ago' HEAD -- crates/ xtask/ Cargo.toml Carg
 **Success.** At most six commits over four weeks (at least an 80% reduction
 from the 30.49 expected at the prior rate). **Pivot.** At 16 or more commits
 (under 50% reduction), identify what drove the work and review it with the owner.
-**Anchor.** Revamp plan Phase 0, lever L4, projected-cut table, careerbrew row
-([issue #547](https://github.com/fyodoriv/careerbrew/issues/547)).
+**Anchor.** Revamp plan Phase 0, lever L4, projected-cut table, careerbrew row (issue #547).
 
 ## Contents
 
