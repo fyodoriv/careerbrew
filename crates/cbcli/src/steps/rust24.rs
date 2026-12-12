@@ -540,6 +540,9 @@ fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if args.flag("active") && args.flag("all") {
         return None;
     }
+    if args.text("status").is_some() && (args.flag("active") || args.flag("all")) {
+        return None;
+    }
     let vault = vault_context()?;
     let store = vault.store();
     let settings = read_map(&store, &ctx.root.join("settings.yaml"))?;
@@ -555,6 +558,9 @@ fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     make_dirs(&ctx.root, &["work"])?;
     if args.flag("json") {
         return said("[]\n".to_owned(), 0);
+    }
+    if args.text("status") == Some("inactive") {
+        return said("no inactive projects\n".to_owned(), 0);
     }
     said(
         "no projects yet: careerbrew work project add <name>\n".to_owned(),

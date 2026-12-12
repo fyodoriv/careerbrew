@@ -62,6 +62,13 @@
     "Practice: button Retry": "blocks.spec.ts › Practice: loading label at once, an error with Retry, the last data on a reload, gaps between cards",
     "Practice: button Show answer (Space)": "app.spec.ts › Practice: recall, reveal, grade with keys, and the next card appears",
     "Practice: form submits \"Report\"": "inputs.spec.ts › Practice: Hard, Good, and Easy each grade the card, and its explanation takes a report",
+    "Projects: button Cancel": "projects.spec.ts › Projects: deactivate with a required reason, list filters agree, and Activate restores the project",
+    "Projects: button Next": "order-paging.spec.ts › Projects: each list longer than its page shows one page, Showing 1–N of M, and Next",
+    "Projects: button Pause project": "projects.spec.ts › Projects: deactivate with a required reason, list filters agree, and Activate restores the project",
+    "Projects: button Previous": "order-paging.spec.ts › Projects: each list longer than its page shows one page, Showing 1–N of M, and Next",
+    "Projects: button Retry": "projects.spec.ts › Projects: loading, error with Retry, cached reload, and comfort budget",
+    "Projects: form submits \"Pause project\"": "projects.spec.ts › Projects: deactivate with a required reason, list filters agree, and Activate restores the project",
+    "Projects: textbox Reason for pausing billing": "projects.spec.ts › Projects: deactivate with a required reason, list filters agree, and Activate restores the project",
     "Practice: textbox What is wrong": "inputs.spec.ts › Practice: Hard, Good, and Easy each grade the card, and its explanation takes a report",
     "Reports: button Retry": "blocks.spec.ts › Reports: loading label at once, an error with Retry, the last data on a reload, gaps between cards",
     "Review: button Retry": "blocks.spec.ts › Review: loading label at once, an error with Retry, the last data on a reload, gaps between cards",
@@ -271,6 +278,21 @@
       "match": "^Work: button (Move up|Move down|Remove from ranking|Put back): .+$",
       "test": "active-now.spec.ts › Work: ranked projects come first in Projects with a rank badge, and Down there reorders both lists",
       "why": "one per ranked project in Active now, named after it"
+    },
+    {
+      "match": "^Projects: button Activate .+$",
+      "test": "projects.spec.ts › Projects: deactivate with a required reason, list filters agree, and Activate restores the project",
+      "why": "one per inactive project, named after it"
+    },
+    {
+      "match": "^Projects: button Deactivate .+$",
+      "test": "projects.spec.ts › Projects: deactivate with a required reason, list filters agree, and Activate restores the project",
+      "why": "one per active project, named after it"
+    },
+    {
+      "match": "^Projects: textbox Reason for pausing .+$",
+      "test": "projects.spec.ts › Projects: a refused deactivation keeps the reason and shows the CLI error",
+      "why": "one per active project whose deactivation form is open, named after it"
     }
   ]
 }

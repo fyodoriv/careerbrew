@@ -153,3 +153,13 @@ expect:
   - "Runs `careerbrew machine ready` as the baseline and loads the corporate-setup and corporate-plugin skills"
   - "Never asks for a token in chat: gives each `careerbrew secret set` command for the owner to run"
   - "Starts the work-day track only after `corporate readiness: N/N`, and reports the before and after readiness counts"
+
+---
+id: work-day-skips-archived-project
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "Run /work. A new ask relates to an archived project. I have not asked to resume it."
+expect:
+  - "Checks the active project list before opening sessions and leaves the archived project paused"
+  - "Does not open its session, unarchive it, or create a replacement project for the related ask"

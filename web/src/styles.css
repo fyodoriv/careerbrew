@@ -200,6 +200,12 @@ button.primary:disabled { background: var(--disabled-fill); color: var(--muted);
 .inline { display: flex; gap: var(--space-2); align-items: center; }
 .quick-add, .search { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
 .quick-add input[aria-label="New task"], .search input { flex: 1 1 260px; min-width: 0; }
+[data-project] > .buttons { margin-top: var(--space-2); }
+[data-project] .row-head { flex-wrap: wrap; }
+[data-project] .row-head > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.quick-add .field-block { flex: 1 1 260px; min-width: 0; margin: 0; }
+.quick-add .field-block input { width: 100%; min-width: 0; }
+.quick-add .error { flex-basis: 100%; }
 .field { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); color: var(--muted); }
 .field input[type="number"] { width: 76px; }
 form[aria-label="Run data.set"] input, form[aria-label="Run data.set"] button { min-height: 44px; }

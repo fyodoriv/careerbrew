@@ -114,7 +114,7 @@ TIERS = frozenset({"personal", "corporate", "dream", "target", "practice"})
 VIEW_ROUTES = frozenset(
     """today focus feed.asks week daylog daylog.day work priority agents jobs jobs.search interviews interviews.company overview inbox
     checklist standup actions review setup cards library library.page teach drill goals mistakes exercises reports
-    reports.page promises indie""".split()
+    reports.page promises indie work.projects""".split()
 )
 # A data-changing web control, by route name (`server._act_route`): the id in its path (an ask, a promise) never leaves.
 WEB_ACTS = frozenset(

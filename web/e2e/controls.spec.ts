@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
-import { OUT, TOKEN } from "../playwright.config";
+import { NOW, OUT, TOKEN } from "../playwright.config";
 import { runOwnedVisit, trackPageErrors } from "./controls-route-owner";
 
 // The control inventory (US-72): every input, select, textarea, checkbox, button, form, and button-styled link in
@@ -88,6 +88,7 @@ interface Visit { view: string; state: string; hash: string; ready: (page: Page)
 const RANKED = { projects: [{ name: "billing", rank: 1, match: ["*billing*"], open_tasks: 1, today: 0 }, { name: "ledger", rank: 2, match: ["ledger"], open_tasks: 0, today: 0 }] }; // the seed ranks nothing (US-81)
 // One synthetic job-switch answer (careerbrew.jobs.center.switch). Its study week starts a week from now.
 const SOON = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+const PAST = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
 const SWITCH_ROW = {
   company: "Northwind", rank: 1, score: 9, canada: "yes", fit: { pay: 2, ai: 2, dev: 2, world: 1, remote: 2 }, pay_known: true, role: "Staff Engineer",
   fit_note: "", where_remote: "North America", canada_label: "Job post", canada_note: "", evidence: "Remote in Canada", when: "Top pick", pay: "US$240k",
@@ -259,6 +260,28 @@ const VISITS: Visit[] = [
     } },
   { view: "Work", state: "as seeded", hash: "work", ready: heading(/Promotion case/) },
   { view: "Work", state: "two ranked projects", hash: "work", ready: heading("Active now"), before: (_page, ctx) => ctx.patch("**/api/priority", () => RANKED) },
+  { view: "Projects", state: "as seeded", hash: "work/projects", ready: heading(/^Active \(\d+\)$/) },
+  {
+    view: "Projects", state: "more active projects than a page, an inactive project, a deactivation form open", hash: "work/projects", ready: heading(/^Active \(\d+\)$/),
+    before: (_page, ctx) => ctx.patch("**/api/work/projects", (d) => ({
+      projects: [
+        ...(d.projects as object[]),
+        ...Array.from({ length: 8 }, (_, i) => ({ name: `extra-active-${i}`, title: "", group: "", parent: "", status: "active", status_reason: "", status_since: PAST, last_update: null, sources: 0, stale: 0 })),
+        { name: "paused-synthetic", title: "Paused synthetic", group: "q4", parent: "", status: "inactive", status_reason: "archived", status_since: NOW.slice(0, 10), last_update: null, sources: 0, stale: 0 },
+      ],
+    })),
+    after: async (page) => {
+      await page.getByRole("button", { name: "Deactivate billing" }).click();
+      await expect(page.getByLabel("Reason for pausing billing")).toBeVisible();
+    },
+  },
+  {
+    view: "Projects", state: "the read failed", hash: "work/projects", ready: retry,
+    before: async (page, ctx) => {
+      await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("careerbrew-cache")).forEach((k) => sessionStorage.removeItem(k)));
+      await ctx.fail("**/api/work/projects");
+    },
+  },
   { view: "Review", state: "as seeded", hash: "review", ready: heading("Outcome metrics") },
   { view: "Reports", state: "as seeded", hash: "reports", ready: heading(/Run pages \(\d+\)/) },
   { view: "Actions", state: "as seeded", hash: "actions", ready: heading(/Actions \(\d+\)/) },

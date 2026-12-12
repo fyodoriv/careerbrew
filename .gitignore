@@ -297,6 +297,7 @@ __pycache__/
 !/xtask/tests/fixtures/capture/actions-reference-career-gains-v12.json
 !/xtask/tests/fixtures/capture/actions-reference-career-ops-v13.json
 !/xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json
+!/xtask/tests/fixtures/capture/actions-reference-project-status-v15.json
 !/xtask/tests/fixtures/capture/observer/
 /xtask/tests/fixtures/capture/observer/*
 !/xtask/tests/fixtures/capture/observer/sitecustomize.py
@@ -324,6 +325,7 @@ __pycache__/
 !/xtask/tests/fixtures/capture/http-reference-career-gains-v12.json
 !/xtask/tests/fixtures/capture/http-reference-career-ops-v13.json
 !/xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json
+!/xtask/tests/fixtures/capture/http-reference-project-status-v15.json
 
 !/xtask/tests/capture_data.rs
 !/xtask/tests/capture_data_cli.rs

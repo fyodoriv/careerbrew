@@ -1027,7 +1027,7 @@ export function WorkView() {
           </Section>
           <ActiveNow onChange={q.reload} />
           <AgentActivity />
-          <Section title="Projects" block="projects" action={<a className="small" href="#/actions/work.project.import">Import a sheet</a>}>
+          <Section title="Projects" block="projects" action={<span className="buttons"><a className="small" href="#/work/projects">Active &amp; inactive</a> <a className="small" href="#/actions/work.project.import">Import a sheet</a></span>}>
             {d.projects?.length ? (
               <Paged id="projects" rows={d.projects} size={PAGE_SIZE.projects} noun="projects">
               {(rows) => <ol className="rows">{rows.map((p) => (

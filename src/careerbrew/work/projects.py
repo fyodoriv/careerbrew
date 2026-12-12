@@ -13,7 +13,10 @@ Record: `<data root>/work/projects.yaml` (encrypted at rest like every data file
       parent: <name>           # the project this one belongs to
       links: [<name>]          # related projects
       proposed: [{kind, ref, title, parent, via}]  # sources research or the memory file found; the inbox asks (issue #147)
-      archived_at: ISO UTC     # set by `work project archive`: not watched, never stale (issue #172)
+      archived_at: ISO UTC     # set by `work project archive` or `deactivate`: not watched, never stale (issue #172)
+      status: active | inactive  # default active; inactive refuses session opens (issue #520)
+      status_reason: one line  # why the project is inactive ("archived" for `archive`); business data
+      status_since: YYYY-MM-DD # when the project entered its current status (legacy records: archived_at or created_at)
       updates: [{at: ISO UTC, kind, text}]  # the last UPDATES_KEPT changes an agent saw, newest last (issue #172)
       kind: prep               # optional: it prepares the owner for an event; done only after its readiness gate (issue #276)
       event_on: YYYY-MM-DD     # a prep project's event day: that day's plan starts with its open gates
@@ -228,8 +231,27 @@ def label(value: str, what: str, limit: int) -> str:
     return value
 
 
+def status_fields(p: dict[str, Any], *, business: bool = False) -> dict[str, str]:
+    """Project status for current and legacy records. A free-text reason requires business access."""
+    archived = str(p.get("archived_at") or "")[:10]
+    status = "inactive" if archived else str(p.get("status") or "active")
+    reason = str(p.get("status_reason") or ("archived" if archived else ""))
+    since = str(p.get("status_since") or (archived or str(p.get("created_at") or ""))[:10])[:10]
+    return {"status": status, "status_reason": reason if business or reason == "archived" else "", "status_since": since}
+
+
+def overlaps_inactive(name: str, parent: str) -> bool:
+    words = {w for w in name.split("-") if w}
+    parent = "" if parent == CLEAR else parent.strip()
+    return any(
+        record.get("kind") != "promise" and status_fields(record)["status"] == "inactive" and (bool(words.intersection(w for w in existing.split("-") if w)) or bool(parent and parent in (existing, record.get("parent"))))
+        for existing, record in _load().items()
+    )
+
+
 def new_record(stale_after: str | int = DEFAULT_STALE_DAYS) -> dict[str, Any]:
-    return {"incarnation_id": uuid.uuid4().hex, "created_at": _now().isoformat(timespec="seconds"), "memory": "", "stale_after_days": parse_days(stale_after), "sources": [], "tasks": []}
+    created_at = _now().isoformat(timespec="seconds")
+    return {"incarnation_id": uuid.uuid4().hex, "created_at": created_at, "status": "active", "status_reason": "", "status_since": created_at[:10], "memory": "", "stale_after_days": parse_days(stale_after), "sources": [], "tasks": []}
 
 
 def session_record(name: str) -> tuple[dict[str, Any], dict[str, Any], bool]:
@@ -620,7 +642,7 @@ def show(name: str) -> dict[str, Any]:
     return {"name": name, "memory": p.get("memory", ""), "stale_after_days": limit, "sources": rows, "proposed": p.get("proposed", []), "tasks": [open_ids[t] for t in p["tasks"] if t in open_ids], "prep": readiness(name, p), **related}
 
 
-def list_rows() -> list[dict[str, Any]]:
+def list_rows(*, business: bool = False) -> list[dict[str, Any]]:
     now = _now()
     local_day = calendar.now().date()
     out = []
@@ -640,6 +662,7 @@ def list_rows() -> list[dict[str, Any]]:
                 "parent": p.get("parent", ""),
                 "links": list(p.get("links") or []),
                 "archived": bool(p.get("archived_at")),
+                **status_fields(p, business=business),
                 "quiet_until": p.get("quiet_until", ""),
                 "quiet": _quiet_record(p, local_day),
                 "prep": readiness(name, p),
@@ -738,17 +761,30 @@ def stale_sources() -> list[dict[str, Any]]:
 
 
 @_writes
-def archive(name: str, on: bool = True, force: bool = False) -> None:
+def archive(name: str, on: bool = True, force: bool = False, *, reason: str = "archived", project_only: bool = False) -> None:
     """Archive a project: it leaves the watch list, the watcher's memory sync, and the stale sources. `on=False` watches it again.
 
     A prep project is done only when its readiness gate passes (issue #276): archiving one with open gates is refused,
     unless `force` (the event was cancelled)."""
     projects = _load()
-    r = readiness(name, _get(projects, name))
+    record = _get(projects, name)
+    if project_only and record.get("kind") == "promise":
+        raise ProjectError("use the promise commands to change a commitment")
+    if on:
+        reason = reason.strip()
+        if not reason or len(reason) > 500 or len(reason.splitlines()) != 1:
+            raise ProjectError("give a one-line reason of 1 to 500 characters")
+    r = readiness(name, record)
     if on and r and not r["ready"] and not force:
         todo = [g for g in r["gates"] if not g["done"]]
         raise ProjectError(f"{name} is not ready: {len(todo)} of {len(GATES)} gate(s) open ({', '.join(g['gate'] for g in todo)}); fix: {todo[0]['fix']} (the event was cancelled? archive it with --force)")
-    _put(_get(projects, name), "archived_at", _now().isoformat(timespec="seconds") if on else "")
+    stamp = _now().isoformat(timespec="seconds")
+    previous = status_fields(record)
+    _put(record, "archived_at", record.get("archived_at") or stamp if on else "")
+    if record.get("kind") != "promise":
+        status = "inactive" if on else "active"
+        since = previous["status_since"] if previous["status"] == status else ""
+        record.update(status=status, status_reason=reason if on else "", status_since=since or stamp[:10])
     if projects[name].get("kind") == "promise":  # archived is closed (done, unless it said how); opened again is open
         pr = projects[name].setdefault("promise", {})
         if on:
@@ -1038,6 +1074,7 @@ def watch_list(active: bool = False, business: bool = False) -> list[dict[str, A
                 "group": p.get("group", ""),
                 "parent": p.get("parent", ""),
                 "archived": bool(p.get("archived_at")),
+                **status_fields(p, business=business),
                 "quiet_until": p.get("quiet_until", ""),
                 "quiet": _quiet_record(p, local_day),
                 "stale_after_days": limit,

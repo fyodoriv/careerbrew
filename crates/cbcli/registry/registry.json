@@ -2,7 +2,7 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 263
+  "rows": 265
  },
  "notes": {
   "terminal_only": {
@@ -3129,6 +3129,20 @@
    "help": "one line per active project: stale sources first; --json gives an agent each project's sources to watch",
    "args": [
     {
+     "name": "status",
+     "flag": "--status",
+     "kind": "choice",
+     "choices": [
+      "active",
+      "inactive",
+      "all"
+     ],
+     "required": false,
+     "many": false,
+     "help": "filter projects by status",
+     "default": null
+    },
+    {
      "name": "active",
      "flag": "--active",
      "kind": "flag",
@@ -3286,6 +3300,58 @@
    "terminal_only": null,
    "confirm": null,
    "agent_note": "agents: ask the quiz in chat (format, rubric, questions, logistics), then store only the counts; never write a question or an answer; after misses, re-quiz each miss and store that run"
+  },
+  {
+   "name": "work.project.deactivate",
+   "command": "careerbrew work project deactivate",
+   "help": "pause a project and record why",
+   "args": [
+    {
+     "name": "name",
+     "flag": null,
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "",
+     "default": null
+    },
+    {
+     "name": "reason",
+     "flag": "--reason",
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "why the project is inactive",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "work.project.activate",
+   "command": "careerbrew work project activate",
+   "help": "resume an inactive project",
+   "args": [
+    {
+     "name": "name",
+     "flag": null,
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
   },
   {
    "name": "work.project.unarchive",
@@ -9332,7 +9398,7 @@
   "drill list": "usage: careerbrew drill list [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "work": "usage: careerbrew work [-h]\n                       {collect,project,priority,feed,live,promise,agent,session,claim,team,standup,review-ask,focus,note,promo,gaps,plan,linkedin,task-set,impact,task,done}\n                       ...\n\npositional arguments:\n  {collect,project,priority,feed,live,promise,agent,session,claim,team,standup,review-ask,focus,note,promo,gaps,plan,linkedin,task-set,impact,task,done}\n    collect             collect evidence from git, gh, and plugins\n    project             track a project's sources and when each was last read\n    priority            rank your projects: the PM update, the plan, and Next\n                        step follow it\n    feed                one local store for Slack asks, PagerDuty pages,\n                        Outlook mail and meetings: triaged by rule, personal\n                        kept out\n    live                the live feed: pull every source, store, triage, a\n                        verdict per event, then mark the cycle (missing,\n                        invalid or stale required acquisition fails it)\n    promise             promises you made in sent messages (\"I'll look into\n                        it\"), tracked as projects until done\n    agent               background agents' progress, one event per step while\n                        they work; Work's Agent activity shows it live\n    session             project sessions: one long-lived agent session per\n                        project, reused all day, writing through careerbrew\n                        (issue #274)\n    claim               claims: a project session's expiring hold on a shared\n                        thread or draft; other sessions skip a claimed one\n                        (issue #274)\n    team                your team roster: teammates' work-feed events are\n                        worth a look, never noise\n    standup             what you did on each row you report on since the last\n                        standup: one page (out/standup.html) and the Standup\n                        view\n    review-ask          draft a review ask for a PR that names enough people\n                        for its required approvals (never fewer than 2; group\n                        handles do not count), each with what to review\n    focus               the most efficient action now, today, this week,\n                        month, quarter, year, and at this company, with why\n    note                record evidence no tool sees\n    promo               write the promotion doc\n    gaps                what is missing, by priority\n    plan                plan today's work\n    linkedin            public-safe LinkedIn Experience block from your\n                        results\n    task-set            change a task's impact, urgency, or hours (an accepted\n                        task starts at 3, 3, 1h)\n    impact              a task's impact as work happens: expected at the\n                        start, measured with evidence at delivery (issue #214)\n    task                add a task\n    done                mark a task done with actual hours\n\noptions:\n  -h, --help            show this help message and exit\n",
   "work collect": "usage: careerbrew work collect [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
-  "work project": "usage: careerbrew work project [-h]\n                               {add,set,import,source,check,reference,absorb,memory,rules,rules-set,sync,next,list,archive,gate,quiz,unarchive,remove,update,explain,prd,show}\n                               ...\n\npositional arguments:\n  {add,set,import,source,check,reference,absorb,memory,rules,rules-set,sync,next,list,archive,gate,quiz,unarchive,remove,update,explain,prd,show}\n    add                 create a project record\n    set                 change a project's title, group, parent, or links (the\n                        value none clears one)\n    import              add or update projects from a sheet: a CSV or JSON\n                        file, or a Google Sheets link\n    source              add a source: doc, tracker, repo, chat, memory, or url\n    check               stamp checked_at now on one source (by ref) or all\n    reference           mark a source reference-only: never read, never stale\n                        (links that open a sign-in page are references\n                        already)\n    absorb              add a link, file, task id, or #channel to a project\n                        and note what it says\n    memory              set the project's memory path (where absorb and\n                        checkup write notes)\n    rules               read a project's standing session rules\n    rules-set           replace or clear a project's standing session rules\n    sync                read each changed project memory file into its project\n                        (links, trackers, status), and write matching work\n                        items there as dated notes (the watcher does it each\n                        cycle)\n    next                link a work task as a next step\n    list                one line per active project: stale sources first;\n                        --json gives an agent each project's sources to watch\n    archive             stop watching a project: off the list and the watcher,\n                        never stale; the record and notes stay (a prep project\n                        only once ready)\n    gate                mark a prep project's gate done: tool (tried it hands-\n                        on), links <ref>... (you read these links), or\n                        questions (your own questions are ready)\n    quiz                store a prep project's quiz result, counts only:\n                        questions asked and missed (misses are re-quizzed)\n    unarchive           watch an archived project again\n    remove              delete a project's record (needs --yes); its memory\n                        file and tasks stay\n    update              note one project change or approval (the Work view\n                        shows the latest)\n    explain             write a layered, cited explanation outline, or --check\n                        a filled one\n    prd                 write a PRD outline (requirements, decisions,\n                        estimates in dev weeks), or --check a filled one\n    show                sources stalest first, then next steps\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "work project": "usage: careerbrew work project [-h]\n                               {add,set,import,source,check,reference,absorb,memory,rules,rules-set,sync,next,list,archive,gate,quiz,deactivate,activate,unarchive,remove,update,explain,prd,show}\n                               ...\n\npositional arguments:\n  {add,set,import,source,check,reference,absorb,memory,rules,rules-set,sync,next,list,archive,gate,quiz,deactivate,activate,unarchive,remove,update,explain,prd,show}\n    add                 create a project record\n    set                 change a project's title, group, parent, or links (the\n                        value none clears one)\n    import              add or update projects from a sheet: a CSV or JSON\n                        file, or a Google Sheets link\n    source              add a source: doc, tracker, repo, chat, memory, or url\n    check               stamp checked_at now on one source (by ref) or all\n    reference           mark a source reference-only: never read, never stale\n                        (links that open a sign-in page are references\n                        already)\n    absorb              add a link, file, task id, or #channel to a project\n                        and note what it says\n    memory              set the project's memory path (where absorb and\n                        checkup write notes)\n    rules               read a project's standing session rules\n    rules-set           replace or clear a project's standing session rules\n    sync                read each changed project memory file into its project\n                        (links, trackers, status), and write matching work\n                        items there as dated notes (the watcher does it each\n                        cycle)\n    next                link a work task as a next step\n    list                one line per active project: stale sources first;\n                        --json gives an agent each project's sources to watch\n    archive             stop watching a project: off the list and the watcher,\n                        never stale; the record and notes stay (a prep project\n                        only once ready)\n    gate                mark a prep project's gate done: tool (tried it hands-\n                        on), links <ref>... (you read these links), or\n                        questions (your own questions are ready)\n    quiz                store a prep project's quiz result, counts only:\n                        questions asked and missed (misses are re-quizzed)\n    deactivate          pause a project and record why\n    activate            resume an inactive project\n    unarchive           watch an archived project again\n    remove              delete a project's record (needs --yes); its memory\n                        file and tasks stay\n    update              note one project change or approval (the Work view\n                        shows the latest)\n    explain             write a layered, cited explanation outline, or --check\n                        a filled one\n    prd                 write a PRD outline (requirements, decisions,\n                        estimates in dev weeks), or --check a filled one\n    show                sources stalest first, then next steps\n\noptions:\n  -h, --help            show this help message and exit\n",
   "work project add": "usage: careerbrew work project add [-h] [--memory MEMORY]\n                                   [--stale-after STALE_AFTER] [--title TITLE]\n                                   [--group GROUP] [--parent PARENT]\n                                   [--link LINK [LINK ...]] [--kind KIND]\n                                   [--event-on EVENT_ON]\n                                   name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help            show this help message and exit\n  --memory MEMORY       path to the agent's notes for this project\n  --stale-after STALE_AFTER\n                        7d or 2w (default 7d)\n  --title TITLE         one line: what the project is\n  --group GROUP         a label such as a team, a goal list, or a quarter's\n                        cutline\n  --parent PARENT       the project this one belongs to\n  --link LINK [LINK ...]\n                        a related project (repeat for more)\n  --kind KIND           prep: it prepares you for an event (an interview, a\n                        meeting, a demo, a talk) and is done only after its\n                        readiness gate\n  --event-on EVENT_ON   a prep project's event day, YYYY-MM-DD: that day's\n                        plan starts with its open gates\n",
   "work project set": "usage: careerbrew work project set [-h] [--title TITLE] [--group GROUP]\n                                   [--parent PARENT] [--link LINK [LINK ...]]\n                                   [--kind KIND] [--event-on EVENT_ON]\n                                   [--unlink UNLINK [UNLINK ...]]\n                                   [--quiet-until QUIET_UNTIL]\n                                   name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help            show this help message and exit\n  --title TITLE         one line: what the project is\n  --group GROUP         a label such as a team, a goal list, or a quarter's\n                        cutline\n  --parent PARENT       the project this one belongs to\n  --link LINK [LINK ...]\n                        a related project (repeat for more)\n  --kind KIND           prep: it prepares you for an event (an interview, a\n                        meeting, a demo, a talk) and is done only after its\n                        readiness gate\n  --event-on EVENT_ON   a prep project's event day, YYYY-MM-DD: that day's\n                        plan starts with its open gates\n  --unlink UNLINK [UNLINK ...]\n                        drop a link\n  --quiet-until QUIET_UNTIL\n                        YYYY-MM-DD or none\n",
   "work project import": "usage: careerbrew work project import [-h] [--dry-run] source\n\npositional arguments:\n  source      a .csv or .json file with columns name, title, group, parent,\n              links, trackers (recommended: a CSV download); or a Google\n              Sheets link only when the sheet's owner and your company policy\n              allow it\n\noptions:\n  -h, --help  show this help message and exit\n  --dry-run   check every row and show what would change; write nothing\n",
@@ -9345,10 +9411,12 @@
   "work project rules-set": "usage: careerbrew work project rules-set [-h] (--text TEXT | --clear) [--yes]\n                                         name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help   show this help message and exit\n  --text TEXT  replace the rules with one line\n  --clear      remove the rules\n  --yes        confirm replacement\n",
   "work project sync": "usage: careerbrew work project sync [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "work project next": "usage: careerbrew work project next [-h] name task\n\npositional arguments:\n  name\n  task\n\noptions:\n  -h, --help  show this help message and exit\n",
-  "work project list": "usage: careerbrew work project list [-h] [--active | --all] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --active    only the active projects (the default)\n  --all       archived projects too\n  --json      each project with its sources, last check, and latest update, as\n              JSON\n",
+  "work project list": "usage: careerbrew work project list [-h]\n                                    [--status {active,inactive,all} | --active | --all]\n                                    [--json]\n\noptions:\n  -h, --help            show this help message and exit\n  --status {active,inactive,all}\n                        filter projects by status\n  --active              only the active projects (the default)\n  --all                 archived projects too\n  --json                each project with its sources, last check, and latest\n                        update, as JSON\n",
   "work project archive": "usage: careerbrew work project archive [-h] [--force] name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help  show this help message and exit\n  --force     archive a prep project with open gates (the event was cancelled)\n",
   "work project gate": "usage: careerbrew work project gate [-h] [--undo] name gate [refs ...]\n\npositional arguments:\n  name\n  gate        tool, links, or questions (the quiz passes with a clean quiz)\n  refs        links only: each source link you read yourself\n\noptions:\n  -h, --help  show this help message and exit\n  --undo      open the gate again\n",
   "work project quiz": "usage: careerbrew work project quiz [-h] --asked ASKED --missed MISSED name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help       show this help message and exit\n  --asked ASKED    how many questions the quiz asked\n  --missed MISSED  how many of them were missed\n",
+  "work project deactivate": "usage: careerbrew work project deactivate [-h] --reason REASON name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help       show this help message and exit\n  --reason REASON  why the project is inactive\n",
+  "work project activate": "usage: careerbrew work project activate [-h] name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help  show this help message and exit\n",
   "work project unarchive": "usage: careerbrew work project unarchive [-h] name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help  show this help message and exit\n",
   "work project remove": "usage: careerbrew work project remove [-h] [--yes] name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help  show this help message and exit\n  --yes       confirm the delete\n",
   "work project update": "usage: careerbrew work project update [-h] name kind text\n\npositional arguments:\n  name\n  kind        company, project, team, other, or approval\n  text        one line: what changed\n\noptions:\n  -h, --help  show this help message and exit\n",
