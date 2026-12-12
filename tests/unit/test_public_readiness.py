@@ -1578,6 +1578,30 @@ def test_a_machine_or_account_identifier_fails_s22(repo, text):
     assert code == 1 and got["S22"] == ("fail", 1)
 
 
+@pytest.mark.parametrize("plant_host", [False, True])
+def test_s22_python_attribute_reference(repo, plant_host):
+    attribute = f"calendar.{LOCAL}_tz"
+    source = f"saved = {attribute}\n{attribute} = replacement\n"
+    if plant_host:
+        host = f"calendar.{LOCAL}"
+        repo.planted.append(host)
+        source += f'address = "{host}"\n'
+    repo.write("src/clock.py", source)
+    repo.commit()
+    code, got, _ = repo.run()
+    assert got["S22"] == (("fail", 1) if plant_host else ("pass", 0))
+    assert code == int(plant_host)
+
+
+def test_s22_keeps_host_prefix_in_python_text(repo):
+    host = f"calendar.{LOCAL}"
+    repo.planted.append(host)
+    repo.write("src/clock.py", f'address = "{host}_tz"  # {host}_tz\n')
+    repo.commit()
+    code, got, _ = repo.run()
+    assert code == 1 and got["S22"] == ("fail", 2)
+
+
 def test_text_that_only_looks_like_an_identifier_passes_s22(repo):
     repo.write("docs/notes.md", "".join(f"{text}\n" for text in NOT_IDENTIFIERS))
     repo.commit()

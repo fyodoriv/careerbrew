@@ -70,7 +70,9 @@ addresses (also with an IPv4 tail), MAC addresses (pairs, the dotted form, and t
 digits after a word such as mac or ether), UUIDs, reverse-domain job labels (any first word on
 a line that speaks of launchd), account ids, analytics keys, phone numbers and private document
 links. The allowlist is searched too, without the `<rule>:<text>` word of its S22 lines. Rules clear the reserved example names, the documentation ranges, the loopback address and
-filler values. An `S22 <path> <rule>:<text> <reason>` line clears one text in one file.
+filler values. In Python source, S22 clears a host prefix followed by an underscore when the
+parser confirms the full name is an attribute. Strings, comments and file names keep the host check.
+An `S22 <path> <rule>:<text> <reason>` line clears one text in one file.
 The line may hold `sha256:<hash of the text>` in place of the text.
 config/public-readiness-allow.txt holds the S3 paths and the `S10` and `S22` rule lines. A line
 that starts with a surface id and does not have the shape of a rule line, or holds two spaces
@@ -123,6 +125,7 @@ Known limits:
 from __future__ import annotations
 
 import argparse
+import ast
 import datetime
 import getpass
 import hashlib
@@ -1283,10 +1286,28 @@ def identifier_safe(rule: str, found: bytes, context: bool = False) -> bool:
     return False
 
 
-def identifiers(data: bytes):
+def python_attribute_ends(data: bytes) -> set[int]:
+    """Byte offsets after attribute names in UTF-8 Python source."""
+    try:
+        source = data.decode("utf-8")
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError, RecursionError):
+        return set()
+    starts = [0, *(match.end() for match in re.finditer(rb"\r\n|\r|\n", data))]
+    return {starts[node.end_lineno - 1] + node.end_col_offset for node in ast.walk(tree) if isinstance(node, ast.Attribute) and node.end_lineno is not None and node.end_col_offset is not None}
+
+
+def identifiers(data: bytes, python_source: bool = False):
     """Each (rule, matched text) of one file, or of one file name, that no rule clears."""
+    attribute_ends = None
     for rule, pattern in IDENTIFIERS.items():
         for found in pattern.finditer(data):
+            if python_source and rule == "host" and data[found.end() : found.end() + 1] == b"_":
+                suffix = re.compile(rb"_\w*").match(data, found.end())
+                if attribute_ends is None:
+                    attribute_ends = python_attribute_ends(data)
+                if suffix and suffix.end() in attribute_ends:
+                    continue
             text = found.groupdict().get("t") or found[0]
             if not identifier_safe(rule, text, context=bool(found.groupdict().get("t"))):
                 yield rule, text
@@ -1313,7 +1334,7 @@ def s22(tree: Tree) -> Result:
         if path == ALLOW:
             # The allowlist is read like any file, without the one `<rule>:<text>` word of each S22 line.
             data = b"\n".join(b" ".join(w for n, w in enumerate(line.split(b" ")) if n != 2 or not line.startswith(b"S22 ")) for line in data.splitlines())
-        for rule, found in [*identifiers(name), *(identifiers(data) if is_text(data) else ())]:
+        for rule, found in [*identifiers(name), *(identifiers(data, python_source=path.endswith(".py")) if is_text(data) else ())]:
             # A line holds the text itself, or `sha256:` and the hash of the text when a secret scanner would flag the text there.
             forms = {(path, f"{rule}:{found.decode('utf-8', errors='replace')}"), (path, f"{rule}:sha256:{hashlib.sha256(found).hexdigest()}")} & keys
             used |= forms
