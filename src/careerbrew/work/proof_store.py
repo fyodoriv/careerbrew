@@ -182,7 +182,10 @@ def _fetched(value: Any) -> str:
     if isinstance(value, bool) or value is None or value == "":
         return ""
     if isinstance(value, int | float):
-        return datetime.fromtimestamp(value, UTC).isoformat(timespec="seconds")
+        try:
+            return datetime.fromtimestamp(value, UTC).isoformat(timespec="seconds")
+        except (OverflowError, ValueError, OSError):
+            raise ProofError("a fetch time is an ISO time, such as 2026-12-01T09:30:00+00:00") from None
     if isinstance(value, datetime):
         return value.isoformat(timespec="seconds")
     if isinstance(value, date):
@@ -238,6 +241,10 @@ def _source(raw: Any) -> dict[str, Any]:
         text = json.dumps(text, sort_keys=True, default=str)
     if text is not None and len(text) > MAX_SNAPSHOT:
         raise ProofError(f"a snapshot holds at most {MAX_SNAPSHOT} characters")
+    try:
+        (text or "").encode("utf-8")
+    except UnicodeEncodeError:
+        raise ProofError("a snapshot is UTF-8 text") from None
     return {"url": norm_url(url), "fetched_at": fetched, "text": text}
 
 
@@ -254,11 +261,13 @@ def normalize(item: Any, verdict: str | None = None, round_: int | None = None) 
     metric, scope = item.get("metric"), item.get("metric_scope") or item.get("scope")
     if isinstance(metric, dict):
         metric, scope = metric.get("value"), metric.get("scope") or scope
-    metric, scope = str(metric or "").strip(), str(scope or "").strip()
+    metric, scope = ("" if metric is None else str(metric)).strip(), str(scope or "").strip()
     if metric and not scope:
         raise ProofError("a metric needs its scope: what it measures and for whom")
     sources: dict[str, dict[str, Any]] = {}
-    raw_sources = item.get("sources") if item.get("sources") is not None else ([item["url"]] if item.get("url") else [])
+    raw_sources = item.get("sources")
+    if raw_sources is None:  # the one-source shorthand: url, fetched_at and snapshot on the proof itself
+        raw_sources = [{k: item[k] for k in ("url", *_FETCH_KEYS, *_TEXT_KEYS) if item.get(k) is not None}] if item.get("url") else []
     if not isinstance(raw_sources, list):
         raise ProofError("sources is a list")
     for raw in raw_sources:
@@ -326,8 +335,11 @@ def _merge(rec: dict[str, Any], new: dict[str, Any], sources: list[dict[str, Any
     """Fold one newer save into a stored record. Returns True when the record changed."""
     history: list[dict[str, Any]] = []
     pinned = _corrected(rec)
+    judged = new["judged_at"] or now
+    newer = new["verdict"] != "unjudged" and (rec["verdict"] == "unjudged" or _time(judged) >= _time(rec.get("judged_at", "")))
     for key in _MERGED:
-        if key in pinned or new[key] in ("", []) or new[key] == rec.get(key):
+        # A raw row or an older judgment adds sources only: it never rewrites what a judge passed.
+        if not (newer or rec["verdict"] == "unjudged") or key in pinned or new[key] in ("", []) or new[key] == rec.get(key):
             continue
         history.append({"at": now, "kind": "merge", "field": key, "old": rec.get(key)})
         rec[key] = new[key]
@@ -343,8 +355,6 @@ def _merge(rec: dict[str, Any], new: dict[str, Any], sources: list[dict[str, Any
         if fresh != {k: old[k] for k in fresh} and _time(src["fetched_at"]) >= _time(old["fetched_at"]):
             history.append({"at": now, "kind": "source", "field": "refetched", "old": {k: old[k] for k in fresh}})
             old.update(fresh)
-    judged = new["judged_at"] or now
-    newer = new["verdict"] != "unjudged" and (rec["verdict"] == "unjudged" or _time(judged) >= _time(rec.get("judged_at", "")))
     if newer and (new["verdict"], new["round"]) != (rec["verdict"], rec["round"]):
         history.append({"at": now, "kind": "verdict", "old": {"verdict": rec["verdict"], "round": rec["round"], "judged_at": rec.get("judged_at", "")}})
         rec["verdict"], rec["round"], rec["judged_at"] = new["verdict"], new["round"], judged
@@ -367,8 +377,12 @@ def _store(items: list[dict[str, Any]], action: str, skipped: int = 0) -> dict[s
                     sha, fresh = snapshot_put(src["text"])
                     out["snapshots"] += fresh
                 sources.append({"url": src["url"], "fetched_at": src["fetched_at"], "snapshot": sha})
+            urls = {s["url"] for s in sources}
             key = key_of(new["claim"], [s["url"] for s in sources])
             rec = by_id.get(_id(key))
+            if rec is None:  # the same claim with one more or one fewer source is the same proof
+                claim = norm_claim(new["claim"])
+                rec = next((r for r in rows if norm_claim(r["claim"]) == claim and urls & {s["url"] for s in r["sources"]}), None)
             if rec is None:
                 judged = (new["judged_at"] or now) if new["verdict"] != "unjudged" else ""
                 rec = {"id": _id(key), "key": key, **{k: new[k] for k in _MERGED}, "sources": sources, "verdict": new["verdict"], "round": new["round"], "judged_at": judged}
@@ -389,7 +403,7 @@ def parse(text: str) -> list[Any]:
     """The proofs in a save file: a JSON or YAML list, or a mapping with a `proofs` list."""
     try:
         data = yaml.safe_load(text)
-    except yaml.YAMLError:
+    except (yaml.YAMLError, ValueError):  # PyYAML raises a plain ValueError for an impossible unquoted date
         raise ProofError("the file is not JSON or YAML") from None
     if isinstance(data, dict):
         data = next((data[k] for k in _LIST_KEYS if isinstance(data.get(k), list)), None)
@@ -501,8 +515,10 @@ def _mtime(path: Path) -> str:
     return datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat(timespec="seconds")
 
 
-def _file_source(folder: Path, ref: Any) -> dict[str, Any] | None:
-    """One cache file as a source, or None when it is missing, outside the folder, or names no URL."""
+def _file_source(folder: Path, ref: Any, url: Any = None) -> dict[str, Any] | None:
+    """One cache file as a source, or None when it is missing, outside the folder, or names no URL.
+
+    `url` is the index entry's own URL: a plain text file that names none is that source's snapshot."""
     meta = dict(ref) if isinstance(ref, dict) else {"file": ref}
     name = meta.get("file") or meta.get("path")
     if not isinstance(name, str) or not name.strip():
@@ -523,7 +539,9 @@ def _file_source(folder: Path, ref: Any) -> dict[str, Any] | None:
     else:
         meta["snapshot"] = text
     if not (meta.get("url") or meta.get("source_url")):
-        return None
+        if not url:
+            return None
+        meta["url"] = url
     if not any(meta.get(k) not in (None, "") for k in _FETCH_KEYS):
         meta["fetched_at"] = _mtime(path)
     return meta
@@ -546,17 +564,20 @@ def _import_entry(folder: Path, entry: Any, fallback: str) -> tuple[dict[str, An
         else:
             sources.append(raw)
     files = item.pop("files", None)
-    for ref in [files] if isinstance(files, str) else files if isinstance(files, list) else []:
-        got = _file_source(folder, ref)
+    one = item.pop("file", None)
+    files = files if files is not None else one
+    for ref in [files] if isinstance(files, str | dict) else files if isinstance(files, list) else []:
+        got = _file_source(folder, ref, item.get("url"))
         lost += got is None
         if got is not None:
             sources.append(got)
     if not sources and item.get("url"):
-        sources.append({"url": item["url"]})
+        sources.append({k: item[k] for k in ("url", *_FETCH_KEYS, *_TEXT_KEYS) if item.get(k) is not None})
     for src in sources:
         if isinstance(src, dict) and not any(src.get(k) not in (None, "") for k in _FETCH_KEYS):
             src["fetched_at"] = fallback
-    item.pop("url", None)
+    for k in ("url", *_FETCH_KEYS, *_TEXT_KEYS):
+        item.pop(k, None)
     item["sources"] = [{"url": s, "fetched_at": fallback} if isinstance(s, str) else s for s in sources]
     return item, lost
 
@@ -586,7 +607,7 @@ def import_cache(folder: Path, verdict: str | None = None, round_: int | None = 
                             found.append(None)
             else:
                 found = _entries(yaml.safe_load(text))
-        except (vault.VaultError, UnicodeDecodeError, OSError, yaml.YAMLError):
+        except (vault.VaultError, OSError, yaml.YAMLError, ValueError):  # ValueError: bad UTF-8, or an impossible YAML date
             skipped += 1
             continue
         entries += [(e, _mtime(path)) for e in found]

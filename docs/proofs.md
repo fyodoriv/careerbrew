@@ -39,7 +39,11 @@ A save never makes a duplicate:
 - A proof with one source is keyed by that source's URL. A proof with several sources, or none, is keyed by its
   normalized claim (no case, no punctuation, single spaces).
 - A re-save of the same key merges: new sources are added, a newer fetch replaces the older snapshot of the same URL,
-  and the newest verdict is kept. An `unjudged` re-save never replaces a verdict.
+  and the newest verdict is kept. An `unjudged` re-save, or an older judgment, adds sources only: it never replaces a
+  verdict or a field that a judge passed.
+- The same claim saved with one more or one fewer source lands on the same record, when it shares a source URL with
+  it. The same words about another source are another proof.
+- A proof with one source may put `url`, `fetched_at` and `snapshot` on the proof itself, with no `sources` list.
 - Each replaced value goes to the record's `history`. Nothing is deleted.
 
 ## Import an evidence cache

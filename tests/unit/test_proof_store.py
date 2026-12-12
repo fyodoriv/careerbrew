@@ -314,3 +314,69 @@ def test_events_hold_counts_only(monkeypatch, home):
     rows = [json.loads(line) for line in log.splitlines()]
     assert [r["action"] for r in rows if r["event"] == "work.proofs"] == ["save", "correct", "view", "retire"]
     assert "CANARY" not in log and "parser" not in log and "example" not in log
+
+
+def test_a_raw_row_on_the_same_source_adds_nothing_to_a_judged_proof():
+    ps.save([_proof()], "pass", 1)
+    ps.save([_proof(claim="a raw row with other text", status="open", role="")])
+    ps.save([_proof(claim="an older judgment", status="draft", judged_at="2026-12-01T10:00:00+00:00")], "fail", 1)
+    (rec,) = ps.load()
+    assert (rec["claim"], rec["status"], rec["verdict"]) == (CLAIM, "merged", "pass")
+    assert ps.view("promo")["groups"][0]["rows"][0]["claim"] == CLAIM
+
+
+def test_a_resave_with_one_more_or_one_fewer_source_is_the_same_record():
+    extra = {"url": "https://example.com/more", "fetched_at": "2026-12-10T09:00:00+00:00"}
+    ps.save([_proof()], "pass", 1)
+    wider = _proof()
+    wider["sources"] = [*wider["sources"], extra]
+    assert ps.save([wider], "pass", 2)["merged"] == 1
+    assert ps.save([_proof()], "pass", 2)["unchanged"] == 1
+    (rec,) = ps.load()
+    assert rec["key"] == f"url:{PR}" and len(rec["sources"]) == 2 and rec["round"] == 2
+    ps.save([_two()], "pass")
+    narrower = _two()
+    narrower["sources"] = narrower["sources"][:1]
+    assert ps.save([narrower], "pass")["unchanged"] == 1 and len(ps.load()) == 2
+    other = _proof(sources=[{"url": PR.replace("12", "99"), "fetched_at": "2026-12-10T09:00:00+00:00"}])
+    assert ps.save([other], "pass")["added"] == 1  # the same words about another source are another proof
+
+
+def test_the_one_source_shorthand_and_a_zero_metric_are_kept():
+    item = {"claim": "short form", "date": "2026-11-03", "status": "merged", "role": "led", "url": PR, "fetched_at": "2026-12-10T09:00:00+00:00", "snapshot": SNAP, "metric": 0, "metric_scope": "errors a day"}
+    ps.save([item], "pass")
+    (rec,) = ps.load()
+    assert rec["metric"] == "0" and ps.snapshot_get(rec["sources"][0]["snapshot"]) == SNAP
+
+
+@pytest.mark.parametrize("bad", [1e20, float("nan"), float("inf")])
+def test_an_impossible_fetch_time_is_refused_not_a_traceback(bad):
+    with pytest.raises(ps.ProofError, match="a fetch time is"):
+        ps.save([_proof(sources=[{"url": PR, "fetched_at": bad}])], "pass")
+
+
+def test_a_snapshot_that_is_not_utf8_refuses_the_save_before_any_write(home):
+    with pytest.raises(ps.ProofError, match="proof 2: a snapshot is UTF-8 text"):
+        ps.save([_two(), _proof(sources=[{"url": PR, "fetched_at": "2026-12-10T09:00:00+00:00", "snapshot": "\ud800"}])], "pass")
+    assert not (home / "work" / "proofs").exists()
+
+
+def test_an_impossible_yaml_date_is_refused_or_skipped_not_a_traceback(tmp_path):
+    with pytest.raises(ps.ProofError, match="not JSON or YAML"):
+        ps.parse("- claim: x\n  date: 2026-02-30\n")
+    folder = tmp_path / "cache"
+    folder.mkdir()
+    (folder / "index.yaml").write_text("- claim: x\n  date: 2026-02-30\n")
+    (folder / "rows.jsonl").write_text(json.dumps({"claim": "kept", "url": PR, "fetched_at": float("nan")}) + "\n" + json.dumps({"claim": "kept", "url": PR}) + "\n")
+    r = ps.import_cache(folder)
+    assert (r["added"], r["skipped"]) == (1, 2)
+
+
+def test_import_keeps_a_plain_text_file_under_the_entrys_own_url(tmp_path):
+    folder = tmp_path / "cache"
+    folder.mkdir()
+    (folder / "a.txt").write_text(SNAP)
+    (folder / "index.json").write_text(json.dumps([{"claim": "plain file", "url": PR, "files": ["a.txt"]}, {"claim": "one file", "url": PR.replace("12", "13"), "file": "a.txt"}]))
+    r = ps.import_cache(folder)
+    assert (r["added"], r["skipped"], r["snapshots"]) == (2, 0, 1)
+    assert all(ps.snapshot_get(rec["sources"][0]["snapshot"]) == SNAP for rec in ps.load())
