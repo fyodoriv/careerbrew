@@ -328,7 +328,7 @@ careerbrew tracks how much of the [Tech Interview Handbook](https://github.com/y
 - **License and access terms**: the repository is public under the MIT license (its `LICENSE` at the pinned commit). Reading the tree and the page front matter with a script is allowed. careerbrew stores only ids, paths, URLs and git blob ids, never page text.
 - **Pinned source**: `knowledge/research/tech-interview-handbook-manifest.json` lists every Markdown file at one commit. Rebuild it with `uv run python scripts/gen-handbook-manifest.py` (network: one GitHub API call plus one raw read per published page; `GITHUB_TOKEN` raises the rate limit). `--check` exits 1 when the committed manifest differs from the source. `--ref <sha>` moves the pin.
 - **Decisions**: `knowledge/research/tech-interview-handbook-coverage.yaml` gives each file its URL, section, access (`public`, `unlisted`, `repo-only`), an include or exclude decision with a reason, and for included items the consumer skills, the card boundary (`public` deck, `private` owner answers, or `none`) and the coverage level with evidence.
-- **Check**: `uv run python scripts/check-handbook-coverage.py` (gate step `handbook`, offline). `--gaps` lists the included items careerbrew does not cover yet; task `handbook-interview-import` (GitHub issue 373) imports them.
+- **Check**: `uv run python scripts/check-handbook-coverage.py` (gate step `handbook`). It compares the two local revision pins without fetching upstream. For covered and partial items, cite a regex that identifies the supporting content, such as a specific rubric criterion. `--gaps` lists the included items careerbrew does not cover yet; task `handbook-interview-import` (GitHub issue 373) imports them.
 
 ## Notion
 

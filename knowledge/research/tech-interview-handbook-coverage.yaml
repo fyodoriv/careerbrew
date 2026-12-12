@@ -134,7 +134,7 @@ items:
   cards: none
   coverage: covered
   evidence:
-  - {path: knowledge/rubrics/coding.yaml, match: '\S'}
+  - {path: knowledge/rubrics/coding.yaml, match: 'id: complexity, text: Stated correct time and space complexity'}
   - {path: knowledge/interview/steps.yaml, match: 'techinterviewhandbook-tech-interview-han-5$'}
 
 # --- System design interview preparation
@@ -149,7 +149,7 @@ items:
   deck: system-design
   coverage: covered
   evidence:
-  - {path: knowledge/rubrics/system-design.yaml, match: '\S'}
+  - {path: knowledge/rubrics/system-design.yaml, match: 'id: api-data, text: Defined the API and the data model'}
   - {path: knowledge/interview/steps.yaml, match: 'techinterviewhandbook-tech-interview-han-8$'}
 
 # --- Behavioral interview preparation
@@ -164,7 +164,7 @@ items:
   coverage: covered
   evidence:
   - {path: knowledge/strategy.yaml, match: 'techinterviewhandbook-tech-interview-han-3$'}
-  - {path: knowledge/rubrics/behavioral.yaml, match: '\S'}
+  - {path: knowledge/rubrics/behavioral.yaml, match: 'id: star, text: Followed STAR'}
 - id: tih-behavioral-interview-rubrics
   url: https://www.techinterviewhandbook.org/behavioral-interview-rubrics/
   section: Behavioral interview preparation
@@ -175,7 +175,7 @@ items:
   cards: none
   coverage: partial
   evidence:
-  - {path: knowledge/rubrics/behavioral.yaml, match: '\S'}
+  - {path: knowledge/rubrics/behavioral.yaml, match: 'id: result, text: Gave a measurable result'}
 - id: tih-behavioral-interview-questions
   url: https://www.techinterviewhandbook.org/behavioral-interview-questions/
   section: Behavioral interview preparation
