@@ -117,3 +117,8 @@ These diagnostics do not change scaling thresholds, timing, or verdicts. They
 exclude child output and exception text. Existing learner error fields stay
 available. The check validates every exercise on each run. Old saved passes are not
 reused because validation and runtime inputs are not fully bound.
+
+Exercise 052 times the search on fresh balanced trees. Each timed batch uses up
+to two trees so setup fits the CPU budget. The timer excludes disposal of the previous batch. Once the largest search takes at
+least 1 ms of CPU time, its growth must meet the logarithmic limit. Other
+exercises use the default 50 ms floor unless they declare their own.
