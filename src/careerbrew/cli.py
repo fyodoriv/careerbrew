@@ -2742,7 +2742,10 @@ def cmd_actions(a: argparse.Namespace) -> int:
     from . import actions
 
     rows = actions.catalog()
-    if a.name:
+    if a.name == "@agent":
+        mirrors = set(Path(__file__).with_name("agent-web-mirrors.txt").read_text(encoding="utf-8").splitlines())
+        rows = [row for row in rows if row["name"] not in mirrors]
+    elif a.name:
         rows = [r for r in rows if r["name"] == a.name or r["name"].startswith(a.name + ".")]
     if a.json:
         print(json.dumps(rows, indent=1))

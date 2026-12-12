@@ -394,3 +394,20 @@ fn expand_user_matches_posixpath() {
     assert_eq!(expand_user("~other/a", home()), None);
     assert_eq!(expand_user("~/a", None), None);
 }
+
+#[test]
+fn agent_discovery_keeps_operational_commands_and_skips_web_mirrors() {
+    let home = tempfile::tempdir().unwrap();
+    let result = native(home.path(), &["actions", "@agent", "--json"]);
+    assert_eq!(result.status.code(), Some(0));
+    let value = parse(text(&result.stdout)).unwrap();
+    let rows = value.as_array().unwrap();
+    let all = parse(REFERENCE).unwrap();
+    assert_eq!(rows.len() + 20, all.as_array().unwrap().len());
+    let names: Vec<_> = rows
+        .iter()
+        .filter_map(|row| row.get("name")?.as_str())
+        .collect();
+    assert!(names.contains(&"backup.restore"));
+    assert!(!names.contains(&"config.show"));
+}
