@@ -165,6 +165,19 @@ def test_a_measure_command_runs_in_the_repo_without_a_shell(apps):
         indie.measure("alpha")
 
 
+@pytest.mark.parametrize("prefix", ["~", "$HOME"])
+def test_measure_home_path(prefix, tmp_path, monkeypatch):
+    indie.scan()
+    home = tmp_path / "measure home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    (home / "metric.py").write_text("import sys\nassert sys.argv[1:] == ['$PATH', '*']\nprint(7)\n", encoding="utf-8")
+    command = f'"{sys.executable}" {prefix}/metric.py $PATH *'
+    assert cli.main(["indie", "bet", "alpha", "--measure", command]) == 0
+    assert cli.main(["indie", "measure", "alpha"]) == 0
+    assert [row["value"] for row in indie.readings("alpha")] == [7]
+
+
 def test_tool_bets_get_at_most_one_session_a_day():
     indie.scan()
     _activate("alpha", "enabler")
