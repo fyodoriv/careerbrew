@@ -190,10 +190,11 @@ def test_public_check_fails_on_a_planted_company_named_card(deck):
     assert any(p.startswith("kb-planted: names a company") for p in public.check())
 
 
-def test_the_company_check_creates_no_folder(deck, home):
+def test_the_company_check_creates_no_folder(deck, home, capsys):
     # rust-20 parity counts every write: a publish must not create the jobs folder.
     public.publish([card()])
     assert not (home / "jobs").exists()
+    assert capsys.readouterr().err == ""
 
 
 def test_a_technology_question_is_not_a_company_question(deck, home):
@@ -227,16 +228,41 @@ def test_the_gate_check_never_reads_the_application_log(deck, home):
     assert not any("from your applications" in p for p in public.check())
 
 
-def test_an_odd_application_log_counts_as_empty(deck, home):
+def test_an_odd_application_log_counts_as_empty(deck, home, capsys):
     path = home / "jobs" / "applications.jsonl"
     path.parent.mkdir(parents=True)
     path.write_text('["not a row"]\n{"company": "Quillbox"}\n', encoding="utf-8")
     assert public._applied_companies() == {"Quillbox"}, "a non-object row is skipped"
+    assert capsys.readouterr().err == ""
     path.write_text("{broken\n", encoding="utf-8")
     assert public._applied_companies() == set(), "an unreadable log never crashes publish"
+    assert capsys.readouterr().err.splitlines() == ["Warning: application log unreadable. Skipped the applied-company check."]
 
 
 def test_the_generic_why_card_exists_in_the_deck():
     # conftest points the public deck at an empty folder, so read the committed deck files directly.
     ids = {c.get("id") for f in public.REPO_CARDS.glob("*.yaml") for c in (yaml.safe_load(f.read_text(encoding="utf-8")) or {}).get("cards", [])}
     assert public.GENERIC_WHY in ids, "the fix hint must point at a real card"
+
+
+def test_publish_warns_once_when_application_log_is_unreadable(deck, home, capsys):
+    path = home / "jobs" / "applications.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text("invalid synthetic row\n", encoding="utf-8")
+    result = public.publish([card(), card("What is a queue?")], dry_run=True)
+    assert result["published"] == 2
+    assert capsys.readouterr().err.splitlines() == ["Warning: application log unreadable. Skipped the applied-company check."]
+
+
+def test_publish_warns_when_a_sealed_application_log_has_no_key(deck, home, capsys):
+    from careerbrew import backup, vault
+
+    path = home / "jobs" / "applications.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(vault.seal_bytes(b'{"company": "Quillbox"}\n'))
+    backup.key_path().unlink()
+    vault._fernet.cache_clear()
+    result = public.publish([card()], dry_run=True)
+    assert result["published"] == 1
+    assert not backup.key_path().exists(), "the check never creates a key"
+    assert capsys.readouterr().err.splitlines() == ["Warning: application log unreadable. Skipped the applied-company check."]
