@@ -426,6 +426,7 @@ const UNREAD: &[&str] = &[
     "work_session_cap",
     "indie_roots",
     "indie_repos",
+    "indie_red_first",
     "indie_agent_time_command",
     "indie_session_model",
     "indie_session_effort",
