@@ -79,6 +79,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `MAX_TEXT` in `day/handoff.py`.
+const MISSING_RECHECK: &str =
+    "supply --recheck so the ask can be checked before it reaches the owner";
 const MAX_TEXT: usize = 200;
 
 /// Characters Python's `str.split()` treats as whitespace and Rust's
@@ -533,6 +535,32 @@ fn plain_repr(text: &str) -> Option<String> {
     (printable(text) && !text.contains('\'') && !text.contains('\\')).then(|| format!("'{text}'"))
 }
 
+/// Leave reference matching, Unicode folding, and strong word overlap to Python.
+/// Two plain ASCII asks with fewer than three shared words cannot overlap strongly.
+fn clearly_distinct(q: &Canon, text: &str, recheck: &str) -> bool {
+    let Some(old) = string(q, "text") else {
+        return false;
+    };
+    let plain = |line: &str| {
+        line.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b' ' || b == b'?')
+    };
+    if !plain(old) || !plain(text) || old.eq_ignore_ascii_case(text) {
+        return false;
+    }
+    if !recheck.is_empty() && string(q, "recheck").is_some_and(|v| !v.is_empty()) {
+        return false;
+    }
+    let words = |line: &str| {
+        line.to_ascii_lowercase()
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(str::to_owned)
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    words(old).intersection(&words(text)).count() < 3
+}
+
 /// `work session ask`: `sessions.ask` under `projects.locked()`, then
 /// `questions.add` for a question id no carried day holds yet.
 fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
@@ -581,12 +609,19 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             return Some(cli_error(ctx, "work.session", "valueerror", &message));
         }
     };
-    // `check_recheck`: only an empty recheck, the sign-in probe, or a link
-    // with no space in it; a command (shlex) or a PR recheck stays with Python.
+    if recheck.is_empty() {
+        let _lock = lock_beside(root, "work", "projects.yaml")?;
+        return Some(cli_error(
+            ctx,
+            "work.session",
+            "valueerror",
+            MISSING_RECHECK,
+        ));
+    }
+    // Only a link can be saved without a live probe.
+    // Python owns command, sign-in and PR probes.
     let kind = careerbrew_workday::questions::kind(recheck);
-    if !(recheck.is_empty()
-        || (matches!(kind.as_str(), "url" | "signin") && !recheck.chars().any(char::is_whitespace)))
-    {
+    if kind != "url" || recheck.chars().any(char::is_whitespace) {
         return None;
     }
     // A sealed write differs on every run.
@@ -598,6 +633,9 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let qid = careerbrew_workday::questions::qid(&step, &text);
     // `save` -> `_find`: a record with this id in a carried day takes
     // another branch; it stays with Python.
+    let _projects = lock_beside(root, "work", "projects.yaml")?;
+    let name = format!("work-{today}.json");
+    let _day = lock_beside(root, "day", &name)?;
     let base = day_number(&today)?;
     let mut data = Canon::Map(Vec::new());
     for n in 0..=CARRY_DAYS {
@@ -611,7 +649,7 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             Some(Canon::List(items)) => &items[..],
             _ => &[][..],
         };
-        if saved.iter().any(|q| string(q, "id") == Some(qid.as_str())) {
+        if saved.iter().any(|q| !clearly_distinct(q, &text, recheck)) {
             return None;
         }
         if n == 0 {
@@ -668,9 +706,6 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let mut body = String::new();
     dump_sorted(&Canon::Map(pairs), 0, &mut body);
     let options_count = Canon::Int((opts.len() as u64).into());
-    let _projects = lock_beside(root, "work", "projects.yaml")?;
-    let name = format!("work-{today}.json");
-    let _day = lock_beside(root, "day", &name)?;
     context
         .store()
         .write_text(&root.join("day").join(&name), &body)
@@ -1584,8 +1619,28 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Err(error) if error.class == "ValueError" => return fail(error.message),
         Err(_) => return None,
     }
+    if kind == "none" {
+        return fail(MISSING_RECHECK.to_owned());
+    }
     let day = careerbrew_workday::today();
     plan_locks(root, &plan)?;
+    let _projects = lock_beside(root, "work", "projects.yaml")?;
+    let base = day_number(&day.to_string())?;
+    for n in 0..=CARRY_DAYS {
+        let d = day_text(base - n)?;
+        let rel = format!("day/work-{d}.json");
+        if root.join(&rel).exists() {
+            let file = read_json(root, &rel)?;
+            if let Some(Canon::List(saved)) = get(&file, "questions") {
+                if saved
+                    .iter()
+                    .any(|q| !clearly_distinct(q, &one_line(raw), recheck))
+                {
+                    return None;
+                }
+            }
+        }
+    }
     let q = careerbrew_workday::questions::add(
         root,
         &step,

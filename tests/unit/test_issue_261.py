@@ -224,10 +224,10 @@ def test_an_answered_row_ask_is_not_asked_again_when_the_row_changes(capsys):
     assert cli.main(["day", "question", "close", ident]) == 0
     cli.main(["day", "update", "/careerbrew", "--status", "running"])
     assert questions.open_records() == [], "the row still holds the old ask, but it was answered: it does not come back"
-    assert cli.main(["day", "question", "add", "/careerbrew", "same?"]) == 0
+    assert cli.main(["day", "question", "add", "/careerbrew", "same?", "--recheck", "https://example.com/decision"]) == 0
     cli.main(["day", "question", "close", questions.open_records()[0]["id"]])
     capsys.readouterr()
-    cli.main(["day", "question", "add", "/careerbrew", "same?"])
+    cli.main(["day", "question", "add", "/careerbrew", "same?", "--recheck", "https://example.com/decision"])
     assert "already closed" in capsys.readouterr().out and questions.open_records() == []
 
 

@@ -37,10 +37,12 @@ from __future__ import annotations
 
 import fcntl
 import hashlib
+import re
 import shlex
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Any
+from urllib.parse import urlsplit
 
 from .. import events, store
 
@@ -51,6 +53,7 @@ MAX_TEXT = 200
 MAX_OPTION = 80
 MAX_OPTIONS = 6
 MAX_RECHECK = 500
+STAMP_MINUTES = 15
 SOURCES = ("agent", "owner", "row", "careerbrew")
 PUBLIC = ("id", "step", "steps", "source", "createdAt", "day", "closed", "closedAt")
 
@@ -239,12 +242,119 @@ def add(step: str, text: str, options: list[str] | None = None, pick: str = "", 
     return save(record(step, text, options, pick, recheck, source), day)
 
 
+def checked_record(step: str, text: str, options: list[str] | None, pick: str, recheck: str, source: str) -> dict[str, Any]:
+    """Validate an incoming ask and run its live check before taking a writer lock."""
+    rec = record(step, text, options, pick, recheck, source)
+    if not rec["recheck"]:
+        raise ValueError("supply --recheck so the ask can be checked before it reaches the owner")
+    state, why = check_one(rec)
+    if state == "closed":
+        raise ValueError(f"question {rec['id']} already closed: {why}")
+    return rec
+
+
+def _ask_refs(q: dict[str, Any]) -> set[str]:
+    from ..day.done_elsewhere import refs_in
+
+    text = q.get("text", "")
+    link = q.get("recheck", "")
+    if kind(link) in {"url", "review-pr"}:
+        text += " " + link
+    refs = {ref for ref in refs_in(text) if not ref.startswith("url:")}
+    refs.update(url.rstrip(".,;:!?)]}") for url in re.findall(r"""https?://[^\s<>"'`]+""", text))
+    return refs | set(re.findall(r"(?<![\w/])#\d+\b", text))
+
+
+def _same_ask(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    left, right = a["text"].casefold(), b["text"].casefold()
+    refs_a, refs_b = _ask_refs(a), _ask_refs(b)
+    if refs_a and refs_b:
+        return bool(refs_a & refs_b)
+    if left == right:
+        return True
+    names = r"""["“]([^"”]+)["”]|(?<!\w)['‘]([^'’]+)['’](?!\w)"""
+    quoted_a = {x or y for x, y in re.findall(names, left)}
+    quoted_b = {x or y for x, y in re.findall(names, right)}
+    if quoted_a and quoted_b:
+        return bool(quoted_a & quoted_b)
+    words_a = set(re.findall(r"\w+", left))
+    words_b = set(re.findall(r"\w+", right))
+    shared = len(words_a & words_b)
+    return shared >= 3 and shared >= 0.8 * len(words_a | words_b)
+
+
+def save_ask(rec: dict[str, Any], day: date | None = None) -> dict[str, Any]:
+    """Serialize proposals across sessions. Keep the first record and its original recheck."""
+    from ..work import projects
+
+    day = day or _today()
+    with projects.locked():
+        matches = matching(rec, day)
+        for q in matches:
+            if q.get("closed"):
+                raise ValueError(f"question {q['id']} already closed")
+        if matches:
+            return {k: v for k, v in matches[0].items() if k not in {"age", "day"}}
+        return save(rec, day)
+
+
+def matching(rec: dict[str, Any], day: date) -> list[dict[str, Any]]:
+    """Open questions and questions closed on this day, including carried records."""
+    return [q for q in listed(day, include_closed=True) if (not q.get("closed") or str(q.get("closedAt") or q["day"])[:10] == day.isoformat()) and q.get("text") and _same_ask(rec, q)]
+
+
+def stamp(ident: str, evidence: str) -> None:
+    if not evidence.startswith("https://") or not urlsplit(evidence).hostname or len(evidence) > MAX_RECHECK or any(c.isspace() for c in evidence):
+        raise ValueError("evidence must be an HTTPS link")
+    found = _find(ident, _today())
+    if found is None:
+        raise ValueError("no matching question")
+
+    def change(have: list[dict[str, Any]]) -> None:
+        for q in have:
+            if q["id"] == ident and not q.get("closed") and str(q.get("recheck", "")).startswith("https://"):
+                q.update(checkedAt=_now().isoformat(), evidence=evidence)
+                return
+        raise ValueError("a live stamp needs an open question with an HTTPS recheck")
+
+    _change(found[0], change)
+
+
+def check_text(text: str) -> str:
+    matches = matching({"text": _line("the question", text, MAX_TEXT)}, _today())
+    if len(matches) != 1:
+        raise ValueError("ask needs exactly one matching question")
+    q = matches[0]
+    if q.get("closed"):
+        raise ValueError("matching question already closed")
+    if not q.get("recheck"):
+        raise ValueError("matching question needs a recheck")
+    state, why = check_one(q)
+    if state == "agent":
+        try:
+            elapsed = _now() - datetime.fromisoformat(q.get("checkedAt", ""))
+        except (TypeError, ValueError):
+            elapsed = timedelta.max
+        if not q.get("evidence") or not timedelta(0) <= elapsed <= timedelta(minutes=STAMP_MINUTES):
+            raise ValueError("question needs a fresh live stamp")
+    elif state != "open":
+        raise ValueError(why)
+    found = _find(q["id"], _today())
+    if not found or found[1] != {k: v for k, v in q.items() if k not in {"age", "day"}}:
+        raise ValueError("question changed during its live check")
+    return q["id"]
+
+
 def _days(day: date) -> list[date]:
     """The day and the earlier days whose open records still count, newest first."""
     return [day - timedelta(days=n) for n in range(CARRY_DAYS + 1)]
 
 
 def open_records(day: date | None = None) -> list[dict[str, Any]]:
+    return listed(day)
+
+
+def listed(day: date | None = None, *, include_closed: bool = False) -> list[dict[str, Any]]:
     """Open records of the day and the days before it (oldest first), each with its `day` and `age`."""
     day = day or _today()
     at = _now()
@@ -252,7 +362,7 @@ def open_records(day: date | None = None) -> list[dict[str, Any]]:
     for d in reversed(_days(day)):
         for q in records(d):
             out.pop(q["id"], None)  # one record per id: the newest (a closed newer one hides an older open one)
-            if not q.get("closed"):
+            if include_closed or not q.get("closed"):
                 out[q["id"]] = {**q, "day": d.isoformat(), "age": age(q.get("createdAt", ""), at)}
     return list(out.values())
 
@@ -335,6 +445,8 @@ def public(q: dict[str, Any]) -> dict[str, Any]:
     out = {k: q[k] for k in (*PUBLIC, "age", "state", "why") if k in q}
     if str(out.get("source", "")).startswith("plugin:"):
         out["source"] = "plugin"  # a plugin's name may name the company (#260)
+    if out.get("closed") and out["closed"] not in {"answered", "already done"}:
+        out["closed"] = "closed"
     out["recheck"] = kind(q.get("recheck", ""))
     out["options"] = len(q.get("options", []))
     return out

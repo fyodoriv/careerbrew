@@ -628,11 +628,11 @@ def day_sessions(model: dict[str, Any], day: str, before_merged: int | None = No
     if before_merged:  # % change only where a before number exists (the last page of an earlier day)
         r.counts["merged_change_pct"] = round(100 * (len(merged) - before_merged) / before_merged)
         change = f" ({r.counts['merged_change_pct']:+d}% vs {before_merged})"
-    names = {s["id"]: s["title"] for s in model["sessions"]}
+    names = {f"session:{s['id']}": s["title"] for s in model["sessions"]}
     asks = []
     for q in model["asks"]:
         step = str(q.get("step", ""))
-        who = names.get(step.removeprefix("session:"), step)
+        who = names.get(step, step)
         asks.append([q.get("text", ""), who, f"careerbrew day question close {q.get('id', '')} (after you answer)"])
     r.tables.append(Table("Needed from you", ["Ask", "From", "Where to act"], asks, empty="Nothing needs you now."))
     rows = []
@@ -655,6 +655,8 @@ def day_sessions(model: dict[str, Any], day: str, before_merged: int | None = No
     r.tables.append(Table("Sessions", ["Session", "Repo", "Branch and CI", "PR", "Doing now", "Waits on (deadline)", "Open ask"], rows, foot if rows else [], empty="No sessions today."))
     done = [[m["repo"], (f"#{m['number']}", m["url"]), m["kind"]] for m in sorted(merged, key=lambda m: (m["repo"].lower(), m["number"]))]
     r.tables.append(Table("Done today", ["Repo", "PR", "Kind"], done, [f"{len({m['repo'] for m in merged})} repo(s)", f"{len(merged)} PR(s)", ""] if done else [], empty="No feat, fix or perf PR merged today."))
+    if model.get("messages"):
+        r.tables.append(Table("Session messages", ["From", "To", "Sent", "Read"], [[m["from"], m["to"], m["sent"], m["read"] or "Unread"] for m in model["messages"]]))
     r.tables.append(Table("Decisions", ["Decision"], [[d] for d in model["decisions"]], empty="No decisions recorded today."))
     if c["now"]:
         r.verdict = f"{c['now']} session(s) need you now"

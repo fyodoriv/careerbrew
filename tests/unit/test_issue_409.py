@@ -133,7 +133,7 @@ def test_a_session_already_running_cannot_queue_a_quiet_project_ask():
     sessions.open_session("billing", "running-session")
     assert set_quiet("2026-10-23") == 0
     with pytest.raises(sessions.SessionError):
-        sessions.ask("running-session", "Need a decision?")
+        sessions.ask("running-session", "Need a decision?", recheck="https://example.com/decision")
 
 
 def test_return_brief_respects_business_policy_on_first_open_and_reuse(monkeypatch, capsys):
@@ -161,7 +161,7 @@ def test_list_stops_calling_a_project_quiet_on_its_return_date(monkeypatch, caps
 
 def test_existing_question_waits_without_being_closed_until_return(monkeypatch):
     sessions.open_session("billing", "running-session")
-    question = sessions.ask("running-session", "Need a decision?")
+    question = sessions.ask("running-session", "Need a decision?", recheck="https://example.com/decision")
     assert set_quiet("2026-10-23") == 0
     assert question["id"] not in [q["id"] for q in questions.recheck()["ask"]]
     assert question["id"] in [q["id"] for q in questions.open_records()]
