@@ -1,22 +1,37 @@
 # Rust migration plan
 
-This page is the complete plan to move careerbrew's code outside the UI from
-Python and shell to Rust. It is the one public source for the Rust tasks
-`rust-00` to `rust-28`, tracked as GitHub issues with the `tasks.md` label. A
-worker with only this repository can do any step from this page and the task issue.
+## Port freeze (#547)
 
-- **Status:** in progress. One Rust command runs by default: `careerbrew
-  actions` routes to `careerbrew-native` since `rust-03` activated
-  (2026-11-19, [rust-03 verdict](#rust-03-verdict)). No other gain is claimed. See [Current state](#current-state) and
-  [State of rust-00](#state-of-rust-00).
-- **Next task:** `rust-14` (live listening, review asks and notifications).
-  `rust-00` through `rust-13` have their recorded preparation or component
-  results; only the `rust-03` action catalog is active in production. Follow-ups
-  and later activation closure remain task issues (label `tasks.md`).
-- **How to read it:** the [goal](#goal-and-vision) and [decision](#decision-and-rejected-alternatives),
-  then the [measurement protocol](#measurement-protocol-for-every-step), then
-  [build order versus production activation](#build-order-versus-production-activation),
-  then your step in the [work breakdown](#work-breakdown).
+Keep shipping the native binary and fix bugs in its live routes. Implement new
+actions in Python. The build order and activation instructions below are
+historical. Do not start or resume a route port from the migration backlog.
+
+The registry gate's companion unit test compares native action names with
+`tests/fixtures/frozen-native-routes.txt`. The freeze starts with 254 routes
+after PR #553 changed nine of the 263 counted in the issue. Remove names from
+the fixture only in the PR that provides retirement evidence.
+
+Before retiring a live slice, compare native dispatch with
+`CAREERBREW_NATIVE=off` on the same synthetic cases. Record equal output
+(including errors and exit status), resulting state and privacy behavior.
+Measure paired runs on the same machine and workload. Retire the slice only
+when Python's p95 is less than 1.10 times the native p95 and all parity checks
+pass. Keep the native slice when evidence is missing.
+
+**Hypothesis.** Freezing new ports cuts weekly Rust-path commits by 80–100%.
+Issue #547 recorded 98 commits in 90 days, or 7.62 per week.
+
+**Measurement.** Run the following on updated main each week for four weeks.
+Record the count in the upkeep report for each consecutive seven-day window.
+
+```sh
+git rev-list --count --since='7 days ago' HEAD -- crates/ xtask/ Cargo.toml Cargo.lock config/native-routes.txt
+```
+
+**Success.** At most six commits over four weeks (at least an 80% reduction
+from the 30.49 expected at the prior rate). **Pivot.** At 16 or more commits
+(under 50% reduction), identify what drove the work and review it with the owner.
+**Anchor.** Revamp plan Phase 0, lever L4, projected-cut table, careerbrew row (issue #547).
 
 ## Contents
 

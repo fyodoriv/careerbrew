@@ -324,7 +324,7 @@ local and include local source/runtime paths. This developer harness compares
 two fixed Python API trials with the frozen reference. It does not activate a
 Rust application route or prove resource improvements.
 
-The full plan to move careerbrew to Rust, with each step's gate and the current state, is [docs/rust-migration.md](docs/rust-migration.md). What it measures today: [State of rust-00](docs/rust-migration.md#state-of-rust-00).
+Careerbrew keeps shipping its native binary. New actions run in Python. The [Rust port freeze](docs/rust-migration.md#port-freeze-547) covers live-route fixes and the evidence required to retire a slice.
 
 ## Docs
 
