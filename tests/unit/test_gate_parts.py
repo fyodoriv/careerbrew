@@ -29,11 +29,36 @@ def _gate_steps() -> list[str]:
     return names
 
 
-def _parts() -> list[dict]:
-    jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
-    linux, macos = (jobs[os]["strategy"]["matrix"]["part"] for os in ("linux", "macos"))
-    assert linux == macos, "both OSes run the same parts"
-    return linux
+def _parts(os_name: str) -> list[dict]:
+    return yaml.safe_load(WORKFLOW.read_text())["jobs"][os_name]["strategy"]["matrix"]["part"]
+
+
+def test_ready_pr_has_one_macos_runner_and_drafts_have_none():
+    # Fail closed on an unknown runner, job-level condition, or reusable workflow.
+    count = 0
+    for path in WORKFLOW.parent.glob("*.y*ml"):
+        workflow = yaml.safe_load(path.read_text())
+        triggers = workflow[True]  # PyYAML reads the Actions key "on" as True.
+        if "pull_request" not in triggers:
+            continue
+        assert workflow["concurrency"]["cancel-in-progress"] is True
+        for job in workflow["jobs"].values():
+            runner = job.get("runs-on")
+            if "uses" in job:
+                assert job["uses"] == "./.github/workflows/gate-part.yml"
+                called = yaml.safe_load((ROOT / job["uses"]).read_text())["jobs"]
+                assert list(called) == ["part"]
+                assert called["part"]["runs-on"] == "${{ inputs.os }}" and "strategy" not in called["part"]
+                runner = job["with"]["os"]
+            if runner == "ubuntu-24.04":
+                continue
+            assert runner == "macos-15"
+            if job.get("if") == "github.event_name != 'pull_request'":
+                continue
+            assert job.get("if") == "github.event_name == 'pull_request' && !github.event.pull_request.draft"
+            assert "strategy" not in job
+            count += 1
+    assert count == 1
 
 
 def test_both_oses_run_their_parts_through_the_one_part_workflow():
@@ -42,24 +67,31 @@ def test_both_oses_run_their_parts_through_the_one_part_workflow():
     assert {jobs[os]["uses"] for os in ("linux", "macos")} == {"./.github/workflows/gate-part.yml"}
 
 
-def test_the_parts_run_every_gate_step_exactly_once():
+@pytest.mark.parametrize("os_name", ["linux", "macos"])
+def test_the_parts_run_every_gate_step_exactly_once(os_name):
     steps = _gate_steps()
     # The JavaScript-only steps (a root package.json) never run here; evals run only with CHECK_EVALS=1.
     expected = [s for s in steps if s != "evals"]
     seen: list[str] = []
-    for part in _parts():
+    parts = _parts(os_name)
+    groups = [part.get("rust_group") for part in parts if "rust-test" in part["steps"].split()]
+    assert groups == (["workspace-except-xtask", "xtask"] if os_name == "linux" else [None])
+    for part in parts:
         names = part["steps"].split()
         if "e2e" in names:
             assert names == ["e2e"], "an e2e part runs only e2e, or its other steps would run once per shard"
             continue  # e2e runs in every e2e shard; the shards split its story files
+        if part.get("rust_group") == "xtask":
+            names.remove("rust-test")
         seen += names
     seen += ["e2e"]
     assert sorted(seen) == sorted(set(seen)), "a step runs in two parts"
     assert set(seen) == set(expected), {"missing": set(expected) - set(seen), "extra": set(seen) - set(expected)}
 
 
-def test_the_e2e_parts_name_every_shard_once():
-    shards = [p["shard"] for p in _parts() if "e2e" in p["steps"].split()]
+@pytest.mark.parametrize("os_name", ["linux", "macos"])
+def test_the_e2e_parts_name_every_shard_once(os_name):
+    shards = [p["shard"] for p in _parts(os_name) if "e2e" in p["steps"].split()]
     total = {s.split("/")[1] for s in shards}
     assert len(total) == 1, shards
     n = int(total.pop())
@@ -72,7 +104,7 @@ def test_each_os_has_one_required_check_name_that_waits_for_all_its_parts():
     # Branch protection on main requires these names (docs/ci.md, "Branch rule on `main`").
     assert {"gate (ubuntu-24.04)", "gate (macos-15)"} <= names
     waits = {job["name"]: job["needs"] for job in jobs.values() if job.get("name", "").startswith("gate (")}
-    assert waits == {"gate (ubuntu-24.04)": "linux", "gate (macos-15)": "macos"}
+    assert waits == {"gate (ubuntu-24.04)": "linux", "gate (macos-15)": ["macos", "macos-smoke"]}
     for job in jobs.values():
         if job.get("name", "").startswith("gate ("):
             # Report failed parts, but release the branch group when the whole run is cancelled.

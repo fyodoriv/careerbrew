@@ -15,10 +15,12 @@ name: CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main]
   push:
     branches: [main]
+  schedule:
+    - cron: "23 4 * * *"
   workflow_dispatch:
     inputs:
       cold:
@@ -30,12 +32,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref && format('refs/heads/{0}', github.head_ref) || github.ref }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
-  cancel-in-progress: ${{ github.event_name != 'push' }}
+  group: ci-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref && format('refs/heads/{0}', github.head_ref) || github.ref }}-${{ github.event_name == 'push' && github.sha || github.event_name == 'schedule' && github.run_id || 'latest' }}
+  cancel-in-progress: true
 
-# Each OS runs the same parts. Together they run every step of scripts/check.sh
-# once, and the e2e shares run every story file once
-# (tests/unit/test_gate_parts.py). Keep the two part lists equal.
 jobs:
   linux:
     name: ${{ matrix.part.name }} (ubuntu-24.04)
@@ -47,6 +46,10 @@ jobs:
             steps: docs learnings leaks sources handbook stories secrets tasks format lint types unit registry public-cards card-code web-types web-lint web-unit web-build
           - name: native
             steps: exercises rust-fmt rust-clippy rust-test rust-inventory rust-policy-io
+            rust_group: workspace-except-xtask
+          - name: xtask
+            steps: rust-test
+            rust_group: xtask
           - name: e2e-1
             steps: e2e
             shard: 1/2
@@ -58,6 +61,7 @@ jobs:
       # Pinned standard images; never a larger runner. Only the Linux parts compare
       # approved pictures: CAREERBREW_VISUAL_PICTURES in gate-part.yml (docs/ci.md).
       os: ubuntu-24.04
+      rust_group: ${{ matrix.part.rust_group || '' }}
       steps: ${{ matrix.part.steps }}
       shard: ${{ matrix.part.shard || '' }}
       gitleaks_asset: linux_x64
@@ -65,7 +69,7 @@ jobs:
       gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
   macos:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request'
     name: ${{ matrix.part.name }} (macos-15)
     strategy:
       fail-fast: false
@@ -90,6 +94,17 @@ jobs:
       cold: ${{ inputs.cold == true }}
       gitleaks_sha256: b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
 
+  macos-smoke:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Darwin child and descendant memory accounting
+        run: cargo test --locked -p careerbrew-xtask --test resources
+
   # The required checks on main (docs/ci.md, "Branch rule on `main`"): one per OS,
   # green only when every part of that OS passed.
   gate-linux:
@@ -108,14 +123,19 @@ jobs:
 
   gate-macos:
     name: gate (macos-15)
-    needs: macos
+    needs: [macos, macos-smoke]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Every part passed
         env:
-          RESULT: ${{ needs.macos.result }}
+          FULL: ${{ needs.macos.result }}
+          SMOKE: ${{ needs.macos-smoke.result }}
+          EVENT: ${{ github.event_name }}
         run: |
-          echo "parts: $RESULT"
-          [ "$RESULT" = success ]
+          if [ "$EVENT" = pull_request ]; then
+            [ "$SMOKE" = success ] && [ "$FULL" = skipped ]
+          else
+            [ "$FULL" = success ] && [ "$SMOKE" = skipped ]
+          fi

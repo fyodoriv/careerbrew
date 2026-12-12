@@ -5,24 +5,29 @@ runners ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
 **The hosted checks are the merge gate.** A pull request merges when
 they are green. Nobody waits for a full gate on their own machine.
 
-Draft PRs run Linux only. Mark a PR ready for review to run both operating systems.
-The required macOS gate reports skipped on drafts. Pushes to main and manual CI runs
-run both systems. Each main push has its own commit group so its post-merge checks finish.
+Draft PRs run Linux only. A ready PR adds one macOS smoke job. It runs the
+native resource-accounting integration tests on Darwin, including child peak
+memory in bytes and process-tree sampling. It skips browser and Python setup.
+The required macOS gate reports skipped on drafts.
 
-Use one manual repro run per branch. A newer run of the same workflow replaces
-the older branch run, including an active PR run on that branch.
+Main pushes, nightly CI (04:23 UTC), and manual CI runs exercise the full
+four-part macOS matrix. Each push has its own run. A failed macOS part fails
+the push workflow that `scripts/hosted-gate.sh` checks for the current main tip.
+Each workflow cancels superseded runs for the same PR, including when a PR
+becomes a draft. Manual runs share the branch group with PR runs, so a newer
+run replaces an older one. Nightly runs have a separate group.
 
 ## What runs
 
 | Check | Runner | Commands |
 |---|---|---|
-| `gate (ubuntu-24.04)` | `ubuntu-24.04` | green when all four parts of the Linux gate passed (see "Parallel parts") |
-| `gate (macos-15)` | `macos-15` | the same four parts on macOS |
+| `gate (ubuntu-24.04)` | `ubuntu-24.04` | green when all five parts of the Linux gate passed (see "Parallel parts") |
+| `gate (macos-15)` | `ubuntu-24.04` | aggregates the macOS smoke on ready PRs or all four macOS parts on full runs |
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
 
 ## Parallel parts
 
-Each OS runs the gate as four parts at the same time
+Full macOS runs use the following four parallel parts
 ([`gate-part.yml`](../.github/workflows/gate-part.yml), called by `ci.yml`).
 Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
 `CHECK_STEPS`, the list of gate steps it runs:
@@ -30,9 +35,14 @@ Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
 | Part | `CHECK_STEPS` | Usual time (macOS) |
 |---|---|---|
 | `checks` | `docs` to `tasks`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | about 10 min |
-| `native` | `exercises` and the four Rust steps | about 10 min |
+| `native` | `exercises` and the five Rust steps | about 10 min |
 | `e2e-1` | `e2e` with `E2E_SHARD=1/2` | about 13 min |
 | `e2e-2` | `e2e` with `E2E_SHARD=2/2` | about 9 min |
+
+Linux splits the native part into two jobs. The native job runs the Rust tests
+for every workspace package except `careerbrew-xtask`. The fifth job runs that
+package's tests. Both build the companion binaries their integration tests call.
+A local full gate still runs `cargo test --all`.
 
 - `CHECK_STEPS="<step> ..."` runs only those steps of `scripts/check.sh`. A
   name that does not run (a typo, or a step whose tool is missing) fails it.
@@ -42,8 +52,8 @@ Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
   weight so far. US-72 (the whole browser suite, about 12 minutes) is the
   longest part, so it has a share almost to itself.
 - `tests/unit/test_gate_parts.py` fails when the parts do not run every gate
-  step exactly once, when a share is missing, or when the two OSes run
-  different parts. Add a new gate step to one part in `ci.yml` (both lists).
+  step, when a package group or story shard is missing, or when a ready PR
+  could allocate a second macOS runner. Add a new gate step to one part in `ci.yml` (both lists).
 - The required checks `gate (ubuntu-24.04)` and `gate (macos-15)` are small
   jobs that wait for their OS's parts. Cancelling the workflow also cancels
   its summaries so the next branch run can start. A part that fails, is cancelled, or is skipped makes
@@ -454,6 +464,7 @@ Get the commit of a release tag, then replace the SHA and the comment:
 ```bash
 gh api repos/<owner>/<action>/commits/<tag> --jq .sha
 ```
+
 ## Runner allocation experiment (2026-12-12)
 
 - Hypothesis: one focused Darwin resource-accounting smoke test per ready PR reduces macOS demand by 75%. Running the Linux Rust package groups concurrently reduces Linux gate wall time by at least 10%.

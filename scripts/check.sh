@@ -138,7 +138,17 @@ fi
 if [ -f Cargo.toml ]; then
   step rust-fmt cargo fmt --all --check
   step rust-clippy cargo clippy --all-targets -- -D warnings
-  step rust-test cargo test --all
+  # Integration tests call binaries from sibling packages. Build those in each split checkout.
+  rust_tests() {
+    case "${RUST_TEST_GROUP:-}" in
+      "") cargo test --all ;;
+      xtask) cargo build --workspace --bins && cargo test -p careerbrew-xtask ;;
+      workspace-except-xtask) cargo build -p careerbrew-xtask --bins && cargo test --workspace --exclude careerbrew-xtask ;;
+      *) echo "Unknown RUST_TEST_GROUP" >&2; return 1 ;;
+    esac
+  }
+  export -n RUST_TEST_GROUP
+  step rust-test rust_tests
   step rust-inventory cargo xtask migration inventory --check
   # The policy crate's library does no IO (rust-04d; docs/rust-migration.md, rust-04 "Ownership split").
   step rust-policy-io uv run --quiet python -I scripts/policy-no-io.py
