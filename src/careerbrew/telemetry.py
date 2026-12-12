@@ -91,7 +91,7 @@ EVENT_NAMES = frozenset(
     work.claim work.collect work.collect.error work.explain work.feed.cycle work.feed.error work.feed.ingest work.feed.mark
     work.feed.pull work.feed.replies work.feed.research work.feed.retriage work.feed.team_search work.feed.transcript
     work.focus work.ladder_grade work.linkedin work.live.cycle work.live.error work.live.listen work.live.start
-    work.live.stop work.memory.forget work.memory.in work.memory.out work.note work.plan work.prd work.prep work.priority
+    work.live.stop work.memory.forget work.memory.in work.memory.out work.note work.plan work.prd work.prep work.priority work.proofs
     work.project work.promise work.promo work.review_ask work.review_ask.check work.session work.standup
     work.standup.notes work.standup.rows work.task work.team workday.end workday.loop workday.morning workday.question
     workday.recheck workday.start workday.timeout workday.update workday.verify notify.check careerbrew.install careerbrew.week careerbrew.upgrade web.view
@@ -125,10 +125,10 @@ WEB_ACTS = frozenset(
 )
 # What an event did (`action`): the fixed verbs careerbrew's own code emits; any other value never leaves.
 ACTIONS = frozenset(
-    """absorb accept add answer approve archive ask check close control dismiss done draft dropped end expire export
-    extend gate handoff impact import list measure not-ask open plugin-roster pm-update quiz read reference refresh
-    regrade remind remove reopen research rules set show since snooze source start status suggest track unarchive
-    update""".split()
+    """absorb accept add answer approve archive ask check close control correct dismiss done draft dropped end expire
+    export extend gate handoff impact import list measure not-ask open plugin-roster pm-update quiz read reference
+    refresh regrade remind remove reopen research retire rules save set show since snooze source start status suggest
+    track unarchive update view""".split()
 )
 # Why a work-day step failed (`workday.gate.ERROR_CLASSES`), and where a command ran: a terminal, the web app, or an agent.
 STEP_ERRORS = frozenset({"env", "auth", "network", "conflict", "tool"})

@@ -1547,6 +1547,94 @@ def cmd_work_project(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_work_proofs(a: argparse.Namespace) -> int:
+    """The durable store of judged proofs (US-129). Prints ids, enums and counts; a claim, project, metric or URL prints only where business text may show."""
+    from .work import proof_store as ps
+
+    try:
+        return _work_proofs(a, ps)
+    except ps.ProofError as e:
+        say(f"error: {e} (breaks {ps.STORY})")
+        return 2
+
+
+def _proof_line(rec: dict[str, Any], show: bool) -> str:
+    when = rec["start"] if rec["start"] == rec["end"] else f"{rec['start']}..{rec['end']}"
+    line = f"  {rec['id']}  {when or '(no date)':<22} {rec['status'] or '-':<9} {rec['role'] or '-':<8} {rec['verdict']:<8} round {rec['round']}  sources {len(rec['sources'])}"
+    if rec.get("retired"):
+        line += "  retired"
+    if "findings" in rec:
+        line += f"  privacy scan: required ({rec['findings']} finding(s))"
+    if not show:
+        return line
+    extra = [rec["project"], rec["claim"]]
+    if rec["metric"]:
+        extra.append(f"metric: {rec['metric']} ({rec['metric_scope']})")
+    if rec["co_owners"]:
+        extra.append("with " + ", ".join(rec["co_owners"]))
+    return line + "\n      " + " | ".join(x for x in extra if x) + "".join(f"\n      {s['url']} (fetched {s['fetched_at']})" for s in rec["sources"])
+
+
+def _work_proofs(a: argparse.Namespace, ps: Any) -> int:
+    show = may_show_business()
+    if a.action in ("save", "import"):
+        if a.action == "save":
+            try:
+                text = sys.stdin.read() if a.file == "-" else Path(a.file).expanduser().read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                raise ps.ProofError("cannot read the proofs file") from None
+            r = ps.save(ps.parse(text), a.verdict, a.round)
+        else:
+            r = ps.import_cache(Path(a.folder), a.verdict, a.round)
+        if a.json:
+            print(json.dumps(r, sort_keys=True))
+            return 0
+        say(f"proofs {'saved' if a.action == 'save' else 'imported'}: {r['added']} added, {r['merged']} merged, {r['unchanged']} unchanged, {r['skipped']} skipped; {r['snapshots']} new snapshot(s)")
+        if r["retired"]:
+            say(f"  {r['retired']} of them stay retired: readers skip a retired proof")
+        if r["skipped"]:
+            say("  skipped: an entry or a source file that could not be read (no claim, no url, a bad field, or a file outside the folder)")
+        return 0
+    if a.action == "correct":
+        r = ps.correct(a.id, a.field, a.value, a.reason)
+        say(f"proof {r['id']}: {a.field} corrected; the old value, the reason and the time are kept ({r['corrections']} correction(s))" if r["changed"] else f"proof {r['id']}: {a.field} already has this value; nothing changed")
+        return 0
+    if a.action == "retire":
+        r = ps.retire(a.id, a.reason)
+        say(f"proof {r['id']}: retired; it stays in the store and readers skip it" if r["changed"] else f"proof {r['id']}: already retired; nothing changed")
+        return 0
+    if a.action == "list":
+        rows = ps.query(a.month, a.project, a.role, a.status, a.verdict, a.retired)
+        if a.json:
+            print(json.dumps({"proofs": rows if show else [ps.public(r) for r in rows], "count": len(rows)}, sort_keys=True))
+            return 0
+        for rec in rows:
+            say(_proof_line(rec, show))
+        say(f"proofs: {len(rows)}" + ("" if show else " (claims, projects and links print only in your own terminal or the web app)"))
+        return 0
+    v = ps.view(a.view, a.month)
+    if a.json:
+        out = (
+            v
+            if show
+            else {
+                **v,
+                "groups": [
+                    {"name": g["name"] if a.view == "promo" else f"group {n}", "rows": [ps.public(r) | ({"privacy_scan": r["privacy_scan"], "findings": r["findings"]} if "findings" in r else {}) for r in g["rows"]]}
+                    for n, g in enumerate(v["groups"], 1)
+                ],
+            }
+        )
+        print(json.dumps(out, sort_keys=True))
+        return 0
+    for n, g in enumerate(v["groups"], 1):
+        say(f"{g['name'] if show or a.view == 'promo' else f'group {n}'}: {len(g['rows'])}")
+        for rec in g["rows"]:
+            say(_proof_line(rec, show))
+    say(f"{a.view} view: {v['count']} judged proof(s)" + (f" in {a.month}" if a.month else "") + ("; run careerbrew privacy scan --file <draft> before any of it leaves this machine" if a.view == "linkedin" else ""))
+    return 0
+
+
 def cmd_work_linkedin(a: argparse.Namespace) -> int:
     if a.since:
         from datetime import date as _date
@@ -4944,6 +5032,41 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--since", help="only evidence on or after YYYY-MM-DD")
     sp.add_argument("--show", action="store_true")
     sp.add_argument("--pack", action="store_true", help="write a private proof pack page: accomplishments, public proof links, and a suggested LinkedIn headline, about text and bullets (public facts only)")
+    pf = work.add_parser("proofs", help="the durable store of judged proofs of your work: save, import, query, correct, retire, and views for a promotion case, a monthly update and LinkedIn (US-129)").add_subparsers(
+        dest="action", required=True
+    )
+    for name, h in (
+        ("save", "save the proofs of a judge pass (a JSON or YAML list of {claim, date or window, project, status, role, co_owners, metric, sources}); a re-save merges sources and keeps the newest verdict"),
+        ("import", "read an evidence cache folder (an index plus its files, or JSON lines) into the store; nothing in the folder changes"),
+    ):
+        sp = add(pf, name, cmd_work_proofs, h)
+        if name == "save":
+            sp.add_argument("--file", required=True, help="the proofs file (- for stdin)")
+        else:
+            sp.add_argument("folder", help="the evidence cache folder")
+        sp.add_argument("--verdict", choices=("pass", "fail", "unjudged"), help="the verdict of a proof that names none (default unjudged; the use views show only pass)")
+        sp.add_argument("--round", type=int, help="the judge round of a proof that names none")
+        sp.add_argument("--json", action="store_true")
+    sp = add(pf, "list", cmd_work_proofs, "list stored proofs by month, project, role, status and verdict; the last line is the count")
+    sp.add_argument("--month", help="proofs whose day or window touches this month, YYYY-MM")
+    sp.add_argument("--project")
+    sp.add_argument("--role", choices=("led", "co-led", "executed"))
+    sp.add_argument("--status", choices=("shipped", "merged", "in-review", "draft", "poc", "research", "closed", "open"))
+    sp.add_argument("--verdict", choices=("pass", "fail", "unjudged"))
+    sp.add_argument("--retired", action="store_true", help="show retired proofs too")
+    sp.add_argument("--json", action="store_true")
+    sp = add(pf, "view", cmd_work_proofs, "judged proofs (verdict pass) for one use: promo (by role, led first), monthly (by project), linkedin (shipped or merged only, flagged for the privacy scan)")
+    sp.add_argument("view", choices=("promo", "monthly", "linkedin"))
+    sp.add_argument("--month", help="only proofs whose day or window touches this month, YYYY-MM")
+    sp.add_argument("--json", action="store_true")
+    sp = add(pf, "correct", cmd_work_proofs, "change one field of a proof; the old value, the reason and the time stay in its history")
+    sp.add_argument("id")
+    sp.add_argument("--field", required=True, choices=("claim", "when", "project", "status", "role", "co-owners", "metric", "metric-scope"))
+    sp.add_argument("--value", required=True, help="the new value (when: YYYY-MM-DD, YYYY-MM, or start..end; co-owners: names with commas)")
+    sp.add_argument("--reason", required=True, help="why the old value was wrong")
+    sp = add(pf, "retire", cmd_work_proofs, "mark a stale proof: it stays in the store and readers skip it")
+    sp.add_argument("id")
+    sp.add_argument("--reason", required=True, help="why the proof is stale")
     sp = add(work, "task-set", cmd_work_task_set, "change a task's impact, urgency, or hours (an accepted task starts at 3, 3, 1h)")
     sp.add_argument("task")
     sp.add_argument("--impact", type=int, help="1 to 5")
