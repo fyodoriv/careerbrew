@@ -2520,6 +2520,11 @@ the crate until the rust-05 and rust-07 closure is native, so
 
 ### rust-14: Port live listening, review asks and notifications
 
+The native CLI keeps its key-free session reads and Python fallback. Workday
+builds the session rows, assigns attention, and renders the text listing for
+both callers. The CLI preserves Python field order in its JSON output.
+
+
 - **Depends on:** `rust-10`, `rust-11`, `rust-13`.
 - **Boundary:** live-cycle decisions and explicit external-action adapters.
 - **Change:**
