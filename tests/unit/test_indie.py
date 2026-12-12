@@ -203,9 +203,14 @@ def test_agent_hours_come_from_the_owners_command_when_it_is_set(tmp_path):
     fake = tmp_path / "agent-time.py"
     fake.write_text("import json, sys\nproject, days = sys.argv[1], int(sys.argv[2])\nprint(json.dumps({'toolMs': days * 3_600_000 // 7 if project == 'alpha' else 0}))\n", encoding="utf-8")
     config.set_value("indie_agent_time_command", f"{sys.executable} {fake} {{project}} {{days}}")
-    weeks = indie.review(2)["weeks"]
-    assert [w["agent_hours"] for w in weeks] == [1.0, 1.0]
-    assert weeks[1]["hours_per_outcome"] == 0.5
+    indie.log_day("alpha", 3.0, asks=1, day="2026-11-18")
+    review = indie.review(4)
+    weeks = review["weeks"]
+    assert [w["agent_hours"] for w in weeks] == [1.0] * 4
+    assert weeks[-1]["hours_per_outcome"] == 0.5
+    assert weeks[-2]["asks_per_outcome"] is None
+    assert review["trend"]["asks_per_outcome"]["recent"] == 0.5
+    assert review["trend"]["asks_per_outcome"]["earlier"] is None
 
 
 def test_end_records_hours_and_asks_from_the_days_sessions(monkeypatch):
