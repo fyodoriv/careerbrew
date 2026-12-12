@@ -79,11 +79,11 @@ CONFIRM = {
     "day.dismiss-all": "dismisses every suggestion of the group at once; they do not come back",
     "work.session.end": "archives each project session that wrote its handoff and releases its claims (an ended session is not reopened)",
     "indie.decide": "records the owner's decision on a bet: it starts, keeps, pauses, or ends the bet's agent time",
-    "indie.measure": "runs the bet's measure command on this machine (unless you pass a value)",
+    "indie.measure": "records a value or runs the bet's measure command locally. Removing its latest reading requires --remove-last and --yes",
     "day.question.recheck": "runs each open question's recheck command on this machine (a plugin's only with --allow-exec) and closes the ones it finds closed",
 }
 # Actions whose CLI asks for --yes: the confirm above is the owner's yes, so a web run passes it on.
-YES_FROM_CONFIRM = {"day.send", "web.rotate-token", "day.accept-all", "day.dismiss-all", "work.project.remove", "day.start", "work.promise.accept", "work.project.rules-set", "data.decrypt", "indie.decide"}
+YES_FROM_CONFIRM = {"day.send", "web.rotate-token", "day.accept-all", "day.dismiss-all", "work.project.remove", "day.start", "work.promise.accept", "work.project.rules-set", "data.decrypt", "indie.decide", "indie.measure"}
 # What an agent must do differently, shown in `careerbrew actions` (issue #46).
 AGENT_NOTES = {
     "ops.mode": "agents: read the printed mode file and follow it with the career-ops checkout as the working folder; never submit, send or post",
