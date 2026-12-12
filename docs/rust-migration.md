@@ -909,14 +909,25 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
 - **Gate:** 100% of pilot CLI contracts agree; 0 action-registry discrepancies;
   the pilot runs with Python unavailable.
 - **Progress:**
-  - The registry exists. `scripts/gen-registry.py` walks the argparse tree
-    (still the source until `rust-26`) and writes one committed file,
+  - To add a web-only action, add its dotted name to `WEB_ACTIONS` in
+    `src/careerbrew/actions.py`. Supply a `WebAction` with a standalone
+    `argparse.ArgumentParser` for the form fields and a handler that takes
+    its parsed namespace, prints output, and returns an integer exit code.
+    Set `confirm` to a description of the effect when confirmation is needed.
+    Run `uv run python scripts/gen-registry.py`. The catalog row contains
+    `route`. POST JSON such as `{"values":{"count":2}}` to that route on the
+    authenticated local web app. Include `"confirm": true` after approval
+    when required. The handler must produce output suitable for agents. In
+    the feature’s Playwright story, POST to the literal route with
+    `await page.request.post(...)` so the action coverage check can find it.
+  - `scripts/gen-registry.py` combines CLI leaves and web-only declarations
+    and writes one committed file,
     `crates/cbcli/registry/registry.json`: `meta` (Python minor version, help
     width, row count), `notes` (the terminal-only, confirm, yes-from-confirm and
     agent-note maps), `rows` (the exact `careerbrew actions --json` rows) and
     `help` (each parser path's `--help` text, rendered at a pinned 80 columns
     on the pinned Python). It also writes `config/native-routes.txt`, one
-    `<action> <python|native>` line per action, all `python` today; a
+    `<action> <python|native>` line per CLI action; a
     regeneration keeps each existing route.
   - `actions.catalog()` reads that file, so `careerbrew actions`, the web app's
     Actions view and `actions.run()` read one list, and the catalog builds no

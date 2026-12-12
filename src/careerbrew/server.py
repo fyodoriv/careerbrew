@@ -1259,7 +1259,7 @@ def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(values, dict):
             raise ApiError(HTTPStatus.BAD_REQUEST, "send {values: {...}, confirm: true|false}")
         try:
-            return actions.run(unquote(path.split("/api/actions/", 1)[1]), values, confirm=bool(body.get("confirm")))
+            return actions.run(unquote(path.split("/api/actions/", 1)[1]), values, confirm=body.get("confirm", False))
         except actions.ActionError as exc:
             raise ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from None
     if path == "/api/timing":

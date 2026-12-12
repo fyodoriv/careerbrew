@@ -350,6 +350,9 @@ pub fn post(path: &str, body: &Value) -> Option<Answer> {
     else {
         return refused(format!("unknown action {name} (see `careerbrew actions`)"));
     };
+    if field(action, "route").is_some() {
+        return None; // Python runs the registered web handler.
+    }
     match field(action, "terminal_only") {
         Some(Value::String(reason)) => {
             return refused(format!("{name} runs in a terminal only: {reason}"));

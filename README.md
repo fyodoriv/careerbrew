@@ -49,7 +49,7 @@ If careerbrew saves you time, you can [sponsor its author on GitHub](https://git
 - **Learning by doing:** `careerbrew learn` keeps a project's sources, concepts, and retests across days.
 - **Decisions that teach it:** what you dismiss sinks, questions you skip stop, and `careerbrew signals` says what changed.
 - **GitHub connector repair:** after your explicit approval, `careerbrew day start --fix --yes` replaces an empty launchd header with connection-time authentication; [reconnect and verify it](docs/integrations.md#repair-an-empty-github-header-in-claude).
-- **One command, three ways:** `careerbrew` starts everything; every action runs from the CLI, an agent, and the web app's Actions view.
+- **Action catalog:** `careerbrew` starts the app. The Actions view and `careerbrew actions --json` list CLI commands and web-only actions. Agents can run a web-only action through its listed POST route.
 - **Notifications:** opt-in pop-ups for important events, with quiet hours and a daily cap.
 - **Run pages:** every long run ends with one HTML page: done, blockers, next.
 - **Time saved:** `careerbrew metrics time-saved` and Dashboard's Time saved block show the minutes it saved you per week. In the web app it counts your own time from opening a PM update, standup, or suggestion to Copy, Send, or Accept; a CLI run counts its run time. Time an action by hand once with `careerbrew time baseline <action> <minutes>`; until then it uses a labeled estimate. `careerbrew metrics field` shows this machine's real-use totals (runs, success rate, errors, time saved) under a salted-hash label; nothing is sent.
