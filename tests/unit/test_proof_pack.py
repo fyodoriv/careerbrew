@@ -197,7 +197,12 @@ def test_since_must_be_an_iso_date(home, capsys, since):
     assert list(home.glob("out/reports/proof-pack-*.html")) == [], "no page is written"
 
 
-def test_an_iso_since_is_accepted(home, capsys):
-    home.mkdir(parents=True, exist_ok=True)
+def test_since_keeps_evidence_on_and_after_the_cutoff(home):
+    titles = ["Reduced parser latency", "Improved parser throughput", "Added parser benchmarks"]
+    days = ["2026-08-31", "2026-09-01", "2026-09-02"]
+    store.append_jsonl(evidence.evidence_path(), [{"id": f"note:{day}", "kind": "note", "title": title, "at": day} for title, day in zip(titles, days, strict=True)])
     assert main(["work", "linkedin", "--pack", "--since", "2026-09-01"]) == 0
-    assert "proof-pack: " in capsys.readouterr().out
+    page = next((home / "out/reports").glob("proof-pack-*.html")).read_text()
+    before, on_cutoff, after = titles
+    assert before not in page
+    assert on_cutoff in page and after in page
