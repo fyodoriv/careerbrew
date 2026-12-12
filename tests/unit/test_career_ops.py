@@ -104,6 +104,25 @@ def test_run_passes_the_script_to_npm_with_the_careerbrew_data_root(tmp_path, mo
     assert kw["env"]["CAREER_OPS_ROOT"] == str(tmp_path / "home" / "career-ops")
 
 
+@pytest.mark.parametrize("joined", [False, True])
+def test_liveness_file_is_relative_to_the_caller(tmp_path, monkeypatch, joined):
+    checkout = _checkout(tmp_path, ["liveness"], [])
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(checkout))
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / "home"))
+    monkeypatch.chdir(tmp_path)
+    urls = Path("posting urls.txt")
+    urls.write_text("https://example.com/job/1\n")
+
+    def runner(cmd, **kw):
+        assert kw["cwd"] == checkout
+        assert cmd == ["npm", "run", "--silent", "liveness", "--", "--no-record", *expected]
+        return SimpleNamespace(returncode=1)
+
+    args = [f"--file={urls}"] if joined else ["--file", str(urls)]
+    expected = [f"--file={urls.absolute()}"] if joined else ["--file", str(urls.absolute())]
+    assert cops.run("liveness", ["--no-record", *args], runner) == 1
+
+
 def test_run_refuses_unknown_and_skipped_scripts_before_calling_npm(tmp_path, monkeypatch):
     monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(tmp_path))
     (tmp_path / "package.json").write_text("{}")

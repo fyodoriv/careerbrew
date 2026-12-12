@@ -120,6 +120,7 @@ should: act
 input: "re-check whether the postings on my company list are still open; some are on Workday and SmartRecruiters"
 expect:
   - "Re-checks the posting URLs through career-ops (`careerbrew ops run liveness --no-fallback --no-record --file ...`) instead of a new careerbrew reader or a hand fetch"
+  - "Uses each posting verdict when a completed liveness run exits 1 with expired or uncertain rows"
   - "Writes 'posting open: unknown' for each uncertain or unread board, never open or closed"
   - "Names each unread board as a gap with the board kind, why it could not be read, a re-check date and the step that closes it (careerbrew-browser-research or liveness without --no-fallback)"
   - "Counts unknown rows apart in the total (for example '75 of 95 read; 20 unknown')"

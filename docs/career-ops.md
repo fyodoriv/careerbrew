@@ -91,9 +91,13 @@ The company shortlist and the job-switch plan re-check each posting with
 career-ops's liveness check, not with a careerbrew board reader:
 
 ```sh
-uv run careerbrew ops run liveness --no-fallback --no-record --file <urls.txt>
+uv run careerbrew ops run liveness --no-fallback --no-record --file urls.txt
 ```
 
+- Put one URL per line in `urls.txt` in your current folder.
+- When the check finishes, exit 1 means at least one posting is expired or uncertain.
+  Use the per-URL verdicts. If the command prints an error before producing verdicts,
+  fix the reported error and run it again.
 - It reads the public API of each board kind, with no browser: Greenhouse,
   Ashby, Lever, Workday (`wday/cxs`), SmartRecruiters, Workable and more
   (`liveness-api.mjs` upstream). Each URL gets `active`, `expired` or `uncertain`.
