@@ -606,12 +606,18 @@ fn drill_answer_matches_python() {
 #[test]
 fn drill_speak_matches_python() {
     strict(NOW);
-    // Route key: "drill.speak": errors only, never speech or grading.
+    // Route key: "drill.speak": show a worked lesson or report an input error.
     let home = prepare_setup(&Setup {
         id: "drill-speak",
         cli: &[],
         files: &[PLAIN],
     });
+    assert_same(
+        &home,
+        &["drill", "speak", "sd-staff-feed-1-worked"],
+        true,
+        "drill.speak worked lesson",
+    );
     assert_same(
         &home,
         &["drill", "speak", "no-such-item"],

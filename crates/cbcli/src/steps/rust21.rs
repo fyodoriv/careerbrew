@@ -26,7 +26,7 @@
 //!   write (an unknown item, unknown criteria). A graded attempt writes
 //!   FSRS cards: py-fsrs takes a new card's id from the wall clock, fuzzes
 //!   review intervals and computes in f64, so those writes stay in Python.
-//! - `drill.speak`: only an unknown item, a missing answer, and audio with
+//! - `drill.speak`: a worked lesson, an unknown item, a missing answer, or audio with
 //!   no speech-to-text engine set. Speaking aloud, transcribing and grading
 //!   (which records an attempt) stay in Python.
 //! - `drill.session`: only a count of 0 or less, and a closed input (stdin
@@ -1100,8 +1100,7 @@ fn no_stt(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
     Some(())
 }
 
-/// `careerbrew drill speak`, for the cases that print an error and record
-/// nothing: an unknown item, audio with no engine, no answer.
+/// Show a worked lesson or an input error without recording an answer.
 fn drill_speak(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     let item_id = args.text("item")?;
     // `Path(a.audio) if a.audio else None`: an empty value is no audio.
@@ -1128,6 +1127,17 @@ fn drill_speak(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Op
     // Reading the question aloud runs the system voice: Python owns it.
     if args.flag("aloud") {
         return None;
+    }
+    if text(item, "stage") == Some("worked")
+        && matches!(args.get("audio"), crate::args::Value::Missing)
+        && answer.is_none()
+    {
+        let mut out = print_item(&repo, item_id, item)?;
+        out.push_str(&format!(
+            "Practice the question: careerbrew drill speak {item_id} --text \"<your answer>\"\n"
+        ));
+        tutor_dir(vault)?;
+        return ok(out, 0);
     }
     let error = if let Some(audio) = audio {
         // `Path.expanduser` can raise on `~user`: Python owns that case.

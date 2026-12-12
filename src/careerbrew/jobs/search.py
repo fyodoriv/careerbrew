@@ -41,6 +41,8 @@ BASELINE_WEEKS = 39.0
 TARGET_FACTOR = 3.0  # success: 3x better than the baseline
 PIVOT_FACTOR = 2.0  # pivot: worse than 2x better
 HOURS_PER_WEEK = 6.0  # the planned pace
+MIN_LOG_HOURS = 0.05
+MAX_LOG_HOURS = 16
 CAP_HOURS_WEEK = 8.0  # never plan more than this
 KINDS = ("apply", "referral", "research", "prep", "interview", "negotiate", "other")
 FUNNEL = ("applied", "screen", "onsite", "offer")
@@ -89,7 +91,7 @@ def _plan_path():
 
 
 def _today() -> date:
-    return calendar.now().date()
+    return calendar.now().astimezone(calendar.local_tz()).date()
 
 
 def _day(text: str) -> date:
@@ -118,7 +120,7 @@ def _local_day(stamp: str) -> date | None:
 def _number(value: Any, name: str, low: float, high: float) -> float:
     try:
         n = float(value)
-    except (TypeError, ValueError):
+    except (OverflowError, TypeError, ValueError):
         raise SearchError(f"{name} must be a number") from None
     if not math.isfinite(n) or not low <= n <= high:
         raise SearchError(f"{name} must be between {low:g} and {high:g}")
@@ -150,9 +152,13 @@ def settings() -> dict[str, Any]:
 
 def start(day: str | None = None, baseline_hours: Any = None, baseline_weeks: Any = None, hours_per_week: Any = None) -> dict[str, Any]:
     """Set the search start (default today) and, optionally, the baseline and the planned pace."""
+    today = _today()
+    started = _day(day) if day else today
+    if started > today:
+        raise SearchError("search start cannot be in the future")
     cur = settings()
     new = {
-        "started": (_day(day) if day else _today()).isoformat(),
+        "started": started.isoformat(),
         "baseline_hours": _number(baseline_hours, "baseline hours", 1, 5000) if baseline_hours is not None else cur["baseline_hours"],
         "baseline_weeks": _number(baseline_weeks, "baseline weeks", 1, 260) if baseline_weeks is not None else cur["baseline_weeks"],
         "cap_hours_week": cur["cap_hours_week"],
@@ -167,47 +173,46 @@ def log_hours(hours: Any, kind: str = "other", day: str | None = None) -> dict[s
     """Log job-search hours careerbrew did not time (an application, a call, research)."""
     if kind not in KINDS:
         raise SearchError(f"kind must be one of {', '.join(KINDS)}")
-    h = _number(hours, "hours", 0.05, 16)
+    h = _number(hours, "hours", MIN_LOG_HOURS, MAX_LOG_HOURS)
     row = {"day": (_day(day) if day else _today()).isoformat(), "hours": round(h, 2), "kind": kind, "at": calendar.now_utc().isoformat(timespec="seconds")}
     store.append_jsonl(_hours_path(), [row])
     events.emit("search.hours", action="add", hours=row["hours"])
     return row
 
 
-def _started() -> date:
-    """The search start: the set day, else the first logged hour, else today (so hours logged first still count)."""
-    s = settings()["started"]
-    if s:
+def _logged_hours() -> list[tuple[date, float]]:
+    entries = []
+    for row in store.read_jsonl(_hours_path()):
+        if isinstance(row.get("hours"), bool):
+            continue
         try:
-            return _day(s)
-        except SearchError:
-            pass
-    days = []
-    for r in store.read_jsonl(_hours_path()):
-        try:
-            days.append(_day(str(r.get("day"))))
+            day = _day(str(row.get("day")))
+            hours = _number(row.get("hours"), "hours", MIN_LOG_HOURS, MAX_LOG_HOURS)
         except SearchError:
             continue
-    return min([*days, _today()])
+        entries.append((day, hours))
+    return entries
 
 
-def hour_rows(since: date | None = None) -> list[dict[str, Any]]:
-    """Every hour entry since the start: the owner's log plus careerbrew's clocks (cards, drills), by local day."""
-    since = since or _started()
-    out: list[dict[str, Any]] = []
-    for r in store.read_jsonl(_hours_path()):
-        try:
-            d = _day(str(r.get("day")))
-            h = float(r.get("hours") or 0)
-        except (SearchError, TypeError, ValueError):
-            continue
-        if d >= since and math.isfinite(h) and h > 0:
-            out.append({"day": d, "hours": h, "source": "log"})
+def _started(at: date | None = None) -> date:
+    """The set day, else the first valid hour entry, else the report day."""
+    started = settings()["started"]
+    if started:
+        return _day(started)
+    through = at or _today()
+    return min((day for day, _ in _logged_hours() if day <= through), default=through)
+
+
+def hour_rows(since: date | None = None, through: date | None = None) -> list[dict[str, Any]]:
+    """Logged and timed hours between two inclusive local dates."""
+    through = through or _today()
+    since = since or _started(through)
+    out = [{"day": day, "hours": hours, "source": "log"} for day, hours in _logged_hours() if since <= day <= through]
     for source, rows in (("cards", cards.reviews()), ("drills", tutor.attempts())):
         for r in rows:
             sec = r.get("seconds")
             d = _local_day(str(r.get("at") or ""))
-            if isinstance(sec, int | float) and not isinstance(sec, bool) and math.isfinite(sec) and 0 < sec <= 4 * 3600 and d and d >= since:
+            if isinstance(sec, int | float) and not isinstance(sec, bool) and math.isfinite(sec) and 0 < sec <= 4 * 3600 and d and since <= d <= through:
                 out.append({"day": d, "hours": sec / 3600, "source": source})
     return out
 
@@ -229,8 +234,8 @@ def funnel(since: date | None = None, before: date | None = None) -> dict[str, i
     return {s: sum(1 for v in reached.values() if s in v) for s in FUNNEL}
 
 
-def _first_offer_day(since: date) -> date | None:
-    days = [d for r in store.read_jsonl(strategy.applications_path()) if r.get("stage") == "offer" and (d := _local_day(str(r.get("at") or ""))) and d >= since]
+def _first_offer_day(since: date, through: date) -> date | None:
+    days = [d for r in store.read_jsonl(strategy.applications_path()) if r.get("stage") == "offer" and r.get("company") and (d := _local_day(str(r.get("at") or ""))) and since <= d <= through]
     return min(days) if days else None
 
 
@@ -247,12 +252,13 @@ def compute(at: date | None = None) -> dict[str, Any]:
     """Every search number for `at` (default today), with the baseline comparison and the pivot lines."""
     s = settings()
     today = at or _today()
-    since = _started()
-    rows = [r for r in hour_rows(since) if r["day"] <= today]
+    since = _started(today)
+    before = today + timedelta(days=1)
+    rows = hour_rows(since, today)
     total = round(sum(r["hours"] for r in rows), 2)
     week = round(sum(r["hours"] for r in rows if r["day"] > today - timedelta(days=7)), 2)
-    f = funnel(since)
-    offer_day = _first_offer_day(since)
+    f = funnel(since, before)
+    offer_day = _first_offer_day(since, today)
     weeks_elapsed = round(max((today - since).days + 1, 0) / 7, 2)
     weeks_to_offer = round(((offer_day - since).days + 1) / 7, 2) if offer_day else weeks_elapsed
     hours_per_offer = round(total / f["offer"], 2) if f["offer"] else total
@@ -263,7 +269,7 @@ def compute(at: date | None = None) -> dict[str, Any]:
     for i in range(max(math.ceil(((today - since).days + 1) / 7), 0)):
         lo = since + timedelta(days=7 * i)
         hi = lo + timedelta(days=7)
-        wf = funnel(lo, hi)
+        wf = funnel(lo, min(hi, before))
         weeks.append({"week": i + 1, "from": lo.isoformat(), "hours": round(sum(r["hours"] for r in rows if lo <= r["day"] < hi), 2), "applied": wf["applied"], "screen": wf["screen"], "onsite": wf["onsite"], "offer": wf["offer"]})
     values = {
         "hours-per-offer": hours_per_offer,
@@ -287,7 +293,7 @@ def compute(at: date | None = None) -> dict[str, Any]:
         "pace": {"plan": s["hours_per_week"], "cap": s["cap_hours_week"]},
         "offers": f["offer"],
         "funnel": f,
-        "baseline_funnel": funnel(None, since),
+        "baseline_funnel": funnel(None, min(since, before)),
         "values": values,
         "baseline": {"hours": bh, "weeks": bw, "target_hours": target["hours"], "target_weeks": target["weeks"], "target_source": target["source"], "pivot_hours": round(bh / PIVOT_FACTOR, 1), "pivot_weeks": round(bw / PIVOT_FACTOR, 1)},
         # With no offer yet the primary numbers are lower bounds, so a % change would flatter them: show the share used instead.
@@ -408,7 +414,7 @@ PHASES: list[tuple[range, str, str, list[tuple[float, str, str]]]] = [
         [
             (1.5, "LinkedIn headline, about and top 3 roles for staff+ remote (draft only)", "careerbrew work linkedin"),
             (1.5, "story bank: 6 stories (scope, ambiguity, influence, conflict, failure, mentoring)", "careerbrew prep story <title>"),
-            (1.0, "first staff system design drill with the worked example", "careerbrew drill next"),
+            (1.0, "first staff system design drill with the worked example", "careerbrew drill speak sd-staff-feed-1-worked"),
             (0.5, "set the interview goal and the daily minutes", "careerbrew goals set"),
         ],
     ),
@@ -439,9 +445,9 @@ PHASES: list[tuple[range, str, str, list[tuple[float, str, str]]]] = [
         "interview loops",
         "every screen and onsite prepped; one timed mock a week; drill score rising",
         [
-            (1.5, "prep the next loop step for each live company", "careerbrew prep check <company>"),
+            (1.0, "prep the next loop step for each live company", "careerbrew prep check <company>"),
             (1.0, "one timed mock: 45 min, then the rubric", "careerbrew drill session"),
-            (1.0, "project deep-dive and behavioral drills (staff signals)", "careerbrew drill next"),
+            (1.5, "attend interviews and log the actual time", "careerbrew jobs hours <hours> --kind interview"),
             (0.75, "keep 3 to 5 applications a week flowing (target, then dream)", "careerbrew jobs log <company> <tier> applied"),
         ],
     ),

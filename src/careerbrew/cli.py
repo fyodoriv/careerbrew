@@ -293,6 +293,10 @@ def cmd_drill_speak(a: argparse.Namespace) -> int:
     if item is None:
         say(f"unknown item {a.item} (see `careerbrew drill list`)")
         return 1
+    if item.get("stage") == "worked" and a.audio is None and a.text is None and not a.aloud:
+        _print_item({**item, "mode": "learn"})
+        say(f'Practice the question: careerbrew drill speak {a.item} --text "<your answer>"')
+        return 0
     say(f"Question: {item['prompt']}")
     if a.aloud and shutil.which("say"):
         subprocess.run(["say", item["prompt"]], check=False, timeout=120)  # macOS speech, on this machine
