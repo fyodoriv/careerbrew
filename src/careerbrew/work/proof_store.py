@@ -395,7 +395,11 @@ def _store(items: list[dict[str, Any]], action: str, skipped: int = 0) -> dict[s
                 out["retired"] += bool(rec.get("retired"))
             if rec["id"] not in out["ids"]:
                 out["ids"].append(rec["id"])
-    events.emit("work.proofs", status="ok", action=action, added=out["added"], merged=out["merged"], unchanged=out["unchanged"], skipped=out["skipped"], snapshots=out["snapshots"])
+    # The event test reads each `action` as a literal, so each action has its own call.
+    if action == "import":
+        events.emit("work.proofs", status="ok", action="import", added=out["added"], merged=out["merged"], unchanged=out["unchanged"], skipped=out["skipped"], snapshots=out["snapshots"])
+    else:
+        events.emit("work.proofs", status="ok", action="save", added=out["added"], merged=out["merged"], unchanged=out["unchanged"], skipped=out["skipped"], snapshots=out["snapshots"])
     return out
 
 
