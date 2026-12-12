@@ -177,6 +177,7 @@ npm-script,web/package.json,"visual",rust-27
 npm-script,web/package.json,"visual:update",rust-27
 pyproject-script,pyproject.toml,"careerbrew",rust-26
 embedded,tests/e2e/us-126-career-ops.sh,"cat >""$FAKE/node"" <<'SH'",rust-27
+embedded,tests/e2e/us-129-proof-store.sh,"ID=""$(cb work proofs list --role led --json | ""$ROOT/.venv/bin/python"" -c 'import json, sys; print(json.load(sys.stdin)[""proofs""][0][""id""])')""",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,"run: |",rust-27
 workflow-run,.github/workflows/ci.yml,"run: |",rust-27
