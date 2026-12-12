@@ -45,8 +45,15 @@ fn run(mut cmd: Command) -> Output {
 
 fn same(root: &Path) -> Output {
     let mut s = Command::new("bash");
+    // The native side prints the platform's regerror text, so the script uses
+    // the platform grep: no other grep from the machine's PATH or a shell
+    // startup file (#653).
+    let path = format!("/usr/bin:/bin:{}", std::env::var("PATH").unwrap_or_default());
     s.arg(root.join("scripts/check-docs.sh"))
-        .env("CAREERBREW_NATIVE_TOOLS", "0");
+        .env("CAREERBREW_NATIVE_TOOLS", "0")
+        .env("PATH", path)
+        .env_remove("BASH_ENV")
+        .env_remove("ENV");
     let script = run(s);
     let mut n = Command::new(XTASK);
     n.arg("check-docs").arg("--repo").arg(root);
