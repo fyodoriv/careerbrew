@@ -253,6 +253,13 @@ careerbrew day suggestions --plugin acme   # id, status (open, accepted, dismiss
 
 ## Feed events
 
+A plugin can send a `meeting-notes` event with its own event ID. Set
+`thread` to the calendar result’s exact `ref` (or its result ID if it has
+no ref). Put short PM-ready strings in `original.goal` and
+`original.outcome`. The draft uses the available fields for a work
+meeting the owner led. Personal notes, recurring meetings and standups
+are excluded. The feed’s original retention period applies.
+
 A plugin that reads a tool careerbrew has no connector for sends its events to the core work feed instead of keeping its own store:
 
 ```bash
