@@ -70,6 +70,15 @@ def test_a_skip_without_a_reason_is_invalid_and_does_not_count_as_reachable():
     assert cov["reachable"] == 0
 
 
+def test_the_posting_recheck_the_shortlist_skills_use_stays_runnable():
+    # careerbrew-company-shortlist and careerbrew-switch-strategy re-check postings
+    # with `careerbrew ops run liveness` (issue #535); a pin that drops or skips it breaks them.
+    assert cops.manifest()["features"]["script:liveness"]["via"] == "run"
+    for skill in ("careerbrew-company-shortlist", "careerbrew-switch-strategy"):
+        text = (Path(__file__).resolve().parents[2] / "skills" / skill / "SKILL.md").read_text()
+        assert "careerbrew ops run liveness" in text
+
+
 def test_careerbrew_never_runs_a_feature_that_posts_for_the_owner():
     f = cops.manifest()["features"]
     for name in ("script:star", "script:manifesto", "script:update", "mode:update"):
