@@ -3051,6 +3051,43 @@ fn source_copy_metadata_structural_index() {
     capture_data::assert_source_copy_metadata_index();
 }
 #[test]
+fn source_copy_probe_accepts_new_indexed_python_modules() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let checkout = scratch.path().join("repo");
+    let sources = capture_actions::sources(root).unwrap();
+    for name in sources.as_object().unwrap().keys() {
+        let destination = checkout.join(name);
+        std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
+        std::fs::copy(root.join(name), destination).unwrap();
+    }
+    let added = ["src/careerbrew/extra_a.py", "src/careerbrew/extra_b.py"];
+    for name in added {
+        std::fs::write(checkout.join(name), "# synthetic source\n").unwrap();
+    }
+    for args in [vec!["init", "-q"], vec!["add", "-f", "."]] {
+        assert!(Command::new("git")
+            .current_dir(&checkout)
+            .args(args)
+            .status()
+            .unwrap()
+            .success());
+    }
+    let output = scratch.path().join("evidence");
+    capture_data::source_copy_metadata_probe(&checkout, &output).unwrap();
+    let bytes = std::fs::read(output.join("copy-index.json")).unwrap();
+    let receipt: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let known = receipt["index"]["known"].as_object().unwrap();
+    assert_eq!(
+        known.len(),
+        sources.as_object().unwrap().len() + added.len()
+    );
+    for name in added {
+        assert!(known.contains_key(name));
+    }
+}
+
+#[test]
 fn source_copy_metadata_probe_once() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()

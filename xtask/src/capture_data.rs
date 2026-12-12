@@ -3620,9 +3620,6 @@ pub fn source_copy_metadata_probe(root: &Path, output: &Path) -> Result<(), Stri
     let fixture = strict_json(FIXTURE.as_bytes())?;
     let environment = prepare(root, &owned, &fixture)?;
     let expected = shared::sources(root)?;
-    if expected.as_object().is_none_or(|m| m.len() != 174) {
-        return Err("source probe expected count differs".into());
-    }
     let result = prepare_source_copy(root, &environment, &expected, output, &base, &copied);
     let primary = result.as_ref().err().map(String::as_str);
     if primary.is_some_and(|s| s != "copied pre-mutation source does not equal frozen original") {
