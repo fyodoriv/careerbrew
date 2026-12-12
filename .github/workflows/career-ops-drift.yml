@@ -18,8 +18,8 @@ permissions:
   issues: write
 
 concurrency:
-  group: career-ops-drift
-  cancel-in-progress: false
+  group: career-ops-drift-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   # Never send usage data from a runner: an empty key means nothing is sent.
