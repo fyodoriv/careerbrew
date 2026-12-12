@@ -10,6 +10,8 @@ import re
 import subprocess
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 CODE = re.compile(r"\.(py|sh|ts|tsx|js|mjs|cjs|json|ya?ml|toml)$|^hooks/|^lefthook")
 # A walk, search, or copy of a folder: a hit when the line names the repo root, or a story runs it after `cd "$ROOT"`.
@@ -200,3 +202,25 @@ def test_the_grep_sees_a_path_built_from_parts_and_unit_tests_a_story_runs():
     assert OTHER_VAR.search('cp -R "$FIX/a" "$SCRATCH/b"') and not OTHER_VAR.search("git ls-files | xargs cat")
     assert CD_ROOT.match('cd "$ROOT"') and not CD_ROOT.match('cd "$ROOT/web"')
     assert {"conftest", "test_server"} <= (_story_run_tests() or set())
+
+
+def test_pre_commit_reports_ignored_xtask_sources(tmp_path):
+    hooks = yaml.safe_load((ROOT / "lefthook.yml").read_text())
+    commands = hooks["pre-commit"]["commands"]
+    assert "xtask-sources" in commands, "pre-commit must detect ignored xtask Rust sources"
+    script = ROOT / commands["xtask-sources"]["run"]
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / ".gitignore").write_bytes((ROOT / ".gitignore").read_bytes())
+    hidden = ["xtask/src/new.rs", "xtask/tests/new [test].rs"]
+    for name in [*hidden, "xtask/src/notes.txt", "xtask/target/generated.rs", "xtask/src/main.rs"]:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+
+    blocked = subprocess.run([script], cwd=tmp_path, capture_output=True, text=True)
+    assert blocked.returncode == 1
+    reported = [line for line in blocked.stderr.splitlines() if line.startswith("!/")]
+    assert reported == ["!/xtask/src/new.rs", r"!/xtask/tests/new \[test\].rs"]
+    with (tmp_path / ".gitignore").open("a") as rules:
+        rules.write("\n" + "\n".join(reported) + "\n")
+    subprocess.run([script], cwd=tmp_path, check=True)

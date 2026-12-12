@@ -151,6 +151,7 @@ exec /usr/bin/git "$@"
             ("scripts/doctor.sh", "DOCTOR_327", doctor, ""),
             ("scripts/leak-check.sh", "LEAKS_327", 0, "--staged"),
             ("scripts/check-docs.sh", "DOCS_327", 0, ""),
+            ("scripts/check-xtask-sources.py", "XTASK_327", 0, ""),
             ("../bin/gitleaks", "SECRETS_327", secrets, "git --staged --no-banner --redact -l warn"),
         ):
             _script(self.repo / file, f'[ "$#" -eq {len(args.split())} ] && [ "$*" = "{args}" ] || exit 96\nprintf \'{tag}\\n\' >>"$ISSUE327_TAGS/{tag}"\nexit {code}\n')
@@ -318,7 +319,7 @@ exec /usr/bin/git "$@"
 
     def checks(self, *, global_route: bool = True) -> None:
         self.tag("GLOBAL_ROUTE_327", int(global_route))
-        for name in ("SECRETS_327", "LEAKS_327", "DOCS_327"):
+        for name in ("SECRETS_327", "LEAKS_327", "DOCS_327", "XTASK_327"):
             self.tag(name)
 
     def native_run(self) -> None:

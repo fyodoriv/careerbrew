@@ -102,6 +102,18 @@ The lesson of a change goes in the pull request body (Predicted / Observed /
 Lesson). Do not add a file to the learnings folder under `docs/`: the public
 tree leaves that folder out, so `public-readiness` fails that pull request.
 
+## Ignored xtask sources
+
+Before commit, the hook checks for ignored, untracked Rust files under
+`xtask/src` and `xtask/tests`. A hosted checkout cannot see a file Git
+left behind. To run the same check by hand, use
+`scripts/check-xtask-sources.py` from the repository root.
+
+For a new source file, add its printed `!/` line to the root
+`.gitignore`, then stage the rule and the source together. For a new
+subdirectory, follow the existing `xtask/src/bin` pattern: allow the
+directory, ignore its contents, then allow each intended source file.
+
 ## Tests run on hosted CI only
 
 The `hooks/block-local-tests.sh` hook (Claude Code PreToolUse on Bash,

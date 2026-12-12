@@ -142,6 +142,7 @@ class PortableHooks:
             ("scripts/doctor.sh", "doctor", (), 9 if self.case == "U08" else 0),
             ("scripts/leak-check.sh", "leaks", ("--staged",), 0),
             ("scripts/check-docs.sh", "docs", (), 0),
+            ("scripts/check-xtask-sources.py", "xtask-sources", (), 0),
             ("../bin/gitleaks", "secrets", ("git", "--staged", "--no-banner", "--redact", "-l", "warn"), 9 if self.case == "U07" else 0),
         ):
             guard = f'[ "$#" -eq {len(args)} ] && [ "$*" = {shlex.quote(" ".join(args))} ] || exit 96\n'
@@ -371,7 +372,7 @@ def test_portable_hook_contract(case, portable_hooks):
         "U03": [git_config, ("lefthook", "1", "install"), launcher, doctor],
         "U04": [git_root, native_run],
         "U05": [git_root, native_run],
-        "U06": [git_root, secrets, ("leaks", "1", "--staged"), ("docs", "0")],
+        "U06": [git_root, secrets, ("leaks", "1", "--staged"), ("docs", "0"), ("xtask-sources", "0")],
         "U07": [git_root, secrets],
         "U08": [git_config, launcher, doctor],
     }
