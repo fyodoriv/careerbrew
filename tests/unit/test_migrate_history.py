@@ -416,10 +416,15 @@ def test_a_reflog_recovery_on_a_public_checkout_ignores_linked_worktrees(world):
     assert old_main in git(clone, "bundle", "list-heads", str(bundle))
 
 
-def test_a_clone_with_only_public_reflog_entries_has_nothing_to_do(world):
+def test_a_clone_with_only_public_reflog_entries_has_nothing_to_do(world, monkeypatch):
     clone, root, saved = world
     fresh = clone.parent / "fresh"
     git(clone.parent, "clone", "-q", str(clone.parent / "new.git"), str(fresh))
+
+    for i in range(24):
+        git(fresh, "commit", "-q", "--allow-empty", "-m", f"public change {i}")
+    trace = clone.parent / "git.trace"
+    monkeypatch.setitem(ENV, "GIT_TRACE", str(trace))
 
     r = run(fresh, root, saved)
 
@@ -428,3 +433,5 @@ def test_a_clone_with_only_public_reflog_entries_has_nothing_to_do(world):
     assert "recovered" not in r.stdout
     assert git(fresh, "for-each-ref", "refs/pre-public/") == ""
     assert not saved.exists()
+    root_walks = [line for line in trace.read_text().splitlines() if "built-in: git rev-list --max-parents=0" in line]
+    assert 0 < len(root_walks) <= 8
