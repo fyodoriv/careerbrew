@@ -177,6 +177,19 @@ def ready(b: dict[str, Any]) -> list[str]:
     return [f for f in ("kind", "hypothesis", "metric") if not b.get(f)] + [f for f in ("success", "pivot") if b.get(f) is None] + ([] if b.get("measure") else ["measure"])
 
 
+def _check_measure_syntax(command: str, argv: list[str]) -> None:
+    """Report unsupported shell syntax without echoing the owner's command."""
+    if argv and argv[0] == "cd":
+        raise IndieError("the measure command runs with no shell: remove cd and run the executable directly in the bet's repo")
+    # Mask literal text before looking for operators, including ones joined to a word.
+    unquoted = re.sub(r"""(?:\\.|'[^']*'|"(?:\\.|[^"\\])*")""", "x", command)
+    if re.search(r"(?<!\S)~", unquoted):
+        raise IndieError("the measure command runs with no shell: replace ~ with an absolute or repo-relative path")
+    operator = re.search(r"&&|\||;", unquoted)
+    if operator:
+        raise IndieError(f"the measure command runs with no shell: put the {operator[0]} operation in an executable script")
+
+
 def set_bet(ident: str, **fields: Any) -> dict[str, Any]:
     all_bets = dict(bets())
     b = dict(bet(ident))
@@ -202,9 +215,11 @@ def set_bet(ident: str, **fields: Any) -> dict[str, Any]:
     for k in ("measure", "users_command", "mrr_command"):
         if b.get(k):
             try:
-                shlex.split(b[k])
+                argv = shlex.split(b[k])
             except ValueError:
                 raise IndieError(f"the {k.replace('_', ' ')} has an unbalanced quote") from None
+            if k == "measure" and fields.get(k) is not None:
+                _check_measure_syntax(b[k], argv)
     all_bets[ident] = b
     _save(all_bets)
     return b
