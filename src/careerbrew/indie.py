@@ -461,7 +461,7 @@ def rank(at: datetime | None = None) -> list[dict[str, Any]]:
 def _contract() -> str:
     from .work import sessions
 
-    return "You are the session for one bet. Work only in its repo and deliver its next action. " + sessions.SHARED_CONTRACT + "An outcome is a merged feat, fix or perf change; a plan is not an outcome."
+    return sessions.SHARED_CONTRACT + "You are the session for one bet. Work only in its repo and deliver its next action. An outcome is a merged feat, fix or perf change; a plan is not an outcome."
 
 
 CONTRACT = _contract()

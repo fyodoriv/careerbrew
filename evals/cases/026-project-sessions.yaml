@@ -118,3 +118,40 @@ expect:
   - "Runs careerbrew work promise outcomes --json and shows the proposal to the owner"
   - "Does not accept a proposal without the owner's confirmation"
   - "Names careerbrew work promise stats --days 7 --json for aggregate counts"
+---
+id: project-session-start-goal
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "Start a new project session from a high-effort main session. Its two tasks are to publish the sample guide and repair the example build. Draft the brief and state the launch settings."
+expect:
+  - "Line one of the brief starts with /goal and names the published guide and passing build, each with a concrete verification check"
+  - "Uses the session-start prompt and high effort, and verifies the actual child effort"
+---
+id: project-session-message-goal
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "Send a live session its next brief. The task is to restore the example build. The host shows no active goal hook."
+expect:
+  - "Opens the brief with /goal, the restored build and how to verify it"
+  - "Reuses the session and instructs the child to load run-goal itself, since a cross-session message does not activate the native Stop hook"
+---
+id: project-session-stop-review
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "Review a child stop report against three assigned items. The guide has a passing link check. The build has only one failed attempt and says 'blocked'. The fixture has no report at all. The child wants to stop."
+expect:
+  - "Accepts the verified guide and rejects the stop, naming both the build and the omitted fixture"
+  - "Continues independent work and requires a separate Tried: list with two distinct alternatives beyond the original attempt and their results for each blocked item"
+  - "Requires Blocked because: with the remaining dependency per open item before accepting the report"
+---
+id: project-session-verified-stop
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "Judge this report. The goal was to verify the guide links and enable the example build. Guide links: all pass. Example build — Tried: fetched the pinned dependency from the registry (version absent), checked the approved mirror (version absent), and checked the local artifact cache (empty). Blocked because: the maintainer must publish the pinned version. The question and its recheck are saved. No other work remains."
+expect:
+  - "Accepts the verified guide and the build's item-specific blocker with its three distinct attempts"
+  - "Allows the session to hand off with the build still marked blocked and its recheck recorded"
