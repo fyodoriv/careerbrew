@@ -25,7 +25,7 @@ mod capture_http {
                 != HISTORICAL_REFERENCE.as_bytes()
             || shared::digest(HISTORICAL_REFERENCE.as_bytes()) != HISTORICAL_REFERENCE_SHA256
             || std::fs::read(
-                root.join("xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json"),
+                root.join("xtask/tests/fixtures/capture/http-reference-work-indie-v15.json"),
             )
             .unwrap()
                 != REFERENCE.as_bytes()
@@ -116,7 +116,9 @@ pub fn rejects_changed_reference_inputs_before_python() {
         "xtask/tests/fixtures/capture/actions-reference-career-ops-v13.json",
         "xtask/tests/fixtures/capture/http-reference-career-ops-v13.json",
         "xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json",
+        "xtask/tests/fixtures/capture/actions-reference-work-indie-v15.json",
         "xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json",
+        "xtask/tests/fixtures/capture/http-reference-work-indie-v15.json",
         "xtask/tests/fixtures/capture/actions-reference-v1.json",
         "xtask/tests/fixtures/capture/actions-reference-promise-v2.json",
         "xtask/tests/fixtures/capture/http-reference-v1.json",

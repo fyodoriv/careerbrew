@@ -554,7 +554,7 @@ def public(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-# Shared by /work and /indie (one session per project or bet). Changing one side's session model changes both:
+# Shared by the work-day and indie tracks of /work (one session per project or bet). Changing one side's session model changes both:
 # tests/unit/test_session_parity.py fails when the two plans, contracts or skill blocks drift apart.
 # A session's title emoji says how much it needs the owner, from what careerbrew already records (asks, handoff, claims, agent events).
 ATTENTION = {
