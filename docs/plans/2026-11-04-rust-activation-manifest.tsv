@@ -7,13 +7,13 @@ node	backup.load_key	rust-05	src/careerbrew/backup.py	36
 node	calendar.local_tz	rust-02	src/careerbrew/calendar.py	43
 node	calendar.now	rust-02	src/careerbrew/calendar.py	48
 node	calendar.now_utc	rust-02	src/careerbrew/calendar.py	57
-node	cli.main	rust-26	src/careerbrew/cli.py	5366
+node	cli.main	rust-26	src/careerbrew/cli.py	5378
 node	cli.may_show_business	rust-26	src/careerbrew/cli.py	56
 node	config._file	rust-05	src/careerbrew/config.py	284
-node	config.effective	rust-05	src/careerbrew/config.py	294
+node	config.effective	rust-05	src/careerbrew/config.py	299
 node	config.get	rust-05	src/careerbrew/config.py	288
-node	config.set_value	rust-05	src/careerbrew/config.py	301
-node	config.unset	rust-05	src/careerbrew/config.py	316
+node	config.set_value	rust-05	src/careerbrew/config.py	309
+node	config.unset	rust-05	src/careerbrew/config.py	324
 node	config_io.read_settings	rust-05	src/careerbrew/config_io.py	20
 node	config_io.write_settings	rust-05	src/careerbrew/config_io.py	25
 node	events.emit	rust-05	src/careerbrew/events.py	46
@@ -24,8 +24,8 @@ node	machine.info	rust-07	src/careerbrew/machine.py	89
 node	machine.role	rust-07	src/careerbrew/machine.py	93
 node	machine.suggest	rust-07	src/careerbrew/machine.py	182
 node	plugins._lock	rust-07	src/careerbrew/plugins.py	186
-node	plugins.effective_policy	rust-07	src/careerbrew/plugins.py	529
-node	plugins.installed	rust-07	src/careerbrew/plugins.py	474
+node	plugins.effective_policy	rust-07	src/careerbrew/plugins.py	554
+node	plugins.installed	rust-07	src/careerbrew/plugins.py	499
 node	server.Handler._guard	rust-25	src/careerbrew/server.py	1030
 node	store.read_json	rust-05	src/careerbrew/store.py	94
 node	store.read_text	rust-05	src/careerbrew/store.py	38
@@ -40,9 +40,9 @@ node	vault.encode	rust-05	src/careerbrew/vault.py	106
 node	vault.open_bytes	rust-05	src/careerbrew/vault.py	89
 node	vault.seal_bytes	rust-05	src/careerbrew/vault.py	85
 cross	config._file	config_io.read_settings	285	config_io.read_settings(
-cross	config.set_value	config_io.write_settings	311	config_io.write_settings(
-cross	config.set_value	events.emit	312	events.emit("config.set"
-cross	config.unset	config_io.write_settings	320	config_io.write_settings(
+cross	config.set_value	config_io.write_settings	319	config_io.write_settings(
+cross	config.set_value	events.emit	320	events.emit("config.set"
+cross	config.unset	config_io.write_settings	328	config_io.write_settings(
 cross	vault._fernet	backup.load_key	44	backup.load_key(create=True)
 cross	vault._key	backup.key_path	50	backup.key_path()
 cross	vault.open_bytes	backup.key_path	103	backup.key_path()
@@ -53,13 +53,13 @@ cross	approvals.request	calendar.now_utc	83	calendar.now_utc()
 cross	approvals.decide	store.write_json	105	store.write_json(
 cross	approvals.decide	events.emit	106	events.emit("approvals.decide"
 cross	approvals.decide	calendar.now_utc	104	calendar.now_utc()
-cross	cli.main	machine.guard	5379	machine.guard(args.cmd)
+cross	cli.main	machine.guard	5391	machine.guard(args.cmd)
 cross	cli.may_show_business	plugins.effective_policy	57	plugins.effective_policy()
 cross	server.Handler._guard	machine.role	1034	machine.role()
 cross	machine.info	store.read_yaml	90	store.read_yaml(
 cross	machine.suggest	plugins.installed	183	plugins.installed()
 cross	plugins._lock	store.read_json	187	store.read_json(
-cross	plugins.installed	store.read_yaml	484	store.read_yaml(
+cross	plugins.installed	store.read_yaml	509	store.read_yaml(
 cross	store.read_text	vault.decode	41	vault.decode(
 cross	store.write_text	vault.encode	60	vault.encode(
 cross	calendar.local_tz	store.read_yaml	44	store.read_yaml(
@@ -67,10 +67,10 @@ cross	config_io.read_settings	store.read_yaml	22	store.read_yaml(
 cross	config_io.write_settings	store.write_yaml	26	store.write_yaml(
 cross	backup.key_path	keyfile.key_path	33	keyfile.key_path(
 cross	backup.load_key	keyfile.load_key	37	keyfile.load_key(
-local	config.get	config._file	291	_file()
-local	config.effective	config._file	295	_file()
-local	config.set_value	config._file	309	_file()
-local	config.unset	config._file	318	_file()
+local	config.get	config._file	293	_file()
+local	config.effective	config._file	300	_file()
+local	config.set_value	config._file	317	_file()
+local	config.unset	config._file	326	_file()
 local	vault._key	vault._fernet	55	_fernet(str(path))
 local	vault.encode	vault.seal_bytes	108	seal_bytes(raw)
 local	vault.decode	vault.open_bytes	112	open_bytes(raw, create_key=create_key)
@@ -81,8 +81,8 @@ local	approvals.request	approvals.load	85	load()
 local	approvals.decide	approvals.load	98	load()
 local	machine.guard	machine.role	197	role()
 local	machine.role	machine.info	94	info()
-local	plugins.effective_policy	plugins.installed	531	installed()
-local	plugins.installed	plugins._lock	481	_lock()
+local	plugins.effective_policy	plugins.installed	556	installed()
+local	plugins.installed	plugins._lock	506	_lock()
 local	store.read_yaml	store.read_text	83	read_text(path)
 local	store.write_yaml	store.write_text	91	write_text(path,
 local	store.read_json	store.read_text	95	read_text(path)
@@ -90,7 +90,7 @@ local	store.write_json	store.write_text	104	write_text(path,
 local	calendar.now_utc	calendar.now	59	now()
 local	calendar.now	calendar.local_tz	54	local_tz()
 local	keyfile.load_key	keyfile.key_path	27	key_path()
-unresolved	config.set_value	305	DEFAULTS[key][1](raw)	setting registry selects a validator
-unresolved	cli.main	5380	args.fn(args)	parser selects the command implementation
+unresolved	config.set_value	313	DEFAULTS[key][1](raw)	setting registry selects a validator
+unresolved	cli.main	5392	args.fn(args)	parser selects the command implementation
 unresolved	vault._fernet	40	@lru_cache(maxsize=4)	module cache controls whether key loading executes
 unresolved	cli.may_show_business	57	sys.stdout.isatty() or _owner_ui()	terminal and request context control whether plugin policy runs

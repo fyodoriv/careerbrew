@@ -246,6 +246,11 @@ pub fn validate_manifest_data(
     }) {
         return Err(error("agent_reads is a list of connector kinds"));
     }
+    if map.contains_key("team_settings")
+        && facts.get("team_settings_valid").and_then(Value::as_bool) != Some(true)
+    {
+        return Err(error("team_settings must name a YAML file inside the plugin that maps team names to settings mappings"));
+    }
     if let Some(live) = map.get("live").filter(|v| !v.is_null()) {
         let live = live
             .as_object()
@@ -295,12 +300,46 @@ fn symlink_paths(root: &Path, current: &Path, out: &mut Vec<String>) -> Result<(
     Ok(())
 }
 
+fn valid_team_settings(root: &Path, rel: &str) -> bool {
+    use careerbrew_vault::canon::Canon;
+
+    let path = Path::new(rel);
+    let file = root.join(path);
+    if rel.is_empty()
+        || path.is_absolute()
+        || has_parent(path)
+        || !inside(&file, root)
+        || !file.is_file()
+    {
+        return false;
+    }
+    let Some(Canon::Map(teams)) = std::fs::read_to_string(file)
+        .ok()
+        .and_then(|text| careerbrew_vault::json_yaml::yaml_read(&text).ok())
+    else {
+        return false;
+    };
+    let name = |key: &Canon| matches!(key, Canon::Str(text) if !text.trim().is_empty());
+    teams.iter().all(|(team, defaults)| {
+        name(team)
+            && matches!(defaults, Canon::Map(settings) if settings.iter().all(|(key, _)| name(key)))
+    })
+}
+
 /// Probe only the facts the pure manifest decision consumes.
 pub fn manifest_facts(data: &Value, root: &Path) -> Result<Value> {
     let mut links = Vec::new();
     symlink_paths(root, root, &mut links)?;
     links.sort();
     let mut facts = json!({"symlinks": links, "provides": {}, "live": {}, "terms_inside": true});
+    if let Some(team_settings) = data.get("team_settings") {
+        facts["team_settings_valid"] = json!(
+            links.is_empty()
+                && team_settings
+                    .as_str()
+                    .is_some_and(|rel| valid_team_settings(root, rel))
+        );
+    }
     if let Some(provides) = value::get(data, "provides").and_then(Value::as_object) {
         for paths in provides.values() {
             for item in value::strings(Some(paths)) {
@@ -1282,7 +1321,10 @@ pub fn add_source(source: &str, allow_exec: bool) -> Result<Value> {
         .iter()
         .map(|path| Value::String(path.file_name().unwrap().to_string_lossy().into_owned()))
         .collect::<Vec<_>>();
-    if let Some(defaults) = value::get(&manifest, "settings_defaults").and_then(Value::as_object) {
+    if let Some(defaults) = value::get(&manifest, "settings_defaults")
+        .filter(|_| value::get(&manifest, "team_settings").is_none())
+        .and_then(Value::as_object)
+    {
         let path = ctx.root.join("settings.yaml");
         let mut settings = value::from_canon(&ctx.store().read_yaml(
             &path,

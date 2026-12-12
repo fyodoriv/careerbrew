@@ -65,6 +65,8 @@ records add health, age, unchanged flags, payload-validation times and final
 health-as-of times. Final evaluation never creates or renews a receipt. Polling never renews acquisition.
 The receipt remains until replacement or data-root removal; stopping keeps it.
 
+The team selection lives in the encrypted user settings file. Selecting a team prints a confirmation. The values in the installed plugin stay in its folder. Explicit user overrides stay in the user settings file.
+
 ## Data exits and their guards
 
 Rust00 phase-A wait4 accounting is private developer-harness preparation. It

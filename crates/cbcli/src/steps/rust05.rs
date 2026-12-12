@@ -444,6 +444,9 @@ fn stored_settings(store: &Store) -> Option<Canon> {
 }
 
 fn config_show(ctx: &Ctx, store: &Store) -> Option<Outcome> {
+    if ctx.team_defaults_present() {
+        return None;
+    }
     let started = std::time::Instant::now();
     let settings = stored_settings(store)?;
     let Canon::List(rows) = settings_op("effective", &settings, "")? else {

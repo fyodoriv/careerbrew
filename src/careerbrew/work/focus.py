@@ -25,7 +25,7 @@ from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any
 
-from .. import calendar, paths, store
+from .. import calendar, config
 from ..day import planner
 from . import priorities, promo
 
@@ -170,7 +170,7 @@ class Build:
         """The ladder assessment, or `error` when the ladder cannot load."""
 
         def make() -> dict[str, Any]:
-            settings = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
+            settings = config.workflow_settings()
             try:
                 asm = promo.assess(settings.get("ladder", "generic-swe"), settings.get("target_level", "senior"), at=self.now)
             except promo.LadderError as e:

@@ -64,4 +64,16 @@ def test_the_live_catalog_equals_the_trim_successor(tmp_path, monkeypatch):
 
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
     live = json.loads(json.dumps(actions.catalog()))
-    assert live == _load("actions-reference-career-ops-trim-v14.json")
+    assert [a for a in live if a["name"] != "settings.team"] == _load("actions-reference-career-ops-trim-v14.json")
+
+
+def test_team_settings_successor_changes_only_the_action_catalog():
+    actions = _load("actions-reference-team-settings-v15.json")
+    assert [a for a in actions if a["name"] != "settings.team"] == _load("actions-reference-career-ops-trim-v14.json")
+    assert sum(a["name"] == "settings.team" for a in actions) == 1
+    expected = _load("http-reference-career-ops-trim-v14.json")
+    for index in (0, 4):
+        row = expected[index]
+        row["body"]["actions"] = actions
+        row["headers"]["content-length"] = str(len(json.dumps(row["body"]).encode()))
+    assert _load("http-reference-team-settings-v15.json") == expected

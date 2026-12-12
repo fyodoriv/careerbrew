@@ -379,3 +379,6 @@ __pycache__/
 !/xtask/tests/fixtures/linux-observer-replay-v7/manifest.json
 !/xtask/tests/fixtures/linux-observer-replay-v7/README.md
 !/xtask/tests/wait4_accounting.rs
+
+!/xtask/tests/fixtures/capture/actions-reference-team-settings-v15.json
+!/xtask/tests/fixtures/capture/http-reference-team-settings-v15.json

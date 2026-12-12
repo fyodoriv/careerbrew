@@ -17,4 +17,22 @@ expect "$(cb work collect)" "1 new" "exec-allowed command source"
 expect "$(cb plugin remove acme --purge-data)" "purged 1 record(s)" "remove purges plugin data"
 refute "$(cb ladder list)" "acme-eng" "ladder gone after remove"
 [ ! -d "$CAREERBREW_HOME/plugins/acme" ] || fail "plugin files removed"
+mkdir "$SCRATCH/example-schedules"
+cat > "$SCRATCH/example-schedules/careerbrew-plugin.yaml" <<'YAML'
+name: example-schedules
+version: '1'
+team_settings: teams.yaml
+YAML
+cat > "$SCRATCH/example-schedules/teams.yaml" <<'YAML'
+team-a: {work_start: '08:00'}
+team-b: {work_start: '10:00'}
+YAML
+cb plugin add "$SCRATCH/example-schedules" >/dev/null
+cb settings team team-a >/dev/null
+expect "$(cb config show)" "08:00" "team schedule applies"
+cb config set work_start 07:30 >/dev/null
+cb settings team team-b >/dev/null
+expect "$(cb config show)" "07:30" "personal override survives team switch"
+cb config unset work_start >/dev/null
+expect "$(cb config show)" "10:00" "unset inherits the active team's start"
 echo "ok US-12 plugin"

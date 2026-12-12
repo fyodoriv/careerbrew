@@ -288,13 +288,21 @@ def _file() -> dict[str, Any]:
 def get(key: str) -> Any:
     if key not in DEFAULTS:
         raise KeyError(f"unknown setting {key}; see `careerbrew config`")
-    return _file().get(key, DEFAULTS[key][0])
+    from . import team_settings
+
+    data = _file()
+    if key in data or key not in team_settings.WORKFLOW_KEYS:
+        return data.get(key, DEFAULTS[key][0])
+    return team_settings.layers(data.get("selected_team")).get(key, (DEFAULTS[key][0], "default"))[0]
 
 
 def effective() -> list[dict[str, Any]]:
     data = _file()
-    rows = [{"key": k, "value": data.get(k, d), "source": "settings.yaml" if k in data else "default", "default": d, "help": h} for k, (d, _p, h) in DEFAULTS.items()]
-    rows += [{"key": k, "value": v, "source": "settings.yaml", "default": None, "help": "not a known setting (kept as is)"} for k, v in data.items() if k not in DEFAULTS]
+    from . import team_settings
+
+    layers = team_settings.layers(data.get("selected_team"))
+    rows = [{"key": k, "value": data.get(k, layers.get(k, (d, "default"))[0]), "source": "settings.yaml" if k in data else layers.get(k, (d, "default"))[1], "default": d, "help": h} for k, (d, _p, h) in DEFAULTS.items()]
+    rows += [{"key": k, "value": v, "source": "settings.yaml", "default": None, "help": "not a known setting (kept as is)"} for k, v in data.items() if k not in DEFAULTS and k != "selected_team"]
     return rows
 
 
@@ -331,3 +339,12 @@ def _settings_lock() -> Iterator[None]:
     with (root / ".settings.yaml.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield
+
+
+def workflow_settings() -> dict[str, Any]:
+    """Read workflow defaults and personal overrides for one operation."""
+    from . import team_settings
+
+    data = _file()
+    inherited = {key: value for key, (value, _) in team_settings.layers(data.get("selected_team")).items()}
+    return {**inherited, **data}

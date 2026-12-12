@@ -44,6 +44,21 @@ policy:
   metrics_share: false             # forbid the opt-in weekly metrics file on this machine
 ```
 
+## Team settings file
+
+A plugin author can declare `team_settings: teams.yaml` in the manifest. The path must point to a regular file inside the plugin. Each team name maps to setting names and their proposed defaults.
+
+```yaml
+team-a:
+  work_start: "08:30"
+team-b:
+  work_start: "10:00"
+```
+
+Run `careerbrew settings team team-a` to select a unique team from the installed plugins. For supported workflow settings, core defaults apply first, followed by plugin defaults, the selected team, and personal overrides. Use `careerbrew config unset work_start` to return to the inherited value. A rejected selection preserves the previous team. If several plugins supply defaults, a base plugin applies before its extensions. Unrelated plugins apply in name order.
+
+Supported schedule keys are `work_start`, `work_end`, `work_days`, `work_wrap_minutes`, `standup_time`, `standup_days`, `standup_minutes`, `standup_tz`, and `standup_window`. Teams can also set `standup_me`, `standup_proof_minutes`, `ladder`, `target_level`, `project_priority`, `feed_ask_overdue_hours`, `notify_min_priority`, and `pm_report_title`. Other keys remain owner-controlled. For team-aware plugins these defaults are read at use time. An existing saved value keeps precedence. This includes ladder and level values written during initial setup or by an older plugin. Use `careerbrew config unset ladder` and `careerbrew config unset target_level` to inherit those values.
+
 ## Guarantees
 
 | Property | How |
