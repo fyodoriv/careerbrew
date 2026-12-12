@@ -25,6 +25,14 @@ run replaces an older one. Nightly runs have a separate group.
 | `gate (macos-15)` | `ubuntu-24.04` | aggregates the macOS smoke on ready PRs or all four macOS parts on full runs |
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
 
+## Repeat the control inventory on macOS
+
+Run `gh workflow run control-inventory-repeat.yml --ref <branch>` to check
+the sign-in flake from #329 on a branch. Four macOS jobs each repeat the
+personal and corporate inventories five times, using synthetic data and zero
+Playwright retries. All four jobs must pass to record 20 clean repeats.
+The ordinary PR gate still runs the inventory once per machine role.
+
 ## Parallel parts
 
 Full macOS runs use the following four parallel parts
