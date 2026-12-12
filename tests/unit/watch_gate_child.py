@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import os
+import posix
 import resource
+import stat
 import sys
 from pathlib import Path
 
@@ -33,6 +35,7 @@ def environment(root: Path) -> dict[str, str]:
         **{name: str(root / path) for name, path in values.items()},
         "PATH": os.defpath,
         "LC_CTYPE": "C.UTF-8",
+        "TZ": "Etc/GMT+4",
         "CAREERBREW_NOW": "2026-11-02T09:00:00-04:00",
         "CAREERBREW_POSTHOG_KEY": "",
         "CAREERBREW_NOTIFY": "off",
@@ -53,28 +56,158 @@ def rss_mib() -> float:
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024 * 1024 if sys.platform == "darwin" else 1024)
 
 
-def main() -> None:
-    if not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode) or len(sys.argv) != 3:
-        raise SystemExit("watch fixture startup refused")
-    site, pressure = Path(sys.argv[1]), sys.argv[2]
-    root = Path.cwd()
-    if pressure not in ("0", str(PRESSURE_MIB)) or str(site) != command(0)[5] or not site.is_dir() or root.name != "watch-cycle" or (root / ".owner").read_text(encoding="utf-8") != MARKER:
-        raise SystemExit("watch fixture input refused")
+def validate_environment(root: Path) -> None:
     if sys.platform == "darwin":
         os.environ.pop("__CF_USER_TEXT_ENCODING", None)
     if dict(os.environ) != environment(root):
         raise SystemExit("watch fixture environment refused")
 
-    denied = []
 
-    def audit(event, _args):
+def import_roots(site: Path) -> tuple[Path, ...]:
+    return (REPO / "src", site, Path(os.__file__).resolve().parent)
+
+
+def configure_import_path(site: Path) -> None:
+    source, packages, stdlib = import_roots(site)
+    sys.path[:] = [str(stdlib), str(stdlib / "lib-dynload"), str(packages), str(source)]
+
+
+def public_reads() -> dict[str, Path]:
+    reads = {
+        str(REPO / "knowledge/ladders/generic-swe.yaml"): REPO / "knowledge/ladders/generic-swe.yaml",
+        "/dev/null": Path("/dev/null"),
+    }
+    for name in ("UTC", "Etc/GMT+4"):
+        path = Path("/usr/share/zoneinfo") / name
+        if path.is_file():
+            reads[str(path)] = path.resolve(strict=True)
+    if sys.platform == "darwin":
+        path = Path("/System/Library/CoreServices/SystemVersion.plist")
+        reads[str(path)] = path
+    return reads
+
+
+class BoundaryError(PermissionError):
+    """A fixed test-child audit refusal."""
+
+
+def install_guard(
+    root: Path,
+    readonly_roots: tuple[Path, ...],
+    exact_reads: dict[str, Path],
+    exact_directories: tuple[Path, ...],
+    denied: list[str],
+) -> None:
+    if Path.cwd() != root or any(path.resolve(strict=True) != path or not path.is_dir() for path in (root, *readonly_roots, *exact_directories)):
+        raise RuntimeError("watch fixture path binding refused")
+    sensitive_names = {".git", "private", ".ssh", ".aws", ".netrc", "credentials.json", "credentials.yaml", "credentials.yml", "credentials.toml"}
+    mutation_fds = {
+        "os.mkdir": 2,
+        "os.remove": 1,
+        "os.rmdir": 1,
+        "os.chmod": 2,
+        "os.chown": 3,
+        "os.utime": 3,
+    }
+
+    def refuse(kind: str) -> None:
+        denied.append(kind)
+        raise BoundaryError(kind)
+
+    def check(value, operation: str) -> None:
+        if isinstance(value, int):
+            refuse(operation)
+        spelling = os.fsdecode(value)
+        raw = Path(spelling)
+        if ".." in raw.parts:
+            refuse(operation)
+        path = raw if raw.is_absolute() else root / raw
+        try:
+            resolved = path.resolve()
+        except (OSError, RuntimeError):
+            refuse(operation)
+            return
+        if operation == "filesystem-read" and exact_reads.get(spelling) == resolved:
+            if spelling == "/dev/null":
+                return
+            info = resolved.lstat()
+            if stat.S_ISREG(info.st_mode) and (resolved.is_relative_to(REPO) or (info.st_uid == 0 and not info.st_mode & 0o022)):
+                return
+        if resolved != path:
+            refuse(operation)
+        for base in (root, *readonly_roots):
+            if path.is_relative_to(base):
+                names = {part.casefold() for part in path.relative_to(base).parts}
+                if names & sensitive_names or any(name == ".env" or name.startswith(".env.") for name in names):
+                    refuse(operation)
+                if base == root or operation in {"filesystem-read", "filesystem-enumerate"}:
+                    return
+        if operation == "filesystem-enumerate" and path in exact_directories and spelling == str(path):
+            return
+        refuse(operation)
+
+    def open_operation(flags: int) -> str:
+        writing = flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND)
+        return "filesystem-write" if writing else "filesystem-read"
+
+    # os.fdopen reuses an already checked descriptor when the store creates its key.
+    opened_files: dict[int, tuple[int, int]] = {}
+    primitive_open = os.open
+
+    def guarded_open(path, flags, mode=0o777, *, dir_fd=None):
+        if dir_fd is not None:
+            refuse(open_operation(flags))
+        fd = primitive_open(path, flags, mode)
+        info = os.fstat(fd)
+        opened_files[fd] = (info.st_dev, info.st_ino)
+        return fd
+
+    def audit(event, args):
         if event.startswith("socket.") or event in {"subprocess.Popen", "os.system", "os.posix_spawn", "os.exec", "os.fork", "os.forkpty", "pty.spawn"}:
-            denied.append("process-or-network")
-            raise PermissionError("watch fixture blocks process or network access")
+            refuse("process-or-network")
+        if event == "open":
+            path, _, flags = args
+            operation = open_operation(flags)
+            if isinstance(path, int):
+                info = os.fstat(path)
+                if opened_files.get(path) != (info.st_dev, info.st_ino):
+                    refuse(operation)
+            else:
+                check(path, operation)
+        elif event in {"os.listdir", "os.scandir"}:
+            check(root if args[0] is None else args[0], "filesystem-enumerate")
+        elif event == "os.rename":
+            if any(fd not in (None, -1) for fd in args[2:4]):
+                refuse("filesystem-write")
+            check(args[0], "filesystem-write")
+            check(args[1], "filesystem-write")
+        elif event in mutation_fds:
+            if args[mutation_fds[event]] not in (None, -1):
+                refuse("filesystem-write")
+            check(args[0], "filesystem-write")
+        elif event == "os.truncate":
+            check(args[0], "filesystem-write")
+        elif event in {"os.chdir", "os.link", "os.symlink"}:
+            refuse("filesystem-write")
 
     sys.addaudithook(audit)
+    os.open = posix.open = guarded_open
+
+
+def main() -> None:
+    if not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode) or len(sys.argv) != 3:
+        raise SystemExit("watch fixture startup refused")
+    site, pressure = Path(sys.argv[1]), sys.argv[2]
+    root = Path.cwd()
+    if pressure not in ("0", str(PRESSURE_MIB)) or str(site) != command(0)[5] or not site.is_dir() or root.name != "watch-cycle":
+        raise SystemExit("watch fixture input refused")
+    validate_environment(root)
+    denied: list[str] = []
+    install_guard(root, import_roots(site), public_reads(), (REPO / "knowledge/ladders",), denied)
+    if (root / ".owner").read_text(encoding="utf-8") != MARKER:
+        raise SystemExit("watch fixture ownership refused")
     startup = rss_mib()
-    sys.path.extend((str(site), str(REPO / "src")))
+    configure_import_path(site)
     from careerbrew import store
     from careerbrew.day import watch
     from careerbrew.work import evidence
