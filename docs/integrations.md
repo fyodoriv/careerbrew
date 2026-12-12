@@ -27,6 +27,8 @@ Then run `careerbrew work collect`. Connector evidence feeds the promotion case 
 
 It names at least the required count, and never fewer than two people. Code owners of the changed paths come first (the last matching rule wins, as on GitHub), then recent reviewers of files in the same folders, then people the PR already asks. Group handles such as `@org/team` and the PR's author never count; groups are listed as FYI. Each person gets the paths to review. When too few people are found, the command fails and says how many to add with `--reviewer <login>`. `--check <file|->` checks a draft someone else wrote and refuses one that names too few people. Token scope: fine-grained "Pull requests: read" and "Contents: read" (for `CODEOWNERS`); branch protection also needs "Administration: read", and without it the rulesets alone decide.
 
+When a Careerbrew agent mentions your own open PR in a work report, draft, or status line, it searches your sent chat messages for the PR URL during that run. Each review request appears as a date linked to the message that asked. A completed search with no requests shows `never asked`. A failed or incomplete search shows `review history unavailable`.
+
 ### Outlook sign-in
 
 `careerbrew connect outlook` uses the OAuth 2.0 device code flow (issue #199):
