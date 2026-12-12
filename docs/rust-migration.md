@@ -6,6 +6,11 @@ Keep shipping the native binary and fix bugs in its live routes. Implement new
 actions in Python. The build order and activation instructions below are
 historical. Do not start or resume a route port from the migration backlog.
 
+The registry gate's companion unit test compares native action names with
+`tests/fixtures/frozen-native-routes.txt`. The freeze starts with 254 routes
+after PR #553 changed nine of the 263 counted in the issue. Remove names from
+the fixture only in the PR that provides retirement evidence.
+
 Before retiring a live slice, compare native dispatch with
 `CAREERBREW_NATIVE=off` on the same synthetic cases. Record equal output
 (including errors and exit status), resulting state and privacy behavior.
