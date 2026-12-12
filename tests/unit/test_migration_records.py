@@ -192,3 +192,42 @@ def test_the_workflow_step_fails_when_the_records_script_fails(tmp_path):
     done = subprocess.run(["bash", "-e", str(script)], cwd=repo, capture_output=True, text=True, env=env, check=False)
     assert done.returncode == 1, (done.stdout, done.stderr)
     assert "verify=missing" in (tmp_path / "summary.md").read_text(encoding="utf-8")
+
+
+def _stub_records_cargo(folder: Path, fail: str) -> Path:
+    """A fake `cargo` that writes every record it is asked for and exits 1 for the `fail` subcommand."""
+    folder = _stub_cargo(folder)
+    stub = folder / "cargo"
+    stub.write_text(
+        "#!/usr/bin/env bash\n"
+        f'echo "$*" >> "{folder}/calls.log"\n'
+        f'if [ "$1" = metadata ]; then cat "{folder}/meta.json"; exit 0; fi\n'
+        '[ "$1 $2" = "xtask migration" ] || exit 0\n'
+        'kind="$3"; out=""; prev=""\n'
+        'for arg in "$@"; do [ "$prev" = --out ] && out="$arg"; prev="$arg"; done\n'
+        'printf \'{"schema":"careerbrew-migration-%s-v1","step":"rust-22","passed":true,"decision":"keep-python"}\\n\' "$kind" > "$out"\n'
+        f'[ "$kind" = "{fail}" ] && exit 1\n'
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    return folder
+
+
+def test_a_failed_baseline_or_measure_fails_the_job_even_with_its_record_written(tmp_path):
+    """Issue #349: a baseline that exits 1 but still writes a record passed the job before."""
+    for fail in ("baseline", "measure"):
+        stubs = _stub_records_cargo(tmp_path / fail / "bin", fail)
+        env = {**os.environ, "PATH": f"{stubs}:{os.environ['PATH']}"}
+        out = tmp_path / fail / "out"
+        done = subprocess.run(["bash", str(SCRIPT), "run", "rust-22", "1", str(out)], capture_output=True, text=True, env=env, check=False)
+        assert all((out / f"{record}.json").is_file() for record in RECORDS), fail
+        assert done.returncode == 1, (fail, done.stdout, done.stderr)
+
+
+def test_keep_python_alone_does_not_fail_the_job(tmp_path):
+    """The control: decide exits 1 on keep-python and every other record passed."""
+    stubs = _stub_records_cargo(tmp_path / "bin", "decide")
+    env = {**os.environ, "PATH": f"{stubs}:{os.environ['PATH']}"}
+    done = subprocess.run(["bash", str(SCRIPT), "run", "rust-22", "1", str(tmp_path / "out")], capture_output=True, text=True, env=env, check=False)
+    assert done.returncode == 0, (done.stdout, done.stderr)
+    assert "rust-22 verify=pass decide=keep-python" in done.stdout

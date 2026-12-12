@@ -67,6 +67,13 @@ fn checkout() -> tempfile::TempDir {
     );
     write(r, "tests/e2e/us-01-start.sh", "# US-01\n");
     write(r, "TASKS.md", "# Tasks\n");
+    // The scripts are inputs of the staleness check: date them before any binary.
+    for name in ["input-key.sh", "check-docs.sh"] {
+        age(
+            &r.join("scripts").join(name),
+            Duration::from_secs(400 * 24 * 3600),
+        );
+    }
     git(r, &["init", "-q"]);
     git(r, &["config", "user.email", "ci@example.com"]);
     git(r, &["config", "user.name", "ci"]);
@@ -76,6 +83,19 @@ fn checkout() -> tempfile::TempDir {
     git(r, &["commit", "-qm", "init"]);
     write(r, "untracked.txt", "new\n");
     dir
+}
+
+/// Date a file `ago` before now.
+fn age(path: &Path, ago: Duration) {
+    let f = std::fs::File::options().write(true).open(path).unwrap();
+    f.set_modified(SystemTime::now() - ago).unwrap();
+}
+
+/// Date a file a minute after now, as an edit after the build would.
+fn ahead(path: &Path) {
+    let f = std::fs::File::options().write(true).open(path).unwrap();
+    f.set_modified(SystemTime::now() + Duration::from_secs(60))
+        .unwrap();
 }
 
 fn clean(cmd: &mut Command) -> &mut Command {
@@ -277,4 +297,36 @@ fn a_binary_without_its_build_inputs_never_runs() {
     std::fs::remove_file(dir.path().join("xtask/Cargo.toml")).unwrap();
     let docs = dir.path().join("scripts/check-docs.sh");
     assert_eq!(plain(&docs, &[], &[]), "check-docs: docs match the code\n");
+}
+
+#[test]
+fn a_wrapper_script_edited_after_the_build_makes_the_binary_stale() {
+    // Issue #349: the shell body is an input too, so its edit must win.
+    let (dir, _bin) = planted();
+    let key = dir.path().join("scripts/input-key.sh");
+    let docs = dir.path().join("scripts/check-docs.sh");
+    assert_eq!(plain(&key, &[], &[]), "planted native\n");
+    ahead(&key);
+    assert_eq!(plain(&key, &[], &[]).len(), 17, "the old code's key");
+    assert_eq!(plain(&docs, &[], &[]), "planted native\n");
+    ahead(&docs);
+    assert_eq!(plain(&docs, &[], &[]), "check-docs: docs match the code\n");
+}
+
+#[test]
+fn a_named_binary_runs_only_when_it_is_current_and_executable() {
+    // Issue #349: CAREERBREW_XTASK_BIN passes the same staleness check.
+    let (dir, bin) = planted();
+    let docs = dir.path().join("scripts/check-docs.sh");
+    let named = dir.path().join("named-xtask");
+    std::fs::copy(&bin, &named).unwrap();
+    let env = [("CAREERBREW_XTASK_BIN", named.to_str().unwrap())];
+    assert_eq!(plain(&docs, &[], &env), "planted native\n");
+    ahead(&dir.path().join("xtask/src/main.rs"));
+    assert_eq!(plain(&docs, &[], &env), "check-docs: docs match the code\n");
+    let missing = [("CAREERBREW_XTASK_BIN", "/nonexistent/careerbrew-xtask")];
+    assert_eq!(
+        plain(&docs, &[], &missing),
+        "check-docs: docs match the code\n"
+    );
 }

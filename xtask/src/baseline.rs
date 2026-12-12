@@ -1504,6 +1504,7 @@ pub const STEPS: &[Step] = &[
             "crates/reports/src/repo_health.rs",
             "crates/reports/src/checklist.rs",
             "crates/reports/src/synthetic.rs",
+            "crates/reports/src/plant.rs",
             "crates/reports/src/bin/reports-component.rs",
             "crates/policy/Cargo.toml",
             "crates/policy/src/access.rs",

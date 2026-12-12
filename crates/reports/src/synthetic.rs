@@ -338,6 +338,10 @@ pub fn run_all(selected: Option<&str>) -> Result<String> {
         return Err("CAREERBREW_HOME and TMPDIR are required".into());
     }
     std::env::set_var("CAREERBREW_EVENTS", "off");
+    // The rust-24 negative controls: shipped code reads no environment for them.
+    if let Ok(value) = std::env::var("CAREERBREW_RUST24_PLANT") {
+        crate::plant::set_from_env_value(&value);
+    }
     let data = fixture()?;
     let mut cases = Vec::new();
     for case in CASES

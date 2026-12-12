@@ -212,7 +212,8 @@ them for many steps at once.
   the candidate's registry path names, then runs
   `scripts/migration-records.sh run`: `baseline`, `verify`, `measure --pairs N`
   and `decide`, each into a new file under the runner's temp folder, in fresh
-  synthetic homes. A failed verify or a missing record fails the job; a
+  synthetic homes. A failed verify, a missing record, or a baseline or measure that exits
+  nonzero (even when it wrote its record) fails the job; a
   `keep-python` verdict does not. The step sets `pipefail`, because it pipes
   the script into `tee` and would otherwise pass with records missing (run
   46069607808 did for rust-22).

@@ -11,6 +11,7 @@ crates/reports/src/charts.rs,port,rust-24,Self-contained chart and KPI page mark
 crates/reports/src/repo_health.rs,port,rust-24,Repo health export collect validate allowlist and public writer plus run summary readers
 crates/reports/src/checklist.rs,port,rust-24,Setup checklist over a typed facts seam
 crates/reports/src/synthetic.rs,port,rust-24,Synthetic events telemetry repo health time saved charts and checklist workload
+crates/reports/src/plant.rs,keep-native,rust-00,Test-only planted write and allowlist defects that only the synthetic driver sets
 crates/reports/src/bin/reports-component.rs,port,rust-24,Synthetic-only native reports candidate entry point
 xtask/src/rust24.rs,port,rust-24,rust-24 semantic differential runner and planted write and allowlist controls
 xtask/tests/rust24.rs,keep-native,rust-00,rust-24 registration evidence identity and planted controls

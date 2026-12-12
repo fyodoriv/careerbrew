@@ -13,6 +13,7 @@ pub mod allowlists;
 pub mod charts;
 pub mod checklist;
 pub mod field;
+pub mod plant;
 pub mod repo_health;
 pub mod synthetic;
 pub mod telemetry;

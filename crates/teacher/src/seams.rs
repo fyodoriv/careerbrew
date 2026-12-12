@@ -34,6 +34,10 @@ pub struct Seams {
     pub runner: Box<dyn Runner>,
     pub loops: Box<dyn Loops>,
     pub planner: Box<dyn Planner>,
+    /// Negative control only: count study days in UTC, not the settings zone.
+    /// Only the synthetic driver (`synthetic::workspace`) sets it; no
+    /// production route builds a `Seams` with it on (issue #349).
+    pub plant_utc_day: bool,
 }
 
 fn read_fixture(path: &Path) -> Result<Value> {
@@ -95,6 +99,7 @@ impl Seams {
                 loops: loops["loops"].clone(),
             }),
             planner: Box::new(SyntheticPlanner),
+            plant_utc_day: false,
         })
     }
 }

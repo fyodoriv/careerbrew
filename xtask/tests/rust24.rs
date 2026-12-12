@@ -30,6 +30,7 @@ fn rust_24_registers_the_release_candidate_and_effective_inputs() {
         "crates/reports/src/charts.rs",
         "crates/reports/src/checklist.rs",
         "crates/reports/src/synthetic.rs",
+        "crates/reports/src/plant.rs",
         "crates/reports/src/bin/reports-component.rs",
         "crates/policy/src/lib.rs",
         "crates/vault/src/events.rs",

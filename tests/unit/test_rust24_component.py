@@ -88,3 +88,9 @@ def test_reports_metrics_and_exports_match_python(candidate, tmp_path):
         assert case(report, "checklist")["results"][0]["steps"][0]["command"] == "careerbrew connect"
         answers.append(text)
     assert answers[0] == answers[1]
+
+
+def test_the_rust24_plants_are_read_only_by_the_synthetic_driver():
+    """Issue #349: only the synthetic driver reads the plant; shipped crate code never does."""
+    readers = sorted(str(path.relative_to(ROOT)) for path in (ROOT / "crates").rglob("*.rs") if "CAREERBREW_RUST24_PLANT" in path.read_text(encoding="utf-8"))
+    assert readers == ["crates/reports/src/synthetic.rs"]
