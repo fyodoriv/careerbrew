@@ -1802,6 +1802,52 @@ cards:
   match:
   - 3fa98b6d2159
   prompt: 1f344914
+- id: kb-b1d65eaa90d6
+  question: How would you test whether a queue preserves arrival order?
+  answer: Enqueue two distinct items, remove one, add a third, then drain the queue. Expect the three
+    removals to match the order of arrival.
+  topic: computer science
+  tags:
+  - queue
+  - testing
+  - data-structures
+  explanation: '## In plain words
+
+    A queue serves the oldest waiting item first. A stack serves the newest first. Adding and removing
+    just one item cannot tell those behaviors apart.
+
+
+    ## How it works
+
+    Put new items at the back and remove items from the front. Keep a small written list of the items
+    still waiting after each operation. Check what removal returns as well as how many items remain. Python
+    provides a double-ended queue called a deque. Its append and popleft operations take constant time.
+
+
+    ## Example
+
+    Add red and blue, then remove one item. Expect red. Add green while blue is still waiting. The next
+    two removals should return blue and green, in that order. Refill the empty queue with gold and check
+    that gold comes out once.
+
+
+    ## Common mistakes
+
+    - Testing with identical values hides reversals.
+
+    - Checking only the final size misses a queue that removes from the wrong end.
+
+    - Removing from the front of a Python list shifts the remaining elements.
+
+
+    ## In the interview
+
+    Ask what removing from an empty queue should do before writing that test. For a bounded queue, also
+    ask what happens when a producer tries to add an item at capacity.
+
+    '
+  match: []
+  prompt: 1f344914
 - id: kb-675d58ae8e46
   question: In JavaScript, how do you convert an array into an object?
   answer: For an array of [key, value] pairs, use Object.fromEntries(arr). For an array of records, map

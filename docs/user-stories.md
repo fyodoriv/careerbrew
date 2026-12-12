@@ -774,7 +774,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: job search
 - **As** a candidate, **I want** LeetCode-style exercises in the classic pattern order, run locally and graded on correctness, complexity, and readability, with my solve time kept, **so that** I build skill in the order interviews test it.
 - **Acceptance criteria**:
-  - Given the curriculum, when I list it, then 150 exercises run from arrays and hashing to bit manipulation.
+  - Given the curriculum, when I list it, then the first 150 roadmap exercises run from arrays and hashing to bit manipulation, followed by the handbook tree exercise.
   - Given a submission, when it runs, then I see tests passed, whether it meets the expected complexity, readability findings, and a score; time is stored.
   - Given a correct solution on a busy machine, when the complexity check runs, then it still passes: each run is timed in CPU time (time spent waiting for a CPU does not count as growth, and does not cut the run off as too slow), growth is fitted over 3 sizes from the fastest of 5 runs each, and only a wrong class (for example quadratic for linear, or cubic for quadratic) fails.
   - Given problems I solved elsewhere, when I sync a public LeetCode profile or list slugs, then those exercises are skipped.
