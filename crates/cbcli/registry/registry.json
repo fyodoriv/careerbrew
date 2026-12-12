@@ -824,6 +824,16 @@
      "many": false,
      "help": "the planned pace, at most 8 (default 6)",
      "default": null
+    },
+    {
+     "name": "baseline_funnel",
+     "flag": "--baseline-funnel",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "last search counts as applied,screen,onsite,offer",
+     "default": null
     }
    ],
    "ui": true,
@@ -2411,6 +2421,16 @@
      "required": false,
      "many": false,
      "help": "",
+     "default": null
+    },
+    {
+     "name": "item",
+     "flag": "--item",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "show the lesson and question for this specific item",
      "default": null
     }
    ],
@@ -9267,7 +9287,7 @@
   "jobs levels": "usage: careerbrew jobs levels [-h] [--location LOCATION] [--family FAMILY]\n                              [--token TOKEN] [--no-cache] [--json]\n                              [company ...]\n\npositional arguments:\n  company              company names to fetch; none shows the saved bands\n\noptions:\n  -h, --help           show this help message and exit\n  --location LOCATION  a levels.fyi location slug\n  --family FAMILY      a levels.fyi job family slug\n  --token TOKEN        secret reference to your own levels.fyi sign-in token\n  --no-cache           ask levels.fyi again even within the 7-day cache\n  --json\n",
   "jobs strategy": "usage: careerbrew jobs strategy [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "jobs log": "usage: careerbrew jobs log [-h]\n                           company {practice,target,dream}\n                           {applied,screen,onsite,offer,rejected,withdrawn}\n\npositional arguments:\n  company\n  {practice,target,dream}\n  {applied,screen,onsite,offer,rejected,withdrawn}\n\noptions:\n  -h, --help            show this help message and exit\n",
-  "jobs search-start": "usage: careerbrew jobs search-start [-h] [--date DATE]\n                                    [--baseline-hours BASELINE_HOURS]\n                                    [--baseline-weeks BASELINE_WEEKS]\n                                    [--hours-per-week HOURS_PER_WEEK]\n\noptions:\n  -h, --help            show this help message and exit\n  --date DATE           the first day of week 1, YYYY-MM-DD (default today)\n  --baseline-hours BASELINE_HOURS\n                        hours your last search took to an offer (default 234)\n  --baseline-weeks BASELINE_WEEKS\n                        calendar weeks your last search took to an offer\n                        (default 39)\n  --hours-per-week HOURS_PER_WEEK\n                        the planned pace, at most 8 (default 6)\n",
+  "jobs search-start": "usage: careerbrew jobs search-start [-h] [--date DATE]\n                                    [--baseline-hours BASELINE_HOURS]\n                                    [--baseline-weeks BASELINE_WEEKS]\n                                    [--hours-per-week HOURS_PER_WEEK]\n                                    [--baseline-funnel BASELINE_FUNNEL]\n\noptions:\n  -h, --help            show this help message and exit\n  --date DATE           the first day of week 1, YYYY-MM-DD (default today)\n  --baseline-hours BASELINE_HOURS\n                        hours your last search took to an offer (default 234)\n  --baseline-weeks BASELINE_WEEKS\n                        calendar weeks your last search took to an offer\n                        (default 39)\n  --hours-per-week HOURS_PER_WEEK\n                        the planned pace, at most 8 (default 6)\n  --baseline-funnel BASELINE_FUNNEL\n                        last search counts as applied,screen,onsite,offer\n",
   "jobs hours": "usage: careerbrew jobs hours [-h]\n                             [--kind {apply,referral,research,prep,interview,negotiate,other}]\n                             [--date DATE]\n                             hours\n\npositional arguments:\n  hours\n\noptions:\n  -h, --help            show this help message and exit\n  --kind {apply,referral,research,prep,interview,negotiate,other}\n  --date DATE           the day, YYYY-MM-DD (default today)\n",
   "jobs metric": "usage: careerbrew jobs metric [-h] [--json]\n                              {hours-per-offer,weeks-to-offer,hours-total,hours-week,applied-to-screen,screen-to-onsite,onsite-to-offer,drill-score,card-retention,income-per-hour}\n\npositional arguments:\n  {hours-per-offer,weeks-to-offer,hours-total,hours-week,applied-to-screen,screen-to-onsite,onsite-to-offer,drill-score,card-retention,income-per-hour}\n\noptions:\n  -h, --help            show this help message and exit\n  --json\n",
   "jobs week": "usage: careerbrew jobs week [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
@@ -9324,7 +9344,7 @@
   "library list": "usage: careerbrew library list [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "library show": "usage: careerbrew library show [-h] id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help  show this help message and exit\n",
   "drill": "usage: careerbrew drill [-h] {next,answer,speak,session,progress,list} ...\n\npositional arguments:\n  {next,answer,speak,session,progress,list}\n    next                show the next item (due reviews first)\n    answer              grade an attempt by rubric criteria met\n    speak               answer by voice (local speech-to-text) or typed text;\n                        graded by the rubric\n    session             interactive drill loop\n    progress            write the progress chart\n    list                list items\n\noptions:\n  -h, --help            show this help message and exit\n",
-  "drill next": "usage: careerbrew drill next [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
+  "drill next": "usage: careerbrew drill next [-h] [--json] [--item ITEM]\n\noptions:\n  -h, --help   show this help message and exit\n  --json\n  --item ITEM  show the lesson and question for this specific item\n",
   "drill answer": "usage: careerbrew drill answer [-h] [--met MET] [--seconds SECONDS] item\n\npositional arguments:\n  item\n\noptions:\n  -h, --help         show this help message and exit\n  --met MET\n  --seconds SECONDS\n",
   "drill speak": "usage: careerbrew drill speak [-h] [--audio AUDIO] [--text TEXT] [--aloud]\n                              [--seconds SECONDS]\n                              item\n\npositional arguments:\n  item\n\noptions:\n  -h, --help         show this help message and exit\n  --audio AUDIO      recorded answer (wav, or any format ffmpeg reads)\n  --text TEXT        typed answer (the fallback when there is no microphone)\n  --aloud            read the question aloud with the system voice\n  --seconds SECONDS\n",
   "drill session": "usage: careerbrew drill session [-h] [--count COUNT]\n\noptions:\n  -h, --help     show this help message and exit\n  --count COUNT\n",

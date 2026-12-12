@@ -65,43 +65,6 @@ const STAGES: &[&str] = &[
     "rejected",
     "withdrawn",
 ];
-const EARLY_LINES: &[(&str, i64, &str)] = &[
-    (
-        "over-cap",
-        1,
-        "two weeks in a row over 8 h: cut scope, do not add hours",
-    ),
-    (
-        "few-screens",
-        6,
-        "by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals",
-    ),
-    (
-        "no-onsite",
-        10,
-        "by week 10, no onsite: change the target list or the loop prep",
-    ),
-    (
-        "past-target",
-        14,
-        "past week 13 with no offer: the 3x target is missed",
-    ),
-    (
-        "past-pivot",
-        20,
-        "past week 19.5 with no offer: under 2x better, pivot the approach",
-    ),
-    (
-        "past-target-hours",
-        1,
-        "over 78 h with no offer: the 3x hours target is missed",
-    ),
-    (
-        "past-pivot-hours",
-        1,
-        "over 117 h with no offer: under 2x better, pivot the approach",
-    ),
-];
 const PIVOT_LINES: &[&str] = &["past-pivot", "past-pivot-hours"];
 const METRICS: &[(&str, &str, &str)] = &[
     ("hours-per-offer", "hours", "hours of job-search work per offer; with no offer yet, hours so far (a lower bound)"),
@@ -151,7 +114,7 @@ const PHASES: &[(i64, i64, &str, &str, &[Block])] = &[
             (
                 1.0,
                 "first staff system design drill with the worked example",
-                "careerbrew drill next",
+                "careerbrew drill next --item sd-staff-feed-1-worked",
             ),
             (
                 0.5,
@@ -690,6 +653,10 @@ fn settings(io: &Io) -> Option<Settings> {
         Canon::Map(pairs) => pairs,
         _ => Vec::new(),
     };
+    // The Python handler validates and preserves aggregate historical counts.
+    if get(&pairs, "baseline_funnel").is_some() {
+        return None;
+    }
     let num = |key: &str, default: f64| -> Option<f64> {
         let Some(value) = get(&pairs, key) else {
             return Some(default);
@@ -948,35 +915,109 @@ fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
     ]);
     let (bh, bw) = (s.baseline_hours, s.baseline_weeks);
     let has_offer = offer_day.is_some();
-    let n = n_weeks as f64;
+    let target_weeks = py_round(bw / TARGET_FACTOR, 1);
+    let pivot_weeks = py_round(bw / PIVOT_FACTOR, 1);
+    let target_hours = py_round(bh / TARGET_FACTOR, 1);
+    let pivot_hours = py_round(bh / PIVOT_FACTOR, 1);
     let whole = &week_hours[..week_hours.len().saturating_sub(1)];
     let over: Vec<bool> = whole.iter().map(|h| *h > s.cap_hours_week).collect();
     let hours = total.num();
-    let tripped = |id: &str| -> bool {
-        match id {
-            "over-cap" => over.windows(2).any(|w| w[0] && w[1]),
-            "few-screens" => n_weeks >= 6 && f[0] >= 10 && f[1] * 5 < f[0],
-            "no-onsite" => n_weeks >= 10 && f[2] == 0,
-            "past-target" => !has_offer && n > bw / TARGET_FACTOR,
-            "past-pivot" => !has_offer && n > bw / PIVOT_FACTOR,
-            "past-target-hours" => !has_offer && hours > bh / TARGET_FACTOR,
-            "past-pivot-hours" => !has_offer && hours > bh / PIVOT_FACTOR,
-            _ => false,
-        }
-    };
+    let rules = [
+        ("over-cap", 1, format!("two weeks in a row over {} h: cut scope, do not add hours", fmt_g(s.cap_hours_week)?), over.windows(2).any(|w| w[0] && w[1])),
+        ("few-screens", 6, "by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals".into(), n_weeks >= 6 && f[0] >= 10 && f[1] * 5 < f[0]),
+        ("no-onsite", 10, "by week 10, no onsite: change the target list or the loop prep".into(), n_weeks >= 10 && f[2] == 0),
+        ("past-target", target_weeks as i64 + 1, format!("past week {} with no offer: the 3x target is missed", fmt_g(target_weeks)?), !has_offer && weeks_elapsed > target_weeks),
+        ("past-pivot", pivot_weeks as i64 + 1, format!("past week {} with no offer: under 2x better, pivot the approach", fmt_g(pivot_weeks)?), !has_offer && weeks_elapsed > pivot_weeks),
+        ("past-target-hours", 1, format!("over {} h with no offer: the 3x hours target is missed", fmt_g(target_hours)?), !has_offer && hours > target_hours),
+        ("past-pivot-hours", 1, format!("over {} h with no offer: under 2x better, pivot the approach", fmt_g(pivot_hours)?), !has_offer && hours > pivot_hours),
+    ];
     let mut lines = Vec::new();
     let mut any = false;
     let mut pivot = false;
-    for (id, from, rule) in EARLY_LINES {
-        let t = tripped(id);
-        any |= t;
-        pivot |= t && PIVOT_LINES.contains(id);
+    for (id, from, rule, crossed) in rules {
+        any |= crossed;
+        pivot |= crossed && PIVOT_LINES.contains(&id);
         lines.push(J::map(vec![
             ("id", J::str(id)),
-            ("from_week", J::Int(*from)),
-            ("rule", J::str(rule)),
-            ("tripped", J::Bool(t)),
+            ("from_week", J::Int(from)),
+            ("rule", J::Str(rule)),
+            ("tripped", J::Bool(crossed)),
         ]));
+    }
+    let comparison = |base: J, target: f64, pivot: f64, line: &str| {
+        J::map(vec![
+            ("baseline", base),
+            ("target", J::Float(target)),
+            ("pivot", J::Float(pivot)),
+            ("line", J::str(line)),
+        ])
+    };
+    let cost = comparison(
+        J::Float(bh),
+        py_round(bh / TARGET_FACTOR, 1),
+        py_round(bh / PIVOT_FACTOR, 1),
+        "past-pivot-hours",
+    );
+    let mut comparisons = vec![
+        ("hours-total", cost.clone()),
+        ("hours-per-offer", cost),
+        (
+            "weeks-to-offer",
+            comparison(
+                J::Float(bw),
+                py_round(bw / TARGET_FACTOR, 1),
+                py_round(bw / PIVOT_FACTOR, 1),
+                "past-pivot",
+            ),
+        ),
+        (
+            "hours-week",
+            comparison(
+                J::Float(py_round(bh / bw, 3)),
+                s.hours_per_week,
+                s.cap_hours_week,
+                "over-cap",
+            ),
+        ),
+    ];
+    let prior = funnel(&apps, None, Some(since));
+    for (name, index, target, pivot, id) in [
+        ("applied-to-screen", Some(0usize), 0.25, 0.2, "few-screens"),
+        (
+            "screen-to-onsite",
+            Some(1),
+            0.5,
+            0.25,
+            "low-screen-to-onsite",
+        ),
+        ("onsite-to-offer", Some(2), 0.5, 0.25, "low-onsite-to-offer"),
+        ("drill-score", None, 0.7, 0.3, "low-drill-score"),
+        ("card-retention", None, 0.8, 0.6, "low-card-retention"),
+    ] {
+        let base = index
+            .filter(|&i| prior[i] > 0)
+            .map_or(J::Null, |i| J::Float(ratio(prior[i + 1], prior[i])));
+        let mut measure = comparison(base, target, pivot, id);
+        if let J::Map(fields) = &mut measure {
+            fields.push(("samples".into(), J::Int(index.map_or(0, |i| f[i]))));
+        }
+        comparisons.push((name, measure));
+        if id != "few-screens" {
+            let crossed =
+                n_weeks >= 6 && index.is_some_and(|i| f[i] > 0 && ratio(f[i + 1], f[i]) < pivot);
+            any |= crossed;
+            lines.push(J::map(vec![
+                ("id", J::str(id)),
+                ("from_week", J::Int(6)),
+                (
+                    "rule",
+                    J::Str(format!(
+                        "from week 6, {name} below {pivot} with observations"
+                    )),
+                ),
+                ("tripped", J::Bool(crossed)),
+            ]));
+        }
     }
     let status = if has_offer {
         "offer"
@@ -1013,11 +1054,9 @@ fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
         ),
         ("offers", J::Int(f[3])),
         ("funnel", funnel_json(f)),
-        (
-            "baseline_funnel",
-            funnel_json(funnel(&apps, None, Some(since))),
-        ),
+        ("baseline_funnel", funnel_json(prior)),
         ("values", values),
+        ("comparisons", J::map(comparisons)),
         (
             "baseline",
             J::map(vec![
@@ -1035,7 +1074,14 @@ fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
             J::map(vec![
                 ("hours-per-offer", change(hours_per_offer.num())),
                 ("weeks-to-offer", weeks_change),
-                ("hours-week", J::Float(pct(week.num(), bh / bw))),
+                (
+                    "hours-week",
+                    if span >= 7 {
+                        J::Float(pct(week.num(), bh / bw))
+                    } else {
+                        J::Null
+                    },
+                ),
             ]),
         ),
         (
@@ -1180,6 +1226,9 @@ fn write_start(ctx: &Ctx, io: &Io, s: &Start) -> Option<()> {
 }
 
 fn search_start(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
+    if args.text("baseline_funnel").is_some() {
+        return None;
+    }
     let s = start_values(
         ctx,
         io,
@@ -1243,6 +1292,7 @@ fn metric(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
             ("metric", J::str(name)),
             ("value", J::Float(value)),
             ("unit", J::str(unit)),
+            ("comparison", data.get("comparisons")?.get(name)?.clone()),
             ("baseline", data.get("baseline")?.clone()),
             ("change_pct", change),
             ("started", data.get("started")?.clone()),

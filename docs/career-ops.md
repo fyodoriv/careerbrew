@@ -65,8 +65,35 @@ Run these once, on the personal machine, before the first scan.
    The baseline is your last search: the hours and calendar weeks it took to
    an offer. Without the two flags, careerbrew uses 234 h and 39 weeks. These
    defaults are an estimate of the owner's last search until the owner
-   confirms them.
+   confirms them. Add `--baseline-funnel 40,10,4,1` to the same command to
+   enter aggregate counts from the last search (applied, screened, onsite,
+   offer). Replace the example with your counts. Each stage can equal or
+   fall below the previous one. You can add these counts later by running
+   `jobs search-start --baseline-funnel 40,10,4,1` without a date. It keeps
+   your start day. Without this entry, careerbrew uses
+   application stages recorded before week 1.
 8. Write the dated week plan: `uv run careerbrew jobs plan --start 2027-01-04`.
+
+Run `careerbrew jobs week` to compare all nine weekly measures. The JSON
+field `comparisons` gives the baseline, target, pivot and line id for each.
+The first three cost measures use the saved plan or the hours and weeks
+factors. Weekly hours use the prior search's hours per week, your planned
+pace and the weekly cap. The percentage comparison starts on day seven.
+Two consecutive completed weeks over the cap trigger the pace warning.
+
+Starting in week six, the report checks the following ratios. These are
+review thresholds for this plan. Funnel baselines come from the previous
+search. Practice baselines use the 14 days (drills) or 30 days (cards)
+before the start. A missing baseline displays as unknown. A ratio needs
+at least one current observation to cross its line.
+
+| Measure | Target | Pivot below |
+|---|---:|---:|
+| Applied to screen (at least 10 applications) | 25% | 20% |
+| Screen to onsite | 50% | 25% |
+| Onsite to offer | 50% | 25% |
+| Mean drill score | 70% | 30% |
+| Card retention | 80% | 60% |
 
 career-ops never submits an application. You send each one yourself.
 
