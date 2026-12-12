@@ -884,13 +884,16 @@ fn indie_decide(args: &Parsed, files: &Files) -> Option<Outcome> {
 fn indie_measure(args: &Parsed, files: &Files) -> Option<Outcome> {
     let ident = args.text("id")?;
     let value = float_arg(args, "value")?;
+    if value.is_some() && !args.flag("yes") {
+        return indie_error("pass --yes with --value after the owner confirms");
+    }
     let Some(b) = files.bet(ident)? else {
         files.touch("indie")?;
         return indie_error(&no_bet(ident));
     };
     if value.is_none() && plain_map(&b) && get(&b, "measure").is_none_or(falsy) {
         files.touch("indie")?;
-        return indie_error(&format!("bet {ident} has no measure command: pass --value, or set one with careerbrew indie bet {ident} --measure '<command>'"));
+        return indie_error(&format!("bet {ident} has no measure command: pass --value with --yes, or set one with careerbrew indie bet {ident} --measure '<command>'"));
     }
     None
 }
@@ -1024,6 +1027,9 @@ fn progress_json(p: &Progress) -> Option<String> {
 
 fn indie_goal(args: &Parsed, files: &Files) -> Option<Outcome> {
     if let Some(monthly) = float_arg(args, "monthly")? {
+        if !args.flag("yes") {
+            return indie_error("pass --yes with --monthly after the owner confirms");
+        }
         if !monthly.is_finite() || monthly <= 0.0 {
             return indie_error("the monthly income target is a number above 0");
         }
@@ -1036,7 +1042,7 @@ fn indie_goal(args: &Parsed, files: &Files) -> Option<Outcome> {
         return ok(progress_json(&p)?, 0);
     }
     if !p.set {
-        return ok("goal: not set. You type it (it stays encrypted, and is never printed): careerbrew indie goal --monthly <amount> --by YYYY-MM-DD\n".to_owned(), 0);
+        return ok("goal: not set. You type it (it stays encrypted, and is never printed): careerbrew indie goal --yes --monthly <amount> --by YYYY-MM-DD\n".to_owned(), 0);
     }
     let got = match p.percent {
         None => "no income recorded".to_owned(),
@@ -1075,6 +1081,9 @@ fn month_ok(month: &str) -> Option<bool> {
 
 fn indie_income(args: &Parsed, files: &Files) -> Option<Outcome> {
     if let Some(amount) = float_arg(args, "amount")? {
+        if !args.flag("yes") {
+            return indie_error("pass --yes with --amount after the owner confirms");
+        }
         let month = args.text("month").unwrap_or("");
         if month.is_empty() {
             return indie_error("pass --month YYYY-MM with --amount");

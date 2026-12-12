@@ -53,7 +53,7 @@ The evidence pointer is a public PR or commit URL, an event id (`event:<name>@<t
 1. `careerbrew indie run --json` ranks the active bets and names who gets a session (at most `work_session_cap`, and at most one `enabler`). Each bet's next action is the first unblocked task in its repo's `TASKS.md`.
 2. Each ranked bet gets one project session (`careerbrew work session open <bet>`), which delivers that task in full. Each session starts on the model and effort in the plan's `session_start` (default: `opus`, which is `claude-opus-5-5`, at `low` effort). Change them with `careerbrew config set indie_session_model sonnet` (an alias from `session_models` in `config/models.yaml`) and `careerbrew config set indie_session_effort medium` (low, medium, high, xhigh, or max). If a saved value is no longer valid (an alias removed from `config/models.yaml`, or a hand-edited `settings.yaml`), the plan uses the default and says why in `session_start.warning`. The agent passes `model_id` and `effort` to the session start. A host may ignore a model or effort above the one `/work indie` itself runs on, so start `/work indie` on that model or higher.
    Each session's title is an emoji and its name, for example `🟢 alpha`. The emoji says how much the session needs you: 🔴 an open ask (or blocked on your answer, approval, purchase or sign-in), 🟡 idle with open work or a PR ready for your review, 🟢 working or waiting only on watched CI, ⚪ handed off with nothing newer in flight (a merged PR alone is not done). careerbrew works it out from what it records (asks, handoff, claims, agent events) in `sessions.attention`, shown as `attention` in `careerbrew work session list --json`; `/work` uses the same function. Each session re-titles itself when its state changes.
-3. `careerbrew indie measure <bet>` reads the metric: `KEEP`, `WATCH`, or `PIVOT`. Two `PIVOT` readings in a row hold the bet until you decide.
+3. `careerbrew indie measure <bet>` reads the metric: `KEEP`, `WATCH`, or `PIVOT`. A typed reading (`--value N`) requires `--yes` after owner confirmation. Two `PIVOT` readings in a row hold the bet until you decide.
 4. `careerbrew indie end` records the day's agent-hours and asks per bet.
 5. `careerbrew indie review` shows each week: outcomes, agent-hours per outcome, and asks per outcome.
 
@@ -78,11 +78,11 @@ In a seeded 8-week simulation over 200 seeds, this ranking needs 38.5% fewer age
 ## Your income goal
 
 ```bash
-careerbrew indie goal --monthly <amount> --by 2027-12-31
+careerbrew indie goal --yes --monthly <amount> --by 2027-12-31
 ```
 
 ```bash
-careerbrew indie income --month 2026-11 --amount <amount>
+careerbrew indie income --yes --month 2026-11 --amount <amount>
 ```
 
 You type both. Every command prints only a percentage of the target, so an agent never sees an amount.

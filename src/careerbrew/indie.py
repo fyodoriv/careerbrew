@@ -251,7 +251,7 @@ def measure(ident: str, value: float | None = None, baseline: bool = False) -> d
     b = bet(ident)
     if value is None:
         if not b.get("measure"):
-            raise IndieError(f"bet {ident} has no measure command: pass --value, or set one with careerbrew indie bet {ident} --measure '<command>'")
+            raise IndieError(f"bet {ident} has no measure command: pass --value with --yes, or set one with careerbrew indie bet {ident} --measure '<command>'")
         try:
             r = subprocess.run(shlex.split(b["measure"]), cwd=b["path"], capture_output=True, text=True, timeout=120, check=False)
         except (OSError, subprocess.TimeoutExpired) as e:

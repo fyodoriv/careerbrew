@@ -2123,9 +2123,21 @@ fn indie_review_matches_python() {
     let income = prepare_setup(&Setup {
         id: "review-income",
         cli: &[
-            &["indie", "goal", "--monthly", "1000", "--by", "2027-06-30"],
-            &["indie", "income", "--month", "2026-10", "--amount", "250"],
-            &["indie", "income", "--month", "2026-09", "--amount", "333"],
+            &[
+                "indie",
+                "goal",
+                "--yes",
+                "--monthly",
+                "1000",
+                "--by",
+                "2027-06-30",
+            ],
+            &[
+                "indie", "income", "--yes", "--month", "2026-10", "--amount", "250",
+            ],
+            &[
+                "indie", "income", "--yes", "--month", "2026-09", "--amount", "333",
+            ],
         ],
         files: &[IDLE_BETS],
     });

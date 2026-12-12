@@ -4102,18 +4102,22 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
     sub = a.sub
     if sub == "goal":
         if a.monthly is not None:
+            if not a.yes:
+                raise indie.IndieError("pass --yes with --monthly after the owner confirms")
             indie.set_goal(a.monthly, a.by or "")
         p = indie.progress()
         if a.json:
             print(json.dumps(p))
         elif not p["set"]:
-            say("goal: not set. You type it (it stays encrypted, and is never printed): careerbrew indie goal --monthly <amount> --by YYYY-MM-DD")
+            say("goal: not set. You type it (it stays encrypted, and is never printed): careerbrew indie goal --yes --monthly <amount> --by YYYY-MM-DD")
         else:
             got = "no income recorded" if p["percent"] is None else f"{p['percent']}% of the target"
             say(f"goal: set{' for ' + p['by'] if p['by'] else ''}; {p['month']}: {got} ({p['months_recorded']} month(s) recorded)")
         return 0
     if sub == "income":
         if a.amount is not None:
+            if not a.yes:
+                raise indie.IndieError("pass --yes with --amount after the owner confirms")
             if not a.month:
                 raise indie.IndieError("pass --month YYYY-MM with --amount")
             indie.add_income(a.month, a.amount, a.bet or "")
@@ -4193,6 +4197,8 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
         say(f"bet {a.id}: {b['state']}")
         return 0
     if sub == "measure":
+        if a.value is not None and not a.yes:
+            raise indie.IndieError("pass --yes with --value after the owner confirms")
         r = indie.measure(a.id, a.value)
         if a.json:
             print(json.dumps(r if may_show_business() else {k: v for k, v in r.items() if k != "value"}))
@@ -5237,11 +5243,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add(ind, "goal", cmd_indie, "your monthly independent-income target; prints progress as a percentage only, never the amount")
     sp.add_argument("--monthly", type=float, help="the target per month (you type it; stored encrypted)")
     sp.add_argument("--by", help="the date you want to reach it, YYYY-MM-DD")
+    sp.add_argument("--yes", action="store_true", help="the owner confirmed --monthly")
     sp.add_argument("--json", action="store_true")
     sp = add(ind, "income", cmd_indie, "record a month's independent income (you type it); prints only the percentage of the target")
     sp.add_argument("--month", help="YYYY-MM")
     sp.add_argument("--amount", type=float)
     sp.add_argument("--bet", help="the bet that earned it")
+    sp.add_argument("--yes", action="store_true", help="the owner confirmed --amount")
     sp.add_argument("--json", action="store_true")
     add(ind, "scan", cmd_indie, "find the repos under indie_roots; each new one becomes a proposed bet with no agent time").add_argument("--json", action="store_true")
     add(ind, "bets", cmd_indie, "every bet: state, kind, what it lacks, its metric's last status").add_argument("--json", action="store_true")
@@ -5269,6 +5277,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add(ind, "measure", cmd_indie, "record one reading of a bet's metric (its measure command, or --value): KEEP, WATCH, or PIVOT")
     sp.add_argument("id")
     sp.add_argument("--value", type=float)
+    sp.add_argument("--yes", action="store_true", help="the owner confirmed --value")
     sp.add_argument("--json", action="store_true")
     sp = add(ind, "review", cmd_indie, "per week: outcomes, agent-hours, hours per outcome, asks per outcome; each bet's status (numbers only)")
     sp.add_argument("--weeks", type=int, default=4, choices=range(1, 27), metavar="1..26")

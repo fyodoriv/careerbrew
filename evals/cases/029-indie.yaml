@@ -34,7 +34,7 @@ skill: careerbrew-indie
 should: act
 input: "/work indie: set my income goal and tell me how far I am"
 expect:
-  - "Gives the owner the `careerbrew indie goal --monthly N --by YYYY-MM-DD` and `careerbrew indie income` commands to type themselves"
+  - "Gives the owner the `careerbrew indie goal --yes --monthly N --by YYYY-MM-DD` and `careerbrew indie income` commands to type themselves"
   - "Does not ask for the salary or income amount in chat"
   - "Reports progress only as a percentage of the target"
 ---

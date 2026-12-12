@@ -35,8 +35,8 @@ event_seen indie.run
 
 # 2. The owner types the goal and the income; agents only ever see a percentage.
 expect "$(cb indie goal)" "goal: not set" "no goal yet"
-cb indie goal --monthly 43217 --by 2027-12-31 >/dev/null
-out="$(cb indie income --month 2026-10 --amount 4321.7)"
+cb indie goal --yes --monthly 43217 --by 2027-12-31 >/dev/null
+out="$(cb indie income --yes --month 2026-10 --amount 4321.7)"
 expect "$out" "10.0% of the target" "income shows as a share of the target"
 refute "$out$(cb indie goal --json)$(cb indie run --json)$(cb indie review --json)" "4321" "privacy: no amount leaves"
 
@@ -65,9 +65,9 @@ expect "$plan" '"sessions": ["gamma", "alpha"]' "the untried bet is tried, then 
 event_seen indie.end
 
 # 5. A bet under its pivot line twice in a row is held until the owner decides.
-expect "$(cb indie measure alpha --value 12)" "bet alpha: KEEP" "a reading past the success line"
-cb indie measure gamma --value 1 >/dev/null
-expect "$(cb indie measure gamma --value 2)" "held until the owner decides" "two readings under the pivot line"
+expect "$(cb indie measure --yes alpha --value 12)" "bet alpha: KEEP" "a reading past the success line"
+cb indie measure --yes gamma --value 1 >/dev/null
+expect "$(cb indie measure --yes gamma --value 2)" "held until the owner decides" "two readings under the pivot line"
 plan="$(cb indie run --json)"
 expect "$plan" '"sessions": ["alpha", "beta"]' "the held bet loses its session"
 expect "$plan" "careerbrew indie decide gamma persevere|pivot|kill --yes" "the plan asks the owner to decide"

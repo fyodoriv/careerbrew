@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from careerbrew import cli, config, indie, machine, runs
+from careerbrew import actions, cli, config, indie, machine, runs
 from careerbrew.work import projects, sessions
 
 NOW = "2026-11-19T10:00+00:00"
@@ -94,6 +94,35 @@ def test_only_the_owner_activates_a_bet_and_only_with_a_full_hypothesis(capsys):
     assert "alpha" in projects._load()  # noqa: SLF001 (a session needs the project record)
 
 
+@pytest.mark.parametrize("args", [["goal", "--monthly", "2"], ["income", "--month", "2026-10", "--amount", "0"], ["measure", "alpha", "--value", "0"]])
+def test_indie_write_requires_owner_confirmation(args, capsys):
+    indie.scan()
+    _activate("alpha")
+    before = indie.progress(), indie.readings()
+    capsys.readouterr()
+    assert cli.main(["indie", *args, "--json"]) == 2
+    out = capsys.readouterr().out
+    assert "--yes" in out
+    assert all(word not in out for word in ("percent", "KEEP", "WATCH", "PIVOT"))
+    assert (indie.progress(), indie.readings()) == before
+
+
+def test_stored_measure_and_confirmed_web_writes():
+    indie.scan()
+    _activate("alpha")
+    assert cli.main(["indie", "measure", "alpha"]) == 0
+    for name, fields in [
+        ("indie.goal", {"monthly": 2}),
+        ("indie.income", {"month": "2026-10", "amount": 0}),
+        ("indie.measure", {"id": "alpha", "value": 0}),
+    ]:
+        with pytest.raises(actions.ActionError, match="confirm to run"):
+            actions.run(name, fields)
+        assert actions.run(name, fields, confirm=True)["exit"] == 0
+    assert indie.progress()["months_recorded"] == 1
+    assert indie.readings()[-1]["value"] == 0
+
+
 def test_an_active_bet_gets_a_session_and_its_first_unblocked_task():
     indie.scan()
     _activate("alpha")
@@ -132,9 +161,9 @@ def test_ranking_moves_sessions_toward_the_bet_whose_work_pays_back():
 def test_a_bet_under_its_pivot_line_twice_is_held_until_the_owner_decides(capsys):
     indie.scan()
     _activate("alpha")
-    assert cli.main(["indie", "measure", "alpha", "--value", "1"]) == 0
+    assert cli.main(["indie", "measure", "--yes", "alpha", "--value", "1"]) == 0
     assert _plan()["sessions"] == ["alpha"]  # one reading does not hold it
-    assert cli.main(["indie", "measure", "alpha", "--value", "2"]) == 0
+    assert cli.main(["indie", "measure", "--yes", "alpha", "--value", "2"]) == 0
     assert "held until the owner decides" in capsys.readouterr().out
     p = _plan()
     assert p["sessions"] == [] and "alpha" in p["questions"]
@@ -223,8 +252,8 @@ def test_end_records_hours_and_asks_from_the_days_sessions(monkeypatch):
 def test_no_amount_and_no_hypothesis_leave_through_agent_output(capsys):
     indie.scan()
     _activate("alpha")
-    assert cli.main(["indie", "goal", "--monthly", AMOUNT, "--by", "2027-12-31"]) == 0
-    assert cli.main(["indie", "income", "--month", "2026-10", "--amount", "4321.7", "--bet", "alpha"]) == 0
+    assert cli.main(["indie", "goal", "--yes", "--monthly", AMOUNT, "--by", "2027-12-31"]) == 0
+    assert cli.main(["indie", "income", "--yes", "--month", "2026-10", "--amount", "4321.7", "--bet", "alpha"]) == 0
     for argv in (["goal"], ["goal", "--json"], ["income", "--json"], ["bets", "--json"], ["bet", "alpha", "--json"], ["bet", "alpha"], ["run", "--json"], ["review", "--json"], ["run"], ["review"]):
         assert cli.main(["indie", *argv]) == 0
     out = capsys.readouterr().out
@@ -245,8 +274,8 @@ def test_the_owner_reads_a_bets_hypothesis_in_their_own_terminal(capsys, monkeyp
 def test_bad_input_is_refused_with_the_story(capsys):
     indie.scan()
     assert cli.main(["indie", "bet", "nope"]) == 2
-    assert cli.main(["indie", "goal", "--monthly", "-5"]) == 2
-    assert cli.main(["indie", "income", "--amount", "5"]) == 2
+    assert cli.main(["indie", "goal", "--yes", "--monthly", "-5"]) == 2
+    assert cli.main(["indie", "income", "--yes", "--amount", "5"]) == 2
     assert cli.main(["indie", "end", "--hours", "alpha"]) == 2
     out = capsys.readouterr().out
     assert out.count("breaks US-112") == 4
@@ -307,8 +336,8 @@ def test_an_agent_never_sees_a_reading_or_a_line(monkeypatch, capsys):
     _activate("alpha")
     monkeypatch.setattr(cli, "may_show_business", lambda: False)
     capsys.readouterr()
-    assert cli.main(["indie", "measure", "alpha", "--value", "4242"]) == 0
-    assert cli.main(["indie", "measure", "alpha", "--value", "4242", "--json"]) == 0
+    assert cli.main(["indie", "measure", "--yes", "alpha", "--value", "4242"]) == 0
+    assert cli.main(["indie", "measure", "--yes", "alpha", "--value", "4242", "--json"]) == 0
     assert cli.main(["indie", "bet", "alpha", "--json"]) == 0
     out = capsys.readouterr().out
     assert "4242" not in out and CANARY not in out and '"has_success": true' in out and '"success"' not in out
