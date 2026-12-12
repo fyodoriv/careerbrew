@@ -188,11 +188,13 @@ fn work_project_absorb_beside_a_link_and_refuses_a_plugin() {
 #[test]
 fn work_linkedin_since_line() {
     strict(NOW);
-    let h = prepare_setup(&Setup {
+    let mut h = prepare_setup(&Setup {
         id: "rust28absorb-linkedin",
         cli: &[],
         files: &[ZONE, PLAIN],
     });
+    // A local model on the machine would write the intro on one side only.
+    with_env(&mut h, "CAREERBREW_LLM", "off");
     for since in ["soon", "2026-13-01", "2026-02-30", "26-01-01"] {
         assert_same(
             &h,
