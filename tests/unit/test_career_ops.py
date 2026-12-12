@@ -79,6 +79,26 @@ def test_the_posting_recheck_the_shortlist_skills_use_stays_runnable():
         assert "careerbrew ops run liveness" in text
 
 
+def test_the_guides_keep_the_posting_url_list_in_the_career_ops_data_folder():
+    # Issue #662: a URL list in the agent's current folder left the owner's target
+    # companies as a plaintext file in the repo tree. Every guide names the data folder.
+    root = Path(__file__).resolve().parents[2]
+    guides = [
+        "skills/careerbrew-company-shortlist/SKILL.md",
+        "skills/careerbrew-switch-strategy/SKILL.md",
+        "docs/career-ops.md",
+        "docs/user-stories.md",
+        "docs/privacy.md",
+    ]
+    for rel in guides:
+        text = (root / rel).read_text()
+        assert "<data root>/career-ops/liveness-urls.txt" in text, rel
+        assert "--file urls.txt" not in text, rel
+        assert "`urls.txt` in your current folder" not in text, rel
+    for rel in guides[:3]:
+        assert "delete" in (root / rel).read_text().lower(), rel
+
+
 def test_careerbrew_never_runs_a_feature_that_posts_for_the_owner():
     f = cops.manifest()["features"]
     for name in ("script:star", "script:manifesto", "script:update", "mode:update"):

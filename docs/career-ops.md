@@ -91,10 +91,14 @@ The company shortlist and the job-switch plan re-check each posting with
 career-ops's liveness check, not with a careerbrew board reader:
 
 ```sh
-uv run careerbrew ops run liveness --no-fallback --no-record --file urls.txt
+uv run careerbrew ops run liveness --no-fallback --no-record --file <data root>/career-ops/liveness-urls.txt
 ```
 
-- Put one URL per line in `urls.txt` in your current folder.
+- Put one URL per line in `liveness-urls.txt` in the career-ops data folder
+  (`<data root>/career-ops/`; `careerbrew ops status` prints it as `data:`).
+  Never put it in the repo or your current folder: the list shows where you
+  apply, and the file is plaintext. Delete it when the check finishes.
+- A relative `--file` path is read from your current folder.
 - When the check finishes, exit 1 means at least one posting is expired or uncertain.
   Use the per-URL verdicts. If the command prints an error before producing verdicts,
   fix the reported error and run it again.
@@ -132,7 +136,9 @@ uv run careerbrew ops run liveness --no-fallback --no-record --file urls.txt
 career-ops writes plaintext files (CV, profile, reports, tracker) under
 `<data root>/career-ops`. careerbrew does not encrypt them and never syncs or
 backs them up to another place. They are gitignored like the rest of `private/`
-(docs/privacy.md, "Where data lives"). career-ops itself calls job boards and
+(docs/privacy.md, "Where data lives"). The posting re-check list
+(`liveness-urls.txt`) lives there too, only for the length of one check.
+career-ops itself calls job boards and
 company sites when you run scan or liveness; it never submits an application.
 
 ## Proof
