@@ -120,6 +120,33 @@ def test_a_session_goes_soon_working_now_then_done(session):
     assert sessions.title(session()) == "⚪ alpha"
 
 
+@pytest.mark.parametrize(
+    ("pr_state", "has_handoff", "emoji"),
+    [
+        ("ready", True, "🟡"),
+        ("merged", True, "⚪"),
+        ("merged", False, "🟡"),
+    ],
+)
+def test_pr_attention_with_no_work_in_flight(session, pr_state, has_handoff, emoji):
+    if has_handoff:
+        sessions.write_handoff("sess-a", "Synthetic handoff")
+    assert cli.main(["work", "session", "pr-state", "sess-a", pr_state]) == 0
+    assert session()["pr_state"] == pr_state
+    assert sessions.title(session()) == f"{emoji} alpha"
+
+
+def test_pr_review_respects_active_work_and_can_be_cleared(session):
+    sessions.write_handoff("sess-a", "Synthetic handoff")
+    sessions.record_pr_state("sess-a", "ready")
+    sessions.take("pr:example/app#2", "sess-a")
+    assert session()["attention"] == "working"
+    sessions.ask("sess-a", "Synthetic question?")
+    assert session()["attention"] == "now"
+    sessions.record_pr_state("sess-a", "none")
+    assert "pr_state" not in session()
+
+
 def test_a_running_agent_event_is_working(session):
     from careerbrew.work import agents
 

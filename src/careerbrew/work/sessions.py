@@ -42,6 +42,7 @@ from .. import config, events, paths, store
 STORY = "US-107"
 ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")  # the loop id rule (`day loop add --id`)
 STATES = ("live", "stale", "ended")
+PR_STATES = ("ready", "merged", "none")
 HANDOFF_SECTION = "projects"
 WRAP_NOTE = "Finish the current step, save work, update drafts, write the project handoff, then report. Do not start a new step. Keep the session running until the main session reads your report."
 CONTRACT = (
@@ -417,6 +418,18 @@ def ask(session: str, text: str, options: list[str] | None = None, pick: str = "
     return q
 
 
+def record_pr_state(target: str, pr_state: str) -> None:
+    """Save the host's observation of the session's current PR under the session lock."""
+    if pr_state not in PR_STATES:
+        raise SessionError("expected a PR state of ready, merged, or none")
+    with _changing() as st:
+        s = _must(target, st)
+        if pr_state == "none":
+            s.pop("pr_state", None)
+        else:
+            s["pr_state"] = pr_state
+
+
 def write_handoff(target: str, text: str, link: str = "") -> dict[str, Any]:
     """The project's end-of-day handoff: one item per project in the day's handoff ("Project sessions"); a new one replaces the last."""
     from ..day import handoff
@@ -539,6 +552,8 @@ def listing(include_ended: bool = False) -> list[dict[str, Any]]:
                 "has_handoff": _fresh_handoff(s),
             }
         )
+        if s.get("pr_state") in ("ready", "merged"):
+            out[-1]["pr_state"] = s["pr_state"]
         out[-1]["attention"] = attention(out[-1])
     return out
 
@@ -582,6 +597,8 @@ def attention(row: dict[str, Any]) -> str:
     newer = bool(row["handoff_at"] and act["at"] and act["at"] > row["handoff_at"])
     if not row["ended"] and (act["status"] == "running" or row["claims"] or newer):
         return "working"
+    if row.get("pr_state") == "ready":
+        return "soon"
     if row["ended"] or row["has_handoff"]:
         return "done"
     return "soon"

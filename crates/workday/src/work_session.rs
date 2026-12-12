@@ -453,6 +453,9 @@ pub fn attention(row: &Value) -> &'static str {
     if !ended && (text(field(&activity, "status")) == "running" || claims || newer) {
         return "working";
     }
+    if text(field(row, "pr_state")) == "ready" {
+        return "soon";
+    }
     if ended
         || field(row, "has_handoff")
             .and_then(Value::as_bool)
@@ -514,6 +517,10 @@ pub fn listing(root: &Path, include_ended: bool) -> Result<Vec<Value>> {
             "handoff_at",
         ] {
             row[key] = session.get(key).cloned().unwrap_or_else(|| json!(""));
+        }
+        if let Some(state @ ("ready" | "merged")) = session.get("pr_state").and_then(Value::as_str)
+        {
+            row["pr_state"] = json!(state);
         }
         row["attention"] = json!(attention(&row));
         out.push(row);
