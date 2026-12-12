@@ -19,7 +19,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from . import events, paths, privacy, store
+from . import connectors, events, machine, paths, privacy, store
+from .connectors import LOCAL_HOSTS
 
 Transport = Callable[[dict[str, Any], str], str]
 
@@ -62,14 +63,17 @@ def session_models() -> dict[str, str]:
 
 
 def _on_this_machine(r: Route) -> bool:
-    host = urllib.parse.urlparse(r.base_url).hostname or ""
-    return host in ("localhost", "127.0.0.1", "::1")
+    return _local_url(r.base_url)
+
+
+def _local_url(url: str) -> bool:
+    return urllib.parse.urlsplit(url).hostname in LOCAL_HOSTS
 
 
 def allowed_routes(sensitivity: str) -> list[Route]:
     if sensitivity not in privacy.SENSITIVITIES:
         raise ValueError(f"unknown sensitivity {sensitivity!r}; use one of {privacy.SENSITIVITIES}")
-    from . import machine, plugins
+    from . import plugins
 
     policy = plugins.effective_policy()
     corporate = machine.role() == "corporate"
@@ -91,8 +95,17 @@ def _http_transport(payload: dict[str, Any], url: str, timeout: float = 60) -> s
     if key_env and os.environ.get(key_env):
         headers["Authorization"] = f"Bearer {os.environ[key_env]}"
     req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (configured URL)
-        body = json.loads(resp.read())
+    local_only = _local_url(url) and machine.role() == "corporate"
+
+    def check_target(target: str) -> None:
+        if local_only and not _local_url(target):
+            raise urllib.error.URLError("corporate local model redirect must stay on this machine")
+
+    try:
+        with connectors.open_with_redirect_policy(req, timeout, check_target) as resp:
+            body = json.loads(resp.read())
+    except connectors.ConnectorError as exc:
+        raise urllib.error.URLError(str(exc)) from exc
     return body["choices"][0]["message"]["content"]
 
 

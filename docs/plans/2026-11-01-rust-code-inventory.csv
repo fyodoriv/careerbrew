@@ -574,6 +574,7 @@ tests/unit/test_mail_linkedin.py,port,rust-27,Port each assertion/helper with it
 tests/unit/test_mcp_browser_fixture.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_mcp_fix.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_memory_sync.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/unit/test_model_redirects.py,port,rust-27,Check the model redirect policy before contacting each target
 tests/unit/test_metrics_report.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_metrics_share.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_migrate_history.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
