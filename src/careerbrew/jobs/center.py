@@ -316,7 +316,10 @@ def _company(row: Any, i: int, problems: list[str]) -> dict[str, Any] | None:
         bad = "company" if not name else "fit" if fit is None else "canada"
         problems.append(f"companies[{i}]: {bad} is missing or wrong")
         return None
-    out: dict[str, Any] = {"company": name, "fit": fit, "score": sum(fit.values()), "canada": canada, "pay_known": row.get("pay_known") is True}
+    pay_known = row.get("pay_known") is True
+    if not pay_known:
+        fit["pay"] = 0
+    out: dict[str, Any] = {"company": name, "fit": fit, "score": sum(fit.values()), "canada": canada, "pay_known": pay_known}
     out |= {k: _text(row.get(k)) for k in TEXT_KEYS}
     out["canada_url"], out["loop_source"] = _link(row.get("canada_url")), _link(row.get("loop_source"))
     out["post_date"], out["ask_by"], out["checked"] = (_iso(_day(row.get(k))) if row.get(k) else None for k in ("post_date", "ask_by", "checked"))

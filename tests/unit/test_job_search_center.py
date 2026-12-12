@@ -150,9 +150,9 @@ def _switch(day: str, body: object) -> None:
 SWITCH = {
     "version": 1,
     "companies": [
-        {"company": "Fabrikam", "fit": _fit(2, 1), "canada": "region", "role": "Staff Engineer", "canada_url": "https://jobs.example.com/f", "post_date": "2026-11-01"},
-        {"company": "Northwind", "fit": _fit(2, 2), "canada": "yes", "role": "Staff Engineer", "canada_url": "javascript:alert(1)"},
-        {"company": "Contoso", "fit": _fit(2, 1), "canada": "yes", "role": "Senior Engineer"},
+        {"company": "Fabrikam", "fit": _fit(2, 1), "pay_known": True, "canada": "region", "role": "Staff Engineer", "canada_url": "https://jobs.example.com/f", "post_date": "2026-11-01"},
+        {"company": "Northwind", "fit": _fit(2, 2), "pay_known": True, "canada": "yes", "role": "Staff Engineer", "canada_url": "javascript:alert(1)"},
+        {"company": "Contoso", "fit": _fit(2, 1), "pay_known": True, "canada": "yes", "role": "Senior Engineer"},
         {"company": "Adatum", "fit": _fit(0, 2, 2, 2, 2), "canada": "yes"},
         {"company": "Litware", "fit": _fit(2, 2), "canada": "ask", "ask_by": "2027-03-22"},
         {"company": "Proseware", "fit": _fit(2, 2), "canada": "no", "evidence": "0 of 12 open posts name Canada"},
@@ -185,6 +185,21 @@ def test_the_switch_block_ranks_confirmed_companies_in_code_and_keeps_ask_and_no
     by = {c["company"]: c for c in got["ranked"]}
     assert by["Fabrikam"]["canada_url"] == "https://jobs.example.com/f" and by["Fabrikam"]["post_date"] == "2026-11-01"
     assert by["Northwind"]["canada_url"] is None, "only https links reach the page"
+
+
+def test_unposted_pay_cannot_improve_a_job_switch_rank():
+    rows = [
+        {"company": "Row A", "fit": _fit(2, 1), "canada": "yes", "pay_known": False},
+        {"company": "Row B", "fit": _fit(1, 1), "canada": "yes", "pay_known": True},
+        {"company": "Row C", "fit": _fit(2, 1), "canada": "yes"},
+    ]
+    _switch("2026-12-02", {"version": 1, "companies": rows})
+    ranked = center.build(TODAY)["switch"]["ranked"]
+    assert [(row["company"], row["fit"]["pay"], row["score"]) for row in ranked] == [
+        ("Row B", 1, 6),
+        ("Row A", 0, 5),
+        ("Row C", 0, 5),
+    ]
 
 
 def test_the_study_plan_marks_this_week_in_date_order():
