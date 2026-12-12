@@ -410,7 +410,7 @@ pub fn measure(path: &Path) -> Result<Value, String> {
 mod registry_ids {
     use std::collections::BTreeSet;
 
-    fn twice<'a>(ids: impl Iterator<Item = String>) -> Vec<String> {
+    fn twice(ids: impl Iterator<Item = String>) -> Vec<String> {
         let mut seen = BTreeSet::new();
         ids.filter(|id| !seen.insert(id.clone())).collect()
     }

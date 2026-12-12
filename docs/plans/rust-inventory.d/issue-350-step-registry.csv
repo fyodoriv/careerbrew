@@ -1,1 +1,2 @@
 crates/cbcli/build.rs,keep-native,rust-00,native CLI build script: declares each steps/ file as a module and collects each STEP into STEPS (issue 350)
+tests/unit/test_issue_350.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
