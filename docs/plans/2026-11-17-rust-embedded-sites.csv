@@ -179,6 +179,7 @@ pyproject-script,pyproject.toml,"careerbrew",rust-26
 embedded,tests/e2e/us-126-career-ops.sh,"cat >""$FAKE/node"" <<'SH'",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,"run: |",rust-27
+workflow-run,.github/workflows/ci.yml,"run: cargo test --locked -p careerbrew-xtask --test resources",rust-27
 workflow-run,.github/workflows/ci.yml,"run: |",rust-27
 workflow-run,.github/workflows/ci.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: git show-ref --verify --quiet refs/heads/main || git branch main origin/main",rust-27
