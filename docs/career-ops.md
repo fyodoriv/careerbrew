@@ -114,3 +114,32 @@ company sites when you run scan or liveness; it never submits an application.
 
 - Story: US-126 in `docs/user-stories.md`; e2e `tests/e2e/us-126-career-ops.sh`.
 - Skill: `skills/careerbrew-career-ops`; eval `evals/cases/034-career-ops.yaml`.
+
+## Integration status and retro
+
+**2026-12-10.** The wrapper shipped and passed all three independent reviews.
+
+The pinned engine installed from `main`. Its doctor exited 0 in an empty
+data folder and reported four missing onboarding files. A template scan found
+2,789 new offers in dry-run mode and saved none. The overlap removal shipped
+in #553, which replaced #542.
+
+Three independent reviewers assessed the shipped integration at `35cd6129`.
+All three passed it in the first round.
+
+| Review | Score | Evidence and limit |
+|---|---:|---|
+| Job-search effectiveness | 8/10 | The scan ran, and the Command center reads upstream evaluation reports. Candidate fit and offer conversion remain unmeasured. |
+| Agent instructions | 9/10 | The reuse rule covers mapped features, add-ons and gaps. One instruction still suggests reinstalling a checkout at the wrong commit. The installer refuses that checkout. |
+| Test rigor | 9/10 | All 11 hosted checks passed on each of #538, #553 and #555. US-126 uses synthetic tools for repeatability. The install transcript covers the real engine. |
+
+The first skill evaluation scored 7/9. It missed where to record an add-on
+and which feature keys to cite for an unmapped request. Making both steps
+explicit brought the second evaluation to 9/9.
+
+**Three-month check.** After each job-search PR, run
+`uv run careerbrew ops coverage` to check the map. Each month, compare new
+modules under `src/careerbrew/jobs/` with the mapped features. Coverage checks
+the manifest and cannot detect a second implementation. The target is zero
+duplicates over three months. If one lands, require a mapping note for each
+new job-search module in CI.
