@@ -164,6 +164,23 @@ def _item(origin: str, kind: str, iid: str, title: str, at: str, url: str = "", 
     return {"id": f"{kind}:{iid}", "kind": kind, "title": title[:200], "at": at, "url": url, "tags": sorted(set(tags or []) | set(tags_for(title))), "origin": origin}
 
 
+def github_sponsors_count() -> int:
+    """Read only the viewer's active sponsorship count from GitHub."""
+    url = "https://api.github.com/graphql"
+    check_host(url)
+    token = secrets.resolve("keychain:careerbrew.github-sponsors")
+    reply = http_json(url, {"Authorization": f"Bearer {token}"}, {"query": "{ viewer { sponsorshipsAsMaintainer(first: 1, activeOnly: true) { totalCount } } }"}, allow_redirects=False)
+    if not isinstance(reply, dict) or reply.get("errors"):
+        raise ConnectorError("GitHub could not read the sponsorship count")
+    try:
+        count = reply["data"]["viewer"]["sponsorshipsAsMaintainer"]["totalCount"]
+    except (KeyError, TypeError):
+        raise ConnectorError("GitHub omitted the sponsorship count") from None
+    if type(count) is not int or count < 0:
+        raise ConnectorError("GitHub returned an invalid sponsorship count")
+    return count
+
+
 def github(cfg: dict[str, Any], origin: str) -> list[dict[str, Any]]:
     api = cfg.get("api", "https://api.github.com").rstrip("/")
     tok = secrets.resolve(cfg["token"])
