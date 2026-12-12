@@ -334,7 +334,8 @@ def _stub_repo(tmp_path: Path, checkup_sh: str | None = None) -> Path:
 
 def _checkup_sh(repo: Path, tmp_path: Path, extra: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "WRAP_UP_SKILL": str(tmp_path / "none"), "NEW_PROJECT_SKILL": str(tmp_path / "none"), **(extra or {})}
-    env.pop("BASH_ENV", None)  # Keep the synthetic gh first when Bash starts.
+    for name in ("BASH_ENV", "ENV"):  # Keep the synthetic gh first when a shell starts.
+        env.pop(name, None)
     env["PATH"] = f"{tmp_path / 'stub-bin'}{os.pathsep}{env.get('PATH', '')}"
     return subprocess.run(["bash", str(repo / "scripts" / "checkup.sh")], capture_output=True, text=True, env=env, check=False, timeout=120)
 
@@ -359,6 +360,21 @@ def test_checkup_sh_writes_its_page_and_prints_the_path_and_one_summary_line(hom
     assert "hosted-gate: main 0123abcd passed" in page and "<summary>Gate (the hosted checks on main)" in page, "each section's text is folded under Details"
     assert "check.sh: full gate passed" not in page, "the checkup runs no full gate here: the hosted checks are the gate (docs/ci.md)"
     assert (tmp_path / "repo" / ".metrics" / "checkup.html").read_text() == page, "a copy stays at .metrics/checkup.html"
+
+
+def test_checkup_sh_keeps_its_fake_gh_when_a_shell_startup_file_changes_path(home, tmp_path, monkeypatch):
+    """Bug #653: BASH_ENV named a startup file that put another gh first on PATH, and the P0 task was lost."""
+    host = tmp_path / "host-bin"
+    host.mkdir()
+    (host / "gh").write_text("#!/usr/bin/env bash\nexit 0\n")
+    (host / "gh").chmod(0o755)
+    startup = tmp_path / "startup.sh"
+    startup.write_text(f'export PATH="{host}:$PATH"\n')
+    for name in ("BASH_ENV", "ENV"):
+        monkeypatch.setenv(name, str(startup))
+    r = _checkup_sh(_stub_repo(tmp_path), tmp_path)
+    assert r.returncode == 1, r.stderr
+    assert any(x["label"] == "P0 task: #7 Fix the broken export story" for x in report.latest("repo-checkup")["next"])
 
 
 def test_checkup_sh_lists_p0_task_issues_and_a_failed_listing_is_a_blocker(home, tmp_path):

@@ -143,6 +143,15 @@ def test_check_steps_runs_only_the_named_steps(tmp_path):
     assert "learnings" not in r.stdout + r.stderr
 
 
+def test_the_scratch_gate_ignores_the_callers_eval_mode(tmp_path, monkeypatch):
+    """Bug #653: CHECK_EVALS=1 from the full local gate reached the scratch repo, which has no evals/run.sh."""
+    monkeypatch.setenv("CHECK_EVALS", "1")
+    root = _check_repo(tmp_path)
+    r = _check(root, "docs")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (root / "ran").read_text().split() == ["docs"]
+
+
 def test_check_steps_refuses_a_name_that_is_not_a_step(tmp_path):
     root = _check_repo(tmp_path)
     r = _check(root, "docs unti")
