@@ -2,7 +2,7 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 263
+  "rows": 265
  },
  "notes": {
   "terminal_only": {
@@ -3796,6 +3796,47 @@
    "command": "careerbrew work feed rules",
    "help": "the triage rules in the order they run: yours (work/feed-rules.yaml), then the built-in ones",
    "args": [],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "work.feed.pending",
+   "command": "careerbrew work feed pending",
+   "help": "list events without an agent analysis, oldest first (counts only for restricted output)",
+   "args": [],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "work.feed.analyze",
+   "command": "careerbrew work feed analyze",
+   "help": "store or replace one event's agent analysis",
+   "args": [
+    {
+     "name": "id",
+     "flag": null,
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "",
+     "default": null
+    },
+    {
+     "name": "json",
+     "flag": "--json",
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "object with summary, project and boolean needs_user (- for stdin)",
+     "default": null
+    }
+   ],
    "ui": true,
    "terminal_only": null,
    "confirm": null,
@@ -9359,7 +9400,7 @@
   "work priority show": "usage: careerbrew work priority show [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "work priority set": "usage: careerbrew work priority set [-h] [--rank RANK]\n                                    [--match MATCH [MATCH ...]]\n                                    project\n\npositional arguments:\n  project\n\noptions:\n  -h, --help            show this help message and exit\n  --rank RANK           1 is the top project (default: keep its rank, or last\n                        for a new one)\n  --match MATCH [MATCH ...]\n                        a glob such as */agentbrew, PROJ-*, or *invoice*\n                        (repeat for more; default: keep them, or the name)\n",
   "work priority remove": "usage: careerbrew work priority remove [-h] project\n\npositional arguments:\n  project\n\noptions:\n  -h, --help  show this help message and exit\n",
-  "work feed": "usage: careerbrew work feed [-h]\n                            {show,pull,add,transcript,cycle,mark,rules,retriage,links,research,open}\n                            ...\n\npositional arguments:\n  {show,pull,add,transcript,cycle,mark,rules,retriage,links,research,open}\n    show                counts by triage (act, fyi, noise, mine), open asks,\n                        personal; --show lists titles to your terminal\n    pull                read Slack, PagerDuty, and Outlook into the feed now\n                        (the watcher does it every 15 minutes)\n    add                 add events from a JSON-lines file (- for stdin): id,\n                        at, title, and source, kind, actor, to_me, text,\n                        personal\n    transcript          store the feed tools' replies from an agent session\n                        transcript (.jsonl); fails on a mapped source that\n                        stored nothing (feed_tool_sources)\n    cycle               end a feed batch: report missing or invalid required\n                        acquisition coverage, then begin a new batch\n    mark                mark one event personal (kept out of evidence, the day\n                        log, project memory, and the PM update) or work; your\n                        mark wins over rules\n    rules               the triage rules in the order they run: yours\n                        (work/feed-rules.yaml), then the built-in ones\n    retriage            run the rules again over every event whose original is\n                        still kept (after a rules or team change)\n    links               kept events with links, and the links not researched\n                        yet (--pending: only those)\n    research            store what each link of one event says; refused unless\n                        every link has a summary, or opened: false and why\n    open                one event's original text, to your terminal\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "work feed": "usage: careerbrew work feed [-h]\n                            {show,pull,add,transcript,cycle,mark,rules,pending,analyze,retriage,links,research,open}\n                            ...\n\npositional arguments:\n  {show,pull,add,transcript,cycle,mark,rules,pending,analyze,retriage,links,research,open}\n    show                counts by triage (act, fyi, noise, mine), open asks,\n                        personal; --show lists titles to your terminal\n    pull                read Slack, PagerDuty, and Outlook into the feed now\n                        (the watcher does it every 15 minutes)\n    add                 add events from a JSON-lines file (- for stdin): id,\n                        at, title, and source, kind, actor, to_me, text,\n                        personal\n    transcript          store the feed tools' replies from an agent session\n                        transcript (.jsonl); fails on a mapped source that\n                        stored nothing (feed_tool_sources)\n    cycle               end a feed batch: report missing or invalid required\n                        acquisition coverage, then begin a new batch\n    mark                mark one event personal (kept out of evidence, the day\n                        log, project memory, and the PM update) or work; your\n                        mark wins over rules\n    rules               the triage rules in the order they run: yours\n                        (work/feed-rules.yaml), then the built-in ones\n    pending             list events without an agent analysis, oldest first\n                        (counts only for restricted output)\n    analyze             store or replace one event's agent analysis\n    retriage            run the rules again over every event whose original is\n                        still kept (after a rules or team change)\n    links               kept events with links, and the links not researched\n                        yet (--pending: only those)\n    research            store what each link of one event says; refused unless\n                        every link has a summary, or opened: false and why\n    open                one event's original text, to your terminal\n\noptions:\n  -h, --help            show this help message and exit\n",
   "work feed show": "usage: careerbrew work feed show [-h] [--show] [--open]\n                                 [--triage {act,fyi,noise,mine}]\n                                 [--source SOURCE] [--personal] [--top TOP]\n\noptions:\n  -h, --help            show this help message and exit\n  --show\n  --open                only asks with no reply or acknowledge from you yet\n  --triage {act,fyi,noise,mine}\n  --source SOURCE       slack, pagerduty, outlook, or a plugin's source name\n  --personal            also list personal events\n  --top TOP\n",
   "work feed pull": "usage: careerbrew work feed pull [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "work feed add": "usage: careerbrew work feed add [-h] [--plugin PLUGIN] [--source SOURCE] file\n\npositional arguments:\n  file\n\noptions:\n  -h, --help       show this help message and exit\n  --plugin PLUGIN  the installed plugin that sends them (plugin remove\n                   --purge-data deletes them)\n  --source SOURCE  for a raw tool reply saved as returned ({tickets: [...]} or\n                   {messages: [...]}): its feed source (default jira or mail)\n",
@@ -9367,6 +9408,8 @@
   "work feed cycle": "usage: careerbrew work feed cycle [-h] [--require REQUIRE] [--json]\n\noptions:\n  -h, --help         show this help message and exit\n  --require REQUIRE  additional required sources, comma-separated; configured\n                     tool and required live sources always apply\n  --json             the required, stored, and not_stored source names as JSON\n",
   "work feed mark": "usage: careerbrew work feed mark [-h] id {personal,work,not-ask,done,ask}\n\npositional arguments:\n  id\n  {personal,work,not-ask,done,ask}\n                        personal or work; for an ask: not-ask (it never asked\n                        you), done (handled elsewhere), or ask (open again)\n\noptions:\n  -h, --help            show this help message and exit\n",
   "work feed rules": "usage: careerbrew work feed rules [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
+  "work feed pending": "usage: careerbrew work feed pending [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
+  "work feed analyze": "usage: careerbrew work feed analyze [-h] --json JSON id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help   show this help message and exit\n  --json JSON  object with summary, project and boolean needs_user (- for\n               stdin)\n",
   "work feed retriage": "usage: careerbrew work feed retriage [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "work feed links": "usage: careerbrew work feed links [-h] [--pending] [--top TOP]\n\noptions:\n  -h, --help  show this help message and exit\n  --pending\n  --top TOP\n",
   "work feed research": "usage: careerbrew work feed research [-h] id file\n\npositional arguments:\n  id\n  file        a JSON list (- for stdin): {url, summary} or {url, opened:\n              false, reason} per link\n\noptions:\n  -h, --help  show this help message and exit\n",

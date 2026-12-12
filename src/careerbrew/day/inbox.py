@@ -38,7 +38,7 @@ from typing import Any
 import yaml
 
 from .. import calendar, config, connectors, events, goals, paths, plugins, secrets, signals, store
-from ..work import evidence, priorities, project_priority, projects, promo
+from ..work import evidence, feed, priorities, project_priority, projects, promo
 from . import done_elsewhere, results
 
 SHIPPED = {"commit", "pr", "github", "jira"}
@@ -130,6 +130,18 @@ def candidates(day: date | None = None) -> list[dict[str, Any]]:
                 )
                 break
 
+    for ask in feed.open_asks():
+        if "agent_analysis" in ask:
+            out.append(
+                {
+                    "id": _id("feed-task", ask["id"]),
+                    "type": "proposal",
+                    "kind": "feed-task",
+                    "text": ask["title"],
+                    "why": "The feed review marked this event as needing your attention.",
+                    "data": {"title": ask["title"], "project": ask["project"], "event": ask["id"]},
+                }
+            )
     out += [_agent_task_item(t) for t in priorities.load() if t.get("status") == "proposed"]
     out += [_feed_rule_item(p) for p in signals.feed_rule_proposals()]
     out += [_plugin_item(r) for r in _suggestion_rows(installed_only=True)]
@@ -429,6 +441,7 @@ def explain(i: dict[str, Any]) -> dict[str, str]:
             f"Adds it to your upcoming goals (Goals view), with {d.get('minutes_per_day', 30)} minutes a day of practice.",
             keep + " Your goals stay as they are.",
         ),
+        "feed-task": (d.get("title", ""), "Adds this follow-up to Week as a task.", keep),
         "feed-rule": (
             i.get("text", ""),
             f"Adds a rule to work/feed-rules.yaml (`careerbrew work feed rules` lists it) and triages the feed again: {d.get('source')} messages from {d.get('where')} {'stop being asks' if (d.get('rule') or {}).get('triage') == 'fyi' else 'stay out of evidence, the day log, and the PM update'}.",
@@ -450,7 +463,7 @@ def explain(i: dict[str, Any]) -> dict[str, str]:
 
 
 # Where Accept lands a suggestion: a view of the web app, so every row has a link to follow.
-LANDS = {"task-done": ("Week", "#/week"), "new-task": ("Week", "#/week"), "agent-task": ("Week", "#/week"), "source": ("Work: Projects", "#/work"), GOAL_ONLY_IN_UI: ("Goals", "#/goals")}
+LANDS = {"feed-task": ("Week", "#/week"), "task-done": ("Week", "#/week"), "new-task": ("Week", "#/week"), "agent-task": ("Week", "#/week"), "source": ("Work: Projects", "#/work"), GOAL_ONLY_IN_UI: ("Goals", "#/goals")}
 
 
 class Context:
@@ -686,6 +699,11 @@ def _accept(item_id: str, from_ui: bool) -> dict[str, Any]:
         if not from_ui:
             raise InboxError("goal suggestions are approved in the web app only (careerbrew, then the Today view)")
         goals.set_queue([*goals.load()["queue"], d])
+    elif i["kind"] == "feed-task":
+        ask = next((row for row in feed.open_asks() if row["id"] == d["event"] and "agent_analysis" in row), None)
+        if ask is None or ask["title"] != d["title"] or ask["project"] != d["project"]:
+            raise InboxError("feed analysis changed; refresh suggestions before accepting")
+        priorities.add(d["title"], 3, 3, 1.0, [], source="proposal", why=i["why"])
     elif i["kind"] == "task-done":
         t = next((t for t in priorities.load() if t["id"] == d["task"]), None)
         priorities.done(d["task"], priorities.estimate(t or {}))
@@ -698,8 +716,6 @@ def _accept(item_id: str, from_ui: bool) -> dict[str, Any]:
         if not any(s["kind"] == d["kind"] and s["ref"] == d["ref"] for s in p.get("sources", [])):  # added by hand meanwhile: nothing to do
             projects.add_source(d["project"], d["kind"], d["ref"])
     elif i["kind"] == "feed-rule":
-        from ..work import feed
-
         mine = [{k: v for k, v in r.items() if k != "builtin"} for r in feed.rules() if not r.get("builtin")]  # refuses a broken file with its fix
         store.write_text(feed.rules_path(), _prepend_rule((store.read_text(feed.rules_path()) or "") if feed.rules_path().exists() else "", d["rule"], mine))  # first: a broader rule of yours must not hide it
         feed.retriage()

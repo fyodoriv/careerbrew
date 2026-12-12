@@ -110,6 +110,8 @@ work.feed.transcript native
 work.feed.cycle native
 work.feed.mark native
 work.feed.rules native
+work.feed.pending python
+work.feed.analyze python
 work.feed.retriage native
 work.feed.links native
 work.feed.research native
