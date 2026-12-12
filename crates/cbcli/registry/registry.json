@@ -2,10 +2,12 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 263
+  "rows": 265
  },
  "notes": {
   "terminal_only": {
+   "peer.export": "redirect scanned lesson lines to a local transfer file",
+   "peer.import": "it reads an owner-reviewed file from the personal machine",
    "start": "it starts the web app you are already using; run `careerbrew` in a terminal",
    "serve": "it is the web app itself",
    "open": "it opens the web app you are already using; run `careerbrew open` in a terminal",
@@ -8840,6 +8842,37 @@
    "agent_note": "agents: read the printed mode file and follow it with the career-ops checkout as the working folder; never submit, send or post"
   },
   {
+   "name": "peer.export",
+   "command": "careerbrew peer export",
+   "help": "print pending work lesson lines after a privacy scan",
+   "args": [],
+   "ui": false,
+   "terminal_only": "redirect scanned lesson lines to a local transfer file",
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "peer.import",
+   "command": "careerbrew peer import",
+   "help": "add scanned work lessons to the personal checkout",
+   "args": [
+    {
+     "name": "file",
+     "flag": "--file",
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "plain text from peer export",
+     "default": null
+    }
+   ],
+   "ui": false,
+   "terminal_only": "it reads an owner-reviewed file from the personal machine",
+   "confirm": null,
+   "agent_note": null
+  },
+  {
    "name": "peer.status",
    "command": "careerbrew peer status",
    "help": "for each side: its peer's lessons with no verdict, peer source commits since its last review, both sides' numbers, what to do next",
@@ -9539,7 +9572,9 @@
   "ops coverage": "usage: careerbrew ops coverage [-h] [--checkout CHECKOUT] [--write-lock]\n                               [--json]\n\noptions:\n  -h, --help           show this help message and exit\n  --checkout CHECKOUT  a career-ops checkout to read features from (default:\n                       the pinned feature list)\n  --write-lock         write the checkout's features to config/career-ops-\n                       features.txt (when moving the pin)\n  --json\n",
   "ops run": "usage: careerbrew ops run [-h] script ...\n\npositional arguments:\n  script\n  args        arguments passed to the script\n\noptions:\n  -h, --help  show this help message and exit\n",
   "ops mode": "usage: careerbrew ops mode [-h] name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help  show this help message and exit\n",
-  "peer": "usage: careerbrew peer [-h] {status,experiment} ...\n\npositional arguments:\n  {status,experiment}\n    status             for each side: its peer's lessons with no verdict, peer\n                       source commits since its last review, both sides'\n                       numbers, what to do next\n    experiment         trial one process change on a side's own metric:\n                       --start, then --close after 3 days or more for KEEP,\n                       REVERT, or NEUTRAL; no flag lists trials\n\noptions:\n  -h, --help           show this help message and exit\n",
+  "peer": "usage: careerbrew peer [-h] {export,import,status,experiment} ...\n\npositional arguments:\n  {export,import,status,experiment}\n    export              print pending work lesson lines after a privacy scan\n    import              add scanned work lessons to the personal checkout\n    status              for each side: its peer's lessons with no verdict,\n                        peer source commits since its last review, both sides'\n                        numbers, what to do next\n    experiment          trial one process change on a side's own metric:\n                        --start, then --close after 3 days or more for KEEP,\n                        REVERT, or NEUTRAL; no flag lists trials\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "peer export": "usage: careerbrew peer export [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
+  "peer import": "usage: careerbrew peer import [-h] --file FILE\n\noptions:\n  -h, --help   show this help message and exit\n  --file FILE  plain text from peer export\n",
   "peer status": "usage: careerbrew peer status [-h] [--for {indie,work}] [--json]\n\noptions:\n  -h, --help          show this help message and exit\n  --for {indie,work}\n  --json\n",
   "peer experiment": "usage: careerbrew peer experiment [-h] [--side {indie,work}] [--start CHANGE]\n                                  [--metric METRIC] [--lesson LESSON]\n                                  [--close] [--json]\n\noptions:\n  -h, --help           show this help message and exit\n  --side {indie,work}\n  --start CHANGE       one line: the change this side makes\n  --metric METRIC      indie: hours_per_outcome, asks_per_outcome,\n                       outcomes_per_week; work: step_fail_rate,\n                       step_blocked_rate, step_minutes\n  --lesson LESSON      the peer lesson this trial tries, like L-work-1\n  --close\n  --json\n",
   "review": "usage: careerbrew review [-h] [--html]\n\noptions:\n  -h, --help  show this help message and exit\n  --html\n",

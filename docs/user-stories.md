@@ -2064,6 +2064,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a new numbered lesson or source commit on one side, when I run `careerbrew peer status --for <other side> --json`, then it lists the lesson as unreviewed and the commits since that side's review marker, with the next step.
   - Given a side with an open trial, when it starts a second one or closes the first before 3 days, then the command is refused: one change at a time.
   - Given a trial of 3 days or more, when it closes, then the verdict is KEEP, REVERT, or NEUTRAL by a 10% margin on the side's own metric, NO-DATA when there is no number, and the command prints the adopted or declined line for the side's `LESSONS.md`.
+  - A corporate owner can export scanned work lesson lines, review them, and import them on a personal machine. A repeated import adds zero lines.
   - Given a verdict line and a moved marker in a side's `LESSONS.md`, when status runs again, then the lesson and the commits are gone from its list.
 - **Metric**: peer lessons with no verdict, per side. **Target**: 0 after each side's review in the US-113 run.
 - **Skill**: `skills/careerbrew-indie`

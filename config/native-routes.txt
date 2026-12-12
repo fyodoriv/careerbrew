@@ -254,6 +254,8 @@ ops.status python
 ops.coverage python
 ops.run python
 ops.mode python
+peer.export python
+peer.import python
 peer.status native
 peer.experiment native
 review native

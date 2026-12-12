@@ -162,3 +162,64 @@ def test_hours_per_outcome_counts_only_the_outcomes_of_recorded_bet_days(monkeyp
     assert peers.measure("indie", "outcomes_per_week", 14) == 1.5  # every outcome still counts here
     monkeypatch.setattr(indie, "day_rows", lambda: [{"bet": "alpha", "day": "2026-11-17", "hours": 1.5, "asks": 0}])
     assert peers.measure("indie", "hours_per_outcome", 14) is None  # hours with no outcome that day: no data, not zero
+
+
+def test_carry_closed_work_trials(monkeypatch, tmp_path, capsys):
+    machine.set_role("corporate", "")
+    for rule in ["Verify each step before closing", "Check each result before sharing"]:
+        _runs(monkeypatch, failed=4)
+        monkeypatch.setenv("CAREERBREW_NOW", NOW)
+        peers.start("work", rule, "step_fail_rate")
+        monkeypatch.setenv("CAREERBREW_NOW", "2026-11-24T10:00+00:00")
+        _runs(monkeypatch, failed=2)
+        peers.close("work")
+    capsys.readouterr()
+    assert cli.main(["peer", "export"]) == 0
+    lines = capsys.readouterr().out
+    assert lines.count("- [L-work-") == 2
+    transfer = tmp_path / "carry.txt"
+    transfer.write_text(lines)
+    with pytest.raises(peers.PeerError, match="personal machine"):
+        peers.import_lessons(transfer)
+    machine.set_role("personal", "")
+    assert peers.import_lessons(transfer) == 2
+    assert peers.import_lessons(transfer) == 0
+    assert peers.export_lessons() == []
+    assert peers.status("indie")["unreviewed_lessons"] == ["L-work-1", "L-work-2"]
+
+
+def test_carry_scans_whole_batch_before_any_output_or_write(monkeypatch, tmp_path, capsys):
+    from careerbrew import privacy
+
+    monkeypatch.setattr(privacy, "sensitive_terms", lambda: ["SyntheticCanary"])
+    rows = [
+        {"side": "work", "change": rule, "closed": NOW, "lesson": "", "metric": "step_fail_rate", "value": 0.1, "baseline": 0.2, "verdict": "KEEP"} for rule in ["Verify each check before closing", "Verify SyntheticCanary before closing"]
+    ]
+    monkeypatch.setattr(peers, "experiments", lambda: rows)
+    capsys.readouterr()
+    assert cli.main(["peer", "export"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == "" and "SyntheticCanary" not in captured.err
+    transfer = tmp_path / "carry.txt"
+    transfer.write_text("\n".join(peers.lesson_line(row) for row in rows))
+    before = peers.lessons_path("work").read_bytes()
+    assert cli.main(["peer", "import", "--file", str(transfer)]) == 2
+    assert peers.lessons_path("work").read_bytes() == before
+
+
+def test_carry_selects_only_closed_work_lessons(monkeypatch, tmp_path):
+    trial = {"side": "work", "change": "Review each step before closing", "closed": NOW, "lesson": "L-indie-2", "metric": "step_fail_rate", "value": 0.4, "baseline": 0.2, "verdict": "REVERT"}
+    rows = [trial, {**trial, "closed": ""}, {**trial, "side": "indie"}, {**trial, "verdict": "NO-DATA"}, {**trial, "lesson": ""}]
+    monkeypatch.setattr(peers, "experiments", lambda: rows)
+    line = "- [L-indie-2] declined: Review each step before closing (metric step_fail_rate: 0.2 -> 0.4, REVERT)"
+    assert peers.export_lessons() == [line]
+    transfer = tmp_path / "carry.txt"
+    transfer.write_text(line + "\nPeer source reviewed at: abc1234\n")
+    before = peers.lessons_path("work").read_bytes()
+    with pytest.raises(peers.PeerError, match="closed work trial lesson line"):
+        peers.import_lessons(transfer)
+    assert peers.lessons_path("work").read_bytes() == before
+    transfer.write_text(line + "\n")
+    assert peers.import_lessons(transfer) == 1
+    assert peers.read_lessons("work")["verdicts"] == {"L-indie-2": "declined"}
+    assert peers.export_lessons() == []
