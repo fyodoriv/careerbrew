@@ -5364,6 +5364,10 @@ REPO_CHECKS = {"cards.public-check"}
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Match the shell launcher's checkout lookup before action dispatch reads user settings.
+    if argv is None and sys.argv[1:] == ["where"]:
+        print(paths.REPO_ROOT)
+        return 0
     if argv is None and (native_rc := _native_route(sys.argv[1:])) is not None:  # only the console script; actions.run passes argv
         return native_rc
     parser = build_parser()
