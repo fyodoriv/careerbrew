@@ -252,6 +252,7 @@ __pycache__/
 !/xtask/tests/native_dispatch.rs
 !/xtask/tests/fixtures/
 /xtask/tests/fixtures/*
+!/xtask/tests/fixtures/fake-docker.sh
 !/xtask/tests/fixtures/depvec/
 /xtask/tests/fixtures/depvec/*
 !/xtask/tests/fixtures/depvec/driver.py

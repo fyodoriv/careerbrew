@@ -473,6 +473,7 @@ A trap that cost time gets a dated row here, or becomes a check.
 | 2026-11-01 | a green gate missed scalar MCP entries and malformed header maps; preflight could report false health or raise outside its host boundary | strict preflight validates enabled entries and string header maps, skips exact `enabled: false` first, and keeps URL checks inside the sanitized host diagnostic boundary; permissive discovery stays unchanged (`test_issue_312.py`) |
 | 2026-11-01 | the start prompt named Codex, but the doctor had no agent CLI or credential-state check | the existing doctor entrypoint probes configured clients only, bounds native status queries to two seconds, and prints enums without raw account output; preserve shell-only use and opt-outs, and never treat credentials as service access (`test_runtime_doctor_reports_safe_native_status`) |
 | 2026-11-01 | `/careerbrew-checkup` exceeded agentbrew's 8,000 command limit after adding host guidance | the lint's chars label measures UTF-8 bytes; keep the source within 8,000 bytes and preserve workflow/privacy/memory clauses (`test_checkup_command.py`), then sync instead of editing deployed copies |
+| 2026-12-10 | Linux can refuse to start a generated observer script while a concurrent fork holds its writer | Use the checked-in fake Docker launcher. It passes the generated script to Python as input. The open-writer regression covers this case. |
 
 ## Delivery
 
