@@ -172,6 +172,26 @@ def bet(ident: str) -> dict[str, Any]:
     return b
 
 
+def income_bet_lines(ident: str, b: dict[str, Any]) -> dict[str, float | None] | None:
+    """Recognize the careerbrew bet's hourly ratio without executing its command."""
+    if ident != "careerbrew" or not isinstance(b.get("measure"), str):
+        return None
+    try:
+        args = shlex.split(b["measure"])
+    except ValueError:
+        return None
+    if len(args) >= 2 and Path(args[0]).name == "uv" and args[1] == "run":
+        args = args[2:]
+    if len(args) != 4 or Path(args[0]).name != "careerbrew" or args[1:] != ["jobs", "metric", "income-per-hour"]:
+        return None
+
+    def line(key: str) -> float | None:
+        value = b.get(key)
+        return value if (type(value) is float or type(value) is int) and math.isfinite(value) else None
+
+    return {"target": line("success"), "pivot": line("pivot")}
+
+
 def ready(b: dict[str, Any]) -> list[str]:
     """What a bet still lacks before it may be activated. The measure command comes first (owner, 2026-11-29): no bet without a stable way to read it."""
     return [f for f in ("kind", "hypothesis", "metric") if not b.get(f)] + [f for f in ("success", "pivot") if b.get(f) is None] + ([] if b.get("measure") else ["measure"])
