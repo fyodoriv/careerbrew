@@ -182,6 +182,14 @@ def run(script: str, args: list[str], runner: Callable[..., Any] = subprocess.ru
     if entry.get("via") == "skip":
         raise CareerOpsError(f"careerbrew does not run `{script}`: {entry.get('why')}")
     h = _require_installed(m)
+    if script == "liveness":
+        args = args.copy()
+        for i, arg in enumerate(args):
+            prefix = "--file=" if arg.startswith("--file=") else ""
+            if prefix or (i > 0 and args[i - 1] == "--file"):
+                value = arg.removeprefix(prefix)
+                if value.strip() and not value.startswith("--"):
+                    args[i] = prefix + str(Path(value).absolute())
     cmd = ["npm", "run", "--silent", script] + (["--", *args] if args else [])
     return runner(cmd, cwd=h, env=env(), check=False).returncode
 

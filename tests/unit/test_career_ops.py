@@ -70,6 +70,15 @@ def test_a_skip_without_a_reason_is_invalid_and_does_not_count_as_reachable():
     assert cov["reachable"] == 0
 
 
+def test_the_posting_recheck_the_shortlist_skills_use_stays_runnable():
+    # careerbrew-company-shortlist and careerbrew-switch-strategy re-check postings
+    # with `careerbrew ops run liveness` (issue #535); a pin that drops or skips it breaks them.
+    assert cops.manifest()["features"]["script:liveness"]["via"] == "run"
+    for skill in ("careerbrew-company-shortlist", "careerbrew-switch-strategy"):
+        text = (Path(__file__).resolve().parents[2] / "skills" / skill / "SKILL.md").read_text()
+        assert "careerbrew ops run liveness" in text
+
+
 def test_careerbrew_never_runs_a_feature_that_posts_for_the_owner():
     f = cops.manifest()["features"]
     for name in ("script:star", "script:manifesto", "script:update", "mode:update"):
@@ -93,6 +102,25 @@ def test_run_passes_the_script_to_npm_with_the_careerbrew_data_root(tmp_path, mo
     assert cmd == ["npm", "run", "--silent", "scan", "--", "--dry-run"]
     assert kw["cwd"] == install_dir
     assert kw["env"]["CAREER_OPS_ROOT"] == str(tmp_path / "home" / "career-ops")
+
+
+@pytest.mark.parametrize("joined", [False, True])
+def test_liveness_file_is_relative_to_the_caller(tmp_path, monkeypatch, joined):
+    checkout = _checkout(tmp_path, ["liveness"], [])
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(checkout))
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / "home"))
+    monkeypatch.chdir(tmp_path)
+    urls = Path("posting urls.txt")
+    urls.write_text("https://example.com/job/1\n")
+
+    def runner(cmd, **kw):
+        assert kw["cwd"] == checkout
+        assert cmd == ["npm", "run", "--silent", "liveness", "--", "--no-record", *expected]
+        return SimpleNamespace(returncode=1)
+
+    args = [f"--file={urls}"] if joined else ["--file", str(urls)]
+    expected = [f"--file={urls.absolute()}"] if joined else ["--file", str(urls.absolute())]
+    assert cops.run("liveness", ["--no-record", *args], runner) == 1
 
 
 def test_run_refuses_unknown_and_skipped_scripts_before_calling_npm(tmp_path, monkeypatch):
