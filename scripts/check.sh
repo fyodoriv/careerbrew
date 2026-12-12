@@ -70,7 +70,7 @@ step_key() { # step_key <name>: set k to one step's cache key, from its inputs (
 # The filter is this run's only: a test that runs check.sh in a scratch repo
 # must not inherit it (export -n keeps the value here, hides it from children).
 steps_filter="${CHECK_STEPS:-}" only=" ${steps_filter//,/ } " seen=" "
-export -n CHECK_STEPS
+export -n CHECK_STEPS RUST_TEST_GROUP
 step() {
   # step <name> <command...>: run, time, and log one gate step; skip it on a cache hit.
   name="$1"; shift
@@ -147,7 +147,6 @@ if [ -f Cargo.toml ]; then
       *) echo "Unknown RUST_TEST_GROUP" >&2; return 1 ;;
     esac
   }
-  export -n RUST_TEST_GROUP
   step rust-test rust_tests
   step rust-inventory cargo xtask migration inventory --check
   # The policy crate's library does no IO (rust-04d; docs/rust-migration.md, rust-04 "Ownership split").
