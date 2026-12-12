@@ -18,6 +18,7 @@ careerbrew never rebuilds a job-search feature that career-ops has (docs/VISION.
    - A **mode** (`via: mode`): `careerbrew ops mode <name>` prints the prompt file. Read it and follow it with the career-ops checkout as the working folder and `CAREER_OPS_ROOT` set to the printed data root. Modes are agent workflows: oferta, deep, interview-prep, apply, pdf, cover, contacto, followup, patterns, calibrate, and the rest.
    - `via: skip`: careerbrew never runs it. Say why (the manifest's `why`).
 4. **Add careerbrew's extras.** Where a feature has `extra:` in `config/career-ops.yaml`, add that careerbrew step after it: rank scan results in the job-switch plan, put the pipeline next to the plan's measures, turn upskill gaps into cards, check pay against the US$ floor with a dated FX rate.
+   - **Scan every day.** When the owner asks for a recurring scan, run `careerbrew config set jobs_scan_daily true` (the day watcher runs the scan once a day). Do not add a cron line or a LaunchAgent. `careerbrew ops status` shows the last run and its counts.
 5. **Report.** Name the career-ops script or mode you ran and the files it wrote under the data root (paths only).
 
 ## Rules

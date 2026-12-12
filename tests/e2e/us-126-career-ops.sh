@@ -23,6 +23,8 @@ SH
 cat >"$FAKE/npm" <<SH
 #!/usr/bin/env bash
 echo "npm \$* root=\$CAREER_OPS_ROOT cwd=\$PWD" >>"$LOG"
+# career-ops's scan --json receipt (synthetic): one board failed, so it exits 2 like the real scan.
+case "\$*" in *"--json"*) echo "Scanning..."; echo '{"version":"careerops.scan.receipt@1","scanned":4,"found":20,"filtered":15,"duplicates":2,"added":3,"added_urls":["https://jobs.example.com/e2e-1"],"errors":[{"company":"ExampleCo","error":"HTTP 429"}],"failed_boards":[{"company":"ExampleCo","reason":"rate limit","kind":"http"}]}'; exit 2 ;; esac
 SH
 chmod +x "$FAKE"/*
 export PATH="$FAKE:$PATH" CAREERBREW_CAREER_OPS_DIR="$CODE"
@@ -74,6 +76,19 @@ expect "$out" "careerbrew secret set levels-fyi" "error case: no sign-in asks fo
 out="$(CAREERBREW_HTTP_FIXTURES="$FIX/http" CB_LEVELS_TOKEN=e2e-synthetic-token cb jobs levels ExampleCo --token env:CB_LEVELS_TOKEN)"
 expect "$out" "E5 Staff Engineer: 410,000 USD a year" "a company's level pay is fetched and shown"
 expect "$(cb jobs levels)" "exampleco (united-states, software-engineer)" "saved bands show with no call"
+
+# 9. Daily scan (issue #644): off by default; turned on, the watcher runs the scan once a day and status shows its counts.
+expect "$(cb ops status)" "daily scan: off" "the daily scan is off by default"
+cb config set jobs_scan_daily true >/dev/null
+cb day watch once >/dev/null
+cb day watch once >/dev/null
+[ "$(grep -cF -- "scan -- --json" "$LOG")" = 1 ] || fail "the daily scan runs once a day"
+st="$(cb ops status)"
+expect "$st" "daily scan: on" "status says the daily scan is on"
+expect "$st" "ok: 3 new posting(s) passed the filters" "status shows the last scan's new postings"
+expect "$st" "last 7 days: 1 ok, 0 failed" "status counts the ok days"
+refute "$(data_cat jobs/daily-scan.json)" "example.com" "the scan record keeps no URL"
+event_seen jobs.scan.daily
 
 event_seen cli.run
 echo "PASS US-126"

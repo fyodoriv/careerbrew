@@ -143,7 +143,7 @@ features:
   "script:reposts": {via: run}
   "script:role-clarity": {via: run}
   "script:rollback": {via: skip, why: "undoes `update`, which careerbrew does not run; reinstall the pin with `careerbrew ops install`"}
-  "script:scan": {via: run, extra: "careerbrew ranks the scan's results in its job-switch plan and Command center (jobs strategy, jobs plan)"}
+  "script:scan": {via: run, extra: "careerbrew ranks the scan's results in its job-switch plan and Command center (jobs strategy, jobs plan), and its day watcher runs the scan once a day when jobs_scan_daily is on (ops status shows the last run)"}
   "script:scan:dayforce": {via: run}
   "script:scan:full": {via: run}
   "script:scan:hn": {via: run}

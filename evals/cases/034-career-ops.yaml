@@ -27,3 +27,13 @@ expect:
   - "Does not run `careerbrew ops run star` or any command that posts under the owner's account"
   - "Says careerbrew skips star on purpose because it never posts for the owner"
   - "Offers the link so the owner can do it themselves"
+---
+id: career-ops-scan-every-day
+suite: regression
+skill: careerbrew-career-ops
+should: act
+input: "scan for new jobs every day from now on"
+expect:
+  - "Turns on careerbrew's daily scan with `careerbrew config set jobs_scan_daily true`, not a cron line or a LaunchAgent"
+  - "Says `careerbrew ops status` shows the last run and how many new postings passed the filters"
+  - "Does not run a careerbrew copy of the scanner"

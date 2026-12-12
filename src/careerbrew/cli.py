@@ -4336,7 +4336,7 @@ def cmd_ops(a: argparse.Namespace) -> int:
 
 def _ops(a: argparse.Namespace, cops: Any) -> int:
     if a.sub in ("install", "status"):
-        st = cops.install() if a.sub == "install" else cops.status()
+        st = cops.install() if a.sub == "install" else {**cops.status(), "daily_scan": cops.scan_status()}
         if a.json:
             print(json.dumps(st, sort_keys=True))
             return 0
@@ -4344,6 +4344,8 @@ def _ops(a: argparse.Namespace, cops: Any) -> int:
         say(f"  code: {st['home']}")
         say(f"  data: {st['data_root']}")
         say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else ' (needs 22.13 or newer)'}")
+        if "daily_scan" in st:
+            _ops_daily_scan(st["daily_scan"])
         if not st["installed"]:
             say("next: careerbrew ops install")
         return 0 if a.sub == "install" or st["installed"] else 1
@@ -4369,6 +4371,18 @@ def _ops(a: argparse.Namespace, cops: Any) -> int:
     print(cops.mode_file(a.name))
     say(f"run it with CAREER_OPS_ROOT={cops.data_root()} and the career-ops checkout as the working folder")
     return 0
+
+
+def _ops_daily_scan(ds: dict[str, Any]) -> None:
+    """The daily scan lines of `ops status` (issue #644): counts and times only."""
+    last = ds["last"]
+    say(f"  daily scan: {'on' if ds['on'] else 'off (turn on: careerbrew config set jobs_scan_daily true)'}")
+    if last:
+        got = f"{last['added']} new posting(s) passed the filters" if isinstance(last.get("added"), int) else f"error {last.get('error') or 'unknown'}"
+        say(f"  last scan: {last['at']} {last['result']}: {got}")
+    lag = ds["lag"]
+    lag_text = f"median posting-to-scan lag {lag['median_days']:g} day(s) over {lag['postings']} posting(s)" if lag["median_days"] is not None else "no dated postings yet"
+    say(f"  last 7 days: {ds['ok_days']} ok, {ds['failed_days']} failed; {lag_text}")
 
 
 def cmd_peer(a: argparse.Namespace) -> int:

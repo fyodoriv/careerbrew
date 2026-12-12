@@ -14,6 +14,10 @@ Two tracked files hold the contract, like a lockfile:
 
 `tests/unit/test_career_ops.py` fails when the two disagree, and
 `.github/workflows/career-ops-drift.yml` files a task when a newer release adds a feature.
+
+The daily scan (issue #644) is careerbrew's `extra:` on `script:scan`: with `jobs_scan_daily` on,
+the day watcher runs `scan --json` once per local day and keeps a content-free record (counts
+only) in `<data root>/jobs/daily-scan.json` (encrypted); `careerbrew ops status` shows it.
 Docs: docs/career-ops.md.
 """
 
@@ -23,14 +27,16 @@ import json
 import os
 import re
 import shutil
+import statistics
 import subprocess
 from collections.abc import Callable
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from .. import paths
+from .. import calendar, events, paths, store
 
 STORY = "US-126"
 MANIFEST = paths.REPO_ROOT / "config" / "career-ops.yaml"
@@ -308,3 +314,129 @@ def score_separation(result: dict[str, Any] | None) -> float | None:
     if len(rated) < 2:
         return None
     return float(rated[-1]["interviewRate"] - rated[0]["interviewRate"])
+
+
+# ---------- the daily scan (issue #644): careerbrew's extra on `script:scan` ----------
+# career-ops leaves scheduling to the OS (its docs/AUTOMATION.md). careerbrew's day watcher already
+# runs all day, so with `jobs_scan_daily` on it runs the scan itself, once per local day.
+
+SCAN_SETTING = "jobs_scan_daily"
+SCAN_TIMEOUT = 20 * 60  # a full scan reads 180+ boards; the watcher waits at most this long
+SCAN_KEEP = 14  # runs kept: two weeks covers the 7-day success window
+SCAN_WINDOW = 7
+_RECEIPT_COUNTS = ("scanned", "found", "filtered", "duplicates", "added")
+
+
+def scan_record_path() -> Path:
+    return paths.sub("jobs", "daily-scan.json")
+
+
+def scan_record() -> dict[str, Any]:
+    data = store.read_json(scan_record_path(), {}) if scan_record_path().exists() else {}
+    runs = data.get("runs") if isinstance(data, dict) else None
+    return {"runs": [r for r in runs or [] if isinstance(r, dict) and r.get("day")]}
+
+
+def parse_receipt(stdout: str) -> dict[str, Any] | None:
+    """Pure: the counts of career-ops's `scan --json` receipt (`careerops.scan.receipt@1`), or None.
+    It keeps numbers only: never a URL, a company, or an error text."""
+    for line in reversed(stdout.splitlines()):
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            data = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(data, dict) or not str(data.get("version", "")).startswith("careerops.scan.receipt@"):
+            continue
+        out: dict[str, Any] = {k: data[k] if isinstance(data.get(k), int) and not isinstance(data.get(k), bool) else None for k in _RECEIPT_COUNTS}
+        out["errors"] = len(data["errors"]) if isinstance(data.get("errors"), list) else 0
+        out["boards_failed"] = len(data["failed_boards"]) if isinstance(data.get("failed_boards"), list) else 0
+        return out
+    return None
+
+
+def scan_result(receipt: dict[str, Any] | None) -> str:
+    """Pure: `ok` when the scan returned a receipt and read at least one board; else `failed`.
+    career-ops's `--json` exits 2 when any one board errs, so the exit code alone would fail most runs."""
+    if receipt is None:
+        return "failed"
+    scanned = receipt.get("scanned") or 0
+    return "failed" if scanned and receipt.get("boards_failed", 0) >= scanned else "ok"
+
+
+def daily_scan(now: datetime | None = None, runner: Callable[..., Any] = subprocess.run, timeout: float = SCAN_TIMEOUT) -> dict[str, Any] | None:
+    """For the watcher: when `jobs_scan_daily` is on and today has no run yet, run `scan --json` once and record
+    its counts. None when off, already run today, or on a corporate machine (job hunt is personal-only)."""
+    from .. import config, machine
+
+    if not config.get(SCAN_SETTING) or machine.guard_decision("jobs", machine.role()):
+        return None
+    now = now or calendar.now()
+    day = now.date().isoformat()
+    rec = scan_record()
+    if rec["runs"] and rec["runs"][-1]["day"] == day:
+        return None
+    row: dict[str, Any] = {"day": day, "at": now.isoformat(timespec="seconds")}
+    try:
+        h = _require_installed(manifest())
+        r = runner(["npm", "run", "--silent", "scan", "--", "--json"], cwd=h, env=env(), capture_output=True, text=True, check=False, timeout=timeout)
+        receipt = parse_receipt(r.stdout or "")
+        row.update(receipt or {}, exit=r.returncode, result=scan_result(receipt))
+        if receipt is None:
+            row["error"] = "no-receipt"
+    except CareerOpsError:
+        row.update(result="failed", error="not-installed")
+    except subprocess.TimeoutExpired:
+        row.update(result="failed", error="timeout")
+    except OSError:
+        row.update(result="failed", error="cannot-start")
+    rec["runs"] = (rec["runs"] + [row])[-SCAN_KEEP:]
+    store.write_json(scan_record_path(), rec)
+    events.emit("jobs.scan.daily", status=row["result"], error=row.get("error"), added=row.get("added"), story=STORY.lower())
+    return row
+
+
+def _iso_day(text: str) -> date | None:
+    try:
+        return date.fromisoformat(text.strip()[:10])
+    except ValueError:
+        return None
+
+
+def scan_lag(text: str, today: date, days: int = SCAN_WINDOW) -> dict[str, Any]:
+    """Pure: from career-ops's `data/scan-history.tsv`, the median days from a posting's `posted_at` to its
+    `first_seen`, over `added` rows first seen in the last `days` days. Rows with no posted date are left out."""
+    cols = {"first_seen": 1, "status": 5, "posted_at": 8}  # career-ops SCAN_HISTORY_COLUMNS order
+    lags: list[int] = []
+    for i, line in enumerate(text.splitlines()):
+        cells = line.split("\t")
+        if i == 0 and cells[0].strip() == "url":
+            cols = {k: cells.index(k) for k in cols if k in cells}
+            continue
+        cell = {k: cells[c] if c < len(cells) else "" for k, c in cols.items()}
+        if (cell.get("status", "").strip() or "added") != "added":
+            continue
+        seen, posted = _iso_day(cell.get("first_seen", "")), _iso_day(cell.get("posted_at", ""))
+        if seen and posted and 0 <= (today - seen).days < days:
+            lags.append(max((seen - posted).days, 0))
+    return {"postings": len(lags), "median_days": statistics.median(lags) if lags else None}
+
+
+def scan_status(today: date | None = None) -> dict[str, Any]:
+    """The daily scan for `ops status`: on or off, the last run, ok and failed days in the last 7, and the lag."""
+    from .. import config
+
+    today = today or calendar.now().date()
+    runs = scan_record()["runs"]
+    week = [r for r in runs if (d := _iso_day(r["day"])) and 0 <= (today - d).days < SCAN_WINDOW]
+    history = data_root() / "data" / "scan-history.tsv"
+    text = history.read_text(encoding="utf-8", errors="replace") if history.is_file() else ""
+    return {
+        "on": bool(config.get(SCAN_SETTING)),
+        "last": runs[-1] if runs else None,
+        "ok_days": sum(1 for r in week if r.get("result") == "ok"),
+        "failed_days": sum(1 for r in week if r.get("result") != "ok"),
+        "lag": scan_lag(text, today),
+    }

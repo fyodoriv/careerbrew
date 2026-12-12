@@ -85,6 +85,41 @@ Answer these once. Each one changes the plan or the scan.
 - **Salary floor**: your walk-away number (`compensation.minimum`).
 - **Week 1**: the first day of week 1 (`--date`; the plan above assumes 2027-01-04).
 
+## Daily scan (opt-in)
+
+career-ops leaves scheduling to the operating system (its
+`docs/AUTOMATION.md`). careerbrew's day watcher already runs through the
+work day, so it can run the scan for you. This is careerbrew's `extra:` on
+`script:scan`.
+
+- Turn it on: `uv run careerbrew config set jobs_scan_daily true`
+  (or Settings on the web app's Setup view). It is off by default.
+- What it does: on the watcher's first cycle of each local day, it runs
+  `scan --json` once on your data root. The scan is zero-token and
+  idempotent: career-ops skips postings it has seen.
+- What it keeps: the receipt's counts only (boards scanned, found,
+  filtered, duplicates, added, errors, failed boards), the exit code and
+  the time, in `<data root>/jobs/daily-scan.json` (encrypted, last 14
+  runs). Never a URL, a title or a company.
+- When new postings passed your filters, a pop-up says how many (macOS).
+- Check it: `uv run careerbrew ops status` prints the last run, how many
+  new postings passed the filters, the ok and failed days of the last 7,
+  and the median days from a posting's `posted_at` to its `first_seen`
+  in career-ops's `data/scan-history.tsv`.
+- A run is `ok` when the scan returned its receipt and read at least one
+  board. career-ops's `--json` exits 2 when any one board fails, so the
+  exit code alone is not the verdict.
+- It waits for the scan up to 20 minutes, and never runs on a corporate
+  machine.
+
+Measure (issue #644): 7 days in a row with an `ok` run, and a median lag
+of 1 day or less. Pivot: if 2 of 7 runs fail, run the scan at `/work`
+start instead.
+
+Not done here: career-ops does not re-filter postings already in
+`data/pipeline.md` after you add a `block` rule. careerbrew never writes
+career-ops files, so that belongs upstream (a follow-up task).
+
 ## Keep it integrated
 
 - `.github/workflows/career-ops-drift.yml` runs every Monday. It reads the
