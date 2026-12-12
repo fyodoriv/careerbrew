@@ -466,6 +466,8 @@ def normalize_sources() -> None:
 def add_source(name: str, kind: str, ref: str) -> dict[str, Any]:
     if kind not in KINDS:
         raise ProjectError(f"unknown source kind {kind}; use one of {', '.join(KINDS)}")
+    if kind == "repo" and "://" in ref and urllib.parse.urlsplit(ref.strip()).path.startswith("/pages/"):
+        kind = "url"
     ref = _source_ref(kind, ref)
     normalize_sources()
     projects = _load()
@@ -477,6 +479,41 @@ def add_source(name: str, kind: str, ref: str) -> dict[str, Any]:
     _save(projects)
     events.emit("work.project", status="ok", action="source")
     return p
+
+
+@_writes
+def remove_source(name: str, ref: str, kind: str | None = None) -> str:
+    """Keep one undo record per project until restored or replaced by another removal."""
+    projects = _load()
+    project = _get(projects, name)
+    sources = project["sources"]
+    matches = [s for s in sources if s["ref"] == ref and (kind is None or kind == s["kind"])]
+    if not matches:
+        raise ProjectError("no matching source; see work project show for the exact saved ref")
+    if len(matches) != 1:
+        raise ProjectError("multiple sources share this ref; use work project source <name> <kind> --remove <ref>")
+    source = matches[0]
+    token = uuid.uuid4().hex
+    project["removed_source"] = {"token": token, "index": sources.index(source), "source": source}
+    sources.remove(source)
+    _save(projects)
+    return token
+
+
+@_writes
+def restore_source(name: str, token: str) -> None:
+    projects = _load()
+    project = _get(projects, name)
+    saved = project.get("removed_source")
+    if not saved or saved["token"] != token:
+        raise ProjectError("this removal is no longer available to undo")
+    source = saved["source"]
+    sources = project["sources"]
+    if any(s["kind"] == source["kind"] and s["ref"] == source["ref"] for s in sources):
+        raise ProjectError("this source has already been added again")
+    sources.insert(saved["index"], source)
+    del project["removed_source"]
+    _save(projects)
 
 
 @_writes
