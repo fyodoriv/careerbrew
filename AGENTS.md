@@ -396,7 +396,7 @@ A trap that cost time gets a dated row here, or becomes a check.
 | 2026-11-02 | copying a documented `private/` path into `data show` looked inside a second private folder | remove one exact leading `private/` only at the show boundary; keep the shared resolver, containment and business policy unchanged (`test_issue_366.py`) |
 | 2026-11-02 | a missing optional job-source credential aborts after free sources fetched but before their postings save | catch only `MissingSecretError` at the source fetch; keep warnings in the CLI invocation, preserve all-missing snapshots and propagate policy/provider errors (`test_issue_326.py`) |
 | 2026-11-02 | the first sent-source read creates a control lock and the next unchanged API request misses its cache | keep canonical empty sent-day locks out of the business version; preserve sent text, receipt, nonempty, near-name and other-directory inputs (`test_pm_sent_cache.py`) |
-| 2026-11-02 | scratch gate tests use another tool after a shell startup file changes PATH | a test child that relies on PATH stubs omits `BASH_ENV` and `ENV`; keep the host startup configuration unchanged (`test_inherited_shell_startup_keeps_fixture_tools`) |
+| 2026-11-02 | scratch gate tests use another tool after a shell startup file changes PATH | the unit conftest drops `BASH_ENV`, `ENV` and `CHECK_EVALS` for every test child (`CALLER_ENV_KEYS`, issue #651); keep the host startup configuration unchanged (`test_inherited_shell_startup_keeps_fixture_tools`, `test_issue_651.py`) |
 | 2026-11-01 | a temporary Playwright proof spec outside `web/` failed before launch with `exports is not defined in ES module scope` when it imported the app's ESM helpers | give the temporary proof folder its own `package.json` with `"type": "module"`, matching `web/package.json`; keep its test data and output outside owner data |
 | 2026-10-18 | `git init` and `uv` fail with "Operation not permitted" in the agent sandbox | run git init and uv commands outside the sandbox (they write `.git/config` and `~/.cache/uv`) |
 | 2026-10-18 | a tampered backup with appended bytes still verified | Fernet's decoder ignores trailing junk; `backup.verify` decodes base64 strictly first (test: `test_backup_with_appended_bytes_fails_verification`) |
@@ -548,7 +548,9 @@ in vite.config.ts. Keep waits and assertions unchanged when calibrating load.
 Use `UNIT_JOBS=2 E2E_JOBS=2 CHECK_EVALS=1 heavy-run scripts/check.sh` for the full gate on
 this Mac; that invocation does not change the E2E runner default. Scratch gate
 tests set their own eval mode. Scratch checkup tests that supply a fake gh
-must keep shell startup files from replacing the fixture PATH.
+must keep shell startup files from replacing the fixture PATH. The unit
+conftest drops `CHECK_EVALS`, `BASH_ENV` and `ENV` once per pytest process
+(`CALLER_ENV_KEYS`, `test_issue_651.py`); a test that needs one sets it itself.
 
 Sent PM learning must run even when a watcher cycle adds no result rows. Slack
 edits already replace encrypted feed originals; use their created local day.
