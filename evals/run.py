@@ -148,7 +148,10 @@ def run_all() -> int:
         for kind in ("act", "refrain"):
             if not any(c.get("should") == kind for c in mine):
                 fails.append(f"{name}: no `should: {kind}` case")
-    unknown = {c.get("skill") for c in cases} - set(skills)
+    for c in cases:
+        if "command" in c and (c["command"] != "careerbrew" or "skill" in c):
+            fails.append(f"{c['id']}: invalid command source")
+    unknown = {str(c.get("skill")) for c in cases if "command" not in c} - set(skills)
     fails.extend(f"case for unknown skill {u}" for u in sorted(unknown))
 
     from careerbrew.cli import main as cli

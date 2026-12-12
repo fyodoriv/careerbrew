@@ -236,7 +236,13 @@ def case_verdict(verdicts: list[Verdict]) -> str:
 
 
 def answer_messages(case: dict[str, Any]) -> list[dict[str, str]]:
-    text = skill_text(str(case.get("skill", "")))
+    if "command" in case:
+        if case["command"] != "careerbrew" or "skill" in case:
+            raise LLMError("expected the careerbrew command as the only evaluation source")
+        folder = repo_directory("commands")
+        text = _read_resolved(source_path(folder / "careerbrew.md", folder))
+    else:
+        text = skill_text(str(case.get("skill", "")))
     return [{"role": "system", "content": ANSWER_SYSTEM + text}, {"role": "user", "content": str(case["input"])}]
 
 
@@ -512,7 +518,7 @@ def run(
 def show_text(case: dict[str, Any], answer: str, judge: Judge, labels: list[dict[str, str]], cases: list[dict[str, Any]]) -> str:
     done = current_labels(labels, cases)
     lines = [
-        f"case: {case['id']} (skill {case.get('skill')}, should {case.get('should')}, suite {case.get('suite', 'regression')})",
+        f"case: {case['id']} ({'command' if 'command' in case else 'skill'} {case.get('command', case.get('skill'))}, should {case.get('should')}, suite {case.get('suite', 'regression')})",
         f"input: {case['input']}",
         "criteria (pass means the answer meets every one):",
         *[f"  {i}. {c}" for i, c in enumerate(criteria(case), 1)],

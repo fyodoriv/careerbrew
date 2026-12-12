@@ -245,3 +245,14 @@ def test_designated_source_directory_symlink_is_refused(tmp_path, monkeypatch, k
             module.load_cases()
         else:
             judge.skill_text("synthetic")
+
+
+def test_command_case_reads_current_instructions(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "REPO_ROOT", tmp_path)
+    commands = tmp_path / "commands"
+    commands.mkdir()
+    source = commands / "careerbrew.md"
+    sample = {"command": "careerbrew", "input": "Does careerbrew send usage data?"}
+    for instructions in ("Ask before enabling usage counts.", "Open the dashboard."):
+        source.write_text(instructions)
+        assert judge.answer_messages(sample)[0]["content"].endswith(instructions)
