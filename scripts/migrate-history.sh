@@ -14,7 +14,7 @@
 #   - it stops, and changes nothing, when a tracked file has uncommitted changes.
 #   - a branch that something moved onto the public history first (a scheduled
 #     `git pull --rebase`, a reset) may hold its old tip only in its reflog: the
-#     newest such tip is saved as refs/pre-public/<branch> and goes into the bundle.
+#     newest such tip is saved under refs/pre-public/ or refs/pre-public-reflog/ and goes into the bundle.
 #
 # Run it from the checkout. It is safe to run again.
 #   git fetch origin main && git show origin/main:scripts/migrate-history.sh > "${TMPDIR:-/tmp}/migrate-history.sh" && bash "${TMPDIR:-/tmp}/migrate-history.sh"
@@ -60,7 +60,7 @@ reflog_tips() {
     while read -r old; do
       git cat-file -e "$old^{commit}" 2>/dev/null || continue
       is_public "$old" && continue
-      [ -n "$(git for-each-ref --count=1 --contains "$old" refs/heads/ refs/tags/ refs/stash refs/pre-public/ refs/pre-public-tags/ refs/pre-public-stash/)" ] ||
+      [ -n "$(git for-each-ref --count=1 --contains "$old" refs/heads/ refs/tags/ refs/stash refs/pre-public/ refs/pre-public-reflog/ refs/pre-public-tags/ refs/pre-public-stash/)" ] ||
         printf '%s %s\n' "$old" "${ref#refs/heads/}"
       break
     done < <(git reflog show --format=%H "$ref" 2>/dev/null || true)
@@ -129,15 +129,15 @@ recovered=0
 while read -r sha name; do
   [ -n "$sha" ] || continue
   recovered=$((recovered + 1))
-  # Keep a ref an earlier run parked: use <branch>-reflog, then add the time stamp.
+  # Keep a ref an earlier run parked: try <branch>-reflog, then leave the blocked path.
   # An empty old value makes update-ref fail when the ref already exists.
   if git update-ref "refs/pre-public/$name" "$sha" "" 2>/dev/null; then
     kept="refs/pre-public/$name"
   elif git update-ref "refs/pre-public/$name-reflog" "$sha" "" 2>/dev/null; then
     kept="refs/pre-public/$name-reflog"
   else
-    kept="refs/pre-public/$name-reflog-$stamp"
-    git update-ref "$kept" "$sha"
+    kept="refs/pre-public-reflog/$stamp/$name"
+    git update-ref "$kept" "$sha" "" || stop "could not save the recovered $name tip at $kept. Check the ref error above, then run this again."
   fi
   say "recovered old $name tip from the reflog: $kept"
 done <<<"$recover"
@@ -193,6 +193,6 @@ while read -r sha ref; do
 done < <(old_refs refs/heads/)
 git remote prune origin >/dev/null 2>&1 || true
 
-say "moved $moved old branch(es) and $recovered old tip(s) from the reflog to refs/pre-public/, and $tags old tag(s) to refs/pre-public-tags/. Never push them: they hold the private history."
+say "moved $moved old branch(es) and $recovered old tip(s) from the reflog to refs/pre-public/ or refs/pre-public-reflog/, and $tags old tag(s) to refs/pre-public-tags/. Never push them: they hold the private history."
 say "the checkout is on the public history at $(git rev-parse --short HEAD)."
 say "next: scripts/setup.sh, then scripts/doctor.sh"
