@@ -39,8 +39,14 @@ fn repo() -> tempfile::TempDir {
     dir
 }
 
+/// Both sides drop the caller's shell startup keys (#651): a `BASH_ENV` file
+/// can put another `grep` first on PATH for the script only.
 fn run(mut cmd: Command) -> Output {
-    cmd.env("LC_ALL", "C").output().unwrap()
+    cmd.env("LC_ALL", "C")
+        .env_remove("BASH_ENV")
+        .env_remove("ENV")
+        .output()
+        .unwrap()
 }
 
 fn same(root: &Path) -> Output {
