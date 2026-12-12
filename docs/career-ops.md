@@ -85,6 +85,27 @@ Answer these once. Each one changes the plan or the scan.
 - **Salary floor**: your walk-away number (`compensation.minimum`).
 - **Week 1**: the first day of week 1 (`--date`; the plan above assumes 2027-01-04).
 
+## Re-check whether a posting is still open
+
+The company shortlist and the job-switch plan re-check each posting with
+career-ops's liveness check, not with a careerbrew board reader:
+
+```sh
+uv run careerbrew ops run liveness --no-fallback --no-record --file <urls.txt>
+```
+
+- It reads the public API of each board kind, with no browser: Greenhouse,
+  Ashby, Lever, Workday (`wday/cxs`), SmartRecruiters, Workable and more
+  (`liveness-api.mjs` upstream). Each URL gets `active`, `expired` or `uncertain`.
+- `--no-record` writes nothing to career-ops's scan history. Without
+  `--no-fallback`, an `uncertain` URL is opened in a browser.
+- A board it cannot read stays "posting open: unknown", never open or closed.
+  The skills name it as a gap with its board kind, the reason, a re-check date
+  and the step that closes it (`careerbrew-company-shortlist`, step 3).
+- A Lever posting that the API no longer lists stays `uncertain` on purpose:
+  Lever hides confidential postings from its public API, so the browser check
+  decides it.
+
 ## Keep it integrated
 
 - `.github/workflows/career-ops-drift.yml` runs every Monday. It reads the
