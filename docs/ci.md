@@ -471,4 +471,4 @@ gh api repos/<owner>/<action>/commits/<tag> --jq .sha
 - Measurement: use `gh api --paginate repos/{owner}/{repo}/actions/runs/<id>/jobs`. Count started jobs with a macOS runner label. Measure elapsed time from the earliest Linux matrix part start to completion of the Linux gate.
 - Success: one macOS runner on ready PRs, zero on drafts, all four parts on main pushes, nightly and manual runs, and Linux at or below 48m 47s.
 - Pivot: correct any runner count or missing check before delivery. Revisit Linux grouping if the first comparable green run exceeds 48m 47s.
-- Anchor: [baseline PR run 48939121131](https://github.com/fyodoriv/careerbrew/actions/runs/48939121131) used four macOS jobs. Linux took 54m 13s. Linux Rust tests spent about 28 minutes before the xtask package and 17 minutes in xtask.
+- Anchor: baseline PR run `48939121131` (inspect with `gh run view 48939121131`) used four macOS jobs. Linux took 54m 13s. Linux Rust tests spent about 28 minutes before the xtask package and 17 minutes in xtask.
