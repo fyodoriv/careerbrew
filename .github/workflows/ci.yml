@@ -46,7 +46,10 @@ jobs:
             steps: docs learnings leaks sources handbook stories secrets tasks format lint types unit registry public-cards card-code web-types web-lint web-unit web-build
           - name: native
             steps: exercises rust-fmt rust-clippy rust-test rust-inventory rust-policy-io
-            rust_group: workspace-except-xtask
+            rust_group: workspace-rest
+          - name: new-user
+            steps: rust-test
+            rust_group: new-user
           - name: xtask
             steps: rust-test
             rust_group: xtask

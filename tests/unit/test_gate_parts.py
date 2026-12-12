@@ -75,13 +75,13 @@ def test_the_parts_run_every_gate_step_exactly_once(os_name):
     seen: list[str] = []
     parts = _parts(os_name)
     groups = [part.get("rust_group") for part in parts if "rust-test" in part["steps"].split()]
-    assert groups == (["workspace-except-xtask", "xtask"] if os_name == "linux" else [None])
+    assert groups == (["workspace-rest", "new-user", "xtask"] if os_name == "linux" else [None])
     for part in parts:
         names = part["steps"].split()
         if "e2e" in names:
             assert names == ["e2e"], "an e2e part runs only e2e, or its other steps would run once per shard"
             continue  # e2e runs in every e2e shard; the shards split its story files
-        if part.get("rust_group") == "xtask":
+        if part.get("rust_group") in {"new-user", "xtask"}:
             names.remove("rust-test")
         seen += names
     seen += ["e2e"]

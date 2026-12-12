@@ -21,7 +21,7 @@ run replaces an older one. Nightly runs have a separate group.
 
 | Check | Runner | Commands |
 |---|---|---|
-| `gate (ubuntu-24.04)` | `ubuntu-24.04` | green when all five parts of the Linux gate passed (see "Parallel parts") |
+| `gate (ubuntu-24.04)` | `ubuntu-24.04` | green when all six parts of the Linux gate passed (see "Parallel parts") |
 | `gate (macos-15)` | `ubuntu-24.04` | aggregates the macOS smoke on ready PRs or all four macOS parts on full runs |
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
 
@@ -39,10 +39,12 @@ Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
 | `e2e-1` | `e2e` with `E2E_SHARD=1/2` | about 13 min |
 | `e2e-2` | `e2e` with `E2E_SHARD=2/2` | about 9 min |
 
-Linux splits the native part into two jobs. The native job runs the Rust tests
-for every workspace package except `careerbrew-xtask`. The fifth job runs that
-package's tests. Both build the companion binaries their integration tests call.
-A local full gate still runs `cargo test --all`.
+Linux splits the native part across three jobs. One runs the xtask package.
+The other two run the remaining workspace packages with complementary Rust
+test-name filters. One selects `new_user`, and the other skips that same string.
+Those setup tests took 12m 03s in run `48985509022`. Every group builds the
+companion binaries its integration tests call. The local full gate runs
+`cargo test --all`.
 
 - `CHECK_STEPS="<step> ..."` runs only those steps of `scripts/check.sh`. A
   name that does not run (a typo, or a step whose tool is missing) fails it.

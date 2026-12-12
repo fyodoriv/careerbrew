@@ -143,7 +143,12 @@ if [ -f Cargo.toml ]; then
     case "${RUST_TEST_GROUP:-}" in
       "") cargo test --all ;;
       xtask) cargo build --workspace --bins && cargo test -p careerbrew-xtask ;;
-      workspace-except-xtask) cargo build -p careerbrew-xtask --bins && cargo test --workspace --exclude careerbrew-xtask ;;
+      new-user | workspace-rest)
+        local filter=(new_user)
+        if [ "$RUST_TEST_GROUP" = workspace-rest ]; then filter=(--skip "${filter[@]}"); fi
+        cargo build -p careerbrew-xtask --bins &&
+          cargo test --workspace --exclude careerbrew-xtask -- "${filter[@]}"
+        ;;
       *) echo "Unknown RUST_TEST_GROUP" >&2; return 1 ;;
     esac
   }
