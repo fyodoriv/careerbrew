@@ -4501,6 +4501,26 @@
      "many": false,
      "help": "an http(s) link to the detail",
      "default": null
+    },
+    {
+     "name": "actual_model",
+     "flag": "--actual-model",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "model ID reported by the started session (pair with --actual-effort)",
+     "default": null
+    },
+    {
+     "name": "actual_effort",
+     "flag": "--actual-effort",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "effort reported by the started session (pair with --actual-model)",
+     "default": null
     }
    ],
    "ui": true,
@@ -9393,7 +9413,7 @@
   "work session open": "usage: careerbrew work session open [-h] [--id ID] [--json] project\n\npositional arguments:\n  project     the project's name (careerbrew work project list)\n\noptions:\n  -h, --help  show this help message and exit\n  --id ID     the agent tool's own id for the new session (not needed to get\n              the live one)\n  --json\n",
   "work session list": "usage: careerbrew work session list [-h] [--all] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --all       also the archived (ended) sessions\n  --json\n",
   "work session ask": "usage: careerbrew work session ask [-h] [--option OPTION] [--pick PICK]\n                                   [--recheck RECHECK]\n                                   id text\n\npositional arguments:\n  id                 the session's id\n  text               the ask, one line (at most 200 characters)\n\noptions:\n  -h, --help         show this help message and exit\n  --option OPTION    one answer the user can pick (repeat it, at most 6)\n  --pick PICK        your pick: one of the --option values\n  --recheck RECHECK  a command (exit 0 means still open) or an http(s):// link\n                     an agent checks\n",
-  "work session handoff": "usage: careerbrew work session handoff [-h] [--link LINK] id text\n\npositional arguments:\n  id           the session's id (or its project)\n  text         one line: where the project stands and the next step\n\noptions:\n  -h, --help   show this help message and exit\n  --link LINK  an http(s) link to the detail\n",
+  "work session handoff": "usage: careerbrew work session handoff [-h] [--link LINK]\n                                       [--actual-model ACTUAL_MODEL]\n                                       [--actual-effort ACTUAL_EFFORT]\n                                       id text\n\npositional arguments:\n  id                    the session's id (or its project)\n  text                  one line: where the project stands and the next step\n\noptions:\n  -h, --help            show this help message and exit\n  --link LINK           an http(s) link to the detail\n  --actual-model ACTUAL_MODEL\n                        model ID reported by the started session (pair with\n                        --actual-effort)\n  --actual-effort ACTUAL_EFFORT\n                        effort reported by the started session (pair with\n                        --actual-model)\n",
   "work session end": "usage: careerbrew work session end [-h] [--all] [--json] [id]\n\npositional arguments:\n  id          the session's id (or its project)\n\noptions:\n  -h, --help  show this help message and exit\n  --all       every open session (end of day)\n  --json\n",
   "work claim": "usage: careerbrew work claim [-h] {take,release,list} ...\n\npositional arguments:\n  {take,release,list}\n    take               claim a resource before writing it, or renew your claim\n                       (exit 1: another session holds it, so skip it)\n    release            drop your claim when the write is done\n    list               every claim held now: resource, session, and until when\n                       (resources only to your terminal)\n\noptions:\n  -h, --help           show this help message and exit\n",
   "work claim take": "usage: careerbrew work claim take [-h] --session SESSION [--minutes MINUTES]\n                                  resource\n\npositional arguments:\n  resource           named like a step's uses: entry, for example slack-\n                     draft:C123/1700000000.000100\n\noptions:\n  -h, --help         show this help message and exit\n  --session SESSION  the session's id\n  --minutes MINUTES  how long it lasts (default: work_claim_minutes)\n",

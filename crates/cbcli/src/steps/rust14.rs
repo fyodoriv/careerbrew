@@ -1083,6 +1083,7 @@ fn session_ok(session: &Canon) -> bool {
         && !project.is_empty()
         && paired
         && record_ok
+        && get(session, "session_start_actual").is_none()
         && matches!(iso(started), Some(Some(_)))
         && plain_day(string(session, "day").unwrap_or(""))
         && (ended.is_empty() || iso(ended).is_some())
