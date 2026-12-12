@@ -108,7 +108,10 @@ fn main() -> ExitCode {
         return leak_check_command(&args[1..]);
     }
     if args == ["migration", "inventory", "--check"] {
-        return match inventory::check().and_then(|count| Ok((count, sites::check()?))) {
+        return match inventory::check()
+            .map_err(String::from)
+            .and_then(|count| Ok((count, sites::check()?)))
+        {
             Ok((count, sites)) => {
                 println!("migration inventory: {count} assigned paths, 0 unassigned direct paths");
                 println!("migration inventory: {sites} assigned embedded sites and entry points, 0 unassigned");
