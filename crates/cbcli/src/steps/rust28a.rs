@@ -49,6 +49,13 @@ mod checkup;
 /// `crates/cbcli/tests/step_rust28a.rs`.
 pub const COMMANDS: &[&str] = &["open", "notify.open", "start", "checkup", "serve"];
 
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-28a",
+    commands: COMMANDS,
+    run,
+};
+
 /// `serve_port`'s default in `config.py`.
 const DEFAULT_PORT: i64 = 8765;
 

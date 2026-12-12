@@ -3418,7 +3418,12 @@ the crate until the rust-05 and rust-07 closure is native, so
     (`work.priority.set`) route natively too (`cli._native_action`). The
     crate links every domain crate up front, so a step pull request edits
     only its own module, its test file, its inventory fragment and its
-    route lines. `every_step_command_has_a_parity_test` fails on a served
+    route lines. No list names the modules (#350): `crates/cbcli/build.rs`
+    declares each file in `steps/` as a module (a file another one loads
+    with `#[path]` is part of that one) and collects each module's
+    `pub const STEP: super::Step` into `STEPS`, in file-name order;
+    `every_step_file_is_in_steps_once` checks it. A module without a `STEP`
+    is a helper. `every_step_command_has_a_parity_test` fails on a served
     command with no case, and `every_native_route_has_a_native_handler` on
     a native route with no handler.
   - Remaining commands by the step that owns their handler (count of actions;
@@ -4275,33 +4280,11 @@ and each set's planted wrong vector fails. For `rust-02`, see
 
 ### Crates (`ls crates xtask experiments`, `Cargo.toml`)
 
-| Path | Package | What it is | Production use |
-| --- | --- | --- | --- |
-| `xtask/` | `careerbrew-xtask` | the migration developer commands and their tests | none |
-| `crates/vault/` | `careerbrew-vault` | the `CBV1` codec, key/atomic/lock providers, rust-05f storage readers/writers, receipt IO and adapter-driven `data edit`/`secret set`, rust-05g settings/general-event IO, rust-05h outline/digest/cache helpers, named-user key paths and component `data show`, and rust-05i bulk vault/status operations, boundary-fault controls and dynamic denied-host controls; synthetic `vault-store` transport only | none: component parity only |
-| `crates/setup/` | `careerbrew-setup` | the rust-07 plugin, machine, OAuth reference, MCP repair, self-update and workflow component, with all eleven owned handler adapters; synthetic `setup-component` transport only | none: component parity only |
-| `crates/sources/` | `careerbrew-sources` | the rust-08 bounded recorded HTTP, source cursor, calendar recurrence, mail metadata and `connect` component; synthetic `sources-component` transport only | none: component parity only |
-| `crates/projects/` | `careerbrew-projects` | the rust-09 project lifecycle, readiness, priority, promise, focus, team and four-handler CLI component; synthetic `projects-component` transport only | none: component parity only |
-| `crates/reports/` | `careerbrew-reports` | the rust-24 report, chart, checklist, field telemetry, repo health and time-saved component; synthetic `reports-component` transport only | none: component parity only |
-| `crates/sessions/` | `careerbrew-sessions` | the rust-10 session, claim, agent activity, prior-selection, reply-draft and six-handler CLI component; synthetic `sessions-component` transport only | none: component parity only |
-| `crates/memory/` | `careerbrew-memory` | the rust-11 source identity, project import, memory sync and component CLI adapters; synthetic `memory-component` transport only | none: component parity only |
-| `crates/learn/` | `careerbrew-learn` | the rust-12 learning, project-scoped FSRS, replay, tour, explainer, PRD and CLI component; synthetic `learn-component` transport only | none: component parity only |
-| `crates/feed/` | `careerbrew-feed` | the rust-13 recorded feed readers, original/analysis transactions, raw replies, Claude/Codex transcript normalization, open asks, cycle and CLI component; synthetic `feed-component` transport only | none: component parity only |
-| `crates/live/` | `careerbrew-live` | the rust-14 live-cycle, acquisition/direct health, listening, reviewer and notification component; synthetic `live-component` transport only | none: component parity only |
-| `crates/tutor/` | `careerbrew-tutor` | the rust-20 FSRS, card, public-deck, Notion, shared-provider, mistake and installed-plugin resource component; synthetic `tutor-component` transport and shared migration registration only | none: component parity only |
-| `crates/workday/` | `careerbrew-workday` | the rust-15 canonical status, question, step, stage and `work.session` component, with typed review and canonical Agentfile provider seams; synthetic `workday-component` transport only | none: component parity only |
-| `crates/workexec/` | `careerbrew-workexec` | the rust-16 step proofs, timeouts and retries, step timing, loop records, pass lock, supplied watch pass, catch-up claim, wrap-up control and goal/cron warning; synthetic `workexec-component` transport only | none: component parity only |
-| `crates/day/` | `careerbrew-day` | the rust-17 first slice: results records, end-of-day handoff, sent-PM receipts and PM lessons, a CPython `SequenceMatcher` port, and a typed sent-Tomorrow `PromiseRecorder` seam; synthetic `day-component` transport only | none: component parity only |
-| `crates/career/` | `careerbrew-career` | the rust-18 slice 1 evidence tags and notes, promotion assessment and document, ladder grading and LinkedIn block component; synthetic `career-component` transport only | none: component parity only |
-| `crates/exercises/` | `careerbrew-exercises` | the rust-22 exercise runner core: sandboxed child lifecycle, limits, CPU-time scaling, complexity decision, comparison modes, grading and validation; synthetic `exercises-component` transport, `exercise-fixture-runner` and shared migration registration only | none: component parity only |
-| `crates/web/` | `careerbrew-web` | the rust-25 native web front, binary `web-component`: the host, token and cookie checks, `/api/session*`, security headers, `/api/changes`, `/api/tab-key`, static files and the ported views of `views.rs` (`/api/config`, `/api/agents` with its stored runs, `/api/notifications` with stored items while the feed holds no events, and `/api/feed/health` for feed tool sources and their direct receipt with no live adapters), with every other route forwarded to a private `careerbrew serve` through the per-route owner table `server::ROUTES`; `--all` runs the synthetic differential cases | none: opt-in only (`careerbrew config set web_server native` with `CAREERBREW_WEB_BIN`); setup does not rebuild it |
-| `crates/teacher/` | `careerbrew-teacher` | the rust-21 goals, teacher next-step and completion, local-day, feedback, improvement and draft component behind typed runner, loops and re-plan seams; synthetic `teacher-component` transport only | none: component parity only |
-| `crates/voice/` | `careerbrew-voice` | the rust-23 model routes, route policy, eval judge, labels, agreement and speech-to-text component; synthetic `voice-component` transport and shared migration registration only | none: component parity only |
-| `crates/purevec/` | `careerbrew-purevec` | the rust-02 pure value vector candidate: sets `clock` (`chrono` =0.4.45 without the `clock` feature, `chrono-tz` =0.10.4), `hash` (`changes._h` over `sha2 =0.10.9`), `paths` (std only) and `settings` (config validators, `DEFAULTS`, pure precedence); `--all` lists them, for `migration verify`, `baseline` and `measure --step rust-02` | none: component parity only (decide `activate`, 2026-11-18) |
-| `crates/policy/` | `careerbrew-policy` | the rust-04d policy core: the `privacy.py` canary engine (`term_id`, `normalize`, `term_pattern`, `find_leaks`, `leak_spans`, `_match_kind`), the `sensitive_terms` filter rules and the allowlists, on Python 3.12 Unicode 15.0.0 tables (`gen_tables.py`). No IO: gate step `rust-policy-io` (`scripts/policy-no-io.py`). Binary `policy-vectors` answers `unicode-version` and the sets `canary-core`, `canary-match`, `leak-spans`, `assert-redact`, `allowlists`, `private-path`, `assert-no-echo`; rust-04e adds `assert_clean`, `redact` and `_names_private_path` (`outputs.rs`), `scrub_public` on a `re`-compatible matcher (`scrub.rs`, `pyre.rs`), the approval decisions (`approvals.rs`) and the access decisions (`access.rs`), with the sets `public-scrub`, `approvals`, `receipt-validate` and `access`; `--all <file>` runs every set for `measure --step rust-04` (`rust-04f`) | none: component parity only |
-| `crates/cbcli/` | `careerbrew-cli` | the rust-03 native CLI pilot, binary `careerbrew-native`: `actions [name] [--json]` and static `-h/--help` from the compiled-in registry; exit 64 for anything else | active since 2026-11-19: `cli.main` routes `actions` native by default (`config/native-routes.txt`); every other action defaults to Python. Rollback: `CAREERBREW_ROUTE_ACTIONS=python` or `CAREERBREW_NATIVE=off`. `setup.sh` rebuilds it after each pull (`scripts/rust-shipped-crates.txt`) |
-| `crates/depvec/` | `careerbrew-depvec` | the rust-01 dependency vector candidate: maps each synthetic vector of a set (`calendar`, `code-parse`, `fernet`, `fsrs`, `json-yaml` and `runtime` today) to an output with maintained crates, for `migration verify --step rust-01` | none: dependency evidence only |
-| `experiments/hash/` | `careerbrew-hash-experiment` | the pure `changes._h` hash for a supported synthetic JSON subset. It refuses values outside that subset. | none: component parity only |
+Each crate has its own file in [`rust-crates.d/`](rust-crates.d/README.md)
+(`<folder name>.md`: path, package, what it is, production use), so a step
+that adds a crate edits no shared table (#350). Read them all at once with
+`cat docs/rust-crates.d/[!R]*.md`. `Cargo.toml` takes every folder under
+`crates/` as a member (`crates/*`).
 
 - No crate ships: `scripts/rust-shipped-crates.txt` is empty. A crate whose
   "Production use" stops being "none" must be on that list, and setup must

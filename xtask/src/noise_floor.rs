@@ -401,3 +401,44 @@ pub fn measure(path: &Path) -> Result<Value, String> {
         "rss_absolute_bytes": rss_absolute,
     }))
 }
+
+/// The step lists stay one shared list each (issue #350 pivot: no step
+/// registered here since 2026-11-28). A merge that resolves a conflict by
+/// keeping both sides adds a step twice, as rust-15 was on 2026-11-27; these
+/// checks fail on that.
+#[cfg(test)]
+mod registry_ids {
+    use std::collections::BTreeSet;
+
+    fn twice<'a>(ids: impl Iterator<Item = String>) -> Vec<String> {
+        let mut seen = BTreeSet::new();
+        ids.filter(|id| !seen.insert(id.clone())).collect()
+    }
+
+    #[test]
+    fn no_step_is_registered_twice() {
+        let steps = crate::baseline::STEPS.iter().map(|s| s.id.to_owned());
+        assert_eq!(twice(steps), Vec::<String>::new(), "baseline::STEPS");
+        let candidates = crate::measure::CANDIDATES.iter().map(|c| c.step.to_owned());
+        assert_eq!(twice(candidates), Vec::<String>::new(), "measure::CANDIDATES");
+        let floors = super::REGISTRY.iter().map(|e| format!("{} {}", e.step, e.os));
+        assert_eq!(twice(floors), Vec::<String>::new(), "noise_floor::REGISTRY");
+    }
+
+    #[test]
+    fn a_planted_second_entry_is_found() {
+        let ids = ["rust-14", "rust-15", "rust-15"].map(str::to_owned);
+        assert_eq!(twice(ids.into_iter()), vec!["rust-15".to_owned()]);
+    }
+
+    #[test]
+    fn every_candidate_and_floor_names_a_registered_step() {
+        let known: BTreeSet<&str> = crate::baseline::STEPS.iter().map(|s| s.id).collect();
+        for step in crate::measure::CANDIDATES.iter().map(|c| c.step) {
+            assert!(known.contains(step), "{step} has a candidate but no baseline step");
+        }
+        for step in super::REGISTRY.iter().map(|e| e.step) {
+            assert!(known.contains(step), "{step} has a floor but no baseline step");
+        }
+    }
+}

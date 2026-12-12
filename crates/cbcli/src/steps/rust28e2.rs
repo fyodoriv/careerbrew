@@ -38,6 +38,13 @@ use std::path::Path;
 /// `crates/cbcli/tests/step_rust28e2.rs`.
 pub const COMMANDS: &[&str] = &["day.sessions-page"];
 
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-28e2",
+    commands: COMMANDS,
+    run,
+};
+
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if ctx.redact_inputs_present() || !plain_root(&ctx.root) {

@@ -62,6 +62,13 @@ pub const COMMANDS: &[&str] = &[
     "changes",
 ];
 
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-25",
+    commands: COMMANDS,
+    run,
+};
+
 const INDIE_STORY: &str = "US-112";
 const PEER_STORY: &str = "US-113";
 

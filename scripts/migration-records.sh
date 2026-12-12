@@ -8,6 +8,7 @@
 #   scripts/migration-records.sh run <step> <pairs> <dir> on the runner: build the candidate's package, write the four records in <dir>
 #   scripts/migration-records.sh fetch <run-id>           on your machine: download a run's records into .metrics/migration/
 #   scripts/migration-records.sh fetch --dir <dir>        the same, from artifacts already downloaded into <dir>
+# rust-tooling: builds or checks Rust on purpose and ships nothing (tests/unit/test_rust_shipped_crates.py).
 set -euo pipefail
 # MIGRATION_RECORDS_ROOT: tests point the script at a scratch folder.
 ROOT="${MIGRATION_RECORDS_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"

@@ -109,6 +109,13 @@ pub const COMMANDS: &[&str] = &[
     "indie.review",
 ];
 
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-24",
+    commands: COMMANDS,
+    run,
+};
+
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Every line goes through `privacy.redact`, and with no plugin lock

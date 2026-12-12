@@ -1126,6 +1126,25 @@ def test_s10_reads_the_rust_lock_from_the_local_registry_and_the_web_lock_withou
     assert repo.run()[1]["S10"] == ("error", 1)  # the line for 1.0.0 covers nothing now
 
 
+def test_s10_expands_a_glob_workspace_member_to_each_crate_folder(repo):
+    """`members = ["crates/*"]` (issue #350) checks each crate's licence, not one missing `crates/*` manifest."""
+    repo.write("Cargo.toml", '[workspace]\nmembers = ["crates/*"]\n')
+    for name in ("a", "b"):
+        repo.write(f"crates/{name}/Cargo.toml", f'[package]\nname = "{name}"\nversion = "0.1.0"\nlicense = "MIT"\n')
+    lock = '[[package]]\nname = "a"\nversion = "0.1.0"\n\n[[package]]\nname = "okcrate"\nversion = "1.2.3"\nsource = "registry+https://example.invalid/index"\n'
+    repo.write("Cargo.lock", lock)
+    repo.write("web/package.json", '{"name": "web", "license": "MIT"}')
+    repo.write("web/package-lock.json", json.dumps({"lockfileVersion": 3, "packages": {"": {"name": "web"}, "node_modules/oklib": {"version": "1.0.0", "license": "ISC"}}}))
+    manifest = repo.tmp / "cargo" / "registry" / "src" / "index-1" / "okcrate-1.2.3" / "Cargo.toml"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text('[package]\nname = "okcrate"\nversion = "1.2.3"\nlicense = "MIT"\n')
+    repo.commit()
+    assert repo.run()[1]["S10"] == ("pass", 0)
+    repo.write("crates/b/Cargo.toml", '[package]\nname = "b"\nversion = "0.1.0"\n')  # names no licence
+    repo.commit()
+    assert repo.run()[1]["S10"] == ("fail", 1)
+
+
 @pytest.mark.parametrize(
     ("path", "content"),
     [

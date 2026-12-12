@@ -2,6 +2,10 @@
 //! pull requests edit only their own file (and their own test file
 //! `crates/cbcli/tests/step_<module>.rs`).
 //!
+//! No list here names the modules: `build.rs` declares each file in this
+//! folder as a module (a file another one loads with `#[path]` is a part of
+//! it) and collects each module's `pub const STEP` into `STEPS` (#350).
+//!
 //! A step module lists its route keys in `COMMANDS` and serves them in
 //! `run`. Arguments arrive parsed by `crate::args` from the registry spec;
 //! any form the reader is unsure of never reaches `run`. A handler returns
@@ -39,47 +43,20 @@ use careerbrew_web as _;
 use careerbrew_workday as _;
 use careerbrew_workexec as _;
 
-pub mod machine_facts;
-pub mod plugin_install;
-pub mod rust02;
-pub mod rust04;
-pub mod rust05;
-pub mod rust06;
-pub mod rust07;
-pub mod rust08;
-pub mod rust09;
-pub mod rust10;
-pub mod rust12;
-pub mod rust13;
-pub mod rust14;
-pub mod rust15;
-pub mod rust16;
-pub mod rust17;
-pub mod rust18;
-pub mod rust19;
-pub mod rust20;
-pub mod rust21;
-pub mod rust22;
-pub mod rust23;
-pub mod rust24;
-pub mod rust25;
-pub mod rust28a;
-pub mod rust28absorb;
-pub mod rust28b;
-pub mod rust28b2;
-pub mod rust28b2_collect;
-pub mod rust28b2_indie;
-pub mod rust28c;
-pub mod rust28c_plugin;
-pub mod rust28c_policy;
-pub mod rust28c_ready;
-pub mod rust28e;
-pub mod rust28e2;
-pub mod rust28e3;
-pub mod rust28ework;
-pub mod rust28f;
-pub mod rust28g;
-pub mod unowned;
+// `step_modules!`, written by `build.rs`: every module file in this folder,
+// then the modules that declare a `STEP`, both in file-name order.
+include!(concat!(env!("OUT_DIR"), "/steps.rs"));
+
+macro_rules! declare_steps {
+    ($($module:ident),*; $($step:ident),*) => {
+        $(pub mod $module;)*
+
+        /// Every step module's `STEP`, in file-name order (`build.rs`).
+        pub const STEPS: &[Step] = &[$($step::STEP),*];
+    };
+}
+
+step_modules!(declare_steps);
 
 /// What a handler may read: the run's environment, the resolved data root
 /// (also exported as `CAREERBREW_HOME`) and the registry.
@@ -104,184 +81,6 @@ pub struct Step {
     pub commands: &'static [&'static str],
     pub run: fn(&str, &Parsed, &Ctx) -> Option<Outcome>,
 }
-
-pub const STEPS: &[Step] = &[
-    Step {
-        id: "rust-02",
-        commands: rust02::COMMANDS,
-        run: rust02::run,
-    },
-    Step {
-        id: "rust-04",
-        commands: rust04::COMMANDS,
-        run: rust04::run,
-    },
-    Step {
-        id: "rust-05",
-        commands: rust05::COMMANDS,
-        run: rust05::run,
-    },
-    Step {
-        id: "rust-06",
-        commands: rust06::COMMANDS,
-        run: rust06::run,
-    },
-    Step {
-        id: "rust-07",
-        commands: rust07::COMMANDS,
-        run: rust07::run,
-    },
-    Step {
-        id: "rust-08",
-        commands: rust08::COMMANDS,
-        run: rust08::run,
-    },
-    Step {
-        id: "rust-09",
-        commands: rust09::COMMANDS,
-        run: rust09::run,
-    },
-    Step {
-        id: "rust-10",
-        commands: rust10::COMMANDS,
-        run: rust10::run,
-    },
-    Step {
-        id: "rust-12",
-        commands: rust12::COMMANDS,
-        run: rust12::run,
-    },
-    Step {
-        id: "rust-13",
-        commands: rust13::COMMANDS,
-        run: rust13::run,
-    },
-    Step {
-        id: "rust-14",
-        commands: rust14::COMMANDS,
-        run: rust14::run,
-    },
-    Step {
-        id: "rust-15",
-        commands: rust15::COMMANDS,
-        run: rust15::run,
-    },
-    Step {
-        id: "rust-16",
-        commands: rust16::COMMANDS,
-        run: rust16::run,
-    },
-    Step {
-        id: "rust-17",
-        commands: rust17::COMMANDS,
-        run: rust17::run,
-    },
-    Step {
-        id: "rust-18",
-        commands: rust18::COMMANDS,
-        run: rust18::run,
-    },
-    Step {
-        id: "rust-19",
-        commands: rust19::COMMANDS,
-        run: rust19::run,
-    },
-    Step {
-        id: "rust-20",
-        commands: rust20::COMMANDS,
-        run: rust20::run,
-    },
-    Step {
-        id: "rust-21",
-        commands: rust21::COMMANDS,
-        run: rust21::run,
-    },
-    Step {
-        id: "rust-22",
-        commands: rust22::COMMANDS,
-        run: rust22::run,
-    },
-    Step {
-        id: "rust-23",
-        commands: rust23::COMMANDS,
-        run: rust23::run,
-    },
-    Step {
-        id: "rust-24",
-        commands: rust24::COMMANDS,
-        run: rust24::run,
-    },
-    Step {
-        id: "rust-25",
-        commands: rust25::COMMANDS,
-        run: rust25::run,
-    },
-    Step {
-        id: "rust-28c",
-        commands: rust28c::COMMANDS,
-        run: rust28c::run,
-    },
-    Step {
-        id: "rust-28e-work",
-        commands: rust28ework::COMMANDS,
-        run: rust28ework::run,
-    },
-    Step {
-        id: "rust-28e",
-        commands: rust28e::COMMANDS,
-        run: rust28e::run,
-    },
-    Step {
-        id: "rust-28e2",
-        commands: rust28e2::COMMANDS,
-        run: rust28e2::run,
-    },
-    Step {
-        id: "rust-28e3",
-        commands: rust28e3::COMMANDS,
-        run: rust28e3::run,
-    },
-    Step {
-        id: "rust-28f",
-        commands: rust28f::COMMANDS,
-        run: rust28f::run,
-    },
-    Step {
-        id: "rust-28g",
-        commands: rust28g::COMMANDS,
-        run: rust28g::run,
-    },
-    Step {
-        id: "rust-28a",
-        commands: rust28a::COMMANDS,
-        run: rust28a::run,
-    },
-    Step {
-        id: "rust-28c_policy",
-        commands: rust28c_policy::COMMANDS,
-        run: rust28c_policy::run,
-    },
-    Step {
-        id: "rust-28c_ready",
-        commands: rust28c_ready::COMMANDS,
-        run: rust28c_ready::run,
-    },
-    Step {
-        id: "rust-28b",
-        commands: rust28b::COMMANDS,
-        run: rust28b::run,
-    },
-    Step {
-        id: "rust-28b2",
-        commands: rust28b2::COMMANDS,
-        run: rust28b2::run,
-    },
-    Step {
-        id: "unowned",
-        commands: unowned::COMMANDS,
-        run: unowned::run,
-    },
-];
 
 /// Every route key a step module serves.
 pub fn commands() -> impl Iterator<Item = &'static str> {
@@ -334,4 +133,41 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     let step = STEPS.iter().find(|step| step.commands.contains(&name))?;
     let ctx = Ctx { env, root, reg };
     Some((step.run)(name, &parsed, &ctx).unwrap_or_else(|| refuse(name)))
+}
+
+#[cfg(test)]
+mod collection {
+    const STEP_LINE: &str = "pub const STEP: super::Step";
+
+    /// `build.rs` collects every step file (#350): each file here that
+    /// declares `pub const STEP` is in `STEPS` once, and nothing else is.
+    #[test]
+    fn every_step_file_is_in_steps_once() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/steps");
+        let mut declared: Vec<String> = Vec::new();
+        for entry in std::fs::read_dir(dir).expect("src/steps") {
+            let path = entry.expect("entry").path();
+            if path.extension().is_none_or(|ext| ext != "rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(path).expect("UTF-8");
+            let mut lines = text
+                .lines()
+                .skip_while(|line| !line.starts_with(STEP_LINE));
+            if lines.next().is_some() {
+                let id = lines
+                    .find_map(|line| line.trim().strip_prefix("id: \""))
+                    .and_then(|rest| rest.strip_suffix("\","))
+                    .expect("a STEP names its id");
+                declared.push(id.to_owned());
+            }
+        }
+        let mut collected: Vec<String> = super::STEPS.iter().map(|s| s.id.to_owned()).collect();
+        declared.sort();
+        collected.sort();
+        assert!(!collected.is_empty());
+        assert_eq!(collected, declared);
+        collected.dedup();
+        assert_eq!(collected.len(), declared.len(), "a step id is collected twice");
+    }
 }

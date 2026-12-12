@@ -76,6 +76,13 @@ mod real;
 /// `crates/cbcli/tests/step_rust28c.rs`.
 pub const COMMANDS: &[&str] = &["work.focus", "day.pm-grade", "day.send"];
 
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-28c",
+    commands: COMMANDS,
+    run,
+};
+
 /// The built-in ladder's competencies (`generic-swe`), in ladder order.
 const COMPETENCIES: &[(&str, &str)] = &[
     ("delivery", "Delivery and execution"),

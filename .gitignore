@@ -153,6 +153,7 @@ __pycache__/
 !/crates/cbcli/
 /crates/cbcli/*
 !/crates/cbcli/Cargo.toml
+!/crates/cbcli/build.rs
 !/crates/cbcli/src/
 /crates/cbcli/src/*
 !/crates/cbcli/src/lib.rs

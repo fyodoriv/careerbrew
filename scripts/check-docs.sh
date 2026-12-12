@@ -5,6 +5,8 @@
 # 3. Each story test names its story id inside (tests/e2e/us-01-x.sh says US-01), so a renamed
 #    or moved test cannot drift silently.
 #    Helpers and fixtures in tests/e2e/ without the us- prefix are ignored.
+# rust-tooling: runs the dev-only careerbrew-xtask binary only when it is newer than every file it is
+# built from, and its old code otherwise (xtask/tests/native_dispatch.rs).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # Native dispatch (rust-27b): run the built careerbrew-xtask when it is newer

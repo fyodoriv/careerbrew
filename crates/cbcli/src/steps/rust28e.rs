@@ -32,6 +32,13 @@ use std::path::Path;
 /// `crates/cbcli/tests/step_rust28e.rs`.
 pub const COMMANDS: &[&str] = &["metrics.field"];
 
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-28e",
+    commands: COMMANDS,
+    run,
+};
+
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if ctx.redact_inputs_present() || !ctx.root.is_absolute() {

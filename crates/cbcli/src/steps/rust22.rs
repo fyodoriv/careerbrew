@@ -36,6 +36,13 @@ pub const COMMANDS: &[&str] = &[
     "exercises.submit",
 ];
 
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-22",
+    commands: COMMANDS,
+    run,
+};
+
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serve(name, args, ctx)))

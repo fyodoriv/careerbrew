@@ -39,6 +39,13 @@ pub const COMMANDS: &[&str] = &[
     "learn.concepts",
 ];
 
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-12",
+    commands: COMMANDS,
+    run,
+};
+
 const BLOOM: &[&str] = &[
     "remember",
     "understand",
