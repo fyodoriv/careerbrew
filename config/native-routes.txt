@@ -219,6 +219,7 @@ day.handoff native
 day.run native
 day.update native
 day.check native
+day.active python
 day.start native
 day.history native
 day.render native

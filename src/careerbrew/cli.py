@@ -3320,6 +3320,14 @@ def cmd_day_check(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_day_active(a: argparse.Namespace) -> int:
+    from .workday import status
+
+    if a.window_hours < 1:
+        raise ValueError("--window-hours must be a positive whole number")
+    return 0 if status.active(a.window_hours) else 1
+
+
 def cmd_day_start(a: argparse.Namespace) -> int:
     """The start of the work day (#260): fast-forward the checkouts, check the shell, probe sign-in, once, before stage 1."""
     from .workday import plan as workday_plan
@@ -5176,6 +5184,8 @@ def build_parser() -> argparse.ArgumentParser:
     add(dy, "check", cmd_day_check, "the next /work pass: a running step past its timeout goes back for one retry, then is marked failed").add_argument(
         "--json", action="store_true", help="the steps it set back for a retry or marked failed, for an agent"
     )
+    sp = add(dy, "active", cmd_day_active, "exit 0 while today's work day is active, or 1 before start, after expiry or after end")
+    sp.add_argument("--window-hours", type=int, default=14, metavar="N", help="whole hours from today's latest day start (default 14)")
     sp = add(dy, "start", cmd_day_start, "start the /work day once, before the first step: fast-forward every checkout the steps read (never a reset), check the shell, and probe sign-in")
     sp.add_argument("--json", action="store_true", help="each checkout's refresh, the shell checks, and the sign-in result, for an agent")
     sp.add_argument("--update-only", action="store_true", help="first refresh source checkouts, dependencies, launcher, plugins and configured agent commands; read no old plan")

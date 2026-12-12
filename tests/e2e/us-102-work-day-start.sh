@@ -45,6 +45,7 @@ expect "$sed_warning" "True warn" "nonblocking shell advice is a warning"
 expect "$plan" '"source": {"path": "' "each step lists its resolved source"
 
 out="$(cb day start)"
+cb day active || fail "the recorded day start should activate scheduled steps"
 expect "$out" "fast-forwarded 1 commit(s)" "a behind checkout is fast-forwarded"
 expect "$(git -C "$SCRATCH/app" rev-parse --short=12 HEAD)" "$remote_head" "the checkout is at the remote's head before stage 1"
 expect "$out" "not touched: local changes" "error case: a checkout with local changes is reported"

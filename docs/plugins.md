@@ -174,6 +174,22 @@ A plugin adds `/work` steps under `work_steps:` (issue #257). A step is a name, 
 | `timeout` | whole minutes the step may run (1 to 1440; not for a `longRunning` step, which never times out; default: 3 for operator-turn dispatchers, otherwise the `work_step_timeout` setting, 30); `careerbrew day check` then sets it back for one retry, and marks it `failed` (class `tool`) after the second timeout | `timeout: 45` |
 | `about` | one plain line, at most 15 words, that says what the step does (issue #311); without it, the first sentence of the step file's `description:` is used, including YAML folded descriptions. `careerbrew day run --json` hides non-built-in descriptions when business reading is off; the day page shows them locally. `careerbrew day run` warns about a step with neither | `about: Draft today's standup from yesterday's work` |
 
+A scheduled `cycle` script can start with this shell guard:
+
+```sh
+careerbrew day active || {
+  rc=$?
+  [ "$rc" -eq 1 ] && exit 0
+  exit "$rc"
+}
+```
+
+The check prints nothing during normal operation. It exits 0 from today's latest
+`day start` until 14 hours have elapsed, local midnight arrives, or `day end`
+records the end. It exits 1 outside that window. Use
+`careerbrew day active --window-hours 8` to select an eight-hour window.
+The guard treats an inactive pass as a successful skip and passes on other errors.
+
 ```yaml
 work_steps:
   - {step: /feed, longRunning: true}
