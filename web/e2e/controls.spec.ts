@@ -83,7 +83,7 @@ interface Ctx {
 }
 // `after` shows more controls (a revealed answer, an open form); it calls `snap` to record the ones a click hides.
 // `as` names the controls after a page that shows inside any view (the sign-in page), not after the view's title.
-interface Visit { view: string; state: string; hash: string; ready: (page: Page) => Promise<void>; personal?: boolean; as?: string; before?: (page: Page, ctx: Ctx) => Promise<void>; after?: (page: Page, snap: () => Promise<void>) => Promise<void> }
+interface Visit { view: string; state: string; hash: string; ready: (page: Page) => Promise<void>; personal?: boolean; signedOut?: boolean; as?: string; before?: (page: Page, ctx: Ctx) => Promise<void>; after?: (page: Page, snap: () => Promise<void>) => Promise<void> }
 
 const RANKED = { projects: [{ name: "billing", rank: 1, match: ["*billing*"], open_tasks: 1, today: 0 }, { name: "ledger", rank: 2, match: ["ledger"], open_tasks: 0, today: 0 }] }; // the seed ranks nothing (US-81)
 // One synthetic job-switch answer (careerbrew.jobs.center.switch). Its study week starts a week from now.
@@ -293,10 +293,21 @@ const VISITS: Visit[] = [
   },
   // Last: a tab with no sign-in (no token, the server gives it none) shows the sign-in page in place of the view (issue #141).
   {
-    view: "Sign-in page", state: "signed out", hash: "today", as: "Sign-in page", ready: heading("Sign in to careerbrew"),
-    before: async (page, ctx) => {
-      await page.evaluate(() => sessionStorage.clear());
-      await ctx.fail((url) => url.pathname === "/api/session");
+    view: "Sign-in page", state: "signed out", signedOut: true, hash: "today", as: "Sign-in page",
+    before: async (page) => {
+      expect(page.url() === "about:blank", "Set up the signed-out visit before its first navigation").toBe(true);
+      await page.route("**/api/session", (route) => route.request().method() === "GET"
+        ? route.fulfill({ status: 401, json: { error: "missing or wrong token" } })
+        : route.fallback());
+    },
+    ready: async (page) => {
+      await expect.poll(async () => {
+        if (await page.getByRole("heading", { name: "Sign in to careerbrew", exact: true }).isVisible()) return "signed out";
+        if (await page.getByText(/^Loading your sign-in/).isVisible()) return "checking sign-in";
+        if (await page.getByRole("heading", { name: "careerbrew does not answer" }).isVisible()) return "offline";
+        if (await page.getByRole("heading", { name: "Update for your PM" }).isVisible()) return "signed-in Today view";
+        return "no recognized session state";
+      }, { message: "Sign-in page on the signed-out Today visit" }).toBe("signed out");
     },
   },
 ];
@@ -352,9 +363,9 @@ for (const corporate of [false, true]) {
             await page.route(url, handler);
           },
         };
-        await page.goto(`/#token=${TOKEN}`);
+        if (!v.signedOut) await page.goto(`/#token=${TOKEN}`);
         await v.before?.(page, ctx);
-        await page.goto("about:blank");
+        if (!v.signedOut) await page.goto("about:blank");
         await page.goto(`/#/${v.hash}`);
         if (corporate && v.personal) {
           await expect(page.getByRole("status").filter({ hasText: "job-hunt views are personal-only" })).toBeVisible();
