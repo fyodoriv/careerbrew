@@ -1,0 +1,103 @@
+# Proof store
+
+careerbrew keeps every judged proof of your work in one durable, encrypted store (US-129). A proof is one claim with
+its sources. LinkedIn updates, monthly updates, status updates and promotion cases read from the store, so the same
+evidence is collected and judged once.
+
+The store has no time limit. An evidence cache with a 24-hour limit can expire; what it held stays here.
+
+## What one proof holds
+
+| Field | Values |
+|---|---|
+| `claim` | one sentence, up to 2,000 characters |
+| `date` or `window` | a day (`2026-11-03`), a month (`2026-11`), or `start..end` |
+| `project` | free text |
+| `status` | `shipped`, `merged`, `in-review`, `draft`, `poc` (proof of concept), `research`, `closed`, `open` |
+| `role` | `led`, `co-led`, `executed` |
+| `co_owners` | a list of names |
+| `metric` | `{value, scope}`: a metric always states what it measures and for whom |
+| `sources` | a list of `{url, fetched_at, snapshot}`: the link, when it was read, and the raw text that was read |
+| `verdict`, `round` | the judge verdict (`pass`, `fail`, `unjudged`) and the judge round |
+
+A proof with verdict `pass` needs a status, a role, and a date or window. A raw source row (for example a list of
+pull requests) is stored with verdict `unjudged`.
+
+## Save the proofs of a judge pass
+
+Write the proofs to a JSON or YAML file: a list, or `{proofs: [...]}`. Then save them:
+
+```bash
+uv run careerbrew work proofs save --file proofs.json --verdict pass --round 2
+```
+
+`--file -` reads stdin. `--verdict` and `--round` apply to each proof that names none. One bad proof refuses the whole
+save; the error names the proof's place and field, never its text.
+
+A save never makes a duplicate:
+
+- A proof with one source is keyed by that source's URL. A proof with several sources, or none, is keyed by its
+  normalized claim (no case, no punctuation, single spaces).
+- A re-save of the same key merges: new sources are added, a newer fetch replaces the older snapshot of the same URL,
+  and the newest verdict is kept. An `unjudged` re-save never replaces a verdict.
+- Each replaced value goes to the record's `history`. Nothing is deleted.
+
+## Import an evidence cache
+
+```bash
+uv run careerbrew work proofs import <folder> [--verdict pass]
+```
+
+The folder holds one of these, or both:
+
+- An index (`index.json`, `index.yaml` or `index.jsonl`) that maps each claim to its source files. It is a list of
+  entries, a `{claims: ...}` mapping, or a mapping from claim text to a list of file names. An entry holds the proof
+  fields plus `files`. A source file is JSON with `url`, `fetched_at` and `content` (or `raw`, `text`, `body`), or any
+  text file when the index entry gives its `url`. A file with no fetch time takes the file's own time.
+- Any other `*.jsonl` file with one proof per line, in the save format.
+
+The import changes nothing in the folder. It reads encrypted and plain files. It skips and counts each entry or file
+it cannot read: no claim, no URL, a bad field, a missing file, or a file outside the folder. `--verdict` is the default
+for an entry that names none; an entry that cannot hold it (a raw row with no role or date) is stored as `unjudged`.
+A second import of the same folder changes nothing.
+
+## Query
+
+```bash
+uv run careerbrew work proofs list [--month YYYY-MM] [--project <name>] [--role led] [--status merged] [--verdict pass] [--retired] [--json]
+```
+
+A month matches a proof whose day is in it or whose window touches it. The last line is the count.
+
+Three views show judged proofs only (verdict `pass`, not retired):
+
+```bash
+uv run careerbrew work proofs view promo                    # grouped by role: led, then co-led, then executed
+uv run careerbrew work proofs view monthly --month 2026-11  # grouped by project
+uv run careerbrew work proofs view linkedin                 # shipped or merged only
+```
+
+Each LinkedIn row is flagged `privacy scan: required` with the count of your sensitive terms found in it. Run
+`uv run careerbrew privacy scan --file <draft>` on the text before any of it leaves this machine.
+
+## Correct or retire
+
+```bash
+uv run careerbrew work proofs correct <id> --field role --value co-led --reason "Sam led half"
+uv run careerbrew work proofs retire <id> --reason "superseded by the rewrite"
+```
+
+`correct` changes one field: `claim`, `when`, `project`, `status`, `role`, `co-owners`, `metric` or `metric-scope`.
+The old value, the reason and the time stay in the record's history. A later judge save does not write over a field
+you corrected. `retire` marks a stale proof: it stays in the store, and the list and the views skip it (`list
+--retired` shows it).
+
+## Where it lives, and who sees it
+
+- Records: `private/work/proofs/records.jsonl`. Snapshots: `private/work/proofs/snapshots/<sha256>.txt`, one file per
+  distinct source text. Both are encrypted at rest.
+- A claim, a project, a metric, a co-owner and a link print only in your own terminal or the web app, or when a
+  plugin policy sets `agent_may_read_business: true`. An agent otherwise sees ids, months, statuses, roles, verdicts
+  and counts.
+- The event log holds `work.proofs` rows with the action and counts only.
+- Nothing is sent anywhere. Every action also runs from the web app's Actions view.

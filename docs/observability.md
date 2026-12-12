@@ -128,6 +128,7 @@ reading user data. Built in from the first commit, not added later.
 | `llm.call`, `llm.unavailable` | model routing | `route` |
 | `review.run` | outcome review | `pivots` |
 | `work.linkedin` | LinkedIn block built | `bullets`, `route` |
+| `work.proofs` | the proof store (US-129): a save, an import, a correction, a retirement or a use view | `action` (`save`, `import`, `correct`, `retire`, `view`) and numbers only: `added`, `merged`, `unchanged`, `skipped`, `snapshots`, `count`; never a claim, a project or a link |
 | `day.cycle`, `day.source.error`, `day.watch.start`, `day.watch.stop` | each watcher cycle and lifecycle; an invalid sent-message receipt is preserved and ignored with `source_kind: pm-receipt`, `error: InvalidReceipt` (never its contents) | `added`, `cpu_ms`, `rss_mb`, `source_kind`, `error`, `story` |
 | `day.plan` | daily plan built | `tasks`, `meetings` |
 | `web.api` | the web app's API answered a read | `status`, `route` (the view, such as `daylog` or `feed.asks`; a company, page name, or run page id in the path is never logged), `cached` (answered from memory), `ms` |

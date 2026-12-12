@@ -2339,3 +2339,24 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | read tools pass, write tools refused, unknown tools hidden, fixed flags, corporate refused | `tests/e2e/us-128-linkedin-read-only.sh` | `linkedin.tool` |
+
+## US-129: Keep every judged proof of my work in one durable store
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** an employee who writes LinkedIn updates, monthly updates, status updates and a promotion case from the same work, **I want** every judged proof (the claim, its status, my role, its metric and scope, and each source with a raw snapshot) kept in one encrypted store that never expires, **so that** no output collects or judges the same evidence again and no proof is lost when a 24-hour cache expires.
+- **Acceptance criteria**:
+  - Given a judge pass, when its proofs are saved with `careerbrew work proofs save --file <file> --verdict pass --round <n>`, then each proof is one encrypted record with its claim, day or window, project, status, role, co-owners, metric and scope, sources (URL, fetch time, snapshot), verdict and round, and the same source text is stored once.
+  - Given a stored proof, when the same source URL (one source) or the same normalized claim (several sources) is saved again, then the record merges the sources and keeps the newest verdict, and no second record appears; an unjudged re-save never replaces a verdict.
+  - Given a stored proof, when I correct a field with a reason, then the old value, the reason and the time stay in its history and a later judge save does not undo the correction; when I retire it, then it stays in the file and the list and the views skip it.
+  - Given an evidence cache folder (an index plus its files, or JSON lines), when I run `careerbrew work proofs import <folder>`, then each readable entry is stored, each unreadable entry or file is skipped and counted, the folder is unchanged, and a second import changes nothing.
+  - Given stored proofs, when I query by month, project, role, status or verdict, then only the matching records are listed; the promo view groups judged proofs by role with led first, the monthly view groups them by project, and the LinkedIn view shows shipped or merged proofs only, each flagged for the privacy scan.
+  - Given an unjudged source row, when a use view is built, then the row is left out: the views show only verdict `pass`.
+  - Given an agent's shell, when any proof command runs, then stdout and the event log hold ids, months, statuses, roles, verdicts and counts, never a claim, a project, a metric, a co-owner, a link or a correction's reason.
+- **Metric**: judged proofs that an output had to collect or judge again because they were not in the store (from a week of judge passes: proofs judged, minus `added` on their save). **Target**: 0 after the first save (was every proof older than 24 hours); the pivot line is 3 or more in a week.
+- **Skill**: `skills/careerbrew-work-companion`
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| save and re-save, merge by source URL, query, unjudged rows left out of views, correct, retire, cache import with skipped entries, refusals, counts-only output, owner view | `tests/e2e/us-129-proof-store.sh` | `work.proofs` |

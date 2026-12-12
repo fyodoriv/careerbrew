@@ -238,6 +238,8 @@ uv run careerbrew work project absorb [<name>] <link|file|t001|#channel>   # add
 uv run careerbrew work project sync   # memory file <-> project, both ways (the watcher does it each cycle): an edit with links, `trackers:`, `channels:`, `links:`, or `status:` lines updates the project; Slack, Jira, PagerDuty, mail, and PR items that match the project go into the file as dated notes with their link, once (a project with no file: into its nearest parent's, headed with its name); personal events never do (`config set project_memory_sync false` turns it off)
 # `careerbrew checkup` reads what changed in stale sources, writes notes, and proposes related sources (child epics)
 uv run careerbrew work linkedin --role "Senior Engineer" --show  # public-safe LinkedIn Experience block
+uv run careerbrew work proofs save --file proofs.json --verdict pass   # keep the proofs of a judge pass in the durable store ([docs/proofs.md](docs/proofs.md)); `import <folder>` reads an evidence cache
+uv run careerbrew work proofs view promo   # judged proofs by role (also `monthly --month YYYY-MM`, `linkedin`); `list` filters; `correct` and `retire` never delete
 uv run careerbrew work linkedin --pack --role "Staff Engineer"  # private proof pack page: accomplishments, public proof links, a suggested headline, about text and bullets (public facts only; plugins add rows with `provides.proofs`)
 # job boards, filters, scores and LinkedIn: career-ops (`ops run scan`, `ops mode oferta`); pay bands: `jobs levels` below
 uv run careerbrew jobs levels Stripe   # levels.fyi pay by level for career-ops's offer modes (your own sign-in: `careerbrew secret set levels-fyi`)
