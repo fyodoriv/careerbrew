@@ -7488,6 +7488,16 @@
      "default": null
     },
     {
+     "name": "force",
+     "flag": "--force",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "with --update-only, refresh even after a recent success",
+     "default": null
+    },
+    {
      "name": "update_only",
      "flag": "--update-only",
      "kind": "flag",
@@ -9498,7 +9508,7 @@
   "day run": "usage: careerbrew day run [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json      the plan for an agent (row text only when business data may\n              show)\n",
   "day update": "usage: careerbrew day update [-h]\n                             [--status {waiting,running,done,blocked,failed}]\n                             [--summary SUMMARY] [--needs-you NEEDS_YOU]\n                             [--link LINK] [--handled HANDLED]\n                             [--error-class {env,auth,network,conflict,tool}]\n                             step\n\npositional arguments:\n  step                  a step of today's plan, for example /careerbrew (see\n                        `careerbrew day run`)\n\noptions:\n  -h, --help            show this help message and exit\n  --status {waiting,running,done,blocked,failed}\n  --summary SUMMARY     one line: what the step did or found (at most 200\n                        characters)\n  --needs-you NEEDS_YOU\n                        what the step needs from you, one line (empty clears\n                        it)\n  --link LINK           a PR, report, or page for the step (a full https://\n                        URL; empty clears it)\n  --handled HANDLED     a checkout or PR the step handled today, so later\n                        steps skip it: checkout:<path> or pr:<repo>#<number>\n                        (repeat it)\n  --error-class {env,auth,network,conflict,tool}\n                        with --status failed: what broke (a blocked row passes\n                        --needs-you instead)\n",
   "day check": "usage: careerbrew day check [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json      the steps it set back for a retry or marked failed, for an agent\n",
-  "day start": "usage: careerbrew day start [-h] [--json] [--update-only] [--fix] [--yes]\n\noptions:\n  -h, --help     show this help message and exit\n  --json         each checkout's refresh, the shell checks, and the sign-in\n                 result, for an agent\n  --update-only  first refresh source checkouts, dependencies, launcher,\n                 plugins and configured agent commands; read no old plan\n  --fix          repair only an empty launchd GITHUB_TOKEN connector in Claude\n                 settings; requires explicit owner approval with --yes; does\n                 not start the day\n  --yes          the owner approved changing Claude connector settings for\n                 --fix\n",
+  "day start": "usage: careerbrew day start [-h] [--json] [--force] [--update-only] [--fix]\n                            [--yes]\n\noptions:\n  -h, --help     show this help message and exit\n  --json         each checkout's refresh, the shell checks, and the sign-in\n                 result, for an agent\n  --force        with --update-only, refresh even after a recent success\n  --update-only  first refresh source checkouts, dependencies, launcher,\n                 plugins and configured agent commands; read no old plan\n  --fix          repair only an empty launchd GITHUB_TOKEN connector in Claude\n                 settings; requires explicit owner approval with --yes; does\n                 not start the day\n  --yes          the owner approved changing Claude connector settings for\n                 --fix\n",
   "day history": "usage: careerbrew day history [-h] [--days N] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --days N    how many days back, today included (1-120, default 7)\n  --json      the steps and days, for an agent (a plugin's step names hidden\n              unless business data may show)\n",
   "day render": "usage: careerbrew day render [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "day end": "usage: careerbrew day end [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json      counts, ids, and the page path for an agent (never the draft\n              text)\n",

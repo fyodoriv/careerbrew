@@ -217,7 +217,7 @@ The first successful browser-page change poll invalidates live views once. It co
 
 Generated agent metadata uses one exclusive `.tmp` sibling per invocation; keep the descriptor until owned cleanup and exclude in-flight files from bulk vault scans (`test_issue_423_metadata_temp.py`). The path checks do not prevent concurrent replacement by another process under the same account, and this does not serialize deployer reads.
 
-Update-only checkout discovery shares a lookup only within that invocation and drops it before refresh. Never reuse discovery results across refreshes or later runs (`test_issue_426.py`).
+Update-only checkout discovery shares a lookup only within that invocation and drops it before refresh. Update-only may reuse a successful refresh for 30 minutes after rediscovery and local Git checks. A skip never renews the stamp. Never reuse discovery results across refreshes or later runs (`test_issue_426.py`).
 
 The Rust inventory gate checks source assignments against the staged Git index; stage new source paths and their assignments together.
 It also checks embedded code lines (an interpreter with `-c` or `-e`, in shell or

@@ -1,0 +1,101 @@
+"""A second update-only start can reuse a recent successful refresh."""
+
+import pytest
+
+from careerbrew import config, paths, plugins
+from careerbrew.workday import self_update, start
+from tests.unit.test_issue_260 import remote_with_clone
+
+
+@pytest.fixture
+def refresh_calls(monkeypatch, tmp_path):
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    _, checkout = remote_with_clone(tmp_path, "source")
+    monkeypatch.setattr(paths, "REPO_ROOT", checkout)
+    monkeypatch.setattr(config, "get", lambda key: ["careerbrew"] if key == "work_checkouts" else None)
+    monkeypatch.setattr(plugins, "installed", lambda: [])
+    monkeypatch.setattr(self_update, "declared_steps", lambda: [])
+    monkeypatch.setattr(self_update, "launcher_ready", lambda: True)
+    monkeypatch.setattr(self_update, "primary_agent_roots", lambda: {})
+    calls = []
+    refresh = start.refresh_one
+
+    def observe(top):
+        calls.append("fetch")
+        return refresh(top)
+
+    monkeypatch.setattr(start, "refresh_one", observe)
+    monkeypatch.setattr(self_update, "repair", lambda argv, cwd: calls.append(argv[0]) or True)
+    return calls
+
+
+def test_recent_success_skips_fetch_and_repairs(refresh_calls):
+    assert self_update.run()["ok"]
+    assert refresh_calls == ["fetch", "uv", "bash", "uv"]
+    refresh_calls.clear()
+    assert self_update.run()["ok"]
+    assert refresh_calls == []
+
+
+def test_skips_do_not_extend_the_window(refresh_calls, monkeypatch):
+    clock = [1000]
+    monkeypatch.setattr(self_update, "time", lambda: clock[0])
+    assert self_update.run()["ok"]
+    refresh_calls.clear()
+    clock[0] += 1799
+    assert self_update.run()["skipped_minutes_ago"] == 29
+    assert not refresh_calls
+    clock[0] += 1
+    assert self_update.run()["ok"]
+    assert refresh_calls == ["fetch", "uv", "bash", "uv"]
+
+
+def test_force_failure_invalidates_previous_success(refresh_calls, monkeypatch):
+    assert self_update.run()["ok"]
+    refresh_calls.clear()
+    monkeypatch.setattr(self_update, "repair", lambda argv, cwd: False)
+    assert not self_update.run(force=True)["ok"]
+    assert not self_update.run()["ok"]
+    assert refresh_calls == ["fetch", "fetch"]
+
+
+def test_local_changes_and_new_heads_force_refresh(refresh_calls):
+    from tests.unit.test_issue_260 import git
+
+    assert self_update.run()["ok"]
+    refresh_calls.clear()
+    checkout = paths.REPO_ROOT
+    (checkout / "README.md").write_text("edited\n")
+    assert not self_update.run()["ok"]
+    git(checkout, "commit", "-am", "local change")
+    git(checkout, "push")
+    assert self_update.run()["ok"]
+    git(checkout, "commit", "--allow-empty", "-m", "another change")
+    git(checkout, "push")
+    assert self_update.run()["ok"]
+    assert refresh_calls.count("fetch") == 3
+
+
+def test_update_only_prints_skip_age_and_accepts_force(refresh_calls, capsys):
+    import json
+
+    from careerbrew import cli
+
+    assert cli.main(["day", "start", "--update-only", "--force", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["ok"]
+    refresh_calls.clear()
+    assert cli.main(["day", "start", "--update-only"]) == 0
+    assert "refresh: skipped, passed 0 min ago" in capsys.readouterr().out
+    assert not refresh_calls
+
+
+def test_launcher_uses_one_stamp_owner_even_with_native_enabled(monkeypatch):
+    from careerbrew import cli
+
+    monkeypatch.setenv("CAREERBREW_NATIVE", "on")
+    monkeypatch.setenv("CAREERBREW_ROUTE_DAY_START", "native")
+    monkeypatch.setattr(cli, "_native_routes", lambda: {"day.start": "native"})
+    monkeypatch.setattr(cli, "NATIVE_BIN", paths.REPO_ROOT / "missing-binary")
+    monkeypatch.setattr(cli.events, "emit", lambda *args, **kwargs: pytest.fail("unexpected native dispatch"))
+    assert cli._native_route(["day", "start", "--update-only", "--json"]) is None
