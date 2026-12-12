@@ -1,7 +1,13 @@
 """The hosted gate workflow keeps the pins the gate's frozen fixtures need."""
 
+import fcntl
 import re
+import subprocess
+import sys
 from pathlib import Path
+
+import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/gate-part.yml"  # each part of ci.yml runs this workflow
@@ -47,7 +53,38 @@ def test_every_playwright_browser_install_has_a_time_limit_and_retries():
     # stuck first try runs once more.
     for name in ("gate-part.yml", "visual-pictures.yml"):
         text = (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
-        assert text.count("run: npx playwright install --with-deps chromium") == 2, name
-        assert text.count("timeout-minutes: 10") >= 2, name
-        assert "continue-on-error: true" in text, name
-        assert "if: steps.browser.outcome != 'success'" in text, name
+        jobs = yaml.safe_load(text)["jobs"]
+        steps = next(job["steps"] for job in jobs.values() if "steps" in job)
+        install = "npx playwright install --with-deps chromium"
+        first, retry = (i for i, step in enumerate(steps) if step.get("run") == install)
+        assert steps[first]["id"] == "browser"
+        assert steps[first]["continue-on-error"] is True
+        assert steps[first]["timeout-minutes"] == steps[retry]["timeout-minutes"] == 10
+        assert steps[retry]["if"] == "steps.browser.outcome != 'success'"
+        assert retry == first + 2, name
+        wait = steps[first + 1]
+        assert wait["if"] == "runner.os == 'Linux' && steps.browser.outcome != 'success'"
+        assert wait["run"] == "sudo timeout 120s python3 -I scripts/wait-for-apt.py"
+
+
+def test_apt_wait_blocks_until_the_existing_posix_lock_is_released(tmp_path):
+    lock_path = tmp_path / "lock"
+    script = ROOT / "scripts/wait-for-apt.py"
+    child = """from pathlib import Path
+import runpy, sys
+wait = runpy.run_path(sys.argv[1])["wait_for_apt"]
+print("ready", flush=True)
+wait(Path(sys.argv[2]))
+"""
+    with lock_path.open("wb") as held:
+        fcntl.lockf(held, fcntl.LOCK_EX)
+        process = subprocess.Popen([sys.executable, "-I", "-c", child, str(script), str(lock_path)], stdout=subprocess.PIPE, text=True)
+        try:
+            assert process.stdout is not None and process.stdout.readline() == "ready\n"
+            with pytest.raises(subprocess.TimeoutExpired):
+                process.wait(timeout=0.5)
+            fcntl.lockf(held, fcntl.LOCK_UN)
+            assert process.wait(timeout=10) == 0
+        finally:
+            process.kill()
+            process.wait()

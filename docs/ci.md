@@ -68,6 +68,11 @@ that `rust-toolchain.toml` pins, gitleaks (a pinned release with a checked
 SHA-256), and Playwright's Chromium. Then it runs the same two commands a
 contributor runs.
 
+The gate and visual-picture jobs give each Chromium install ten minutes and
+retry once. On Linux, a timed-out install can leave apt updating package lists.
+Before the retry, the job waits up to two minutes for apt to release its lock.
+If apt still holds it, the wait step fails. The macOS retry starts immediately.
+
 The uv step pins the exact Python version, because the frozen HTTP reference
 of the Rust capture tests holds it in a `Server` header
 (`tests/unit/test_hosted_ci.py` keeps the two equal). The uv cache is off, so
