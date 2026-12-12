@@ -262,7 +262,7 @@ uv run careerbrew data status          # encryption at rest: on, and how many fi
 uv run careerbrew data show settings.yaml   # also accepts private/settings.yaml; --keys shows only structure
 ```
 
-Data records in `private/` are encrypted at rest with the key in `~/.config/careerbrew/backup.key`; [the privacy guide](docs/privacy.md) lists plaintext exceptions. Keep keys, backup targets and sync bundles outside the data folder. If `data encrypt` finds a backup or sync bundle there, it stops before changing files; move the bundle outside first. Save the key in your password manager: without it neither the data nor the backups can be opened. If sealed data remains when the key is missing, careerbrew refuses to make a replacement; restore the original key ([docs/decisions/0007-encryption-at-rest.md](docs/decisions/0007-encryption-at-rest.md)).
+Data records in `private/` are encrypted at rest with the key in `~/.config/careerbrew/backup.key`; [the privacy guide](docs/privacy.md) lists plaintext exceptions. Keep keys, backup targets and sync bundles outside the data folder. If `data encrypt` finds a backup or sync bundle there, it stops before changing files; move the bundle outside first. To back up to restic, initialize each dedicated target with the same key and follow the [snapshot recovery steps](docs/privacy.md#backups). Save the key in your password manager: without it neither the data nor the backups can be opened. If sealed data remains when the key is missing, careerbrew refuses to make a replacement; restore the original key ([docs/decisions/0007-encryption-at-rest.md](docs/decisions/0007-encryption-at-rest.md)).
 
 In an agent (Claude Code, Codex), say "start careerbrew". The `careerbrew-start-session` skill runs the daily ritual.
 

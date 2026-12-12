@@ -11,14 +11,14 @@ import cryptography
 import pytest
 from cryptography.fernet import Fernet
 
-from careerbrew import backup, vault
+from careerbrew import keyfile, vault
 from tests.unit.test_rust_vault_interop import candidate as candidate
 from tests.unit.test_rust_vault_interop import invoke, output, same
 from tests.unit.test_rust_vault_interop import python_vault as python_vault
 
 ROOT = Path(__file__).resolve().parents[2]
 KEY = base64.urlsafe_b64encode(bytes(range(32)))
-SOURCE_SHA = "7bb21d65ddff8833ab8ec6496bd9034cc73bb1fa55cfd9193d14b762783a57ea"
+SOURCE_SHA = "29025cfec5ac5cfef4726a2b8b604c257ebdd7128df48c167a2b1c49626bf5f6"
 
 
 def fail(case):
@@ -123,7 +123,7 @@ def test_registered_decoder_matrix(candidate, home, tmp_path, monkeypatch):
     if hashlib.sha256(source.read_bytes()).hexdigest() != SOURCE_SHA or Path(vault.__file__).resolve() != source.resolve() or cryptography.__version__ != "50.0.2":
         fail("oracle identity")
     monkeypatch.setattr(vault, "_key", lambda: Fernet(KEY))
-    monkeypatch.setattr(backup, "key_path", lambda: tmp_path / "synthetic-key")
+    monkeypatch.setattr(keyfile, "key_path", lambda: tmp_path / "synthetic-key")
     binary = candidate
     bases = [vault.seal_bytes(data)[len(vault.MAGIC) :] for data in (b"", b"x" * 33)]
     cases = [base[:offset] + bytes([byte]) + base[offset:] for base in bases for offset in (0, 8) for byte in range(256)]

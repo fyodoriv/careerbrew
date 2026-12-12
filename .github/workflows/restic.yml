@@ -1,0 +1,45 @@
+name: Restic scratch restore
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/restic.yml"
+      - "crates/vault/**"
+      - "crates/cbcli/**"
+      - "src/careerbrew/backup.py"
+      - "src/careerbrew/snapshots.py"
+      - "tests/unit/test_restic_backup.py"
+      - "Cargo.lock"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  round-trip:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install restic 0.20.0 in the runner temp directory
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --location --retry 3 -o restic.bz2 https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_linux_amd64.bz2
+          echo '0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7  restic.bz2' | sha256sum --check
+          bunzip2 restic.bz2
+          chmod 700 restic
+      - name: Compare the restored scratch vault to its original files
+        env:
+          CAREERBREW_TEST_RESTIC: ${{ runner.temp }}/restic
+        run: cargo test --locked -p careerbrew-vault --test restic -- --ignored
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+          python-version: "3.12.16"
+      - name: Verify configured snapshot targets and corporate restore policy
+        env:
+          CAREERBREW_TEST_RESTIC: ${{ runner.temp }}/restic
+        run: |
+          cargo build --release --locked -p careerbrew-cli --bin careerbrew-restic --bin careerbrew-native
+          uv run --locked pytest -q tests/unit/test_restic_backup.py

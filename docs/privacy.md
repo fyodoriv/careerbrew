@@ -181,6 +181,14 @@ inbox id and `new`, `updated` or `decided` status (`test_issue_371.py`).
 
 ## Backups
 
+Vault encryption reads its existing data key directly through the key-file provider.
+
+Install restic 0.20.0 on the executable search path. Run `scripts/setup.sh` to build the native backup helper. To use snapshots, initialize each dedicated local target with `restic --repo <target> --password-file <external-vault-key-file> init`. Use the existing external vault key file. Targets without a restic repository still use the archive format.
+
+Run `careerbrew backup create`, then `careerbrew backup verify <snapshot-path>`. Creation verifies a restore before pruning. Each dedicated repository retains ten careerbrew snapshots, even when the file list changes.
+
+Use `careerbrew backup restore <snapshot-path> <new-folder>` under an existing parent. The snapshot path has the form `<repository>/snapshots/<full-id>`. Careerbrew validates the restored stage in place, excludes the source machine's role, applies destination role policy, and publishes the new folder with a rename.
+
 `careerbrew backup create` writes an encrypted, verified archive of `private/` (minus the cache) to every target in `private/settings.yaml` (default `~/Backups/careerbrew`), and keeps the last 10. Point a second target at an external drive, or at a synced drive on a personal machine only (a corporate machine refuses a cloud-synced target). Store the key in your password manager. Test a restore once: `careerbrew backup restore <file> /tmp/restore-test`.
 
 Out of careerbrew's control: company-managed Time Machine or MDM backups of the corporate machine. They are the company's own infrastructure; ask IT whether they cover the data folder.

@@ -91,6 +91,10 @@ __pycache__/
 !/crates/vault/src/cli.rs
 !/crates/vault/src/data.rs
 !/crates/vault/src/synthetic.rs
+!/crates/vault/tests/
+/crates/vault/tests/*
+!/crates/vault/tests/restic.rs
+!/crates/vault/src/restic.rs
 !/crates/vault/src/backup.rs
 !/crates/vault/src/sync.rs
 !/crates/vault/src/transfer.rs
@@ -155,6 +159,9 @@ __pycache__/
 !/crates/cbcli/Cargo.toml
 !/crates/cbcli/src/
 /crates/cbcli/src/*
+!/crates/cbcli/src/bin/
+/crates/cbcli/src/bin/*
+!/crates/cbcli/src/bin/careerbrew-restic.rs
 !/crates/cbcli/src/lib.rs
 !/crates/cbcli/src/main.rs
 !/crates/cbcli/src/registry.rs
