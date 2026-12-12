@@ -15,6 +15,9 @@ for r in alpha beta gamma; do
   mkdir -p "$SCRATCH/apps/$r"
   repo_git "$r" init -q
   printf '# Tasks\n\n## P1\n\n- [ ] A blocked one\n  - **ID**: blocked-1\n  - **Blocked**: owner step\n\n- [ ] The first open one\n  - **ID**: open-%s\n' "$r" >"$SCRATCH/apps/$r/TASKS.md"
+  if [[ "$r" == alpha ]]; then
+    printf '\n## P2\n\n- [ ] Sample\n  - **ID**: sample\n  - **Bet**: alpha\n' >>"$SCRATCH/apps/$r/TASKS.md"
+  fi
   repo_git "$r" add -f TASKS.md
 done
 commit alpha "2026-11-18T15:00+00:00" "feat: a synthetic feature"
@@ -53,7 +56,8 @@ refute "$(cb indie bet alpha)$(cb indie bet alpha --json)$(cb indie run --json)"
 cb config set work_session_cap 2 >/dev/null
 plan="$(cb indie run --json)"
 expect "$plan" '"sessions": ["alpha", "gamma"]' "untried bets: the one with recent outcomes first"
-expect "$plan" '"id": "open-alpha"' "the next action is the first unblocked task"
+expect "$plan" '"id": "sample"' "the active bet gets its own unblocked task first"
+expect "$plan" '"id": "open-beta"' "a bet without a match keeps queue order"
 refute "$plan" '"id": "blocked-1"' "a blocked task is never the next action"
 expect "$(cb work session open alpha --id sess-alpha)" "session sess-alpha opened" "the bet's session is a project session"
 cb work session ask sess-alpha "Ship the synthetic change?" >/dev/null

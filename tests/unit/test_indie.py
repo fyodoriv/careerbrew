@@ -104,6 +104,26 @@ def test_an_active_bet_gets_a_session_and_its_first_unblocked_task():
     assert top["next"]["id"] == "open-alpha" and top["next"]["priority"] == "P1"
 
 
+def test_active_bet_prefers_its_first_open_unblocked_task(apps):
+    indie.scan()
+    _activate("alpha")
+    queue = apps / "alpha" / "TASKS.md"
+    queue.write_text(
+        "## P0\n- [ ] Project work\n  - **ID**: general\n"
+        "- [x] Finished\n  - **ID**: finished\n  - **Bet**: alpha\n"
+        "- [ ] Another bet\n  - **ID**: other\n  - **Bet**: alpha-two\n"
+        "- [ ] Waiting\n  - **ID**: waiting\n  - **Bet**: alpha\n  - **Blocked by**: owner\n"
+        "## P1\n- [ ] First matching task\n  - **Bet**: alpha\n  - **ID**: sample\n"
+        "- [ ] Later matching task\n  - **ID**: later\n  - **Bet**: alpha\n",
+        encoding="utf-8",
+    )
+    action = _plan()["bets"][0]["next"]
+    assert action["id"] == "sample"
+    assert action["priority"] == "P1"
+    queue.write_text(queue.read_text(encoding="utf-8").replace("**Bet**: alpha\n", "**Bet**: beta\n"), encoding="utf-8")
+    assert _plan()["bets"][0]["next"]["id"] == "general"
+
+
 def test_the_plan_carries_the_attention_legend_and_no_name_colors():
     indie.scan()
     _activate("alpha")
@@ -413,3 +433,23 @@ def test_the_shipped_models_yaml_has_the_default_session_alias():
 
     known = models.session_models()
     assert known[str(config.DEFAULTS["indie_session_model"][0])].startswith("claude-")
+
+
+def test_declared_issue_queue_prefers_the_active_bet(tmp_path, monkeypatch):
+    import json
+    import subprocess
+
+    (tmp_path / "Agentfile.yaml").write_text("task_backend: github-issues\nrepo: example/project\n")
+    rows = [
+        {"number": 1, "body": "- **ID**: general", "labels": [{"name": "priority/P0"}]},
+        {"number": 2, "body": "- **ID**: waiting\n- **Bet**: sample", "labels": [{"name": "blocked"}]},
+        {"number": 3, "body": "- **ID**: sample-task\n- **Bet**: sample", "labels": [{"name": "priority/P1"}]},
+    ]
+
+    def read_issues(args, **kwargs):
+        assert any("repos/example/project/issues?" in arg for arg in args)
+        return subprocess.CompletedProcess(args, 0, json.dumps([rows]), "")
+
+    monkeypatch.setattr(subprocess, "run", read_issues)
+    assert indie.next_action({"path": str(tmp_path)}, "sample")["id"] == "sample-task"
+    assert indie.next_action({"path": str(tmp_path)}, "other")["id"] == "general"

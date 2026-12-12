@@ -332,7 +332,7 @@ def project(ident: str, b: dict[str, Any], at: datetime, refresh: bool = False, 
     vision = vision_goal(path) if exists else None
     out["goal"] = fact(b["goal"], "indie bet") if b.get("goal") else fact(vision[0], vision[1]) if vision else fact(why=f"no goal: careerbrew indie bet {ident} --goal '<next goal>', or a VISION.md")
     out["next"] = (
-        indie.next_action(b)
+        indie.next_action(b, ident if b.get("state") == "active" else "")
         if exists and tb["backend"] == "tasks-md"
         else {"kind": "task", "do": f"the top open issue with the tasks.md label ({tb['backend']})"}
         if exists

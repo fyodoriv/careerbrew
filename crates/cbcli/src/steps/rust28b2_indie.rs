@@ -263,7 +263,18 @@ fn outcomes_since(path: &str, since: &chrono::DateTime<chrono::FixedOffset>) -> 
 }
 
 /// `indie.next_action`: (kind, do).
-fn next_action(path: &str) -> Option<(&'static str, String)> {
+fn next_action(path: &str, bet: &str) -> Option<(&'static str, String)> {
+    // Python resolves declared task backends and reads GitHub issue queues.
+    if [
+        "Agentfile.yaml",
+        ".agents/tasks.config.yaml",
+        ".tasksmd.json",
+    ]
+    .iter()
+    .any(|name| Path::new(path).join(name).is_file())
+    {
+        return None;
+    }
     let Ok(bytes) = std::fs::read(format!("{path}/TASKS.md")) else {
         return Some((
             "plan",
@@ -282,12 +293,14 @@ fn next_action(path: &str) -> Option<(&'static str, String)> {
         id: String,
         line: usize,
         blocked: bool,
+        matches_bet: bool,
     }
+    let mut fallback = None;
     let mut task: Option<Task> = None;
     let lines = text.lines().chain(std::iter::once("- [ ] end"));
     for (n, line) in lines.enumerate() {
         let n = n + 1;
-        if line.starts_with("- [ ] ") && line.len() > 6 {
+        if line.starts_with("- ") || line.starts_with('#') {
             if let Some(t) = &task {
                 if !t.blocked {
                     let at = if t.id.is_empty() {
@@ -295,13 +308,18 @@ fn next_action(path: &str) -> Option<(&'static str, String)> {
                     } else {
                         t.id.clone()
                     };
-                    return Some(("task", format!("deliver task {at} in TASKS.md")));
+                    let action = ("task", format!("deliver task {at} in TASKS.md"));
+                    if t.matches_bet {
+                        return Some(action);
+                    }
+                    fallback.get_or_insert(action);
                 }
             }
-            task = Some(Task {
+            task = (line.starts_with("- [ ] ") && line.len() > 6).then(|| Task {
                 id: String::new(),
                 line: n,
                 blocked: false,
+                matches_bet: false,
             });
         } else if let Some(t) = task.as_mut().filter(|_| line.starts_with("  ")) {
             let rest = line.trim_start_matches(char::is_whitespace);
@@ -311,10 +329,18 @@ fn next_action(path: &str) -> Option<(&'static str, String)> {
                     t.id = id;
                 }
             }
+            if let Some(value) = rest.strip_prefix("- **Bet**:") {
+                if value.starts_with(char::is_whitespace) && value.split_whitespace().count() == 1 {
+                    t.matches_bet = value.trim() == bet;
+                }
+            }
             if rest.starts_with("- **Blocked**:") || rest.starts_with("- **Blocked by**:") {
                 t.blocked = true;
             }
         }
+    }
+    if fallback.is_some() {
+        return fallback;
     }
     Some((
         "plan",
@@ -601,7 +627,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 );
             }
             row.recent = recent;
-            let (kind, act) = next_action(&b.path)?;
+            let (kind, act) = next_action(&b.path, id)?;
             row.next_kind = kind;
             row.next_do = act;
         }

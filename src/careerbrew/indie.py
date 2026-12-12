@@ -374,27 +374,73 @@ def ucb(outcomes: float, hours: float, plays: int, total_plays: int, explore: fl
     return y / (y + 1) + explore * math.sqrt(math.log(total_plays + 1) / plays)
 
 
-def next_action(b: dict[str, Any]) -> dict[str, Any]:
-    """The first open, unblocked task in the repo's TASKS.md (id and priority only), or what to do when there is none."""
+def _issue_action(repo: str, ident: str) -> dict[str, Any]:
+    unavailable = {"kind": "plan", "do": "check the GitHub task queue for this bet"}
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+        return unavailable
+    try:
+        result = subprocess.run(
+            ["gh", "api", "--hostname", "github.com", "--paginate", "--slurp", f"repos/{repo}/issues?state=open&labels=tasks.md&per_page=100"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        )
+        pages = json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return unavailable
+    choices = []
+    for page in pages:
+        for issue in page:
+            labels = {label["name"] for label in issue["labels"]}
+            body = issue["body"] or ""
+            if "pull_request" in issue or "blocked" in labels or re.search(r"^- \*\*Blocked(?: by)?\*\*:", body, re.M):
+                continue
+            task = re.search(r"^- \*\*ID\*\*: ([a-zA-Z0-9_-]+)\s*$", body, re.M)
+            tag = re.search(r"^- \*\*Bet\*\*: (\S+)\s*$", body, re.M)
+            priority = next((f"P{i}" for i in range(4) if f"priority/P{i}" in labels), "")
+            number = issue["number"]
+            choices.append((not (tag and tag[1] == ident), priority or "Z", number, task[1] if task else str(number)))
+    if not choices:
+        return {"kind": "plan", "do": "no open unblocked issue: add the next task for this bet, or pause the bet"}
+    _, priority, number, task_id = min(choices)
+    return {"kind": "task", "id": task_id, "priority": "" if priority == "Z" else priority, "do": f"deliver task {task_id} in issue #{number}"}
+
+
+def next_action(b: dict[str, Any], ident: str) -> dict[str, Any]:
+    """Prefer the first unblocked task tagged for the bet, then the first unblocked project task."""
+    from .indie_dashboard import slug, task_backend
+
+    backend = task_backend(Path(b["path"]))
+    if backend["backend"] == "github-issues":
+        repo = backend["repo"] or "/".join(slug(b.get("origin", "")) or ())
+        return _issue_action(repo, ident)
     path = Path(b["path"]) / "TASKS.md"
     try:
         lines = path.read_text(encoding="utf-8").splitlines()  # a repo's own tracked task list, not a careerbrew data record
     except OSError:
         return {"kind": "plan", "do": "no TASKS.md: add the first task for this bet, with its hypothesis and measurement"}
+    fallback = None
     priority, task = "", None
     for n, line in enumerate([*lines, "- [ ] end"], 1):
         if m := _PRIORITY.match(line):
             priority = m.group(1)
-        if _TASK.match(line):
+        if line.startswith("- ") or line.startswith("#"):
             if task and not task["blocked"]:
-                return {"kind": "task", "id": task["id"], "priority": task["priority"], "line": task["line"], "do": f"deliver task {task['id'] or 'at line ' + str(task['line'])} in TASKS.md"}
-            task = {"id": "", "priority": priority, "line": n, "blocked": False}
+                action = {"kind": "task", "id": task["id"], "priority": task["priority"], "line": task["line"], "do": f"deliver task {task['id'] or 'at line ' + str(task['line'])} in TASKS.md"}
+                if task["bet"] == ident:
+                    return action
+                if fallback is None:
+                    fallback = action
+            task = {"id": "", "priority": priority, "line": n, "blocked": False, "bet": None} if _TASK.match(line) else None
         elif task and line.startswith("  "):
             if m := re.match(r"\s+- \*\*ID\*\*: (\S+)", line):
                 task["id"] = m.group(1)
+            if m := re.fullmatch(r"\s+- \*\*Bet\*\*:\s+(\S+)\s*", line):
+                task["bet"] = m.group(1)
             if re.match(r"\s+- \*\*Blocked( by)?\*\*:", line):
                 task["blocked"] = True
-    return {"kind": "plan", "do": "no open unblocked task: add the next task for this bet, or pause the bet"}
+    return fallback or {"kind": "plan", "do": "no open unblocked task: add the next task for this bet, or pause the bet"}
 
 
 def rank(at: datetime | None = None) -> list[dict[str, Any]]:
@@ -440,7 +486,7 @@ def rank(at: datetime | None = None) -> list[dict[str, Any]]:
                 row["reason"] = f"{got} outcome(s) in {round(hours, 1)} agent-hour(s) over {len(mine)} session(s)"
             else:
                 row["reason"] = f"not tried yet ({recent} outcome(s) in the last 28 days)"
-            row |= {"order": 1, "recent": recent, "next": next_action(b)}
+            row |= {"order": 1, "recent": recent, "next": next_action(b, ident)}
         scored.append(row)
     scored.sort(key=lambda r: (r["order"], r["score"] is not None, -(r["score"] or 0.0), -r.get("recent", 0), r["bet"]))
     slots = enablers = 0

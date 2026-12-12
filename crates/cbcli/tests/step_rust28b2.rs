@@ -438,7 +438,7 @@ fn indie_home(id: &'static str, settings: &'static str) -> Home {
         std::fs::create_dir_all(root.join("apps/.hidden/.git")).unwrap();
         std::fs::write(
             root.join("apps/alpha/TASKS.md"),
-            "# Tasks\n\n## P0\n\n- [ ] blocked one\n  - **ID**: a-1\n  - **Blocked by**: a-0\n\n## P1\n\n- [ ] open one\n  - **ID**: a-2\n",
+            "# Tasks\n\n## P0\n\n- [ ] blocked one\n  - **ID**: a-1\n  - **Blocked by**: a-0\n\n## P1\n\n- [ ] open one\n  - **ID**: a-2\n- [ ] tagged one\n  - **ID**: a-3\n  - **Bet**: alpha\n",
         )
         .unwrap();
         std::fs::write(root.join("apps/tools/TASKS.md"), "- [ ] no id\n").unwrap();
