@@ -31,7 +31,7 @@ from typing import Any
 
 import yaml
 
-from .. import calendar, events, paths, store
+from .. import calendar, config, events, paths, store
 from ..tutor import cards
 from ..tutor import engine as tutor
 from . import strategy
@@ -43,7 +43,7 @@ PIVOT_FACTOR = 2.0  # pivot: worse than 2x better
 HOURS_PER_WEEK = 6.0  # the planned pace
 CAP_HOURS_WEEK = 8.0  # never plan more than this
 KINDS = ("apply", "referral", "research", "prep", "interview", "negotiate", "other")
-FUNNEL = ("applied", "screen", "onsite", "offer")
+FUNNEL = config.JOB_FUNNEL
 # Leading pivot lines, pre-registered (US-116): (id, week from which it counts, the rule in plain words).
 EARLY_LINES = (
     ("over-cap", 1, f"two weeks in a row over {CAP_HOURS_WEEK:g} h: cut scope, do not add hours"),
@@ -459,8 +459,50 @@ PHASES: list[tuple[range, str, str, list[tuple[float, str, str]]]] = [
 ]
 
 
+def _saved_funnel() -> dict[str, int]:
+    counts = config.get("jobs_last_funnel")
+    if counts == []:
+        return {}
+    if not isinstance(counts, list) or len(counts) != len(FUNNEL) or not all(type(n) is int and 0 <= n <= 999_999_999 for n in counts) or counts != sorted(counts, reverse=True):
+        raise SearchError("jobs_last_funnel needs four non-increasing stage counts")
+    return dict(zip(FUNNEL, counts, strict=True))
+
+
+def stage_rates(counts: dict[str, int]) -> dict[str, float | None]:
+    return {f"{a}-to-{b}": counts[b] / counts[a] if counts[a] else None for a, b in zip(FUNNEL, FUNNEL[1:], strict=False)}
+
+
+def _lowest_stage(counts: dict[str, int]) -> str | None:
+    rates = [(rate, stage) for stage, rate in stage_rates(counts).items() if rate is not None and rate < 1]
+    return min(rates, key=lambda item: item[0])[1] if rates else None
+
+
+def funnel_comparison() -> dict[str, Any]:
+    since = _started()
+    baseline = _saved_funnel() or funnel(before=since)
+    current = funnel(since)
+    return {"focus_stage": _lowest_stage(baseline), "baseline": baseline, "current": current, "baseline_rates": stage_rates(baseline), "current_rates": stage_rates(current)}
+
+
+def _practice_blocks() -> list[tuple[float, str, str]]:
+    areas = config.get("jobs_weakest_first")
+    if not isinstance(areas, list) or any(area not in config.JOB_DRILL_AREAS for area in areas) or len(set(areas)) != len(areas):
+        raise SearchError("jobs_weakest_first needs distinct drill areas")
+    blocks = []
+    if areas:
+        command = "careerbrew exercises list" if areas[0] == "coding" else "careerbrew ops mode interview/practice"
+        blocks.append((0.75, f"{areas[0]} drill: practice your weakest area", command))
+    saved = _saved_funnel()
+    stage = _lowest_stage(saved) if saved else None
+    if stage:
+        task = {"applied-to-screen": "rehearse a targeted application pitch", "screen-to-onsite": "rehearse a recruiter call", "onsite-to-offer": "rehearse an onsite interview"}[stage]
+        blocks.append((0.25, f"{stage}: {task}", "careerbrew ops mode interview/practice"))
+    return blocks
+
+
 def build_plan(start_day: str | None = None) -> dict[str, Any]:
     """The dated week plan (13 weeks: 3x faster than the baseline), saved to the private data folder."""
+    practice = _practice_blocks()
     if start_day:
         start(start_day)
     elif not settings()["started"]:
@@ -469,9 +511,13 @@ def build_plan(start_day: str | None = None) -> dict[str, Any]:
     since = _started()
     weeks = []
     for phase_weeks, phase, outcome, steps in PHASES:
+        blocks = steps + DAILY
+        if practice:
+            card_hours = DAILY[0][0] - sum(hours for hours, _, _ in practice)
+            cards_step = (card_hours, f"cards: {card_hours * 60:g} min of spaced retrieval across the week (mixed topics)", DAILY[0][2])
+            blocks = practice + steps + [cards_step, *DAILY[1:]]
+        hours = round(sum(h for h, _, _ in blocks), 2)
         for n in phase_weeks:
-            blocks = steps + DAILY
-            hours = round(sum(h for h, _, _ in blocks), 2)
             lo = since + timedelta(days=7 * (n - 1))
             weeks.append(
                 {

@@ -21,6 +21,16 @@ page="$(cb jobs plan)"
 expect "$page" "job-search-plan: ok" "the plan ends with a run page"
 expect "$page" "against the baseline" "the run page shows the change against the baseline"
 
+# Both owner settings reach the saved plan and the run page.
+cb config set jobs_weakest_first coding,behavioral,system-design >/dev/null
+cb config set jobs_last_funnel 40,20,2,1 >/dev/null
+plan="$(cb jobs plan --json)"
+"$ROOT/.venv/bin/python" -c 'import json,sys; assert all(w["steps"][0]["do"].startswith("coding drill") for w in json.load(sys.stdin)["weeks"])' <<<"$plan" || fail "coding must get the first drill every week"
+expect "$plan" "rehearse a recruiter call" "screen-to-onsite has the lowest pass rate"
+cb jobs plan >/dev/null
+expect "$(cb report latest)" "coding drill" "the run page shows the first drill"
+expect "$(cb jobs metric funnel --json)" '"screen-to-onsite": 0.1' "compare stage rates with the saved last search"
+
 # 3. Hours: the owner's log plus careerbrew's own clocks (a timed drill attempt).
 cb jobs hours 2 --kind apply --date 2026-11-30 >/dev/null
 cb jobs hours 1.5 --kind referral --date 2026-12-08 >/dev/null

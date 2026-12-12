@@ -184,6 +184,10 @@ uv run careerbrew ops install         # career-ops, the job-search engine career
 uv run careerbrew ops run scan        # any career-ops script; `ops mode oferta` prints an agent mode
 uv run careerbrew jobs strategy        # the season plan from your career-ops reports -> private/out/strategy.md
 uv run careerbrew jobs choose 001 target   # you choose a career-ops report for a tier; careerbrew never chooses
+# Optional: move 45 min of weekly card time to the first skill and 15 min to the lowest-converting stage.
+uv run careerbrew config set jobs_weakest_first coding,system-design,behavioral
+uv run careerbrew config set jobs_last_funnel 40,20,2,1  # synthetic counts: applied, screen, onsite, offer
+uv run careerbrew jobs metric funnel --json  # current and baseline counts and pass rates for each stage
 uv run careerbrew jobs plan            # the dated 13-week search plan (at most 8 h a week) and its run page
 uv run careerbrew jobs week            # hours, funnel and practice against your last search, with pivot lines; a saved job-switch plan sets the target
 uv run careerbrew jobs metric hours-per-offer   # one number; the last line is the number (for indie measure)

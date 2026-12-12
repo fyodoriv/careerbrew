@@ -45,6 +45,8 @@ enum P {
 /// `DEFAULTS` before the generated `time_baseline_*` keys: key, default,
 /// validator, help, in insertion order.
 const DEFAULTS: &[(&str, D, P, &str)] = &[
+    ("jobs_weakest_first", D::Strs(&[]), P::Delegated, "drill areas in priority order: coding, system-design, behavioral (comma-separated)"),
+    ("jobs_last_funnel", D::Strs(&[]), P::Delegated, "last search counts in order: applied, screen, onsite, offer (comma-separated)"),
     ("ladder", D::Str("generic-swe"), P::Text, "promotion ladder id (a company plugin sets its own)"),
     ("target_level", D::Str("senior"), P::Text, "the level you are working toward, a level of the ladder"),
     ("work_start", D::Str("09:00"), P::Hhmm, "work day start, local time"),

@@ -2,10 +2,11 @@
 
 import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from careerbrew import events, store, telemetry
+from careerbrew import config, events, runs, store, telemetry
 from careerbrew.jobs import search, strategy
 
 START = "2026-11-30"
@@ -24,6 +25,44 @@ def test_the_plan_is_13_dated_weeks_under_the_cap_and_3x_faster():
     assert {w["phase"] for w in plan["weeks"]} == {"positioning", "target list", "applications and referrals", "interview loops", "negotiation"}
     assert all(w["outcome"] and all(s["command"].startswith("careerbrew ") for s in w["steps"]) for w in plan["weeks"])
     assert search.plan() == plan, "the plan is saved in the private data folder"
+
+
+@pytest.mark.parametrize("area", config.JOB_DRILL_AREAS)
+def test_first_drill_and_recruiter_practice_fit_every_original_week(area):
+    original = search.build_plan(START)
+    config.set_value("jobs_weakest_first", area)
+    config.set_value("jobs_last_funnel", "40,20,2,1")
+    plan = search.build_plan()
+    for week, old in zip(plan["weeks"], original["weeks"], strict=True):
+        first, stage = week["steps"][:2]
+        assert first["do"].startswith(area + " drill") and first["hours"] > 0
+        assert stage["do"] == "screen-to-onsite: rehearse a recruiter call" and stage["hours"] > 0
+        assert sum(step["hours"] for step in week["steps"]) == old["hours"] == week["hours"]
+    assert runs.search_plan(plan).next[0].label.startswith(area + " drill")
+
+
+@pytest.mark.parametrize(("counts", "stage"), [("20,2,1,1", "applied-to-screen"), ("20,10,8,1", "onsite-to-offer"), ("4,2,1,1", "applied-to-screen"), ("4,0,0,0", "applied-to-screen"), ("0,0,0,0", None), ("4,4,4,4", None)])
+def test_funnel_only_targets_one_measured_loss(counts, stage):
+    config.set_value("jobs_last_funnel", counts)
+    steps = search.build_plan(START)["weeks"][0]["steps"]
+    practices = [step for step in steps if ": rehearse" in step["do"]]
+    assert [step["do"].split(":")[0] for step in practices] == ([stage] if stage else [])
+
+
+@pytest.mark.parametrize(("key", "bad"), [("jobs_weakest_first", "coding,coding"), ("jobs_weakest_first", "unknown"), ("jobs_last_funnel", "1,2,0,0"), ("jobs_last_funnel", "1,0,-1,0"), ("jobs_last_funnel", "1,0")])
+def test_invalid_practice_settings_do_not_change_the_plan(key, bad):
+    with pytest.raises(ValueError):
+        config.set_value(key, bad)
+    assert config.get(key) == []
+
+
+def test_comparison_distinguishes_zero_passes_from_no_entries():
+    search.start(START)
+    config.set_value("jobs_last_funnel", "40,20,2,1")
+    _apps(("sample", "screen", "2026-12-01T10:00:00+00:00"))
+    comparison = search.funnel_comparison()
+    assert comparison["baseline_rates"]["screen-to-onsite"] == 0.1
+    assert comparison["current_rates"] == {"applied-to-screen": 1.0, "screen-to-onsite": 0, "onsite-to-offer": None}
 
 
 def test_hours_add_the_owners_log_and_careerbrews_clocks():
@@ -126,7 +165,7 @@ def test_metric_names_are_the_cli_choices_and_unknown_is_refused():
     from careerbrew import actions
 
     (row,) = [r for r in actions.catalog() if r["name"] == "jobs.metric"]
-    assert next(x["choices"] for x in row["args"] if x["name"] == "name") == list(search.METRICS)
+    assert next(x["choices"] for x in row["args"] if x["name"] == "name") == [*search.METRICS, "funnel"]
     with pytest.raises(search.SearchError):
         search.metric("salary")
 
@@ -310,3 +349,20 @@ def center_target_total():
     from careerbrew.jobs import center
 
     return center.build(date(2027, 3, 8))["hours"]["target_total"]
+
+
+def test_catalog_successor_adds_only_the_funnel_choice():
+    from careerbrew import actions
+
+    fixtures = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
+    old = json.loads((fixtures / "actions-reference-career-ops-trim-v14.json").read_text())
+    metric = next(action for action in old if action["name"] == "jobs.metric")
+    next(arg for arg in metric["args"] if arg["name"] == "name")["choices"].append("funnel")
+    new = json.loads((fixtures / "actions-reference-job-plan-v15.json").read_text())
+    assert new == old == json.loads(json.dumps(actions.catalog()))
+    http = json.loads((fixtures / "http-reference-career-ops-trim-v14.json").read_text())
+    for index in (0, 4):
+        row = http[index]
+        row["body"]["actions"] = new
+        row["headers"]["content-length"] = str(len(json.dumps(row["body"]).encode()))
+    assert http == json.loads((fixtures / "http-reference-job-plan-v15.json").read_text())
