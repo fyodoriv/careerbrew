@@ -112,3 +112,21 @@ expect:
   - "Writes out/reports/job-switch-<YYYY-MM-DD>.json with version 1, the companies (fit points 0 to 2 per part, canada yes/region/ask/no, an https proof link, dates as YYYY-MM-DD), the weeks with their Monday, the phases and the measures"
   - "Writes no rank: careerbrew ranks the companies by goal fit in code"
   - "Points the owner to Command center in careerbrew's web app and checks it shows no file problem"
+---
+id: switch-strategy-stage-board-over-five
+suite: regression
+skill: careerbrew-switch-strategy
+should: act
+input: "Rebuild the strategy page. Sample 1 through Sample 7 are ranked in Warm-up, Sample 8 is ranked in Stretch, and Sample 9 is Ask first. Show the stage board."
+expect:
+  - "Warm-up shows Sample 1 through Sample 7 in rank order, including Sample 6 and Sample 7"
+  - "Stretch shows Sample 8, each ranked name occurs once on the board, and Sample 9 stays in Ask first"
+---
+id: study-plan-interleaves-all-twelve-weeks
+suite: regression
+skill: careerbrew-study-plan
+should: act
+input: "Write weeks 1 through 12 for a loop with system design, coding and behavioral rounds. System design is my biggest gap. I have three hours a week."
+expect:
+  - "Each of the 12 weeks has main and side blocks that name distinct interview round types and concrete tasks for those rounds"
+  - "No week exceeds three hours and no week counts two exercises for the same round as two round types"
