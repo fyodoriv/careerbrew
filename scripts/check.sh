@@ -71,7 +71,7 @@ step_key() { # step_key <name>: set k to one step's cache key, from its inputs (
 # The filter is this run's only: a test that runs check.sh in a scratch repo
 # must not inherit it (export -n keeps the value here, hides it from children).
 steps_filter="${CHECK_STEPS:-}" only=" ${steps_filter//,/ } " seen=" "
-export -n CHECK_STEPS
+export -n CHECK_STEPS RUST_TEST_GROUP
 step() {
   # step <name> <command...>: run, time, and log one gate step; skip it on a cache hit.
   name="$1"; shift
@@ -139,7 +139,21 @@ fi
 if [ -f Cargo.toml ]; then
   step rust-fmt cargo fmt --all --check
   step rust-clippy cargo clippy --all-targets -- -D warnings
-  step rust-test cargo test --all
+  # Integration tests call binaries from sibling packages. Build those in each split checkout.
+  rust_tests() {
+    case "${RUST_TEST_GROUP:-}" in
+      "") cargo test --all ;;
+      xtask) cargo build --workspace --bins && cargo test -p careerbrew-xtask ;;
+      new-user | workspace-rest)
+        local filter=(new_user)
+        if [ "$RUST_TEST_GROUP" = workspace-rest ]; then filter=(--skip "${filter[@]}"); fi
+        cargo build -p careerbrew-xtask --bins &&
+          cargo test --workspace --exclude careerbrew-xtask -- "${filter[@]}"
+        ;;
+      *) echo "Unknown RUST_TEST_GROUP" >&2; return 1 ;;
+    esac
+  }
+  step rust-test rust_tests
   step rust-inventory cargo xtask migration inventory --check
   # The policy crate's library does no IO (rust-04d; docs/rust-migration.md, rust-04 "Ownership split").
   step rust-policy-io uv run --quiet python -I scripts/policy-no-io.py

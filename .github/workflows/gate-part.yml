@@ -15,6 +15,10 @@ on:
         description: the gate steps this part runs (CHECK_STEPS)
         type: string
         required: true
+      rust_group:
+        description: Linux Rust package group (empty runs the full workspace)
+        type: string
+        default: ""
       shard:
         description: the e2e share i/n (E2E_SHARD), empty when the part runs no e2e
         type: string
@@ -129,6 +133,7 @@ jobs:
       - name: Gate part (scripts/check.sh)
         env:
           CHECK_STEPS: ${{ inputs.steps }}
+          RUST_TEST_GROUP: ${{ inputs.rust_group }}
           E2E_SHARD: ${{ inputs.shard }}
           # xtask/tests/resources.rs appends its calibration lines here (docs/rust-migration.md).
           CAREERBREW_RESOURCES_RECORD: ${{ runner.temp }}/resources-calibration.txt

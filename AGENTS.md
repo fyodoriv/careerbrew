@@ -547,7 +547,9 @@ image; do not infer faint text from a difference image.
 Normal web unit tests bound their file-worker pool to one or two available CPUs
 in vite.config.ts. Keep waits and assertions unchanged when calibrating load.
 Use `UNIT_JOBS=2 E2E_JOBS=2 CHECK_EVALS=1 heavy-run scripts/check.sh` for the full gate on
-this Mac; that invocation does not change the E2E runner default.
+this Mac; that invocation does not change the E2E runner default. Scratch gate
+tests set their own eval mode. Scratch checkup tests that supply a fake gh
+must keep shell startup files from replacing the fixture PATH.
 
 Sent PM learning must run even when a watcher cycle adds no result rows. Slack
 edits already replace encrypted feed originals; use their created local day.

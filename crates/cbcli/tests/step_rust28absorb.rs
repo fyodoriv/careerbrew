@@ -193,7 +193,7 @@ fn work_linkedin_since_line() {
         cli: &[],
         files: &[ZONE, PLAIN],
     });
-    // A local model on the machine would write the intro on one side only.
+    // This case compares date handling. The answering-model case uses a fixture server.
     with_env(&mut h, "CAREERBREW_LLM", "off");
     for since in ["soon", "2026-13-01", "2026-02-30", "26-01-01"] {
         assert_same(
