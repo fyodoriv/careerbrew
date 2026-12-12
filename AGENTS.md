@@ -82,6 +82,8 @@ See the [command reference](docs/agent-commands.md) for migration, measurement, 
 
 For a failure, search [troubleshooting and past fixes](docs/agent-gotchas.md) by symptom, test name, or issue number. This reference also covers hook setup, proposal identity, and host-specific fixtures.
 
+Draft PRs run Linux only. Mark ready to get macOS. Use one manual repro run per branch ([`docs/ci.md`](docs/ci.md)).
+
 ## Delivery
 
 1. Branch `type/short-description` from `main`.
