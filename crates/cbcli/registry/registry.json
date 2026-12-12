@@ -2,7 +2,7 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 263
+  "rows": 264
  },
  "notes": {
   "terminal_only": {
@@ -38,6 +38,7 @@
    "day.end": "stops careerbrew's loops for the day and writes tomorrow's handoff",
    "day.send": "sends the PM update (Slack, or an email draft)",
    "day.start": "fast-forwards clean checkouts; with --fix, changes Claude GitHub connector authentication to a connection-time helper (no GitHub token is saved)",
+   "plugin.update": "replaces an installed plugin with another signed release",
    "plugin.add": "installs a plugin (with --allow-exec its commands can run on this machine)",
    "data.encrypt": "re-encrypts every data file",
    "sync.export": "writes an encrypted bundle of your data",
@@ -5652,11 +5653,52 @@
      "many": false,
      "help": "",
      "default": null
+    },
+    {
+     "name": "signer",
+     "flag": "--signer",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "SSH public key or allowed-signers file for a source ending in @<tag>",
+     "default": null
     }
    ],
    "ui": true,
    "terminal_only": null,
    "confirm": "installs a plugin (with --allow-exec its commands can run on this machine)",
+   "agent_note": null
+  },
+  {
+   "name": "plugin.update",
+   "command": "careerbrew plugin update",
+   "help": "install another signed release of a pinned plugin",
+   "args": [
+    {
+     "name": "name",
+     "flag": null,
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "",
+     "default": null
+    },
+    {
+     "name": "tag",
+     "flag": null,
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": "replaces an installed plugin with another signed release",
    "agent_note": null
   },
   {
@@ -9431,8 +9473,9 @@
   "backup create": "usage: careerbrew backup create [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "backup verify": "usage: careerbrew backup verify [-h] [file]\n\npositional arguments:\n  file\n\noptions:\n  -h, --help  show this help message and exit\n",
   "backup restore": "usage: careerbrew backup restore [-h] file dest\n\npositional arguments:\n  file\n  dest\n\noptions:\n  -h, --help  show this help message and exit\n",
-  "plugin": "usage: careerbrew plugin [-h] {add,remove,list,refresh,new,verify} ...\n\npositional arguments:\n  {add,remove,list,refresh,new,verify}\n    add                 install a plugin from a folder or git URL\n    remove              uninstall a plugin\n    list                list plugins and the merged policy\n    refresh             reinstall every plugin from its folder or URL after\n                        you edit it\n    new                 create, install, and connect a plugin for a new job in\n                        one step\n    verify              detect changed plugin files\n\noptions:\n  -h, --help            show this help message and exit\n",
-  "plugin add": "usage: careerbrew plugin add [-h] [--allow-exec] source\n\npositional arguments:\n  source\n\noptions:\n  -h, --help    show this help message and exit\n  --allow-exec\n",
+  "plugin": "usage: careerbrew plugin [-h] {add,update,remove,list,refresh,new,verify} ...\n\npositional arguments:\n  {add,update,remove,list,refresh,new,verify}\n    add                 install a plugin from a folder or git URL\n    update              install another signed release of a pinned plugin\n    remove              uninstall a plugin\n    list                list plugins and the merged policy\n    refresh             reinstall every plugin from its folder or URL after\n                        you edit it\n    new                 create, install, and connect a plugin for a new job in\n                        one step\n    verify              detect changed plugin files\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "plugin add": "usage: careerbrew plugin add [-h] [--allow-exec] [--signer SIGNER] source\n\npositional arguments:\n  source\n\noptions:\n  -h, --help       show this help message and exit\n  --allow-exec\n  --signer SIGNER  SSH public key or allowed-signers file for a source ending\n                   in @<tag>\n",
+  "plugin update": "usage: careerbrew plugin update [-h] name tag\n\npositional arguments:\n  name\n  tag\n\noptions:\n  -h, --help  show this help message and exit\n",
   "plugin remove": "usage: careerbrew plugin remove [-h] [--purge-data] name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help    show this help message and exit\n  --purge-data\n",
   "plugin list": "usage: careerbrew plugin list [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "plugin refresh": "usage: careerbrew plugin refresh [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",

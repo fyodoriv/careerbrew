@@ -1370,6 +1370,9 @@ pub fn refresh() -> Result<Vec<String>> {
     let order = refresh_order(&lock);
     for name in &order {
         let entry = &value::get(&lock, "plugins").unwrap()[name];
+        if value::get(entry, "tag").is_some() {
+            return Err(error("signed release requires careerbrew plugin refresh"));
+        }
         let local = value::get(entry, "local_path")
             .and_then(Value::as_str)
             .filter(|path| !path.is_empty());

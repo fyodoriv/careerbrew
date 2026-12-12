@@ -158,8 +158,12 @@ pub fn cmd_plugin_list() -> Result<String> {
             .and_then(Value::as_object)
             .map(|items| items.keys().cloned().collect::<Vec<_>>().join(","))
             .unwrap_or_default();
+        let tag = value::get(&plugin.entry, "tag")
+            .and_then(Value::as_str)
+            .map(|tag| format!(" tag={tag}"))
+            .unwrap_or_default();
         out.push_str(&format!(
-            "{:<16} {:<8} provides={} exec={}\n",
+            "{:<16} {:<8} provides={} exec={}{tag}\n",
             plugin.name,
             value::text(value::get(&plugin.manifest, "version")),
             provides,

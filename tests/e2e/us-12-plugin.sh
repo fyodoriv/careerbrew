@@ -4,6 +4,8 @@ source "$(dirname "$0")/lib.sh"
 cb init >/dev/null
 cp -R "$FIX/plugin-acme" "$SCRATCH/plugin-acme"
 expect "$(cb plugin add "$SCRATCH/plugin-acme")" "added plugin acme 1.0.0 (plugin:acme), exec_allowed=False" "add"
+if out="$(cb plugin update acme v2 2>&1)"; then fail "unsigned install accepted a release update"; fi
+expect "$out" "install it with --signer first" "update requires a signed install"
 out="$(cb plugin list)"
 expect "$out" "acme" "listed"
 expect "$out" '"allowed_routes": ["local"]' "policy merged"

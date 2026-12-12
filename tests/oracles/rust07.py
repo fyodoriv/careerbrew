@@ -645,7 +645,7 @@ def _cli_handlers_with_deployer(base: Path) -> dict[str, Any]:
 
     invoke("init", cli.cmd_init, types.SimpleNamespace())
     source = _write_plugin(w.base / "source")
-    invoke("plugin-add", cli.cmd_plugin_add, types.SimpleNamespace(source=str(source), allow_exec=True))
+    invoke("plugin-add", cli.cmd_plugin_add, types.SimpleNamespace(source=str(source), allow_exec=True, signer=None))
     invoke("plugin-list", cli.cmd_plugin_list, types.SimpleNamespace())
     invoke("plugin-verify", cli.cmd_plugin_verify, types.SimpleNamespace())
     invoke("machine-set", cli.cmd_machine_set, types.SimpleNamespace(role="corporate", label="work"))

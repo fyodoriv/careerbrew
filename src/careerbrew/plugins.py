@@ -316,10 +316,70 @@ def _fetch(source: str, dest: Path) -> None:
         raise PluginError(f"could not clone plugin source (fix: check the URL and your git access): {res.stderr.strip()[:200]}")
 
 
-def add(source: str, allow_exec: bool = False) -> dict[str, Any]:
-    staging = plugins_dir() / ".staging"
-    shutil.rmtree(staging, ignore_errors=True)
-    _fetch(source, staging)
+def _fetch_release(source: str, tag: str, signer: str, dest: Path, scratch: Path) -> dict[str, str]:
+    """Fetch one tag, verify its signed name and check out exactly that object."""
+    failure = "release verification failed (fix: supply an SSH-signed tag and its trusted public key or allowed-signers file)"
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", tag):
+        raise PluginError(failure)
+    key = re.fullmatch(r"((?:ssh-|ecdsa-|sk-)[^\s]+ [A-Za-z0-9+/]+=*)(?: [^\r\n]*)?", signer)
+    if key:
+        signer_path = scratch / "allowed_signers"
+        signer_path.write_text("release " + key[1] + "\n")
+        signer = key[1]
+    else:
+        signer_path = Path(signer).expanduser().resolve()
+        if not signer_path.is_file():
+            raise PluginError(failure)
+        signer = str(signer_path)
+
+    def git(*args: str) -> subprocess.CompletedProcess[bytes]:
+        result = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args], cwd=dest, capture_output=True, env={**os.environ, "LC_ALL": "C", "GIT_NO_REPLACE_OBJECTS": "1"})
+        if result.returncode:
+            raise PluginError(failure)
+        return result
+
+    dest.mkdir()
+    ref = f"refs/tags/{tag}"
+    git("check-ref-format", ref)
+    git("init", "--quiet")
+    git("-c", "protocol.allow=never", "-c", "protocol.file.allow=always", "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always", "fetch", "--depth=1", "--no-tags", "--", source, f"{ref}:{ref}")
+    fields = git("for-each-ref", "--format=%(objecttype)%00%(tag)%00%(objectname)", ref).stdout.rstrip().split(b"\0")
+    if len(fields) != 3 or fields[:2] != [b"tag", tag.encode()]:
+        raise PluginError(failure)
+    oid = fields[2].decode("ascii")
+    verified = git("-c", f"gpg.ssh.allowedSignersFile={signer_path}", "-c", "gpg.openpgp.program=false", "-c", "gpg.x509.program=false", "-c", "gpg.ssh.program=ssh-keygen", "verify-tag", oid)
+    fingerprint = re.search(rb'^Good "git" signature for [^\r\n]+ with [^\s]+ key (SHA256:[A-Za-z0-9+/]+)$', verified.stderr, re.MULTILINE)
+    if not fingerprint:
+        raise PluginError(failure)
+    git("checkout", "--detach", oid + "^{commit}")
+    shutil.rmtree(dest / ".git")
+    return {"tag": tag, "tag_oid": oid, "signer": signer, "signer_fingerprint": fingerprint[1].decode("ascii")}
+
+
+def add(source: str, allow_exec: bool = False, *, signer: str | None = None) -> dict[str, Any]:
+    if signer is None:
+        return _install(source, allow_exec)
+    url, separator, tag = source.rpartition("@")
+    if not separator or not url:
+        raise PluginError("missing release tag (fix: use <git-url>@<tag> with --signer)")
+    return _install(url, allow_exec, tag=tag, signer=signer)
+
+
+def _install(source: str, allow_exec: bool, *, tag: str = "", signer: str | None = None, expected_name: str | None = None, expected_oid: str | None = None) -> dict[str, Any]:
+    with tempfile.TemporaryDirectory(dir=plugins_dir()) as temporary:
+        scratch = Path(temporary)
+        staging = scratch / "plugin"
+        release = {}
+        if signer is None:
+            _fetch(source, staging)
+        else:
+            release = _fetch_release(source, tag, signer, staging, scratch)
+            if expected_oid and release["tag_oid"] != expected_oid:
+                raise PluginError("installed release tag moved (fix: choose a new signed tag with plugin update)")
+        return _install_staged(source, allow_exec, staging, release, expected_name)
+
+
+def _install_staged(source: str, allow_exec: bool, staging: Path, release: dict[str, str], expected_name: str | None) -> dict[str, Any]:
     manifest_path = staging / MANIFEST
     if not manifest_path.exists():
         shutil.rmtree(staging, ignore_errors=True)
@@ -330,6 +390,8 @@ def add(source: str, allow_exec: bool = False) -> dict[str, Any]:
         shutil.rmtree(staging, ignore_errors=True)
         raise
     name = manifest["name"]
+    if expected_name and name != expected_name:
+        raise PluginError("release names a different plugin (fix: select a tag of the installed plugin)")
     lock = _lock()
     base = manifest.get("extends")
     if base and base not in lock["plugins"]:
@@ -368,9 +430,10 @@ def add(source: str, allow_exec: bool = False) -> dict[str, Any]:
     lock["plugins"][name] = {
         "name": name,
         "version": str(manifest["version"]),
-        "source": source if not Path(source).expanduser().is_dir() else "local-folder",
+        **release,
+        "source": source if release or not Path(source).expanduser().is_dir() else "local-folder",
         # The folder stays in the private lock only, so `plugin refresh` can reinstall without printing it.
-        "local_path": str(Path(source).expanduser().resolve()) if Path(source).expanduser().is_dir() else None,
+        "local_path": str(Path(source).expanduser().resolve()) if not release and Path(source).expanduser().is_dir() else None,
         "tree_sha256": tree_hash(dest),
         "installed_at": now_iso,
         # kept across `plugin refresh`, so setup time (US-22) is measured from the first install
@@ -454,6 +517,13 @@ def purge_origin(origin: str) -> int:
     return n
 
 
+def update(name: str, tag: str) -> dict[str, Any]:
+    entry = _lock()["plugins"].get(name)
+    if not entry or "tag" not in entry:
+        raise PluginError("plugin has no signed release (fix: install it with --signer first)")
+    return _install(entry["source"], bool(entry.get("exec_allowed")), tag=tag, signer=entry["signer"], expected_name=name, expected_oid=entry["tag_oid"] if tag == entry["tag"] else None)
+
+
 def refresh() -> list[str]:
     """Reinstall every plugin from where it came from (after editing it). Base plugins go first."""
     lock = _lock()["plugins"]
@@ -465,7 +535,10 @@ def refresh() -> list[str]:
             raise PluginError(f"plugin {name} was installed before refresh existed (fix: `careerbrew plugin add <its folder>` once)")
         if e.get("local_path") and not Path(src).is_dir():
             raise PluginError(f"plugin {name}: its source folder was moved or deleted (fix: `careerbrew plugin add <its new folder>`); the installed copy is unchanged")
-        add(src, allow_exec=bool(e.get("exec_allowed")))
+        if "tag" in e:
+            _install(src, bool(e.get("exec_allowed")), tag=e["tag"], signer=e["signer"], expected_name=name, expected_oid=e["tag_oid"])
+        else:
+            add(src, allow_exec=bool(e.get("exec_allowed")))
     if not order:
         _sync_command_sources(_lock())
     return order
