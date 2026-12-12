@@ -3423,7 +3423,9 @@ the crate until the rust-05 and rust-07 closure is native, so
     with `#[path]` is part of that one) and collects each module's
     `pub const STEP: super::Step` into `STEPS`, in file-name order;
     `every_step_file_is_in_steps_once` checks it. A module without a `STEP`
-    is a helper. `every_step_command_has_a_parity_test` fails on a served
+    is a helper. `cargo fmt` cannot see macro-declared modules, so
+    `every_step_file_is_formatted` runs rustfmt on them; fix it with
+    `rustfmt --edition 2021 crates/cbcli/src/steps/*.rs`. `every_step_command_has_a_parity_test` fails on a served
     command with no case, and `every_native_route_has_a_native_handler` on
     a native route with no handler.
   - Remaining commands by the step that owns their handler (count of actions;

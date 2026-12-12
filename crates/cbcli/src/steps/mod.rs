@@ -137,23 +137,30 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
 
 #[cfg(test)]
 mod collection {
+    use std::path::{Path, PathBuf};
+
     const STEP_LINE: &str = "pub const STEP: super::Step";
+
+    /// Every `.rs` file in `src/steps/`, sorted.
+    fn step_files() -> Vec<PathBuf> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/steps");
+        let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+            .expect("src/steps")
+            .map(|entry| entry.expect("entry").path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
+            .collect();
+        files.sort();
+        files
+    }
 
     /// `build.rs` collects every step file (#350): each file here that
     /// declares `pub const STEP` is in `STEPS` once, and nothing else is.
     #[test]
     fn every_step_file_is_in_steps_once() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/steps");
         let mut declared: Vec<String> = Vec::new();
-        for entry in std::fs::read_dir(dir).expect("src/steps") {
-            let path = entry.expect("entry").path();
-            if path.extension().is_none_or(|ext| ext != "rs") {
-                continue;
-            }
+        for path in step_files() {
             let text = std::fs::read_to_string(path).expect("UTF-8");
-            let mut lines = text
-                .lines()
-                .skip_while(|line| !line.starts_with(STEP_LINE));
+            let mut lines = text.lines().skip_while(|line| !line.starts_with(STEP_LINE));
             if lines.next().is_some() {
                 let id = lines
                     .find_map(|line| line.trim().strip_prefix("id: \""))
@@ -168,6 +175,34 @@ mod collection {
         assert!(!collected.is_empty());
         assert_eq!(collected, declared);
         collected.dedup();
-        assert_eq!(collected.len(), declared.len(), "a step id is collected twice");
+        assert_eq!(
+            collected.len(),
+            declared.len(),
+            "a step id is collected twice"
+        );
+    }
+
+    /// `cargo fmt` finds a file only through a `mod` line, and a macro
+    /// declares these modules, so the `rust-fmt` gate step never sees them.
+    /// This test runs the toolchain's rustfmt on them instead. Fix a failure
+    /// with `rustfmt --edition 2021 crates/cbcli/src/steps/*.rs`.
+    #[test]
+    fn every_step_file_is_formatted() {
+        let rustfmt = std::env::var_os("CARGO")
+            .map(PathBuf::from)
+            .and_then(|cargo| cargo.parent().map(|bin| bin.join("rustfmt")))
+            .filter(|path| path.exists())
+            .unwrap_or_else(|| PathBuf::from("rustfmt"));
+        let out = std::process::Command::new(rustfmt)
+            .args(["--edition", "2021", "--check"])
+            .args(step_files())
+            .output()
+            .expect("rustfmt runs");
+        assert!(
+            out.status.success(),
+            "unformatted step files; run rustfmt --edition 2021 crates/cbcli/src/steps/*.rs\n{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 }

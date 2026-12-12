@@ -420,8 +420,14 @@ mod registry_ids {
         let steps = crate::baseline::STEPS.iter().map(|s| s.id.to_owned());
         assert_eq!(twice(steps), Vec::<String>::new(), "baseline::STEPS");
         let candidates = crate::measure::CANDIDATES.iter().map(|c| c.step.to_owned());
-        assert_eq!(twice(candidates), Vec::<String>::new(), "measure::CANDIDATES");
-        let floors = super::REGISTRY.iter().map(|e| format!("{} {}", e.step, e.os));
+        assert_eq!(
+            twice(candidates),
+            Vec::<String>::new(),
+            "measure::CANDIDATES"
+        );
+        let floors = super::REGISTRY
+            .iter()
+            .map(|e| format!("{} {}", e.step, e.os));
         assert_eq!(twice(floors), Vec::<String>::new(), "noise_floor::REGISTRY");
     }
 
@@ -435,10 +441,16 @@ mod registry_ids {
     fn every_candidate_and_floor_names_a_registered_step() {
         let known: BTreeSet<&str> = crate::baseline::STEPS.iter().map(|s| s.id).collect();
         for step in crate::measure::CANDIDATES.iter().map(|c| c.step) {
-            assert!(known.contains(step), "{step} has a candidate but no baseline step");
+            assert!(
+                known.contains(step),
+                "{step} has a candidate but no baseline step"
+            );
         }
         for step in super::REGISTRY.iter().map(|e| e.step) {
-            assert!(known.contains(step), "{step} has a floor but no baseline step");
+            assert!(
+                known.contains(step),
+                "{step} has a floor but no baseline step"
+            );
         }
     }
 }
