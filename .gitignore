@@ -296,6 +296,10 @@ __pycache__/
 !/xtask/tests/fixtures/capture/actions-reference-indie-dashboard-v11.json
 !/xtask/tests/fixtures/capture/actions-reference-career-gains-v12.json
 !/xtask/tests/fixtures/capture/actions-reference-career-ops-v13.json
+!/xtask/tests/fixtures/capture/catalog-chain.in
+!/xtask/tests/fixtures/capture/catalog.rs
+!/xtask/tests/fixtures/capture/actions-reference-*.json
+!/xtask/tests/fixtures/capture/http-reference-*.json
 !/xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json
 !/xtask/tests/fixtures/capture/observer/
 /xtask/tests/fixtures/capture/observer/*

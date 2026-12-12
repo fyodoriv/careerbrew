@@ -3,9 +3,11 @@
 import re
 from pathlib import Path
 
+from .test_catalog_successor import current_revision, pair
+
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/gate-part.yml"  # each part of ci.yml runs this workflow
-REFERENCE = ROOT / "xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json"
+_, REFERENCE = pair(ROOT, current_revision())
 
 
 def test_the_runner_python_is_the_one_in_the_frozen_http_reference():
