@@ -53,6 +53,11 @@ companion binaries its integration tests call. The local full gate runs
   means 10). The heaviest story goes first, each to the share with the least
   weight so far. US-72 (the whole browser suite, about 12 minutes) is the
   longest part, so it has a share almost to itself.
+- For a US-72 sign-in timeout, inspect the macOS e2e job log for the failed
+  attempt. The final Today visit starts in a new tab and refuses session
+  restore before the first navigation. Its 15 s assertion reports the last
+  observed sign-in state. To include earlier failures in a green rerun, use
+  `gh run view <run-id> --attempt <number> --log-failed`.
 - `tests/unit/test_gate_parts.py` fails when the parts do not run every gate
   step, when a package group or story shard is missing, or when a ready PR
   could allocate a second macOS runner. Add a new gate step to one part in `ci.yml` (both lists).
