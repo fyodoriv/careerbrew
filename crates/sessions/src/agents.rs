@@ -13,6 +13,7 @@ pub const STATUSES: &[&str] = &["running", "done", "failed"];
 const PATH: &str = "work/agents/events.jsonl";
 
 pub fn load(root: &Path) -> Result<Vec<Value>> {
+    std::fs::create_dir_all(root.join("work/agents"))?;
     read_jsonl(root, PATH)
 }
 
