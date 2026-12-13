@@ -124,9 +124,10 @@ def test_company_key_folds_case_spaces_and_a_trailing_legal_form():
 def test_a_follow_up_names_the_tracker_that_holds_the_application():
     search.start("2026-11-02")
     _tracker("| 1 | 2026-11-10 | Northwind | Staff | 4.6/5 | Applied | ❌ | — | synthetic |")
-    strategy.log_application("Contoso", "target", "screen")
+    # `applied`, not `screen`: a recent screen gets the prep action (#720), which takes one of the 3 slots.
+    strategy.log_application("Contoso", "target", "applied")
     got = center.build(date(2026, 12, 20))
     follow = {a["id"]: a["command"] for a in got["next"] if a["id"].startswith("follow-up-")}
-    assert follow.get("follow-up-northwind") == "careerbrew ops mode followup", follow
+    assert follow == {"follow-up-northwind": "careerbrew ops mode followup", "follow-up-contoso": "careerbrew jobs log 'Contoso' target <stage>"}, follow
     live = {a["company"]: a["origin"] for a in got["pipeline"]["live"]}
     assert live == {"Northwind": "career-ops", "Contoso": "user"}
