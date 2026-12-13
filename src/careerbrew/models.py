@@ -57,8 +57,9 @@ def session_models() -> dict[str, str]:
     raw = cfg.get("session_models") if isinstance(cfg, dict) else None
     if not isinstance(raw, dict):
         return {}
-    # A blank or non-text id is left out, so a session never starts with "" or "None" as its model.
-    return {str(k): v.strip() for k, v in raw.items() if isinstance(v, str) and v.strip()}
+    # A blank or non-text id or alias is left out, so a session never starts with "" or "None" as its model,
+    # and a padded alias such as " sonnet " reads as "sonnet".
+    return {k.strip(): v.strip() for k, v in raw.items() if isinstance(k, str) and k.strip() and isinstance(v, str) and v.strip()}
 
 
 def _on_this_machine(r: Route) -> bool:
