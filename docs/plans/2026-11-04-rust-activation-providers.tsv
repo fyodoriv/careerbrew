@@ -8,9 +8,9 @@ node	changes.snapshot_path	rust-24	src/careerbrew/changes.py	56
 node	day.planner.build	rust-17	src/careerbrew/day/planner.py	122
 node	interview.companies	rust-19	src/careerbrew/interview.py	50
 node	interview.sources	rust-19	src/careerbrew/interview.py	34
-node	jobs.strategy.applications_path	rust-19	src/careerbrew/jobs/strategy.py	45
-node	jobs.strategy.build	rust-19	src/careerbrew/jobs/strategy.py	150
-node	jobs.strategy.log_application	rust-19	src/careerbrew/jobs/strategy.py	49
+node	jobs.strategy.applications_path	rust-19	src/careerbrew/jobs/strategy.py	46
+node	jobs.strategy.build	rust-19	src/careerbrew/jobs/strategy.py	151
+node	jobs.strategy.log_application	rust-19	src/careerbrew/jobs/strategy.py	50
 node	plugins.resources	rust-07	src/careerbrew/plugins.py	509
 node	plugins.tree_hash	rust-07	src/careerbrew/plugins.py	194
 node	prep.mark_stale	rust-19	src/careerbrew/prep.py	100
@@ -66,8 +66,8 @@ cross	changes.pivot	day.planner.build	113	planner.build()
 cross	changes.pivot	jobs.strategy.build	122	strategy.build()
 cross	changes.pivot	interview.companies	124	interview.companies()
 cross	changes.pivot	prep.mark_stale	129	prep.mark_stale(
-cross	jobs.strategy.build	tutor.engine.readiness	179	tutor.readiness(
-cross	jobs.strategy.build	store.write_json	208	store.write_json(
+cross	jobs.strategy.build	tutor.engine.readiness	180	tutor.readiness(
+cross	jobs.strategy.build	store.write_json	215	store.write_json(
 cross	tutor.engine.add_gap_items	store.read_yaml	60	store.read_yaml(
 cross	tutor.engine.add_gap_items	store.write_yaml	79	store.write_yaml(
 cross	tutor.engine.items	store.read_yaml	47	store.read_yaml(
@@ -125,6 +125,6 @@ local	tutor.exercises.get	tutor.exercises.load	221	load()
 unresolved	research.page	37	connectors.http_get(url)	network depends on fetch, pipeline and source URL
 unresolved	tutor.engine.mastery	184	sched.get_card_retrievability(	provider call depends on stored card and scored attempt
 unresolved	tutor.exercises._child	270	[sys.executable, "-I", "-c", HARNESS]	embedded learner interpreter runs in a child process
-data	strategy-snapshot	write	jobs.strategy.build	208	paths.sub("jobs", "strategy.json")
+data	strategy-snapshot	write	jobs.strategy.build	215	paths.sub("jobs", "strategy.json")
 data	strategy-snapshot	read	changes.current	40	paths.sub("jobs", "strategy.json")
 data	strategy-snapshot	read	teacher.next_step	184	paths.sub("jobs", "strategy.json")
