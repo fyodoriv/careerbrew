@@ -2600,6 +2600,16 @@ the crate until the rust-05 and rust-07 closure is native, so
   exact source and each returned `keep-python` with `verify-check-failed` and
   `verify-violation`. The candidate and production boundary are unchanged.
 
+#### Review follow-up for rust-15 through rust-18 (#348)
+
+- **Hypothesis:** Comparing both session projections, sent-Tomorrow writes,
+  and independent write evidence will expose regressions at their source.
+- **Measurement:** `heavy-run cargo test --locked -p careerbrew-xtask --test rust15 --test rust16 --test rust17 --test rust18`.
+- **Success:** All four targets pass. Each injected fault fails its named case.
+- **Pivot:** Record any unobservable gap as an evidence limit. One accepted
+  fault or parity difference prevents a passing qualification.
+- **Anchor:** McKeeman, [Differential Testing for Software](https://www.hpl.hp.com/hpjournal/98aug/aug98a4.pdf), 1998.
+
 ### rust-15: Port canonical work-day records and questions
 
 - **Depends on:** `rust-05`, `rust-09`, `rust-10`.
