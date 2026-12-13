@@ -4355,13 +4355,13 @@
     "choices": null,
     "required": false,
     "many": false,
-    "help": "required for a new ask: a command (exit 0 means still open) or an http(s):// link an agent checks",
+    "help": "a command (exit 0 means still open) or an http(s):// link an agent checks",
     "default": null
    }
   ],
   "ui": true,
   "terminal_only": null,
-  "confirm": "runs the proposed recheck before saving the session ask",
+  "confirm": null,
   "agent_note": null
  },
  {
@@ -4982,6 +4982,350 @@
     "required": false,
     "many": false,
     "help": "write a private proof pack page: accomplishments, public proof links, and a suggested LinkedIn headline, about text and bullets (public facts only)",
+    "default": null
+   }
+  ],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": null,
+  "agent_note": null
+ },
+ {
+  "name": "work.proofs.save",
+  "command": "careerbrew work proofs save",
+  "help": "save the proofs of a judge pass (a JSON or YAML list of {claim, date or window, project, status, role, co_owners, metric, sources}); a re-save merges sources and keeps the newest verdict",
+  "args": [
+   {
+    "name": "file",
+    "flag": "--file",
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "the proofs file (- for stdin)",
+    "default": null
+   },
+   {
+    "name": "verdict",
+    "flag": "--verdict",
+    "kind": "choice",
+    "choices": [
+     "pass",
+     "fail",
+     "unjudged"
+    ],
+    "required": false,
+    "many": false,
+    "help": "the verdict of a proof that names none (default unjudged; the use views show only pass)",
+    "default": null
+   },
+   {
+    "name": "round",
+    "flag": "--round",
+    "kind": "int",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "the judge round of a proof that names none",
+    "default": null
+   },
+   {
+    "name": "json",
+    "flag": "--json",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "",
+    "default": null
+   }
+  ],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": null,
+  "agent_note": "agents: run it after every judge pass (verdict pass), with the proofs in a file, never in the command line"
+ },
+ {
+  "name": "work.proofs.import",
+  "command": "careerbrew work proofs import",
+  "help": "read an evidence cache folder (an index plus its files, or JSON lines) into the store; nothing in the folder changes",
+  "args": [
+   {
+    "name": "folder",
+    "flag": null,
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "the evidence cache folder",
+    "default": null
+   },
+   {
+    "name": "verdict",
+    "flag": "--verdict",
+    "kind": "choice",
+    "choices": [
+     "pass",
+     "fail",
+     "unjudged"
+    ],
+    "required": false,
+    "many": false,
+    "help": "the verdict of a proof that names none (default unjudged; the use views show only pass)",
+    "default": null
+   },
+   {
+    "name": "round",
+    "flag": "--round",
+    "kind": "int",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "the judge round of a proof that names none",
+    "default": null
+   },
+   {
+    "name": "json",
+    "flag": "--json",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "",
+    "default": null
+   }
+  ],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": null,
+  "agent_note": null
+ },
+ {
+  "name": "work.proofs.list",
+  "command": "careerbrew work proofs list",
+  "help": "list stored proofs by month, project, role, status and verdict; the last line is the count",
+  "args": [
+   {
+    "name": "month",
+    "flag": "--month",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "proofs whose day or window touches this month, YYYY-MM",
+    "default": null
+   },
+   {
+    "name": "project",
+    "flag": "--project",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "",
+    "default": null
+   },
+   {
+    "name": "role",
+    "flag": "--role",
+    "kind": "choice",
+    "choices": [
+     "led",
+     "co-led",
+     "executed"
+    ],
+    "required": false,
+    "many": false,
+    "help": "",
+    "default": null
+   },
+   {
+    "name": "status",
+    "flag": "--status",
+    "kind": "choice",
+    "choices": [
+     "shipped",
+     "merged",
+     "in-review",
+     "draft",
+     "poc",
+     "research",
+     "closed",
+     "open"
+    ],
+    "required": false,
+    "many": false,
+    "help": "",
+    "default": null
+   },
+   {
+    "name": "verdict",
+    "flag": "--verdict",
+    "kind": "choice",
+    "choices": [
+     "pass",
+     "fail",
+     "unjudged"
+    ],
+    "required": false,
+    "many": false,
+    "help": "",
+    "default": null
+   },
+   {
+    "name": "retired",
+    "flag": "--retired",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "show retired proofs too",
+    "default": null
+   },
+   {
+    "name": "json",
+    "flag": "--json",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "",
+    "default": null
+   }
+  ],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": null,
+  "agent_note": null
+ },
+ {
+  "name": "work.proofs.view",
+  "command": "careerbrew work proofs view",
+  "help": "judged proofs (verdict pass) for one use: promo (by role, led first), monthly (by project), linkedin (shipped or merged only, flagged for the privacy scan)",
+  "args": [
+   {
+    "name": "view",
+    "flag": null,
+    "kind": "choice",
+    "choices": [
+     "promo",
+     "monthly",
+     "linkedin"
+    ],
+    "required": true,
+    "many": false,
+    "help": "",
+    "default": null
+   },
+   {
+    "name": "month",
+    "flag": "--month",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "only proofs whose day or window touches this month, YYYY-MM",
+    "default": null
+   },
+   {
+    "name": "json",
+    "flag": "--json",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "",
+    "default": null
+   }
+  ],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": null,
+  "agent_note": null
+ },
+ {
+  "name": "work.proofs.correct",
+  "command": "careerbrew work proofs correct",
+  "help": "change one field of a proof; the old value, the reason and the time stay in its history",
+  "args": [
+   {
+    "name": "id",
+    "flag": null,
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "",
+    "default": null
+   },
+   {
+    "name": "field",
+    "flag": "--field",
+    "kind": "choice",
+    "choices": [
+     "claim",
+     "when",
+     "project",
+     "status",
+     "role",
+     "co-owners",
+     "metric",
+     "metric-scope"
+    ],
+    "required": true,
+    "many": false,
+    "help": "",
+    "default": null
+   },
+   {
+    "name": "value",
+    "flag": "--value",
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "the new value (when: YYYY-MM-DD, YYYY-MM, or start..end; co-owners: names with commas)",
+    "default": null
+   },
+   {
+    "name": "reason",
+    "flag": "--reason",
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "why the old value was wrong",
+    "default": null
+   }
+  ],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": null,
+  "agent_note": null
+ },
+ {
+  "name": "work.proofs.retire",
+  "command": "careerbrew work proofs retire",
+  "help": "mark a stale proof: it stays in the store and readers skip it",
+  "args": [
+   {
+    "name": "id",
+    "flag": null,
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "",
+    "default": null
+   },
+   {
+    "name": "reason",
+    "flag": "--reason",
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "why the proof is stale",
     "default": null
    }
   ],
@@ -7557,7 +7901,7 @@
  {
   "name": "day.question.add",
   "command": "careerbrew day question add",
-  "help": "check a step's question before saving it for the batched ask and reuse a matching open record",
+  "help": "save a step's question for the batched ask: the ask, its options, your pick, and a recheck that says whether it is still open",
   "args": [
    {
     "name": "step",
@@ -7606,7 +7950,7 @@
     "choices": null,
     "required": false,
     "many": false,
-    "help": "required for a new ask: a command (exit 0 means still open; run without a shell, its output never read) or an http(s):// link an agent checks",
+    "help": "a command (exit 0 means still open; run without a shell, its output never read) or an http(s):// link an agent checks",
     "default": null
    },
    {
@@ -7622,7 +7966,7 @@
   ],
   "ui": true,
   "terminal_only": null,
-  "confirm": "runs the proposed recheck before saving the ask",
+  "confirm": null,
   "agent_note": "agents (/work): a step never asks the user mid-run; save each ask here with --option, --pick, and --recheck (a command that exits 0 while it is still open, or a link you check), then go on"
  },
  {
@@ -7638,68 +7982,6 @@
     "required": false,
     "many": false,
     "help": "",
-    "default": null
-   },
-   {
-    "name": "all",
-    "flag": "--all",
-    "kind": "flag",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "include closed questions in the carry window",
-    "default": null
-   }
-  ],
-  "ui": true,
-  "terminal_only": null,
-  "confirm": null,
-  "agent_note": null
- },
- {
-  "name": "day.question.check-text",
-  "command": "careerbrew day question check-text",
-  "help": "check one proposed ask against an open question and its live recheck",
-  "args": [
-   {
-    "name": "text",
-    "flag": null,
-    "kind": "text",
-    "choices": null,
-    "required": true,
-    "many": false,
-    "help": "the proposed ask",
-    "default": null
-   }
-  ],
-  "ui": true,
-  "terminal_only": null,
-  "confirm": "runs the matching question's live recheck on this machine",
-  "agent_note": null
- },
- {
-  "name": "day.question.stamp",
-  "command": "careerbrew day question stamp",
-  "help": "record that an agent checked an HTTPS question live and found it open",
-  "args": [
-   {
-    "name": "id",
-    "flag": null,
-    "kind": "text",
-    "choices": null,
-    "required": true,
-    "many": false,
-    "help": "",
-    "default": null
-   },
-   {
-    "name": "evidence",
-    "flag": "--evidence",
-    "kind": "text",
-    "choices": null,
-    "required": true,
-    "many": false,
-    "help": "HTTPS link to the evidence, valid for 15 minutes",
     "default": null
    }
   ],
@@ -7742,16 +8024,6 @@
     "required": true,
     "many": false,
     "help": "",
-    "default": null
-   },
-   {
-    "name": "already_done",
-    "flag": "--already-done",
-    "kind": "flag",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "count a repeat ask the owner had already completed",
     "default": null
    }
   ],
