@@ -208,7 +208,7 @@ careerbrew reads levels.fyi only through its official free MCP ([levels.fyi/mcp]
 | Fastmail | JMAP with a read-only API token (Fastmail API tokens are for your own personal use; an app for other people must use OAuth) | `keychain:careerbrew.fastmail` |
 | Proton Mail | Proton Mail Bridge IMAP on `127.0.0.1:1143` (paid plan) | `keychain:careerbrew.proton-bridge` |
 
-`mail scan` reads only the message id, sender, subject, and date. The work feed's Outlook reader also reads recipients, importance, flag, conversation id, and the message link. Bodies are never fetched (`BODY.PEEK[HEADER.FIELDS ...]` on IMAP). Mail is never sent. Accounts carry `machine: personal | corporate | any`; a corporate-role machine reads only corporate/any accounts and never processes job-hunt mail.
+`mail scan` reads only the message id, sender, subject, and date. The work feed's Outlook reader also reads recipients, importance, flag, conversation id, and the message link. Bodies are never fetched (`BODY.PEEK[HEADER.FIELDS ...]` on IMAP). Mail is never sent. A message with no subject, sender, or date (JMAP and Graph send `null`) reads as empty text and counts as `other`; it never stops the scan or hides another account (issue #801). Accounts carry `machine: personal | corporate | any`; a corporate-role machine reads only corporate/any accounts and never processes job-hunt mail.
 
 ## Calendar and the day
 
