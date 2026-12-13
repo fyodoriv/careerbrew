@@ -35,7 +35,7 @@ def test_every_day_names_a_command_the_cli_accepts():
         assert argv[0] == "drill", day
 
 
-def test_days_one_to_three_run_an_item_of_their_own_part():
+def test_days_one_to_three_run_an_item_of_their_own_part(capsys):
     rows = _rows()
     have = sorted(tutor.items())
     for day in ("1", "2", "3"):
@@ -49,7 +49,12 @@ def test_days_one_to_three_run_an_item_of_their_own_part():
         item = next(i for i in have if i.startswith(prefix))
         speak = [item if a == argv[2] else a for a in argv[:3]] + ["--text", "requirements and tradeoffs"]
         before = len(tutor.attempts())
+        capsys.readouterr()
         assert cli.main(speak) == 0
+        assert len(tutor.attempts()) == before, f"day {day}: speak only proposes a grade (#770)"
+        record = re.search(r"careerbrew (drill answer \S+ --met \S*.*)$", capsys.readouterr().out, re.M)
+        assert record, f"day {day}: speak prints no drill answer line"
+        assert cli.main(shlex.split(record.group(1))) == 0
         rows_now = tutor.attempts()
         assert len(rows_now) == before + 1 and rows_now[-1]["item"].startswith(prefix), day
 
