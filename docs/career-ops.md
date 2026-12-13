@@ -10,7 +10,7 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
 - **Installs one pinned release** outside the repo: `careerbrew ops install`.
   - Code: `~/.local/share/careerbrew/career-ops/<tag>-<commit 12>` (or `CAREERBREW_CAREER_OPS_DIR`).
   - Data: `<data root>/career-ops`, through career-ops's own `CAREER_OPS_ROOT`.
-  - It refuses a checkout at any other commit, needs Node 22.13 or newer, and
+  - It refuses a checkout at any other commit, needs Node 22.13+ on 22.x or Node 23.4+, and
     turns off career-ops's community asks (`data/.community-asks/off`).
 - **Runs every feature** of that release:
   - an npm script: `careerbrew ops run <script> [-- args]` (scan, tracker, liveness, pdf, doctor, …);

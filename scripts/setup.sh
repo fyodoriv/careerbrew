@@ -49,7 +49,7 @@ step "Web app (TypeScript)"
 if [ -f web/package.json ] && command -v npm >/dev/null 2>&1; then
   if [ "${SETUP_SKIP_DEPS:-0}" = 1 ]; then echo "skipped (SETUP_SKIP_DEPS=1)"; else (cd web && npm ci --no-audit --no-fund && npm run build); fi
 else
-  echo "note: Node.js missing, so the web app is not built (install Node 20+, then rerun); the CLI works without it"
+  echo "note: Node.js missing, so the web app is not built (install $(python3 src/careerbrew/jobs/node_runtime.py --requirement), then rerun); the CLI works without it"
 fi
 
 step "Create local folders (never committed)"

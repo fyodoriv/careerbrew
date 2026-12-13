@@ -4431,7 +4431,7 @@ def _ops(a: argparse.Namespace, cops: Any) -> int:
         say(f"career-ops {st['tag']} ({st['commit'][:12]}): {'installed' if st['installed'] else 'not installed'}{'' if not st['installed'] or st['head_matches'] else ', NOT at the pinned commit'}")
         say(f"  code: {st['home']}")
         say(f"  data: {st['data_root']}")
-        say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else ' (needs 22.13 or newer)'}")
+        say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else f' (needs {cops.REQUIREMENT})'}")
         if not st["installed"]:
             say("next: careerbrew ops install")
         return 0 if a.sub == "install" or st["installed"] else 1

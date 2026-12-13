@@ -31,12 +31,12 @@ from typing import Any
 import yaml
 
 from .. import paths
+from .node_runtime import REQUIREMENT, node_version, supported
 
 STORY = "US-126"
 MANIFEST = paths.REPO_ROOT / "config" / "career-ops.yaml"
 FEATURES = paths.REPO_ROOT / "config" / "career-ops-features.txt"
 VIAS = ("run", "mode", "skip")
-MIN_NODE = (22, 13)
 
 
 class CareerOpsError(RuntimeError):
@@ -104,17 +104,6 @@ def env() -> dict[str, str]:
     return e
 
 
-def node_version(runner: Callable[..., Any] = subprocess.run) -> tuple[int, int] | None:
-    if not shutil.which("node"):
-        return None
-    r = runner(["node", "--version"], capture_output=True, text=True, check=False)
-    try:
-        major, minor = r.stdout.strip().lstrip("v").split(".")[:2]
-        return int(major), int(minor)
-    except ValueError:
-        return None
-
-
 def status(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
     m = manifest()
     h = home(m)
@@ -131,7 +120,7 @@ def status(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
         "home": str(h),
         "data_root": str(data_root()),
         "node": ".".join(map(str, nv)) if nv else None,
-        "node_ok": bool(nv) and nv >= MIN_NODE,
+        "node_ok": supported(nv),
     }
 
 
@@ -140,8 +129,8 @@ def install(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
     m = manifest()
     h = home(m)
     nv = node_version(runner)
-    if not nv or nv < MIN_NODE:
-        raise CareerOpsError(f"career-ops needs Node {MIN_NODE[0]}.{MIN_NODE[1]} or newer; found {nv and '.'.join(map(str, nv))}. Install it (brew install node) and run `careerbrew ops install` again")
+    if not supported(nv):
+        raise CareerOpsError(f"career-ops needs {REQUIREMENT}; found {nv and '.'.join(map(str, nv))}. Install it (brew install node) and run `careerbrew ops install` again")
     if not (h / "package.json").is_file():
         # Fetch the exact commit: the pin may be a fix that is ahead of the tag.
         h.mkdir(parents=True, exist_ok=True)

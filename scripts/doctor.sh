@@ -10,7 +10,11 @@ fail() { echo "FAIL  $1 -> fix: $2"; fails=$((fails + 1)); }
 need() { if command -v "$1" >/dev/null 2>&1; then ok "$1 installed"; else fail "$1 missing" "$2"; fi; }
 
 need git "install git"
-if command -v node >/dev/null 2>&1; then ok "node installed (web app)"; else fail "node missing (web app)" "install Node.js 20+ (brew install node)"; fi
+if node_requirement="$(python3 src/careerbrew/jobs/node_runtime.py)"; then
+  ok "$node_requirement installed"
+else
+  fail "Node missing or unsupported" "install ${node_requirement:-the required Node version} (brew install node)"
+fi
 [ -f web/dist/index.html ] && ok "web app built" || fail "web app not built" "cd web && npm ci && npm run build"
 if [ -d web/node_modules ]; then
   [ -f web/node_modules/remark-parse/package.json ] && [ -f web/node_modules/unified/package.json ] && ok "PM copy Markdown parser installed" || fail "PM copy Markdown parser missing" "cd web && npm ci"
@@ -91,6 +95,25 @@ if [ -x .venv/bin/python ]; then
 fi
 role="$(uv run --quiet careerbrew machine show 2>/dev/null | sed -nE 's/^role: *([a-z]+).*/\1/p')"  # machine.yaml is encrypted at rest
 ok "machine role: ${role:-personal (default)}"
+if [ "$role" = personal ]; then
+  if command -v pdftotext >/dev/null 2>&1; then ok "pdftotext installed"
+  else echo "note  pdftotext missing for PDF intake -> fix: brew install poppler"; fi
+  if summary="$(uv run --quiet careerbrew ops status --json 2>/dev/null | python3 -c '
+import json, sys
+status = json.load(sys.stdin)
+flags = {key: status[key] for key in ("installed", "head_matches", "node_ok")}
+if any(type(value) is not bool for value in flags.values()):
+    sys.exit(2)
+print(" ".join(f"{key}={str(value).lower()}" for key, value in flags.items()))
+' 2>/dev/null)"; then
+    case "$summary" in
+      *false*) echo "note  career-ops $summary -> fix: check Node above and run careerbrew ops install" ;;
+      *) ok "career-ops $summary" ;;
+    esac
+  else
+    echo "note  career-ops status unavailable -> fix: run careerbrew ops status --json"
+  fi
+fi
 key="${CAREERBREW_KEY_FILE:-$HOME/.config/careerbrew/backup.key}"
 if [ -f "$key" ]; then
   [ "$(stat -c %a "$key" 2>/dev/null || stat -f %Lp "$key")" = 600 ] && ok "backup key is mode 600" || fail "backup key permissions too open" "chmod 600 $key"
