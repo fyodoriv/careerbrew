@@ -32,4 +32,5 @@ cb plugin add "$SCRATCH/plugin-acme" >/dev/null
 out="$(cb work linkedin --show)"
 expect "$out" "public metrics removed by policy" "policy removes numbers"
 refute "$out" "60%" "number removed"
+! grep -q '[0-9]' "$CAREERBREW_HOME/out/linkedin.md" || fail "no digit stays in the block when the policy forbids public numbers (#787)"
 echo "ok US-16 linkedin"

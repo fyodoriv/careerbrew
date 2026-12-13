@@ -67,8 +67,9 @@ pub fn log(ctx: &Ctx) -> Result<Vec<Value>> {
 }
 
 fn zone(ctx: &Ctx) -> chrono_tz::Tz {
-    // Planted defect for the negative control: count days in UTC.
-    if std::env::var("CAREERBREW_RUST21_PLANT_UTC").as_deref() == Ok("1") {
+    // Planted defect for the negative control: count days in UTC. Only the
+    // synthetic driver turns it on, through its seams (issue #349).
+    if ctx.seams.plant_utc_day {
         return chrono_tz::UTC;
     }
     careerbrew_tutor::local_zone(&ctx.root)
@@ -479,20 +480,17 @@ pub fn next_step(ctx: &Ctx) -> Result<Value> {
             if !sent.contains(&text(field(&row, "posting_id")))
                 && !sent.contains(&careerbrew_tutor::casefold(&company))
             {
-                let skills = careerbrew_tutor::strings(field(&row, "skills"))
-                    .into_iter()
-                    .take(5)
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                let report = text(field(&row, "posting_id"));
                 return Ok(step(
                     "resume",
                     format!("Send your resume to {company}"),
                     format!("You chose this {tier} job. careerbrew never sends anything: open the posting, send it yourself, then confirm."),
                     json!({
                         "job": row,
+                        "tier": tier,
                         "checklist": [
                             "Open the posting and re-read the requirements.",
-                            format!("Tailor the top three resume bullets to the role's skills: {skills}"),
+                            format!("Use careerbrew ops mode pdf to prepare your resume for report {report}."),
                             "Send it from your own email or the company's form.",
                             "Come back and press 'I sent it'.",
                         ],
@@ -712,7 +710,7 @@ pub fn complete(ctx: &Ctx, step: &Value, result: &Value) -> Result<Value> {
             let job = &step["job"];
             let company = text(field(job, "company"));
             if truthy(field(result, "sent")) {
-                log_application(ctx, &company, "applied", "applied")?;
+                log_application(ctx, &company, &text(field(step, "tier")), "applied")?;
                 message = format!("Logged: applied to {company}. Good luck.");
                 outcome = "sent".into();
             } else {
@@ -730,6 +728,12 @@ pub fn complete(ctx: &Ctx, step: &Value, result: &Value) -> Result<Value> {
 
 /// `strategy.log_application` (rust-19 owns it; this is its record side).
 fn log_application(ctx: &Ctx, company: &str, tier: &str, stage: &str) -> Result<()> {
+    if !matches!(tier, "dream" | "target" | "practice") {
+        return Err(err(
+            "ValueError",
+            "tier must be one of dream, target, practice",
+        ));
+    }
     let row = json!({"company": company, "tier": tier, "stage": stage, "at": stamp(&ctx.root), "origin": "user"});
     careerbrew_tutor::append_jsonl(&ctx.root, APPLICATIONS, &[row])?;
     careerbrew_tutor::emit(
