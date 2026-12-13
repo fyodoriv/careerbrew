@@ -2611,7 +2611,9 @@ the crate until the rust-05 and rust-07 closure is native, so
 - **Anchor:** McKeeman, [Differential Testing for Software](https://www.hpl.hp.com/hpjournal/98aug/aug98a4.pdf), 1998.
 
 The rust-15 session comparison includes the visible brief, project and handoff
-in a synthetic home. The rust-16 controls inject faults while checking a
+in a synthetic home. Reading the first agent event list creates the
+`work/agents` directory on both sides, even when it has no events.
+The rust-16 controls inject faults while checking a
 timeout, dispatching a cycle or saving a wrap hold. The normal entry points
 disable those faults. The rust-17 sent-day comparison reads back one new
 plain-text promise and compares its stored fields. The fixture supplies the

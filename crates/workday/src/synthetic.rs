@@ -994,17 +994,11 @@ fn legacy_receipts(base: &Path) -> Result<Value> {
     .map_err(|error| crate::error(error.class, error.message))?;
     let shown_list = work_session::list_cli(&quiet.root, false, false, true);
     let shown_json = work_session::list_cli(&quiet.root, false, true, true);
-    let shown_projects: Vec<_> = shown_json["value"]["sessions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|row| json!([row["project"], row["handoff"]]))
-        .collect();
     Ok(json!({
         "shown_open": shown_open,
         "shown_open_json": shown_open_json,
         "shown_list": shown_list,
-        "shown_projects": shown_projects,
+        "shown_list_json": shown_json,
         "malformed_status": malformed_status,
         "malformed_questions": malformed_questions,
         "open_rows": open_rows,

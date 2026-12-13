@@ -474,12 +474,12 @@ def legacy_receipts(base: Path) -> dict[str, Any]:
     shown_open_json = invoke([*args, "--json"], json_output=True, show=True)
     sessions.write_handoff("resumed", "visible synthetic handoff")
     shown_list = invoke(["work", "session", "list"], show=True)
-    shown_rows = invoke(["work", "session", "list", "--json"], json_output=True, show=True)["value"]["sessions"]
+    shown_list_json = invoke(["work", "session", "list", "--json"], json_output=True, show=True)
     return {
         "shown_open": shown_open,
         "shown_open_json": shown_open_json,
         "shown_list": shown_list,
-        "shown_projects": [[row["project"], row["handoff"]] for row in shown_rows],
+        "shown_list_json": shown_list_json,
         "malformed_status": malformed_status,
         "malformed_questions": malformed_questions,
         "open_rows": open_rows,

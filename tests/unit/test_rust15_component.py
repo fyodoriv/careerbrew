@@ -161,7 +161,8 @@ def test_workday_records_questions_stages_and_sessions_match_python(candidate, t
         assert legacy["quiet_reused"] == "prior private handoff"
         assert legacy["shown_open_json"]["value"]["brief"] == "prior private handoff"
         assert "project handoff: prior private handoff" in legacy["shown_open"]["stdout"]
-        assert legacy["shown_projects"] == [["billing", "visible synthetic handoff"]]
+        (visible_session,) = legacy["shown_list_json"]["value"]["sessions"]
+        assert visible_session["project"] == "billing" and visible_session["handoff"] == "visible synthetic handoff"
         assert "handoff: visible synthetic handoff" in legacy["shown_list"]["stdout"]
         assert legacy["quiet_receipt"] is True and legacy["quiet_reuse_writes"] == {"int": "0"}
         answers.append(done.stdout)
