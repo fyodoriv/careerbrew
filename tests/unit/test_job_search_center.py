@@ -93,6 +93,33 @@ def test_a_quiet_live_application_gets_a_follow_up():
     assert len(got["next"]) <= 3
 
 
+def _stage(company: str, stage: str, at: str) -> None:
+    store.append_jsonl(strategy.applications_path(), [{"company": company, "tier": "target", "stage": stage, "at": at, "origin": "user"}])
+
+
+def test_a_logged_onsite_puts_a_prep_action_first():
+    """Issue #720: a live screen or onsite starts interview prep; the onsite comes before the screen."""
+    _goal("2027-04-05")
+    search.start("2026-11-30")
+    _stage("Northwind", "applied", "2026-11-20T15:00:00+00:00")
+    _stage("Northwind", "screen", "2026-12-03T15:00:00+00:00")
+    _stage("Contoso", "onsite", "2026-12-05T15:00:00+00:00")
+    got = center.build(TODAY)["next"]
+    assert got[0]["id"] == "prep-contoso" and got[0]["do"] == "Prep for Contoso onsite"
+    assert got[0]["command"] == "careerbrew ops mode interview-prep" and got[0]["skill"] == "careerbrew-interview-drill"
+    assert "prep-northwind" not in [a["id"] for a in got], "one prep action at a time keeps room for the rest"
+    assert len(got) <= 3
+
+
+def test_an_old_screen_or_an_applied_row_gets_no_prep_action():
+    _goal("2027-04-05")
+    search.start("2026-11-30")
+    _stage("Northwind", "screen", "2026-11-10T15:00:00+00:00")  # 27 days ago: past PREP_DAYS
+    _stage("Contoso", "applied", "2026-12-06T15:00:00+00:00")
+    _stage("Fabrikam", "rejected", "2026-12-06T15:00:00+00:00")
+    assert not [a for a in center.build(TODAY)["next"] if a["id"].startswith("prep-")]
+
+
 def test_chosen_companies_rank_by_expected_value():
     store.write_json(
         paths.sub("jobs", "strategy.json"),
