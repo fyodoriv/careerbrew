@@ -257,7 +257,7 @@ uv run careerbrew report latest [--run review] [--json]   # the newest run page 
 uv run careerbrew goals set "Onsite at Datadog" --kind interview --company Datadog --date 2026-11-05   # only you set goals
 uv run careerbrew teach next           # teacher mode: the next step and why (best in the web app: Teach me)
 uv run careerbrew exercises list       # 150 coding exercises in the classic order, with your progress
-uv run careerbrew jobs choose <posting> target   # careerbrew suggests jobs; you choose them
+uv run careerbrew jobs choose 7 target   # choose career-ops report 7 for your target tier
 uv run careerbrew backup create        # encrypted, verified backup of private/
 uv run careerbrew config set backup_icloud true   # opt-in: also keep an encrypted copy in iCloud Drive/careerbrew
 uv run careerbrew data status          # encryption at rest: on, and how many files are sealed
