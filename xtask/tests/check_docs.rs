@@ -39,8 +39,8 @@ fn repo() -> tempfile::TempDir {
     dir
 }
 
-/// Both sides drop the caller's shell startup keys (#651): a `BASH_ENV` file
-/// can put another `grep` first on PATH for the script only.
+/// Both sides drop the caller's shell startup keys (#651), which can put
+/// another `grep` first on PATH for the script only.
 fn run(mut cmd: Command) -> Output {
     cmd.env("LC_ALL", "C")
         .env_remove("BASH_ENV")
@@ -51,8 +51,11 @@ fn run(mut cmd: Command) -> Output {
 
 fn same(root: &Path) -> Output {
     let mut s = Command::new("bash");
+    // The native side prints the platform C library's regex errors; the
+    // platform grep does too, while a caller's PATH may hold another grep (#651).
     s.arg(root.join("scripts/check-docs.sh"))
-        .env("CAREERBREW_NATIVE_TOOLS", "0");
+        .env("CAREERBREW_NATIVE_TOOLS", "0")
+        .env("PATH", "/usr/bin:/bin");
     let script = run(s);
     let mut n = Command::new(XTASK);
     n.arg("check-docs").arg("--repo").arg(root);
