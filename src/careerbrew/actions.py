@@ -50,6 +50,7 @@ TERMINAL_ONLY = {
     "draft.judge": "it reads a draft file and a channel directory on your machine; the judge step runs it before the draft is saved",
     "day.sessions-page": "it reads the host's session list as JSON on stdin; the main /work or /indie agent session runs it",
     "day.loop": "`run` keeps going until end of day and a pass can run for many minutes; the /work agent runs it in its own session",
+    "ops.run": "a career-ops script prints to your terminal, takes its own `--` arguments, and can run until you stop it (serve:dashboard, ui); run `careerbrew ops run SCRIPT -- ARGS` in a terminal, or let an agent run it",
 }
 CONFIRM = {
     "ops.install": "downloads career-ops and its npm packages (network, about 15 s)",
