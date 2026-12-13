@@ -573,7 +573,7 @@ def _bulk_cases(cases: list[dict[str, Any]], data_root: Path) -> None:
         checkout = root / "learn/synthetic/replay/7"
         _plain_file(checkout / ".git/HEAD", "ref: refs/heads/main\n")
         _plain_file(checkout / "code.py", "value = 1\n")
-        for folder in ("logs", "out", ".edit", "plugins"):
+        for folder in ("logs", "out", ".edit", "plugins", "career-ops"):
             _plain_file(root / folder / "plain.txt")
         _plain_file(root / "work/ignored.lock")
         _plain_file(root / "work/ignored.tmp")

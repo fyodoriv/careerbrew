@@ -4,11 +4,25 @@ import { VoicePractice } from "./voice";
 
 afterEach(() => vi.unstubAllGlobals());
 
+const VIEW = { item: { id: "beh-impact-1", topic: "behavioral", prompt: "Tell me about your proudest project.", mode: "learn" }, criteria: [{ id: "ownership", text: "Focused on own actions" }, { id: "result", text: "Gave a measurable result" }], stt: false };
+const PROPOSAL = { transcript: "I decided", source: "typed", item: "beh-impact-1", met: ["ownership"], missed: ["result"], recorded: false, feedback: ["Practice: Gave a measurable result"] };
+const RECORDED = { row: { met: ["result"], missed: ["ownership"], score: 0.5, rating: "hard" }, feedback: ["Score 50% -> hard; next review 2026-10-22.", "Practice: Focused on own actions"] };
+
+function server() {
+  return vi.fn((url: string, init?: RequestInit) => {
+    const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
+    const reply = !String(url).endsWith("/api/drill/voice") ? VIEW : body.confirm ? RECORDED : PROPOSAL;
+    return Promise.resolve(new Response(JSON.stringify(reply)));
+  });
+}
+
+function posts(fetchMock: ReturnType<typeof server>) {
+  return fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/api/drill/voice")).map(([, init]) => JSON.parse(String((init as RequestInit).body)) as Record<string, unknown>);
+}
+
 describe("VoicePractice", () => {
-  it("without speech-to-text, names the local setup and grades a typed answer", async () => {
-    const fetchMock = vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(String(url).endsWith("/api/drill/voice")
-      ? { transcript: "I decided", source: "typed", row: { met: ["ownership"], missed: ["result"], score: 0.2, rating: "again" }, feedback: ["Practice: Gave a measurable result"] }
-      : { item: { id: "beh-impact-1", topic: "behavioral", prompt: "Tell me about your proudest project.", mode: "learn" }, criteria: [{ id: "ownership", text: "Focused on own actions" }], stt: false }))));
+  it("without speech-to-text, names the local setup and proposes a grade for a typed answer", async () => {
+    const fetchMock = server();
     vi.stubGlobal("fetch", fetchMock);
     render(<VoicePractice />);
     expect(await screen.findByText(/proudest project/)).toBeInTheDocument();
@@ -16,10 +30,38 @@ describe("VoicePractice", () => {
     expect(screen.queryByRole("button", { name: "Record answer" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Typed answer"), { target: { value: "I decided" } });
     fireEvent.click(screen.getByRole("button", { name: "Grade typed answer" }));
-    expect(await screen.findByText("Met: ownership")).toBeInTheDocument();
-    expect(screen.getByText("Practice: Gave a measurable result")).toBeInTheDocument();
+    expect(await screen.findByText("Proposed: ownership")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Focused on own actions" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Gave a measurable result" })).not.toBeChecked();
     expect(screen.queryByText(/You said/)).toBeNull();
-    const body = JSON.parse(String((fetchMock.mock.calls.at(-1) as unknown as [string, RequestInit])[1].body));
-    expect(body).toEqual({ item: "beh-impact-1", text: "I decided" });
+    expect(posts(fetchMock)).toEqual([{ item: "beh-impact-1", text: "I decided" }]);
+  });
+
+  it("records only the criteria the person ticked, and only after Record grade (#770)", async () => {
+    const fetchMock = server();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<VoicePractice />);
+    fireEvent.change(await screen.findByLabelText("Typed answer"), { target: { value: "I decided" } });
+    fireEvent.click(screen.getByRole("button", { name: "Grade typed answer" }));
+    await screen.findByText("Proposed: ownership");
+    expect(posts(fetchMock)).toHaveLength(1);  // the proposal records nothing
+    fireEvent.click(screen.getByRole("checkbox", { name: "Focused on own actions" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Gave a measurable result" }));
+    fireEvent.click(screen.getByRole("button", { name: "Record grade" }));
+    expect(await screen.findByText("Met: result")).toBeInTheDocument();
+    expect(screen.getByText("Practice: Focused on own actions")).toBeInTheDocument();
+    expect(posts(fetchMock).at(-1)).toEqual({ item: "beh-impact-1", met: ["result"], source: "typed", confirm: true });
+  });
+
+  it("Next question drops a proposal without recording it", async () => {
+    const fetchMock = server();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<VoicePractice />);
+    fireEvent.change(await screen.findByLabelText("Typed answer"), { target: { value: "I decided" } });
+    fireEvent.click(screen.getByRole("button", { name: "Grade typed answer" }));
+    await screen.findByText("Proposed: ownership");
+    fireEvent.click(screen.getByRole("button", { name: "Next question" }));
+    expect(screen.queryByLabelText("Voice result")).toBeNull();
+    expect(posts(fetchMock).filter((b) => b.confirm)).toHaveLength(0);
   });
 });

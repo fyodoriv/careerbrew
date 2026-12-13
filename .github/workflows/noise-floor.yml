@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: noise-floor-${{ github.ref }}-${{ inputs.step }}
+  group: noise-floor-${{ github.ref }}
   cancel-in-progress: true
 
 env:
