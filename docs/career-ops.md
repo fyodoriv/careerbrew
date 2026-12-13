@@ -8,7 +8,7 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
 ## What careerbrew does
 
 - **Installs one pinned release** outside the repo: `careerbrew ops install`.
-  - Code: `~/.local/share/careerbrew/career-ops/<tag>-<commit 12>` (or `CAREERBREW_CAREER_OPS_DIR`).
+  - Code: `${XDG_DATA_HOME:-~/.local/share}/careerbrew/career-ops/<tag>-<commit12>`, where `commit12` is the first 12 characters of the pinned commit. Set `CAREERBREW_CAREER_OPS_DIR` to override this path.
   - Data: `<data root>/career-ops`. Install writes career-ops's own marker file,
     `<code>/.career-ops-data`, with that path. career-ops reads it whenever no
     `CAREER_OPS_ROOT` is set, so every mode and script an agent runs writes
@@ -179,10 +179,17 @@ uv run careerbrew ops run liveness --no-fallback --no-record --file <data root>/
 ## Privacy
 
 career-ops writes plaintext files (CV, profile, reports, tracker) under
-`<data root>/career-ops`. careerbrew does not encrypt them: `careerbrew data
-encrypt` skips the folder and `data status` does not count it, so career-ops
-keeps reading its files (issue #712). careerbrew never puts them in a sync
-bundle; its encrypted backups include them like the rest of the data root. They are gitignored like the rest of `private/`
+`<data root>/career-ops`.
+Both `careerbrew data encrypt` and `data status` skip this folder so career-ops
+can read its files (#712). Sync bundles omit it.
+
+Every encrypted backup includes these files, including the CV and
+applications tracker. If you enable iCloud backup, iCloud Drive receives the same
+encrypted bundle. To exclude these files from a future backup, move the
+career-ops folder outside the data root before the backup and put it back
+before using career-ops again.
+
+These files are gitignored like the rest of `private/`
 (docs/privacy.md, "Where data lives"). The posting re-check list
 (`liveness-urls.txt`) lives there too, only for the length of one check.
 career-ops itself calls job boards and
