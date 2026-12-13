@@ -2333,7 +2333,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given two tool calls in a row, when the second comes early, then careerbrew waits until the calls are 3 seconds apart (test: `test_tool_calls_keep_a_human_pace`).
   - Given a corporate-role machine, when an agent starts the server, then it initializes with a personal-only notice, lists zero tools and never starts the upstream (test: `test_corporate_discovery_without_upstream`).
   - Given any run, when tools are called, then the event log holds the tool name and `allowed` or `refused` only, never arguments or results (test: `test_the_event_log_holds_tool_names_and_verdicts_only`).
-- **Metric**: LinkedIn postings scored in the first search week (`uv run careerbrew jobs week --json`, postings with source `linkedin`) and write calls let through (`linkedin.tool` events with `status: allowed` for a non-allowlisted tool). **Target**: 20 or more evaluated LinkedIn openings, 0 write calls, 0 account warnings (was 0 postings: copied by hand); the pivot line is an account warning or a sign-in challenge loop on 2 of 5 sessions.
+- **Metric**: Career-ops evaluation reports from the first search week with a LinkedIn job URL and a score and write calls let through (`linkedin.tool` events with `status: allowed` for a non-allowlisted tool). **Target**: 20 or more evaluated LinkedIn openings, 0 write calls, 0 account warnings (was 0 postings: copied by hand); the pivot line is an account warning or a sign-in challenge loop on 2 of 5 sessions.
 - **Skill**: `skills/careerbrew-linkedin-search`
 - **Web views**: none
 

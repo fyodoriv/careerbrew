@@ -50,6 +50,7 @@ test("US-117: the command center with every block filled", async ({ page }) => {
   await patch(page, "**/api/jobs/search", () => FULL);
   await open(page, "search");
   await shot(page, "command-center");
+  await shot(page.getByRole("region", { name: "Latest openings", exact: true }), "latest-openings");
 });
 
 // With a job-switch file: the ranked companies (Canada gate, where-remote, when to apply), one card per company,
