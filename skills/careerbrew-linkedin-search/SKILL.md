@@ -11,7 +11,7 @@ careerbrew reads LinkedIn through the `careerbrew-linkedin` MCP server: a career
 
 ## Steps
 
-1. **Check the machine.** On a corporate-role machine (`careerbrew machine show`), stop: LinkedIn search is personal-only, and the server refuses to start there.
+1. **Check the machine.** On a corporate-role machine (`careerbrew machine show`), stop: LinkedIn search is personal-only, and the server lists zero tools there.
 2. **Check the server.** If no `careerbrew-linkedin` tools are listed, the agent config has not been synced: ask the owner to run `agentbrew sync` in the careerbrew checkout, then restart the session.
 3. **Check the sign-in.** Call `get_session_status`. If it is not signed in, ask the owner to sign in once in careerbrew's own browser profile. Give them this line to run from the careerbrew checkout: `uv run python -m careerbrew.linkedin_mcp login`. A browser window opens; they sign in there themselves. Never ask for a password, a cookie, a session token or a browser export, and never offer to import one from their normal browser.
 4. **Read.** Use only the allowed tools: `search_jobs`, `get_job_details`, `get_saved_jobs`, `get_job_apply_url`, `get_company_profile`, `search_companies`, `get_person_profile`, `get_my_profile`, `search_people`, `search_conversations`, `get_conversation`. Keep the pace human: one search, then read the few postings that fit, not every result. Call `close_session` when you are done.

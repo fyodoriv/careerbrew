@@ -17,7 +17,7 @@ The January job search needs LinkedIn: most remote roles and most hiring manager
 - The upstream always gets `--no-auto-import` and `--no-daemon`, and careerbrew removes the environment variables that could turn a cookie import back on. No cookie is ever copied out of the owner's normal browser.
 - The browser profile is careerbrew's own: `~/.local/share/careerbrew/linkedin-browser/profile` (or under `XDG_DATA_HOME`). The owner signs in there once with `python -m careerbrew.linkedin_mcp login`. It lives outside the data root on purpose: a backup, a sync bundle or `data encrypt` must never copy or seal a live LinkedIn session.
 - Human pace: tool calls are at least 3 seconds apart; the browser closes after 5 idle minutes; it runs only while an agent session runs the server.
-- A corporate-role machine refuses to start it, like every job-hunt command.
+- A corporate-role machine answers MCP discovery locally with zero tools. It never starts the upstream.
 - The event log gets the tool name and the verdict (`allowed`, `refused`), never arguments or results.
 
 ## Consequences

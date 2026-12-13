@@ -2,7 +2,7 @@
 # US-128: careerbrew reads LinkedIn through a filtering MCP proxy, never writes. A fake upstream
 # (tests/fixtures/linkedin/fake_upstream.py) stands in for linkedin-mcp-server: never real LinkedIn.
 # Read tools pass, every write tool is refused before the upstream, unknown tools are hidden,
-# --no-auto-import is always passed, and a corporate-role machine refuses to start.
+# --no-auto-import is always passed, and a corporate-role machine serves an empty tool list.
 source "$(dirname "$0")/lib.sh"
 cb init >/dev/null
 PY="$ROOT/.venv/bin/python"
@@ -80,9 +80,9 @@ expect "$tools" "blocked: archive_conversation connect_with_person dismiss_job g
 # 4. A corporate-role machine refuses before the upstream starts.
 cb machine set corporate >/dev/null
 : >"$LOG"
-code=0; err="$(linkedin serve </dev/null 2>&1 >/dev/null)" || code=$?
-[ "$code" = 3 ] || fail "serve on a corporate machine exits 3 (got $code)"
-expect "$err" "personal-only" "the corporate refusal says why"
+linkedin serve <"$IN" >"$OUT" || fail "corporate discovery exits cleanly"
+expect "$(cat "$OUT")" '"instructions":"LinkedIn search is personal-only' "initialize explains the corporate role"
+expect "$(cat "$OUT")" '"id":2,"result":{"tools":[]}' "corporate discovery lists zero tools"
 [ ! -s "$LOG" ] || fail "the upstream never starts on a corporate machine"
 code=0; linkedin login >/dev/null 2>&1 || code=$?
 [ "$code" = 3 ] || fail "login on a corporate machine exits 3 (got $code)"
