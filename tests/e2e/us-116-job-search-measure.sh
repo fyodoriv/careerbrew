@@ -85,6 +85,15 @@ refute "$bad" "95000" "privacy: an error never echoes the pay"
 printf 'current_pay_cad_year: 0\ncurrent_hours_week: 40\n' | data_write jobs/preferences-2027.yaml
 expect "$(cb jobs metric income-per-hour 2>&1 || true)" "current_pay_cad_year is 0" "error case: zero pay"
 
+# 8b. A stage logged late counts in the week it happened (issue 722); a future day records nothing.
+cb jobs log late-co practice screen --date 2026-12-03 >/dev/null
+expect "$(cb jobs log late-co practice offer --date 2026-12-22 2>&1 || true)" "in the future" "error case: a future stage day"
+expect "$(cb jobs log late-co practice offer --date 2026-13-01 2>&1 || true)" "not a date" "error case: a bad stage day"
+cb jobs week >/dev/null
+report="$(cb report latest)"
+grep -qE '^done +Week 1 from 2026-11-30: .*: 1 applied, 1 screen, ' <<<"$report" || { printf '%s\n' "$report" >&2; fail "a backdated screen is not in week 1"; }
+expect "$report" "Funnel: 3 applied, 2 screen" "a refused stage records nothing"
+
 # 9. A corporate-role machine refuses these job-hunt commands.
 corp="$SCRATCH/corp"
 mkdir -p "$corp"

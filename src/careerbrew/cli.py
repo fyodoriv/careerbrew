@@ -168,7 +168,7 @@ def cmd_jobs_strategy(a: argparse.Namespace) -> int:
 
 
 def cmd_jobs_log(a: argparse.Namespace) -> int:
-    strategy.log_application(a.company, a.tier, a.stage)
+    strategy.log_application(a.company, a.tier, a.stage, a.date)
     say(f"logged {a.tier} {a.stage}")
     return 0
 
@@ -4590,6 +4590,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("company")
     sp.add_argument("tier", choices=["practice", "target", "dream"])
     sp.add_argument("stage", choices=strategy.STAGES)
+    sp.add_argument("--date", default=None, help="the day the stage happened, YYYY-MM-DD (default today; never a future day)")
     sp = add(jobs, "search-start", cmd_jobs_search_start, "start the job-search clock (week 1) and set the baseline: your last search's hours and weeks to an offer")
     sp.add_argument("--date", default=None, help="the first day of week 1, YYYY-MM-DD (default today)")
     sp.add_argument("--baseline-hours", dest="baseline_hours", default=None, help="hours your last search took to an offer (default 234)")

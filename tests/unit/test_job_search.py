@@ -310,3 +310,36 @@ def center_target_total():
     from careerbrew.jobs import center
 
     return center.build(date(2027, 3, 8))["hours"]["target_total"]
+
+
+def test_a_stage_logged_late_counts_in_the_week_it_happened(monkeypatch):
+    """Issue 722: a Thursday screen logged the next Monday stays in its own week, so `few-screens` sees it."""
+    from zoneinfo import ZoneInfo
+
+    from careerbrew import calendar
+
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-12-07T09:00:00+14:00")  # Monday of week 2
+    monkeypatch.setattr(calendar, "local_tz", lambda: ZoneInfo("Pacific/Kiritimati"))  # a far zone: the day must survive UTC
+    search.start(START)
+    strategy.log_application("a", "practice", "applied", "2026-12-01")
+    strategy.log_application("a", "practice", "screen", "2026-12-03")  # 4 days ago
+    strategy.log_application("b", "practice", "applied")  # no date: today
+    got = search.compute(date(2026, 12, 7))
+    assert [(w["applied"], w["screen"]) for w in got["weeks"]] == [(1, 1), (1, 0)]
+    rows = store.read_jsonl(strategy.applications_path())
+    assert rows[1]["at"] == "2026-12-02T22:00:00+00:00", "local noon of the day, stored in UTC"
+    assert rows[2]["at"] == "2026-12-06T19:00:00+00:00", "no date keeps the current stamp"
+
+
+def test_a_stage_logged_with_todays_date_keeps_the_current_stamp(monkeypatch):
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-12-07T09:30:00+00:00")
+    strategy.log_application("a", "practice", "applied", "2026-12-07")
+    assert store.read_jsonl(strategy.applications_path())[0]["at"] == "2026-12-07T09:30:00+00:00"
+
+
+@pytest.mark.parametrize(("day", "why"), [("2026-12-08", "in the future"), ("2026-02-30", "not a date"), ("next week", "not a date")])
+def test_a_future_or_bad_stage_date_is_refused_and_records_nothing(monkeypatch, day, why):
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-12-07T09:00:00+00:00")
+    with pytest.raises(ValueError, match=why):
+        strategy.log_application("a", "practice", "screen", day)
+    assert store.read_jsonl(strategy.applications_path()) == []
