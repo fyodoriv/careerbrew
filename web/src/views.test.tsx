@@ -569,3 +569,9 @@ it("an unsourced interview loop names the published browser research skill", asy
   render(<InterviewsView company="Synthetic" />);
   expect(await screen.findByText(/Add one with the careerbrew-browser-research skill/)).toBeVisible();
 });
+
+it("a partly sourced interview loop says it is partial (issue #780)", async () => {
+  mockApi({ company: "Examplecorp", known: true, loop: [], uncovered: ["coding-onsite"], values: [], company_tips: [], source_list: {} });
+  render(<InterviewsView company="Examplecorp" />);
+  expect(await screen.findByText(/^Partial loop: the sources do not cover every round/)).toBeVisible();
+});

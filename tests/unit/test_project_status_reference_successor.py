@@ -1,4 +1,4 @@
-"""The project-status successor adds activate/deactivate and `work project list --status` to the frozen career-ops-trim-v14 reference (#520)."""
+"""The project-status successor (v17) adds activate/deactivate and `work project list --status` to the frozen ops-install-v16 reference (#520)."""
 
 import hashlib
 import json
@@ -7,8 +7,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "xtask/tests/fixtures/capture"
 PINS = {
-    "actions-reference-career-ops-trim-v14.json": "9f606d2290812d41e46ce1019af9f2494ba546186b26f1b1d5c2be363ad425d6",
-    "http-reference-career-ops-trim-v14.json": "4b5047628dd789a322bb7e409d29a1b92a5f684af50e121f9104f95e7056ac23",
+    "actions-reference-ops-install-v16.json": "9b3dfe19ad2342f3271a05566d7f285e430cbbc523df8c26a260c9b298747867",
+    "http-reference-ops-install-v16.json": "8941f54f6ce4d91de9dbbacd1d4436105b513ed8ab0ba92fbb450c533d45b0e9",
 }
 ADDED = {"work.project.activate", "work.project.deactivate"}
 CHANGED = {"work.project.list"}
@@ -18,14 +18,14 @@ def _load(name):
     return json.loads((FIXTURES / name).read_text())
 
 
-def test_the_v14_references_stay_byte_identical():
+def test_the_v16_references_stay_byte_identical():
     for name, expected in PINS.items():
         assert hashlib.sha256((FIXTURES / name).read_bytes()).hexdigest() == expected
 
 
 def test_the_successor_adds_status_actions_and_the_list_filter_only():
-    old = {a["name"]: a for a in _load("actions-reference-career-ops-trim-v14.json")}
-    new = _load("actions-reference-project-status-v15.json")
+    old = {a["name"]: a for a in _load("actions-reference-ops-install-v16.json")}
+    new = _load("actions-reference-project-status-v17.json")
     assert {a["name"] for a in new} - set(old) == ADDED
     assert set(old) <= {a["name"] for a in new}
     for action in new:
@@ -43,9 +43,9 @@ def test_the_successor_adds_status_actions_and_the_list_filter_only():
 
 
 def test_http_successor_changes_only_the_two_catalog_answers():
-    new_actions = _load("actions-reference-project-status-v15.json")
-    old_http = _load("http-reference-career-ops-trim-v14.json")
-    new_http = _load("http-reference-project-status-v15.json")
+    new_actions = _load("actions-reference-project-status-v17.json")
+    old_http = _load("http-reference-ops-install-v16.json")
+    new_http = _load("http-reference-project-status-v17.json")
     assert len(old_http) == len(new_http)
     for index, (before, after) in enumerate(zip(old_http, new_http)):
         if index in (0, 4):
@@ -62,4 +62,4 @@ def test_the_live_catalog_equals_the_project_status_successor(tmp_path, monkeypa
 
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
     live = json.loads(json.dumps(actions.catalog()))
-    assert live == _load("actions-reference-project-status-v15.json")
+    assert live == _load("actions-reference-project-status-v17.json")
