@@ -39,23 +39,39 @@ fn repo() -> tempfile::TempDir {
     dir
 }
 
-/// Both sides drop the caller's shell startup keys (#651), which can put
-/// another `grep` first on PATH for the script only.
 fn run(mut cmd: Command) -> Output {
-    cmd.env("LC_ALL", "C")
-        .env_remove("BASH_ENV")
-        .env_remove("ENV")
-        .output()
-        .unwrap()
+    cmd.env("LC_ALL", "C").output().unwrap()
+}
+
+/// A folder that holds only a link to the platform grep, whose `regerror`
+/// text the native command prints (issue #660). POSIX leaves that text to
+/// the implementation, so a GNU grep first on `PATH` prints other words.
+fn platform_grep_dir() -> tempfile::TempDir {
+    let grep = ["/usr/bin/grep", "/bin/grep"]
+        .into_iter()
+        .map(Path::new)
+        .find(|path| path.exists())
+        .expect("no platform grep at /usr/bin/grep or /bin/grep");
+    let dir = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(grep, dir.path().join("grep")).unwrap();
+    dir
 }
 
 fn same(root: &Path) -> Output {
+    let grep_dir = platform_grep_dir();
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(
+        std::iter::once(grep_dir.path().to_path_buf()).chain(std::env::split_paths(&path)),
+    )
+    .unwrap();
     let mut s = Command::new("bash");
-    // The native side prints the platform C library's regex errors; the
-    // platform grep does too, while a caller's PATH may hold another grep (#651).
+    // A shell startup file named by BASH_ENV or ENV may put another grep
+    // first on PATH again, so the script starts without them.
     s.arg(root.join("scripts/check-docs.sh"))
         .env("CAREERBREW_NATIVE_TOOLS", "0")
-        .env("PATH", "/usr/bin:/bin");
+        .env("PATH", path)
+        .env_remove("BASH_ENV")
+        .env_remove("ENV");
     let script = run(s);
     let mut n = Command::new(XTASK);
     n.arg("check-docs").arg("--repo").arg(root);
