@@ -554,12 +554,12 @@ def cmd_goals_set(a: argparse.Namespace) -> int:
     if not _owner_terminal():
         return 1
     try:
-        r = goals.set_upcoming({"kind": a.kind, "title": a.title, "date": a.date, "company": a.company, "topics": [t.strip() for t in a.topics.split(",") if t.strip()], "minutes_per_day": a.minutes})
+        r = goals.set_or_queue({"kind": a.kind, "title": a.title, "date": a.date, "company": a.company, "topics": [t.strip() for t in a.topics.split(",") if t.strip()], "minutes_per_day": a.minutes})
     except goals.GoalError as e:
         say(str(e))
         return 1
-    blocks = [s for s in r["plan"]["schedule"] if s.get("goal")]
-    say(f"upcoming goal set: {r['upcoming']['title']}. Today re-planned: {len(blocks)} study block(s) first.")
+    # issue #828: a later goal queues behind a nearer one, and a replaced goal is named
+    say(goals.set_or_queue_line(r, a.title))
     return 0
 
 

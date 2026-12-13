@@ -256,7 +256,7 @@ uv run careerbrew day watch on         # light background watcher (pause / resum
 uv run careerbrew plugin new "Acme Corp" --connect jira,github   # a new job in one command
 uv run careerbrew review --html        # KEEP / WATCH / PIVOT on every outcome metric
 uv run careerbrew report latest [--run review] [--json]   # the newest run page as text: done, blockers, next commands (--json for agents); `report list` shows every kept page
-uv run careerbrew goals set "Onsite at Datadog" --kind interview --company Datadog --date 2026-11-05   # only you set goals
+uv run careerbrew goals set "Onsite at Datadog" --kind interview --company Datadog --date 2026-11-05   # only you set goals; a goal dated after the current one joins the queue behind it, never replaces it
 uv run careerbrew teach next           # teacher mode: the next step and why (best in the web app: Teach me)
 uv run careerbrew exercises list       # 150 coding exercises in the classic order, with your progress
 uv run careerbrew jobs choose 7 target   # choose career-ops report 7 for your target tier
