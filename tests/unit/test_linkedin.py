@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from careerbrew import plugins, privacy, store
@@ -40,8 +42,32 @@ def test_policy_can_forbid_public_metrics(home, acme_plugin):
     m = acme_plugin / "careerbrew-plugin.yaml"
     m.write_text(m.read_text().replace("  allowed_routes: [local]", "  allowed_routes: [local]\n  public_metrics: false"))
     plugins.add(str(acme_plugin))
-    text = linkedin.build()["text"]
-    assert "40%" not in text and "significantly" in text
+    r = linkedin.build()
+    text = r["text"]
+    assert r["public_metrics"] is False and "40%" not in text and "significantly" not in text
+    assert not re.search(r"\d", text), "no digit reaches the block when the policy forbids public numbers (#787)"
+    assert "• Cut latency in an internal service." in text and "MTTR" not in text, "a clause built on a number goes whole"
+    for title in LEAKED_FIGURES:
+        line = linkedin._clean(title, set(), [], False)
+        assert not re.search(r"\d", line) and not NUMBER_WORDS.search(line), (title, line)
+    assert linkedin._clean("Grew checkout revenue to 1.2 million dollars a quarter.", set(), [], False) == "Grew checkout revenue."
+    assert linkedin._clean("Cut build time from 40 to 12 minutes", set(), [], False) == "Cut build time."
+    assert linkedin._clean("Onboarded 300 enterprise customers.", set(), [], False) == "Onboarded enterprise customers."
+    assert linkedin._clean("Built one-click deploys", set(), [], False) == "Built one-click deploys.", "a compound word is not a number"
+
+
+# The titles that leaked figures before #787, with number words and a later clause.
+LEAKED_FIGURES = [
+    "Grew checkout revenue to 1.2 million dollars a quarter.",
+    "Scaled the queue to 50000 requests per second.",
+    "Onboarded 300 enterprise customers.",
+    "Cut build time from 40 to 12 minutes",
+    "Scaled checkout to 50000 orders per hour: revenue up 25%",
+    "Mentored four engineers to promotion",
+    "Hired a dozen engineers, cutting hiring time by half",
+    "Led one of the largest migrations",
+]
+NUMBER_WORDS = re.compile(r"\b(four|dozen|half|million|one)\b(?!-)", re.IGNORECASE)
 
 
 def test_limit_trims_bullets(home):
@@ -99,3 +125,45 @@ def test_gutted_bullets_are_skipped(home):
     evidence.note("Cut build time 30% for the mobile team", ["impact"])
     text = linkedin.build()["text"]
     assert "Cut build time 30%" in text and "see" not in text.lower().split("\n", 2)[-1]
+
+
+# Issue #786: the CLI says to add a suspect name to <data root>/sensitive-terms.txt, which `init` writes sealed.
+# Plain text appended after the sealed part must count, whether or not the sealed token ends in `=` padding.
+@pytest.mark.parametrize("seed", ["", "# names that must never leave careerbrew\n"], ids=["token-with-padding", "token-without-padding"])
+def test_appended_term_to_sealed_terms_file_is_honored_or_refused(home, seed):
+    from careerbrew import vault
+
+    _seed(home)
+    terms = home / "sensitive-terms.txt"
+    store.write_text(terms, seed)
+    raw = terms.read_bytes()
+    assert vault.is_sealed(raw)
+    padded = raw.endswith(b"=")
+    assert padded == (seed == ""), "the two seeds cover a token with and without base64 padding"
+    canary = "Zorblax"
+    store.append_jsonl(evidence.evidence_path(), [{"id": "note:z", "kind": "note", "title": f"Launched the {canary}-Gateway rollout to all regions", "impact": "cut errors 40%", "at": "2026-09-23", "tags": ["impact"], "origin": "user"}])
+    with terms.open("ab") as f:  # what `printf 'Zorblax\n' >> sensitive-terms.txt` does
+        f.write(f"{canary}\n".encode())
+    assert canary in privacy.sensitive_terms()
+    assert canary not in linkedin.build()["text"]
+
+
+def test_a_rewrite_seals_the_appended_terms_and_other_sealed_files_keep_their_reading(home):
+    from careerbrew import vault
+
+    home.mkdir(parents=True, exist_ok=True)
+    terms = home / "sensitive-terms.txt"
+    store.write_text(terms, "Alphacode\n")
+    with terms.open("ab") as f:
+        f.write(b"Betacode\n")
+    assert store.read_text(terms) == "Alphacode\nBetacode\n"
+    store.write_text(terms, store.read_text(terms) or "")
+    raw = terms.read_bytes()
+    assert vault.is_sealed(raw) and b"Betacode" not in raw
+    assert privacy.sensitive_terms() == ["Alphacode", "Betacode"]
+    # Only the data root's terms file reads appended text; any other sealed file reads as before.
+    other = home / "notes.txt"
+    store.write_text(other, "kept\n")
+    with other.open("ab") as f:
+        f.write(b"tail\n")
+    assert store.read_text(other) == "kept\n"

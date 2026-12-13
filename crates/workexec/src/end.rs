@@ -105,6 +105,15 @@ pub fn view(root: &Path, at: DateTime<FixedOffset>) -> Result<Value> {
 
 /// Move or hold only today's wrap-up. An explicit owner `day end` overrides it.
 pub fn control(root: &Path, at_text: &str, hold: bool) -> Result<Value> {
+    control_inner(root, at_text, hold, false)
+}
+
+pub(crate) fn control_inner(
+    root: &Path,
+    at_text: &str,
+    hold: bool,
+    lose_hold: bool,
+) -> Result<Value> {
     if !at_text.is_empty() {
         let pattern = Regex::new(r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$").expect("hh:mm");
         if !pattern.is_match(at_text) {
@@ -145,6 +154,9 @@ pub fn control(root: &Path, at_text: &str, hold: bool) -> Result<Value> {
                 document[key] = value.clone();
             }
             document["day"] = json!(iso_day(day));
+            if hold && lose_hold {
+                return Ok(());
+            }
             write_json(root, &day_relative(day), &document)
         })?;
         emit(
