@@ -495,13 +495,13 @@ test("Interviews: practice by voice records an answer, transcribes it locally, a
   // the keyword grade is a proposal (#770): nothing is recorded until Record grade
   await expect(voice.getByText(/^Proposed: /)).toBeVisible();
   await expect(voice.getByText(/^Score \d+%/)).toHaveCount(0);
+  // the proposal may tick none (the seeded item's rubric need not match the fake transcript): tick exactly one box
   const boxes = voice.getByLabel("Criteria met").getByRole("checkbox");
-  const ticked = await boxes.evaluateAll((els) => els.filter((e) => (e as HTMLInputElement).checked).length);
-  expect(ticked).toBeGreaterThan(0);
-  await boxes.first().uncheck();
+  for (const box of await boxes.all()) await box.uncheck();
+  await boxes.first().check();
   await voice.getByRole("button", { name: "Record grade" }).click();
   await expect(voice.getByText(/^Score \d+%/)).toBeVisible();
-  await expect(voice.getByText(/^Met: /)).toBeVisible();
+  await expect(voice.getByText(/^Met: [a-z-]+$/)).toBeVisible();  // exactly the one ticked criterion was recorded
   await voice.getByRole("button", { name: "Next question" }).click();
   await voice.getByLabel("Typed answer").fill("Let me clarify edge cases first");
   await voice.getByRole("button", { name: "Grade typed answer" }).click();

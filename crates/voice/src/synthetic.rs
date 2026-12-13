@@ -1102,6 +1102,15 @@ fn voice_transcribe(base: &Path) -> Result<Value> {
     Ok(Value::Object(out))
 }
 
+/// One `drill speak` call: label, item, typed answer, audio path, seconds.
+type SpeakCall<'a> = (
+    &'a str,
+    &'a str,
+    Option<&'a str>,
+    Option<&'a str>,
+    Option<i64>,
+);
+
 fn voice_answer(base: &Path) -> Result<Value> {
     let ws = Workspace::new(base, "voice-answer")?;
     careerbrew_tutor::write_text_abs(&ws.root.join("sensitive-terms.txt"), &format!("{CANARY}\n"))?;
@@ -1214,7 +1223,7 @@ fn voice_answer(base: &Path) -> Result<Value> {
     let wav_text = wav.to_string_lossy().into_owned();
     let leaky = format!("{CANARY} clarify edge cases");
     let mut printed = Map::new();
-    let calls: [(&str, &str, Option<&str>, Option<&str>, Option<i64>); 5] = [
+    let calls: [SpeakCall; 5] = [
         (
             "typed",
             "arrays-two-pointers-1",
