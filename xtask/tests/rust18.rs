@@ -140,6 +140,9 @@ fn rust_18_baseline_verify_measure_and_decide_share_identity() {
             record["violations"][field].as_u64().unwrap() > 0,
             "{plant}: {record}"
         );
+        if plant == "duplicate" {
+            assert!(record["violations"]["contract"].as_u64().unwrap() > 0);
+        }
         let failed = record["failed_cases"].as_array().unwrap();
         assert!(failed.contains(&serde_json::json!(failed_case)));
         let verdict_path = scratch.path().join(format!("decide-{plant}.json"));

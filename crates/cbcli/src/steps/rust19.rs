@@ -904,7 +904,7 @@ fn jobs_interview_gaps(io: &Io) -> Option<Outcome> {
             tiered.push((tier, company.clone(), text_or(row, "want", "0")?));
         }
     }
-    // An empty plan falls back to the scored postings, which stay Python.
+    // Python handles an empty plan using scored career-ops reports.
     if tiered.is_empty() {
         return None;
     }

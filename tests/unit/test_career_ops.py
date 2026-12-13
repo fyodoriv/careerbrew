@@ -79,6 +79,26 @@ def test_the_posting_recheck_the_shortlist_skills_use_stays_runnable():
         assert "careerbrew ops run liveness" in text
 
 
+def test_the_guides_keep_the_posting_url_list_in_the_career_ops_data_folder():
+    # Issue #662: a URL list in the agent's current folder left the owner's target
+    # companies as a plaintext file in the repo tree. Every guide names the data folder.
+    root = Path(__file__).resolve().parents[2]
+    guides = [
+        "skills/careerbrew-company-shortlist/SKILL.md",
+        "skills/careerbrew-switch-strategy/SKILL.md",
+        "docs/career-ops.md",
+        "docs/user-stories.md",
+        "docs/privacy.md",
+    ]
+    for rel in guides:
+        text = (root / rel).read_text()
+        assert "<data root>/career-ops/liveness-urls.txt" in text, rel
+        assert "--file urls.txt" not in text, rel
+        assert "`urls.txt` in your current folder" not in text, rel
+    for rel in guides[:3]:
+        assert "delete" in (root / rel).read_text().lower(), rel
+
+
 def test_careerbrew_never_runs_a_feature_that_posts_for_the_owner():
     f = cops.manifest()["features"]
     for name in ("script:star", "script:manifesto", "script:update", "mode:update"):
@@ -189,6 +209,44 @@ def test_install_turns_off_the_community_asks_and_needs_node_22(tmp_path, monkey
 
     with pytest.raises(cops.CareerOpsError, match="Node 22.13"):
         cops.install(old_node)
+
+
+def test_install_writes_the_data_root_marker_so_agent_modes_find_it_without_the_env_var(tmp_path, monkeypatch):
+    # Agent hosts drop env vars between shell calls; career-ops's own resolver reads
+    # `<checkout>/.career-ops-data` next (upstream modes/_shared.md, path-resolver.mjs).
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / "home"))
+    code = tmp_path / "code"
+    code.mkdir()
+    (code / "package.json").write_text("{}")
+    (code / ".git").mkdir()
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(code))
+    monkeypatch.setattr(cops.shutil, "which", lambda name: "/usr/bin/node")
+    pinned = cops.manifest()["commit"]
+
+    def runner(cmd, **kw):
+        if cmd[:2] == ["node", "--version"]:
+            return SimpleNamespace(returncode=0, stdout="v22.13.0\n")
+        if "rev-parse" in cmd:
+            return SimpleNamespace(returncode=0, stdout=pinned + "\n")
+        return SimpleNamespace(returncode=0, stdout="")
+
+    assert cops.status(runner)["data_marker"] is False
+    st = cops.install(runner)
+    marker = code / ".career-ops-data"
+    assert marker.read_text(encoding="utf-8").strip() == str(cops.data_root())
+    assert Path(marker.read_text(encoding="utf-8").strip()).is_absolute()
+    assert st["data_marker"] is True
+
+    # A marker that points elsewhere (an older data root) is not the data root.
+    marker.write_text(str(tmp_path / "elsewhere") + "\n", encoding="utf-8")
+    assert cops.status(runner)["data_marker"] is False
+
+    # An install made before the marker existed is repaired when an agent asks for a mode.
+    marker.unlink()
+    (code / "modes").mkdir()
+    (code / "modes" / "oferta.md").write_text("# Mode: oferta\n")
+    assert cops.mode_file("oferta") == code / "modes" / "oferta.md"
+    assert marker.read_text(encoding="utf-8").strip() == str(cops.data_root())
 
 
 def test_the_drift_workflow_compares_the_latest_release_with_the_lock():

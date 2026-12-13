@@ -2,8 +2,9 @@
 
 careerbrew never rebuilds a career-ops feature (docs/VISION.md). It installs one pinned
 release outside this repo, keeps that release's data under the careerbrew data root
-(`<data root>/career-ops`, through career-ops's own `CAREER_OPS_ROOT`), and runs its npm
-scripts and agent modes. careerbrew adds only what career-ops lacks.
+(`<data root>/career-ops`, through career-ops's own `.career-ops-data` marker file in the
+checkout, with `CAREER_OPS_ROOT` as a second guard), and runs its npm scripts and agent
+modes. careerbrew adds only what career-ops lacks.
 
 Two tracked files hold the contract, like a lockfile:
 
@@ -24,6 +25,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -36,6 +38,9 @@ STORY = "US-126"
 MANIFEST = paths.REPO_ROOT / "config" / "career-ops.yaml"
 FEATURES = paths.REPO_ROOT / "config" / "career-ops-features.txt"
 VIAS = ("run", "mode", "skip")
+# career-ops's resolver reads this file in the checkout when no env var names the data root
+# (upstream modes/_shared.md "Data Root Resolution Order", path-resolver.mjs getCareerOpsRoot).
+MARKER = ".career-ops-data"
 MIN_NODE = (22, 13)
 
 
@@ -97,6 +102,21 @@ def data_root() -> Path:
     return paths.sub("career-ops")
 
 
+def marker_ok(h: Path) -> bool:
+    """True when the checkout's marker names this data root, so every career-ops script and
+    agent mode writes there even in a shell without `CAREER_OPS_ROOT` (issue #714)."""
+    try:
+        return (h / MARKER).read_text(encoding="utf-8").strip() == str(data_root())
+    except OSError:
+        return False
+
+
+def write_marker(h: Path) -> None:
+    """Point the checkout at `<data root>/career-ops`; career-ops's own .gitignore leaves the file out."""
+    if not marker_ok(h):
+        (h / MARKER).write_text(str(data_root()) + "\n", encoding="utf-8")
+
+
 def env() -> dict[str, str]:
     """The child environment: career-ops reads and writes only `<data root>/career-ops`."""
     e = dict(os.environ)
@@ -130,6 +150,7 @@ def status(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
         "head_matches": bool(head) and head == m["commit"],
         "home": str(h),
         "data_root": str(data_root()),
+        "data_marker": installed and marker_ok(h),
         "node": ".".join(map(str, nv)) if nv else None,
         "node_ok": bool(nv) and nv >= MIN_NODE,
     }
@@ -154,6 +175,7 @@ def install(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
     head = runner(["git", "-C", str(h), "rev-parse", "HEAD"], capture_output=True, text=True, check=False).stdout.strip()
     if head != m["commit"]:
         raise CareerOpsError(f"{h} is at {head[:12] or 'no commit'}, not the pinned {m['commit'][:12]} ({m['tag']}); remove that folder and run `careerbrew ops install` again")
+    write_marker(h)
     _ok(runner(["npm", "install", "--no-audit", "--no-fund", "--loglevel=error"], cwd=h, env=env(), check=False), "npm install")
     asks = data_root() / "data" / ".community-asks"
     asks.mkdir(parents=True, exist_ok=True)
@@ -191,7 +213,21 @@ def run(script: str, args: list[str], runner: Callable[..., Any] = subprocess.ru
                 if value.strip() and not value.startswith("--"):
                     args[i] = prefix + str(Path(value).absolute())
     cmd = ["npm", "run", "--silent", script] + (["--", *args] if args else [])
-    return runner(cmd, cwd=h, env=env(), check=False).returncode
+    if _has_descriptor(sys.stdout):
+        return runner(cmd, cwd=h, env=env(), check=False).returncode
+    # Captured output (the web Actions view): the child gets a pipe, and its text goes through
+    # Python's stdout, or it would land in the server's terminal (issue #718).
+    r = runner(cmd, cwd=h, env=env(), check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    sys.stdout.write(r.stdout or "")
+    return r.returncode
+
+
+def _has_descriptor(stream: Any) -> bool:
+    try:
+        stream.fileno()
+    except (AttributeError, OSError, ValueError):  # io.UnsupportedOperation is both an OSError and a ValueError
+        return False
+    return True
 
 
 def mode_file(name: str) -> Path:
@@ -201,6 +237,7 @@ def mode_file(name: str) -> Path:
     if not isinstance(entry, dict) or entry.get("via") == "skip":
         raise CareerOpsError(f"`{name}` is not a career-ops mode careerbrew runs; see `careerbrew ops coverage`")
     h = _require_installed(m)
+    write_marker(h)  # an install made before the marker existed
     sub = "regional" if (h / "modes" / "regional" / f"{name}.md").is_file() else ""
     f = h / "modes" / sub / f"{name}.md"
     if not f.is_file():
@@ -238,6 +275,17 @@ def parse_report(name: str, text: str) -> dict[str, Any] | None:
                 row["score"] = float(s.group(1)) if s else None
             else:
                 row[key] = value
+    # The report can quote the job description before its final Machine Summary.
+    _, heading, summary = text.rpartition("\n## Machine Summary\n")
+    block = re.match(r"\s*```yaml\n(.*?)\n```(?:\n|$)", summary, re.DOTALL)
+    if heading and block:
+        for field in re.finditer(r"^(posting_location|advertised_comp):[ \t]*(.+)$", block[1], re.MULTILINE):
+            try:
+                value = yaml.safe_load(field[2])
+            except yaml.YAMLError:
+                continue
+            if isinstance(value, str) and value.strip():
+                row[field[1]] = value.strip()
     return row if row["company"] else None
 
 
