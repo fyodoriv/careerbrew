@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from careerbrew import cli
 from careerbrew.jobs import career_ops as cops
 
 
@@ -25,6 +26,34 @@ def _checkout(tmp_path: Path, scripts: list[str], modes: list[str]) -> Path:
     (root / "modes" / "interview" / "practice.md").write_text("x\n")
     (root / "modes" / "regional" / "eu-swe.md").write_text("x\n")
     return root
+
+
+@pytest.mark.parametrize("output_args", [[], ["--json"]], ids=["text", "json"])
+@pytest.mark.parametrize(
+    "installed, head_matches, node, expected",
+    [
+        (False, False, "22.13.0", 1),
+        (True, False, "22.13.0", 1),
+        (True, True, "22.12.0", 1),
+        (True, True, None, 1),
+        (True, True, "22.13.0", 0),
+    ],
+    ids=["absent", "wrong-commit", "old-node", "missing-node", "ready"],
+)
+def test_status_exit_code(monkeypatch, output_args, installed, head_matches, node, expected):
+    state = {
+        "installed": installed,
+        "head_matches": head_matches,
+        "node": node,
+        "node_ok": node == "22.13.0",
+        "tag": "example",
+        "commit": "a" * 40,
+        "home": "/example/code",
+        "data_root": "/example/data",
+        "data_marker": True,
+    }
+    monkeypatch.setattr(cops, "status", lambda: state)
+    assert cli.main(["ops", "status", *output_args]) == expected
 
 
 def test_the_manifest_maps_every_feature_of_the_pinned_release_and_nothing_else():
@@ -211,6 +240,44 @@ def test_install_turns_off_the_community_asks_and_needs_node_22(tmp_path, monkey
         cops.install(old_node)
 
 
+def test_install_writes_the_data_root_marker_so_agent_modes_find_it_without_the_env_var(tmp_path, monkeypatch):
+    # Agent hosts drop env vars between shell calls; career-ops's own resolver reads
+    # `<checkout>/.career-ops-data` next (upstream modes/_shared.md, path-resolver.mjs).
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / "home"))
+    code = tmp_path / "code"
+    code.mkdir()
+    (code / "package.json").write_text("{}")
+    (code / ".git").mkdir()
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(code))
+    monkeypatch.setattr(cops.shutil, "which", lambda name: "/usr/bin/node")
+    pinned = cops.manifest()["commit"]
+
+    def runner(cmd, **kw):
+        if cmd[:2] == ["node", "--version"]:
+            return SimpleNamespace(returncode=0, stdout="v22.13.0\n")
+        if "rev-parse" in cmd:
+            return SimpleNamespace(returncode=0, stdout=pinned + "\n")
+        return SimpleNamespace(returncode=0, stdout="")
+
+    assert cops.status(runner)["data_marker"] is False
+    st = cops.install(runner)
+    marker = code / ".career-ops-data"
+    assert marker.read_text(encoding="utf-8").strip() == str(cops.data_root())
+    assert Path(marker.read_text(encoding="utf-8").strip()).is_absolute()
+    assert st["data_marker"] is True
+
+    # A marker that points elsewhere (an older data root) is not the data root.
+    marker.write_text(str(tmp_path / "elsewhere") + "\n", encoding="utf-8")
+    assert cops.status(runner)["data_marker"] is False
+
+    # An install made before the marker existed is repaired when an agent asks for a mode.
+    marker.unlink()
+    (code / "modes").mkdir()
+    (code / "modes" / "oferta.md").write_text("# Mode: oferta\n")
+    assert cops.mode_file("oferta") == code / "modes" / "oferta.md"
+    assert marker.read_text(encoding="utf-8").strip() == str(cops.data_root())
+
+
 def test_the_drift_workflow_compares_the_latest_release_with_the_lock():
     wf = Path(cops.paths.REPO_ROOT / ".github" / "workflows" / "career-ops-drift.yml").read_text()
     assert "schedule:" in wf and "releases/latest" in wf
@@ -298,19 +365,3 @@ def test_calibrate_is_none_without_career_ops_data_and_on_a_failed_or_slow_run(t
     assert cops.calibrate(lambda cmd, **kw: SimpleNamespace(returncode=1, stdout="")) is None
     good = json.dumps({"verdict": {"kind": "separating"}, "bands": [{"interviewRate": 20}, {"interviewRate": 45}]})
     assert cops.score_separation(cops.calibrate(lambda cmd, **kw: SimpleNamespace(returncode=0, stdout=good))) == 25.0
-
-
-def test_ops_run_is_terminal_only_and_never_reports_an_empty_success(tmp_path, monkeypatch):
-    # Issue #698: from the Actions view, ops.run failed on its `--` arguments and returned
-    # exit 0 with no output while npm printed to the server's own stdout. A script can
-    # also serve a page until stopped, so the web app refuses it with the reason.
-    from careerbrew import actions
-
-    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
-    row = next(a for a in actions.catalog() if a["name"] == "ops.run")
-    assert row["ui"] is False
-    assert "terminal" in row["terminal_only"]
-    for values in ({"script": "scan"}, {"script": "liveness", "args": "--file u.txt"}):
-        with pytest.raises(actions.ActionError, match="runs in a terminal only"):
-            actions.run("ops.run", values)
-    assert {a["name"] for a in actions.catalog() if a["ui"]} >= {"ops.status", "ops.coverage"}

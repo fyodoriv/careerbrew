@@ -106,7 +106,8 @@ impl<'a> Store<'a> {
         };
         !matches!(
             first.as_os_str().to_str(),
-            Some("logs" | "out" | ".edit" | "plugins")
+            // career-ops (issue #712): the career-ops engine reads and writes its folder directly.
+            Some("logs" | "out" | ".edit" | "plugins" | "career-ops")
         ) && relative
             .file_name()
             .is_some_and(|name| name != ".plaintext")
@@ -513,6 +514,20 @@ mod tests {
             unreadable.read_text(&sealed, None, false),
             Err(StoreError::NoKey)
         ));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn career_ops_files_stay_plaintext() {
+        let root = scratch("career-ops");
+        let path = root.join("career-ops/reports/001-synthetic.md");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let keys = |_: bool| Ok(KEY.to_owned());
+        let store = Store::new(&root, true, &keys);
+        assert!(!store.sealable(&path));
+        store.write_text(&path, "plain").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"plain");
+        assert!(store.sealable(&root.join("career-ops-notes.md")));
         std::fs::remove_dir_all(root).unwrap();
     }
 
