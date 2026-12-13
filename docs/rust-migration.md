@@ -3401,7 +3401,10 @@ decision was `activate`. Fetch the four records with
   makes every refusal `actions.run` and `server.post` make: an unknown
   action, a terminal-only one, a missing confirm, `values` that is not an
   object, and each `argv_for` check (unknown fields, a required value, one
-  value, a choice, a whole number or number, a flag, a leading `-`). It runs
+  value, a choice, a whole number or number, a flag, a leading `-`). Each
+  check has a case on a live action: `test_rust29m_actions.py` fails when a
+  case names an action the registry no longer has, which would only repeat
+  the unknown-action answer (issue #676). It runs
   `config.show`, `config.set`, `config.unset` and `approvals.list` in the
   native CLI (`careerbrew-native` next to the front, or
   `CAREERBREW_NATIVE_BIN`), with `--yes` from the confirm, the output kept
