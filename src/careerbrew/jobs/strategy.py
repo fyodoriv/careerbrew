@@ -26,6 +26,7 @@ than their count. The model:
 
 from __future__ import annotations
 
+import shlex
 from collections import defaultdict
 from collections.abc import Sequence
 from datetime import datetime, timedelta
@@ -165,6 +166,11 @@ def build() -> dict[str, Any]:
         phase = "practice"
     else:
         phase = "learn"
+    stale_ids = sorted(picks.keys() - by_id.keys())
+    steps = _steps(phase, ready, gaps, tiers)
+    if stale_ids:
+        commands = ", ".join(f"`careerbrew jobs unchoose {shlex.quote(pid)}`" for pid in stale_ids)
+        steps.append(f"Saved choices without a scored report: {len(stale_ids)}. To remove them, run {commands}.")
     plan = {
         "generated_at": calendar.now_utc().isoformat(timespec="seconds"),
         "phase": phase,
@@ -173,10 +179,11 @@ def build() -> dict[str, Any]:
         "pass_rates": rates,
         "tiers": tiers,
         "suggested": suggested,
-        "chosen": len(picks),
+        "chosen": len(picks) - len(stale_ids),
+        "stale": len(stale_ids),
         "skill_gaps": gaps,
         "used_this_season": sorted(used_names),
-        "steps": _steps(phase, ready, gaps, tiers),
+        "steps": steps,
     }
     store.write_json(paths.sub("jobs", "strategy.json"), plan)
     paths.sub("out", "strategy.md").write_text(render(plan), encoding="utf-8")
