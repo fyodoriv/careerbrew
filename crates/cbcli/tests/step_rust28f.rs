@@ -292,6 +292,12 @@ fn a_saved_job_switch_plan_refuses() {
         "metric switch plan",
     );
     refused(&plan, &["jobs", "week", "--json"], "week switch plan");
+    refused(&plan, &["jobs", "plan", "--json"], "dated strategy plan");
+    let prefs = home(
+        "rust28f-prefs",
+        &[ZONE, PLAIN, SETTINGS, ("jobs/preferences-2027.yaml", "{}")],
+    );
+    refused(&prefs, &["jobs", "plan", "--json"], "strategy preferences");
     let other = home(
         "rust28f-other-report",
         &[
