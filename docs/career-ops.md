@@ -38,7 +38,12 @@ and upstream's own lint and test scripts.
 
 ## Start a search (runbook)
 
-Run these once, on the personal machine, before the first scan.
+Run `scripts/doctor.sh` before the first scan. It checks the Node version.
+On a personal machine it also reports whether PDF intake has `pdftotext`
+and whether the installed career-ops checkout matches the pin. These two
+checks are advisory. Follow the fix on each line, then run doctor again.
+
+Run these steps on the personal machine:
 
 1. Install the pinned engine and check it:
    `uv run careerbrew ops install`, then `uv run careerbrew ops run doctor`.
