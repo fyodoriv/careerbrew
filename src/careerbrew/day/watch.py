@@ -348,6 +348,7 @@ def run_cycle() -> dict[str, Any]:
             events.emit("day.source.error", source_kind="pm-sent", error=type(exc).__name__)
     _notify_events()
     _telemetry()
+    _daily_scan()
     after = resource.getrusage(resource.RUSAGE_SELF)
     cpu_ms = int(((after.ru_utime - before.ru_utime) + (after.ru_stime - before.ru_stime)) * 1000)
     rss_mb = round(after.ru_maxrss / (1024 * 1024 if sys.platform == "darwin" else 1024), 1)
@@ -415,7 +416,7 @@ def _maybe_suggest() -> None:
     except Exception:  # noqa: BLE001
         return
     key = f"{nxt.get('kind')}:{nxt.get('task', '')}"
-    if nxt.get("kind") in ("task", "prepare", "log") and read_state().get("last_suggestion") != key:
+    if nxt.get("kind") in ("task", "study", "prepare", "log") and read_state().get("last_suggestion") != key:
         write_state(last_suggestion=key)
         planner.log_suggestion(nxt)
         title = f" {nxt['title']}" if nxt.get("title") else ""
@@ -451,6 +452,7 @@ def loop(interval: int | None = None, max_cycles: int | None = None) -> None:
         write_state(pid=os.getpid(), code_stamp=stamp, **({} if reloaded else {"started_at": datetime.now().isoformat(timespec="seconds")}))
         events.emit("day.watch.start", status="reloaded" if reloaded else "ok")
         while not stop["flag"]:
+            woke["flag"] = False  # cleared before any read: a signal that lands during this pass skips the sleep below
             if reload_req["flag"] or code_stamp() != stamp:
                 reload_req["flag"] = False
                 if precheck():
@@ -472,7 +474,6 @@ def loop(interval: int | None = None, max_cycles: int | None = None) -> None:
                 wait = base if stats["added"] else min(MAX_INTERVAL, wait * 2)
                 if max_cycles and cycles >= max_cycles:
                     break
-            woke["flag"] = False
             deadline = time.monotonic() + wait
             while time.monotonic() < deadline and not woke["flag"] and not stop["flag"]:
                 time.sleep(min(1.0, deadline - time.monotonic()))
@@ -538,6 +539,19 @@ def stop(timeout: float = 10.0) -> dict[str, Any]:
 def status() -> dict[str, Any]:
     st = read_state()
     return {**st, "running": running(), "today": results.summary(), "cursors": store.read_json(cursors_path(), {})}
+
+
+def _daily_scan() -> None:
+    """career-ops's job scan once a day when `jobs_scan_daily` is on (issue #644). A failure never stops the cycle."""
+    from ..jobs import career_ops
+
+    try:
+        row = career_ops.daily_scan()
+    except Exception as exc:  # noqa: BLE001 (the scan must not stop the watcher)
+        events.emit("day.source.error", source_kind="jobs-scan", error=type(exc).__name__, story="us-126")
+        return
+    if row and row.get("added"):
+        notify(f"Daily job scan: {row['added']} new posting(s) passed your filters. Score them: careerbrew ops mode pipeline")
 
 
 if __name__ == "__main__":
