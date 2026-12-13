@@ -4,7 +4,9 @@ Rows come from the evidence log and from every installed plugin that `provides: 
 A plugin proof file is YAML: `proofs: [{title, impact, at, tags, metric, ticket, links}]`, where each
 link is a URL or `{url, public: true}`. Plugins stay declarative: careerbrew only reads the file.
 
-Owner decision: public facts only. The pack keeps numbers, role titles and public product names. It
+Owner decision: public facts only. The pack keeps numbers, role titles and public product names. When a
+plugin policy sets `public_metrics: false`, it keeps no number at all: no `metric`, no digit or number
+word in a row's text, the role, or the suggestion (#787). It
 drops internal project names (sensitive terms, the plugins' own terms included), ticket keys, internal
 URLs and private repo names, and shows each dropped item as "held back: internal" with no text.
 A link is public only when it is an https link on a public code host and its `owner/repo` is listed in
@@ -150,6 +152,7 @@ def _safe(text: str, terms: list[str]) -> bool:
 def build(role: str = "", max_rows: int = MAX_ROWS, since: str | None = None) -> dict[str, Any]:
     """The filtered pack. Every text in it passed the public-facts filter; dropped items are counted, never kept."""
     terms = privacy.sensitive_terms()
+    metrics = linkedin.public_metrics()
     public_repos = _public_repos()
     items = [e for e in evidence.load() if e.get("kind") not in ("slack", "zoom") and not e.get("personal")]
     extra, skipped = _plugin_rows()
@@ -163,8 +166,8 @@ def build(role: str = "", max_rows: int = MAX_ROWS, since: str | None = None) ->
         base = str(it.get("title", ""))
         if it.get("impact"):
             base = f"{base}: {it['impact']}"
-        text = linkedin._clean(base, repos, terms, True)
-        gutted = len(text) < 12 or len(text) < 0.5 * len(linkedin._PREFIX.sub("", linkedin._TICKET.sub("", base)))
+        text = linkedin._clean(base, repos, terms, metrics)
+        gutted = len(text) < 12 or len(text) < 0.5 * len(linkedin._said(base, metrics))
         suspects = privacy.public_suspects(text)
         keep_text = not gutted and not suspects and _safe(text, terms)
         if not keep_text:
@@ -179,13 +182,15 @@ def build(role: str = "", max_rows: int = MAX_ROWS, since: str | None = None) ->
                 "links": [url for url, ok in links if ok],
                 "held_links": sum(1 for _, ok in links if not ok),
                 "tickets": tickets,
-                "metric": _metric(it, terms),
+                "metric": _metric(it, terms) if metrics else "",
                 "tags": _tags(it),
                 "source": "plugin" if str(it.get("origin", "")).startswith("plugin:") else "evidence",
                 "at": str(it.get("at") or "")[:10],
             }
         )
     role_text = privacy.scrub_public(role, terms).strip() if role else ""
+    if role_text and not metrics:
+        role_text = linkedin._no_numbers(role_text)
     if role_text and not _safe(role_text, terms):
         role_text = ""
     suggestion = _suggest(role_text, rows, items)

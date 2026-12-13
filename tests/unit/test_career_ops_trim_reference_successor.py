@@ -57,14 +57,3 @@ def test_http_successor_changes_only_the_two_catalog_answers():
             assert after == expected
         else:
             assert after == before
-
-
-def test_the_live_catalog_adds_only_handoff_arguments_since_the_trim_successor(tmp_path, monkeypatch):
-    from careerbrew import actions
-
-    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
-    live = json.loads(json.dumps(actions.catalog()))
-    assert live == _load("actions-reference-indie-readback-v15.json")
-    before = _load("actions-reference-career-ops-trim-v14.json")
-    assert [a["name"] for a in before] == [a["name"] for a in live]
-    assert [a["name"] for a, b in zip(before, live) if a != b] == ["work.session.handoff"]

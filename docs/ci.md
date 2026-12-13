@@ -5,17 +5,29 @@ runners ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
 **The hosted checks are the merge gate.** A pull request merges when
 they are green. Nobody waits for a full gate on their own machine.
 
+Draft PRs run Linux only. A ready PR adds one macOS smoke job. It runs the
+native resource-accounting integration tests on Darwin, including child peak
+memory in bytes and process-tree sampling. It skips browser and Python setup.
+The required macOS gate reports skipped on drafts.
+
+Main pushes, nightly CI (04:23 UTC), and manual CI runs exercise the full
+four-part macOS matrix. Each push has its own run. A failed macOS part fails
+the push workflow that `scripts/hosted-gate.sh` checks for the current main tip.
+Each workflow cancels superseded runs for the same PR, including when a PR
+becomes a draft. Manual runs share the branch group with PR runs, so a newer
+run replaces an older one. Nightly runs have a separate group.
+
 ## What runs
 
 | Check | Runner | Commands |
 |---|---|---|
-| `gate (ubuntu-24.04)` | `ubuntu-24.04` | green when all four parts of the Linux gate passed (see "Parallel parts") |
-| `gate (macos-15)` | `macos-15` | the same four parts on macOS |
+| `gate (ubuntu-24.04)` | `ubuntu-24.04` | green when all six parts of the Linux gate passed (see "Parallel parts") |
+| `gate (macos-15)` | `ubuntu-24.04` | aggregates the macOS smoke on ready PRs or all four macOS parts on full runs |
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
 
 ## Parallel parts
 
-Each OS runs the gate as four parts at the same time
+Full macOS runs use the following four parallel parts
 ([`gate-part.yml`](../.github/workflows/gate-part.yml), called by `ci.yml`).
 Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
 `CHECK_STEPS`, the list of gate steps it runs:
@@ -23,9 +35,16 @@ Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
 | Part | `CHECK_STEPS` | Usual time (macOS) |
 |---|---|---|
 | `checks` | `docs` to `tasks`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | about 10 min |
-| `native` | `exercises` and the four Rust steps | about 10 min |
+| `native` | `exercises` and the five Rust steps | about 10 min |
 | `e2e-1` | `e2e` with `E2E_SHARD=1/2` | about 13 min |
 | `e2e-2` | `e2e` with `E2E_SHARD=2/2` | about 9 min |
+
+Linux splits the native part across three jobs. One runs the xtask package.
+The other two run the remaining workspace packages with complementary Rust
+test-name filters. One selects `new_user`, and the other skips that same string.
+Those setup tests took 12m 03s in run `48985509022`. Every group builds the
+companion binaries its integration tests call. The local full gate runs
+`cargo test --all`.
 
 - `CHECK_STEPS="<step> ..."` runs only those steps of `scripts/check.sh`. A
   name that does not run (a typo, or a step whose tool is missing) fails it.
@@ -34,13 +53,18 @@ Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
   means 10). The heaviest story goes first, each to the share with the least
   weight so far. US-72 (the whole browser suite, about 12 minutes) is the
   longest part, so it has a share almost to itself.
+- For a US-72 sign-in timeout, inspect the macOS e2e job log for the failed
+  attempt. The final Today visit starts in a new tab and refuses session
+  restore before the first navigation. Its 15 s assertion reports the last
+  observed sign-in state. To include earlier failures in a green rerun, use
+  `gh run view <run-id> --attempt <number> --log-failed`.
 - `tests/unit/test_gate_parts.py` fails when the parts do not run every gate
-  step exactly once, when a share is missing, or when the two OSes run
-  different parts. Add a new gate step to one part in `ci.yml` (both lists).
+  step, when a package group or story shard is missing, or when a ready PR
+  could allocate a second macOS runner. Add a new gate step to one part in `ci.yml` (both lists).
 - The required checks `gate (ubuntu-24.04)` and `gate (macos-15)` are small
-  jobs that wait for their OS's parts (`if: always()`), so the branch rule on
-  `main` did not change. A part that fails, is cancelled, or is skipped makes
-  its OS's check red.
+  jobs that wait for their OS's parts. Cancelling the workflow also cancels
+  its summaries so the next branch run can start. A part that fails, is cancelled, or is skipped makes
+  its OS's check red when that OS is required to run.
 - When a story becomes much slower or faster, change its weight line to the
   time in the log line `e2e: ok <file> (<s> s)`.
 
@@ -82,6 +106,24 @@ The runners set `UNIT_JOBS=2` and `E2E_JOBS=2`: a standard runner has few CPUs.
 The lesson of a change goes in the pull request body (Predicted / Observed /
 Lesson). Do not add a file to the learnings folder under `docs/`: the public
 tree leaves that folder out, so `public-readiness` fails that pull request.
+
+### Wait for a change in an upstream repository
+
+Run `scripts/watch-upstream.py OWNER/REPO --timeout 1800 --interval 60`
+with an authenticated GitHub CLI. Both options take seconds. The first poll
+sets a silent baseline. After that, the helper prints one line per observed
+change to the default branch head or the update time of an open or closed
+issue. A new issue also prints a line. Pull requests are excluded.
+
+```text
+example/core head main 0123456789abcdef0123456789abcdef01234567
+example/core issue #4 2026-01-02T10:00:00Z
+```
+
+The watcher reads all issue pages. Several edits to one issue between polls
+appear as one update. The timeout includes API calls and sleeps. Expiry
+exits with status 0. A rate limit prints a notice to stderr and delays the
+next poll by at least five minutes. Other read failures exit with status 1.
 
 ## Tests run on hosted CI only
 
@@ -205,7 +247,8 @@ them for many steps at once.
   the candidate's registry path names, then runs
   `scripts/migration-records.sh run`: `baseline`, `verify`, `measure --pairs N`
   and `decide`, each into a new file under the runner's temp folder, in fresh
-  synthetic homes. A failed verify or a missing record fails the job; a
+  synthetic homes. A failed verify, a missing record, or a baseline or measure that exits
+  nonzero (even when it wrote its record) fails the job; a
   `keep-python` verdict does not. The step sets `pipefail`, because it pipes
   the script into `tee` and would otherwise pass with records missing (run
   46069607808 did for rust-22).
@@ -303,7 +346,7 @@ Re-measure:
      (`Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0`, v2.9.3).
 2. Run one warm priming run and discard it.
 3. Run 5 warm and 5 cold, interleaved: `gh workflow run ci.yml --ref <branch>`
-   and `gh workflow run ci.yml --ref <branch> -f cold=true`.
+   and `gh workflow run ci.yml --ref <branch> -f cold=true`. Wait for each run to finish before starting the next.
 4. List them: `gh run list --workflow ci.yml --event workflow_dispatch --branch <branch>`.
 5. Read each step's times with `gh run view <run-id> --json jobs`. Log each
    restore's cache-hit output (`gh run view <run-id> --log`). Drop a run whose
@@ -447,3 +490,11 @@ Get the commit of a release tag, then replace the SHA and the comment:
 ```bash
 gh api repos/<owner>/<action>/commits/<tag> --jq .sha
 ```
+
+## Runner allocation experiment (2026-12-12)
+
+- Hypothesis: one focused Darwin resource-accounting smoke test per ready PR reduces macOS demand by 75%. Running the Linux Rust package groups concurrently reduces Linux gate wall time by at least 10%.
+- Measurement: use `gh api --paginate repos/{owner}/{repo}/actions/runs/<id>/jobs`. Count started jobs with a macOS runner label. Measure elapsed time from the earliest Linux matrix part start to completion of the Linux gate.
+- Success: one macOS runner on ready PRs, zero on drafts, all four parts on main pushes, nightly and manual runs, and Linux at or below 48m 47s.
+- Pivot: correct any runner count or missing check before delivery. Revisit Linux grouping if the first comparable green run exceeds 48m 47s.
+- Anchor: baseline PR run `48939121131` (inspect with `gh run view 48939121131`) used four macOS jobs. Linux took 54m 13s. Linux Rust tests spent about 28 minutes before the xtask package and 17 minutes in xtask.
