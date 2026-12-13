@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import os
 import shlex
+import signal
 import subprocess
 import sys
 import threading
@@ -81,9 +82,14 @@ ALLOWED_METHODS = frozenset({"initialize", "ping", "tools/list", "tools/call"})
 SCRUBBED_ENV = ("IMPORT_FROM_BROWSER", "AUTO_IMPORT_FROM_BROWSER", "USER_DATA_DIR", "DAEMON_ENABLED", "TRANSPORT")
 FIXED_FLAGS = ("--no-auto-import", "--no-daemon")
 DEFAULT_MIN_GAP = 3.0  # seconds between two tool calls
+# Shutdown: how long the upstream gets to exit after its stdin closes, then after SIGTERM.
+CLOSE_WAIT_SECONDS = 30.0
+TERM_WAIT_SECONDS = 10.0
 
 READ_ONLY = "careerbrew blocks this LinkedIn tool: careerbrew is read-only on LinkedIn. It drafts; you send from LinkedIn yourself."
 HIDDEN = "careerbrew does not offer this LinkedIn tool: only the read tools on its allowlist pass."
+STOPPED = "the LinkedIn server stopped before it answered: start a new agent session to reconnect."
+STUCK = "the LinkedIn server did not stop when asked, so careerbrew ended it and its browser."
 CORPORATE = "LinkedIn search is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware)."
 
 
@@ -165,6 +171,10 @@ class Proxy:
         self.lock = threading.Lock()
         self.lists: set[str] = set()
         self.last_call: float | None = None
+        # Request ids sent upstream and not answered yet; answered with STOPPED if the upstream ends.
+        self.pending: dict[str, Any] = {}
+        self.pending_lock = threading.Lock()
+        self.gone = False
 
     def _to_client(self, message: dict[str, Any]) -> None:
         with self.lock:
@@ -209,7 +219,29 @@ class Proxy:
                 return
             events.emit("linkedin.tool", command=name, status="allowed")
             self._pace()
-        self._to_upstream(message)
+        if msg_id is not None:
+            with self.pending_lock:
+                if not self.gone:
+                    self.pending[_key(msg_id)] = msg_id
+            if self.gone:
+                self._to_client(_error(msg_id, -32603, STOPPED))
+                return
+        try:
+            self._to_upstream(message)
+        except (OSError, ValueError):  # the upstream closed its stdin: it is gone
+            self.upstream_gone()
+
+    def upstream_gone(self) -> None:
+        """The upstream ended: answer every request it still owed, and every later one, with STOPPED."""
+        with self.pending_lock:
+            self.gone = True
+            owed = list(self.pending.values())
+            self.pending.clear()
+        for msg_id in owed:
+            try:
+                self._to_client(_error(msg_id, -32603, STOPPED))
+            except (OSError, ValueError):  # the agent closed its side too
+                return
 
     def _pace(self) -> None:
         if self.gap > 0 and self.last_call is not None:
@@ -229,6 +261,9 @@ class Proxy:
         if not isinstance(message, dict):
             return
         msg_id = message.get("id")
+        if "method" not in message and msg_id is not None:
+            with self.pending_lock:
+                self.pending.pop(_key(msg_id), None)
         if "method" not in message and msg_id is not None and _key(msg_id) in self.lists:
             self.lists.discard(_key(msg_id))
             if "result" in message:
@@ -283,7 +318,8 @@ def serve(stdin: IO[str] | None = None, stdout: IO[str] | None = None) -> int:
     profile = profile_dir()
     profile.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
-        child = subprocess.Popen(upstream_argv("serve"), stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=upstream_env(), text=True, encoding="utf-8", bufsize=1)
+        # Its own process group, so a stuck shutdown can end the browser it drives as well.
+        child = subprocess.Popen(upstream_argv("serve"), stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=upstream_env(), text=True, encoding="utf-8", bufsize=1, start_new_session=True)
     except OSError as exc:
         events.emit("linkedin.start", status="failed", error=type(exc).__name__)
         print(f"could not start the LinkedIn server ({type(exc).__name__}); is uv installed? (`uvx` runs {UPSTREAM_PACKAGE})", file=sys.stderr)
@@ -292,30 +328,84 @@ def serve(stdin: IO[str] | None = None, stdout: IO[str] | None = None) -> int:
     assert child.stdin is not None and child.stdout is not None
     proxy = Proxy(client_out, child.stdin, gap=min_gap())
     upstream_stdout = child.stdout
+    client_done = threading.Event()
+    upstream_done = threading.Event()
+    session_over = threading.Event()
 
     def pump_upstream() -> None:
-        for line in upstream_stdout:
-            proxy.from_upstream(line)
+        try:
+            for line in upstream_stdout:
+                proxy.from_upstream(line)
+        except (OSError, ValueError):
+            pass
+        finally:
+            upstream_done.set()
+            proxy.upstream_gone()
+            session_over.set()
 
+    def pump_client() -> None:
+        try:
+            for line in client_in:
+                proxy.from_client(line)
+        except (OSError, ValueError):  # BrokenPipeError included: the agent went away
+            pass
+        finally:
+            client_done.set()
+            session_over.set()
+
+    # Both sides read in daemon threads, so the end of either one ends the session: a crashed
+    # upstream must not leave the agent waiting on a request, or the proxy reading stdin forever.
     reader = threading.Thread(target=pump_upstream, daemon=True)
     reader.start()
+    threading.Thread(target=pump_client, daemon=True).start()
     try:
-        for line in client_in:
-            proxy.from_client(line)
-    except (BrokenPipeError, KeyboardInterrupt):
+        session_over.wait()
+    except KeyboardInterrupt:
         pass
-    finally:
-        try:
-            child.stdin.close()
-        except OSError:
-            pass
+    upstream_first = upstream_done.is_set() and not client_done.is_set()
     try:
-        code = child.wait(timeout=30)
-    except subprocess.TimeoutExpired:
-        child.terminate()
-        code = child.wait(timeout=10)
+        child.stdin.close()
+    except OSError:
+        pass
+    code = _stop(child)
     reader.join(timeout=10)
+    if upstream_first:
+        events.emit("linkedin.start", status="failed", error="upstream_exit")
+        print(STOPPED, file=sys.stderr)
+        return 1
     return 0 if code in (0, None) else 1
+
+
+def _signal_group(child: subprocess.Popen[str], sig: int) -> None:
+    """Signal the upstream's whole process group: `uvx`, the server, and the browser it drives."""
+    try:
+        os.killpg(child.pid, sig)
+    except ProcessLookupError:
+        return
+    except PermissionError:
+        # macOS refuses a group signal while the leader is an unreaped zombie: reap it, then retry.
+        child.kill()
+        child.wait()
+        try:
+            os.killpg(child.pid, sig)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
+def _stop(child: subprocess.Popen[str]) -> int | None:
+    """Wait for the upstream to exit; SIGTERM its group if it lingers, SIGKILL it if that is ignored."""
+    try:
+        return child.wait(timeout=CLOSE_WAIT_SECONDS)
+    except subprocess.TimeoutExpired:
+        _signal_group(child, signal.SIGTERM)
+    try:
+        return child.wait(timeout=TERM_WAIT_SECONDS)
+    except subprocess.TimeoutExpired:
+        pass  # never let the traceback print: it holds the full command line and the profile path
+    _signal_group(child, signal.SIGKILL)
+    events.emit("linkedin.start", status="failed", error="upstream_stuck")
+    print(STUCK, file=sys.stderr)
+    return child.wait()
 
 
 def run_mode(mode: str) -> int:
