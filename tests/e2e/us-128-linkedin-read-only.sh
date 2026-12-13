@@ -57,8 +57,8 @@ done
 [ "$(grep -o '"name":"' <<<"$list" | wc -l | tr -d ' ')" = 13 ] || fail "the tool list has exactly the 13 allowlisted tools"
 
 events="$(cat "$CAREERBREW_HOME/logs/events.jsonl")"
-expect "$events" '"command": "search_jobs", "event": "linkedin.tool", "status": "allowed"' "an allowed call is logged by name"
-expect "$events" '"command": "send_message", "event": "linkedin.tool", "status": "refused"' "a refused call is logged by name"
+expect "$events" '"event": "linkedin.tool", "status": "allowed", "tool": "search_jobs"' "an allowed call is logged by name"
+expect "$events" '"event": "linkedin.tool", "status": "refused", "tool": "send_message"' "a refused call is logged by name"
 refute "$events" "CANARY-LINKEDIN-ARG" "the event log never holds a tool argument"
 refute "$events" "synthetic staff role" "the event log never holds a search"
 event_seen linkedin.list
