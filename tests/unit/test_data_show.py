@@ -104,9 +104,9 @@ def test_only_personal_paths_print_to_a_pipe(home, capsys):
     assert main(["data", "show", f"cache/{cache_file.name}", "--keys"]) == 0
     out = capsys.readouterr().out
     assert "value[].title: str" in out and CANARIES[2] not in out
-    store.write_yaml(home / "jobs" / "criteria.yaml", {"min_salary": 150000})
-    assert main(["data", "show", "jobs/criteria.yaml"]) == 0, "a personal folder still prints"
-    assert "min_salary: 150000" in capsys.readouterr().out
+    store.write_yaml(home / "jobs" / "target.yaml", {"notice_weeks": 4})
+    assert main(["data", "show", "jobs/target.yaml"]) == 0, "a personal folder still prints"
+    assert "notice_weeks: 4" in capsys.readouterr().out
 
 
 def test_keys_never_prints_names_that_key_a_business_map(home, capsys):
