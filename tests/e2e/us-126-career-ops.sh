@@ -15,6 +15,7 @@ SH
 cat >"$FAKE/git" <<SH
 #!/usr/bin/env bash
 case "\$*" in
+  *" init "*|*" init") mkdir -p "\$2/.git" ;;  # like git init: ops status reads HEAD only in a git checkout
   *checkout*) d="\$2"; mkdir -p "\$d/modes/regional"; echo '{"scripts":{"scan":"node scan.mjs"}}' >"\$d/package.json"; echo "# Mode: oferta" >"\$d/modes/oferta.md"; echo "# First-run onboarding" >"\$d/modes/_onboarding.md"; echo "# shared" >"\$d/modes/_shared.md"; echo "checkout \$*" >>"$LOG" ;;
   *fetch*) echo "fetch \$*" >>"$LOG" ;;
   *rev-parse*) echo "\${GIT_FAKE_HEAD:-$PIN}" ;;
