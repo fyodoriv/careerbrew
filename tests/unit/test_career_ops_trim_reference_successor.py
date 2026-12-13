@@ -64,4 +64,4 @@ def test_the_live_catalog_adds_only_the_session_pr_state_action(tmp_path, monkey
 
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
     live = json.loads(json.dumps(actions.catalog()))
-    assert [row for row in live if row["name"] != "work.session.pr-state"] == _load("actions-reference-career-ops-trim-v14.json")
+    assert [row for row in live if row["name"] != "work.session.pr-state"] == _load("actions-reference-ops-install-v16.json")

@@ -39,7 +39,50 @@ fn the_clean_drops_tickets_prefixes_repos_and_optional_numbers() {
     .unwrap();
     assert_eq!(kept, "Added an internal service export 2x faster.");
     let qualitative = linkedin::clean("cut $1.5m cost", &repos, &[], false).unwrap();
-    assert_eq!(qualitative, "Cut significantly cost.");
+    assert_eq!(qualitative, "Cut cost.");
+    // #787: `public_metrics: false` removes every digit and number word.
+    for (title, want) in [
+        (
+            "Grew checkout revenue to 1.2 million dollars a quarter.",
+            "Grew checkout revenue.",
+        ),
+        (
+            "Scaled the queue to 50000 requests per second.",
+            "Scaled the queue.",
+        ),
+        (
+            "Onboarded 300 enterprise customers.",
+            "Onboarded enterprise customers.",
+        ),
+        ("Cut build time from 40 to 12 minutes", "Cut build time."),
+        (
+            "Scaled checkout to 50000 orders per hour: revenue up 25%",
+            "Scaled checkout.",
+        ),
+        (
+            "feat: add the shopfront export 2x faster",
+            "Added an internal service export faster.",
+        ),
+        (
+            "Mentored four engineers to promotion",
+            "Mentored engineers to promotion.",
+        ),
+        (
+            "Led one of the largest migrations",
+            "Led the largest migrations.",
+        ),
+        ("Built one-click deploys", "Built one-click deploys."),
+        (
+            "Grew revenue 25% year over year",
+            "Grew revenue year over year.",
+        ),
+    ] {
+        assert_eq!(
+            linkedin::clean(title, &repos, &[], false).unwrap(),
+            want,
+            "{title}"
+        );
+    }
     assert_eq!(linkedin::clean("fix: ", &repos, &[], true).unwrap(), "");
 }
 

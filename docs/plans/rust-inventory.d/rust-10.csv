@@ -12,3 +12,4 @@ crates/sessions/src/bin/sessions-component.rs,port,rust-10,Synthetic-only native
 crates/sessions/tests/component.rs,keep-native,rust-00,rust-10 native origin newest-thread and 1000-interleaving controls
 xtask/src/rust10.rs,keep-native,rust-00,Custom rust-10 semantic privacy and write verification runner
 xtask/tests/rust10.rs,keep-native,rust-00,rust-10 registration evidence identity and planted write controls
+crates/sessions/tests/support/environment.rs,keep-native,rust-00,Restore process environment after native session tests
