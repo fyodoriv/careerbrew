@@ -348,6 +348,7 @@ def run_cycle() -> dict[str, Any]:
             events.emit("day.source.error", source_kind="pm-sent", error=type(exc).__name__)
     _notify_events()
     _telemetry()
+    _daily_scan()
     after = resource.getrusage(resource.RUSAGE_SELF)
     cpu_ms = int(((after.ru_utime - before.ru_utime) + (after.ru_stime - before.ru_stime)) * 1000)
     rss_mb = round(after.ru_maxrss / (1024 * 1024 if sys.platform == "darwin" else 1024), 1)
@@ -538,6 +539,19 @@ def stop(timeout: float = 10.0) -> dict[str, Any]:
 def status() -> dict[str, Any]:
     st = read_state()
     return {**st, "running": running(), "today": results.summary(), "cursors": store.read_json(cursors_path(), {})}
+
+
+def _daily_scan() -> None:
+    """career-ops's job scan once a day when `jobs_scan_daily` is on (issue #644). A failure never stops the cycle."""
+    from ..jobs import career_ops
+
+    try:
+        row = career_ops.daily_scan()
+    except Exception as exc:  # noqa: BLE001 (the scan must not stop the watcher)
+        events.emit("day.source.error", source_kind="jobs-scan", error=type(exc).__name__, story="us-126")
+        return
+    if row and row.get("added"):
+        notify(f"Daily job scan: {row['added']} new posting(s) passed your filters. Score them: careerbrew ops mode pipeline")
 
 
 if __name__ == "__main__":

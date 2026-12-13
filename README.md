@@ -180,8 +180,9 @@ git clone git@github.com:fyodoriv/careerbrew.git && cd careerbrew && scripts/set
 uv run careerbrew init                 # create private/ files from profile/examples
 uv run careerbrew data edit profile.yaml   # open the profile in an editor
 uv run careerbrew data set profile.yaml --name "<your name>" --employer "<your employer>"  # replace the placeholders; no editor
-uv run careerbrew ops install         # career-ops, the job-search engine careerbrew wraps (docs/career-ops.md)
-uv run careerbrew ops run scan        # any career-ops script; `ops mode oferta` prints an agent mode
+uv run careerbrew ops install         # career-ops, npm packages and Chromium download (a few minutes)
+uv run careerbrew ops run scan        # any career-ops script; `ops mode de` lists German prompts
+uv run careerbrew config set jobs_scan_daily true   # the day watcher runs the scan once a day; `ops status` shows the last run
 uv run careerbrew jobs strategy        # the season plan from your career-ops reports -> private/out/strategy.md
 uv run careerbrew jobs choose 001 target   # you choose a career-ops report for a tier; careerbrew never chooses
 uv run careerbrew jobs plan            # the dated 13-week search plan (at most 8 h a week) and its run page
@@ -246,6 +247,7 @@ uv run careerbrew jobs levels Stripe   # levels.fyi pay by level for career-ops'
 uv run careerbrew mail scan            # interview and recruiter emails (Outlook, Fastmail, Proton)
 uv run careerbrew interview Stripe --show    # every step of the loop, tips, traps, sources
 uv run careerbrew prep check Stripe    # interactive readiness check with gaps
+uv run careerbrew prep story "<title>" --competencies a,b --situation "..." --action "..." --result "..."   # fill in your story and its competencies
 uv run careerbrew day plan             # today's time-blocked plan from your calendar
 uv run careerbrew day next             # what to work on right now, and why
 uv run careerbrew day handoff show     # what yesterday's session left for this morning; verify each item live
