@@ -17,11 +17,11 @@ const FULL = {
   ],
   companies_chosen: true, picked: 3, phase: "applications and referrals",
   openings: {
-    scanned: TODAY, days_old: 0, total: 14, by_source: { Greenhouse: 8, "Hacker News": 4, Lever: 2 },
+    scanned: TODAY, days_old: 0, total: 14, by_source: { "career-ops": 14 },
     rows: [
-      { id: "gh:n:1", company: "Northwind", title: "Staff Engineer, Platform", where: "global", remote: true, pay: [210000, 260000], want: 92, url: "https://jobs.example.com/1", source: "Greenhouse", chosen: "dream", spent: false },
-      { id: "hn:2", company: "Tailspin", title: "Staff Backend Engineer", where: "americas", remote: true, pay: null, want: 84, url: "https://news.example.com/2", source: "Hacker News", chosen: null, spent: false },
-      { id: "lv:3", company: "Litware", title: "Senior Staff Engineer", where: "global", remote: true, pay: [190000, null], want: 71, url: "https://jobs.example.com/3", source: "Lever", chosen: null, spent: false },
+      { id: "1", company: "Northwind", title: "Staff Engineer, Platform", where: "New York", remote: false, pay: null, want: 92, url: "https://jobs.example.com/1", advertised_comp: "USD 210k–260k/year", source: "career-ops", chosen: "dream", spent: false },
+      { id: "2", company: "Tailspin", title: "Staff Backend Engineer", where: "", remote: false, pay: null, want: 84, url: "https://news.example.com/2", advertised_comp: null, source: "career-ops", chosen: null, spent: false },
+      { id: "3", company: "Litware", title: "Senior Staff Engineer", where: "Seattle", remote: false, pay: null, want: 71, url: "https://jobs.example.com/3", advertised_comp: "USD 190k/year", source: "career-ops", chosen: null, spent: false },
     ],
   },
   news: {
@@ -50,6 +50,7 @@ test("US-117: the command center with every block filled", async ({ page }) => {
   await patch(page, "**/api/jobs/search", () => FULL);
   await open(page, "search");
   await shot(page, "command-center");
+  await shot(page.getByRole("region", { name: "Latest openings", exact: true }), "latest-openings");
 });
 
 // With a job-switch file: the ranked companies (Canada gate, where-remote, when to apply), one card per company,

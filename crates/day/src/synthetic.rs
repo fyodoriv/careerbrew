@@ -1,10 +1,12 @@
 //! Synthetic rust-17 differential workload over native component functions.
 //! It mirrors `tests/oracles/rust17.py` step for step, so writes match.
 
-use crate::promises::LockOnlyPromises;
+use crate::promises::{bullets, LockOnlyPromises, PromiseRecorder};
 use crate::{
     difflib, field, handoff, pm_learn, reset_write_count, results, text, write_count, Result,
 };
+use careerbrew_projects::projects;
+use careerbrew_vault::canon::Canon;
 use chrono::NaiveDate;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -341,6 +343,42 @@ fn history_view(root: &Path) -> Result<Value> {
         .collect::<Vec<_>>()))
 }
 
+/// First manual, plain-text promise in an empty synthetic project store.
+/// The fixture supplies its next workday. Other promise workflows use their
+/// own provider and are outside this comparison.
+struct FirstManualPromise<'a> {
+    next_workday: &'a str,
+}
+
+impl PromiseRecorder for FirstManualPromise<'_> {
+    fn record(&self, root: &Path, day: &str, text: &str, revision: &str) -> Result<()> {
+        let titles = bullets(text);
+        let [title] = titles.as_slice() else {
+            return Err(crate::value_error("expected one Tomorrow bullet"));
+        };
+        let key = crate::casefold(title);
+        let name = careerbrew_projects::promises::name_for(&format!("pm-update:{day}:{key}"));
+        let digest = careerbrew_vault::helpers::digest(&[Canon::Bool(false), Canon::Str(key)])?;
+        projects::with_lock(root, || {
+            let mut records = projects::load(root)?;
+            if records != json!({}) || !revision.is_empty() || title.contains("://") {
+                return Err(careerbrew_projects::ProjectError::value(
+                    "expected first manual prose promise",
+                ));
+            }
+            let mut row = projects::new_record();
+            row["kind"] = json!("promise");
+            row["title"] = json!(title);
+            row["promise"] = json!({"source": "pm-update", "pm_day": day, "identity_digest": digest,
+                "event": format!("pm-update:{day}:{name}"), "due": self.next_workday, "weight": 100,
+                "to": "", "made_at": format!("{day}T00:00:00"), "steps": {}});
+            records[name] = row;
+            projects::save(root, &records)
+        })?;
+        Ok(())
+    }
+}
+
 fn pm_sent_receipts(base: &Path) -> Result<Value> {
     let ws = Workspace::new(base, "pm-sent-receipts")?;
     let root = &ws.root;
@@ -474,6 +512,26 @@ fn pm_sent_receipts(base: &Path) -> Result<Value> {
             ]),
         );
     }
+    pm_learn::save_sent(
+        root,
+        "2026-11-02",
+        "Tomorrow\n- Review the checklist",
+        None,
+        &FirstManualPromise {
+            next_workday: "2026-11-03",
+        },
+    )?;
+    let mut promise_records = projects::load(root)?;
+    for row in promise_records
+        .as_object_mut()
+        .expect("project records")
+        .values_mut()
+    {
+        let valid = row["incarnation_id"]
+            .as_str()
+            .is_some_and(|id| id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit()));
+        row["incarnation_id"] = json!(valid);
+    }
     let mut locks = std::fs::read_dir(root.join("day"))?
         .flatten()
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
@@ -481,6 +539,7 @@ fn pm_sent_receipts(base: &Path) -> Result<Value> {
         .collect::<Vec<_>>();
     locks.sort();
     Ok(json!({
+        "promise_records": promise_records,
         "no_target": no_target,
         "no_target_writes": no_target_writes,
         "manual": hide(&manual.unwrap_or_default()),
