@@ -246,6 +246,7 @@ uv run careerbrew jobs levels Stripe   # levels.fyi pay by level for career-ops'
 uv run careerbrew mail scan            # interview and recruiter emails (Outlook, Fastmail, Proton)
 uv run careerbrew interview Stripe --show    # every step of the loop, tips, traps, sources
 uv run careerbrew prep check Stripe    # interactive readiness check with gaps
+uv run careerbrew prep story "<title>" --competencies a,b --situation "..." --action "..." --result "..."   # fill in your story and its competencies
 uv run careerbrew day plan             # today's time-blocked plan from your calendar
 uv run careerbrew day next             # what to work on right now, and why
 uv run careerbrew day handoff show     # what yesterday's session left for this morning; verify each item live

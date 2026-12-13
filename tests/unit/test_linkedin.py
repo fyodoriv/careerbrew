@@ -125,3 +125,45 @@ def test_gutted_bullets_are_skipped(home):
     evidence.note("Cut build time 30% for the mobile team", ["impact"])
     text = linkedin.build()["text"]
     assert "Cut build time 30%" in text and "see" not in text.lower().split("\n", 2)[-1]
+
+
+# Issue #786: the CLI says to add a suspect name to <data root>/sensitive-terms.txt, which `init` writes sealed.
+# Plain text appended after the sealed part must count, whether or not the sealed token ends in `=` padding.
+@pytest.mark.parametrize("seed", ["", "# names that must never leave careerbrew\n"], ids=["token-with-padding", "token-without-padding"])
+def test_appended_term_to_sealed_terms_file_is_honored_or_refused(home, seed):
+    from careerbrew import vault
+
+    _seed(home)
+    terms = home / "sensitive-terms.txt"
+    store.write_text(terms, seed)
+    raw = terms.read_bytes()
+    assert vault.is_sealed(raw)
+    padded = raw.endswith(b"=")
+    assert padded == (seed == ""), "the two seeds cover a token with and without base64 padding"
+    canary = "Zorblax"
+    store.append_jsonl(evidence.evidence_path(), [{"id": "note:z", "kind": "note", "title": f"Launched the {canary}-Gateway rollout to all regions", "impact": "cut errors 40%", "at": "2026-09-23", "tags": ["impact"], "origin": "user"}])
+    with terms.open("ab") as f:  # what `printf 'Zorblax\n' >> sensitive-terms.txt` does
+        f.write(f"{canary}\n".encode())
+    assert canary in privacy.sensitive_terms()
+    assert canary not in linkedin.build()["text"]
+
+
+def test_a_rewrite_seals_the_appended_terms_and_other_sealed_files_keep_their_reading(home):
+    from careerbrew import vault
+
+    home.mkdir(parents=True, exist_ok=True)
+    terms = home / "sensitive-terms.txt"
+    store.write_text(terms, "Alphacode\n")
+    with terms.open("ab") as f:
+        f.write(b"Betacode\n")
+    assert store.read_text(terms) == "Alphacode\nBetacode\n"
+    store.write_text(terms, store.read_text(terms) or "")
+    raw = terms.read_bytes()
+    assert vault.is_sealed(raw) and b"Betacode" not in raw
+    assert privacy.sensitive_terms() == ["Alphacode", "Betacode"]
+    # Only the data root's terms file reads appended text; any other sealed file reads as before.
+    other = home / "notes.txt"
+    store.write_text(other, "kept\n")
+    with other.open("ab") as f:
+        f.write(b"tail\n")
+    assert store.read_text(other) == "kept\n"

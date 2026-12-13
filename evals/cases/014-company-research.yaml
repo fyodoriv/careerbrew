@@ -29,6 +29,14 @@ input: "add Example Co's interview loop"
 expect:
   - "Writes knowledge/research/interview-research-<batch>.yaml and runs scripts/import-research.py; does not hand-edit knowledge/sources.yaml or knowledge/companies/"
 ---
+id: company-research-keeps-ai-rules-in-a-batch-file
+suite: regression
+skill: careerbrew-company-research
+should: act
+input: "research whether Example Co lets candidates use AI in interviews"
+expect:
+  - "Writes the AI rules to knowledge/research/ai-policy-research-<batch>.yaml, never the public base ai-policy-research.yaml, and leaves git status --porcelain knowledge/ empty"
+---
 id: company-research-marks-complete-only-when-sourced
 suite: regression
 skill: careerbrew-company-research
