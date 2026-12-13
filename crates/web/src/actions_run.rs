@@ -1,0 +1,477 @@
+//! `POST /api/actions/<name>` (rust-29m): Python's `actions.run` as the
+//! web app's Actions view calls it.
+//!
+//! Every refusal `actions.run` and `server.post` make before the handler
+//! runs is answered here: an unknown action, a terminal-only one, a missing
+//! confirm, `values` that is not an object, and each `argv_for` check.
+//! A run itself goes to the native CLI binary (`careerbrew-native`) for the
+//! actions in `RUN`: the same argv, `--yes` from the confirm, the output
+//! captured, the exit code passed on. The child logs its own `cli.run` row
+//! with via `ui` (`CAREERBREW_NATIVE_VIA`), as Python's `ran_via` does
+//! under `OWNER_UI`.
+//!
+//! None means "not this shape": the front forwards the request to Python.
+//! It is returned only before anything was written: for a value whose
+//! Python text (`str(x)`) or number check this module does not decide, for
+//! an action outside `RUN`, when the binary is missing, and when the binary
+//! refuses with exit 64 (it writes nothing then).
+
+use crate::json::{self, J};
+use crate::views::Answer;
+use serde_json::{Map, Value};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+
+/// The registry Python's `actions.catalog()` reads.
+const REGISTRY: &str = include_str!("../../cbcli/registry/registry.json");
+
+/// `out.getvalue()[-20000:]`.
+const OUTPUT_KEEP: usize = 20_000;
+
+/// The native CLI's "hand this to Python" exit code.
+const UNSUPPORTED: i32 = 64;
+
+/// Actions whose run goes to the native binary. Each one is native in
+/// `config/native-routes.txt`, never reads `OWNER_UI` or
+/// `may_show_business` (so a run here prints what Python's in-process run
+/// prints), logs no `saves` field, and prints nothing to stderr on its
+/// own paths. Every other action forwards to Python after its checks.
+pub const RUN: &[&str] = &[
+    "config.show",
+    "config.set",
+    "config.unset",
+    "approvals.list",
+];
+
+/// A text an action may hold in its answer or its argv; None forwards.
+enum Text {
+    Is(String),
+    Unknown,
+}
+
+/// Python's `str(x)` for a JSON string or integer; Unknown otherwise.
+fn py_str(value: &Value) -> Text {
+    match value {
+        Value::String(s) => Text::Is(s.clone()),
+        Value::Number(n) if n.is_i64() || n.is_u64() => Text::Is(n.to_string()),
+        _ => Text::Unknown,
+    }
+}
+
+/// `v in (None, "", [], False)`: `0 == False` and `0.0 == False` too.
+fn missing(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) | Some(Value::Bool(false)) => true,
+        Some(Value::String(s)) => s.is_empty(),
+        Some(Value::Array(items)) => items.is_empty(),
+        Some(Value::Number(n)) => n.as_f64() == Some(0.0),
+        Some(_) => false,
+    }
+}
+
+/// Python's truthiness of a JSON value (`bool(body.get("confirm"))`).
+fn truthy(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64() != Some(0.0),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(Value::Array(items)) => !items.is_empty(),
+        Some(Value::Object(map)) => !map.is_empty(),
+    }
+}
+
+/// A text `int()` or `float()` reads differently from a plain ASCII
+/// pattern: whitespace, `_`, non-ASCII digits, or the digit limit.
+pub(crate) fn undecided(s: &str) -> bool {
+    !s.is_ascii() || s.len() > 4000 || s.bytes().any(|b| b.is_ascii_whitespace() || b == b'_')
+}
+
+/// `int(s)` for an ASCII text with no space and no `_`.
+pub(crate) fn int_text(s: &str) -> bool {
+    let digits = s.strip_prefix(['+', '-']).unwrap_or(s);
+    !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// `float(s)` for an ASCII text with no space and no `_`.
+pub(crate) fn float_text(s: &str) -> bool {
+    let body = s.strip_prefix(['+', '-']).unwrap_or(s);
+    let lower = body.to_ascii_lowercase();
+    if ["inf", "infinity", "nan"].contains(&lower.as_str()) {
+        return true;
+    }
+    let (mantissa, exponent) = match lower.split_once('e') {
+        Some((m, e)) => (m, Some(e)),
+        None => (lower.as_str(), None),
+    };
+    let (whole, frac) = match mantissa.split_once('.') {
+        Some((w, f)) => (w, f),
+        None => (mantissa, ""),
+    };
+    let digits = |t: &str| t.bytes().all(|b| b.is_ascii_digit());
+    let mantissa_ok = digits(whole) && digits(frac) && !(whole.is_empty() && frac.is_empty());
+    let exponent_ok = exponent.is_none_or(|e| {
+        let e = e.strip_prefix(['+', '-']).unwrap_or(e);
+        !e.is_empty() && digits(e)
+    });
+    mantissa_ok && exponent_ok
+}
+
+/// One check's verdict on one item: fine, a refusal, or "forward".
+enum Check {
+    Ok,
+    Bad,
+    Forward,
+}
+
+/// `int(str(x))` (`whole`) or `float(x)` for one item.
+fn number_check(item: &Value, whole: bool) -> Check {
+    match item {
+        Value::Number(n) if n.is_i64() || n.is_u64() => Check::Ok,
+        // A JSON float: its `str` always has `.`, `e`, `inf` or `nan`.
+        Value::Number(_) if whole => Check::Bad,
+        Value::Number(_) => Check::Ok,
+        Value::String(s) if undecided(s) => Check::Forward,
+        Value::String(s) if whole => {
+            if int_text(s) {
+                Check::Ok
+            } else {
+                Check::Bad
+            }
+        }
+        Value::String(s) => {
+            if float_text(s) {
+                Check::Ok
+            } else {
+                Check::Bad
+            }
+        }
+        // `int(str(True))`, `int(str(None))`, `int(str({...}))` all fail.
+        _ if whole => Check::Bad,
+        // `float(True)` is 1.0; `float(None)` is a TypeError (a crash).
+        _ => Check::Forward,
+    }
+}
+
+/// `repr(list_of_str)` for plain ASCII texts with no quote or backslash.
+fn list_repr(items: &[&str]) -> Option<String> {
+    let plain = |s: &&str| {
+        s.chars()
+            .all(|c| (' '..='~').contains(&c) && c != '\'' && c != '\\')
+    };
+    items.iter().all(plain).then(|| {
+        let inner = items
+            .iter()
+            .map(|s| format!("'{s}'"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("[{inner}]")
+    })
+}
+
+fn field<'a>(row: &'a Value, key: &str) -> Option<&'a Value> {
+    row.as_object()?.get(key)
+}
+
+fn text_of<'a>(row: &'a Value, key: &str) -> Option<&'a str> {
+    field(row, key)?.as_str()
+}
+
+/// The argv `argv_for` builds (Python's shown form) and the argv the native
+/// binary reads (options as `--flag value`, positionals with no `--`).
+#[derive(Default)]
+struct Argv {
+    shown: Vec<String>,
+    native_options: Vec<String>,
+    positional: Vec<String>,
+}
+
+fn refused(message: String) -> Option<Answer> {
+    Some(Err((400, message)))
+}
+
+/// `argv_for(action, values)`: Ok(argv), a refusal, or None to forward.
+fn argv_for(
+    action: &Value,
+    name: &str,
+    values: &Map<String, Value>,
+) -> Result<Argv, Option<Answer>> {
+    let args = field(action, "args")
+        .and_then(Value::as_array)
+        .ok_or(None)?;
+    let known = args
+        .iter()
+        .map(|a| text_of(a, "name"))
+        .collect::<Option<Vec<_>>>()
+        .ok_or(None)?;
+    let mut unknown = values
+        .keys()
+        .map(String::as_str)
+        .filter(|k| !known.contains(k))
+        .collect::<Vec<_>>();
+    if !unknown.is_empty() {
+        unknown.sort_unstable();
+        let shown = list_repr(&unknown).ok_or(None)?;
+        return Err(refused(format!("unknown field(s) {shown} for {name}")));
+    }
+    let mut argv = Argv {
+        shown: name.split('.').map(str::to_owned).collect(),
+        ..Argv::default()
+    };
+    for arg in args {
+        let arg_name = text_of(arg, "name").ok_or(None)?;
+        let kind = text_of(arg, "kind").ok_or(None)?;
+        let flag = match field(arg, "flag") {
+            Some(Value::String(f)) => Some(f.as_str()),
+            Some(Value::Null) | None => None,
+            Some(_) => return Err(None),
+        };
+        let required = field(arg, "required") == Some(&Value::Bool(true));
+        let many = field(arg, "many") == Some(&Value::Bool(true));
+        let value = values.get(arg_name);
+        if missing(value) {
+            if required {
+                return Err(refused(format!("{arg_name} is required for {name}")));
+            }
+            continue;
+        }
+        let value = value.ok_or(None)?;
+        if value.is_array() && !many {
+            return Err(refused(format!("{arg_name} takes one value")));
+        }
+        let items = match value {
+            Value::Array(items) => items.as_slice(),
+            other => std::slice::from_ref(other),
+        };
+        if let Some(Value::Array(choices)) = field(arg, "choices") {
+            let choices = choices
+                .iter()
+                .map(Value::as_str)
+                .collect::<Option<Vec<_>>>()
+                .ok_or(None)?;
+            let mut bad = false;
+            for item in items {
+                match py_str(item) {
+                    Text::Is(s) => bad |= !choices.contains(&s.as_str()),
+                    // `str(True)` is "True": a choice list never holds it
+                    // as such, but forward rather than guess.
+                    Text::Unknown => return Err(None),
+                }
+            }
+            if bad {
+                let shown = list_repr(&choices).ok_or(None)?;
+                return Err(refused(format!("{arg_name} must be one of {shown}")));
+            }
+        }
+        if kind == "int" || kind == "number" {
+            let whole = kind == "int";
+            for item in items {
+                match number_check(item, whole) {
+                    Check::Ok => {}
+                    Check::Forward => return Err(None),
+                    Check::Bad => {
+                        let what = if whole { "whole number" } else { "number" };
+                        return Err(refused(format!("{arg_name} must be a {what}")));
+                    }
+                }
+            }
+        }
+        if kind == "flag" {
+            if value != &Value::Bool(true) {
+                return Err(refused(format!("{arg_name} is on or off")));
+            }
+            let flag = flag.ok_or(None)?;
+            argv.shown.push(flag.to_owned());
+            argv.native_options.push(flag.to_owned());
+            continue;
+        }
+        let texts = items
+            .iter()
+            .map(|item| match py_str(item) {
+                Text::Is(s) => Some(s),
+                Text::Unknown => None,
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or(None)?;
+        match flag {
+            Some(flag) => {
+                for t in texts {
+                    argv.shown.push(format!("{flag}={t}"));
+                    // The native reader takes no value that starts with "-"
+                    // and no empty one: Python runs those.
+                    if t.is_empty() || t.starts_with('-') || t.contains('\0') {
+                        return Err(None);
+                    }
+                    argv.native_options.push(flag.to_owned());
+                    argv.native_options.push(t);
+                }
+            }
+            None => {
+                if texts.iter().any(|t| t.starts_with('-')) {
+                    return Err(refused(format!("{arg_name} cannot start with '-'")));
+                }
+                if texts.iter().any(|t| t.is_empty() || t.contains('\0')) {
+                    return Err(None);
+                }
+                argv.positional.extend(texts);
+            }
+        }
+    }
+    Ok(argv)
+}
+
+/// The native binary: `CAREERBREW_NATIVE_BIN`, else `careerbrew-native`
+/// next to this binary (both are built into one target folder).
+fn native_bin() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("CAREERBREW_NATIVE_BIN").filter(|p| !p.is_empty()) {
+        return Some(PathBuf::from(path));
+    }
+    let here = std::env::current_exe().ok()?;
+    let path = here.parent()?.join("careerbrew-native");
+    path.is_file().then_some(path)
+}
+
+/// `server.post` for `/api/actions/<name>`; None forwards.
+pub fn post(path: &str, body: &Value) -> Option<Answer> {
+    let body = body.as_object()?;
+    let name = crate::acts::unquote(path.strip_prefix("/api/actions/")?)?;
+    let values = match body.get("values") {
+        v if !truthy(v) => Map::new(),
+        Some(Value::Object(map)) => map.clone(),
+        Some(_) => return refused("send {values: {...}, confirm: true|false}".into()),
+        None => Map::new(),
+    };
+    let confirm = truthy(body.get("confirm"));
+    let registry: Value = serde_json::from_str(REGISTRY).ok()?;
+    let rows = field(&registry, "rows")?.as_array()?;
+    let Some(action) = rows
+        .iter()
+        .find(|r| text_of(r, "name") == Some(name.as_str()))
+    else {
+        return refused(format!("unknown action {name} (see `careerbrew actions`)"));
+    };
+    match field(action, "terminal_only") {
+        Some(Value::String(reason)) => {
+            return refused(format!("{name} runs in a terminal only: {reason}"));
+        }
+        Some(Value::Null) | None => {}
+        Some(_) => return None,
+    }
+    match field(action, "confirm") {
+        Some(Value::String(what)) if !confirm => {
+            return refused(format!("{name} {what}: confirm to run it"));
+        }
+        Some(Value::String(_)) | Some(Value::Null) | None => {}
+        Some(_) => return None,
+    }
+    let mut argv = match argv_for(action, &name, &values) {
+        Ok(argv) => argv,
+        Err(answer) => return answer,
+    };
+    let yes_from_confirm = field(&registry, "notes")
+        .and_then(|n| field(n, "yes_from_confirm"))
+        .and_then(Value::as_array)?
+        .iter()
+        .any(|n| n.as_str() == Some(name.as_str()));
+    if yes_from_confirm {
+        argv.shown.push("--yes".into());
+        argv.native_options.push("--yes".into());
+    }
+    if !argv.positional.is_empty() {
+        argv.shown.push("--".into());
+        argv.shown.extend(argv.positional.iter().cloned());
+    }
+    if !RUN.contains(&name.as_str()) {
+        return None;
+    }
+    run_native(&name, argv)
+}
+
+/// Run the action in the native binary and answer as `actions.run`.
+fn run_native(name: &str, argv: Argv) -> Option<Answer> {
+    let bin = native_bin()?;
+    let mut native = name.split('.').map(str::to_owned).collect::<Vec<_>>();
+    native.extend(argv.positional);
+    native.extend(argv.native_options);
+    let done = Command::new(bin)
+        .args(&native)
+        .env("CAREERBREW_NATIVE_VIA", "ui")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .ok()?;
+    let code = done.status.code()?;
+    if code == UNSUPPORTED {
+        return None;
+    }
+    let mut output = String::from_utf8_lossy(&done.stdout).into_owned();
+    output.push_str(&String::from_utf8_lossy(&done.stderr));
+    let count = output.chars().count();
+    let output = output
+        .chars()
+        .skip(count.saturating_sub(OUTPUT_KEEP))
+        .collect::<String>();
+    let mut shown = vec![json::s("careerbrew")];
+    if name == "data.set" {
+        shown.extend(["data", "set", "[arguments redacted]"].map(json::s));
+    } else {
+        shown.extend(argv.shown.into_iter().map(json::s));
+    }
+    Some(Ok(json::obj(vec![
+        ("action", json::s(name)),
+        ("argv", J::List(shown)),
+        ("exit", J::Int(i64::from(code))),
+        ("output", json::s(output)),
+    ])))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn number_texts_follow_python() {
+        for ok in ["1", "+2", "-30"] {
+            assert!(int_text(ok), "{ok}");
+        }
+        for bad in ["", "1.0", "x", "0x1", "+"] {
+            assert!(!int_text(bad), "{bad}");
+        }
+        for ok in ["1", "1.", ".5", "1e5", "-1.5E-3", "inf", "-Infinity", "NaN"] {
+            assert!(float_text(ok), "{ok}");
+        }
+        for bad in ["", ".", "e5", "1e", "x", "1.2.3", "infx"] {
+            assert!(!float_text(bad), "{bad}");
+        }
+        assert!(undecided(" 1") && undecided("1_0") && !undecided("12"));
+    }
+
+    #[test]
+    fn missing_and_truthy_follow_python() {
+        let v = |s: &str| serde_json::from_str::<Value>(s).unwrap();
+        for m in ["null", "false", "\"\"", "[]", "0", "0.0"] {
+            assert!(missing(Some(&v(m))), "{m}");
+        }
+        for m in ["true", "\"a\"", "[0]", "1", "{}"] {
+            assert!(!missing(Some(&v(m))), "{m}");
+        }
+        assert!(!truthy(Some(&v("{}"))) && truthy(Some(&v("{\"a\":1}"))));
+        assert_eq!(list_repr(&["a", "b"]).as_deref(), Some("['a', 'b']"));
+        assert_eq!(list_repr(&["it's"]), None);
+    }
+
+    #[test]
+    fn every_run_action_is_in_the_registry_and_native() {
+        let registry: Value = serde_json::from_str(REGISTRY).unwrap();
+        let rows = registry["rows"].as_array().unwrap();
+        let routes = include_str!("../../../config/native-routes.txt");
+        for name in RUN {
+            assert!(rows.iter().any(|r| r["name"] == *name), "{name}");
+            assert!(
+                routes.lines().any(|l| l == format!("{name} native")),
+                "{name}"
+            );
+        }
+    }
+}

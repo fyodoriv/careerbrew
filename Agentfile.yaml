@@ -21,6 +21,12 @@ mcp:
   - name: levels
     url: https://mcp.levels.fyi/
     type: http
+  # Read-only LinkedIn (issue #554, docs/decisions/0011-linkedin-read-only-browser.md): careerbrew's proxy runs the
+  # pinned linkedin-mcp-server in its own browser profile and passes only read tools. It finds this checkout with the
+  # `careerbrew` launcher (scripts/install-launcher.sh). Sign in once: `uv run python -m careerbrew.linkedin_mcp login`.
+  - name: careerbrew-linkedin
+    command: sh
+    args: ["-c", "exec uv run --quiet --project \"$(careerbrew where)\" python -m careerbrew.linkedin_mcp serve"]
 
 # Slash commands (/work, the one main command, plus /careerbrew, /careerbrew-checkup, /careerbrew-grind) deploy from here.
 commands:

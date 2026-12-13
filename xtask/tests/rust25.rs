@@ -62,6 +62,22 @@ fn rust_25_verify_passes_and_every_planted_control_fails() {
         .output()
         .unwrap();
     assert!(build.status.success(), "{build:?}");
+    // The Actions view runs an action in the native CLI next to the front.
+    let cli = Command::new("cargo")
+        .args([
+            "build",
+            "--locked",
+            "--offline",
+            "--release",
+            "-p",
+            "careerbrew-cli",
+            "--bin",
+            "careerbrew-native",
+        ])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert!(cli.status.success(), "{cli:?}");
     let python = root.join(".venv/bin/python");
     let scratch = tempfile::tempdir().unwrap();
     let base = scratch.path().join("baseline.json");

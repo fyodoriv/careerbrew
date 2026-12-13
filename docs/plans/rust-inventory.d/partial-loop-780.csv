@@ -1,0 +1,1 @@
+tests/unit/test_issue_780.py,port,rust-27,Port the partial company loop assertions with the interview and goals slices
