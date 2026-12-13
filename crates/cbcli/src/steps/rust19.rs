@@ -1679,7 +1679,7 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
                 weight: 3,
                 step: sid.clone(),
                 auto: true,
-                action: "Add stories with `careerbrew prep story add` (leadership, conflict, failure, impact, ambiguity, ownership).".into(),
+                action: "Add stories with `careerbrew prep story \"<title>\" --competencies a,b --situation \"...\" --action \"...\" --result \"...\"` (leadership, conflict, failure, impact, ambiguity, ownership).".into(),
                 done: n >= 6 && c >= 4,
                 shape: Shape::Auto,
             });

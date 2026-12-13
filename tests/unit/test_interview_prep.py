@@ -39,7 +39,7 @@ def test_story_gap_action_is_a_valid_story_command(home):
     executable, *command = shlex.split(hint.split("`")[1])
     assert executable == "careerbrew"
     args = cli.build_parser().parse_args(command)
-    assert args.func is cli.cmd_prep_story
+    assert args.fn is cli.cmd_prep_story
     assert args.title and args.title != "add"
     assert all((args.competencies, args.situation, args.action, args.result))
 
