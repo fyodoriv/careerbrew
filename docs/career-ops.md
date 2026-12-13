@@ -19,7 +19,8 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
     turns off career-ops's community asks (`data/.community-asks/off`).
 - **Runs every feature** of that release:
   - an npm script: `careerbrew ops run <script> [-- args]` (scan, tracker, liveness, pdf, doctor, …);
-  - an agent mode: `careerbrew ops mode <name>` prints the prompt file an agent follows (oferta, deep, apply, interview-prep, patterns, calibrate, …). A language code such as `de` lists its prompt paths, including interview prompts, one per line.
+    from the web Actions view (`ops.run`), the script's output shows in the run's output once it ends;
+  - an agent mode: `careerbrew ops mode <name>` prints the prompt file an agent follows (oferta, deep, apply, interview-prep, patterns, calibrate, …).
 - **Adds extras on top**, named `extra:` in the manifest: rank results in the
   job-switch plan, put the pipeline next to the plan's measures, turn upskill
   gaps into study cards, and check pay against the owner's floor.
@@ -33,6 +34,7 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
 
 A feature is an npm script (`script:scan`), a routable mode (`mode:oferta`,
 `mode:interview/practice`, `mode:eu-swe`) or a language mode set (`lang:de`).
+For a language set, `careerbrew ops mode de` lists the prompt paths, including interview prompts, one per line.
 
 `careerbrew ops coverage` compares the two files. It exits 1 on an unmapped,
 stale or invalid feature. `tests/unit/test_career_ops.py` runs it in the gate.
@@ -176,8 +178,10 @@ uv run careerbrew ops run liveness --no-fallback --no-record --file <data root>/
 ## Privacy
 
 career-ops writes plaintext files (CV, profile, reports, tracker) under
-`<data root>/career-ops`. careerbrew does not encrypt them and never syncs or
-backs them up to another place. They are gitignored like the rest of `private/`
+`<data root>/career-ops`. careerbrew does not encrypt them: `careerbrew data
+encrypt` skips the folder and `data status` does not count it, so career-ops
+keeps reading its files (issue #712). careerbrew never puts them in a sync
+bundle; its encrypted backups include them like the rest of the data root. They are gitignored like the rest of `private/`
 (docs/privacy.md, "Where data lives"). The posting re-check list
 (`liveness-urls.txt`) lives there too, only for the length of one check.
 career-ops itself calls job boards and
