@@ -738,24 +738,48 @@ def _voice_answer(base: Path) -> dict[str, Any]:
         "symbol": voice._says("o(n^2) time", "o(n^2)"),
     }
     typed_answer = "Clarify edge cases first. Brute force is O(n^2), two pointers is O(n)."
+    # Issue #770: negated cues, a cue negated by the word after it, hyphen variants, and clause ends.
+    negated = "I don\u2019t know. No clarify, no edge case, no brute force, I can't say if it returns anything, no idea of the time complexity, and no example."
+    clause_rows = [
+        voice.clauses("We cut 40.5%, no regressions and so on. ok"),
+        voice.clauses("  "),
+        voice.clauses("Brute-force first; then TWO-POINTERS!"),
+    ]
+    affirmed = {
+        "plain": voice.affirms("we cut latency by 40%", "40%"),
+        "negated-before": voice.affirms("there was no result", "result"),
+        "negated-after": voice.affirms("i learned nothing", "learned"),
+        "contraction": voice.affirms("i didn't clarify", "clarify"),
+        "second-match": voice.affirms("not clarify i clarify", "clarify"),
+        "hyphen-cue": voice.affirms("a trade off", "trade-off"),
+        "empty-cue": voice.affirms("anything", ""),
+        "inside-word": voice.affirms("restarted", "star"),
+    }
     grades = {
         "arrays": voice.grade("arrays-two-pointers-1", typed_answer),
         "behavioral": voice.grade("beh-impact-1", (VOICE / "behavioral-answer.txt").read_text(encoding="utf-8")),
         "unknown": _outcome(lambda: voice.grade("rust23-unknown", "x")),
+        "negated": voice.grade("arrays-two-pointers-1", negated),
+        "learned-nothing": voice.grade("beh-conflict-1", "I do not remember the situation, there was no result and I learned nothing."),
+        "hyphen": voice.grade("arrays-two-pointers-1", "A brute-force double loop is quadratic; the optimal approach uses two indices from both ends."),
+        "clauses": voice.grade("arrays-two-pointers-1", "Not O(n^2) but O(n) time. There are no duplicates, so I clarify the input first."),
     }
     _settings(ws, {"stt_command": f"{VOICE / 'fake-stt.sh'} {{audio}}"})
     os.environ["PATH"] = f"{ws.bin}:/usr/bin:/bin"
     typed = voice.answer("arrays-two-pointers-1", text=typed_answer, seconds=42)
     spoken = voice.answer("beh-impact-1", audio=VOICE / "behavioral-answer.wav")
     neither = _outcome(lambda: voice.answer("beh-impact-1", text="   "))
-    for row in (typed, spoken):
-        row["row"].pop("at", None)
+    commands = [voice.record_command("arrays-two-pointers-1", typed["met"], 42), voice.record_command("beh-impact-1", [])]
+    confirmed = voice.confirm("arrays-two-pointers-1", typed["met"], typed["source"], seconds=42)
+    confirmed["row"].pop("at", None)
+    bad_source = _outcome(lambda: voice.confirm("arrays-two-pointers-1", [], "llm"))
     printed = {}
     for label, ns in {
         "typed": Namespace(item="arrays-two-pointers-1", text=typed_answer, audio=None, seconds=None, aloud=False),
         "audio": Namespace(item="beh-impact-1", text=None, audio=str(VOICE / "behavioral-answer.wav"), seconds=None, aloud=False),
         "unknown": Namespace(item="rust23-unknown", text="x", audio=None, seconds=None, aloud=False),
         "canary": Namespace(item="arrays-two-pointers-1", text=f"{CANARY} clarify edge cases", audio=None, seconds=None, aloud=False),
+        "negated": Namespace(item="arrays-two-pointers-1", text=negated, audio=None, seconds=30, aloud=False),
     }.items():
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
@@ -767,7 +791,21 @@ def _voice_answer(base: Path) -> dict[str, Any]:
     with contextlib.redirect_stdout(buffer):
         code = cli.cmd_drill_speak(Namespace(item="beh-impact-1", text=None, audio=str(VOICE / "behavioral-answer.wav"), seconds=None, aloud=False))
     printed["no-engine"] = {"code": code, "stdout": buffer.getvalue()}
-    return {"cues": cue_rows, "said": said, "grades": grades, "typed": typed, "spoken": spoken, "neither": neither, "printed": printed, "events": _events(ws)}
+    return {
+        "cues": cue_rows,
+        "said": said,
+        "clauses": clause_rows,
+        "affirmed": affirmed,
+        "grades": grades,
+        "typed": typed,
+        "spoken": spoken,
+        "neither": neither,
+        "commands": commands,
+        "confirmed": confirmed,
+        "bad_source": bad_source,
+        "printed": printed,
+        "events": _events(ws),
+    }
 
 
 def run_all(selected: str | None = None) -> dict[str, Any]:

@@ -1121,11 +1121,45 @@ fn voice_answer(base: &Path) -> Result<Value> {
         "symbol": voice::says("o(n^2) time", "o(n^2)"),
     });
     let typed_answer = "Clarify edge cases first. Brute force is O(n^2), two pointers is O(n).";
+    // Issue #770: negated cues, a cue negated by the word after it, hyphen
+    // variants, and clause ends.
+    let negated = "I don\u{2019}t know. No clarify, no edge case, no brute force, I can't say if it returns anything, no idea of the time complexity, and no example.";
+    let clause_rows = json!([
+        voice::clauses("We cut 40.5%, no regressions and so on. ok"),
+        voice::clauses("  "),
+        voice::clauses("Brute-force first; then TWO-POINTERS!"),
+    ]);
+    let affirmed = json!({
+        "plain": voice::affirms("we cut latency by 40%", "40%"),
+        "negated-before": voice::affirms("there was no result", "result"),
+        "negated-after": voice::affirms("i learned nothing", "learned"),
+        "contraction": voice::affirms("i didn't clarify", "clarify"),
+        "second-match": voice::affirms("not clarify i clarify", "clarify"),
+        "hyphen-cue": voice::affirms("a trade off", "trade-off"),
+        "empty-cue": voice::affirms("anything", ""),
+        "inside-word": voice::affirms("restarted", "star"),
+    });
     let behavioral = std::fs::read_to_string(fixtures.join("behavioral-answer.txt"))?;
     let grade_values = json!({
         "arrays": voice::grade(&practice, "arrays-two-pointers-1", typed_answer)?,
         "behavioral": voice::grade(&practice, "beh-impact-1", &behavioral)?,
         "unknown": outcome(voice::grade(&practice, "rust23-unknown", "x")),
+        "negated": voice::grade(&practice, "arrays-two-pointers-1", negated)?,
+        "learned-nothing": voice::grade(
+            &practice,
+            "beh-conflict-1",
+            "I do not remember the situation, there was no result and I learned nothing.",
+        )?,
+        "hyphen": voice::grade(
+            &practice,
+            "arrays-two-pointers-1",
+            "A brute-force double loop is quadratic; the optimal approach uses two indices from both ends.",
+        )?,
+        "clauses": voice::grade(
+            &practice,
+            "arrays-two-pointers-1",
+            "Not O(n^2) but O(n) time. There are no duplicates, so I clarify the input first.",
+        )?,
     });
     let fake_stt = fixtures.join("fake-stt.sh").to_string_lossy().into_owned();
     ws.settings(json!({"stt_command": format!("{fake_stt} {{audio}}")}))?;
@@ -1134,14 +1168,14 @@ fn voice_answer(base: &Path) -> Result<Value> {
         format!("{}:/usr/bin:/bin", ws.bin.to_string_lossy()),
     );
     let wav = fixtures.join("behavioral-answer.wav");
-    let mut typed_row = voice::answer(
+    let typed_row = voice::answer(
         &practice,
         "arrays-two-pointers-1",
         Some(typed_answer),
         None,
         Some(42),
     )?;
-    let mut spoken = voice::answer(&practice, "beh-impact-1", None, Some(&wav), None)?;
+    let spoken = voice::answer(&practice, "beh-impact-1", None, Some(&wav), None)?;
     let neither = outcome(voice::answer(
         &practice,
         "beh-impact-1",
@@ -1149,22 +1183,58 @@ fn voice_answer(base: &Path) -> Result<Value> {
         None,
         None,
     ));
-    for row in [&mut typed_row, &mut spoken] {
-        if let Some(map) = row["row"].as_object_mut() {
-            map.remove("at");
-        }
+    let typed_met = typed_row["met"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .map(crate::py_str)
+        .collect::<Vec<_>>();
+    let commands = json!([
+        voice::record_command("arrays-two-pointers-1", &typed_met, Some(42)),
+        voice::record_command("beh-impact-1", &[], None),
+    ]);
+    let mut confirmed = voice::confirm(
+        &practice,
+        "arrays-two-pointers-1",
+        &typed_met,
+        "typed",
+        Some(42),
+    )?;
+    if let Some(map) = confirmed["row"].as_object_mut() {
+        map.remove("at");
     }
+    let bad_source = outcome(voice::confirm(
+        &practice,
+        "arrays-two-pointers-1",
+        &[],
+        "llm",
+        None,
+    ));
     let wav_text = wav.to_string_lossy().into_owned();
     let leaky = format!("{CANARY} clarify edge cases");
     let mut printed = Map::new();
-    let calls: [(&str, &str, Option<&str>, Option<&str>); 4] = [
-        ("typed", "arrays-two-pointers-1", Some(typed_answer), None),
-        ("audio", "beh-impact-1", None, Some(&wav_text)),
-        ("unknown", "rust23-unknown", Some("x"), None),
-        ("canary", "arrays-two-pointers-1", Some(&leaky), None),
+    let calls: [(&str, &str, Option<&str>, Option<&str>, Option<i64>); 5] = [
+        (
+            "typed",
+            "arrays-two-pointers-1",
+            Some(typed_answer),
+            None,
+            None,
+        ),
+        ("audio", "beh-impact-1", None, Some(&wav_text), None),
+        ("unknown", "rust23-unknown", Some("x"), None, None),
+        ("canary", "arrays-two-pointers-1", Some(&leaky), None, None),
+        (
+            "negated",
+            "arrays-two-pointers-1",
+            Some(negated),
+            None,
+            Some(30),
+        ),
     ];
-    for (label, item, text, audio) in calls {
-        let (code, stdout) = voice::drill_speak(&practice, item, text, audio, None)?;
+    for (label, item, text, audio, seconds) in calls {
+        let (code, stdout) = voice::drill_speak(&practice, item, text, audio, seconds)?;
         printed.insert(label.into(), json!({"code": code, "stdout": stdout}));
     }
     ws.settings(json!({}))?;
@@ -1172,8 +1242,10 @@ fn voice_answer(base: &Path) -> Result<Value> {
         voice::drill_speak(&practice, "beh-impact-1", None, Some(&wav_text), None)?;
     printed.insert("no-engine".into(), json!({"code": code, "stdout": stdout}));
     Ok(json!({
-        "cues": cue_rows, "said": said, "grades": grade_values, "typed": typed_row,
-        "spoken": spoken, "neither": neither, "printed": printed, "events": events(&ws)?,
+        "cues": cue_rows, "said": said, "clauses": clause_rows, "affirmed": affirmed,
+        "grades": grade_values, "typed": typed_row, "spoken": spoken, "neither": neither,
+        "commands": commands, "confirmed": confirmed, "bad_source": bad_source,
+        "printed": printed, "events": events(&ws)?,
     }))
 }
 

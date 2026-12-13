@@ -989,10 +989,12 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: job search
 - **As** a candidate who will answer out loud in the interview, **I want** to hear the question, answer by speaking, and get my answer graded by the rubric, **so that** I practice the way the interview really works without my voice leaving this machine.
 - **Acceptance criteria**:
-  - Given a local speech-to-text engine (`stt_command`, or whisper.cpp with `stt_model`), when I run `drill speak <item> --audio <file>` or press Record answer in the Interviews view, then the answer is transcribed on this machine, graded against the rubric, and recorded as a drill attempt; the audio and the transcript are not stored.
+  - Given a local speech-to-text engine (`stt_command`, or whisper.cpp with `stt_model`), when I run `drill speak <item> --audio <file>` or press Record answer in the Interviews view, then the answer is transcribed on this machine and gets a proposed grade against the rubric; the audio and the transcript are not stored.
+  - Given a proposed grade, when I check the criteria and press Record grade (or run the `drill answer <item> --met <ids>` line that `drill speak` prints), then only the criteria I confirmed are recorded as a drill attempt; nothing is recorded before that (#770).
+  - Given an answer that negates a cue ("no edge case", "I learned nothing"), when it is graded, then that criterion is not proposed; a hyphen and a space match each other ("brute-force" says "brute force").
   - Given no engine or no microphone, when I try to answer by voice, then the error names the setup fix and I can type the answer instead (`--text`, or the typed box), graded the same way.
   - Given the web app, when I press Read question aloud, then the browser speaks the question with the device's own voice.
-- **Metric**: rubric criteria the grader finds in the synthetic spoken answer (`us-57-voice-practice.sh`). **Target**: 3 of 3.
+- **Metric**: rubric criteria the grader proposes for the synthetic spoken answer (`us-57-voice-practice.sh`). **Target**: 3 of 3, and 0 for the negated non-answer.
 - **Skill**: `skills/careerbrew-interview-drill`
 - **Web views**: Interviews
 

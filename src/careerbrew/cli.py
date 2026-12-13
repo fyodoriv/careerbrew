@@ -283,7 +283,10 @@ def cmd_drill_answer(a: argparse.Namespace) -> int:
 
 
 def cmd_drill_speak(a: argparse.Namespace) -> int:
-    """Voice practice: ask the question (aloud with --aloud), transcribe the spoken answer locally, grade it."""
+    """Voice practice: ask the question (aloud with --aloud), transcribe the spoken answer locally, propose a grade.
+
+    Nothing is recorded (#770): the proposal names the `drill answer` command that records it once checked.
+    """
     import shutil
     import subprocess
 
@@ -303,9 +306,11 @@ def cmd_drill_speak(a: argparse.Namespace) -> int:
         return 1
     if out["source"] == "audio":
         say(f"Transcript: {out['transcript']}")
-    say("Met: " + (", ".join(out["row"]["met"]) or "none"))
+    say("Proposed: " + (", ".join(out["met"]) or "none"))
     for line in out["feedback"]:
         say(line)
+    say("Not recorded: the keyword grade is a proposal. Check each criterion, then record it:")
+    say(f"  {voice.record_command(a.item, out['met'], a.seconds)}")
     return 0
 
 

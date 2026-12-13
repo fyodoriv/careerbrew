@@ -1,7 +1,7 @@
 import { explain } from "./act";
 import { useRef, useState } from "react";
 import { api } from "./api";
-import type { DrillVoiceReply } from "./api";
+import type { DrillVoiceRecorded, DrillVoiceReply } from "./api";
 import { keepDates, withCode } from "./text";
 import { useData } from "./useData";
 import { Section, State } from "./views";
@@ -9,6 +9,8 @@ import { Section, State } from "./views";
 // Voice practice (#56): the browser reads the question aloud (speechSynthesis, on this device),
 // records the answer (MediaRecorder), and the careerbrew server transcribes it locally and grades it.
 // The typed box is the fallback when there is no microphone or no speech-to-text engine.
+// The keyword grade is only a proposal (#770): the person ticks what they really said, and
+// only "Record grade" saves the attempt to the review schedule.
 
 function toBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -26,16 +28,29 @@ export function VoicePractice() {
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reply, setReply] = useState<DrillVoiceReply | null>(null);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [recorded, setRecorded] = useState<DrillVoiceRecorded | null>(null);
+  const [saving, setSaving] = useState(false);
   const rec = useRef<MediaRecorder | null>(null);
   const canSpeak = typeof window !== "undefined" && "speechSynthesis" in window;
   const canRecord = typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined";
 
   const grade = async (item: string, body: { text?: string; audio?: string; mime?: string }) => {
     setBusy(true); setError(null);
-    try { setReply(await api.drillVoice({ item, ...body })); setText(""); }
+    try { const r = await api.drillVoice({ item, ...body }); setReply(r); setChosen(r.met); setRecorded(null); setText(""); }
     catch (e) { setError(explain(e)); }
     finally { setBusy(false); }
   };
+
+  const confirm = async (r: DrillVoiceReply) => {
+    setSaving(true); setError(null);
+    try { setRecorded(await api.drillVoiceConfirm({ item: r.item, met: chosen, source: r.source })); }
+    catch (e) { setError(explain(e)); }
+    finally { setSaving(false); }
+  };
+
+  const next = () => { setReply(null); setRecorded(null); setChosen([]); q.reload(); };
+  const toggle = (id: string, on: boolean) => setChosen((c) => on ? [...c.filter((x) => x !== id), id] : c.filter((x) => x !== id));
 
   const toggleRecord = async (item: string) => {
     if (recording && rec.current) { rec.current.stop(); return; }
@@ -73,12 +88,29 @@ export function VoicePractice() {
               {busy && <span className="muted small working" aria-live="polite">Grading…</span>}
             </form>
             {error && <p className="callout callout-error" role="alert">{withCode(error)}</p>}
-            {reply && (
+            {reply && recorded && (
               <div aria-label="Voice result">
                 {reply.source === "audio" && <p className="small"><em>You said:</em> {reply.transcript}</p>}
-                <p>Met: {reply.row.met.join(", ") || "none"}</p>
-                <ul className="list small">{reply.feedback.map((l) => <li key={l}>{keepDates(l)}</li>)}</ul>
-                <button type="button" onClick={() => { setReply(null); q.reload(); }}>Next question</button>
+                <p>Met: {recorded.row.met.join(", ") || "none"}</p>
+                <ul className="list small">{recorded.feedback.map((l) => <li key={l}>{keepDates(l)}</li>)}</ul>
+                <button type="button" onClick={next}>Next question</button>
+              </div>
+            )}
+            {reply && !recorded && (
+              <div aria-label="Voice result">
+                {reply.source === "audio" && <p className="small"><em>You said:</em> {reply.transcript}</p>}
+                <p>Proposed: {reply.met.join(", ") || "none"}</p>
+                <p className="small muted">A keyword match, not a judge: it can miss a paraphrase or count a word you negated. Tick only what you really said. Nothing is saved until you record it.</p>
+                <ul className="list small" aria-label="Criteria met">
+                  {d.criteria.map((c) => (
+                    <li key={c.id}><label><input type="checkbox" checked={chosen.includes(c.id)} onChange={(e) => toggle(c.id, e.target.checked)} /> {c.text}</label></li>
+                  ))}
+                </ul>
+                <p className="chips">
+                  <button type="button" disabled={saving} onClick={() => void confirm(reply)}>Record grade</button>
+                  <button type="button" disabled={saving} onClick={next}>Next question</button>
+                  {saving && <span className="muted small working" aria-live="polite">Recording…</span>}
+                </p>
               </div>
             )}
           </div>

@@ -314,7 +314,9 @@ function view<T>(path: string): (() => Promise<T>) & { key: string } {
 }
 
 export interface DrillView { item: { id: string; topic: string; prompt: string; mode: string } | null; criteria: { id: string; text: string }[]; stt: boolean }
-export interface DrillVoiceReply { transcript: string; source: "audio" | "typed"; row: { met: string[]; missed: string[]; score: number; rating: string }; feedback: string[] }
+// A voice answer's keyword grade is only a proposal (#770): nothing is recorded until the confirm call.
+export interface DrillVoiceReply { transcript: string; source: "audio" | "typed"; item: string; met: string[]; missed: string[]; recorded: false; feedback: string[] }
+export interface DrillVoiceRecorded { row: { met: string[]; missed: string[]; score: number; rating: string }; feedback: string[] }
 
 export const api = {
   overview: () => call<Overview>("/api/overview"),
@@ -370,6 +372,7 @@ export const api = {
   teach: view<Teach>("/api/teach"),
   drill: view<DrillView>("/api/drill"),
   drillVoice: (body: { item: string; text?: string; audio?: string; mime?: string }) => call<DrillVoiceReply>("/api/drill/voice", { method: "POST", body: JSON.stringify(body) }),
+  drillVoiceConfirm: (body: { item: string; met: string[]; source: "audio" | "typed" }) => call<DrillVoiceRecorded>("/api/drill/voice", { method: "POST", body: JSON.stringify({ ...body, confirm: true }) }),
   teachComplete: (step: Step, result: Record<string, unknown>) => call<TeachReply>("/api/teach/complete", { method: "POST", body: JSON.stringify({ step, result }) }),
   teachDraft: (id: string, code: string) => call<{ saved: boolean }>("/api/teach/draft", { method: "POST", body: JSON.stringify({ id, code }) }),
   teachFeedback: (text: string, step: string) => call<unknown>("/api/teach/feedback", { method: "POST", body: JSON.stringify({ text, step }) }),

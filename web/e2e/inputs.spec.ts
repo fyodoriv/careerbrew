@@ -406,7 +406,7 @@ test("Interviews: Open loop waits for a name, Read question aloud speaks the pro
   expect(await page.evaluate(() => (window as unknown as { __said: string[] }).__said)).toEqual([prompt]);
   await voice.getByLabel("Typed answer").fill("I would clarify the edge cases first");
   await voice.getByRole("button", { name: "Grade typed answer" }).click();
-  await expect(voice.getByLabel("Voice result")).toContainText("Met:");
+  await expect(voice.getByLabel("Voice result")).toContainText("Proposed:");
   await expect(voice.getByLabel("Typed answer")).toHaveValue("");
   await voice.getByRole("button", { name: "Next question" }).click();
   await expect(voice.getByLabel("Voice result")).toHaveCount(0);

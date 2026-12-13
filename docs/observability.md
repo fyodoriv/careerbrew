@@ -48,7 +48,7 @@ reading user data. Built in from the first commit, not added later.
 | `career.gain`, `career.judge` | career gains (US-120): a gain added, a judge round run | numbers only: `gains`, `stage_index`, `tool_index`, `answered`, `confirmed`, `rejected`, `rounds`; never the owner's `--how`, the evidence pointer, or a judge's reason |
 | `linkedin.start`, `linkedin.tool`, `linkedin.list` | the read-only LinkedIn MCP proxy (US-128): it started (`status` `ok`, `refused` on a corporate-role machine, `failed`, `login`, `status`; `failed` with `error` `upstream_exit` when the server stopped mid-session, `upstream_stuck` when it ignored SIGTERM and was killed), an agent called a tool (`command` the tool name, `status` `allowed` or `refused`), or it filtered a tool list (`shown`, `hidden` counts) | never a tool's arguments, results, a profile path, or a page; `linkedin.tool` with `status: refused` is the write-call count the issue #554 pivot reads |
 | `tutor.attempt` | each graded drill | `status` (FSRS rating), `score` |
-| `tutor.voice` | a voice or typed answer graded by `drill speak` or the web app | `status` (`audio` or `typed`), `words` (count only), `score` |
+| `tutor.voice` | a voice or typed answer graded by `drill speak` or the web app (a proposal; the confirmed attempt is a `tutor.attempt`) | `status` (`audio` or `typed`), `words` (count only), `score` (the proposed share) |
 | `cards.add`, `cards.review` | a flashcard added or graded | `status` (the grade) |
 | `notion.import` | a Notion bundle imported | `status`, `items` (count only) |
 | `cards.publish` | public study cards published | `status`, `items` (cards published) |
