@@ -175,8 +175,10 @@ uv run careerbrew ops run liveness --no-fallback --no-record --file <data root>/
 ## Privacy
 
 career-ops writes plaintext files (CV, profile, reports, tracker) under
-`<data root>/career-ops`. careerbrew does not encrypt them and never syncs or
-backs them up to another place. They are gitignored like the rest of `private/`
+`<data root>/career-ops`. careerbrew does not encrypt them: `careerbrew data
+encrypt` skips the folder and `data status` does not count it, so career-ops
+keeps reading its files (issue #712). careerbrew never puts them in a sync
+bundle; its encrypted backups include them like the rest of the data root. They are gitignored like the rest of `private/`
 (docs/privacy.md, "Where data lives"). The posting re-check list
 (`liveness-urls.txt`) lives there too, only for the length of one check.
 career-ops itself calls job boards and
