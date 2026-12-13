@@ -2299,6 +2299,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a fresh install with no `portals.yml`, when I run `careerbrew ops mode onboarding`, then it prints upstream's `modes/_onboarding.md` and the data root its writer puts `portals.yml` in; other `modes/_*.md` context files stay refused (tests: `test_the_onboarding_mode_is_reachable_and_other_shared_context_is_not`, issue #713).
   - Given an install, when I run `ops.run` from the web Actions view, then its output shows the script's own stdout and stderr and its exit code, not only the exit code; in a terminal the script keeps the real terminal (tests: `test_a_web_run_of_ops_run_shows_the_scripts_output_and_keeps_its_exit_code`, `test_a_terminal_run_lets_the_child_keep_the_real_stdout`).
   - Given a newer career-ops release with a new feature, when the weekly drift job runs, then it files one task issue to map it (test: `test_the_drift_workflow_compares_the_latest_release_with_the_lock`).
+  - Given `jobs_scan_daily` on and an install, when the day watcher runs its first cycle of a local day, then it runs `scan --json` once that day, keeps only the receipt's counts (never a URL or a company) in `<data root>/jobs/daily-scan.json`, and `careerbrew ops status` shows the last run, how many new postings passed the filters, the ok and failed days of the last 7, and the median posting-to-scan lag from `scan-history.tsv`; with the setting off (the default) or on a corporate machine nothing runs (tests: `test_daily_scan_runs_once_a_day_and_keeps_counts_only`, `test_daily_scan_is_off_by_default_and_never_runs_on_a_corporate_machine`, `test_scan_lag_is_the_median_days_from_posting_to_first_seen`; issue #644).
   - Given my own levels.fyi sign-in token, when I run `careerbrew jobs levels <company>`, then careerbrew fetches that company's level pay through levels.fyi's official MCP and saves it for career-ops's offer modes; with no token it names `careerbrew secret set levels-fyi` and calls nothing, and with no company it shows the saved bands (tests: `test_jobs_levels_fetches_and_shows_a_companys_level_pay`, `test_jobs_levels_without_a_sign_in_asks_for_one_and_calls_nothing`).
 - **Metric**: career-ops features reachable through careerbrew (`careerbrew ops coverage --json`, `reachable` of `total`). **Target**: every feature mapped, 90% or more reachable (was 0); the pivot line is an unmapped feature for more than one week after a release.
 - **Skill**: `skills/careerbrew-career-ops`
@@ -2306,7 +2307,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 | Case | Test | Log event |
 |---|---|---|
-| coverage, install, run, mode, onboarding with no `portals.yml`, refusals, drift, levels.fyi pay bands | `tests/e2e/us-126-career-ops.sh` | `cli.run` |
+| coverage, install, run, mode, onboarding with no `portals.yml`, refusals, drift, levels.fyi pay bands, daily scan | `tests/e2e/us-126-career-ops.sh` | `cli.run`, `jobs.scan.daily` |
 
 ## US-127: Move a multi-repo plan with one agent worker per host
 

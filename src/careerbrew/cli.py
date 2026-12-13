@@ -4424,7 +4424,7 @@ def cmd_ops(a: argparse.Namespace) -> int:
 
 def _ops(a: argparse.Namespace, cops: Any) -> int:
     if a.sub in ("install", "status"):
-        st = cops.install() if a.sub == "install" else cops.status()
+        st = cops.install() if a.sub == "install" else {**cops.status(), "daily_scan": cops.scan_status()}
         if a.json:
             print(json.dumps(st, sort_keys=True))
         else:
@@ -4432,6 +4432,8 @@ def _ops(a: argparse.Namespace, cops: Any) -> int:
             say(f"  code: {st['home']}")
             say(f"  data: {st['data_root']}{'' if not st['installed'] or st['data_marker'] else ' (the checkout does not point here yet: run careerbrew ops install)'}")
             say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else ' (needs 22.13 or newer)'}")
+            if "daily_scan" in st:
+                _ops_daily_scan(st["daily_scan"])
             if not st["installed"]:
                 say("next: careerbrew ops install")
         ready = st["installed"] and st["head_matches"] and st["node_ok"]
@@ -4458,6 +4460,18 @@ def _ops(a: argparse.Namespace, cops: Any) -> int:
     print(*cops.mode_files(a.name), sep="\n")
     say(f"run it with the career-ops checkout as the working folder; its {cops.MARKER} file sends every write to {cops.data_root()}")
     return 0
+
+
+def _ops_daily_scan(ds: dict[str, Any]) -> None:
+    """The daily scan lines of `ops status` (issue #644): counts and times only."""
+    last = ds["last"]
+    say(f"  daily scan: {'on' if ds['on'] else 'off (turn on: careerbrew config set jobs_scan_daily true)'}")
+    if last:
+        got = f"{last['added']} new posting(s) passed the filters" if isinstance(last.get("added"), int) else f"error {last.get('error') or 'unknown'}"
+        say(f"  last scan: {last['at']} {last['result']}: {got}")
+    lag = ds["lag"]
+    lag_text = f"median posting-to-scan lag {lag['median_days']:g} day(s) over {lag['postings']} posting(s)" if lag["median_days"] is not None else "no dated postings yet"
+    say(f"  last 7 days: {ds['ok_days']} ok, {ds['failed_days']} failed; {lag_text}")
 
 
 def cmd_peer(a: argparse.Namespace) -> int:
