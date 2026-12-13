@@ -103,7 +103,11 @@ def test_day_records_handoff_sent_pm_and_lessons_match_python(candidate, tmp_pat
         assert sent["after_manual"] == "Billing: manual correction."
         assert sent["files"]["2026-10-27"] == [True, False, False]
         assert [row[0] for row in sent["history"]] == ["2026-10-27", "2026-10-29", "2026-10-30"]
-        assert len(sent["locks"]) == 6
+        assert sent["locks"] == [f".pm-sent-{day}.lock" for day in [*sent["files"], "2026-11-02"]]
+        (promise,) = sent["promise_records"].values()
+        assert promise["kind"] == "promise" and promise["incarnation_id"] is True
+        assert promise["title"] == "Review the checklist"
+        assert promise["promise"]["pm_day"] == "2026-11-02" and promise["promise"]["due"] == "2026-11-03"
         assert sent["sealed"] is True and sent["plain_absent"] is True
 
         lessons = case(report, "pm-lessons")

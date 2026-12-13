@@ -24,9 +24,10 @@ judge:                          # EVALS_LLM=1 evals/run.sh (src/careerbrew/judge
   route: local                  # eval grader; a paid judge only for disagreements
   answer_route: local           # answers the eval cases the judge grades (synthetic input only)
 # Model ids from Anthropic's models overview, https://docs.anthropic.com/en/docs/about-claude/models (checked 2026-11-29),
-# and the ids Claude Code reports for its Claude 5 models. Not checked by a test: a wrong id shows only when a host starts a session.
+# and the ids Claude Code reports for its Claude 5 models. No test checks an id: each line below names its last host check,
+# a Claude Code agent started on that alias (Agent tool, model=<alias>) that reported its own model id. Redo it when an id changes.
 session_models:                 # agent sessions careerbrew asks an agent host to start; a setting names one alias
-  opus: claude-opus-5-5         # indie_session_model default (careerbrew config set indie_session_model <alias>)
-  sonnet: claude-sonnet-5-5
-  haiku: claude-haiku-5-5
-  fable: claude-fable-5-2
+  opus: claude-opus-5-5         # verified 2026-12-12 by a host call; indie_session_model default (careerbrew config set indie_session_model <alias>)
+  sonnet: claude-sonnet-5-5     # verified 2026-12-12 by a host call
+  haiku: claude-haiku-5-5       # verified 2026-12-12 by a host call
+  fable: claude-fable-5-2       # verified 2026-12-12 by a host call
