@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from . import calendar, charts, events, paths, store
-from .jobs import criteria, sources, strategy, want
+from .jobs import career_ops, strategy
 from .tutor import engine as tutor
 from .work import evidence
 
@@ -32,8 +32,7 @@ def _last(metric: str) -> list[dict[str, Any]]:
 def measure(at: datetime | None = None) -> dict[str, float | None]:
     at = at or calendar.now()  # the pinned clock in tests and e2e runs, like every view (US-75)
     out: dict[str, float | None] = {}
-    postings = sources.load()
-    out["want_agreement"] = want.agreement(postings, want.weights(), want.profile(), criteria.load()) if postings else None
+    out["score_separation"] = career_ops.score_separation(career_ops.calibrate())
     out["readiness"] = tutor.readiness(strategy.CORE_TOPICS, at) if tutor.attempts() else None
     from .tutor import cards
 
@@ -88,9 +87,6 @@ def story_metrics(at: datetime) -> dict[str, float | None]:
         if runs and (d := _iso(runs[-1]["at"])) and at - d <= timedelta(days=14):
             scores.append(runs[-1]["score"])
     out["prep_score"] = round(sum(scores) / len(scores), 3) if scores else None
-    # US-19: eligible postings (pass criteria) currently known
-    postings = sources.load()
-    out["eligible_postings"] = float(len(criteria.apply(postings)[0])) if postings else None
     # US-21: share of interview emails followed by a logged application stage within 2 days
     inbox = store.read_jsonl(paths.sub("jobs", "inbox.jsonl"))
     apps = [d for r in store.read_jsonl(strategy.applications_path()) if (d := _iso(r["at"]))]

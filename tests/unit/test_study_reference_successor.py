@@ -1,4 +1,4 @@
-"""The study successor only adds the three `study` actions to the frozen career-gains-v12 reference (US-125)."""
+"""The study successor only adds the three `study` actions to the frozen ops-install-v16 reference (US-125)."""
 
 import hashlib
 import json
@@ -25,6 +25,8 @@ PINS = {
     "http-reference-indie-dashboard-v11.json": "e97869c2cc31bab7eed12ca96195d3ae39661702f73ef79229fded122716df3d",
     "actions-reference-career-gains-v12.json": "f0b776bb3d427e8c4314dda7c2b18111a704a1e92dd369282fa08a00f4de7dd1",
     "http-reference-career-gains-v12.json": "4984292ea48b56e3701fffcd61ab27cf79aa4490c9859dad210c75b94dd0b1fc",
+    "actions-reference-ops-install-v16.json": "9b3dfe19ad2342f3271a05566d7f285e430cbbc523df8c26a260c9b298747867",
+    "http-reference-ops-install-v16.json": "8941f54f6ce4d91de9dbbacd1d4436105b513ed8ab0ba92fbb450c533d45b0e9",
 }
 ADDED = ["study.next", "study.answer", "study.stats"]
 
@@ -35,16 +37,16 @@ def test_the_older_references_stay_byte_identical():
 
 
 def test_the_successor_only_adds_the_study_actions():
-    old = json.loads((FIXTURES / "actions-reference-career-gains-v12.json").read_text())
-    new = json.loads((FIXTURES / "actions-reference-study-v13.json").read_text())
+    old = json.loads((FIXTURES / "actions-reference-ops-install-v16.json").read_text())
+    new = json.loads((FIXTURES / "actions-reference-study-v17.json").read_text())
     assert [a["name"] for a in new if a["name"] in ADDED] == ADDED
     assert [a for a in new if a["name"] not in ADDED] == old
 
 
 def test_http_successor_changes_only_the_two_catalog_answers():
-    new_actions = json.loads((FIXTURES / "actions-reference-study-v13.json").read_text())
-    old_http = json.loads((FIXTURES / "http-reference-career-gains-v12.json").read_text())
-    new_http = json.loads((FIXTURES / "http-reference-study-v13.json").read_text())
+    new_actions = json.loads((FIXTURES / "actions-reference-study-v17.json").read_text())
+    old_http = json.loads((FIXTURES / "http-reference-ops-install-v16.json").read_text())
+    new_http = json.loads((FIXTURES / "http-reference-study-v17.json").read_text())
     assert len(old_http) == len(new_http)
     for index, (before, after) in enumerate(zip(old_http, new_http)):
         if index in (0, 4):
@@ -61,4 +63,4 @@ def test_the_live_catalog_equals_the_study_successor(tmp_path, monkeypatch):
 
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
     live = json.loads(json.dumps(actions.catalog()))
-    assert live == json.loads((FIXTURES / "actions-reference-study-v13.json").read_text())
+    assert live == json.loads((FIXTURES / "actions-reference-study-v17.json").read_text())
