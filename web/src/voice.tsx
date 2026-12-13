@@ -101,9 +101,9 @@ export function VoicePractice() {
                 {reply.source === "audio" && <p className="small"><em>You said:</em> {reply.transcript}</p>}
                 <p>Proposed: {reply.met.join(", ") || "none"}</p>
                 <p className="small muted">A keyword match, not a judge: it can miss a paraphrase or count a word you negated. Tick only what you really said. Nothing is saved until you record it.</p>
-                <ul className="list small" aria-label="Criteria met">
+                <ul className="checks" aria-label="Criteria met">
                   {d.criteria.map((c) => (
-                    <li key={c.id}><label><input type="checkbox" checked={chosen.includes(c.id)} onChange={(e) => toggle(c.id, e.target.checked)} /> {c.text}</label></li>
+                    <li key={c.id}><label className="field"><input type="checkbox" checked={chosen.includes(c.id)} onChange={(e) => toggle(c.id, e.target.checked)} /> {c.text}</label></li>
                   ))}
                 </ul>
                 <p className="chips">
