@@ -38,6 +38,13 @@ pub const COMMANDS: &[&str] = &[
     "career.gains",
 ];
 
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-28g",
+    commands: COMMANDS,
+    run,
+};
+
 const STORY: &str = "US-120";
 const MAX_HOW: usize = 400;
 const USERS_NOTE: &str = "counts public installs only: distinct installs that sent cli.run to PostHog EU in the window; corporate use never reaches PostHog";

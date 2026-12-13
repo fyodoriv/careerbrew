@@ -497,6 +497,7 @@ version = "0.1.0"
 dependencies = [
  "careerbrew-feed",
  "careerbrew-policy",
+ "careerbrew-projects",
  "careerbrew-setup",
  "careerbrew-tutor",
  "careerbrew-vault",

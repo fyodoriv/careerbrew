@@ -14,6 +14,10 @@ path = "src/lib.rs"
 name = "careerbrew-native"
 path = "src/main.rs"
 
+[[bin]]
+name = "careerbrew-restic"
+path = "src/bin/careerbrew-restic.rs"
+
 [dependencies]
 careerbrew-setup = { path = "../setup" }
 careerbrew-vault = { path = "../vault" }
