@@ -39,6 +39,23 @@ def test_opt_in_icloud_backup_writes_an_encrypted_file_that_restores(home, iclou
     assert n >= 1 and "CANARY-PERSON-7Q" in (tmp_path / "restored" / "notes.md").read_text()
 
 
+def test_career_ops_cv_and_tracker_restore_from_local_and_icloud_backups(home, icloud, tmp_path):
+    files = {"career-ops/cv.md": "CANARY-PERSON-7Q", "career-ops/data/applications.md": "CANARY-EMPLOYER-3X"}
+    for name, content in files.items():
+        path = home / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    config.set_value("backup_icloud", "true")
+
+    bundles = backup.create()
+    assert {bundle.parent for bundle in bundles} == {tmp_path / "backups", icloud}
+    for index, bundle in enumerate(bundles):
+        restored = tmp_path / f"restored-{index}"
+        backup.restore(bundle, restored)
+        for name, content in files.items():
+            assert (restored / name).read_text() == content
+
+
 def test_corporate_machine_refuses_the_icloud_target(home, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.delenv("CAREERBREW_ICLOUD_DIR", raising=False)
