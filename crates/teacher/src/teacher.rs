@@ -67,8 +67,9 @@ pub fn log(ctx: &Ctx) -> Result<Vec<Value>> {
 }
 
 fn zone(ctx: &Ctx) -> chrono_tz::Tz {
-    // Planted defect for the negative control: count days in UTC.
-    if std::env::var("CAREERBREW_RUST21_PLANT_UTC").as_deref() == Ok("1") {
+    // Planted defect for the negative control: count days in UTC. Only the
+    // synthetic driver turns it on, through its seams (issue #349).
+    if ctx.seams.plant_utc_day {
         return chrono_tz::UTC;
     }
     careerbrew_tutor::local_zone(&ctx.root)

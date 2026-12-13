@@ -93,15 +93,16 @@ run() {
   local -a few=()
   [ "$pairs" -ge 30 ] || few=(--test-allow-few-pairs)
   # verify exits 1 on a differing case and decide exits 1 on keep-python: both still write their record.
-  cargo xtask migration baseline --step "$step" --python "$python" --out "$out/baseline.json" || status=$?
+  # baseline and measure have no such exit: any nonzero exit fails the job, even with a record written.
+  cargo xtask migration baseline --step "$step" --python "$python" --out "$out/baseline.json" || status=2
   cargo xtask migration verify --step "$step" --python "$python" --out "$out/verify.json" || status=$?
-  cargo xtask migration measure --step "$step" --python "$python" --pairs "$pairs" ${few[@]+"${few[@]}"} --out "$out/measure.json" || status=$?
+  cargo xtask migration measure --step "$step" --python "$python" --pairs "$pairs" ${few[@]+"${few[@]}"} --out "$out/measure.json" || status=2
   if [ -f "$out/baseline.json" ] && [ -f "$out/verify.json" ] && [ -f "$out/measure.json" ]; then
     cargo xtask migration decide --step "$step" --baseline "$out/baseline.json" --verify "$out/verify.json" \
       --measure "$out/measure.json" --out "$out/decide.json" || [ $? -eq 1 ] || status=2
   fi
   summary "$step" "$out"
-  # A missing record or a failed verify fails the job; keep-python alone does not.
+  # A missing record, a failed verify, or a failed baseline or measure fails the job; keep-python alone does not.
   for record in $RECORDS; do [ -f "$out/$record.json" ] || return 1; done
   [ "$(jq -r '.passed' "$out/verify.json")" = true ] || return 1
   [ "$status" -ne 2 ] || return 1
