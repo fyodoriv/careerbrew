@@ -212,15 +212,16 @@ def hour_rows(since: date | None = None) -> list[dict[str, Any]]:
     return out
 
 
-def funnel(since: date | None = None, before: date | None = None) -> dict[str, int]:
-    """Companies that reached each stage (a later stage counts as reaching the earlier ones), within the window."""
+def funnel(since: date | None = None, before: date | None = None, rows: list[dict[str, Any]] | None = None) -> dict[str, int]:
+    """Companies that reached each stage (a later stage counts as reaching the earlier ones), within the window.
+    The rows are `strategy.application_rows()`: the career-ops tracker and `jobs log` (issue 715)."""
     reached: dict[str, set[str]] = {}
-    for r in store.read_jsonl(strategy.applications_path()):
+    for r in strategy.application_rows() if rows is None else rows:
         d = _local_day(str(r.get("at") or ""))
         if d is None or (since and d < since) or (before and d >= before):
             continue
         stage = r.get("stage")
-        company = str(r.get("company") or "").casefold()
+        company = strategy.company_key(str(r.get("company") or ""))
         if not company or stage not in strategy.STAGES:
             continue
         got = reached.setdefault(company, {"applied"})
@@ -229,8 +230,8 @@ def funnel(since: date | None = None, before: date | None = None) -> dict[str, i
     return {s: sum(1 for v in reached.values() if s in v) for s in FUNNEL}
 
 
-def _first_offer_day(since: date) -> date | None:
-    days = [d for r in store.read_jsonl(strategy.applications_path()) if r.get("stage") == "offer" and (d := _local_day(str(r.get("at") or ""))) and d >= since]
+def _first_offer_day(since: date, rows: list[dict[str, Any]]) -> date | None:
+    days = [d for r in rows if r.get("stage") == "offer" and (d := _local_day(str(r.get("at") or ""))) and d >= since]
     return min(days) if days else None
 
 
@@ -251,8 +252,9 @@ def compute(at: date | None = None) -> dict[str, Any]:
     rows = [r for r in hour_rows(since) if r["day"] <= today]
     total = round(sum(r["hours"] for r in rows), 2)
     week = round(sum(r["hours"] for r in rows if r["day"] > today - timedelta(days=7)), 2)
-    f = funnel(since)
-    offer_day = _first_offer_day(since)
+    apps = strategy.application_rows()
+    f = funnel(since, rows=apps)
+    offer_day = _first_offer_day(since, apps)
     weeks_elapsed = round(max((today - since).days + 1, 0) / 7, 2)
     weeks_to_offer = round(((offer_day - since).days + 1) / 7, 2) if offer_day else weeks_elapsed
     hours_per_offer = round(total / f["offer"], 2) if f["offer"] else total
@@ -263,7 +265,7 @@ def compute(at: date | None = None) -> dict[str, Any]:
     for i in range(max(math.ceil(((today - since).days + 1) / 7), 0)):
         lo = since + timedelta(days=7 * i)
         hi = lo + timedelta(days=7)
-        wf = funnel(lo, hi)
+        wf = funnel(lo, hi, rows=apps)
         weeks.append({"week": i + 1, "from": lo.isoformat(), "hours": round(sum(r["hours"] for r in rows if lo <= r["day"] < hi), 2), "applied": wf["applied"], "screen": wf["screen"], "onsite": wf["onsite"], "offer": wf["offer"]})
     values = {
         "hours-per-offer": hours_per_offer,
@@ -287,7 +289,7 @@ def compute(at: date | None = None) -> dict[str, Any]:
         "pace": {"plan": s["hours_per_week"], "cap": s["cap_hours_week"]},
         "offers": f["offer"],
         "funnel": f,
-        "baseline_funnel": funnel(None, since),
+        "baseline_funnel": funnel(None, since, rows=apps),
         "values": values,
         "baseline": {"hours": bh, "weeks": bw, "target_hours": target["hours"], "target_weeks": target["weeks"], "target_source": target["source"], "pivot_hours": round(bh / PIVOT_FACTOR, 1), "pivot_weeks": round(bw / PIVOT_FACTOR, 1)},
         # With no offer yet the primary numbers are lower bounds, so a % change would flatter them: show the share used instead.

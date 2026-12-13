@@ -27,6 +27,40 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
   job-switch plan, put the pipeline next to the plan's measures, turn upskill
   gaps into study cards, and check pay against the owner's floor.
 
+## One application tracker
+
+career-ops's tracker (`<data root>/career-ops/data/applications.md`) is the
+one place to track an application (issue 715). Update it through career-ops:
+the `apply` mode's post-apply step, or the `tracker` mode. careerbrew never
+writes it. It reads it, with the status ledger next to it (`status-log.tsv`),
+for three things:
+
+- the funnel of `jobs week` and `jobs metric` (and its pivot lines);
+- the Command center pipeline and its follow-ups;
+- the companies whose loop is spent this season (the strategy and the openings).
+
+`careerbrew jobs log` rows still count. Use them only for a company with no
+career-ops report, such as a referral or a recruiter call.
+
+| career-ops status | careerbrew stage |
+|---|---|
+| Applied | applied |
+| Responded, Assessment | screen (a reply counts as a screen) |
+| Interview | onsite |
+| Offer, Hired | offer |
+| Rejected | rejected |
+| Discarded | withdrawn; left out when the ledger shows it was never applied |
+| Evaluated, Speculative, SKIP | not an application |
+
+Each stage a row reached is dated from the ledger; with no ledger line, the
+row's own date. A row with a report takes the report's company name, so it
+joins the openings by report number. Other rows join by company name, with
+case, spaces and a trailing legal form ignored ("Acme" is "Acme Inc.").
+Code: `career_ops.applications`, `strategy.application_rows`,
+`strategy.company_key`. Tests: `tests/unit/test_issue_715.py`. While a
+tracker exists, the native `jobs week --json` and `jobs metric` hand off to
+Python (rust-28f).
+
 ## First install and language prompts
 
 Install Git and Node (which includes npm) before running `careerbrew ops install`.
@@ -136,22 +170,22 @@ career-ops checkout as its working folder (`careerbrew-career-ops` skill).
    **You press Submit yourself.**
 4. **Record the send.** Tell the agent you submitted. The apply mode then sets
    the report to Applied in career-ops's tracker (`node set-status.mjs`) and
-   seeds its follow-up dates. Then log it in careerbrew too:
-   `uv run careerbrew jobs log <company> <tier> applied`. careerbrew's funnel,
-   pivot lines and Command center read only this log today. Issue #715 makes
-   one tracker the source, so this becomes one step.
+   seeds its follow-up dates. That is the only record: careerbrew's funnel,
+   pivot lines and Command center read career-ops's tracker ("One application
+   tracker" above), so add no `jobs log` row for it.
 5. **Follow up.** `uv run careerbrew ops mode followup` lists overdue
    follow-ups and drafts each message. You send it. Command center also shows
    "Follow up with <company>" after 7 days with no change.
 6. **Prep at each interview stage.** When a company books a screen or an
-   onsite, log it: `uv run careerbrew jobs log <company> <tier> screen` (or
-   `onsite`). Command center then puts "Prep for <company> <stage>" first in
+   onsite, set it in career-ops's tracker (`uv run careerbrew ops mode tracker`:
+   Responded for a screen, Interview for an onsite). Command center then puts
+   "Prep for <company> <stage>" first in
    Next 3 actions, for 14 days. Run `uv run careerbrew ops mode interview-prep`
    for the company research and story bank. careerbrew adds its company
    interview loops (`knowledge/research`) and its drills:
    `careerbrew-interview-drill` and the study cards.
-7. **Close the loop.** Log each later stage, or the end (`offer`, `rejected`,
-   `withdrawn`), with `jobs log`. After a few results, run
+7. **Close the loop.** Set each later stage, or the end (Offer, Rejected,
+   Discarded), in career-ops's tracker the same way. After a few results, run
    `uv run careerbrew ops mode patterns` to find what the rejections share.
 
 ## Re-check whether a posting is still open

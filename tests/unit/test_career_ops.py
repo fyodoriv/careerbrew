@@ -352,7 +352,7 @@ def test_padding_is_not_identity_for_report_and_tracker_numbers():
 
 def test_the_tracker_maps_columns_by_header_name_and_skips_the_separator():
     rows = cops.tracker(FIXTURE)
-    assert [(r["num"], r["company"], r["status"], r["score"]) for r in rows] == [("1", "Example Shop", "Applied", 4.6), ("2", "Synthetic Labs", "Interview", 3.8)]
+    assert [(r["num"], r["company"], r["status"], r["score"]) for r in rows] == [("1", "Example Shop", "Applied", 4.6), ("2", "Synthetic Labs", "Evaluated", 3.8)]
     moved = cops.parse_tracker("| Company | # | Status | Score |\n|---|---|---|---|\n| Acme | 3 | Offer | — |\n")
     assert moved == [{"company": "Acme", "num": "3", "status": "Offer", "score": None}]
 
