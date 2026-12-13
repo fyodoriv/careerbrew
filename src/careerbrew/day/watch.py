@@ -416,7 +416,7 @@ def _maybe_suggest() -> None:
     except Exception:  # noqa: BLE001
         return
     key = f"{nxt.get('kind')}:{nxt.get('task', '')}"
-    if nxt.get("kind") in ("task", "prepare", "log") and read_state().get("last_suggestion") != key:
+    if nxt.get("kind") in ("task", "study", "prepare", "log") and read_state().get("last_suggestion") != key:
         write_state(last_suggestion=key)
         planner.log_suggestion(nxt)
         title = f" {nxt['title']}" if nxt.get("title") else ""
