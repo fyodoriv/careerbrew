@@ -59,6 +59,7 @@ pub const EVENT_NAMES: &[&str] = &[
     "indie.scan",
     "jobs.application",
     "jobs.choose",
+    "jobs.scan.daily",
     "jobs.strategy",
     "learn.answer",
     "learn.concepts",
@@ -143,6 +144,7 @@ pub const EVENT_NAMES: &[&str] = &[
     "work.priority",
     "work.project",
     "work.promise",
+    "work.proofs",
     "work.promo",
     "work.review_ask",
     "work.review_ask.check",
@@ -348,6 +350,7 @@ pub const ACTIONS: &[&str] = &[
     "check",
     "close",
     "control",
+    "correct",
     "dismiss",
     "done",
     "draft",
@@ -375,7 +378,9 @@ pub const ACTIONS: &[&str] = &[
     "remove",
     "reopen",
     "research",
+    "retire",
     "rules",
+    "save",
     "set",
     "show",
     "since",
@@ -387,6 +392,7 @@ pub const ACTIONS: &[&str] = &[
     "track",
     "unarchive",
     "update",
+    "view",
 ];
 
 pub const STEP_ERRORS: &[&str] = &["auth", "conflict", "env", "network", "tool"];
