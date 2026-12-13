@@ -298,3 +298,17 @@ def test_calibrate_is_none_without_career_ops_data_and_on_a_failed_or_slow_run(t
     assert cops.calibrate(lambda cmd, **kw: SimpleNamespace(returncode=1, stdout="")) is None
     good = json.dumps({"verdict": {"kind": "separating"}, "bands": [{"interviewRate": 20}, {"interviewRate": 45}]})
     assert cops.score_separation(cops.calibrate(lambda cmd, **kw: SimpleNamespace(returncode=0, stdout=good))) == 25.0
+
+
+def test_no_guide_claims_a_pay_floor_check_that_code_runs():
+    # Issue #723: the docs said careerbrew's pay check reads `compensation.minimum`,
+    # but no careerbrew code reads career-ops's profile. The agent applies the floor
+    # during `oferta`; every guide must say so and none may promise a code check.
+    root = Path(__file__).resolve().parents[2]
+    guides = ["docs/career-ops.md", "skills/careerbrew-career-ops/SKILL.md", "config/career-ops.yaml"]
+    for rel in guides:
+        text = (root / rel).read_text()
+        assert "pay check reads it" not in text, rel
+        assert "no code check" in text, rel
+    extra = cops.manifest()["features"]["mode:oferta"]["extra"]
+    assert "agent" in extra and "no code check" in extra

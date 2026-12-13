@@ -17,7 +17,7 @@ careerbrew never rebuilds a job-search feature that career-ops has (docs/VISION.
    - A **script** (`via: run`): `careerbrew ops run <name> [-- args]`, for example `careerbrew ops run scan`, `careerbrew ops run liveness -- <url>`, `careerbrew ops run tracker`.
    - A **mode** (`via: mode`): `careerbrew ops mode <name>` prints the prompt file. Read it and follow it with the career-ops checkout as the working folder and `CAREER_OPS_ROOT` set to the printed data root. Modes are agent workflows: oferta, deep, interview-prep, apply, pdf, cover, contacto, followup, patterns, calibrate, and the rest.
    - `via: skip`: careerbrew never runs it. Say why (the manifest's `why`).
-4. **Add careerbrew's extras.** Where a feature has `extra:` in `config/career-ops.yaml`, add that careerbrew step after it: rank scan results in the job-switch plan, put the pipeline next to the plan's measures, turn upskill gaps into cards, check pay against the US$ floor with a dated FX rate.
+4. **Add careerbrew's extras.** Where a feature has `extra:` in `config/career-ops.yaml`, add that careerbrew step after it: rank scan results in the job-switch plan, put the pipeline next to the plan's measures, turn upskill gaps into cards. During `oferta`, compare the offer's pay with the owner's floor (`compensation.minimum` in career-ops's `config/profile.yml`) yourself, in US$ at a dated FX rate: careerbrew runs no code check on it, so say the result in your report.
 5. **Report.** Name the career-ops script or mode you ran and the files it wrote under the data root (paths only).
 
 ## Rules

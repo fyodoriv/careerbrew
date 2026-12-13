@@ -58,7 +58,7 @@ features:
   "mode:latex": {via: mode}
   "mode:latex-tex": {via: mode}
   "mode:master-profile": {via: mode}
-  "mode:oferta": {via: mode, extra: "careerbrew adds the US$ pay floor rule with a dated FX rate and levels.fyi bands"}
+  "mode:oferta": {via: mode, extra: "careerbrew adds levels.fyi bands; the agent compares pay with the US$ floor at a dated FX rate (no code check)"}
   "mode:ofertas": {via: mode}
   "mode:offer-prep": {via: mode, extra: "careerbrew adds levels.fyi bands for the level (jobs levels)"}
   "mode:outcome": {via: mode}
