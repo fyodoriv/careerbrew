@@ -59,15 +59,19 @@ Why it is built this way. Each line is a rule in `knowledge/strategy.yaml` with 
 
 One week covers all three parts of the staff+ loop. Mix them across the week; do not do one part all week (`drill-interleave`).
 
-| Day | Loop part | Drill | Rule it uses |
-|---|---|---|---|
-| 1 | System design | one `sd-staff-*` item at your current stage (worked, faded or solo) | `drill-fading` |
-| 2 | Behavioral: scope and influence | one `beh-staff-*` item, answered out loud before you read the rubric | `drill-retrieval` |
-| 3 | Technical deep dive | one `deep-dive-*` item on your own project | `drill-deliberate` |
-| 4 | Mixed | due reviews first, then the weakest of the three parts | `drill-spacing`, `drill-deliberate` |
-| 5 | Check | compare your "ready" rating with the week's scores | `weekly-calibration` |
+| Day | Loop part | Drill | Command | Rule it uses |
+|---|---|---|---|---|
+| 1 | System design | one `sd-staff-*` item at your current stage (worked, faded or solo) | `careerbrew drill speak sd-staff-<id> --audio <file>` | `drill-fading` |
+| 2 | Behavioral: scope and influence | one `beh-staff-*` item, answered out loud before you read the rubric | `careerbrew drill speak beh-staff-<id> --audio <file>` | `drill-retrieval` |
+| 3 | Technical deep dive | one `deep-dive-*` item on your own project | `careerbrew drill speak deep-dive-<id> --audio <file>` | `drill-deliberate` |
+| 4 | Mixed | due reviews first, then the weakest of the three parts | `careerbrew drill next` (one item) or `careerbrew drill session` (several) | `drill-spacing`, `drill-deliberate` |
+| 5 | Check | compare your "ready" rating with the week's scores | `careerbrew drill progress` (scores per attempt in its chart) | `weekly-calibration` |
 
-Run each day with `careerbrew drill next` (one item) or `careerbrew drill session` (several).
+- Days 1 to 3 need an item of one part. `drill next` and `drill session` cannot pick one: they give due reviews first, then a new item in your weakest topic.
+- Find the day's ids with `careerbrew drill list` (the first column).
+- `drill speak` prints the question, then proposes a grade for your answer. Use `--text "<answer>"` when you have no microphone.
+- The proposal is a keyword match: a cue you negate ("no edge case") does not count, and a hyphen matches a space. It still misses some paraphrases, so nothing is recorded until you check it: run the `drill answer` line it prints, with the criteria you really met. In the web app, tick them and press **Record grade**.
+- To grade yourself, run `careerbrew drill answer <id> --met <criterion,ids>` instead.
 
 Self-test methods (retrieval, spacing) rank highest in Dunlosky et al. 2013. `careerbrew jobs plan` (US-116) schedules these drills, timed mocks, and the weekly calibration over the 13-week search.
 
