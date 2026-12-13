@@ -33,15 +33,42 @@ def _parts(os_name: str) -> list[dict]:
     return yaml.safe_load(WORKFLOW.read_text())["jobs"][os_name]["strategy"]["matrix"]["part"]
 
 
+def test_ready_pr_has_one_macos_runner_and_drafts_have_none():
+    # Fail closed on an unknown runner, job-level condition, or reusable workflow.
+    count = 0
+    for path in WORKFLOW.parent.glob("*.y*ml"):
+        workflow = yaml.safe_load(path.read_text())
+        triggers = workflow[True]  # PyYAML reads the Actions key "on" as True.
+        if "pull_request" not in triggers:
+            continue
+        assert workflow["concurrency"]["cancel-in-progress"] is True
+        for job in workflow["jobs"].values():
+            runner = job.get("runs-on")
+            if "uses" in job:
+                assert job["uses"] == "./.github/workflows/gate-part.yml"
+                called = yaml.safe_load((ROOT / job["uses"]).read_text())["jobs"]
+                assert list(called) == ["part"]
+                assert called["part"]["runs-on"] == "${{ inputs.os }}" and "strategy" not in called["part"]
+                runner = job["with"]["os"]
+            if runner == "ubuntu-24.04":
+                continue
+            assert runner == "macos-15"
+            if job.get("if") == "github.event_name != 'pull_request'":
+                continue
+            assert job.get("if") == "github.event_name == 'pull_request' && !github.event.pull_request.draft"
+            assert "strategy" not in job
+            count += 1
+    assert count == 1
+
+
 def test_macos_splits_rust_tests_by_package():
     parts = _parts("macos")
-    assert sorted(part.get("rust_suite", "") for part in parts if "rust-test" in part["steps"].split()) == ["cli", "workspace-except-cli"]
-    assert all("rust_suite" not in part for part in _parts("linux"))
+    assert sorted(part.get("rust_group", "") for part in parts if "rust-test" in part["steps"].split()) == ["cli", "workspace-except-cli"]
     jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
-    assert jobs["macos"]["with"]["rust_suite"] == "${{ matrix.part.rust_suite || '' }}"
+    assert jobs["macos"]["with"]["rust_group"] == "${{ matrix.part.rust_group || '' }}"
     reusable = yaml.safe_load((WORKFLOW.parent / "gate-part.yml").read_text())
     gate = next(step for step in reusable["jobs"]["part"]["steps"] if step.get("run") == "scripts/check.sh")
-    assert gate["env"]["RUST_TEST_SUITE"] == "${{ inputs.rust_suite }}"
+    assert gate["env"]["RUST_TEST_GROUP"] == "${{ inputs.rust_group }}"
 
 
 def test_both_oses_run_their_parts_through_the_one_part_workflow():
@@ -56,14 +83,16 @@ def test_the_parts_run_every_gate_step_exactly_once(os_name):
     # The JavaScript-only steps (a root package.json) never run here; evals run only with CHECK_EVALS=1.
     expected = [s for s in steps if s != "evals"]
     seen: list[str] = []
-    for part in _parts(os_name):
+    parts = _parts(os_name)
+    groups = [part.get("rust_group") for part in parts if "rust-test" in part["steps"].split()]
+    assert groups == (["workspace-rest", "new-user", "xtask"] if os_name == "linux" else ["workspace-except-cli", "cli"])
+    for part in parts:
         names = part["steps"].split()
         if "e2e" in names:
             assert names == ["e2e"], "an e2e part runs only e2e, or its other steps would run once per shard"
             continue  # e2e runs in every e2e shard; the shards split its story files
-        if part.get("rust_suite") == "cli":
-            assert names == ["rust-test"]
-            continue  # The other native job runs the complementary package selection.
+        if part.get("rust_group") in {"new-user", "xtask", "cli"}:
+            names.remove("rust-test")
         seen += names
     seen += ["e2e"]
     assert sorted(seen) == sorted(set(seen)), "a step runs in two parts"
@@ -85,11 +114,11 @@ def test_each_os_has_one_required_check_name_that_waits_for_all_its_parts():
     # Branch protection on main requires these names (docs/ci.md, "Branch rule on `main`").
     assert {"gate (ubuntu-24.04)", "gate (macos-15)"} <= names
     waits = {job["name"]: job["needs"] for job in jobs.values() if job.get("name", "").startswith("gate (")}
-    assert waits == {"gate (ubuntu-24.04)": "linux", "gate (macos-15)": "macos"}
+    assert waits == {"gate (ubuntu-24.04)": "linux", "gate (macos-15)": ["macos", "macos-smoke"]}
     for job in jobs.values():
         if job.get("name", "").startswith("gate ("):
-            # Without always() a failed part would skip the check, and a skipped required check reads as missing.
-            assert "always()" in job["if"]
+            # Report failed parts, but release the branch group when the whole run is cancelled.
+            assert "!cancelled()" in job["if"]
             assert "= success ]" in job["steps"][-1]["run"]
 
 
@@ -109,7 +138,7 @@ def _check_repo(tmp_path: Path) -> Path:
 
 
 def _check(root: Path, steps: str, *args: str) -> subprocess.CompletedProcess[str]:
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k != "CHECK_EVALS"}
     env.update({"CHECK_STEPS": steps, "NO_CACHE": "1", "CHECK_OFFLINE": "1", "PATH": "/usr/bin:/bin"})
     return subprocess.run(["bash", "scripts/check.sh", *args], cwd=root, env=env, capture_output=True, text=True, timeout=60, check=False)
 
@@ -126,10 +155,10 @@ def test_rust_test_runs_the_selected_packages(tmp_path, suite, expected):
     root = _check_repo(tmp_path)
     (root / "Cargo.toml").touch()
     cargo = root / "cargo"
-    cargo.write_text('#!/bin/sh\n[ -z "${RUST_TEST_SUITE:-}" ] || exit 1\necho "$*" >> calls\n')
+    cargo.write_text('#!/bin/sh\n[ -z "${RUST_TEST_GROUP:-}" ] || exit 1\necho "$*" >> calls\n')
     cargo.chmod(0o755)
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(CHECK_STEPS="rust-test", NO_CACHE="1", CHECK_OFFLINE="1", PATH=f"{root}:/usr/bin:/bin", RUST_TEST_SUITE=suite)
+    env.update(CHECK_STEPS="rust-test", NO_CACHE="1", CHECK_OFFLINE="1", PATH=f"{root}:/usr/bin:/bin", RUST_TEST_GROUP=suite)
     subprocess.run(["bash", "scripts/check.sh"], cwd=root, env=env, check=True, timeout=60)
     assert (root / "calls").read_text().splitlines() == expected
 
