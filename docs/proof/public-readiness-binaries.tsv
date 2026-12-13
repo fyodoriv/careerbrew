@@ -4,8 +4,8 @@ evals/fixtures/artifact-proof/v3-assets/clear.png	synthetic	2e1ca551c5e0e11e73f6
 evals/fixtures/artifact-proof/v3-assets/oversizeImage.png	synthetic	228a04d8243b3934028adf8dfddbefd15fc5776d17b177741bf44e4880f5e241	-
 evals/fixtures/artifact-proof/v3-assets/red.png	synthetic	e8eec0d4fd5e30636177b752c42f0809c112f3dea487abb6e805dcdf6b14f229	-
 tests/fixtures/voice/behavioral-answer.wav	synthetic	2976da01e205a110c9fa41d47659e238a5c6d3c3f3137582f2949853faa201dd	-
-web/visual/__screenshots__/us-04-strategy.spec.ts/season-strategy-desktop-linux.png	generated	a3372e428dac5fe69161211d5252d583a113f30f34300ee9ffdd1e24033879df	web/visual/us-04-strategy.spec.ts
-web/visual/__screenshots__/us-04-strategy.spec.ts/season-strategy-phone-linux.png	generated	8ce1d55a2e1630639452ac03875cabd6cc86a8e3e08146a95db58027ce3c1e00	web/visual/us-04-strategy.spec.ts
+web/visual/__screenshots__/us-04-strategy.spec.ts/season-strategy-desktop-linux.png	generated	fb3bbbde316f2f976bbdf121d6bedc239ad77d102dc5074e45cc2448e5a9247f	web/visual/us-04-strategy.spec.ts
+web/visual/__screenshots__/us-04-strategy.spec.ts/season-strategy-phone-linux.png	generated	12439bbbe36f282344f394d44bef2858aa0bc754aa070ecd84fc1530ae9390d3	web/visual/us-04-strategy.spec.ts
 web/visual/__screenshots__/us-07-evidence.spec.ts/recent-evidence-desktop-linux.png	generated	46cc0b6fa5962dde7230e4b85946ed19c08c1f4925ccf2a8d65676bb51b345fe	web/visual/us-07-evidence.spec.ts
 web/visual/__screenshots__/us-07-evidence.spec.ts/recent-evidence-phone-linux.png	generated	9436ca943570d8a6e522ce5f4074ed2d19a6d48577f261f42181173bf119b5bf	web/visual/us-07-evidence.spec.ts
 web/visual/__screenshots__/us-09-promo.spec.ts/promotion-case-desktop-linux.png	generated	84c5149b0ddef7d47c53b6f58d3f762728666e492723628a55b45cd9f229d543	web/visual/us-09-promo.spec.ts
@@ -66,8 +66,8 @@ web/visual/__screenshots__/us-35-web-app.spec.ts/view-goals-desktop-linux.png	ge
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-goals-phone-linux.png	generated	5c479a6cfeea650fd01ec7df74028f9423fa4d7a7770b94b93890894321ef254	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-interviews-desktop-linux.png	generated	9679cda73d22c2443059eaa37f7271d20d4b464cfa4b24b97b09d93319ee55f1	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-interviews-phone-linux.png	generated	3b00b79899097fc52fe4d768d0849f72ec7c692ddd5c0f2ac3a37073ef9e9bb1	web/visual/us-35-web-app.spec.ts
-web/visual/__screenshots__/us-35-web-app.spec.ts/view-jobs-desktop-linux.png	generated	c4848c61d414a0481ed46431d0bf808a2679e9041f588282df798adf796b9f8a	web/visual/us-35-web-app.spec.ts
-web/visual/__screenshots__/us-35-web-app.spec.ts/view-jobs-phone-linux.png	generated	4ef3f423bfcf210d6cfc23c3cd69182ef0ae24f2c82fd329b16f141cf40df06d	web/visual/us-35-web-app.spec.ts
+web/visual/__screenshots__/us-35-web-app.spec.ts/view-jobs-desktop-linux.png	generated	1e4c344687facfb5cde7785bc5cbc02eba210d6975469ae6db5a41a347213e40	web/visual/us-35-web-app.spec.ts
+web/visual/__screenshots__/us-35-web-app.spec.ts/view-jobs-phone-linux.png	generated	bdbf1d34f3830a33e4c3087b853a5f9ac68ff3ba98f65a869976c5699187dab6	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-library-desktop-linux.png	generated	737ff5be52bd73995942d9407a252081aeac0ac66a1cc35c19427a8af08d4bcc	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-library-phone-linux.png	generated	70de9ab6f6371fa2931a2d491f5be2ab3291205e9c1cc671e63f135c1923bc11	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-notifications-desktop-linux.png	generated	ab178dec71536dfc9d755dbfed1490be9c0e46a2148a1b04a0156fc414df5ca8	web/visual/us-35-web-app.spec.ts
@@ -97,7 +97,7 @@ web/visual/__screenshots__/us-36-plan-ahead.spec.ts/fourteen-days-phone-linux.pn
 web/visual/__screenshots__/us-37-web-api.spec.ts/corporate-job-hunt-desktop-linux.png	generated	28113f57760d3332fc6623d19a61b7caee12d966c712bb63766dbe6efd36f0bb	web/visual/us-37-web-api.spec.ts
 web/visual/__screenshots__/us-37-web-api.spec.ts/corporate-job-hunt-phone-linux.png	generated	9b9390d3316aae06e80557e043e7193c303b5eff80d34bd2b47856dd492dbe04	web/visual/us-37-web-api.spec.ts
 web/visual/__screenshots__/us-38-notion-import.spec.ts/notion-jobs-board-desktop-linux.png	generated	1e4ca55c7c731da729e15d7d7281a9df54c11e2d5c15f9901e44280a2199ba74	web/visual/us-38-notion-import.spec.ts
-web/visual/__screenshots__/us-38-notion-import.spec.ts/notion-jobs-board-phone-linux.png	generated	a2cac905cf87819e8fbf5216bdd3f0149df5865e9f41b1a7cd2ea43b6676751b	web/visual/us-38-notion-import.spec.ts
+web/visual/__screenshots__/us-38-notion-import.spec.ts/notion-jobs-board-phone-linux.png	generated	f4c50e768813dfddfd1075a8469d1cd9b1b4c67923d27d5e69262074258253e5	web/visual/us-38-notion-import.spec.ts
 web/visual/__screenshots__/us-39-flashcards.spec.ts/card-answer-desktop-linux.png	generated	673f979718dbeaa8f0b90446579b4193ef719a0ac3449932a1f9338075bc83d7	web/visual/us-39-flashcards.spec.ts
 web/visual/__screenshots__/us-39-flashcards.spec.ts/card-answer-phone-linux.png	generated	4a9a40cc5f6bdc9fb65ca1c95ba94a1eadb1130eb276bf0a2d5fe72452be09f5	web/visual/us-39-flashcards.spec.ts
 web/visual/__screenshots__/us-39-flashcards.spec.ts/card-question-desktop-linux.png	generated	00de8eca40ed574170ebe6567d63f48a6e055694c25038f4715c6a4c9bb69a24	web/visual/us-39-flashcards.spec.ts
@@ -123,7 +123,7 @@ web/visual/__screenshots__/us-46-exercises.spec.ts/graded-attempt-phone-linux.pn
 web/visual/__screenshots__/us-47-goals.spec.ts/goals-desktop-linux.png	generated	cee826c491c313d3e3ef1df16a2263a84c3ae69344e3c29c89a5aac7f742fa29	web/visual/us-47-goals.spec.ts
 web/visual/__screenshots__/us-47-goals.spec.ts/goals-phone-linux.png	generated	47fa471f541e0cd070dac0b96107f2cabf0849d32019438a799d25b830f2ac28	web/visual/us-47-goals.spec.ts
 web/visual/__screenshots__/us-48-job-choice.spec.ts/tiers-with-a-chosen-job-desktop-linux.png	generated	3553afff383144973dacf3cca7ba28ca69e17366d303a24d1af624d3912f3ef0	web/visual/us-48-job-choice.spec.ts
-web/visual/__screenshots__/us-48-job-choice.spec.ts/tiers-with-a-chosen-job-phone-linux.png	generated	4d79f7d57b2085f012c5a691c6e50a6e7690cd9f59fb489b649aa36bd6632a33	web/visual/us-48-job-choice.spec.ts
+web/visual/__screenshots__/us-48-job-choice.spec.ts/tiers-with-a-chosen-job-phone-linux.png	generated	26a318297c75be806cb68d7665f1175d498e55aeee07c41564858ad057d9cb64	web/visual/us-48-job-choice.spec.ts
 web/visual/__screenshots__/us-49-mistakes.spec.ts/mistake-step-desktop-linux.png	generated	b41976c65e8afa8da605cf97c73b6277a706cc856abb4bba15c9f2ea72f9d0ef	web/visual/us-49-mistakes.spec.ts
 web/visual/__screenshots__/us-49-mistakes.spec.ts/mistake-step-phone-linux.png	generated	c1318c9db3c8d53a4b20efa77a4c36eca08083dd7c7674db697499b2d0acdfb1	web/visual/us-49-mistakes.spec.ts
 web/visual/__screenshots__/us-50-work-projects.spec.ts/stale-sources-desktop-linux.png	generated	96f04a9ad92fa4ede5747442c9089e3ff914e5cf3888031faa595ffb105b42f2	web/visual/us-50-work-projects.spec.ts
