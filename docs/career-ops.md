@@ -18,6 +18,7 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
     turns off career-ops's community asks (`data/.community-asks/off`).
 - **Runs every feature** of that release:
   - an npm script: `careerbrew ops run <script> [-- args]` (scan, tracker, liveness, pdf, doctor, …);
+    from the web Actions view (`ops.run`), the script's output shows in the run's output once it ends;
   - an agent mode: `careerbrew ops mode <name>` prints the prompt file an agent follows (oferta, deep, apply, interview-prep, patterns, calibrate, …).
 - **Adds extras on top**, named `extra:` in the manifest: rank results in the
   job-switch plan, put the pipeline next to the plan's measures, turn upskill
