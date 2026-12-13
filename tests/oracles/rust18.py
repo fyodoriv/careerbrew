@@ -143,6 +143,7 @@ BAD_LADDERS = (
 def promo_case(base: Path) -> dict[str, Any]:
     ws = Workspace(base, "promo-assess")
     ws.evidence(PROMO_EVIDENCE)
+    sealed_evidence = evidence.evidence_path().read_bytes()
     store.write_yaml(ws.root / "goals.yaml", {"long_term": [{"text": "Grow into technical leadership and mentoring"}], "queue": []})
     when = datetime.fromisoformat("2026-11-03T11:00:00+00:00")
     assessed = promo.assess("generic-swe", "senior", at=when)
@@ -157,6 +158,7 @@ def promo_case(base: Path) -> dict[str, Any]:
     errors.append(error(lambda: promo.assess("generic-swe", "principal", at=when)))
     path = promo.write_doc(assessed)
     return {
+        "evidence_unchanged": evidence.evidence_path().read_bytes() == sealed_evidence,
         "assessed": {**assessed, "competencies": [{**row, "evidence": [item["id"] for item in row["evidence"]]} for row in assessed["competencies"]]},
         "staff_overall": staff["overall"],
         "staff_warnings": staff["warnings"],

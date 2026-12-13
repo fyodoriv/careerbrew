@@ -220,6 +220,17 @@ def key_of(claim: str, urls: list[str]) -> str:
     return f"url:{urls[0]}" if len(urls) == 1 else f"claim:{norm_claim(claim)}"
 
 
+def _claims(rec: dict[str, Any]) -> set[str]:
+    """The record's claim and every claim the owner corrected away from, normalized."""
+    old = [h.get("old") for h in rec.get("history", []) if h.get("kind") == "correct" and h.get("field") == "claim"]
+    return {norm_claim(c) for c in [rec["claim"], *old] if isinstance(c, str)}
+
+
+def _other_claim(rec: dict[str, Any], new: dict[str, Any]) -> bool:
+    """True when a judged save names another claim than a judged record: two judged claims are two proofs (#672)."""
+    return new["verdict"] != "unjudged" and rec["verdict"] != "unjudged" and norm_claim(new["claim"]) not in _claims(rec)
+
+
 def _id(key: str) -> str:
     return "p" + hashlib.sha256(key.encode()).hexdigest()[:10]
 
@@ -337,9 +348,15 @@ def _merge(rec: dict[str, Any], new: dict[str, Any], sources: list[dict[str, Any
     pinned = _corrected(rec)
     judged = new["judged_at"] or now
     newer = new["verdict"] != "unjudged" and (rec["verdict"] == "unjudged" or _time(judged) >= _time(rec.get("judged_at", "")))
+    # A raw row or an older judgment adds sources only: it never rewrites what a judge passed.
+    rewrites = newer or rec["verdict"] == "unjudged"
+    # A save that replaces the claim also clears the fields it left empty: they described the old claim (#672).
+    reclaims = rewrites and "claim" not in pinned and norm_claim(new["claim"]) != norm_claim(rec["claim"])
+    paired = {"metric", "metric_scope"} if pinned & {"metric", "metric_scope"} else set()  # a metric keeps its scope
     for key in _MERGED:
-        # A raw row or an older judgment adds sources only: it never rewrites what a judge passed.
-        if not (newer or rec["verdict"] == "unjudged") or key in pinned or new[key] in ("", []) or new[key] == rec.get(key):
+        if not rewrites or key in pinned or new[key] == rec.get(key):
+            continue
+        if new[key] in ("", []) and not (reclaims and key not in paired):
             continue
         history.append({"at": now, "kind": "merge", "field": key, "old": rec.get(key)})
         rec[key] = new[key]
@@ -380,6 +397,9 @@ def _store(items: list[dict[str, Any]], action: str, skipped: int = 0) -> dict[s
             urls = {s["url"] for s in sources}
             key = key_of(new["claim"], [s["url"] for s in sources])
             rec = by_id.get(_id(key))
+            if rec is not None and _other_claim(rec, new):  # another judged claim about the same one source
+                key = f"{key} claim:{norm_claim(new['claim'])}"
+                rec = by_id.get(_id(key))
             if rec is None:  # the same claim with one more or one fewer source is the same proof
                 claim = norm_claim(new["claim"])
                 rec = next((r for r in rows if norm_claim(r["claim"]) == claim and urls & {s["url"] for s in r["sources"]}), None)
