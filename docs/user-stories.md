@@ -2324,9 +2324,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** a programmer looking for a remote job, **I want** my agent to search and read LinkedIn jobs, companies, people and my own conversations in a browser profile I sign into once, **so that** I stop copying postings by hand, while careerbrew can never send, connect, apply or save for me and never copies a cookie from my normal browser.
+- **As** a programmer looking for a remote job, **I want** my agent to search and read LinkedIn jobs, companies, people and my own profile in a browser profile I sign into once, **so that** I stop copying postings by hand, while careerbrew can never send, connect, apply, save or mark a message as read for me and never copies a cookie from my normal browser.
 - **Acceptance criteria**:
-  - Given the `careerbrew-linkedin` MCP server, when an agent lists its tools, then it sees only the 13 allowlisted read tools; every other upstream tool, a new one included, is hidden (tests: `test_a_tool_list_keeps_only_the_allowlist`, `test_an_unknown_tool_is_hidden_and_refused`).
+  - Given the `careerbrew-linkedin` MCP server, when an agent lists its tools, then it sees only the 11 allowlisted read tools, each marked `readOnlyHint` in the pinned release; every other upstream tool, a new one included, is hidden (tests: `test_a_tool_list_keeps_only_the_allowlist`, `test_every_allowed_tool_is_read_only_in_the_pinned_release`, `test_an_unknown_tool_is_hidden_and_refused`).
+  - Given an agent, when it calls `get_inbox`, `get_conversation` or `search_conversations`, then careerbrew refuses it as read-only and the upstream never sees it: these open inbox rows, and LinkedIn marks an opened row as read (test: `test_a_conversation_reader_that_marks_messages_read_is_refused`).
   - Given an agent, when it calls an allowlisted tool, then the call reaches the upstream and its answer comes back; when it calls `send_message`, `reply_to_conversation`, `connect_with_person`, `submit_easy_apply`, `save_job`, `dismiss_job`, `archive_conversation` or `get_easy_apply_form`, then careerbrew refuses it and the upstream never sees it (tests: `test_an_allowed_call_reaches_the_upstream`, `test_every_write_tool_is_refused_before_the_upstream`).
   - Given any start (`serve`, `login`, `status`), when careerbrew launches the upstream, then it always passes `--no-auto-import` and `--no-daemon` with careerbrew's own profile folder, and removes the cookie-import environment (tests: `test_every_mode_passes_the_fixed_flags`, `test_the_cookie_import_environment_is_removed`).
   - Given a batch or a method other than initialize, ping, tools and notifications, when an agent sends it, then careerbrew refuses it (test: `test_a_batch_and_an_unknown_method_are_refused`).
@@ -2339,7 +2340,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 | Case | Test | Log event |
 |---|---|---|
-| read tools pass, write tools refused, unknown tools hidden, fixed flags, empty corporate tool list | `tests/e2e/us-128-linkedin-read-only.sh` | `linkedin.tool` |
+| read tools pass, write tools and conversation readers refused, unknown tools hidden, fixed flags, empty corporate tool list | `tests/e2e/us-128-linkedin-read-only.sh` | `linkedin.tool` |
 
 ## US-129: Keep every judged proof of my work in one durable store
 
