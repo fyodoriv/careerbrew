@@ -15,6 +15,19 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+/// A word that negates the cues after it in its clause (#770); any word
+/// that ends in "n't" does too.
+pub const NEGATIONS: [&str; 17] = [
+    "no", "not", "never", "nothing", "none", "nor", "neither", "without", "cannot", "dont", "cant",
+    "didnt", "doesnt", "isnt", "wasnt", "wont", "idk",
+];
+/// A word right after a cue that negates it: "I learned nothing".
+pub const AFTER: [&str; 2] = ["nothing", "none"];
+/// A word that ends a clause.
+pub const JOINS: [&str; 5] = ["but", "and", "so", "then", "yet"];
+/// The sources a confirmed voice attempt may name.
+pub const SOURCES: [&str; 2] = ["audio", "typed"];
+
 pub const STOP: [&str; 14] = [
     "about", "after", "their", "there", "these", "which", "would", "could", "should", "before",
     "least", "where", "while", "named",
@@ -336,7 +349,74 @@ pub fn says(said: &str, cue: &str) -> bool {
     cue.is_empty()
 }
 
-pub fn grade(practice: &dyn Practice, item_id: &str, answer: &str) -> Result<Vec<String>> {
+/// `_norm`: lowercase, one apostrophe, and a hyphen read as a space.
+fn norm(said: &str) -> String {
+    text::lower(said).replace('\u{2019}', "'").replace('-', " ")
+}
+
+/// `clauses`: the answer split into clauses, each one its words joined by
+/// one space. A clause ends at a joining word, or after a chunk that ends in
+/// punctuation.
+pub fn clauses(said: &str) -> Vec<String> {
+    let word = regex::Regex::new(r"[a-z0-9%()^']+").expect("valid pattern");
+    let normal = norm(said);
+    let mut out = Vec::new();
+    let mut words: Vec<&str> = Vec::new();
+    for chunk in text::split(&normal) {
+        for found in word.find_iter(chunk) {
+            if JOINS.contains(&found.as_str()) {
+                out.push(words.join(" "));
+                words.clear();
+            } else {
+                words.push(found.as_str());
+            }
+        }
+        if chunk.chars().last().is_some_and(|c| ".,;:!?".contains(c)) {
+            out.push(words.join(" "));
+            words.clear();
+        }
+    }
+    out.push(words.join(" "));
+    out
+}
+
+fn negates(word: &str) -> bool {
+    NEGATIONS.contains(&word) || word.ends_with("n't")
+}
+
+/// `affirms`: the clause says the cue at least once with no negation on it.
+pub fn affirms(clause: &str, cue: &str) -> bool {
+    let cue = norm(cue);
+    if cue.is_empty() {
+        return false;
+    }
+    let pre = cue.chars().next().is_some_and(text::is_alnum);
+    let post = cue.chars().last().is_some_and(text::is_alnum);
+    let mut from = 0;
+    while let Some(at) = clause[from..].find(&cue).map(|n| n + from) {
+        let end = at + cue.len();
+        let before = clause[..at].chars().last();
+        let after = clause[end..].chars().next();
+        if (!pre || !ascii_word(before)) && (!post || !ascii_word(after)) {
+            let negated = text::split(&clause[..at]).into_iter().any(negates)
+                || text::split(&clause[end..])
+                    .first()
+                    .is_some_and(|next| AFTER.contains(next));
+            if !negated {
+                return true;
+            }
+            from = end;
+        } else {
+            from = at + clause[at..].chars().next().map_or(1, char::len_utf8);
+        }
+        if from > clause.len() {
+            break;
+        }
+    }
+    false
+}
+
+fn rubric(practice: &dyn Practice, item_id: &str) -> Result<Value> {
     let items = practice.items()?;
     let Some(item) = items.get(item_id) else {
         return Err(Error::key(&format!(
@@ -345,26 +425,35 @@ pub fn grade(practice: &dyn Practice, item_id: &str, answer: &str) -> Result<Vec
     };
     let rubrics = practice.rubrics()?;
     let rubric_id = field(item, "rubric").map(py_str).unwrap_or_default();
-    let rubric = rubrics
+    rubrics
         .get(&rubric_id)
-        .ok_or_else(|| Error::key(&rubric_id))?;
-    let tokens = regex::Regex::new(r"[a-z0-9%()^'-]+").expect("valid pattern");
-    let lowered = text::lower(answer);
-    let said = tokens
-        .find_iter(&lowered)
-        .map(|found| found.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
-    Ok(field(rubric, "criteria")
+        .cloned()
+        .ok_or_else(|| Error::key(&rubric_id))
+}
+
+fn criteria(rubric: &Value) -> Vec<Value> {
+    field(rubric, "criteria")
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default()
+}
+
+pub fn grade(practice: &dyn Practice, item_id: &str, answer: &str) -> Result<Vec<String>> {
+    let rubric = rubric(practice, item_id)?;
+    let parts = clauses(answer);
+    Ok(criteria(&rubric)
         .iter()
-        .filter(|c| cues(c).iter().any(|cue| says(&said, cue)))
+        .filter(|c| {
+            cues(c)
+                .iter()
+                .any(|cue| parts.iter().any(|part| affirms(part, cue)))
+        })
         .map(|c| field(c, "id").map(py_str).unwrap_or_default())
         .collect())
 }
 
+/// `answer`: a proposed grade for one spoken or typed answer; nothing is
+/// recorded until [`confirm`] (#770).
 pub fn answer(
     practice: &dyn Practice,
     item_id: &str,
@@ -381,9 +470,13 @@ pub fn answer(
             "give an answer: --audio <file> or --text <answer>",
         ));
     };
+    let all = criteria(&rubric(practice, item_id)?);
     let met = grade(practice, item_id, &said)?;
-    let row = practice.record(item_id, &met, seconds, &format!("voice-{source}"))?;
-    let score = field(&row, "score").and_then(Value::as_f64).unwrap_or(0.0);
+    let missed = all
+        .iter()
+        .filter(|c| !met.contains(&field(c, "id").map(py_str).unwrap_or_default()))
+        .collect::<Vec<_>>();
+    let score = careerbrew_projects::python_round(met.len() as f64 / all.len() as f64, 3);
     careerbrew_tutor::emit(
         &data_root()?,
         "tutor.voice",
@@ -393,8 +486,53 @@ pub fn answer(
             ("score", Canon::Float(score)),
         ],
     )?;
+    let missed_ids = missed
+        .iter()
+        .map(|c| field(c, "id").map(py_str).unwrap_or_default())
+        .collect::<Vec<_>>();
+    let feedback = missed
+        .iter()
+        .map(|c| {
+            format!(
+                "Practice: {}",
+                field(c, "text").map(py_str).unwrap_or_default()
+            )
+        })
+        .collect::<Vec<_>>();
+    Ok(json!({
+        "transcript": said, "source": source, "item": item_id, "met": met,
+        "missed": missed_ids, "seconds": seconds, "recorded": false, "feedback": feedback,
+    }))
+}
+
+/// `record_command`: the command that records a checked proposal.
+pub fn record_command(item_id: &str, met: &[String], seconds: Option<i64>) -> String {
+    let joined = met.join(",");
+    let met = if joined.is_empty() { "\"\"" } else { &joined };
+    let mut out = format!("careerbrew drill answer {item_id} --met {met}");
+    if let Some(seconds) = seconds {
+        out.push_str(&format!(" --seconds {seconds}"));
+    }
+    out
+}
+
+/// `confirm`: record a voice attempt with the criteria the person confirmed.
+pub fn confirm(
+    practice: &dyn Practice,
+    item_id: &str,
+    met: &[String],
+    source: &str,
+    seconds: Option<i64>,
+) -> Result<Value> {
+    if !SOURCES.contains(&source) {
+        return Err(voice_error(format!(
+            "source must be one of {}",
+            SOURCES.join(", ")
+        )));
+    }
+    let row = practice.record(item_id, met, seconds, &format!("voice-{source}"))?;
     let feedback = practice.feedback(&row)?;
-    Ok(json!({"transcript": said, "source": source, "row": row, "feedback": feedback}))
+    Ok(json!({"row": row, "feedback": feedback}))
 }
 
 /// `cli.cmd_drill_speak` without `--aloud`: (exit code, printed text).
@@ -434,20 +572,22 @@ pub fn drill_speak(
     if out["source"] == "audio" {
         say(&format!("Transcript: {}", py_str(&out["transcript"])));
     }
-    let met = out["row"]["met"]
+    let met = out["met"]
         .as_array()
         .cloned()
         .unwrap_or_default()
         .iter()
         .map(py_str)
-        .collect::<Vec<_>>()
-        .join(", ");
+        .collect::<Vec<_>>();
+    let joined = met.join(", ");
     say(&format!(
-        "Met: {}",
-        if met.is_empty() { "none" } else { &met }
+        "Proposed: {}",
+        if joined.is_empty() { "none" } else { &joined }
     ));
     for line in out["feedback"].as_array().cloned().unwrap_or_default() {
         say(&py_str(&line));
     }
+    say("Not recorded: the keyword grade is a proposal. Check each criterion, then record it:");
+    say(&format!("  {}", record_command(item_id, &met, seconds)));
     Ok((0, printed))
 }

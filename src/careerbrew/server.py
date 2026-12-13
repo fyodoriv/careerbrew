@@ -136,7 +136,10 @@ VOICE_MAX_BYTES = 12_000_000  # about 5 minutes of browser audio, base64-encoded
 
 
 def _drill_voice(body: dict[str, Any]) -> dict[str, Any]:
-    """Grade a spoken answer (base64 audio, transcribed on this machine) or a typed one."""
+    """Propose a grade for a spoken answer (base64 audio, transcribed on this machine) or a typed one.
+
+    Nothing is recorded until a second call with `confirm: true` sends the criteria the person checked (#770).
+    """
     import base64
     import binascii
     import tempfile
@@ -145,6 +148,16 @@ def _drill_voice(body: dict[str, Any]) -> dict[str, Any]:
 
     item, text, audio = str(body.get("item", "")), body.get("text"), body.get("audio")
     try:
+        if body.get("confirm") is True:
+            met, seconds = body.get("met"), body.get("seconds")
+            if not isinstance(met, list) or not all(isinstance(m, str) for m in met):
+                raise ApiError(HTTPStatus.BAD_REQUEST, "met must be a list of criterion ids")
+            if seconds is not None and (not isinstance(seconds, int) or isinstance(seconds, bool) or seconds < 0):
+                raise ApiError(HTTPStatus.BAD_REQUEST, "seconds must be a whole number")
+            try:
+                return voice.confirm(item, met, str(body.get("source", "")), seconds=seconds)
+            except ValueError as exc:
+                raise ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from None
         if isinstance(audio, str) and audio:
             ext = {"audio/wav": ".wav", "audio/ogg": ".ogg", "audio/mp4": ".m4a"}.get(str(body.get("mime", "")).split(";")[0], ".webm")
             with tempfile.TemporaryDirectory(prefix="careerbrew-voice-") as tmp:
