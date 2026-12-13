@@ -8,13 +8,14 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
 ## What careerbrew does
 
 - **Installs one pinned release** outside the repo: `careerbrew ops install`.
+  - Allow a few minutes for Git, npm packages and the Chromium browser download. Install Git and Node (includes npm) first.
   - Code: `~/.local/share/careerbrew/career-ops/<tag>-<commit 12>` (or `CAREERBREW_CAREER_OPS_DIR`).
   - Data: `<data root>/career-ops`, through career-ops's own `CAREER_OPS_ROOT`.
   - It refuses a checkout at any other commit, needs Node 22.13 or newer, and
     turns off career-ops's community asks (`data/.community-asks/off`).
 - **Runs every feature** of that release:
   - an npm script: `careerbrew ops run <script> [-- args]` (scan, tracker, liveness, pdf, doctor, …);
-  - an agent mode: `careerbrew ops mode <name>` prints the prompt file an agent follows (oferta, deep, apply, interview-prep, patterns, calibrate, …).
+  - an agent mode: `careerbrew ops mode <name>` prints the prompt file an agent follows (oferta, deep, apply, interview-prep, patterns, calibrate, …). A language code such as `de` lists its prompt paths, including interview prompts, one per line.
 - **Adds extras on top**, named `extra:` in the manifest: rank results in the
   job-switch plan, put the pipeline next to the plan's measures, turn upskill
   gaps into study cards, and check pay against the owner's floor.

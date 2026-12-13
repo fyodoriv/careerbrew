@@ -4454,7 +4454,7 @@ def _ops(a: argparse.Namespace, cops: Any) -> int:
     if a.sub == "run":
         args = a.args[1:] if a.args[:1] == ["--"] else a.args
         return cops.run(a.script, args)
-    print(cops.mode_file(a.name))
+    print(*cops.mode_files(a.name), sep="\n")
     say(f"run it with CAREER_OPS_ROOT={cops.data_root()} and the career-ops checkout as the working folder")
     return 0
 
@@ -5435,7 +5435,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add(op, "run", cmd_ops, "run one career-ops npm script on your careerbrew data (for example scan, tracker, liveness, pdf, doctor)")
     sp.add_argument("script")
     sp.add_argument("args", nargs=argparse.REMAINDER, help="arguments passed to the script")
-    sp = add(op, "mode", cmd_ops, "print the prompt file of one career-ops agent mode (oferta, deep, interview-prep, ...) for the agent to follow")
+    sp = add(op, "mode", cmd_ops, "print the prompt path for a career-ops mode or list the prompts for a language")
     sp.add_argument("name")
 
     pe = sub.add_parser("peer", help="how /indie and /work improve each other: unreviewed peer lessons and source changes, one trial at a time (US-113)").add_subparsers(dest="sub", required=True)
