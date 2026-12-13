@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -196,6 +200,72 @@ def test_serve_proxies_a_session_with_the_fake_upstream(fake, monkeypatch):
     log = fake.read_text()
     assert "--no-auto-import" in log and "IMPORT_FROM_BROWSER=<unset>" in log
     assert "call search_jobs" in log and "call send_message" not in log
+
+
+def _read_line(stream, seconds: float) -> str | None:
+    box: list[str] = []
+    reader = threading.Thread(target=lambda: box.append(stream.readline()), daemon=True)
+    reader.start()
+    reader.join(seconds)
+    return box[0] if box else None
+
+
+def test_an_upstream_crash_answers_the_pending_call_and_ends_the_proxy(fake, monkeypatch):
+    """Issue #681: the upstream dies mid-call while the agent keeps its stdin open."""
+    monkeypatch.setenv("FAKE_LINKEDIN_MODE", "crash-on-call")
+    proxy = subprocess.Popen([sys.executable, "-m", "careerbrew.linkedin_mcp", "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        assert proxy.stdin is not None and proxy.stdout is not None
+        proxy.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}) + "\n")
+        proxy.stdin.flush()
+        init = _read_line(proxy.stdout, 30)
+        assert init and json.loads(init)["id"] == 1
+        proxy.stdin.write(_call(2, "search_jobs") + "\n")
+        proxy.stdin.flush()  # stdin stays open: only the upstream's end may end the session
+        started = time.monotonic()
+        reply = _read_line(proxy.stdout, 5)
+        assert reply is not None, "no reply within 5 s after the upstream crashed"
+        message = json.loads(reply)
+        assert message["id"] == 2 and message["error"]["message"] == lm.STOPPED
+        assert proxy.wait(timeout=max(1.0, 5 - (time.monotonic() - started))) != 0
+        assert proxy.stderr is not None and CANARY not in proxy.stderr.read()
+    finally:
+        if proxy.poll() is None:
+            proxy.kill()
+            proxy.wait()
+
+
+def test_a_request_after_the_upstream_ended_gets_an_error_not_silence():
+    proxy, client, upstream = _proxy()
+    proxy.upstream_gone()
+    proxy.from_client(_call(7, "search_jobs"))
+    assert client.messages() == [lm._error(7, -32603, lm.STOPPED)]
+    assert upstream.getvalue() == ""
+
+
+def test_an_answered_request_is_not_answered_again_when_the_upstream_ends():
+    proxy, client, _ = _proxy()
+    proxy.from_client(_call(1, "search_jobs"))
+    proxy.from_client(_call(2, "get_job_details"))
+    proxy.from_upstream(json.dumps({"jsonrpc": "2.0", "id": 1, "result": {}}))
+    proxy.upstream_gone()
+    assert [(m["id"], "error" in m) for m in client.messages()] == [(1, False), (2, True)]
+
+
+def test_an_upstream_that_ignores_sigterm_is_killed_quietly(fake, monkeypatch, capsys):
+    """Issue #681: a stuck upstream at shutdown is killed, and the message names no argv or profile."""
+    monkeypatch.setenv("FAKE_LINKEDIN_MODE", "ignore-term")
+    monkeypatch.setattr(lm, "CLOSE_WAIT_SECONDS", 0.5)
+    monkeypatch.setattr(lm, "TERM_WAIT_SECONDS", 0.5)
+    out = Recorder()
+    assert lm.serve(io.StringIO(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}) + "\n"), out) == 1
+    assert out.messages() == [{"jsonrpc": "2.0", "id": 1, "result": {}}]
+    pid = int(next(line for line in fake.read_text().splitlines() if line.startswith("pid ")).split()[1])
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)
+    err = capsys.readouterr().err
+    assert lm.STUCK in err
+    assert "--user-data-dir" not in err and str(lm.profile_dir()) not in err and "Traceback" not in err
 
 
 def test_corporate_discovery_without_upstream(fake, capsys):
