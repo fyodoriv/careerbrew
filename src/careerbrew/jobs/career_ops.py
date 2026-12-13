@@ -25,6 +25,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -212,7 +213,21 @@ def run(script: str, args: list[str], runner: Callable[..., Any] = subprocess.ru
                 if value.strip() and not value.startswith("--"):
                     args[i] = prefix + str(Path(value).absolute())
     cmd = ["npm", "run", "--silent", script] + (["--", *args] if args else [])
-    return runner(cmd, cwd=h, env=env(), check=False).returncode
+    if _has_descriptor(sys.stdout):
+        return runner(cmd, cwd=h, env=env(), check=False).returncode
+    # Captured output (the web Actions view): the child gets a pipe, and its text goes through
+    # Python's stdout, or it would land in the server's terminal (issue #718).
+    r = runner(cmd, cwd=h, env=env(), check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    sys.stdout.write(r.stdout or "")
+    return r.returncode
+
+
+def _has_descriptor(stream: Any) -> bool:
+    try:
+        stream.fileno()
+    except (AttributeError, OSError, ValueError):  # io.UnsupportedOperation is both an OSError and a ValueError
+        return False
+    return True
 
 
 def mode_file(name: str) -> Path:
