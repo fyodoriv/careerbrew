@@ -47,6 +47,8 @@ def applications_path():
 
 
 def log_application(company: str, tier: str, stage: str) -> None:
+    if tier not in TIERS:
+        raise ValueError(f"tier must be one of {', '.join(TIERS)}")
     if stage not in STAGES:
         raise ValueError(f"stage must be one of {STAGES}")
     store.append_jsonl(applications_path(), [{"company": company, "tier": tier, "stage": stage, "at": calendar.now_utc().isoformat(timespec="seconds"), "origin": "user"}])

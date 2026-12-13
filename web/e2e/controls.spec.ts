@@ -128,7 +128,7 @@ const STEPS: Record<string, Record<string, unknown>> = {
   card: { kind: "card", title: card.question, why: "due cards first", card },
   validate: { kind: "validate", title: `Check your card: ${card.question}`, why: "cards you wrote are checked once", card },
   approve: { kind: "approve", title: "Approve or reject: publish the notes", why: "an agent is waiting", approval: { id: "inventory-approval", title: "publish the notes", detail: "Publish the notes.", by: "agent", at: `${STARTED}`, status: "pending", note: "" } },
-  resume: { kind: "resume", title: "Send your resume to Northwind", why: "you chose this job", job: { company: "Northwind", title: "Engineer", want: 5, p_offer: 0.2, ev: 1, url: "https://careers.example.com/1", posting_id: "inventory-job" }, checklist: ["Open the posting."] },
+  resume: { kind: "resume", tier: "target", title: "Send your resume to Northwind", why: "you chose this job", job: { company: "Northwind", title: "Engineer", want: 5, p_offer: 0.2, ev: 1, url: "https://careers.example.com/1", posting_id: "inventory-job" }, checklist: ["Open the posting."] },
   mistake: { kind: "mistake", title: "This mistake repeated", why: "repeated mistakes first", mistake: { at: STARTED, source: "lesson:arrays", pattern: "arrays", kind: "concept", detail: "not yet confident", tip: "Explain it in your own words.", repeat: true } },
 };
 

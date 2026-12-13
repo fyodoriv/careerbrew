@@ -148,6 +148,10 @@ class _Router(io.TextIOBase):
         return getattr(_LOCAL, self._attr, None) is None and self._real.isatty()
 
     def fileno(self) -> int:
+        # A captured thread writes to a buffer, which has no descriptor: a child process given the
+        # real one would print to the server's terminal, not to the action's output (issue #718).
+        if getattr(_LOCAL, self._attr, None) is not None:
+            raise io.UnsupportedOperation("captured action output has no file descriptor")
         return self._real.fileno()
 
 
