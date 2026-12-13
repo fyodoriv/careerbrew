@@ -82,4 +82,17 @@ expect "$(cb indie review)" "indie-review: " "the review ends with a run page"
 expect "$(cb report latest)" "Week to 2026-11-19: 2 outcome(s)" "the page lists each week"
 expect "$(cb indie run)" "indie-day: " "the day ends with a run page"
 event_seen indie.review
+# 7. Use the installed helper and a synthetic GitHub CLI without reading any account.
+cat >"$SCRATCH/bin/gh" <<'GH'
+#!/bin/sh
+echo '{"data":{"viewer":{"sponsorshipsAsMaintainer":{"totalCount":13}}}}'
+GH
+chmod +x "$SCRATCH/bin/gh"
+export PATH="$ROOT/.venv/bin:$PATH"
+unset CAREERBREW_HTTP_FIXTURES
+cb indie bet alpha --kind sponsors --measure careerbrew-sponsors-count >/dev/null
+expect "$(cb indie measure alpha)" "bet alpha: KEEP" "a sponsors bet reads a count without a typed value"
+echo '#!/bin/sh
+exit 1' >"$SCRATCH/bin/gh"
+expect "$(cb indie measure alpha 2>&1 || true)" "no reading recorded" "failed GitHub reads do not become zero"
 echo "ok US-112"

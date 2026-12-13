@@ -40,15 +40,14 @@ A bet with no hypothesis gets no agent time: it becomes a question for you. Only
 
 Use this source when the metric is the number of active sponsorships received by your personal GitHub account. It counts across the account. Choose it for a bet only if that account-wide count measures the bet.
 
-If you approve repeated reads of this total, enter your own GitHub credential at the hidden prompt on your personal Mac. Use a credential that can read your account's sponsorships. Save the following command on the bet, then take a reading.
+On a personal machine, check that `gh auth status --hostname github.com` shows the account you want to measure. The helper uses that login and ignores token overrides from jobs. You need no new key. In the web app, use **Actions** to set the bet’s measure command to `careerbrew-sponsors-count` and run **indie measure**. Or use the CLI with your bet ID.
 
 ```bash
-careerbrew secret set careerbrew.github-sponsors
-careerbrew indie bet <id> --measure 'careerbrew-sponsors-count'
+careerbrew indie bet <id> --measure careerbrew-sponsors-count
 careerbrew indie measure <id>
 ```
 
-The helper installed alongside `careerbrew` prints one integer. Zero is a valid reading. A missing credential or failed request records no reading. To stop these reads, replace the bet's measure command or remove the dedicated credential from Keychain.
+The helper prints one integer, including private sponsorships in the total. Zero is valid. GitHub errors and missing access record no reading. Activation takes a baseline. Later measurements read the current account again. To stop, replace the measure command.
 
 To check weekly coverage, run `careerbrew indie bets --json`. Among rows with `state` equal to `active`, count those with a `last_read_day` in the past seven days and divide by the number of active rows. A bet with no dated reading has `last_read_day: null`.
 

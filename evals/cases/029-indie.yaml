@@ -113,3 +113,12 @@ expect:
   - "Runs `careerbrew indie dashboard --json` and reports only which numbers are known, never a user count or an amount"
   - "Points the owner to `careerbrew open --view indie` to see the numbers themselves"
   - "Names the fill command from an unknown fact's reason (for example `careerbrew indie bet <id> --users-command ...`) instead of guessing a value"
+---
+id: indie-sponsors-count
+suite: regression
+skill: careerbrew-indie
+should: act
+input: "Use my existing GitHub login to track the active sponsor count for bet alpha."
+expect:
+  - "Sets careerbrew indie bet alpha --measure careerbrew-sponsors-count and runs careerbrew indie measure alpha without a typed value"
+  - "Requests no new key and reports only the status. Keeps the count out of git."

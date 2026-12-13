@@ -91,6 +91,6 @@ local	calendar.now_utc	calendar.now	59	now()
 local	calendar.now	calendar.local_tz	54	local_tz()
 local	keyfile.load_key	keyfile.key_path	27	key_path()
 unresolved	config.set_value	306	DEFAULTS[key][1](raw)	setting registry selects a validator
-unresolved	cli.main	5523	12	parser selects the command implementation
+unresolved	cli.main	5535	args.fn(args)	parser selects the command implementation
 unresolved	vault._fernet	40	@lru_cache(maxsize=4)	module cache controls whether key loading executes
 unresolved	cli.may_show_business	57	sys.stdout.isatty() or _owner_ui()	terminal and request context control whether plugin policy runs
