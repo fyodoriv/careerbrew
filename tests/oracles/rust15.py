@@ -62,7 +62,7 @@ def error(fn) -> str:
 
 
 def invoke(args: list[str], *, json_output: bool = False, show: bool = False) -> dict[str, Any]:
-    # The Rust driver models the restricted (agent) output, so pin it here too.
+    # Pin the projection for this synthetic invocation.
     output = io.StringIO()
     original = cli.may_show_business
     cli.may_show_business = lambda: show
@@ -469,7 +469,17 @@ def legacy_receipts(base: Path) -> dict[str, Any]:
     quiet_reused = sessions.open_session("billing", "resumed")
     quiet_reuse_writes = trace_count(base / "quiet-session-receipt")
     quiet_receipt = generation in store.read_json(sessions.path(), {})["quiet_receipts"]
+    args = ["work", "session", "open", "billing", "--id", "resumed"]
+    shown_open = invoke(args, show=True)
+    shown_open_json = invoke([*args, "--json"], json_output=True, show=True)
+    sessions.write_handoff("resumed", "visible synthetic handoff")
+    shown_list = invoke(["work", "session", "list"], show=True)
+    shown_rows = invoke(["work", "session", "list", "--json"], json_output=True, show=True)["value"]["sessions"]
     return {
+        "shown_open": shown_open,
+        "shown_open_json": shown_open_json,
+        "shown_list": shown_list,
+        "shown_projects": [[row["project"], row["handoff"]] for row in shown_rows],
         "malformed_status": malformed_status,
         "malformed_questions": malformed_questions,
         "open_rows": open_rows,

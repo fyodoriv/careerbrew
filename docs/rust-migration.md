@@ -2610,6 +2610,21 @@ the crate until the rust-05 and rust-07 closure is native, so
   fault or parity difference prevents a passing qualification.
 - **Anchor:** McKeeman, [Differential Testing for Software](https://www.hpl.hp.com/hpjournal/98aug/aug98a4.pdf), 1998.
 
+The rust-15 session comparison includes the visible brief, project and handoff
+in a synthetic home. The rust-16 controls inject faults while checking a
+timeout, dispatching a cycle or saving a wrap hold. The normal entry points
+disable those faults. The rust-17 sent-day comparison reads back one new
+plain-text promise and compares its stored fields. The fixture supplies the
+next workday. URL identity, revisions and existing-project reconciliation
+remain outside this case. Its Python `plant()` still drives four controls.
+The rust-18 promotion case also checks whether the encrypted evidence file
+changed during assessment. A second write changes its ciphertext even if the
+storage trace misses the write.
+
+Progress is tracked in GitHub issue #348. The former TASKS.md progress line
+was removed when the repo moved to issues. The merged-main rust-15 measurement
+runs in [the hosted measurement workflow](https://github.com/fyodoriv/careerbrew/actions/runs/49061551667).
+
 ### rust-15: Port canonical work-day records and questions
 
 - **Depends on:** `rust-05`, `rust-09`, `rust-10`.
