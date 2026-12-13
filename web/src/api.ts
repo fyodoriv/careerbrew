@@ -41,7 +41,7 @@ export interface Jobs { strategy: Strategy & { suggested?: Record<"dream" | "tar
 export interface SearchAction { id: string; do: string; why: string; command: string | null; link: string | null; date?: string; skill?: string }
 export interface SearchMilestone { id: string; label: string; date: string; days: number; state: "done" | "next" | "later" }
 export interface SearchCompany { company: string; tier: "dream" | "target" | "practice"; title: string | null; want: number | null; ev: number | null; url: string | null; stage: string | null }
-export interface SearchOpening { id: string; company: string; title: string; where: string; remote: boolean; pay: [number | null, number | null] | null; want: number; url: string; source: string; chosen: string | null; spent: boolean }
+export interface SearchOpening { advertised_comp?: string | null; id: string; company: string; title: string; where: string; remote: boolean; pay: [number | null, number | null] | null; want: number; url: string; source: string; chosen: string | null; spent: boolean }
 export interface SearchLive { company: string; stage: string; at: string | null; tier: string | null; quiet_days: number | null; follow_up: boolean }
 // The job-switch block (careerbrew.jobs.center.switch): the newest out/reports/job-switch-<date>.json, ranked in code.
 export type CanadaWord = "yes" | "region" | "ask" | "no";
@@ -94,7 +94,7 @@ export interface CompanyRow { id: string; name: string; steps: string[]; ai: str
 export interface Patterns { companies: number; step_share: Record<string, number>; typical_order: string[]; transitions: [string, string, number][]; ai_policy: Record<string, number>; ai_shared_patterns: { text: string }[] }
 export interface Interviews { companies: CompanyRow[]; patterns: Patterns }
 export interface LoopStep { id: string; name?: string; description?: string; typical_minutes?: string; evaluated?: string[]; tips?: { text: string }[]; traps?: { text: string }[]; company_notes: string }
-export interface InterviewDetail { company: string; known: boolean; loop: LoopStep[]; company_tips: { text: string }[]; values: string[]; ai_policy?: { allowed: string; summary: string; checked: string }; ai_shared?: { text: string }[]; stale?: { reason: string; at: string } | null; source_list: Record<string, { title: string; url: string; checked?: string }> }
+export interface InterviewDetail { company: string; known: boolean; loop: LoopStep[]; uncovered?: string[]; company_tips: { text: string }[]; values: string[]; ai_policy?: { allowed: string; summary: string; checked: string }; ai_shared?: { text: string }[]; stale?: { reason: string; at: string } | null; source_list: Record<string, { title: string; url: string; checked?: string }> }
 export interface Competency { id: string; name: string; coverage: number; need: number; credit: number; priority: number; how_to_close: string }
 export interface Task { id: string; title: string; impact: number; urgency: number; estimate_h: number; competencies: string[]; due?: string | null; score: number; promo_bonus: number; project?: string | null }
 export interface ProjectRow { name: string; title: string; group: string; parent: string; links: string[]; children: number; depth: number; sources: number; stale: number; archived: boolean; rank?: number | null }
@@ -223,7 +223,7 @@ export interface Step {
   kind: "approve" | "mistake" | "card" | "lesson" | "exercise" | "validate" | "resume" | "done" | "goal";
   title: string; why: string; started: string; setup?: string;
   approval?: Approval; mistake?: Mistake; card?: Flashcard; pattern?: string; lesson?: string; prompt?: string; example?: { title: string; statement: string; solution: string };
-  exercise?: Exercise; attempts?: number; job?: TierRow & { posting_id: string; skills?: string[] }; checklist?: string[]; summary?: TeachSummary;
+  exercise?: Exercise; attempts?: number; job?: TierRow & { posting_id: string; skills?: string[] }; tier?: "dream" | "target" | "practice"; checklist?: string[]; summary?: TeachSummary;
 }
 export interface Grade { passed: number; total: number; correct: boolean; complexity: { expected: string; ratio: number | null; ok: boolean } | null; style: string[]; score: number }
 export interface SubmitResult { grade: Grade; error: string | null; failing: { i: number; args: unknown; expected: unknown; got?: string; error?: string; line?: number }[]; mistakes: Mistake[]; solution: string | null }
