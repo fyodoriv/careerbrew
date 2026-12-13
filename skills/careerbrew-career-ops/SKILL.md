@@ -18,7 +18,8 @@ careerbrew never rebuilds a job-search feature that career-ops has (docs/VISION.
    - A **mode** (`via: mode`): `careerbrew ops mode <name>` prints the prompt file. Read it and follow it with the career-ops checkout as the working folder. The checkout's `.career-ops-data` marker sends every write to the careerbrew data root, so no env var is needed; never write reports or tracker rows anywhere else. Modes are agent workflows: oferta, deep, interview-prep, apply, pdf, cover, contacto, followup, patterns, calibrate, and the rest.
    - `via: skip`: careerbrew never runs it. Say why (the manifest's `why`).
 4. **Add careerbrew's extras.** Where a feature has `extra:` in `config/career-ops.yaml`, add that careerbrew step after it: rank scan results in the job-switch plan, put the pipeline next to the plan's measures, turn upskill gaps into cards, check pay against the US$ floor with a dated FX rate.
-5. **Report.** Name the career-ops script or mode you ran and the files it wrote under the data root (paths only).
+5. **Apply and track.** When the owner has chosen a report and asks "what now?", walk the order in `docs/career-ops.md` ("Apply and track"): `jobs choose`, then `ops mode pdf` (and `cover`), then `ops mode apply`, stopping before Submit so the owner sends it, then record the send (the apply mode's Applied status in career-ops plus `careerbrew jobs log <company> <tier> applied`, until #715 makes one tracker the source), then `ops mode followup`. At a logged `screen` or `onsite`, run `ops mode interview-prep` and hand over to `careerbrew-interview-drill` for drills.
+6. **Report.** Name the career-ops script or mode you ran and the files it wrote under the data root (paths only).
 
 ## Rules
 
