@@ -542,8 +542,8 @@ fn day_start_with_mcp_configs_runs_natively() {
     }
 }
 
-/// What the plain day start still hands to Python: a step that names
-/// another checkout, and a project whose promise came from a PM update.
+/// A step that names another checkout runs natively; a project whose
+/// promise came from a PM update still goes to Python.
 #[test]
 fn day_start_plain_refuses_other_homes() {
     strict(NOW);
@@ -561,7 +561,8 @@ fn day_start_plain_refuses_other_homes() {
         "0",
         false,
     );
-    assert_refused(&h, &args, "checkout");
+    // Served since rust-29h (`step_rust29h.rs` has the wider cases).
+    assert_same(&h, &args, true, "checkout");
     let h = start_home(
         "rust28k-refuse-pm-promise",
         &[

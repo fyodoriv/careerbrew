@@ -1,0 +1,1 @@
+crates/web/src/work_views.rs,port,rust-25,Native Work and Dashboard views with Python fallback for rare shapes: GET /api/promises; GET /api/priority (tasks projects links ticket keys and today rows); GET /api/checklist with no plugin installed; GET /api/time-saved

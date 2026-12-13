@@ -8,6 +8,7 @@
 
 pub mod difflib;
 pub mod handoff;
+pub mod pm_checks;
 pub mod pm_learn;
 pub mod promises;
 pub mod results;

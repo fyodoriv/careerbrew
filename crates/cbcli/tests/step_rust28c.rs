@@ -57,25 +57,32 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     served_everywhere("rust28c-after-focus", &[&["work", "focus"]]);
     served_everywhere("rust28c-after-grade", &[&["day", "pm-grade"]]);
 
-    // Sending, free text, and any career data go to Python.
+    // Sending and any career data go to Python; plain free text and a
+    // Slack channel are served since rust-29g.
     let home = prepare_setup(&Setup {
         id: "rust28c-send",
         cli: &[],
         files: &[],
     });
-    for args in [
-        &["day", "send", "--yes"][..],
+    assert!(!assert_same(
+        &home,
+        &["day", "send", "--yes"],
+        false,
+        "rust28c-send"
+    ));
+    assert!(assert_same(
+        &home,
         &["day", "send", "--text", "Shipped a synthetic change."],
-    ] {
-        assert!(!assert_same(&home, args, false, "rust28c-send"));
-    }
+        true,
+        "rust28c-send"
+    ));
     let home = prepare_setup(&Setup {
         id: "rust28c-settings",
         cli: &[],
         files: &[("settings.yaml", "pm_slack: '#synthetic'\n")],
     });
     for args in FORMS {
-        assert!(!assert_same(&home, args, false, "rust28c-settings"));
+        assert!(assert_same(&home, args, true, "rust28c-settings"));
     }
     let home = prepare_setup(&Setup {
         id: "rust28c-note",
@@ -321,8 +328,13 @@ fn a_home_with_tasks_is_served_for_the_pm_grade_and_send() {
         for args in DAY_FORMS {
             assert!(assert_same(&home, args, true, "rust28c-day"));
         }
-        // Recording a graded line as evidence goes to Python.
-        assert_refused(&home, &["day", "pm-grade", "--record"], "rust28c-day");
+        // Recording the graded lines as evidence is served since rust-29g.
+        assert!(assert_same(
+            &home,
+            &["day", "pm-grade", "--record"],
+            true,
+            "rust28c-day"
+        ));
     }
 
     strict("2026-11-30T10:00:00");

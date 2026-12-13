@@ -79,6 +79,18 @@ def test_the_child_gets_the_repo_for_the_default_data_root(route, tmp_path):
     assert seen.read_text(encoding="utf-8") == str(ROOT)
 
 
+def test_the_child_learns_whether_stdout_is_a_terminal(route, tmp_path, monkeypatch):
+    """The binary's output is captured, so it cannot see the terminal itself; `may_show_business` needs it (rust-28p)."""
+    route.set("actions native\n")
+    seen = tmp_path / "tty.txt"
+    route.fake.write_text(f'#!/bin/sh\nprintf "%s" "$CAREERBREW_NATIVE_STDOUT_TTY" > "{seen}"\n', encoding="utf-8")
+    for tty, want in ((True, "1"), (False, "0")):
+        monkeypatch.setattr(cli.sys.stdout, "isatty", lambda tty=tty: tty, raising=False)
+        monkeypatch.setenv("CAREERBREW_NATIVE_STDOUT_TTY", "1" if want == "0" else "0")
+        assert cli._native_route(["actions", "--json"]) == 0
+        assert seen.read_text(encoding="utf-8") == want
+
+
 def test_a_python_route_does_not_run_the_binary(route):
     assert cli._native_route(["actions", "--json"]) is None
     assert route.ran() is None and route.events() == []

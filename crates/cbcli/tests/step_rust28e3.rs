@@ -1,11 +1,11 @@
 //! rust-28e3 native handler: parity with the Python CLI in synthetic homes
 //! for "metrics.weekly" (`metrics weekly`, with and without `--dry-run`).
 //!
-//! The populated home holds job postings and ratings, tutor cards,
+//! The populated home holds a profile, tutor cards,
 //! attempts and card reviews, applications and inbox rows, promotion and
 //! estimate metrics, evidence, tasks, day plans, suggestions, watcher CPU
-//! history and prep runs, so every review metric but the plugin and loop
-//! ones has a value.
+//! history and prep runs, so every review metric but the plugin, loop and
+//! career-ops ones has a value.
 mod common;
 
 use common::*;
@@ -27,25 +27,6 @@ const PROFILE: (&str, &str) = (
     "name: Sample Person\nskills:\n  python: 5\n  rust: 3\nwant_to_learn: [kubernetes]\ntarget_salary: 180000\nremote_preference: remote\n",
 );
 
-const POSTINGS: (&str, &str) = (
-    "jobs/postings.json",
-    concat!(
-        "{\"p1\": {\"id\": \"p1\", \"company\": \"Example Shop\", \"title\": \"Staff Engineer\", \"location\": \"Remote\", \"remote\": true, \"url\": \"https://jobs.example.com/p1\", \"description\": \"Build distributed systems in Python and Rust.\", \"salary_min\": 200000, \"salary_max\": 240000, \"seniority\": 3, \"skills\": [\"python\", \"rust\"], \"origin\": \"base\", \"tier_hint\": null, \"region\": \"\", \"source_name\": \"\"},",
-        " \"p2\": {\"id\": \"p2\", \"company\": \"Example Tools\", \"title\": \"Senior Engineer\", \"location\": \"Remote\", \"remote\": true, \"url\": \"https://jobs.example.com/p2\", \"description\": \"Go services.\", \"salary_min\": 150000, \"salary_max\": 190000, \"seniority\": 3, \"skills\": [\"go\"], \"origin\": \"base\", \"tier_hint\": null, \"region\": \"\", \"source_name\": \"\"},",
-        " \"p3\": {\"id\": \"p3\", \"company\": \"Synthetic Labs\", \"title\": \"Staff Backend Engineer\", \"location\": \"Remote\", \"remote\": true, \"url\": \"https://jobs.example.com/p3\", \"description\": \"Python backends.\", \"salary_min\": 220000, \"salary_max\": 260000, \"seniority\": 3, \"skills\": [\"python\"], \"origin\": \"base\", \"tier_hint\": null, \"region\": \"\", \"source_name\": \"\"},",
-        " \"p4\": {\"id\": \"p4\", \"company\": \"Acme Example\", \"title\": \"Principal Engineer\", \"location\": \"Remote\", \"remote\": true, \"url\": \"https://jobs.example.com/p4\", \"description\": \"Rust on Kubernetes.\", \"salary_min\": 260000, \"salary_max\": 300000, \"seniority\": 3, \"skills\": [\"rust\", \"kubernetes\"], \"origin\": \"base\", \"tier_hint\": null, \"region\": \"\", \"source_name\": \"\"},",
-        " \"p5\": {\"id\": \"p5\", \"company\": \"Sample Corp\", \"title\": \"Engineer\", \"location\": \"Remote\", \"remote\": true, \"url\": \"https://jobs.example.com/p5\", \"description\": \"Java.\", \"salary_min\": 90000, \"salary_max\": 130000, \"seniority\": 3, \"skills\": [\"java\"], \"origin\": \"base\", \"tier_hint\": null, \"region\": \"\", \"source_name\": \"\"}}\n",
-    ),
-);
-const RATINGS: (&str, &str) = (
-    "jobs/ratings.jsonl",
-    concat!(
-        "{\"id\": \"p1\", \"rating\": 5, \"tags\": [], \"at\": \"2026-11-18T10:00:00+00:00\", \"origin\": \"user\"}\n",
-        "{\"id\": \"p2\", \"rating\": 2, \"tags\": [], \"at\": \"2026-11-18T10:00:00+00:00\", \"origin\": \"user\"}\n",
-        "{\"id\": \"p3\", \"rating\": 4, \"tags\": [], \"at\": \"2026-11-18T10:00:00+00:00\", \"origin\": \"user\"}\n",
-        "{\"id\": \"p5\", \"rating\": 1, \"tags\": [], \"at\": \"2026-11-18T10:00:00+00:00\", \"origin\": \"user\"}\n",
-    ),
-);
 const CARDS: (&str, &str) = (
     "tutor/cards.json",
     concat!(
@@ -150,8 +131,6 @@ const LOG: &str = concat!(
 
 const DATA: &[(&str, &str)] = &[
     PROFILE,
-    POSTINGS,
-    RATINGS,
     CARDS,
     ATTEMPTS,
     REVIEWS,
@@ -268,7 +247,7 @@ fn the_populated_review_row_has_values() {
     assert_eq!(native.code, Some(0));
     let row = plain_text(&full, "review.jsonl");
     for value in [
-        "\"want_agreement\": 0.8",
+        "\"score_separation\": null",
         "\"readiness\": 0.",
         "\"retention\": 0.8",
         "\"practice_pass_rate\": 0.333",
@@ -277,7 +256,6 @@ fn the_populated_review_row_has_values() {
         "\"estimate_ratio\": 1.5",
         "\"evidence_freshness_days\": 1.7",
         "\"prep_score\": 0.725",
-        "\"eligible_postings\": 5.0",
         "\"interview_followup\": 1.0",
         "\"watcher_cpu_ms\": 300.0",
         "\"suggestion_follow_rate\": 0.5",

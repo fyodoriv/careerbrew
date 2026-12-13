@@ -56,20 +56,26 @@ def moved_asks(fixture: Path, day: date) -> str:
     return "".join(out)
 
 
+SEED_REPORTS = [
+    (1, "Northwind", "Staff Software Engineer, Platform", 4.8),
+    (2, "Northwind", "Senior Frontend Engineer", 3.9),
+    (3, "Contoso", "Senior Backend Engineer", 4.1),
+    (4, "Fabrikam", "Senior Software Engineer, AI", 3.7),
+]
+
+
 def main(fix: Path) -> None:
     os.environ["CAREERBREW_TEST_OWNER"] = "1"
     home = Path(os.environ["CAREERBREW_HOME"])
     cb("init")
-    (home / "jobs" / "sources.yaml").write_text(
-        "sources:\n"
-        f"  - {{kind: greenhouse, board: northwind, company: Northwind, url: 'file://{fix}/ats/greenhouse-northwind.json'}}\n"
-        f"  - {{kind: lever, board: contoso, company: Contoso, url: 'file://{fix}/ats/lever-contoso.json'}}\n"
-        f"  - {{kind: ashby, board: fabrikam, company: Fabrikam, url: 'file://{fix}/ats/ashby-fabrikam.json'}}\n",
-        encoding="utf-8",
-    )
+    # career-ops evaluation reports (docs/career-ops.md): the strategy and the Command center rank them by score.
+    reports = home / "career-ops" / "reports"
+    reports.mkdir(parents=True)
+    for num, company, role, score in SEED_REPORTS:
+        slug = company.lower()
+        head = f"# Evaluation: {company} — {role}\n\n**URL:** https://jobs.example.com/{slug}/{num}\n**Score:** {score}/5\n**Decision:** Apply\n"
+        (reports / f"{num:03d}-{slug}.md").write_text(head, encoding="utf-8")
     (home / "day" / "calendars.yaml").write_text(f"calendars: [{{kind: ics, path: '{fix}/calendar/work.ics'}}]\n", encoding="utf-8")
-    cb("jobs", "scan")
-    cb("jobs", "rate", "gh:Northwind:101", "5")
     cb("jobs", "strategy")
     cb("work", "task", "Write the queue design doc", "--impact", "3", "--hours", "1.5", "--competencies", "design")
     # Task pm-why-it-matters: its expected impact gives the PM update's line an owner-only "why it matters" note.
@@ -135,7 +141,7 @@ def main(fix: Path) -> None:
     cb("review")
     cb("config", "set", "stt_command", f"{fix}/voice/fake-stt.sh {{audio}}")  # synthetic local speech-to-text
     # Slack is connected with a synthetic token, and the server reads recorded answers instead of the network, so
-    # Today's "Send to Slack" really sends (tests/fixtures/http/slack.com). Set last: jobs scan above reads file:// URLs.
+    # Today's "Send to Slack" really sends (tests/fixtures/http/slack.com). Set last, after every seed step.
     # The shell wrapper exports the same two values for the server.
     os.environ["CB_SLACK"] = "synthetic-not-a-token"
     os.environ.setdefault("CAREERBREW_HTTP_FIXTURES", str(fix / "http"))

@@ -43,11 +43,13 @@ reading user data. Built in from the first commit, not added later.
 | `web.act` | the owner clicked a web control that changes data (a POST that passed the token and host check, to a route in `telemetry.WEB_ACTS`; never the page's own timing beacon) | `route` (a name from `telemetry.WEB_ACTS`, such as `promises.done`, `inbox.accept`, or `actions.run`; the id in the path never), `status` (`ok`, `refused`, `error`), `ms`; an action run from the web app also logs its own `cli.run` with `via` `ui` |
 | `web.view` | the web app served a view, at most once per view per day in one server process (US-89) | `route` (a name from `telemetry.VIEW_ROUTES`, such as `today` or `interviews.company`; a company or page name in the path is never part of it), `story` |
 | `careerbrew.week` | at most once per ISO week, for the last finished week, just before the watcher's daily send (US-89) | `days_active` (days with a user-run command), `cards_reviewed`, `exercises_solved` (distinct exercises), `work_days_started`, `evidence_items` (counts only; a count that cannot be read is left out), `story` |
-| `jobs.source`, `jobs.rate`, `jobs.learn`, `jobs.strategy`, `jobs.application` | job-hunt steps; a missing optional source credential records `jobs.source` status `missing_secret` | `source_kind`, `status`, `tier`; never the credential, reference or error payload |
+| `jobs.strategy`, `jobs.application` | job-hunt steps (career-ops scans and scores jobs) | `status`, `tier` |
+| `jobs.scan.daily` | the day watcher ran career-ops's scan for the day, with `jobs_scan_daily` on (US-126, issue #644) | `status` (`ok`, `failed`), `error` (`not-installed`, `timeout`, `cannot-start`, `no-receipt`), `added` (new postings that passed the filters), `story`; never a URL or a company |
 | `search.start`, `search.hours`, `search.plan`, `search.week` | the job-search measure (US-116): the search clock started, hours logged, the week plan written, the weekly page shown | `action`, and numbers only: `baseline_hours`, `baseline_weeks`, `hours_per_week`, `hours`, `weeks`, `offers`, `applied`, `screen`, `onsite`, `lines` (pivot lines crossed); never a company, a kind of hour, or a note |
 | `career.gain`, `career.judge` | career gains (US-120): a gain added, a judge round run | numbers only: `gains`, `stage_index`, `tool_index`, `answered`, `confirmed`, `rejected`, `rounds`; never the owner's `--how`, the evidence pointer, or a judge's reason |
+| `linkedin.start`, `linkedin.tool`, `linkedin.list` | the read-only LinkedIn MCP proxy (US-128): it started (`status` `ok`, `refused` on a corporate-role machine, `failed`, `login`, `status`; `failed` with `error` `upstream_exit` when the server stopped mid-session, `upstream_stuck` when it ignored SIGTERM and was killed), an agent called a tool (`command` the tool name, `status` `allowed` or `refused`), or it filtered a tool list (`shown`, `hidden` counts) | never a tool's arguments, results, a profile path, or a page; `linkedin.tool` with `status: refused` is the write-call count the issue #554 pivot reads |
 | `tutor.attempt` | each graded drill | `status` (FSRS rating), `score` |
-| `tutor.voice` | a voice or typed answer graded by `drill speak` or the web app | `status` (`audio` or `typed`), `words` (count only), `score` |
+| `tutor.voice` | a voice or typed answer graded by `drill speak` or the web app (a proposal; the confirmed attempt is a `tutor.attempt`) | `status` (`audio` or `typed`), `words` (count only), `score` (the proposed share) |
 | `cards.add`, `cards.review` | a flashcard added or graded | `status` (the grade) |
 | `notion.import` | a Notion bundle imported | `status`, `items` (count only) |
 | `cards.publish` | public study cards published | `status`, `items` (cards published) |
@@ -127,12 +129,12 @@ reading user data. Built in from the first commit, not added later.
 | `llm.call`, `llm.unavailable` | model routing | `route` |
 | `review.run` | outcome review | `pivots` |
 | `work.linkedin` | LinkedIn block built | `bullets`, `route` |
+| `work.proofs` | the proof store (US-129): a save, an import, a correction, a retirement or a use view | `action` (`save`, `import`, `correct`, `retire`, `view`) and numbers only: `added`, `merged`, `unchanged`, `skipped`, `snapshots`, `count`; never a claim, a project or a link |
 | `day.cycle`, `day.source.error`, `day.watch.start`, `day.watch.stop` | each watcher cycle and lifecycle; an invalid sent-message receipt is preserved and ignored with `source_kind: pm-receipt`, `error: InvalidReceipt` (never its contents) | `added`, `cpu_ms`, `rss_mb`, `source_kind`, `error`, `story` |
 | `day.plan` | daily plan built | `tasks`, `meetings` |
 | `web.api` | the web app's API answered a read | `status`, `route` (the view, such as `daylog` or `feed.asks`; a company, page name, or run page id in the path is never logged), `cached` (answered from memory), `ms` |
 | `web.warm` | the web server built its warm views at start or after new data (issue #142) | `status` (`ok`, or `error` when a warm cycle failed), `views`, `rebuilt` (how many were not in memory yet), `ms` |
 | `calendar.error`, `mail.fetch`, `mail.error` | calendar and mail reads | `source_kind`, `messages`, `error` |
-| `jobs.linkedin.import` | LinkedIn export imported | `positions`, `saved`, `applied` |
 | `prep.check` | preparation check run | `score`, `gaps` |
 
 A cold PM read can create an empty sent-day control lock. That file is not a
@@ -157,6 +159,8 @@ Read the total back: `careerbrew telemetry users --days 28` (issue #365, the car
 
 Check it: `careerbrew telemetry status` (on or off and why, the answer, where the key comes from, events waiting, last send), `careerbrew telemetry send --dry-run` (the exact request; `--json` prints only the JSON). Tests set `CAREERBREW_POSTHOG_KEY=""` and a dead `CAREERBREW_TELEMETRY_URL`, and the hosted runners set `CI`, so no test reads the Keychain key or sends anything.
 
+Across installs: the PostHog dashboard "careerbrew: product and performance" has one tile per tile section of [`telemetry-tiles.md`](telemetry-tiles.md) (its last section is the four command timing tiles). This machine's own totals: `careerbrew metrics field`. Agents (`/careerbrew`) send the owner here for these answers.
+
 ## Errors
 
 - Every caught error writes an event with `ok: false`, the `story` it breaks, and an error code.
@@ -178,7 +182,7 @@ missing qualifier can change the number several times over.
 | Success metric: share of outcome metrics in KEEP (see `docs/VISION.md`) | >= 75% | < 50% after 12 weeks | `uv run careerbrew review` |
 | Capability coverage (build) | 17/17 | < 15/17 | `scripts/metrics.sh capability-coverage` |
 | Errors per day, by story | 0 broken stories | any story failing 2 days running | `grep '"cli.error"' private/logs/events.jsonl \| cut -c1-11 \| sort \| uniq -c` |
-| Speed of `work collect` and `jobs scan` (wall time) | < 10 s with cache | > 60 s | `time uv run careerbrew work collect` |
+| Speed of `work collect` (wall time) | < 10 s with cache | > 60 s | `time uv run careerbrew work collect` |
 | Watcher CPU per cycle (p95) | < 500 ms | > 2000 ms | `grep '"day.cycle"' private/logs/events.jsonl` (field `cpu_ms`) |
 | Watcher peak memory | < 120 MB | > 300 MB | same events, field `rss_mb` |
 | Notifications acted on (opened, accepted, or dismissed) per pop-up | >= 0.5 | < 0.5 after 2 weeks: pop up pages only, keep the rest in the web app | `grep -c '"notify.act"' private/logs/events.jsonl` against the sum of `sent` in `"notify.check"` events |

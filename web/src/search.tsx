@@ -15,7 +15,6 @@ const RATE_NAMES: Record<string, string> = { "applied-to-screen": "Applied → s
 const STATUS_NAMES: Record<string, string> = { "on-track": "On track", watch: "Watch", pivot: "Pivot", offer: "Offer" };
 
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? "–" : `${Math.round(v * 100)}%`);
-const money = (n: number | null) => (n === null ? "" : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 const days = (n: number) => (n === 0 ? "today" : n > 0 ? `in ${n} day${n === 1 ? "" : "s"}` : `${-n} day${n === -1 ? "" : "s"} ago`);
 
 // The job switch (careerbrew.jobs.center.switch): companies ranked by goal fit, the Canada gate, and the study plan.
@@ -47,6 +46,8 @@ function CanadaCell({ c }: { c: SwitchCompany }) {
 function CompanyCard({ c }: { c: SwitchCompany }) {
   const rows: [string, ReactNode][] = [
     ["Role", c.role],
+    ["Where you can work remotely", c.where_remote_cell && c.where_remote_cell !== c.where_remote ? c.where_remote : ""],
+    ["When to apply", c.when_cell && c.when_cell !== c.when ? c.when : ""],
     ["Pay", c.pay],
     ["Why it fits", c.fit_note],
     ["Interview rounds", c.rounds],
@@ -77,7 +78,7 @@ function SwitchCompanies({ s }: { s: JobSwitch }) {
       {s.rule && (
         <details className="row-details">
           <summary>How goal fit is scored</summary>
-          <p className="small">{s.rule} Checked {friendlyDay(s.date)}.</p>
+          <p className="small">{s.rule}{s.date ? ` Checked ${friendlyDay(s.date)}.` : ""}</p>
         </details>
       )}
       {s.ranked.length > 0 && (
@@ -89,9 +90,9 @@ function SwitchCompanies({ s }: { s: JobSwitch }) {
                 <td className="num">{c.rank}</td>
                 <td><strong>{c.company}</strong>{c.role && <div className="muted small">{c.role}</div>}</td>
                 <td><strong>{c.score}/10</strong><div className="muted small">{fitParts(c)}</div></td>
-                <td>{c.where_remote}</td>
+                <td>{c.where_remote_cell ?? c.where_remote}</td>
                 <td><CanadaCell c={c} /></td>
-                <td>{c.when}</td>
+                <td>{c.when_cell ?? c.when}</td>
               </tr>
             ))}</tbody>
           </DataTable>
@@ -180,6 +181,22 @@ function StudyPlan({ s, today }: { s: JobSwitch; today: string }) {
           <WeekRows weeks={s.weeks} />
         </details>
       )}
+      {(s.loop_coverage ?? []).length > 0 && (
+        <>
+          <h3>Interview loop coverage</h3>
+          <ul className="rows">{(s.loop_coverage ?? []).map((c) => (
+            <li key={c.part}><strong>{c.name}</strong>: {c.weeks.length ? `week${c.weeks.length > 1 ? "s" : ""} ${c.weeks.join(", ")}` : "no week yet"}</li>
+          ))}</ul>
+        </>
+      )}
+      {(s.learning_rules ?? []).length > 0 && (
+        <>
+          <h3>Why the plan works this way</h3>
+          <ul className="rows">{(s.learning_rules ?? []).map((r, i) => (
+            <li key={i}>{r.rule}{(r.cite || r.source) && <div className="muted small">{r.source ? <a href={r.source} rel="noreferrer noopener" target="_blank">{r.cite || "Source"}</a> : r.cite}</div>}</li>
+          ))}</ul>
+        </>
+      )}
       {(s.resources ?? []).length > 0 && (
         <>
           <h3>What to study</h3>
@@ -204,6 +221,19 @@ function ActionLine({ a }: { a: SearchAction }) {
       {a.skill && <div className="small">Ask your agent to run the <code>{a.skill}</code> skill.</div>}
       {a.link && <div className="small"><a href={a.link}>Open</a></div>}
     </li>
+  );
+}
+
+function OpeningsTable({ rows }: { rows: JobSearch["openings"]["rows"] }) {
+  const showWhere = rows.some((row) => row.where);
+  const showPay = rows.some((row) => row.advertised_comp);
+  return (
+    <DataTable>
+      <thead><tr><th className="num">Score / 100</th><th>Company</th><th>Role</th>{showWhere && <th>Where</th>}{showPay && <th>Pay</th>}<th>Source</th></tr></thead>
+      <tbody>{rows.map((r) => (
+        <tr key={r.id}><td className="num">{r.want}</td><td>{r.company}{r.chosen && <span className="tag"> {r.chosen}</span>}{r.spent && <span className="muted small"> (spent this season)</span>}</td><td><a href={r.url} rel="noreferrer noopener" target="_blank">{r.title}</a></td>{showWhere && <td>{r.where || "–"}</td>}{showPay && <td>{r.advertised_comp || "–"}</td>}<td className="muted">{r.source}</td></tr>
+      ))}</tbody>
+    </DataTable>
   );
 }
 
@@ -280,15 +310,10 @@ export function JobSearchView() {
           <Section title="Latest openings" block="search-openings" action={<span className="count">{d.openings.total}</span>}>
             {d.openings.rows.length ? (
               <>
-                <p className="muted small">From your last scan{d.openings.scanned ? ` on ${friendlyDay(d.openings.scanned)}` : ""}, that pass your criteria. Best Want first. {Object.entries(d.openings.by_source).map(([s, n]) => `${s} ${n}`).join(" · ")}</p>
-                <DataTable>
-                  <thead><tr><th className="num">Want</th><th>Company</th><th>Role</th><th>Where</th><th>Pay</th><th>Source</th></tr></thead>
-                  <tbody>{d.openings.rows.map((r) => (
-                    <tr key={r.id}><td className="num">{r.want}</td><td>{r.company}{r.chosen && <span className="tag"> {r.chosen}</span>}{r.spent && <span className="muted small"> (spent this season)</span>}</td><td><a href={r.url} rel="noreferrer noopener" target="_blank">{r.title}</a></td><td>{[r.remote ? "remote" : "", r.where].filter(Boolean).join(", ")}</td><td>{r.pay ? [money(r.pay[0]), money(r.pay[1])].filter(Boolean).join("–") : ""}</td><td className="muted">{r.source}</td></tr>
-                  ))}</tbody>
-                </DataTable>
+                <p className="muted small">From your career-ops reports{d.openings.scanned ? `, the newest on ${friendlyDay(d.openings.scanned)}` : ""}. Best score first. {Object.entries(d.openings.by_source).map(([s, n]) => `${s} ${n}`).join(" · ")}</p>
+                <OpeningsTable rows={d.openings.rows} />
               </>
-            ) : <Empty>No openings yet: run <code>careerbrew jobs scan</code>.</Empty>}
+            ) : <Empty>No openings yet: run <code>careerbrew ops run scan</code>, then evaluate the best ones with career-ops.</Empty>}
           </Section>
           <Section title="This week's job news" block="search-news" action={d.news ? <span className="count">{friendlyDay(d.news.date)}</span> : undefined}>
             {d.news ? (

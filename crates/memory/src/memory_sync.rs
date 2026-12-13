@@ -52,23 +52,34 @@ fn path(root: &Path, memory: &str) -> PathBuf {
 }
 
 fn key(root: &Path, memory: &str) -> String {
-    let path = path(root, memory);
-    if let Ok(found) = path.canonicalize() {
-        return found.to_string_lossy().into_owned();
-    }
-    if let (Some(parent), Some(name)) = (path.parent(), path.file_name()) {
-        if let Ok(parent) = parent.canonicalize() {
-            return parent.join(name).to_string_lossy().into_owned();
+    resolved(&path(root, memory)).to_string_lossy().into_owned()
+}
+
+/// `Path.resolve()` (not strict): the deepest part of the path that exists
+/// resolved, and the rest joined on unchanged.
+fn resolved(path: &Path) -> PathBuf {
+    let mut rest = Vec::new();
+    let mut current = path;
+    loop {
+        if let Ok(found) = current.canonicalize() {
+            let mut out = found;
+            for part in rest.iter().rev() {
+                out.push(part);
+            }
+            return out;
+        }
+        match (current.parent(), current.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name.to_os_string());
+                current = parent;
+            }
+            _ => return path.to_path_buf(),
         }
     }
-    path.to_string_lossy().into_owned()
 }
 
 fn inside(root: &Path, path: &Path) -> bool {
-    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
-    path.canonicalize()
-        .unwrap_or_else(|_| path.to_path_buf())
-        .starts_with(root)
+    resolved(path).starts_with(resolved(root))
 }
 
 fn read(root: &Path, path: &Path) -> Result<Option<String>> {
@@ -534,6 +545,24 @@ fn catch_up(root: &Path, key: &str, text: Option<&str>, state: &mut Value) -> Re
         parse_into(root, key, users, text, state)?;
     }
     Ok(())
+}
+
+/// True when `sync_out` would first parse an edit of the notes file
+/// `memory` that careerbrew has not read yet (`catch_up`): the file exists
+/// and its digest differs from the one recorded for it.
+pub fn unread_edit(root: &Path, memory: &str) -> Result<bool> {
+    if !enabled(root)? {
+        return Ok(false);
+    }
+    let Some(text) = read(root, &path(root, memory))? else {
+        return Ok(false);
+    };
+    let state = read_json(root, "work/memory-sync.json", json!({"files": {}}))?;
+    let recorded = state["files"]
+        .get(key(root, memory))
+        .and_then(|rec| rec.get("hash"))
+        .and_then(Value::as_str);
+    Ok(recorded != Some(digest(&text).as_str()))
 }
 
 pub fn sync_in(root: &Path) -> Result<Value> {
@@ -1085,6 +1114,16 @@ pub fn sync_out_with(
             })();
             if result.is_err() {
                 increment(&mut out, "errors", 1);
+                // Python's `setdefault` calls ran before its `try`: the
+                // file's record (with its notes, pruned) stays in the state.
+                let mut entry = state["files"]
+                    .get(&key)
+                    .cloned()
+                    .unwrap_or_else(|| json!({}));
+                let mut notes = entry.get("notes").cloned().unwrap_or_else(|| json!({}));
+                prune(root, &mut notes)?;
+                entry["notes"] = notes;
+                state["files"][&key] = entry;
             }
         }
         write_json_if_changed(root, "work/memory-sync.json", &state)?;
@@ -1132,6 +1171,10 @@ fn forget_with(
     let mut removed = 0usize;
     with_lock(root, || {
         let mut state = read_json(root, "work/memory-sync.json", json!({"files": {}}))?;
+        if state.get("files").is_none() {
+            state["files"] = json!({});
+        }
+        let start = state.clone();
         let keys = state["files"]
             .as_object()
             .map(|rows| rows.keys().cloned().collect::<Vec<_>>())
@@ -1193,7 +1236,10 @@ fn forget_with(
                 state["files"][&key] = rec;
             }
         }
-        write_json_if_changed(root, "work/memory-sync.json", &state)?;
+        // Python writes only when the state's digest changed.
+        if state != start {
+            write_json_if_changed(root, "work/memory-sync.json", &state)?;
+        }
         Ok(removed)
     })
 }

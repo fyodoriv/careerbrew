@@ -70,6 +70,13 @@ pub const COMMANDS: &[&str] = &[
     "work.promo",
 ];
 
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-13",
+    commands: COMMANDS,
+    run,
+};
+
 const HIDDEN: &str =
     "stdout is not a terminal and no plugin policy allows agents to read business data";
 

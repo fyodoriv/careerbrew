@@ -3,13 +3,17 @@
 from datetime import date
 
 from careerbrew import goals, machine, paths, server, store
-from careerbrew.jobs import center, search, sources, strategy
+from careerbrew.jobs import center, search, strategy
 
 TODAY = date(2026, 12, 7)
 
 
-def _posting(pid: str, company: str, title: str = "Staff Engineer", source: str = "Greenhouse", **kw) -> sources.Posting:
-    return sources.Posting(id=pid, company=company, title=title, location="Remote", remote=True, url=f"https://jobs.example.com/{pid}", description="remote role", source_name=source, **kw)
+def _report(num: int, company: str, score: str, role: str = "Staff Engineer") -> None:
+    """One career-ops evaluation report in the data folder (docs/career-ops.md)."""
+    folder = paths.data_root() / "career-ops" / "reports"
+    folder.mkdir(parents=True, exist_ok=True)
+    text = f"# Evaluation: {company} — {role}\n\n**URL:** https://jobs.example.com/{num}\n**Score:** {score}\n"
+    (folder / f"{num:03d}-{company.lower()}.md").write_text(text, encoding="utf-8")
 
 
 def _goal(day: str) -> None:
@@ -49,18 +53,20 @@ def test_a_past_goal_is_not_the_target():
     assert center.build(TODAY)["target"]["start"] is None
 
 
-def test_openings_pass_the_criteria_best_want_first_with_counts_by_source():
-    sources.save(
-        [
-            _posting("gh:a:1", "Northwind"),
-            _posting("hn:1", "Contoso", source="Hacker News"),
-            _posting("gh:b:2", "Fabrikam", title="Engineering Manager"),  # a title the default criteria leave out
-        ]
-    )
+def test_openings_are_career_ops_reports_best_score_first():
+    _report(1, "Northwind", "4.2/5")
+    _report(2, "Contoso", "4.8/5")
+    _report(3, "Fabrikam", "N/A")  # a report with no score is not ranked
+    report = paths.data_root() / "career-ops" / "reports" / "001-northwind.md"
+    with report.open("a", encoding="utf-8") as out:
+        out.write('\n## Machine Summary\n\n```yaml\nposting_location: "Halifax, NS"\nadvertised_comp: "80–90k CAD/year"\n```\n')
     strategy.log_application("Contoso", "practice", "rejected")
     got = center.build(TODAY)["openings"]
-    assert got["total"] == 2 and got["by_source"] == {"Greenhouse": 1, "Hacker News": 1}
+    assert got["total"] == 2 and got["by_source"] == {"career-ops": 2}
     assert [r["company"] for r in got["rows"]] == ["Northwind", "Contoso"], "a company already spent this season goes last"
+    assert got["rows"][0]["want"] == 84.0 and got["rows"][0]["id"] == "1"
+    assert got["rows"][0]["where"] == "Halifax, NS" and got["rows"][0]["advertised_comp"] == "80–90k CAD/year"
+    assert got["rows"][1]["where"] == "" and got["rows"][1]["advertised_comp"] is None
     assert got["rows"][1]["spent"] is True and got["scanned"] is not None
 
 
@@ -85,6 +91,33 @@ def test_a_quiet_live_application_gets_a_follow_up():
     assert live[0]["company"] == "Northwind" and live[0]["quiet_days"] == 9 and live[0]["follow_up"]
     assert "follow-up-northwind" in [a["id"] for a in got["next"]]
     assert len(got["next"]) <= 3
+
+
+def _stage(company: str, stage: str, at: str) -> None:
+    store.append_jsonl(strategy.applications_path(), [{"company": company, "tier": "target", "stage": stage, "at": at, "origin": "user"}])
+
+
+def test_a_logged_onsite_puts_a_prep_action_first():
+    """Issue #720: a live screen or onsite starts interview prep; the onsite comes before the screen."""
+    _goal("2027-04-05")
+    search.start("2026-11-30")
+    _stage("Northwind", "applied", "2026-11-20T15:00:00+00:00")
+    _stage("Northwind", "screen", "2026-12-03T15:00:00+00:00")
+    _stage("Contoso", "onsite", "2026-12-05T15:00:00+00:00")
+    got = center.build(TODAY)["next"]
+    assert got[0]["id"] == "prep-contoso" and got[0]["do"] == "Prep for Contoso onsite"
+    assert got[0]["command"] == "careerbrew ops mode interview-prep" and got[0]["skill"] == "careerbrew-interview-drill"
+    assert "prep-northwind" not in [a["id"] for a in got], "one prep action at a time keeps room for the rest"
+    assert len(got) <= 3
+
+
+def test_an_old_screen_or_an_applied_row_gets_no_prep_action():
+    _goal("2027-04-05")
+    search.start("2026-11-30")
+    _stage("Northwind", "screen", "2026-11-10T15:00:00+00:00")  # 27 days ago: past PREP_DAYS
+    _stage("Contoso", "applied", "2026-12-06T15:00:00+00:00")
+    _stage("Fabrikam", "rejected", "2026-12-06T15:00:00+00:00")
+    assert not [a for a in center.build(TODAY)["next"] if a["id"].startswith("prep-")]
 
 
 def test_chosen_companies_rank_by_expected_value():
@@ -161,6 +194,8 @@ SWITCH = {
     "phases": [{"weeks": "1-3", "dates": "Mon Dec 7 - Sun Dec 27", "stage": "Foundations", "do": "Basics", "check": "8 stories"}],
     "measures": [{"metric": "Study hours per week", "baseline": "0 h", "target": "5 h", "pivot": "under 3 h", "command": "careerbrew jobs metric hours-week"}],
     "before_start": "Block 5 hours a week.",
+    "loop_coverage": {"system_design": [1, 3], "behavioral": [2], "deep_dive": [3]},
+    "learning_rules": [{"rule": "Space each topic over several weeks", "cite": "Cepeda et al. 2006", "source": "https://rules.example.com/spacing"}],
 }
 
 
@@ -268,6 +303,8 @@ def test_bad_rows_are_named_never_dropped_silently():
         "measures[2]: the pivot has no number",
         "open_questions[0]: question is missing",
         "resources[0]: gap or resource is missing",
+        center.COVERAGE_MISSING,
+        center.RULES_MISSING,
     ]
     assert [c["company"] for c in got["ranked"]] == ["Wingtip"] and got["counts"]["yes"] == 1, "a repeat is named, never shown or counted twice"
     wingtip = got["ranked"][0]
@@ -278,14 +315,14 @@ def test_bad_rows_are_named_never_dropped_silently():
 def test_a_week_over_the_weekly_hour_limit_is_a_plan_problem(monkeypatch):
     _switch("2026-12-02", {"version": 1, "weeks": [{"week": 1, "date": "2026-12-07", "hours": 12}, {"week": 2, "date": "2026-12-14", "hours": 8}]})
     got = center.switch(TODAY, 8.0)
-    assert got is not None and got["plan_problems"] == ["week 1: 12 h is over your limit of 8 h a week"], "8 h on an 8 h limit is fine"
+    assert got is not None and got["plan_problems"] == ["week 1: 12 h is over your limit of 8 h a week", center.COVERAGE_MISSING, center.RULES_MISSING], "8 h on an 8 h limit is fine"
     assert center.build(TODAY)["switch"]["plan_problems"] == got["plan_problems"], "the page reads the owner's limit (default 8 h)"
 
 
 def test_hours_that_are_not_a_finite_number_are_left_out():
     _switch("2026-12-02", '{"version": 1, "weeks": [{"week": 1, "date": "2026-11-30", "hours": NaN}, {"week": 2, "date": "2026-12-07", "hours": Infinity}]}')
     got = center.switch(TODAY, 8.0)
-    assert got is not None and [w["hours"] for w in got["weeks"]] == [None, None] and got["plan_problems"] == []
+    assert got is not None and [w["hours"] for w in got["weeks"]] == [None, None] and got["plan_problems"] == [center.COVERAGE_MISSING, center.RULES_MISSING]
     assert not any("nan" in (a.get("why") or "") for a in center.build(TODAY)["next"])
 
 
@@ -323,3 +360,60 @@ def test_open_questions_and_study_resources_reach_the_page():
 def test_a_deeply_nested_file_is_a_broken_file_not_a_server_error():
     _switch("2026-12-02", "[" * 200000)
     assert center.build(TODAY)["switch"]["problems"] == ["the file is not a version 1 job-switch object"]
+
+
+def test_a_file_name_with_an_impossible_date_is_named_not_skipped():
+    _switch("2026-13-45", SWITCH)
+    got = center.build(TODAY)["switch"]
+    assert got is not None, "a bad file name is a problem to show, not no file"
+    assert got["problems"] == ["job-switch-2026-13-45.json: the date in its name is not a real day, so it is not read"]
+    assert got["ranked"] == [] and got["weeks"] == [] and got["date"] is None
+    _switch("2026-12-02", SWITCH)
+    got = center.build(TODAY)["switch"]
+    assert got["date"] == "2026-12-02" and len(got["ranked"]) == 4, "a good file next to it is still read"
+    assert got["problems"][0].startswith("job-switch-2026-13-45.json:")
+
+
+def test_a_measure_command_must_be_a_careerbrew_command():
+    bad = {"metric": "Mocks passed", "baseline": "0", "target": "3", "pivot": "under 2", "command": "rm -rf ~"}
+    _switch("2026-12-02", {**SWITCH, "measures": [*SWITCH["measures"], bad]})
+    got = center.build(TODAY)["switch"]
+    assert got["plan_problems"] == ["measures[1]: the command is not a careerbrew command"]
+    assert len(got["measures"]) == 2, "the measure still shows, next to its problem"
+
+
+def test_long_remote_and_when_text_keeps_15_words_in_the_table_cell():
+    long = " ".join(f"word{i}" for i in range(40))
+    row = {"company": "Wingtip", "fit": _fit(1, 1), "canada": "yes", "where_remote": long, "when": "Apply in week 3"}
+    _switch("2026-12-02", {"version": 1, "companies": [row]})
+    c = center.build(TODAY)["switch"]["ranked"][0]
+    assert c["where_remote_cell"] == " ".join(f"word{i}" for i in range(15)) + " …"
+    assert c["where_remote"] == long, "the card keeps the whole text"
+    assert c["when_cell"] == c["when"] == "Apply in week 3", "short text is not cut"
+
+
+def test_loop_coverage_and_cited_learning_rules():
+    _switch("2026-12-02", SWITCH)
+    sw = center.build(TODAY)["switch"]
+    assert sw["plan_problems"] == []
+    assert [(c["part"], c["weeks"]) for c in sw["loop_coverage"]] == [("system_design", [1, 3]), ("behavioral", [2]), ("deep_dive", [3])]
+    assert sw["learning_rules"] == [{"rule": "Space each topic over several weeks", "cite": "Cepeda et al. 2006", "source": "https://rules.example.com/spacing"}]
+    _switch(
+        "2026-12-02",
+        {
+            **SWITCH,
+            "loop_coverage": {"system_design": [1, 9], "behavioral": []},
+            "learning_rules": [{"rule": "Retrieve, do not reread", "source": "http://rules.example.com/x"}, {"source": "https://rules.example.com/y"}],
+        },
+    )
+    sw = center.build(TODAY)["switch"]
+    assert sw["plan_problems"] == [
+        "loop_coverage.system_design: week 9 is not in the plan",
+        "loop_coverage: no week drills behavioral (scope and influence)",
+        "loop_coverage: no week drills technical deep dive",
+        "learning_rules[0]: source is missing or not an https link",
+        "learning_rules[1]: rule is missing",
+    ]
+    assert sw["loop_coverage"][0]["weeks"] == [1] and sw["learning_rules"][0]["source"] is None
+    _switch("2026-12-02", {"version": 1, "companies": SWITCH["companies"]})
+    assert center.build(TODAY)["switch"]["plan_problems"] == [], "a file with no weeks yet asks for no coverage"

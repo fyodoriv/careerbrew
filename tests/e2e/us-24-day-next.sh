@@ -22,4 +22,13 @@ cb work feed add "$FIX/feed/next-step-ask.jsonl" >/dev/null
 out="$(cb day next)"
 expect "$out" "Read and respond to this ask (5 min)." "an open ask fits the final 14 minutes"
 refute "$out" "https://example.com/next-step/rollout" "day next does not print the source URL"
+# An interview goal puts study first in the plan, and day next names it (issue #811).
+export CAREERBREW_HOME="$SCRATCH/next-study"
+export CAREERBREW_NOW="2026-10-19T09:00:00"
+CAREERBREW_TEST_OWNER=1 cb goals set "Onsite" --kind interview --date 2026-10-23 >/dev/null
+cb work task "quick tweak" --impact 2 --hours 0.25 >/dev/null
+out="$(cb day next)"
+expect "$out" "Study now" "the plan's first study block comes before a task"
+expect "$out" "careerbrew teach next" "it names the command that gives the study step"
+refute "$out" "Work on t001" "the task waits for the study block"
 echo "ok US-24 day next"

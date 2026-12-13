@@ -173,8 +173,8 @@ fn a_home_used_day_after_day_is_served() {
         assert!(assert_same(&home, args, true, "rust28l-no-python"));
     }
 
-    // What this port could read differently goes to Python.
-    const REFUSED: &[(&str, &[(&str, &str)])] = &[
+    // Since rust-29g a Slack channel and a zone name are served too.
+    const WIDE: &[(&str, &[(&str, &str)])] = &[
         (
             "rust28l-pm-slack",
             &[
@@ -182,6 +182,24 @@ fn a_home_used_day_after_day_is_served() {
                 ("work/tasks.yaml", TASKS),
             ],
         ),
+        (
+            "rust28l-timezone",
+            &[("settings.yaml", "timezone: Etc/UTC\n")],
+        ),
+    ];
+    for &(id, files) in WIDE {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        for args in FORMS {
+            assert!(assert_same(&home, args, true, id));
+        }
+    }
+
+    // What this port could read differently goes to Python.
+    const REFUSED: &[(&str, &[(&str, &str)])] = &[
         (
             "rust28l-ladder",
             &[("settings.yaml", "ladder: synthetic-ladder\n")],
@@ -193,10 +211,6 @@ fn a_home_used_day_after_day_is_served() {
         (
             "rust28l-unknown-key",
             &[("settings.yaml", "synthetic_unknown: 1\n")],
-        ),
-        (
-            "rust28l-timezone",
-            &[("settings.yaml", "timezone: Etc/UTC\n")],
         ),
         (
             "rust28l-int-ratio",
@@ -482,10 +496,15 @@ fn a_home_built_by_the_cli_is_served() {
     }
 
     // A dismissed inbox item changes the signal weights, so the order of
-    // the open questions: Python runs it.
+    // the open questions: served since rust-29g.
     strict(TODAY);
     let home = cli_home("rust28l-cli-dismissed", false, true);
     for args in FORMS {
-        assert_refused(&home, args, "rust28l-cli-dismissed");
+        assert!(assert_same(&home, args, true, "rust28l-cli-dismissed"));
+        assert_eq!(
+            opened(&home, args, true),
+            opened(&home, args, false),
+            "rust28l-cli-dismissed: {args:?} decrypted files"
+        );
     }
 }

@@ -2,6 +2,7 @@
 //! unchanged web UI. Opt-in only: `careerbrew config set web_server native`.
 //! The Python server stays the default.
 
+pub mod actions_run;
 pub mod acts;
 pub mod cases;
 pub mod http;
@@ -12,3 +13,4 @@ pub mod server;
 pub mod token;
 pub mod version;
 pub mod views;
+pub mod work_views;
