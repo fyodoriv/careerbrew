@@ -236,8 +236,8 @@ const VISITS: Visit[] = [
   },
   { view: "Interviews", state: "as seeded", hash: "interviews", ready: heading(/Shared patterns across/), personal: true },
   {
-    view: "Interviews", state: "recording, then a graded voice answer", hash: "interviews", ready: heading(/Shared patterns across/), personal: true,
-    before: (_page, ctx) => ctx.answer("**/api/drill/voice", { transcript: "a test answer", source: "audio", row: { met: [], missed: [], score: 0, rating: "again" }, feedback: ["Score 0%"] }),
+    view: "Interviews", state: "recording, then a proposed voice grade", hash: "interviews", ready: heading(/Shared patterns across/), personal: true,
+    before: (_page, ctx) => ctx.answer("**/api/drill/voice", { transcript: "a test answer", source: "audio", item: "x", met: [], missed: [], recorded: false, feedback: [] }),
     after: async (page, snap) => {
       await page.getByRole("button", { name: "Record answer" }).click();
       await expect(page.getByRole("button", { name: "Stop and grade" })).toBeVisible();
