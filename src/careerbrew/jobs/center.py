@@ -8,7 +8,8 @@ It reads only what careerbrew already keeps in the data folder, so any user gets
 - ranked companies: the tiers you chose in the season strategy (`jobs/strategy.json`), by expected value;
 - latest openings: career-ops evaluation reports (`<data root>/career-ops/reports`), best score first;
 - this week's job news: the newest `out/reports/job-trends-<YYYY-MM-DD>.html` page (any agent or task may write it);
-- the pipeline: the funnel and stage pass rates of `jobs log` (and the Notion import), and each live application;
+- the pipeline: the funnel and stage pass rates of every application (career-ops's tracker, the source of truth,
+  plus `jobs log` and the Notion import; `strategy.application_rows`), and each live application;
 - hours: this week against the planned pace (`jobs search-start`, `jobs hours`, careerbrew's own clocks), and
   income per hour when that metric exists;
 - the next 3 actions, picked from all of the above.
@@ -148,16 +149,17 @@ def _target(today: date) -> dict[str, Any]:
 # ---------- companies and openings ----------
 
 
-def _latest_stage() -> dict[str, dict[str, Any]]:
-    """The newest logged stage per company (casefolded name), from `jobs log` and the Notion import."""
+def _latest_stage(rows: list[dict[str, Any]] | None = None) -> dict[str, dict[str, Any]]:
+    """The newest stage per company (`strategy.company_key`), from the career-ops tracker, `jobs log` and the Notion import.
+    `origin` says which one tracks it, so a follow-up names that tracker's step."""
     latest: dict[str, dict[str, Any]] = {}
-    for r in store.read_jsonl(strategy.applications_path()):
+    for r in strategy.application_rows() if rows is None else rows:
         name = str(r.get("company") or "").strip()
         if not name or r.get("stage") not in strategy.STAGES:
             continue
-        key = name.casefold()
+        key = strategy.company_key(name)
         if key not in latest or str(r.get("at") or "") >= str(latest[key].get("at") or ""):
-            latest[key] = {"company": name, "stage": r["stage"], "at": str(r.get("at") or ""), "tier": r.get("tier")}
+            latest[key] = {"company": name, "stage": r["stage"], "at": str(r.get("at") or ""), "tier": r.get("tier") or (latest.get(key) or {}).get("tier"), "origin": r.get("origin") or "user"}
     return latest
 
 
@@ -180,21 +182,21 @@ def _companies(plan: dict[str, Any], latest: dict[str, dict[str, Any]]) -> tuple
                 "want": r.get("want"),
                 "ev": ev if isinstance(ev, int | float) else None,
                 "url": r.get("url"),
-                "stage": (latest.get(name.casefold()) or {}).get("stage"),
+                "stage": (latest.get(strategy.company_key(name)) or {}).get("stage"),
             }
-            old = rows.get(name.casefold())
+            old = rows.get(strategy.company_key(name))
             if old is None or (row["ev"] or row["want"] or 0) > (old["ev"] or old["want"] or 0):
-                rows[name.casefold()] = row
+                rows[strategy.company_key(name)] = row
     ranked = sorted(rows.values(), key=lambda r: (-(r["ev"] if r["ev"] is not None else (r["want"] or 0)), TIER_ORDER[r["tier"]], r["company"]))
     return ranked[:12], chosen
 
 
-def _openings(today: date) -> dict[str, Any]:
+def _openings(today: date, apps: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """career-ops evaluation reports, best score first. `scanned` is the newest report's file date."""
     folder = career_ops.data_root() / "reports"
     stamps = [f.stat().st_mtime for f in folder.glob("*.md")] if folder.is_dir() else []
     scanned = datetime.fromtimestamp(max(stamps), tz=calendar.local_tz()).date() if stamps else None
-    picked, spent = strategy.chosen(), strategy.used_companies()
+    picked, spent = strategy.chosen(), strategy.used_companies(rows=apps)
     rows = [
         {
             "id": r["id"],
@@ -207,7 +209,7 @@ def _openings(today: date) -> dict[str, Any]:
             "url": r["url"],
             "source": "career-ops",
             "chosen": picked.get(r["id"]),
-            "spent": r["company"].casefold() in spent,
+            "spent": strategy.company_key(r["company"]) in spent,
         }
         for r in career_ops.reports()
         if r["score"] is not None
@@ -618,12 +620,14 @@ def next_actions(c: dict[str, Any], today: date) -> list[dict[str, Any]]:
     if due:
         out.append({"id": f"milestone-{due['id']}", "do": due["label"], "why": f"due in {due['days']} day(s) on the timeline", "command": None, "link": None, "date": due["date"]})
     for app in [a for a in pipe["live"] if a["follow_up"]][:2]:
+        # One tracking step: a career-ops row moves in career-ops (its followup mode), a `jobs log` row in `jobs log`.
+        tracked = app.get("origin") == "career-ops"
         out.append(
             {
                 "id": f"follow-up-{app['company'].casefold()}",
                 "do": f"Follow up with {app['company']}",
                 "why": f"{app['stage']} with no change for {app['quiet_days']} days",
-                "command": f"careerbrew jobs log {app['company']!r} {app.get('tier') or 'target'} <stage>",
+                "command": "careerbrew ops mode followup" if tracked else f"careerbrew jobs log {app['company']!r} {app.get('tier') or 'target'} <stage>",
                 "link": None,
             }
         )
@@ -654,7 +658,8 @@ def build(today: date | None = None) -> dict[str, Any]:
     """Every block of the command center from the data folder; reads only."""
     today = today or _today()
     data = search.compute(today)
-    latest = _latest_stage()
+    apps = strategy.application_rows()
+    latest = _latest_stage(apps)
     plan = store.read_json(paths.data_root() / "jobs" / "strategy.json", {}) or {}
     companies, chosen = _companies(plan, latest)
     out: dict[str, Any] = {
@@ -664,7 +669,7 @@ def build(today: date | None = None) -> dict[str, Any]:
         "companies_chosen": chosen,
         "picked": len(strategy.chosen()),
         "phase": plan.get("phase"),
-        "openings": _openings(today),
+        "openings": _openings(today, apps),
         "news": news(today),
         "switch": switch(today, data["pace"]["cap"]),
         "pipeline": _pipeline(data, latest, today),

@@ -72,7 +72,7 @@ features:
   "mode:scan": {via: mode, extra: "careerbrew ranks the scan's results in its job-switch plan and Command center (jobs strategy, jobs plan)"}
   "mode:text": {via: mode}
   "mode:titles": {via: mode}
-  "mode:tracker": {via: mode, extra: "careerbrew's Command center shows the pipeline next to the plan, hours and weekly measures (jobs week, jobs metric)"}
+  "mode:tracker": {via: mode, extra: "careerbrew reads this tracker (the one place to track an application) for the Command center pipeline, the funnel of jobs week and jobs metric, and the companies spent this season"}
   "mode:training": {via: mode}
   "mode:triage": {via: mode}
   "mode:update": {via: skip, why: "moves the checkout off the pinned release; careerbrew moves the pin in config/career-ops.yaml instead (docs/career-ops.md)"}
@@ -158,7 +158,7 @@ features:
   "script:sync-check": {via: run}
   "script:test:cv-visual": {via: skip, why: "upstream's own visual tests, not a user feature"}
   "script:test:cv-visual:update": {via: skip, why: "upstream's own visual tests, not a user feature"}
-  "script:tracker": {via: run, extra: "careerbrew's Command center shows the pipeline next to the plan, hours and weekly measures (jobs week, jobs metric)"}
+  "script:tracker": {via: run, extra: "careerbrew reads this tracker (the one place to track an application) for the Command center pipeline, the funnel of jobs week and jobs metric, and the companies spent this season"}
   "script:ui": {via: run}
   "script:update": {via: skip, why: "moves the checkout off the pinned release; careerbrew moves the pin in config/career-ops.yaml instead (docs/career-ops.md)"}
   "script:update:check": {via: run}

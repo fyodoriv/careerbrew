@@ -19,6 +19,40 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
   job-switch plan, put the pipeline next to the plan's measures, turn upskill
   gaps into study cards, and check pay against the owner's floor.
 
+## One application tracker
+
+career-ops's tracker (`<data root>/career-ops/data/applications.md`) is the
+one place to track an application (issue 715). Update it through career-ops:
+the `apply` mode's post-apply step, or the `tracker` mode. careerbrew never
+writes it. It reads it, with the status ledger next to it (`status-log.tsv`),
+for three things:
+
+- the funnel of `jobs week` and `jobs metric` (and its pivot lines);
+- the Command center pipeline and its follow-ups;
+- the companies whose loop is spent this season (the strategy and the openings).
+
+`careerbrew jobs log` rows still count. Use them only for a company with no
+career-ops report, such as a referral or a recruiter call.
+
+| career-ops status | careerbrew stage |
+|---|---|
+| Applied | applied |
+| Responded, Assessment | screen (a reply counts as a screen) |
+| Interview | onsite |
+| Offer, Hired | offer |
+| Rejected | rejected |
+| Discarded | withdrawn; left out when the ledger shows it was never applied |
+| Evaluated, Speculative, SKIP | not an application |
+
+Each stage a row reached is dated from the ledger; with no ledger line, the
+row's own date. A row with a report takes the report's company name, so it
+joins the openings by report number. Other rows join by company name, with
+case, spaces and a trailing legal form ignored ("Acme" is "Acme Inc.").
+Code: `career_ops.applications`, `strategy.application_rows`,
+`strategy.company_key`. Tests: `tests/unit/test_issue_715.py`. While a
+tracker exists, the native `jobs week --json` and `jobs metric` hand off to
+Python (rust-28f).
+
 ## The contract (like a lockfile)
 
 | File | What it holds |

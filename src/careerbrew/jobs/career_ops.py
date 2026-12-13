@@ -274,13 +274,114 @@ def parse_tracker(text: str) -> list[dict[str, Any]]:
     return out
 
 
-def tracker(root: Path | None = None) -> list[dict[str, Any]]:
-    """The tracker rows; career-ops reads `data/applications.md` first, then `applications.md`."""
-    base = root or data_root()
+def _tracker_file(base: Path) -> Path | None:
     for f in (base / "data" / "applications.md", base / "applications.md"):
         if f.is_file():
-            return parse_tracker(f.read_text(encoding="utf-8", errors="replace"))
-    return []
+            return f
+    return None
+
+
+def tracker(root: Path | None = None) -> list[dict[str, Any]]:
+    """The tracker rows; career-ops reads `data/applications.md` first, then `applications.md`."""
+    f = _tracker_file(root or data_root())
+    return parse_tracker(f.read_text(encoding="utf-8", errors="replace")) if f else []
+
+
+# career-ops states (`templates/states.yml` at the pin) as careerbrew's stages (`strategy.STAGES`).
+# Evaluated, Speculative and SKIP are not applications, so they map to nothing.
+# A reply counts as a screen: careerbrew's applied-to-screen rate is the reply rate.
+STATE_STAGES = {
+    "applied": "applied",
+    "responded": "screen",
+    "assessment": "screen",
+    "interview": "onsite",
+    "offer": "offer",
+    "hired": "offer",
+    "rejected": "rejected",
+    "discarded": "withdrawn",
+}
+# The English and Spanish aliases of `states.yml`; career-ops's `normalize-statuses` script rewrites the rest.
+STATE_ALIASES = {
+    "sent": "applied",
+    "aplicado": "applied",
+    "aplicada": "applied",
+    "enviada": "applied",
+    "respondido": "responded",
+    "screening": "assessment",
+    "online assessment": "assessment",
+    "online screening": "assessment",
+    "entrevista": "interview",
+    "oferta": "offer",
+    "accepted": "hired",
+    "accept": "hired",
+    "contratado": "hired",
+    "contratada": "hired",
+    "rechazado": "rejected",
+    "rechazada": "rejected",
+    "descartado": "discarded",
+    "descartada": "discarded",
+    "lapsed": "discarded",
+}
+_APPLIED_OR_LATER = {"applied", "screen", "onsite", "offer", "rejected"}
+
+
+def stage(status: str) -> str | None:
+    """Pure: careerbrew's stage for one career-ops status, or None when the row is not an application."""
+    key = " ".join(str(status).replace("*", "").split()).casefold()
+    return STATE_STAGES.get(STATE_ALIASES.get(key, key))
+
+
+def parse_status_log(text: str) -> list[dict[str, str]]:
+    """Pure: career-ops's status ledger (`status-log.tsv`: tracker#, date, from, to, source, note)."""
+    out = []
+    for line in text.splitlines():
+        cells = line.split("\t")
+        if len(cells) >= 4 and cells[0].strip().isdigit():
+            out.append({"num": report_id(cells[0]), "date": cells[1].strip(), "from": cells[2].strip(), "to": cells[3].strip()})
+    return out
+
+
+_REPORT_LINK = re.compile(r"\[#?(\d+)\]|reports/(\d+)-")
+
+
+def applications(root: Path | None = None) -> list[dict[str, Any]]:
+    """The tracker as careerbrew application rows (issue 715): one row per stage a tracker row reached.
+
+    The status ledger next to the tracker dates each stage; the row's own date is the fallback. Each row:
+    `company`, `stage` (a careerbrew stage), `at` (YYYY-MM-DD), `num` (tracker#), `report` (report# or "").
+    A row careerbrew cannot count is left out: not applied yet (Evaluated, Speculative, SKIP, an unknown
+    status), or Discarded when the ledger shows it never reached Applied."""
+    base = root or data_root()
+    f = _tracker_file(base)
+    if f is None:
+        return []
+    ledger: dict[str, list[dict[str, str]]] = {}
+    log = f.parent / "status-log.tsv"
+    if log.is_file():
+        for e in parse_status_log(log.read_text(encoding="utf-8", errors="replace")):
+            ledger.setdefault(e["num"], []).append(e)
+    out: list[dict[str, Any]] = []
+    for r in parse_tracker(f.read_text(encoding="utf-8", errors="replace")):
+        now = stage(str(r.get("status") or ""))
+        if now is None:
+            continue
+        events = sorted(ledger.get(r["num"], []), key=lambda e: e["date"])
+        seen = {s for e in events for s in (stage(e["from"]), stage(e["to"])) if s}
+        if now == "withdrawn" and events and not seen & _APPLIED_OR_LATER:
+            continue  # discarded before it was ever sent: no application
+        link = _REPORT_LINK.search(str(r.get("report") or ""))
+        company = str(r.get("company") or "").strip()
+        base_row = {
+            "company": company if company and company != "?" else f"? #{r['num']}",  # `?`: the agency has not named the employer yet
+            "num": r["num"],
+            "report": report_id(link.group(1) or link.group(2)) if link else "",
+        }
+        rows = [{**base_row, "stage": s, "at": e["date"]} for e in events if (s := stage(e["to"]))]
+        last = max([str(r.get("date") or ""), *(e["date"] for e in events)])
+        if not rows or rows[-1]["stage"] != now:
+            rows.append({**base_row, "stage": now, "at": last})
+        out.extend(rows)
+    return out
 
 
 CALIBRATE_TIMEOUT = 30
