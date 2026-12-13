@@ -92,11 +92,11 @@ expect "$(cb jobs levels)" "exampleco (united-states, software-engineer)" "saved
 
 # 9. Daily scan (issue #644): off by default; turned on, the watcher runs the scan once a day and status shows its counts.
 expect "$(cb ops status)" "daily scan: off" "the daily scan is off by default"
-cb config set jobs_scan_daily true >/dev/null
-cb day watch once >/dev/null
-cb day watch once >/dev/null
-[ "$(grep -cF -- "scan -- --json" "$LOG")" = 1 ] || fail "the daily scan runs once a day"
-st="$(cb ops status)"
+out="$(cb config set jobs_scan_daily true 2>&1)" || fail "config set jobs_scan_daily: $out"
+out="$(cb day watch once 2>&1)" || fail "first watcher cycle: $out"
+out="$(cb day watch once 2>&1)" || fail "second watcher cycle: $out"
+[ "$(grep -cF -- "scan -- --json" "$LOG")" = 1 ] || fail "the daily scan runs once a day: $(cat "$LOG")"
+st="$(cb ops status 2>&1)" || fail "ops status after the scan: $st"
 expect "$st" "daily scan: on" "status says the daily scan is on"
 expect "$st" "ok: 3 new posting(s) passed the filters" "status shows the last scan's new postings"
 expect "$st" "last 7 days: 1 ok, 0 failed" "status counts the ok days"
