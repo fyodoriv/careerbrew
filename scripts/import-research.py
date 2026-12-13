@@ -38,7 +38,6 @@ EXTRA_SOURCES = {
     "sep-expected-utility": {"title": "Stanford Encyclopedia of Philosophy: Normative Theories of Rational Choice: Expected Utility", "url": "https://plato.stanford.edu/entries/rationality-normative-utility/", "kind": "research"},
 }
 RULES = [
-    ("want-learning", "Want weights are refit to your ratings and kept only if rank agreement (Spearman) does not drop.", ["spearman-1904"]),
     ("season-tiers", "Apply to practice companies before target and dream companies; practice loops raise later pass rates.", ["practice-interviews-before-target-companies"]),
     ("one-loop-per-season", "Each company gives about one loop per season; reapply cooldowns are 6-12 months or more, so a used company leaves the plan.", ["company-cooldown-periods"]),
     ("readiness-gates", "Move from practice to target to dream only when drill readiness and practice pass rate clear their gates.", ["practice-interviews-before-target-companies", "retrieval-practice"]),
@@ -135,7 +134,8 @@ def main() -> None:
     extra_dir = ROOT / "knowledge" / "companies-extra"  # batch companies: outside the base set
     ai_file = ROOT / "knowledge" / "research" / "ai-policy-research.yaml"
     ai = yaml.safe_load(ai_file.read_text(encoding="utf-8")) if ai_file.exists() else {}
-    ai_policies = dict((ai or {}).get("ai_policy") or {})
+    base_policies = dict((ai or {}).get("ai_policy") or {})
+    ai_policies = dict(base_policies)  # batch rules only reach batch companies: a base company file never changes
     for extra in sorted((ROOT / "knowledge" / "research").glob("ai-policy-research-*.yaml")):
         for cid, pol in ((yaml.safe_load(extra.read_text(encoding="utf-8")) or {}).get("ai_policy") or {}).items():
             ai_policies.setdefault(cid, pol)
@@ -151,9 +151,12 @@ def main() -> None:
             rp = c["remote_policy"]
             out["remote_policy"] = {"text": rp.get("summary") or rp.get("text", ""), "sources": [sid(x) for x in rp.get("sources", [])] or ids}
         out["loop"] = [{"step": s["step"], "notes": s.get("notes", ""), "sources": [sid(x) for x in s.get("sources", [])] or ids} for s in c["loop"]]
+        if c.get("complete") is True:  # the sources confirm every round; without it the loop is partial (issue #780)
+            out["complete"] = True
         out["company_tips"] = [{"text": t if isinstance(t, str) else t.get("text", ""), "sources": ids} for t in c.get("company_tips", [])]
         out["values_or_principles"] = c.get("values_or_principles", [])
-        pol = ai_policies.get(cid.replace("-", "").replace(" ", "")) or ai_policies.get(cid)
+        policies = base_policies if cid in base_companies else ai_policies
+        pol = policies.get(cid.replace("-", "").replace(" ", "")) or policies.get(cid)
         if pol and pol.get("sources"):
             current_checked["date"] = str(pol.get("checked", current_checked["date"]))
             out["ai_policy"] = {"allowed": pol.get("allowed", "unknown"), "summary": pol.get("summary", ""), "rounds": pol.get("rounds", {}), "checked": current_checked["date"], "sources": [sid(x) for x in pol["sources"]]}

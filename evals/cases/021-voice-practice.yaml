@@ -11,4 +11,11 @@ suite: regression
 skill: careerbrew-interview-drill
 should: act
 cli: ["drill", "speak", "beh-impact-1", "--text", "I decided to add a cache and we cut latency by 40%"]
-expect_regex: "Met: ownership, result"
+expect_regex: "Proposed: ownership, result"
+---
+id: cli-voice-negated-non-answer
+suite: regression
+skill: careerbrew-interview-drill
+should: act
+cli: ["drill", "speak", "arrays-two-pointers-1", "--text", "I don't know. No edge case, no brute force, and no idea of the time complexity."]
+expect_regex: "Proposed: none(.|\\n)*Not recorded"
