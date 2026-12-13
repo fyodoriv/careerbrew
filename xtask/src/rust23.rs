@@ -24,7 +24,9 @@ const CASE_IDS: &[&str] = &[
 ];
 const PRIVATE_MARKERS: &[&str] = &["RUST23CANARYTERM", "rust23-synthetic-token"];
 /// Every float leaf in the printed reports (the voice grades) must match exactly.
-const FLOAT_LEAVES: usize = 12;
+/// 8 since #770: a voice answer is a proposal, so only the confirmed attempt
+/// and the event rows carry a score.
+const FLOAT_LEAVES: usize = 8;
 /// A voice answer saves the card's FSRS state through rust-20's engine. That
 /// crate uses f32, so written FSRS floats use rust-20's registered tolerance.
 /// Printed report floats stay exact.

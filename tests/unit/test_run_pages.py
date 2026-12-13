@@ -334,6 +334,7 @@ def _stub_repo(tmp_path: Path, checkup_sh: str | None = None) -> Path:
 
 def _checkup_sh(repo: Path, tmp_path: Path, extra: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "WRAP_UP_SKILL": str(tmp_path / "none"), "NEW_PROJECT_SKILL": str(tmp_path / "none"), **(extra or {})}
+    env.pop("BASH_ENV", None)  # Keep the synthetic gh first when Bash starts.
     env["PATH"] = f"{tmp_path / 'stub-bin'}{os.pathsep}{env.get('PATH', '')}"
     return subprocess.run(["bash", str(repo / "scripts" / "checkup.sh")], capture_output=True, text=True, env=env, check=False, timeout=120)
 
