@@ -2627,7 +2627,8 @@ passed 6/6 cases with zero violations. The Ubuntu run measured 30 pairs per
 regime. Cold p95 CPU was 1,420,033 µs for Python and 48,062 µs for Rust.
 Warm p95 CPU was 808,652 µs and 46,854 µs. Peak tree RSS was 77,369,344 and
 16,531,456 bytes cold, and 64,327,680 and 16,531,456 bytes warm. The component
-decision was `activate`. [Measurement records](https://github.com/fyodoriv/careerbrew/actions/runs/49061551667).
+decision was `activate`. Fetch the four records with
+`scripts/migration-records.sh fetch 49061551667`.
 
 ### rust-15: Port canonical work-day records and questions
 
