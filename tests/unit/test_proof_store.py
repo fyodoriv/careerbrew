@@ -319,10 +319,60 @@ def test_events_hold_counts_only(monkeypatch, home):
 def test_a_raw_row_on_the_same_source_adds_nothing_to_a_judged_proof():
     ps.save([_proof()], "pass", 1)
     ps.save([_proof(claim="a raw row with other text", status="open", role="")])
-    ps.save([_proof(claim="an older judgment", status="draft", judged_at="2026-12-01T10:00:00+00:00")], "fail", 1)
     (rec,) = ps.load()
     assert (rec["claim"], rec["status"], rec["verdict"]) == (CLAIM, "merged", "pass")
-    assert ps.view("promo")["groups"][0]["rows"][0]["claim"] == CLAIM
+    # An older judgment of another claim is its own proof (#672): it leaves the passed record as it was.
+    ps.save([_proof(claim="an older judgment", status="draft", judged_at="2026-12-01T10:00:00+00:00")], "fail", 1)
+    rec, older = ps.load()
+    assert (rec["claim"], rec["status"], rec["verdict"]) == (CLAIM, "merged", "pass")
+    assert (older["claim"], older["verdict"]) == ("an older judgment", "fail")
+    assert [r["claim"] for g in ps.view("promo")["groups"] for r in g["rows"]] == [CLAIM]
+
+
+LATENCY = "Cut p95 checkout latency by 30%"
+MENTOR = "Mentored two engineers through the cache migration"
+
+
+def _latency_and_mentoring():
+    latency = _proof(claim=LATENCY, role="led", co_owners=[], metric={"value": "30%", "scope": "p95 checkout latency, fixture shop"})
+    mentor = _proof(claim=MENTOR, role="co-led", co_owners=[], metric=None)
+    return latency, mentor
+
+
+def test_two_judged_claims_citing_one_url_stay_two_records_with_their_own_metrics():
+    latency, mentor = _latency_and_mentoring()
+    r = ps.save([latency, mentor], "pass", 1)
+    assert (r["added"], r["merged"]) == (2, 0) and len(set(r["ids"])) == 2
+    by_claim = {rec["claim"]: rec for rec in ps.load()}
+    assert set(by_claim) == {LATENCY, MENTOR}
+    assert by_claim[LATENCY]["metric"] == "30%" and by_claim[LATENCY]["role"] == "led"
+    assert (by_claim[MENTOR]["metric"], by_claim[MENTOR]["metric_scope"], by_claim[MENTOR]["role"]) == ("", "", "co-led")
+    assert by_claim[LATENCY]["key"] == f"url:{PR}" and by_claim[MENTOR]["key"] == f"url:{PR} claim:{ps.norm_claim(MENTOR)}"
+    promo = {g["name"]: [x["claim"] for x in g["rows"]] for g in ps.view("promo")["groups"]}
+    assert promo == {"led": [LATENCY], "co-led": [MENTOR]}
+    # A re-save of either claim lands on its own record, and a raw row for the URL still merges into the judged proof.
+    assert ps.save([latency, mentor], "pass", 1)["unchanged"] == 2
+    raw = _proof(claim="raw PR title", status="open", role="", sources=[{"url": PR, "fetched_at": "2026-12-11T09:00:00+00:00", "snapshot": SNAP + " v2"}])
+    assert ps.save([raw])["merged"] == 1 and len(ps.load()) == 2
+    assert {rec["claim"] for rec in ps.load()} == {LATENCY, MENTOR}
+
+
+def test_a_judged_resave_of_a_corrected_claim_is_the_same_record():
+    pid = ps.save([_proof()], "pass", 1)["ids"][0]
+    ps.correct(pid, "claim", "led the parser rewrite with Sam", "Sam wrote half")
+    r = ps.save([_proof()], "pass", 2)  # the judge saves the old wording again
+    assert r["ids"] == [pid] and len(ps.load()) == 1
+    assert ps.load()[0]["claim"] == "led the parser rewrite with Sam"
+
+
+def test_a_save_that_replaces_the_claim_clears_the_fields_it_left_empty():
+    ps.save([_proof(claim="raw PR title", status="open", role="")])  # a raw row with a metric and co-owners
+    _, mentor = _latency_and_mentoring()
+    assert ps.save([mentor], "pass", 1)["merged"] == 1
+    (rec,) = ps.load()
+    assert (rec["claim"], rec["metric"], rec["metric_scope"], rec["co_owners"]) == (MENTOR, "", "", [])
+    old = {h["field"]: h["old"] for h in rec["history"] if h["kind"] == "merge"}
+    assert old["metric"] == "CPU fell 5%" and old["co_owners"] == ["Sam"]  # nothing is deleted: history keeps it
 
 
 def test_a_resave_with_one_more_or_one_fewer_source_is_the_same_record():

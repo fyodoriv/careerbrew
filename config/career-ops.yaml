@@ -58,6 +58,7 @@ features:
   "mode:latex": {via: mode}
   "mode:latex-tex": {via: mode}
   "mode:master-profile": {via: mode}
+  "mode:onboarding": {via: mode, extra: "careerbrew offers its own profile facts as the starting answers; the writer puts portals.yml under the data root (issue #713)"}
   "mode:oferta": {via: mode, extra: "careerbrew adds levels.fyi bands; the agent compares pay with the US$ floor at a dated FX rate (no code check)"}
   "mode:ofertas": {via: mode}
   "mode:offer-prep": {via: mode, extra: "careerbrew adds levels.fyi bands for the level (jobs levels)"}
@@ -72,7 +73,7 @@ features:
   "mode:scan": {via: mode, extra: "careerbrew ranks the scan's results in its job-switch plan and Command center (jobs strategy, jobs plan)"}
   "mode:text": {via: mode}
   "mode:titles": {via: mode}
-  "mode:tracker": {via: mode, extra: "careerbrew's Command center shows the pipeline next to the plan, hours and weekly measures (jobs week, jobs metric)"}
+  "mode:tracker": {via: mode, extra: "careerbrew reads this tracker (the one place to track an application) for the Command center pipeline, the funnel of jobs week and jobs metric, and the companies spent this season"}
   "mode:training": {via: mode}
   "mode:triage": {via: mode}
   "mode:update": {via: skip, why: "moves the checkout off the pinned release; careerbrew moves the pin in config/career-ops.yaml instead (docs/career-ops.md)"}
@@ -143,7 +144,7 @@ features:
   "script:reposts": {via: run}
   "script:role-clarity": {via: run}
   "script:rollback": {via: skip, why: "undoes `update`, which careerbrew does not run; reinstall the pin with `careerbrew ops install`"}
-  "script:scan": {via: run, extra: "careerbrew ranks the scan's results in its job-switch plan and Command center (jobs strategy, jobs plan)"}
+  "script:scan": {via: run, extra: "careerbrew ranks the scan's results in its job-switch plan and Command center (jobs strategy, jobs plan), and its day watcher runs the scan once a day when jobs_scan_daily is on (ops status shows the last run)"}
   "script:scan:dayforce": {via: run}
   "script:scan:full": {via: run}
   "script:scan:hn": {via: run}
@@ -158,7 +159,7 @@ features:
   "script:sync-check": {via: run}
   "script:test:cv-visual": {via: skip, why: "upstream's own visual tests, not a user feature"}
   "script:test:cv-visual:update": {via: skip, why: "upstream's own visual tests, not a user feature"}
-  "script:tracker": {via: run, extra: "careerbrew's Command center shows the pipeline next to the plan, hours and weekly measures (jobs week, jobs metric)"}
+  "script:tracker": {via: run, extra: "careerbrew reads this tracker (the one place to track an application) for the Command center pipeline, the funnel of jobs week and jobs metric, and the companies spent this season"}
   "script:ui": {via: run}
   "script:update": {via: skip, why: "moves the checkout off the pinned release; careerbrew moves the pin in config/career-ops.yaml instead (docs/career-ops.md)"}
   "script:update:check": {via: run}

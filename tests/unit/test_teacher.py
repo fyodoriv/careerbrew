@@ -239,3 +239,39 @@ def test_today_counts_steps_by_local_day_not_utc_day(home):
     rows = [{"at": t.astimezone(teacher.UTC).isoformat(timespec="seconds"), "kind": "lesson", "outcome": "ok", "seconds": 60, "ref": "", "rules": ""} for t in (late, early)]
     store.append_jsonl(teacher._log_path(), rows)
     assert teacher.summary()["steps"] == 2
+
+
+@pytest.mark.parametrize("tier", ["practice", "target", "dream"])
+def test_resume_application_preserves_the_chosen_tier(job_home, monkeypatch, tier):
+    import shlex
+    from datetime import date
+
+    from careerbrew import cli, store
+    from careerbrew.jobs import center, strategy
+
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-12-01T12:00+00:00")
+    goals.set_upcoming({"kind": "promotion", "title": "Promotion", "minutes_per_day": 60})
+    monkeypatch.setattr(cards, "queue", lambda **kwargs: [])
+    strategy.choose("3", tier)
+    strategy.build()
+    step = teacher.next_step()
+    assert step["kind"] == "resume"
+    teacher.complete(step, {"sent": True})
+    (row,) = store.read_jsonl(strategy.applications_path())
+    assert (row["tier"], row["stage"]) == (tier, "applied")
+    assert any("careerbrew ops mode pdf" in line and "3" in line for line in step["checklist"])
+
+    actions = center.build(date(2026, 12, 8))["next"]
+    follow_up = next(a for a in actions if a["id"] == f"follow-up-{row['company'].casefold()}")
+    args = cli.build_parser().parse_args(shlex.split(follow_up["command"].replace("<stage>", "onsite"))[1:])
+    strategy.log_application(args.company, args.tier, args.stage)
+    assert strategy.pass_rates()[tier] == {"loops": 1, "pass_rate": 1.0}
+
+
+def test_resume_application_rejects_an_invalid_tier_before_writing(home):
+    from careerbrew import store
+    from careerbrew.jobs import strategy
+
+    with pytest.raises(ValueError, match="tier"):
+        strategy.log_application("Example", "applied", "applied")
+    assert store.read_jsonl(strategy.applications_path()) == []
