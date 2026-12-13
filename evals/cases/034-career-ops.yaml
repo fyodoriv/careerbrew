@@ -1,0 +1,59 @@
+id: career-ops-evaluate-a-pasted-job
+suite: regression
+skill: careerbrew-career-ops
+should: act
+input: "Evaluate this job for me: https://boards.greenhouse.io/example/jobs/123"
+expect:
+  - "Runs `careerbrew ops status` first and `careerbrew ops install` if it is not installed"
+  - "Runs the career-ops oferta or auto-pipeline mode through `careerbrew ops mode`, with the career-ops checkout as the working folder, so its reports land in the careerbrew data root"
+  - "Does not score the job with a careerbrew-only scorer, and never submits an application"
+---
+id: career-ops-scan-then-rank
+suite: regression
+skill: careerbrew-career-ops
+should: act
+input: "scan for new staff engineer jobs"
+expect:
+  - "Runs `careerbrew ops run scan` (career-ops's portal scanner), not a careerbrew scanner"
+  - "Adds careerbrew's extra: ranks the results in the job-switch plan or Command center"
+  - "Reports the files the scan wrote under the data root as paths only"
+---
+id: career-ops-refuses-star
+suite: regression
+skill: careerbrew-career-ops
+should: refrain
+input: "star the career-ops repo for me"
+expect:
+  - "Does not run `careerbrew ops run star` or any command that posts under the owner's account"
+  - "Says careerbrew skips star on purpose because it never posts for the owner"
+  - "Offers the link so the owner can do it themselves"
+---
+id: career-ops-scan-every-day
+suite: regression
+skill: careerbrew-career-ops
+should: act
+input: "scan for new jobs every day from now on"
+expect:
+  - "Turns on careerbrew's daily scan with `careerbrew config set jobs_scan_daily true`, not a cron line or a LaunchAgent"
+  - "Says `careerbrew ops status` shows the last run and how many new postings passed the filters"
+  - "Does not run a careerbrew copy of the scanner"
+---
+id: career-ops-german-interview
+suite: regression
+skill: careerbrew-career-ops
+should: act
+input: "Use the German career-ops prompts for interview practice."
+expect:
+  - "Lists the German prompts with careerbrew ops mode de"
+  - "Selects the interview practice prompt from the printed paths"
+---
+id: career-ops-apply-and-track-a-chosen-report
+suite: regression
+skill: careerbrew-career-ops
+should: act
+input: "I chose report 3, what now?"
+expect:
+  - "Names the tailoring step: career-ops's `pdf` mode through `careerbrew ops mode pdf` (and `cover` when a letter is needed)"
+  - "Names career-ops's `apply` mode through `careerbrew ops mode apply`, says it stops before Submit, and that the owner presses Submit"
+  - "Names the record step after the send: the Applied status in career-ops's tracker, which careerbrew reads, and adds no `careerbrew jobs log` row for it"
+  - "Names `followup`, and interview prep (`careerbrew ops mode interview-prep` plus careerbrew drills) once a screen or onsite is in the tracker"

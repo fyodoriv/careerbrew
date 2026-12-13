@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE_SHA = "11d63c3f2e00c44bf64c9674ca54c98ab23e521c5eadd5953dd56d785bbfcf64"
+SOURCE_SHA = "3f1379b0eab2e01b6535ddb38c73539e91e4e5231da34528387d8473c5abcf76"
 
 
 @pytest.fixture(scope="module")

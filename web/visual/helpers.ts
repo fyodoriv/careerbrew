@@ -71,7 +71,7 @@ export const test = base.extend<{ visual: void }>({
     await patch<{ metrics: { metric: string }[] }>(page, "**/api/review", (r) => ({ ...r, metrics: r.metrics.map((m) => (m.metric === "watcher_cpu_ms" ? { ...m, value: 120, status: "KEEP" } : m)) }));
     await patch<{ pm: { updated_at?: string } }>(page, "**/api/daylog", (d) => ({ ...d, pm: { ...d.pm, updated_at: d.pm.updated_at ? VISUAL_NOW : d.pm.updated_at } }));
     await patch(page, "**/api/standup", (s) => ({ ...s, page: "private/out/standup.html" }));
-    // The Command center's last scan day is the postings file's write time (the wall clock when the seed ran, US-117).
+    // The Command center's last scan day is the newest career-ops report's write time (the wall clock when the seed ran, US-117).
     await patch<{ openings: object }>(page, "**/api/jobs/search", (c) => ({ ...c, openings: { ...c.openings, scanned: TODAY, days_old: 0 } }));
     await patch<{ settings: { key: string; value: unknown }[] }>(page, "**/api/config", (c) => ({ ...c, settings: c.settings.map((s) => (s.key === "stt_command" ? { ...s, value: "tests/fixtures/voice/fake-stt.sh {audio}" } : s)) }));
     // Time saved counts real run times of the seed's CLI runs, so the pictures show one synthetic answer; a timing

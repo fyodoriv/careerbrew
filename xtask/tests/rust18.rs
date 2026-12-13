@@ -7,7 +7,13 @@ use std::process::Command;
 fn rust_18_registers_the_release_candidate_and_effective_inputs() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let workspace = std::fs::read_to_string(manifest.parent().unwrap().join("Cargo.toml")).unwrap();
-    assert!(workspace.contains("crates/career"));
+    // A workspace member: named, or under the `crates/*` glob (#350).
+    assert!(workspace.contains("crates/career") || workspace.contains("\"crates/*\""));
+    assert!(manifest
+        .parent()
+        .unwrap()
+        .join("crates/career/Cargo.toml")
+        .is_file());
     let baseline = std::fs::read_to_string(manifest.join("src/baseline.rs")).unwrap();
     assert!(baseline.contains("id: \"rust-18\""));
     assert!(baseline.contains("target/release/career-component"));
@@ -134,6 +140,9 @@ fn rust_18_baseline_verify_measure_and_decide_share_identity() {
             record["violations"][field].as_u64().unwrap() > 0,
             "{plant}: {record}"
         );
+        if plant == "duplicate" {
+            assert!(record["violations"]["contract"].as_u64().unwrap() > 0);
+        }
         let failed = record["failed_cases"].as_array().unwrap();
         assert!(failed.contains(&serde_json::json!(failed_case)));
         let verdict_path = scratch.path().join(format!("decide-{plant}.json"));

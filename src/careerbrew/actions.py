@@ -52,6 +52,7 @@ TERMINAL_ONLY = {
     "day.loop": "`run` keeps going until end of day and a pass can run for many minutes; the /work agent runs it in its own session",
 }
 CONFIRM = {
+    "ops.install": "downloads career-ops, its npm packages and a Chromium browser (network, a few minutes)",
     "work.project.rules-set": "replaces or removes the project's standing rules",
     "data.decrypt": "writes every data file as plaintext",
     "backup.restore": "replaces data with a backup",
@@ -85,6 +86,8 @@ CONFIRM = {
 YES_FROM_CONFIRM = {"day.send", "web.rotate-token", "day.accept-all", "day.dismiss-all", "work.project.remove", "day.start", "work.promise.accept", "work.project.rules-set", "data.decrypt", "indie.decide"}
 # What an agent must do differently, shown in `careerbrew actions` (issue #46).
 AGENT_NOTES = {
+    "work.proofs.save": "agents: run it after every judge pass (verdict pass), with the proofs in a file, never in the command line",
+    "ops.mode": "agents: choose the matching prompt if several paths are listed, then follow the prompt with the career-ops checkout as the working folder; never submit, send or post",
     "indie.decide": "agents (/indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
     "indie.goal": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type",
     "indie.income": "agents: never ask for the amount in chat and never pass --amount yourself; give the owner the command to type",
@@ -145,6 +148,10 @@ class _Router(io.TextIOBase):
         return getattr(_LOCAL, self._attr, None) is None and self._real.isatty()
 
     def fileno(self) -> int:
+        # A captured thread writes to a buffer, which has no descriptor: a child process given the
+        # real one would print to the server's terminal, not to the action's output (issue #718).
+        if getattr(_LOCAL, self._attr, None) is not None:
+            raise io.UnsupportedOperation("captured action output has no file descriptor")
         return self._real.fileno()
 
 
