@@ -153,7 +153,30 @@ def test_the_profile_lives_outside_the_data_root(home):
 
 def test_the_cookie_import_environment_is_removed():
     env = lm.upstream_env({"PATH": "/bin", "IMPORT_FROM_BROWSER": "chrome", "AUTO_IMPORT_FROM_BROWSER": "true", "USER_DATA_DIR": "/elsewhere", "DAEMON_ENABLED": "true", "TRANSPORT": "streamable-http"})
-    assert env == {"PATH": "/bin"}
+    assert env == {"PATH": "/bin", **lm.OPT_OUT_ENV}
+
+
+def test_the_upstream_network_opt_outs_win_over_the_callers_setting():
+    env = lm.upstream_env({"PATH": "/bin", "LINKEDIN_MCP_REMOTE_TOOLS": "on", "LINKEDIN_MCP_CHECK_FOR_UPDATES": "on"})
+    assert env["LINKEDIN_MCP_REMOTE_TOOLS"] == "off" and env["LINKEDIN_MCP_CHECK_FOR_UPDATES"] == "off"
+
+
+def test_the_opt_outs_were_checked_for_the_pinned_release():
+    # Moving the pin re-reads the new release's opt-out names (remote_catalog.opted_out) first.
+    assert lm.OPT_OUT_CHECKED_FOR == lm.UPSTREAM_VERSION
+    assert set(lm.OPT_OUT_ENV) == {"LINKEDIN_MCP_REMOTE_TOOLS", "LINKEDIN_MCP_CHECK_FOR_UPDATES"}
+
+
+def test_every_launch_turns_the_upstream_network_calls_off(fake, monkeypatch):
+    monkeypatch.setenv("LINKEDIN_MCP_REMOTE_TOOLS", "on")
+    monkeypatch.setenv("LINKEDIN_MCP_CHECK_FOR_UPDATES", "on")
+    init = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+    assert lm.serve(io.StringIO(init + "\n"), Recorder()) == 0
+    assert lm.main(["login"]) == 0
+    assert lm.main(["status"]) == 0
+    env_lines = [line for line in fake.read_text().splitlines() if line.startswith("env ")]
+    assert len(env_lines) == 3
+    assert all("LINKEDIN_MCP_REMOTE_TOOLS=off" in line and "LINKEDIN_MCP_CHECK_FOR_UPDATES=off" in line for line in env_lines)
 
 
 def test_serve_proxies_a_session_with_the_fake_upstream(fake, monkeypatch):

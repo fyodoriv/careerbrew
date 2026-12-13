@@ -13,6 +13,8 @@ export FAKE_LINKEDIN_LOG="$LOG" XDG_DATA_HOME="$S/xdg" CAREERBREW_LINKEDIN_MIN_G
 export CAREERBREW_LINKEDIN_UPSTREAM="$PY $ROOT/tests/fixtures/linkedin/fake_upstream.py"
 # The cookie import a stray environment could turn on: careerbrew must remove it.
 export IMPORT_FROM_BROWSER=chrome AUTO_IMPORT_FROM_BROWSER=true
+# The upstream's third-party tool catalog and PyPI update check: careerbrew must keep both off (issue #680).
+export LINKEDIN_MCP_REMOTE_TOOLS=on LINKEDIN_MCP_CHECK_FOR_UPDATES=on
 linkedin() { (cd "$ROOT" && "$PY" -m careerbrew.linkedin_mcp "$@"); }
 
 # 1. One agent session: list, one read call, every write tool, an unknown tool, a batch, an unknown method.
@@ -37,6 +39,7 @@ expect "$log" "--no-auto-import" "serve passes --no-auto-import"
 expect "$log" "--no-daemon" "serve passes --no-daemon"
 expect "$log" "--user-data-dir $S/xdg/careerbrew/linkedin-browser/profile" "serve uses careerbrew's own profile outside the data root"
 expect "$log" "env IMPORT_FROM_BROWSER=<unset> AUTO_IMPORT_FROM_BROWSER=<unset>" "the cookie-import environment is removed"
+expect "$log" "LINKEDIN_MCP_REMOTE_TOOLS=off LINKEDIN_MCP_CHECK_FOR_UPDATES=off" "the upstream's remote catalog and update check are off"
 
 expect "$out" '"called search_jobs"' "an allowed read tool reaches the upstream and answers"
 expect "$log" "call search_jobs" "the upstream saw the allowed call"

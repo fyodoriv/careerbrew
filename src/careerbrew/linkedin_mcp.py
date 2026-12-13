@@ -7,7 +7,8 @@ JSON-RPC method that is not on `ALLOWED_METHODS` is refused. careerbrew drafts; 
 
 The upstream always gets `--no-auto-import` (it never copies a cookie out of the owner's normal
 browser) and `--no-daemon` (the browser lives only while the agent session runs it). Tool calls
-are spaced at least `min_gap()` seconds apart (human pace). The event log gets the tool name and
+are spaced at least `min_gap()` seconds apart (human pace). Its remote tool catalog and update
+check are always off (`OPT_OUT_ENV`), so it talks only to LinkedIn. The event log gets the tool name and
 the verdict only, never arguments or results (docs/observability.md).
 
 Usage (the Agentfile MCP entry starts `serve`; the owner runs `login` once):
@@ -74,6 +75,13 @@ ALLOWED_METHODS = frozenset({"initialize", "ping", "tools/list", "tools/call"})
 # Environment the upstream reads that could undo a fixed flag (cookie import, profile, daemon).
 SCRUBBED_ENV = ("IMPORT_FROM_BROWSER", "AUTO_IMPORT_FROM_BROWSER", "USER_DATA_DIR", "DAEMON_ENABLED", "TRANSPORT")
 FIXED_FLAGS = ("--no-auto-import", "--no-daemon")
+# The upstream's own network calls besides LinkedIn, turned off on every launch (issue #680): the
+# remote tool catalog (a GET to a third-party host whose User-Agent names the OS, CPU and Python,
+# and whose signed text would reach the agent) and the PyPI update check. Set after the caller's
+# environment, so a caller's `on` cannot undo them. Checked against `remote_catalog.opted_out` in
+# OPT_OUT_CHECKED_FOR; moving UPSTREAM_VERSION re-checks these names, then moves that pin too.
+OPT_OUT_ENV = {"LINKEDIN_MCP_REMOTE_TOOLS": "off", "LINKEDIN_MCP_CHECK_FOR_UPDATES": "off"}
+OPT_OUT_CHECKED_FOR = "4.31.0"
 DEFAULT_MIN_GAP = 3.0  # seconds between two tool calls
 
 READ_ONLY = "careerbrew blocks this LinkedIn tool: careerbrew is read-only on LinkedIn. It drafts; you send from LinkedIn yourself."
@@ -119,6 +127,7 @@ def upstream_env(base: dict[str, str] | None = None) -> dict[str, str]:
     env = dict(os.environ if base is None else base)
     for key in SCRUBBED_ENV:
         env.pop(key, None)
+    env.update(OPT_OUT_ENV)
     return env
 
 
