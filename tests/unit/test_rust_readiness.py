@@ -7,6 +7,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+# A hang guard, not a speed check (issue #668): each script ran in 0.3 to 2 s
+# alone at load 128, but timed out at 10 s in a fast gate shared with five others.
+SCRIPT_SECONDS = 120
 
 
 def executable(path, body):
@@ -42,7 +45,7 @@ def installed(tmp_path):
 
 def check(installed, **overrides):
     repo, _, _, env = installed
-    return subprocess.run(["/bin/bash", "scripts/rust-readiness.sh"], cwd=repo, env={**env, **overrides}, capture_output=True, text=True, timeout=10)
+    return subprocess.run(["/bin/bash", "scripts/rust-readiness.sh"], cwd=repo, env={**env, **overrides}, capture_output=True, text=True, timeout=SCRIPT_SECONDS)
 
 
 def test_matching_installation(installed):
@@ -123,13 +126,13 @@ def test_setup_checks_before_fetch_and_keeps_skip(installed):
     executable(repo / "scripts/install-launcher.sh", "exit 0")
     for skip in ("0", "1"):
         log.unlink(missing_ok=True)
-        result = subprocess.run(["/bin/bash", "scripts/setup.sh"], cwd=repo, env={**env, "SETUP_SKIP_DEPS": skip}, capture_output=True, text=True, timeout=10)
+        result = subprocess.run(["/bin/bash", "scripts/setup.sh"], cwd=repo, env={**env, "SETUP_SKIP_DEPS": skip}, capture_output=True, text=True, timeout=SCRIPT_SECONDS)
         assert result.returncode == 0, result.stdout + result.stderr
         calls = log.read_text().splitlines()
         assert calls.index("rustc -Vv") < calls.index("cargo fetch") if skip == "0" else "cargo fetch" not in calls
     executable(tools / "rustc", 'echo "release: 1.98.0"')
     log.unlink()
-    result = subprocess.run(["/bin/bash", "scripts/setup.sh"], cwd=repo, env=env, capture_output=True, text=True, timeout=10)
+    result = subprocess.run(["/bin/bash", "scripts/setup.sh"], cwd=repo, env=env, capture_output=True, text=True, timeout=SCRIPT_SECONDS)
     assert result.returncode == 1
     assert "cargo fetch" not in (log.read_text() if log.exists() else "")
 
@@ -146,7 +149,7 @@ def test_setup_fetch_uses_only_verified_cargo(installed, ready):
     env["PATH"] = f"{decoy}:{env['PATH']}"
     if not ready:
         executable(tools / "rustc", 'echo "release: 1.98.0"')
-    result = subprocess.run(["/bin/bash", "scripts/setup.sh"], cwd=repo, env=env, capture_output=True, text=True, timeout=10)
+    result = subprocess.run(["/bin/bash", "scripts/setup.sh"], cwd=repo, env=env, capture_output=True, text=True, timeout=SCRIPT_SECONDS)
     calls = log.read_text().splitlines() if log.exists() else []
     assert result.returncode == (0 if ready else 1), result.stdout + result.stderr
     assert not any(line.startswith("decoy ") for line in calls)
@@ -158,7 +161,7 @@ def test_doctor_uses_same_readiness(installed):
     repo, tools, log, env = installed
     # Other health checks fail safely in this tiny repository.
     executable(tools / "rustc", 'echo "release: 1.98.0"')
-    result = subprocess.run(["/bin/bash", "scripts/doctor.sh"], cwd=repo, env=env, capture_output=True, text=True, timeout=15)
+    result = subprocess.run(["/bin/bash", "scripts/doctor.sh"], cwd=repo, env=env, capture_output=True, text=True, timeout=SCRIPT_SECONDS)
     assert result.returncode == 1
     assert "Rust compiler release" in result.stdout
 
@@ -224,7 +227,7 @@ def doctor_routing_observation(installed):
         env=env,
         capture_output=True,
         text=True,
-        timeout=15,
+        timeout=SCRIPT_SECONDS,
     )
     lines = log.read_text().splitlines() if log.exists() else []
     events = [json.loads(line) for line in lines if line.startswith("{")]
