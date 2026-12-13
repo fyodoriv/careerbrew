@@ -2296,6 +2296,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given an install, when an agent follows a mode from `careerbrew ops mode <name>` in a shell with no `CAREER_OPS_ROOT`, then career-ops still writes its reports under `<data root>/career-ops`: install writes the checkout's `.career-ops-data` marker with that path, `ops status --json` reports `data_marker`, and `ops mode` restores a missing or stale marker (test: `test_install_writes_the_data_root_marker_so_agent_modes_find_it_without_the_env_var`).
   - Given an install, when I run `careerbrew ops run <script>`, then npm runs that script in the pinned checkout with `CAREER_OPS_ROOT` set to `<data root>/career-ops`; an unknown script or one that posts for me (`star`, `manifesto`) is refused before npm runs (tests: `test_run_passes_the_script_to_npm_with_the_careerbrew_data_root`, `test_run_refuses_unknown_and_skipped_scripts_before_calling_npm`).
   - Given a URL file path, absolute or relative to my current folder, `ops run liveness --file <file>` checks those URLs (the guides write it to `<data root>/career-ops/liveness-urls.txt` and delete it after the run) and passes through the verdict exit code (test: `test_liveness_file_is_relative_to_the_caller`).
+  - Given a fresh install with no `portals.yml`, when I run `careerbrew ops mode onboarding`, then it prints upstream's `modes/_onboarding.md` and the data root its writer puts `portals.yml` in; other `modes/_*.md` context files stay refused (tests: `test_the_onboarding_mode_is_reachable_and_other_shared_context_is_not`, issue #713).
   - Given an install, when I run `ops.run` from the web Actions view, then its output shows the script's own stdout and stderr and its exit code, not only the exit code; in a terminal the script keeps the real terminal (tests: `test_a_web_run_of_ops_run_shows_the_scripts_output_and_keeps_its_exit_code`, `test_a_terminal_run_lets_the_child_keep_the_real_stdout`).
   - Given a newer career-ops release with a new feature, when the weekly drift job runs, then it files one task issue to map it (test: `test_the_drift_workflow_compares_the_latest_release_with_the_lock`).
   - Given my own levels.fyi sign-in token, when I run `careerbrew jobs levels <company>`, then careerbrew fetches that company's level pay through levels.fyi's official MCP and saves it for career-ops's offer modes; with no token it names `careerbrew secret set levels-fyi` and calls nothing, and with no company it shows the saved bands (tests: `test_jobs_levels_fetches_and_shows_a_companys_level_pay`, `test_jobs_levels_without_a_sign_in_asks_for_one_and_calls_nothing`).
@@ -2305,7 +2306,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 | Case | Test | Log event |
 |---|---|---|
-| coverage, install, run, mode, refusals, drift, levels.fyi pay bands | `tests/e2e/us-126-career-ops.sh` | `cli.run` |
+| coverage, install, run, mode, onboarding with no `portals.yml`, refusals, drift, levels.fyi pay bands | `tests/e2e/us-126-career-ops.sh` | `cli.run` |
 
 ## US-127: Move a multi-repo plan with one agent worker per host
 
