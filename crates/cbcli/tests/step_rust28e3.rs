@@ -51,6 +51,8 @@ const REVIEWS: (&str, &str) = (
         "{\"card\": \"c2\", \"rating\": \"good\", \"at\": \"2026-11-17T08:00:00+00:00\"}\n",
     ),
 );
+/// Issue 835: three loops, one passed. Sample Corp was rejected before any
+/// interview, so it is no loop; the Notion import's `rejected` is one.
 const APPLICATIONS: (&str, &str) = (
     "jobs/applications.jsonl",
     concat!(
@@ -59,6 +61,7 @@ const APPLICATIONS: (&str, &str) = (
         "{\"company\": \"Example Shop\", \"tier\": \"practice\", \"stage\": \"onsite\", \"at\": \"2026-11-12T10:00:00+00:00\", \"origin\": \"user\"}\n",
         "{\"company\": \"Example Tools\", \"tier\": \"practice\", \"stage\": \"screen\", \"at\": \"2026-11-14T10:00:00+00:00\", \"origin\": \"user\"}\n",
         "{\"company\": \"Sample Corp\", \"tier\": \"practice\", \"stage\": \"rejected\", \"at\": \"2026-11-15T10:00:00+00:00\", \"origin\": \"user\"}\n",
+        "{\"company\": \"Sample Labs\", \"tier\": \"practice\", \"stage\": \"rejected\", \"at\": \"2026-11-16T10:00:00+00:00\", \"origin\": \"notion\"}\n",
     ),
 );
 const INBOX: (&str, &str) = (

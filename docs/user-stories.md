@@ -159,7 +159,8 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Acceptance criteria**:
   - Given career-ops evaluation reports, when I run `jobs strategy`, then each company sits in exactly one tier and the current phase is marked.
   - Given readiness below the gate, when I ask about dream companies, then the plan keeps me in practice.
-  - Given a company whose loop I already used, when the plan rebuilds, then that company is listed as used this season.
+  - Given a company whose loop I already used (it reached a screen or a later stage), when the plan rebuilds, then that company is listed as used this season.
+  - Given a company that rejected my application before any interview, or one I withdrew from before any interview, when the plan rebuilds, then the company stays in its tier, is not listed as used, and counts as no loop in the pass rates (issue 835).
 - **Metric**: share of dream applications sent with readiness >= 0.8. **Target**: 100%.
 - **Skill**: `skills/careerbrew-job-hunt`
 - **Web views**: Job hunt

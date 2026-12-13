@@ -16,4 +16,13 @@ expect "$(cat "$plan")" "## Dream companies" "plan has tiers"
 expect "$(cat "$plan")" "| Example Shop |" "the chosen company is in the plan"
 dups="$(cb jobs strategy --json | python3 -c 'import json,sys; t=json.load(sys.stdin)["tiers"]; c=[r["company"] for v in t.values() for r in v]; print(len(c)-len(set(c)))')"
 [ "$dups" = 0 ] || fail "a company appears in two tiers"
+# Issue 835: a rejection before any interview spends no loop; a rejection after a screen does.
+cb jobs log "Example Shop" dream applied >/dev/null
+cb jobs log "Example Shop" dream rejected >/dev/null
+expect "$(cb jobs strategy)" "tiers: dream=1" "a resume rejection keeps the chosen company in its tier"
+expect "$(cat "$plan")" "| Example Shop |" "a resume rejection keeps the company in the plan"
+cb jobs log "Example Shop" dream screen >/dev/null
+cb jobs log "Example Shop" dream rejected >/dev/null
+expect "$(cb jobs strategy)" "tiers: dream=0" "a rejection after a screen spends the company's loop"
+refute "$(cat "$plan")" "| Example Shop |" "a company whose loop is spent leaves the plan"
 echo "ok US-04 strategy"

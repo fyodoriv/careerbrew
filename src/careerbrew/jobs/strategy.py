@@ -57,6 +57,7 @@ def log_application(company: str, tier: str, stage: str) -> None:
 
 
 COOLDOWN_DAYS = 365  # reapply cooldowns are 6-12 months (rule one-loop-per-season); use the long end
+INTERVIEW_STAGES = ("screen", "onsite", "offer")  # a company uses its loop when it reaches one of these (issue 835)
 
 
 _LEGAL = re.compile(r"[\s,]+(?:inc|incorporated|llc|ltd|limited|corp|corporation|co|company|gmbh|ag|sa|plc|bv|oy|ab|pty)\.?$")
@@ -84,30 +85,49 @@ def application_rows() -> list[dict[str, Any]]:
     return rows
 
 
+def _interviewed(row: dict[str, Any]) -> bool:
+    """True when the row shows an interview: a screen or a later stage. A `rejected` row from the Notion import
+    counts too: its stage map sends a resume rejection to `applied`, so its `rejected` always follows an interview."""
+    return row["stage"] in INTERVIEW_STAGES or (row["stage"] == "rejected" and row.get("origin") == "notion")
+
+
 def used_companies(at: datetime | None = None, rows: list[dict[str, Any]] | None = None) -> set[str]:
-    """Companies (by `company_key`) whose loop is spent: any stage past `applied` within the cooldown."""
+    """Companies (by `company_key`) whose loop is spent: an interview stage, or the rejection or withdrawal that
+    ends an interview loop, within the cooldown. A rejection or withdrawal with no interview stage before it in
+    the same application closes an application, not a loop (issue 835)."""
     at = at or calendar.now_utc()
     since = (at - timedelta(days=COOLDOWN_DAYS)).isoformat()
     out: set[str] = set()
-    for row in application_rows() if rows is None else rows:
+    in_loop: set[str] = set()
+    for row in sorted(application_rows() if rows is None else rows, key=lambda r: str(r.get("at") or "")):
+        key = company_key(row["company"])
+        spends = _interviewed(row) or (row["stage"] != "applied" and key in in_loop)
+        if row["stage"] in INTERVIEW_STAGES:
+            in_loop.add(key)
+        else:
+            in_loop.discard(key)  # `applied` starts a new application; a rejection or withdrawal ends the loop
         when = str(row.get("at") or "")
-        if row["stage"] != "applied" and when and when >= since[: len(when)]:  # no date: never block forever
-            out.add(company_key(row["company"]))
+        if spends and when and when >= since[: len(when)]:  # no date: never block forever
+            out.add(key)
     return out
 
 
 def pass_rates(rows: list[dict[str, Any]] | None = None) -> dict[str, dict[str, float]]:
-    """Per tier: loops (companies past 'applied') and pass rate (reached onsite or offer)."""
+    """Per tier: loops (companies that reached an interview stage) and pass rate (reached onsite or offer).
+    A company rejected or withdrawn before any interview is no loop (issue 835)."""
     latest: dict[str, dict[str, Any]] = {}
     reached: dict[str, set[str]] = defaultdict(set)
+    looped: set[str] = set()
     for row in application_rows() if rows is None else rows:
         key = company_key(row["company"])
         if row.get("tier") or key not in latest:  # a tracker row with no chosen tier keeps the logged tier
             latest[key] = row
         reached[key].add(row["stage"])
+        if _interviewed(row):
+            looped.add(key)
     out: dict[str, dict[str, float]] = {}
     for tier in BASE_P_OFFER:
-        comps = [c for c, r in latest.items() if r["tier"] == tier and reached[c] - {"applied"}]
+        comps = [c for c, r in latest.items() if r["tier"] == tier and c in looped]
         passed = [c for c in comps if reached[c] & {"onsite", "offer"}]
         out[tier] = {"loops": len(comps), "pass_rate": round(len(passed) / len(comps), 3) if comps else 0.0}
     return out

@@ -564,28 +564,39 @@ fn median(values: &mut [Num]) -> Option<Num> {
     })
 }
 
-/// `strategy.pass_rates()["practice"]`, None when no loop.
+/// `strategy._interviewed`: a screen or a later stage, or a `rejected` row
+/// from the Notion import (issue 835).
+fn interviewed(row: &Pairs, stage: &str) -> bool {
+    matches!(stage, "screen" | "onsite" | "offer")
+        || (stage == "rejected"
+            && matches!(get(row, "origin"), Some(Canon::Str(origin)) if origin == "notion"))
+}
+
+/// `strategy.pass_rates()["practice"]`, None when no loop. A company
+/// rejected or withdrawn before any interview is no loop (issue 835).
 fn practice_pass_rate(rows: &[Pairs]) -> Option<Option<Num>> {
-    let mut latest: Vec<(String, String, Vec<String>)> = Vec::new();
+    let mut latest: Vec<(String, String, Vec<String>, bool)> = Vec::new();
     for row in rows {
         let company = str_of(row, "company")?.to_owned();
         let stage = str_of(row, "stage")?.to_owned();
         let tier = str_of(row, "tier")?.to_owned();
-        match latest.iter_mut().find(|(c, _, _)| *c == company) {
+        let looped = interviewed(row, &stage);
+        match latest.iter_mut().find(|(c, _, _, _)| *c == company) {
             Some(slot) => {
                 slot.1 = tier;
                 slot.2.push(stage);
+                slot.3 |= looped;
             }
-            None => latest.push((company, tier, vec![stage])),
+            None => latest.push((company, tier, vec![stage], looped)),
         }
     }
     let comps: Vec<_> = latest
         .iter()
-        .filter(|(_, tier, reached)| tier == "practice" && reached.iter().any(|s| s != "applied"))
+        .filter(|(_, tier, _, looped)| tier == "practice" && *looped)
         .collect();
     let passed = comps
         .iter()
-        .filter(|(_, _, reached)| reached.iter().any(|s| s == "onsite" || s == "offer"))
+        .filter(|(_, _, reached, _)| reached.iter().any(|s| s == "onsite" || s == "offer"))
         .count();
     Some((!comps.is_empty()).then(|| Num::Float(round(passed as f64 / comps.len() as f64, 3))))
 }

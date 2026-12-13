@@ -61,6 +61,28 @@ Code: `career_ops.applications`, `strategy.application_rows`,
 tracker exists, the native `jobs week --json` and `jobs metric` hand off to
 Python (rust-28f).
 
+A company uses its interview loop for the season only when it reached a
+screen or a later stage (issue 835). The rule is the same for the tracker and
+for `jobs log`:
+
+- **Rejected or Discarded before any interview** (a resume rejection, an
+  automatic rejection, a stale application): the application is closed. The
+  company stays in your tiers and in the suggestions, and the pass rates count
+  no loop for it.
+- **Rejected or Discarded after Responded, Assessment, Interview or Offer**:
+  the loop is spent. The company is hidden for 365 days from that last row,
+  and the pass rates count one loop.
+
+careerbrew reads the earlier stage from the status ledger, so set each stage
+through career-ops when it happens. A hand-edited row that goes straight to
+Rejected shows no interview, so it counts as closed, not as a loop. The rule
+reads rows by company, in date order: a rejection ends the newest interview
+stage of that company, unless an `applied` row came between them. One
+exception: the Notion import already sends a resume rejection to `applied`,
+so its `rejected` rows always count as a loop. Code: `strategy.used_companies`,
+`strategy.pass_rates`, `strategy.INTERVIEW_STAGES`. Tests:
+`tests/unit/test_issue_835.py`.
+
 ## First install and language prompts
 
 Install Git and Node (which includes npm) before running `careerbrew ops install`.
