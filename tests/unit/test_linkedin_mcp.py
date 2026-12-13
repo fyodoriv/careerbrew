@@ -16,7 +16,9 @@ import pytest
 from careerbrew import linkedin_mcp as lm
 from careerbrew import machine
 
-FAKE = Path(__file__).resolve().parents[1] / "fixtures" / "linkedin" / "fake_upstream.py"
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "linkedin"
+FAKE = FIXTURES / "fake_upstream.py"
+CONVERSATION_READERS = ("get_inbox", "get_conversation", "search_conversations")
 CANARY = "CANARY-LINKEDIN-ARG-7Q"
 
 
@@ -45,10 +47,43 @@ def fake(tmp_path, monkeypatch):
 
 
 def test_the_lists_match_the_pinned_release_and_never_overlap():
-    assert len(lm.ALLOWED_TOOLS) == 13
+    assert len(lm.ALLOWED_TOOLS) == 11
     assert not lm.ALLOWED_TOOLS & lm.BLOCKED_TOOLS
     assert {"send_message", "reply_to_conversation", "connect_with_person", "submit_easy_apply", "save_job", "dismiss_job"} <= lm.BLOCKED_TOOLS
     assert lm.UPSTREAM_VERSION.count(".") == 2 and "latest" not in lm.UPSTREAM_VERSION
+
+
+def _recorded() -> dict:
+    return json.loads((FIXTURES / f"tools-list-{lm.UPSTREAM_VERSION}.json").read_text(encoding="utf-8"))
+
+
+def test_every_allowed_tool_is_read_only_in_the_pinned_release():
+    """Issue #679: a pin move needs a new recorded tool list, and every allowed read tool must carry readOnlyHint there."""
+    recorded = _recorded()
+    assert recorded["upstream"] == lm.UPSTREAM_PACKAGE and recorded["version"] == lm.UPSTREAM_VERSION
+    annotations = {t["name"]: t.get("annotations", {}) for t in recorded["tools"]}
+    assert lm.ALLOWED_TOOLS <= annotations.keys(), "an allowed tool is missing from the pinned release"
+    read_only = {name for name, a in annotations.items() if a.get("readOnlyHint") is True}
+    assert lm.ALLOWED_TOOLS - lm.SESSION_TOOLS <= read_only
+    assert lm.SESSION_TOOLS <= lm.ALLOWED_TOOLS
+
+
+def test_every_tool_the_pinned_release_marks_as_changing_state_is_blocked_by_name():
+    """A tool without readOnlyHint (session tools aside) gets the read-only refusal, not just the hidden one."""
+    changes = {t["name"] for t in _recorded()["tools"] if t.get("annotations", {}).get("readOnlyHint") is not True} - lm.SESSION_TOOLS
+    assert {"get_conversation", "search_conversations"} <= changes
+    assert changes <= lm.BLOCKED_TOOLS
+
+
+@pytest.mark.parametrize("name", CONVERSATION_READERS)
+def test_a_conversation_reader_that_marks_messages_read_is_refused(name):
+    """Issue #679: these click-visit inbox rows, and LinkedIn marks a visited row as read."""
+    assert name not in lm.ALLOWED_TOOLS
+    proxy, client, upstream = _proxy()
+    proxy.from_client(_call(5, name, {"keywords": "recruiter", "linkedin_username": "synthetic-person", "thread_id": "2-SYNTHETIC"}))
+    assert upstream.getvalue() == ""
+    (answer,) = client.messages()
+    assert answer["id"] == 5 and answer["error"]["message"] == lm.READ_ONLY
 
 
 def test_a_tool_list_keeps_only_the_allowlist():
@@ -83,7 +118,7 @@ def test_every_write_tool_is_refused_before_the_upstream(name):
     assert CANARY not in client.getvalue()
 
 
-@pytest.mark.parametrize("name", ["brand_new_write_tool", "get_feed", "get_inbox", "", None, 5, "SEND_MESSAGE"])
+@pytest.mark.parametrize("name", ["brand_new_write_tool", "get_feed", "search_posts", "", None, 5, "SEND_MESSAGE"])
 def test_an_unknown_tool_is_hidden_and_refused(name):
     proxy, client, upstream = _proxy()
     proxy.from_client(json.dumps({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": name}}))
@@ -190,16 +225,20 @@ def test_serve_proxies_a_session_with_the_fake_upstream(fake, monkeypatch):
         json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
         _call(3, "search_jobs", {"keywords": "synthetic"}),
         _call(4, "send_message"),
+        _call(5, "get_conversation", {"linkedin_username": "synthetic-person"}),
     ]
     out = Recorder()
     assert lm.serve(io.StringIO("\n".join(lines) + "\n"), out) == 0
     by_id = {m["id"]: m for m in out.messages()}
-    assert {t["name"] for t in by_id[2]["result"]["tools"]} == lm.ALLOWED_TOOLS
+    listed = by_id[2]["result"]["tools"]
+    assert {t["name"] for t in listed} == lm.ALLOWED_TOOLS
+    assert all(t["annotations"].get("readOnlyHint") is True for t in listed if t["name"] not in lm.SESSION_TOOLS)
     assert by_id[3]["result"]["content"][0]["text"] == "called search_jobs"
     assert "read-only" in by_id[4]["error"]["message"]
+    assert "read-only" in by_id[5]["error"]["message"]
     log = fake.read_text()
     assert "--no-auto-import" in log and "IMPORT_FROM_BROWSER=<unset>" in log
-    assert "call search_jobs" in log and "call send_message" not in log
+    assert "call search_jobs" in log and "call send_message" not in log and "call get_conversation" not in log
 
 
 def _read_line(stream, seconds: float) -> str | None:
