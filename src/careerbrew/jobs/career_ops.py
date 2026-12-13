@@ -281,7 +281,15 @@ def mode_file(name: str) -> Path:
 
 _HEAD = re.compile(r"^#\s+(?:[^:\n—–]*:\s*)?(.+?)\s+[—–]\s+(.+?)\s*$")
 _FIELD = re.compile(r"^\*\*(Date|URL|Score|Decision):\*\*\s*(.+?)\s*$")
-_SCORE = re.compile(r"(\d+(?:\.\d+)?)\s*/\s*5")
+# A dot or a comma is the decimal mark: career-ops writes `4,2/5` in its nl, de and fr modes (issue 832).
+# The number must not follow a digit or a mark, so `4,2/5` never reads as `2/5`.
+_SCORE = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)?)\s*/\s*5(?!\d)")
+
+
+def _score(value: object) -> float | None:
+    """Pure: the score out of 5 in a report line or tracker cell, or None when it has none."""
+    s = _SCORE.search(str(value))
+    return float(s.group(1).replace(",", ".")) if s else None
 
 
 def report_id(value: str) -> str:
@@ -302,8 +310,7 @@ def parse_report(name: str, text: str) -> dict[str, Any] | None:
         elif f := _FIELD.match(line):
             key, value = f.group(1).lower(), f.group(2)
             if key == "score":
-                s = _SCORE.search(value)
-                row["score"] = float(s.group(1)) if s else None
+                row["score"] = _score(value)
             else:
                 row[key] = value
     # The report can quote the job description before its final Machine Summary.
@@ -347,8 +354,7 @@ def parse_tracker(text: str) -> list[dict[str, Any]]:
         if not str(row.get("num", "")).strip().lstrip("#").isdigit():
             continue
         row["num"] = report_id(row["num"])
-        s = _SCORE.search(str(row.get("score", "")))
-        row["score"] = float(s.group(1)) if s else None
+        row["score"] = _score(row.get("score", ""))
         out.append(row)
     return out
 

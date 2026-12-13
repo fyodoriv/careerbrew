@@ -61,6 +61,11 @@ Code: `career_ops.applications`, `strategy.application_rows`,
 tracker exists, the native `jobs week --json` and `jobs metric` hand off to
 Python (rust-28f).
 
+A score is read as career-ops wrote it, in any of its languages: `4.2/5` and
+`4,2/5` (the nl, de and fr spelling) are both 4.2. A report or tracker score
+with no `N/5` reads as no score. The strategy's Want is the score times 20
+(issue 832). Code: `career_ops._score`. Tests: `tests/unit/test_career_ops.py`.
+
 ## First install and language prompts
 
 Install Git and Node (which includes npm) before running `careerbrew ops install`.

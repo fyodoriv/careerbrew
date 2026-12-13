@@ -346,6 +346,18 @@ def test_reports_read_number_company_role_and_score_from_career_ops_reports():
     assert cops.parse_report("004-x.md", "**Score:** N/A\n") is None, "a report needs a company"
 
 
+@pytest.mark.parametrize(
+    ("score", "want"),
+    [("4.2/5", 4.2), ("4,2/5", 4.2), ("3,9 / 5", 3.9), ("2,5/5", 2.5), ("**4,6/5**", 4.6), ("4/5", 4.0), ("N/A", None), ("4.2/50", None)],
+)
+def test_a_decimal_comma_score_reads_as_career_ops_wrote_it(score, want):
+    """Issue 832: career-ops writes `4,2/5` in its nl, de and fr modes; reading it as 2/5 sank a strong job to practice."""
+    row = cops.parse_report("004-x.md", f"# Evaluation: Synthetic Co — Staff Engineer\n\n**Score:** {score}\n")
+    assert row is not None and row["score"] == want
+    tracked = cops.parse_tracker(f"| # | Company | Score |\n|---|---|---|\n| 4 | Synthetic Co | {score} |\n")
+    assert tracked[0]["score"] == want
+
+
 def test_padding_is_not_identity_for_report_and_tracker_numbers():
     assert cops.report_id("007") == cops.report_id("7") == cops.report_id("#7") == "7"
 
