@@ -9,7 +9,11 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
 
 - **Installs one pinned release** outside the repo: `careerbrew ops install`.
   - Code: `~/.local/share/careerbrew/career-ops/<tag>-<commit 12>` (or `CAREERBREW_CAREER_OPS_DIR`).
-  - Data: `<data root>/career-ops`, through career-ops's own `CAREER_OPS_ROOT`.
+  - Data: `<data root>/career-ops`. Install writes career-ops's own marker file,
+    `<code>/.career-ops-data`, with that path. career-ops reads it whenever no
+    `CAREER_OPS_ROOT` is set, so every mode and script an agent runs writes
+    there, even in a fresh shell. `careerbrew ops mode` rewrites a missing or
+    stale marker, and `careerbrew ops run` also sets `CAREER_OPS_ROOT`.
   - It refuses a checkout at any other commit, needs Node 22.13 or newer, and
     turns off career-ops's community asks (`data/.community-asks/off`).
 - **Runs every feature** of that release:
@@ -58,8 +62,8 @@ Run these once, on the personal machine, before the first scan.
    `modes/_onboarding.md`). It runs `node doctor.mjs --json --init-templates`,
    asks for your target titles and countries, and runs `node onboard-write.mjs`,
    which writes `portals.yml` (the job-board list the scan reads) and
-   `config/profile.yml`. With `CAREER_OPS_ROOT` set as the command prints, both
-   files land in `<data root>/career-ops`. Do not run doctor's
+   `config/profile.yml`. The checkout's `.career-ops-data` marker sends both
+   files to `<data root>/career-ops`. Do not run doctor's
    `cp templates/portals.example.yml portals.yml` fix: from the code folder it
    copies the file outside the data root. Done means
    `uv run careerbrew ops run doctor -- --json` reports `"onboardingNeeded": false`
