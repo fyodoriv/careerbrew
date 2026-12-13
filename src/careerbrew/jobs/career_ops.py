@@ -170,6 +170,9 @@ def install(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
     """Fetch the pinned commit, refuse any other commit, install its npm deps, and turn off its community asks."""
     m = manifest()
     h = home(m)
+    for tool, package in (("git", "git"), ("npm", "node")):
+        if not shutil.which(tool):
+            raise CareerOpsError(f"career-ops needs {tool}. Run `brew install {package}`, then `careerbrew ops install` again")
     nv = node_version(runner)
     if not nv or nv < MIN_NODE:
         raise CareerOpsError(f"career-ops needs Node {MIN_NODE[0]}.{MIN_NODE[1]} or newer; found {nv and '.'.join(map(str, nv))}. Install it (brew install node) and run `careerbrew ops install` again")
@@ -263,8 +266,23 @@ def _has_descriptor(stream: Any) -> bool:
     return True
 
 
+def mode_files(name: str) -> list[Path]:
+    """Resolve a named mode or list the runnable prompts in a language set."""
+    m = manifest()
+    language = m["features"].get(f"lang:{name}")
+    if not isinstance(language, dict) or language.get("via") != "mode":
+        return [mode_file(name)]
+    checkout = _require_installed(m)
+    write_marker(checkout)
+    directory = checkout / "modes" / name
+    prompts = sorted(p for p in directory.rglob("*.md") if p.is_file() and p.name != "README.md" and not p.name.startswith("_"))
+    if not prompts:
+        raise CareerOpsError(f"{directory} has no prompts; run `careerbrew ops install`")
+    return prompts
+
+
 def mode_file(name: str) -> Path:
-    """The prompt file an agent reads to run one career-ops mode (modes are agent workflows, not programs)."""
+    """Resolve the prompt for a named career-ops mode."""
     m = manifest()
     entry = m["features"].get(f"mode:{name}")
     if not isinstance(entry, dict) or entry.get("via") == "skip":

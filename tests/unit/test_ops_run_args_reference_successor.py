@@ -1,4 +1,4 @@
-"""The ops-run-args successor makes `ops.run`'s pass-through `args` optional and many-valued in the frozen proof-store-v15 reference (issue #698).
+"""The ops-run-args successor makes `ops.run`'s pass-through `args` optional and many-valued in the frozen ops-install-v16 reference (issue #698).
 
 argparse.REMAINDER was read as required and single-valued, so a web run of `ops.run` with no arguments, or with
 several, failed before npm ran. Only those two fields of that one argument change; every other action is
@@ -12,8 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "xtask/tests/fixtures/capture"
 PINS = {
-    "actions-reference-proof-store-v15.json": "2ae9c3ea64a01ee6f6a8b0344acd2b2824c7e3847cbc0e59a49cd0bf4dc7f915",
-    "http-reference-proof-store-v15.json": "ca4b0a9e02dc47530cf0df324956a489e7c784831a624bf18322fe9c26fbd8d1",
+    "actions-reference-ops-install-v16.json": "9b3dfe19ad2342f3271a05566d7f285e430cbbc523df8c26a260c9b298747867",
+    "http-reference-ops-install-v16.json": "8941f54f6ce4d91de9dbbacd1d4436105b513ed8ab0ba92fbb450c533d45b0e9",
 }
 
 
@@ -21,14 +21,14 @@ def _load(name):
     return json.loads((FIXTURES / name).read_text())
 
 
-def test_the_v15_references_stay_byte_identical():
+def test_the_v16_references_stay_byte_identical():
     for name, expected in PINS.items():
         assert hashlib.sha256((FIXTURES / name).read_bytes()).hexdigest() == expected
 
 
 def test_the_successor_only_changes_the_ops_run_args_argument():
-    old = _load("actions-reference-proof-store-v15.json")
-    new = _load("actions-reference-ops-run-args-v16.json")
+    old = _load("actions-reference-ops-install-v16.json")
+    new = _load("actions-reference-ops-run-args-v17.json")
     assert [a["name"] for a in new] == [a["name"] for a in old]
     changed = [(o, n) for o, n in zip(old, new, strict=True) if o != n]
     assert [n["name"] for _, n in changed] == ["ops.run"]
@@ -41,9 +41,9 @@ def test_the_successor_only_changes_the_ops_run_args_argument():
 
 
 def test_http_successor_changes_only_the_two_catalog_answers():
-    new_actions = _load("actions-reference-ops-run-args-v16.json")
-    old_http = _load("http-reference-proof-store-v15.json")
-    new_http = _load("http-reference-ops-run-args-v16.json")
+    new_actions = _load("actions-reference-ops-run-args-v17.json")
+    old_http = _load("http-reference-ops-install-v16.json")
+    new_http = _load("http-reference-ops-run-args-v17.json")
     assert len(old_http) == len(new_http)
     for index, (before, after) in enumerate(zip(old_http, new_http, strict=True)):
         if index in (0, 4):
@@ -60,4 +60,4 @@ def test_the_live_catalog_equals_the_ops_run_args_successor(tmp_path, monkeypatc
 
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
     live = json.loads(json.dumps(actions.catalog()))
-    assert live == _load("actions-reference-ops-run-args-v16.json")
+    assert live == _load("actions-reference-ops-run-args-v17.json")

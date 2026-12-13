@@ -26,7 +26,7 @@
    "day.loop": "`run` keeps going until end of day and a pass can run for many minutes; the /work agent runs it in its own session"
   },
   "confirm": {
-   "ops.install": "downloads career-ops and its npm packages (network, about 15 s)",
+   "ops.install": "downloads career-ops, its npm packages and a Chromium browser (network, a few minutes)",
    "work.project.rules-set": "replaces or removes the project's standing rules",
    "data.decrypt": "writes every data file as plaintext",
    "backup.restore": "replaces data with a backup",
@@ -70,7 +70,7 @@
   ],
   "agent_notes": {
    "work.proofs.save": "agents: run it after every judge pass (verdict pass), with the proofs in a file, never in the command line",
-   "ops.mode": "agents: read the printed mode file and follow it with the career-ops checkout as the working folder; never submit, send or post",
+   "ops.mode": "agents: choose the matching prompt if several paths are listed, then follow the prompt with the career-ops checkout as the working folder; never submit, send or post",
    "indie.decide": "agents (/indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
    "indie.goal": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type",
    "indie.income": "agents: never ask for the amount in chat and never pass --amount yourself; give the owner the command to type",
@@ -9067,7 +9067,7 @@
    ],
    "ui": true,
    "terminal_only": null,
-   "confirm": "downloads career-ops and its npm packages (network, about 15 s)",
+   "confirm": "downloads career-ops, its npm packages and a Chromium browser (network, a few minutes)",
    "agent_note": null
   },
   {
@@ -9166,7 +9166,7 @@
   {
    "name": "ops.mode",
    "command": "careerbrew ops mode",
-   "help": "print the prompt file of one career-ops agent mode (oferta, deep, interview-prep, ...) for the agent to follow",
+   "help": "print the prompt path for a career-ops mode or list the prompts for a language",
    "args": [
     {
      "name": "name",
@@ -9182,7 +9182,7 @@
    "ui": true,
    "terminal_only": null,
    "confirm": null,
-   "agent_note": "agents: read the printed mode file and follow it with the career-ops checkout as the working folder; never submit, send or post"
+   "agent_note": "agents: choose the matching prompt if several paths are listed, then follow the prompt with the career-ops checkout as the working folder; never submit, send or post"
   },
   {
    "name": "peer.status",
@@ -9885,7 +9885,7 @@
   "career gain add": "usage: careerbrew career gain add [-h] --stage\n                                  {reply,screen,round-passed,offer,staff-evidence}\n                                  --tool\n                                  {careerbrew,agentbrew,dotfiles,tasks-md}\n                                  --how HOW --evidence EVIDENCE --spend-usd\n                                  SPEND_USD [--day DAY] [--json]\n\noptions:\n  -h, --help            show this help message and exit\n  --stage {reply,screen,round-passed,offer,staff-evidence}\n  --tool {careerbrew,agentbrew,dotfiles,tasks-md}\n  --how HOW             how the tool led to it, one line (stays in your\n                        private data; judges never see it)\n  --evidence EVIDENCE   a public PR or commit URL, an event id\n                        (event:<name>@<ts>), or a drill score id\n                        (drill:<item>@<at>)\n  --spend-usd SPEND_USD\n                        the month's tool spend in USD (over 100: the gain does\n                        not count)\n  --day DAY             the day of the gain, YYYY-MM-DD (default today)\n  --json\n",
   "career gain judge": "usage: careerbrew career gain judge [-h] [--json] [id]\n\npositional arguments:\n  id\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "career gains": "usage: careerbrew career gains [-h]\n                               [--tool {careerbrew,agentbrew,dotfiles,tasks-md}]\n                               [--confirmed] [--since SINCE] [--json]\n\noptions:\n  -h, --help            show this help message and exit\n  --tool {careerbrew,agentbrew,dotfiles,tasks-md}\n  --confirmed           only gains the judges confirmed\n  --since SINCE         gains on or after this day, YYYY-MM-DD\n  --json\n",
-  "ops": "usage: careerbrew ops [-h] {install,status,coverage,run,mode} ...\n\npositional arguments:\n  {install,status,coverage,run,mode}\n    install             clone the pinned career-ops release outside the repo,\n                        check its commit, install its npm packages; its data\n                        goes in <data root>/career-ops\n    status              the pinned release, whether it is installed at that\n                        commit, Node, and where code and data live\n    coverage            how many career-ops features careerbrew maps\n                        (config/career-ops.yaml) against the pinned feature\n                        list, or a checkout's\n    run                 run one career-ops npm script on your careerbrew data\n                        (for example scan, tracker, liveness, pdf, doctor)\n    mode                print the prompt file of one career-ops agent mode\n                        (oferta, deep, interview-prep, ...) for the agent to\n                        follow\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "ops": "usage: careerbrew ops [-h] {install,status,coverage,run,mode} ...\n\npositional arguments:\n  {install,status,coverage,run,mode}\n    install             clone the pinned career-ops release outside the repo,\n                        check its commit, install its npm packages; its data\n                        goes in <data root>/career-ops\n    status              the pinned release, whether it is installed at that\n                        commit, Node, and where code and data live\n    coverage            how many career-ops features careerbrew maps\n                        (config/career-ops.yaml) against the pinned feature\n                        list, or a checkout's\n    run                 run one career-ops npm script on your careerbrew data\n                        (for example scan, tracker, liveness, pdf, doctor)\n    mode                print the prompt path for a career-ops mode or list\n                        the prompts for a language\n\noptions:\n  -h, --help            show this help message and exit\n",
   "ops install": "usage: careerbrew ops install [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "ops status": "usage: careerbrew ops status [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "ops coverage": "usage: careerbrew ops coverage [-h] [--checkout CHECKOUT] [--write-lock]\n                               [--json]\n\noptions:\n  -h, --help           show this help message and exit\n  --checkout CHECKOUT  a career-ops checkout to read features from (default:\n                       the pinned feature list)\n  --write-lock         write the checkout's features to config/career-ops-\n                       features.txt (when moving the pin)\n  --json\n",

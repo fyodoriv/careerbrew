@@ -38,6 +38,13 @@ use std::path::{Path, PathBuf};
 /// `crates/cbcli/tests/step_rust28e3.rs`.
 pub const COMMANDS: &[&str] = &["metrics.weekly"];
 
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-28e3",
+    commands: COMMANDS,
+    run,
+};
+
 /// `strategy.CORE_TOPICS`.
 const CORE_TOPICS: &[&str] = &["data structures", "system design", "behavioral"];
 

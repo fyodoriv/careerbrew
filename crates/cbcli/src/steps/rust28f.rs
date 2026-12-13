@@ -41,6 +41,13 @@ pub const COMMANDS: &[&str] = &[
     "jobs.plan",
 ];
 
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-28f",
+    commands: COMMANDS,
+    run,
+};
+
 const BASELINE_HOURS: f64 = 234.0;
 const BASELINE_WEEKS: f64 = 39.0;
 const TARGET_FACTOR: f64 = 3.0;
