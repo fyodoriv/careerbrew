@@ -123,20 +123,6 @@ fn terminal(flag: Option<&str>, own: bool) -> bool {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn the_console_script_flag_wins_over_the_binarys_own_stdout() {
-        for own in [false, true] {
-            assert!(super::terminal(Some("1"), own));
-            assert!(!super::terminal(Some("0"), own));
-            assert_eq!(super::terminal(None, own), own);
-            assert_eq!(super::terminal(Some(""), own), own);
-            assert_eq!(super::terminal(Some("yes"), own), own);
-        }
-    }
-}
-
 /// One step's handlers.
 pub struct Step {
     pub id: &'static str,
@@ -373,4 +359,18 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     let step = STEPS.iter().find(|step| step.commands.contains(&name))?;
     let ctx = Ctx { env, root, reg };
     Some((step.run)(name, &parsed, &ctx).unwrap_or_else(|| refuse(name)))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_console_script_flag_wins_over_the_binarys_own_stdout() {
+        for own in [false, true] {
+            assert!(super::terminal(Some("1"), own));
+            assert!(!super::terminal(Some("0"), own));
+            assert_eq!(super::terminal(None, own), own);
+            assert_eq!(super::terminal(Some(""), own), own);
+            assert_eq!(super::terminal(Some("yes"), own), own);
+        }
+    }
 }
