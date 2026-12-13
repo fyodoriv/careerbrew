@@ -69,7 +69,8 @@ One week covers all three parts of the staff+ loop. Mix them across the week; do
 
 - Days 1 to 3 need an item of one part. `drill next` and `drill session` cannot pick one: they give due reviews first, then a new item in your weakest topic.
 - Find the day's ids with `careerbrew drill list` (the first column).
-- `drill speak` prints the question, then grades your answer. Use `--text "<answer>"` when you have no microphone.
+- `drill speak` prints the question, then proposes a grade for your answer. Use `--text "<answer>"` when you have no microphone.
+- The proposal is a keyword match: a cue you negate ("no edge case") does not count, and a hyphen matches a space. It still misses some paraphrases, so nothing is recorded until you check it: run the `drill answer` line it prints, with the criteria you really met. In the web app, tick them and press **Record grade**.
 - To grade yourself, run `careerbrew drill answer <id> --met <criterion,ids>` instead.
 
 Self-test methods (retrieval, spacing) rank highest in Dunlosky et al. 2013. `careerbrew jobs plan` (US-116) schedules these drills, timed mocks, and the weekly calibration over the 13-week search.

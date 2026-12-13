@@ -689,8 +689,8 @@ def search_week(got: dict[str, Any]) -> Run:
         )
     )
     r.done.append(Item(f"Practice: drill score {v['drill-score']:.0%} (14 days), card retention {v['card-retention']:.0%} (30 days)", id="practice", command="careerbrew drill progress"))
-    for w in got["weeks"]:
-        r.done.append(Item(f"Week {w['week']} from {w['from']}: {w['hours']} h", id=f"week-{w['week']}", evidence=f"{w['applied']} applied, {w['screen']} screen, {w['onsite']} onsite, {w['offer']} offer"))
+    week_columns = ("week", "from", "hours", "applied", "screen", "onsite", "offer")
+    r.tables.append(Table("Weekly activity", ["Week", "From", "Logged hours", "Applied", "Screens", "Onsites", "Offers"], [[str(w[k]) for k in week_columns] for w in got["weeks"]]))
     for line in got["lines"]:
         if line["tripped"]:
             r.blockers.append(Item(f"Pivot line crossed: {line['id']}", id=f"line-{line['id']}", why=line["rule"], command="careerbrew jobs plan"))
@@ -707,12 +707,16 @@ def search_week(got: dict[str, Any]) -> Run:
 
 def search_plan(plan: dict[str, Any]) -> Run:
     """The dated job-search plan (US-116): one item per week with its phase, hours and outcome; steps on the page."""
-    r = Run("job-search-plan", "Job search plan: 3x faster than the last search")
+    r = Run("job-search-plan", "Job search plan")
+    rows = []
     for w in plan["weeks"]:
         steps = "; ".join(f"{s['do']} ({s['hours']:g} h: {s['command']})" for s in w["steps"])
-        r.done.append(Item(f"Week {w['week']} ({w['from']} to {w['to']}): {w['phase']}, {w['hours']:g} h", id=f"week-{w['week']}", evidence=w["outcome"], detail=steps))
+        rows.append([str(w["week"]), f"{w['from']} to {w['to']}", w["phase"], f"{w['hours']:g}", w["outcome"], steps])
+    r.tables.append(Table("Planned weeks", ["Week", "Dates", "Phase", "Planned hours", "Goal", "Steps"], rows))
     first = plan["weeks"][0]
     r.next.extend(Item(s["do"], id=f"step-{i}", command=s["command"]) for i, s in enumerate(first["steps"], 1))
+    if not first["steps"]:
+        r.next.append(Item("Open Job search → Command center for the weekly tasks and checkpoints", id="strategy", command="careerbrew open"))
     _cap(r)
     pct = plan["change_pct"]
     r.counts = {"weeks": len(plan["weeks"]), "hours": plan["total_hours"], "max_week_hours": plan["max_week_hours"]}
