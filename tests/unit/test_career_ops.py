@@ -298,3 +298,26 @@ def test_calibrate_is_none_without_career_ops_data_and_on_a_failed_or_slow_run(t
     assert cops.calibrate(lambda cmd, **kw: SimpleNamespace(returncode=1, stdout="")) is None
     good = json.dumps({"verdict": {"kind": "separating"}, "bands": [{"interviewRate": 20}, {"interviewRate": 45}]})
     assert cops.score_separation(cops.calibrate(lambda cmd, **kw: SimpleNamespace(returncode=0, stdout=good))) == 25.0
+
+
+@pytest.mark.parametrize(("tool", "package"), [("git", "git"), ("npm", "node")])
+def test_install_names_the_missing_tool_before_creating_checkout(tmp_path, monkeypatch, tool, package):
+    checkout = tmp_path / "checkout"
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(checkout))
+    monkeypatch.setattr(cops.shutil, "which", lambda name: None if name == tool else "/bin/" + name)
+    monkeypatch.setattr(cops, "node_version", lambda runner: cops.MIN_NODE)
+    with pytest.raises(cops.CareerOpsError, match=rf"{tool}.*brew install {package}"):
+        cops.install(lambda *args, **kwargs: pytest.fail("started a subprocess"))
+    assert not checkout.exists()
+
+
+def test_each_reachable_mode_opens_its_prompts(tmp_path, monkeypatch):
+    root = _checkout(tmp_path, [], ["oferta", "de/angebot"])
+    (root / "modes/de/interview").mkdir()
+    (root / "modes/de/interview/practice.md").touch()
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(root))
+    features = cops.upstream_features(root)
+    opened = {f: cops.mode_files(f.split(":", 1)[1]) for f in features}
+    assert len(opened) == cops.coverage(features, cops.manifest())["reachable"]
+    assert opened["lang:de"] == [root / "modes/de/angebot.md", root / "modes/de/interview/practice.md"]
+    assert all(path.is_file() for paths in opened.values() for path in paths)
