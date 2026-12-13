@@ -106,7 +106,8 @@ impl<'a> Store<'a> {
         };
         !matches!(
             first.as_os_str().to_str(),
-            Some("logs" | "out" | ".edit" | "plugins")
+            // career-ops (issue #712): the career-ops engine reads and writes its folder directly.
+            Some("logs" | "out" | ".edit" | "plugins" | "career-ops")
         ) && relative
             .file_name()
             .is_some_and(|name| name != ".plaintext")
@@ -127,9 +128,20 @@ impl<'a> Store<'a> {
             return Ok(Some(raw));
         }
         let key = self.key(create_key)?;
+        if self.terms_file(path) {
+            return open_terms(&key, &raw).map(Some);
+        }
         Ok(Some(
             crate::open(Some(&key), &raw).map_err(|_| StoreError::Vault)?,
         ))
+    }
+
+    /// The data root's `sensitive-terms.txt`, as Python's `store._terms_file`
+    /// tells it apart (issue #786).
+    fn terms_file(&self, path: &Path) -> bool {
+        path.file_name().is_some_and(|name| name == TERMS_FILE)
+            && path.parent().and_then(|parent| parent.canonicalize().ok())
+                == self.root.canonicalize().ok()
     }
 
     pub fn read_text(
@@ -156,7 +168,11 @@ impl<'a> Store<'a> {
         file.read_to_end(&mut raw)?;
         if raw.starts_with(crate::MAGIC) {
             let key = self.key(create_key)?;
-            raw = crate::open(Some(&key), &raw).map_err(|_| StoreError::Vault)?;
+            raw = if self.terms_file(path) {
+                open_terms(&key, &raw)?
+            } else {
+                crate::open(Some(&key), &raw).map_err(|_| StoreError::Vault)?
+            };
         }
         String::from_utf8(raw).map_err(|_| StoreError::Utf8)
     }
@@ -360,6 +376,66 @@ fn jsonl_text(rows: &[Canon]) -> Result<String, StoreError> {
     Ok(out)
 }
 
+const TERMS_FILE: &str = "sensitive-terms.txt";
+
+/// Python's `store._canonical`: a URL-safe base64 text with its padding at
+/// the end only, as Fernet writes a token.
+fn canonical(token: &[u8]) -> bool {
+    let pads = token.iter().rev().take_while(|&&b| b == b'=').count();
+    token.len().is_multiple_of(4)
+        && pads <= 2
+        && token[..token.len() - pads]
+            .iter()
+            .all(|&b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// Python's `store._terms_text` for the terms file: plain text appended after
+/// the sealed part counts, so a name added with `>>` is never dropped.
+fn open_terms(key: &str, raw: &[u8]) -> Result<Vec<u8>, StoreError> {
+    let body = &raw[crate::MAGIC.len()..];
+    let whole = || crate::open(Some(key), raw).map_err(|_| StoreError::Vault);
+    if canonical(body) {
+        return whole().or_else(|error| appended(key, body).ok_or(error));
+    }
+    appended(key, body).map_or_else(whole, Ok)
+}
+
+/// Python's `store._appended`: the sealed text and the bytes after it. A
+/// Fernet token holds 57 + 16k bytes, so only those lengths are tried,
+/// longest first; the token's MAC proves which one is the sealed part.
+fn appended(key: &str, body: &[u8]) -> Option<Vec<u8>> {
+    let mut lengths = Vec::new();
+    for k in 0usize.. {
+        let n = 4 * (57 + 16 * k).div_ceil(3);
+        if n >= body.len() {
+            break;
+        }
+        lengths.push(n);
+    }
+    for &n in lengths.iter().rev() {
+        let head = &body[..n];
+        if !canonical(head) {
+            continue;
+        }
+        let mut sealed = crate::MAGIC.to_vec();
+        sealed.extend_from_slice(head);
+        let Ok(mut text) = crate::open(Some(key), &sealed) else {
+            continue;
+        };
+        let tail = &body[n..];
+        if !(text.is_empty()
+            || text.ends_with(b"\n")
+            || tail.starts_with(b"\n")
+            || tail.starts_with(b"\r"))
+        {
+            text.push(b'\n');
+        }
+        text.extend_from_slice(tail);
+        return Some(text);
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -516,7 +592,54 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    #[test]
+    fn career_ops_files_stay_plaintext() {
+        let root = scratch("career-ops");
+        let path = root.join("career-ops/reports/001-synthetic.md");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let keys = |_: bool| Ok(KEY.to_owned());
+        let store = Store::new(&root, true, &keys);
+        assert!(!store.sealable(&path));
+        store.write_text(&path, "plain").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"plain");
+        assert!(store.sealable(&root.join("career-ops-notes.md")));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     fn int_for_test(value: i64) -> Canon {
         Canon::Int(BigInt::from(value))
+    }
+
+    #[test]
+    fn an_appended_term_in_the_sealed_terms_file_counts_as_python_reads_it() {
+        // Issue #786: `init` seals the terms file and the CLI says to add names
+        // to it. A padded token ("") and an unpadded one (41 bytes) both keep
+        // the appended line; any other sealed file reads as before.
+        for (n, seed) in ["", "# names that must never leave careerbrew\n"]
+            .iter()
+            .enumerate()
+        {
+            let root = scratch(&format!("terms-{n}"));
+            std::fs::create_dir_all(&root).unwrap();
+            let keys = |_: bool| Ok(KEY.to_owned());
+            let store = Store::new(&root, true, &keys);
+            let path = root.join("sensitive-terms.txt");
+            store.write_text(&path, seed).unwrap();
+            let raw = std::fs::read(&path).unwrap();
+            assert_eq!(raw.ends_with(b"="), seed.is_empty());
+            let mut appended = raw.clone();
+            appended.extend_from_slice(b"Zorblax\n");
+            std::fs::write(&path, &appended).unwrap();
+            let text = store.read_text(&path, None, true).unwrap().unwrap();
+            assert_eq!(text, format!("{seed}Zorblax\n"));
+            assert_eq!(store.read_text_nofollow(&path, true).unwrap(), text);
+            let other = root.join("notes.txt");
+            store.write_text(&other, "").unwrap();
+            let mut tail = std::fs::read(&other).unwrap();
+            tail.extend_from_slice(b"tail\n");
+            std::fs::write(&other, tail).unwrap();
+            assert_eq!(store.read_text(&other, None, true).unwrap().unwrap(), "");
+            std::fs::remove_dir_all(root).unwrap();
+        }
     }
 }

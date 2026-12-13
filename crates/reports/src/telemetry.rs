@@ -69,7 +69,8 @@ fn has(set: &[&str], value: &str) -> bool {
 }
 
 fn planted() -> bool {
-    std::env::var("CAREERBREW_RUST24_PLANT").as_deref() == Ok("allowlist")
+    // Only the synthetic driver can turn this on (`crate::plant`).
+    crate::plant::current() == Some(crate::plant::Plant::Allowlist)
 }
 
 /// `telemetry._string_ok`: the value that may leave for one string field.
