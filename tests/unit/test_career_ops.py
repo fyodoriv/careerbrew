@@ -20,7 +20,7 @@ def _checkout(tmp_path: Path, scripts: list[str], modes: list[str]) -> Path:
     (root / "package.json").write_text(json.dumps({"scripts": {s: "node x.mjs" for s in scripts}}))
     for m in modes:
         (root / "modes" / f"{m}.md").write_text(f"# Mode: {m}\n")
-    for f in ("_shared.md", "README.md", "interview/README.md"):
+    for f in ("_shared.md", "_onboarding.md", "README.md", "interview/README.md"):
         (root / "modes" / f).write_text("x\n")
     (root / "modes" / "interview" / "practice.md").write_text("x\n")
     (root / "modes" / "regional" / "eu-swe.md").write_text("x\n")
@@ -50,9 +50,35 @@ def test_features_are_scripts_routable_modes_and_language_sets_not_shared_contex
         "mode:eu-swe",
         "mode:interview/practice",
         "mode:oferta",
+        "mode:onboarding",
         "script:scan",
         "script:tracker",
     ]
+
+
+def test_the_onboarding_mode_is_reachable_and_other_shared_context_is_not(tmp_path, monkeypatch):
+    # Issue #713: upstream's first-run mode is `modes/_onboarding.md`; it writes portals.yml,
+    # without which the first scan fails. `_shared.md` and the rest of `_*.md` stay context.
+    root = _checkout(tmp_path, [], [])
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(root))
+    assert cops.manifest()["features"]["mode:onboarding"]["via"] == "mode"
+    assert "mode:onboarding" in cops.locked_features()
+    assert cops.mode_file("onboarding") == root / "modes" / "_onboarding.md"
+    for name in ("_onboarding", "_shared", "shared"):
+        with pytest.raises(cops.CareerOpsError, match="not a career-ops mode"):
+            cops.mode_file(name)
+
+
+def test_the_first_run_guides_name_the_onboarding_mode_and_never_the_template_copy():
+    # Issue #713: the runbook went from intake straight to scan, and doctor's own fix
+    # (`cp templates/portals.example.yml portals.yml`) lands outside the data root.
+    root = Path(__file__).resolve().parents[2]
+    runbook = (root / "docs" / "career-ops.md").read_text()
+    assert runbook.index("ops mode intake") < runbook.index("ops mode onboarding") < runbook.index("ops run scan`, then")
+    for rel in ("docs/career-ops.md", "skills/careerbrew-career-ops/SKILL.md"):
+        text = (root / rel).read_text()
+        assert "careerbrew ops mode onboarding" in text, rel
+        assert "<data root>/career-ops" in text, rel
 
 
 def test_a_new_upstream_feature_is_reported_unmapped_and_a_dropped_one_stale():

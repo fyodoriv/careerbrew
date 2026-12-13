@@ -28,6 +28,9 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
 
 A feature is an npm script (`script:scan`), a routable mode (`mode:oferta`,
 `mode:interview/practice`, `mode:eu-swe`) or a language mode set (`lang:de`).
+Upstream's `modes/_*.md` files are shared context, not modes, with one
+exception: `_onboarding.md` is the first-run mode and is routed as
+`mode:onboarding` (`PRIVATE_MODES` in `src/careerbrew/jobs/career_ops.py`).
 
 `careerbrew ops coverage` compares the two files. It exits 1 on an unmapped,
 stale or invalid feature. `tests/unit/test_career_ops.py` runs it in the gate.
@@ -50,23 +53,35 @@ Run these once, on the personal machine, before the first scan.
    `uv run careerbrew ops mode intake` prints its prompt. It reads the
    documents locally and proposes edits to `config/profile.yml`, `cv.md` and
    `modes/_profile.md`. It writes nothing until you approve each item.
-5. Set the search target in `config/profile.yml`. For fully remote roles at
+5. Ask your agent to follow the `onboarding` mode:
+   `uv run careerbrew ops mode onboarding` prints its prompt (upstream
+   `modes/_onboarding.md`). It runs `node doctor.mjs --json --init-templates`,
+   asks for your target titles and countries, and runs `node onboard-write.mjs`,
+   which writes `portals.yml` (the job-board list the scan reads) and
+   `config/profile.yml`. With `CAREER_OPS_ROOT` set as the command prints, both
+   files land in `<data root>/career-ops`. Do not run doctor's
+   `cp templates/portals.example.yml portals.yml` fix: from the code folder it
+   copies the file outside the data root. Done means
+   `uv run careerbrew ops run doctor -- --json` reports `"onboardingNeeded": false`
+   (issue #713).
+6. Set the search target in `config/profile.yml`. For fully remote roles at
    companies that hire from anywhere:
    - `location.country`: the country you live in;
    - `location.authorized_in`: the countries where you may work without a visa;
    - `location.needs_sponsorship`: `true` only if you need a visa outside them;
    - `compensation.location_flexibility`: `"Remote only, any time zone overlap"`;
    - `compensation.minimum`: your walk-away number (careerbrew's pay check reads it too).
-6. Run a first scan with `uv run careerbrew ops run scan`, then score the
+7. Run a first scan with `uv run careerbrew ops run scan`, then score the
    results with the `oferta` mode. careerbrew ranks them in the job-switch plan.
-7. Start the search clock. Job-search prep starts in January 2027 (owner
+   A scan that says `portals.yml not found` means step 5 did not finish.
+8. Start the search clock. Job-search prep starts in January 2027 (owner
    answer). Set week 1 and the baseline:
    `uv run careerbrew jobs search-start --date 2027-01-04 --baseline-hours <h> --baseline-weeks <w>`.
    The baseline is your last search: the hours and calendar weeks it took to
    an offer. Without the two flags, careerbrew uses 234 h and 39 weeks. These
    defaults are an estimate of the owner's last search until the owner
    confirms them.
-8. Write the dated week plan: `uv run careerbrew jobs plan --start 2027-01-04`.
+9. Write the dated week plan: `uv run careerbrew jobs plan --start 2027-01-04`.
 
 career-ops never submits an application. You send each one yourself.
 
