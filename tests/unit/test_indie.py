@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from careerbrew import cli, config, indie, machine, runs
+from careerbrew import cli, config, connectors, indie, machine, runs
 from careerbrew.work import projects, sessions
 
 NOW = "2026-11-19T10:00+00:00"
@@ -152,6 +152,45 @@ def test_readings_are_keep_watch_or_pivot_and_lower_is_better_flips_them():
     assert [indie.measure("alpha", v)["status"] for v in (12, 5, 2)] == ["KEEP", "WATCH", "PIVOT"]
     indie.set_bet("alpha", higher_is_better=False, success=3, pivot=10)
     assert [indie.measure("alpha", v)["status"] for v in (2, 5, 12)] == ["KEEP", "WATCH", "PIVOT"]
+
+
+def test_sponsors_measure_records_a_zero_reading_and_reports_its_day(apps, tmp_path, monkeypatch, capsys):
+    fixtures = tmp_path / "http" / "api.github.com"
+    fixtures.mkdir(parents=True)
+    reply = fixtures / "graphql.json"
+    reply.write_text(json.dumps({"data": {"viewer": {"sponsorshipsAsMaintainer": {"totalCount": 0}}}}))
+    monkeypatch.setenv("CAREERBREW_HTTP_FIXTURES", str(fixtures.parent))
+    keychain = tmp_path / "security"
+    keychain.write_text('#!/bin/sh\n[ "$3" = careerbrew.github-sponsors ] && echo fixture\n')
+    keychain.chmod(0o700)
+    monkeypatch.setenv("PATH", os.pathsep.join([str(tmp_path), str(Path(sys.executable).parent), os.environ["PATH"]]))
+    indie.scan()
+    indie.set_bet("alpha", measure="careerbrew-sponsors-count")
+    assert indie.measure("alpha")["value"] == 0
+    reply.write_text(json.dumps({"errors": [{"message": CANARY}], "data": {"viewer": None}}))
+    with pytest.raises(indie.IndieError, match="no reading recorded"):
+        indie.measure("alpha")
+    assert len(indie.readings("alpha")) == 1
+    capsys.readouterr()
+    assert cli.main(["indie", "bets", "--json"]) == 0
+    by_id = {row["bet"]: row for row in json.loads(capsys.readouterr().out)["bets"]}
+    assert by_id["alpha"]["last_read_day"] == indie.readings("alpha")[0]["at"][:10]
+    assert by_id["beta"]["last_read_day"] is None
+
+
+@pytest.mark.parametrize("count", [None, True, -1, "2"])
+def test_sponsors_helper_refuses_invalid_counts(count, monkeypatch, capsys):
+    monkeypatch.setattr(connectors.secrets, "resolve", lambda ref: "fixture")
+    monkeypatch.setattr(connectors, "http_json", lambda *args, **kwargs: {"data": {"viewer": {"sponsorshipsAsMaintainer": {"totalCount": count}}}})
+    capsys.readouterr()
+    assert indie.sponsors_count_command() == 1
+    assert capsys.readouterr().out == ""
+
+
+def test_corporate_sponsors_helper_stops_before_resolving_a_credential(monkeypatch):
+    monkeypatch.setattr(machine, "role", lambda: "corporate")
+    monkeypatch.setattr(connectors.secrets, "resolve", lambda ref: pytest.fail("unexpected credential lookup"))
+    assert indie.sponsors_count_command() == 1
 
 
 def test_a_measure_command_runs_in_the_repo_without_a_shell(apps):

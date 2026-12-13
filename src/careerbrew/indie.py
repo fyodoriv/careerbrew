@@ -17,6 +17,7 @@ import random
 import re
 import shlex
 import subprocess
+import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -232,6 +233,23 @@ def decide(ident: str, decision: str) -> dict[str, Any]:
 
 
 # ---------- the bet's own metric ----------
+def sponsors_count_command() -> int:
+    """Numeric input for a sponsors bet's measure command."""
+    from . import connectors, machine, secrets
+
+    try:
+        machine.guard("indie")
+        count = connectors.github_sponsors_count()
+    except machine.RoleError:
+        print("Sponsors measurement requires a personal machine.", file=sys.stderr)
+        return 1
+    except (secrets.SecretError, OSError, ValueError, connectors.ConnectorError):
+        print("Sponsors count unavailable. Check the dedicated credential and GitHub access.", file=sys.stderr)
+        return 1
+    print(count)
+    return 0
+
+
 def status(value: float | None, b: dict[str, Any]) -> str:
     if value is None or b.get("success") is None or b.get("pivot") is None:
         return "no-data"
