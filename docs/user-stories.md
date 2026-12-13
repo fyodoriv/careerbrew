@@ -2293,6 +2293,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given the repo, when I run `careerbrew ops coverage`, then every feature of the pinned release has a line in `config/career-ops.yaml` (run, mode, or skip with a why) and it exits 0; an unmapped, stale or invalid feature exits 1 (tests: `test_the_manifest_maps_every_feature_of_the_pinned_release_and_nothing_else`, `test_coverage_cli_exits_1_on_an_unmapped_checkout_feature`).
   - Given Node 22.13 or newer, when I run `careerbrew ops install`, then the pinned commit is fetched outside the repo, a checkout at another commit is refused, and career-ops's community asks are off (tests: `test_install_refuses_a_checkout_at_another_commit`, `test_install_turns_off_the_community_asks_and_needs_node_22`).
   - Given an install, when I run `careerbrew ops run <script>`, then npm runs that script in the pinned checkout with `CAREER_OPS_ROOT` set to `<data root>/career-ops`; an unknown script or one that posts for me (`star`, `manifesto`) is refused before npm runs (tests: `test_run_passes_the_script_to_npm_with_the_careerbrew_data_root`, `test_run_refuses_unknown_and_skipped_scripts_before_calling_npm`).
+  - Given a URL file path, absolute or relative to my current folder, `ops run liveness --file <file>` checks those URLs (the guides write it to `<data root>/career-ops/liveness-urls.txt` and delete it after the run) and passes through the verdict exit code (test: `test_liveness_file_is_relative_to_the_caller`).
   - Given a newer career-ops release with a new feature, when the weekly drift job runs, then it files one task issue to map it (test: `test_the_drift_workflow_compares_the_latest_release_with_the_lock`).
   - Given my own levels.fyi sign-in token, when I run `careerbrew jobs levels <company>`, then careerbrew fetches that company's level pay through levels.fyi's official MCP and saves it for career-ops's offer modes; with no token it names `careerbrew secret set levels-fyi` and calls nothing, and with no company it shows the saved bands (tests: `test_jobs_levels_fetches_and_shows_a_companys_level_pay`, `test_jobs_levels_without_a_sign_in_asks_for_one_and_calls_nothing`).
 - **Metric**: career-ops features reachable through careerbrew (`careerbrew ops coverage --json`, `reachable` of `total`). **Target**: every feature mapped, 90% or more reachable (was 0); the pivot line is an unmapped feature for more than one week after a release.
@@ -2330,7 +2331,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given any start (`serve`, `login`, `status`), when careerbrew launches the upstream, then it always passes `--no-auto-import` and `--no-daemon` with careerbrew's own profile folder, and removes the cookie-import environment (tests: `test_every_mode_passes_the_fixed_flags`, `test_the_cookie_import_environment_is_removed`).
   - Given a batch or a method other than initialize, ping, tools and notifications, when an agent sends it, then careerbrew refuses it (test: `test_a_batch_and_an_unknown_method_are_refused`).
   - Given two tool calls in a row, when the second comes early, then careerbrew waits until the calls are 3 seconds apart (test: `test_tool_calls_keep_a_human_pace`).
-  - Given a corporate-role machine, when an agent starts the server, then it refuses with exit 3 and never starts the upstream (test: `test_a_corporate_machine_refuses_to_start`).
+  - Given a corporate-role machine, when an agent starts the server, then it initializes with a personal-only notice, lists zero tools and never starts the upstream (test: `test_corporate_discovery_without_upstream`).
   - Given any run, when tools are called, then the event log holds the tool name and `allowed` or `refused` only, never arguments or results (test: `test_the_event_log_holds_tool_names_and_verdicts_only`).
 - **Metric**: LinkedIn postings scored in the first search week (`uv run careerbrew jobs week --json`, postings with source `linkedin`) and write calls let through (`linkedin.tool` events with `status: allowed` for a non-allowlisted tool). **Target**: 20 or more scored postings, 0 write calls, 0 account warnings (was 0 postings: copied by hand); the pivot line is an account warning or a sign-in challenge loop on 2 of 5 sessions.
 - **Skill**: `skills/careerbrew-linkedin-search`
@@ -2338,4 +2339,25 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 | Case | Test | Log event |
 |---|---|---|
-| read tools pass, write tools refused, unknown tools hidden, fixed flags, corporate refused | `tests/e2e/us-128-linkedin-read-only.sh` | `linkedin.tool` |
+| read tools pass, write tools refused, unknown tools hidden, fixed flags, empty corporate tool list | `tests/e2e/us-128-linkedin-read-only.sh` | `linkedin.tool` |
+
+## US-129: Keep every judged proof of my work in one durable store
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** an employee who writes LinkedIn updates, monthly updates, status updates and a promotion case from the same work, **I want** every judged proof (the claim, its status, my role, its metric and scope, and each source with a raw snapshot) kept in one encrypted store that never expires, **so that** no output collects or judges the same evidence again and no proof is lost when a 24-hour cache expires.
+- **Acceptance criteria**:
+  - Given a judge pass, when its proofs are saved with `careerbrew work proofs save --file <file> --verdict pass --round <n>`, then each proof is one encrypted record with its claim, day or window, project, status, role, co-owners, metric and scope, sources (URL, fetch time, snapshot), verdict and round, and the same source text is stored once.
+  - Given a stored proof, when the same source URL (one source) or the same normalized claim (several sources) is saved again, then the record merges the sources and keeps the newest verdict, and no second record appears; an unjudged re-save never replaces a verdict.
+  - Given a stored proof, when I correct a field with a reason, then the old value, the reason and the time stay in its history and a later judge save does not undo the correction; when I retire it, then it stays in the file and the list and the views skip it.
+  - Given an evidence cache folder (an index plus its files, or JSON lines), when I run `careerbrew work proofs import <folder>`, then each readable entry is stored, each unreadable entry or file is skipped and counted, the folder is unchanged, and a second import changes nothing.
+  - Given stored proofs, when I query by month, project, role, status or verdict, then only the matching records are listed; the promo view groups judged proofs by role with led first, the monthly view groups them by project, and the LinkedIn view shows shipped or merged proofs only, each flagged for the privacy scan.
+  - Given an unjudged source row, when a use view is built, then the row is left out: the views show only verdict `pass`.
+  - Given an agent's shell, when any proof command runs, then stdout and the event log hold ids, months, statuses, roles, verdicts and counts, never a claim, a project, a metric, a co-owner, a link or a correction's reason.
+- **Metric**: judged proofs that an output had to collect or judge again because they were not in the store (from a week of judge passes: proofs judged, minus `added` on their save). **Target**: 0 after the first save (was every proof older than 24 hours); the pivot line is 3 or more in a week.
+- **Skill**: `skills/careerbrew-work-companion`
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| save and re-save, merge by source URL, query, unjudged rows left out of views, correct, retire, cache import with skipped entries, refusals, counts-only output, owner view | `tests/e2e/us-129-proof-store.sh` | `work.proofs` |

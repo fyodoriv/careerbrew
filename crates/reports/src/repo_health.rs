@@ -596,11 +596,12 @@ pub fn write_rows(payload: &Value, out: &Path) -> std::result::Result<Vec<PathBu
         ("steps", payload["steps"].clone()),
         ("daily", payload["daily"].clone()),
     ];
-    let plant = std::env::var("CAREERBREW_RUST24_PLANT").unwrap_or_default();
+    // Only the synthetic driver can set a plant (`crate::plant`).
+    let plant = crate::plant::current();
     let mut written = Vec::new();
     for (name, rows) in files {
         let path = target.join(format!("{name}.json"));
-        if plant == "missing" && name == "daily" {
+        if plant == Some(crate::plant::Plant::Missing) && name == "daily" {
             written.push(path);
             continue;
         }
@@ -611,7 +612,7 @@ pub fn write_rows(payload: &Value, out: &Path) -> std::result::Result<Vec<PathBu
         }
         written.push(path);
     }
-    if plant == "extra" {
+    if plant == Some(crate::plant::Plant::Extra) {
         let _ = std::fs::write(target.join("extra.json"), "{}\n");
     }
     Ok(written)

@@ -146,7 +146,7 @@ local	workday.end.morning	workday.end.last_handoff_day	282	last_handoff_day(
 local	workday.watch.run	workday.watch.run_pass	514	run_pass(
 local	workday.watch.catch_up	workday.watch.run_pass	405	run_pass(
 local	workday.watch.run_pass	workday.watch._live_cycle	439	_live_cycle()
-local	day.watch.loop	day.watch.run_cycle	468	run_cycle()
+local	day.watch.loop	day.watch.run_cycle	469	run_cycle()
 local	day.watch.run_cycle	day.watch._rebuild	343	_rebuild(
 local	day.watch.run_cycle	day.watch._learn_sent	346	_learn_sent(
 local	day.watch._src_changes	day.watch.notify	256	notify(

@@ -3066,6 +3066,18 @@ the crate until the rust-05 and rust-07 closure is native, so
   Python's falsy check. Baseline and measure: pending the batched hosted run
   (owner decision 2026-11-27). Left as follow-ups: reconcile the seams with
   rust-19 and rust-22, the CLI handlers, and the rust-20 card order.
+- **Review follow-up (issue #349, 2026-12-12):** the UTC-day plant no longer
+  reads the environment in `crates/teacher/src/teacher.rs`: it is the
+  `Seams::plant_utc_day` flag, which only the synthetic driver
+  (`synthetic::workspace`) sets from `CAREERBREW_RUST21_PLANT_UTC`; no
+  production route builds a `Seams` with it on. The rust-20 change
+  (`crates/tutor/src/mistakes.rs`, a null complexity is falsy) needs a fresh
+  rust-20 verify record: see the pull request for that run. **Evidence
+  limit:** the runner, interview-loop and re-plan seams read the same
+  fixtures (`tests/fixtures/rust21/`) on both sides, so their cases prove
+  that the teacher agrees with Python over those fixtures, not that the real
+  rust-19 and rust-22 components agree. That stays open until the seams are
+  reconciled with those steps.
 
 ### rust-22: Port exercise execution and complexity checks
 
@@ -3120,6 +3132,17 @@ the crate until the rust-05 and rust-07 closure is native, so
   each fail verify and `decide` returns `keep-python`. Baseline and measure:
   pending the batched hosted run (owner decision 2026-11-27). Production
   dispatch, native routes and shipped crates are unchanged.
+- **Review follow-up (issue #349, 2026-12-12):** verify now compares the
+  semantic write map and per-phase write counts as well as stdout, and it
+  refuses the run when any oracle case result is only an error stub
+  (`{"error": "<class>"}`, the oracle's caught exception), so a case that
+  failed on both sides can never pass (`error_stub_cases` in
+  `xtask/src/rust22.rs`). The native side no longer gets
+  `CAREERBREW_RUST22_PYTHON` or `CAREERBREW_RUST22_REPO`; only the oracle
+  side does. **Evidence limit:** a native case error is always reported as
+  `RuntimeError`, so error classes are not compared. Since an oracle error
+  stub refuses verify, any native case error is a mismatch, and no case can
+  pass on a matching error class.
 
 ### rust-23: Port local voice, model routes and judge adapters
 
@@ -3223,6 +3246,18 @@ the crate until the rust-05 and rust-07 closure is native, so
   builders and `report.finish`, `checkup`, `checkup_runs`, `wizard`, `review`,
   `signals`, `metrics_share`, `changes.check` and pivot orchestration, the
   telemetry send and consent, and the 29 CLI handlers.
+- **Review follow-up (issue #349, 2026-12-12):** the `extra`, `missing` and
+  `allowlist` plants no longer read the environment in shipped crate code.
+  `crates/reports/src/plant.rs` holds them in a process-scoped flag that only
+  the synthetic driver (`synthetic::run_all`) sets from
+  `CAREERBREW_RUST24_PLANT`, so `telemetry::string_ok` can never pass an
+  unknown key in a production process, whatever its environment. **Evidence
+  limit:** rust-13 to rust-18 and rust-24 share one write-trace variable,
+  `CAREERBREW_RUST13_WRITE_TRACE`, because the trace is a hook in the shared
+  vault store (`crates/vault/src/store.rs`), not a per-step setting. Each
+  verify side runs with a cleared environment in its own fresh home and
+  trace file, so two steps' traces never mix; the name tells a reader
+  nothing about which step wrote a trace.
 
 ### rust-25: Replace the HTTP server behind the unchanged UI
 
@@ -3507,6 +3542,9 @@ the crate until the rust-05 and rust-07 closure is native, so
 - **State (2026-11-27):** `scripts/input-key.sh`, `scripts/check-docs.sh`
   and US-72 (`scripts/browser-test-receipts.sh`) run the native tool when
   `target/debug/careerbrew-xtask` is current, and the old code otherwise.
+  Since 2026-12-12 (issue #349) "current" also means newer than the wrapper
+  script itself, so an edit to its shell body wins, and a binary named by
+  `CAREERBREW_XTASK_BIN` passes the same check.
   `scripts/leak-check.sh` stays on Python: the native scan reads a
   plaintext terms file, and the terms live in encrypted data (rust-04,
   rust-05, rust-07). `cargo xtask learnings-table` is ported but not yet
@@ -4322,7 +4360,7 @@ The tool has no `--help`. A wrong argument prints the usage and exits 2.
 | Command | What it does |
 | --- | --- |
 | `cargo xtask leak-check [--staged] [--repo <dir>] --terms-file <file>` | rust-27b slice 1 (`crates/setup/src/leak_check.rs`, shared with the native `machine ready`): the native port of the repo scan behind `scripts/leak-check.sh` (`privacy.scan_repo` and the `cmd_privacy_scan` output). Same inputs (staged blobs from the cached raw diff, then tracked working files unless `--staged`), the same `private/` path rule, term matching (NFKC, zero-width removal, separators and leetspeak for terms of 5+ characters), the same `LEAK` and summary lines with term ids only, and exit 0 clean or 1 on a finding; 2 is a usage or terms-file error. Differences, so the wrapper still runs Python: terms come from a plaintext file, not the encrypted data root, profile and plugins (rust-04, rust-05, rust-07); a staged visual snapshot PNG is `scan-incomplete` (its validated pixel scan is a later slice); no `--file` or `--show`. Tests: `xtask/tests/leak_check.rs`. |
-| `cargo xtask input-key [--repo <dir>] [--] [pathspec...]` | rust-27 slice 2 (`xtask/src/input_key.rs`): the native port of `scripts/input-key.sh`, the gate step cache key. The same steps: refuse a folder outside a checkout, drop the variables `git rev-parse --local-env-vars` names, copy the index with its mtime, record modified and untracked non-ignored files with `update-index --info-only`, then print the first 16 hex characters of a SHA-1 over `git ls-files -s` (with pathspecs: the pathspecs one per line first, then the matching files). Exit 0 with the key, 1 with no output on any git error, 2 on usage. `--repo` replaces the script's own checkout. Gaps, so the wrapper still runs the script: the script's last pipeline can print a key and exit nonzero when the final `ls-files` fails, while the native command prints nothing; a pathspec starting with `--repo` or `--` must follow a `--`; a leading `--` is a separator natively, while the script hashes it as a pathspec line and passes it to git (`scripts/check.sh` never passes one; pinned by `a_leading_double_dash_is_a_separator_only_natively`). The default repo is the build checkout (`CARGO_MANIFEST_DIR/..`), so a copied binary needs `--repo`. Tests: `xtask/tests/input_key.rs`. Since 2026-11-27 `scripts/input-key.sh` runs it with `--repo` when `target/debug/careerbrew-xtask` is current (newer than `xtask/src`, `xtask/Cargo.toml`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` and `crates/{vault,setup,policy}`), except for a leading `--`; `CAREERBREW_NATIVE_TOOLS=0` forces the script, `CAREERBREW_XTASK_BIN` names a binary to use as is. Parity and selection: `xtask/tests/native_dispatch.rs`. |
+| `cargo xtask input-key [--repo <dir>] [--] [pathspec...]` | rust-27 slice 2 (`xtask/src/input_key.rs`): the native port of `scripts/input-key.sh`, the gate step cache key. The same steps: refuse a folder outside a checkout, drop the variables `git rev-parse --local-env-vars` names, copy the index with its mtime, record modified and untracked non-ignored files with `update-index --info-only`, then print the first 16 hex characters of a SHA-1 over `git ls-files -s` (with pathspecs: the pathspecs one per line first, then the matching files). Exit 0 with the key, 1 with no output on any git error, 2 on usage. `--repo` replaces the script's own checkout. Gaps where the script's old code runs instead: the script's last pipeline can print a key and exit nonzero when the final `ls-files` fails, while the native command prints nothing; a pathspec starting with `--repo` or `--` must follow a `--`; a leading `--` is a separator natively, while the script hashes it as a pathspec line and passes it to git (`scripts/check.sh` never passes one; pinned by `a_leading_double_dash_is_a_separator_only_natively`). The default repo is the build checkout (`CARGO_MANIFEST_DIR/..`), so a copied binary needs `--repo`. Tests: `xtask/tests/input_key.rs`. Since 2026-11-27 `scripts/input-key.sh` runs it with `--repo` when `target/debug/careerbrew-xtask` is current (newer than `xtask/src`, `xtask/Cargo.toml`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `crates/{vault,setup,policy}` and, since 2026-12-12, the script itself), except for a leading `--`, which runs the script's old code; `CAREERBREW_NATIVE_TOOLS=0` forces the old code, and `CAREERBREW_XTASK_BIN` names another binary, which must pass the same check (issue #349). Parity and selection: `xtask/tests/native_dispatch.rs`. |
 | `cargo xtask check-docs [--repo <dir>]` | rust-27b slice 3 (`xtask/src/check_docs.rs`): the native port of `scripts/check-docs.sh`, the docs drift check. The same three checks and the same lines: each `docs/*.md` but `README.md` has a `(<name>)` link in `docs/README.md`; each `tests/e2e/us-*` path that `docs/user-stories.md` names exists; each regular file `tests/e2e/us-*` is named there and names its own story id. Exit 0 with `check-docs: docs match the code`, 1 on drift, 2 on usage. It reads files only. The script's `grep` patterns use the platform's POSIX basic regular expression engine, including `[`, `*`, `^`, `$` and backslash; names sort bytewise, like the script under `LC_ALL=C`. Missing-index and malformed-BRE grep diagnostics go to stderr. Tests compare exact stdout, stderr and exit status in synthetic repos, including unclosed `[` and a trailing backslash. The script stays the gate entry point; since 2026-11-27 it runs the native command with `--repo` when the built binary is current (the same rule as `input-key`). No production activation changes. The default repo is the build checkout, so a copied binary needs `--repo`. Tests: `xtask/tests/check_docs.rs`, `xtask/tests/native_dispatch.rs`. |
 | `cargo xtask browser-test-receipts <discovery.json> <execution.json>` | rust-27b slice 4 (`xtask/src/browser_test_receipts.rs`): the native component port of `scripts/browser-test-receipts.py`. It requires identical nonempty unique `(spec id, projectId)` sets (10,000 identities and 256 Python code points maximum), expected passed execution with exactly one passed result at retry 0, and the Python script's exact stdout, stderr and exit 0/1 behavior. A linear lexical adapter leaves valid surrogate pairs and literal non-BMP text to maintained serde_json, reversibly tags lone surrogates and sentinel literals, and rejects container nesting above 900 before parsing. Serde's `unbounded_depth` parser and recursive `Value` drop run on a 64 MiB worker stack; only flat identities cross the join. Identities compare and sort as Python code-point sequences. `CAREERBREW_BROWSER_RECEIPT` writes sorted version-1 identities with CPython `ensure_ascii` escaping (including lone surrogates and surrogate pairs) through a mode-0600 temporary file and atomic no-clobber hard link; existing files and symlinks stay untouched and temporary files are removed. Differential and filesystem controls include accepted depths 128/200/800 on both engines, native fail-closed refusal at 2,000 with hosted CPython acceptance, native-only hostile-input refusal at 20,000, native total-depth 900 acceptance and 901 refusal with CPython accepting both boundary inputs, lone and paired surrogates, literal non-BMP, sentinel/collision near-misses, sorting and exact receipt bytes: `xtask/tests/browser_test_receipts.rs`. US-72 calls `scripts/browser-test-receipts.sh` since 2026-11-27: it runs the native command when the built binary is current (the same rule as `input-key`) and the Python script otherwise; no product activation changes. |
 | `cargo xtask learnings-table [--repo <dir>] [--check]` | rust-27b slice 5 (`xtask/src/learnings_table.rs`): the native port of `scripts/learnings-table.py` without `--split`. The table mode prints every `docs/learnings/<date>-<slug>.md` file as one Markdown table, newest first, with skipped files on stderr; `--check` prints each format problem, the stray `docs/learnings.md` rows and a summary line, and exits 1 on a problem. It keeps Python's `splitlines` breaks, `strip` whitespace (U+001C to U+001F too), the name pattern's `$` before one final newline, the bare-pipe escape, `[:60]` in code points and the date-then-name sort. Known gaps, so the gate step still runs Python: non-ASCII decimal digits in a name's date give a name problem natively and a date problem in Python; a file that is not UTF-8, a non-UTF-8 name, or a folder with a learning's name prints one short stderr line natively where Python prints a traceback (stdout and exit code agree, pinned by a test). Differential controls over synthetic repos, with a planted script change that must fail: `xtask/tests/learnings_table.rs`. |

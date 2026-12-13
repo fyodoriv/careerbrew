@@ -85,6 +85,35 @@ Answer these once. Each one changes the plan or the scan.
 - **Salary floor**: your walk-away number (`compensation.minimum`).
 - **Week 1**: the first day of week 1 (`--date`; the plan above assumes 2027-01-04).
 
+## Re-check whether a posting is still open
+
+The company shortlist and the job-switch plan re-check each posting with
+career-ops's liveness check, not with a careerbrew board reader:
+
+```sh
+uv run careerbrew ops run liveness --no-fallback --no-record --file <data root>/career-ops/liveness-urls.txt
+```
+
+- Put one URL per line in `liveness-urls.txt` in the career-ops data folder
+  (`<data root>/career-ops/`; `careerbrew ops status` prints it as `data:`).
+  Never put it in the repo or your current folder: the list shows where you
+  apply, and the file is plaintext. Delete it when the check finishes.
+- A relative `--file` path is read from your current folder.
+- When the check finishes, exit 1 means at least one posting is expired or uncertain.
+  Use the per-URL verdicts. If the command prints an error before producing verdicts,
+  fix the reported error and run it again.
+- It reads the public API of each board kind, with no browser: Greenhouse,
+  Ashby, Lever, Workday (`wday/cxs`), SmartRecruiters, Workable and more
+  (`liveness-api.mjs` upstream). Each URL gets `active`, `expired` or `uncertain`.
+- `--no-record` writes nothing to career-ops's scan history. Without
+  `--no-fallback`, an `uncertain` URL is opened in a browser.
+- A board it cannot read stays "posting open: unknown", never open or closed.
+  The skills name it as a gap with its board kind, the reason, a re-check date
+  and the step that closes it (`careerbrew-company-shortlist`, step 3).
+- A Lever posting that the API no longer lists stays `uncertain` on purpose:
+  Lever hides confidential postings from its public API, so the browser check
+  decides it.
+
 ## Keep it integrated
 
 - `.github/workflows/career-ops-drift.yml` runs every Monday. It reads the
@@ -107,7 +136,9 @@ Answer these once. Each one changes the plan or the scan.
 career-ops writes plaintext files (CV, profile, reports, tracker) under
 `<data root>/career-ops`. careerbrew does not encrypt them and never syncs or
 backs them up to another place. They are gitignored like the rest of `private/`
-(docs/privacy.md, "Where data lives"). career-ops itself calls job boards and
+(docs/privacy.md, "Where data lives"). The posting re-check list
+(`liveness-urls.txt`) lives there too, only for the length of one check.
+career-ops itself calls job boards and
 company sites when you run scan or liveness; it never submits an application.
 
 ## Proof
