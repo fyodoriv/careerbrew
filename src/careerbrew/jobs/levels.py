@@ -43,8 +43,7 @@ JOBS_TTL = 6 * 3600
 BANDS_TTL = 7 * 24 * 3600  # level pay moves slowly; one lookup a week per company is plenty
 BATCH = 5  # get-salaries-by-company-level takes at most 5 companies per call
 
-# Module scope, one process: when this process last called the server. Every call in one `jobs scan` shares it, so
-# the whole scan stays under the rate limit. It resets when the process ends; nothing else reads it.
+# All salary lookups in this Python process share the last call time for rate limiting.
 _LAST_CALL: list[float] = [0.0]
 
 
