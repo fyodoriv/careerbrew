@@ -406,7 +406,7 @@ test("Interviews: Open loop waits for a name, Read question aloud speaks the pro
   expect(await page.evaluate(() => (window as unknown as { __said: string[] }).__said)).toEqual([prompt]);
   await voice.getByLabel("Typed answer").fill("I would clarify the edge cases first");
   await voice.getByRole("button", { name: "Grade typed answer" }).click();
-  await expect(voice.getByLabel("Voice result")).toContainText("Met:");
+  await expect(voice.getByLabel("Voice result")).toContainText("Proposed:");
   await expect(voice.getByLabel("Typed answer")).toHaveValue("");
   await voice.getByRole("button", { name: "Next question" }).click();
   await expect(voice.getByLabel("Voice result")).toHaveCount(0);
@@ -532,7 +532,7 @@ test("Teach me: your own card: keep it, fix it, or drop it", async ({ page }) =>
 
 test("Teach me: a chosen job's resume: I sent it, or Skip for now", async ({ page }) => {
   const job = { company: "Fabrikam", title: "Platform engineer", want: 4, p_offer: 0.2, ev: 1, url: "https://careers.example.com/f-1", posting_id: "ashby:Fabrikam:f-1", skills: ["python"] };
-  const step = { kind: "resume", title: "Send your resume to Fabrikam", why: "you chose this target job", job, checklist: ["Open the posting and re-read the requirements."] };
+  const step = { kind: "resume", tier: "target", title: "Send your resume to Fabrikam", why: "you chose this target job", job, checklist: ["Open the posting and re-read the requirements."] };
   for (const [button, said] of [["I sent it", "Logged: applied to Fabrikam. Good luck."], ["Skip for now", "Skipped for now."]]) {
     await showStep(page, step);
     await page.getByRole("button", { name: button }).click();
