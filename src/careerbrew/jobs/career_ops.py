@@ -227,6 +227,17 @@ def parse_report(name: str, text: str) -> dict[str, Any] | None:
                 row["score"] = float(s.group(1)) if s else None
             else:
                 row[key] = value
+    # The report can quote the job description before its final Machine Summary.
+    _, heading, summary = text.rpartition("\n## Machine Summary\n")
+    block = re.match(r"\s*```yaml\n(.*?)\n```(?:\n|$)", summary, re.DOTALL)
+    if heading and block:
+        for field in re.finditer(r"^(posting_location|advertised_comp):[ \t]*(.+)$", block[1], re.MULTILINE):
+            try:
+                value = yaml.safe_load(field[2])
+            except yaml.YAMLError:
+                continue
+            if isinstance(value, str) and value.strip():
+                row[field[1]] = value.strip()
     return row if row["company"] else None
 
 
