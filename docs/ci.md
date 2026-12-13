@@ -56,6 +56,11 @@ companion binaries its integration tests call. The local full gate runs
   means 10). The heaviest story goes first, each to the share with the least
   weight so far. US-72 (the whole browser suite, about 12 minutes) is the
   longest part, so it has a share almost to itself.
+- For a US-72 sign-in timeout, inspect the macOS e2e job log for the failed
+  attempt. The final Today visit starts in a new tab and refuses session
+  restore before the first navigation. Its 15 s assertion reports the last
+  observed sign-in state. To include earlier failures in a green rerun, use
+  `gh run view <run-id> --attempt <number> --log-failed`.
 - `tests/unit/test_gate_parts.py` fails when the parts do not run every gate
   step, when a package group or story shard is missing, or when a ready PR
   could allocate a second macOS runner. Add a new gate step to one part in `ci.yml` (both lists).
@@ -104,6 +109,24 @@ The runners set `UNIT_JOBS=2` and `E2E_JOBS=2`: a standard runner has few CPUs.
 The lesson of a change goes in the pull request body (Predicted / Observed /
 Lesson). Do not add a file to the learnings folder under `docs/`: the public
 tree leaves that folder out, so `public-readiness` fails that pull request.
+
+### Wait for a change in an upstream repository
+
+Run `scripts/watch-upstream.py OWNER/REPO --timeout 1800 --interval 60`
+with an authenticated GitHub CLI. Both options take seconds. The first poll
+sets a silent baseline. After that, the helper prints one line per observed
+change to the default branch head or the update time of an open or closed
+issue. A new issue also prints a line. Pull requests are excluded.
+
+```text
+example/core head main 0123456789abcdef0123456789abcdef01234567
+example/core issue #4 2026-01-02T10:00:00Z
+```
+
+The watcher reads all issue pages. Several edits to one issue between polls
+appear as one update. The timeout includes API calls and sleeps. Expiry
+exits with status 0. A rate limit prints a notice to stderr and delays the
+next poll by at least five minutes. Other read failures exit with status 1.
 
 ## Tests run on hosted CI only
 
@@ -228,7 +251,8 @@ them for many steps at once.
   the candidate's registry path names, then runs
   `scripts/migration-records.sh run`: `baseline`, `verify`, `measure --pairs N`
   and `decide`, each into a new file under the runner's temp folder, in fresh
-  synthetic homes. A failed verify or a missing record fails the job; a
+  synthetic homes. A failed verify, a missing record, or a baseline or measure that exits
+  nonzero (even when it wrote its record) fails the job; a
   `keep-python` verdict does not. The step sets `pipefail`, because it pipes
   the script into `tee` and would otherwise pass with records missing (run
   46069607808 did for rust-22).

@@ -53,6 +53,25 @@ def test_yes_from_confirm_is_read_from_the_registry_python_writes() -> None:
     assert "yes_from_confirm" in SOURCE
 
 
+def test_every_action_case_names_a_live_action_and_the_not_whole_cases_hit_an_int_field() -> None:
+    # A case on a removed action only repeats `actions-run-unknown` (issue #676: two cases kept
+    # posting to `jobs.list` after #553 removed it, so no case reached the whole-number check).
+    registry = json.loads((ROOT / "crates" / "cbcli" / "registry" / "registry.json").read_text())
+    live = {a["name"]: a for a in registry["rows"]}
+    dead = []
+    for case in FIXTURE["cases"]:
+        if case["path"].startswith("/api/actions/") and case["id"] != "actions-run-unknown":
+            name = case["path"].removeprefix("/api/actions/").split("?")[0]
+            if name not in live:
+                dead.append(f"{case['id']}: {name}")
+    assert dead == []
+    for case_id in ("actions-run-not-whole", "actions-run-float-not-whole"):
+        case = next(c for c in FIXTURE["cases"] if c["id"] == case_id)
+        args = {a["name"]: a for a in live[case["path"].removeprefix("/api/actions/")]["args"]}
+        for field in json.loads(case["body"])["values"]:
+            assert args[field]["kind"] == "int", f"{case_id}: {field} is not a whole-number field"
+
+
 @pytest.fixture(scope="module")
 def candidate() -> Path:
     # Module scope: the build runs before a test's own fixtures change HOME, so Cargo finds its cache.
