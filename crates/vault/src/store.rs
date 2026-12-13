@@ -135,7 +135,7 @@ impl<'a> Store<'a> {
         ))
     }
 
-    /// The data root's `sensitive-terms.txt`, as Python's `store._decode`
+    /// The data root's `sensitive-terms.txt`, as Python's `store._terms_file`
     /// tells it apart (issue #786).
     fn terms_file(&self, path: &Path) -> bool {
         path.file_name().is_some_and(|name| name == TERMS_FILE)
@@ -381,14 +381,14 @@ const TERMS_FILE: &str = "sensitive-terms.txt";
 /// the end only, as Fernet writes a token.
 fn canonical(token: &[u8]) -> bool {
     let pads = token.iter().rev().take_while(|&&b| b == b'=').count();
-    token.len() % 4 == 0
+    token.len().is_multiple_of(4)
         && pads <= 2
         && token[..token.len() - pads]
             .iter()
             .all(|&b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// Python's `store._decode` for the terms file: plain text appended after
+/// Python's `store._terms_text` for the terms file: plain text appended after
 /// the sealed part counts, so a name added with `>>` is never dropped.
 fn open_terms(key: &str, raw: &[u8]) -> Result<Vec<u8>, StoreError> {
     let body = &raw[crate::MAGIC.len()..];
@@ -404,7 +404,7 @@ fn open_terms(key: &str, raw: &[u8]) -> Result<Vec<u8>, StoreError> {
 /// longest first; the token's MAC proves which one is the sealed part.
 fn appended(key: &str, body: &[u8]) -> Option<Vec<u8>> {
     let mut lengths = Vec::new();
-    for k in 0.. {
+    for k in 0usize.. {
         let n = 4 * (57 + 16 * k).div_ceil(3);
         if n >= body.len() {
             break;
