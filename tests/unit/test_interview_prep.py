@@ -1,6 +1,8 @@
+import shlex
+
 import pytest
 
-from careerbrew import interview, prep
+from careerbrew import cli, interview, prep
 
 
 def test_every_seeded_company_loop_uses_known_steps_with_tips():
@@ -29,6 +31,17 @@ def test_default_loop_depends_on_level():
 def test_render_numbers_sources_once():
     text = interview.render(interview.loop_for("Stripe"))
     assert "## Sources" in text and text.count("https://") == text.split("## Sources")[1].count("https://")
+
+
+def test_story_gap_action_is_a_valid_story_command(home):
+    gaps = prep.run("Amazon", answers={})["gaps"]
+    hint = next(gap["action"] for gap in gaps if gap["id"] == "behavioral:stories")
+    executable, *command = shlex.split(hint.split("`")[1])
+    assert executable == "careerbrew"
+    args = cli.build_parser().parse_args(command)
+    assert args.func is cli.cmd_prep_story
+    assert args.title and args.title != "add"
+    assert all((args.competencies, args.situation, args.action, args.result))
 
 
 def test_prep_measures_readiness_and_stories_and_tracks_trend(home):
