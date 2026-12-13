@@ -568,13 +568,16 @@ def _income() -> dict[str, Any]:
 
 def _hours(data: dict[str, Any]) -> dict[str, Any]:
     v = data["values"]
+    total, target = v["hours-total"], data["baseline"]["target_hours"]
     return {
         "week": v["hours-week"],
         "plan": data["pace"]["plan"],
         "cap": data["pace"]["cap"],
-        "total": v["hours-total"],
-        "target_total": data["baseline"]["target_hours"],
-        "used_pct": data["used_pct"]["hours"],
+        "total": total,
+        "target_total": target,
+        # The page shows this share beside the target, so it is a share of that target (issue 826).
+        # `search.compute`'s own `used_pct` is a share of the last search's baseline, which `jobs week` labels so.
+        "used_pct": round(total / target * 100, 1) if target else None,
         "weeks_elapsed": data["weeks_elapsed"],
         "started": data["started"],
         "set": data["set"],
