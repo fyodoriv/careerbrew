@@ -248,6 +248,29 @@ def reports(root: Path | None = None) -> list[dict[str, Any]]:
     return sorted(out, key=lambda r: int(r["id"]) if r["id"].isdigit() else 0)
 
 
+# A scan writes no report: it appends new postings to the inbox `data/pipeline.md` and every posting it saw to
+# `data/scan-history.tsv` (upstream scan.mjs PIPELINE_PATH and SCAN_HISTORY_PATH). The `pipeline` mode then
+# evaluates each `- [ ]` inbox line and checks it off; a struck-out `- [ ] ~~...~~` line is an expired posting.
+SCAN_FILES = ("scan-history.tsv", "pipeline.md")
+_PENDING = re.compile(r"^- \[ \]\s+(?!~~)")
+
+
+def pending_postings(text: str) -> int:
+    """Pure: the inbox lines the `pipeline` mode has yet to evaluate (modes/pipeline.md: `- [ ] ` lines)."""
+    return sum(1 for line in text.splitlines() if _PENDING.match(line))
+
+
+def scan_state(root: Path | None = None) -> dict[str, Any]:
+    """When career-ops last scanned (the newest mtime of its scan files, or None) and the inbox postings left to evaluate."""
+    folder = (root or data_root()) / "data"
+    files = [f for name in SCAN_FILES if (f := folder / name).is_file()]
+    inbox = folder / "pipeline.md"
+    return {
+        "mtime": max((f.stat().st_mtime for f in files), default=None),
+        "pending": pending_postings(inbox.read_text(encoding="utf-8", errors="replace")) if inbox.is_file() else 0,
+    }
+
+
 _TRACKER_FIELDS = {"#": "num", "num": "num", "date": "date", "company": "company", "role": "role", "score": "score", "status": "status", "report": "report", "notes": "notes"}
 
 

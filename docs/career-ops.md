@@ -57,8 +57,14 @@ Run these once, on the personal machine, before the first scan.
    - `location.needs_sponsorship`: `true` only if you need a visa outside them;
    - `compensation.location_flexibility`: `"Remote only, any time zone overlap"`;
    - `compensation.minimum`: your walk-away number (careerbrew's pay check reads it too).
-6. Run a first scan with `uv run careerbrew ops run scan`, then score the
-   results with the `oferta` mode. careerbrew ranks them in the job-switch plan.
+6. Run a first scan with `uv run careerbrew ops run scan`. A scan writes no
+   report: it adds each new posting to the inbox `data/pipeline.md` and every
+   posting it saw to `data/scan-history.tsv`. Then score the whole inbox with
+   the `pipeline` mode (`uv run careerbrew ops mode pipeline`); use the `oferta`
+   mode for one posting at a time. careerbrew ranks the reports in the
+   job-switch plan. The Command center dates the last scan from those two
+   files, and while the inbox holds postings its next action is "Evaluate N new
+   postings", not another scan (the scan skips postings it has already seen).
 7. Start the search clock. Job-search prep starts in January 2027 (owner
    answer). Set week 1 and the baseline:
    `uv run careerbrew jobs search-start --date 2027-01-04 --baseline-hours <h> --baseline-weeks <w>`.
