@@ -5,8 +5,10 @@ It reads only what careerbrew already keeps in the data folder, so any user gets
 - the target: the nearest upcoming goal of kind `job-search` (its title and date: the day the new job starts),
   plus `jobs/target.yaml` for the notice period, the longest gap between jobs, and the stage lead times;
 - the timeline: milestones planned back from the start day (offer, onsites, screens, applications);
-- ranked companies: the tiers you chose in the season strategy (`jobs/strategy.json`), by expected value;
-- latest openings: career-ops evaluation reports (`<data root>/career-ops/reports`), best score first;
+- ranked companies: the tiers you chose in the season strategy (`jobs/strategy.json`, computed again in memory
+  when a career-ops report or liveness verdict is newer: `strategy.current`), by expected value;
+- latest openings: career-ops evaluation reports (`<data root>/career-ops/reports`), best score first; a posting
+  career-ops's liveness check last found closed (`data/liveness-checks.tsv`) is marked and goes last;
 - this week's job news: the newest `out/reports/job-trends-<YYYY-MM-DD>.html` page (any agent or task may write it);
 - the pipeline: the funnel and stage pass rates of `jobs log` (and the Notion import), and each live application;
 - hours: this week against the planned pace (`jobs search-start`, `jobs hours`, careerbrew's own clocks), and
@@ -181,6 +183,7 @@ def _companies(plan: dict[str, Any], latest: dict[str, dict[str, Any]]) -> tuple
                 "ev": ev if isinstance(ev, int | float) else None,
                 "url": r.get("url"),
                 "stage": (latest.get(name.casefold()) or {}).get("stage"),
+                "expired": bool(r.get("expired")),
             }
             old = rows.get(name.casefold())
             if old is None or (row["ev"] or row["want"] or 0) > (old["ev"] or old["want"] or 0):
@@ -194,7 +197,7 @@ def _openings(today: date) -> dict[str, Any]:
     folder = career_ops.data_root() / "reports"
     stamps = [f.stat().st_mtime for f in folder.glob("*.md")] if folder.is_dir() else []
     scanned = datetime.fromtimestamp(max(stamps), tz=calendar.local_tz()).date() if stamps else None
-    picked, spent = strategy.chosen(), strategy.used_companies()
+    picked, spent, checks = strategy.chosen(), strategy.used_companies(), career_ops.liveness()
     rows = [
         {
             "id": r["id"],
@@ -209,11 +212,12 @@ def _openings(today: date) -> dict[str, Any]:
             "source": "career-ops",
             "chosen": picked.get(r["id"]),
             "spent": r["company"].casefold() in spent,
+            "expired": career_ops.expired(r["url"], checks),
         }
         for r in career_ops.reports()
         if r["score"] is not None
     ]
-    rows.sort(key=lambda r: (r["spent"], -r["want"], r["company"], r["id"]))
+    rows.sort(key=lambda r: (r["spent"] or r["expired"], -r["want"], r["company"], r["id"]))
     return {
         "scanned": _iso(scanned),
         "days_old": (today - scanned).days if scanned else None,
@@ -656,7 +660,7 @@ def build(today: date | None = None) -> dict[str, Any]:
     today = today or _today()
     data = search.compute(today)
     latest = _latest_stage()
-    plan = store.read_json(paths.data_root() / "jobs" / "strategy.json", {}) or {}
+    plan = strategy.current()
     companies, chosen = _companies(plan, latest)
     out: dict[str, Any] = {
         "today": today.isoformat(),

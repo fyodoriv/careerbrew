@@ -60,7 +60,7 @@ The layout borrows from the products people already use for each job, then trims
 |---|---|---|
 | Grouped sidebar (Plan, Job search, System), quiet neutrals, one accent | Linear | under 760 px it becomes one top bar with the brand and a **Menu** button that opens the grouped views; opening a view closes it |
 | One agenda: meetings and planned tasks in one time-ordered list beside the day's numbers | Sunsama, Akiflow | the next step sits above it with the reason, so the list never has to be read to know what to do |
-| Job tables with stage colors and report scores | Teal, Huntr | stages tinted by outcome (red for a "No:" stage, green for hired or offer); Latest openings links each role to its listing and shows the career-ops score out of 100, plus location and advertised pay when reported |
+| Job tables with stage colors and report scores | Teal, Huntr | stages tinted by outcome (red for a "No:" stage, green for hired or offer); Latest openings links each role to its listing and shows the career-ops report number and score out of 100, plus location and advertised pay when reported, and marks a posting career-ops's liveness check found closed |
 | Recall card: question, reveal, four grades with keys | Anki, Mochi | colour sits on the grade's edge, not the whole button, so Again is not alarming |
 | Competency coverage with ranked gaps | brag-doc tools | each gap shows how to close it |
 
