@@ -3948,10 +3948,7 @@ route.
 **rust-29i, job-hunt GET views (2026-12-03, #452):** `GET /api/jobs`,
 `GET /api/interviews` and `GET /api/interviews/<company>` answer natively
 (`crates/web/src/jobs_views.rs`). The jobs view ports `server.jobs`: the
-saved strategy, the hard filters of `criteria.reject_reason` with their
-counts in first-seen order, the Want score and its six features
-(`want.features`, `want.score`, the rating-tag factor), the latest rating,
-the loop flag (`interview.find_company`) and the imported Notion board. It
+saved strategy and the imported Notion board. It
 sends `X-Careerbrew-Cache: miss` like Python's rebuilt cached view. The two
 interview views port `server.interviews` and `server.interview_detail` over
 the checkout's `knowledge/` (`interview.patterns`, `default_loop`,
@@ -3959,8 +3956,8 @@ the checkout's `knowledge/` (`interview.patterns`, `default_loop`,
 an empty company name is Python's 400. Each refuses (forwards to Python) an
 installed plugin, a map with a key twice or a key that is not text, a field
 of an unexpected type, a number past 64 bits, a time stamp, a company name
-Python would fold another way, and a posting with no posted pay while saved
-levels.fyi bands exist (`levels.level_median`). Still in Python:
+Python would fold another way, or an unreadable file. A sourced interview
+loop lists uncovered rounds unless its research marks it complete. Still in Python:
 `GET /api/jobs/search` (`center.build` reads the job-search measure, the
 job news page and the switch plan), and `POST /api/jobs/choose` and
 `/api/jobs/unchoose` (both rebuild the strategy, whose readiness is FSRS

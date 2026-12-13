@@ -1,10 +1,8 @@
-//! Native job-hunt views (rust-29i, #452): the Job hunt postings and the
+//! Native job-hunt views (rust-29i, #452): the Job hunt strategy and board and the
 //! interview loops, answered here instead of by the Python handler.
 //!
 //! Served now:
-//! - `GET /api/jobs`: the saved strategy, the filtered postings with their
-//!   Want score, features, rating and loop flag (`server.jobs`), the reject
-//!   counts and the imported Notion job board.
+//! - `GET /api/jobs`: the saved strategy and the imported Notion board.
 //! - `GET /api/interviews`: every sourced company loop with its last prep
 //!   score, and the shared loop patterns (`server.interviews`).
 //! - `GET /api/interviews/<company>`: one company's loop, or the shared
@@ -16,8 +14,7 @@
 //! shape Python would read another way or crash on: an installed plugin (it
 //! can add company files), a map with a key twice or a key that is not text,
 //! a field of an unexpected type, a number too large for 64 bits, a company
-//! name Python would fold another way, a posting with no posted pay while
-//! saved levels.fyi bands exist (`levels.level_median`), or an unreadable
+//! name Python would fold another way, or an unreadable
 //! file. A view here only reads: it makes the folders Python's `paths.sub`
 //! makes, and nothing else.
 //!
@@ -129,22 +126,6 @@ fn map_at(pairs: &[(Canon, Canon)], key: &str) -> Option<Pairs> {
     }
 }
 
-fn int64(value: &Canon) -> Option<i64> {
-    match value {
-        Canon::Int(n) => n.to_string().parse().ok(),
-        _ => None,
-    }
-}
-
-/// `float(v)` for an int or a float (never a bool or text).
-fn number(value: &Canon) -> Option<f64> {
-    match value {
-        Canon::Int(n) => n.to_string().parse().ok(),
-        Canon::Float(f) => Some(*f),
-        _ => None,
-    }
-}
-
 /// A list of text, or None.
 fn texts(value: &Canon) -> Option<Vec<String>> {
     match value {
@@ -162,15 +143,6 @@ fn texts(value: &Canon) -> Option<Vec<String>> {
 /// Characters Python's `str.strip` and `str.split` treat as space and Rust does not.
 fn odd_space(text: &str) -> bool {
     text.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c))
-}
-
-/// `round(value, digits)`: Rust's exact decimal formatter and Python's round
-/// both round the exact binary value, ties to even.
-fn py_round(value: f64, digits: usize) -> f64 {
-    if !value.is_finite() {
-        return value;
-    }
-    format!("{value:.digits$}").parse().unwrap_or(value)
 }
 
 /// A float in `json.dumps` form; a non-finite one is `null` (`server._finite`).
@@ -699,7 +671,14 @@ impl Know<'_> {
         match find_company(&cs, company)? {
             Some(c) => {
                 let mut rows = Vec::new();
-                for (id, step) in loop_steps(c)? {
+                let steps = loop_steps(c)?;
+                let missing = if matches!(get(c, "complete"), Some(Canon::Bool(true))) {
+                    Vec::new()
+                } else {
+                    let ids: Vec<_> = steps.iter().map(|(id, _)| id.clone()).collect();
+                    uncovered(&self.patterns(&cs)?, &ids, 3)
+                };
+                for (id, step) in steps {
                     let mut row = step_base(&id)?;
                     put(&mut row, "id", s(&id));
                     put(
@@ -724,6 +703,10 @@ impl Know<'_> {
                 ));
                 info.push((s("known"), Canon::Bool(true)));
                 info.push((s("loop"), Canon::List(rows)));
+                info.push((
+                    s("uncovered"),
+                    Canon::List(missing.iter().map(|id| s(id)).collect()),
+                ));
                 info.push((s("company_tips"), or_list("company_tips")));
                 info.push((s("values"), or_list("values_or_principles")));
                 info.push((s("sources"), or_list("sources")));
@@ -833,177 +816,10 @@ impl Know<'_> {
         } else {
             J::Obj(Vec::new())
         };
-        let prof = Profile::read(self)?;
-        let crit = Criteria::read(self)?;
-        let postings = self.postings()?;
-        let mut kept: Vec<Posting> = Vec::new();
-        let mut rejected: Vec<(String, i64)> = Vec::new();
-        for p in postings {
-            match crit.reject_reason(&p)? {
-                Some(reason) => bump(&mut rejected, reason.to_owned()),
-                None => kept.push(p),
-            }
-        }
-        let rated = self.ratings()?;
-        let weights = self.weights()?;
-        let tags = self.tag_words()?;
-        let bands = self.root().join("jobs/pay-bands.json").exists();
-        let cs = self.companies()?;
-        let mut rows: Vec<(f64, J)> = Vec::new();
-        for p in &kept {
-            let target = crit.min_salary.map(|v| v as f64).or(prof.target_salary);
-            // No posted pay: Python asks the saved levels.fyi bands.
-            if bands && target.is_some() && p.salary_max.unwrap_or(0) == 0 {
-                return None;
-            }
-            let f = features(p, &prof, &crit, target);
-            let mut total = weights.iter().fold(0.0, |sum, v| sum + v);
-            if total == 0.0 {
-                total = 1.0;
-            }
-            let weighted = weights.iter().zip(&f).fold(0.0, |sum, (w, x)| sum + w * x);
-            let want = py_round(100.0 * weighted / total * tag_factor(p, &tags)?, 1);
-            let rating = rated
-                .iter()
-                .find(|(id, _)| *id == p.id)
-                .map_or(J::Null, |(_, r)| J::Int(*r));
-            let has_loop = find_company(&cs, &p.company)?.is_some();
-            let features = J::Obj(
-                KEYS.iter()
-                    .zip(&f)
-                    .map(|(k, v)| Some(((*k).to_owned(), float_j(*v)?)))
-                    .collect::<Option<_>>()?,
-            );
-            rows.push((
-                want,
-                json::obj(vec![
-                    ("id", json::s(p.id.clone())),
-                    ("company", json::s(p.company.clone())),
-                    ("title", json::s(p.title.clone())),
-                    ("location", json::s(p.location.clone())),
-                    ("region", json::s(p.region.clone())),
-                    ("want", float_j(want)?),
-                    ("features", features),
-                    ("rating", rating),
-                    ("url", json::s(p.url.clone())),
-                    ("source", json::s(p.source_name.clone())),
-                    ("has_loop", J::Bool(has_loop)),
-                ]),
-            ));
-        }
-        if rows.iter().any(|(want, _)| !want.is_finite()) {
-            return None;
-        }
-        // `rows.sort(key=lambda r: -r["want"])`: stable, and 0.0 ties -0.0.
-        rows.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
-        let postings = J::List(rows.into_iter().take(200).map(|(_, row)| row).collect());
-        let rejected = J::Obj(
-            rejected
-                .into_iter()
-                .map(|(reason, n)| (reason, J::Int(n)))
-                .collect(),
-        );
         Some(json::obj(vec![
             ("strategy", plan),
-            ("postings", postings),
-            ("rejected", rejected),
             ("board", self.board()?),
         ]))
-    }
-
-    /// `sources.load()`: every saved posting, in file order.
-    fn postings(&self) -> Option<Vec<Posting>> {
-        let data = self.json(&self.sub("jobs/postings.json")?, Canon::Map(Vec::new()))?;
-        or_map(data)?
-            .iter()
-            .map(|(_, value)| Posting::read(value))
-            .collect()
-    }
-
-    /// `want.ratings()`: posting id to its latest rating, in first-seen order.
-    fn ratings(&self) -> Option<Vec<(String, i64)>> {
-        let mut out: Vec<(String, i64)> = Vec::new();
-        for (id, row) in self.rating_rows()? {
-            let rating = int64(get(&row, "rating")?)?;
-            match out.iter_mut().find(|(have, _)| *have == id) {
-                Some(slot) => slot.1 = rating,
-                None => out.push((id, rating)),
-            }
-        }
-        Some(out)
-    }
-
-    /// Every row of `jobs/ratings.jsonl` with its text id.
-    fn rating_rows(&self) -> Option<Vec<(String, Pairs)>> {
-        let path = self.sub("jobs/ratings.jsonl")?;
-        let rows = self.ctx.store().read_jsonl(&path, true).ok()?;
-        rows.into_iter()
-            .map(|row| match row {
-                Canon::Map(fields) if plain(&fields) => match get(&fields, "id") {
-                    Some(Canon::Str(id)) => Some((id.clone(), fields.clone())),
-                    _ => None,
-                },
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// `want.tag_words()`: (disliked, liked) tags.
-    fn tag_words(&self) -> Option<(Vec<String>, Vec<String>)> {
-        let mut latest: Vec<(String, Pairs)> = Vec::new();
-        for (id, row) in self.rating_rows()? {
-            match latest.iter_mut().find(|(have, _)| *have == id) {
-                Some(slot) => slot.1 = row,
-                None => latest.push((id, row)),
-            }
-        }
-        let mut low: Vec<(String, i64)> = Vec::new();
-        let mut high: Vec<(String, i64)> = Vec::new();
-        for (_, row) in &latest {
-            let rating = int64(get(row, "rating")?)?;
-            let tags = match get(row, "tags") {
-                None => Vec::new(),
-                Some(value) if !truthy(value) => Vec::new(),
-                Some(value) => texts(value)?,
-            };
-            for tag in tags {
-                if odd_space(&tag) {
-                    return None;
-                }
-                let tag = py_strip(&tag).to_lowercase();
-                if tag.is_empty() {
-                    continue;
-                }
-                if rating <= 2 {
-                    bump(&mut low, tag);
-                } else if rating >= 4 {
-                    bump(&mut high, tag);
-                }
-            }
-        }
-        let disliked: Vec<String> = low
-            .into_iter()
-            .filter(|(_, n)| *n >= 2)
-            .map(|(t, _)| t)
-            .collect();
-        let liked = high
-            .into_iter()
-            .filter(|(t, n)| *n >= 2 && !disliked.contains(t))
-            .map(|(t, _)| t)
-            .collect();
-        Some((disliked, liked))
-    }
-
-    /// `want.weights()`.
-    fn weights(&self) -> Option<[f64; 6]> {
-        let saved = self.yaml_map(&self.root().join("jobs/weights.yaml"))?;
-        let mut out = [3.0, 2.0, 2.0, 1.0, 1.0, 2.0];
-        for (i, key) in KEYS.iter().enumerate() {
-            if let Some(value) = get(&saved, key) {
-                out[i] = number(value)?;
-            }
-        }
-        Some(out)
     }
 
     /// `notion_import.jobs_board()`, each row cut to the board's fields.
@@ -1034,14 +850,6 @@ impl Know<'_> {
     }
 }
 
-const KEYS: [&str; 6] = [
-    "comp",
-    "tech_match",
-    "growth",
-    "learning",
-    "remote",
-    "company",
-];
 const BOARD_KEYS: [&str; 12] = [
     "id",
     "company",
@@ -1090,6 +898,43 @@ fn patterns_j(pt: &Patterns) -> Option<J> {
         ),
         ("ai_shared_patterns", cj(&pt.shared)?),
     ]))
+}
+
+/// `interview.ROUNDS`: the kinds of round study prepares for, and their steps.
+const ROUNDS: &[(&str, &[&str])] = &[
+    (
+        "coding",
+        &[
+            "technical-phone-screen",
+            "coding-onsite",
+            "online-assessment",
+            "pair-programming",
+            "take-home",
+        ],
+    ),
+    ("system design", &["system-design"]),
+    (
+        "behavioral",
+        &["behavioral", "hiring-manager", "bar-raiser"],
+    ),
+];
+
+/// `interview.uncovered(steps, seniority)`: default-loop steps for a kind of
+/// round the sourced loop does not name (issue #780).
+fn uncovered(pt: &Patterns, steps: &[String], seniority: i64) -> Vec<String> {
+    let have: Vec<&str> = ROUNDS
+        .iter()
+        .filter(|(_, ids)| ids.iter().any(|id| steps.iter().any(|s| s == id)))
+        .map(|(kind, _)| *kind)
+        .collect();
+    default_loop(pt, seniority)
+        .into_iter()
+        .filter(|s| {
+            ROUNDS
+                .iter()
+                .any(|(kind, ids)| ids.contains(&s.as_str()) && !have.contains(kind))
+        })
+        .collect()
 }
 
 /// `interview.default_loop(seniority)` from computed patterns.
@@ -1151,389 +996,12 @@ fn find_company<'a>(cs: &'a [(String, Pairs)], name: &str) -> Option<Option<&'a 
     Some(None)
 }
 
-// ---------- postings, criteria and Want (jobs/sources.py, criteria.py, want.py) ----------
-
-/// `sources.Posting(**v)` for a stored posting of the dataclass's own types.
-struct Posting {
-    id: String,
-    company: String,
-    title: String,
-    location: String,
-    remote: bool,
-    url: String,
-    salary_max: Option<i64>,
-    seniority: i64,
-    skills: Vec<String>,
-    region: String,
-    source_name: String,
-}
-
-const POSTING_FIELDS: [&str; 15] = [
-    "id",
-    "company",
-    "title",
-    "location",
-    "remote",
-    "url",
-    "description",
-    "salary_min",
-    "salary_max",
-    "seniority",
-    "skills",
-    "origin",
-    "tier_hint",
-    "region",
-    "source_name",
-];
-
-impl Posting {
-    fn read(value: &Canon) -> Option<Self> {
-        let Canon::Map(v) = value else { return None };
-        if !plain(v)
-            || v.iter()
-                .any(|(k, _)| !matches!(k, Canon::Str(k) if POSTING_FIELDS.contains(&k.as_str())))
-        {
-            return None;
-        }
-        let text = |key: &str| match get(v, key) {
-            Some(Canon::Str(t)) => Some(t.clone()),
-            _ => None,
-        };
-        let text_or = |key: &str| match get(v, key) {
-            None => Some(String::new()),
-            Some(Canon::Str(t)) => Some(t.clone()),
-            _ => None,
-        };
-        let opt_int = |key: &str| match get(v, key) {
-            None | Some(Canon::Null) => Some(None),
-            Some(other) => int64(other).map(Some),
-        };
-        text("description")?;
-        opt_int("salary_min")?;
-        match get(v, "origin") {
-            None | Some(Canon::Str(_)) => {}
-            _ => return None,
-        }
-        match get(v, "tier_hint") {
-            None | Some(Canon::Null) | Some(Canon::Str(_)) => {}
-            _ => return None,
-        }
-        Some(Self {
-            id: text("id")?,
-            company: text("company")?,
-            title: text("title")?,
-            location: text("location")?,
-            remote: match get(v, "remote")? {
-                Canon::Bool(b) => *b,
-                _ => return None,
-            },
-            url: text("url")?,
-            salary_max: opt_int("salary_max")?,
-            seniority: match get(v, "seniority") {
-                None => 2,
-                Some(other) => int64(other)?,
-            },
-            skills: match get(v, "skills") {
-                None => Vec::new(),
-                Some(list) => texts(list)?,
-            },
-            region: text_or("region")?,
-            source_name: text_or("source_name")?,
-        })
-    }
-}
-
-/// The fields of `want.profile()` the Want score reads.
-struct Profile {
-    skills: Vec<String>,
-    learn: Vec<String>,
-    target_salary: Option<f64>,
-    level: i64,
-    office: bool,
-    any: bool,
-}
-
-/// The text keys (or items) of `value or {}` lower-cased; None for a shape
-/// Python would iterate another way.
-fn lower_keys(value: Option<&Canon>) -> Option<Vec<String>> {
-    let items: Vec<String> = match value {
-        None => Vec::new(),
-        Some(v) if !truthy(v) => Vec::new(),
-        Some(Canon::Map(pairs)) if plain(pairs) => pairs
-            .iter()
-            .map(|(k, _)| match k {
-                Canon::Str(k) => k.clone(),
-                _ => String::new(),
-            })
-            .collect(),
-        Some(list @ Canon::List(_)) => texts(list)?,
-        Some(_) => return None,
-    };
-    Some(items.iter().map(|t| t.to_lowercase()).collect())
-}
-
-impl Profile {
-    fn read(k: &Know) -> Option<Self> {
-        let prof = k.yaml_map(&k.root().join("profile.yaml"))?;
-        let target_salary = match get(&prof, "target_salary") {
-            None => None,
-            Some(v) if !truthy(v) => None,
-            Some(v) => Some(number(v)?),
-        };
-        let pref = get(&prof, "remote_preference");
-        Some(Self {
-            skills: lower_keys(get(&prof, "skills"))?,
-            learn: lower_keys(get(&prof, "want_to_learn"))?,
-            target_salary,
-            level: match get(&prof, "current_level") {
-                None => 3,
-                Some(v) => int64(v)?,
-            },
-            office: pref == Some(&s("office")),
-            any: pref.is_none() || pref == Some(&s("any")),
-        })
-    }
-}
-
-/// `criteria.load()`: the defaults with the owner's file over them.
-struct Criteria {
-    titles_any: Vec<String>,
-    titles_none: Vec<String>,
-    min_seniority: i64,
-    exclude: Vec<String>,
-    regions_ok: Option<Vec<String>>,
-    remote_required: bool,
-    locations_any: Vec<String>,
-    min_salary: Option<i64>,
-    company_scores: Vec<(String, f64)>,
-}
-
-impl Criteria {
-    fn read(k: &Know) -> Option<Self> {
-        let user = k.yaml_map(&k.root().join("jobs/criteria.yaml"))?;
-        let list_or = |key: &str, default: &[&str], falsy_ok: bool| -> Option<Vec<String>> {
-            match get(&user, key) {
-                None => Some(default.iter().map(|t| (*t).to_owned()).collect()),
-                Some(v) if falsy_ok && !truthy(v) => Some(Vec::new()),
-                Some(v) => texts(v),
-            }
-        };
-        let regions_ok = match get(&user, "regions_ok") {
-            None => None,
-            Some(v) if !truthy(v) => None,
-            Some(Canon::Str(label)) => Some(vec![label.clone()]),
-            Some(v) => Some(texts(v)?),
-        };
-        let regions_ok = match regions_ok {
-            None => None,
-            Some(labels) => Some(
-                labels
-                    .iter()
-                    .map(|l| {
-                        let t = py_strip(l);
-                        (!odd_space(l) && !t.is_empty()).then(|| t.to_lowercase())
-                    })
-                    .collect::<Option<Vec<_>>>()?,
-            ),
-        };
-        let company_scores = match get(&user, "company_scores") {
-            None => Vec::new(),
-            Some(v) if !truthy(v) => Vec::new(),
-            Some(Canon::Map(pairs)) if plain(pairs) => pairs
-                .iter()
-                .map(|(k, v)| match k {
-                    Canon::Str(k) => Some((k.clone(), number(v)?)),
-                    _ => None,
-                })
-                .collect::<Option<_>>()?,
-            Some(_) => return None,
-        };
-        let opt_int = |key: &str| match get(&user, key) {
-            None => Some(None),
-            Some(v) if !truthy(v) => Some(None),
-            Some(v) => int64(v).map(Some),
-        };
-        Some(Self {
-            titles_any: list_or("titles_any", &["engineer", "developer"], true)?,
-            titles_none: list_or(
-                "titles_none",
-                &["intern", "manager", "director", "recruiter"],
-                false,
-            )?,
-            min_seniority: opt_int("min_seniority")?.unwrap_or(0),
-            exclude: list_or("exclude_companies", &[], false)?,
-            regions_ok,
-            remote_required: get(&user, "remote") == Some(&s("required")),
-            locations_any: list_or("locations_any", &[], true)?,
-            min_salary: opt_int("min_salary")?,
-            company_scores,
-        })
-    }
-
-    /// `criteria.reject_reason(p, c)`.
-    fn reject_reason(&self, p: &Posting) -> Option<Option<&'static str>> {
-        let title = p.title.to_lowercase();
-        if !self.titles_any.is_empty()
-            && !self
-                .titles_any
-                .iter()
-                .any(|t| title.contains(&t.to_lowercase()))
-        {
-            return Some(Some("title"));
-        }
-        if self
-            .titles_none
-            .iter()
-            .any(|t| title.contains(&t.to_lowercase()))
-        {
-            return Some(Some("title-excluded"));
-        }
-        if p.seniority < self.min_seniority {
-            return Some(Some("seniority"));
-        }
-        let company = p.company.to_lowercase();
-        if self.exclude.iter().any(|x| x.to_lowercase() == company) {
-            return Some(Some("company-excluded"));
-        }
-        if let Some(labels) = &self.regions_ok {
-            if !p.region.is_empty() && !labels.contains(&p.region.to_lowercase()) {
-                return Some(Some("region"));
-            }
-        }
-        if self.remote_required && !p.remote {
-            return Some(Some("not-remote"));
-        }
-        if !self.locations_any.is_empty() && !p.location.is_empty() && !p.remote {
-            let at = p.location.to_lowercase();
-            if !self
-                .locations_any
-                .iter()
-                .any(|l| at.contains(&l.to_lowercase()))
-            {
-                return Some(Some("location"));
-            }
-        }
-        if let (Some(min), Some(max)) = (self.min_salary, p.salary_max) {
-            if max < min {
-                return Some(Some("salary"));
-            }
-        }
-        Some(None)
-    }
-}
-
-/// `min(a, b)` and `max(a, b)` as Python picks them (the first on a tie).
-fn py_min(a: f64, b: f64) -> f64 {
-    if b < a {
-        b
-    } else {
-        a
-    }
-}
-
-fn py_max(a: f64, b: f64) -> f64 {
-    if b > a {
-        b
-    } else {
-        a
-    }
-}
-
-/// `want.features(p, prof, crit)` in `KEYS` order.
-fn features(p: &Posting, prof: &Profile, crit: &Criteria, target: Option<f64>) -> [f64; 6] {
-    let top = p.salary_max.filter(|v| *v != 0);
-    let comp = match (top, target) {
-        (Some(top), Some(target)) => py_max(
-            0.0,
-            py_min(1.0, 0.5 + (top as f64 - target) / (2.0 * target) * 2.0),
-        ),
-        _ => 0.5,
-    };
-    let mut ps: Vec<String> = Vec::new();
-    for skill in &p.skills {
-        let low = skill.to_lowercase();
-        if !ps.contains(&low) {
-            ps.push(low);
-        }
-    }
-    let shared = |set: &[String]| ps.iter().filter(|t| set.contains(t)).count() as f64;
-    let tech = if ps.is_empty() {
-        0.5
-    } else {
-        shared(&prof.skills) / ps.len() as f64
-    };
-    let growth = if p.seniority > prof.level {
-        1.0
-    } else if p.seniority == prof.level {
-        0.6
-    } else {
-        0.2
-    };
-    let learning = if prof.learn.is_empty() {
-        0.5
-    } else {
-        py_min(1.0, shared(&prof.learn) / 2.0)
-    };
-    let remote = if (p.remote && !prof.office) || prof.any {
-        1.0
-    } else {
-        0.3
-    };
-    let company = crit
-        .company_scores
-        .iter()
-        .find(|(name, _)| *name == p.company)
-        .map_or(0.5, |(_, v)| *v);
-    [comp, tech, growth, learning, remote, company]
-}
-
-/// An ASCII letter or digit (`[a-z0-9]` on lower-cased text).
-fn word_char(c: Option<char>) -> bool {
-    c.is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
-}
-
-/// `re.search(rf"(?<![a-z0-9]){re.escape(t)}(?![a-z0-9])", text)`.
-fn has_word(text: &str, t: &str) -> bool {
-    text.char_indices().any(|(i, _)| {
-        text[i..].starts_with(t)
-            && !word_char(text[..i].chars().next_back())
-            && !word_char(text[i + t.len()..].chars().next())
-    })
-}
-
-/// `want.tag_factor(p)`.
-fn tag_factor(p: &Posting, tags: &(Vec<String>, Vec<String>)) -> Option<f64> {
-    let (disliked, liked) = tags;
-    if disliked.is_empty() && liked.is_empty() {
-        return Some(1.0);
-    }
-    let mut parts = vec![p.title.clone(), p.company.clone(), p.location.clone()];
-    parts.extend(p.skills.iter().cloned());
-    let text = parts.join(" ").to_lowercase();
-    let count = |set: &[String]| set.iter().filter(|t| has_word(&text, t)).count() as f64;
-    Some(py_round(
-        0.85_f64.powf(count(disliked)) * 1.1_f64.powf(count(liked)),
-        4,
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn whole_words_match_like_the_python_pattern() {
-        assert!(has_word("go developer", "go"));
-        assert!(!has_word("google developer", "go"));
-        assert!(has_word("senior rust-go", "go"));
-        assert!(has_word("a b c", "b c"));
-        assert!(!has_word("ab c", "b c"));
-    }
-
-    #[test]
     fn rounding_and_slugs_follow_python() {
-        assert_eq!(py_round(2.675, 2), 2.67);
-        assert_eq!(py_round(72.25, 1), 72.2);
         assert_eq!(round2(2, 5), Some(0.4));
         assert_eq!(round2(1, 8), None);
         assert_eq!(prep_slug("Example Co.").as_deref(), Some("example-co"));
