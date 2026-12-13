@@ -16,6 +16,9 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
     stale marker, and `careerbrew ops run` also sets `CAREER_OPS_ROOT`.
   - It refuses a checkout at any other commit, needs Node 22.13 or newer, and
     turns off career-ops's community asks (`data/.community-asks/off`).
+- `careerbrew ops status` and `careerbrew ops status --json` exit 0 when the
+  pinned checkout is installed and Node is at least 22.13. They exit 1 when
+  any of these readiness checks fail.
 - **Runs every feature** of that release:
   - an npm script: `careerbrew ops run <script> [-- args]` (scan, tracker, liveness, pdf, doctor, …);
     from the web Actions view (`ops.run`), the script's output shows in the run's output once it ends;

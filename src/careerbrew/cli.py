@@ -4427,14 +4427,15 @@ def _ops(a: argparse.Namespace, cops: Any) -> int:
         st = cops.install() if a.sub == "install" else cops.status()
         if a.json:
             print(json.dumps(st, sort_keys=True))
-            return 0
-        say(f"career-ops {st['tag']} ({st['commit'][:12]}): {'installed' if st['installed'] else 'not installed'}{'' if not st['installed'] or st['head_matches'] else ', NOT at the pinned commit'}")
-        say(f"  code: {st['home']}")
-        say(f"  data: {st['data_root']}{'' if not st['installed'] or st['data_marker'] else ' (the checkout does not point here yet: run careerbrew ops install)'}")
-        say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else ' (needs 22.13 or newer)'}")
-        if not st["installed"]:
-            say("next: careerbrew ops install")
-        return 0 if a.sub == "install" or st["installed"] else 1
+        else:
+            say(f"career-ops {st['tag']} ({st['commit'][:12]}): {'installed' if st['installed'] else 'not installed'}{'' if not st['installed'] or st['head_matches'] else ', NOT at the pinned commit'}")
+            say(f"  code: {st['home']}")
+            say(f"  data: {st['data_root']}{'' if not st['installed'] or st['data_marker'] else ' (the checkout does not point here yet: run careerbrew ops install)'}")
+            say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else ' (needs 22.13 or newer)'}")
+            if not st["installed"]:
+                say("next: careerbrew ops install")
+        ready = st["installed"] and st["head_matches"] and st["node_ok"]
+        return 0 if a.sub == "install" or ready else 1
     if a.sub == "coverage":
         feats = cops.upstream_features(Path(a.checkout).expanduser()) if a.checkout else cops.locked_features()
         if a.write_lock:
