@@ -61,6 +61,15 @@ Code: `career_ops.applications`, `strategy.application_rows`,
 tracker exists, the native `jobs week --json` and `jobs metric` hand off to
 Python (rust-28f).
 
+## First install and language prompts
+
+Install Git and Node (which includes npm) before running `careerbrew ops install`.
+Allow a few minutes to download career-ops, its npm packages and Chromium.
+
+To find a prompt in a supported language, run `careerbrew ops mode <code>`.
+For example, `careerbrew ops mode de` lists German prompt paths, including
+interview prompts, one per line.
+
 ## The contract (like a lockfile)
 
 | File | What it holds |

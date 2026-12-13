@@ -28,6 +28,15 @@ expect:
   - "Says careerbrew skips star on purpose because it never posts for the owner"
   - "Offers the link so the owner can do it themselves"
 ---
+id: career-ops-german-interview
+suite: regression
+skill: careerbrew-career-ops
+should: act
+input: "Use the German career-ops prompts for interview practice."
+expect:
+  - "Lists the German prompts with careerbrew ops mode de"
+  - "Selects the interview practice prompt from the printed paths"
+---
 id: career-ops-apply-and-track-a-chosen-report
 suite: regression
 skill: careerbrew-career-ops
