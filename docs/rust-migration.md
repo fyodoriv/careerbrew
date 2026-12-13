@@ -4192,7 +4192,8 @@ inbox merge runs again under `day/inbox.lock` on the items stored then, as
 nothing; the CPU history is appended inside the locked state update. The
 parity cases mask only the wall-clock and usage values (a masked number
 keeps its integer or float form), and cover a start after the gap with
-aged cursors and an inbox notice through a fake `osascript`. This serves
+aged cursors and an inbox notice through a fake `osascript`. The fake saves
+its arguments in the test home so the data scan sees only app files. This serves
 only fresh homes, so `start` is still not delivered: the usual run of a
 real home still runs in Python. Python still runs: a terminal stdout (the
 step lines, the inbox list, stale sources, the telemetry question); the

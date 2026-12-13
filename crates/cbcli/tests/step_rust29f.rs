@@ -75,6 +75,11 @@ fn mask_json(value: &mut serde_json::Value) {
 fn masked_files(h: &Home) -> Vec<String> {
     let mut files = Vec::new();
     walk(&h.data, &h.data, &mut files);
+    let receipt = "osascript-argv.txt";
+    let path = h.home.join(receipt);
+    if path.exists() {
+        files.push(file_line(receipt, &std::fs::read(path).unwrap()));
+    }
     for line in files.iter_mut() {
         for rel in ["day/watch.json", "day/cursors.json"] {
             if !line.starts_with(&format!("{rel} ")) {
@@ -284,9 +289,9 @@ fn a_start_after_the_gap_runs_every_source_like_python() {
     }
 }
 
-/// A stand-in `osascript` that records its argv in the data root, so the
-/// files compare shows each pop-up both sides made.
-const FAKE_OSASCRIPT: &str = "printf '%s\\n' \"$@\" >> \"$CAREERBREW_HOME/osascript-argv.txt\"";
+/// Keep the receipt in the restored test home. A new file in the data
+/// folder would make the post-refresh scan reject the fixture.
+const FAKE_OSASCRIPT: &str = "printf '%s\\n' \"$@\" >> \"$HOME/osascript-argv.txt\"";
 
 /// A first start with notifications on: the inbox notice writes
 /// `last_inbox` and (on macOS) runs `osascript` once with the same argv.
