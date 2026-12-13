@@ -22,8 +22,8 @@ The user answers out loud; careerbrew transcribes on this machine and grades by 
 
 1. Check `uv run careerbrew config` for `stt_command` or `stt_model`. If both are empty, give the setup line (`brew install whisper-cpp`, download a ggml model, `careerbrew config set stt_model <file>`). Never suggest a hosted speech API.
 2. `uv run careerbrew drill speak <id> --audio <file> [--aloud]` (or `--text "<answer>"` when there is no microphone).
-3. Show the transcript, then the met criteria and feedback lines. The keyword grader is a first pass: if the transcript clearly meets a criterion it missed, say so and re-grade with `drill answer <id> --met <ids>`.
-4. In the web app: Interviews → Practice by voice.
+3. Show the transcript, then the proposed criteria and feedback lines. `drill speak` records nothing: the keyword grader is a first pass (it skips negated cues, but it can still miss a paraphrase). Ask the user which criteria they really met, then record their choice with the `drill answer <id> --met <ids>` line it printed, changed to match.
+4. In the web app: Interviews → Practice by voice. The user ticks the criteria they met and presses Record grade.
 
 ## Flashcards
 
