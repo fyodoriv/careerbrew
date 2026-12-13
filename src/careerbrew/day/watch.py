@@ -452,6 +452,7 @@ def loop(interval: int | None = None, max_cycles: int | None = None) -> None:
         write_state(pid=os.getpid(), code_stamp=stamp, **({} if reloaded else {"started_at": datetime.now().isoformat(timespec="seconds")}))
         events.emit("day.watch.start", status="reloaded" if reloaded else "ok")
         while not stop["flag"]:
+            woke["flag"] = False  # cleared before any read: a signal that lands during this pass skips the sleep below
             if reload_req["flag"] or code_stamp() != stamp:
                 reload_req["flag"] = False
                 if precheck():
@@ -473,7 +474,6 @@ def loop(interval: int | None = None, max_cycles: int | None = None) -> None:
                 wait = base if stats["added"] else min(MAX_INTERVAL, wait * 2)
                 if max_cycles and cycles >= max_cycles:
                     break
-            woke["flag"] = False
             deadline = time.monotonic() + wait
             while time.monotonic() < deadline and not woke["flag"] and not stop["flag"]:
                 time.sleep(min(1.0, deadline - time.monotonic()))

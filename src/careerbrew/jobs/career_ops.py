@@ -2,8 +2,9 @@
 
 careerbrew never rebuilds a career-ops feature (docs/VISION.md). It installs one pinned
 release outside this repo, keeps that release's data under the careerbrew data root
-(`<data root>/career-ops`, through career-ops's own `CAREER_OPS_ROOT`), and runs its npm
-scripts and agent modes. careerbrew adds only what career-ops lacks.
+(`<data root>/career-ops`, through career-ops's own `.career-ops-data` marker file in the
+checkout, with `CAREER_OPS_ROOT` as a second guard), and runs its npm scripts and agent
+modes. careerbrew adds only what career-ops lacks.
 
 Two tracked files hold the contract, like a lockfile:
 
@@ -29,6 +30,7 @@ import re
 import shutil
 import statistics
 import subprocess
+import sys
 from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
@@ -42,7 +44,13 @@ STORY = "US-126"
 MANIFEST = paths.REPO_ROOT / "config" / "career-ops.yaml"
 FEATURES = paths.REPO_ROOT / "config" / "career-ops-features.txt"
 VIAS = ("run", "mode", "skip")
+# career-ops's resolver reads this file in the checkout when no env var names the data root
+# (upstream modes/_shared.md "Data Root Resolution Order", path-resolver.mjs getCareerOpsRoot).
+MARKER = ".career-ops-data"
 MIN_NODE = (22, 13)
+# Upstream keeps shared context in `modes/_*.md`, but `_onboarding.md` is the first-run mode
+# that writes `portals.yml` and `config/profile.yml` (issue #713). It is routed as `onboarding`.
+PRIVATE_MODES = {"onboarding": "_onboarding.md"}
 
 
 class CareerOpsError(RuntimeError):
@@ -69,6 +77,7 @@ def upstream_features(checkout: Path) -> list[str]:
     for f in modes.glob("*.md"):
         if not f.name.startswith("_") and f.name != "README.md":
             out.add(f"mode:{f.stem}")
+    out.update(f"mode:{name}" for name, file in PRIVATE_MODES.items() if (modes / file).is_file())
     for sub in ("interview", "regional"):
         for f in (modes / sub).glob("*.md"):
             if f.name != "README.md":
@@ -101,6 +110,21 @@ def home(m: dict[str, Any] | None = None) -> Path:
 
 def data_root() -> Path:
     return paths.sub("career-ops")
+
+
+def marker_ok(h: Path) -> bool:
+    """True when the checkout's marker names this data root, so every career-ops script and
+    agent mode writes there even in a shell without `CAREER_OPS_ROOT` (issue #714)."""
+    try:
+        return (h / MARKER).read_text(encoding="utf-8").strip() == str(data_root())
+    except OSError:
+        return False
+
+
+def write_marker(h: Path) -> None:
+    """Point the checkout at `<data root>/career-ops`; career-ops's own .gitignore leaves the file out."""
+    if not marker_ok(h):
+        (h / MARKER).write_text(str(data_root()) + "\n", encoding="utf-8")
 
 
 def env() -> dict[str, str]:
@@ -136,6 +160,7 @@ def status(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
         "head_matches": bool(head) and head == m["commit"],
         "home": str(h),
         "data_root": str(data_root()),
+        "data_marker": installed and marker_ok(h),
         "node": ".".join(map(str, nv)) if nv else None,
         "node_ok": bool(nv) and nv >= MIN_NODE,
     }
@@ -145,6 +170,9 @@ def install(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
     """Fetch the pinned commit, refuse any other commit, install its npm deps, and turn off its community asks."""
     m = manifest()
     h = home(m)
+    for tool, package in (("git", "git"), ("npm", "node")):
+        if not shutil.which(tool):
+            raise CareerOpsError(f"career-ops needs {tool}. Run `brew install {package}`, then `careerbrew ops install` again")
     nv = node_version(runner)
     if not nv or nv < MIN_NODE:
         raise CareerOpsError(f"career-ops needs Node {MIN_NODE[0]}.{MIN_NODE[1]} or newer; found {nv and '.'.join(map(str, nv))}. Install it (brew install node) and run `careerbrew ops install` again")
@@ -160,6 +188,7 @@ def install(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
     head = runner(["git", "-C", str(h), "rev-parse", "HEAD"], capture_output=True, text=True, check=False).stdout.strip()
     if head != m["commit"]:
         raise CareerOpsError(f"{h} is at {head[:12] or 'no commit'}, not the pinned {m['commit'][:12]} ({m['tag']}); remove that folder and run `careerbrew ops install` again")
+    write_marker(h)
     _ok(runner(["npm", "install", "--no-audit", "--no-fund", "--loglevel=error"], cwd=h, env=env(), check=False), "npm install")
     asks = data_root() / "data" / ".community-asks"
     asks.mkdir(parents=True, exist_ok=True)
@@ -188,19 +217,60 @@ def run(script: str, args: list[str], runner: Callable[..., Any] = subprocess.ru
     if entry.get("via") == "skip":
         raise CareerOpsError(f"careerbrew does not run `{script}`: {entry.get('why')}")
     h = _require_installed(m)
+    if script == "liveness":
+        args = args.copy()
+        for i, arg in enumerate(args):
+            prefix = "--file=" if arg.startswith("--file=") else ""
+            if prefix or (i > 0 and args[i - 1] == "--file"):
+                value = arg.removeprefix(prefix)
+                if value.strip() and not value.startswith("--"):
+                    args[i] = prefix + str(Path(value).absolute())
     cmd = ["npm", "run", "--silent", script] + (["--", *args] if args else [])
-    return runner(cmd, cwd=h, env=env(), check=False).returncode
+    if _has_descriptor(sys.stdout):
+        return runner(cmd, cwd=h, env=env(), check=False).returncode
+    # Captured output (the web Actions view): the child gets a pipe, and its text goes through
+    # Python's stdout, or it would land in the server's terminal (issue #718).
+    r = runner(cmd, cwd=h, env=env(), check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    sys.stdout.write(r.stdout or "")
+    return r.returncode
+
+
+def _has_descriptor(stream: Any) -> bool:
+    try:
+        stream.fileno()
+    except (AttributeError, OSError, ValueError):  # io.UnsupportedOperation is both an OSError and a ValueError
+        return False
+    return True
+
+
+def mode_files(name: str) -> list[Path]:
+    """Resolve a named mode or list the runnable prompts in a language set."""
+    m = manifest()
+    language = m["features"].get(f"lang:{name}")
+    if not isinstance(language, dict) or language.get("via") != "mode":
+        return [mode_file(name)]
+    checkout = _require_installed(m)
+    write_marker(checkout)
+    directory = checkout / "modes" / name
+    prompts = sorted(p for p in directory.rglob("*.md") if p.is_file() and p.name != "README.md" and not p.name.startswith("_"))
+    if not prompts:
+        raise CareerOpsError(f"{directory} has no prompts; run `careerbrew ops install`")
+    return prompts
 
 
 def mode_file(name: str) -> Path:
-    """The prompt file an agent reads to run one career-ops mode (modes are agent workflows, not programs)."""
+    """Resolve the prompt for a named career-ops mode."""
     m = manifest()
     entry = m["features"].get(f"mode:{name}")
     if not isinstance(entry, dict) or entry.get("via") == "skip":
         raise CareerOpsError(f"`{name}` is not a career-ops mode careerbrew runs; see `careerbrew ops coverage`")
     h = _require_installed(m)
-    sub = "regional" if (h / "modes" / "regional" / f"{name}.md").is_file() else ""
-    f = h / "modes" / sub / f"{name}.md"
+    write_marker(h)  # an install made before the marker existed
+    if name in PRIVATE_MODES:
+        f = h / "modes" / PRIVATE_MODES[name]
+    else:
+        sub = "regional" if (h / "modes" / "regional" / f"{name}.md").is_file() else ""
+        f = h / "modes" / sub / f"{name}.md"
     if not f.is_file():
         raise CareerOpsError(f"{f} is missing; run `careerbrew ops install`")
     return f
@@ -236,6 +306,17 @@ def parse_report(name: str, text: str) -> dict[str, Any] | None:
                 row["score"] = float(s.group(1)) if s else None
             else:
                 row[key] = value
+    # The report can quote the job description before its final Machine Summary.
+    _, heading, summary = text.rpartition("\n## Machine Summary\n")
+    block = re.match(r"\s*```yaml\n(.*?)\n```(?:\n|$)", summary, re.DOTALL)
+    if heading and block:
+        for field in re.finditer(r"^(posting_location|advertised_comp):[ \t]*(.+)$", block[1], re.MULTILINE):
+            try:
+                value = yaml.safe_load(field[2])
+            except yaml.YAMLError:
+                continue
+            if isinstance(value, str) and value.strip():
+                row[field[1]] = value.strip()
     return row if row["company"] else None
 
 
@@ -272,13 +353,114 @@ def parse_tracker(text: str) -> list[dict[str, Any]]:
     return out
 
 
-def tracker(root: Path | None = None) -> list[dict[str, Any]]:
-    """The tracker rows; career-ops reads `data/applications.md` first, then `applications.md`."""
-    base = root or data_root()
+def _tracker_file(base: Path) -> Path | None:
     for f in (base / "data" / "applications.md", base / "applications.md"):
         if f.is_file():
-            return parse_tracker(f.read_text(encoding="utf-8", errors="replace"))
-    return []
+            return f
+    return None
+
+
+def tracker(root: Path | None = None) -> list[dict[str, Any]]:
+    """The tracker rows; career-ops reads `data/applications.md` first, then `applications.md`."""
+    f = _tracker_file(root or data_root())
+    return parse_tracker(f.read_text(encoding="utf-8", errors="replace")) if f else []
+
+
+# career-ops states (`templates/states.yml` at the pin) as careerbrew's stages (`strategy.STAGES`).
+# Evaluated, Speculative and SKIP are not applications, so they map to nothing.
+# A reply counts as a screen: careerbrew's applied-to-screen rate is the reply rate.
+STATE_STAGES = {
+    "applied": "applied",
+    "responded": "screen",
+    "assessment": "screen",
+    "interview": "onsite",
+    "offer": "offer",
+    "hired": "offer",
+    "rejected": "rejected",
+    "discarded": "withdrawn",
+}
+# The English and Spanish aliases of `states.yml`; career-ops's `normalize-statuses` script rewrites the rest.
+STATE_ALIASES = {
+    "sent": "applied",
+    "aplicado": "applied",
+    "aplicada": "applied",
+    "enviada": "applied",
+    "respondido": "responded",
+    "screening": "assessment",
+    "online assessment": "assessment",
+    "online screening": "assessment",
+    "entrevista": "interview",
+    "oferta": "offer",
+    "accepted": "hired",
+    "accept": "hired",
+    "contratado": "hired",
+    "contratada": "hired",
+    "rechazado": "rejected",
+    "rechazada": "rejected",
+    "descartado": "discarded",
+    "descartada": "discarded",
+    "lapsed": "discarded",
+}
+_APPLIED_OR_LATER = {"applied", "screen", "onsite", "offer", "rejected"}
+
+
+def stage(status: str) -> str | None:
+    """Pure: careerbrew's stage for one career-ops status, or None when the row is not an application."""
+    key = " ".join(str(status).replace("*", "").split()).casefold()
+    return STATE_STAGES.get(STATE_ALIASES.get(key, key))
+
+
+def parse_status_log(text: str) -> list[dict[str, str]]:
+    """Pure: career-ops's status ledger (`status-log.tsv`: tracker#, date, from, to, source, note)."""
+    out = []
+    for line in text.splitlines():
+        cells = line.split("\t")
+        if len(cells) >= 4 and cells[0].strip().isdigit():
+            out.append({"num": report_id(cells[0]), "date": cells[1].strip(), "from": cells[2].strip(), "to": cells[3].strip()})
+    return out
+
+
+_REPORT_LINK = re.compile(r"\[#?(\d+)\]|reports/(\d+)-")
+
+
+def applications(root: Path | None = None) -> list[dict[str, Any]]:
+    """The tracker as careerbrew application rows (issue 715): one row per stage a tracker row reached.
+
+    The status ledger next to the tracker dates each stage; the row's own date is the fallback. Each row:
+    `company`, `stage` (a careerbrew stage), `at` (YYYY-MM-DD), `num` (tracker#), `report` (report# or "").
+    A row careerbrew cannot count is left out: not applied yet (Evaluated, Speculative, SKIP, an unknown
+    status), or Discarded when the ledger shows it never reached Applied."""
+    base = root or data_root()
+    f = _tracker_file(base)
+    if f is None:
+        return []
+    ledger: dict[str, list[dict[str, str]]] = {}
+    log = f.parent / "status-log.tsv"
+    if log.is_file():
+        for e in parse_status_log(log.read_text(encoding="utf-8", errors="replace")):
+            ledger.setdefault(e["num"], []).append(e)
+    out: list[dict[str, Any]] = []
+    for r in parse_tracker(f.read_text(encoding="utf-8", errors="replace")):
+        now = stage(str(r.get("status") or ""))
+        if now is None:
+            continue
+        events = sorted(ledger.get(r["num"], []), key=lambda e: e["date"])
+        seen = {s for e in events for s in (stage(e["from"]), stage(e["to"])) if s}
+        if now == "withdrawn" and events and not seen & _APPLIED_OR_LATER:
+            continue  # discarded before it was ever sent: no application
+        link = _REPORT_LINK.search(str(r.get("report") or ""))
+        company = str(r.get("company") or "").strip()
+        base_row = {
+            "company": company if company and company != "?" else f"? #{r['num']}",  # `?`: the agency has not named the employer yet
+            "num": r["num"],
+            "report": report_id(link.group(1) or link.group(2)) if link else "",
+        }
+        rows = [{**base_row, "stage": s, "at": e["date"]} for e in events if (s := stage(e["to"]))]
+        last = max([str(r.get("date") or ""), *(e["date"] for e in events)])
+        if not rows or rows[-1]["stage"] != now:
+            rows.append({**base_row, "stage": now, "at": last})
+        out.extend(rows)
+    return out
 
 
 CALIBRATE_TIMEOUT = 30

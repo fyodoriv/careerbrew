@@ -92,6 +92,18 @@ CAREERBREW_HOME="$corp" cb init >/dev/null
 CAREERBREW_HOME="$corp" cb machine set corporate >/dev/null
 expect "$(CAREERBREW_HOME="$corp" cb jobs week 2>&1 || true)" "corporate" "error case: refused on a corporate machine"
 
+# 10. Issue 715: career-ops's tracker is the one application tracker. Its rows reach the funnel with no `jobs log`.
+ops="$SCRATCH/ops"
+mkdir -p "$ops"
+CAREERBREW_HOME="$ops" cb init >/dev/null
+CAREERBREW_HOME="$ops" cb jobs search-start --date 2026-11-30 >/dev/null
+mkdir -p "$ops/career-ops/data"
+printf '| # | Date | Company | Role | Score | Status | PDF | Report | Notes |\n|---|---|---|---|---|---|---|---|---|\n| 1 | 2026-12-01 | CANARY-EMPLOYER-3X | Staff | 4.6/5 | Applied | x | - | synthetic |\n| 2 | 2026-12-02 | Example Org | Staff | 4.0/5 | Interview | x | - | synthetic |\n| 3 | 2026-12-03 | Other Co | Staff | 3.0/5 | Evaluated | x | - | synthetic |\n' >"$ops/career-ops/data/applications.md"
+json="$(CAREERBREW_HOME="$ops" cb jobs week --json)"
+expect "$json" '"onsite": 1' "a tracker Interview row is an onsite"
+expect "$(tail -n1 <<<"$(CAREERBREW_HOME="$ops" cb jobs metric applied-to-screen)")" "0.5" "2 tracker applications, 1 reached a screen; an Evaluated row is no application"
+refute "$json" "CANARY-EMPLOYER-3X" "privacy: a tracker company name never prints"
+
 event_seen search.start
 event_seen search.hours
 event_seen search.plan

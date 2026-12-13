@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -12,7 +16,9 @@ import pytest
 from careerbrew import linkedin_mcp as lm
 from careerbrew import machine
 
-FAKE = Path(__file__).resolve().parents[1] / "fixtures" / "linkedin" / "fake_upstream.py"
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "linkedin"
+FAKE = FIXTURES / "fake_upstream.py"
+CONVERSATION_READERS = ("get_inbox", "get_conversation", "search_conversations")
 CANARY = "CANARY-LINKEDIN-ARG-7Q"
 
 
@@ -41,10 +47,43 @@ def fake(tmp_path, monkeypatch):
 
 
 def test_the_lists_match_the_pinned_release_and_never_overlap():
-    assert len(lm.ALLOWED_TOOLS) == 13
+    assert len(lm.ALLOWED_TOOLS) == 11
     assert not lm.ALLOWED_TOOLS & lm.BLOCKED_TOOLS
     assert {"send_message", "reply_to_conversation", "connect_with_person", "submit_easy_apply", "save_job", "dismiss_job"} <= lm.BLOCKED_TOOLS
     assert lm.UPSTREAM_VERSION.count(".") == 2 and "latest" not in lm.UPSTREAM_VERSION
+
+
+def _recorded() -> dict:
+    return json.loads((FIXTURES / f"tools-list-{lm.UPSTREAM_VERSION}.json").read_text(encoding="utf-8"))
+
+
+def test_every_allowed_tool_is_read_only_in_the_pinned_release():
+    """Issue #679: a pin move needs a new recorded tool list, and every allowed read tool must carry readOnlyHint there."""
+    recorded = _recorded()
+    assert recorded["upstream"] == lm.UPSTREAM_PACKAGE and recorded["version"] == lm.UPSTREAM_VERSION
+    annotations = {t["name"]: t.get("annotations", {}) for t in recorded["tools"]}
+    assert lm.ALLOWED_TOOLS <= annotations.keys(), "an allowed tool is missing from the pinned release"
+    read_only = {name for name, a in annotations.items() if a.get("readOnlyHint") is True}
+    assert lm.ALLOWED_TOOLS - lm.SESSION_TOOLS <= read_only
+    assert lm.SESSION_TOOLS <= lm.ALLOWED_TOOLS
+
+
+def test_every_tool_the_pinned_release_marks_as_changing_state_is_blocked_by_name():
+    """A tool without readOnlyHint (session tools aside) gets the read-only refusal, not just the hidden one."""
+    changes = {t["name"] for t in _recorded()["tools"] if t.get("annotations", {}).get("readOnlyHint") is not True} - lm.SESSION_TOOLS
+    assert {"get_conversation", "search_conversations"} <= changes
+    assert changes <= lm.BLOCKED_TOOLS
+
+
+@pytest.mark.parametrize("name", CONVERSATION_READERS)
+def test_a_conversation_reader_that_marks_messages_read_is_refused(name):
+    """Issue #679: these click-visit inbox rows, and LinkedIn marks a visited row as read."""
+    assert name not in lm.ALLOWED_TOOLS
+    proxy, client, upstream = _proxy()
+    proxy.from_client(_call(5, name, {"keywords": "recruiter", "linkedin_username": "synthetic-person", "thread_id": "2-SYNTHETIC"}))
+    assert upstream.getvalue() == ""
+    (answer,) = client.messages()
+    assert answer["id"] == 5 and answer["error"]["message"] == lm.READ_ONLY
 
 
 def test_a_tool_list_keeps_only_the_allowlist():
@@ -79,7 +118,7 @@ def test_every_write_tool_is_refused_before_the_upstream(name):
     assert CANARY not in client.getvalue()
 
 
-@pytest.mark.parametrize("name", ["brand_new_write_tool", "get_feed", "get_inbox", "", None, 5, "SEND_MESSAGE"])
+@pytest.mark.parametrize("name", ["brand_new_write_tool", "get_feed", "search_posts", "", None, 5, "SEND_MESSAGE"])
 def test_an_unknown_tool_is_hidden_and_refused(name):
     proxy, client, upstream = _proxy()
     proxy.from_client(json.dumps({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": name}}))
@@ -163,21 +202,108 @@ def test_serve_proxies_a_session_with_the_fake_upstream(fake, monkeypatch):
         json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
         _call(3, "search_jobs", {"keywords": "synthetic"}),
         _call(4, "send_message"),
+        _call(5, "get_conversation", {"linkedin_username": "synthetic-person"}),
     ]
     out = Recorder()
     assert lm.serve(io.StringIO("\n".join(lines) + "\n"), out) == 0
     by_id = {m["id"]: m for m in out.messages()}
-    assert {t["name"] for t in by_id[2]["result"]["tools"]} == lm.ALLOWED_TOOLS
+    listed = by_id[2]["result"]["tools"]
+    assert {t["name"] for t in listed} == lm.ALLOWED_TOOLS
+    assert all(t["annotations"].get("readOnlyHint") is True for t in listed if t["name"] not in lm.SESSION_TOOLS)
     assert by_id[3]["result"]["content"][0]["text"] == "called search_jobs"
     assert "read-only" in by_id[4]["error"]["message"]
+    assert "read-only" in by_id[5]["error"]["message"]
     log = fake.read_text()
     assert "--no-auto-import" in log and "IMPORT_FROM_BROWSER=<unset>" in log
-    assert "call search_jobs" in log and "call send_message" not in log
+    assert "call search_jobs" in log and "call send_message" not in log and "call get_conversation" not in log
 
 
-def test_a_corporate_machine_refuses_to_start(fake, capsys):
+def _read_line(stream, seconds: float) -> str | None:
+    box: list[str] = []
+    reader = threading.Thread(target=lambda: box.append(stream.readline()), daemon=True)
+    reader.start()
+    reader.join(seconds)
+    return box[0] if box else None
+
+
+def test_an_upstream_crash_answers_the_pending_call_and_ends_the_proxy(fake, monkeypatch):
+    """Issue #681: the upstream dies mid-call while the agent keeps its stdin open."""
+    monkeypatch.setenv("FAKE_LINKEDIN_MODE", "crash-on-call")
+    proxy = subprocess.Popen([sys.executable, "-m", "careerbrew.linkedin_mcp", "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        assert proxy.stdin is not None and proxy.stdout is not None
+        proxy.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}) + "\n")
+        proxy.stdin.flush()
+        init = _read_line(proxy.stdout, 30)
+        assert init and json.loads(init)["id"] == 1
+        proxy.stdin.write(_call(2, "search_jobs") + "\n")
+        proxy.stdin.flush()  # stdin stays open: only the upstream's end may end the session
+        started = time.monotonic()
+        reply = _read_line(proxy.stdout, 5)
+        assert reply is not None, "no reply within 5 s after the upstream crashed"
+        message = json.loads(reply)
+        assert message["id"] == 2 and message["error"]["message"] == lm.STOPPED
+        assert proxy.wait(timeout=max(1.0, 5 - (time.monotonic() - started))) != 0
+        assert proxy.stderr is not None and CANARY not in proxy.stderr.read()
+    finally:
+        if proxy.poll() is None:
+            proxy.kill()
+            proxy.wait()
+
+
+def test_a_request_after_the_upstream_ended_gets_an_error_not_silence():
+    proxy, client, upstream = _proxy()
+    proxy.upstream_gone()
+    proxy.from_client(_call(7, "search_jobs"))
+    assert client.messages() == [lm._error(7, -32603, lm.STOPPED)]
+    assert upstream.getvalue() == ""
+
+
+def test_an_answered_request_is_not_answered_again_when_the_upstream_ends():
+    proxy, client, _ = _proxy()
+    proxy.from_client(_call(1, "search_jobs"))
+    proxy.from_client(_call(2, "get_job_details"))
+    proxy.from_upstream(json.dumps({"jsonrpc": "2.0", "id": 1, "result": {}}))
+    proxy.upstream_gone()
+    assert [(m["id"], "error" in m) for m in client.messages()] == [(1, False), (2, True)]
+
+
+def test_an_upstream_that_ignores_sigterm_is_killed_quietly(fake, monkeypatch, capsys):
+    """Issue #681: a stuck upstream at shutdown is killed, and the message names no argv or profile."""
+    monkeypatch.setenv("FAKE_LINKEDIN_MODE", "ignore-term")
+    monkeypatch.setattr(lm, "CLOSE_WAIT_SECONDS", 0.5)
+    monkeypatch.setattr(lm, "TERM_WAIT_SECONDS", 0.5)
+    out = Recorder()
+    assert lm.serve(io.StringIO(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}) + "\n"), out) == 1
+    assert out.messages() == [{"jsonrpc": "2.0", "id": 1, "result": {}}]
+    pid = int(next(line for line in fake.read_text().splitlines() if line.startswith("pid ")).split()[1])
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)
+    err = capsys.readouterr().err
+    assert lm.STUCK in err
+    assert "--user-data-dir" not in err and str(lm.profile_dir()) not in err and "Traceback" not in err
+
+
+def test_corporate_discovery_without_upstream(fake, capsys):
     machine.set_role("corporate")
-    assert lm.serve(io.StringIO(""), Recorder()) == 3
+    out = Recorder()
+    requests = [
+        json.dumps({"jsonrpc": "2.0", "id": "init", "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}),
+        json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        json.dumps({"jsonrpc": "2.0", "id": 0, "method": "tools/list"}),
+        _call(1, "search_jobs"),
+        json.dumps({"jsonrpc": "2.0", "id": 2, "method": "ping"}),
+    ]
+    assert lm.serve(io.StringIO("\n".join(requests)), out) == 0
+    init, listing, refusal, ping = out.messages()
+    assert init["id"] == "init" and init["result"]["protocolVersion"] == "2025-06-18"
+    assert init["result"]["instructions"] == lm.CORPORATE
+    assert init["result"]["capabilities"] == {"tools": {}}
+    assert listing == {"jsonrpc": "2.0", "id": 0, "result": {"tools": []}}
+    assert refusal["id"] == 1 and refusal["error"]["message"] == lm.CORPORATE
+    assert ping == {"jsonrpc": "2.0", "id": 2, "result": {}}
+    assert not lm.profile_dir().parent.exists()
+    assert lm.main(["status"]) == 3
     assert lm.main(["login"]) == 3
     assert "personal-only" in capsys.readouterr().err
     assert not fake.exists()

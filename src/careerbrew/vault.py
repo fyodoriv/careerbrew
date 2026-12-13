@@ -12,7 +12,7 @@ working; `careerbrew data encrypt` seals what is still plaintext.
 Not sealed, by design: `logs/` (content-free events), `out/` (reports you open
 in a browser or editor; delete them when done), `plugins/` (installed copies
 mirror the plaintext plugin source folder; the lock hashes the plaintext and the
-term scan reads it, issue #25), and replay Git checkouts. `careerbrew data decrypt` turns
+term scan reads it, issue #25), `career-ops/` (career-ops reads and writes it directly, issue #712), and replay Git checkouts. `careerbrew data decrypt` turns
 encryption off for the data root and writes the `.plaintext` marker.
 """
 
@@ -29,7 +29,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from . import paths
 
 MAGIC = b"CBV1\n"
-PLAIN_DIRS = {"logs", "out", ".edit", "plugins"}  # .edit: the short-lived plaintext copy `data edit` opens; plugins: see below
+PLAIN_DIRS = {"logs", "out", ".edit", "plugins", "career-ops"}  # .edit: the short-lived plaintext copy `data edit` opens; plugins, career-ops: see below
 MARKER = ".plaintext"
 
 

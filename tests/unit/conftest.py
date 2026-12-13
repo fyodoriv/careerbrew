@@ -38,6 +38,20 @@ def pytest_sessionfinish(session, exitstatus):
 
 _OWNER_VENV = pytest.StashKey[bytes | None]()
 
+# Keys the caller's gate line or shell sets that change how a test's child process runs (#651).
+# CHECK_EVALS=1 makes a scratch scripts/check.sh demand evals/run.sh; BASH_ENV and ENV run a
+# startup file that can put real tools ahead of a test's PATH stubs. A test may still set them itself.
+CALLER_ENV_KEYS = ("CHECK_EVALS", "BASH_ENV", "ENV")
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _no_caller_env_keys():
+    """Pytest-process scope: drop the caller's keys before any test runs and restore them at session end."""
+    with pytest.MonkeyPatch.context() as mp:
+        for key in CALLER_ENV_KEYS:
+            mp.delenv(key, raising=False)
+        yield
+
 
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
