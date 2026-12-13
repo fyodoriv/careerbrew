@@ -3207,7 +3207,8 @@ decision was `activate`. Fetch the four records with
   - **Measurement:** `heavy-run cargo xtask migration verify --step rust-23
     --python "$PWD/.venv/bin/python" --out <new-file>`, and
     `xtask/tests/rust23.rs`.
-  - **Success:** 10/10 cases pass with exactly 12 float leaves compared
+  - **Success:** 10/10 cases pass with exactly 12 float leaves (8 since
+    #770, below) compared
     exactly and zero violations. The planted extra, missing and duplicate
     write controls each fail verify.
   - **Pivot:** if a case cannot match without a per-case exception, the case
@@ -3235,6 +3236,11 @@ decision was `activate`. Fetch the four records with
   replies, NaN JSON, non-UTF-8 engine output, `--aloud` (`say`), the exact
   Python `repr` of float, list and dict evidence, the `evals/run.py`
   orchestration (`rust-27d`), and the native `Practice` provider (rust-21).
+- **Change (#770, 2026-12-13):** the voice grade is a proposal. `voice.answer`
+  records nothing, `voice.confirm` records the checked criteria, and the
+  grader skips negated cues and reads a hyphen as a space (`voice.clauses`,
+  `voice.affirms`). The `voice-answer` case covers all of it on both sides.
+  Fewer recorded attempts leave 8 float leaves, not 12 (`FLOAT_LEAVES`).
 
 ### rust-24: Port reports, metrics, checkups and remaining domain helpers
 

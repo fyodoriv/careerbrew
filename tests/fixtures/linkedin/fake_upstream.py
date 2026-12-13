@@ -2,7 +2,7 @@
 
 It speaks newline-delimited JSON-RPC on stdio like the pinned upstream, lists every tool of that
 release with its recorded annotations plus one new write tool, and answers each call with
-`called <name>`. It appends its argv, the cookie-import environment it saw, and each call it
+`called <name>`. It appends its argv, the cookie-import and network opt-out environment it saw, and each call it
 received to the file FAKE_LINKEDIN_LOG.
 `--login` and `--status` print one line and exit, like the upstream's terminal modes.
 
@@ -35,7 +35,8 @@ def log(line: str) -> None:
 def main() -> int:
     args = sys.argv[1:]
     log("argv " + " ".join(args))
-    log("env IMPORT_FROM_BROWSER=" + os.environ.get("IMPORT_FROM_BROWSER", "<unset>") + " AUTO_IMPORT_FROM_BROWSER=" + os.environ.get("AUTO_IMPORT_FROM_BROWSER", "<unset>"))
+    seen = ("IMPORT_FROM_BROWSER", "AUTO_IMPORT_FROM_BROWSER", "LINKEDIN_MCP_REMOTE_TOOLS", "LINKEDIN_MCP_CHECK_FOR_UPDATES")
+    log("env " + " ".join(f"{key}={os.environ.get(key, '<unset>')}" for key in seen))
     if "--login" in args:
         print("fake login: signed in to the dedicated profile")
         return 0
