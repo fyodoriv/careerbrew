@@ -855,6 +855,7 @@ export function InterviewsView({ company }: { company?: string }) {
             <div className="split">
               <Section title={`Interview loop: ${info.company}`}>
                 {!info.known && <p className="callout">No sourced loop yet; this is the shared default. Add one with the careerbrew-browser-research skill.</p>}
+                {info.known && (info.uncovered ?? []).length > 0 && <p className="callout">Partial loop: the sources do not cover every round. Your study plan keeps the shared default's coding, system design or behavioral practice for the rounds they leave out.</p>}
                 {info.stale && <p className="callout callout-error">Process changed on {keepDates(info.stale.at)} ({info.stale.reason}). Re-read this loop before your interview.</p>}
                 <ol className="stepper">
                   {info.loop.map((s) => (

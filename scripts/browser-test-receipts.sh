@@ -4,6 +4,8 @@
 # Runs `careerbrew-xtask browser-test-receipts` when the built binary is current,
 # else scripts/browser-test-receipts.py; both print the same lines and exit codes.
 # CAREERBREW_BROWSER_RECEIPT passes through to either.
+# rust-tooling: runs the dev-only careerbrew-xtask binary only when it is newer than every file it is
+# built from, and its old code otherwise (xtask/tests/native_dispatch.rs).
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 # Relative argument paths keep the caller's folder: pick the tool in a subshell.
