@@ -111,6 +111,7 @@ _NEXT_WHY = {
     "log": "Shipped work with no note is evidence your promotion case will miss.",
     "small": "No planned task fits the free window; small tasks use it without breaking focus later.",
     "gate": "An event is near and its prep is not done: an open readiness gate comes before other work.",
+    "study": "Your upcoming goal's study block comes first in today's plan.",
 }
 
 
