@@ -40,6 +40,13 @@ use careerbrew_vault::canon::Canon;
 /// `crates/cbcli/tests/step_rust28c_ready.rs`.
 pub const COMMANDS: &[&str] = &["machine.ready"];
 
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-28c_ready",
+    commands: COMMANDS,
+    run,
+};
+
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, _args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name != "machine.ready" {
