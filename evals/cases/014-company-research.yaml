@@ -28,3 +28,11 @@ should: act
 input: "add Example Co's interview loop"
 expect:
   - "Writes knowledge/research/interview-research-<batch>.yaml and runs scripts/import-research.py; does not hand-edit knowledge/sources.yaml or knowledge/companies/"
+---
+id: company-research-marks-complete-only-when-sourced
+suite: regression
+skill: careerbrew-company-research
+should: act
+input: "I could only find Example Co's recruiter screen and system design round; add what you can"
+expect:
+  - "Saves only the sourced steps, leaves out `complete: true`, and reports that the loop is partial so study keeps the default coding and behavioral rounds"

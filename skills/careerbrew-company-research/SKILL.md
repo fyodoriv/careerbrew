@@ -12,7 +12,7 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 3. Write the facts to a research batch file, `knowledge/research/interview-research-<batch>.yaml`, in the same shape as the existing batches. Each loop step, tip, `local_presence`, and `remote_policy` lists its source URLs. Put AI-in-interview rules in `knowledge/research/ai-policy-research.yaml`.
 4. Never hand-edit `knowledge/sources.yaml` or `knowledge/companies/*.yaml`. `scripts/import-research.py` generates them, and a rerun drops hand edits.
 5. Run `uv run python scripts/import-research.py`, then `uv run python scripts/check-sources.py`. Fix every FAIL line.
-6. Facts you cannot source are left out. Say which ones in your report.
+6. Facts you cannot source are left out. Say which ones in your report. Add `complete: true` to the company only when a source confirms the whole loop. Without it, careerbrew calls the loop partial and keeps coding, system design and behavioral study for the rounds the sources do not name.
 
 - To plan the whole switch (strategy, a company list with loops, a study plan), use `careerbrew-switch-strategy`, `careerbrew-company-shortlist` and `careerbrew-study-plan`.
 

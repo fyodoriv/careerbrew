@@ -105,6 +105,37 @@ def default_loop(seniority: int = 3) -> list[str]:
     return loop + ["offer-negotiation"]
 
 
+# The kinds of round study prepares for, and the steps that hold each (goals.focus uses the same steps).
+ROUNDS = {
+    "coding": ("technical-phone-screen", "coding-onsite", "online-assessment", "pair-programming", "take-home"),
+    "system design": ("system-design",),
+    "behavioral": ("behavioral", "hiring-manager", "bar-raiser"),
+}
+
+
+def uncovered(steps: list[str], seniority: int = 3) -> list[str]:
+    """Default-loop steps for a kind of round (coding, system design, behavioral) that a sourced loop does not name.
+
+    Research leaves out what it cannot source (issue #780), so a missing round is unknown, not absent:
+    study keeps it until the research file says the loop is `complete: true`.
+    """
+    have = {kind for kind, ids in ROUNDS.items() if set(ids) & set(steps)}
+    return [s for s in default_loop(seniority) if any(s in ids and kind not in have for kind, ids in ROUNDS.items())]
+
+
+def missing_rounds(info: dict[str, Any]) -> list[str]:
+    """The kinds of round a partial loop's research did not cover, in ROUNDS order."""
+    gone = set(info.get("uncovered") or [])
+    return [kind for kind, ids in ROUNDS.items() if gone & set(ids)]
+
+
+def loop_kind(info: dict[str, Any]) -> str:
+    """How `careerbrew interview` names a loop: sourced, partial sourced, or the shared default."""
+    if not info["known"]:
+        return "shared default loop"
+    return "partial sourced company loop" if info.get("uncovered") else "sourced company loop"
+
+
 def loop_for(company: str, seniority: int = 3) -> dict[str, Any]:
     company = company.strip()
     if not company:
@@ -117,6 +148,7 @@ def loop_for(company: str, seniority: int = 3) -> dict[str, Any]:
             "company": c.get("name", company),
             "known": True,
             "loop": loop,
+            "uncovered": [] if c.get("complete") is True else uncovered([s["step"] for s in c["loop"]], seniority),
             "company_tips": c.get("company_tips", []),
             "values": c.get("values_or_principles", []),
             "sources": c.get("sources", []),
@@ -156,6 +188,9 @@ def render(info: dict[str, Any], with_sources: bool = True) -> str:
     lines = [f"# Interview loop: {info['company']}", ""]
     if not info["known"]:
         lines += ["No sourced loop for this company yet: this is the shared default for the level, built from the steps most sourced companies use (see `careerbrew interview-patterns`). Run the company-research skill to add one.", ""]
+    elif missing_rounds(info):
+        kinds = " or ".join(missing_rounds(info))
+        lines += [f"Partial loop: the sources name no {kinds} round. Your study plan keeps {kinds} practice from the shared default loop.", ""]
     if info.get("remote_policy"):
         lines.append(f"Remote policy: {info['remote_policy'].get('text', '')}{cite(info['remote_policy'].get('sources', []))}")
     if info.get("local_presence"):
