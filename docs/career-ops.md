@@ -27,6 +27,40 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
   job-switch plan, put the pipeline next to the plan's measures, turn upskill
   gaps into study cards, and check pay against the owner's floor.
 
+## One application tracker
+
+career-ops's tracker (`<data root>/career-ops/data/applications.md`) is the
+one place to track an application (issue 715). Update it through career-ops:
+the `apply` mode's post-apply step, or the `tracker` mode. careerbrew never
+writes it. It reads it, with the status ledger next to it (`status-log.tsv`),
+for three things:
+
+- the funnel of `jobs week` and `jobs metric` (and its pivot lines);
+- the Command center pipeline and its follow-ups;
+- the companies whose loop is spent this season (the strategy and the openings).
+
+`careerbrew jobs log` rows still count. Use them only for a company with no
+career-ops report, such as a referral or a recruiter call.
+
+| career-ops status | careerbrew stage |
+|---|---|
+| Applied | applied |
+| Responded, Assessment | screen (a reply counts as a screen) |
+| Interview | onsite |
+| Offer, Hired | offer |
+| Rejected | rejected |
+| Discarded | withdrawn; left out when the ledger shows it was never applied |
+| Evaluated, Speculative, SKIP | not an application |
+
+Each stage a row reached is dated from the ledger; with no ledger line, the
+row's own date. A row with a report takes the report's company name, so it
+joins the openings by report number. Other rows join by company name, with
+case, spaces and a trailing legal form ignored ("Acme" is "Acme Inc.").
+Code: `career_ops.applications`, `strategy.application_rows`,
+`strategy.company_key`. Tests: `tests/unit/test_issue_715.py`. While a
+tracker exists, the native `jobs week --json` and `jobs metric` hand off to
+Python (rust-28f).
+
 ## First install and language prompts
 
 Install Git and Node (which includes npm) before running `careerbrew ops install`.
@@ -123,6 +157,41 @@ Answer these once. Each one changes the plan or the scan.
 - **Salary floor**: your walk-away number (`compensation.minimum`).
 - **Week 1**: the first day of week 1 (`--date`; the plan above assumes 2027-01-04).
 
+## Daily scan (opt-in)
+
+career-ops leaves scheduling to the operating system (its
+`docs/AUTOMATION.md`). careerbrew's day watcher already runs through the
+work day, so it can run the scan for you. This is careerbrew's `extra:` on
+`script:scan`.
+
+- Turn it on: `uv run careerbrew config set jobs_scan_daily true`
+  (or Settings on the web app's Setup view). It is off by default.
+- What it does: on the watcher's first cycle of each local day, it runs
+  `scan --json` once on your data root. The scan is zero-token and
+  idempotent: career-ops skips postings it has seen.
+- What it keeps: the receipt's counts only (boards scanned, found,
+  filtered, duplicates, added, errors, failed boards), the exit code and
+  the time, in `<data root>/jobs/daily-scan.json` (encrypted, last 14
+  runs). Never a URL, a title or a company.
+- When new postings passed your filters, a pop-up says how many (macOS).
+- Check it: `uv run careerbrew ops status` prints the last run, how many
+  new postings passed the filters, the ok and failed days of the last 7,
+  and the median days from a posting's `posted_at` to its `first_seen`
+  in career-ops's `data/scan-history.tsv`.
+- A run is `ok` when the scan returned its receipt and read at least one
+  board. career-ops's `--json` exits 2 when any one board fails, so the
+  exit code alone is not the verdict.
+- It waits for the scan up to 20 minutes, and never runs on a corporate
+  machine.
+
+Measure (issue #644): 7 days in a row with an `ok` run, and a median lag
+of 1 day or less. Pivot: if 2 of 7 runs fail, run the scan at `/work`
+start instead.
+
+Not done here: career-ops does not re-filter postings already in
+`data/pipeline.md` after you add a `block` rule. careerbrew never writes
+career-ops files, so that belongs upstream (a follow-up task).
+
 ## Apply and track (runbook)
 
 Use these steps for each scored report you want to apply to. Each step names
@@ -141,22 +210,22 @@ career-ops checkout as its working folder (`careerbrew-career-ops` skill).
    **You press Submit yourself.**
 4. **Record the send.** Tell the agent you submitted. The apply mode then sets
    the report to Applied in career-ops's tracker (`node set-status.mjs`) and
-   seeds its follow-up dates. Then log it in careerbrew too:
-   `uv run careerbrew jobs log <company> <tier> applied`. careerbrew's funnel,
-   pivot lines and Command center read only this log today. Issue #715 makes
-   one tracker the source, so this becomes one step.
+   seeds its follow-up dates. That is the only record: careerbrew's funnel,
+   pivot lines and Command center read career-ops's tracker ("One application
+   tracker" above), so add no `jobs log` row for it.
 5. **Follow up.** `uv run careerbrew ops mode followup` lists overdue
    follow-ups and drafts each message. You send it. Command center also shows
    "Follow up with <company>" after 7 days with no change.
 6. **Prep at each interview stage.** When a company books a screen or an
-   onsite, log it: `uv run careerbrew jobs log <company> <tier> screen` (or
-   `onsite`). Command center then puts "Prep for <company> <stage>" first in
+   onsite, set it in career-ops's tracker (`uv run careerbrew ops mode tracker`:
+   Responded for a screen, Interview for an onsite). Command center then puts
+   "Prep for <company> <stage>" first in
    Next 3 actions, for 14 days. Run `uv run careerbrew ops mode interview-prep`
    for the company research and story bank. careerbrew adds its company
    interview loops (`knowledge/research`) and its drills:
    `careerbrew-interview-drill` and the study cards.
-7. **Close the loop.** Log each later stage, or the end (`offer`, `rejected`,
-   `withdrawn`), with `jobs log`. After a few results, run
+7. **Close the loop.** Set each later stage, or the end (Offer, Rejected,
+   Discarded), in career-ops's tracker the same way. After a few results, run
    `uv run careerbrew ops mode patterns` to find what the rejections share.
 
 ## Re-check whether a posting is still open
@@ -228,3 +297,32 @@ company sites when you run scan or liveness; it never submits an application.
 
 - Story: US-126 in `docs/user-stories.md`; e2e `tests/e2e/us-126-career-ops.sh`.
 - Skill: `skills/careerbrew-career-ops`; eval `evals/cases/034-career-ops.yaml`.
+
+## Integration status and retro
+
+**2026-12-10.** The wrapper shipped and passed all three independent reviews.
+
+The pinned engine installed from `main`. Its doctor exited 0 in an empty
+data folder and reported four missing onboarding files. A template scan found
+2,789 new offers in dry-run mode and saved none. The overlap removal shipped
+in #553, which replaced #542.
+
+Three independent reviewers assessed the shipped integration at `35cd6129`.
+All three passed it in the first round.
+
+| Review | Score | Evidence and limit |
+|---|---:|---|
+| Job-search effectiveness | 8/10 | The scan ran, and the Command center reads upstream evaluation reports. Candidate fit and offer conversion remain unmeasured. |
+| Agent instructions | 9/10 | The reuse rule covers mapped features, add-ons and gaps. One instruction still suggests reinstalling a checkout at the wrong commit. The installer refuses that checkout. |
+| Test rigor | 9/10 | All 11 hosted checks passed on each of #538, #553 and #555. US-126 uses synthetic tools for repeatability. The install transcript covers the real engine. |
+
+The first skill evaluation scored 7/9. It missed where to record an add-on
+and which feature keys to cite for an unmapped request. Making both steps
+explicit brought the second evaluation to 9/9.
+
+**Three-month check.** After each job-search PR, run
+`uv run careerbrew ops coverage` to check the map. Each month, compare new
+modules under `src/careerbrew/jobs/` with the mapped features. Coverage checks
+the manifest and cannot detect a second implementation. The target is zero
+duplicates over three months. If one lands, require a mapping note for each
+new job-search module in CI.
