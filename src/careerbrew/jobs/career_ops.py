@@ -42,6 +42,9 @@ VIAS = ("run", "mode", "skip")
 # (upstream modes/_shared.md "Data Root Resolution Order", path-resolver.mjs getCareerOpsRoot).
 MARKER = ".career-ops-data"
 MIN_NODE = (22, 13)
+# Upstream keeps shared context in `modes/_*.md`, but `_onboarding.md` is the first-run mode
+# that writes `portals.yml` and `config/profile.yml` (issue #713). It is routed as `onboarding`.
+PRIVATE_MODES = {"onboarding": "_onboarding.md"}
 
 
 class CareerOpsError(RuntimeError):
@@ -68,6 +71,7 @@ def upstream_features(checkout: Path) -> list[str]:
     for f in modes.glob("*.md"):
         if not f.name.startswith("_") and f.name != "README.md":
             out.add(f"mode:{f.stem}")
+    out.update(f"mode:{name}" for name, file in PRIVATE_MODES.items() if (modes / file).is_file())
     for sub in ("interview", "regional"):
         for f in (modes / sub).glob("*.md"):
             if f.name != "README.md":
@@ -238,8 +242,11 @@ def mode_file(name: str) -> Path:
         raise CareerOpsError(f"`{name}` is not a career-ops mode careerbrew runs; see `careerbrew ops coverage`")
     h = _require_installed(m)
     write_marker(h)  # an install made before the marker existed
-    sub = "regional" if (h / "modes" / "regional" / f"{name}.md").is_file() else ""
-    f = h / "modes" / sub / f"{name}.md"
+    if name in PRIVATE_MODES:
+        f = h / "modes" / PRIVATE_MODES[name]
+    else:
+        sub = "regional" if (h / "modes" / "regional" / f"{name}.md").is_file() else ""
+        f = h / "modes" / sub / f"{name}.md"
     if not f.is_file():
         raise CareerOpsError(f"{f} is missing; run `careerbrew ops install`")
     return f
