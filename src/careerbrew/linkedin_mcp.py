@@ -197,11 +197,11 @@ class Proxy:
             name = params.get("name") if isinstance(params, dict) else None
             verdict = tool_verdict(name)
             if verdict != "allowed":
-                events.emit("linkedin.tool", command=name if isinstance(name, str) else "", status="refused")
+                events.emit("linkedin.tool", tool=name if isinstance(name, str) else "", status="refused")
                 if msg_id is not None:
                     self._to_client(_error(msg_id, -32602, READ_ONLY if verdict == "blocked" else HIDDEN))
                 return
-            events.emit("linkedin.tool", command=name, status="allowed")
+            events.emit("linkedin.tool", tool=name, status="allowed")
             self._pace()
         self._to_upstream(message)
 
