@@ -9048,14 +9048,14 @@
     "flag": null,
     "kind": "text",
     "choices": null,
-    "required": true,
-    "many": false,
+    "required": false,
+    "many": true,
     "help": "arguments passed to the script",
     "default": null
    }
   ],
-  "ui": false,
-  "terminal_only": "a career-ops script prints to your terminal, takes its own `--` arguments, and can run until you stop it (serve:dashboard, ui); run `careerbrew ops run SCRIPT -- ARGS` in a terminal, or let an agent run it",
+  "ui": true,
+  "terminal_only": null,
   "confirm": null,
   "agent_note": null
  },

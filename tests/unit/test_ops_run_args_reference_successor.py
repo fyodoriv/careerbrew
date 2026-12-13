@@ -1,8 +1,8 @@
-"""The ops-run-terminal successor marks `ops.run` terminal-only in the frozen proof-store-v15 reference (issue #698).
+"""The ops-run-args successor makes `ops.run`'s pass-through `args` optional and many-valued in the frozen proof-store-v15 reference (issue #698).
 
-From the Actions view, `ops.run` failed on its `--` arguments and dropped the npm script's output, and a script such
-as `serve:dashboard` never ends. Only its `ui` and `terminal_only` fields change; every other action is unchanged, in
-the same order.
+argparse.REMAINDER was read as required and single-valued, so a web run of `ops.run` with no arguments, or with
+several, failed before npm ran. Only those two fields of that one argument change; every other action is
+unchanged, in the same order.
 """
 
 import hashlib
@@ -26,22 +26,24 @@ def test_the_v15_references_stay_byte_identical():
         assert hashlib.sha256((FIXTURES / name).read_bytes()).hexdigest() == expected
 
 
-def test_the_successor_only_marks_ops_run_terminal_only():
+def test_the_successor_only_changes_the_ops_run_args_argument():
     old = _load("actions-reference-proof-store-v15.json")
-    new = _load("actions-reference-ops-run-terminal-v16.json")
+    new = _load("actions-reference-ops-run-args-v16.json")
     assert [a["name"] for a in new] == [a["name"] for a in old]
     changed = [(o, n) for o, n in zip(old, new, strict=True) if o != n]
     assert [n["name"] for _, n in changed] == ["ops.run"]
     before, after = changed[0]
-    assert before["ui"] is True and before["terminal_only"] is None
-    assert after["ui"] is False and "terminal" in after["terminal_only"]
-    assert {**after, "ui": True, "terminal_only": None} == before, "only ui and terminal_only change"
+    assert {k: v for k, v in after.items() if k != "args"} == {k: v for k, v in before.items() if k != "args"}
+    assert after["args"][0] == before["args"][0], "the script argument stays required"
+    rest_before, rest_after = before["args"][1], after["args"][1]
+    assert (rest_before["required"], rest_before["many"]) == (True, False)
+    assert rest_after == {**rest_before, "required": False, "many": True}
 
 
 def test_http_successor_changes_only_the_two_catalog_answers():
-    new_actions = _load("actions-reference-ops-run-terminal-v16.json")
+    new_actions = _load("actions-reference-ops-run-args-v16.json")
     old_http = _load("http-reference-proof-store-v15.json")
-    new_http = _load("http-reference-ops-run-terminal-v16.json")
+    new_http = _load("http-reference-ops-run-args-v16.json")
     assert len(old_http) == len(new_http)
     for index, (before, after) in enumerate(zip(old_http, new_http, strict=True)):
         if index in (0, 4):
@@ -53,9 +55,9 @@ def test_http_successor_changes_only_the_two_catalog_answers():
             assert after == before
 
 
-def test_the_live_catalog_equals_the_ops_run_terminal_successor(tmp_path, monkeypatch):
+def test_the_live_catalog_equals_the_ops_run_args_successor(tmp_path, monkeypatch):
     from careerbrew import actions
 
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
     live = json.loads(json.dumps(actions.catalog()))
-    assert live == _load("actions-reference-ops-run-terminal-v16.json")
+    assert live == _load("actions-reference-ops-run-args-v16.json")

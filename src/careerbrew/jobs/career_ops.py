@@ -24,6 +24,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 from collections.abc import Callable
@@ -42,6 +43,11 @@ VIAS = ("run", "mode", "skip")
 # (upstream modes/_shared.md "Data Root Resolution Order", path-resolver.mjs getCareerOpsRoot).
 MARKER = ".career-ops-data"
 MIN_NODE = (22, 13)
+# A web Actions run holds a server thread until the script ends (issue #698). These scripts serve a page
+# until stopped, so a web run refuses them; any other script is stopped, with its whole process group,
+# after WEB_SECONDS. A run in a terminal has neither limit.
+WEB_REFUSED = frozenset({"serve:dashboard", "ui", "capture:server"})
+WEB_SECONDS = 900
 
 
 class CareerOpsError(RuntimeError):
@@ -217,9 +223,32 @@ def run(script: str, args: list[str], runner: Callable[..., Any] = subprocess.ru
         return runner(cmd, cwd=h, env=env(), check=False).returncode
     # Captured output (the web Actions view): the child gets a pipe, and its text goes through
     # Python's stdout, or it would land in the server's terminal (issue #718).
-    r = runner(cmd, cwd=h, env=env(), check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    if script in WEB_REFUSED:
+        raise CareerOpsError(f"`{script}` serves a page until you stop it, so the web app does not run it; run `careerbrew ops run {script}` in a terminal")
+    piped = _run_in_group if runner is subprocess.run else runner
+    try:
+        r = piped(cmd, cwd=h, env=env(), check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=WEB_SECONDS)
+    except subprocess.TimeoutExpired as e:
+        sys.stdout.write(e.output if isinstance(e.output, str) else (e.output or b"").decode(errors="replace"))
+        sys.stdout.write(f"\nstopped `{script}` after {WEB_SECONDS} s; run `careerbrew ops run {script}` in a terminal for a longer run\n")
+        return 124
     sys.stdout.write(r.stdout or "")
     return r.returncode
+
+
+def _run_in_group(cmd: list[str], *, timeout: float, check: bool = False, **kw: Any) -> subprocess.CompletedProcess[str]:
+    """subprocess.run for a web run: on timeout, stop the child and every process it started, not only npm."""
+    with subprocess.Popen(cmd, start_new_session=True, **kw) as p:  # its own process group, owned by this call
+        try:
+            out, _ = p.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):  # the group is gone, or only the leader is left to stop
+                p.kill()
+            out, _ = p.communicate()
+            raise subprocess.TimeoutExpired(cmd, timeout, output=out) from None
+    return subprocess.CompletedProcess(cmd, p.returncode, out)
 
 
 def _has_descriptor(stream: Any) -> bool:

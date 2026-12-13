@@ -23,8 +23,7 @@
    "draft.route": "it reads an ask file and a channel directory on your machine; the agent that handles the access ask runs it",
    "draft.judge": "it reads a draft file and a channel directory on your machine; the judge step runs it before the draft is saved",
    "day.sessions-page": "it reads the host's session list as JSON on stdin; the main /work or /indie agent session runs it",
-   "day.loop": "`run` keeps going until end of day and a pass can run for many minutes; the /work agent runs it in its own session",
-   "ops.run": "a career-ops script prints to your terminal, takes its own `--` arguments, and can run until you stop it (serve:dashboard, ui); run `careerbrew ops run SCRIPT -- ARGS` in a terminal, or let an agent run it"
+   "day.loop": "`run` keeps going until end of day and a pass can run for many minutes; the /work agent runs it in its own session"
   },
   "confirm": {
    "ops.install": "downloads career-ops and its npm packages (network, about 15 s)",
@@ -9153,14 +9152,14 @@
      "flag": null,
      "kind": "text",
      "choices": null,
-     "required": true,
-     "many": false,
+     "required": false,
+     "many": true,
      "help": "arguments passed to the script",
      "default": null
     }
    ],
-   "ui": false,
-   "terminal_only": "a career-ops script prints to your terminal, takes its own `--` arguments, and can run until you stop it (serve:dashboard, ui); run `careerbrew ops run SCRIPT -- ARGS` in a terminal, or let an agent run it",
+   "ui": true,
+   "terminal_only": null,
    "confirm": null,
    "agent_note": null
   },
