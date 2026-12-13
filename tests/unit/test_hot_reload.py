@@ -3,18 +3,24 @@
 import os
 import signal
 import time
+import types
+
+import pytest
 
 from careerbrew.day import results, watch
 from careerbrew.work import evidence
 
+# A hang guard, not a speed check: a loaded, paused gate stretched one wait past 20 s (#655).
+WAIT_SECONDS = 120
 
-def _wait(cond, timeout=20):
+
+def _wait(cond, timeout=WAIT_SECONDS):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         if cond():
             return True
         time.sleep(0.1)
-    return False
+    return cond()  # one last read: a pause of the whole run can use up the limit inside one sleep
 
 
 def _code(tmp_path):
@@ -81,6 +87,43 @@ def test_explicit_reload_signal(home, tmp_path, monkeypatch):
         assert watch.read_state().get("last_cycle") is None, "the signal-only fixture must not run active work sources"
     finally:
         watch.stop()
+
+
+def test_a_signal_that_lands_during_a_pass_is_not_lost(home, tmp_path, monkeypatch):
+    """A reload signal between the pass's first check and its sleep must skip the sleep, not wait out the interval."""
+
+    class Slept(Exception):
+        pass
+
+    class Reloaded(Exception):
+        pass
+
+    def sleep(_seconds):
+        raise Slept
+
+    def in_work_hours(_now):
+        os.kill(os.getpid(), signal.SIGUSR2)  # the handler runs before this pass reaches its sleep
+        return False
+
+    def reexec(_interval):
+        raise Reloaded
+
+    monkeypatch.setenv("CAREERBREW_CODE_DIR", str(_code(tmp_path)))
+    monkeypatch.setenv("CAREERBREW_NOTIFY", "off")
+    monkeypatch.setattr(watch.os, "nice", lambda _step: 0)  # the loop runs in this test process: keep its priority
+    monkeypatch.setattr(watch, "time", types.SimpleNamespace(monotonic=time.monotonic, sleep=sleep))
+    monkeypatch.setattr(watch, "_in_work_hours", in_work_hours)
+    monkeypatch.setattr(watch, "precheck", lambda: True)
+    monkeypatch.setattr(watch, "_reexec", reexec)
+    watch.write_state(state="on")
+    saved = {sig: signal.getsignal(sig) for sig in (signal.SIGUSR1, signal.SIGUSR2, signal.SIGTERM)}
+    try:
+        with pytest.raises(Reloaded):
+            watch.loop()
+    finally:
+        for sig, handler in saved.items():
+            signal.signal(sig, handler)
+    assert watch.read_state().get("reloads") == 1
 
 
 def test_old_state_file_is_migrated(home):

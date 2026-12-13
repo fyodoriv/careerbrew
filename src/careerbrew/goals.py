@@ -177,16 +177,19 @@ def focus(goal: dict[str, Any] | None = None) -> dict[str, Any]:
     if goal["kind"] == "interview":
         from . import interview
 
-        steps = [s["id"] for s in interview.loop_for(goal.get("company") or "")["loop"]] if goal.get("company") else []
+        info = interview.loop_for(goal.get("company") or "") if goal.get("company") else {"loop": []}
+        steps = [s["id"] for s in info["loop"]]
+        # A partly sourced loop keeps the default loop's rounds its research did not cover (issue #780).
+        study = set(steps) | set(info.get("uncovered") or [])
         activities = []
-        if CODING_STEPS & set(steps) or not steps:
+        if CODING_STEPS & study or not steps:
             activities.append("exercise")
-        if "system-design" in steps:
+        if "system-design" in study:
             activities.append("system-design")
-        if {"behavioral", "hiring-manager", "bar-raiser"} & set(steps) or not steps:
+        if {"behavioral", "hiring-manager", "bar-raiser"} & study or not steps:
             activities.append("behavioural")
         activities += ["cards", "mistakes"]
-        card_topics = ["system design"] * ("system-design" in steps) + ["behavioural", "leadership"]
+        card_topics = ["system design"] * ("system-design" in study) + ["behavioural", "leadership"]
         return {"patterns": [p for p in all_patterns if p in topics] or all_patterns, "card_topics": card_topics + topics, "activities": activities, "loop": steps, "why": f"{goal.get('company') or 'the'} interview loop"}
     if goal["kind"] == "learn":
         pats = [p for p in all_patterns if p in topics]
