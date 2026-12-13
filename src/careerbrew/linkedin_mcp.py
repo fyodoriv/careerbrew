@@ -30,7 +30,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import IO, Any
 
-from . import events, machine
+from . import __version__, events, machine
 
 # The pinned upstream release (PyPI `mcp-server-linkedin`). Moving the pin is a careerbrew PR that
 # re-checks the tool names below against that release's source.
@@ -240,12 +240,40 @@ def _refuse_on_corporate() -> bool:
     return False
 
 
+def _corporate_reply(line: str) -> dict[str, Any] | None:
+    try:
+        message = json.loads(line)
+    except ValueError:
+        return _error(None, -32700, "parse error")
+    if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
+        return _error(None, -32600, "invalid request")
+    method = message.get("method")
+    if method is None or "id" not in message:
+        return None
+    msg_id = message["id"]
+    result: dict[str, Any]
+    if method == "initialize":
+        result = {"protocolVersion": "2025-06-18", "serverInfo": {"name": "careerbrew-linkedin", "version": __version__}, "capabilities": {"tools": {}}, "instructions": CORPORATE}
+    elif method == "tools/list":
+        result = {"tools": []}
+    elif method == "ping":
+        result = {}
+    elif method == "tools/call":
+        return _error(msg_id, -32602, CORPORATE)
+    else:
+        return _error(msg_id, -32601, "method not found")
+    return {"jsonrpc": "2.0", "id": msg_id, "result": result}
+
+
 def serve(stdin: IO[str] | None = None, stdout: IO[str] | None = None) -> int:
     """Run the upstream and proxy stdio until the agent closes its side."""
     client_in = stdin or sys.stdin
     client_out = stdout or sys.stdout
     if _refuse_on_corporate():
-        return 3
+        for line in client_in:
+            if line.strip() and (reply := _corporate_reply(line)) is not None:
+                print(json.dumps(reply, separators=(",", ":")), file=client_out, flush=True)
+        return 0
     profile = profile_dir()
     profile.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
