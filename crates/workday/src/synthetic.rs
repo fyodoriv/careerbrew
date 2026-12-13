@@ -983,7 +983,22 @@ fn legacy_receipts(base: &Path) -> Result<Value> {
         .get("quiet_receipts")
         .and_then(Value::as_object)
         .is_some_and(|receipts| receipts.contains_key(&generation));
+    let shown_open = work_session::open_cli(&quiet.root, "billing", "resumed", false, true);
+    let shown_open_json = work_session::open_cli(&quiet.root, "billing", "resumed", true, true);
+    careerbrew_sessions::sessions::write_handoff(
+        &quiet.root,
+        "resumed",
+        "visible synthetic handoff",
+        "",
+    )
+    .map_err(|error| crate::error(error.class, error.message))?;
+    let shown_list = work_session::list_cli(&quiet.root, false, false, true);
+    let shown_json = work_session::list_cli(&quiet.root, false, true, true);
     Ok(json!({
+        "shown_open": shown_open,
+        "shown_open_json": shown_open_json,
+        "shown_list": shown_list,
+        "shown_list_json": shown_json,
         "malformed_status": malformed_status,
         "malformed_questions": malformed_questions,
         "open_rows": open_rows,
