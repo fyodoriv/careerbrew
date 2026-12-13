@@ -13,7 +13,7 @@ Enter keeps the last answer), or reads `--yes id,id` / `--answers file.json`
 for agents. Score = share of weighted items done; gaps come back sorted by
 weight with the action that closes each one. History goes to
 `<data root>/prep/<company>.json` so the score trend is visible.
-Story bank: `careerbrew prep story add` → `<data root>/prep/stories.yaml`.
+Story bank: `careerbrew prep story "<title>" --competencies a,b --situation "..." --action "..." --result "..."` → `<data root>/prep/stories.yaml`.
 """
 
 from __future__ import annotations
@@ -87,7 +87,7 @@ def _auto_items(step: dict[str, Any]) -> list[dict[str, Any]]:
                 "weight": 3,
                 "done": ok,
                 "auto": True,
-                "action": "Add stories with `careerbrew prep story add` (leadership, conflict, failure, impact, ambiguity, ownership).",
+                "action": 'Add stories with `careerbrew prep story "<title>" --competencies a,b --situation "..." --action "..." --result "..."` (leadership, conflict, failure, impact, ambiguity, ownership).',
             }
         )
     return items

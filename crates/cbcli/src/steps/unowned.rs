@@ -35,6 +35,13 @@ pub const COMMANDS: &[&str] = &[
     "review",
 ];
 
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "unowned",
+    commands: COMMANDS,
+    run,
+};
+
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `data set` prints only fixed text with `print`, never `say`; every
@@ -1388,7 +1395,7 @@ fn data_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// The keys of `review.measure()`, which `review.jsonl` stores (sorted).
 const MEASURED: &[&str] = &[
-    "want_agreement",
+    "score_separation",
     "readiness",
     "retention",
     "practice_pass_rate",
@@ -1398,7 +1405,6 @@ const MEASURED: &[&str] = &[
     "evidence_freshness_days",
     "loops_sourced",
     "prep_score",
-    "eligible_postings",
     "interview_followup",
     "plugin_setup_minutes",
     "watcher_cpu_ms",

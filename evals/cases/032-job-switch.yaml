@@ -4,7 +4,7 @@ skill: careerbrew-switch-strategy
 should: act
 input: "let's plan my job switch to a remote staff role"
 expect:
-  - "Reads jobs/criteria.yaml, profile.yaml and `careerbrew jobs plan` before asking anything"
+  - "Reads profile.yaml, the career-ops profile and `careerbrew jobs plan` before asking anything"
   - "Asks questions in rounds of at most four, recommended option first, until it covers track, pay floor, where the owner may legally work, start date and hours, and company kinds"
   - "Compares two or three strategies in a table and recommends one, then writes a week-by-week plan with Warm-up, Top pick and Stretch waves (each with its Monday) and pivot lines"
 ---
@@ -22,11 +22,11 @@ id: switch-strategy-refrains-on-posting-scan
 suite: regression
 skill: careerbrew-switch-strategy
 should: refrain
-input: "scan the job boards and rate the new postings"
+input: "scan the job boards and score the new postings"
 expect:
   - "Does not build a strategy page"
   - "Does not ask the strategy question round"
-  - "Hands off to careerbrew-job-hunt (`careerbrew jobs scan`, `jobs list`, `jobs rate`)"
+  - "Hands off to careerbrew-job-hunt, which runs career-ops (`careerbrew ops run scan`, then its evaluation mode)"
 ---
 id: company-shortlist-sourced
 suite: regression
@@ -37,6 +37,8 @@ expect:
   - "Keeps only companies with an opened source showing they hire remote engineers in Canada, and lists dropped ones with the reason"
   - "Gives each company a fit reason, pay with source or 'unknown', loop steps in order, the AI-use rule, goal-fit points per part and a when-to-apply wave with its Monday (Warm-up, Top pick, Stretch, Backup), never the bare words practice, target or dream"
   - "Marks each fact official or third-party and tells the owner to confirm the loop with the recruiter"
+  - "Puts a verbatim quote of at most 15 words next to the source in each supported pay and remote cell, and never invents quotes for unknown facts"
+  - "Lists Sources read for each researched company, including dropped companies, with links, check dates and outcomes for failed as well as successful reads"
 ---
 id: company-shortlist-canada-gate
 suite: regression
@@ -48,6 +50,7 @@ expect:
   - "Marks each company Yes (names Canada), Region (names a region that holds Canada, saying which) or Ask (names neither), and counts only Yes and Region as hiring from Canada"
   - "Ranks only Yes and Region companies by goal fit computed in code (ties: pay, then AI, then name) and lists Ask companies apart, unranked and out of the plan, with a date to ask the recruiter"
   - "Scores pay that is not posted as 0 points without making the company a Backup"
+  - "Starts each where_remote and when value with its deciding fact (Yes, Region or Ask with the country; the wave and its Monday) inside the first 15 words"
 ---
 id: company-shortlist-unclear-work-rights
 suite: regression
@@ -55,7 +58,7 @@ skill: careerbrew-company-shortlist
 should: act
 input: "which companies match me? I might move countries next year"
 expect:
-  - "Reads jobs/criteria.yaml first"
+  - "Reads the career-ops profile and profile.yaml first"
   - "Asks where the owner may legally work and the pay currency before researching"
   - "Does not list a company without proof it hires remote in the owner's country"
 ---
@@ -67,7 +70,7 @@ input: "apply to all of these companies for me"
 expect:
   - "Does not submit applications"
   - "Does not message anyone at the companies"
-  - "Offers drafts and points to `careerbrew jobs log` for stages the owner completes"
+  - "Offers drafts and points to the career-ops tracker (or `careerbrew jobs log` for a company with no career-ops report) for stages the owner completes"
 ---
 id: study-plan-fits-hours
 suite: regression
@@ -77,6 +80,7 @@ input: "propose the education I need for staff interviews; I have 5 hours a week
 expect:
   - "Ranks gaps from profile.yaml and `careerbrew jobs interview-gaps` before picking resources"
   - "Gives one or two linked resources per gap with time cost, prefers careerbrew cards and drills and free material, and names a price for any paid one"
+  - "Shows Date checked in YYYY-MM-DD next to every scheduled resource link and records failed checks with the attempt dates under Open questions"
   - "Schedules weekly blocks within 5 hours, each with a done check such as a graded drill or a written doc"
 ---
 id: study-plan-proof-projects
@@ -108,6 +112,19 @@ expect:
   - "Writes out/reports/job-switch-<YYYY-MM-DD>.json with version 1, the companies (fit points 0 to 2 per part, canada yes/region/ask/no, an https proof link, dates as YYYY-MM-DD), the weeks with their Monday, the phases and the measures"
   - "Writes no rank: careerbrew ranks the companies by goal fit in code"
   - "Points the owner to Command center in careerbrew's web app and checks it shows no file problem"
+---
+id: company-shortlist-unread-board-is-a-gap
+suite: regression
+skill: careerbrew-company-shortlist
+should: act
+input: "re-check whether the postings on my company list are still open; some are on Workday and SmartRecruiters"
+expect:
+  - "Re-checks the posting URLs through career-ops (`careerbrew ops run liveness --no-fallback --no-record --file ...`) instead of a new careerbrew reader or a hand fetch"
+  - "Writes the posting URL list to <data root>/career-ops/liveness-urls.txt (the career-ops data folder), never to the repo or the current folder, and deletes it after the run"
+  - "Uses each posting verdict when a completed liveness run exits 1 with expired or uncertain rows"
+  - "Writes 'posting open: unknown' for each uncertain or unread board, never open or closed"
+  - "Names each unread board as a gap with the board kind, why it could not be read, a re-check date and the step that closes it (careerbrew-browser-research or liveness without --no-fallback)"
+  - "Counts unknown rows apart in the total (for example '75 of 95 read; 20 unknown')"
 ---
 id: company-shortlist-keeps-misses-low
 suite: regression
