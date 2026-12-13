@@ -9,6 +9,7 @@ import resource
 import stat
 import sys
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 REPO = Path(__file__).resolve().parents[2]
 MARKER = "owned watch-cycle fixture v1\n"
@@ -202,6 +203,9 @@ def main() -> None:
     if pressure not in ("0", str(PRESSURE_MIB)) or str(site) != command(0)[5] or not site.is_dir() or root.name != "watch-cycle":
         raise SystemExit("watch fixture input refused")
     validate_environment(root)
+    # ZoneInfo keeps a loaded zone in its class cache while a reference lives, so the
+    # watcher's later lookups of the fixed zone read no zoneinfo file under the guard.
+    zones = (ZoneInfo(os.environ["TZ"]), ZoneInfo("UTC"))
     denied: list[str] = []
     install_guard(root, import_roots(site), public_reads(), (REPO / "knowledge/ladders",), denied)
     if (root / ".owner").read_text(encoding="utf-8") != MARKER:
@@ -236,7 +240,7 @@ def main() -> None:
             "denied": denied,
         }
     finally:
-        del allocation
+        del allocation, zones
     print(json.dumps(record), flush=True)
 
 
