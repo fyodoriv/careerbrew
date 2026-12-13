@@ -122,3 +122,9 @@ def test_improvements_name_each_signal_with_its_automatic_fix(reports):
         assert signal in signals
     assert improve["low"] == ["card"]
     assert all("auto" in row for row in improve["improvements"])
+
+
+def test_the_utc_day_plant_is_read_only_by_the_synthetic_driver():
+    """Issue #349: only the synthetic driver reads the plant; shipped crate code never does."""
+    readers = sorted(str(path.relative_to(ROOT)) for path in (ROOT / "crates").rglob("*.rs") if "CAREERBREW_RUST21_PLANT_UTC" in path.read_text(encoding="utf-8"))
+    assert readers == ["crates/teacher/src/synthetic.rs"]
