@@ -38,7 +38,10 @@ from . import __version__, events, machine
 UPSTREAM_PACKAGE = "mcp-server-linkedin"
 UPSTREAM_VERSION = "4.31.0"
 
-# Read tools of the pinned release. Everything else is hidden and refused.
+# Read tools of the pinned release. Everything else is hidden and refused. Each one (bar the two
+# session tools) carries `readOnlyHint: True` upstream; `tests/fixtures/linkedin/tools-list-<pin>.json`
+# records those annotations, and a test re-checks this list against it when the pin moves (#679).
+SESSION_TOOLS = frozenset({"get_session_status", "close_session"})
 ALLOWED_TOOLS = frozenset(
     {
         "search_jobs",
@@ -50,14 +53,14 @@ ALLOWED_TOOLS = frozenset(
         "get_person_profile",
         "get_my_profile",
         "search_people",
-        "search_conversations",
-        "get_conversation",
-        "get_session_status",
-        "close_session",
+        *SESSION_TOOLS,
     }
 )
-# Tools that write, act for the owner, or step into an application. Not needed for the filter
-# (deny by default covers them); named so tests and docs can prove each one is refused.
+# Tools that write, act for the owner, step into an application, or mark messages as read. Not
+# needed for the filter (deny by default covers them); named so tests and docs can prove each one
+# is refused. The three conversation readers click-visit inbox rows, and LinkedIn marks a visited
+# row as read (upstream messaging.py; `get_inbox` too, though upstream calls it read-only), so a
+# read would clear the owner's unread markers and could send read receipts (#679).
 BLOCKED_TOOLS = frozenset(
     {
         "send_message",
@@ -68,6 +71,9 @@ BLOCKED_TOOLS = frozenset(
         "dismiss_job",
         "archive_conversation",
         "get_easy_apply_form",
+        "get_inbox",
+        "get_conversation",
+        "search_conversations",
     }
 )
 # JSON-RPC methods a client may send. Responses (no method) to the server's own requests pass.

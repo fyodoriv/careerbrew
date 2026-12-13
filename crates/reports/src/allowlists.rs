@@ -418,6 +418,7 @@ pub const LINKEDIN_TOOLS: &[&str] = &[
     "get_company_profile",
     "get_conversation",
     "get_easy_apply_form",
+    "get_inbox",
     "get_job_apply_url",
     "get_job_details",
     "get_my_profile",
