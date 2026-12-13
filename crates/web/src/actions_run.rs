@@ -229,7 +229,11 @@ fn argv_for(
         let required = field(arg, "required") == Some(&Value::Bool(true));
         let many = field(arg, "many") == Some(&Value::Bool(true));
         let value = values.get(arg_name);
-        if missing(value) {
+        let owner_number = matches!(
+            (name, arg_name),
+            ("indie.goal", "monthly") | ("indie.income", "amount") | ("indie.measure", "value")
+        );
+        if missing(value) && !(owner_number && matches!(value, Some(Value::Number(_)))) {
             if required {
                 return Err(refused(format!("{arg_name} is required for {name}")));
             }

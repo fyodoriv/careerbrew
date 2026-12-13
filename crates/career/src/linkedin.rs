@@ -5,7 +5,7 @@
 //! The plugin policy is the default (`public_metrics` on): installed plugins
 //! are a later slice.
 
-use crate::py::{self, Re};
+use crate::py::{self, take, Re};
 use crate::{evidence, py_str, truthy, when, Error, Result};
 use careerbrew_policy::{allow, canary, scrub, Rules};
 use serde_json::{json, Value};
@@ -72,6 +72,90 @@ fn number() -> Re {
         r"(\$\s?\d[\d,.]*\s?[kmb]?(?!\w)|\d[\d,.]*\s?(%|x|ms|s|hours?|minutes?|days?|weeks?|k|m)(?!\w))",
         true,
     )
+}
+
+/// `_WORDS`: number words, for `public_metrics: false` (#787).
+const WORDS: &str = "zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|billions?|trillions?|dozens?|half";
+const UNITS: &str = r"percent|pct|x|times|ms|s|secs?|seconds?|mins?|minutes?|hrs?|hours?|(?:days?|weeks?|months?|years?)(?!\s+over\b)|k|m|bn|dollars?|euros?|pounds?|usd|eur|gbp";
+const PREPS: &str = "to|from|by|at|in|into|over|under|across|of|with|within|between|than|per|around|about|for|after|before|on";
+
+/// `_ANY`: every digit run and number word.
+fn any() -> String {
+    format!(r"\$?[\w.,%+-]*\d[\w.,%+-]*|(?<!no )\b(?:{WORDS})\b(?!-)")
+}
+
+fn any_num() -> Re {
+    Re::new(&any(), true)
+}
+
+fn num_run() -> Re {
+    let any = any();
+    Re::new(
+        &format!(
+            r"(?:\b(?:a|an|about|around|nearly|almost|roughly|over|under|some|just)\s+)?(?:{any})(?:\s*%|\s+(?:{any})|\s+(?:{UNITS})\b)*(?:\s+of\b)?"
+        ),
+        true,
+    )
+}
+
+fn lead() -> Re {
+    Re::new(
+        &format!(
+            r"^([\s\S]*\S)\s+(?:{PREPS})\s+(?:(?:a|an|the|about|around|nearly|almost|roughly|over|under|just|some)\s+)*$"
+        ),
+        true,
+    )
+}
+
+fn dangling() -> Re {
+    Re::new(
+        &format!(r"(?:\s+(?:{PREPS}|up|and|or|the|a|an))+\s*$"),
+        true,
+    )
+}
+
+/// `_cut_numbers(clause)`: cut at a preposition right before a number,
+/// else remove the number and its unit.
+fn cut_numbers(clause: &str) -> String {
+    let (any_num, num_run, lead) = (any_num(), num_run(), lead());
+    let mut clause = clause.to_owned();
+    for _ in 0..64 {
+        let Some((start, _)) = any_num.span(&clause) else {
+            break;
+        };
+        let cut = match lead.captures(&take(&clause, start)) {
+            Some(groups) => groups[0].clone().unwrap_or_default(),
+            None => num_run.sub(&clause, " "),
+        };
+        clause = if cut == clause {
+            any_num.sub(&clause, " ")
+        } else {
+            cut
+        };
+    }
+    let clause = Re::new(r"\s+", false).sub(&any_num.sub(&clause, " "), " ");
+    py::strip(&dangling().sub(&clause, "")).to_owned()
+}
+
+/// `_no_numbers(text)`: the first clause is cut, a later clause that holds a
+/// number is dropped whole.
+fn no_numbers(text: &str) -> String {
+    let parts = Re::new(r"(\s*[.;:]\s+|,\s+|\s+[-–—]\s+)", false).split(text);
+    let any_num = any_num();
+    let mut out = String::new();
+    for i in (0..parts.len()).step_by(2) {
+        if i > 0 && any_num.search(&parts[i]) {
+            continue;
+        }
+        let clause = cut_numbers(&parts[i]);
+        if !clause.is_empty() {
+            if !out.is_empty() {
+                out.push_str(&parts[i - 1]);
+            }
+            out.push_str(&clause);
+        }
+    }
+    out
 }
 
 fn rank_of(tag: &str) -> i64 {
@@ -149,7 +233,7 @@ pub fn clean(
     text =
         scrub::scrub_public(&Rules::python(), &text, terms, scrub::REPLACEMENT).map_err(privacy)?;
     if !public_metrics {
-        text = number().sub(&text, "significantly");
+        text = no_numbers(&text);
     }
     text = py::strip_chars(&Re::new(r"\s+", false).sub(&text, " "), " .-:").to_owned();
     if text.is_empty() {

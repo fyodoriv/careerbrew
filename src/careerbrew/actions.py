@@ -52,7 +52,7 @@ TERMINAL_ONLY = {
     "day.loop": "`run` keeps going until end of day and a pass can run for many minutes; the /work agent runs it in its own session",
 }
 CONFIRM = {
-    "ops.install": "downloads career-ops and its npm packages (network, about 15 s)",
+    "ops.install": "downloads career-ops, its npm packages and a Chromium browser (network, a few minutes)",
     "work.project.rules-set": "replaces or removes the project's standing rules",
     "data.decrypt": "writes every data file as plaintext",
     "backup.restore": "replaces data with a backup",
@@ -102,7 +102,8 @@ YES_FROM_CONFIRM = {
 }
 # What an agent must do differently, shown in `careerbrew actions` (issue #46).
 AGENT_NOTES = {
-    "ops.mode": "agents: read the printed mode file and follow it with the career-ops checkout as the working folder; never submit, send or post",
+    "work.proofs.save": "agents: run it after every judge pass (verdict pass), with the proofs in a file, never in the command line",
+    "ops.mode": "agents: choose the matching prompt if several paths are listed, then follow the prompt with the career-ops checkout as the working folder; never submit, send or post",
     "indie.decide": "agents (/indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
     "indie.measure": "agents: run the stored measure command freely; pass --value with --yes only for a reading the owner confirmed",
     "indie.goal": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type",
@@ -164,6 +165,10 @@ class _Router(io.TextIOBase):
         return getattr(_LOCAL, self._attr, None) is None and self._real.isatty()
 
     def fileno(self) -> int:
+        # A captured thread writes to a buffer, which has no descriptor: a child process given the
+        # real one would print to the server's terminal, not to the action's output (issue #718).
+        if getattr(_LOCAL, self._attr, None) is not None:
+            raise io.UnsupportedOperation("captured action output has no file descriptor")
         return self._real.fileno()
 
 
@@ -280,7 +285,8 @@ def argv_for(action: dict[str, Any], values: dict[str, Any]) -> list[str]:
         raise ActionError(f"unknown field(s) {sorted(unknown)} for {action['name']}")
     for a in action["args"]:
         v = values.get(a["name"])
-        if v is False or v in (None, "", []):
+        owner_number = (action["name"], a["name"]) in {("indie.goal", "monthly"), ("indie.income", "amount"), ("indie.measure", "value")}
+        if v is False or v in (None, "", []) or (v == 0 and not owner_number):
             if a["required"]:
                 raise ActionError(f"{a['name']} is required for {action['name']}")
             continue

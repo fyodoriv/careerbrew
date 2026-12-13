@@ -1,0 +1,4 @@
+src/careerbrew/work/proof_store.py,port,rust-19,Durable store of judged proofs (US-129); runtime capability
+tests/unit/test_proof_store.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/unit/test_proof_store_reference_successor.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/e2e/us-129-proof-store.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
