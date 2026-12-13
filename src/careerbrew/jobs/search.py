@@ -212,15 +212,16 @@ def hour_rows(since: date | None = None) -> list[dict[str, Any]]:
     return out
 
 
-def funnel(since: date | None = None, before: date | None = None) -> dict[str, int]:
-    """Companies that reached each stage (a later stage counts as reaching the earlier ones), within the window."""
+def funnel(since: date | None = None, before: date | None = None, rows: list[dict[str, Any]] | None = None) -> dict[str, int]:
+    """Companies that reached each stage (a later stage counts as reaching the earlier ones), within the window.
+    The rows are `strategy.application_rows()`: the career-ops tracker and `jobs log` (issue 715)."""
     reached: dict[str, set[str]] = {}
-    for r in store.read_jsonl(strategy.applications_path()):
+    for r in strategy.application_rows() if rows is None else rows:
         d = _local_day(str(r.get("at") or ""))
         if d is None or (since and d < since) or (before and d >= before):
             continue
         stage = r.get("stage")
-        company = str(r.get("company") or "").casefold()
+        company = strategy.company_key(str(r.get("company") or ""))
         if not company or stage not in strategy.STAGES:
             continue
         got = reached.setdefault(company, {"applied"})
@@ -229,8 +230,8 @@ def funnel(since: date | None = None, before: date | None = None) -> dict[str, i
     return {s: sum(1 for v in reached.values() if s in v) for s in FUNNEL}
 
 
-def _first_offer_day(since: date) -> date | None:
-    days = [d for r in store.read_jsonl(strategy.applications_path()) if r.get("stage") == "offer" and (d := _local_day(str(r.get("at") or ""))) and d >= since]
+def _first_offer_day(since: date, rows: list[dict[str, Any]]) -> date | None:
+    days = [d for r in rows if r.get("stage") == "offer" and (d := _local_day(str(r.get("at") or ""))) and d >= since]
     return min(days) if days else None
 
 
@@ -251,8 +252,9 @@ def compute(at: date | None = None) -> dict[str, Any]:
     rows = [r for r in hour_rows(since) if r["day"] <= today]
     total = round(sum(r["hours"] for r in rows), 2)
     week = round(sum(r["hours"] for r in rows if r["day"] > today - timedelta(days=7)), 2)
-    f = funnel(since)
-    offer_day = _first_offer_day(since)
+    apps = strategy.application_rows()
+    f = funnel(since, rows=apps)
+    offer_day = _first_offer_day(since, apps)
     weeks_elapsed = round(max((today - since).days + 1, 0) / 7, 2)
     weeks_to_offer = round(((offer_day - since).days + 1) / 7, 2) if offer_day else weeks_elapsed
     hours_per_offer = round(total / f["offer"], 2) if f["offer"] else total
@@ -263,7 +265,7 @@ def compute(at: date | None = None) -> dict[str, Any]:
     for i in range(max(math.ceil(((today - since).days + 1) / 7), 0)):
         lo = since + timedelta(days=7 * i)
         hi = lo + timedelta(days=7)
-        wf = funnel(lo, hi)
+        wf = funnel(lo, hi, rows=apps)
         weeks.append({"week": i + 1, "from": lo.isoformat(), "hours": round(sum(r["hours"] for r in rows if lo <= r["day"] < hi), 2), "applied": wf["applied"], "screen": wf["screen"], "onsite": wf["onsite"], "offer": wf["offer"]})
     values = {
         "hours-per-offer": hours_per_offer,
@@ -287,7 +289,7 @@ def compute(at: date | None = None) -> dict[str, Any]:
         "pace": {"plan": s["hours_per_week"], "cap": s["cap_hours_week"]},
         "offers": f["offer"],
         "funnel": f,
-        "baseline_funnel": funnel(None, since),
+        "baseline_funnel": funnel(None, since, rows=apps),
         "values": values,
         "baseline": {"hours": bh, "weeks": bw, "target_hours": target["hours"], "target_weeks": target["weeks"], "target_source": target["source"], "pivot_hours": round(bh / PIVOT_FACTOR, 1), "pivot_weeks": round(bw / PIVOT_FACTOR, 1)},
         # With no offer yet the primary numbers are lower bounds, so a % change would flatter them: show the share used instead.
@@ -500,15 +502,11 @@ def _practice_blocks() -> list[tuple[float, str, str]]:
     return blocks
 
 
-def build_plan(start_day: str | None = None) -> dict[str, Any]:
-    """The dated week plan (13 weeks: 3x faster than the baseline), saved to the private data folder."""
-    practice = _practice_blocks()
-    if start_day:
-        start(start_day)
-    elif not settings()["started"]:
-        start()
-    s = settings()
-    since = _started()
+# Free-text stage names can contain private notes. Only these labels may reach the CLI.
+STRATEGY_STAGES = {"study", "foundations", "prep", "warm-up", "applications", "top pick", "stretch", "interview loops", "negotiation"}
+
+
+def _starter_weeks(since: date, practice: list[tuple[float, str, str]]) -> list[dict[str, Any]]:
     weeks = []
     for phase_weeks, phase, outcome, steps in PHASES:
         blocks = steps + DAILY
@@ -530,6 +528,41 @@ def build_plan(start_day: str | None = None) -> dict[str, Any]:
                     "steps": [{"hours": h, "do": d, "command": c} for h, d, c in blocks],
                 }
             )
+    return weeks
+
+
+def build_plan(start_day: str | None = None) -> dict[str, Any]:
+    """Use the dated switch strategy when present. Its free text stays in Command center."""
+    from . import center
+
+    practice = _practice_blocks()
+    s = settings()
+    switch = center.switch(_today())
+    if switch is not None:
+        rows = switch["weeks"]
+        if not rows or any(p.startswith("weeks[") for p in switch["plan_problems"]) or any(w["hours"] is None or w["hours"] < 0 for w in rows):
+            raise SearchError("open the strategy page in Command center and update its dated weeks and hours")
+        since = _day(rows[0]["date"])
+        if start_day and _day(start_day) != since:
+            raise SearchError("the start date differs from the saved strategy; update the strategy or omit --start")
+        weeks = [
+            {
+                "week": w["week"],
+                "from": w["date"],
+                "to": (_day(w["date"]) + timedelta(days=6)).isoformat(),
+                "phase": stage if (stage := w["stage"].casefold()) in STRATEGY_STAGES else "saved strategy",
+                "outcome": "See the weekly task and checkpoint in Command center.",
+                "hours": w["hours"],
+                "steps": [],
+            }
+            for w in rows
+        ]
+    else:
+        if _preferences_path().exists():
+            raise SearchError("use the private strategy page; run careerbrew-switch-strategy to save its dated weeks for Command center")
+        first_day = start_day or s["started"]
+        since = _day(first_day) if first_day else _today()
+        weeks = _starter_weeks(since, practice)
     total = round(sum(w["hours"] for w in weeks), 1)
     plan = {
         "started": since.isoformat(),
@@ -542,6 +575,8 @@ def build_plan(start_day: str | None = None) -> dict[str, Any]:
     }
     if plan["max_week_hours"] > s["cap_hours_week"]:
         raise SearchError(f"a plan week needs {plan['max_week_hours']} h, over the {s['cap_hours_week']:g} h cap")
+    if start_day or not s["started"]:
+        start(since.isoformat())
     store.write_json(_plan_path(), plan)
     events.emit("search.plan", action="set", weeks=len(weeks), hours=total)
     return plan

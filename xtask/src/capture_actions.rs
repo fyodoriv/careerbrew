@@ -19,9 +19,9 @@ const HISTORICAL_REFERENCE: &str =
 const HISTORICAL_REFERENCE_SHA256: &str =
     "99cc30068c2264989d166acc38f114494b6252d0a4860a32506af25a53ccbba0";
 const REFERENCE: &str =
-    include_str!("../tests/fixtures/capture/actions-reference-job-plan-v15.json");
+    include_str!("../tests/fixtures/capture/actions-reference-job-plan-v17.json");
 const OBSERVER: &str = include_str!("../tests/fixtures/capture/observer/sitecustomize.py");
-const REFERENCE_SHA256: &str = "1b77535d37f7e0eb32a0e11780e02a1ac64a5625e20d3e5d2abc235b73ba7f11";
+const REFERENCE_SHA256: &str = "f6997b0189d4e01230e83878fa9e62b3ad3a7be37dd63e24366f2cf5ac55636c";
 const LIMIT: u64 = 4 * 1024 * 1024;
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
@@ -127,9 +127,13 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         "xtask/tests/fixtures/capture/actions-reference-career-ops-v13.json",
         "xtask/tests/fixtures/capture/http-reference-career-ops-v13.json",
         "xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json",
-        "xtask/tests/fixtures/capture/actions-reference-job-plan-v15.json",
         "xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json",
-        "xtask/tests/fixtures/capture/http-reference-job-plan-v15.json",
+        "xtask/tests/fixtures/capture/actions-reference-proof-store-v15.json",
+        "xtask/tests/fixtures/capture/actions-reference-ops-install-v16.json",
+        "xtask/tests/fixtures/capture/http-reference-proof-store-v15.json",
+        "xtask/tests/fixtures/capture/http-reference-ops-install-v16.json",
+        "xtask/tests/fixtures/capture/actions-reference-job-plan-v17.json",
+        "xtask/tests/fixtures/capture/http-reference-job-plan-v17.json",
         // rust-03: `careerbrew actions` and /api/actions read their rows from this file.
         "crates/cbcli/registry/registry.json",
     ] {
@@ -256,12 +260,28 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
             "4b5047628dd789a322bb7e409d29a1b92a5f684af50e121f9104f95e7056ac23",
         ),
         (
-            "xtask/tests/fixtures/capture/actions-reference-job-plan-v15.json",
+            "xtask/tests/fixtures/capture/actions-reference-proof-store-v15.json",
+            "2ae9c3ea64a01ee6f6a8b0344acd2b2824c7e3847cbc0e59a49cd0bf4dc7f915",
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-proof-store-v15.json",
+            "ca4b0a9e02dc47530cf0df324956a489e7c784831a624bf18322fe9c26fbd8d1",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-ops-install-v16.json",
+            "9b3dfe19ad2342f3271a05566d7f285e430cbbc523df8c26a260c9b298747867",
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-ops-install-v16.json",
+            "8941f54f6ce4d91de9dbbacd1d4436105b513ed8ab0ba92fbb450c533d45b0e9",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-job-plan-v17.json",
             REFERENCE_SHA256,
         ),
         (
-            "xtask/tests/fixtures/capture/http-reference-job-plan-v15.json",
-            "4616ff85a13e26699c0e1f6549e15e23c3a21b31b9bf5522eb70ec88052da5c7",
+            "xtask/tests/fixtures/capture/http-reference-job-plan-v17.json",
+            "93690a750e7d8688e84c728bdb8623f070a40f8779e9a6e8ee6985461b7e099d",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-rules-promise-v3.json",
@@ -1272,11 +1292,11 @@ pub fn validate(receipt: &Value) -> Result<(), String> {
             .map_err(|_| "historical action reference missing")?
             != HISTORICAL_REFERENCE.as_bytes()
         || digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
-        || fs::read(root.join("xtask/tests/fixtures/capture/actions-reference-job-plan-v15.json"))
+        || fs::read(root.join("xtask/tests/fixtures/capture/actions-reference-job-plan-v17.json"))
             .map_err(|_| "current action reference missing")?
             != REFERENCE.as_bytes()
         || receipt["reference_sha256"] != REFERENCE_SHA256
-        || receipt["reference_revision"] != "job-plan-v15"
+        || receipt["reference_revision"] != "job-plan-v17"
         || receipt["historical_reference_sha256"] != HISTORICAL_REFERENCE_SHA256
         || receipt["observer_sha256"] != digest(OBSERVER.as_bytes())
     {
@@ -1383,7 +1403,7 @@ fn capture_mode(
         "source_revision": source_revision.trim(),
         "capture_executable_sha256": digest(&fs::read(observer_executable).map_err(|_| "cannot hash capture executable")?),
         "fixture_sha256": digest(CASE.as_bytes()),
-        "reference_sha256": REFERENCE_SHA256, "reference_revision":"job-plan-v15", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
+        "reference_sha256": REFERENCE_SHA256, "reference_revision":"job-plan-v17", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
         "sources_before": source_before, "sources_after": sources(root)?,
         "python_before": python_before, "python_after": identity()?,
         "executions": [first, second],

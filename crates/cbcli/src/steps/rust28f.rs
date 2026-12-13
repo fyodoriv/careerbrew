@@ -22,6 +22,10 @@
 //!   plan stays Python (`center.switch`). Without one the target is 3x the
 //!   baseline and `target_source` is "factor".
 //!
+//! - a folder with a career-ops tracker (`career-ops/data/applications.md`
+//!   or `career-ops/applications.md`): its rows join the funnel (issue 715),
+//!   and reading them stays Python (`career_ops.applications`).
+//!
 //! Every refusal comes before any write.
 use super::rust18::{ok, py_now, py_now_utc, read_map_yaml, zone_name};
 use super::Ctx;
@@ -41,6 +45,13 @@ pub const COMMANDS: &[&str] = &[
     "jobs.week",
     "jobs.plan",
 ];
+
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-28f",
+    commands: COMMANDS,
+    run,
+};
 
 const BASELINE_HOURS: f64 = 234.0;
 const BASELINE_WEEKS: f64 = 39.0;
@@ -775,7 +786,7 @@ fn applications(ctx: &Ctx, io: &Io) -> Option<Vec<App>> {
         let company = match get(&pairs, "company") {
             None => String::new(),
             Some(v) if falsy(v) => String::new(),
-            Some(Canon::Str(s)) if s.is_ascii() => s.to_ascii_lowercase(),
+            Some(Canon::Str(s)) if s.is_ascii() => company_key(s),
             _ => return None,
         };
         out.push(App {
@@ -785,6 +796,77 @@ fn applications(ctx: &Ctx, io: &Io) -> Option<Vec<App>> {
         });
     }
     Some(out)
+}
+
+/// Legal forms `strategy.company_key` drops from the end of a name.
+const LEGAL: &[&str] = &[
+    "inc",
+    "incorporated",
+    "llc",
+    "ltd",
+    "limited",
+    "corp",
+    "corporation",
+    "co",
+    "company",
+    "gmbh",
+    "ag",
+    "sa",
+    "plc",
+    "bv",
+    "oy",
+    "ab",
+    "pty",
+];
+
+/// `strategy.company_key` for an ASCII name: lowercased, spaces folded, a
+/// trailing legal form dropped ("Acme Inc." is "acme").
+fn company_key(name: &str) -> String {
+    let mut key = name
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_lowercase()
+        .trim_end_matches('.')
+        .to_string();
+    loop {
+        let short = drop_legal(&key)
+            .trim_end_matches([' ', ',', '.'])
+            .to_string();
+        if short.is_empty() || short == key {
+            return key;
+        }
+        key = short;
+    }
+}
+
+/// `_LEGAL.sub("", key)`: `[\s,]+(legal form)\.?$` removed once.
+fn drop_legal(key: &str) -> &str {
+    let bare = key.strip_suffix('.').unwrap_or(key);
+    for form in LEGAL {
+        if let Some(head) = bare.strip_suffix(form) {
+            let kept = head.trim_end_matches([' ', ',']);
+            if kept.len() < head.len() {
+                return kept;
+            }
+        }
+    }
+    key
+}
+
+/// A folder with a career-ops tracker: its rows join the funnel through
+/// `career_ops.applications`, which stays Python.
+fn tracker_blank(ctx: &Ctx) -> Option<()> {
+    let dir = ctx.root.join("career-ops");
+    for file in [
+        dir.join("data").join("applications.md"),
+        dir.join("applications.md"),
+    ] {
+        if file.exists() {
+            return None;
+        }
+    }
+    Some(())
 }
 
 /// `funnel(since, before)`: companies that reached each stage.
@@ -884,6 +966,7 @@ fn pct(value: f64, base: f64) -> f64 {
 fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
     tutor_blank(ctx)?;
     switch_blank(ctx)?;
+    tracker_blank(ctx)?;
     let s = settings(io)?;
     let today = today(ctx)?;
     let logs = log_rows(io)?;
@@ -1291,6 +1374,10 @@ fn week(ctx: &Ctx, io: &Io) -> Option<Outcome> {
 }
 
 fn plan(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
+    switch_blank(ctx)?;
+    if io.jobs("preferences-2027.yaml")?.try_exists().ok()? {
+        return None;
+    }
     let preferences = read_map_yaml(&ctx.root.join("settings.yaml"))?;
     if preferences.contains_key("jobs_weakest_first")
         || preferences.contains_key("jobs_last_funnel")

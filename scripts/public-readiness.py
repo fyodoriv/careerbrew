@@ -124,6 +124,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import fnmatch
 import getpass
 import hashlib
 import json
@@ -882,6 +883,21 @@ def web_licences(tree: Tree) -> dict[str, str]:
     return out
 
 
+def cargo_members(tree: Tree, members: list[str]) -> list[str]:
+    """The workspace members, with a glob member (`crates/*`) expanded like Cargo: each folder that holds a Cargo.toml."""
+    found: list[str] = []
+    for member in members:
+        if not any(ch in member for ch in "*?["):
+            found.append(member)
+            continue
+        parts = [*member.split("/"), "Cargo.toml"]
+        for path in sorted(tree.files):
+            segments = path.split("/")
+            if len(segments) == len(parts) and all(fnmatch.fnmatchcase(s, p) for s, p in zip(segments, parts, strict=True)):
+                found.append(posixpath.dirname(path))
+    return found
+
+
 def own_licence_gaps(tree: Tree) -> int:
     """The number of places that must name this project's licence and do not."""
     gaps = 0 if (tree.text("LICENSE") or "").strip() else 1
@@ -892,7 +908,7 @@ def own_licence_gaps(tree: Tree) -> int:
             workspace = tomllib.loads(tree.text("Cargo.toml") or "").get("workspace", {})
             shared = workspace.get("package", {}).get("license")
             # Each crate names the licence, or the workspace does it for all of them.
-            for manifest in ["Cargo.toml", *(f"{member}/Cargo.toml" for member in workspace.get("members", []))]:
+            for manifest in ["Cargo.toml", *(f"{member}/Cargo.toml" for member in cargo_members(tree, workspace.get("members", [])))]:
                 package = tomllib.loads(tree.text(manifest) or "").get("package")
                 if package is not None and not (package.get("license") or shared) or (package is None and manifest != "Cargo.toml"):
                     gaps += 1

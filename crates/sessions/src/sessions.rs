@@ -149,6 +149,9 @@ fn prune(root: &Path, state: &mut Value) -> Result<()> {
     Ok(())
 }
 
+/// Run a session-state edit under the data root's session-file lock.
+/// A callback error discards the edit. Successful edits are pruned and
+/// persisted only when the resulting state differs from the loaded state.
 pub fn changing<T>(root: &Path, f: impl FnOnce(&mut Value) -> Result<T>) -> Result<T> {
     with_lock(root, || {
         let mut state = load(root)?;
@@ -858,6 +861,10 @@ pub fn session_states(root: &Path, include_ended: bool) -> Result<Vec<Value>> {
 }
 
 #[cfg(test)]
+#[path = "../tests/support/environment.rs"]
+mod environment;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -866,11 +873,27 @@ mod tests {
         let scratch = tempfile::tempdir().unwrap();
         let root = scratch.path();
         // The store reads its root from the environment; a clean runner has none.
+        let _environment = environment::RestoreEnv::capture(&[
+            "CAREERBREW_HOME",
+            "HOME",
+            "CAREERBREW_ENCRYPT",
+            "CAREERBREW_EVENTS",
+            "CAREERBREW_NOW",
+        ]);
         std::env::set_var("CAREERBREW_HOME", root);
         std::env::set_var("HOME", root.join("home"));
         std::env::set_var("CAREERBREW_ENCRYPT", "off");
         std::env::set_var("CAREERBREW_EVENTS", "off");
         std::env::set_var("CAREERBREW_NOW", "2026-11-03T09:00:00+00:00");
+        changing(root, |state| {
+            state["test_edit"] = json!(true);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(load(root).unwrap()["test_edit"], true);
+        let unchanged = std::fs::read(root.join(PATH)).unwrap();
+        changing(root, |_| Ok(())).unwrap();
+        assert_eq!(std::fs::read(root.join(PATH)).unwrap(), unchanged);
         std::fs::create_dir_all(root.join("day")).unwrap();
         let loop_path = root.join("day/loops.json");
         std::fs::write(

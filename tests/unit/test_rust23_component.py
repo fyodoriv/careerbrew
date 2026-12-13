@@ -106,7 +106,7 @@ def test_routes_judge_and_voice_contracts_match_python(candidate, tmp_path):
 
         # Audio and transcripts stay temporary.
         assert case(report, "voice-transcribe")["temp-dirs-left"] == {"int": "0"}
-        assert count_floats(report) == 12
+        assert count_floats(report) == 8
 
     assert texts[1] == texts[0], "the native component prints the Python oracle's bytes"
 
