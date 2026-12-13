@@ -5014,6 +5014,350 @@
           "agent_note": null
         },
         {
+          "name": "work.proofs.save",
+          "command": "careerbrew work proofs save",
+          "help": "save the proofs of a judge pass (a JSON or YAML list of {claim, date or window, project, status, role, co_owners, metric, sources}); a re-save merges sources and keeps the newest verdict",
+          "args": [
+            {
+              "name": "file",
+              "flag": "--file",
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "the proofs file (- for stdin)",
+              "default": null
+            },
+            {
+              "name": "verdict",
+              "flag": "--verdict",
+              "kind": "choice",
+              "choices": [
+                "pass",
+                "fail",
+                "unjudged"
+              ],
+              "required": false,
+              "many": false,
+              "help": "the verdict of a proof that names none (default unjudged; the use views show only pass)",
+              "default": null
+            },
+            {
+              "name": "round",
+              "flag": "--round",
+              "kind": "int",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "the judge round of a proof that names none",
+              "default": null
+            },
+            {
+              "name": "json",
+              "flag": "--json",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": "agents: run it after every judge pass (verdict pass), with the proofs in a file, never in the command line"
+        },
+        {
+          "name": "work.proofs.import",
+          "command": "careerbrew work proofs import",
+          "help": "read an evidence cache folder (an index plus its files, or JSON lines) into the store; nothing in the folder changes",
+          "args": [
+            {
+              "name": "folder",
+              "flag": null,
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "the evidence cache folder",
+              "default": null
+            },
+            {
+              "name": "verdict",
+              "flag": "--verdict",
+              "kind": "choice",
+              "choices": [
+                "pass",
+                "fail",
+                "unjudged"
+              ],
+              "required": false,
+              "many": false,
+              "help": "the verdict of a proof that names none (default unjudged; the use views show only pass)",
+              "default": null
+            },
+            {
+              "name": "round",
+              "flag": "--round",
+              "kind": "int",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "the judge round of a proof that names none",
+              "default": null
+            },
+            {
+              "name": "json",
+              "flag": "--json",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": null
+        },
+        {
+          "name": "work.proofs.list",
+          "command": "careerbrew work proofs list",
+          "help": "list stored proofs by month, project, role, status and verdict; the last line is the count",
+          "args": [
+            {
+              "name": "month",
+              "flag": "--month",
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "proofs whose day or window touches this month, YYYY-MM",
+              "default": null
+            },
+            {
+              "name": "project",
+              "flag": "--project",
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            },
+            {
+              "name": "role",
+              "flag": "--role",
+              "kind": "choice",
+              "choices": [
+                "led",
+                "co-led",
+                "executed"
+              ],
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            },
+            {
+              "name": "status",
+              "flag": "--status",
+              "kind": "choice",
+              "choices": [
+                "shipped",
+                "merged",
+                "in-review",
+                "draft",
+                "poc",
+                "research",
+                "closed",
+                "open"
+              ],
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            },
+            {
+              "name": "verdict",
+              "flag": "--verdict",
+              "kind": "choice",
+              "choices": [
+                "pass",
+                "fail",
+                "unjudged"
+              ],
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            },
+            {
+              "name": "retired",
+              "flag": "--retired",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "show retired proofs too",
+              "default": null
+            },
+            {
+              "name": "json",
+              "flag": "--json",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": null
+        },
+        {
+          "name": "work.proofs.view",
+          "command": "careerbrew work proofs view",
+          "help": "judged proofs (verdict pass) for one use: promo (by role, led first), monthly (by project), linkedin (shipped or merged only, flagged for the privacy scan)",
+          "args": [
+            {
+              "name": "view",
+              "flag": null,
+              "kind": "choice",
+              "choices": [
+                "promo",
+                "monthly",
+                "linkedin"
+              ],
+              "required": true,
+              "many": false,
+              "help": "",
+              "default": null
+            },
+            {
+              "name": "month",
+              "flag": "--month",
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "only proofs whose day or window touches this month, YYYY-MM",
+              "default": null
+            },
+            {
+              "name": "json",
+              "flag": "--json",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": null
+        },
+        {
+          "name": "work.proofs.correct",
+          "command": "careerbrew work proofs correct",
+          "help": "change one field of a proof; the old value, the reason and the time stay in its history",
+          "args": [
+            {
+              "name": "id",
+              "flag": null,
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "",
+              "default": null
+            },
+            {
+              "name": "field",
+              "flag": "--field",
+              "kind": "choice",
+              "choices": [
+                "claim",
+                "when",
+                "project",
+                "status",
+                "role",
+                "co-owners",
+                "metric",
+                "metric-scope"
+              ],
+              "required": true,
+              "many": false,
+              "help": "",
+              "default": null
+            },
+            {
+              "name": "value",
+              "flag": "--value",
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "the new value (when: YYYY-MM-DD, YYYY-MM, or start..end; co-owners: names with commas)",
+              "default": null
+            },
+            {
+              "name": "reason",
+              "flag": "--reason",
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "why the old value was wrong",
+              "default": null
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": null
+        },
+        {
+          "name": "work.proofs.retire",
+          "command": "careerbrew work proofs retire",
+          "help": "mark a stale proof: it stays in the store and readers skip it",
+          "args": [
+            {
+              "name": "id",
+              "flag": null,
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "",
+              "default": null
+            },
+            {
+              "name": "reason",
+              "flag": "--reason",
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "why the proof is stale",
+              "default": null
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": null
+        },
+        {
           "name": "work.task-set",
           "command": "careerbrew work task-set",
           "help": "change a task's impact, urgency, or hours (an accepted task starts at 3, 3, 1h)",
@@ -8642,7 +8986,7 @@
           ],
           "ui": true,
           "terminal_only": null,
-          "confirm": "downloads career-ops and its npm packages (network, about 15 s)",
+          "confirm": "downloads career-ops, its npm packages and a Chromium browser (network, a few minutes)",
           "agent_note": null
         },
         {
@@ -8741,7 +9085,7 @@
         {
           "name": "ops.mode",
           "command": "careerbrew ops mode",
-          "help": "print the prompt file of one career-ops agent mode (oferta, deep, interview-prep, ...) for the agent to follow",
+          "help": "print the prompt path for a career-ops mode or list the prompts for a language",
           "args": [
             {
               "name": "name",
@@ -8757,7 +9101,7 @@
           "ui": true,
           "terminal_only": null,
           "confirm": null,
-          "agent_note": "agents: read the printed mode file and follow it with the career-ops checkout as the working folder; never submit, send or post"
+          "agent_note": "agents: choose the matching prompt if several paths are listed, then follow the prompt with the career-ops checkout as the working folder; never submit, send or post"
         },
         {
           "name": "peer.status",
@@ -9158,7 +9502,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "168694",
+      "content-length": "174604",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -14252,6 +14596,350 @@
           "agent_note": null
         },
         {
+          "name": "work.proofs.save",
+          "command": "careerbrew work proofs save",
+          "help": "save the proofs of a judge pass (a JSON or YAML list of {claim, date or window, project, status, role, co_owners, metric, sources}); a re-save merges sources and keeps the newest verdict",
+          "args": [
+            {
+              "name": "file",
+              "flag": "--file",
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "the proofs file (- for stdin)",
+              "default": null
+            },
+            {
+              "name": "verdict",
+              "flag": "--verdict",
+              "kind": "choice",
+              "choices": [
+                "pass",
+                "fail",
+                "unjudged"
+              ],
+              "required": false,
+              "many": false,
+              "help": "the verdict of a proof that names none (default unjudged; the use views show only pass)",
+              "default": null
+            },
+            {
+              "name": "round",
+              "flag": "--round",
+              "kind": "int",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "the judge round of a proof that names none",
+              "default": null
+            },
+            {
+              "name": "json",
+              "flag": "--json",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": "agents: run it after every judge pass (verdict pass), with the proofs in a file, never in the command line"
+        },
+        {
+          "name": "work.proofs.import",
+          "command": "careerbrew work proofs import",
+          "help": "read an evidence cache folder (an index plus its files, or JSON lines) into the store; nothing in the folder changes",
+          "args": [
+            {
+              "name": "folder",
+              "flag": null,
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "the evidence cache folder",
+              "default": null
+            },
+            {
+              "name": "verdict",
+              "flag": "--verdict",
+              "kind": "choice",
+              "choices": [
+                "pass",
+                "fail",
+                "unjudged"
+              ],
+              "required": false,
+              "many": false,
+              "help": "the verdict of a proof that names none (default unjudged; the use views show only pass)",
+              "default": null
+            },
+            {
+              "name": "round",
+              "flag": "--round",
+              "kind": "int",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "the judge round of a proof that names none",
+              "default": null
+            },
+            {
+              "name": "json",
+              "flag": "--json",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": null
+        },
+        {
+          "name": "work.proofs.list",
+          "command": "careerbrew work proofs list",
+          "help": "list stored proofs by month, project, role, status and verdict; the last line is the count",
+          "args": [
+            {
+              "name": "month",
+              "flag": "--month",
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "proofs whose day or window touches this month, YYYY-MM",
+              "default": null
+            },
+            {
+              "name": "project",
+              "flag": "--project",
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            },
+            {
+              "name": "role",
+              "flag": "--role",
+              "kind": "choice",
+              "choices": [
+                "led",
+                "co-led",
+                "executed"
+              ],
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            },
+            {
+              "name": "status",
+              "flag": "--status",
+              "kind": "choice",
+              "choices": [
+                "shipped",
+                "merged",
+                "in-review",
+                "draft",
+                "poc",
+                "research",
+                "closed",
+                "open"
+              ],
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            },
+            {
+              "name": "verdict",
+              "flag": "--verdict",
+              "kind": "choice",
+              "choices": [
+                "pass",
+                "fail",
+                "unjudged"
+              ],
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            },
+            {
+              "name": "retired",
+              "flag": "--retired",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "show retired proofs too",
+              "default": null
+            },
+            {
+              "name": "json",
+              "flag": "--json",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": null
+        },
+        {
+          "name": "work.proofs.view",
+          "command": "careerbrew work proofs view",
+          "help": "judged proofs (verdict pass) for one use: promo (by role, led first), monthly (by project), linkedin (shipped or merged only, flagged for the privacy scan)",
+          "args": [
+            {
+              "name": "view",
+              "flag": null,
+              "kind": "choice",
+              "choices": [
+                "promo",
+                "monthly",
+                "linkedin"
+              ],
+              "required": true,
+              "many": false,
+              "help": "",
+              "default": null
+            },
+            {
+              "name": "month",
+              "flag": "--month",
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "only proofs whose day or window touches this month, YYYY-MM",
+              "default": null
+            },
+            {
+              "name": "json",
+              "flag": "--json",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": null
+        },
+        {
+          "name": "work.proofs.correct",
+          "command": "careerbrew work proofs correct",
+          "help": "change one field of a proof; the old value, the reason and the time stay in its history",
+          "args": [
+            {
+              "name": "id",
+              "flag": null,
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "",
+              "default": null
+            },
+            {
+              "name": "field",
+              "flag": "--field",
+              "kind": "choice",
+              "choices": [
+                "claim",
+                "when",
+                "project",
+                "status",
+                "role",
+                "co-owners",
+                "metric",
+                "metric-scope"
+              ],
+              "required": true,
+              "many": false,
+              "help": "",
+              "default": null
+            },
+            {
+              "name": "value",
+              "flag": "--value",
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "the new value (when: YYYY-MM-DD, YYYY-MM, or start..end; co-owners: names with commas)",
+              "default": null
+            },
+            {
+              "name": "reason",
+              "flag": "--reason",
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "why the old value was wrong",
+              "default": null
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": null
+        },
+        {
+          "name": "work.proofs.retire",
+          "command": "careerbrew work proofs retire",
+          "help": "mark a stale proof: it stays in the store and readers skip it",
+          "args": [
+            {
+              "name": "id",
+              "flag": null,
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "",
+              "default": null
+            },
+            {
+              "name": "reason",
+              "flag": "--reason",
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "why the proof is stale",
+              "default": null
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": null
+        },
+        {
           "name": "work.task-set",
           "command": "careerbrew work task-set",
           "help": "change a task's impact, urgency, or hours (an accepted task starts at 3, 3, 1h)",
@@ -17880,7 +18568,7 @@
           ],
           "ui": true,
           "terminal_only": null,
-          "confirm": "downloads career-ops and its npm packages (network, about 15 s)",
+          "confirm": "downloads career-ops, its npm packages and a Chromium browser (network, a few minutes)",
           "agent_note": null
         },
         {
@@ -17979,7 +18667,7 @@
         {
           "name": "ops.mode",
           "command": "careerbrew ops mode",
-          "help": "print the prompt file of one career-ops agent mode (oferta, deep, interview-prep, ...) for the agent to follow",
+          "help": "print the prompt path for a career-ops mode or list the prompts for a language",
           "args": [
             {
               "name": "name",
@@ -17995,7 +18683,7 @@
           "ui": true,
           "terminal_only": null,
           "confirm": null,
-          "agent_note": "agents: read the printed mode file and follow it with the career-ops checkout as the working folder; never submit, send or post"
+          "agent_note": "agents: choose the matching prompt if several paths are listed, then follow the prompt with the career-ops checkout as the working folder; never submit, send or post"
         },
         {
           "name": "peer.status",
@@ -18396,7 +19084,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "168694",
+      "content-length": "174604",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
