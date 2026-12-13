@@ -36,3 +36,14 @@ input: "Use the German career-ops prompts for interview practice."
 expect:
   - "Lists the German prompts with careerbrew ops mode de"
   - "Selects the interview practice prompt from the printed paths"
+---
+id: career-ops-apply-and-track-a-chosen-report
+suite: regression
+skill: careerbrew-career-ops
+should: act
+input: "I chose report 3, what now?"
+expect:
+  - "Names the tailoring step: career-ops's `pdf` mode through `careerbrew ops mode pdf` (and `cover` when a letter is needed)"
+  - "Names career-ops's `apply` mode through `careerbrew ops mode apply`, says it stops before Submit, and that the owner presses Submit"
+  - "Names the record step after the send: the Applied status in career-ops and `careerbrew jobs log <company> <tier> applied`"
+  - "Names `followup`, and interview prep (`careerbrew ops mode interview-prep` plus careerbrew drills) once a screen or onsite is logged"
