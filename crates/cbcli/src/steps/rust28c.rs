@@ -104,7 +104,7 @@ const WHY: &str = "  why: run in your terminal or open the Dashboard view\n";
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.env.stdout_is_terminal || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
+    if ctx.terminal() || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
         return None;
     }
     if name == "day.send" && args.flag("yes") {
@@ -1435,7 +1435,7 @@ impl SavedLog {
 
 /// See `SavedLog`.
 pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<SavedLog> {
-    if ctx.env.stdout_is_terminal || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
+    if ctx.terminal() || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
         return None;
     }
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;

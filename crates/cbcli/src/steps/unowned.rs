@@ -669,7 +669,7 @@ fn plain_name(root: &Path, name: &str) -> bool {
 fn data_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `--keys` parses YAML; that outline stays Python. A terminal may show
     // business text (`may_show_business`).
-    if args.flag("keys") || ctx.env.stdout_is_terminal || !utf8_stdout() {
+    if args.flag("keys") || ctx.terminal() || !utf8_stdout() {
         return None;
     }
     let file = args.text("file")?;

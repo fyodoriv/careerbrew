@@ -420,7 +420,7 @@ fn notify_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let show = args.flag("show");
     // Titles show only on a terminal (or under a plugin policy, which
     // `REDACT_INPUTS` already refuses); that path stays with Python.
-    if show && ctx.env.stdout_is_terminal {
+    if show && ctx.terminal() {
         return None;
     }
     let root = &ctx.root;
@@ -1158,7 +1158,7 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
     // Projects and handoffs show only on a terminal (a plugin policy is
     // refused with the redaction inputs).
-    if ctx.env.stdout_is_terminal {
+    if ctx.terminal() {
         return None;
     }
     // Agent activity and open questions stay with Python.

@@ -96,6 +96,45 @@ impl Ctx<'_> {
             .iter()
             .any(|file| self.root.join(file).exists())
     }
+
+    /// Python's `sys.stdout.isatty()`, the terminal half of
+    /// `may_show_business()`. The console script captures this binary's
+    /// output, so its own stdout is never a terminal there: the script says
+    /// whether its stdout is one in `CAREERBREW_NATIVE_STDOUT_TTY` (`1` or
+    /// `0`), and a direct run falls back to the binary's own stdout. Every
+    /// step reads this, never `Env::stdout_is_terminal` (#697).
+    pub fn terminal(&self) -> bool {
+        terminal(
+            std::env::var("CAREERBREW_NATIVE_STDOUT_TTY")
+                .ok()
+                .as_deref(),
+            self.env.stdout_is_terminal,
+        )
+    }
+}
+
+/// `Ctx::terminal` from the console script's flag and the binary's own
+/// stdout.
+fn terminal(flag: Option<&str>, own: bool) -> bool {
+    match flag {
+        Some("1") => true,
+        Some("0") => false,
+        _ => own,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_console_script_flag_wins_over_the_binarys_own_stdout() {
+        for own in [false, true] {
+            assert!(super::terminal(Some("1"), own));
+            assert!(!super::terminal(Some("0"), own));
+            assert_eq!(super::terminal(None, own), own);
+            assert_eq!(super::terminal(Some(""), own), own);
+            assert_eq!(super::terminal(Some("yes"), own), own);
+        }
+    }
 }
 
 /// One step's handlers.

@@ -822,7 +822,7 @@ fn plain_repr(value: f64) -> Option<String> {
 
 fn work_plan(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // A terminal shows each title; that output stays Python.
-    if ctx.env.stdout_is_terminal {
+    if ctx.terminal() {
         return None;
     }
     let crate::args::Value::Number(hours) = args.get("hours") else {
@@ -1478,7 +1478,7 @@ fn standup_report(args: &Parsed, ctx: &Ctx) -> Option<(String, i32)> {
     let inputs = ["rows", "talk", "extra", "proof"]
         .iter()
         .any(|k| given(args, k).is_some());
-    if inputs || ctx.env.stdout_is_terminal {
+    if inputs || ctx.terminal() {
         return None;
     }
     let root = ctx.root.to_str()?;
@@ -1735,7 +1735,7 @@ fn day_log(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         let date = args.text("date")?;
         iso_day(date)?;
-        if !there || (args.flag("show") && ctx.env.stdout_is_terminal) {
+        if !there || (args.flag("show") && ctx.terminal()) {
             return None;
         }
         let path = dir.join(format!("log-{date}.md"));
