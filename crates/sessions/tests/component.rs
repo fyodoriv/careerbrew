@@ -1,5 +1,8 @@
 //! Native rust-10 controls, including 1,000 locked draft interleavings.
 
+#[path = "support/environment.rs"]
+mod environment;
+
 use careerbrew_sessions::{drafts, prior_selection, sessions, synthetic};
 use serde_json::json;
 use std::time::Duration;
@@ -51,6 +54,14 @@ fn clear_save_readback_lock_covers_1000_interleavings() {
     let scratch = tempfile::tempdir().unwrap();
     let root = scratch.path().join("data");
     std::fs::create_dir_all(&root).unwrap();
+    let _environment = environment::RestoreEnv::capture(&[
+        "HOME",
+        "CAREERBREW_HOME",
+        "CAREERBREW_KEY_FILE",
+        "CAREERBREW_EVENTS",
+        "CAREERBREW_ENCRYPT",
+        "CAREERBREW_NOW",
+    ]);
     std::env::set_var("HOME", scratch.path().join("home"));
     std::env::set_var("CAREERBREW_HOME", &root);
     std::env::set_var("CAREERBREW_KEY_FILE", scratch.path().join("backup.key"));
