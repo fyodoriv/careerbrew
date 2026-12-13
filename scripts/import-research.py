@@ -134,7 +134,8 @@ def main() -> None:
     extra_dir = ROOT / "knowledge" / "companies-extra"  # batch companies: outside the base set
     ai_file = ROOT / "knowledge" / "research" / "ai-policy-research.yaml"
     ai = yaml.safe_load(ai_file.read_text(encoding="utf-8")) if ai_file.exists() else {}
-    ai_policies = dict((ai or {}).get("ai_policy") or {})
+    base_policies = dict((ai or {}).get("ai_policy") or {})
+    ai_policies = dict(base_policies)  # batch rules only reach batch companies: a base company file never changes
     for extra in sorted((ROOT / "knowledge" / "research").glob("ai-policy-research-*.yaml")):
         for cid, pol in ((yaml.safe_load(extra.read_text(encoding="utf-8")) or {}).get("ai_policy") or {}).items():
             ai_policies.setdefault(cid, pol)
@@ -154,7 +155,8 @@ def main() -> None:
             out["complete"] = True
         out["company_tips"] = [{"text": t if isinstance(t, str) else t.get("text", ""), "sources": ids} for t in c.get("company_tips", [])]
         out["values_or_principles"] = c.get("values_or_principles", [])
-        pol = ai_policies.get(cid.replace("-", "").replace(" ", "")) or ai_policies.get(cid)
+        policies = base_policies if cid in base_companies else ai_policies
+        pol = policies.get(cid.replace("-", "").replace(" ", "")) or policies.get(cid)
         if pol and pol.get("sources"):
             current_checked["date"] = str(pol.get("checked", current_checked["date"]))
             out["ai_policy"] = {"allowed": pol.get("allowed", "unknown"), "summary": pol.get("summary", ""), "rounds": pol.get("rounds", {}), "checked": current_checked["date"], "sources": [sid(x) for x in pol["sources"]]}
