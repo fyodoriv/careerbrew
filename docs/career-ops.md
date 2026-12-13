@@ -12,6 +12,9 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
   - Data: `<data root>/career-ops`, through career-ops's own `CAREER_OPS_ROOT`.
   - It refuses a checkout at any other commit, needs Node 22.13 or newer, and
     turns off career-ops's community asks (`data/.community-asks/off`).
+- `careerbrew ops status` and `careerbrew ops status --json` exit 0 when the
+  pinned checkout is installed and Node is at least 22.13. They exit 1 when
+  any of these readiness checks fail.
 - **Runs every feature** of that release:
   - an npm script: `careerbrew ops run <script> [-- args]` (scan, tracker, liveness, pdf, doctor, …);
   - an agent mode: `careerbrew ops mode <name>` prints the prompt file an agent follows (oferta, deep, apply, interview-prep, patterns, calibrate, …).
