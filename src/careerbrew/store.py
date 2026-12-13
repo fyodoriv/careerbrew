@@ -38,7 +38,7 @@ _SAFE_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 def read_text(path: Path, default: str | None = None, *, create_key: bool = True) -> str | None:
     if not path.exists():
         return default
-    return vault.decode(path.read_bytes(), create_key=create_key)
+    return vault.decode(raw, create_key=create_key) if not _terms_file(path, raw := path.read_bytes()) else _terms_text(raw, create_key=create_key)
 
 
 def read_text_nofollow(path: Path, *, create_key: bool = True) -> str:
@@ -50,7 +50,7 @@ def read_text_nofollow(path: Path, *, create_key: bool = True) -> str:
     with os.fdopen(fd, "rb") as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
             raise ValueError("data file is not a regular file")
-        return vault.decode(stream.read(), create_key=create_key)
+        return vault.decode(raw, create_key=create_key) if not _terms_file(path, raw := stream.read()) else _terms_text(raw, create_key=create_key)
 
 
 def write_text(path: Path, text: str) -> None:
@@ -258,3 +258,63 @@ def cached(key_parts: list[Any], compute: Callable[[], Any], ttl_seconds: float 
     value = compute()
     write_json(path, {"at": time.time(), "value": value})
     return value, False
+
+
+# ---------- the terms file (issue #786) ----------
+TERMS_FILE = "sensitive-terms.txt"
+_TOKEN = re.compile(rb"[A-Za-z0-9_-]*={0,2}")
+
+
+def _terms_file(path: Path, raw: bytes) -> bool:
+    """True for the data root's sealed `sensitive-terms.txt`.
+
+    careerbrew tells people to add a name to that file, which `init` writes sealed. The vault decoder drops
+    text after a padded token without an error, so an appended term would be ignored and could leak.
+    `read_text` reads that file with `_terms_text` instead. The Rust store (`crates/vault/src/store.rs`,
+    `open_terms`) reads it the same way.
+    """
+    return path.name == TERMS_FILE and vault.is_sealed(raw) and path.parent.resolve() == paths.data_root().resolve()
+
+
+def _canonical(token: bytes) -> bool:
+    return len(token) % 4 == 0 and _TOKEN.fullmatch(token) is not None
+
+
+def _terms_text(raw: bytes, *, create_key: bool) -> str:
+    """The sealed text plus any plain text appended after the sealed part."""
+    body = raw[len(vault.MAGIC) :]
+    if _canonical(body):
+        try:
+            return vault.decode(raw, create_key=create_key)
+        except vault.VaultError:
+            found = _appended(body, create_key=create_key)
+            if found is None:
+                raise
+            return found.decode("utf-8")
+    found = _appended(body, create_key=create_key)
+    return vault.decode(raw, create_key=create_key) if found is None else found.decode("utf-8")
+
+
+def _appended(body: bytes, *, create_key: bool) -> bytes | None:
+    """The sealed text and the bytes appended after it, or None when no shorter sealed part opens.
+
+    A Fernet token holds 57 + 16k bytes, so only those lengths are tried, longest first; the token's
+    MAC proves which one is the sealed part.
+    """
+    lengths = []
+    k = 0
+    while (n := 4 * -(-(57 + 16 * k) // 3)) < len(body):
+        lengths.append(n)
+        k += 1
+    for n in reversed(lengths):
+        head = body[:n]
+        if not _canonical(head):
+            continue
+        try:
+            text = vault.open_bytes(vault.MAGIC + head, create_key=create_key)
+        except vault.VaultError:
+            continue
+        tail = body[n:]
+        joined = not text or text.endswith(b"\n") or tail.startswith((b"\n", b"\r"))
+        return text + (b"" if joined else b"\n") + tail
+    return None

@@ -1,3 +1,4 @@
 [workspace]
-members = ["xtask", "experiments/hash", "crates/vault", "crates/depvec", "crates/purevec", "crates/cbcli", "crates/policy", "crates/setup", "crates/sources", "crates/projects", "crates/sessions", "crates/memory", "crates/learn", "crates/feed", "crates/live", "crates/tutor", "crates/workday", "crates/workexec", "crates/day", "crates/career", "crates/reports", "crates/exercises", "crates/web", "crates/teacher", "crates/voice"]
+# Every folder under crates/ is a member, so a new crate edits no shared list (#350).
+members =["xtask", "experiments/hash", "crates/*"]
 resolver = "2"
