@@ -9,7 +9,11 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
 
 - **Installs one pinned release** outside the repo: `careerbrew ops install`.
   - Code: `~/.local/share/careerbrew/career-ops/<tag>-<commit 12>` (or `CAREERBREW_CAREER_OPS_DIR`).
-  - Data: `<data root>/career-ops`, through career-ops's own `CAREER_OPS_ROOT`.
+  - Data: `<data root>/career-ops`. Install writes career-ops's own marker file,
+    `<code>/.career-ops-data`, with that path. career-ops reads it whenever no
+    `CAREER_OPS_ROOT` is set, so every mode and script an agent runs writes
+    there, even in a fresh shell. `careerbrew ops mode` rewrites a missing or
+    stale marker, and `careerbrew ops run` also sets `CAREER_OPS_ROOT`.
   - It refuses a checkout at any other commit, needs Node 22.13 or newer, and
     turns off career-ops's community asks (`data/.community-asks/off`).
 - **Runs every feature** of that release:
@@ -68,7 +72,8 @@ Run these once, on the personal machine, before the first scan.
    confirms them.
 8. Write the dated week plan: `uv run careerbrew jobs plan --start 2027-01-04`.
 
-career-ops never submits an application. You send each one yourself.
+career-ops never submits an application. You send each one yourself: the
+next section shows how.
 
 The owner's "about 30 min a day" answer is time for overseeing the agent
 fleet. It is not job-search time. Job-search hours per week are still an open
@@ -84,6 +89,42 @@ Answer these once. Each one changes the plan or the scan.
 - **Pace**: job-search hours per week (`jobs search-start --hours-per-week`).
 - **Salary floor**: your walk-away number (`compensation.minimum`).
 - **Week 1**: the first day of week 1 (`--date`; the plan above assumes 2027-01-04).
+
+## Apply and track (runbook)
+
+Use these steps for each scored report you want to apply to. Each step names
+the command or mode to run. An agent follows each mode's prompt with the
+career-ops checkout as its working folder (`careerbrew-career-ops` skill).
+
+1. **Choose.** `uv run careerbrew jobs choose <report number> <tier>` (tier:
+   `practice`, `target` or `dream`), then `uv run careerbrew jobs strategy`.
+   careerbrew never chooses for you.
+2. **Tailor.** `uv run careerbrew ops mode pdf` tailors the CV to the report
+   and writes the PDF. `uv run careerbrew ops mode cover` drafts a cover letter
+   when the form asks for one.
+3. **Fill the form.** `uv run careerbrew ops mode apply` opens the posting in a
+   browser that career-ops starts, checks the posting is still open, and drafts
+   each answer from the tailored CV and the report. It stops before Submit.
+   **You press Submit yourself.**
+4. **Record the send.** Tell the agent you submitted. The apply mode then sets
+   the report to Applied in career-ops's tracker (`node set-status.mjs`) and
+   seeds its follow-up dates. Then log it in careerbrew too:
+   `uv run careerbrew jobs log <company> <tier> applied`. careerbrew's funnel,
+   pivot lines and Command center read only this log today. Issue #715 makes
+   one tracker the source, so this becomes one step.
+5. **Follow up.** `uv run careerbrew ops mode followup` lists overdue
+   follow-ups and drafts each message. You send it. Command center also shows
+   "Follow up with <company>" after 7 days with no change.
+6. **Prep at each interview stage.** When a company books a screen or an
+   onsite, log it: `uv run careerbrew jobs log <company> <tier> screen` (or
+   `onsite`). Command center then puts "Prep for <company> <stage>" first in
+   Next 3 actions, for 14 days. Run `uv run careerbrew ops mode interview-prep`
+   for the company research and story bank. careerbrew adds its company
+   interview loops (`knowledge/research`) and its drills:
+   `careerbrew-interview-drill` and the study cards.
+7. **Close the loop.** Log each later stage, or the end (`offer`, `rejected`,
+   `withdrawn`), with `jobs log`. After a few results, run
+   `uv run careerbrew ops mode patterns` to find what the rejections share.
 
 ## Re-check whether a posting is still open
 
@@ -154,8 +195,10 @@ uv run careerbrew ops run liveness --no-fallback --no-record --file <data root>/
 ## Privacy
 
 career-ops writes plaintext files (CV, profile, reports, tracker) under
-`<data root>/career-ops`. careerbrew does not encrypt them and never syncs or
-backs them up to another place. They are gitignored like the rest of `private/`
+`<data root>/career-ops`. careerbrew does not encrypt them: `careerbrew data
+encrypt` skips the folder and `data status` does not count it, so career-ops
+keeps reading its files (issue #712). careerbrew never puts them in a sync
+bundle; its encrypted backups include them like the rest of the data root. They are gitignored like the rest of `private/`
 (docs/privacy.md, "Where data lives"). The posting re-check list
 (`liveness-urls.txt`) lives there too, only for the length of one check.
 career-ops itself calls job boards and
