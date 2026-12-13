@@ -58,11 +58,16 @@ def test_openings_are_career_ops_reports_best_score_first():
     _report(1, "Northwind", "4.2/5")
     _report(2, "Contoso", "4.8/5")
     _report(3, "Fabrikam", "N/A")  # a report with no score is not ranked
+    report = paths.data_root() / "career-ops" / "reports" / "001-northwind.md"
+    with report.open("a", encoding="utf-8") as out:
+        out.write('\n## Machine Summary\n\n```yaml\nposting_location: "Halifax, NS"\nadvertised_comp: "80–90k CAD/year"\n```\n')
     strategy.log_application("Contoso", "practice", "rejected")
     got = center.build(TODAY)["openings"]
     assert got["total"] == 2 and got["by_source"] == {"career-ops": 2}
     assert [r["company"] for r in got["rows"]] == ["Northwind", "Contoso"], "a company already spent this season goes last"
     assert got["rows"][0]["want"] == 84.0 and got["rows"][0]["id"] == "1"
+    assert got["rows"][0]["where"] == "Halifax, NS" and got["rows"][0]["advertised_comp"] == "80–90k CAD/year"
+    assert got["rows"][1]["where"] == "" and got["rows"][1]["advertised_comp"] is None
     assert got["rows"][1]["spent"] is True and got["scanned"] is not None
 
 
