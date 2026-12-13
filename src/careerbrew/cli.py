@@ -4430,7 +4430,7 @@ def _ops(a: argparse.Namespace, cops: Any) -> int:
             return 0
         say(f"career-ops {st['tag']} ({st['commit'][:12]}): {'installed' if st['installed'] else 'not installed'}{'' if not st['installed'] or st['head_matches'] else ', NOT at the pinned commit'}")
         say(f"  code: {st['home']}")
-        say(f"  data: {st['data_root']}")
+        say(f"  data: {st['data_root']}{'' if not st['installed'] or st['data_marker'] else ' (the checkout does not point here yet: run careerbrew ops install)'}")
         say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else ' (needs 22.13 or newer)'}")
         if not st["installed"]:
             say("next: careerbrew ops install")
@@ -4455,7 +4455,7 @@ def _ops(a: argparse.Namespace, cops: Any) -> int:
         args = a.args[1:] if a.args[:1] == ["--"] else a.args
         return cops.run(a.script, args)
     print(*cops.mode_files(a.name), sep="\n")
-    say(f"run it with CAREER_OPS_ROOT={cops.data_root()} and the career-ops checkout as the working folder")
+    say(f"run it with the career-ops checkout as the working folder; its {cops.MARKER} file sends every write to {cops.data_root()}")
     return 0
 
 

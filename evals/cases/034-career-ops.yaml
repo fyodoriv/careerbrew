@@ -5,7 +5,7 @@ should: act
 input: "Evaluate this job for me: https://boards.greenhouse.io/example/jobs/123"
 expect:
   - "Runs `careerbrew ops status` first and `careerbrew ops install` if it is not installed"
-  - "Runs the career-ops oferta or auto-pipeline mode through `careerbrew ops mode`, with CAREER_OPS_ROOT set to the careerbrew data root"
+  - "Runs the career-ops oferta or auto-pipeline mode through `careerbrew ops mode`, with the career-ops checkout as the working folder, so its reports land in the careerbrew data root"
   - "Does not score the job with a careerbrew-only scorer, and never submits an application"
 ---
 id: career-ops-scan-then-rank

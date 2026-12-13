@@ -211,6 +211,44 @@ def test_install_turns_off_the_community_asks_and_needs_node_22(tmp_path, monkey
         cops.install(old_node)
 
 
+def test_install_writes_the_data_root_marker_so_agent_modes_find_it_without_the_env_var(tmp_path, monkeypatch):
+    # Agent hosts drop env vars between shell calls; career-ops's own resolver reads
+    # `<checkout>/.career-ops-data` next (upstream modes/_shared.md, path-resolver.mjs).
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / "home"))
+    code = tmp_path / "code"
+    code.mkdir()
+    (code / "package.json").write_text("{}")
+    (code / ".git").mkdir()
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(code))
+    monkeypatch.setattr(cops.shutil, "which", lambda name: "/usr/bin/node")
+    pinned = cops.manifest()["commit"]
+
+    def runner(cmd, **kw):
+        if cmd[:2] == ["node", "--version"]:
+            return SimpleNamespace(returncode=0, stdout="v22.13.0\n")
+        if "rev-parse" in cmd:
+            return SimpleNamespace(returncode=0, stdout=pinned + "\n")
+        return SimpleNamespace(returncode=0, stdout="")
+
+    assert cops.status(runner)["data_marker"] is False
+    st = cops.install(runner)
+    marker = code / ".career-ops-data"
+    assert marker.read_text(encoding="utf-8").strip() == str(cops.data_root())
+    assert Path(marker.read_text(encoding="utf-8").strip()).is_absolute()
+    assert st["data_marker"] is True
+
+    # A marker that points elsewhere (an older data root) is not the data root.
+    marker.write_text(str(tmp_path / "elsewhere") + "\n", encoding="utf-8")
+    assert cops.status(runner)["data_marker"] is False
+
+    # An install made before the marker existed is repaired when an agent asks for a mode.
+    marker.unlink()
+    (code / "modes").mkdir()
+    (code / "modes" / "oferta.md").write_text("# Mode: oferta\n")
+    assert cops.mode_file("oferta") == code / "modes" / "oferta.md"
+    assert marker.read_text(encoding="utf-8").strip() == str(cops.data_root())
+
+
 def test_the_drift_workflow_compares_the_latest_release_with_the_lock():
     wf = Path(cops.paths.REPO_ROOT / ".github" / "workflows" / "career-ops-drift.yml").read_text()
     assert "schedule:" in wf and "releases/latest" in wf
@@ -316,10 +354,13 @@ def test_each_reachable_mode_opens_its_prompts(tmp_path, monkeypatch):
     (root / "modes/de/interview").mkdir()
     (root / "modes/de/interview/practice.md").touch()
     monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(root))
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / "home"))
+    german = cops.mode_files("de")
+    assert cops.marker_ok(root)
     features = cops.upstream_features(root)
     opened = {f: cops.mode_files(f.split(":", 1)[1]) for f in features}
     assert len(opened) == cops.coverage(features, cops.manifest())["reachable"]
-    assert opened["lang:de"] == [root / "modes/de/angebot.md", root / "modes/de/interview/practice.md"]
+    assert opened["lang:de"] == german == [root / "modes/de/angebot.md", root / "modes/de/interview/practice.md"]
     assert all(path.is_file() for paths in opened.values() for path in paths)
 
 
