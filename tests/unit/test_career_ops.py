@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from careerbrew import cli
 from careerbrew.jobs import career_ops as cops
 
 
@@ -25,6 +26,33 @@ def _checkout(tmp_path: Path, scripts: list[str], modes: list[str]) -> Path:
     (root / "modes" / "interview" / "practice.md").write_text("x\n")
     (root / "modes" / "regional" / "eu-swe.md").write_text("x\n")
     return root
+
+
+@pytest.mark.parametrize("output_args", [[], ["--json"]], ids=["text", "json"])
+@pytest.mark.parametrize(
+    "installed, head_matches, node, expected",
+    [
+        (False, False, "22.13.0", 1),
+        (True, False, "22.13.0", 1),
+        (True, True, "22.12.0", 1),
+        (True, True, None, 1),
+        (True, True, "22.13.0", 0),
+    ],
+    ids=["absent", "wrong-commit", "old-node", "missing-node", "ready"],
+)
+def test_status_exit_code(monkeypatch, output_args, installed, head_matches, node, expected):
+    state = {
+        "installed": installed,
+        "head_matches": head_matches,
+        "node": node,
+        "node_ok": node == "22.13.0",
+        "tag": "example",
+        "commit": "a" * 40,
+        "home": "/example/code",
+        "data_root": "/example/data",
+    }
+    monkeypatch.setattr(cops, "status", lambda: state)
+    assert cli.main(["ops", "status", *output_args]) == expected
 
 
 def test_the_manifest_maps_every_feature_of_the_pinned_release_and_nothing_else():
