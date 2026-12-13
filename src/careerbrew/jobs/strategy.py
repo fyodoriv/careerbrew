@@ -66,6 +66,8 @@ def _stage_at(day: str | None) -> str:
 
 def log_application(company: str, tier: str, stage: str, day: str | None = None) -> None:
     """Log one application stage; `day` (YYYY-MM-DD, today or earlier) backdates a stage logged late."""
+    if tier not in TIERS:
+        raise ValueError(f"tier must be one of {', '.join(TIERS)}")
     if stage not in STAGES:
         raise ValueError(f"stage must be one of {STAGES}")
     at = _stage_at(day)

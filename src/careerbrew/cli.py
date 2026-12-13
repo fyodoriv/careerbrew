@@ -2327,7 +2327,7 @@ def cmd_interview(a: argparse.Namespace) -> int:
     text = interview.render(info, with_sources=not a.no_sources)
     out = paths.sub("out", f"interview-{''.join(c if c.isalnum() else '-' for c in a.company.casefold())}.md")
     out.write_text(text, encoding="utf-8")
-    say(text if a.show else f"{info['company']}: {len(info['loop'])} step(s) ({'sourced company loop' if info['known'] else 'shared default loop'}); full guide with tips and sources: {out}")
+    say(text if a.show else f"{info['company']}: {len(info['loop'])} step(s) ({interview.loop_kind(info)}); full guide with tips and sources: {out}")
     return 0
 
 
@@ -4427,14 +4427,15 @@ def _ops(a: argparse.Namespace, cops: Any) -> int:
         st = cops.install() if a.sub == "install" else cops.status()
         if a.json:
             print(json.dumps(st, sort_keys=True))
-            return 0
-        say(f"career-ops {st['tag']} ({st['commit'][:12]}): {'installed' if st['installed'] else 'not installed'}{'' if not st['installed'] or st['head_matches'] else ', NOT at the pinned commit'}")
-        say(f"  code: {st['home']}")
-        say(f"  data: {st['data_root']}")
-        say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else ' (needs 22.13 or newer)'}")
-        if not st["installed"]:
-            say("next: careerbrew ops install")
-        return 0 if a.sub == "install" or st["installed"] else 1
+        else:
+            say(f"career-ops {st['tag']} ({st['commit'][:12]}): {'installed' if st['installed'] else 'not installed'}{'' if not st['installed'] or st['head_matches'] else ', NOT at the pinned commit'}")
+            say(f"  code: {st['home']}")
+            say(f"  data: {st['data_root']}{'' if not st['installed'] or st['data_marker'] else ' (the checkout does not point here yet: run careerbrew ops install)'}")
+            say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else ' (needs 22.13 or newer)'}")
+            if not st["installed"]:
+                say("next: careerbrew ops install")
+        ready = st["installed"] and st["head_matches"] and st["node_ok"]
+        return 0 if a.sub == "install" or ready else 1
     if a.sub == "coverage":
         feats = cops.upstream_features(Path(a.checkout).expanduser()) if a.checkout else cops.locked_features()
         if a.write_lock:
@@ -4455,7 +4456,7 @@ def _ops(a: argparse.Namespace, cops: Any) -> int:
         args = a.args[1:] if a.args[:1] == ["--"] else a.args
         return cops.run(a.script, args)
     print(cops.mode_file(a.name))
-    say(f"run it with CAREER_OPS_ROOT={cops.data_root()} and the career-ops checkout as the working folder")
+    say(f"run it with the career-ops checkout as the working folder; its {cops.MARKER} file sends every write to {cops.data_root()}")
     return 0
 
 
