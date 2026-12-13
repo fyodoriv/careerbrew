@@ -64,7 +64,7 @@ def graph(acc: dict[str, Any], days: int) -> list[Message]:
     url = f"{api}/me/messages?$select=id,internetMessageId,from,subject,receivedDateTime&$top=100&$orderby=receivedDateTime%20desc&$filter=receivedDateTime%20ge%20{since}"
     data = connectors.http_json(url, {"Authorization": f"Bearer {tok}"})
     return [
-        Message(m.get("internetMessageId") or m["id"], ((m.get("from") or {}).get("emailAddress") or {}).get("address", "").lower(), m.get("subject", ""), m.get("receivedDateTime", ""), acc.get("name", "graph"))
+        Message(m.get("internetMessageId") or m["id"], (((m.get("from") or {}).get("emailAddress") or {}).get("address") or "").lower(), m.get("subject") or "", m.get("receivedDateTime") or "", acc.get("name", "graph"))
         for m in data.get("value", [])
     ]
 
@@ -84,7 +84,7 @@ def jmap(acc: dict[str, Any], days: int) -> list[Message]:
     }
     resp = connectors.http_json(api_url, hdr, body=req)
     got = next((r[1] for r in resp.get("methodResponses", []) if r[0] == "Email/get"), {"list": []})
-    return [Message((m.get("messageId") or [m["id"]])[0], ((m.get("from") or [{}])[0].get("email") or "").lower(), m.get("subject", ""), m.get("receivedAt", ""), acc.get("name", "jmap")) for m in got.get("list", [])]
+    return [Message((m.get("messageId") or [m["id"]])[0], ((m.get("from") or [{}])[0].get("email") or "").lower(), m.get("subject") or "", m.get("receivedAt") or "", acc.get("name", "jmap")) for m in got.get("list", [])]
 
 
 ImapFactory = Callable[[str, int], Any]

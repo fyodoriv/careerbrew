@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from careerbrew import cli
 from careerbrew.jobs import career_ops as cops
 
 
@@ -20,11 +21,39 @@ def _checkout(tmp_path: Path, scripts: list[str], modes: list[str]) -> Path:
     (root / "package.json").write_text(json.dumps({"scripts": {s: "node x.mjs" for s in scripts}}))
     for m in modes:
         (root / "modes" / f"{m}.md").write_text(f"# Mode: {m}\n")
-    for f in ("_shared.md", "README.md", "interview/README.md"):
+    for f in ("_shared.md", "_onboarding.md", "README.md", "interview/README.md"):
         (root / "modes" / f).write_text("x\n")
     (root / "modes" / "interview" / "practice.md").write_text("x\n")
     (root / "modes" / "regional" / "eu-swe.md").write_text("x\n")
     return root
+
+
+@pytest.mark.parametrize("output_args", [[], ["--json"]], ids=["text", "json"])
+@pytest.mark.parametrize(
+    "installed, head_matches, node, expected",
+    [
+        (False, False, "22.13.0", 1),
+        (True, False, "22.13.0", 1),
+        (True, True, "22.12.0", 1),
+        (True, True, None, 1),
+        (True, True, "22.13.0", 0),
+    ],
+    ids=["absent", "wrong-commit", "old-node", "missing-node", "ready"],
+)
+def test_status_exit_code(monkeypatch, output_args, installed, head_matches, node, expected):
+    state = {
+        "installed": installed,
+        "head_matches": head_matches,
+        "node": node,
+        "node_ok": node == "22.13.0",
+        "tag": "example",
+        "commit": "a" * 40,
+        "home": "/example/code",
+        "data_root": "/example/data",
+        "data_marker": True,
+    }
+    monkeypatch.setattr(cops, "status", lambda: state)
+    assert cli.main(["ops", "status", *output_args]) == expected
 
 
 def test_the_manifest_maps_every_feature_of_the_pinned_release_and_nothing_else():
@@ -50,9 +79,38 @@ def test_features_are_scripts_routable_modes_and_language_sets_not_shared_contex
         "mode:eu-swe",
         "mode:interview/practice",
         "mode:oferta",
+        "mode:onboarding",
         "script:scan",
         "script:tracker",
     ]
+
+
+def test_the_onboarding_mode_is_reachable_and_other_shared_context_is_not(tmp_path, monkeypatch):
+    # Issue #713: upstream's first-run mode is `modes/_onboarding.md`; it writes portals.yml,
+    # without which the first scan fails. `_shared.md` and the rest of `_*.md` stay context.
+    root = _checkout(tmp_path, [], [])
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(root))
+    assert cops.manifest()["features"]["mode:onboarding"]["via"] == "mode"
+    assert "mode:onboarding" in cops.locked_features()
+    assert cops.mode_file("onboarding") == root / "modes" / "_onboarding.md"
+    # The writer finds the data root through the checkout's marker (issue #714), so portals.yml lands there.
+    assert cops.marker_ok(root)
+    for name in ("_onboarding", "_shared", "shared"):
+        with pytest.raises(cops.CareerOpsError, match="not a career-ops mode"):
+            cops.mode_file(name)
+
+
+def test_the_first_run_guides_name_the_onboarding_mode_and_never_the_template_copy():
+    # Issue #713: the runbook went from intake straight to scan, and doctor's own fix
+    # (`cp templates/portals.example.yml portals.yml`) lands outside the data root.
+    root = Path(__file__).resolve().parents[2]
+    runbook = (root / "docs" / "career-ops.md").read_text()
+    assert runbook.index("ops mode intake") < runbook.index("ops mode onboarding") < runbook.index("ops run scan`, then")
+    for rel in ("docs/career-ops.md", "skills/careerbrew-career-ops/SKILL.md"):
+        text = (root / rel).read_text()
+        assert "careerbrew ops mode onboarding" in text, rel
+        assert "<data root>/career-ops" in text, rel
 
 
 def test_a_new_upstream_feature_is_reported_unmapped_and_a_dropped_one_stale():
@@ -68,6 +126,35 @@ def test_a_skip_without_a_reason_is_invalid_and_does_not_count_as_reachable():
     cov = cops.coverage(["script:star", "script:lint"], m)
     assert cov["invalid"] == ["script:star"]
     assert cov["reachable"] == 0
+
+
+def test_the_posting_recheck_the_shortlist_skills_use_stays_runnable():
+    # careerbrew-company-shortlist and careerbrew-switch-strategy re-check postings
+    # with `careerbrew ops run liveness` (issue #535); a pin that drops or skips it breaks them.
+    assert cops.manifest()["features"]["script:liveness"]["via"] == "run"
+    for skill in ("careerbrew-company-shortlist", "careerbrew-switch-strategy"):
+        text = (Path(__file__).resolve().parents[2] / "skills" / skill / "SKILL.md").read_text()
+        assert "careerbrew ops run liveness" in text
+
+
+def test_the_guides_keep_the_posting_url_list_in_the_career_ops_data_folder():
+    # Issue #662: a URL list in the agent's current folder left the owner's target
+    # companies as a plaintext file in the repo tree. Every guide names the data folder.
+    root = Path(__file__).resolve().parents[2]
+    guides = [
+        "skills/careerbrew-company-shortlist/SKILL.md",
+        "skills/careerbrew-switch-strategy/SKILL.md",
+        "docs/career-ops.md",
+        "docs/user-stories.md",
+        "docs/privacy.md",
+    ]
+    for rel in guides:
+        text = (root / rel).read_text()
+        assert "<data root>/career-ops/liveness-urls.txt" in text, rel
+        assert "--file urls.txt" not in text, rel
+        assert "`urls.txt` in your current folder" not in text, rel
+    for rel in guides[:3]:
+        assert "delete" in (root / rel).read_text().lower(), rel
 
 
 def test_careerbrew_never_runs_a_feature_that_posts_for_the_owner():
@@ -93,6 +180,25 @@ def test_run_passes_the_script_to_npm_with_the_careerbrew_data_root(tmp_path, mo
     assert cmd == ["npm", "run", "--silent", "scan", "--", "--dry-run"]
     assert kw["cwd"] == install_dir
     assert kw["env"]["CAREER_OPS_ROOT"] == str(tmp_path / "home" / "career-ops")
+
+
+@pytest.mark.parametrize("joined", [False, True])
+def test_liveness_file_is_relative_to_the_caller(tmp_path, monkeypatch, joined):
+    checkout = _checkout(tmp_path, ["liveness"], [])
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(checkout))
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / "home"))
+    monkeypatch.chdir(tmp_path)
+    urls = Path("posting urls.txt")
+    urls.write_text("https://example.com/job/1\n")
+
+    def runner(cmd, **kw):
+        assert kw["cwd"] == checkout
+        assert cmd == ["npm", "run", "--silent", "liveness", "--", "--no-record", *expected]
+        return SimpleNamespace(returncode=1)
+
+    args = [f"--file={urls}"] if joined else ["--file", str(urls)]
+    expected = [f"--file={urls.absolute()}"] if joined else ["--file", str(urls.absolute())]
+    assert cops.run("liveness", ["--no-record", *args], runner) == 1
 
 
 def test_run_refuses_unknown_and_skipped_scripts_before_calling_npm(tmp_path, monkeypatch):
@@ -163,6 +269,44 @@ def test_install_turns_off_the_community_asks_and_needs_node_22(tmp_path, monkey
         cops.install(old_node)
 
 
+def test_install_writes_the_data_root_marker_so_agent_modes_find_it_without_the_env_var(tmp_path, monkeypatch):
+    # Agent hosts drop env vars between shell calls; career-ops's own resolver reads
+    # `<checkout>/.career-ops-data` next (upstream modes/_shared.md, path-resolver.mjs).
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / "home"))
+    code = tmp_path / "code"
+    code.mkdir()
+    (code / "package.json").write_text("{}")
+    (code / ".git").mkdir()
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(code))
+    monkeypatch.setattr(cops.shutil, "which", lambda name: "/usr/bin/node")
+    pinned = cops.manifest()["commit"]
+
+    def runner(cmd, **kw):
+        if cmd[:2] == ["node", "--version"]:
+            return SimpleNamespace(returncode=0, stdout="v22.13.0\n")
+        if "rev-parse" in cmd:
+            return SimpleNamespace(returncode=0, stdout=pinned + "\n")
+        return SimpleNamespace(returncode=0, stdout="")
+
+    assert cops.status(runner)["data_marker"] is False
+    st = cops.install(runner)
+    marker = code / ".career-ops-data"
+    assert marker.read_text(encoding="utf-8").strip() == str(cops.data_root())
+    assert Path(marker.read_text(encoding="utf-8").strip()).is_absolute()
+    assert st["data_marker"] is True
+
+    # A marker that points elsewhere (an older data root) is not the data root.
+    marker.write_text(str(tmp_path / "elsewhere") + "\n", encoding="utf-8")
+    assert cops.status(runner)["data_marker"] is False
+
+    # An install made before the marker existed is repaired when an agent asks for a mode.
+    marker.unlink()
+    (code / "modes").mkdir()
+    (code / "modes" / "oferta.md").write_text("# Mode: oferta\n")
+    assert cops.mode_file("oferta") == code / "modes" / "oferta.md"
+    assert marker.read_text(encoding="utf-8").strip() == str(cops.data_root())
+
+
 def test_the_drift_workflow_compares_the_latest_release_with_the_lock():
     wf = Path(cops.paths.REPO_ROOT / ".github" / "workflows" / "career-ops-drift.yml").read_text()
     assert "schedule:" in wf and "releases/latest" in wf
@@ -208,7 +352,7 @@ def test_padding_is_not_identity_for_report_and_tracker_numbers():
 
 def test_the_tracker_maps_columns_by_header_name_and_skips_the_separator():
     rows = cops.tracker(FIXTURE)
-    assert [(r["num"], r["company"], r["status"], r["score"]) for r in rows] == [("1", "Example Shop", "Applied", 4.6), ("2", "Synthetic Labs", "Interview", 3.8)]
+    assert [(r["num"], r["company"], r["status"], r["score"]) for r in rows] == [("1", "Example Shop", "Applied", 4.6), ("2", "Synthetic Labs", "Evaluated", 3.8)]
     moved = cops.parse_tracker("| Company | # | Status | Score |\n|---|---|---|---|\n| Acme | 3 | Offer | — |\n")
     assert moved == [{"company": "Acme", "num": "3", "status": "Offer", "score": None}]
 
@@ -250,3 +394,203 @@ def test_calibrate_is_none_without_career_ops_data_and_on_a_failed_or_slow_run(t
     assert cops.calibrate(lambda cmd, **kw: SimpleNamespace(returncode=1, stdout="")) is None
     good = json.dumps({"verdict": {"kind": "separating"}, "bands": [{"interviewRate": 20}, {"interviewRate": 45}]})
     assert cops.score_separation(cops.calibrate(lambda cmd, **kw: SimpleNamespace(returncode=0, stdout=good))) == 25.0
+
+
+# ---------- the daily scan (issue #644) ----------
+
+RECEIPT = {
+    "version": "careerops.scan.receipt@1",
+    "date": "2026-12-28",
+    "scanned": 40,
+    "skipped": 0,
+    "found": 900,
+    "filtered": 860,
+    "duplicates": 37,
+    "added": 3,
+    "added_urls": ["https://jobs.example.com/canary-url-1"],
+    "errors": [{"company": "CanaryCo", "error": "HTTP 429 canary-text"}],
+    "failed_boards": [{"company": "CanaryCo", "reason": "rate limit", "kind": "http"}],
+    "dry_run": False,
+}
+
+
+def _installed(tmp_path, monkeypatch) -> Path:
+    code = tmp_path / "code"
+    code.mkdir()
+    (code / "package.json").write_text("{}")
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(code))
+    return code
+
+
+def _scan_runner(calls, stdout, returncode=2):
+    def runner(cmd, **kw):
+        calls.append((cmd, kw))
+        return SimpleNamespace(returncode=returncode, stdout=stdout)
+
+    return runner
+
+
+def test_parse_receipt_keeps_counts_only_and_ignores_log_lines():
+    out = "Scanning 40 boards...\n{not json\n" + json.dumps(RECEIPT) + "\n"
+    got = cops.parse_receipt(out)
+    assert got == {"scanned": 40, "found": 900, "filtered": 860, "duplicates": 37, "added": 3, "errors": 1, "boards_failed": 1}
+    assert "canary" not in json.dumps(got).lower()
+    assert cops.parse_receipt('{"version": "other@1", "added": 3}\n') is None
+    assert cops.parse_receipt("") is None
+
+
+def test_a_scan_with_some_failed_boards_is_ok_and_one_that_read_none_failed():
+    assert cops.scan_result(cops.parse_receipt(json.dumps(RECEIPT))) == "ok"
+    every_board_failed = {**RECEIPT, "scanned": 2, "failed_boards": [{"company": "a"}, {"company": "b"}]}
+    assert cops.scan_result(cops.parse_receipt(json.dumps(every_board_failed))) == "failed"
+    assert cops.scan_result(None) == "failed"
+
+
+def test_daily_scan_runs_once_a_day_and_keeps_counts_only(tmp_path, monkeypatch):
+    from datetime import datetime
+
+    from careerbrew import config, store
+
+    code = _installed(tmp_path, monkeypatch)
+    config.set_value("jobs_scan_daily", "true")
+    calls: list = []
+    runner = _scan_runner(calls, "log line\n" + json.dumps(RECEIPT) + "\n")
+    morning = datetime(2026, 12, 28, 9, 5)
+    row = cops.daily_scan(morning, runner)
+    assert row["result"] == "ok" and row["added"] == 3 and row["exit"] == 2
+    cmd, kw = calls[0]
+    assert cmd == ["npm", "run", "--silent", "scan", "--", "--json"]
+    assert kw["cwd"] == code and kw["env"]["CAREER_OPS_ROOT"].endswith("career-ops") and kw["timeout"] == cops.SCAN_TIMEOUT
+    # The second cycle of the same day runs nothing; the next day runs again.
+    assert cops.daily_scan(datetime(2026, 12, 28, 16, 0), runner) is None
+    assert len(calls) == 1
+    assert cops.daily_scan(datetime(2026, 12, 29, 9, 0), runner)["day"] == "2026-12-29"
+    assert len(calls) == 2
+    # The record is encrypted and holds no URL, company or error text.
+    raw = cops.scan_record_path().read_bytes()
+    assert b"canary" not in raw.lower() and b"added" not in raw
+    kept = json.dumps(store.read_json(cops.scan_record_path(), {})).lower()
+    assert "canary" not in kept and "example.com" not in kept
+
+
+def test_daily_scan_is_off_by_default_and_never_runs_on_a_corporate_machine(tmp_path, monkeypatch):
+    from careerbrew import config, machine
+
+    _installed(tmp_path, monkeypatch)
+
+    def runner(cmd, **kw):
+        raise AssertionError("the scan must not run")
+
+    assert cops.daily_scan(runner=runner) is None
+    assert not cops.scan_record_path().exists()
+    config.set_value("jobs_scan_daily", "true")
+    monkeypatch.setattr(machine, "role", lambda: "corporate")
+    assert cops.daily_scan(runner=runner) is None
+
+
+def test_daily_scan_records_a_failure_without_an_install_or_on_a_timeout(tmp_path, monkeypatch):
+    from datetime import datetime
+
+    from careerbrew import config
+
+    config.set_value("jobs_scan_daily", "true")
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(tmp_path / "missing"))
+    row = cops.daily_scan(datetime(2026, 12, 28, 9, 0), lambda *a, **k: None)
+    assert row["result"] == "failed" and row["error"] == "not-installed"
+    _installed(tmp_path, monkeypatch)
+
+    def slow(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+
+    row = cops.daily_scan(datetime(2026, 12, 29, 9, 0), slow)
+    assert row["result"] == "failed" and row["error"] == "timeout"
+    status = cops.scan_status(datetime(2026, 12, 29).date())
+    assert status["on"] and status["failed_days"] == 2 and status["ok_days"] == 0 and status["last"]["error"] == "timeout"
+
+
+def test_scan_lag_is_the_median_days_from_posting_to_first_seen():
+    from datetime import date
+
+    head = "url\tfirst_seen\tportal\ttitle\tcompany\tstatus\tlocation\tfingerprint\tposted_at"
+    rows = [
+        "u1\t2026-12-28\tgh\tt\tc\tadded\tl\tf\t2026-12-27",  # 1 day
+        "u2\t2026-12-27\tgh\tt\tc\tadded\tl\tf\t2026-12-27",  # 0 days
+        "u3\t2026-12-26\tgh\tt\tc\tadded\tl\tf\t2026-12-20",  # 6 days
+        "u4\t2026-12-28\tgh\tt\tc\tskipped_title\tl\tf\t2026-12-01",  # not added
+        "u5\t2026-12-28\tgh\tt\tc\tadded\tl\tf\t",  # no posted date
+        "u6\t2026-12-01\tgh\tt\tc\tadded\tl\tf\t2026-11-01",  # outside the 7 days
+    ]
+    lag = cops.scan_lag("\n".join([head, *rows]), date(2026, 12, 28))
+    assert lag == {"postings": 3, "median_days": 1}
+    assert cops.scan_lag("\n".join(rows), date(2026, 12, 28)) == lag  # a file with no header reads by position
+    assert cops.scan_lag("", date(2026, 12, 28)) == {"postings": 0, "median_days": None}
+
+
+def test_ops_status_shows_the_daily_scan(tmp_path, monkeypatch, capsys):
+    from careerbrew import cli
+
+    assert cli.main(["ops", "status"]) == 1
+    out = capsys.readouterr().out
+    assert "daily scan: off (turn on: careerbrew config set jobs_scan_daily true)" in out
+    assert "last 7 days: 0 ok, 0 failed; no dated postings yet" in out
+    assert cli.main(["ops", "status", "--json"]) == 1  # not installed
+    st = json.loads(capsys.readouterr().out)
+    assert st["daily_scan"]["on"] is False and st["daily_scan"]["last"] is None
+
+
+def test_the_watcher_runs_the_daily_scan_and_survives_its_failure(monkeypatch):
+    from careerbrew.day import watch
+
+    seen = []
+    monkeypatch.setattr(cops, "daily_scan", lambda: {"added": 2, "result": "ok"})
+    monkeypatch.setattr(watch, "notify", seen.append)
+    watch._daily_scan()
+    assert seen == ["Daily job scan: 2 new posting(s) passed your filters. Score them: careerbrew ops mode pipeline"]
+
+    def broken():
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(cops, "daily_scan", broken)
+    watch._daily_scan()  # never raises
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize(("tool", "package"), [("git", "git"), ("npm", "node")])
+def test_install_names_the_missing_tool_before_creating_checkout(tmp_path, monkeypatch, tool, package):
+    checkout = tmp_path / "checkout"
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(checkout))
+    monkeypatch.setattr(cops.shutil, "which", lambda name: None if name == tool else "/bin/" + name)
+    monkeypatch.setattr(cops, "node_version", lambda runner: cops.MIN_NODE)
+    with pytest.raises(cops.CareerOpsError, match=rf"{tool}.*brew install {package}"):
+        cops.install(lambda *args, **kwargs: pytest.fail("started a subprocess"))
+    assert not checkout.exists()
+
+
+def test_each_reachable_mode_opens_its_prompts(tmp_path, monkeypatch):
+    root = _checkout(tmp_path, [], ["oferta", "de/angebot"])
+    (root / "modes/de/interview").mkdir()
+    (root / "modes/de/interview/practice.md").touch()
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(root))
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / "home"))
+    german = cops.mode_files("de")
+    assert cops.marker_ok(root)
+    features = cops.upstream_features(root)
+    opened = {f: cops.mode_files(f.split(":", 1)[1]) for f in features}
+    assert len(opened) == cops.coverage(features, cops.manifest())["reachable"]
+    assert opened["lang:de"] == german == [root / "modes/de/angebot.md", root / "modes/de/interview/practice.md"]
+    assert all(path.is_file() for paths in opened.values() for path in paths)
+
+
+def test_ops_action_metadata_matches_the_frozen_successor(tmp_path, monkeypatch):
+    from careerbrew import actions
+
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
+    fixtures = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
+    current = json.loads((fixtures / "actions-reference-ops-install-v16.json").read_text())
+    live = json.loads(json.dumps(actions.catalog()))
+    assert [a for a in live if a["name"].startswith("ops.")] == [a for a in current if a["name"].startswith("ops.")]
+    previous = json.loads((fixtures / "actions-reference-proof-store-v15.json").read_text())
+    changed = [after["name"] for before, after in zip(previous, current, strict=True) if before != after]
+    assert changed == ["ops.install", "ops.mode"]
+    install = next(action for action in current if action["name"] == "ops.install")
+    assert "Chromium" in install["confirm"] and "a few minutes" in install["confirm"]
