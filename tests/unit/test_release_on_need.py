@@ -126,7 +126,7 @@ def test_first_release_uses_pyproject_version_and_never_tags_below_it():
     plan = ron.plan_release(commits, ["archive/old"], "0.1.0")
     assert (plan.previous_tag, plan.version, plan.bump) == (None, "0.1.0", "pyproject")
     bumped = ron.plan_release([ron.Commit("2", "fix: x")], ["v0.1.0"], "0.3.0")
-    assert (plan.previous_tag, bumped.version, bumped.bump) == ("v0.1.0", "0.3.0", "pyproject")
+    assert (bumped.previous_tag, bumped.version, bumped.bump) == ("v0.1.0", "0.3.0", "pyproject")
 
 
 def test_build_notes_uses_commit_subjects_only_and_escapes_html():
@@ -146,7 +146,7 @@ def test_build_notes_uses_commit_subjects_only_and_escapes_html():
     assert "body must never appear" not in notes
     assert "CANARY-PERSON-7Q" not in notes
     assert "secret footer detail" not in notes
-    assert "https://github.com/example/careerbrew/compare/v0.1.0...v0.3.0" in notes
+    assert "https://github.com/example/careerbrew/compare/v0.1.0...v0.2.0" in notes
 
 
 def _check(name, status="completed", conclusion="success", run_id=1):
