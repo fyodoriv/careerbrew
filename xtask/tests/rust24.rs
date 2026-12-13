@@ -7,7 +7,13 @@ use std::process::Command;
 fn rust_24_registers_the_release_candidate_and_effective_inputs() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let workspace = std::fs::read_to_string(manifest.parent().unwrap().join("Cargo.toml")).unwrap();
-    assert!(workspace.contains("crates/reports"));
+    // A workspace member: named, or under the `crates/*` glob (#350).
+    assert!(workspace.contains("crates/reports") || workspace.contains("\"crates/*\""));
+    assert!(manifest
+        .parent()
+        .unwrap()
+        .join("crates/reports/Cargo.toml")
+        .is_file());
     let baseline = std::fs::read_to_string(manifest.join("src/baseline.rs")).unwrap();
     assert!(baseline.contains("id: \"rust-24\""));
     assert!(baseline.contains("target/release/reports-component"));
