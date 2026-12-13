@@ -153,47 +153,13 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 # Job search mode
 
-## US-02: Scan job boards and filter by my criteria
-
-- **Host contract**: dual-host-shared-memory
-- **Mode**: job search
-- **As** a job seeker, **I want** postings from public company boards filtered by my hard criteria, **so that** I only look at jobs I would take.
-- **Acceptance criteria**:
-  - Given Greenhouse, Lever, and Ashby boards, when I run `jobs scan`, then postings are normalized with salary, level, skills, and region.
-  - Given my criteria, when the scan finishes, then I see how many passed and why the rest were rejected.
-  - Given an unknown board kind, when I scan, then I get a clean error, not a traceback.
-- **Metric**: share of `jobs.source` events with `ok:false` per week. **Target**: 0.
-- **Skill**: `skills/careerbrew-job-hunt`
-- **Web views**: Job hunt
-
-| Case | Test | Log event |
-|---|---|---|
-| happy and error | `tests/e2e/us-02-jobs-scan-filter.sh` | `jobs.source` |
-
-## US-03: Get a proposed Want score, rate jobs, and let it learn
-
-- **Host contract**: dual-host-shared-memory
-- **Mode**: job search
-- **As** a job seeker, **I want** a 0–100 Want score with reasons, and to rate jobs so the weights refit, **so that** the ranking matches what I actually want.
-- **Acceptance criteria**:
-  - Given filtered postings, when I run `jobs list`, then each shows its Want score and top reasons.
-  - Given at least 5 ratings, when I run `jobs learn`, then new weights are kept only if they agree with my ratings at least as well.
-  - Given an unknown posting id, when I rate it, then careerbrew refuses.
-- **Metric**: Spearman agreement between Want and my ratings (`want_agreement`). **Target**: >= 0.6.
-- **Skill**: `skills/careerbrew-job-hunt`
-- **Web views**: Job hunt
-
-| Case | Test | Log event |
-|---|---|---|
-| happy and error | `tests/e2e/us-03-want-rate-learn.sh` | `jobs.rate`, `jobs.learn` |
-
 ## US-04: Get a season strategy
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
 - **As** a job seeker with one loop per company per season, **I want** a plan that orders learning, practice companies, target companies, and dream companies, **so that** I never spend a dream loop unprepared.
 - **Acceptance criteria**:
-  - Given rated postings, when I run `jobs strategy`, then each company sits in exactly one tier and the current phase is marked.
+  - Given career-ops evaluation reports, when I run `jobs strategy`, then each company sits in exactly one tier and the current phase is marked.
   - Given readiness below the gate, when I ask about dream companies, then the plan keeps me in practice.
   - Given a company whose loop I already used, when the plan rebuilds, then that company is listed as used this season.
 - **Metric**: share of dream applications sent with readiness >= 0.8. **Target**: 100%.
@@ -245,6 +211,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Acceptance criteria**:
   - Given a seeded company, when I run `careerbrew interview <company> --show`, then every step of its sourced loop appears with company notes, tips, traps, and sources.
   - Given a company with no sourced loop, when I run it, then the shared default loop for my level appears, marked as the default.
+  - Given a sourced loop whose sources name no coding, system design or behavioral round and that is not marked `complete: true`, when I run it, then it is marked a partial loop, and my interview goal's study keeps the default loop's practice for those rounds.
   - Given my pipeline, when I run `careerbrew jobs interview-gaps`, then every pipeline company without a sourced loop is listed, best first, with the research step.
 - **Metric**: `loops_sourced` in `careerbrew review` (share of dream and target companies with a sourced loop). **Target**: 100%.
 - **Skill**: `skills/careerbrew-interview-coach`
@@ -270,42 +237,6 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | happy | `tests/e2e/us-18-prep.sh` | `prep.check` |
-
-## US-19: Find remote and nearby jobs on the best open platforms
-
-- **Host contract**: dual-host-shared-memory
-- **Mode**: job search
-- **As** a job seeker, **I want** jobs from Himalayas, Remotive, Remote OK, We Work Remotely, HN Who is hiring, and Adzuna, with remote roles limited to regions I did not allow filtered out, **so that** I see only roles in regions I allowed.
-- **Acceptance criteria**:
-  - Given the remote preset, when I run `jobs scan`, then postings from every platform are normalized, each credited and linked to its source page.
-  - Given a missing optional source credential, when I run `jobs scan`, then it warns and saves available sources; if none completes, it fails and preserves previous postings.
-  - Given remote roles limited to regions I did not allow, when criteria apply, then they are rejected with reason "region".
-  - Given an existing sources file, when I run `jobs preset` again, then it refuses without `--force`.
-  - Given a `kind: levels` source (levels.fyi's official free MCP, issue #317), when I run `jobs scan`, then open jobs arrive with their pay range, remote flag and apply link, the summary counts them by source, and, when the source has my own levels.fyi sign-in `token`, a posting with no pay uses the company's staff-level median in its comp feature (without it the jobs still arrive); when levels.fyi does not answer, the source is skipped with the reason and the last postings stay.
-- **Metric**: `eligible_postings` in `careerbrew review` (postings that pass criteria). **Target**: >= 30.
-- **Skill**: `skills/careerbrew-job-hunt`
-- **Web views**: none
-
-| Case | Test | Log event |
-|---|---|---|
-| happy and error | `tests/e2e/us-19-job-platforms.sh` | `jobs.source` |
-
-## US-20: Bring LinkedIn in without scraping
-
-- **Host contract**: dual-host-shared-memory
-- **Mode**: job search
-- **As** a job seeker, **I want** my LinkedIn data export and job-alert emails to feed careerbrew, **so that** saved jobs, past applications, and alerts are in one place.
-- **Acceptance criteria**:
-  - Given my export zip, when I run `jobs linkedin-import`, then positions, skill suggestions, saved jobs, and applications are imported by header name, without duplicates on re-import.
-  - Given a LinkedIn job-alert email, when I run `mail scan`, then it becomes a posting.
-  - Given a missing archive, when I import, then I get a clean error.
-- **Metric**: share of LinkedIn saved jobs present in `jobs list`. **Target**: 100%.
-- **Skill**: `skills/careerbrew-job-hunt`
-- **Web views**: none
-
-| Case | Test | Log event |
-|---|---|---|
-| happy and error | `tests/e2e/us-20-linkedin-import.sh` | `jobs.linkedin.import` |
 
 ## US-21: Catch interview emails in Outlook, Fastmail, and Proton
 
@@ -431,7 +362,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** an employee, **I want** a paste-ready LinkedIn Experience description of my results, **so that** my profile shows impact without anything confidential.
 - **Acceptance criteria**:
   - Given evidence, when I run `work linkedin --show`, then impact-first bullets under 2,000 characters appear, scrubbed of terms, ids, links, and paths, plus a list of suspect words to review.
-  - Given a policy with `public_metrics: false`, when I run it, then numbers are removed.
+  - Given a policy with `public_metrics: false`, when I run it, then no digit or number word stays in the block or in the proof pack.
 - **Metric**: runs blocked by the final leak check. **Target**: 0.
 - **Skill**: `skills/careerbrew-linkedin-profile`
 - **Web views**: none
@@ -466,6 +397,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Acceptance criteria**:
   - Given a meeting within 10 minutes, when I ask `day next`, then it says to prepare for the meeting.
   - Given a free slot, when I ask, then it names the best-ranked task that fits the slot, with the reason.
+  - Given an upcoming goal whose study blocks open today's plan, when I ask (or the watcher suggests), then it names the first study block whose planned end has not passed and that fits the slot, before any task, and points to `careerbrew teach next` (Teach me in the web app) (#811, test: `test_issue_811.py`).
   - Given no earlier recommendation fits and an open ask fits the time left, when I open Today, then Next step shows the oldest eligible ask with its source link. The CLI gives the action without revealing the source link (#374).
   - Given the end of work hours, when I ask, then it says to review the day.
   - Given the watcher is on, when the first cycle of a workday runs, then it builds the plan and notifies "Today's plan is ready" with counts only.
@@ -882,7 +814,8 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: job search
 - **As** the owner, **I want** careerbrew to suggest jobs but put a job in my plan only when I choose it and its tier, **so that** my season is spent on the jobs I want.
 - **Acceptance criteria**:
-  - Given scanned postings, when the strategy runs, then tiers are empty and suggestions are listed until I choose.
+  - Given career-ops evaluation reports, when the strategy runs, then tiers are empty and suggestions are listed until I choose.
+  - Given a report number, when I choose it, then any spelling of that number works (`2` and `002`), and an unknown number is refused.
   - Given my choice, when the strategy runs, then the job is in the tier I chose, and I can take it back.
 - **Metric**: chosen jobs with a sourced interview loop (`loops_sourced`). **Target**: >= 1.0.
 - **Skill**: `skills/careerbrew-job-hunt`
@@ -1060,10 +993,12 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: job search
 - **As** a candidate who will answer out loud in the interview, **I want** to hear the question, answer by speaking, and get my answer graded by the rubric, **so that** I practice the way the interview really works without my voice leaving this machine.
 - **Acceptance criteria**:
-  - Given a local speech-to-text engine (`stt_command`, or whisper.cpp with `stt_model`), when I run `drill speak <item> --audio <file>` or press Record answer in the Interviews view, then the answer is transcribed on this machine, graded against the rubric, and recorded as a drill attempt; the audio and the transcript are not stored.
+  - Given a local speech-to-text engine (`stt_command`, or whisper.cpp with `stt_model`), when I run `drill speak <item> --audio <file>` or press Record answer in the Interviews view, then the answer is transcribed on this machine and gets a proposed grade against the rubric; the audio and the transcript are not stored.
+  - Given a proposed grade, when I check the criteria and press Record grade (or run the `drill answer <item> --met <ids>` line that `drill speak` prints), then only the criteria I confirmed are recorded as a drill attempt; nothing is recorded before that (#770).
+  - Given an answer that negates a cue ("no edge case", "I learned nothing"), when it is graded, then that criterion is not proposed; a hyphen and a space match each other ("brute-force" says "brute force").
   - Given no engine or no microphone, when I try to answer by voice, then the error names the setup fix and I can type the answer instead (`--text`, or the typed box), graded the same way.
   - Given the web app, when I press Read question aloud, then the browser speaks the question with the device's own voice.
-- **Metric**: rubric criteria the grader finds in the synthetic spoken answer (`us-57-voice-practice.sh`). **Target**: 3 of 3.
+- **Metric**: rubric criteria the grader proposes for the synthetic spoken answer (`us-57-voice-practice.sh`). **Target**: 3 of 3, and 0 for the negated non-answer.
 - **Skill**: `skills/careerbrew-interview-drill`
 - **Web views**: Interviews
 
@@ -1388,7 +1323,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** an owner with a busy work feed (100+ suggestions, many asks, a long day log), **I want** each web view to start with the block I act on first and to show long lists one page at a time, **so that** the PM update, the next step, and the asks that need me stay above the fold on any day.
 - **Acceptance criteria**:
   - Given any of the 18 views, when it opens, then its blocks show top to bottom in the order docs/web.md lists ("Block order and paging"); on Today that is Copy update, the PM update draft, Next step, open asks, questions, suggestions, the plan, the day log, earlier days (tests: `web/e2e/order-paging.spec.ts` per view, `web/src/order.test.ts` for docs and code).
-  - Given a list of live data longer than its page (suggestions, questions, open asks, results, the day log's lists, stale sources, notifications, standup rows, Work's tasks, projects, and evidence, Job hunt's suggestions, the jobs board, postings, run pages), when it shows, then it shows one page, "Showing 1–10 of N", and Previous and Next, most important rows first (by priority where a row has one, then by time); a list that fits shows neither.
+  - Given a list of live data longer than its page (suggestions, questions, open asks, results, the day log's lists, stale sources, notifications, standup rows, Work's tasks, projects, and evidence, Job hunt's suggestions, the jobs board, run pages), when it shows, then it shows one page, "Showing 1–10 of N", and Previous and Next, most important rows first (by priority where a row has one, then by time); a list that fits shows neither.
   - Given a page or a filter I chose, when I reload, then the view keeps it: the hash holds it after `?` (`#/today?suggestions=2&suggestions-filter=goal`), and a link to a view starts on page 1.
   - Given a hand-edited link with a page past the end or text that is not a bare token, when it opens, then the list shows its last page, and the app never writes typed text or a non-token value into the URL (error case).
   - Given a folded block (Notifications' Closed, Today's Housekeeping), when it is folded, then its header shows the count ("Closed (12)"); a notification link opens the fold and the page that hold it.
@@ -1602,7 +1537,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given the PM update I sent (recorded with `careerbrew day pm-sent <file>`, or my own message in the `pm_slack` channel that day), when careerbrew learns, then it learns from the sent text like a save, the sent text wins over a web save of that day, the same text is learned once, a kind of line I added on 2 days shows in `signals`, and the text is never printed; with no shown draft it says so (tests: `tests/unit/test_issue_238.py`).
   - Given a sent Slack update is edited, when a watcher cycle adds no result rows, then its original sent day learns the latest text without duplicating that day's history or rewriting an unchanged repeat. A sent DM requires exact recipient metadata. App sends follow only their saved response identity; a manual sent record remains authoritative (tests: `tests/unit/test_pm_sent_reconciliation.py`).
   - Given my goals and Teach me choices, when the next step is picked, then new cards on the goal's topics come first, a long-term goal that names a competency raises its gap, a card I drop leaves review, an exercise I saw the solution for comes back after 3 days, and a step kind I rated low twice moves later (tests: `tests/unit/test_issue_185_teach.py`).
-  - Given the smaller inputs (a task I regrade, tasks I finish, notifications I snooze, notes on approvals, tags on job ratings), when careerbrew next plans, notifies, or ranks, then each one changes it as `docs/feedback-signals.md` says (tests: `tests/unit/test_issue_185_gaps.py`).
+  - Given the smaller inputs (a task I regrade, tasks I finish, notifications I snooze, notes on approvals), when careerbrew next plans, notifies, or ranks, then each one changes it as `docs/feedback-signals.md` says (tests: `tests/unit/test_feedback_signals.py`).
   - Given an open ask, when I mark it not an ask or done (Today's buttons or `work feed mark <id> not-ask|done`), then it leaves my open asks, stays closed after the next pull, and Undo opens it; 3 not-ask marks or dismissed ask notifications from one channel or sender, or 3 personal marks, propose a feed rule I can accept (tests: `tests/unit/test_issue_185_feed.py`, `web/e2e/feed.spec.ts`).
 - **Metric**: inbox items of a kind I dismissed 3 or more times in a row that still reach the top of my list. **Target**: 0.
 - **Skill**: `skills/careerbrew-day-planner`
@@ -2186,19 +2121,21 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: job search
 - **As** an owner who took about 234 hours over 39 weeks to get the last offer, **I want** careerbrew to plan the next search week by week and to count my hours, my funnel, and my practice against that baseline, **so that** I can see each week whether the search is 3x cheaper, and change the approach when a pivot line is crossed.
 - **Acceptance criteria**:
-  - Given a start day, when I run `careerbrew jobs plan`, then a dated 13-week plan with phases (positioning, target list, applications and referrals, interview loops, negotiation) is saved to my private data; every week names its hours (never over 8) and its outcome, and the run page shows the total against the baseline as a % change.
+  - Given a start day and no saved strategy or 2027 preferences, when I run `careerbrew jobs plan`, then a dated 13-week starter plan with phases (positioning, target list, applications and referrals, interview loops, negotiation) is saved to my private data; every week names its hours (never over 8) and its outcome, and the run page shows the total against the baseline as a % change.
+  - Given a saved switch strategy, `jobs plan` uses its dated weeks and hour budgets. Command center shows the private tasks and application dates. Planned weeks appear in a schedule. Writing the plan never completes a week. With 2027 preferences but no usable schedule, the command directs me to the strategy page.
   - Given hours I logged with `careerbrew jobs hours` and timed card reviews and drill attempts, when I run `careerbrew jobs metric <name>`, then it prints a content-free line and, on its last line, the number alone, so `careerbrew indie measure` can read it.
-  - Given application stages logged with `careerbrew jobs log`, when I run `careerbrew jobs week`, then the page shows each week's hours and funnel, the conversions, the share of the baseline used, and every pivot line crossed (two weeks over the cap, few screens by week 6, no onsite by week 10, past week 13 or 19.5 with no offer, over 78 h or 117 h with no offer). A crossed 19.5-week or 117 h line sets status `pivot`.
+  - Given application stages in career-ops's tracker (the one place to track an application; `careerbrew jobs log` only for a company with no career-ops report), when I run `careerbrew jobs week`, then the page shows each week's hours and funnel, the conversions, the share of the baseline used, and every pivot line crossed (two weeks over the cap, few screens by week 6, no onsite by week 10, past week 13 or 19.5 with no offer, over 78 h or 117 h with no offer). A crossed 19.5-week or 117 h line sets status `pivot`.
+  - Given a saved job-switch plan (`out/reports/job-switch-<day>.json`, written by the careerbrew-switch-strategy skill) whose every week names its hours, when I run `careerbrew jobs metric <name> --json` or `careerbrew jobs week`, then the target is the plan's own (the sum of its weeks' hours and its week count, `target_source: plan`), the same as on the plan page, and the target lines use it; with no plan, or a week with no hours, the target stays 3x the baseline (`target_source: factor`). The pivot line stays 2x the baseline.
   - Given hours out of range, a bad date, or an unknown kind, when I log them, then the command refuses and records nothing.
   - Given `current_pay_cad_year` (a number, or a `[low, high]` pair whose midpoint counts) and `current_hours_week` in my private `jobs/preferences-2027.yaml`, when I run `careerbrew jobs metric income-per-hour`, then its last line is yearly pay divided by yearly hours (hours a week x `working_weeks_year`, default 48), so an indie bet can track it with higher as better. A missing or empty file, a missing or malformed value, under 1 hour a week, or a pay of 0 is refused with a message that names the key, never its value.
   - Given a corporate-role machine, when any of these commands runs, then it is refused like every job-hunt command.
-- **Metric**: hours of job-search work per offer, and calendar weeks from the start to the first offer, against the owner's baseline (234 h, 39 weeks). **Target**: 78 h or fewer and 13 weeks or fewer (3x); the pivot line is 117 h or 19.5 weeks (2x).
+- **Metric**: hours of job-search work per offer, and calendar weeks from the start to the first offer, against the owner's baseline (234 h, 39 weeks). **Target**: 78 h or fewer and 13 weeks or fewer (3x), or the saved job-switch plan's own hours and weeks when one exists; the pivot line is 117 h or 19.5 weeks (2x).
 - **Skill**: `skills/careerbrew-job-hunt`
 - **Web views**: none
 
 | Case | Test | Log event |
 |---|---|---|
-| plan, hours from the log and the clocks, funnel, metric last line, pivot lines, refusals, income per hour (missing file, pair midpoint, malformed value, 0 hours), corporate refusal, privacy | `tests/e2e/us-116-job-search-measure.sh` | `search.start`, `search.hours`, `search.plan`, `search.week` |
+| plan, hours from the log and the clocks, funnel, the career-ops tracker in the funnel, metric last line, pivot lines, the saved plan's target, refusals, income per hour (missing file, pair midpoint, malformed value, 0 hours), corporate refusal, privacy | `tests/e2e/us-116-job-search-measure.sh` | `search.start`, `search.hours`, `search.plan`, `search.week` |
 
 ## US-117: See my whole job search on one page, with the next 3 actions
 
@@ -2207,8 +2144,8 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** a programmer looking for my next job, **I want** one private page with my target and its timeline, my ranked target companies, the latest matching openings, this week's job news, my pipeline with its pass rates, my hours against the plan, and the next 3 actions, **so that** I open one page each day instead of five, and always know what moves the search most.
 - **Acceptance criteria**:
   - Given a job-search goal with a date (the day the new job starts), when I open Command center, then Target and timeline shows the role and milestones planned back from that day (applications, first screens, last onsites, offer and notice, the longest gap I accept), each as "Tue Mar 12" with how many days away, and the next one marked. The lead times come from `jobs/target.yaml`; a bad value falls back to its default and the page names the key, never the value.
-  - Given postings from `careerbrew jobs scan` (any source in `jobs/sources.yaml`, the Hacker News "Who is hiring?" thread included), when I open it, then Latest openings shows the best 8 that pass my criteria, best Want first, each with its source and a link that opens in a new tab, and a company already spent this season goes last.
-  - Given applications logged with `careerbrew jobs log`, when I open it, then Pipeline shows the funnel, the stage pass rates, any crossed pivot line, and each live application with its last change; one with no change for 7 days or more gets a follow-up action.
+  - Given career-ops evaluation reports (from `careerbrew ops run scan` and its evaluation mode), when I open it, then Latest openings shows the best 8 by score, best first, each with its score out of 100 and a role link that opens in a new tab. Where and Pay appear when a listed report supplies the corresponding field, and a company already spent this season goes last.
+  - Given applications in career-ops's tracker or logged with `careerbrew jobs log`, when I open it, then Pipeline shows the funnel, the stage pass rates, any crossed pivot line, and each live application with its last change; one with no change for 7 days or more gets a follow-up action that names the tracker that holds it, and a `screen` or `onsite` recorded in the last 14 days puts "Prep for <company> <stage>" first in Next 3 actions, with `careerbrew ops mode interview-prep` (one at a time, the onsite first; issue #720).
   - Given a newest `out/reports/job-trends-<date>.html` page, when I open it, then This week's job news shows its title and the first items of each section as plain text (no script runs).
   - Given a newest `out/reports/job-switch-<date>.json` (version 1, written by the company-shortlist and switch-strategy skills), when I open it, then Companies to apply to ranks the companies that can hire me remote in Canada (Yes or Region) by goal fit in code, ties by pay, then AI, then name, in at most 6 columns with a link to each proof post and its date, one expandable card per company, the Ask-first companies apart with their ask-by day, and the excluded ones with their evidence; Study plan marks this week and shows the next 4 weeks with all weeks behind Show all; Measures shows each measure's target, pivot and command. A broken file shows only its problem, a bad or repeated row is named by place and field, a measure without a baseline, target, numeric pivot or `careerbrew` command, a loop part (system design, behavioral, technical deep dive) no week drills, a learning rule without a source, and a week over my weekly hour limit are plan problems, a file whose name holds no real day is named, the where-remote and when-to-apply cells keep about 15 words with the rest in the card, Study plan shows the loop coverage and the cited learning rules, after the last week the plan says it ended and shows its last weeks, open questions and what to study show in Study plan, and only `https://` links reach the page.
   - Given any data folder, even an empty one, when I open it, then every block shows, an empty block names the command that fills it, and Next 3 actions lists at most 3 actions, most urgent first, each with why and its command.
@@ -2220,7 +2157,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 | Case | Test | Log event |
 |---|---|---|
-| timeline from the goal and `jobs/target.yaml`, openings by source, news page, job-switch ranking, study plan and measures, bad rows and the hour limit, bad file names, measure commands, short table cells, loop coverage and cited rules, the ended plan, follow-ups, next 3 actions, empty folder, read writes nothing, corporate refusal; the page on the seed, with a target, and with a job-switch file | `tests/e2e/us-117-job-search-center.sh` | `web.view` |
+| timeline from the goal and `jobs/target.yaml`, openings by source, news page, job-switch ranking, study plan and measures, bad rows and the hour limit, bad file names, measure commands, short table cells, loop coverage and cited rules, the ended plan, follow-ups, prep at a live screen or onsite, next 3 actions, empty folder, read writes nothing, corporate refusal; the page on the seed, with a target, and with a job-switch file | `tests/e2e/us-117-job-search-center.sh` | `web.view` |
 
 ## US-118: Get a private proof pack of my work accomplishments, with a LinkedIn draft
 
@@ -2289,6 +2226,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Acceptance criteria**:
   - Given my profile and answers, when I ask for a job-switch strategy, then the agent compares 2 or 3 strategies, recommends one, and writes a dated plan with a measure table and open questions to a private report.
   - Given my criteria, when I ask for a company shortlist, then every fact has a source link and a checked date, and facts it could not open go to an Unverified section.
+  - The private report preserves pay and remote quotes, each company's Sources read list, and the date checked for each study resource.
   - Given the plan, when I ask for a study plan, then each learning rule cites its source and hours fit my weekly limit.
   - The agent never applies or messages anyone.
 - **Metric**: sourced shortlist companies matching the owner's criteria. **Target**: 12; the pivot line is 8.
@@ -2306,6 +2244,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** an owner who wants a remote staff+ job, **I want** a shortlist of real companies with each interview loop, **so that** my job-switch plan (US-121) rests on facts I can check.
 - **Acceptance criteria**:
   - Given my criteria, when I ask for a company shortlist, then every fact has a source link and a checked date, and facts it could not open go to an Unverified section.
+  - Each sourced pay and remote cell quotes 15 words or fewer. Each researched company has a Sources read list that includes failed reads.
   - Given a request to apply or message a company, when the skill runs, then it refuses and only plans.
 - **Metric**: sourced shortlist companies matching the owner's criteria (US-121). **Target**: 12; the pivot line is 8.
 - **Skill**: `skills/careerbrew-company-shortlist`
@@ -2323,6 +2262,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** an owner who wants a remote staff+ job, **I want** a study plan that fits my weekly hours, **so that** my job-switch plan (US-121) rests on facts I can check.
 - **Acceptance criteria**:
   - Given the strategy, when I ask for a study plan, then it covers system design, behavioral and a technical deep dive, each learning rule cites its source, and hours fit my weekly limit.
+  - Each resource shows the date its link was checked. Failed checks appear under Open questions.
   - Given a request to apply or message a company, when the skill runs, then it refuses and only plans.
 - **Metric**: sourced shortlist companies matching the owner's criteria (US-121). **Target**: 12; the pivot line is 8.
 - **Skill**: `skills/careerbrew-study-plan`
@@ -2344,9 +2284,92 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a word that is a key of `mode.arguments` (`indie`, `setup`, `learn`, `job`, `study`), when I run `/work <word>`, then only that track runs, and the rest of the words go to it (test: `test_an_argument_that_names_a_track_runs_it_alone`).
   - Given the repo, when agentbrew deploys its commands, then `commands/` holds `/work` and no `/work indie`, `/work setup` or `/work learn`, and `/work` names every track with its skills (test: `test_work_is_the_one_career_command_and_routes_by_mode`).
 - **Metric**: career-work entry commands an owner must choose between (`ls commands/{work,indie,careerbrew-corporate,careerbrew-learn}.md | wc -l`). **Target**: 1 (was 4); the pivot line is 2.
-- **Skill**: `skills/careerbrew-work-day` (it hands each track to its own skill: `careerbrew-corporate-setup`, `careerbrew-corporate-plugin`, `careerbrew-switch-strategy`, `careerbrew-study-plan`, `careerbrew-interview-drill`, `careerbrew-indie`, `careerbrew-learn-project`)
+- **Skill**: `skills/careerbrew-work-day` (it hands each track to its own skill: `careerbrew-corporate-setup`, `careerbrew-corporate-plugin`, `careerbrew-switch-strategy`, `careerbrew-study-plan`, `careerbrew-interview-drill`, `careerbrew-indie`, `careerbrew-learn-project`, `careerbrew-work-plan`)
 - **Web views**: none
 
 | Case | Test | Log event |
 |---|---|---|
 | personal, job search, corporate without a plugin, one command | `tests/e2e/us-124-work-mode.sh` | none |
+
+## US-126: Run every career-ops feature through careerbrew
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** a programmer looking for a job, **I want** careerbrew to run career-ops, the open-source job-search engine, for every step it covers, **so that** I get its scans, scoring, CVs, tracker and interview prep without careerbrew rebuilding them, and careerbrew adds only its own extras.
+- **Acceptance criteria**:
+  - Given the repo, when I run `careerbrew ops coverage`, then every feature of the pinned release has a line in `config/career-ops.yaml` (run, mode, or skip with a why) and it exits 0; an unmapped, stale or invalid feature exits 1 (tests: `test_the_manifest_maps_every_feature_of_the_pinned_release_and_nothing_else`, `test_coverage_cli_exits_1_on_an_unmapped_checkout_feature`).
+  - Given Node 22.13 or newer, when I run `careerbrew ops install`, then the pinned commit is fetched outside the repo, a checkout at another commit is refused, and career-ops's community asks are off (tests: `test_install_refuses_a_checkout_at_another_commit`, `test_install_turns_off_the_community_asks_and_needs_node_22`).
+  - Given an install, when an agent follows a mode from `careerbrew ops mode <name>` in a shell with no `CAREER_OPS_ROOT`, then career-ops still writes its reports under `<data root>/career-ops`: install writes the checkout's `.career-ops-data` marker with that path, `ops status --json` reports `data_marker`, and `ops mode` restores a missing or stale marker (test: `test_install_writes_the_data_root_marker_so_agent_modes_find_it_without_the_env_var`).
+  - Given an install, when I run `careerbrew ops run <script>`, then npm runs that script in the pinned checkout with `CAREER_OPS_ROOT` set to `<data root>/career-ops`; an unknown script or one that posts for me (`star`, `manifesto`) is refused before npm runs (tests: `test_run_passes_the_script_to_npm_with_the_careerbrew_data_root`, `test_run_refuses_unknown_and_skipped_scripts_before_calling_npm`).
+  - Given a URL file path, absolute or relative to my current folder, `ops run liveness --file <file>` checks those URLs (the guides write it to `<data root>/career-ops/liveness-urls.txt` and delete it after the run) and passes through the verdict exit code (test: `test_liveness_file_is_relative_to_the_caller`).
+  - Given a fresh install with no `portals.yml`, when I run `careerbrew ops mode onboarding`, then it prints upstream's `modes/_onboarding.md` and the data root its writer puts `portals.yml` in; other `modes/_*.md` context files stay refused (tests: `test_the_onboarding_mode_is_reachable_and_other_shared_context_is_not`, issue #713).
+  - Given an install, when I run `ops.run` from the web Actions view, then its output shows the script's own stdout and stderr and its exit code, not only the exit code; in a terminal the script keeps the real terminal (tests: `test_a_web_run_of_ops_run_shows_the_scripts_output_and_keeps_its_exit_code`, `test_a_terminal_run_lets_the_child_keep_the_real_stdout`).
+  - Given a newer career-ops release with a new feature, when the weekly drift job runs, then it files one task issue to map it (test: `test_the_drift_workflow_compares_the_latest_release_with_the_lock`).
+  - Given `jobs_scan_daily` on and an install, when the day watcher runs its first cycle of a local day, then it runs `scan --json` once that day, keeps only the receipt's counts (never a URL or a company) in `<data root>/jobs/daily-scan.json`, and `careerbrew ops status` shows the last run, how many new postings passed the filters, the ok and failed days of the last 7, and the median posting-to-scan lag from `scan-history.tsv`; with the setting off (the default) or on a corporate machine nothing runs (tests: `test_daily_scan_runs_once_a_day_and_keeps_counts_only`, `test_daily_scan_is_off_by_default_and_never_runs_on_a_corporate_machine`, `test_scan_lag_is_the_median_days_from_posting_to_first_seen`; issue #644).
+  - Given my own levels.fyi sign-in token, when I run `careerbrew jobs levels <company>`, then careerbrew fetches that company's level pay through levels.fyi's official MCP and saves it for career-ops's offer modes; with no token it names `careerbrew secret set levels-fyi` and calls nothing, and with no company it shows the saved bands (tests: `test_jobs_levels_fetches_and_shows_a_companys_level_pay`, `test_jobs_levels_without_a_sign_in_asks_for_one_and_calls_nothing`).
+- **Metric**: career-ops features reachable through careerbrew (`careerbrew ops coverage --json`, `reachable` of `total`). **Target**: every feature mapped, 90% or more reachable (was 0); the pivot line is an unmapped feature for more than one week after a release.
+- **Skill**: `skills/careerbrew-career-ops`
+- **Web views**: none (`ops.run` runs from the Actions view like every action; that view's pictures are US-53's)
+
+| Case | Test | Log event |
+|---|---|---|
+| coverage, install, run, mode, onboarding with no `portals.yml`, refusals, drift, levels.fyi pay bands, daily scan | `tests/e2e/us-126-career-ops.sh` | `cli.run`, `jobs.scan.daily` |
+
+## US-127: Move a multi-repo plan with one agent worker per host
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: platform
+- **As** an owner with about 30 minutes a day and several agent hosts (Claude, Codex, Kimi), **I want** `/work plan <plan>` to start one Orca worker per host on the plan's ready tasks and merge only their green PRs, **so that** the plan moves every day without me picking tasks or watching workers.
+- **Acceptance criteria**:
+  - Given a personal machine, when I run `/work plan <plan>`, then only the `plan` track runs: this session coordinates one Orca worker per agent host, workers stop at a green PR, and only this session merges; a corporate machine refuses it (tests: `test_an_argument_that_names_a_track_runs_it_alone`, `test_a_corporate_machine_refuses_a_personal_only_track_and_keeps_its_plan`).
+  - Given the `plan` track, when it loads, then its skill tells the coordinator to launch Kimi through Orca directly, to call a worker started only when `orca agent list --json` shows it working, and to merge only green PRs (evals: `work-plan-one-worker-per-host`, `work-plan-coordinator-merges-only-green`).
+- **Metric**: hosts with a live worker on a ready task at each report time. **Target**: 3 of 3 when tasks and quota allow; the pivot line is 1 of 3 for a week.
+- **Skill**: `skills/careerbrew-work-plan`
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| personal runs the plan track alone, corporate refuses it | `tests/e2e/us-127-work-plan.sh` | none |
+
+## US-128: Read LinkedIn for my job search, with no way to write
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job search
+- **As** a programmer looking for a remote job, **I want** my agent to search and read LinkedIn jobs, companies, people and my own profile in a browser profile I sign into once, **so that** I stop copying postings by hand, while careerbrew can never send, connect, apply, save or mark a message as read for me and never copies a cookie from my normal browser.
+- **Acceptance criteria**:
+  - Given the `careerbrew-linkedin` MCP server, when an agent lists its tools, then it sees only the 11 allowlisted read tools, each marked `readOnlyHint` in the pinned release; every other upstream tool, a new one included, is hidden (tests: `test_a_tool_list_keeps_only_the_allowlist`, `test_every_allowed_tool_is_read_only_in_the_pinned_release`, `test_an_unknown_tool_is_hidden_and_refused`).
+  - Given an agent, when it calls `get_inbox`, `get_conversation` or `search_conversations`, then careerbrew refuses it as read-only and the upstream never sees it: these open inbox rows, and LinkedIn marks an opened row as read (test: `test_a_conversation_reader_that_marks_messages_read_is_refused`).
+  - Given an agent, when it calls an allowlisted tool, then the call reaches the upstream and its answer comes back; when it calls `send_message`, `reply_to_conversation`, `connect_with_person`, `submit_easy_apply`, `save_job`, `dismiss_job`, `archive_conversation` or `get_easy_apply_form`, then careerbrew refuses it and the upstream never sees it (tests: `test_an_allowed_call_reaches_the_upstream`, `test_every_write_tool_is_refused_before_the_upstream`).
+  - Given any start (`serve`, `login`, `status`), when careerbrew launches the upstream, then it always passes `--no-auto-import` and `--no-daemon` with careerbrew's own profile folder, removes the cookie-import environment, and sets `LINKEDIN_MCP_REMOTE_TOOLS=off` and `LINKEDIN_MCP_CHECK_FOR_UPDATES=off` over any caller value, so the upstream never calls its third-party tool catalog or PyPI (tests: `test_every_mode_passes_the_fixed_flags`, `test_the_cookie_import_environment_is_removed`, `test_every_launch_turns_the_upstream_network_calls_off`).
+  - Given a batch or a method other than initialize, ping, tools and notifications, when an agent sends it, then careerbrew refuses it (test: `test_a_batch_and_an_unknown_method_are_refused`).
+  - Given two tool calls in a row, when the second comes early, then careerbrew waits until the calls are 3 seconds apart (test: `test_tool_calls_keep_a_human_pace`).
+  - Given a corporate-role machine, when an agent starts the server, then it initializes with a personal-only notice, lists zero tools and never starts the upstream (test: `test_corporate_discovery_without_upstream`).
+  - Given any run, when tools are called, then the event log holds the tool name and `allowed` or `refused` only, never arguments or results (test: `test_the_event_log_holds_tool_names_and_verdicts_only`).
+- **Metric**: Career-ops evaluation reports from the first search week with a LinkedIn job URL and a score and write calls let through (`linkedin.tool` events with `status: allowed` for a non-allowlisted tool). **Target**: 20 or more evaluated LinkedIn openings, 0 write calls, 0 account warnings (was 0 postings: copied by hand); the pivot line is an account warning or a sign-in challenge loop on 2 of 5 sessions.
+- **Skill**: `skills/careerbrew-linkedin-search`
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| read tools pass, write tools and conversation readers refused, unknown tools hidden, fixed flags, empty corporate tool list | `tests/e2e/us-128-linkedin-read-only.sh` | `linkedin.tool` |
+
+## US-129: Keep every judged proof of my work in one durable store
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** an employee who writes LinkedIn updates, monthly updates, status updates and a promotion case from the same work, **I want** every judged proof (the claim, its status, my role, its metric and scope, and each source with a raw snapshot) kept in one encrypted store that never expires, **so that** no output collects or judges the same evidence again and no proof is lost when a 24-hour cache expires.
+- **Acceptance criteria**:
+  - Given a judge pass, when its proofs are saved with `careerbrew work proofs save --file <file> --verdict pass --round <n>`, then each proof is one encrypted record with its claim, day or window, project, status, role, co-owners, metric and scope, sources (URL, fetch time, snapshot), verdict and round, and the same source text is stored once.
+  - Given a stored proof, when the same source URL (one source) or the same normalized claim (several sources) is saved again, then the record merges the sources and keeps the newest verdict, and no second record appears; an unjudged re-save never replaces a verdict. Two judged claims that cite one source URL stay two records, each with its own metric, and a raw row for that URL still merges into the judged proof (issue #672; test: `test_two_judged_claims_citing_one_url_stay_two_records_with_their_own_metrics`).
+  - Given a stored proof, when I correct a field with a reason, then the old value, the reason and the time stay in its history and a later judge save does not undo the correction; when I retire it, then it stays in the file and the list and the views skip it.
+  - Given an evidence cache folder (an index plus its files, or JSON lines), when I run `careerbrew work proofs import <folder>`, then each readable entry is stored, each unreadable entry or file is skipped and counted, the folder is unchanged, and a second import changes nothing.
+  - Given stored proofs, when I query by month, project, role, status or verdict, then only the matching records are listed; the promo view groups judged proofs by role with led first, the monthly view groups them by project, and the LinkedIn view shows shipped or merged proofs only, each flagged for the privacy scan.
+  - Given an unjudged source row, when a use view is built, then the row is left out: the views show only verdict `pass`.
+  - Given an agent's shell, when any proof command runs, then stdout and the event log hold ids, months, statuses, roles, verdicts and counts, never a claim, a project, a metric, a co-owner, a link or a correction's reason.
+- **Metric**: judged proofs that an output had to collect or judge again because they were not in the store (from a week of judge passes: proofs judged, minus `added` on their save). **Target**: 0 after the first save (was every proof older than 24 hours); the pivot line is 3 or more in a week.
+- **Skill**: `skills/careerbrew-work-companion`
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| save and re-save, merge by source URL, query, unjudged rows left out of views, correct, retire, cache import with skipped entries, refusals, counts-only output, owner view | `tests/e2e/us-129-proof-store.sh` | `work.proofs` |

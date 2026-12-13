@@ -13,7 +13,7 @@ Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew day run --json` and read its `
 
 - `mode.tracks`: the tracks to run, in order. Each has `why`, its `skills` (load each before the track's first step), its `start` command, and `done_when`.
 - `mode.skipped`: the tracks that do not run here, each with why. Say them in one line when the owner asks why a track did not run.
-- `$ARGUMENTS`: when its first word is a key of `mode.arguments` (`setup`, `work`, `job`, `study`, `interview`, `indie`, `learn`, and the others listed), run only that track; the other words go to it (`/work learn <repo or topic>`). The words in `mode.pass_through` ("end of day", "review") go to each track that runs. Any track can be asked for by name on any machine, except that a corporate machine refuses `job-switch` and `indie`. When `mode.refused` is set, say it in one line and run `mode.tracks`: a corporate machine never runs `job-switch` or `indie`.
+- `$ARGUMENTS`: when its first word is a key of `mode.arguments` (`setup`, `work`, `job`, `study`, `interview`, `indie`, `learn`, `plan`, and the others listed), run only that track; the other words go to it (`/work learn <repo or topic>`). The words in `mode.pass_through` ("end of day", "review") go to each track that runs. Any track can be asked for by name on any machine, except that a corporate machine refuses `job-switch`, `indie` and `plan`. When `mode.refused` is set, say it in one line and run `mode.tracks`: a corporate machine never runs `job-switch` or `indie`.
 
 Run the tracks one after another. Report each track's result in one line before the next starts.
 
@@ -24,6 +24,7 @@ Run the tracks one after another. Report each track's result in one line before 
 | `job-switch` | personal machine, a job search is active | `skills/careerbrew-switch-strategy/SKILL.md`, `skills/careerbrew-study-plan/SKILL.md`, `skills/careerbrew-interview-drill/SKILL.md` |
 | `indie` | personal machine | `skills/careerbrew-indie/SKILL.md` |
 | `learn` | only when asked: `/work learn <topic>` | `skills/careerbrew-learn-project/SKILL.md` |
+| `plan` | only when asked, personal machine: `/work plan <plan>` | `skills/careerbrew-work-plan/SKILL.md` |
 
 After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends.
 

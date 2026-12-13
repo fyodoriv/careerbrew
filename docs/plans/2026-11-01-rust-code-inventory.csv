@@ -222,12 +222,7 @@ src/careerbrew/field.py,port,rust-24,Runtime capability; tests port with the cap
 src/careerbrew/goals.py,port,rust-21,Runtime capability; tests port with the capability
 src/careerbrew/interview.py,port,rust-19,Runtime capability; tests port with the capability
 src/careerbrew/jobs/__init__.py,port,rust-19,Runtime capability; tests port with the capability
-src/careerbrew/jobs/criteria.py,port,rust-19,Runtime capability; tests port with the capability
-src/careerbrew/jobs/linkedin.py,port,rust-19,Runtime capability; tests port with the capability
-src/careerbrew/jobs/platforms.py,port,rust-19,Runtime capability; tests port with the capability
-src/careerbrew/jobs/sources.py,port,rust-19,Runtime capability; tests port with the capability
 src/careerbrew/jobs/strategy.py,port,rust-19,Runtime capability; tests port with the capability
-src/careerbrew/jobs/want.py,port,rust-19,Runtime capability; tests port with the capability
 src/careerbrew/judge.py,port,rust-23,Runtime capability; tests port with the capability
 src/careerbrew/learn/__init__.py,port,rust-12,Runtime capability; tests port with the capability
 src/careerbrew/learn/project.py,port,rust-12,Runtime capability; tests port with the capability
@@ -316,8 +311,6 @@ tests/__init__.py,port,rust-27,Port each assertion/helper with its domain slice;
 tests/e2e/fake-judge.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/lib.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-01-setup.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/e2e/us-02-jobs-scan-filter.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/e2e/us-03-want-rate-learn.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-04-strategy.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-05-drill.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-06-progress-chart.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -341,8 +334,6 @@ tests/e2e/us-15-machines-sync.sh,port,rust-27,Port each assertion/helper with it
 tests/e2e/us-16-linkedin.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-17-interview.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-18-prep.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/e2e/us-19-job-platforms.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/e2e/us-20-linkedin-import.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-21-mail.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-22-plugin-new.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-23-day-watch.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -493,7 +484,6 @@ tests/unit/test_issue_180_threads.py,port,rust-27,Port each assertion/helper wit
 tests/unit/test_issue_183.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_184.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_185_feed.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_185_gaps.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_185_pm.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_185_signals.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_185_teach.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -548,7 +538,6 @@ tests/unit/test_issue_313.py,port,rust-27,Port each assertion/helper with its do
 tests/unit/test_issue_314.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_315.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_316.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_326.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_327.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_330.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_331.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -575,7 +564,6 @@ tests/unit/test_issue_74.py,port,rust-27,Port each assertion/helper with its dom
 tests/unit/test_issues_38_39.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issues_43_46.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_jira_connector.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_jobs.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_launcher.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_learn.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_learn_replay_tour.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -597,8 +585,6 @@ tests/unit/test_open_work.py,port,rust-27,Port each assertion/helper with its do
 tests/unit/test_outlook_connector.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_ownership_docs.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_pinned_clock.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_platforms.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_region_labels.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_playwright_server.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_plugin_commands.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_plugins_privacy.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -741,8 +727,6 @@ web/src/vite-env.d.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embed
 web/src/voice.test.tsx,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
 web/src/voice.tsx,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
 web/visual/helpers.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
-web/visual/us-02-jobs-scan-filter.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
-web/visual/us-03-want-rate-learn.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
 web/visual/us-04-strategy.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
 web/visual/us-07-evidence.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
 web/visual/us-09-promo.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27

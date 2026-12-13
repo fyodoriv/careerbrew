@@ -250,14 +250,6 @@ def test_a_prep_run_a_story_and_a_stale_mark_are_dated_at_the_pinned_time(monkey
     assert (prep.stale_mark("Amazon") or {}).get("at") == "2026-01-05"
 
 
-def test_a_job_rating_is_stamped_at_the_pinned_time(monkeypatch):
-    from careerbrew.jobs import want
-
-    monkeypatch.setenv("CAREERBREW_NOW", PINNED)
-    want.rate("greenhouse:northwind:1", 4)
-    assert store.read_jsonl(want.ratings_path())[-1]["at"].startswith(PINNED_UTC)
-
-
 def test_an_exercise_sync_is_stamped_at_the_pinned_time(monkeypatch):
     from careerbrew.tutor import exercises
 

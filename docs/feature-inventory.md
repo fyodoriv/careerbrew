@@ -2,7 +2,7 @@
 
 Use this index to find the workflow for a CLI action, web view, user story, agent skill or agent command. The [ranked guide](features.md) explains the benefits, attention estimates and scoring.
 
-Snapshot coverage is 43 workflows, 263 registered actions, 18 web views, 121 user stories, 31 skills and 4 repo-owned agent commands.
+Snapshot coverage is 43 workflows, 269 registered actions, 18 web views, 121 user stories, 34 skills and 4 repo-owned agent commands.
 
 Each entry has one primary home. Other workflows can reuse the same action or view. The shared action catalog lists command arguments, browser availability, confirmation requirements and agent notes. A command in the catalog may have role or policy checks when it runs.
 
@@ -103,16 +103,16 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 - **Stories** — `US-119`
 
 <a name="job-scan"></a>
-### Job discovery, Want scores and shortlist
+### Job discovery, reports and shortlist
 
-**Job search · Rank 5.** Job hunt, `careerbrew jobs scan`, `careerbrew jobs rate`, `careerbrew jobs choose`. [Workflow guide](integrations.md).
+**Job search · Rank 5.** Job hunt, `careerbrew ops run scan`, `careerbrew jobs levels`, `careerbrew jobs choose`. [Workflow guide](career-ops.md).
 
-**Setup (2/5)** — Personal role, criteria and compatible sources.
+**Setup (2/5)** — Personal role, career-ops setup and any required source sign-ins.
 
-- **Actions** — `jobs.scan`, `jobs.choose`, `jobs.unchoose`, `jobs.linkedin-import`, `jobs.preset`, `jobs.list`, `jobs.rate`, `jobs.learn`
+- **Actions** — `jobs.choose`, `jobs.unchoose`, `jobs.levels`, `ops.coverage`, `ops.install`, `ops.mode`, `ops.run`, `ops.status`
 - **Web views** — `jobs`
-- **Stories** — `US-02`, `US-03`, `US-19`, `US-20`, `US-48`
-- **Skills** — `careerbrew-job-hunt`
+- **Stories** — `US-48`, `US-126`, `US-128`
+- **Skills** — `careerbrew-job-hunt`, `careerbrew-career-ops`, `careerbrew-linkedin-search`
 
 <a name="promises"></a>
 ### Personal commitments
@@ -162,8 +162,8 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Setup (3/5)** — Repositories or approved work sources and watcher setup.
 
-- **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`
-- **Stories** — `US-07`, `US-23`
+- **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`, `work.proofs.save`, `work.proofs.import`, `work.proofs.list`, `work.proofs.view`, `work.proofs.correct`, `work.proofs.retire`
+- **Stories** — `US-07`, `US-23`, `US-129`
 - **Skills** — `careerbrew-day-watch`
 
 <a name="job-plan"></a>
@@ -217,8 +217,8 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 **Setup (4/5)** — Agent host, configured steps and any needed plugin access.
 
 - **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
-- **Stories** — `US-52`, `US-94`, `US-96`, `US-100`, `US-102`, `US-103`, `US-104`, `US-105`, `US-124`
-- **Skills** — `careerbrew-work-day`
+- **Stories** — `US-52`, `US-94`, `US-96`, `US-100`, `US-102`, `US-103`, `US-104`, `US-105`, `US-124`, `US-127`
+- **Skills** — `careerbrew-work-day`, `careerbrew-work-plan`
 - **Agent commands** — `/work`
 
 <a name="prep"></a>

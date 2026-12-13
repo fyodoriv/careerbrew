@@ -73,15 +73,15 @@ def test_plugin_from_git_url(home, acme_plugin):
 # ---------- privacy ----------
 
 
-def test_sensitive_terms_from_profile_user_and_plugin(ats_sources, acme_plugin):
-    (ats_sources / "sensitive-terms.txt").write_text("# comment\nSecretCodename\n")
+def test_sensitive_terms_from_profile_user_and_plugin(job_home, acme_plugin):
+    (job_home / "sensitive-terms.txt").write_text("# comment\nSecretCodename\n")
     plugins.add(str(acme_plugin))
     terms = privacy.sensitive_terms()
     for t in [*CANARIES, "SecretCodename", "AcmeSecretCustomer"]:
         assert t in terms
 
 
-def test_redact_and_assert_clean(ats_sources):
+def test_redact_and_assert_clean(job_home):
     text = f"Hello {CANARIES[0]} at {CANARIES[1].lower()}"
     assert CANARIES[0] not in privacy.redact(text)
     with pytest.raises(privacy.PrivacyError) as exc:
@@ -89,7 +89,7 @@ def test_redact_and_assert_clean(ats_sources):
     assert CANARIES[0] not in str(exc.value), "error messages must not echo the term"
 
 
-def test_route_guard_never_sends_private_data_to_public_routes(ats_sources, monkeypatch):
+def test_route_guard_never_sends_private_data_to_public_routes(job_home, monkeypatch):
     monkeypatch.setenv("CAREERBREW_LLM", "on")
     sent = []
 
@@ -121,7 +121,7 @@ def test_events_are_content_free(home, monkeypatch):
     assert json.loads(line)["n"] == 3
 
 
-def test_repo_scan_flags_private_paths_and_terms(tmp_path, ats_sources):
+def test_repo_scan_flags_private_paths_and_terms(tmp_path, job_home):
     repo = tmp_path / "r"
     repo.mkdir()
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
@@ -164,7 +164,7 @@ def test_cli_show_refuses_business_content_when_piped(home, capsys):
     assert rc == 3 and "shipped secret thing" not in out
 
 
-def test_cli_output_is_redacted(ats_sources, capsys):
+def test_cli_output_is_redacted(job_home, capsys):
     main(["init"])
     assert CANARIES[0] not in capsys.readouterr().out
 

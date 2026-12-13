@@ -1,9 +1,8 @@
 """rust-17 Python oracle for day results, handoff and sent-PM learning.
 
 The native candidate mirrors this synthetic workload. Every data root, feed row
-and Slack identity is synthetic. Sent-Tomorrow promise writes stay behind the
-native `PromiseRecorder` seam; these cases send no Tomorrow bullets, so the
-Python promise writer only takes its project-file lock.
+and Slack identity is synthetic. The sent-receipts case compares one manual
+Tomorrow promise in a fresh synthetic project store.
 """
 
 from __future__ import annotations
@@ -24,6 +23,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from careerbrew import cli, store  # noqa: E402
 from careerbrew.day import handoff, pm_learn, results  # noqa: E402
+from careerbrew.work import projects  # noqa: E402
 
 CASES = (
     "difflib-vectors",
@@ -329,7 +329,12 @@ def pm_sent_receipts(base: Path) -> dict[str, Any]:
     pm_learn.save_sent(invalid_day, "   ")
     cleared = pm_learn.pm_sent_text(invalid_day)
     days = [manual_day, receipt_day, invalid_day, channel_day, dm_day, none_day]
+    pm_learn.save_sent("2026-11-02", "Tomorrow\n- Review the checklist")
+    promise_records = projects.records()
+    for row in promise_records.values():
+        row["incarnation_id"] = bool(re.fullmatch(r"[0-9a-f]{32}", row["incarnation_id"]))
     return {
+        "promise_records": promise_records,
         "no_target": no_target,
         "no_target_writes": no_target_writes,
         "manual": (manual or "").replace(CANARY, "<canary>"),
