@@ -150,6 +150,8 @@ def main() -> None:
             rp = c["remote_policy"]
             out["remote_policy"] = {"text": rp.get("summary") or rp.get("text", ""), "sources": [sid(x) for x in rp.get("sources", [])] or ids}
         out["loop"] = [{"step": s["step"], "notes": s.get("notes", ""), "sources": [sid(x) for x in s.get("sources", [])] or ids} for s in c["loop"]]
+        if c.get("complete") is True:  # the sources confirm every round; without it the loop is partial (issue #780)
+            out["complete"] = True
         out["company_tips"] = [{"text": t if isinstance(t, str) else t.get("text", ""), "sources": ids} for t in c.get("company_tips", [])]
         out["values_or_principles"] = c.get("values_or_principles", [])
         pol = ai_policies.get(cid.replace("-", "").replace(" ", "")) or ai_policies.get(cid)

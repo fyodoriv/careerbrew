@@ -2327,7 +2327,7 @@ def cmd_interview(a: argparse.Namespace) -> int:
     text = interview.render(info, with_sources=not a.no_sources)
     out = paths.sub("out", f"interview-{''.join(c if c.isalnum() else '-' for c in a.company.casefold())}.md")
     out.write_text(text, encoding="utf-8")
-    say(text if a.show else f"{info['company']}: {len(info['loop'])} step(s) ({'sourced company loop' if info['known'] else 'shared default loop'}); full guide with tips and sources: {out}")
+    say(text if a.show else f"{info['company']}: {len(info['loop'])} step(s) ({interview.loop_kind(info)}); full guide with tips and sources: {out}")
     return 0
 
 
