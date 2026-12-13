@@ -15,13 +15,13 @@ def _draft(tmp_path, text, name="draft.md"):
     return path
 
 
-def test_a_clean_draft_passes(home, ats_sources, tmp_path, capsys):
+def test_a_clean_draft_passes(home, job_home, tmp_path, capsys):
     draft = _draft(tmp_path, "## Problem\n`scripts/doctor.sh` printed a fix line for a script that does not exist.\n")
     assert main(["privacy", "scan", "--file", str(draft)]) == 0
     assert "1 file(s), 0 finding(s)" in capsys.readouterr().out
 
 
-def test_a_sensitive_term_is_flagged_by_id_never_by_value(home, ats_sources, tmp_path, capsys):
+def test_a_sensitive_term_is_flagged_by_id_never_by_value(home, job_home, tmp_path, capsys):
     draft = _draft(tmp_path, f"## Problem\nevidence collect failed for the {CANARIES[1]} repo\n")
     assert main(["privacy", "scan", "--file", str(draft)]) == 1
     out = capsys.readouterr().out
@@ -60,7 +60,7 @@ def test_the_word_private_and_system_temp_paths_are_not_flagged(home, tmp_path):
     assert privacy.scan_files([draft], terms=[]).ok
 
 
-def test_the_web_app_and_agents_can_scan_two_drafts(home, ats_sources, tmp_path):
+def test_the_web_app_and_agents_can_scan_two_drafts(home, job_home, tmp_path):
     from careerbrew import actions
 
     action = next(a for a in actions.catalog() if a["name"] == "privacy.scan")
@@ -79,7 +79,7 @@ def test_a_file_inside_the_data_root_is_refused(home, tmp_path):
     assert privacy.scan_files([inside], terms=[]).findings == [(str(inside), "path-under-private")]
 
 
-def test_several_files_are_scanned_and_counted(home, ats_sources, tmp_path, capsys):
+def test_several_files_are_scanned_and_counted(home, job_home, tmp_path, capsys):
     title = _draft(tmp_path, f"checkup: {CANARIES[0]} sees a red gate\n", "title.txt")
     body = _draft(tmp_path, "## Problem\nThe gate failed at step lint.\n", "body.md")
     assert main(["privacy", "scan", "--file", str(title), "--file", str(body)]) == 1
@@ -99,7 +99,7 @@ def test_file_cannot_be_mixed_with_a_repo_scan(home, tmp_path, flag, capsys):
     assert "--file" in capsys.readouterr().out
 
 
-def test_a_finding_names_its_line_and_how_it_matched(home, ats_sources, tmp_path, capsys):
+def test_a_finding_names_its_line_and_how_it_matched(home, job_home, tmp_path, capsys):
     draft = _draft(tmp_path, f"## Problem\nthe {CANARIES[1]} repo failed\n")
     assert main(["privacy", "scan", "--file", str(draft)]) == 1
     out = capsys.readouterr().out
@@ -107,7 +107,7 @@ def test_a_finding_names_its_line_and_how_it_matched(home, ats_sources, tmp_path
     assert "--show" in out and CANARIES[1] not in out
 
 
-def test_letters_spread_across_words_say_it_is_likely_a_false_match(home, ats_sources, tmp_path, capsys):
+def test_letters_spread_across_words_say_it_is_likely_a_false_match(home, job_home, tmp_path, capsys):
     spread = " ".join(CANARIES[1])
     draft = _draft(tmp_path, f"one line\n{spread}\n")
     assert main(["privacy", "scan", "--file", str(draft)]) == 1
@@ -115,7 +115,7 @@ def test_letters_spread_across_words_say_it_is_likely_a_false_match(home, ats_so
     assert f"{draft}:2:" in out and "spread across" in out and "likely a false match" in out
 
 
-def test_show_prints_the_matched_text_to_the_terminal_only(home, ats_sources, tmp_path, capsys, monkeypatch):
+def test_show_prints_the_matched_text_to_the_terminal_only(home, job_home, tmp_path, capsys, monkeypatch):
     from careerbrew import cli
 
     shown = []
@@ -126,7 +126,7 @@ def test_show_prints_the_matched_text_to_the_terminal_only(home, ats_sources, tm
     assert CANARIES[1] not in capsys.readouterr().out
 
 
-def test_a_match_over_a_line_break_is_still_found_and_says_so(home, ats_sources, tmp_path, capsys):
+def test_a_match_over_a_line_break_is_still_found_and_says_so(home, job_home, tmp_path, capsys):
     term = CANARIES[1]
     draft = _draft(tmp_path, f"a\n{term[:4]}\n{term[4:]}\n")
     assert main(["privacy", "scan", "--file", str(draft)]) == 1

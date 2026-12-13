@@ -1,0 +1,1 @@
+tests/unit/test_career_ops_trim_reference_successor.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

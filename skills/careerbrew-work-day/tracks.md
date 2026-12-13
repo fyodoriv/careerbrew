@@ -54,8 +54,16 @@ When: personal machine.
 
 Load `skills/careerbrew-indie/SKILL.md` and follow its pass (peer review, `careerbrew indie run --json`, one batched ask, one session per bet, measure, `careerbrew indie end` and `careerbrew indie review`). The goal: replace the owner's salary with income from their own software. The owner types the income goal and each month's income (`careerbrew indie goal`, `careerbrew indie income`); never ask for these numbers in chat. To see every project at once, run `careerbrew indie dashboard` or `careerbrew open --view indie`. A bet with no hypothesis gets no agent time, and only the owner activates or decides a bet.
 
+Each bet session starts on the plan's `session_start` (`model_id` and `effort`), as a `"fresh"` `start_session`. The host's schema caps both at this session's own: for `model`, "Same family or cheaper than yours; anything higher is ignored."; for `effort`, "reasoning effort at or below yours. Omit to inherit." (the `start_session` tool schema, Claude desktop app 18.35363.2, read 2026-12-12). So run `/work indie` on that model and effort or higher.
+
 ## `learn`
 
 When: only when asked: `/work learn <repo, tracked project, or topic> [quick|deep]`.
 
 Load `skills/careerbrew-learn-project/SKILL.md` and follow it. Start with `careerbrew learn list`; when the project is there, resume at `careerbrew learn next <project>`. Learning state lives in careerbrew's private data folder, never in the repo being learned. End with `careerbrew learn status <project>`: known % per section, what is due and when, the +7-day retest result, and the Brier score.
+
+## `plan`
+
+When: only when asked, on a personal machine: `/work plan <plan page, plan file, or repo>`.
+
+Load `skills/careerbrew-work-plan/SKILL.md` and follow it. This session is the coordinator: it picks ready tasks, starts one Orca worker per agent host (Claude, Codex, Kimi), reviews each green worker PR, and merges. Workers never merge. careerbrew tasks come first while a job search is near. Report at the owner's report times (default 9 am and 6 pm).

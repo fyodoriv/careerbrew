@@ -2,16 +2,15 @@ from datetime import UTC, datetime, timedelta
 
 from careerbrew import plugins, prep, review, store
 from careerbrew.day import planner, watch
-from careerbrew.jobs import sources, strategy
+from careerbrew.jobs import strategy
 from careerbrew.work import evidence, priorities
 
 
-def test_story_metrics_compute_from_real_data(ats_sources, acme_plugin, monkeypatch):
-    home = ats_sources
+def test_story_metrics_compute_from_real_data(job_home, acme_plugin, monkeypatch):
+    home = job_home
     now = datetime.now(UTC)
-    assert all(v is None for k, v in review.story_metrics(now).items() if k != "eligible_postings")
-    sources.scan()
-    strategy.choose(sources.load()[0].id, "target")  # loops_sourced measures the jobs the owner chose
+    assert all(v is None for v in review.story_metrics(now).values())
+    strategy.choose("1", "target")  # loops_sourced measures the jobs the owner chose (career-ops report 1)
     strategy.build()
     asks = [i["id"] for i in prep.checklist("Stripe")["items"] if not i["auto"]]
     prep.run("Stripe", answers=dict.fromkeys(asks, True))
@@ -26,7 +25,7 @@ def test_story_metrics_compute_from_real_data(ats_sources, acme_plugin, monkeypa
     store.write_json(home / "day" / f"plan-{(now - timedelta(days=1)).date().isoformat()}.json", {"schedule": [{"task": "t001"}, {"task": "t009"}]})
     m = review.story_metrics(now)
     assert m["loops_sourced"] is not None and 0 <= m["loops_sourced"] <= 1
-    assert m["prep_score"] > 0 and m["eligible_postings"] >= 1
+    assert m["prep_score"] > 0 and "eligible_postings" not in m
     assert m["interview_followup"] == 1.0
     assert m["plugin_setup_minutes"] is not None and m["plugin_setup_minutes"] < 10
     assert m["watcher_cpu_ms"] == 400.0

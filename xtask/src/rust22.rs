@@ -213,6 +213,41 @@ fn writes_sha256(writes: &Writes) -> String {
     capture_actions::digest(json!(writes).to_string().as_bytes())
 }
 
+/// The variables only the Python oracle side gets.
+fn oracle_only_environment(python: &Path, root: &Path) -> [(String, String); 2] {
+    [
+        (
+            "CAREERBREW_RUST22_PYTHON".into(),
+            python.to_string_lossy().into_owned(),
+        ),
+        (
+            "CAREERBREW_RUST22_REPO".into(),
+            root.to_string_lossy().into_owned(),
+        ),
+    ]
+}
+
+/// The case ids whose whole result is an error stub (`{"error": "<class>"}`):
+/// the oracle caught an exception for the case instead of computing it.
+/// Unparseable output counts as one stub named `<unparsed>`.
+fn error_stub_cases(stdout: &str) -> Vec<String> {
+    let Ok(report) = serde_json::from_str::<Value>(stdout) else {
+        return vec!["<unparsed>".into()];
+    };
+    let Some(cases) = report["cases"].as_array() else {
+        return vec!["<unparsed>".into()];
+    };
+    cases
+        .iter()
+        .filter(|case| {
+            case["result"]
+                .as_object()
+                .is_some_and(|result| result.len() == 1 && result.contains_key("error"))
+        })
+        .map(|case| case["id"].as_str().unwrap_or("<unnamed>").to_owned())
+        .collect()
+}
+
 fn component_side(
     root: &Path,
     python: &Path,
@@ -224,19 +259,16 @@ fn component_side(
     let scratch = tempfile::tempdir().map_err(|_| "cannot create rust-22 home")?;
     let owned = scratch.path().join("owned");
     let mut environment = capture_actions::owned_environment(root, &owned)?;
-    environment.insert(
-        "CAREERBREW_RUST22_PYTHON".into(),
-        python.to_string_lossy().into_owned(),
-    );
-    environment.insert(
-        "CAREERBREW_RUST22_REPO".into(),
-        root.to_string_lossy().into_owned(),
-    );
     // Both sides start the same synthetic language runner.
     environment.insert(
         "CAREERBREW_RUST22_RUNNER".into(),
         runner.to_string_lossy().into_owned(),
     );
+    // Only the oracle side learns the Python and repo paths: the native side
+    // must run without them (issue #349).
+    if !native {
+        environment.extend(oracle_only_environment(python, root));
+    }
     if native {
         environment.remove("PYTHONPATH");
         environment.insert(
@@ -303,6 +335,17 @@ fn component_cases(
             .collect::<Vec<_>>();
         return Err(format!(
             "the rust-22 Python oracle failed or leaked at {failed:?}; verify refused"
+        ));
+    }
+    // An oracle case that only caught an exception proves nothing: refuse it
+    // before any comparison, so a matching native error stub cannot pass.
+    let stubs = oracle
+        .iter()
+        .flat_map(|phase| error_stub_cases(&phase.stdout))
+        .collect::<Vec<_>>();
+    if !stubs.is_empty() {
+        return Err(format!(
+            "the rust-22 Python oracle returned an error stub at {stubs:?}; verify refused"
         ));
     }
     let answer = component_side(root, python, candidate, &runner, true, plant)?;
@@ -412,4 +455,41 @@ pub fn record(
         "unobserved_violations": verify::UNOBSERVED, "missing_contracts": ["http", "data", "role"],
         "side_effects_observed": "semantic-write-map+phase-write-counts", "writes_traced": "every-component-phase", "cases": cases,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_oracle_case_that_only_caught_an_exception_is_an_error_stub() {
+        let stdout = r#"{"cases":[{"id":"decisions","result":{"limits":{}}},{"id":"grading","result":{"error":"KeyError"}}]}"#;
+        assert_eq!(error_stub_cases(stdout), vec!["grading".to_owned()]);
+    }
+
+    #[test]
+    fn a_result_with_an_error_field_among_others_is_not_a_stub() {
+        let stdout = r#"{"cases":[{"id":"scaling-runs","result":[{"error":"too slow","reason":""}]},{"id":"child-lifecycle","result":{"error":"x","label":"y"}}]}"#;
+        assert!(error_stub_cases(stdout).is_empty());
+    }
+
+    #[test]
+    fn unparseable_oracle_output_is_refused() {
+        assert_eq!(error_stub_cases("not json"), vec!["<unparsed>".to_owned()]);
+        assert_eq!(error_stub_cases("{}"), vec!["<unparsed>".to_owned()]);
+    }
+
+    #[test]
+    fn only_the_oracle_side_gets_the_python_and_repo_paths() {
+        let names =
+            oracle_only_environment(Path::new("/py"), Path::new("/repo")).map(|(name, _)| name);
+        assert_eq!(
+            names,
+            ["CAREERBREW_RUST22_PYTHON", "CAREERBREW_RUST22_REPO"]
+        );
+        let source = include_str!("rust22.rs");
+        let native = source.split("if native {").nth(1).unwrap_or_default();
+        let native = native.split("let mut phases").next().unwrap_or_default();
+        assert!(!native.contains("RUST22_PYTHON") && !native.contains("RUST22_REPO"));
+    }
 }

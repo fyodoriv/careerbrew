@@ -81,6 +81,6 @@ def test_review_keep_watch_pivot(home):
     priorities.done("t001", 6)  # ratio 3.0 > pivot 2.0
     rows = {r["metric"]: r for r in review.run()}
     assert rows["estimate_ratio"]["status"] == "PIVOT" and rows["estimate_ratio"]["action"]
-    assert rows["want_agreement"]["status"] == "no-data"
+    assert rows["score_separation"]["status"] == "no-data"
     assert review.status(0.9, {"success": 0.8, "pivot": 0.4}) == "KEEP"
     assert review.status(0.5, {"success": 0.8, "pivot": 0.4}) == "WATCH"
