@@ -19,15 +19,18 @@ def test_spoken_answer_is_transcribed_locally_and_graded_by_the_rubric(home):
     config.set_value("stt_command", FAKE)
     out = voice.answer("beh-impact-1", audio=VOICE / "behavioral-answer.wav")
     assert out["source"] == "audio" and "[00:" not in out["transcript"], "timestamps are stripped"
-    assert out["row"]["met"] == ["ownership", "result", "star"]
-    assert out["row"]["graded_by"] == "voice-audio"
+    assert sorted(out["met"]) == ["ownership", "result", "star"]
+    assert out["recorded"] is False and engine.attempts() == [], "a proposal records nothing (#770)"
+    done = voice.confirm("beh-impact-1", out["met"], out["source"])
+    assert done["row"]["met"] == ["ownership", "result", "star"]
+    assert done["row"]["graded_by"] == "voice-audio"
     assert engine.attempts()[-1]["item"] == "beh-impact-1"
     assert "transcript" not in engine.attempts()[-1], "the transcript is not stored"
 
 
 def test_typed_fallback_grades_the_same_way(home):
     out = voice.answer("arrays-two-pointers-1", text="Let me clarify edge cases. Brute force is O(n^2); two pointers is O(n) time, constant space.")
-    assert set(out["row"]["met"]) == {"clarify", "approach", "complexity"}
+    assert set(out["met"]) == {"clarify", "approach", "complexity"}
     assert out["source"] == "typed"
 
 
@@ -55,9 +58,10 @@ def test_web_api_grades_base64_audio_and_typed_answers(home):
     assert server.drill_view()["stt"] is True and server.drill_view()["criteria"]
     raw = base64.b64encode((VOICE / "behavioral-answer.wav").read_bytes()).decode()
     out = server._drill_voice({"item": "beh-impact-1", "audio": raw, "mime": "audio/wav"})
-    assert out["source"] == "audio" and out["row"]["met"] == ["ownership", "result", "star"]
+    assert out["source"] == "audio" and sorted(out["met"]) == ["ownership", "result", "star"]
     out = server._drill_voice({"item": "beh-impact-1", "text": "I decided and we cut cost by 30%"})
-    assert set(out["row"]["met"]) >= {"ownership", "result"}
+    assert set(out["met"]) >= {"ownership", "result"}
+    assert engine.attempts() == [], "the web proposal records nothing until it is confirmed (#770)"
     with pytest.raises(server.ApiError):
         server._drill_voice({"item": "beh-impact-1", "audio": "not base64!!", "mime": "audio/wav"})
     config.set_value("stt_command", "false {audio}")

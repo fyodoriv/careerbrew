@@ -4,11 +4,13 @@ agent-command,commands/careerbrew-grind.md,"commands/careerbrew-grind.md",rust-2
 agent-command,commands/careerbrew.md,"commands/careerbrew.md",rust-27
 agent-command,commands/work.md,"commands/work.md",rust-27
 agent-hook,Agentfile.yaml,"command: 'f=""$HOME/apps/careerbrew/hooks/block-local-tests.sh""; [ ! -f ""$f"" ] || bash ""$f""'",rust-27
+agent-hook,Agentfile.yaml,"command: sh",rust-27
 agent-skill,skills/careerbrew-best-practices/SKILL.md,"skills/careerbrew-best-practices/SKILL.md",rust-27
 agent-skill,skills/careerbrew-bet-options/SKILL.md,"skills/careerbrew-bet-options/SKILL.md",rust-27
 agent-skill,skills/careerbrew-browser-research/SKILL.md,"skills/careerbrew-browser-research/SKILL.md",rust-27
 agent-skill,skills/careerbrew-card-explainer/SKILL.md,"skills/careerbrew-card-explainer/SKILL.md",rust-27
 agent-skill,skills/careerbrew-career-gains/SKILL.md,"skills/careerbrew-career-gains/SKILL.md",rust-27
+agent-skill,skills/careerbrew-career-ops/SKILL.md,"skills/careerbrew-career-ops/SKILL.md",rust-27
 agent-skill,skills/careerbrew-company-research/SKILL.md,"skills/careerbrew-company-research/SKILL.md",rust-27
 agent-skill,skills/careerbrew-corporate-plugin/SKILL.md,"skills/careerbrew-corporate-plugin/SKILL.md",rust-27
 agent-skill,skills/careerbrew-corporate-setup/SKILL.md,"skills/careerbrew-corporate-setup/SKILL.md",rust-27
@@ -21,6 +23,7 @@ agent-skill,skills/careerbrew-interview-drill/SKILL.md,"skills/careerbrew-interv
 agent-skill,skills/careerbrew-job-hunt/SKILL.md,"skills/careerbrew-job-hunt/SKILL.md",rust-27
 agent-skill,skills/careerbrew-learn-project/SKILL.md,"skills/careerbrew-learn-project/SKILL.md",rust-27
 agent-skill,skills/careerbrew-linkedin-profile/SKILL.md,"skills/careerbrew-linkedin-profile/SKILL.md",rust-27
+agent-skill,skills/careerbrew-linkedin-search/SKILL.md,"skills/careerbrew-linkedin-search/SKILL.md",rust-27
 agent-skill,skills/careerbrew-live-feed/SKILL.md,"skills/careerbrew-live-feed/SKILL.md",rust-27
 agent-skill,skills/careerbrew-notion-import/SKILL.md,"skills/careerbrew-notion-import/SKILL.md",rust-27
 agent-skill,skills/careerbrew-privacy-guard/SKILL.md,"skills/careerbrew-privacy-guard/SKILL.md",rust-27
@@ -32,6 +35,7 @@ agent-skill,skills/careerbrew-teacher/SKILL.md,"skills/careerbrew-teacher/SKILL.
 agent-skill,skills/careerbrew-weekly-review/SKILL.md,"skills/careerbrew-weekly-review/SKILL.md",rust-27
 agent-skill,skills/careerbrew-work-companion/SKILL.md,"skills/careerbrew-work-companion/SKILL.md",rust-27
 agent-skill,skills/careerbrew-work-day/SKILL.md,"skills/careerbrew-work-day/SKILL.md",rust-27
+agent-skill,skills/careerbrew-work-plan/SKILL.md,"skills/careerbrew-work-plan/SKILL.md",rust-27
 embedded,hooks/block-local-tests.sh,"# `python -c` code that names pytest counts as `pytest`. Quoted words that",rust-27
 embedded,hooks/block-local-tests.sh,"# after `bash -c`, `sh -c`, `env -S`, `eval` or `npx -c`/`npm exec -c`, a",rust-27
 embedded,hooks/block-local-tests.sh,"# xargs, find -exec, npx, npm exec, pnpm dlx, yarn, bunx, bash -c or eval.",rust-27
@@ -106,9 +110,10 @@ embedded,tests/e2e/us-110-pm-promise-outcomes.sh,"HOME=""$CAREERBREW_CLIENT_HOME
 embedded,tests/e2e/us-110-pm-promise-outcomes.sh,"cb work promise stats --days 7 --json | ""$ROOT/.venv/bin/python"" -c '",rust-27
 embedded,tests/e2e/us-110-pm-promise-outcomes.sh,"proposal=""$(printf '%s' ""$out"" | ""$ROOT/.venv/bin/python"" -c '",rust-27
 embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import json,sys; p=json.load(sys.stdin); assert p[""max_week_hours""] <= 8, p[""max_week_hours""]; assert p[""change_pct""][""weeks""] < -60' <<<""$plan"" || fail ""a plan week is over 8 h, or the plan is not 3x faster""",rust-27
+embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import json,sys; assert not any(i[""id""].startswith(""week-"") for i in json.load(sys.stdin)[""done""])' <<<""$summary"" || fail ""an unlogged plan week appears in Done""",rust-27
+embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import datetime as d,json; start=d.date(2027,1,4); print(json.dumps({""version"":1,""companies"":[],""weeks"":[{""week"":i+1,""date"":(start+d.timedelta(weeks=i)).isoformat(),""hours"":4 if i<8 else 3,""main"":""strategy-text-canary""} for i in range(34)]}))' | data_write out/reports/job-switch-2026-12-01.json",rust-27
 embedded,tests/e2e/us-18-prep.sh,"ids=""$(cb prep check Amazon --json | python3 -c 'import json,sys; g=json.load(sys.stdin)[""gaps""]; print("","".join(x[""id""] for x in g if not x.get(""auto"")))')""",rust-27
 embedded,tests/e2e/us-18-prep.sh,"python3 - ""$json"" <<'PY' || fail ""story bank and behavioral readiness are measured automatically""",rust-27
-embedded,tests/e2e/us-20-linkedin-import.sh,"python3 - ""$SCRATCH/export.zip"" <<'PY'",rust-27
 embedded,tests/e2e/us-23-day-watch.sh,"python3 - ""$st"" <<'PY' || fail ""cycle stays under 500 ms CPU and 120 MB""",rust-27
 embedded,tests/e2e/us-23-day-watch.sh,"uv run python - ""$SCRATCH/plugin-results"" <<'RESULT_TIMES'",rust-27
 embedded,tests/e2e/us-23-day-watch.sh,"uv run python - ""$out"" <<'RESULT_ORDER'",rust-27
@@ -173,6 +178,11 @@ npm-script,web/package.json,"typecheck",rust-27
 npm-script,web/package.json,"visual",rust-27
 npm-script,web/package.json,"visual:update",rust-27
 pyproject-script,pyproject.toml,"careerbrew",rust-26
+embedded,tests/e2e/us-126-career-ops.sh,"cat >""$FAKE/node"" <<'SH'",rust-27
+embedded,tests/e2e/us-129-proof-store.sh,"ID=""$(cb work proofs list --role led --json | ""$ROOT/.venv/bin/python"" -c 'import json, sys; print(json.load(sys.stdin)[""proofs""][0][""id""])')""",rust-27
+workflow-run,.github/workflows/career-ops-drift.yml,"run: uv sync --locked",rust-27
+workflow-run,.github/workflows/career-ops-drift.yml,"run: |",rust-27
+workflow-run,.github/workflows/ci.yml,"run: cargo test --locked -p careerbrew-xtask --test resources",rust-27
 workflow-run,.github/workflows/ci.yml,"run: |",rust-27
 workflow-run,.github/workflows/ci.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: git show-ref --verify --quiet refs/heads/main || git branch main origin/main",rust-27

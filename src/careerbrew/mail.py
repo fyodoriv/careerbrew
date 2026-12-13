@@ -14,8 +14,8 @@ off corporate machines: on a corporate-role machine only corporate/any
 accounts are read.
 
 Uses:
-- job hunt: LinkedIn job-alert emails become postings (jobs/linkedin.py), and
-  recruiter or interview emails become suggested application updates;
+- job hunt: recruiter or interview emails become suggested application
+  updates (career-ops reads job alerts; LinkedIn mail is only counted);
 - work: nothing is stored beyond counts (the day watcher uses calendar facts).
 Sources: knowledge/research/api-notes.md sections 9-11.
 """
@@ -64,7 +64,7 @@ def graph(acc: dict[str, Any], days: int) -> list[Message]:
     url = f"{api}/me/messages?$select=id,internetMessageId,from,subject,receivedDateTime&$top=100&$orderby=receivedDateTime%20desc&$filter=receivedDateTime%20ge%20{since}"
     data = connectors.http_json(url, {"Authorization": f"Bearer {tok}"})
     return [
-        Message(m.get("internetMessageId") or m["id"], ((m.get("from") or {}).get("emailAddress") or {}).get("address", "").lower(), m.get("subject", ""), m.get("receivedDateTime", ""), acc.get("name", "graph"))
+        Message(m.get("internetMessageId") or m["id"], (((m.get("from") or {}).get("emailAddress") or {}).get("address") or "").lower(), m.get("subject") or "", m.get("receivedDateTime") or "", acc.get("name", "graph"))
         for m in data.get("value", [])
     ]
 
@@ -84,7 +84,7 @@ def jmap(acc: dict[str, Any], days: int) -> list[Message]:
     }
     resp = connectors.http_json(api_url, hdr, body=req)
     got = next((r[1] for r in resp.get("methodResponses", []) if r[0] == "Email/get"), {"list": []})
-    return [Message((m.get("messageId") or [m["id"]])[0], ((m.get("from") or [{}])[0].get("email") or "").lower(), m.get("subject", ""), m.get("receivedAt", ""), acc.get("name", "jmap")) for m in got.get("list", [])]
+    return [Message((m.get("messageId") or [m["id"]])[0], ((m.get("from") or [{}])[0].get("email") or "").lower(), m.get("subject") or "", m.get("receivedAt") or "", acc.get("name", "jmap")) for m in got.get("list", [])]
 
 
 ImapFactory = Callable[[str, int], Any]
@@ -149,14 +149,17 @@ def fetch(days: int = 7) -> tuple[list[Message], list[str]]:
     return out, errors
 
 
-def classify(msgs: list[Message]) -> dict[str, list[Message]]:
-    from .jobs import linkedin
+# LinkedIn's own senders: its job alerts and its application notices stay apart from interview mail.
+ALERT_SENDERS = {"jobalerts-noreply@linkedin.com"}
+APPLICATION_SENDERS = {"jobs-noreply@linkedin.com"}
 
+
+def classify(msgs: list[Message]) -> dict[str, list[Message]]:
     out: dict[str, list[Message]] = {"linkedin_alert": [], "linkedin_application": [], "interview": [], "other": []}
     for m in msgs:
-        if m.sender in linkedin.ALERT_SENDERS:
+        if m.sender in ALERT_SENDERS:
             out["linkedin_alert"].append(m)
-        elif m.sender in linkedin.APPLICATION_SENDERS:
+        elif m.sender in APPLICATION_SENDERS:
             out["linkedin_application"].append(m)
         elif INTERVIEW.search(m.subject):
             out["interview"].append(m)

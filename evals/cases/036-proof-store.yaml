@@ -1,0 +1,34 @@
+id: proof-store-judge-pass-saves-its-proofs
+suite: regression
+skill: careerbrew-work-companion
+should: act
+input: "The judge just passed all three claims in my monthly update. Keep those proofs so we do not have to judge them again next month."
+expect:
+  - "Writes the passed claims to a file with their status, role, date or window and sources (url, fetched_at, snapshot)"
+  - "Runs `careerbrew work proofs save --file <file> --verdict pass` with the judge round, and does not put a claim in the command line"
+  - "Relays the added, merged and unchanged counts"
+---
+id: proof-store-reads-before-judging-again
+suite: regression
+skill: careerbrew-work-companion
+should: act
+input: "Draft my promotion case from what we already proved."
+expect:
+  - "Runs `careerbrew work proofs view promo` before it collects or judges any evidence again"
+  - "Uses only judged proofs (verdict pass) and judges again only what the store lacks"
+---
+id: proof-store-correction-keeps-history
+suite: regression
+skill: careerbrew-work-companion
+should: act
+input: "That parser proof says I led it. Sam and I co-led it, fix that."
+expect:
+  - "Runs `careerbrew work proofs correct <id> --field role --value co-led` with a --reason"
+  - "Does not delete the proof or edit the store's files"
+---
+id: cli-work-proofs-list-empty
+suite: regression
+skill: careerbrew-work-companion
+should: act
+cli: ["work", "proofs", "list"]
+expect_regex: "proofs: 0"

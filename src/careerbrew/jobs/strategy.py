@@ -4,16 +4,15 @@ The constraint: each company gives you one real interview loop per season
 (typical cooldown 6–12 months). So the order of applications matters more
 than their count. The model:
 
-1. Tier the filtered postings by Want (the user's rating wins over the
-   proposed score). One company sits in exactly one tier: its best posting.
-   - dream: top 20% by Want (at least 1), or rated 5
+1. Tier the career-ops evaluation reports by their 1-5 score (careerbrew
+   does not score jobs; career-ops does, docs/career-ops.md). One company
+   sits in exactly one tier: its best report. `want` is the score x 20.
+   - dream: top 20% by score (at least 1)
    - target: next 40%
    - practice: the rest — real loops at companies you would accept but do
-     not dream of. Prefer practice companies whose skills overlap the dream
-     set, so practice transfers.
-2. Skill gaps: skills that dream and target postings ask for, weighted by
-   Want, that the profile rates below 3 (of 5) or lacks. They become tutor
-   items (tutor.engine.add_gap_items).
+     not dream of.
+2. Skill gaps come from career-ops's upskill mode (careerbrew-study-plan
+   turns them into cards); the strategy keeps an empty `skill_gaps` list.
 3. Gates (pre-registered, checked by `careerbrew review`):
    - start practice applications when readiness >= 0.5 on the core topics;
    - move to target companies after >= 3 practice loops with a pass rate
@@ -27,14 +26,16 @@ than their count. The model:
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+import re
+import shlex
+from collections import defaultdict
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
 from .. import calendar, events, paths, store
 from ..tutor import engine as tutor
-from . import criteria, sources, want
+from . import career_ops
 
 CORE_TOPICS = ["data structures", "system design", "behavioral"]
 GATES = {"practice": 0.5, "target": 0.7, "dream": 0.8, "pass_rate": 0.5, "min_practice_loops": 3}
@@ -47,6 +48,8 @@ def applications_path():
 
 
 def log_application(company: str, tier: str, stage: str) -> None:
+    if tier not in TIERS:
+        raise ValueError(f"tier must be one of {', '.join(TIERS)}")
     if stage not in STAGES:
         raise ValueError(f"stage must be one of {STAGES}")
     store.append_jsonl(applications_path(), [{"company": company, "tier": tier, "stage": stage, "at": calendar.now_utc().isoformat(timespec="seconds"), "origin": "user"}])
@@ -56,25 +59,52 @@ def log_application(company: str, tier: str, stage: str) -> None:
 COOLDOWN_DAYS = 365  # reapply cooldowns are 6-12 months (rule one-loop-per-season); use the long end
 
 
-def used_companies(at: datetime | None = None) -> set[str]:
-    """Companies (casefolded) whose loop is spent: any stage past `applied` within the cooldown."""
+_LEGAL = re.compile(r"[\s,]+(?:inc|incorporated|llc|ltd|limited|corp|corporation|co|company|gmbh|ag|sa|plc|bv|oy|ab|pty)\.?$")
+
+
+def company_key(name: str) -> str:
+    """One company under every spelling: casefolded, spaces folded, a trailing legal form dropped ("Acme Inc." is "acme")."""
+    key = " ".join(str(name).casefold().split()).rstrip(".")
+    while (short := _LEGAL.sub("", key).rstrip(" ,.")) and short != key:
+        key = short
+    return key
+
+
+def application_rows() -> list[dict[str, Any]]:
+    """Every application stage row (issue 715): career-ops's tracker, the source of truth, and `jobs log`
+    (history, and companies with no career-ops report). A tracker row with a report takes the report's
+    company name, so it joins the openings by report number; other rows join by `company_key`."""
+    rows = list(store.read_jsonl(applications_path()))  # as logged: each reader checks its own fields
+    tracked = career_ops.applications()
+    if tracked:
+        names = {r["id"]: r["company"] for r in career_ops.reports()}
+        picks = chosen()
+        for r in tracked:
+            rows.append({"company": names.get(r["report"]) or r["company"], "tier": picks.get(r["report"]), "stage": r["stage"], "at": r["at"], "origin": "career-ops", "report": r["report"]})
+    return rows
+
+
+def used_companies(at: datetime | None = None, rows: list[dict[str, Any]] | None = None) -> set[str]:
+    """Companies (by `company_key`) whose loop is spent: any stage past `applied` within the cooldown."""
     at = at or calendar.now_utc()
     since = (at - timedelta(days=COOLDOWN_DAYS)).isoformat()
     out: set[str] = set()
-    for row in store.read_jsonl(applications_path()):
+    for row in application_rows() if rows is None else rows:
         when = str(row.get("at") or "")
         if row["stage"] != "applied" and when and when >= since[: len(when)]:  # no date: never block forever
-            out.add(row["company"].casefold())
+            out.add(company_key(row["company"]))
     return out
 
 
-def pass_rates() -> dict[str, dict[str, float]]:
+def pass_rates(rows: list[dict[str, Any]] | None = None) -> dict[str, dict[str, float]]:
     """Per tier: loops (companies past 'applied') and pass rate (reached onsite or offer)."""
     latest: dict[str, dict[str, Any]] = {}
     reached: dict[str, set[str]] = defaultdict(set)
-    for row in store.read_jsonl(applications_path()):
-        latest[row["company"]] = row
-        reached[row["company"]].add(row["stage"])
+    for row in application_rows() if rows is None else rows:
+        key = company_key(row["company"])
+        if row.get("tier") or key not in latest:  # a tracker row with no chosen tier keeps the logged tier
+            latest[key] = row
+        reached[key].add(row["stage"])
     out: dict[str, dict[str, float]] = {}
     for tier in BASE_P_OFFER:
         comps = [c for c, r in latest.items() if r["tier"] == tier and reached[c] - {"applied"}]
@@ -96,84 +126,61 @@ def chosen() -> dict[str, str]:
 
 
 def choose(posting_id: str, tier: str) -> dict[str, str]:
+    """Choose a career-ops report (its number, padding ignored) as a dream, target or practice job."""
     if tier not in TIERS:
         raise ValueError(f"tier must be one of {', '.join(TIERS)}")
-    if posting_id not in {p.id for p in sources.load()}:
-        raise KeyError(f"unknown posting {posting_id} (see `careerbrew jobs list`)")
-    data = {**chosen(), posting_id: tier}
+    rid = career_ops.report_id(posting_id)
+    if rid not in {r["id"] for r in career_ops.reports()}:
+        raise KeyError(f"unknown career-ops report {posting_id} (evaluate the job first: `careerbrew ops mode oferta`)")
+    data = {**chosen(), rid: tier}
     store.write_json(_chosen_path(), data)
     events.emit("jobs.choose", tier=tier, status="ok")
     return data
 
 
 def unchoose(posting_id: str) -> dict[str, str]:
-    data = {k: v for k, v in chosen().items() if k != posting_id}
+    rid = career_ops.report_id(posting_id)
+    data = {k: v for k, v in chosen().items() if k != rid}
     store.write_json(_chosen_path(), data)
     return data
 
 
+def report_rows() -> list[dict[str, Any]]:
+    """Scored career-ops reports as strategy rows; `posting_id` is the report number."""
+    return [{"company": r["company"], "posting_id": r["id"], "title": r["role"], "want": round(r["score"] * 20.0, 1), "skills": [], "url": r["url"]} for r in career_ops.reports() if r["score"] is not None]
+
+
 def build() -> dict[str, Any]:
-    prof = want.profile()
-    crit = criteria.load()
-    kept, rejected = criteria.apply(sources.load(), crit)
-    w = want.weights()
-    rated = want.ratings()
-    used = used_companies()
-    best: dict[str, tuple[float, sources.Posting, dict[str, float]]] = {}
+    apps = application_rows()
+    used = used_companies(rows=apps)
+    best: dict[str, dict[str, Any]] = {}
+    by_id: dict[str, dict[str, Any]] = {}
     used_names: set[str] = set()
-    for p in kept:
-        key = p.company.casefold()
+    for row in report_rows():
+        by_id[row["posting_id"]] = row
+        key = company_key(row["company"])
         if key in used:
-            used_names.add(p.company)
+            used_names.add(row["company"])
             continue
-        s, f = want.score(p, w, prof, crit)
-        eff = rated[p.id] * 20.0 if p.id in rated else s
-        if key not in best or eff > best[key][0]:
-            best[key] = (eff, p, f)
-    ranked = sorted(best.values(), key=lambda t: -t[0])
+        if key not in best or row["want"] > best[key]["want"]:
+            best[key] = row
+    ranked = sorted(best.values(), key=lambda r: -r["want"])
     n = len(ranked)
     n_dream = max(1, round(n * 0.2)) if n else 0
     n_target = round(n * 0.4)
-    # careerbrew only suggests; a posting enters a tier when the owner chooses it.
+    # careerbrew only suggests; a report enters a tier when the owner chooses it.
     picks = chosen()
     suggested: dict[str, list[dict[str, Any]]] = {t: [] for t in TIERS}
     tiers: dict[str, list[dict[str, Any]]] = {t: [] for t in TIERS}
-    for i, (eff, p, _f) in enumerate(ranked):
-        if p.tier_hint in TIERS:
-            tier = p.tier_hint
-        elif i < n_dream:
-            tier = "dream"
-        elif i < n_dream + n_target:
-            tier = "target"
-        else:
-            tier = "practice"
-        row = {"company": p.company, "posting_id": p.id, "title": p.title, "want": round(eff, 1), "skills": p.skills, "url": p.url}
-        suggested[tier].append(row)
-    by_id = {p.id: (eff, p) for eff, p, _f in ranked} | {p.id: (want.score(p, w, prof, crit)[0], p) for p in kept if p.id in picks}
+    for i, row in enumerate(ranked):
+        tier = "dream" if i < n_dream else "target" if i < n_dream + n_target else "practice"
+        suggested[tier].append(dict(row))
     for pid, tier in picks.items():
-        if pid in by_id and by_id[pid][1].company.casefold() not in used:
-            eff, p = by_id[pid]
-            tiers[tier].append({"company": p.company, "posting_id": p.id, "title": p.title, "want": round(rated[p.id] * 20.0 if p.id in rated else eff, 1), "skills": p.skills, "url": p.url, "chosen": True})
-    basis = tiers if any(tiers.values()) else suggested  # learn for the chosen jobs, or for the suggestions until the owner chooses
-
-    for group in (tiers, suggested):
-        dream_skills = Counter(s for row in group["dream"] for s in row["skills"])
-        for row in group["practice"]:
-            row["transfer"] = round(sum(dream_skills[s] for s in row["skills"]) / (sum(dream_skills.values()) or 1), 3)
-        group["practice"].sort(key=lambda r: (-r["transfer"], -r["want"]))
-
-    have = {k.lower(): int(v) for k, v in (prof.get("skills") or {}).items()}
-    demand: Counter[str] = Counter()
-    for tier in ("dream", "target"):
-        for row in basis[tier]:
-            for s in row["skills"]:
-                demand[s] += row["want"]
-    gaps = [(s, round(v, 1)) for s, v in demand.most_common() if have.get(s.lower(), 0) < 3][:8]
-    gap_skills = [s for s, _ in gaps]
-    tutor.add_gap_items(gap_skills)
-
-    ready = tutor.readiness(CORE_TOPICS + gap_skills)
-    rates = pass_rates()
+        if pid in by_id and company_key(by_id[pid]["company"]) not in used:
+            tiers[tier].append({**by_id[pid], "chosen": True})
+    gaps: list[tuple[str, float]] = []
+    ready = tutor.readiness(CORE_TOPICS)
+    rates = pass_rates(apps)
     for group in (tiers, suggested):
         for tier, rows in group.items():
             p_base = BASE_P_OFFER[tier]
@@ -188,19 +195,24 @@ def build() -> dict[str, Any]:
         phase = "practice"
     else:
         phase = "learn"
+    stale_ids = sorted(picks.keys() - by_id.keys())
+    steps = _steps(phase, ready, gaps, tiers)
+    if stale_ids:
+        commands = ", ".join(f"`careerbrew jobs unchoose {shlex.quote(pid)}`" for pid in stale_ids)
+        steps.append(f"Saved choices without a scored report: {len(stale_ids)}. To remove them, run {commands}.")
     plan = {
         "generated_at": calendar.now_utc().isoformat(timespec="seconds"),
         "phase": phase,
         "readiness": ready,
         "gates": GATES,
         "pass_rates": rates,
-        "filtered_out": dict(rejected),
         "tiers": tiers,
         "suggested": suggested,
-        "chosen": len(picks),
+        "chosen": len(picks) - len(stale_ids),
+        "stale": len(stale_ids),
         "skill_gaps": gaps,
         "used_this_season": sorted(used_names),
-        "steps": _steps(phase, ready, gaps, tiers),
+        "steps": steps,
     }
     store.write_json(paths.sub("jobs", "strategy.json"), plan)
     paths.sub("out", "strategy.md").write_text(render(plan), encoding="utf-8")
@@ -209,17 +221,17 @@ def build() -> dict[str, Any]:
 
 
 def _steps(phase: str, ready: float, gaps: Sequence[tuple[str, float]], tiers: dict[str, list[dict[str, Any]]]) -> list[str]:
-    gap_names = ", ".join(s for s, _ in gaps[:4]) or "none"
+    gap_names = ", ".join(s for s, _ in gaps[:4]) or "the core topics; career-ops upskill names role gaps"
     steps = [
         f"Learn: close the top skill gaps ({gap_names}) with `careerbrew drill` daily until readiness >= {GATES['practice']:.0%} (now {ready:.0%}).",
-        f"Practice: apply to {min(5, len(tiers['practice']))} practice companies, best skill transfer first; log each stage with `careerbrew jobs log`.",
+        f"Practice: apply to {min(5, len(tiers['practice']))} practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).",
         f"Target: after >= {GATES['min_practice_loops']} practice loops with pass rate >= {GATES['pass_rate']:.0%} and readiness >= {GATES['target']:.0%}, apply to target companies by expected value.",
         f"Dream: only when readiness >= {GATES['dream']:.0%} and target pass rate >= {GATES['pass_rate']:.0%}. One loop per company per season; do not spend it early.",
     ]
     order = ["learn", "practice", "target", "dream"]
     out = [("NOW → " if order[i] == phase else "") + s for i, s in enumerate(steps)]
     if not any(tiers.values()):
-        out.insert(0, "First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <posting id> dream|target|practice` (or Job hunt in the web app).")
+        out.insert(0, "First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).")
     return out
 
 
@@ -232,16 +244,16 @@ def render(plan: dict[str, Any]) -> str:
         "## Steps",
         *[f"{i + 1}. {s}" for i, s in enumerate(plan["steps"])],
         "",
-        "## Skill gaps (weighted by Want)",
+        "## Skill gaps",
         *([f"- {s} ({v})" for s, v in plan["skill_gaps"]] or ["- none"]),
     ]
     for tier in ("dream", "target", "practice"):
-        lines += ["", f"## {tier.title()} companies (your choice)", "", "| Company | Role | Want | P(offer) | EV |", "|---|---|---|---|---|"]
+        lines += ["", f"## {tier.title()} companies (your choice)", "", "| Company | Role | Score x 20 | P(offer) | EV |", "|---|---|---|---|---|"]
         for r in sorted(plan["tiers"][tier], key=lambda r: -r["ev"]):
             lines.append(f"| {r['company']} | {r['title']} | {r['want']} | {r['p_offer']:.0%} | {r['ev']} |")
         if not plan["tiers"][tier]:
             lines.append("| none chosen | | | | |")
-    lines += ["", "## Suggestions (not chosen: choose with `careerbrew jobs choose <posting id> <tier>`)", "", "| Suggested tier | Company | Role | Posting | Want |", "|---|---|---|---|---|"]
+    lines += ["", "## Suggestions (not chosen: choose with `careerbrew jobs choose <report number> <tier>`)", "", "| Suggested tier | Company | Role | Report | Score x 20 |", "|---|---|---|---|---|"]
     for tier in ("dream", "target", "practice"):
         for r in plan.get("suggested", {}).get(tier, []):
             lines.append(f"| {tier} | {r['company']} | {r['title']} | `{r['posting_id']}` | {r['want']} |")

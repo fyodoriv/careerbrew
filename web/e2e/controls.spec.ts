@@ -128,7 +128,7 @@ const STEPS: Record<string, Record<string, unknown>> = {
   card: { kind: "card", title: card.question, why: "due cards first", card },
   validate: { kind: "validate", title: `Check your card: ${card.question}`, why: "cards you wrote are checked once", card },
   approve: { kind: "approve", title: "Approve or reject: publish the notes", why: "an agent is waiting", approval: { id: "inventory-approval", title: "publish the notes", detail: "Publish the notes.", by: "agent", at: `${STARTED}`, status: "pending", note: "" } },
-  resume: { kind: "resume", title: "Send your resume to Northwind", why: "you chose this job", job: { company: "Northwind", title: "Engineer", want: 5, p_offer: 0.2, ev: 1, url: "https://careers.example.com/1", posting_id: "inventory-job" }, checklist: ["Open the posting."] },
+  resume: { kind: "resume", tier: "target", title: "Send your resume to Northwind", why: "you chose this job", job: { company: "Northwind", title: "Engineer", want: 5, p_offer: 0.2, ev: 1, url: "https://careers.example.com/1", posting_id: "inventory-job" }, checklist: ["Open the posting."] },
   mistake: { kind: "mistake", title: "This mistake repeated", why: "repeated mistakes first", mistake: { at: STARTED, source: "lesson:arrays", pattern: "arrays", kind: "concept", detail: "not yet confident", tip: "Explain it in your own words.", repeat: true } },
 };
 
@@ -236,8 +236,8 @@ const VISITS: Visit[] = [
   },
   { view: "Interviews", state: "as seeded", hash: "interviews", ready: heading(/Shared patterns across/), personal: true },
   {
-    view: "Interviews", state: "recording, then a graded voice answer", hash: "interviews", ready: heading(/Shared patterns across/), personal: true,
-    before: (_page, ctx) => ctx.answer("**/api/drill/voice", { transcript: "a test answer", source: "audio", row: { met: [], missed: [], score: 0, rating: "again" }, feedback: ["Score 0%"] }),
+    view: "Interviews", state: "recording, then a proposed voice grade", hash: "interviews", ready: heading(/Shared patterns across/), personal: true,
+    before: (_page, ctx) => ctx.answer("**/api/drill/voice", { transcript: "a test answer", source: "audio", item: "x", met: [], missed: [], recorded: false, feedback: [] }),
     after: async (page, snap) => {
       await page.getByRole("button", { name: "Record answer" }).click();
       await expect(page.getByRole("button", { name: "Stop and grade" })).toBeVisible();
