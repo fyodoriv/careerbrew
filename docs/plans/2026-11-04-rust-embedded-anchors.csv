@@ -34,7 +34,6 @@ tests/e2e/us-107-project-sessions.sh,rust-27,"uv run python - ""$SCRATCH/sent-pm
 tests/e2e/us-107-project-sessions.sh,rust-27,"uv run python - ""$out"" <<'PM_COVERAGE'"
 tests/e2e/us-18-prep.sh,rust-27,"ids=""$(cb prep check Amazon --json | python3 -c 'import json,sys; g=json.load(sys.stdin)[""gaps""]; print("","".join(x[""id""] for x in g if not x.get(""auto"")))')"""
 tests/e2e/us-18-prep.sh,rust-27,"python3 - ""$json"" <<'PY' || fail ""story bank and behavioral readiness are measured automatically"""
-tests/e2e/us-20-linkedin-import.sh,rust-27,"python3 - ""$SCRATCH/export.zip"" <<'PY'"
 tests/e2e/us-23-day-watch.sh,rust-27,"python3 - ""$st"" <<'PY' || fail ""cycle stays under 500 ms CPU and 120 MB"""
 tests/e2e/us-23-day-watch.sh,rust-27,"uv run python - ""$SCRATCH/plugin-results"" <<'RESULT_TIMES'"
 tests/e2e/us-23-day-watch.sh,rust-27,"uv run python - ""$out"" <<'RESULT_ORDER'"

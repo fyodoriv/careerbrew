@@ -45,6 +45,13 @@ pub const COMMANDS: &[&str] = &[
     "plugin.remove",
 ];
 
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-07",
+    commands: COMMANDS,
+    run,
+};
+
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
@@ -311,7 +318,7 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
     let next = if corporate {
         "next: set name and employer with `careerbrew data set profile.yaml --name '<name>' --employer '<employer>'`, then follow docs/corporate-machine.md"
     } else {
-        "next: `careerbrew data edit profile.yaml` (also jobs/criteria.yaml, jobs/sources.yaml), then `careerbrew jobs scan`"
+        "next: `careerbrew data edit profile.yaml`, then `careerbrew ops install` to scan and evaluate jobs with career-ops"
     };
     let list = if created.is_empty() {
         "none (all present)".to_owned()

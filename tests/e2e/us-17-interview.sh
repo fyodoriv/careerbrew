@@ -12,10 +12,12 @@ expect "$out" "- Avoid:" "traps listed"
 expect "$out" "They evaluate:" "evaluation criteria listed"
 expect "$out" "## Sources" "sources listed"
 expect "$out" "https://" "source URLs"
+refute "$(cb interview Stripe)" "partial" "a loop with every kind of round is not partial"
+expect "$(cb interview GitLab)" "partial sourced company loop" "a loop with no sourced system design round is partial"
+expect "$(cb interview GitLab --show)" "Partial loop: the sources name no system design round." "the guide labels the partial loop"
 out="$(cb interview "Tiny Unknown Startup")"
 expect "$out" "shared default loop" "error case: unknown company falls back to the default loop, marked as such"
 expect "$(cb interview "Tiny Unknown Startup" --level 1 --show)" "Recruiter screen" "default loop has the shared steps"
 seed_jobs
-cb jobs scan >/dev/null
 expect "$(cb jobs interview-gaps)" "research next:" "pipeline companies without a loop are listed"
 echo "ok US-17 interview"

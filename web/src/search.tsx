@@ -15,7 +15,6 @@ const RATE_NAMES: Record<string, string> = { "applied-to-screen": "Applied → s
 const STATUS_NAMES: Record<string, string> = { "on-track": "On track", watch: "Watch", pivot: "Pivot", offer: "Offer" };
 
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? "–" : `${Math.round(v * 100)}%`);
-const money = (n: number | null) => (n === null ? "" : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 const days = (n: number) => (n === 0 ? "today" : n > 0 ? `in ${n} day${n === 1 ? "" : "s"}` : `${-n} day${n === -1 ? "" : "s"} ago`);
 
 // The job switch (careerbrew.jobs.center.switch): companies ranked by goal fit, the Canada gate, and the study plan.
@@ -225,6 +224,19 @@ function ActionLine({ a }: { a: SearchAction }) {
   );
 }
 
+function OpeningsTable({ rows }: { rows: JobSearch["openings"]["rows"] }) {
+  const showWhere = rows.some((row) => row.where);
+  const showPay = rows.some((row) => row.advertised_comp);
+  return (
+    <DataTable>
+      <thead><tr><th className="num">Score / 100</th><th>Company</th><th>Role</th>{showWhere && <th>Where</th>}{showPay && <th>Pay</th>}<th>Source</th></tr></thead>
+      <tbody>{rows.map((r) => (
+        <tr key={r.id}><td className="num">{r.want}</td><td>{r.company}{r.chosen && <span className="tag"> {r.chosen}</span>}{r.spent && <span className="muted small"> (spent this season)</span>}</td><td><a href={r.url} rel="noreferrer noopener" target="_blank">{r.title}</a></td>{showWhere && <td>{r.where || "–"}</td>}{showPay && <td>{r.advertised_comp || "–"}</td>}<td className="muted">{r.source}</td></tr>
+      ))}</tbody>
+    </DataTable>
+  );
+}
+
 export function JobSearchView() {
   const q = useData(api.jobSearch);
   return (
@@ -298,15 +310,10 @@ export function JobSearchView() {
           <Section title="Latest openings" block="search-openings" action={<span className="count">{d.openings.total}</span>}>
             {d.openings.rows.length ? (
               <>
-                <p className="muted small">From your last scan{d.openings.scanned ? ` on ${friendlyDay(d.openings.scanned)}` : ""}, that pass your criteria. Best Want first. {Object.entries(d.openings.by_source).map(([s, n]) => `${s} ${n}`).join(" · ")}</p>
-                <DataTable>
-                  <thead><tr><th className="num">Want</th><th>Company</th><th>Role</th><th>Where</th><th>Pay</th><th>Source</th></tr></thead>
-                  <tbody>{d.openings.rows.map((r) => (
-                    <tr key={r.id}><td className="num">{r.want}</td><td>{r.company}{r.chosen && <span className="tag"> {r.chosen}</span>}{r.spent && <span className="muted small"> (spent this season)</span>}</td><td><a href={r.url} rel="noreferrer noopener" target="_blank">{r.title}</a></td><td>{[r.remote ? "remote" : "", r.where].filter(Boolean).join(", ")}</td><td>{r.pay ? [money(r.pay[0]), money(r.pay[1])].filter(Boolean).join("–") : ""}</td><td className="muted">{r.source}</td></tr>
-                  ))}</tbody>
-                </DataTable>
+                <p className="muted small">From your career-ops reports{d.openings.scanned ? `, the newest on ${friendlyDay(d.openings.scanned)}` : ""}. Best score first. {Object.entries(d.openings.by_source).map(([s, n]) => `${s} ${n}`).join(" · ")}</p>
+                <OpeningsTable rows={d.openings.rows} />
               </>
-            ) : <Empty>No openings yet: run <code>careerbrew jobs scan</code>.</Empty>}
+            ) : <Empty>No openings yet: run <code>careerbrew ops run scan</code>, then evaluate the best ones with career-ops.</Empty>}
           </Section>
           <Section title="This week's job news" block="search-news" action={d.news ? <span className="count">{friendlyDay(d.news.date)}</span> : undefined}>
             {d.news ? (

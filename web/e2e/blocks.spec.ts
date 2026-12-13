@@ -16,7 +16,7 @@ const VIEWS = [
   { id: "goals", name: "Goals", ready: /The nearest goal still ahead/ },
   { id: "week", name: "Week", ready: /Mon/ },
   { id: "search", name: "Command center", ready: "Target and timeline" },
-  { id: "jobs", name: "Job hunt", ready: /Postings that pass your criteria/ },
+  { id: "jobs", name: "Job hunt", ready: /Dream companies/ },
   { id: "interviews", name: "Interviews", ready: /Typical order/ },
   { id: "practice", name: "Practice", ready: /Due now/ },
   { id: "library", name: "Library", ready: /How to/ },
