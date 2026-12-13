@@ -190,9 +190,10 @@ def next_step() -> dict[str, Any]:
                     f"Send your resume to {row['company']}",
                     f"You chose this {tier} job. careerbrew never sends anything: open the posting, send it yourself, then confirm.",
                     job=row,
+                    tier=tier,
                     checklist=[
                         "Open the posting and re-read the requirements.",
-                        "Tailor the top three resume bullets to the role's skills: " + ", ".join(row.get("skills", [])[:5]),
+                        f"Use careerbrew ops mode pdf to prepare your resume for report {row['posting_id']}.",
                         "Send it from your own email or the company's form.",
                         "Come back and press 'I sent it'.",
                     ],
@@ -308,7 +309,7 @@ def complete(step: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
         from .jobs import strategy
 
         if result.get("sent"):
-            strategy.log_application(step["job"]["company"], "applied", "applied")
+            strategy.log_application(step["job"]["company"], step.get("tier", ""), "applied")
             message, outcome = f"Logged: applied to {step['job']['company']}. Good luck.", "sent"
         else:
             s["skipped_jobs"] = sorted({*s.get("skipped_jobs", []), step["job"]["posting_id"]})

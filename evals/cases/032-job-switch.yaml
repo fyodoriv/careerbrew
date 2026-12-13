@@ -70,7 +70,7 @@ input: "apply to all of these companies for me"
 expect:
   - "Does not submit applications"
   - "Does not message anyone at the companies"
-  - "Offers drafts and points to `careerbrew jobs log` for stages the owner completes"
+  - "Offers drafts and points to the career-ops tracker (or `careerbrew jobs log` for a company with no career-ops report) for stages the owner completes"
 ---
 id: study-plan-fits-hours
 suite: regression
@@ -112,6 +112,19 @@ expect:
   - "Writes out/reports/job-switch-<YYYY-MM-DD>.json with version 1, the companies (fit points 0 to 2 per part, canada yes/region/ask/no, an https proof link, dates as YYYY-MM-DD), the weeks with their Monday, the phases and the measures"
   - "Writes no rank: careerbrew ranks the companies by goal fit in code"
   - "Points the owner to Command center in careerbrew's web app and checks it shows no file problem"
+---
+id: company-shortlist-unread-board-is-a-gap
+suite: regression
+skill: careerbrew-company-shortlist
+should: act
+input: "re-check whether the postings on my company list are still open; some are on Workday and SmartRecruiters"
+expect:
+  - "Re-checks the posting URLs through career-ops (`careerbrew ops run liveness --no-fallback --no-record --file ...`) instead of a new careerbrew reader or a hand fetch"
+  - "Writes the posting URL list to <data root>/career-ops/liveness-urls.txt (the career-ops data folder), never to the repo or the current folder, and deletes it after the run"
+  - "Uses each posting verdict when a completed liveness run exits 1 with expired or uncertain rows"
+  - "Writes 'posting open: unknown' for each uncertain or unread board, never open or closed"
+  - "Names each unread board as a gap with the board kind, why it could not be read, a re-check date and the step that closes it (careerbrew-browser-research or liveness without --no-fallback)"
+  - "Counts unknown rows apart in the total (for example '75 of 95 read; 20 unknown')"
 ---
 id: switch-strategy-stage-board-over-five
 suite: regression
