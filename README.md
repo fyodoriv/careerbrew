@@ -36,7 +36,7 @@ If careerbrew saves you time, you can [sponsor its author on GitHub](https://git
 - **Job search command center:** one private page with your target and its timeline, ranked target companies, the latest matching openings by source, this week's job news, your pipeline with pass rates, hours against your plan, and the next 3 actions.
 - **Job-switch strategy:** ask Claude "plan my job switch". It asks about your track, pay floor, where you may work, start date and hours, checks the track against the code you shipped this year, and recommends one strategy with a dated plan. The shortlist includes short quotes for pay and remote claims, plus a source log for each company. The study plan shows when each resource was checked (skills `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`).
 - **LinkedIn, read only:** On a corporate machine the server connects with zero tools. On your personal machine, ask Claude "search LinkedIn for remote staff roles". The `careerbrew-linkedin` MCP server runs a pinned [linkedin-mcp-server](https://github.com/stickerdaniel/linkedin-mcp-server) in a browser profile of its own; you sign in there once with `uv run python -m careerbrew.linkedin_mcp login`. It only reads (jobs, companies, people, your conversations): sending, connecting, applying and saving are refused, and no cookie is copied from your normal browser (skill `careerbrew-linkedin-search`, [decision 0011](docs/decisions/0011-linkedin-read-only-browser.md)).
-- **Job hunt:** career-ops scans job boards and scores each job; careerbrew turns the scores into tiers (dream, target, practice) and a season strategy.
+- **Job hunt:** career-ops scans job boards and scores each job; careerbrew turns the scores into tiers (dream, target, practice) and a season strategy. The strategy counts choices that match scored reports. For each unmatched choice, it shows the command to remove it.
 - **Interview prep:** spaced-repetition flashcards with public explanations, graded coding exercises, voice drills transcribed locally, readiness charts, and a teacher that plans each day toward your next goal.
 - **Promotion:** evidence from git, GitHub, and plugins; ladder matching; a promotion doc and chart; gaps by priority; each PM update graded against your next ladder level (`careerbrew day pm-grade`, for you only), and the same ladder grading ranks your plan; a public-safe LinkedIn block.
 - **Workday:** a day watcher, a daily log, and a PM update draft (Copy and Send). A work feed of Slack, PagerDuty, and Outlook asks, ranked projects (Active now), a day plan, and a week view.
@@ -257,7 +257,7 @@ uv run careerbrew report latest [--run review] [--json]   # the newest run page 
 uv run careerbrew goals set "Onsite at Datadog" --kind interview --company Datadog --date 2026-11-05   # only you set goals
 uv run careerbrew teach next           # teacher mode: the next step and why (best in the web app: Teach me)
 uv run careerbrew exercises list       # 150 coding exercises in the classic order, with your progress
-uv run careerbrew jobs choose <posting> target   # careerbrew suggests jobs; you choose them
+uv run careerbrew jobs choose 7 target   # choose career-ops report 7 for your target tier
 uv run careerbrew backup create        # encrypted, verified backup of private/
 uv run careerbrew config set backup_icloud true   # opt-in: also keep an encrypted copy in iCloud Drive/careerbrew
 uv run careerbrew data status          # encryption at rest: on, and how many files are sealed
