@@ -1,6 +1,7 @@
 """US-118: the private proof pack (`careerbrew work linkedin --pack`). Synthetic data and a synthetic plugin only."""
 
 import json
+import re
 
 import pytest
 
@@ -28,10 +29,10 @@ def _seed(home):
     )
 
 
-def _plugin(tmp_path, proofs_yaml: str):
+def _plugin(tmp_path, proofs_yaml: str, manifest_extra: str = ""):
     p = tmp_path / "plugin-proofs"
     p.mkdir()
-    (p / "careerbrew-plugin.yaml").write_text("name: proofs-demo\nversion: 1.0.0\nprovides:\n  proofs: proofs.yaml\nsensitive_terms: terms.txt\n")
+    (p / "careerbrew-plugin.yaml").write_text("name: proofs-demo\nversion: 1.0.0\nprovides:\n  proofs: proofs.yaml\nsensitive_terms: terms.txt\n" + manifest_extra)
     (p / "terms.txt").write_text(f"{INTERNAL}\n")
     (p / "proofs.yaml").write_text(proofs_yaml)
     plugins.add(str(p))
@@ -85,6 +86,20 @@ def test_a_suggestion_uses_only_kept_rows(home, tmp_path):
     assert s["headline"].startswith("Staff Software Engineer | ")
     assert s["bullets"] and all(b.endswith(".") for b in s["bullets"])
     assert INTERNAL not in s["about"] and "Recent results: " in s["about"] and "40%" in s["about"]
+
+
+def test_a_policy_that_forbids_public_metrics_keeps_every_number_out_of_the_pack(home, tmp_path):
+    """#787: `public_metrics: false` reaches the pack too: no metric, no digit or number word in any kept text."""
+    _seed(home)
+    _plugin(tmp_path, PLUGIN_ROWS, "policy:\n  public_metrics: false\n")
+    pack = proofs.build(role="Staff Software Engineer on a team of 12")
+    s = pack["suggestion"]
+    texts = [pack["role"], s["headline"], s["about"], *s["bullets"], *(r["text"] for r in pack["rows"])]
+    assert all(r["metric"] == "" for r in pack["rows"])
+    assert "Recent results" not in s["about"]
+    assert not re.search(r"\d", "\n".join(texts)), texts
+    assert not re.search(r"\b(four|twelve|million)\b", "\n".join(texts), re.IGNORECASE)
+    assert "Mentored engineers to promotion." in s["bullets"] and pack["role"] == "Staff Software Engineer on a team"
 
 
 def test_a_malformed_plugin_row_is_skipped_and_counted(home, tmp_path):
