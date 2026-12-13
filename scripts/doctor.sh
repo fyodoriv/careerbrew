@@ -98,7 +98,8 @@ ok "machine role: ${role:-personal (default)}"
 if [ "$role" = personal ]; then
   if command -v pdftotext >/dev/null 2>&1; then ok "pdftotext installed"
   else echo "note  pdftotext missing for PDF intake -> fix: brew install poppler"; fi
-  if summary="$(uv run --quiet careerbrew ops status --json 2>/dev/null | python3 -c '
+  # Status 1 reports unmet prerequisites and still supplies the three flags.
+  if summary="$( { uv run --quiet careerbrew ops status --json 2>/dev/null || [ "$?" -eq 1 ]; } | python3 -c '
 import json, sys
 status = json.load(sys.stdin)
 flags = {key: status[key] for key in ("installed", "head_matches", "node_ok")}

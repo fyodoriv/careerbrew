@@ -16,8 +16,12 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
     stale marker, and `careerbrew ops run` also sets `CAREER_OPS_ROOT`.
   - It refuses a checkout at any other commit, needs Node 22.13+ on 22.x or Node 23.4+, and
     turns off career-ops's community asks (`data/.community-asks/off`).
+- `careerbrew ops status` and `careerbrew ops status --json` exit 0 when the
+  pinned checkout is installed and Node is at least 22.13. They exit 1 when
+  any of these readiness checks fail.
 - **Runs every feature** of that release:
   - an npm script: `careerbrew ops run <script> [-- args]` (scan, tracker, liveness, pdf, doctor, …);
+    from the web Actions view (`ops.run`), the script's output shows in the run's output once it ends;
   - an agent mode: `careerbrew ops mode <name>` prints the prompt file an agent follows (oferta, deep, apply, interview-prep, patterns, calibrate, …).
 - **Adds extras on top**, named `extra:` in the manifest: rank results in the
   job-switch plan, put the pipeline next to the plan's measures, turn upskill
@@ -180,8 +184,10 @@ uv run careerbrew ops run liveness --no-fallback --no-record --file <data root>/
 ## Privacy
 
 career-ops writes plaintext files (CV, profile, reports, tracker) under
-`<data root>/career-ops`. careerbrew does not encrypt them and never syncs or
-backs them up to another place. They are gitignored like the rest of `private/`
+`<data root>/career-ops`. careerbrew does not encrypt them: `careerbrew data
+encrypt` skips the folder and `data status` does not count it, so career-ops
+keeps reading its files (issue #712). careerbrew never puts them in a sync
+bundle; its encrypted backups include them like the rest of the data root. They are gitignored like the rest of `private/`
 (docs/privacy.md, "Where data lives"). The posting re-check list
 (`liveness-urls.txt`) lives there too, only for the length of one check.
 career-ops itself calls job boards and

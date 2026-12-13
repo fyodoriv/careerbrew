@@ -97,11 +97,12 @@ def test_doctor_career_ops(tmp_path, version, role, pdf, status, node_ok):
     (binary / "python3").symlink_to(sys.executable)
     (tmp_path / "scripts/check-deployed-commands.py").write_text("print('ok    synthetic')")
     reply = json.dumps(dict(zip(("installed", "head_matches", "node_ok"), status), home="PRIVATE_CANARY")) if status else "unavailable"
+    status_code = int(not all(status)) if status is not None else 2
     stubs = {
         "node": f'[ "$1" = --version ] && echo {version}',
         "uv": f"""case "$*" in
 'run --quiet careerbrew machine show') echo 'role: {role}' ;;
-'run --quiet careerbrew ops status --json') : > ops-called; echo '{reply}' ;;
+'run --quiet careerbrew ops status --json') : > ops-called; echo '{reply}'; exit {status_code} ;;
 esac""",
         "git": "exit 0",
         "gitleaks": "exit 0",
