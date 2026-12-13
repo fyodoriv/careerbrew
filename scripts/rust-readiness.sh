@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Shared local-only bootstrap check. Sourcing owns RUST_READY_BIN in this shell.
+# rust-tooling: builds or checks Rust on purpose and ships nothing (tests/unit/test_rust_shipped_crates.py).
 
 rust_readiness_fail() {
   echo "FAIL  $1 -> fix: $2"

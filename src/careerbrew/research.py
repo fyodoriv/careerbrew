@@ -11,12 +11,20 @@
 from __future__ import annotations
 
 import hashlib
+import html
+import re
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 from . import calendar, connectors, events, paths, store
-from .jobs.sources import strip_html
+
+_TAG = re.compile(r"<[^>]+>")
+
+
+def strip_html(text: str) -> str:
+    """A page's visible text: tags removed, entities decoded, runs of white space made one space."""
+    return re.sub(r"\s+", " ", html.unescape(_TAG.sub(" ", html.unescape(text or "")))).strip()
 
 
 def _page_path(url: str) -> Path:

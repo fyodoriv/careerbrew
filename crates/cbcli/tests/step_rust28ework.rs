@@ -523,7 +523,14 @@ fn work_project_import_adds_json_and_quoted_records_natively() {
 }
 
 fn masked(h: &Home) -> String {
-    let text = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
+    let keys = |_create: bool| -> Result<String, careerbrew_vault::atomic::StoreError> {
+        Ok(std::fs::read_to_string(&h.key).unwrap().trim().to_owned())
+    };
+    let store = careerbrew_vault::store::Store::new(&h.data, true, &keys);
+    let text = store
+        .read_text(&h.data.join("work/projects.yaml"), None, false)
+        .unwrap()
+        .unwrap();
     text.lines()
         .map(
             |line| match line.trim_start().strip_prefix("incarnation_id: ") {
@@ -701,6 +708,10 @@ fn work_project_import_a_data_root_file_natively() {
     assert!(!String::from_utf8_lossy(&raw).contains("root-one"));
     let path = h.data.join("sheet.csv").to_str().unwrap().to_owned();
     import_parity(&h, &path, "sealed data root sheet");
+    assert!(std::fs::read(h.data.join("work/projects.yaml"))
+        .unwrap()
+        .starts_with(careerbrew_vault::MAGIC));
+    assert!(masked(&h).contains("root-one"));
 }
 
 /// Writes `text` sealed at `rel` in the data root with the home's key, then
