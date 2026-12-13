@@ -2,7 +2,7 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 263
+  "rows": 269
  },
  "notes": {
   "terminal_only": {
@@ -69,6 +69,7 @@
    "work.promise.accept"
   ],
   "agent_notes": {
+   "work.proofs.save": "agents: run it after every judge pass (verdict pass), with the proofs in a file, never in the command line",
    "ops.mode": "agents: read the printed mode file and follow it with the career-ops checkout as the working folder; never submit, send or post",
    "indie.decide": "agents (/indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
    "indie.goal": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type",
@@ -5094,6 +5095,350 @@
    "agent_note": null
   },
   {
+   "name": "work.proofs.save",
+   "command": "careerbrew work proofs save",
+   "help": "save the proofs of a judge pass (a JSON or YAML list of {claim, date or window, project, status, role, co_owners, metric, sources}); a re-save merges sources and keeps the newest verdict",
+   "args": [
+    {
+     "name": "file",
+     "flag": "--file",
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "the proofs file (- for stdin)",
+     "default": null
+    },
+    {
+     "name": "verdict",
+     "flag": "--verdict",
+     "kind": "choice",
+     "choices": [
+      "pass",
+      "fail",
+      "unjudged"
+     ],
+     "required": false,
+     "many": false,
+     "help": "the verdict of a proof that names none (default unjudged; the use views show only pass)",
+     "default": null
+    },
+    {
+     "name": "round",
+     "flag": "--round",
+     "kind": "int",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the judge round of a proof that names none",
+     "default": null
+    },
+    {
+     "name": "json",
+     "flag": "--json",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": "agents: run it after every judge pass (verdict pass), with the proofs in a file, never in the command line"
+  },
+  {
+   "name": "work.proofs.import",
+   "command": "careerbrew work proofs import",
+   "help": "read an evidence cache folder (an index plus its files, or JSON lines) into the store; nothing in the folder changes",
+   "args": [
+    {
+     "name": "folder",
+     "flag": null,
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "the evidence cache folder",
+     "default": null
+    },
+    {
+     "name": "verdict",
+     "flag": "--verdict",
+     "kind": "choice",
+     "choices": [
+      "pass",
+      "fail",
+      "unjudged"
+     ],
+     "required": false,
+     "many": false,
+     "help": "the verdict of a proof that names none (default unjudged; the use views show only pass)",
+     "default": null
+    },
+    {
+     "name": "round",
+     "flag": "--round",
+     "kind": "int",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the judge round of a proof that names none",
+     "default": null
+    },
+    {
+     "name": "json",
+     "flag": "--json",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "work.proofs.list",
+   "command": "careerbrew work proofs list",
+   "help": "list stored proofs by month, project, role, status and verdict; the last line is the count",
+   "args": [
+    {
+     "name": "month",
+     "flag": "--month",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "proofs whose day or window touches this month, YYYY-MM",
+     "default": null
+    },
+    {
+     "name": "project",
+     "flag": "--project",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    },
+    {
+     "name": "role",
+     "flag": "--role",
+     "kind": "choice",
+     "choices": [
+      "led",
+      "co-led",
+      "executed"
+     ],
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    },
+    {
+     "name": "status",
+     "flag": "--status",
+     "kind": "choice",
+     "choices": [
+      "shipped",
+      "merged",
+      "in-review",
+      "draft",
+      "poc",
+      "research",
+      "closed",
+      "open"
+     ],
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    },
+    {
+     "name": "verdict",
+     "flag": "--verdict",
+     "kind": "choice",
+     "choices": [
+      "pass",
+      "fail",
+      "unjudged"
+     ],
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    },
+    {
+     "name": "retired",
+     "flag": "--retired",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "show retired proofs too",
+     "default": null
+    },
+    {
+     "name": "json",
+     "flag": "--json",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "work.proofs.view",
+   "command": "careerbrew work proofs view",
+   "help": "judged proofs (verdict pass) for one use: promo (by role, led first), monthly (by project), linkedin (shipped or merged only, flagged for the privacy scan)",
+   "args": [
+    {
+     "name": "view",
+     "flag": null,
+     "kind": "choice",
+     "choices": [
+      "promo",
+      "monthly",
+      "linkedin"
+     ],
+     "required": true,
+     "many": false,
+     "help": "",
+     "default": null
+    },
+    {
+     "name": "month",
+     "flag": "--month",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "only proofs whose day or window touches this month, YYYY-MM",
+     "default": null
+    },
+    {
+     "name": "json",
+     "flag": "--json",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "work.proofs.correct",
+   "command": "careerbrew work proofs correct",
+   "help": "change one field of a proof; the old value, the reason and the time stay in its history",
+   "args": [
+    {
+     "name": "id",
+     "flag": null,
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "",
+     "default": null
+    },
+    {
+     "name": "field",
+     "flag": "--field",
+     "kind": "choice",
+     "choices": [
+      "claim",
+      "when",
+      "project",
+      "status",
+      "role",
+      "co-owners",
+      "metric",
+      "metric-scope"
+     ],
+     "required": true,
+     "many": false,
+     "help": "",
+     "default": null
+    },
+    {
+     "name": "value",
+     "flag": "--value",
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "the new value (when: YYYY-MM-DD, YYYY-MM, or start..end; co-owners: names with commas)",
+     "default": null
+    },
+    {
+     "name": "reason",
+     "flag": "--reason",
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "why the old value was wrong",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "work.proofs.retire",
+   "command": "careerbrew work proofs retire",
+   "help": "mark a stale proof: it stays in the store and readers skip it",
+   "args": [
+    {
+     "name": "id",
+     "flag": null,
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "",
+     "default": null
+    },
+    {
+     "name": "reason",
+     "flag": "--reason",
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "why the proof is stale",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
    "name": "work.task-set",
    "command": "careerbrew work task-set",
    "help": "change a task's impact, urgency, or hours (an accepted task starts at 3, 3, 1h)",
@@ -9330,7 +9675,7 @@
   "drill session": "usage: careerbrew drill session [-h] [--count COUNT]\n\noptions:\n  -h, --help     show this help message and exit\n  --count COUNT\n",
   "drill progress": "usage: careerbrew drill progress [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "drill list": "usage: careerbrew drill list [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
-  "work": "usage: careerbrew work [-h]\n                       {collect,project,priority,feed,live,promise,agent,session,claim,team,standup,review-ask,focus,note,promo,gaps,plan,linkedin,task-set,impact,task,done}\n                       ...\n\npositional arguments:\n  {collect,project,priority,feed,live,promise,agent,session,claim,team,standup,review-ask,focus,note,promo,gaps,plan,linkedin,task-set,impact,task,done}\n    collect             collect evidence from git, gh, and plugins\n    project             track a project's sources and when each was last read\n    priority            rank your projects: the PM update, the plan, and Next\n                        step follow it\n    feed                one local store for Slack asks, PagerDuty pages,\n                        Outlook mail and meetings: triaged by rule, personal\n                        kept out\n    live                the live feed: pull every source, store, triage, a\n                        verdict per event, then mark the cycle (missing,\n                        invalid or stale required acquisition fails it)\n    promise             promises you made in sent messages (\"I'll look into\n                        it\"), tracked as projects until done\n    agent               background agents' progress, one event per step while\n                        they work; Work's Agent activity shows it live\n    session             project sessions: one long-lived agent session per\n                        project, reused all day, writing through careerbrew\n                        (issue #274)\n    claim               claims: a project session's expiring hold on a shared\n                        thread or draft; other sessions skip a claimed one\n                        (issue #274)\n    team                your team roster: teammates' work-feed events are\n                        worth a look, never noise\n    standup             what you did on each row you report on since the last\n                        standup: one page (out/standup.html) and the Standup\n                        view\n    review-ask          draft a review ask for a PR that names enough people\n                        for its required approvals (never fewer than 2; group\n                        handles do not count), each with what to review\n    focus               the most efficient action now, today, this week,\n                        month, quarter, year, and at this company, with why\n    note                record evidence no tool sees\n    promo               write the promotion doc\n    gaps                what is missing, by priority\n    plan                plan today's work\n    linkedin            public-safe LinkedIn Experience block from your\n                        results\n    task-set            change a task's impact, urgency, or hours (an accepted\n                        task starts at 3, 3, 1h)\n    impact              a task's impact as work happens: expected at the\n                        start, measured with evidence at delivery (issue #214)\n    task                add a task\n    done                mark a task done with actual hours\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "work": "usage: careerbrew work [-h]\n                       {collect,project,priority,feed,live,promise,agent,session,claim,team,standup,review-ask,focus,note,promo,gaps,plan,linkedin,proofs,task-set,impact,task,done}\n                       ...\n\npositional arguments:\n  {collect,project,priority,feed,live,promise,agent,session,claim,team,standup,review-ask,focus,note,promo,gaps,plan,linkedin,proofs,task-set,impact,task,done}\n    collect             collect evidence from git, gh, and plugins\n    project             track a project's sources and when each was last read\n    priority            rank your projects: the PM update, the plan, and Next\n                        step follow it\n    feed                one local store for Slack asks, PagerDuty pages,\n                        Outlook mail and meetings: triaged by rule, personal\n                        kept out\n    live                the live feed: pull every source, store, triage, a\n                        verdict per event, then mark the cycle (missing,\n                        invalid or stale required acquisition fails it)\n    promise             promises you made in sent messages (\"I'll look into\n                        it\"), tracked as projects until done\n    agent               background agents' progress, one event per step while\n                        they work; Work's Agent activity shows it live\n    session             project sessions: one long-lived agent session per\n                        project, reused all day, writing through careerbrew\n                        (issue #274)\n    claim               claims: a project session's expiring hold on a shared\n                        thread or draft; other sessions skip a claimed one\n                        (issue #274)\n    team                your team roster: teammates' work-feed events are\n                        worth a look, never noise\n    standup             what you did on each row you report on since the last\n                        standup: one page (out/standup.html) and the Standup\n                        view\n    review-ask          draft a review ask for a PR that names enough people\n                        for its required approvals (never fewer than 2; group\n                        handles do not count), each with what to review\n    focus               the most efficient action now, today, this week,\n                        month, quarter, year, and at this company, with why\n    note                record evidence no tool sees\n    promo               write the promotion doc\n    gaps                what is missing, by priority\n    plan                plan today's work\n    linkedin            public-safe LinkedIn Experience block from your\n                        results\n    proofs              the durable store of judged proofs of your work: save,\n                        import, query, correct, retire, and views for a\n                        promotion case, a monthly update and LinkedIn (US-129)\n    task-set            change a task's impact, urgency, or hours (an accepted\n                        task starts at 3, 3, 1h)\n    impact              a task's impact as work happens: expected at the\n                        start, measured with evidence at delivery (issue #214)\n    task                add a task\n    done                mark a task done with actual hours\n\noptions:\n  -h, --help            show this help message and exit\n",
   "work collect": "usage: careerbrew work collect [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "work project": "usage: careerbrew work project [-h]\n                               {add,set,import,source,check,reference,absorb,memory,rules,rules-set,sync,next,list,archive,gate,quiz,unarchive,remove,update,explain,prd,show}\n                               ...\n\npositional arguments:\n  {add,set,import,source,check,reference,absorb,memory,rules,rules-set,sync,next,list,archive,gate,quiz,unarchive,remove,update,explain,prd,show}\n    add                 create a project record\n    set                 change a project's title, group, parent, or links (the\n                        value none clears one)\n    import              add or update projects from a sheet: a CSV or JSON\n                        file, or a Google Sheets link\n    source              add a source: doc, tracker, repo, chat, memory, or url\n    check               stamp checked_at now on one source (by ref) or all\n    reference           mark a source reference-only: never read, never stale\n                        (links that open a sign-in page are references\n                        already)\n    absorb              add a link, file, task id, or #channel to a project\n                        and note what it says\n    memory              set the project's memory path (where absorb and\n                        checkup write notes)\n    rules               read a project's standing session rules\n    rules-set           replace or clear a project's standing session rules\n    sync                read each changed project memory file into its project\n                        (links, trackers, status), and write matching work\n                        items there as dated notes (the watcher does it each\n                        cycle)\n    next                link a work task as a next step\n    list                one line per active project: stale sources first;\n                        --json gives an agent each project's sources to watch\n    archive             stop watching a project: off the list and the watcher,\n                        never stale; the record and notes stay (a prep project\n                        only once ready)\n    gate                mark a prep project's gate done: tool (tried it hands-\n                        on), links <ref>... (you read these links), or\n                        questions (your own questions are ready)\n    quiz                store a prep project's quiz result, counts only:\n                        questions asked and missed (misses are re-quizzed)\n    unarchive           watch an archived project again\n    remove              delete a project's record (needs --yes); its memory\n                        file and tasks stay\n    update              note one project change or approval (the Work view\n                        shows the latest)\n    explain             write a layered, cited explanation outline, or --check\n                        a filled one\n    prd                 write a PRD outline (requirements, decisions,\n                        estimates in dev weeks), or --check a filled one\n    show                sources stalest first, then next steps\n\noptions:\n  -h, --help            show this help message and exit\n",
   "work project add": "usage: careerbrew work project add [-h] [--memory MEMORY]\n                                   [--stale-after STALE_AFTER] [--title TITLE]\n                                   [--group GROUP] [--parent PARENT]\n                                   [--link LINK [LINK ...]] [--kind KIND]\n                                   [--event-on EVENT_ON]\n                                   name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help            show this help message and exit\n  --memory MEMORY       path to the agent's notes for this project\n  --stale-after STALE_AFTER\n                        7d or 2w (default 7d)\n  --title TITLE         one line: what the project is\n  --group GROUP         a label such as a team, a goal list, or a quarter's\n                        cutline\n  --parent PARENT       the project this one belongs to\n  --link LINK [LINK ...]\n                        a related project (repeat for more)\n  --kind KIND           prep: it prepares you for an event (an interview, a\n                        meeting, a demo, a talk) and is done only after its\n                        readiness gate\n  --event-on EVENT_ON   a prep project's event day, YYYY-MM-DD: that day's\n                        plan starts with its open gates\n",
@@ -9412,6 +9757,13 @@
   "work gaps": "usage: careerbrew work gaps [-h] [--ladder LADDER] [--level LEVEL]\n\noptions:\n  -h, --help       show this help message and exit\n  --ladder LADDER\n  --level LEVEL\n",
   "work plan": "usage: careerbrew work plan [-h] [--ladder LADDER] [--level LEVEL]\n                            [--hours HOURS]\n\noptions:\n  -h, --help       show this help message and exit\n  --ladder LADDER\n  --level LEVEL\n  --hours HOURS\n",
   "work linkedin": "usage: careerbrew work linkedin [-h] [--role ROLE] [--max MAX] [--since SINCE]\n                                [--show] [--pack]\n\noptions:\n  -h, --help     show this help message and exit\n  --role ROLE    e.g. \"Senior Software Engineer, Payments\"\n  --max MAX\n  --since SINCE  only evidence on or after YYYY-MM-DD\n  --show\n  --pack         write a private proof pack page: accomplishments, public\n                 proof links, and a suggested LinkedIn headline, about text\n                 and bullets (public facts only)\n",
+  "work proofs": "usage: careerbrew work proofs [-h] {save,import,list,view,correct,retire} ...\n\npositional arguments:\n  {save,import,list,view,correct,retire}\n    save                save the proofs of a judge pass (a JSON or YAML list\n                        of {claim, date or window, project, status, role,\n                        co_owners, metric, sources}); a re-save merges sources\n                        and keeps the newest verdict\n    import              read an evidence cache folder (an index plus its\n                        files, or JSON lines) into the store; nothing in the\n                        folder changes\n    list                list stored proofs by month, project, role, status and\n                        verdict; the last line is the count\n    view                judged proofs (verdict pass) for one use: promo (by\n                        role, led first), monthly (by project), linkedin\n                        (shipped or merged only, flagged for the privacy scan)\n    correct             change one field of a proof; the old value, the reason\n                        and the time stay in its history\n    retire              mark a stale proof: it stays in the store and readers\n                        skip it\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "work proofs save": "usage: careerbrew work proofs save [-h] --file FILE\n                                   [--verdict {pass,fail,unjudged}]\n                                   [--round ROUND] [--json]\n\noptions:\n  -h, --help            show this help message and exit\n  --file FILE           the proofs file (- for stdin)\n  --verdict {pass,fail,unjudged}\n                        the verdict of a proof that names none (default\n                        unjudged; the use views show only pass)\n  --round ROUND         the judge round of a proof that names none\n  --json\n",
+  "work proofs import": "usage: careerbrew work proofs import [-h] [--verdict {pass,fail,unjudged}]\n                                     [--round ROUND] [--json]\n                                     folder\n\npositional arguments:\n  folder                the evidence cache folder\n\noptions:\n  -h, --help            show this help message and exit\n  --verdict {pass,fail,unjudged}\n                        the verdict of a proof that names none (default\n                        unjudged; the use views show only pass)\n  --round ROUND         the judge round of a proof that names none\n  --json\n",
+  "work proofs list": "usage: careerbrew work proofs list [-h] [--month MONTH] [--project PROJECT]\n                                   [--role {led,co-led,executed}]\n                                   [--status {shipped,merged,in-review,draft,poc,research,closed,open}]\n                                   [--verdict {pass,fail,unjudged}]\n                                   [--retired] [--json]\n\noptions:\n  -h, --help            show this help message and exit\n  --month MONTH         proofs whose day or window touches this month, YYYY-MM\n  --project PROJECT\n  --role {led,co-led,executed}\n  --status {shipped,merged,in-review,draft,poc,research,closed,open}\n  --verdict {pass,fail,unjudged}\n  --retired             show retired proofs too\n  --json\n",
+  "work proofs view": "usage: careerbrew work proofs view [-h] [--month MONTH] [--json]\n                                   {promo,monthly,linkedin}\n\npositional arguments:\n  {promo,monthly,linkedin}\n\noptions:\n  -h, --help            show this help message and exit\n  --month MONTH         only proofs whose day or window touches this month,\n                        YYYY-MM\n  --json\n",
+  "work proofs correct": "usage: careerbrew work proofs correct [-h] --field\n                                      {claim,when,project,status,role,co-owners,metric,metric-scope}\n                                      --value VALUE --reason REASON\n                                      id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help            show this help message and exit\n  --field {claim,when,project,status,role,co-owners,metric,metric-scope}\n  --value VALUE         the new value (when: YYYY-MM-DD, YYYY-MM, or\n                        start..end; co-owners: names with commas)\n  --reason REASON       why the old value was wrong\n",
+  "work proofs retire": "usage: careerbrew work proofs retire [-h] --reason REASON id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help       show this help message and exit\n  --reason REASON  why the proof is stale\n",
   "work task-set": "usage: careerbrew work task-set [-h] [--impact IMPACT] [--urgency URGENCY]\n                                [--hours HOURS]\n                                task\n\npositional arguments:\n  task\n\noptions:\n  -h, --help         show this help message and exit\n  --impact IMPACT    1 to 5\n  --urgency URGENCY  1 to 5\n  --hours HOURS      your estimate in hours\n",
   "work impact": "usage: careerbrew work impact [-h] [--expect EXPECT] [--who WHO]\n                              [--metric METRIC] [--result RESULT]\n                              [--evidence EVIDENCE] [--not-sure]\n                              task\n\npositional arguments:\n  task\n\noptions:\n  -h, --help           show this help message and exit\n  --expect EXPECT      at the start: the hypothesis, what should change\n  --who WHO            at the start: who benefits\n  --metric METRIC      at the start: the metric that will show it\n  --result RESULT      at delivery: the measured result, a number when you\n                       have one\n  --evidence EVIDENCE  at delivery: a link to a PR, dashboard, or message\n                       (repeatable)\n  --not-sure           the result cannot be checked: it is kept as 'Not sure:\n                       ...'\n",
   "work task": "usage: careerbrew work task [-h] [--impact IMPACT] [--urgency URGENCY]\n                            [--hours HOURS] [--competencies COMPETENCIES]\n                            [--due DUE] [--source {user,agent}] [--why WHY]\n                            [--link LINK]\n                            title\n\npositional arguments:\n  title\n\noptions:\n  -h, --help            show this help message and exit\n  --impact IMPACT\n  --urgency URGENCY\n  --hours HOURS\n  --competencies COMPETENCIES\n  --due DUE\n  --source {user,agent}\n                        who adds it; agents must pass agent (default: user in\n                        a terminal, agent otherwise)\n  --why WHY             why it was added (required for agents); URLs in it\n                        become links in the web app\n  --link LINK           a full https:// link to what the task needs (a file, a\n                        ticket, a channel), or LABEL=URL; repeat for more\n",
