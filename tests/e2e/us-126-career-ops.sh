@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # US-126: careerbrew wraps career-ops. A fake career-ops release (made here) and fake git, node and npm
 # stand in for the network: install checks the pinned commit, run passes the script to npm on the
-# careerbrew data root, mode prints a prompt file, coverage maps every feature, and posting scripts are refused.
+# careerbrew data root, install and mode point the checkout at the data root, mode prints a prompt file, coverage maps every feature, and posting scripts are refused.
 source "$(dirname "$0")/lib.sh"
 cb init >/dev/null
 PIN="$(awk '/^commit:/ {print $2}' "$ROOT/config/career-ops.yaml")"
@@ -43,16 +43,20 @@ cb ops install >/dev/null
 expect "$(cat "$LOG")" "origin $PIN" "install fetches the pinned commit"
 expect "$(cat "$LOG")" "npm install" "install runs npm install"
 [ -f "$CAREERBREW_HOME/career-ops/data/.community-asks/off" ] || fail "the community asks are off"
+# career-ops reads this marker when an agent's shell has no CAREER_OPS_ROOT (issue #714).
+# /var is a link to /private/var, and npm sees the resolved working folder.
+root_dir="$(cd "$CAREERBREW_HOME" && pwd)/career-ops"; code_dir="$(cd "$CODE" && pwd -P)"
+expect "$(cat "$CODE/.career-ops-data")" "$root_dir" "install points the checkout at the data root"
 expect "$(cb ops status)" "installed" "status after install"
 
 # 4. Run: npm gets the script, on the careerbrew data root, in the career-ops checkout.
 cb ops run scan -- --dry-run
-# /var is a link to /private/var, and npm sees the resolved working folder.
-root_dir="$(cd "$CAREERBREW_HOME" && pwd)/career-ops"; code_dir="$(cd "$CODE" && pwd -P)"
 expect "$(tail -n1 "$LOG")" "npm run --silent scan -- --dry-run root=$root_dir cwd=$code_dir" "run passes the script and the data root"
 
-# 5. Mode: prints the prompt file an agent follows.
+# 5. Mode: prints the prompt file an agent follows, and repairs a missing data-root marker.
+rm "$CODE/.career-ops-data"
 expect "$(cb ops mode oferta)" "$CODE/modes/oferta.md" "mode prints its prompt file"
+expect "$(cat "$CODE/.career-ops-data")" "$root_dir" "mode restores the data-root marker"
 
 # 6. Refusals: posting scripts, unknown scripts, and a checkout at another commit.
 out="$(cb ops run star 2>&1 || true)"

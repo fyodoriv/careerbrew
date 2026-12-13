@@ -41,6 +41,8 @@ TARGET_DEFAULTS: dict[str, tuple[float, float, float]] = {  # key: (default, low
 }
 LIVE_STAGES = ("applied", "screen", "onsite", "offer")
 FOLLOW_UP_DAYS = 7  # a live application with no change for this long gets a follow-up action
+PREP_STAGES = ("screen", "onsite")  # a live stage with an interview ahead gets a prep action
+PREP_DAYS = 14  # a screen or onsite logged within this many days still has its interview ahead
 STALE_DAYS = 7  # postings or job news older than this get a refresh action
 NEWS_GLOB = "job-trends-*.html"
 NEWS_NAME = re.compile(r"job-trends-(\d{4}-\d{2}-\d{2})\.html")
@@ -596,6 +598,19 @@ def next_actions(c: dict[str, Any], today: date) -> list[dict[str, Any]]:
     """Up to 3 actions, most urgent first. Each: what to do, why, and a command or a view link."""
     out: list[dict[str, Any]] = []
     t, pipe, hours, opens, news_page = c["target"], c["pipeline"], c["hours"], c["openings"], c["news"]
+    # A live screen or onsite is the most urgent action: its interview is days away (issue #720).
+    prep = [a for a in pipe["live"] if a["stage"] in PREP_STAGES and a["quiet_days"] is not None and a["quiet_days"] <= PREP_DAYS]
+    for app in prep[:1]:
+        out.append(
+            {
+                "id": f"prep-{app['company'].casefold()}",
+                "do": f"Prep for {app['company']} {app['stage']}",
+                "why": f"{app['stage']} logged {app['quiet_days']} day(s) ago: run career-ops interview-prep, then careerbrew drills",
+                "command": "careerbrew ops mode interview-prep",
+                "link": None,
+                "skill": "careerbrew-interview-drill",
+            }
+        )
     if not t["start"]:
         out.append(
             {
