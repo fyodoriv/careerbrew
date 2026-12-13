@@ -175,9 +175,26 @@ def test_serve_proxies_a_session_with_the_fake_upstream(fake, monkeypatch):
     assert "call search_jobs" in log and "call send_message" not in log
 
 
-def test_a_corporate_machine_refuses_to_start(fake, capsys):
+def test_corporate_discovery_without_upstream(fake, capsys):
     machine.set_role("corporate")
-    assert lm.serve(io.StringIO(""), Recorder()) == 3
+    out = Recorder()
+    requests = [
+        json.dumps({"jsonrpc": "2.0", "id": "init", "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}),
+        json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        json.dumps({"jsonrpc": "2.0", "id": 0, "method": "tools/list"}),
+        _call(1, "search_jobs"),
+        json.dumps({"jsonrpc": "2.0", "id": 2, "method": "ping"}),
+    ]
+    assert lm.serve(io.StringIO("\n".join(requests)), out) == 0
+    init, listing, refusal, ping = out.messages()
+    assert init["id"] == "init" and init["result"]["protocolVersion"] == "2025-06-18"
+    assert init["result"]["instructions"] == lm.CORPORATE
+    assert init["result"]["capabilities"] == {"tools": {}}
+    assert listing == {"jsonrpc": "2.0", "id": 0, "result": {"tools": []}}
+    assert refusal["id"] == 1 and refusal["error"]["message"] == lm.CORPORATE
+    assert ping == {"jsonrpc": "2.0", "id": 2, "result": {}}
+    assert not lm.profile_dir().parent.exists()
+    assert lm.main(["status"]) == 3
     assert lm.main(["login"]) == 3
     assert "personal-only" in capsys.readouterr().err
     assert not fake.exists()
