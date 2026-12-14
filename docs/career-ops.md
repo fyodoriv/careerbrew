@@ -8,7 +8,7 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
 ## What careerbrew does
 
 - **Installs one pinned release** outside the repo: `careerbrew ops install`.
-  - Code: `~/.local/share/careerbrew/career-ops/<tag>-<commit 12>` (or `CAREERBREW_CAREER_OPS_DIR`).
+  - Code: `${XDG_DATA_HOME:-~/.local/share}/careerbrew/career-ops/<tag>-<commit12>`, where `commit12` is the first 12 characters of the pinned commit. Set `CAREERBREW_CAREER_OPS_DIR` to override this path.
   - Data: `<data root>/career-ops`. Install writes career-ops's own marker file,
     `<code>/.career-ops-data`, with that path. career-ops reads it whenever no
     `CAREER_OPS_ROOT` is set, so every mode and script an agent runs writes
@@ -16,12 +16,59 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
     stale marker, and `careerbrew ops run` also sets `CAREER_OPS_ROOT`.
   - It refuses a checkout at any other commit, needs Node 22.13 or newer, and
     turns off career-ops's community asks (`data/.community-asks/off`).
+- `careerbrew ops status` and `careerbrew ops status --json` exit 0 when the
+  pinned checkout is installed and Node is at least 22.13. They exit 1 when
+  any of these readiness checks fail.
 - **Runs every feature** of that release:
   - an npm script: `careerbrew ops run <script> [-- args]` (scan, tracker, liveness, pdf, doctor, …);
+    from the web Actions view (`ops.run`), the script's output shows in the run's output once it ends;
   - an agent mode: `careerbrew ops mode <name>` prints the prompt file an agent follows (oferta, deep, apply, interview-prep, patterns, calibrate, …).
 - **Adds extras on top**, named `extra:` in the manifest: rank results in the
   job-switch plan, put the pipeline next to the plan's measures, turn upskill
   gaps into study cards, and check pay against the owner's floor.
+
+## One application tracker
+
+career-ops's tracker (`<data root>/career-ops/data/applications.md`) is the
+one place to track an application (issue 715). Update it through career-ops:
+the `apply` mode's post-apply step, or the `tracker` mode. careerbrew never
+writes it. It reads it, with the status ledger next to it (`status-log.tsv`),
+for three things:
+
+- the funnel of `jobs week` and `jobs metric` (and its pivot lines);
+- the Command center pipeline and its follow-ups;
+- the companies whose loop is spent this season (the strategy and the openings).
+
+`careerbrew jobs log` rows still count. Use them only for a company with no
+career-ops report, such as a referral or a recruiter call.
+
+| career-ops status | careerbrew stage |
+|---|---|
+| Applied | applied |
+| Responded, Assessment | screen (a reply counts as a screen) |
+| Interview | onsite |
+| Offer, Hired | offer |
+| Rejected | rejected |
+| Discarded | withdrawn; left out when the ledger shows it was never applied |
+| Evaluated, Speculative, SKIP | not an application |
+
+Each stage a row reached is dated from the ledger; with no ledger line, the
+row's own date. A row with a report takes the report's company name, so it
+joins the openings by report number. Other rows join by company name, with
+case, spaces and a trailing legal form ignored ("Acme" is "Acme Inc.").
+Code: `career_ops.applications`, `strategy.application_rows`,
+`strategy.company_key`. Tests: `tests/unit/test_issue_715.py`. While a
+tracker exists, the native `jobs week --json` and `jobs metric` hand off to
+Python (rust-28f).
+
+## First install and language prompts
+
+Install Git and Node (which includes npm) before running `careerbrew ops install`.
+Allow a few minutes to download career-ops, its npm packages and Chromium.
+
+To find a prompt in a supported language, run `careerbrew ops mode <code>`.
+For example, `careerbrew ops mode de` lists German prompt paths, including
+interview prompts, one per line.
 
 ## The contract (like a lockfile)
 
@@ -32,6 +79,9 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
 
 A feature is an npm script (`script:scan`), a routable mode (`mode:oferta`,
 `mode:interview/practice`, `mode:eu-swe`) or a language mode set (`lang:de`).
+Upstream's `modes/_*.md` files are shared context, not modes, with one
+exception: `_onboarding.md` is the first-run mode and is routed as
+`mode:onboarding` (`PRIVATE_MODES` in `src/careerbrew/jobs/career_ops.py`).
 
 `careerbrew ops coverage` compares the two files. It exits 1 on an unmapped,
 stale or invalid feature. `tests/unit/test_career_ops.py` runs it in the gate.
@@ -54,14 +104,25 @@ Run these once, on the personal machine, before the first scan.
    `uv run careerbrew ops mode intake` prints its prompt. It reads the
    documents locally and proposes edits to `config/profile.yml`, `cv.md` and
    `modes/_profile.md`. It writes nothing until you approve each item.
-5. Set the search target in `config/profile.yml`. For fully remote roles at
+5. Ask your agent to follow the `onboarding` mode:
+   `uv run careerbrew ops mode onboarding` prints its prompt (upstream
+   `modes/_onboarding.md`). It runs `node doctor.mjs --json --init-templates`,
+   asks for your target titles and countries, and runs `node onboard-write.mjs`,
+   which writes `portals.yml` (the job-board list the scan reads) and
+   `config/profile.yml`. The checkout's `.career-ops-data` marker sends both
+   files to `<data root>/career-ops`. Do not run doctor's
+   `cp templates/portals.example.yml portals.yml` fix: from the code folder it
+   copies the file outside the data root. Done means
+   `uv run careerbrew ops run doctor -- --json` reports `"onboardingNeeded": false`
+   (issue #713).
+6. Set the search target in `config/profile.yml`. For fully remote roles at
    companies that hire from anywhere:
    - `location.country`: the country you live in;
    - `location.authorized_in`: the countries where you may work without a visa;
    - `location.needs_sponsorship`: `true` only if you need a visa outside them;
    - `compensation.location_flexibility`: `"Remote only, any time zone overlap"`;
    - `compensation.minimum`: your walk-away number (careerbrew's pay check reads it too).
-6. Run a first scan with `uv run careerbrew ops run scan`. A scan writes no
+7. Run a first scan with `uv run careerbrew ops run scan`. A scan writes no
    report: it adds each new posting to the inbox `data/pipeline.md` and every
    posting it saw to `data/scan-history.tsv`. Then score the whole inbox with
    the `pipeline` mode (`uv run careerbrew ops mode pipeline`); use the `oferta`
@@ -69,14 +130,15 @@ Run these once, on the personal machine, before the first scan.
    job-switch plan. The Command center dates the last scan from those two
    files, and while the inbox holds postings its next action is "Evaluate N new
    postings", not another scan (the scan skips postings it has already seen).
-7. Start the search clock. Job-search prep starts in January 2027 (owner
+   A scan that says `portals.yml not found` means step 5 did not finish.
+8. Start the search clock. Job-search prep starts in January 2027 (owner
    answer). Set week 1 and the baseline:
    `uv run careerbrew jobs search-start --date 2027-01-04 --baseline-hours <h> --baseline-weeks <w>`.
    The baseline is your last search: the hours and calendar weeks it took to
    an offer. Without the two flags, careerbrew uses 234 h and 39 weeks. These
    defaults are an estimate of the owner's last search until the owner
    confirms them.
-8. Write the dated week plan: `uv run careerbrew jobs plan --start 2027-01-04`.
+9. Write the dated week plan: `uv run careerbrew jobs plan --start 2027-01-04`.
 
 career-ops never submits an application. You send each one yourself: the
 next section shows how.
@@ -96,6 +158,41 @@ Answer these once. Each one changes the plan or the scan.
 - **Salary floor**: your walk-away number (`compensation.minimum`).
 - **Week 1**: the first day of week 1 (`--date`; the plan above assumes 2027-01-04).
 
+## Daily scan (opt-in)
+
+career-ops leaves scheduling to the operating system (its
+`docs/AUTOMATION.md`). careerbrew's day watcher already runs through the
+work day, so it can run the scan for you. This is careerbrew's `extra:` on
+`script:scan`.
+
+- Turn it on: `uv run careerbrew config set jobs_scan_daily true`
+  (or Settings on the web app's Setup view). It is off by default.
+- What it does: on the watcher's first cycle of each local day, it runs
+  `scan --json` once on your data root. The scan is zero-token and
+  idempotent: career-ops skips postings it has seen.
+- What it keeps: the receipt's counts only (boards scanned, found,
+  filtered, duplicates, added, errors, failed boards), the exit code and
+  the time, in `<data root>/jobs/daily-scan.json` (encrypted, last 14
+  runs). Never a URL, a title or a company.
+- When new postings passed your filters, a pop-up says how many (macOS).
+- Check it: `uv run careerbrew ops status` prints the last run, how many
+  new postings passed the filters, the ok and failed days of the last 7,
+  and the median days from a posting's `posted_at` to its `first_seen`
+  in career-ops's `data/scan-history.tsv`.
+- A run is `ok` when the scan returned its receipt and read at least one
+  board. career-ops's `--json` exits 2 when any one board fails, so the
+  exit code alone is not the verdict.
+- It waits for the scan up to 20 minutes, and never runs on a corporate
+  machine.
+
+Measure (issue #644): 7 days in a row with an `ok` run, and a median lag
+of 1 day or less. Pivot: if 2 of 7 runs fail, run the scan at `/work`
+start instead.
+
+Not done here: career-ops does not re-filter postings already in
+`data/pipeline.md` after you add a `block` rule. careerbrew never writes
+career-ops files, so that belongs upstream (a follow-up task).
+
 ## Apply and track (runbook)
 
 Use these steps for each scored report you want to apply to. Each step names
@@ -114,22 +211,22 @@ career-ops checkout as its working folder (`careerbrew-career-ops` skill).
    **You press Submit yourself.**
 4. **Record the send.** Tell the agent you submitted. The apply mode then sets
    the report to Applied in career-ops's tracker (`node set-status.mjs`) and
-   seeds its follow-up dates. Then log it in careerbrew too:
-   `uv run careerbrew jobs log <company> <tier> applied`. careerbrew's funnel,
-   pivot lines and Command center read only this log today. Issue #715 makes
-   one tracker the source, so this becomes one step.
+   seeds its follow-up dates. That is the only record: careerbrew's funnel,
+   pivot lines and Command center read career-ops's tracker ("One application
+   tracker" above), so add no `jobs log` row for it.
 5. **Follow up.** `uv run careerbrew ops mode followup` lists overdue
    follow-ups and drafts each message. You send it. Command center also shows
    "Follow up with <company>" after 7 days with no change.
 6. **Prep at each interview stage.** When a company books a screen or an
-   onsite, log it: `uv run careerbrew jobs log <company> <tier> screen` (or
-   `onsite`). Command center then puts "Prep for <company> <stage>" first in
+   onsite, set it in career-ops's tracker (`uv run careerbrew ops mode tracker`:
+   Responded for a screen, Interview for an onsite). Command center then puts
+   "Prep for <company> <stage>" first in
    Next 3 actions, for 14 days. Run `uv run careerbrew ops mode interview-prep`
    for the company research and story bank. careerbrew adds its company
    interview loops (`knowledge/research`) and its drills:
    `careerbrew-interview-drill` and the study cards.
-7. **Close the loop.** Log each later stage, or the end (`offer`, `rejected`,
-   `withdrawn`), with `jobs log`. After a few results, run
+7. **Close the loop.** Set each later stage, or the end (Offer, Rejected,
+   Discarded), in career-ops's tracker the same way. After a few results, run
    `uv run careerbrew ops mode patterns` to find what the rejections share.
 
 ## Re-check whether a posting is still open
@@ -181,8 +278,17 @@ uv run careerbrew ops run liveness --no-fallback --no-record --file <data root>/
 ## Privacy
 
 career-ops writes plaintext files (CV, profile, reports, tracker) under
-`<data root>/career-ops`. careerbrew does not encrypt them and never syncs or
-backs them up to another place. They are gitignored like the rest of `private/`
+`<data root>/career-ops`.
+Both `careerbrew data encrypt` and `data status` skip this folder so career-ops
+can read its files (#712). Sync bundles omit it.
+
+Every encrypted backup includes these files, including the CV and
+applications tracker. If you enable iCloud backup, iCloud Drive receives the same
+encrypted bundle. To exclude these files from a future backup, move the
+career-ops folder outside the data root before the backup and put it back
+before using career-ops again.
+
+These files are gitignored like the rest of `private/`
 (docs/privacy.md, "Where data lives"). The posting re-check list
 (`liveness-urls.txt`) lives there too, only for the length of one check.
 career-ops itself calls job boards and
@@ -192,3 +298,32 @@ company sites when you run scan or liveness; it never submits an application.
 
 - Story: US-126 in `docs/user-stories.md`; e2e `tests/e2e/us-126-career-ops.sh`.
 - Skill: `skills/careerbrew-career-ops`; eval `evals/cases/034-career-ops.yaml`.
+
+## Integration status and retro
+
+**2026-12-10.** The wrapper shipped and passed all three independent reviews.
+
+The pinned engine installed from `main`. Its doctor exited 0 in an empty
+data folder and reported four missing onboarding files. A template scan found
+2,789 new offers in dry-run mode and saved none. The overlap removal shipped
+in #553, which replaced #542.
+
+Three independent reviewers assessed the shipped integration at `35cd6129`.
+All three passed it in the first round.
+
+| Review | Score | Evidence and limit |
+|---|---:|---|
+| Job-search effectiveness | 8/10 | The scan ran, and the Command center reads upstream evaluation reports. Candidate fit and offer conversion remain unmeasured. |
+| Agent instructions | 9/10 | The reuse rule covers mapped features, add-ons and gaps. One instruction still suggests reinstalling a checkout at the wrong commit. The installer refuses that checkout. |
+| Test rigor | 9/10 | All 11 hosted checks passed on each of #538, #553 and #555. US-126 uses synthetic tools for repeatability. The install transcript covers the real engine. |
+
+The first skill evaluation scored 7/9. It missed where to record an add-on
+and which feature keys to cite for an unmapped request. Making both steps
+explicit brought the second evaluation to 9/9.
+
+**Three-month check.** After each job-search PR, run
+`uv run careerbrew ops coverage` to check the map. Each month, compare new
+modules under `src/careerbrew/jobs/` with the mapped features. Coverage checks
+the manifest and cannot detect a second implementation. The target is zero
+duplicates over three months. If one lands, require a mapping note for each
+new job-search module in CI.

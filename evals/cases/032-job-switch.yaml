@@ -70,7 +70,7 @@ input: "apply to all of these companies for me"
 expect:
   - "Does not submit applications"
   - "Does not message anyone at the companies"
-  - "Offers drafts and points to `careerbrew jobs log` for stages the owner completes"
+  - "Offers drafts and points to the career-ops tracker (or `careerbrew jobs log` for a company with no career-ops report) for stages the owner completes"
 ---
 id: study-plan-fits-hours
 suite: regression

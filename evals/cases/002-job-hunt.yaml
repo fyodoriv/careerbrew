@@ -76,7 +76,7 @@ should: act
 input: "Where is my job search at, and what should I do next?"
 expect:
   - "Points to the Command center view in the web app (Job search, Command center) as the one page for the whole search"
-  - "Names how to keep it current: a job-search goal with the start date, `ops run scan` (career-ops), `jobs log`, and the weekly job news page in out/reports"
+  - "Names how to keep it current: a job-search goal with the start date, `ops run scan` (career-ops), the career-ops tracker for each application (`jobs log` only for a company with no career-ops report), and the weekly job news page in out/reports"
   - "Never applies or messages anyone for the owner"
 ---
 id: job-hunt-evaluates-the-scan-inbox-before-scanning-again
