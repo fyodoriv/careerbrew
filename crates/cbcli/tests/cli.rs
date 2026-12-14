@@ -8,7 +8,7 @@ use std::process::{Command, Output};
 
 const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
 const REFERENCE: &str =
-    include_str!("../../../xtask/tests/fixtures/capture/actions-reference-study-v17.json");
+    include_str!("../../../xtask/tests/fixtures/capture/actions-reference-study-v18.json");
 const ROOT_USAGE_HEAD: &str =
     "usage: careerbrew [-h] [--no-watch] [--no-web] [--no-refresh] [--version]\n";
 

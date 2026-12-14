@@ -179,6 +179,7 @@ npm-script,web/package.json,"typecheck",rust-27
 npm-script,web/package.json,"visual",rust-27
 npm-script,web/package.json,"visual:update",rust-27
 pyproject-script,pyproject.toml,"careerbrew",rust-26
+embedded,tests/e2e/us-125-study-coach.sh,"id=""$(""$ROOT/.venv/bin/python"" -c 'import json,sys; print(json.load(sys.stdin)[""id""])' <<<""$q"")""",rust-27
 embedded,tests/e2e/us-126-career-ops.sh,"cat >""$FAKE/node"" <<'SH'",rust-27
 embedded,tests/e2e/us-129-proof-store.sh,"ID=""$(cb work proofs list --role led --json | ""$ROOT/.venv/bin/python"" -c 'import json, sys; print(json.load(sys.stdin)[""proofs""][0][""id""])')""",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,"run: uv sync --locked",rust-27
@@ -207,6 +208,14 @@ workflow-run,.github/workflows/public-readiness.yml,"run: scripts/public-readine
 workflow-run,.github/workflows/public-readiness.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: |",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: | #2",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: python3 scripts/release-on-need.py gate --repo ""$REPO"" --event ""$EVENT_NAME"" --event-json ""$EVENT_PATH"" --github-output ""$GITHUB_OUTPUT""",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: python3 scripts/release-on-need.py plan --sha ""$SHA"" --repo ""$REPO"" --notes ""$RUNNER_TEMP/release-notes.md"" --github-output ""$GITHUB_OUTPUT""",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: scripts/public-readiness.sh --released --tree ""$SHA""",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: uv sync --locked",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: |",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: | #2",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: | #3",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: | #4",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npm ci --no-audit --no-fund && npm run build",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium #2",rust-27
