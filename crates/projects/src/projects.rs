@@ -119,6 +119,42 @@ pub fn new_record() -> Value {
     })
 }
 
+/// `projects.status_fields`: stored status or the legacy `archived_at` / `created_at` default.
+pub fn status_fields(project: &Value) -> Value {
+    let archived = chars(&text(field(project, "archived_at")), 10);
+    let status = if !archived.is_empty() {
+        "inactive".to_owned()
+    } else {
+        let stored = field(project, "status").filter(|value| truthy(Some(value)));
+        stored.map_or_else(|| "active".to_owned(), |value| text(Some(value)))
+    };
+    let reason = field(project, "status_reason")
+        .filter(|value| truthy(Some(value)))
+        .map_or_else(
+            || {
+                if archived.is_empty() {
+                    String::new()
+                } else {
+                    "archived".to_owned()
+                }
+            },
+            |value| text(Some(value)),
+        );
+    let since = field(project, "status_since")
+        .filter(|value| truthy(Some(value)))
+        .map_or_else(
+            || {
+                if archived.is_empty() {
+                    chars(&text(field(project, "created_at")), 10)
+                } else {
+                    archived.clone()
+                }
+            },
+            |value| chars(&text(Some(value)), 10),
+        );
+    json!({"status": status, "status_reason": reason, "status_since": since})
+}
+
 #[derive(Default)]
 pub struct AddOptions {
     pub title: String,
@@ -828,15 +864,35 @@ pub fn archive(root: &Path, name: &str, on: bool, force: bool) -> Result<()> {
                 .unwrap_or_default();
             return Err(ProjectError::project(format!("{name} is not ready: {} of {} gate(s) open ({names}); fix: {fix} (the event was cancelled? archive it with --force)", open.len(), GATES.len())));
         }
+        let stamp = stamp();
+        let previous = status_fields(project);
+        let kind = text(field(project, "kind"));
         if on {
-            project["archived_at"] = json!(stamp());
+            if !truthy(field(project, "archived_at")) {
+                project["archived_at"] = json!(stamp);
+            }
         } else {
             project
                 .as_object_mut()
                 .expect("project object")
                 .remove("archived_at");
         }
-        if text(field(project, "kind")) == "promise" {
+        if kind != "promise" {
+            let status = if on { "inactive" } else { "active" };
+            let since = if text(field(&previous, "status")) == status {
+                text(field(&previous, "status_since"))
+            } else {
+                String::new()
+            };
+            project["status"] = json!(status);
+            project["status_reason"] = json!(if on { "archived" } else { "" });
+            project["status_since"] = json!(if since.is_empty() {
+                chars(&stamp, 10)
+            } else {
+                since
+            });
+        }
+        if kind == "promise" {
             if on {
                 if text(field(&project["promise"], "closed")).is_empty() {
                     project["promise"]["closed"] = json!("done");

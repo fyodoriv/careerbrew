@@ -1998,11 +1998,12 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given three future bullets in a sent PM update under Tomorrow, a named Tomorrow heading, or Next week, then three idempotent promises are due next workday, `pm_promises` marks their project session coverage (including unmatched promises), a missing sent update is explicit, and the next draft names each recorded outcome; restricted output keeps their text private (#331; `test_issue_331.py`, `us-107-project-sessions.sh`).
   - Every work-day project brief opens with a measurable `/goal` for every item. The child inherits the main session’s effort above the lowest level. On reuse it loads run-goal when the native hook is inactive. The stop judge requires checks for completed items and attempts and a blocker for each open item (#521).
   - Given a project brief that names only planning, the emitted session contract still requires full ticket scope, ordered delivery, verification, batched approvals, and itemized completion before the next task (#333; `test_issue_333.py`, `us-107-project-sessions.sh`).
+  - Given an inactive or archived project, when `/work` opens or reuses its session, then it refuses and names `work project activate` (or `unarchive`); `activate` restores opens; `archive` maps to `inactive` with reason `archived` and its archive date; `work project add` warns when the new name or parent overlaps an inactive project; and `#/work/projects` lists every project once in Active and Inactive groups and flips status through the registered actions with a required deactivation reason (#520; `test_issue_520.py`, `us-107-project-sessions.sh`, `web/e2e/projects.spec.ts`, `web/visual/us-107-projects.spec.ts`).
   - Given a project quiet until a future date, new session opens are refused, new owner questions wait, matched notifications are held, and existing questions stay open. On the date it resumes from its prior handoff; `none` clears the date (tests: `test_issue_409.py`, `us-107-project-sessions.sh`).
   - Given the day plan, the work-day skill, and `/work`, then they say the main session runs only the work process and name the session commands; project names, handoffs, and claimed resources show only when business data may show (tests: `test_the_contract_says_main_runs_only_the_process_and_sessions_write_through_the_store`, `test_projects_handoffs_and_claims_show_only_when_business_may_show`).
 - **Metric**: writes to a claimed draft by another session, live sessions over `work_session_cap`, and sessions archived without a handoff. **Target**: 0, 0, and 0 in the US-107 sample day.
 - **Skill**: `skills/careerbrew-work-day`
-- **Web views**: Actions
+- **Web views**: Work, Actions
 
 | Case | Test | Log event |
 |---|---|---|

@@ -53,7 +53,7 @@ fn actions_json_is_byte_equal_to_the_frozen_v5_reference() {
     assert!(result.stderr.is_empty());
     assert_eq!(text(&result.stdout), REFERENCE);
     let rows = parse(REFERENCE).unwrap();
-    assert_eq!(rows.as_array().unwrap().len(), 269);
+    assert_eq!(rows.as_array().unwrap().len(), 271);
     // Events off: nothing is written.
     assert!(files(home.path()).is_empty());
 }
@@ -89,9 +89,9 @@ fn the_text_listing_ends_with_the_count_line() {
     let result = native(home.path(), &["actions"]);
     assert_eq!(result.status.code(), Some(0));
     let out = text(&result.stdout);
-    assert_eq!(out.lines().count(), 270);
+    assert_eq!(out.lines().count(), 272);
     assert!(out.ends_with(
-        "\n269 action(s); the web app runs them in Actions; details: careerbrew actions --json\n"
+        "\n271 action(s); the web app runs them in Actions; details: careerbrew actions --json\n"
     ));
 }
 
