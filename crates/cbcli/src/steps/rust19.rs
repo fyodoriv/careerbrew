@@ -35,6 +35,13 @@ pub const COMMANDS: &[&str] = &[
     "prep.check",
 ];
 
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-19",
+    commands: COMMANDS,
+    run,
+};
+
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if ctx.redact_inputs_present() || !personal(ctx) {
@@ -595,6 +602,53 @@ const DEFAULT_LOOP: &[&str] = &[
     "offer-negotiation",
 ];
 
+/// `interview.ROUNDS`: the kinds of round study prepares for, and their steps.
+const ROUNDS: &[(&str, &[&str])] = &[
+    (
+        "coding",
+        &[
+            "technical-phone-screen",
+            "coding-onsite",
+            "online-assessment",
+            "pair-programming",
+            "take-home",
+        ],
+    ),
+    ("system design", &["system-design"]),
+    (
+        "behavioral",
+        &["behavioral", "hiring-manager", "bar-raiser"],
+    ),
+];
+
+/// `interview.uncovered(steps, seniority)`: default-loop steps for a kind of
+/// round the sourced loop does not name (issue #780).
+fn uncovered(pt: &Patterns, steps: &[String], seniority: i64) -> Vec<String> {
+    let have: Vec<&str> = ROUNDS
+        .iter()
+        .filter(|(_, ids)| ids.iter().any(|id| steps.iter().any(|s| s == id)))
+        .map(|(kind, _)| *kind)
+        .collect();
+    default_loop(pt, seniority)
+        .into_iter()
+        .filter(|s| {
+            ROUNDS
+                .iter()
+                .any(|(kind, ids)| ids.contains(&s.as_str()) && !have.contains(kind))
+        })
+        .collect()
+}
+
+/// `interview.missing_rounds(info)`: the kinds of round in `uncovered`, in
+/// `ROUNDS` order.
+fn missing_rounds(uncovered: &[String]) -> Vec<&'static str> {
+    ROUNDS
+        .iter()
+        .filter(|(_, ids)| uncovered.iter().any(|s| ids.contains(&s.as_str())))
+        .map(|(kind, _)| *kind)
+        .collect()
+}
+
 /// `interview.default_loop(seniority)` from computed patterns.
 fn default_loop(pt: &Patterns, seniority: i64) -> Vec<String> {
     let order: Vec<String> = if pt.typical.is_empty() {
@@ -897,7 +951,7 @@ fn jobs_interview_gaps(io: &Io) -> Option<Outcome> {
             tiered.push((tier, company.clone(), text_or(row, "want", "0")?));
         }
     }
-    // An empty plan falls back to the scored postings, which stay Python.
+    // Python handles an empty plan using scored career-ops reports.
     if tiered.is_empty() {
         return None;
     }
@@ -931,6 +985,7 @@ struct Info<'a> {
     company: String,
     known: bool,
     steps: Vec<Pairs>,
+    uncovered: Vec<String>,
     company_tips: Option<&'a Canon>,
     values: Option<&'a Canon>,
     remote_policy: Option<&'a Canon>,
@@ -997,6 +1052,10 @@ fn render(info: &Info, src: &[(String, Pairs)], with_sources: bool) -> Option<St
     let mut lines: Vec<String> = vec![format!("# Interview loop: {}", info.company), String::new()];
     if !info.known {
         lines.push("No sourced loop for this company yet: this is the shared default for the level, built from the steps most sourced companies use (see `careerbrew interview-patterns`). Run the company-research skill to add one.".into());
+        lines.push(String::new());
+    } else if !missing_rounds(&info.uncovered).is_empty() {
+        let kinds = missing_rounds(&info.uncovered).join(" or ");
+        lines.push(format!("Partial loop: the sources name no {kinds} round. Your study plan keeps {kinds} practice from the shared default loop."));
         lines.push(String::new());
     }
     if let Some(rp) = truthy_map(info.remote_policy)? {
@@ -1111,7 +1170,9 @@ fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let info = match find_company(&cs, company)? {
         Some(c) => {
             let mut steps = Vec::new();
+            let mut ids = Vec::new();
             for (step, s) in loop_steps(c)? {
+                ids.push(step.clone());
                 let notes = get(s, "notes")
                     .cloned()
                     .unwrap_or(Canon::Str(String::new()));
@@ -1120,10 +1181,16 @@ fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
                     .unwrap_or(Canon::List(Vec::new()));
                 steps.push(merged_step(&all, &step, notes, srcs)?);
             }
+            // `[] if c.get("complete") is True else uncovered(...)`.
+            let uncovered = match get(c, "complete") {
+                Some(Canon::Bool(true)) => Vec::new(),
+                _ => uncovered(&patterns(io)?, &ids, level),
+            };
             Info {
                 company: text_or(c, "name", company)?,
                 known: true,
                 steps,
+                uncovered,
                 company_tips: get(c, "company_tips"),
                 values: get(c, "values_or_principles"),
                 remote_policy: get(c, "remote_policy"),
@@ -1142,6 +1209,7 @@ fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
                 company: company.to_owned(),
                 known: false,
                 steps,
+                uncovered: Vec::new(),
                 company_tips: None,
                 values: None,
                 remote_policy: None,
@@ -1178,7 +1246,9 @@ fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
             "{}: {} step(s) ({}); full guide with tips and sources: {shown}\n",
             info.company,
             info.steps.len(),
-            if info.known {
+            if info.known && !info.uncovered.is_empty() {
+                "partial sourced company loop"
+            } else if info.known {
                 "sourced company loop"
             } else {
                 "shared default loop"
@@ -1679,7 +1749,7 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
                 weight: 3,
                 step: sid.clone(),
                 auto: true,
-                action: "Add stories with `careerbrew prep story add` (leadership, conflict, failure, impact, ambiguity, ownership).".into(),
+                action: "Add stories with `careerbrew prep story \"<title>\" --competencies a,b --situation \"...\" --action \"...\" --result \"...\"` (leadership, conflict, failure, impact, ambiguity, ownership).".into(),
                 done: n >= 6 && c >= 4,
                 shape: Shape::Auto,
             });

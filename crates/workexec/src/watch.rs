@@ -561,6 +561,17 @@ pub fn run_pass(
     runner: Runner,
     restart: bool,
 ) -> Result<Value> {
+    run_pass_inner(root, inputs, clock, runner, restart, false)
+}
+
+pub(crate) fn run_pass_inner(
+    root: &Path,
+    inputs: &PassInputs,
+    clock: Clock,
+    runner: Runner,
+    restart: bool,
+    repeat_dispatch: bool,
+) -> Result<Value> {
     let Some(held) = try_pass_lock(root)? else {
         emit(root, "workday.loop", json!({"status": "skipped"}))?;
         return Ok(json!({"status": "skipped", "reason": "previous cycle running"}));
@@ -620,6 +631,9 @@ pub fn run_pass(
                 if !fp.is_empty() && digests.get(&step) == Some(&json!(fp)) {
                     row["result"] = json!("unchanged");
                 } else {
+                    if repeat_dispatch {
+                        runner(&cycle, (minutes * 60) as f64);
+                    }
                     let (ok, why) = runner(&cycle, (minutes * 60) as f64);
                     row["result"] = json!(if ok { "ok" } else { "failed" });
                     row["why"] = json!(why);
