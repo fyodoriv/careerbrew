@@ -165,6 +165,7 @@ fn pinned(text: &str) -> At {
 fn promo_case(base: &Path) -> Result<Value> {
     let ws = Workspace::new(base, "promo-assess", None)?;
     ws.evidence(&promo_evidence())?;
+    let sealed_evidence = std::fs::read(evidence::path()?)?;
     crate::write_yaml(
         &ws.root.join("goals.yaml"),
         &json!({"long_term": [{"text": "Grow into technical leadership and mentoring"}], "queue": []}),
@@ -213,6 +214,7 @@ fn promo_case(base: &Path) -> Result<Value> {
         _ => {}
     }
     Ok(json!({
+        "evidence_unchanged": sealed_evidence == std::fs::read(evidence::path()?)?,
         "assessed": typed(&assessed.view()),
         "staff_overall": float(staff.overall),
         "staff_warnings": staff.warnings,

@@ -316,6 +316,15 @@ def _feed_next(now: datetime, window: int) -> dict[str, Any] | None:
     return best
 
 
+def _study_open(item: dict[str, Any], now: datetime) -> bool:
+    """A study block has no done state, so it is open until its planned end: `day next` never names one forever."""
+    try:
+        end = datetime.fromisoformat(str(item.get("end")))
+    except ValueError:
+        return False
+    return (end if end.tzinfo else end.replace(tzinfo=calendar.local_tz())) > now
+
+
 def next_step(now: datetime | None = None) -> dict[str, Any]:
     """What to do right now, and why."""
     now = now or calendar.now()
@@ -336,9 +345,19 @@ def next_step(now: datetime | None = None) -> dict[str, Any]:
     cal_rows, of = _ratio_rows(), projects.task_projects()
     ranked = {t["id"]: t for t in priorities.rank(_gap_priorities(), today=day)}
     gates = {b["id"]: b["minutes"] for b in _gate_blocks(day)}  # a prep gate still open (issue #276) comes before any task
+    study = {b["id"]: b["minutes"] for b in goals.study_blocks(day)}  # the current goal's study blocks (issue #811)
     for item in plan.get("schedule", []):
         if item["task"] in gates and gates[item["task"]] <= window:
             return {"kind": "gate", "task": item["task"], "title": item["title"], "text": f"Close this prep gate now ({window} min free).", "reason": item["reason"]}
+        if item["task"] in study and _study_open(item, now) and study[item["task"]] <= window:
+            return {
+                "kind": "study",
+                "task": item["task"],
+                "title": item["title"],
+                "text": f"Study now ({window} min free): run `careerbrew teach next` for the step.",
+                "plain": f"Study now ({window} min free): open Teach me for the step.",
+                "reason": item["reason"],
+            }
         t = ranked.get(item["task"])
         if t and t["id"] in open_ids and priorities.estimate(t) * 60 * calibration(t, cal_rows, of) <= window:
             return {"kind": "task", "task": t["id"], "title": t["title"], "text": f"Work on {t['id']} now ({window} min free).", "plain": f"Work on it now ({window} min free).", "reason": item["reason"]}
