@@ -62,6 +62,15 @@ pub fn overdue(row: &Value, minutes: i64, at: DateTime<FixedOffset>) -> bool {
 
 /// The next pass over today's rows: retry each overdue step once, then mark it failed.
 pub fn check(root: &Path, steps: &[Value], day: NaiveDate) -> Result<Value> {
+    check_inner(root, steps, day, false)
+}
+
+pub(crate) fn check_inner(
+    root: &Path,
+    steps: &[Value],
+    day: NaiveDate,
+    miss_timeout: bool,
+) -> Result<Value> {
     let names = steps
         .iter()
         .map(|s| text(field(s, "step")))
@@ -89,7 +98,7 @@ pub fn check(root: &Path, steps: &[Value], day: NaiveDate) -> Result<Value> {
             continue;
         }
         checked += 1;
-        if !overdue(&row, *limit, at) {
+        if !overdue(&row, *limit, at) || miss_timeout {
             continue;
         }
         let started = text(field(&row, "started"));
