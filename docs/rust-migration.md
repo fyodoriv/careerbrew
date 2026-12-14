@@ -2611,6 +2611,38 @@ the crate until the rust-05 and rust-07 closure is native, so
   exact source and each returned `keep-python` with `verify-check-failed` and
   `verify-violation`. The candidate and production boundary are unchanged.
 
+#### Review follow-up for rust-15 through rust-18 (#348)
+
+- **Hypothesis:** Comparing both session projections, sent-Tomorrow writes,
+  and independent write evidence will expose regressions at their source.
+- **Measurement:** `heavy-run cargo test --locked -p careerbrew-xtask --test rust15 --test rust16 --test rust17 --test rust18`.
+- **Success:** All four targets pass. Each injected fault fails its named case.
+- **Pivot:** Record any unobservable gap as an evidence limit. One accepted
+  fault or parity difference prevents a passing qualification.
+- **Anchor:** McKeeman, [Differential Testing for Software](https://www.hpl.hp.com/hpjournal/98aug/aug98a4.pdf), 1998.
+
+The rust-15 session comparison includes the visible brief, project and handoff
+in a synthetic home. Reading the first agent event list creates the
+`work/agents` directory on both sides, even when it has no events.
+The rust-16 controls inject faults while checking a
+timeout, dispatching a cycle or saving a wrap hold. The normal entry points
+disable those faults. The rust-17 sent-day comparison reads back one new
+plain-text promise and compares its stored fields. The fixture supplies the
+next workday. URL identity, revisions and existing-project reconciliation
+remain outside this case. Its Python `plant()` still drives four controls.
+The rust-18 promotion case also checks whether the encrypted evidence file
+changed during assessment. A second write changes its ciphertext even if the
+storage trace misses the write.
+
+Progress is tracked in GitHub issue #348. The former TASKS.md progress line
+was removed when the repo moved to issues. On merged main `5e94d0f6c58afa86d044b2dece698c6bf6617eb1`, rust-15
+passed 6/6 cases with zero violations. The Ubuntu run measured 30 pairs per
+regime. Cold p95 CPU was 1,420,033 µs for Python and 48,062 µs for Rust.
+Warm p95 CPU was 808,652 µs and 46,854 µs. Peak tree RSS was 77,369,344 and
+16,531,456 bytes cold, and 64,327,680 and 16,531,456 bytes warm. The component
+decision was `activate`. Fetch the four records with
+`scripts/migration-records.sh fetch 49061551667`.
+
 ### rust-15: Port canonical work-day records and questions
 
 - **Depends on:** `rust-05`, `rust-09`, `rust-10`.
@@ -3077,6 +3109,18 @@ the crate until the rust-05 and rust-07 closure is native, so
   Python's falsy check. Baseline and measure: pending the batched hosted run
   (owner decision 2026-11-27). Left as follow-ups: reconcile the seams with
   rust-19 and rust-22, the CLI handlers, and the rust-20 card order.
+- **Review follow-up (issue #349, 2026-12-12):** the UTC-day plant no longer
+  reads the environment in `crates/teacher/src/teacher.rs`: it is the
+  `Seams::plant_utc_day` flag, which only the synthetic driver
+  (`synthetic::workspace`) sets from `CAREERBREW_RUST21_PLANT_UTC`; no
+  production route builds a `Seams` with it on. The rust-20 change
+  (`crates/tutor/src/mistakes.rs`, a null complexity is falsy) needs a fresh
+  rust-20 verify record: see the pull request for that run. **Evidence
+  limit:** the runner, interview-loop and re-plan seams read the same
+  fixtures (`tests/fixtures/rust21/`) on both sides, so their cases prove
+  that the teacher agrees with Python over those fixtures, not that the real
+  rust-19 and rust-22 components agree. That stays open until the seams are
+  reconciled with those steps.
 
 ### rust-22: Port exercise execution and complexity checks
 
@@ -3131,6 +3175,17 @@ the crate until the rust-05 and rust-07 closure is native, so
   each fail verify and `decide` returns `keep-python`. Baseline and measure:
   pending the batched hosted run (owner decision 2026-11-27). Production
   dispatch, native routes and shipped crates are unchanged.
+- **Review follow-up (issue #349, 2026-12-12):** verify now compares the
+  semantic write map and per-phase write counts as well as stdout, and it
+  refuses the run when any oracle case result is only an error stub
+  (`{"error": "<class>"}`, the oracle's caught exception), so a case that
+  failed on both sides can never pass (`error_stub_cases` in
+  `xtask/src/rust22.rs`). The native side no longer gets
+  `CAREERBREW_RUST22_PYTHON` or `CAREERBREW_RUST22_REPO`; only the oracle
+  side does. **Evidence limit:** a native case error is always reported as
+  `RuntimeError`, so error classes are not compared. Since an oracle error
+  stub refuses verify, any native case error is a mismatch, and no case can
+  pass on a matching error class.
 
 ### rust-23: Port local voice, model routes and judge adapters
 
@@ -3163,7 +3218,8 @@ the crate until the rust-05 and rust-07 closure is native, so
   - **Measurement:** `heavy-run cargo xtask migration verify --step rust-23
     --python "$PWD/.venv/bin/python" --out <new-file>`, and
     `xtask/tests/rust23.rs`.
-  - **Success:** 10/10 cases pass with exactly 12 float leaves compared
+  - **Success:** 10/10 cases pass with exactly 12 float leaves (8 since
+    #770, below) compared
     exactly and zero violations. The planted extra, missing and duplicate
     write controls each fail verify.
   - **Pivot:** if a case cannot match without a per-case exception, the case
@@ -3191,6 +3247,11 @@ the crate until the rust-05 and rust-07 closure is native, so
   replies, NaN JSON, non-UTF-8 engine output, `--aloud` (`say`), the exact
   Python `repr` of float, list and dict evidence, the `evals/run.py`
   orchestration (`rust-27d`), and the native `Practice` provider (rust-21).
+- **Change (#770, 2026-12-13):** the voice grade is a proposal. `voice.answer`
+  records nothing, `voice.confirm` records the checked criteria, and the
+  grader skips negated cues and reads a hyphen as a space (`voice.clauses`,
+  `voice.affirms`). The `voice-answer` case covers all of it on both sides.
+  Fewer recorded attempts leave 8 float leaves, not 12 (`FLOAT_LEAVES`).
 
 ### rust-24: Port reports, metrics, checkups and remaining domain helpers
 
@@ -3234,6 +3295,18 @@ the crate until the rust-05 and rust-07 closure is native, so
   builders and `report.finish`, `checkup`, `checkup_runs`, `wizard`, `review`,
   `signals`, `metrics_share`, `changes.check` and pivot orchestration, the
   telemetry send and consent, and the 29 CLI handlers.
+- **Review follow-up (issue #349, 2026-12-12):** the `extra`, `missing` and
+  `allowlist` plants no longer read the environment in shipped crate code.
+  `crates/reports/src/plant.rs` holds them in a process-scoped flag that only
+  the synthetic driver (`synthetic::run_all`) sets from
+  `CAREERBREW_RUST24_PLANT`, so `telemetry::string_ok` can never pass an
+  unknown key in a production process, whatever its environment. **Evidence
+  limit:** rust-13 to rust-18 and rust-24 share one write-trace variable,
+  `CAREERBREW_RUST13_WRITE_TRACE`, because the trace is a hook in the shared
+  vault store (`crates/vault/src/store.rs`), not a per-step setting. Each
+  verify side runs with a cleared environment in its own fresh home and
+  trace file, so two steps' traces never mix; the name tells a reader
+  nothing about which step wrote a trace.
 
 ### rust-25: Replace the HTTP server behind the unchanged UI
 
@@ -3345,7 +3418,10 @@ the crate until the rust-05 and rust-07 closure is native, so
   makes every refusal `actions.run` and `server.post` make: an unknown
   action, a terminal-only one, a missing confirm, `values` that is not an
   object, and each `argv_for` check (unknown fields, a required value, one
-  value, a choice, a whole number or number, a flag, a leading `-`). It runs
+  value, a choice, a whole number or number, a flag, a leading `-`). Each
+  check has a case on a live action: `test_rust29m_actions.py` fails when a
+  case names an action the registry no longer has, which would only repeat
+  the unknown-action answer (issue #676). It runs
   `config.show`, `config.set`, `config.unset` and `approvals.list` in the
   native CLI (`careerbrew-native` next to the front, or
   `CAREERBREW_NATIVE_BIN`), with `--yes` from the confirm, the output kept
@@ -3429,7 +3505,14 @@ the crate until the rust-05 and rust-07 closure is native, so
     (`work.priority.set`) route natively too (`cli._native_action`). The
     crate links every domain crate up front, so a step pull request edits
     only its own module, its test file, its inventory fragment and its
-    route lines. `every_step_command_has_a_parity_test` fails on a served
+    route lines. No list names the modules (#350): `crates/cbcli/build.rs`
+    declares each file in `steps/` as a module (a file another one loads
+    with `#[path]` is part of that one) and collects each module's
+    `pub const STEP: super::Step` into `STEPS`, in file-name order;
+    `every_step_file_is_in_steps_once` checks it. A module without a `STEP`
+    is a helper. `cargo fmt` cannot see macro-declared modules, so
+    `every_step_file_is_formatted` runs rustfmt on them; fix it with
+    `rustfmt --edition 2021 crates/cbcli/src/steps/*.rs`. `every_step_command_has_a_parity_test` fails on a served
     command with no case, and `every_native_route_has_a_native_handler` on
     a native route with no handler.
   - Remaining commands by the step that owns their handler (count of actions;
@@ -3518,6 +3601,9 @@ the crate until the rust-05 and rust-07 closure is native, so
 - **State (2026-11-27):** `scripts/input-key.sh`, `scripts/check-docs.sh`
   and US-72 (`scripts/browser-test-receipts.sh`) run the native tool when
   `target/debug/careerbrew-xtask` is current, and the old code otherwise.
+  Since 2026-12-12 (issue #349) "current" also means newer than the wrapper
+  script itself, so an edit to its shell body wins, and a binary named by
+  `CAREERBREW_XTASK_BIN` passes the same check.
   `scripts/leak-check.sh` stays on Python: the native scan reads a
   plaintext terms file, and the terms live in encrypted data (rust-04,
   rust-05, rust-07). `cargo xtask learnings-table` is ported but not yet
@@ -3737,7 +3823,7 @@ Parity cases: `crates/cbcli/tests/step_rust28absorb.rs` and
 
 **rust-28e2 (`crates/cbcli/src/steps/rust28e2.rs`):** `day.sessions-page` (US-115) routes native, in all three forms: the host session list on stdin, `--save-url` and `--show-url`. It ports `daypage.parse` (every error message), `daypage.build` over `careerbrew_workday`'s session listing and open questions, `runs.day_sessions`, and the run page writer (`report.render`, the summary JSON, `latest.*`, pruning and the `report.write` event). The console script reads a piped stdin before it starts the binary and hands the same bytes to Python on a refusal (`NATIVE_STDIN` in `cli.py`). It refuses (exit 64) a redaction input, a host document Python's `json` could read another way (a surrogate escape, a duplicate key, a raw or odd control character, a malformed number), a non-ASCII unknown key, a session or question value of an unexpected type, and a non-boolean `run_pages`. Parity cases: `crates/cbcli/tests/step_rust28e2.rs`.
 
-**rust-28e3 (`crates/cbcli/src/steps/rust28e3.rs`):** `metrics.weekly` routes native, with and without `--dry-run`, in a plaintext or a sealed data folder. It ports `metrics_share.collect` and `review.run`: every review metric from job postings and ratings (`careerbrew_jobs` want agreement and criteria), tutor attempts, cards and card reviews (`careerbrew_tutor` readiness), applications, inbox, promotion and estimate metrics, evidence, tasks, day plans, suggestions, watcher CPU history and prep runs; the sealed `review.jsonl` row; the `review.run` and `metrics.weekly` events; the random machine id on a first run; and the written weekly file, collected twice as Python's `write()` does. A check pass reads every input before any write, so a refusal leaves nothing behind. It refuses (exit 64) an installed plugin, a corporate machine role, a strategy with dream or target companies (`interview.find_company`), `tutor/gap-items.yaml`, a stamp outside the plain ISO forms, a naive stamp Python compares with an aware clock, a bool or non-finite number, a missing key Python indexes, a YAML date in a task, a `metrics-share.json` with no id, a non-bool `metrics_share` or `higher_is_better`, a sensitive term that matches the closing note, a clock in a daylight-saving gap, and an output folder in the data root or not a plain absolute path. Parity cases: `crates/cbcli/tests/step_rust28e3.rs` (sealed rows are compared after decryption). With it every `rust-28e` route is native.
+**rust-28e3 (`crates/cbcli/src/steps/rust28e3.rs`):** `metrics.weekly` routes native, with and without `--dry-run`, in a plaintext or a sealed data folder. It ports `metrics_share.collect` and `review.run`: the career-ops review metric (`score_separation` is null without career-ops data and delegates to Python when that data exists), tutor attempts, cards and card reviews (`careerbrew_tutor` readiness), applications, inbox, promotion and estimate metrics, evidence, tasks, day plans, suggestions, watcher CPU history and prep runs; the sealed `review.jsonl` row; the `review.run` and `metrics.weekly` events; the random machine id on a first run; and the written weekly file, collected twice as Python's `write()` does. A check pass reads every input before any write, so a refusal leaves nothing behind. It refuses (exit 64) an installed plugin, a corporate machine role, a strategy with dream or target companies (`interview.find_company`), `tutor/gap-items.yaml`, a stamp outside the plain ISO forms, a naive stamp Python compares with an aware clock, a bool or non-finite number, a missing key Python indexes, a YAML date in a task, a `metrics-share.json` with no id, a non-bool `metrics_share` or `higher_is_better`, a sensitive term that matches the closing note, a clock in a daylight-saving gap, and an output folder in the data root or not a plain absolute path. Parity cases: `crates/cbcli/tests/step_rust28e3.rs` (sealed rows are compared after decryption). With it every `rust-28e` route is native.
 
 **rust-28a (2026-11-30):** `open` and `notify.open` route native
 (229 of 252). They serve the common case natively: the tracked web app already
@@ -4286,33 +4372,11 @@ and each set's planted wrong vector fails. For `rust-02`, see
 
 ### Crates (`ls crates xtask experiments`, `Cargo.toml`)
 
-| Path | Package | What it is | Production use |
-| --- | --- | --- | --- |
-| `xtask/` | `careerbrew-xtask` | the migration developer commands and their tests | none |
-| `crates/vault/` | `careerbrew-vault` | the `CBV1` codec, key/atomic/lock providers, rust-05f storage readers/writers, receipt IO and adapter-driven `data edit`/`secret set`, rust-05g settings/general-event IO, rust-05h outline/digest/cache helpers, named-user key paths and component `data show`, and rust-05i bulk vault/status operations, boundary-fault controls and dynamic denied-host controls; synthetic `vault-store` transport only | none: component parity only |
-| `crates/setup/` | `careerbrew-setup` | the rust-07 plugin, machine, OAuth reference, MCP repair, self-update and workflow component, with all eleven owned handler adapters; synthetic `setup-component` transport only | none: component parity only |
-| `crates/sources/` | `careerbrew-sources` | the rust-08 bounded recorded HTTP, source cursor, calendar recurrence, mail metadata and `connect` component; synthetic `sources-component` transport only | none: component parity only |
-| `crates/projects/` | `careerbrew-projects` | the rust-09 project lifecycle, readiness, priority, promise, focus, team and four-handler CLI component; synthetic `projects-component` transport only | none: component parity only |
-| `crates/reports/` | `careerbrew-reports` | the rust-24 report, chart, checklist, field telemetry, repo health and time-saved component; synthetic `reports-component` transport only | none: component parity only |
-| `crates/sessions/` | `careerbrew-sessions` | the rust-10 session, claim, agent activity, prior-selection, reply-draft and six-handler CLI component; synthetic `sessions-component` transport only | none: component parity only |
-| `crates/memory/` | `careerbrew-memory` | the rust-11 source identity, project import, memory sync and component CLI adapters; synthetic `memory-component` transport only | none: component parity only |
-| `crates/learn/` | `careerbrew-learn` | the rust-12 learning, project-scoped FSRS, replay, tour, explainer, PRD and CLI component; synthetic `learn-component` transport only | none: component parity only |
-| `crates/feed/` | `careerbrew-feed` | the rust-13 recorded feed readers, original/analysis transactions, raw replies, Claude/Codex transcript normalization, open asks, cycle and CLI component; synthetic `feed-component` transport only | none: component parity only |
-| `crates/live/` | `careerbrew-live` | the rust-14 live-cycle, acquisition/direct health, listening, reviewer and notification component; synthetic `live-component` transport only | none: component parity only |
-| `crates/tutor/` | `careerbrew-tutor` | the rust-20 FSRS, card, public-deck, Notion, shared-provider, mistake and installed-plugin resource component; synthetic `tutor-component` transport and shared migration registration only | none: component parity only |
-| `crates/workday/` | `careerbrew-workday` | the rust-15 canonical status, question, step, stage and `work.session` component, with typed review and canonical Agentfile provider seams; synthetic `workday-component` transport only | none: component parity only |
-| `crates/workexec/` | `careerbrew-workexec` | the rust-16 step proofs, timeouts and retries, step timing, loop records, pass lock, supplied watch pass, catch-up claim, wrap-up control and goal/cron warning; synthetic `workexec-component` transport only | none: component parity only |
-| `crates/day/` | `careerbrew-day` | the rust-17 first slice: results records, end-of-day handoff, sent-PM receipts and PM lessons, a CPython `SequenceMatcher` port, and a typed sent-Tomorrow `PromiseRecorder` seam; synthetic `day-component` transport only | none: component parity only |
-| `crates/career/` | `careerbrew-career` | the rust-18 slice 1 evidence tags and notes, promotion assessment and document, ladder grading and LinkedIn block component; synthetic `career-component` transport only | none: component parity only |
-| `crates/exercises/` | `careerbrew-exercises` | the rust-22 exercise runner core: sandboxed child lifecycle, limits, CPU-time scaling, complexity decision, comparison modes, grading and validation; synthetic `exercises-component` transport, `exercise-fixture-runner` and shared migration registration only | none: component parity only |
-| `crates/web/` | `careerbrew-web` | the rust-25 native web front, binary `web-component`: the host, token and cookie checks, `/api/session*`, security headers, `/api/changes`, `/api/tab-key`, static files and the ported views of `views.rs` (`/api/config`, `/api/agents` with its stored runs, `/api/notifications` with stored items while the feed holds no events, and `/api/feed/health` for feed tool sources and their direct receipt with no live adapters), with every other route forwarded to a private `careerbrew serve` through the per-route owner table `server::ROUTES`; `--all` runs the synthetic differential cases | none: opt-in only (`careerbrew config set web_server native` with `CAREERBREW_WEB_BIN`); setup does not rebuild it |
-| `crates/teacher/` | `careerbrew-teacher` | the rust-21 goals, teacher next-step and completion, local-day, feedback, improvement and draft component behind typed runner, loops and re-plan seams; synthetic `teacher-component` transport only | none: component parity only |
-| `crates/voice/` | `careerbrew-voice` | the rust-23 model routes, route policy, eval judge, labels, agreement and speech-to-text component; synthetic `voice-component` transport and shared migration registration only | none: component parity only |
-| `crates/purevec/` | `careerbrew-purevec` | the rust-02 pure value vector candidate: sets `clock` (`chrono` =0.4.45 without the `clock` feature, `chrono-tz` =0.10.4), `hash` (`changes._h` over `sha2 =0.10.9`), `paths` (std only) and `settings` (config validators, `DEFAULTS`, pure precedence); `--all` lists them, for `migration verify`, `baseline` and `measure --step rust-02` | none: component parity only (decide `activate`, 2026-11-18) |
-| `crates/policy/` | `careerbrew-policy` | the rust-04d policy core: the `privacy.py` canary engine (`term_id`, `normalize`, `term_pattern`, `find_leaks`, `leak_spans`, `_match_kind`), the `sensitive_terms` filter rules and the allowlists, on Python 3.12 Unicode 15.0.0 tables (`gen_tables.py`). No IO: gate step `rust-policy-io` (`scripts/policy-no-io.py`). Binary `policy-vectors` answers `unicode-version` and the sets `canary-core`, `canary-match`, `leak-spans`, `assert-redact`, `allowlists`, `private-path`, `assert-no-echo`; rust-04e adds `assert_clean`, `redact` and `_names_private_path` (`outputs.rs`), `scrub_public` on a `re`-compatible matcher (`scrub.rs`, `pyre.rs`), the approval decisions (`approvals.rs`) and the access decisions (`access.rs`), with the sets `public-scrub`, `approvals`, `receipt-validate` and `access`; `--all <file>` runs every set for `measure --step rust-04` (`rust-04f`) | none: component parity only |
-| `crates/cbcli/` | `careerbrew-cli` | the rust-03 native CLI pilot, binary `careerbrew-native`: `actions [name] [--json]` and static `-h/--help` from the compiled-in registry; exit 64 for anything else | active since 2026-11-19: `cli.main` routes `actions` native by default (`config/native-routes.txt`); every other action defaults to Python. Rollback: `CAREERBREW_ROUTE_ACTIONS=python` or `CAREERBREW_NATIVE=off`. `setup.sh` rebuilds it after each pull (`scripts/rust-shipped-crates.txt`) |
-| `crates/depvec/` | `careerbrew-depvec` | the rust-01 dependency vector candidate: maps each synthetic vector of a set (`calendar`, `code-parse`, `fernet`, `fsrs`, `json-yaml` and `runtime` today) to an output with maintained crates, for `migration verify --step rust-01` | none: dependency evidence only |
-| `experiments/hash/` | `careerbrew-hash-experiment` | the pure `changes._h` hash for a supported synthetic JSON subset. It refuses values outside that subset. | none: component parity only |
+Each crate has its own file in [`rust-crates.d/`](rust-crates.d/README.md)
+(`<folder name>.md`: path, package, what it is, production use), so a step
+that adds a crate edits no shared table (#350). Read them all at once with
+`cat docs/rust-crates.d/[!R]*.md`. `Cargo.toml` takes every folder under
+`crates/` as a member (`crates/*`).
 
 - No crate ships: `scripts/rust-shipped-crates.txt` is empty. A crate whose
   "Production use" stops being "none" must be on that list, and setup must
@@ -4333,7 +4397,7 @@ The tool has no `--help`. A wrong argument prints the usage and exits 2.
 | Command | What it does |
 | --- | --- |
 | `cargo xtask leak-check [--staged] [--repo <dir>] --terms-file <file>` | rust-27b slice 1 (`crates/setup/src/leak_check.rs`, shared with the native `machine ready`): the native port of the repo scan behind `scripts/leak-check.sh` (`privacy.scan_repo` and the `cmd_privacy_scan` output). Same inputs (staged blobs from the cached raw diff, then tracked working files unless `--staged`), the same `private/` path rule, term matching (NFKC, zero-width removal, separators and leetspeak for terms of 5+ characters), the same `LEAK` and summary lines with term ids only, and exit 0 clean or 1 on a finding; 2 is a usage or terms-file error. Differences, so the wrapper still runs Python: terms come from a plaintext file, not the encrypted data root, profile and plugins (rust-04, rust-05, rust-07); a staged visual snapshot PNG is `scan-incomplete` (its validated pixel scan is a later slice); no `--file` or `--show`. Tests: `xtask/tests/leak_check.rs`. |
-| `cargo xtask input-key [--repo <dir>] [--] [pathspec...]` | rust-27 slice 2 (`xtask/src/input_key.rs`): the native port of `scripts/input-key.sh`, the gate step cache key. The same steps: refuse a folder outside a checkout, drop the variables `git rev-parse --local-env-vars` names, copy the index with its mtime, record modified and untracked non-ignored files with `update-index --info-only`, then print the first 16 hex characters of a SHA-1 over `git ls-files -s` (with pathspecs: the pathspecs one per line first, then the matching files). Exit 0 with the key, 1 with no output on any git error, 2 on usage. `--repo` replaces the script's own checkout. Gaps, so the wrapper still runs the script: the script's last pipeline can print a key and exit nonzero when the final `ls-files` fails, while the native command prints nothing; a pathspec starting with `--repo` or `--` must follow a `--`; a leading `--` is a separator natively, while the script hashes it as a pathspec line and passes it to git (`scripts/check.sh` never passes one; pinned by `a_leading_double_dash_is_a_separator_only_natively`). The default repo is the build checkout (`CARGO_MANIFEST_DIR/..`), so a copied binary needs `--repo`. Tests: `xtask/tests/input_key.rs`. Since 2026-11-27 `scripts/input-key.sh` runs it with `--repo` when `target/debug/careerbrew-xtask` is current (newer than `xtask/src`, `xtask/Cargo.toml`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` and `crates/{vault,setup,policy}`), except for a leading `--`; `CAREERBREW_NATIVE_TOOLS=0` forces the script, `CAREERBREW_XTASK_BIN` names a binary to use as is. Parity and selection: `xtask/tests/native_dispatch.rs`. |
+| `cargo xtask input-key [--repo <dir>] [--] [pathspec...]` | rust-27 slice 2 (`xtask/src/input_key.rs`): the native port of `scripts/input-key.sh`, the gate step cache key. The same steps: refuse a folder outside a checkout, drop the variables `git rev-parse --local-env-vars` names, copy the index with its mtime, record modified and untracked non-ignored files with `update-index --info-only`, then print the first 16 hex characters of a SHA-1 over `git ls-files -s` (with pathspecs: the pathspecs one per line first, then the matching files). Exit 0 with the key, 1 with no output on any git error, 2 on usage. `--repo` replaces the script's own checkout. Gaps where the script's old code runs instead: the script's last pipeline can print a key and exit nonzero when the final `ls-files` fails, while the native command prints nothing; a pathspec starting with `--repo` or `--` must follow a `--`; a leading `--` is a separator natively, while the script hashes it as a pathspec line and passes it to git (`scripts/check.sh` never passes one; pinned by `a_leading_double_dash_is_a_separator_only_natively`). The default repo is the build checkout (`CARGO_MANIFEST_DIR/..`), so a copied binary needs `--repo`. Tests: `xtask/tests/input_key.rs`. Since 2026-11-27 `scripts/input-key.sh` runs it with `--repo` when `target/debug/careerbrew-xtask` is current (newer than `xtask/src`, `xtask/Cargo.toml`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `crates/{vault,setup,policy}` and, since 2026-12-12, the script itself), except for a leading `--`, which runs the script's old code; `CAREERBREW_NATIVE_TOOLS=0` forces the old code, and `CAREERBREW_XTASK_BIN` names another binary, which must pass the same check (issue #349). Parity and selection: `xtask/tests/native_dispatch.rs`. |
 | `cargo xtask check-docs [--repo <dir>]` | rust-27b slice 3 (`xtask/src/check_docs.rs`): the native port of `scripts/check-docs.sh`, the docs drift check. The same three checks and the same lines: each `docs/*.md` but `README.md` has a `(<name>)` link in `docs/README.md`; each `tests/e2e/us-*` path that `docs/user-stories.md` names exists; each regular file `tests/e2e/us-*` is named there and names its own story id. Exit 0 with `check-docs: docs match the code`, 1 on drift, 2 on usage. It reads files only. The script's `grep` patterns use the platform's POSIX basic regular expression engine, including `[`, `*`, `^`, `$` and backslash; names sort bytewise, like the script under `LC_ALL=C`. Missing-index and malformed-BRE grep diagnostics go to stderr. Tests compare exact stdout, stderr and exit status in synthetic repos, including unclosed `[` and a trailing backslash. The script stays the gate entry point; since 2026-11-27 it runs the native command with `--repo` when the built binary is current (the same rule as `input-key`). No production activation changes. The default repo is the build checkout, so a copied binary needs `--repo`. Tests: `xtask/tests/check_docs.rs`, `xtask/tests/native_dispatch.rs`. |
 | `cargo xtask browser-test-receipts <discovery.json> <execution.json>` | rust-27b slice 4 (`xtask/src/browser_test_receipts.rs`): the native component port of `scripts/browser-test-receipts.py`. It requires identical nonempty unique `(spec id, projectId)` sets (10,000 identities and 256 Python code points maximum), expected passed execution with exactly one passed result at retry 0, and the Python script's exact stdout, stderr and exit 0/1 behavior. A linear lexical adapter leaves valid surrogate pairs and literal non-BMP text to maintained serde_json, reversibly tags lone surrogates and sentinel literals, and rejects container nesting above 900 before parsing. Serde's `unbounded_depth` parser and recursive `Value` drop run on a 64 MiB worker stack; only flat identities cross the join. Identities compare and sort as Python code-point sequences. `CAREERBREW_BROWSER_RECEIPT` writes sorted version-1 identities with CPython `ensure_ascii` escaping (including lone surrogates and surrogate pairs) through a mode-0600 temporary file and atomic no-clobber hard link; existing files and symlinks stay untouched and temporary files are removed. Differential and filesystem controls include accepted depths 128/200/800 on both engines, native fail-closed refusal at 2,000 with hosted CPython acceptance, native-only hostile-input refusal at 20,000, native total-depth 900 acceptance and 901 refusal with CPython accepting both boundary inputs, lone and paired surrogates, literal non-BMP, sentinel/collision near-misses, sorting and exact receipt bytes: `xtask/tests/browser_test_receipts.rs`. US-72 calls `scripts/browser-test-receipts.sh` since 2026-11-27: it runs the native command when the built binary is current (the same rule as `input-key`) and the Python script otherwise; no product activation changes. |
 | `cargo xtask learnings-table [--repo <dir>] [--check]` | rust-27b slice 5 (`xtask/src/learnings_table.rs`): the native port of `scripts/learnings-table.py` without `--split`. The table mode prints every `docs/learnings/<date>-<slug>.md` file as one Markdown table, newest first, with skipped files on stderr; `--check` prints each format problem, the stray `docs/learnings.md` rows and a summary line, and exits 1 on a problem. It keeps Python's `splitlines` breaks, `strip` whitespace (U+001C to U+001F too), the name pattern's `$` before one final newline, the bare-pipe escape, `[:60]` in code points and the date-then-name sort. Known gaps, so the gate step still runs Python: non-ASCII decimal digits in a name's date give a name problem natively and a date problem in Python; a file that is not UTF-8, a non-UTF-8 name, or a folder with a learning's name prints one short stderr line natively where Python prints a traceback (stdout and exit code agree, pinned by a test). Differential controls over synthetic repos, with a planted script change that must fail: `xtask/tests/learnings_table.rs`. |
@@ -5178,7 +5242,7 @@ row stays, but it means the **dispatcher**, not the handlers:
 - `src/careerbrew/tutor/` (1): `voice.py`
 - `tests/fixtures/voice/` (2): `behavioral-answer.txt`, `behavioral-answer.wav`
 - CLI handlers it ports out of `cli.py` (1): `cmd_drill_speak`
-- Assertions it ports (9 test files, the files themselves are listed under `rust-27`): `us-57-voice-practice.sh`, `test_agent_skill_declaration.py`, `test_issue_326.py`, `test_issue_371.py`, `test_issue_385.py`, `test_issue_423_eval_inputs.py`, `test_issue_423_eval_output.py`, `test_judge_completion.py`, `test_llm_evals.py`
+- Assertions it ports (8 test files, the files themselves are listed under `rust-27`): `us-57-voice-practice.sh`, `test_agent_skill_declaration.py`, `test_issue_371.py`, `test_issue_385.py`, `test_issue_423_eval_inputs.py`, `test_issue_423_eval_output.py`, `test_judge_completion.py`, `test_llm_evals.py`
 
 #### rust-24: Port reports, metrics, checkups and remaining domain helpers (16 files)
 
