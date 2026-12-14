@@ -3972,6 +3972,28 @@ yet: `/api/ping` (the warmer state), `/api/overview`, `/api/today`,
 `/api/feed/health` and `/api/notifications` listed above, and every POST
 route.
 
+**rust-29c, serve day views (2026-12-03, #452):** `crates/web/src/day_views.rs`
+answers two more GET routes without Python. `/api/overview` reads the
+machine role, the watcher state and today's result counts, and probes
+`day/watch.lock` as `watch.running()` does (it creates the file).
+`/api/daylog/<YYYY-MM-DD>` answers a kept log, 404 for a day with none and
+400 for a day `date.fromisoformat` refuses. Each forwards a shape it does
+not serve: a plugin lock (`plugins.lock.json`), an odd stored shape, a
+result kind that is not text, other ISO day forms (`20261120`,
+`2026-W47-5`) and a `%` in the path. Cases: `overview-*` and `daylog-day-*`
+in `tests/fixtures/web/rust25-cases.json`, checked with no Python at all
+and with the event log on in
+`test_day_views_answer_and_lock_like_python_with_no_python_at_all`. Still
+Python, because a real home needs more than this step ports:
+`/api/ping` (the warmer state lives in the Python response cache, and the
+front only runs with a handler), `/api/today` (it writes the day plan and
+logs `day.plan`), `/api/week` (the planner and its home guard),
+`/api/daylog` (it rebuilds the day log), `/api/inbox` (signal weights from
+decided items, proposal explanations, links and groups, and expired
+items: a home with one dismissal or one open proposal needs them) and
+every inbox decision (it writes the inbox and answers with the rebuilt day
+log).
+
 **rust-29d, Work and Dashboard views (2026-12-03, #452):** the native web
 front answers four more GET routes without Python
 (`crates/web/src/work_views.rs`): `/api/promises` (open promises, overdue
@@ -3997,6 +4019,27 @@ connector status), `/api/work`, `/api/standup`, `/api/feed/asks`,
 `/api/jobs`, `/api/jobs/search`, `/api/interviews` and
 `/api/interviews/<company>`, `/api/review`, `/api/indie`, and every POST
 route of this group.
+
+**rust-29j, more Work and Dashboard routes (2026-12-03, #452):** the native
+web front answers two more GET routes and two POST route groups without
+Python (`crates/web/src/work_rest.rs`): `/api/feed/asks` while the work feed
+holds no events (with `X-Careerbrew-Cache: miss`, any `limit` query),
+`/api/indie` while no bet is live and no goal file is set (empty totals, the
+`indie.dashboard` row, and the months of income recorded),
+`POST /api/promises/<name>/done|dropped` (`promises.close` under the
+projects file lock, the `work.promise` row, then the Commitments view), and
+`POST /api/notifications/<id>/<read|accept|dismiss|snooze>` (`notify.act`
+under `day/notifications.lock`, the `notify.act` row, then the notifications
+view) while that view is native. Anything else forwards: feed events, a live
+bet, a goal file, a suggestion, a name with an escape, a snooze time that
+falls in a clock change, and a record shape Python would read another way.
+Cases: `feed-asks-*`, `indie-*`, `promises-close-*` and
+`notifications-act-*` in `tests/fixtures/web/rust25-cases.json`, checked with
+no Python at all in
+`test_work_rest_answers_and_writes_like_python_with_no_python_at_all`. Still
+answered by the Python handler: `/api/work`, `/api/standup`, `/api/review`,
+`/api/focus`, `/api/feed/asks` with feed events, and `/api/indie` with a
+live bet or a goal.
 
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
 `native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
@@ -4263,6 +4306,32 @@ rewrites `work/projects.yaml`, and the native YAML writer sorts keys and
 indents lists unlike `yaml.safe_dump`), a non-UTF-8 or non-JSON tool answer, and a stored row this port does not
 write back the same way (a float that would be written, a number in a
 version field, a raw line-end character).
+
+**work.collect connector sources since rust-29b (#452,
+`steps/rust29b_connectors.rs`).** The native side now also runs the
+connector sources of `work/connectors.yaml` and `work/sources.yaml`
+(`github`, `jira`, `slack`, `gdocs`, `zoom`, `outlook` with a stored token,
+and `pagerduty`) as `connectors.run` does, with the `connector.run`,
+`secret.missing` and `work.collect.error` rows in Python's order. Secrets
+come from `env:` variables, the Keychain (`security`) and 1Password
+(`op`); a reference that does not resolve, a literal token, a missing
+field, a missing recorded answer and an HTTP error are the source errors
+Python records. HTTP answers come from the recorded fixtures that
+`CAREERBREW_HTTP_FIXTURES` names, else from one HTTPS GET through
+`careerbrew_sources::net` (`ureq` with rustls, no redirects). Python still
+runs: an `outlook` device sign-in (it refreshes and stores a token), Slack
+or PagerDuty with `work/feed-rules.yaml` or a marked feed row (the port
+knows only the built-in feed rules), a `work/team.yaml` that `team.load`
+cannot read (a readable roster only turns `noise` into `fyi`, which
+neither recognition nor evidence reads, so it stays native), a proxy in
+the environment or, on macOS, an HTTP or HTTPS proxy turned on in the
+system settings (`scutil --proxy`; urllib reads them through `_scproxy`), a
+redirect, a transport or TLS error, a non-JSON answer, a field of a type
+Python would print or compare another way, and a stamp outside the plain
+ISO forms. Only a run with a connector reads `CAREERBREW_HTTP_FIXTURES`.
+Tests: `crates/cbcli/tests/step_rust29b.rs`, recorded answers and a local
+HTTP server on 127.0.0.1 for the real client (200, 401, 404, PagerDuty's
+`Accept` header, and the redirect, proxy and non-JSON refusals).
 
 **work.linkedin since rust-28 (#452, `steps/rust28m_linkedin.rs`).** The
 native side runs the usual `work linkedin` itself: the block from
