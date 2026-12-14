@@ -70,7 +70,7 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `read_allowed=may_show_business()`: false only with no terminal, no
     // owner UI (never on the CLI) and no plugin policy. A terminal run is
     // served only where Python reads nothing either.
-    let terminal = ctx.env.stdout_is_terminal;
+    let terminal = ctx.terminal();
     if !absent(&ctx.root.join("plugins.lock.json")) {
         return None;
     }
