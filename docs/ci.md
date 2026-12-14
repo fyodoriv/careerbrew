@@ -8,7 +8,10 @@ they are green. Nobody waits for a full gate on their own machine.
 Draft PRs run Linux only. A ready PR adds one macOS smoke job. It runs the
 native resource-accounting integration tests on Darwin, including child peak
 memory in bytes and process-tree sampling. It skips browser and Python setup.
-The required macOS gate reports skipped on drafts.
+The required macOS gate reports skipped on drafts. A green `gate (macos-15)`
+on a pull request therefore proves only the smoke job. For a change to
+macOS-specific behavior, start the full matrix on the branch before the merge:
+`gh workflow run ci.yml --ref <branch>`.
 
 Main pushes, nightly CI (04:23 UTC), and manual CI runs exercise the full
 five-part macOS matrix. Each push has its own run. A failed macOS part fails
@@ -35,7 +38,7 @@ Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
 
 | Part | `CHECK_STEPS` | Usual time (macOS) |
 |---|---|---|
-| `checks` | `docs` to `tasks`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | about 10 min |
+| `checks` | `docs`, `activation-anchors`, `learnings` to `tasks`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | about 10 min |
 | `native` | `exercises` and the five Rust steps, with tests for all packages except the CLI | Measure on full runs |
 | `native-cli` | `rust-test` for the CLI package | Measure on full runs |
 | `e2e-1` | `e2e` with `E2E_SHARD=1/2` | about 13 min |
@@ -81,6 +84,9 @@ Each part installs the tools a new machine lacks: uv, Node 24, the Rust version
 that `rust-toolchain.toml` pins, gitleaks (a pinned release with a checked
 SHA-256), and Playwright's Chromium. Then it runs the same two commands a
 contributor runs.
+
+Both the gate parts and public-readiness retry a failed gitleaks download up to
+five times, waiting five seconds between attempts. This includes HTTP 618 errors.
 
 The uv step pins the exact Python version, because the frozen HTTP reference
 of the Rust capture tests holds it in a `Server` header
@@ -236,8 +242,9 @@ workflow sets `CAREERBREW_VISUAL_PICTURES=hosted` for that. The pictures are
 drawn on the same runner image, so the same fonts draw and compare. They are
 the only approved set: no Mac draws or compares a picture. A hosted macOS
 runner draws each screen 50 to 160 pixels off (run 43493131555: 176 of 196
-visual tests failed that way), so the macOS job checks only that every story
-has its pictures and that Playwright lists every visual test. The darwin set
+visual tests failed that way), so the full macOS run (main push, nightly,
+manual) checks only that every story has its pictures and that Playwright
+lists every visual test. No macOS job runs these checks on a pull request. The darwin set
 that a developer Mac used to draw was removed on 2026-12-02 (issue #494).
 
 - **Draw or redraw them**: the manual workflow
@@ -403,12 +410,12 @@ record in `.metrics/cache/`. A runner starts with that folder empty. The
 workflow does not save and restore it with `actions/cache`. This was measured
 on 2026-11-14 and stopped before any code:
 
-- Only 11 steps may reuse a pass: `docs`, `learnings`, `sources`, `stories`,
-  `secrets`, `tasks`, `public-cards`, `card-code`, `web-lint`, `web-unit` and
-  `web-build`. The other steps always run by design, because their inputs are
-  not fully keyed (the list is at the top of `scripts/check.sh`; the reasons
-  are in `AGENTS.md`, "Gotchas").
-- In run 43571680438 (a push to `main`), those 11 steps took at most 29 seconds
+- Only 12 steps may reuse a pass: `docs`, `activation-anchors`, `learnings`,
+  `sources`, `stories`, `secrets`, `tasks`, `public-cards`, `card-code`,
+  `web-lint`, `web-unit` and `web-build`. The other steps always run by design,
+  because their inputs are not fully keyed (the list is at the top of
+  `scripts/check.sh`; the reasons are in `AGENTS.md`, "Gotchas").
+- In run 43571680438 (a push to `main`), those steps (11 at the time) took at most 29 seconds
   in each job. The times come from the log timestamps of the gate step:
 
 | Part of the gate step | `ubuntu-24.04` | `macos-15` | May reuse a pass |
