@@ -129,7 +129,7 @@ fn done(stdout: String) -> Option<Outcome> {
 /// not a terminal, and no plugin lock exists (no plugin, so no policy).
 /// `run` has already refused when the lock exists.
 fn hidden(ctx: &Ctx) -> bool {
-    !ctx.env.stdout_is_terminal
+    !ctx.terminal()
 }
 
 /// True when nothing (not even a dangling symlink) is at `path`.

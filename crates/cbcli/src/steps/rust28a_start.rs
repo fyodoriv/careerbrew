@@ -304,7 +304,7 @@ fn summary(run: &Run, page: &str, seq: i64) -> String {
 
 /// Serves the start, or None (nothing written) for `rust28a` to hand over.
 pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.env.stdout_is_terminal || !super::super::rust18::same_repo() || !review_clock_ok() {
+    if ctx.terminal() || !super::super::rust18::same_repo() || !review_clock_ok() {
         return None;
     }
     let root: PathBuf = ctx.root.clone();
