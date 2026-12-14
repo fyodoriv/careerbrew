@@ -372,6 +372,8 @@ fn day_run_usual_plan() {
             "synth-a",
             "--option",
             "synth-b",
+            "--recheck",
+            "https://example.com/questions/pick-a-reviewer",
         ]],
         files: &[ZONE, PLAIN],
     });
