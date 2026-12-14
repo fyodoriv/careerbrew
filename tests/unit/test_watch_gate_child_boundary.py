@@ -47,7 +47,6 @@ def test_watch_child_filesystem(case, tmp_path):
     elif case == "F03":
         subdir = outside / "subdir"
         subdir.mkdir()
-        public.mkdir()
         links = {root / "canary-link": canary, root / "jump": subdir, public / "link": subdir}
         for link, target in links.items():
             link.symlink_to(target)
