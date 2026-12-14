@@ -304,7 +304,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !args.flag("no_refresh") {
         return None;
     }
-    if ctx.env.stdout_is_terminal || !super::super::rust18::same_repo() || !review_clock_ok() {
+    if ctx.terminal() || !super::super::rust18::same_repo() || !review_clock_ok() {
         return None;
     }
     let root: PathBuf = ctx.root.clone();

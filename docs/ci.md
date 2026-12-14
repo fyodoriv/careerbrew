@@ -10,6 +10,9 @@ Every job that a pull request, a push or a merge group starts runs on
 `ubuntu-24.04` (issue #880, owner decision 2026-12-13). The account has 5
 macOS runner slots for all its repos, and a macOS minute counts 10 times. On
 2026-12-13 about 300 runs queued for hours behind them.
+A pull request's green checks prove nothing about macOS. For a change to
+macOS-specific behavior, start the nightly workflow on the branch before the
+merge: `gh workflow run macos-nightly.yml --ref <branch>`.
 
 - [`macos-nightly.yml`](../.github/workflows/macos-nightly.yml) runs the full
   four-part gate on `macos-15` at 04:23 UTC, and on demand:
@@ -188,8 +191,8 @@ notice:
 
 1. **Safe gate** (`scripts/release-on-need.py gate`): the `CI` push run on the
    head SHA succeeded, that SHA is still `origin/main`, and every required check
-   from branch protection (read live, defaulting to `gate (ubuntu-24.04)`,
-   `gate (macos-15)` and `public-readiness`) plus every other check run on that
+   from branch protection (read live, defaulting to `gate (ubuntu-24.04)` and
+   `public-readiness`, the same two as "Branch rule on `main`") plus every other check run on that
    SHA completed with no failure or cancellation. A still-running check is polled
    for up to 3 minutes, so a late `public-readiness` run still releases.
 2. **Need gate** (`scripts/release-on-need.py plan`): since the highest reachable
@@ -244,8 +247,9 @@ workflow sets `CAREERBREW_VISUAL_PICTURES=hosted` for that. The pictures are
 drawn on the same runner image, so the same fonts draw and compare. They are
 the only approved set: no Mac draws or compares a picture. A hosted macOS
 runner draws each screen 50 to 160 pixels off (run 43493131555: 176 of 196
-visual tests failed that way), so the macOS job checks only that every story
-has its pictures and that Playwright lists every visual test (the nightly run). The darwin set
+visual tests failed that way), so the nightly macOS run checks only that
+every story has its pictures and that Playwright lists every visual test. No
+macOS job runs on a pull request or a push. The darwin set
 that a developer Mac used to draw was removed on 2026-12-02 (issue #494).
 
 - **Draw or redraw them**: the manual workflow
@@ -347,7 +351,7 @@ a macOS minute on a private repository is billed as 10.
   #71) built the hosted gate itself and stayed open for hours of that work. The wait that the
   hosted checks removed is the local one: local full-gate runs for one merge fell from 1 to 0,
   and a push fell from 12 to 16 minutes under load (`AGENTS.md`, Gotchas) to under 10 seconds.
-- Runner labels of one run: `gh run view <run-id> --json jobs -q '.jobs[].labels'`. Only `ubuntu-24.04` and `macos-15` may appear.
+- Runner labels of one run: `gh run view <run-id> --json jobs -q '.jobs[].labels'`. A pull-request or push run shows only `ubuntu-24.04`; `macos-15` appears only in `macos-nightly.yml` and the manual measurement workflows.
 - Owner step, once after the first week: read the billing page and confirm 0 paid minutes. An agent cannot see that page.
 
 ## Dependency caches
@@ -457,7 +461,8 @@ Question (2026-11-27): can the hosted gate use a shared build cache, like the
 Nx remote cache, for $0? Answer: yes, it can, but it would not make the gate
 faster. Nothing was added.
 
-The critical path is the `native (macos-15)` part. In four green pull-request
+On 2026-11-27 the critical path was the `native (macos-15)` part, then part of
+every pull request (since issue #880 it runs only in the nightly job). In four green pull-request
 runs (45896537107, 45836895295, 45570876782, 45562329058) it took 1394 to
 1995 s. Every other macOS part ended under 830 s. Its gate step, from the log
 timestamps and cargo's `Finished` lines:
@@ -494,15 +499,19 @@ What a shared cache gives the owner's Mac: almost nothing. The Mac's own
 hosted checks. Sending local build outputs to a cloud cache is a new data exit,
 and the gate's rules forbid caching anything from `private/`.
 
-Re-check when the compile share passes 10% of the `native (macos-15)` gate
-step. Measure it with the same log read: sum cargo's `Finished` times, and
+Re-check when the compile share passes 10% of the slowest native part's gate
+step (`native (ubuntu-24.04)` on a pull request since issue #880). Measure it with the same log read: sum cargo's `Finished` times, and
 compare with the time from the first `Running` line to the last
 `test result:` line (`gh run view --job <job-id> --log`).
 
 ## Branch rule on `main`
 
-`main` requires the two checks. The owner approved this rule on 2026-11-13;
-`gate (macos-15)` left it on 2026-12-14 (issue #880).
+`main` requires two checks: `gate (ubuntu-24.04)` and `public-readiness`. The
+owner approved the rule on 2026-11-13. Branch protection dropped
+`gate (macos-15)` on 2026-12-14 (issue #880); no macOS check is required, and
+`nightly (macos-15)` must never become one. `scripts/release-on-need.py` falls
+back to the same two names when it cannot read branch protection
+(`test_the_fallback_required_checks_match_the_branch_rule_and_name_no_mac`).
 This call sets it (an administrator of the repository runs it):
 
 ```bash
@@ -543,11 +552,16 @@ Get the commit of a release tag, then replace the SHA and the comment:
 gh api repos/<owner>/<action>/commits/<tag> --jq .sha
 ```
 
-## Runner allocation experiment (2026-12-12)
+## Runner allocation: Linux only (issue #880, 2026-12-14)
 
-- Hypothesis: one focused Darwin resource-accounting smoke test per ready PR reduces macOS demand by 75%. Running the Linux Rust package groups concurrently reduces Linux gate wall time by at least 10%.
-- Measurement: use `gh api --paginate repos/{owner}/{repo}/actions/runs/<id>/jobs`. Count started jobs with a macOS runner label. Measure elapsed time from the earliest Linux matrix part start to completion of the Linux gate.
-- Success: one macOS runner on ready PRs, zero on drafts, all four parts on main pushes, nightly and manual runs, and Linux at or below 48m 47s.
-- Superseded on 2026-12-14 by issue #880: pull requests and pushes use no macOS runner now.
-- Pivot: correct any runner count or missing check before delivery. Revisit Linux grouping if the first comparable green run exceeds 48m 47s.
-- Anchor: baseline PR run `48939121131` (inspect with `gh run view 48939121131`) used four macOS jobs. Linux took 54m 13s. Linux Rust tests spent about 28 minutes before the xtask package and 17 minutes in xtask.
+- Hypothesis: when no job on a `pull_request`, `push` or `merge_group` trigger asks for a macOS runner, pull-request runs never queue on the account's 5 macOS slots, and the time from push to all checks finished drops below 15 minutes at the median.
+- Measurement: `tests/unit/test_gate_parts.py::test_no_pr_or_push_job_names_a_macos_runner` (0 offending jobs); the runner labels of a pull-request run (`gh run view <run-id> --json jobs -q '.jobs[].labels'`); `gh api -X GET repos/{owner}/{repo}/actions/runs -f status=queued --jq .total_count` in a busy hour.
+- Success: 0 macOS jobs on the pull-request and push path; queued runs stay under 20 with 10 pull requests open; no required check names a macOS runner.
+- Pivot: if the nightly job catches a macOS-only regression on `main` more than once a week, add a narrow Darwin test to the local gate. Do not put macOS back on the pull-request path.
+- Anchor: GitHub Docs, "Usage limits, billing, and administration" for GitHub Actions, 2025, https://docs.github.com/en/actions/administering-github-actions/usage-limits-billing-and-administration (macOS: 5 concurrent jobs, 10x minute multiplier).
+
+It replaced the 2026-12-12 experiment: one Darwin smoke job per ready pull
+request and the full macOS matrix on every push to `main` (baseline run
+`48939121131` used four macOS jobs). The Linux Rust package groups from that
+experiment stay: Linux took 54m 13s before them, with about 28 minutes of Rust
+tests before the xtask package and 17 minutes in it.
