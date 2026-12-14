@@ -2815,6 +2815,19 @@ decision was `activate`. Fetch the four records with
   1.10. `decide` returned component-only `activate`; all five same-head planted
   controls returned `keep-python`. Production routes, shipped crates and
   activation remain unchanged.
+- **Repeated asks (2026-12-14, #289):** the native `work session ask`
+  (`crates/cbcli/src/steps/rust15.rs`) now also serves a question id that a
+  carried day already holds, following `questions.save`. An open record
+  updates in place in its own day's file and keeps its first `createdAt`;
+  it writes nothing when no field changes, and it adds no `workday.question`
+  row. A closed record of today with the same text is returned unchanged,
+  with no write. A closed record of an earlier day opens again today.
+  Python still runs a command or PR recheck, a quiet project, a sealed data
+  folder, and a day with two records of one id. Parity cases:
+  `work_session_ask_saves_a_repeated_question_like_python` in
+  `crates/cbcli/tests/step_rust15.rs`. Hypothesis: every repeated-ask case
+  matches Python (stdout, exit code, data-root files and event rows) with
+  0 refusals; any difference keeps the case on Python.
 
 ### rust-16: Port work-day execution, scheduling and watch loops
 
@@ -3548,7 +3561,7 @@ decision was `activate`. Fetch the four records with
     | rust-12 | 14 | 0 | `learn.*`: component only |
     | rust-13 | 15 | 0 | `work.feed.*`, `work.team.*`: component only |
     | rust-14 | 10 | 0 | `work.live.*`, `work.review-ask`, `notify.*`: component only |
-    | rust-15 | 5 | 0 | `work.session.*`: domain not merged |
+    | rust-15 | 5 | 5 | none: `work session ask` still hands a command recheck, a quiet project and a sealed folder to Python (#289) |
     | rust-16 | 10 | 0 | `day.check`, `day.start`, `day.history`, `day.end`, `day.wrap`, `day.question.*`, `day.loop`: not merged |
     | rust-17 | 26 | 0 | `work.promise.*`, `work.task`, most `day.*`: not merged |
     | rust-18 | 9 | 0 | `work.standup`, `work.note`, `work.gaps`, `work.plan`, `work.linkedin`, `ladder.*`, `day.pm-grade`: not merged |
