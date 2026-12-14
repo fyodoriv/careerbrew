@@ -125,3 +125,8 @@ reused because validation and runtime inputs are not fully bound.
 For `last-stone-weight`, the grader fits CPU time across five sizes from 1,000
 to 100,000 stones. The wider range reduces the effect of a single slow timing
 on the fitted slope. The limit for an O(n log n) solution is 1.6.
+
+Exercise 052 times the search on fresh balanced trees. Each timed batch uses up
+to two trees so setup fits the CPU budget. The timer excludes disposal of the previous batch. Once the largest search takes at
+least 1 ms of CPU time, its growth must meet the logarithmic limit. Other
+exercises use the default 50 ms floor unless they declare their own.
