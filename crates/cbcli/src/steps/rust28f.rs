@@ -16,6 +16,14 @@
 //!   a corporate machine, and any value Python would read or print in a way
 //!   this module does not copy byte for byte (a non-ISO date Python still
 //!   parses, a non-ASCII company, a float outside the plain `repr` range).
+//! - a folder with a saved job-switch plan (`out/reports/job-switch-*.json`):
+//!   its weeks set the hours and weeks target (issue 534), and reading that
+//!   plan stays Python (`center.switch`). Without one the target is 3x the
+//!   baseline and `target_source` is "factor".
+//!
+//! - a folder with a career-ops tracker (`career-ops/data/applications.md`
+//!   or `career-ops/applications.md`): its rows join the funnel (issue 715),
+//!   and reading them stays Python (`career_ops.applications`).
 //!
 //! Every refusal comes before any write.
 use super::rust18::{ok, py_now, py_now_utc, read_map_yaml, zone_name};
@@ -36,6 +44,13 @@ pub const COMMANDS: &[&str] = &[
     "jobs.week",
     "jobs.plan",
 ];
+
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-28f",
+    commands: COMMANDS,
+    run,
+};
 
 const BASELINE_HOURS: f64 = 234.0;
 const BASELINE_WEEKS: f64 = 39.0;
@@ -164,8 +179,8 @@ const PHASES: &[(i64, i64, &str, &str, &[Block])] = &[
         &[
             (
                 1.5,
-                "scan sources and rate the top postings",
-                "careerbrew jobs scan",
+                "scan for openings and evaluate the best with career-ops",
+                "careerbrew ops run scan",
             ),
             (
                 1.5,
@@ -198,7 +213,7 @@ const PHASES: &[(i64, i64, &str, &str, &[Block])] = &[
             (
                 0.75,
                 "draft 2 referral asks (you send them)",
-                "careerbrew jobs list",
+                "careerbrew jobs strategy",
             ),
             (
                 1.0,
@@ -770,7 +785,7 @@ fn applications(ctx: &Ctx, io: &Io) -> Option<Vec<App>> {
         let company = match get(&pairs, "company") {
             None => String::new(),
             Some(v) if falsy(v) => String::new(),
-            Some(Canon::Str(s)) if s.is_ascii() => s.to_ascii_lowercase(),
+            Some(Canon::Str(s)) if s.is_ascii() => company_key(s),
             _ => return None,
         };
         out.push(App {
@@ -780,6 +795,77 @@ fn applications(ctx: &Ctx, io: &Io) -> Option<Vec<App>> {
         });
     }
     Some(out)
+}
+
+/// Legal forms `strategy.company_key` drops from the end of a name.
+const LEGAL: &[&str] = &[
+    "inc",
+    "incorporated",
+    "llc",
+    "ltd",
+    "limited",
+    "corp",
+    "corporation",
+    "co",
+    "company",
+    "gmbh",
+    "ag",
+    "sa",
+    "plc",
+    "bv",
+    "oy",
+    "ab",
+    "pty",
+];
+
+/// `strategy.company_key` for an ASCII name: lowercased, spaces folded, a
+/// trailing legal form dropped ("Acme Inc." is "acme").
+fn company_key(name: &str) -> String {
+    let mut key = name
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_lowercase()
+        .trim_end_matches('.')
+        .to_string();
+    loop {
+        let short = drop_legal(&key)
+            .trim_end_matches([' ', ',', '.'])
+            .to_string();
+        if short.is_empty() || short == key {
+            return key;
+        }
+        key = short;
+    }
+}
+
+/// `_LEGAL.sub("", key)`: `[\s,]+(legal form)\.?$` removed once.
+fn drop_legal(key: &str) -> &str {
+    let bare = key.strip_suffix('.').unwrap_or(key);
+    for form in LEGAL {
+        if let Some(head) = bare.strip_suffix(form) {
+            let kept = head.trim_end_matches([' ', ',']);
+            if kept.len() < head.len() {
+                return kept;
+            }
+        }
+    }
+    key
+}
+
+/// A folder with a career-ops tracker: its rows join the funnel through
+/// `career_ops.applications`, which stays Python.
+fn tracker_blank(ctx: &Ctx) -> Option<()> {
+    let dir = ctx.root.join("career-ops");
+    for file in [
+        dir.join("data").join("applications.md"),
+        dir.join("applications.md"),
+    ] {
+        if file.exists() {
+            return None;
+        }
+    }
+    Some(())
 }
 
 /// `funnel(since, before)`: companies that reached each stage.
@@ -834,6 +920,23 @@ fn tutor_blank(ctx: &Ctx) -> Option<()> {
     Some(())
 }
 
+/// A folder with a saved job-switch plan: its target comes from
+/// `center.switch`, which stays Python.
+fn switch_blank(ctx: &Ctx) -> Option<()> {
+    let dir = ctx.root.join("out").join("reports");
+    if !dir.exists() {
+        return Some(());
+    }
+    for entry in std::fs::read_dir(&dir).ok()? {
+        let name = entry.ok()?.file_name();
+        let name = name.to_str()?;
+        if name.starts_with("job-switch-") && name.ends_with(".json") {
+            return None;
+        }
+    }
+    Some(())
+}
+
 /// `_started()`: the set day, else the first logged day, else today.
 fn started(s: &Settings, rows: &[LogRow], today: i64) -> i64 {
     if let Some(d) = s.started {
@@ -861,6 +964,8 @@ fn pct(value: f64, base: f64) -> f64 {
 /// `search.compute()` with empty tutor clocks.
 fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
     tutor_blank(ctx)?;
+    switch_blank(ctx)?;
+    tracker_blank(ctx)?;
     let s = settings(io)?;
     let today = today(ctx)?;
     let logs = log_rows(io)?;
@@ -1003,6 +1108,7 @@ fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
                 ("weeks", J::Float(bw)),
                 ("target_hours", J::Float(py_round(bh / TARGET_FACTOR, 1))),
                 ("target_weeks", J::Float(py_round(bw / TARGET_FACTOR, 1))),
+                ("target_source", J::str("factor")),
                 ("pivot_hours", J::Float(py_round(bh / PIVOT_FACTOR, 1))),
                 ("pivot_weeks", J::Float(py_round(bw / PIVOT_FACTOR, 1))),
             ]),
@@ -1267,6 +1373,10 @@ fn week(ctx: &Ctx, io: &Io) -> Option<Outcome> {
 }
 
 fn plan(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
+    switch_blank(ctx)?;
+    if io.jobs("preferences-2027.yaml")?.try_exists().ok()? {
+        return None;
+    }
     let cur = settings(io)?;
     // `start()` runs with `--start`, or when no start day is set yet.
     let start = match args.text("start") {

@@ -22,6 +22,13 @@ use crate::Outcome;
 /// `crates/cbcli/tests/step_rust28b.rs`.
 pub const COMMANDS: &[&str] = &["day.start", "machine.new-user"];
 
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-28b",
+    commands: COMMANDS,
+    run,
+};
+
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {

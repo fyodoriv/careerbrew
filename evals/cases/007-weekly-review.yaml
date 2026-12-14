@@ -20,7 +20,7 @@ skill: careerbrew-weekly-review
 should: act
 setup: ["review"]
 cli: ["report", "latest"]
-expect_regex: "done     want_agreement: no data yet"
+expect_regex: "done     score_separation: no data yet"
 ---
 id: weekly-review-metrics-share-opt-in
 suite: regression
