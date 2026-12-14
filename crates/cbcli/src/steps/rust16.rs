@@ -159,7 +159,7 @@ pub(crate) fn out(stdout: String, code: i32) -> Outcome {
 /// `privacy.redact` reads nothing: no terminal stdout, no plugin lock, no
 /// sensitive-terms or profile file.
 pub(crate) fn business_hidden(ctx: &Ctx) -> bool {
-    !ctx.env.stdout_is_terminal && !ctx.redact_inputs_present()
+    !ctx.terminal() && !ctx.redact_inputs_present()
 }
 
 fn digits(bytes: &[u8]) -> bool {
