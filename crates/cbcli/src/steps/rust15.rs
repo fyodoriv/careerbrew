@@ -795,6 +795,9 @@ fn plan_file_ok(rel: &str) -> bool {
             | "settings.yaml"
             | ".settings.yaml.lock"
             | "work/feed/.lock"
+            // `questions.save_ask` serializes asks under `projects.locked()`;
+            // the plan never reads this lock file.
+            | "work/.projects.yaml.lock"
             | "day/work-history.json"
             | "day/.work-history.json.lock"
     ) {
