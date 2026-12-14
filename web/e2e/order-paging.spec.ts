@@ -230,7 +230,7 @@ const project = (i: number): ProjectRow => ({ name: `Synthetic project ${i}`, ti
 const evidence = (i: number) => ({ id: `e-${i}`, kind: "note", title: `Synthetic evidence ${i}`, at: at(i), tags: [] });
 const run = (i: number): RunSummary => ({ id: `synthetic-${i}`, run: "checkup", title: `Synthetic run ${i}`, at: at(i), status: "ok", personal: true, counts: {}, commands: [], done: [], blockers: [], next: [] });
 const daysAgo = (n: number) => new Date(new Date(`${NOW.slice(0, 10)}T00:00:00Z`).getTime() - n * 86_400_000).toISOString().slice(0, 10);
-const workProject = (i: number, status: "active" | "inactive"): WorkProject => ({ name: `synthetic-${status}-${String(i).padStart(2, "0")}`, title: `Synthetic ${status} ${i}`, group: "", parent: "", status, status_reason: status === "inactive" ? "archived" : "", status_since: daysAgo(status === "active" ? i : 28 - i), last_update: null, sources: 1, stale: 0 });
+const workProject = (i: number, status: "active" | "inactive"): WorkProject => ({ name: `synthetic-${status}-${String(i).padStart(2, "0")}`, title: `Synthetic ${status} ${i}`, group: "", parent: "", status, status_reason: status === "inactive" ? "archived" : "", status_since: daysAgo(i), last_update: null, sources: 1, stale: 0 });
 
 const PAGED_VIEWS: { view: string; label: string; setup: (page: Page) => Promise<unknown>; lists: LongList[] }[] = [
   {

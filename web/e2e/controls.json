@@ -68,7 +68,7 @@
     "Projects: button Pause project": "projects.spec.ts › Projects: deactivate with a required reason, list filters agree, and Activate restores the project",
     "Projects: button Previous": "order-paging.spec.ts › Projects: each list longer than its page shows one page, Showing 1–N of M, and Next",
     "Projects: button Retry": "projects.spec.ts › Projects: loading, error with Retry, cached reload, and comfort budget",
-    "Projects: form submits \"Pause project\"": "projects.spec.ts › Projects: deactivate with a required reason, list filters agree, and Activate restores the project",
+    "Projects: form Reason to deactivate billing": "projects.spec.ts › Projects: deactivate with a required reason, list filters agree, and Activate restores the project",
     "Projects: textbox Reason for pausing billing": "projects.spec.ts › Projects: deactivate with a required reason, list filters agree, and Activate restores the project",
     "Practice: textbox What is wrong": "inputs.spec.ts › Practice: Hard, Good, and Easy each grade the card, and its explanation takes a report",
     "Reports: button Retry": "blocks.spec.ts › Reports: loading label at once, an error with Retry, the last data on a reload, gaps between cards",

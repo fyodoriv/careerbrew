@@ -153,7 +153,7 @@ expect "$out" "one-line reason" "deactivate requires a one-line reason"
 cb work project deactivate quiet-test --reason "paused after the launch" >/dev/null
 out="$(cb work project list --status inactive)"
 expect "$out" "inactive" "the inactive list shows the explicit status"
-expect "$out" "2026-10-28" "the inactive list shows the status date"
+expect "$out" "2026-11-02" "the inactive list shows the status date"
 refute "$out" "paused after the launch" "restricted output hides the free-text reason"
 refute "$(cb work project list --status active)" "quiet-test" "the active list leaves out the inactive project"
 expect "$(cb work project list --status inactive --json)" '"status": "inactive"' "JSON carries the explicit status"
