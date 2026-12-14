@@ -70,7 +70,7 @@ cross	backup.load_key	keyfile.load_key	37	keyfile.load_key(
 local	config.get	config._file	315	_file()
 local	config.effective	config._file	319	_file()
 local	config.set_value	config._file	333	_file()
-local	config.unset	config._file	319	_file()
+local	config.unset	config._file	342	_file()
 local	vault._key	vault._fernet	55	_fernet(str(path))
 local	vault.encode	vault.seal_bytes	108	seal_bytes(raw)
 local	vault.decode	vault.open_bytes	112	open_bytes(raw, create_key=create_key)
