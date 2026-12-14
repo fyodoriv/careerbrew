@@ -19,9 +19,9 @@ const HISTORICAL_REFERENCE: &str =
 const HISTORICAL_REFERENCE_SHA256: &str =
     "99cc30068c2264989d166acc38f114494b6252d0a4860a32506af25a53ccbba0";
 const REFERENCE: &str =
-    include_str!("../tests/fixtures/capture/actions-reference-signed-releases-v15.json");
+    include_str!("../tests/fixtures/capture/actions-reference-signed-releases-v17.json");
 const OBSERVER: &str = include_str!("../tests/fixtures/capture/observer/sitecustomize.py");
-const REFERENCE_SHA256: &str = "d9b2a89b0b78e7acd1ac66ff3da6786195fc295a63eba87833e478b7c3fc7b35";
+const REFERENCE_SHA256: &str = "bad3c217423d781ebb2e14a620bfc32c0db01a4f1d9b857a0316f234bb1ae6f2";
 const LIMIT: u64 = 4 * 1024 * 1024;
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
@@ -130,6 +130,12 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         "xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json",
         "xtask/tests/fixtures/capture/actions-reference-signed-releases-v15.json",
         "xtask/tests/fixtures/capture/http-reference-signed-releases-v15.json",
+        "xtask/tests/fixtures/capture/actions-reference-proof-store-v15.json",
+        "xtask/tests/fixtures/capture/actions-reference-ops-install-v16.json",
+        "xtask/tests/fixtures/capture/http-reference-proof-store-v15.json",
+        "xtask/tests/fixtures/capture/http-reference-ops-install-v16.json",
+        "xtask/tests/fixtures/capture/actions-reference-signed-releases-v17.json",
+        "xtask/tests/fixtures/capture/http-reference-signed-releases-v17.json",
         // rust-03: `careerbrew actions` and /api/actions read their rows from this file.
         "crates/cbcli/registry/registry.json",
     ] {
@@ -257,11 +263,35 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         ),
         (
             "xtask/tests/fixtures/capture/actions-reference-signed-releases-v15.json",
-            REFERENCE_SHA256,
+            "d9b2a89b0b78e7acd1ac66ff3da6786195fc295a63eba87833e478b7c3fc7b35",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-signed-releases-v15.json",
             "1da406ba808dd211db6596e42550cb6426a13abf05d3a300edcd61169a052914",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-proof-store-v15.json",
+            "2ae9c3ea64a01ee6f6a8b0344acd2b2824c7e3847cbc0e59a49cd0bf4dc7f915",
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-proof-store-v15.json",
+            "ca4b0a9e02dc47530cf0df324956a489e7c784831a624bf18322fe9c26fbd8d1",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-ops-install-v16.json",
+            "9b3dfe19ad2342f3271a05566d7f285e430cbbc523df8c26a260c9b298747867",
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-ops-install-v16.json",
+            "8941f54f6ce4d91de9dbbacd1d4436105b513ed8ab0ba92fbb450c533d45b0e9",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-signed-releases-v17.json",
+            REFERENCE_SHA256,
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-signed-releases-v17.json",
+            "9d5682d6e5715582fee7429fdb94b7820f3205af17c175f258faf137c823a036",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-rules-promise-v3.json",
@@ -1273,12 +1303,12 @@ pub fn validate(receipt: &Value) -> Result<(), String> {
             != HISTORICAL_REFERENCE.as_bytes()
         || digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
         || fs::read(
-            root.join("xtask/tests/fixtures/capture/actions-reference-signed-releases-v15.json"),
+            root.join("xtask/tests/fixtures/capture/actions-reference-signed-releases-v17.json"),
         )
         .map_err(|_| "current action reference missing")?
             != REFERENCE.as_bytes()
         || receipt["reference_sha256"] != REFERENCE_SHA256
-        || receipt["reference_revision"] != "signed-releases-v15"
+        || receipt["reference_revision"] != "signed-releases-v17"
         || receipt["historical_reference_sha256"] != HISTORICAL_REFERENCE_SHA256
         || receipt["observer_sha256"] != digest(OBSERVER.as_bytes())
     {
@@ -1385,7 +1415,7 @@ fn capture_mode(
         "source_revision": source_revision.trim(),
         "capture_executable_sha256": digest(&fs::read(observer_executable).map_err(|_| "cannot hash capture executable")?),
         "fixture_sha256": digest(CASE.as_bytes()),
-        "reference_sha256": REFERENCE_SHA256, "reference_revision":"signed-releases-v15", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
+        "reference_sha256": REFERENCE_SHA256, "reference_revision":"signed-releases-v17", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
         "sources_before": source_before, "sources_after": sources(root)?,
         "python_before": python_before, "python_after": identity()?,
         "executions": [first, second],

@@ -47,7 +47,7 @@ policy:
   require_encrypted_backup: true
   backup_targets: [~/Backups/careerbrew]
   agent_may_read_business: false   # true only if the company approved your AI provider
-  public_metrics: true             # false: numbers are removed from the public LinkedIn block; `plugin new` writes false on a corporate machine
+  public_metrics: true             # false: every digit and number word is removed from the LinkedIn block and the proof pack; `plugin new` writes false on a corporate machine
   metrics_share: false             # forbid the opt-in weekly metrics file on this machine
 ```
 
@@ -84,7 +84,7 @@ proofs:
 
 `careerbrew work linkedin --pack` reads these rows and the evidence log, then applies the owner's public-facts filter to all of them:
 
-- It keeps numbers, role titles and public product names.
+- It keeps numbers, role titles and public product names. When any plugin's policy sets `public_metrics: false`, it keeps no number: each row's `metric` is empty, the suggested About has no "Recent results", and no digit or number word stays in a row's text, the role or the suggestion. A number after a preposition goes with the rest of its clause ("revenue to 1.2 million dollars" becomes "revenue"), and a later clause that holds a number is dropped whole.
 - It drops internal project names (your sensitive terms and every plugin's `sensitive_terms`), ticket keys, internal URLs and private repo names.
 - A link stays only when it is an https link on `github.com` or `gitlab.com` and its `owner/repo` is in `public_repos` in your `profile.yaml`, or the plugin marks it `public: true`. A leak check runs on it either way.
 - Each dropped item shows on the page as "held back: internal", with no text. A row that is not a mapping with a `title` is skipped and counted as a blocker. A file that is not valid YAML is skipped and counted the same way.

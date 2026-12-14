@@ -64,8 +64,41 @@ def test_signed_release_lifecycle(home, tmp_path, monkeypatch, capsys):
 
 
 def test_the_live_catalog_equals_the_signed_release_successor(tmp_path, monkeypatch):
+    import hashlib
+
     from careerbrew import actions
 
+    fixtures = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
+    pins = {
+        "actions-reference-signed-releases-v15.json": "d9b2a89b0b78e7acd1ac66ff3da6786195fc295a63eba87833e478b7c3fc7b35",
+        "http-reference-signed-releases-v15.json": "1da406ba808dd211db6596e42550cb6426a13abf05d3a300edcd61169a052914",
+        "actions-reference-signed-releases-v17.json": "bad3c217423d781ebb2e14a620bfc32c0db01a4f1d9b857a0316f234bb1ae6f2",
+        "http-reference-signed-releases-v17.json": "9d5682d6e5715582fee7429fdb94b7820f3205af17c175f258faf137c823a036",
+    }
+    for name, digest in pins.items():
+        assert hashlib.sha256((fixtures / name).read_bytes()).hexdigest() == digest
+
+    previous = json.loads((fixtures / "actions-reference-ops-install-v16.json").read_text())
+    current = json.loads((fixtures / "actions-reference-signed-releases-v17.json").read_text())
+    added = [a["name"] for a in current if a["name"] not in {o["name"] for o in previous}]
+    assert added == ["plugin.update"]
+    assert [a["name"] for a in current if a["name"] not in added] == [o["name"] for o in previous]
+    changed = [a["name"] for b, a in zip(previous, [a for a in current if a["name"] not in added], strict=True) if b != a]
+    assert changed == ["plugin.add"]
+    add = next(a for a in current if a["name"] == "plugin.add")
+    assert [arg["flag"] for arg in add["args"]].count("--signer") == 1
+
+    old_http = json.loads((fixtures / "http-reference-ops-install-v16.json").read_text())
+    new_http = json.loads((fixtures / "http-reference-signed-releases-v17.json").read_text())
+    assert len(old_http) == len(new_http)
+    for index, (before, after) in enumerate(zip(old_http, new_http, strict=True)):
+        if index in (0, 4):
+            expected = json.loads(json.dumps(before))
+            expected["body"]["actions"] = current
+            expected["headers"]["content-length"] = str(len(json.dumps(expected["body"]).encode()))
+            assert after == expected
+        else:
+            assert after == before
+
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
-    live = json.loads(json.dumps(actions.catalog()))
-    assert live == json.loads((Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture/actions-reference-signed-releases-v15.json").read_text())
+    assert json.loads(json.dumps(actions.catalog())) == current
