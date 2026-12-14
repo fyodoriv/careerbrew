@@ -314,6 +314,22 @@ GROUP BY week, via
 ORDER BY week, runs DESC
 ```
 
+## LinkedIn proxy tool calls per week
+
+- **Question**: do installs use the read-only LinkedIn proxy (US-128), which tools do agents call, and how often does it refuse a call?
+- **Reads**: `linkedin.tool` (`tool`, a name from `telemetry.LINKEDIN_TOOLS`, empty for a name off the pinned lists; `status` `allowed` or `refused`). Never a tool's arguments or results: the event carries neither.
+- **Decision**: a refused count that does not fall is the issue #554 pivot signal; an allowed tool nobody calls is a candidate to drop from the allowlist.
+- **Empty until**: an install that said yes lets an agent call a LinkedIn tool through `careerbrew-linkedin`.
+
+```sql
+SELECT toStartOfWeek(timestamp, 1) AS week, properties.tool AS tool, properties.status AS verdict,
+       count(DISTINCT distinct_id) AS installs, count() AS calls
+FROM events
+WHERE event = 'linkedin.tool' AND timestamp > now() - INTERVAL 26 WEEK
+GROUP BY week, tool, verdict
+ORDER BY week, calls DESC
+```
+
 ## Tech tiles: command timings
 
 - **Question**: which commands are slow, and did a version or runtime (Python now, Rust later) make them faster or slower?

@@ -171,6 +171,7 @@ pub const STATUSES: &[&str] = &[
     "ack",
     "added",
     "again",
+    "allowed",
     "applied",
     "audio",
     "blocked",
@@ -195,6 +196,7 @@ pub const STATUSES: &[&str] = &[
     "hidden",
     "kept",
     "keys",
+    "login",
     "long_term",
     "mismatch",
     "missing_secret",
@@ -223,6 +225,7 @@ pub const STATUSES: &[&str] = &[
     "sent",
     "skipped",
     "snoozed",
+    "status",
     "stop",
     "stopped",
     "target",
@@ -408,6 +411,32 @@ pub const SIGNIN: &[&str] = &["failed", "no-probe", "none-needed", "ok"];
 pub const ASK_SOURCES: &[&str] = &["agent", "careerbrew", "owner", "plugin", "row"];
 
 pub const RECHECKS: &[&str] = &["command", "none", "signin", "url"];
+
+/// `telemetry.LINKEDIN_TOOLS`: `linkedin_mcp.ALLOWED_TOOLS | BLOCKED_TOOLS`.
+pub const LINKEDIN_TOOLS: &[&str] = &[
+    "archive_conversation",
+    "close_session",
+    "connect_with_person",
+    "dismiss_job",
+    "get_company_profile",
+    "get_conversation",
+    "get_easy_apply_form",
+    "get_inbox",
+    "get_job_apply_url",
+    "get_job_details",
+    "get_my_profile",
+    "get_person_profile",
+    "get_saved_jobs",
+    "get_session_status",
+    "reply_to_conversation",
+    "save_job",
+    "search_companies",
+    "search_conversations",
+    "search_jobs",
+    "search_people",
+    "send_message",
+    "submit_easy_apply",
+];
 
 pub const ERRORS: &[&str] = &[
     "arithmeticerror",

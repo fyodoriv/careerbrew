@@ -91,7 +91,7 @@ data-version hash.
 
 ### Work feed inputs
 
-`careerbrew work feed` is one local store for the rest of the day: Slack asks, PagerDuty pages, and Outlook mail and meetings ([ADR 0008](decisions/0008-work-feed-keeps-originals.md)). The watcher pulls it every 15 minutes; `careerbrew work feed pull` pulls now.
+`careerbrew work feed` is one local store for the rest of the day: Slack asks, PagerDuty pages, and Outlook mail and meetings ([ADR 0008](decisions/0008-work-feed-keeps-originals.md)). The watcher pulls it every 15 minutes; `careerbrew work feed pull` pulls now. Slack, PagerDuty and Outlook read concurrently. The pull stores results in configuration order. Each read has 60 seconds. A timeout lists the connector kind in `not_stored` and the pull continues with the other results. A late result is discarded. Reads of the same kind run one at a time because configurations can share an account. Waiting for an earlier read of the same kind counts toward the 60 seconds.
 
 | Tool | What the feed reads (last `feed_days` days, default 2) | Scope |
 |---|---|---|
