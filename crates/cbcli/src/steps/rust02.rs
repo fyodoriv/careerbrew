@@ -8,6 +8,13 @@ use crate::Outcome;
 /// `crates/cbcli/tests/step_rust02.rs`.
 pub const COMMANDS: &[&str] = &["telemetry.send", "telemetry.record-install"];
 
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-02",
+    commands: COMMANDS,
+    run,
+};
+
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 /// Only the cases where an off switch makes Python return at once are
 /// served: nothing is read, written or sent there.

@@ -21,7 +21,7 @@ def _checkout(tmp_path: Path, scripts: list[str], modes: list[str]) -> Path:
     (root / "package.json").write_text(json.dumps({"scripts": {s: "node x.mjs" for s in scripts}}))
     for m in modes:
         (root / "modes" / f"{m}.md").write_text(f"# Mode: {m}\n")
-    for f in ("_shared.md", "README.md", "interview/README.md"):
+    for f in ("_shared.md", "_onboarding.md", "README.md", "interview/README.md"):
         (root / "modes" / f).write_text("x\n")
     (root / "modes" / "interview" / "practice.md").write_text("x\n")
     (root / "modes" / "regional" / "eu-swe.md").write_text("x\n")
@@ -79,9 +79,38 @@ def test_features_are_scripts_routable_modes_and_language_sets_not_shared_contex
         "mode:eu-swe",
         "mode:interview/practice",
         "mode:oferta",
+        "mode:onboarding",
         "script:scan",
         "script:tracker",
     ]
+
+
+def test_the_onboarding_mode_is_reachable_and_other_shared_context_is_not(tmp_path, monkeypatch):
+    # Issue #713: upstream's first-run mode is `modes/_onboarding.md`; it writes portals.yml,
+    # without which the first scan fails. `_shared.md` and the rest of `_*.md` stay context.
+    root = _checkout(tmp_path, [], [])
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(root))
+    assert cops.manifest()["features"]["mode:onboarding"]["via"] == "mode"
+    assert "mode:onboarding" in cops.locked_features()
+    assert cops.mode_file("onboarding") == root / "modes" / "_onboarding.md"
+    # The writer finds the data root through the checkout's marker (issue #714), so portals.yml lands there.
+    assert cops.marker_ok(root)
+    for name in ("_onboarding", "_shared", "shared"):
+        with pytest.raises(cops.CareerOpsError, match="not a career-ops mode"):
+            cops.mode_file(name)
+
+
+def test_the_first_run_guides_name_the_onboarding_mode_and_never_the_template_copy():
+    # Issue #713: the runbook went from intake straight to scan, and doctor's own fix
+    # (`cp templates/portals.example.yml portals.yml`) lands outside the data root.
+    root = Path(__file__).resolve().parents[2]
+    runbook = (root / "docs" / "career-ops.md").read_text()
+    assert runbook.index("ops mode intake") < runbook.index("ops mode onboarding") < runbook.index("ops run scan`, then")
+    for rel in ("docs/career-ops.md", "skills/careerbrew-career-ops/SKILL.md"):
+        text = (root / rel).read_text()
+        assert "careerbrew ops mode onboarding" in text, rel
+        assert "<data root>/career-ops" in text, rel
 
 
 def test_a_new_upstream_feature_is_reported_unmapped_and_a_dropped_one_stale():
@@ -323,7 +352,7 @@ def test_padding_is_not_identity_for_report_and_tracker_numbers():
 
 def test_the_tracker_maps_columns_by_header_name_and_skips_the_separator():
     rows = cops.tracker(FIXTURE)
-    assert [(r["num"], r["company"], r["status"], r["score"]) for r in rows] == [("1", "Example Shop", "Applied", 4.6), ("2", "Synthetic Labs", "Interview", 3.8)]
+    assert [(r["num"], r["company"], r["status"], r["score"]) for r in rows] == [("1", "Example Shop", "Applied", 4.6), ("2", "Synthetic Labs", "Evaluated", 3.8)]
     moved = cops.parse_tracker("| Company | # | Status | Score |\n|---|---|---|---|\n| Acme | 3 | Offer | — |\n")
     assert moved == [{"company": "Acme", "num": "3", "status": "Offer", "score": None}]
 
@@ -365,3 +394,202 @@ def test_calibrate_is_none_without_career_ops_data_and_on_a_failed_or_slow_run(t
     assert cops.calibrate(lambda cmd, **kw: SimpleNamespace(returncode=1, stdout="")) is None
     good = json.dumps({"verdict": {"kind": "separating"}, "bands": [{"interviewRate": 20}, {"interviewRate": 45}]})
     assert cops.score_separation(cops.calibrate(lambda cmd, **kw: SimpleNamespace(returncode=0, stdout=good))) == 25.0
+
+
+# ---------- the daily scan (issue #644) ----------
+
+RECEIPT = {
+    "version": "careerops.scan.receipt@1",
+    "date": "2026-12-28",
+    "scanned": 40,
+    "skipped": 0,
+    "found": 900,
+    "filtered": 860,
+    "duplicates": 37,
+    "added": 3,
+    "added_urls": ["https://jobs.example.com/canary-url-1"],
+    "errors": [{"company": "CanaryCo", "error": "HTTP 429 canary-text"}],
+    "failed_boards": [{"company": "CanaryCo", "reason": "rate limit", "kind": "http"}],
+    "dry_run": False,
+}
+
+
+def _installed(tmp_path, monkeypatch) -> Path:
+    code = tmp_path / "code"
+    code.mkdir()
+    (code / "package.json").write_text("{}")
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(code))
+    return code
+
+
+def _scan_runner(calls, stdout, returncode=2):
+    def runner(cmd, **kw):
+        calls.append((cmd, kw))
+        return SimpleNamespace(returncode=returncode, stdout=stdout)
+
+    return runner
+
+
+def test_parse_receipt_keeps_counts_only_and_ignores_log_lines():
+    out = "Scanning 40 boards...\n{not json\n" + json.dumps(RECEIPT) + "\n"
+    got = cops.parse_receipt(out)
+    assert got == {"scanned": 40, "found": 900, "filtered": 860, "duplicates": 37, "added": 3, "errors": 1, "boards_failed": 1}
+    assert "canary" not in json.dumps(got).lower()
+    assert cops.parse_receipt('{"version": "other@1", "added": 3}\n') is None
+    assert cops.parse_receipt("") is None
+
+
+def test_a_scan_with_some_failed_boards_is_ok_and_one_that_read_none_failed():
+    assert cops.scan_result(cops.parse_receipt(json.dumps(RECEIPT))) == "ok"
+    every_board_failed = {**RECEIPT, "scanned": 2, "failed_boards": [{"company": "a"}, {"company": "b"}]}
+    assert cops.scan_result(cops.parse_receipt(json.dumps(every_board_failed))) == "failed"
+    assert cops.scan_result(None) == "failed"
+
+
+def test_daily_scan_runs_once_a_day_and_keeps_counts_only(tmp_path, monkeypatch):
+    from datetime import datetime
+
+    from careerbrew import config, store
+
+    code = _installed(tmp_path, monkeypatch)
+    config.set_value("jobs_scan_daily", "true")
+    calls: list = []
+    runner = _scan_runner(calls, "log line\n" + json.dumps(RECEIPT) + "\n")
+    morning = datetime(2026, 12, 28, 9, 5)
+    row = cops.daily_scan(morning, runner)
+    assert row["result"] == "ok" and row["added"] == 3 and row["exit"] == 2
+    cmd, kw = calls[0]
+    assert cmd == ["npm", "run", "--silent", "scan", "--", "--json"]
+    assert kw["cwd"] == code and kw["env"]["CAREER_OPS_ROOT"].endswith("career-ops") and kw["timeout"] == cops.SCAN_TIMEOUT
+    # The second cycle of the same day runs nothing; the next day runs again.
+    assert cops.daily_scan(datetime(2026, 12, 28, 16, 0), runner) is None
+    assert len(calls) == 1
+    assert cops.daily_scan(datetime(2026, 12, 29, 9, 0), runner)["day"] == "2026-12-29"
+    assert len(calls) == 2
+    # The record is encrypted and holds no URL, company or error text.
+    raw = cops.scan_record_path().read_bytes()
+    assert b"canary" not in raw.lower() and b"added" not in raw
+    kept = json.dumps(store.read_json(cops.scan_record_path(), {})).lower()
+    assert "canary" not in kept and "example.com" not in kept
+
+
+def test_daily_scan_is_off_by_default_and_never_runs_on_a_corporate_machine(tmp_path, monkeypatch):
+    from careerbrew import config, machine
+
+    _installed(tmp_path, monkeypatch)
+
+    def runner(cmd, **kw):
+        raise AssertionError("the scan must not run")
+
+    assert cops.daily_scan(runner=runner) is None
+    assert not cops.scan_record_path().exists()
+    config.set_value("jobs_scan_daily", "true")
+    monkeypatch.setattr(machine, "role", lambda: "corporate")
+    assert cops.daily_scan(runner=runner) is None
+
+
+def test_daily_scan_records_a_failure_without_an_install_or_on_a_timeout(tmp_path, monkeypatch):
+    from datetime import datetime
+
+    from careerbrew import config
+
+    config.set_value("jobs_scan_daily", "true")
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(tmp_path / "missing"))
+    row = cops.daily_scan(datetime(2026, 12, 28, 9, 0), lambda *a, **k: None)
+    assert row["result"] == "failed" and row["error"] == "not-installed"
+    _installed(tmp_path, monkeypatch)
+
+    def slow(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+
+    row = cops.daily_scan(datetime(2026, 12, 29, 9, 0), slow)
+    assert row["result"] == "failed" and row["error"] == "timeout"
+    status = cops.scan_status(datetime(2026, 12, 29).date())
+    assert status["on"] and status["failed_days"] == 2 and status["ok_days"] == 0 and status["last"]["error"] == "timeout"
+
+
+def test_scan_lag_is_the_median_days_from_posting_to_first_seen():
+    from datetime import date
+
+    head = "url\tfirst_seen\tportal\ttitle\tcompany\tstatus\tlocation\tfingerprint\tposted_at"
+    rows = [
+        "u1\t2026-12-28\tgh\tt\tc\tadded\tl\tf\t2026-12-27",  # 1 day
+        "u2\t2026-12-27\tgh\tt\tc\tadded\tl\tf\t2026-12-27",  # 0 days
+        "u3\t2026-12-26\tgh\tt\tc\tadded\tl\tf\t2026-12-20",  # 6 days
+        "u4\t2026-12-28\tgh\tt\tc\tskipped_title\tl\tf\t2026-12-01",  # not added
+        "u5\t2026-12-28\tgh\tt\tc\tadded\tl\tf\t",  # no posted date
+        "u6\t2026-12-01\tgh\tt\tc\tadded\tl\tf\t2026-11-01",  # outside the 7 days
+    ]
+    lag = cops.scan_lag("\n".join([head, *rows]), date(2026, 12, 28))
+    assert lag == {"postings": 3, "median_days": 1}
+    assert cops.scan_lag("\n".join(rows), date(2026, 12, 28)) == lag  # a file with no header reads by position
+    assert cops.scan_lag("", date(2026, 12, 28)) == {"postings": 0, "median_days": None}
+
+
+def test_ops_status_shows_the_daily_scan(tmp_path, monkeypatch, capsys):
+    from careerbrew import cli
+
+    assert cli.main(["ops", "status"]) == 1
+    out = capsys.readouterr().out
+    assert "daily scan: off (turn on: careerbrew config set jobs_scan_daily true)" in out
+    assert "last 7 days: 0 ok, 0 failed; no dated postings yet" in out
+    assert cli.main(["ops", "status", "--json"]) == 1  # not installed
+    st = json.loads(capsys.readouterr().out)
+    assert st["daily_scan"]["on"] is False and st["daily_scan"]["last"] is None
+
+
+def test_the_watcher_runs_the_daily_scan_and_survives_its_failure(monkeypatch):
+    from careerbrew.day import watch
+
+    seen = []
+    monkeypatch.setattr(cops, "daily_scan", lambda: {"added": 2, "result": "ok"})
+    monkeypatch.setattr(watch, "notify", seen.append)
+    watch._daily_scan()
+    assert seen == ["Daily job scan: 2 new posting(s) passed your filters. Score them: careerbrew ops mode pipeline"]
+
+    def broken():
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(cops, "daily_scan", broken)
+    watch._daily_scan()  # never raises
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize(("tool", "package"), [("git", "git"), ("npm", "node")])
+def test_install_names_the_missing_tool_before_creating_checkout(tmp_path, monkeypatch, tool, package):
+    checkout = tmp_path / "checkout"
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(checkout))
+    monkeypatch.setattr(cops.shutil, "which", lambda name: None if name == tool else "/bin/" + name)
+    monkeypatch.setattr(cops, "node_version", lambda runner: cops.MIN_NODE)
+    with pytest.raises(cops.CareerOpsError, match=rf"{tool}.*brew install {package}"):
+        cops.install(lambda *args, **kwargs: pytest.fail("started a subprocess"))
+    assert not checkout.exists()
+
+
+def test_each_reachable_mode_opens_its_prompts(tmp_path, monkeypatch):
+    root = _checkout(tmp_path, [], ["oferta", "de/angebot"])
+    (root / "modes/de/interview").mkdir()
+    (root / "modes/de/interview/practice.md").touch()
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(root))
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / "home"))
+    german = cops.mode_files("de")
+    assert cops.marker_ok(root)
+    features = cops.upstream_features(root)
+    opened = {f: cops.mode_files(f.split(":", 1)[1]) for f in features}
+    assert len(opened) == cops.coverage(features, cops.manifest())["reachable"]
+    assert opened["lang:de"] == german == [root / "modes/de/angebot.md", root / "modes/de/interview/practice.md"]
+    assert all(path.is_file() for paths in opened.values() for path in paths)
+
+
+def test_ops_action_metadata_matches_the_frozen_successor(tmp_path, monkeypatch):
+    from careerbrew import actions
+
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
+    fixtures = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
+    current = json.loads((fixtures / "actions-reference-ops-install-v16.json").read_text())
+    assert json.loads(json.dumps(actions.catalog())) == current
+    previous = json.loads((fixtures / "actions-reference-proof-store-v15.json").read_text())
+    changed = [after["name"] for before, after in zip(previous, current, strict=True) if before != after]
+    assert changed == ["ops.install", "ops.mode"]
+    install = next(action for action in current if action["name"] == "ops.install")
+    assert "Chromium" in install["confirm"] and "a few minutes" in install["confirm"]
