@@ -173,6 +173,7 @@ scale = []
 if payload.get("scale"):
     exec(payload["scale"]["generator"], ns)
     import gc, statistics
+    max_batch = payload["scale"].get("max_batch", 50)
     for n in payload["scale"]["sizes"]:
         runs = []; k = 1
         try:
@@ -185,7 +186,8 @@ if payload.get("scale"):
                     for args in batch: target(*args)
                 finally:
                     runs.append((time.process_time() - t0) * 1000 / k); gc.enable()
-                if k == 1 and runs[-1] < 20: k = min(50, int(20 / max(runs[-1], 0.5)) + 1); runs.clear()
+                del args  # Release the loop reference before the next batch is replaced.
+                if k == 1 and max_batch > 1 and runs[-1] < 20: k = min(max_batch, int(20 / max(runs[-1], 0.5)) + 1); runs.clear()
         except Exception as e:
             scale.append({"n": n, "error": type(e).__name__}); break
         # One unusually fast small sample can inflate the fitted growth exponent.
@@ -307,7 +309,7 @@ def _complexity(ex: dict[str, Any], scale: list[dict[str, Any]]) -> dict[str, An
         return None
     slope = growth_slope([(x["n"], x["ms"]) for x in scale])
     limit = COMPLEXITY_SLOPE.get(spec["expected"], 1.5)
-    return {"expected": spec["expected"], "slope": round(slope, 2), "ok": slope <= limit or scale[-1]["ms"] < 50}
+    return {"expected": spec["expected"], "slope": round(slope, 2), "ok": slope <= limit or scale[-1]["ms"] < spec.get("floor_ms", 50)}
 
 
 def growth_slope(points: list[tuple[float, float]]) -> float:

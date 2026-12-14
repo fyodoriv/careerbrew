@@ -19,7 +19,7 @@ def test_the_documented_command_list_equals_the_code():
 
 
 def test_every_tile_query_reads_only_events_careerbrew_sends():
-    assert len(QUERIES) == 17
+    assert len(QUERIES) == 18
     for q in QUERIES:
         names = re.findall(r"event = '([a-z_.]+)'", q) + [n for g in re.findall(r"event IN \(([^)]*)\)", q) for n in re.findall(r"'([a-z_.]+)'", g)]
         assert names and set(names) <= telemetry.EVENT_NAMES, q
@@ -53,3 +53,11 @@ def test_step_tiles_count_a_status_move_once():
 def test_the_work_day_funnel_reads_only_fields_those_events_send():
     tile = DOC.split("## Work-day funnel and asks", 1)[1].split("\n## ", 1)[0]
     assert set(re.findall(r"properties\.([a-z_]+)", tile)) <= {"traps", "action", "ok", "signin"}
+
+
+def test_the_linkedin_tile_reads_only_fields_the_tool_event_sends():
+    tile = DOC.split("## LinkedIn proxy tool calls per week", 1)[1].split("\n## ", 1)[0]
+    assert "event = 'linkedin.tool'" in tile
+    assert set(re.findall(r"properties\.([a-z_]+)", tile)) == {"tool", "status"}
+    ev = telemetry.to_event({"event": "linkedin.tool", "ts": "2026-12-12T00:00:00Z", "tool": "search_jobs", "status": "allowed"}, "id")
+    assert ev and ev["properties"].keys() >= {"tool", "status"}

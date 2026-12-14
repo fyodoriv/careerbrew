@@ -197,7 +197,10 @@ def cmd_jobs_metric(a: argparse.Namespace) -> int:
 
     value, data = search.metric(a.name)
     if a.json:
-        print(json.dumps({"metric": a.name, "value": value, "unit": search.METRICS[a.name][0], "baseline": data["baseline"], "change_pct": data["change_pct"].get(a.name), "started": data["started"]}, sort_keys=True))
+        result = {"metric": a.name, "value": value, "unit": search.METRICS[a.name][0], "baseline": data["baseline"], "change_pct": data["change_pct"].get(a.name), "started": data["started"]}
+        if a.name == "income-per-hour":
+            result.update(target=data["target"], pivot=data["pivot"])
+        print(json.dumps(result, sort_keys=True))
         return 0
     unit, what = search.METRICS[a.name]
     change = data["change_pct"].get(a.name)
@@ -3380,27 +3383,32 @@ def _error_classes() -> tuple[str, ...]:
 
 def cmd_day_check(a: argparse.Namespace) -> int:
     """The next pass (#259): a running step past its timeout is set back for one retry, then marked failed."""
-    from .workday import gate
+    from .workday import gate, workflow_check
     from .workday import plan as workday_plan
     from .workday.steps import StepError
 
     try:
         plan = workday_plan.build()
         declared = plan["steps"]
+        findings = workflow_check.plugin_preflight(declared, show=may_show_business())
         got = gate.check(declared)
         from .workday import stages as workday_stages
         from .workday import status as workday_status
 
-        got["ready"] = workday_stages.ready(declared, workday_status.rows([s["step"] for s in declared]))
+        got["ready"] = [] if findings else workday_stages.ready(declared, workday_status.rows([s["step"] for s in declared]))
     except StepError as e:
         return _workday_fail(str(e), "US-100")
     wrap_up = plan.get("wrap_up", {})
     held = wrap_up.get("phase") == "held"
+    if findings:
+        got["preflight"] = findings
     if a.json:
         if held:
             got["wrap_up"] = wrap_up
         print(json.dumps(got))
-        return 0
+        return int(bool(findings))
+    for finding in findings:
+        say(finding)
     limits = {s["step"]: s["timeout"] for s in declared}
     for step in got["retry"]:
         say(f"  {step} timed out after {limits[step]} min: retry {gate.MAX_ATTEMPTS} of {gate.MAX_ATTEMPTS} (run {step} again)")
@@ -3410,7 +3418,7 @@ def cmd_day_check(a: argparse.Namespace) -> int:
         say("automatic day end is paused. Resume with careerbrew day wrap --at HH:MM.")
     say("ready: " + (", ".join(got["ready"]) or "none"))
     say(f"work day check: {got['checked']} running, {len(got['retry'])} to retry, {len(got['failed'])} failed after a timeout")
-    return 0
+    return int(bool(findings))
 
 
 def cmd_day_start(a: argparse.Namespace) -> int:
@@ -4271,6 +4279,8 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
                 + (f", lacks {', '.join(out['lacks'])}" if out["lacks"] else ", ready")
                 + (f"\n  hypothesis: {b.get('hypothesis', '')}\n  metric: {b.get('metric', '')} (success {b.get('success')}, pivot {b.get('pivot')})" if show else "")
             )
+            if not show and (lines := indie.income_bet_lines(a.id, b)):
+                say(f"  success: {lines['target']}, pivot: {lines['pivot']}")
         return 0
     if sub == "decide":
         if not a.yes:
