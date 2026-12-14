@@ -4482,7 +4482,7 @@ that adds a crate edits no shared table (#350). Read them all at once with
 - No crate ships: `scripts/rust-shipped-crates.txt` is empty. A crate whose
   "Production use" stops being "none" must be on that list, and setup must
   rebuild it after a pull (`tests/unit/test_rust_shipped_crates.py`).
-- The workspace pins Rust `1.100.0` (`rust-toolchain.toml`, minimal profile with
+- The workspace pins Rust `1.100.1` (`rust-toolchain.toml`, minimal profile with
   `clippy` and `rustfmt`).
 - `.cargo/config.toml` defines `cargo xtask` as
   `run --locked --offline --package careerbrew-xtask --`.
