@@ -83,6 +83,14 @@ def test_both_contracts_hold_the_shared_rules():
     assert rust and rust.group(1).replace('\\"', '"') == sessions.CONTRACT  # the work contract keeps matching its Rust copy
 
 
+def test_project_brief_template_opens_with_a_measurable_goal():
+    for contract in (workday_plan.build()["sessions"], indie.plan()["contract"]):
+        goal = contract.splitlines()[0]
+        assert goal.startswith("/goal ")
+        assert "<item>" in goal and "<end state>" in goal and "<check>" in goal
+        assert "Tried:" in contract and "Blocked because:" in contract
+
+
 def test_both_plans_show_the_same_attention_legend_and_no_name_colors(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "may_show_business", lambda: True)  # an owner terminal; restricted output is tested below
     projects.add("alpha")
