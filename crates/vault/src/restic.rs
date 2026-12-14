@@ -83,8 +83,27 @@ impl Repository {
         let mut command = self.command();
         command.args(["--json", "backup", "--host", "vault", "--tag", "careerbrew"]);
         let output = if files.metadata()?.len() == 0 {
-            let empty = tempfile::tempdir()?;
-            run(command.current_dir(empty.path()).arg("."))?
+            // Restic 0.20 refuses a snapshot with no nodes ("snapshot is empty").
+            // Backing up the vault directory itself records its empty directories
+            // while still omitting `cache` and `.staging` at every depth.
+            let parent = vault
+                .parent()
+                .ok_or_else(|| io::Error::other("vault has no parent"))?;
+            let name = vault
+                .file_name()
+                .ok_or_else(|| io::Error::other("vault has no name"))?;
+            run(command
+                .current_dir(parent)
+                .args([
+                    "--exclude",
+                    "cache",
+                    "--exclude",
+                    ".staging",
+                    "--files-from-raw",
+                    "-",
+                ])
+                .arg(name)
+                .stdin(files))?
         } else {
             run(command
                 .current_dir(&vault)
