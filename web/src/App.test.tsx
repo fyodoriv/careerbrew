@@ -70,6 +70,48 @@ describe("sidebar groups follow the blocked views (issue #65)", () => {
   });
 });
 
+describe("sidebar navigation (issue #311)", () => {
+  it("mounts the destination's loading label in the click itself, before any hashchange event", async () => {
+    const { answer } = stubServer();
+    window.location.hash = "#/review";
+    render(<App />);
+    answer("personal");
+    const link = await screen.findByRole("link", { name: "Goals" });
+    fireEvent.click(link);
+    expect(window.location.hash).toBe("#/goals");
+    expect(link).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { level: 1, name: "Goals" })).toBeInTheDocument();
+    expect(screen.getByText("Loading your goals…")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load your goals");
+  });
+
+  it("leaves modified clicks to the browser so they can open a new tab", async () => {
+    const { answer } = stubServer();
+    window.location.hash = "#/review";
+    render(<App />);
+    answer("personal");
+    const link = await screen.findByRole("link", { name: "Goals" });
+    fireEvent.click(link, { metaKey: true });
+    expect(window.location.hash).toBe("#/review");
+    expect(screen.getByRole("heading", { level: 1, name: "Review" })).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load metrics");
+  });
+
+  it("still follows Back and Forward hash changes", async () => {
+    const { answer } = stubServer();
+    window.location.hash = "#/review";
+    render(<App />);
+    answer("personal");
+    await screen.findByRole("link", { name: "Goals" });
+    act(() => {
+      window.history.replaceState(null, "", "#/goals");
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(await screen.findByRole("heading", { level: 1, name: "Goals" })).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load your goals");
+  });
+});
+
 describe("sign-in across restarts (issue #141)", () => {
   // A synthetic server: /api/session answers from `cookie` (the browser sends it), /api/overview needs `token` in the header.
   function stubSession(opts: { cookie: string | null; token: string; open?: () => void }) {
