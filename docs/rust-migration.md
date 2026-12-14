@@ -2923,6 +2923,14 @@ decision was `activate`. Fetch the four records with
 - **Pivot**: At 1 mismatch or 1 stale proposal, keep the affected input on Python and revise the receipt reader.
 - **Anchor**: [Python sent-day binding and revision check (2026)](https://github.com/fyodoriv/careerbrew/blob/b1c19f36d6979319d2ced9f337d9b255492357c5/src/careerbrew/day/pm_learn.py#L151-L165).
 
+The existing native `work promise outcomes` and `work promise stats`
+handlers can read current observations and accepted decisions. They check
+the exact receipt, retained message and saved text against the binding.
+Each invocation reads a revision once per source day, under the sent-day
+lock followed by the feed lock. Missing locks, unsupported records and
+stale decisions that may need resolution go to Python. This slice leaves
+promise writes, production routing and retirement decisions unchanged.
+
 ### rust-18: Port evidence, promotion, standup and work profiles
 
 - **Depends on:** `rust-09`, `rust-11`, `rust-17`.
