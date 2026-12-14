@@ -145,6 +145,31 @@ impl Re {
             .map(|(_, groups)| groups)
     }
 
+    /// The first match's (start, end) in code points, as Python's `m.span()`, or None.
+    pub fn span(&self, value: &str) -> Option<(usize, usize)> {
+        let chars: Vec<char> = value.chars().collect();
+        self.0
+            .matches(&chars)
+            .into_iter()
+            .next()
+            .map(|(start, end, _)| (start, end))
+    }
+
+    /// `re.split(pattern, value)` for a pattern that is one whole group:
+    /// the pieces with each separator between them.
+    pub fn split(&self, value: &str) -> Vec<String> {
+        let chars: Vec<char> = value.chars().collect();
+        let mut out = Vec::new();
+        let mut at = 0;
+        for (start, end, _) in self.0.matches(&chars) {
+            out.push(chars[at..start].iter().collect());
+            out.push(chars[start..end].iter().collect());
+            at = end;
+        }
+        out.push(chars[at..].iter().collect());
+        out
+    }
+
     /// The first match's text, or None.
     pub fn find(&self, value: &str) -> Option<String> {
         self.find_iter(value)

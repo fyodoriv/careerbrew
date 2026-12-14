@@ -180,14 +180,18 @@ for (const v of VIEWS) {
     await expect(page.locator("main .skeleton-label").first()).toHaveText(/^Loading .+…/);
 
     if (v.id === "goals") {
-      // Issue #311: 20 cold-cache opens of Goals. Leaving before the held read answers drops it without caching,
-      // so every open mounts Goals with an empty memory cache, as on the first visit.
+      // Issue #311: 20 cold-cache opens of Goals. Drop both the tab's copy and the in-memory Map (via a reload
+      // onto Review, with reads passing) so each sidebar click mounts Goals with no cached answer.
       for (let open = 2; open <= 20; open++) {
-        await page.evaluate(() => { window.location.hash = "#/review"; });
-        await expect(page.locator("main .skeleton-label").first()).toHaveText(/^Loading metrics…/);
         reads.release("pass");
-        await expect(page.locator("main .skeleton")).toHaveCount(0);
+        await page.evaluate(() => {
+          Object.keys(sessionStorage).filter((k) => k.startsWith("careerbrew-cache")).forEach((k) => sessionStorage.removeItem(k));
+          window.location.hash = "#/review";
+        });
+        await page.reload();
+        await expect(page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: v.name, exact: true })).toBeVisible();
         await expect(page.getByText(/estimate_ratio/).first()).toBeVisible();
+        await expect(page.locator("main .skeleton")).toHaveCount(0);
         reads.hold();
         await take(open);
       }
