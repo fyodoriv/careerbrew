@@ -21,6 +21,9 @@ page="$(cb jobs plan)"
 expect "$page" "job-search-plan: ok" "the plan ends with a run page"
 expect "$page" "against the baseline" "the run page shows the change against the baseline"
 
+summary="$(cb report latest --json)"
+"$ROOT/.venv/bin/python" -c 'import json,sys; assert not any(i["id"].startswith("week-") for i in json.load(sys.stdin)["done"])' <<<"$summary" || fail "an unlogged plan week appears in Done"
+
 # 3. Hours: the owner's log plus careerbrew's own clocks (a timed drill attempt).
 cb jobs hours 2 --kind apply --date 2026-11-30 >/dev/null
 cb jobs hours 1.5 --kind referral --date 2026-12-08 >/dev/null
@@ -73,6 +76,15 @@ expect "$json" '"target_source": "plan"' "the target names its source"
 cb jobs week >/dev/null
 expect "$(cb report latest)" "target 120 from the saved plan" "the weekly page shows the same target"
 
+# The switch strategy sets each date and budget. Its task text stays in Command center.
+"$ROOT/.venv/bin/python" -c 'import datetime as d,json; start=d.date(2027,1,4); print(json.dumps({"version":1,"companies":[],"weeks":[{"week":i+1,"date":(start+d.timedelta(weeks=i)).isoformat(),"hours":4 if i<8 else 3,"main":"strategy-text-canary"} for i in range(34)]}))' | data_write out/reports/job-switch-2026-12-01.json
+plan="$(cb jobs plan --json)"
+expect "$plan" '"from": "2027-01-04"' "the first week comes from the strategy"
+expect "$plan" '"week": 34' "all strategy weeks reach the CLI"
+expect "$plan" '"total_hours": 110' "the CLI sums the strategy budget"
+refute "$plan" 'strategy-text-canary' "strategy text stays off stdout"
+refute "$plan" 'practice tier first' "no starter-plan application steps appear"
+
 # 8. Income per hour: yearly pay / (hours a week x 48 weeks), from the owner's private preferences file.
 expect "$(cb jobs metric income-per-hour 2>&1 || true)" "no jobs/preferences-2027.yaml" "error case: no preferences file"
 cb jobs metric income-per-hour >/dev/null 2>&1 && fail "a missing preferences file must exit nonzero"
@@ -93,6 +105,18 @@ mkdir -p "$corp"
 CAREERBREW_HOME="$corp" cb init >/dev/null
 CAREERBREW_HOME="$corp" cb machine set corporate >/dev/null
 expect "$(CAREERBREW_HOME="$corp" cb jobs week 2>&1 || true)" "corporate" "error case: refused on a corporate machine"
+
+# 10. Issue 715: career-ops's tracker is the one application tracker. Its rows reach the funnel with no `jobs log`.
+ops="$SCRATCH/ops"
+mkdir -p "$ops"
+CAREERBREW_HOME="$ops" cb init >/dev/null
+CAREERBREW_HOME="$ops" cb jobs search-start --date 2026-11-30 >/dev/null
+mkdir -p "$ops/career-ops/data"
+printf '| # | Date | Company | Role | Score | Status | PDF | Report | Notes |\n|---|---|---|---|---|---|---|---|---|\n| 1 | 2026-12-01 | CANARY-EMPLOYER-3X | Staff | 4.6/5 | Applied | x | - | synthetic |\n| 2 | 2026-12-02 | Example Org | Staff | 4.0/5 | Interview | x | - | synthetic |\n| 3 | 2026-12-03 | Other Co | Staff | 3.0/5 | Evaluated | x | - | synthetic |\n' >"$ops/career-ops/data/applications.md"
+json="$(CAREERBREW_HOME="$ops" cb jobs week --json)"
+expect "$json" '"onsite": 1' "a tracker Interview row is an onsite"
+expect "$(tail -n1 <<<"$(CAREERBREW_HOME="$ops" cb jobs metric applied-to-screen)")" "0.5" "2 tracker applications, 1 reached a screen; an Evaluated row is no application"
+refute "$json" "CANARY-EMPLOYER-3X" "privacy: a tracker company name never prints"
 
 event_seen search.start
 event_seen search.hours

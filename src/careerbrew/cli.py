@@ -293,7 +293,10 @@ def cmd_drill_answer(a: argparse.Namespace) -> int:
 
 
 def cmd_drill_speak(a: argparse.Namespace) -> int:
-    """Voice practice: ask the question (aloud with --aloud), transcribe the spoken answer locally, grade it."""
+    """Voice practice: ask the question (aloud with --aloud), transcribe the spoken answer locally, propose a grade.
+
+    Nothing is recorded (#770): the proposal names the `drill answer` command that records it once checked.
+    """
     import shutil
     import subprocess
 
@@ -313,9 +316,11 @@ def cmd_drill_speak(a: argparse.Namespace) -> int:
         return 1
     if out["source"] == "audio":
         say(f"Transcript: {out['transcript']}")
-    say("Met: " + (", ".join(out["row"]["met"]) or "none"))
+    say("Proposed: " + (", ".join(out["met"]) or "none"))
     for line in out["feedback"]:
         say(line)
+    say("Not recorded: the keyword grade is a proposal. Check each criterion, then record it:")
+    say(f"  {voice.record_command(a.item, out['met'], a.seconds)}")
     return 0
 
 
@@ -1557,6 +1562,94 @@ def cmd_work_project(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_work_proofs(a: argparse.Namespace) -> int:
+    """The durable store of judged proofs (US-129). Prints ids, enums and counts; a claim, project, metric or URL prints only where business text may show."""
+    from .work import proof_store as ps
+
+    try:
+        return _work_proofs(a, ps)
+    except ps.ProofError as e:
+        say(f"error: {e} (breaks {ps.STORY})")
+        return 2
+
+
+def _proof_line(rec: dict[str, Any], show: bool) -> str:
+    when = rec["start"] if rec["start"] == rec["end"] else f"{rec['start']}..{rec['end']}"
+    line = f"  {rec['id']}  {when or '(no date)':<22} {rec['status'] or '-':<9} {rec['role'] or '-':<8} {rec['verdict']:<8} round {rec['round']}  sources {len(rec['sources'])}"
+    if rec.get("retired"):
+        line += "  retired"
+    if "findings" in rec:
+        line += f"  privacy scan: required ({rec['findings']} finding(s))"
+    if not show:
+        return line
+    extra = [rec["project"], rec["claim"]]
+    if rec["metric"]:
+        extra.append(f"metric: {rec['metric']} ({rec['metric_scope']})")
+    if rec["co_owners"]:
+        extra.append("with " + ", ".join(rec["co_owners"]))
+    return line + "\n      " + " | ".join(x for x in extra if x) + "".join(f"\n      {s['url']} (fetched {s['fetched_at']})" for s in rec["sources"])
+
+
+def _work_proofs(a: argparse.Namespace, ps: Any) -> int:
+    show = may_show_business()
+    if a.action in ("save", "import"):
+        if a.action == "save":
+            try:
+                text = sys.stdin.read() if a.file == "-" else Path(a.file).expanduser().read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                raise ps.ProofError("cannot read the proofs file") from None
+            r = ps.save(ps.parse(text), a.verdict, a.round)
+        else:
+            r = ps.import_cache(Path(a.folder), a.verdict, a.round)
+        if a.json:
+            print(json.dumps(r, sort_keys=True))
+            return 0
+        say(f"proofs {'saved' if a.action == 'save' else 'imported'}: {r['added']} added, {r['merged']} merged, {r['unchanged']} unchanged, {r['skipped']} skipped; {r['snapshots']} new snapshot(s)")
+        if r["retired"]:
+            say(f"  {r['retired']} of them stay retired: readers skip a retired proof")
+        if r["skipped"]:
+            say("  skipped: an entry or a source file that could not be read (no claim, no url, a bad field, or a file outside the folder)")
+        return 0
+    if a.action == "correct":
+        r = ps.correct(a.id, a.field, a.value, a.reason)
+        say(f"proof {r['id']}: {a.field} corrected; the old value, the reason and the time are kept ({r['corrections']} correction(s))" if r["changed"] else f"proof {r['id']}: {a.field} already has this value; nothing changed")
+        return 0
+    if a.action == "retire":
+        r = ps.retire(a.id, a.reason)
+        say(f"proof {r['id']}: retired; it stays in the store and readers skip it" if r["changed"] else f"proof {r['id']}: already retired; nothing changed")
+        return 0
+    if a.action == "list":
+        rows = ps.query(a.month, a.project, a.role, a.status, a.verdict, a.retired)
+        if a.json:
+            print(json.dumps({"proofs": rows if show else [ps.public(r) for r in rows], "count": len(rows)}, sort_keys=True))
+            return 0
+        for rec in rows:
+            say(_proof_line(rec, show))
+        say(f"proofs: {len(rows)}" + ("" if show else " (claims, projects and links print only in your own terminal or the web app)"))
+        return 0
+    v = ps.view(a.view, a.month)
+    if a.json:
+        out = (
+            v
+            if show
+            else {
+                **v,
+                "groups": [
+                    {"name": g["name"] if a.view == "promo" else f"group {n}", "rows": [ps.public(r) | ({"privacy_scan": r["privacy_scan"], "findings": r["findings"]} if "findings" in r else {}) for r in g["rows"]]}
+                    for n, g in enumerate(v["groups"], 1)
+                ],
+            }
+        )
+        print(json.dumps(out, sort_keys=True))
+        return 0
+    for n, g in enumerate(v["groups"], 1):
+        say(f"{g['name'] if show or a.view == 'promo' else f'group {n}'}: {len(g['rows'])}")
+        for rec in g["rows"]:
+            say(_proof_line(rec, show))
+    say(f"{a.view} view: {v['count']} judged proof(s)" + (f" in {a.month}" if a.month else "") + ("; run careerbrew privacy scan --file <draft> before any of it leaves this machine" if a.view == "linkedin" else ""))
+    return 0
+
+
 def cmd_work_linkedin(a: argparse.Namespace) -> int:
     if a.since:
         from datetime import date as _date
@@ -2249,7 +2342,7 @@ def cmd_interview(a: argparse.Namespace) -> int:
     text = interview.render(info, with_sources=not a.no_sources)
     out = paths.sub("out", f"interview-{''.join(c if c.isalnum() else '-' for c in a.company.casefold())}.md")
     out.write_text(text, encoding="utf-8")
-    say(text if a.show else f"{info['company']}: {len(info['loop'])} step(s) ({'sourced company loop' if info['known'] else 'shared default loop'}); full guide with tips and sources: {out}")
+    say(text if a.show else f"{info['company']}: {len(info['loop'])} step(s) ({interview.loop_kind(info)}); full guide with tips and sources: {out}")
     return 0
 
 
@@ -4346,17 +4439,20 @@ def cmd_ops(a: argparse.Namespace) -> int:
 
 def _ops(a: argparse.Namespace, cops: Any) -> int:
     if a.sub in ("install", "status"):
-        st = cops.install() if a.sub == "install" else cops.status()
+        st = cops.install() if a.sub == "install" else {**cops.status(), "daily_scan": cops.scan_status()}
         if a.json:
             print(json.dumps(st, sort_keys=True))
-            return 0
-        say(f"career-ops {st['tag']} ({st['commit'][:12]}): {'installed' if st['installed'] else 'not installed'}{'' if not st['installed'] or st['head_matches'] else ', NOT at the pinned commit'}")
-        say(f"  code: {st['home']}")
-        say(f"  data: {st['data_root']}")
-        say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else ' (needs 22.13 or newer)'}")
-        if not st["installed"]:
-            say("next: careerbrew ops install")
-        return 0 if a.sub == "install" or st["installed"] else 1
+        else:
+            say(f"career-ops {st['tag']} ({st['commit'][:12]}): {'installed' if st['installed'] else 'not installed'}{'' if not st['installed'] or st['head_matches'] else ', NOT at the pinned commit'}")
+            say(f"  code: {st['home']}")
+            say(f"  data: {st['data_root']}{'' if not st['installed'] or st['data_marker'] else ' (the checkout does not point here yet: run careerbrew ops install)'}")
+            say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else ' (needs 22.13 or newer)'}")
+            if "daily_scan" in st:
+                _ops_daily_scan(st["daily_scan"])
+            if not st["installed"]:
+                say("next: careerbrew ops install")
+        ready = st["installed"] and st["head_matches"] and st["node_ok"]
+        return 0 if a.sub == "install" or ready else 1
     if a.sub == "coverage":
         feats = cops.upstream_features(Path(a.checkout).expanduser()) if a.checkout else cops.locked_features()
         if a.write_lock:
@@ -4376,9 +4472,21 @@ def _ops(a: argparse.Namespace, cops: Any) -> int:
     if a.sub == "run":
         args = a.args[1:] if a.args[:1] == ["--"] else a.args
         return cops.run(a.script, args)
-    print(cops.mode_file(a.name))
-    say(f"run it with CAREER_OPS_ROOT={cops.data_root()} and the career-ops checkout as the working folder")
+    print(*cops.mode_files(a.name), sep="\n")
+    say(f"run it with the career-ops checkout as the working folder; its {cops.MARKER} file sends every write to {cops.data_root()}")
     return 0
+
+
+def _ops_daily_scan(ds: dict[str, Any]) -> None:
+    """The daily scan lines of `ops status` (issue #644): counts and times only."""
+    last = ds["last"]
+    say(f"  daily scan: {'on' if ds['on'] else 'off (turn on: careerbrew config set jobs_scan_daily true)'}")
+    if last:
+        got = f"{last['added']} new posting(s) passed the filters" if isinstance(last.get("added"), int) else f"error {last.get('error') or 'unknown'}"
+        say(f"  last scan: {last['at']} {last['result']}: {got}")
+    lag = ds["lag"]
+    lag_text = f"median posting-to-scan lag {lag['median_days']:g} day(s) over {lag['postings']} posting(s)" if lag["median_days"] is not None else "no dated postings yet"
+    say(f"  last 7 days: {ds['ok_days']} ok, {ds['failed_days']} failed; {lag_text}")
 
 
 def cmd_peer(a: argparse.Namespace) -> int:
@@ -4957,6 +5065,41 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--since", help="only evidence on or after YYYY-MM-DD")
     sp.add_argument("--show", action="store_true")
     sp.add_argument("--pack", action="store_true", help="write a private proof pack page: accomplishments, public proof links, and a suggested LinkedIn headline, about text and bullets (public facts only)")
+    pf = work.add_parser("proofs", help="the durable store of judged proofs of your work: save, import, query, correct, retire, and views for a promotion case, a monthly update and LinkedIn (US-129)").add_subparsers(
+        dest="action", required=True
+    )
+    for name, h in (
+        ("save", "save the proofs of a judge pass (a JSON or YAML list of {claim, date or window, project, status, role, co_owners, metric, sources}); a re-save merges sources and keeps the newest verdict"),
+        ("import", "read an evidence cache folder (an index plus its files, or JSON lines) into the store; nothing in the folder changes"),
+    ):
+        sp = add(pf, name, cmd_work_proofs, h)
+        if name == "save":
+            sp.add_argument("--file", required=True, help="the proofs file (- for stdin)")
+        else:
+            sp.add_argument("folder", help="the evidence cache folder")
+        sp.add_argument("--verdict", choices=("pass", "fail", "unjudged"), help="the verdict of a proof that names none (default unjudged; the use views show only pass)")
+        sp.add_argument("--round", type=int, help="the judge round of a proof that names none")
+        sp.add_argument("--json", action="store_true")
+    sp = add(pf, "list", cmd_work_proofs, "list stored proofs by month, project, role, status and verdict; the last line is the count")
+    sp.add_argument("--month", help="proofs whose day or window touches this month, YYYY-MM")
+    sp.add_argument("--project")
+    sp.add_argument("--role", choices=("led", "co-led", "executed"))
+    sp.add_argument("--status", choices=("shipped", "merged", "in-review", "draft", "poc", "research", "closed", "open"))
+    sp.add_argument("--verdict", choices=("pass", "fail", "unjudged"))
+    sp.add_argument("--retired", action="store_true", help="show retired proofs too")
+    sp.add_argument("--json", action="store_true")
+    sp = add(pf, "view", cmd_work_proofs, "judged proofs (verdict pass) for one use: promo (by role, led first), monthly (by project), linkedin (shipped or merged only, flagged for the privacy scan)")
+    sp.add_argument("view", choices=("promo", "monthly", "linkedin"))
+    sp.add_argument("--month", help="only proofs whose day or window touches this month, YYYY-MM")
+    sp.add_argument("--json", action="store_true")
+    sp = add(pf, "correct", cmd_work_proofs, "change one field of a proof; the old value, the reason and the time stay in its history")
+    sp.add_argument("id")
+    sp.add_argument("--field", required=True, choices=("claim", "when", "project", "status", "role", "co-owners", "metric", "metric-scope"))
+    sp.add_argument("--value", required=True, help="the new value (when: YYYY-MM-DD, YYYY-MM, or start..end; co-owners: names with commas)")
+    sp.add_argument("--reason", required=True, help="why the old value was wrong")
+    sp = add(pf, "retire", cmd_work_proofs, "mark a stale proof: it stays in the store and readers skip it")
+    sp.add_argument("id")
+    sp.add_argument("--reason", required=True, help="why the proof is stale")
     sp = add(work, "task-set", cmd_work_task_set, "change a task's impact, urgency, or hours (an accepted task starts at 3, 3, 1h)")
     sp.add_argument("task")
     sp.add_argument("--impact", type=int, help="1 to 5")
@@ -5325,7 +5468,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add(op, "run", cmd_ops, "run one career-ops npm script on your careerbrew data (for example scan, tracker, liveness, pdf, doctor)")
     sp.add_argument("script")
     sp.add_argument("args", nargs=argparse.REMAINDER, help="arguments passed to the script")
-    sp = add(op, "mode", cmd_ops, "print the prompt file of one career-ops agent mode (oferta, deep, interview-prep, ...) for the agent to follow")
+    sp = add(op, "mode", cmd_ops, "print the prompt path for a career-ops mode or list the prompts for a language")
     sp.add_argument("name")
 
     pe = sub.add_parser("peer", help="how /indie and /work improve each other: unreviewed peer lessons and source changes, one trial at a time (US-113)").add_subparsers(dest="sub", required=True)
