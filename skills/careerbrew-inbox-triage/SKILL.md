@@ -12,7 +12,7 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
    - Fastmail: create a read-only API token (Settings → Privacy & Security), then `careerbrew secret set careerbrew.fastmail`.
    - Proton: run Proton Mail Bridge (paid plan), then store the Bridge password with `careerbrew secret set careerbrew.proton-bridge`.
 2. `uv run careerbrew mail scan --days 7`. Report the counts per group.
-3. For each interview email: ask the user which company and stage, then `careerbrew jobs log <company> <tier> <stage>`.
+3. For each interview email: ask the user which company and stage, then record it in the career-ops tracker (`careerbrew ops mode tracker`), which careerbrew reads for its funnel; use `careerbrew jobs log <company> <tier> <stage>` only for a company with no career-ops report.
 4. Draft replies only when asked; the user sends them.
 
 <!-- careerbrew:dual-host-shared-memory -->
