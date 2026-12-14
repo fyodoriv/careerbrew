@@ -2915,6 +2915,14 @@ decision was `activate`. Fetch the four records with
   2026-11-27). Production routes, native routes, shipped crates and activation
   are unchanged.
 
+#### Receipt-backed promise reads (#291, 2026-12-14)
+
+- **Hypothesis**: Checking the committed sent receipt under the day and feed locks lets Rust serve both promise outcomes and stats for current observations. At b1c19f36d both handlers refuse these records (0/2 in step_rust17.rs).
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust17` on hosted CI. Compare output, exit code, files and events against Python for current, stale, edited and owner-entered records.
+- **Success**: 2/2 handlers serve the supported cases with 100% parity, 0 stale proposals and 0 extra writes.
+- **Pivot**: At 1 mismatch or 1 stale proposal, keep the affected input on Python and revise the receipt reader.
+- **Anchor**: [Python sent-day binding and revision check (2026)](https://github.com/fyodoriv/careerbrew/blob/b1c19f36d6979319d2ced9f337d9b255492357c5/src/careerbrew/day/pm_learn.py#L151-L165).
+
 ### rust-18: Port evidence, promotion, standup and work profiles
 
 - **Depends on:** `rust-09`, `rust-11`, `rust-17`.
