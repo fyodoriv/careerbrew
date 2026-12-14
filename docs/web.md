@@ -2,6 +2,8 @@
 
 careerbrew's main interface is a local web app. The CLI and agent skills stay for automation.
 
+Use the [ranked feature guide](features.md) to choose a workflow, or find a web view in the [feature inventory](feature-inventory.md).
+
 ```bash
 uv run careerbrew serve            # in a terminal, prints http://127.0.0.1:8765/#token=...
 ```

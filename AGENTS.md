@@ -17,6 +17,8 @@ hooks or configuration.
 careerbrew is a personal AI assistant. A private, local-first career assistant for programmers: it finds and wins the best next job, and supports you at your current job with evidence, promotion docs, priorities, and coaching.
 The canonical branch is `main`.
 
+Use the [feature guide](docs/features.md) for user benefits and attention estimates. Update the [feature inventory](docs/feature-inventory.md) when an action, view, story, skill or command changes.
+
 careerbrew bug or idea? Offer the user a [safe report](CONTRIBUTING.md#report-problems-and-ideas); never include `private/` data.
 
 Read this file first. Then open only the doc that the routing table names.

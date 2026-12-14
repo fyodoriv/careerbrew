@@ -1,5 +1,7 @@
 # Integrations and machines
 
+The [feature inventory](feature-inventory.md#connect) lists what connector setup unlocks. The [ranked feature guide](features.md) compares the effort of evidence capture, feed review and notifications.
+
 ## Connectors
 
 careerbrew reads your own activity from work tools and turns it into evidence (metadata only: title, date, link, tags). Evidence never holds message bodies or document text. The work feed is different: it keeps each event's original, a message's text included, encrypted for `feed_keep_days` days (default 30, see [Work feed](#work-feed)).

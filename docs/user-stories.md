@@ -1,5 +1,7 @@
 # User stories
 
+See the [feature inventory](feature-inventory.md) to find the ranked workflow for a story ID. The [feature guide](features.md) gives its user benefit and attention estimate.
+
 Each story is something you can do end to end. Every story has:
 - a **Mode**: job search, job helper (your current job), or platform;
 - acceptance criteria written as "Given …, when …, then …";

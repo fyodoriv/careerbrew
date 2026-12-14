@@ -1,5 +1,7 @@
 # Independent mode (`/work indie`)
 
+Compare the [Indie dashboard](feature-inventory.md#indie-dashboard) for quick portfolio triage with the [independent day](feature-inventory.md#indie-run) for running and measuring bets. The [ranked feature guide](features.md) covers both.
+
 The indie track is what `/work` runs on a personal machine (US-124); `/work indie` runs it alone. It runs your own projects as income bets, so agent time goes where it pays back. The goal it serves: replace a salary with income from your own software.
 
 ## Start

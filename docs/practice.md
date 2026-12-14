@@ -1,5 +1,7 @@
 # Practice: flashcards for interview knowledge
 
+Compare flashcards, drills, coding exercises and interview prep checks in the [ranked feature guide](features.md).
+
 careerbrew has two ways to practise:
 
 - **Drill** (`careerbrew drill`): open questions graded with binary rubrics, for coding, system design and behavioural answers.
