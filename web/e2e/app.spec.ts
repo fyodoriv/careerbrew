@@ -492,12 +492,20 @@ test("Interviews: practice by voice records an answer, transcribes it locally, a
   await page.waitForTimeout(500);
   await voice.getByRole("button", { name: "Stop and grade" }).click();
   await expect(voice.getByText(/You said: .*checkout page/)).toBeVisible({ timeout: 15_000 });
-  await expect(voice.getByText(/^Met: /)).toBeVisible();
+  // the keyword grade is a proposal (#770): nothing is recorded until Record grade
+  await expect(voice.getByText(/^Proposed: /)).toBeVisible();
+  await expect(voice.getByText(/^Score \d+%/)).toHaveCount(0);
+  // the proposal may tick none (the seeded item's rubric need not match the fake transcript): tick exactly one box
+  const boxes = voice.getByLabel("Criteria met").getByRole("checkbox");
+  for (const box of await boxes.all()) await box.uncheck();
+  await boxes.first().check();
+  await voice.getByRole("button", { name: "Record grade" }).click();
   await expect(voice.getByText(/^Score \d+%/)).toBeVisible();
+  await expect(voice.getByText(/^Met: [a-z-]+$/)).toBeVisible();  // exactly the one ticked criterion was recorded
   await voice.getByRole("button", { name: "Next question" }).click();
   await voice.getByLabel("Typed answer").fill("Let me clarify edge cases first");
   await voice.getByRole("button", { name: "Grade typed answer" }).click();
-  await expect(voice.getByText(/^Met: /)).toBeVisible();
+  await expect(voice.getByText(/^Proposed: /)).toBeVisible();
 });
 
 test("cross-host help names the published skill and supported transcript hosts", async ({ page }) => {
