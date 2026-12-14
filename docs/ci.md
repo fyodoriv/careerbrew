@@ -20,6 +20,14 @@ Each workflow cancels superseded runs for the same PR, including when a PR
 becomes a draft. Manual runs share the branch group with PR runs, so a newer
 run replaces an older one. Nightly runs have a separate group.
 
+## Local gate queue
+
+When installed, `heavy-run` takes one slot per direct invocation of
+`scripts/check.sh` or `scripts/e2e.sh`. A nested gate with `HEAVY_RUN_HELD`
+set uses the same slot. Help and `scripts/check.sh inputs`
+run outside the queue. Without `heavy-run`, both scripts run directly.
+The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
+
 ## What runs
 
 | Check | Runner | Commands |
