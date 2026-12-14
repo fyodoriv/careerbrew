@@ -1,0 +1,2 @@
+src/careerbrew/jobs/switch_report.py,port,rust-19,Render the job-switch stage board and check weekly interview blocks
+tests/unit/test_switch_report.py,port,rust-27,Port the generated board and weekly block assertions with their domain slice
