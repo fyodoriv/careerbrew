@@ -50,7 +50,7 @@ An education session for the switch. Run `careerbrew jobs week` first: the plan,
 
 ## The study session
 
-When: `mode.study.runs` is true, on every personal machine, whatever the tracks (US-125).
+When: `mode.study.runs` is true, on every personal machine, whatever the tracks (US-130).
 
 One study session for the job switch, opened at the start of `/work` and kept all day. Load `skills/careerbrew-study-coach/SKILL.md` and follow its turn: `careerbrew study next --json` (the prediction is recorded before the question), teach the short lesson, ask the one question, grade the owner's answer, then `careerbrew study answer <id> --correct yes|no --confidence 1-4 --seconds N`. Wait `mode.study.cadence_minutes` minutes between questions with the host's scheduled wakeup or one `careerbrew day loop add` loop; an owner reply starts the next turn at once. At the end of the day show `careerbrew study stats`. Never on a corporate machine.
 

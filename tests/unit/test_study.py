@@ -1,4 +1,4 @@
-"""US-125: the study coach (careerbrew.tutor.study). Synthetic data only: scratch data root, made-up cards."""
+"""US-130: the study coach (careerbrew.tutor.study). Synthetic data only: scratch data root, made-up cards."""
 
 import json
 import math

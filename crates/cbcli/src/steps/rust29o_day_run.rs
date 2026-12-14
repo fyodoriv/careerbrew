@@ -280,7 +280,7 @@ fn mode(role: &O, argument: &str) -> O {
         .iter()
         .map(|(track, why)| obj(vec![("track", st(*track)), ("why", st(*why))]))
         .collect();
-    // `mode.STUDY` (US-125): `/work` keeps one study session on every personal machine.
+    // `mode.STUDY` (US-130): `/work` keeps one study session on every personal machine.
     let study = obj(vec![
         ("runs", O::B(!corporate)),
         (

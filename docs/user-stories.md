@@ -1,5 +1,7 @@
 # User stories
 
+See the [feature inventory](feature-inventory.md) to find the ranked workflow for a story ID. The [feature guide](features.md) gives its user benefit and attention estimate.
+
 Each story is something you can do end to end. Every story has:
 - a **Mode**: job search, job helper (your current job), or platform;
 - acceptance criteria written as "Given …, when …, then …";
@@ -798,6 +800,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a new upcoming goal, when I save it, then today's plan starts with its study blocks in the same response.
   - Given a different goal, when I save it, then the old goal's blocks are gone.
   - Given several upcoming goals, when I change any of them, then the nearest goal still ahead drives the schedule, and the next takes over when its date passes.
+  - Given a dated current goal, when I (or the switch-strategy skill) set a goal dated after it, then the new goal joins the queue behind it and the output names the goal that stays current; a goal dated before it replaces it, and the output names the goal it replaced (issue #828).
 - **Metric**: `goal_replan_seconds`. **Target**: < 1 s.
 - **Skill**: `skills/careerbrew-teacher`
 - **Web views**: Goals
@@ -2291,25 +2294,24 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 |---|---|---|
 | personal, job search, corporate without a plugin, one command | `tests/e2e/us-124-work-mode.sh` | none |
 
-## US-125: Keep one study session open on every /work run, proven by its own predictions
+## US-125: Keep every flashcard small, current and free of duplicates, with one re-runnable skill
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** an owner preparing a switch to a remote staff+ role while I keep working, **I want** every `/work` run to keep one study session that teaches me one item and asks me one question at a time, records a prediction of my answer before I give it, and schedules the next review with FSRS, **so that** I study a little every work day, screen practice comes first, and the numbers show whether the model of how I learn is right.
+- **As** an owner who studies flashcards for a staff+ interview loop, **I want** one skill that checks every card I have against sourced card-writing rules and keeps, rewrites, merges, deletes or adds cards, **so that** each review covers one current fact and I never study the same thing twice.
 - **Acceptance criteria**:
-  - Given a personal machine, when I run `careerbrew day run --json`, then `mode.study.runs` is true with the `careerbrew-study-coach` skill, `careerbrew study next --json` as its start and a 30-minute cadence, whatever the tracks; on a corporate machine it is false with why (test: `test_every_personal_work_run_keeps_one_study_session`).
-  - Given no answer yet, when I run `careerbrew study next`, then the ask, its predicted recall and FSRS's own are saved encrypted before the question shows; asking again repeats the open question and records no second prediction (test: `test_the_prediction_is_recorded_before_the_question_and_a_repeat_adds_none`).
-  - Given an open ask, when I run `careerbrew study answer <id> --correct yes|no --confidence 1-4 --seconds N`, then FSRS schedules the next review (a card through `cards.review`, so `jobs metric card-retention` counts it), the learner model takes one step, and the teaching plan is rewritten (tests: `test_an_answer_schedules_updates_the_model_and_rewrites_the_plan`, `test_a_card_answer_goes_through_the_card_scheduler`).
-  - Given the job-search start, when the plan picks the next group, then days 0 to 14 are `screen-first`, days 15 to 49 `applying`, then `loops`, and a group I miss more gets more weight (tests: `test_the_phase_follows_the_search_start`, `test_a_weak_group_gets_more_weight`).
-  - Given answered asks, when I run `careerbrew study stats`, then it shows the Brier score and log loss of the predictions and of FSRS alone, the skill score, a calibration table, retention at review, answers this week, minutes per work day, and the theories with predicted against observed rates (tests: `test_brier_log_loss_and_skill_against_fsrs_alone`, `test_reviews_per_week_and_minutes_per_work_day`, `test_the_streak_theory_is_tested_against_the_log`).
-  - Given an unknown ask, an ask answered twice, a confidence outside 1 to 4, or a corporate-role machine, when I answer, then the command refuses and records nothing.
-- **Metric**: after 50 answered asks, the skill score of the learner model against FSRS alone (`careerbrew study stats --json` field `skill`) and retention at review. **Target**: skill above 0, Brier at most 0.20, retention at review at least 0.80, 25 answers a week; the pivot line is skill at or below 0 after 100 answers.
-- **Skill**: `skills/careerbrew-study-coach`
+  - Given public and private cards, when I run `scripts/card-refresh.py check`, then it prints per deck how many cards need review and why, as reason codes only, ends with `rules <hash>: N change(s) needed`, and exits 0 only at 0 (test: `test_every_card_needs_review_until_it_is_stamped_then_check_passes`).
+  - Given a plan that breaks a hard rule (no question mark, an answer over 60 words, more than 3 list lines, markup outside code), when I apply it, then it is refused and nothing is written; `--dry-run` writes nothing either (test: `test_the_hard_rules_refuse_a_plan_and_write_nothing`).
+  - Given a merge, a rewrite or a delete, when I apply it, then a merge keeps the target's id and moves the private matches to it, a rewrite keeps the id and its review history, and a delete reports the review history it stops (tests: `test_merge_keeps_the_target_and_its_private_matches`, `test_a_rewrite_keeps_the_card_id_and_its_review_history`).
+  - Given a private card that a public card answers, when I check, then it counts as a change unless I marked it personal; given a Notion re-import, when I check, then the lost decisions show as drift and `reapply` puts them back (tests: `test_a_private_copy_of_a_public_card_is_a_change_unless_it_is_personal`, `test_reapply_restores_private_decisions_after_a_notion_reimport`).
+  - Given the committed public deck, when the hosted checks run, then every public card is reviewed under the current rules (test: `test_the_committed_public_deck_meets_the_current_card_rules`).
+- **Metric**: `scripts/card-refresh.py check` changes needed on the owner's machine. **Target**: 0 after each refresh (1,647 before the first run on 2026-12-03, 0 after it); the pivot line is any change left after a full run.
+- **Skill**: `skills/careerbrew-card-refresh`
 - **Web views**: none
 
 | Case | Test | Log event |
 |---|---|---|
-| /work opens it, predict before ask, repeat, answer, card retention, stats, refusals, corporate refusal | `tests/e2e/us-125-study-coach.sh` | `study.ask`, `study.answer` |
+| check, dry run, apply, merge into a public card, personal private card, Notion re-import drift and reapply, no card text in output | `tests/e2e/us-125-card-refresh.sh` | none |
 
 ## US-126: Run every career-ops feature through careerbrew
 
@@ -2394,3 +2396,23 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | save and re-save, merge by source URL, query, unjudged rows left out of views, correct, retire, cache import with skipped entries, refusals, counts-only output, owner view | `tests/e2e/us-129-proof-store.sh` | `work.proofs` |
+
+## US-130: Keep one study session open on every /work run, proven by its own predictions
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job search
+- **As** an owner preparing a switch to a remote staff+ role while I keep working, **I want** every `/work` run to keep one study session that teaches me one item and asks me one question at a time, records a prediction of my answer before I give it, and schedules the next review with FSRS, **so that** I study a little every work day, screen practice comes first, and the numbers show whether the model of how I learn is right.
+- **Acceptance criteria**:
+  - Given a personal machine, when I run `careerbrew day run --json`, then `mode.study.runs` is true with the `careerbrew-study-coach` skill, `careerbrew study next --json` as its start and a 30-minute cadence, whatever the tracks; on a corporate machine it is false with why (test: `test_every_personal_work_run_keeps_one_study_session`).
+  - Given no answer yet, when I run `careerbrew study next`, then the ask, its predicted recall and FSRS's own are saved encrypted before the question shows; asking again repeats the open question and records no second prediction (test: `test_the_prediction_is_recorded_before_the_question_and_a_repeat_adds_none`).
+  - Given an open ask, when I run `careerbrew study answer <id> --correct yes|no --confidence 1-4 --seconds N`, then FSRS schedules the next review (a card through `cards.review`, so `jobs metric card-retention` counts it), the learner model takes one step, and the teaching plan is rewritten (tests: `test_an_answer_schedules_updates_the_model_and_rewrites_the_plan`, `test_a_card_answer_goes_through_the_card_scheduler`).
+  - Given the job-search start, when the plan picks the next group, then days 0 to 14 are `screen-first`, days 15 to 49 `applying`, then `loops`, and a group I miss more gets more weight (tests: `test_the_phase_follows_the_search_start`, `test_a_weak_group_gets_more_weight`).
+  - Given answered asks, when I run `careerbrew study stats`, then it shows the Brier score and log loss of the predictions and of FSRS alone, the skill score, a calibration table, retention at review, answers this week, minutes per work day, and the theories with predicted against observed rates (tests: `test_brier_log_loss_and_skill_against_fsrs_alone`, `test_reviews_per_week_and_minutes_per_work_day`, `test_the_streak_theory_is_tested_against_the_log`).
+  - Given an unknown ask, an ask answered twice, a confidence outside 1 to 4, or a corporate-role machine, when I answer, then the command refuses and records nothing.
+- **Metric**: after 50 answered asks, the skill score of the learner model against FSRS alone (`careerbrew study stats --json` field `skill`) and retention at review. **Target**: skill above 0, Brier at most 0.20, retention at review at least 0.80, 25 answers a week; the pivot line is skill at or below 0 after 100 answers.
+- **Skill**: `skills/careerbrew-study-coach`
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| /work opens it, predict before ask, repeat, answer, card retention, stats, refusals, corporate refusal | `tests/e2e/us-130-study-coach.sh` | `study.ask`, `study.answer` |

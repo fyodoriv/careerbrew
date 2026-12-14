@@ -1,6 +1,6 @@
 ---
 name: careerbrew-study-coach
-description: Runs the study session that every `/work` run keeps open on a personal machine for the job switch (US-125). Each turn it records a predicted recall probability, teaches one short lesson, asks one question the owner answers in chat, grades the answer, and records it so FSRS schedules the next review and the learner model and teaching plan update. Use when `/work` opens its study session (`mode.study.runs`), or when the owner says "teach me something", "quiz me", "next study question", "how is my studying going", or "study stats". Don't use to drill one coding problem end to end (use careerbrew-interview-drill), to plan study hours (use careerbrew-study-plan), or to write or rewrite cards (that is the card-refresh work).
+description: Runs the study session that every `/work` run keeps open on a personal machine for the job switch (US-130). Each turn it records a predicted recall probability, teaches one short lesson, asks one question the owner answers in chat, grades the answer, and records it so FSRS schedules the next review and the learner model and teaching plan update. Use when `/work` opens its study session (`mode.study.runs`), or when the owner says "teach me something", "quiz me", "next study question", "how is my studying going", or "study stats". Don't use to drill one coding problem end to end (use careerbrew-interview-drill), to plan study hours (use careerbrew-study-plan), or to write or rewrite cards (that is the card-refresh work).
 ---
 
 # Study coach

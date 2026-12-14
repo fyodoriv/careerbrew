@@ -1,4 +1,4 @@
-"""The study successor only adds the three `study` actions to the frozen ops-install-v16 reference (US-125)."""
+"""The study successor only adds the three `study` actions to the frozen ops-install-v16 reference (US-130)."""
 
 import hashlib
 import json

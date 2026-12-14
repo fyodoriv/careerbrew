@@ -17,7 +17,15 @@
 # stories because external runtime inputs are not bound. Results are written only when
 # the inputs did not change during the run, and never outside a git checkout.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+if [[ "${1:-}" == --help ]]; then
+  echo "Usage: scripts/e2e.sh [--help]"
+  exit 0
+fi
+script_dir="$(dirname "$0")"
+if [[ -z "${HEAVY_RUN_HELD:-}" ]] && command -v heavy-run >/dev/null 2>&1; then
+  exec heavy-run "$script_dir/${0##*/}" "$@"
+fi
+cd "$script_dir/.."
 key="$(scripts/input-key.sh 2>/dev/null)" || key=""
 
 shopt -s nullglob

@@ -9,6 +9,7 @@ agent-skill,skills/careerbrew-best-practices/SKILL.md,"skills/careerbrew-best-pr
 agent-skill,skills/careerbrew-bet-options/SKILL.md,"skills/careerbrew-bet-options/SKILL.md",rust-27
 agent-skill,skills/careerbrew-browser-research/SKILL.md,"skills/careerbrew-browser-research/SKILL.md",rust-27
 agent-skill,skills/careerbrew-card-explainer/SKILL.md,"skills/careerbrew-card-explainer/SKILL.md",rust-27
+agent-skill,skills/careerbrew-card-refresh/SKILL.md,"skills/careerbrew-card-refresh/SKILL.md",rust-27
 agent-skill,skills/careerbrew-career-gains/SKILL.md,"skills/careerbrew-career-gains/SKILL.md",rust-27
 agent-skill,skills/careerbrew-career-ops/SKILL.md,"skills/careerbrew-career-ops/SKILL.md",rust-27
 agent-skill,skills/careerbrew-company-research/SKILL.md,"skills/careerbrew-company-research/SKILL.md",rust-27
@@ -179,7 +180,7 @@ npm-script,web/package.json,"typecheck",rust-27
 npm-script,web/package.json,"visual",rust-27
 npm-script,web/package.json,"visual:update",rust-27
 pyproject-script,pyproject.toml,"careerbrew",rust-26
-embedded,tests/e2e/us-125-study-coach.sh,"id=""$(""$ROOT/.venv/bin/python"" -c 'import json,sys; print(json.load(sys.stdin)[""id""])' <<<""$q"")""",rust-27
+embedded,tests/e2e/us-130-study-coach.sh,"id=""$(""$ROOT/.venv/bin/python"" -c 'import json,sys; print(json.load(sys.stdin)[""id""])' <<<""$q"")""",rust-27
 embedded,tests/e2e/us-126-career-ops.sh,"cat >""$FAKE/node"" <<'SH'",rust-27
 embedded,tests/e2e/us-129-proof-store.sh,"ID=""$(cb work proofs list --role led --json | ""$ROOT/.venv/bin/python"" -c 'import json, sys; print(json.load(sys.stdin)[""proofs""][0][""id""])')""",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,"run: uv sync --locked",rust-27

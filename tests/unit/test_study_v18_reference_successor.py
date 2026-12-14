@@ -1,6 +1,6 @@
 """The study-v18 successor joins two v17 successors built on ops-install-v16.
 
-ops-run-args-v17 (issue #698) changed `ops.run`; study-v17 (US-125) added the study commands.
+ops-run-args-v17 (issue #698) changed `ops.run`; study-v17 (US-130) added the study commands.
 v18 is study-v17 with `ops.run` from ops-run-args-v17, so both v17 pairs stay byte-identical.
 `test_study_reference_successor.py` checks the live catalog against v18.
 """

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# US-125: every /work run on a personal machine keeps one study session. Each turn records a predicted recall
+# US-130: every /work run on a personal machine keeps one study session. Each turn records a predicted recall
 # before the question, then the answer; FSRS schedules the next review; `study stats` proves it with numbers.
 # Synthetic data only.
 source "$(dirname "$0")/lib.sh"
@@ -65,4 +65,4 @@ expect "$(CAREERBREW_HOME="$corp" cb study next 2>&1 || true)" "personal-only" "
 
 event_seen study.ask
 event_seen study.answer
-echo "ok US-125"
+echo "ok US-130"

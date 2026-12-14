@@ -1,4 +1,4 @@
-# Recruiter-screen prompts for the study coach (US-125, src/careerbrew/tutor/study.py).
+# Recruiter-screen prompts for the study coach (US-130, src/careerbrew/tutor/study.py).
 # careerbrew's own words. Each item: a short lesson (explain), one question, and the rubric lines
 # a passing answer meets. The coach grades an answer as correct when it meets every rubric line.
 items:

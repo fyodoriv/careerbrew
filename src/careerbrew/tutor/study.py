@@ -1,4 +1,4 @@
-"""The study coach (US-125): one study session on every `/work` run, proven by its own numbers.
+"""The study coach (US-130): one study session on every `/work` run, proven by its own numbers.
 
 Each turn: `next` picks one item, records a pre-registered predicted recall probability, and returns
 a short lesson and one question; the owner answers in chat; `answer` records the outcome, schedules
@@ -35,7 +35,7 @@ from fsrs import Card, Rating, Scheduler
 from .. import calendar, events, paths, store
 from . import cards
 
-STORY = "US-125"
+STORY = "US-130"
 SCREEN_FILE = paths.REPO_ROOT / "knowledge" / "study" / "screen.yaml"
 GROUPS = ("screen", "behavioral", "design", "coding")
 # Card topics per group; a topic not listed counts as coding (the broad technical pool).

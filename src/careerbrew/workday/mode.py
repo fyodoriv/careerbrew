@@ -21,7 +21,7 @@ Tracks, in the order they run:
 
 Job-hunt data never goes on a corporate machine, so `job-switch` is never chosen there.
 
-Beside the tracks, `study` (US-125) says whether `/work` opens its one study session: on every
+Beside the tracks, `study` (US-130) says whether `/work` opens its one study session: on every
 personal machine, whatever the tracks or the argument. The session teaches on a cadence with
 `skills/careerbrew-study-coach/SKILL.md`; never on a corporate machine.
 """

@@ -1,6 +1,6 @@
-# Study coach: one study session on every `/work` run (US-125)
+# Study coach: one study session on every `/work` run (US-130)
 
-Date: 2026-12-03. The research and design behind the study coach (US-125). How to use it: [practice.md](practice.md#study-coach-us-125). Status: shipped the data, scheduler, predictor, metrics, CLI, skill and `/work` wiring; the web view comes next.
+Date: 2026-12-03. The research and design behind the study coach (US-130). How to use it: [practice.md](practice.md#study-coach-us-130). Status: shipped the data, scheduler, predictor, metrics, CLI, skill and `/work` wiring; the web view comes next.
 
 ## The ask
 
@@ -62,7 +62,7 @@ The FSRS-only probability is recorded beside the model's. The Brier skill score 
 ## Pre-registration
 
 - **Hypothesis**: the learner model predicts the owner's recall better than FSRS alone after 50 answers, and spaced review keeps retention at review at or above 0.80.
-- **Measurement**: `careerbrew study stats --json` fields `brier`, `brier_fsrs`, `skill`, `retention_at_review`, `reviews_week`, `minutes_per_workday`; the code is tested by `tests/unit/test_study.py` and `tests/e2e/us-125-study-coach.sh` on hosted CI.
+- **Measurement**: `careerbrew study stats --json` fields `brier`, `brier_fsrs`, `skill`, `retention_at_review`, `reviews_week`, `minutes_per_workday`; the code is tested by `tests/unit/test_study.py` and `tests/e2e/us-130-study-coach.sh` on hosted CI.
 - **Success**: after 50 answered asks, `skill > 0` (model Brier below FSRS-only Brier) and `brier <= 0.20`; `retention_at_review >= 0.80`; `reviews_week >= 25`.
 - **Pivot**: after 100 answered asks, `skill <= 0` → drop the learner model and use FSRS recall alone; `reviews_week < 10` for 2 weeks → the cadence is wrong, move study into the `jobs week` block instead.
 - **Anchor**: Brier 1950; Settles and Meeder 2016; Ye et al. 2022; Roediger and Karpicke 2006; Dunlosky et al. 2013.

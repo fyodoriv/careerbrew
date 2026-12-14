@@ -147,6 +147,35 @@ def set_upcoming(goal: dict[str, Any] | None) -> dict[str, Any]:
     return set_queue(queue)
 
 
+def set_or_queue(goal: dict[str, Any]) -> dict[str, Any]:
+    """`goals set`: make the goal current, unless the current goal is dated before it (issue #828).
+
+    Then the new goal joins the queue behind it, so a far target (a job switch months away)
+    never drops a nearer goal (next week's onsite). A goal with the current goal's title is
+    an edit of it. The result adds `kept` (the nearer goal that stayed current) and `replaced`.
+    """
+    data = load()
+    current = data["upcoming"]
+    new = _clean({**goal, "id": None})
+    others = [g for g in data["queue"] if g["id"] != new["id"]]
+    if current and current["id"] != new["id"] and current.get("date") and (not new["date"] or current["date"] < new["date"]):
+        return {**set_queue([*others, new]), "kept": current, "replaced": None}
+    replaced = current if current and current["id"] != new["id"] else None
+    queue = [new, *(g for g in others if not current or g["id"] != current["id"])]
+    return {**set_queue(queue), "kept": None, "replaced": replaced}
+
+
+def set_or_queue_line(r: dict[str, Any], title: str) -> str:
+    """What `goals set` prints: never drop or keep a goal without saying which one (issue #828)."""
+    blocks = len([s for s in r["plan"]["schedule"] if s.get("goal")])
+    replan = f"Today re-planned: {blocks} study block(s) first."
+    if kept := r.get("kept"):
+        name = " ".join(title.split())
+        return f"goal added to the queue: {name}. {kept['title']} stays current until {kept['date']}; to switch sooner, remove it in Goals in the web app. {replan}"
+    gone = r.get("replaced")
+    return f"upcoming goal set: {r['upcoming']['title']}." + (f" It replaced: {gone['title']} (kept in history)." if gone else "") + f" {replan}"
+
+
 def remove(goal_id: str) -> dict[str, Any]:
     return set_queue([g for g in load()["queue"] if g["id"] != goal_id])
 
