@@ -53,7 +53,7 @@ fn actions_json_is_byte_equal_to_the_frozen_v5_reference() {
     assert!(result.stderr.is_empty());
     assert_eq!(text(&result.stdout), REFERENCE);
     let rows = parse(REFERENCE).unwrap();
-    assert_eq!(rows.as_array().unwrap().len(), 271);
+    assert_eq!(rows.as_array().unwrap().len(), 273);
     // Events off: nothing is written.
     assert!(files(home.path()).is_empty());
 }
