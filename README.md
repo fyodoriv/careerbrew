@@ -330,6 +330,16 @@ Rust application route or prove resource improvements.
 
 The full plan to move careerbrew to Rust, with each step's gate and the current state, is [docs/rust-migration.md](docs/rust-migration.md). What it measures today: [State of rust-00](docs/rust-migration.md#state-of-rust-00).
 
+## Releases
+
+Every push to `main` runs the hosted gate ([docs/ci.md](docs/ci.md)). When it is green, [`.github/workflows/release-on-need.yml`](.github/workflows/release-on-need.yml) checks the commits since the last `v*` tag:
+
+- `feat:` bumps the minor version, `fix:` and `perf:` bump the patch version, and a breaking change (`!` or a `BREAKING CHANGE:` footer) bumps the minor version while careerbrew is `0.x` and the major version from `1.0.0`. Docs, chore, test, and refactor commits alone release nothing.
+- The release is an annotated tag `vX.Y.Z` plus a GitHub Release whose notes list commit subjects only. Nothing is committed to `main`.
+- Before anything is tagged, the job checks that the commit is still the head of `main` with every required check green (including `public-readiness`), runs `scripts/public-readiness.sh --released` on the commit, and scans the notes with `careerbrew privacy scan --file` and `gitleaks`. If a newer commit landed meanwhile, the newer push's run releases instead.
+
+To move the version in `pyproject.toml` (which `careerbrew --version` and telemetry report), run `scripts/release.sh <x.y.z>` on a branch and merge its PR; the next green run tags that exact version. To release by hand or retry, run `gh workflow run release-on-need.yml` (or `scripts/release.sh tag` after a manual version bump).
+
 ## Docs
 
 The docs map is [docs/README.md](docs/README.md). Agents start at [AGENTS.md](AGENTS.md). Privacy rules: [docs/privacy.md](docs/privacy.md).
