@@ -279,7 +279,10 @@ def mode_file(name: str) -> Path:
 # ---------- readers of career-ops data (reports, tracker, calibrate) ----------
 # careerbrew reads career-ops files; it never writes them (career-ops's own scripts do).
 
-_HEAD = re.compile(r"^#\s+(?:[^:\n—–]*:\s*)?(.+?)\s+[—–]\s+(.+?)\s*$")
+# `# Evaluation: {Company} — {Role}`. The fr, nl, it, id, ja, ko, pl, da, nb and hi templates write ` -- `
+# (issue #833). Like career-ops's own reader (`add-entry.mjs`), a spaced dash of one or two characters splits.
+# The kinds are tried in this order, so `Acme — Staff Engineer - Platform` keeps the role's own hyphen.
+_HEADS = tuple(re.compile(rf"^#\s+(?:[^:\n—–]*:\s*)?(.+?)\s+{sep}\s+(.+?)\s*$") for sep in ("[—–]", "--", "-"))
 _FIELD = re.compile(r"^\*\*(Date|URL|Score|Decision):\*\*\s*(.+?)\s*$")
 _SCORE = re.compile(r"(\d+(?:\.\d+)?)\s*/\s*5")
 
@@ -290,6 +293,11 @@ def report_id(value: str) -> str:
     return str(int(v)) if v.isdigit() else v
 
 
+def _heading(line: str) -> re.Match[str] | None:
+    """Pure: the company and role of a report's `#` heading, by the first separator kind it holds."""
+    return next((m for pattern in _HEADS if (m := pattern.match(line))), None)
+
+
 def parse_report(name: str, text: str) -> dict[str, Any] | None:
     """Pure: one `reports/{###}-*.md` evaluation report, or None when it has no number or no company."""
     num = re.match(r"^(\d+)-", name)
@@ -297,7 +305,7 @@ def parse_report(name: str, text: str) -> dict[str, Any] | None:
         return None
     row: dict[str, Any] = {"id": report_id(num.group(1)), "company": "", "role": "", "score": None, "url": "", "date": "", "decision": ""}
     for line in text.splitlines()[:40]:
-        if not row["company"] and (h := _HEAD.match(line)):
+        if not row["company"] and (h := _heading(line)):
             row["company"], row["role"] = h.group(1).strip(), h.group(2).strip()
         elif f := _FIELD.match(line):
             key, value = f.group(1).lower(), f.group(2)
