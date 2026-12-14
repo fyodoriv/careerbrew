@@ -200,6 +200,8 @@ def cmd_jobs_metric(a: argparse.Namespace) -> int:
         out = {"metric": a.name, "value": value, "unit": search.METRICS[a.name][0], "baseline": data["baseline"], "change_pct": data["change_pct"].get(a.name), "started": data["started"]}
         if "comparisons" in data:
             out["comparison"] = data["comparisons"][a.name]
+        if a.name == "income-per-hour":
+            out.update(target=data["target"], pivot=data["pivot"])
         print(json.dumps(out, sort_keys=True))
         return 0
     unit, what = search.METRICS[a.name]
@@ -4281,6 +4283,8 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
                 + (f", lacks {', '.join(out['lacks'])}" if out["lacks"] else ", ready")
                 + (f"\n  hypothesis: {b.get('hypothesis', '')}\n  metric: {b.get('metric', '')} (success {b.get('success')}, pivot {b.get('pivot')})" if show else "")
             )
+            if not show and (lines := indie.income_bet_lines(a.id, b)):
+                say(f"  success: {lines['target']}, pivot: {lines['pivot']}")
         return 0
     if sub == "decide":
         if not a.yes:

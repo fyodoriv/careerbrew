@@ -428,3 +428,25 @@ def test_a_clone_with_only_public_reflog_entries_has_nothing_to_do(world):
     assert "recovered" not in r.stdout
     assert git(fresh, "for-each-ref", "refs/pre-public/") == ""
     assert not saved.exists()
+
+
+def test_a_parked_parent_ref_preserves_the_recovered_nested_tip(world):
+    clone, root, saved = world
+    old_tip = only_main_left(clone)
+    parked = git(clone, "rev-parse", "main~1")
+    git(clone, "update-ref", "refs/pre-public/a", parked)
+    pull_rebase_onto_public(clone)
+    git(clone, "branch", "-m", "a/b")
+
+    result = run(clone, root, saved)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert git(clone, "rev-parse", "refs/pre-public/a") == parked
+    (ref,) = git(clone, "for-each-ref", "--format=%(refname)", "refs/pre-public-reflog/").splitlines()
+    assert git(clone, "rev-parse", ref) == old_tip
+    (bundle,) = saved.glob("*.bundle")
+    assert git(clone, "bundle", "list-heads", str(bundle), ref) == f"{old_tip} {ref}"
+    again = run(clone, root, saved)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert "already on the public history" in again.stdout
+    assert list(saved.glob("*.bundle")) == [bundle]
