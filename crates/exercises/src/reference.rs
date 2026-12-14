@@ -471,8 +471,8 @@ fn is_valid_sudoku(board: &[Vec<String>]) -> Result<bool, String> {
     let mut rows: Vec<HashSet<&str>> = vec![HashSet::new(); 9];
     let mut cols: Vec<HashSet<&str>> = vec![HashSet::new(); 9];
     let mut boxes: Vec<HashSet<&str>> = vec![HashSet::new(); 9];
-    for r in 0..9 {
-        for c in 0..9 {
+    for (r, seen_in_row) in rows.iter_mut().enumerate() {
+        for (c, seen_in_col) in cols.iter_mut().enumerate() {
             let d = board
                 .get(r)
                 .and_then(|row| row.get(c))
@@ -481,7 +481,7 @@ fn is_valid_sudoku(board: &[Vec<String>]) -> Result<bool, String> {
                 continue;
             }
             let b = (r / 3) * 3 + c / 3;
-            if !rows[r].insert(d) || !cols[c].insert(d) || !boxes[b].insert(d) {
+            if !seen_in_row.insert(d) || !seen_in_col.insert(d) || !boxes[b].insert(d) {
                 return Ok(false);
             }
         }
