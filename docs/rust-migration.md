@@ -2956,6 +2956,26 @@ decision was `activate`. Fetch the four records with
   points, page and `tests/fixtures/standup/`), the evidence collectors, ladder
   import, the CLI handlers and their test-file assertions are later slices.
 
+#### Standup reports on saved work (#292, 2026-12-14)
+
+- **Hypothesis:** On base `b1c19f36d6979319d2ced9f337d9b255492357c5`,
+  the native command only builds empty reports. Reading saved evidence,
+  feed events and current notes in Rust will let it report real updates
+  without changing the proof gate or exposing titles to agents.
+- **Measurement:** Run `cargo test --locked -p careerbrew-cli --test step_rust18`
+  on hosted CI. Compare the Python and native commands in synthetic homes
+  with the same pinned clock, including the proof and extra action from
+  `tests/fixtures/standup/`, mixed verdicts, duplicate work, personal work
+  and HTML metacharacters. Use the existing CLI harness normalization only.
+- **Success:** 100% agreement on output, exit status and resulting files,
+  including page bytes. Zero leaked titles, unsafe markup or unproved rows
+  in gated reports. Keep the existing resource limit of 1.10 times Python
+  CPU p95 and peak RSS in paired measurements.
+- **Pivot:** One mismatch, privacy failure or ratio over 1.10 blocks the
+  affected case. Keep Python for inputs without a safe native comparison.
+- **Anchor:** [US-95](user-stories.md#us-95-my-standup-carries-only-real-updates-each-backed-by-a-check-made-right-before-it)
+  and Kalibera and Jones (2013), [Rigorous benchmarking in reasonable time](https://doi.org/10.1145/2464157.2464160).
+
 ### rust-19: Port job search, interview prep and public research
 
 - **Depends on:** `rust-08`, `rust-09`, `rust-12`, `rust-20`.
