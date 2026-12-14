@@ -5893,52 +5893,11 @@
     "many": false,
     "help": "",
     "default": null
-   },
-   {
-    "name": "signer",
-    "flag": "--signer",
-    "kind": "text",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "SSH public key or allowed-signers file for a source ending in @<tag>",
-    "default": null
    }
   ],
   "ui": true,
   "terminal_only": null,
   "confirm": "installs a plugin (with --allow-exec its commands can run on this machine)",
-  "agent_note": null
- },
- {
-  "name": "plugin.update",
-  "command": "careerbrew plugin update",
-  "help": "install another signed release of a pinned plugin",
-  "args": [
-   {
-    "name": "name",
-    "flag": null,
-    "kind": "text",
-    "choices": null,
-    "required": true,
-    "many": false,
-    "help": "",
-    "default": null
-   },
-   {
-    "name": "tag",
-    "flag": null,
-    "kind": "text",
-    "choices": null,
-    "required": true,
-    "many": false,
-    "help": "",
-    "default": null
-   }
-  ],
-  "ui": true,
-  "terminal_only": null,
-  "confirm": "replaces an installed plugin with another signed release",
   "agent_note": null
  },
  {
@@ -9089,8 +9048,8 @@
     "flag": null,
     "kind": "text",
     "choices": null,
-    "required": true,
-    "many": false,
+    "required": false,
+    "many": true,
     "help": "arguments passed to the script",
     "default": null
    }

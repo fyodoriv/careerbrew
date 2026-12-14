@@ -590,7 +590,7 @@ fn project_rules(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     if rules.is_some_and(|text| !text.is_empty()) {
         // `may_show_business()`: a terminal shows them; Python prints that.
-        if ctx.env.stdout_is_terminal {
+        if ctx.terminal() {
             return None;
         }
         return said(
@@ -2900,7 +2900,7 @@ fn proposed_of(record: &Pairs) -> Option<Vec<(String, String)>> {
 /// `work project show <name>` when stdout is not a terminal and no plugin
 /// is installed (so `may_show_business()` is false).
 fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.env.stdout_is_terminal {
+    if ctx.terminal() {
         return None;
     }
     let name = printable_name(args)?;
@@ -3037,7 +3037,7 @@ const SYNC_IDLE: &str = concat!(
 /// source and no memory file, no feed event exists, and stdout is not a
 /// terminal (so no note may be written).
 fn project_sync(ctx: &Ctx) -> Option<Outcome> {
-    if ctx.env.stdout_is_terminal {
+    if ctx.terminal() {
         return None;
     }
     if !absent(&ctx.root.join("plugins.lock.json")) {
@@ -3676,7 +3676,7 @@ const HIDDEN_EFFECT: &str = "(hidden: run it in your terminal)";
 
 fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // A terminal shows business text (`may_show_business`): Python runs it.
-    if ctx.env.stdout_is_terminal {
+    if ctx.terminal() {
         return None;
     }
     let action = args.text("action");

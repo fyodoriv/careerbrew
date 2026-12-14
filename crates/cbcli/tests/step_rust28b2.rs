@@ -324,8 +324,9 @@ fn day_run_with_a_work_steps_setting_that_is_no_list() {
     // rust-28: a list may now be served by the usual plan run; either way
     // the output must match Python.
     assert_same(&h, &["day", "run"], false, "day.run list");
+    // rust-29o: the default plan's JSON is served natively now.
     let h = home("rust28b2-day-none", &[ZONE, PLAIN]);
-    assert_refused(&h, &["day", "run", "--json"], "day.run default");
+    assert_same(&h, &["day", "run", "--json"], true, "day.run default");
 }
 
 /// rust-28: the usual `day run` (text) in a plan home: careerbrew's own
@@ -973,75 +974,6 @@ fn work_collect_writes_into_a_full_page_store() {
             .contains("out/reports/work-collect-20261120-090000-51.html"),
         "{}",
         seen.stdout
-    );
-}
-
-/// Runs `argv` under a pseudo-terminal and prints what it wrote (with
-/// `\r\n` as `\n`); exits with its exit code.
-const PTY: &str = "import os, pty, sys\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[1], sys.argv[1:])\nout = b''\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
-
-/// `observe` with stdout on a terminal.
-fn observe_tty(h: &Home, args: &[&str], side: &Side) -> Observed {
-    restore(h);
-    let py = repo().join(".venv/bin/python");
-    let mut cmd = std::process::Command::new(&py);
-    cmd.arg("-c").arg(PTY);
-    match side {
-        Side::Python | Side::Console => {
-            cmd.arg(&py).args(["-m", "careerbrew"]).args(args);
-        }
-        Side::Native => {
-            cmd.arg(BIN).args(args);
-        }
-    }
-    base(&mut cmd, h);
-    match side {
-        Side::Python => {
-            cmd.env("CAREERBREW_NATIVE", "off");
-        }
-        Side::Console => {
-            cmd.env("CAREERBREW_NATIVE_BIN", BIN);
-        }
-        Side::Native => {}
-    }
-    let output = cmd.output().unwrap();
-    let mut files = Vec::new();
-    walk(&h.data, &h.data, &mut files);
-    files.sort();
-    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl"))
-        .unwrap_or_default()
-        .lines()
-        .map(normalize)
-        .collect();
-    Observed {
-        code: output.status.code(),
-        stdout: String::from_utf8(output.stdout).unwrap(),
-        files,
-        events,
-    }
-}
-
-fn assert_same_tty(h: &Home, args: &[&str], label: &str) {
-    let want = observe_tty(h, args, &Side::Python);
-    let direct = observe_tty(h, args, &Side::Native);
-    assert_ne!(direct.code, Some(64), "{label}: refused natively");
-    assert_eq!(direct, want, "{label}: natively");
-    let console = observe_tty(h, args, &Side::Console);
-    assert_eq!(console, want, "{label}: via the console script");
-}
-
-fn assert_refused_tty(h: &Home, args: &[&str], label: &str) {
-    let direct = observe_tty(h, args, &Side::Native);
-    assert_eq!(direct.code, Some(64), "{label}: served natively");
-    // On a terminal, stderr shares the pty, so the hand-over notice is the
-    // only line allowed.
-    assert!(
-        direct
-            .stdout
-            .lines()
-            .all(|line| line.starts_with("native: unsupported"))
-            && direct.events.is_empty(),
-        "{label}: {direct:?}"
     );
 }
 
