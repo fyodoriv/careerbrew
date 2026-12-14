@@ -54,7 +54,8 @@ Raw replies (issue #254): a tool reply saved exactly as returned, an object with
 search; id from key + updated + status) or a `messages` list (a mail search; id from the message id), is
 turned into one event per item by `raw_events`, for `add_lines` and the transcript path alike.
 
-Lifecycle: files under the data root only; nothing is kept in process memory between calls.
+Feed records live under the data root. Module-scoped locks serialize reads of each connector kind
+within a process, including a read still finishing after its deadline.
 `_locked()` serializes read-modify-write between the CLI and the watcher with an fcntl lock on
 `work/feed/.lock`, which the OS releases when the process exits.
 """
@@ -67,9 +68,13 @@ import fnmatch
 import json
 import re
 from bisect import bisect_left
+from collections import defaultdict, deque
 from collections.abc import Callable, Iterable, Iterator
+from concurrent.futures import Future
 from datetime import UTC, datetime, time, timedelta, tzinfo
 from pathlib import Path
+from threading import Lock, Thread
+from time import monotonic
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -438,7 +443,7 @@ def mark_cycle(required: Iterable[str] | None = None) -> dict[str, Any]:
         health.complete(req, batch)
         assessment = health.snapshot()
     gaps = {source["name"] for source in assessment["sources"] if source["required"] and source["health"] != "healthy"} if declared else set()
-    not_stored = [s for s in req if s not in stored or (declared and (s in batch.get("failed_sources", []) or batch.get("errors"))) or s in gaps]
+    not_stored = [s for s in req if s not in stored or s in batch.get("failed_sources", []) or (declared and batch.get("errors")) or s in gaps]
     events.emit("work.feed.cycle", status="gap" if not_stored else "ok", required=len(req), stored=len(stored), not_stored=len(not_stored), story="us-61")
     return {"required": req, "stored": stored, "not_stored": not_stored}
 
@@ -614,26 +619,85 @@ def _add_lines(text: str, plugin: str = "", source: str = "") -> dict[str, int]:
     return {**ingest(items, origin, source_kind="plugin" if plugin else "user"), "skipped": 0}
 
 
+PULL_TIMEOUT_SECONDS = 60.0
+# One read per built-in connector kind in this process, including reads finishing after a timeout.
+# Outlook configurations can share a rotating refresh token.
+_reader_locks: defaultdict[str, Lock] = defaultdict(Lock)
+
+
+def _start_read(cfg: dict[str, Any]) -> tuple[Future[list[dict[str, Any]]], float]:
+    from .. import connectors
+
+    deadline = monotonic() + PULL_TIMEOUT_SECONDS
+    result: Future[list[dict[str, Any]]] = Future()
+    lock = _reader_locks[cfg["kind"]]
+
+    def read() -> None:
+        try:
+            if not lock.acquire(timeout=max(0.0, deadline - monotonic())):
+                raise TimeoutError("previous source read still running")
+            try:
+                if monotonic() >= deadline:
+                    raise TimeoutError("source read timed out")
+                items = connectors.feed(cfg)
+                if monotonic() > deadline:
+                    raise TimeoutError("source read timed out")
+            finally:
+                lock.release()
+        except BaseException as exc:
+            result.set_exception(exc)
+        else:
+            result.set_result(items)
+
+    # Daemon readers let a CLI pull exit at its deadline, even during blocked I/O.
+    try:
+        Thread(target=read, daemon=True, name="feed-reader").start()
+    except RuntimeError as exc:
+        result.set_exception(exc)
+    return result, deadline
+
+
+def _source_reads(configs: list[dict[str, Any]]) -> Iterator[tuple[dict[str, Any], Future[list[dict[str, Any]]], float]]:
+    """Start one read per kind. Consume in configuration order, including repeated kinds."""
+    queues: defaultdict[str, deque[dict[str, Any]]] = defaultdict(deque)
+    for cfg in configs:
+        queues[cfg["kind"]].append(cfg)
+    active = {kind: _start_read(queue.popleft()) for kind, queue in queues.items()}
+    for cfg in configs:
+        kind = cfg["kind"]
+        result, deadline = active.pop(kind)
+        yield cfg, result, deadline
+        if queues[kind]:
+            active[kind] = _start_read(queues[kind].popleft())
+
+
 def pull() -> dict[str, Any]:
-    """Read every feed connector (Slack, PagerDuty, Outlook) into the store. A broken source is reported, not fatal."""
+    """Read independent connectors concurrently and ingest on the caller in configured order."""
     from .. import connectors, privacy
     from . import evidence
 
-    stats: dict[str, Any] = {"sources": 0, "new": 0, "updated": 0, "errors": 0, "reasons": []}
-    for cfg in evidence.sources_list():
-        kind = str(cfg.get("kind", ""))
-        if kind not in connectors.FEED_READERS:
-            continue
-        stats["sources"] += 1
+    configs = [cfg for cfg in evidence.sources_list() if str(cfg.get("kind", "")) in connectors.FEED_READERS]
+    stats: dict[str, Any] = {"sources": len(configs), "new": 0, "updated": 0, "errors": 0, "reasons": []}
+    for cfg, result, deadline in _source_reads(configs):
+        kind = cfg["kind"]
         try:
-            r = ingest(connectors.feed(cfg), str(cfg.get("origin", "user")), source_kind=kind, sources=[kind])
+            items = result.result(timeout=max(0, deadline - monotonic()))
+            r = ingest(items, str(cfg.get("origin", "user")), source_kind=kind, sources=[kind])
             stats["new"] += r["new"]
             stats["updated"] += r["updated"]
         except (RuntimeError, OSError, KeyError, ValueError, TypeError) as exc:  # ConnectorError and SecretError are RuntimeErrors
-            note_failure(kind)
             stats["errors"] += 1
-            stats["reasons"].append(f"{kind}: {privacy.redact(str(exc))[:200]}")
+            reason = privacy.redact(str(exc))[:200]
+            if isinstance(exc, TimeoutError):
+                if kind not in stats.setdefault("not_stored", []):
+                    stats["not_stored"].append(kind)
+                reason = reason or "source read timed out"
+            else:
+                note_failure(kind)
+            stats["reasons"].append(f"{kind}: {reason}")
             events.emit("work.feed.error", source_kind=kind, error=type(exc).__name__, story="us-61")
+    for kind in stats.get("not_stored", []):
+        note_failure(kind)
     events.emit("work.feed.pull", status="ok", sources=stats["sources"], new=stats["new"], errors=stats["errors"])
     return stats
 
