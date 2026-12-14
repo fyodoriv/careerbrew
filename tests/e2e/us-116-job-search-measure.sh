@@ -103,7 +103,7 @@ expect "$(cb jobs log late-co practice offer --date 2026-12-22 2>&1 || true)" "i
 expect "$(cb jobs log late-co practice offer --date 2026-13-01 2>&1 || true)" "not a date" "error case: a bad stage day"
 cb jobs week >/dev/null
 report="$(cb report latest)"
-grep -qE '^done +Week 1 from 2026-11-30: .*: 1 applied, 1 screen, ' <<<"$report" || { printf '%s\n' "$report" >&2; fail "a backdated screen is not in week 1"; }
+"$ROOT/.venv/bin/python" -c 'import json,sys; w=json.load(sys.stdin)["weeks"][0]; assert (w["week"], w["from"], w["applied"], w["screen"]) == (1, "2026-11-30", 1, 1), w' <<<"$(cb jobs week --json)" || fail "a backdated screen is not in week 1"
 expect "$report" "Funnel: 3 applied, 2 screen" "a refused stage records nothing"
 
 # 9. A corporate-role machine refuses these job-hunt commands.
