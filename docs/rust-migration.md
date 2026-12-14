@@ -4152,7 +4152,8 @@ live preflight before the first start), the steps with their public fields,
 stages, rows, question records, handled items, wrap-up, PM promises, the
 `/work` mode (machine role and `CAREERBREW_WORK_ARGS`, including the
 asked-only, personal-only `plan` track added in #552; cases
-`rust29o-arg-plan` and `rust29o-arg-plan-refused`), the session
+`rust29o-arg-plan` and `rust29o-arg-plan-refused`; the `study` session
+block of US-125 after the tracks), the session
 contract and the dashboard, then the checkout labels. It still exits 64 for
 a terminal or a redaction run, a plugin's step, a machine record that is
 not a mapping, sent PM text or a PM-update promise, any other file the plan
