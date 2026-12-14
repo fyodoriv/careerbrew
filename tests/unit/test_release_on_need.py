@@ -200,6 +200,22 @@ def test_evaluate_checks_uses_the_latest_run_per_name():
     assert ron.evaluate_checks(runs)[0] == "pass"
 
 
+@pytest.mark.parametrize(
+    ("protection", "expected"),
+    [
+        # Issue #885: main requires only the PR-head status `local-gate`, which never reports on a squash commit.
+        ({"checks": [{"context": "local-gate"}]}, ron.DEFAULT_REQUIRED_CHECKS),
+        ({"contexts": ["local-gate"]}, ron.DEFAULT_REQUIRED_CHECKS),
+        ({"checks": [{"context": "local-gate"}, {"context": "public-readiness"}]}, ("public-readiness",)),
+        ({"checks": [{"context": "gate (ubuntu-24.04)"}]}, ("gate (ubuntu-24.04)",)),
+        ({}, ron.DEFAULT_REQUIRED_CHECKS),
+    ],
+)
+def test_required_checks_on_main_skip_the_pr_only_local_gate_status(monkeypatch, protection, expected):
+    monkeypatch.setattr(ron, "_gh_json", lambda args: {"required_status_checks": protection})
+    assert ron._required_checks("owner/repo") == expected
+
+
 def test_evaluate_workflow_run_requires_a_successful_push_to_main_at_its_head():
     push = {"workflow_run": {"event": "push", "head_branch": "main", "conclusion": "success"}}
     assert ron.evaluate_workflow_run("workflow_run", push, TIP, TIP, "success")[0] is True

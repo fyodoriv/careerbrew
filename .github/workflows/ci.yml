@@ -5,6 +5,10 @@ name: CI
 # (gate-part.yml; docs/ci.md, "Parallel parts"). It runs on GitHub's standard runners,
 # which are free for a public repository. Read docs/ci.md before you change it.
 #
+# A pull request runs only the cheap `lint` job: its merge check is the `local-gate`
+# status that scripts/local-gate.sh posts (issue #885). The full gate runs on every
+# push to main, nightly and by hand, so a local/hosted difference shows within a day.
+#
 # Safety:
 # - No secrets are used. A fork pull request gets a read-only token.
 # - No `private/` data and no real `.env` exist on a runner. Tests use synthetic data.
@@ -36,7 +40,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The only job on a pull request: the leak scan, format and lint, in minutes.
+  lint:
+    if: github.event_name == 'pull_request'
+    name: lint (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CAREERBREW_POSTHOG_KEY: ""
+      DO_NOT_TRACK: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+          python-version: "3.12.16"
+      - name: Python packages
+        run: uv sync --locked
+      - name: Leak scan (scripts/leak-check.sh)
+        run: scripts/leak-check.sh
+      - name: Format and lint (ruff)
+        run: |
+          uv run ruff format --check .
+          uv run ruff check .
+
   linux:
+    if: github.event_name != 'pull_request'
     name: ${{ matrix.part.name }} (ubuntu-24.04)
     strategy:
       fail-fast: false
@@ -97,23 +128,12 @@ jobs:
       cold: ${{ inputs.cold == true }}
       gitleaks_sha256: b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
 
-  macos-smoke:
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
-    runs-on: macos-15
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Darwin child and descendant memory accounting
-        run: cargo test --locked -p careerbrew-xtask --test resources
-
-  # The required checks on main (docs/ci.md, "Branch rule on `main`"): one per OS,
-  # green only when every part of that OS passed.
+  # The hosted gate of a push, nightly or manual run (docs/ci.md, "Branch rule on `main`"):
+  # one per OS, green only when every part of that OS passed. release-on-need reads them.
   gate-linux:
     name: gate (ubuntu-24.04)
     needs: linux
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -126,19 +146,14 @@ jobs:
 
   gate-macos:
     name: gate (macos-15)
-    needs: [macos, macos-smoke]
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    needs: macos
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Every part passed
         env:
-          FULL: ${{ needs.macos.result }}
-          SMOKE: ${{ needs.macos-smoke.result }}
-          EVENT: ${{ github.event_name }}
+          RESULT: ${{ needs.macos.result }}
         run: |
-          if [ "$EVENT" = pull_request ]; then
-            [ "$SMOKE" = success ] && [ "$FULL" = skipped ]
-          else
-            [ "$FULL" = success ] && [ "$SMOKE" = skipped ]
-          fi
+          echo "parts: $RESULT"
+          [ "$RESULT" = success ]

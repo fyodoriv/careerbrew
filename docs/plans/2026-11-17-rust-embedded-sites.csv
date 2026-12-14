@@ -183,7 +183,6 @@ embedded,tests/e2e/us-126-career-ops.sh,"cat >""$FAKE/node"" <<'SH'",rust-27
 embedded,tests/e2e/us-129-proof-store.sh,"ID=""$(cb work proofs list --role led --json | ""$ROOT/.venv/bin/python"" -c 'import json, sys; print(json.load(sys.stdin)[""proofs""][0][""id""])')""",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,"run: |",rust-27
-workflow-run,.github/workflows/ci.yml,"run: cargo test --locked -p careerbrew-xtask --test resources",rust-27
 workflow-run,.github/workflows/ci.yml,"run: |",rust-27
 workflow-run,.github/workflows/ci.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: git show-ref --verify --quiet refs/heads/main || git branch main origin/main",rust-27
@@ -233,3 +232,8 @@ embedded,evals/fixtures/artifact-proof/visual-v3-cases.json,"""html"": ""<!docty
 agent-skill,skills/careerbrew-switch-strategy/SKILL.md,"skills/careerbrew-switch-strategy/SKILL.md",rust-27
 agent-skill,skills/careerbrew-company-shortlist/SKILL.md,"skills/careerbrew-company-shortlist/SKILL.md",rust-27
 agent-skill,skills/careerbrew-study-plan/SKILL.md,"skills/careerbrew-study-plan/SKILL.md",rust-27
+embedded,hooks/block-local-tests.test.sh,"""bash -c 'scripts/local-gate.sh 12 && cargo test'""; do",rust-27
+embedded,scripts/local-gate.sh,"info=""$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d[""state""]); print(str(d[""isCrossRepository""]).lower()); print(d[""baseRefName""]); print(d[""headRefOid""]); print(""/"".join(d[""url""].split(""/"")[3:5]))' ""$logdir/pr.json"")"" \",rust-27
+workflow-run,.github/workflows/ci.yml,"run: scripts/leak-check.sh",rust-27
+workflow-run,.github/workflows/ci.yml,"run: uv sync --locked",rust-27
+workflow-run,.github/workflows/ci.yml,"run: | #3",rust-27

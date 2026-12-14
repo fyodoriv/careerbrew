@@ -350,7 +350,7 @@ To move the version in `pyproject.toml` (which `careerbrew --version` and teleme
 
 The docs map is [docs/README.md](docs/README.md). Agents start at [AGENTS.md](AGENTS.md). Privacy rules: [docs/privacy.md](docs/privacy.md).
 
-Tests run on hosted CI only ([docs/ci.md](docs/ci.md)).
+A pull request merges on its local gate: `heavy-run scripts/local-gate.sh <pr>` runs the full gate on the owner's Mac and posts the `local-gate` status. The full hosted gate runs on every push to `main` and nightly ([docs/ci.md](docs/ci.md)).
 
 To let an agent work on careerbrew itself, run `/careerbrew-grind` in Claude Code. It runs the checkup, finishes open PRs and branches, and ships every open issue you filed and every unblocked task, one PR each. Issues by other people wait until you say yes.
 

@@ -1,4 +1,4 @@
-"""The block-local-tests hook keeps tests on hosted CI (docs/ci.md)."""
+"""The block-local-tests hook lets only the local gate of a PR run tests here (docs/ci.md)."""
 
 import shutil
 import subprocess

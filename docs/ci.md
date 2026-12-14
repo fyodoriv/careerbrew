@@ -1,24 +1,26 @@
 # Hosted checks (CI)
 
-Every pull request and every push to `main` runs the gate on clean GitHub
-runners ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
-**The hosted checks are the merge gate.** A pull request merges when
-they are green. Nobody waits for a full gate on their own machine.
+**The `local-gate` status is the merge gate** (issue #885, owner decision
+2026-12-14). `scripts/local-gate.sh <pr>` runs the full gate for a pull
+request head on the owner's Mac and posts that commit status. Branch
+protection on `main` requires only `local-gate`. See "The local gate" below.
 
-Draft PRs run Linux only. A ready PR adds one macOS smoke job. It runs the
-native resource-accounting integration tests on Darwin, including child peak
-memory in bytes and process-tree sampling. It skips browser and Python setup.
-The required macOS gate reports skipped on drafts. A green `gate (macos-15)`
-on a pull request therefore proves only the smoke job. For a change to
-macOS-specific behavior, start the full matrix on the branch before the merge:
-`gh workflow run ci.yml --ref <branch>`.
+A pull request also runs two cheap hosted checks: `lint (ubuntu-24.04)` (the
+leak scan, ruff format and ruff lint) and `public-readiness`. They take
+minutes and use no macOS runner. GitHub allowed this account about one hosted
+job at a time in December 2026, and careerbrew used most of the free hosted
+time, so a pull request no longer waits for the hosted full gate.
 
-Main pushes, nightly CI (04:23 UTC), and manual CI runs exercise the full
-four-part macOS matrix. Each push has its own run. A failed macOS part fails
-the push workflow that `scripts/hosted-gate.sh` checks for the current main tip.
-Each workflow cancels superseded runs for the same PR, including when a PR
-becomes a draft. Manual runs share the branch group with PR runs, so a newer
-run replaces an older one. Nightly runs have a separate group.
+The full hosted gate ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml))
+runs on every push to `main`, nightly (04:23 UTC) and by hand
+(`gh workflow run ci.yml --ref <branch>`). It runs the six Linux parts and the
+four macOS parts. A local result that differs from the hosted one therefore
+shows within a day. A failed part fails the push workflow that
+`scripts/hosted-gate.sh` checks for the current `main` tip, and
+`release-on-need` releases only after a green push run. For a change to
+macOS-specific behavior, start the full matrix on the branch before the
+merge. Each push has its own run. Manual runs share the branch group with PR
+runs, so a newer run replaces an older one. Nightly runs have a separate group.
 
 ## Local gate queue
 
@@ -32,8 +34,10 @@ The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
 
 | Check | Runner | Commands |
 |---|---|---|
-| `gate (ubuntu-24.04)` | `ubuntu-24.04` | green when all six parts of the Linux gate passed (see "Parallel parts") |
-| `gate (macos-15)` | `ubuntu-24.04` | aggregates the macOS smoke on ready PRs or all four macOS parts on full runs |
+| `local-gate` | the owner's Mac | a commit status, not a workflow: `scripts/local-gate.sh <pr>` posts it on a PR head after the full gate ran on that head merged with `main` (see "The local gate"). The only check that `main` requires |
+| `lint (ubuntu-24.04)` | `ubuntu-24.04` | pull requests only: `scripts/leak-check.sh`, `ruff format --check`, `ruff check` |
+| `gate (ubuntu-24.04)` | `ubuntu-24.04` | push, nightly and manual runs: green when all six parts of the Linux gate passed (see "Parallel parts") |
+| `gate (macos-15)` | `ubuntu-24.04` | push, nightly and manual runs: green when all four macOS parts passed |
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
 | `release-on-need` | `ubuntu-24.04` | after a green `CI` or `public-readiness` run on `main` (or manual dispatch): tags `vX.Y.Z` and publishes a GitHub Release when a `feat`/`fix`/`perf`/breaking commit landed since the last `v*` tag (see "Automatic releases") |
 
@@ -110,16 +114,18 @@ cannot be cloned.
 
 The runners set `UNIT_JOBS=2` and `E2E_JOBS=2`: a standard runner has few CPUs.
 
-## Work with the hosted checks
+## Work with the merge checks
 
-1. While you work, run lint, format and type checks only. Tests run on
-   hosted CI only (see "Tests run on hosted CI only" below).
+1. While you work, run lint, format and type checks only (see "The local
+   gate" below for why tests do not run by hand here).
 2. Push when the change is reviewable. The pre-push hook takes seconds: it
    checks the push context, runs the leak scan, and runs gitleaks on every
    commit the push adds. It runs no test.
-3. Open the pull request. Wait with `gh run watch <run-id> --interval 30` in
-   the background and do other work.
-4. Merge when `gh pr checks <pr>` shows all three checks green.
+3. Open the pull request. Then run its gate: `heavy-run scripts/local-gate.sh <pr>`.
+   It queues on the Mac-wide `heavy-run` lock, so start it in the background
+   and do other work.
+4. Merge when `gh pr checks <pr>` shows `local-gate`, `lint (ubuntu-24.04)`
+   and `public-readiness` green on the head sha.
 
 The lesson of a change goes in the pull request body (Predicted / Observed /
 Lesson). Do not add a file to the learnings folder under `docs/`: the public
@@ -143,21 +149,49 @@ appear as one update. The timeout includes API calls and sleeps. Expiry
 exits with status 0. A rate limit prints a notice to stderr and delays the
 next poll by at least five minutes. Other read failures exit with status 1.
 
-## Tests run on hosted CI only
+## The local gate
+
+`scripts/local-gate.sh [--no-post] <pr>` is the merge check of one pull
+request (issue #885):
+
+1. It reads the PR with `gh`. It refuses (exit 2, no status) a PR that is not
+   open, comes from a fork, or whose head moved while it was read. Code from a
+   fork never runs on the owner's Mac.
+2. It merges the PR head into its base branch in a new scratch worktree, as
+   GitHub's merge ref does. A conflict posts `failure`.
+3. It posts `pending`, then runs `scripts/setup.sh` and the full
+   `scripts/check.sh` there, through `heavy-run`.
+4. It posts `success` or `failure` on the head sha, context `local-gate`. The
+   description is check.sh's own summary line (`full gate passed` or
+   `step '<name>' failed`), the base sha and the minutes. No log line, test
+   output or secret reaches GitHub. Logs stay in `.metrics/local-gate/<stamp>/`.
+5. It removes the scratch worktree and the fetched ref, also after an error.
+
+If the head moved during the run, the result still goes on the sha that was
+gated, and the script exits 3: the new head needs its own run. Exit codes: 0
+passed, 1 failed, 2 refused, 3 head moved. `--no-post` runs the gate and
+posts nothing. Tests: `tests/unit/test_local_gate.py`.
+
+**Who may run it:** only on the owner's personal Mac, with a `gh` sign-in
+that can write commit statuses to the repository: the owner, the sprint
+coordinator, or a sprint worker for its own pull request. Never on a
+corporate machine, and never for a fork. A worker that runs it for its own
+PR may use `--no-post` and leave the post to the coordinator.
 
 The `hooks/block-local-tests.sh` hook (Claude Code PreToolUse on Bash,
-declared in `Agentfile.yaml`) blocks a local test run in a careerbrew
+declared in `Agentfile.yaml`) lets `scripts/local-gate.sh` through, alone or
+through `heavy-run`. It blocks every other local test run in a careerbrew
 checkout: pytest, cargo test or nextest, `scripts/check.sh`,
 `scripts/e2e.sh`, `scripts/batch-gate.sh`, `tests/e2e/*.sh`,
 `evals/run.sh`, and the web tests (`npm test`, `npm run visual*`, vitest,
 `playwright test`), also through heavy-run, xargs, npx, bash -c or eval.
-Lint, format, type checks and builds stay allowed. Read the result with
-`gh pr checks <pr> --watch` and `gh run view <run-id> --log-failed`.
+A test chained after the local gate (`scripts/local-gate.sh 12; pytest`) is
+still blocked. Lint, format, type checks and builds stay allowed.
 
-When the hosted checks are unavailable, export
-`CAREERBREW_ALLOW_LOCAL_TESTS=1` before the agent starts. Setting it inside a
-command does not work: the hook reads its own environment. The hook's own
-test is `bash hooks/block-local-tests.test.sh`
+To run other tests by hand, export `CAREERBREW_ALLOW_LOCAL_TESTS=1` before
+the agent starts. Setting it inside a command does not work: the hook reads
+its own environment. The hook's own test is
+`bash hooks/block-local-tests.test.sh`
 (`tests/unit/test_block_local_tests_hook.py` runs it in the gate).
 
 agentbrew keys a hook by its event, matcher and agents. A later layered
@@ -192,7 +226,8 @@ notice:
 1. **Safe gate** (`scripts/release-on-need.py gate`): the `CI` push run on the
    head SHA succeeded, that SHA is still `origin/main`, and every required check
    from branch protection (read live, defaulting to `gate (ubuntu-24.04)`,
-   `gate (macos-15)` and `public-readiness`) plus every other check run on that
+   `gate (macos-15)` and `public-readiness`; the PR-only `local-gate` status is
+   skipped, because a squash merge makes a new commit that never gets it) plus every other check run on that
    SHA completed with no failure or cancellation. A still-running check is polled
    for up to 3 minutes, so a late `public-readiness` run still releases.
 2. **Need gate** (`scripts/release-on-need.py plan`): since the highest reachable
@@ -503,8 +538,9 @@ compare with the time from the first `Running` line to the last
 
 ## Branch rule on `main`
 
-`main` requires the three checks. The owner approved this rule on 2026-11-13.
-This call sets it (an administrator of the repository runs it):
+`main` requires one check: the `local-gate` commit status. The owner approved
+this rule on 2026-12-14 (issue #885); from 2026-11-13 it required the three
+hosted checks. This call sets it (an administrator of the repository runs it):
 
 ```bash
 gh api -X PUT repos/{owner}/{repo}/branches/main/protection --input - <<'JSON'
@@ -512,9 +548,7 @@ gh api -X PUT repos/{owner}/{repo}/branches/main/protection --input - <<'JSON'
   "required_status_checks": {
     "strict": false,
     "checks": [
-      {"context": "gate (ubuntu-24.04)"},
-      {"context": "gate (macos-15)"},
-      {"context": "public-readiness"}
+      {"context": "local-gate"}
     ]
   },
   "enforce_admins": false,
@@ -552,3 +586,4 @@ gh api repos/<owner>/<action>/commits/<tag> --jq .sha
 - Success: one macOS runner on ready PRs, zero on drafts, all four parts on main pushes, nightly and manual runs, and Linux at or below 48m 47s.
 - Pivot: correct any runner count or missing check before delivery. Revisit Linux grouping if the first comparable green run exceeds 48m 47s.
 - Anchor: baseline PR run `48939121131` (inspect with `gh run view 48939121131`) used four macOS jobs. Linux took 54m 13s. Linux Rust tests spent about 28 minutes before the xtask package and 17 minutes in xtask.
+- Superseded on 2026-12-14 (issue #885): pull requests run no macOS job and no full gate; the `local-gate` status replaced them.

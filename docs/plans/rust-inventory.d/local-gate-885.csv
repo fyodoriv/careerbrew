@@ -1,0 +1,2 @@
+scripts/local-gate.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/unit/test_local_gate.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
