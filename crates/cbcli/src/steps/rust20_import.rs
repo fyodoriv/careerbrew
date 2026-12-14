@@ -280,7 +280,13 @@ fn py_iso(value: Option<&Canon>) -> Option<String> {
         _ => (value.as_str(), None),
     };
     let digits = |t: &str| t.bytes().all(|b| b.is_ascii_digit());
-    let number = |t: &str| -> Option<u32> { digits(t).then(|| t.parse().ok()).flatten() };
+    let number = |t: &str| -> Option<u32> {
+        if digits(t) {
+            t.parse().ok()
+        } else {
+            None
+        }
+    };
     let bytes = body.as_bytes();
     if body.len() < 10 || bytes[4] != b'-' || bytes[7] != b'-' {
         return None;
@@ -610,7 +616,10 @@ pub(super) fn run(files: &Files, folder: &Path) -> Option<Outcome> {
             ("id", field(story, "id")),
             ("title", field(story, "title")),
             ("section", s("story")),
-            ("markdown", get(story, "markdown").cloned().unwrap_or(s(""))),
+            (
+                "markdown",
+                get(story, "markdown").cloned().unwrap_or_else(|| s("")),
+            ),
         ]))?);
     }
     for job in &data[JOBS] {
@@ -741,7 +750,7 @@ pub(super) fn run(files: &Files, folder: &Path) -> Option<Outcome> {
             ("competencies", competencies),
             (
                 "situation",
-                get(story, "markdown").cloned().unwrap_or(s("")),
+                get(story, "markdown").cloned().unwrap_or_else(|| s("")),
             ),
             ("action", s("")),
             ("result", s("")),
