@@ -19,9 +19,9 @@ const HISTORICAL_REFERENCE: &str =
 const HISTORICAL_REFERENCE_SHA256: &str =
     "99cc30068c2264989d166acc38f114494b6252d0a4860a32506af25a53ccbba0";
 const REFERENCE: &str =
-    include_str!("../tests/fixtures/capture/actions-reference-search-measures-v17.json");
+    include_str!("../tests/fixtures/capture/actions-reference-search-measures-v18.json");
 const OBSERVER: &str = include_str!("../tests/fixtures/capture/observer/sitecustomize.py");
-const REFERENCE_SHA256: &str = "3668dbaeedb6f1255770c34188955e9f4d34e07c5c771909e128eef9ca0c01e2";
+const REFERENCE_SHA256: &str = "f5e13e99f58e660ffff036abc9558237f4d70bc7685b5e1464624dd55b17802a";
 const LIMIT: u64 = 4 * 1024 * 1024;
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
@@ -134,6 +134,10 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         "xtask/tests/fixtures/capture/http-reference-ops-install-v16.json",
         "xtask/tests/fixtures/capture/actions-reference-search-measures-v17.json",
         "xtask/tests/fixtures/capture/http-reference-search-measures-v17.json",
+        "xtask/tests/fixtures/capture/actions-reference-ops-run-args-v17.json",
+        "xtask/tests/fixtures/capture/http-reference-ops-run-args-v17.json",
+        "xtask/tests/fixtures/capture/actions-reference-search-measures-v18.json",
+        "xtask/tests/fixtures/capture/http-reference-search-measures-v18.json",
         // rust-03: `careerbrew actions` and /api/actions read their rows from this file.
         "crates/cbcli/registry/registry.json",
     ] {
@@ -277,11 +281,27 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         ),
         (
             "xtask/tests/fixtures/capture/actions-reference-search-measures-v17.json",
-            REFERENCE_SHA256,
+            "3668dbaeedb6f1255770c34188955e9f4d34e07c5c771909e128eef9ca0c01e2",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-search-measures-v17.json",
             "10efc3423e365953ee82bab719a7c9d4fd4852808b6af81d9d6b02849cecddf3",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-ops-run-args-v17.json",
+            "d33ca0a9fd88b0fe0931e502c283349b3bb67500781ce8cc2490185f90fa8512",
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-ops-run-args-v17.json",
+            "115521670d8ec1ffa09c9fc11f6f78b83baade7f888da55bb85b714ea698e3fd",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-search-measures-v18.json",
+            REFERENCE_SHA256,
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-search-measures-v18.json",
+            "6410bb5621db7eaa746fe7fe6ca4fa12def0f9e13a7f9c12268d14734c111819",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-rules-promise-v3.json",
@@ -1293,12 +1313,12 @@ pub fn validate(receipt: &Value) -> Result<(), String> {
             != HISTORICAL_REFERENCE.as_bytes()
         || digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
         || fs::read(
-            root.join("xtask/tests/fixtures/capture/actions-reference-search-measures-v17.json"),
+            root.join("xtask/tests/fixtures/capture/actions-reference-search-measures-v18.json"),
         )
         .map_err(|_| "current action reference missing")?
             != REFERENCE.as_bytes()
         || receipt["reference_sha256"] != REFERENCE_SHA256
-        || receipt["reference_revision"] != "search-measures-v17"
+        || receipt["reference_revision"] != "search-measures-v18"
         || receipt["historical_reference_sha256"] != HISTORICAL_REFERENCE_SHA256
         || receipt["observer_sha256"] != digest(OBSERVER.as_bytes())
     {
@@ -1405,7 +1425,7 @@ fn capture_mode(
         "source_revision": source_revision.trim(),
         "capture_executable_sha256": digest(&fs::read(observer_executable).map_err(|_| "cannot hash capture executable")?),
         "fixture_sha256": digest(CASE.as_bytes()),
-        "reference_sha256": REFERENCE_SHA256, "reference_revision":"search-measures-v17", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
+        "reference_sha256": REFERENCE_SHA256, "reference_revision":"search-measures-v18", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
         "sources_before": source_before, "sources_after": sources(root)?,
         "python_before": python_before, "python_after": identity()?,
         "executions": [first, second],

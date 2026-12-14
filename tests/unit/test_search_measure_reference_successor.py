@@ -4,8 +4,6 @@ import hashlib
 import json
 from pathlib import Path
 
-from careerbrew import actions
-
 FIXTURES = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
 PINS = {
     "actions-reference-ops-install-v16.json": "9b3dfe19ad2342f3271a05566d7f285e430cbbc523df8c26a260c9b298747867",
@@ -23,10 +21,10 @@ def test_the_v16_references_stay_byte_identical():
         assert hashlib.sha256((FIXTURES / name).read_bytes()).hexdigest() == expected
 
 
-def test_weekly_search_options_match_the_live_catalog():
+def test_only_the_weekly_search_options_change_from_v16():
+    # The live catalog is checked against the newest successor (test_search_measures_v18_reference_successor.py).
     old = _load("actions-reference-ops-install-v16.json")
     new = _load("actions-reference-search-measures-v17.json")
-    assert json.loads(json.dumps(actions.catalog())) == new
     assert [a["name"] for a, b in zip(old, new, strict=True) if a != b] == CHANGED
 
 
