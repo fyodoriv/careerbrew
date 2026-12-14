@@ -22,6 +22,13 @@ use crate::Outcome;
 /// `crates/cbcli/tests/step_rust28b.rs`.
 pub const COMMANDS: &[&str] = &["day.start", "machine.new-user"];
 
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-28b",
+    commands: COMMANDS,
+    run,
+};
+
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
@@ -37,6 +44,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// does `--fix` when it changes nothing (`rust28b_fix.rs`) and the plain
 /// day start in a plan home (`rust28b_day.rs`).
 fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if args.flag("force") && !args.flag("update_only") {
+        return Some(Outcome {
+            stdout: "error: --force requires --update-only (breaks US-102)\n".to_string(),
+            stderr: String::new(),
+            code: 2,
+            emit_event: true,
+        });
+    }
     if args.flag("update_only") && !args.flag("fix") {
         return start::update_only(args, ctx);
     }

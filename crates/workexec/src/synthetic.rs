@@ -205,10 +205,7 @@ fn gate_case(base: &Path) -> Result<Value> {
         Update::default(),
     )?;
     at("2026-11-02T09:40:00+00:00");
-    let mut second = gate::check(root, &planned, today)?;
-    if plant() == "false-success" {
-        second["failed"] = json!([]);
-    }
+    let second = gate::check_inner(root, &planned, today, plant() == "false-success")?;
     careerbrew_workday::reset_write_count(&ws.base)?;
     at("2026-11-02T09:41:00+00:00");
     let third = gate::check(root, &planned, today)?;
@@ -494,9 +491,6 @@ struct FakeRunner {
 impl FakeRunner {
     fn run(&mut self, command: &str, seconds: f64) -> (bool, String) {
         self.calls.push(json!([command, seconds]));
-        if plant() == "duplicate-dispatch" && self.calls.len() == 1 {
-            self.calls.push(json!([command, seconds]));
-        }
         if command == "false" {
             (false, "exit 1".into())
         } else {
@@ -517,12 +511,13 @@ fn pass(
         steps,
         live: json!({"status": live}),
     };
-    watch::run_pass(
+    watch::run_pass_inner(
         root,
         &inputs,
         &mut || clock.next(),
         &mut |command, seconds| runner.run(command, seconds),
         restart,
+        plant() == "duplicate-dispatch",
     )
 }
 
@@ -743,11 +738,10 @@ fn wrap_control(base: &Path) -> Result<Value> {
         end::tick(root, moment("2026-11-02T15:59:00+00:00"), true)?,
     );
     out.insert("late_move".into(), end::control(root, "23:29", false)?);
-    if plant() == "lost-wrap" {
-        out.insert("held".into(), end::view(root, now())?);
-    } else {
-        out.insert("held".into(), end::control(root, "", true)?);
-    }
+    out.insert(
+        "held".into(),
+        end::control_inner(root, "", true, plant() == "lost-wrap")?,
+    );
     out.insert(
         "held_tick".into(),
         end::tick(root, moment("2026-11-02T23:50:00+00:00"), true)?,

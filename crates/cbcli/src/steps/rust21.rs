@@ -28,7 +28,7 @@
 //!   review intervals and computes in f64, so those writes stay in Python.
 //! - `drill.speak`: only an unknown item, a missing answer, and audio with
 //!   no speech-to-text engine set. Speaking aloud, transcribing and grading
-//!   (which records an attempt) stay in Python.
+//!   (a proposal since #770: it records nothing) stay in Python.
 //! - `drill.session`: only a count of 0 or less, and a closed input (stdin
 //!   is `/dev/null`) while no item has a card or an attempt: the first
 //!   question prints, input ends, and nothing is recorded. Any answer read
@@ -59,6 +59,13 @@ pub const COMMANDS: &[&str] = &[
     "drill.speak",
     "drill.session",
 ];
+
+/// This module's entry in `super::STEPS`, collected by `build.rs`.
+pub const STEP: super::Step = super::Step {
+    id: "rust-21",
+    commands: COMMANDS,
+    run,
+};
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {

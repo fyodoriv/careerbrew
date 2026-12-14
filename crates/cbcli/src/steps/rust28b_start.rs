@@ -13,10 +13,11 @@ use crate::steps::rust14::{get, read_yaml};
 use crate::steps::Ctx;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
+use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// `start.NOT_TOUCHED`.
 pub(crate) const NOT_TOUCHED: &[&str] = &[
@@ -267,15 +268,20 @@ fn own_step_file(repo: &Path) -> Option<Option<PathBuf>> {
     Some(readable.then(|| careerbrew_setup::resolved(&path)))
 }
 
-/// `agent_workflows.primary_agent_roots()` is not empty. None refuses a
-/// state file this port could read otherwise.
-pub(crate) fn any_primary_agent(home: &Path) -> Option<bool> {
-    primary_agents(home).map(|names| !names.is_empty())
-}
-
 /// The names `agent_workflows.primary_agent_roots()` returns. None refuses
 /// a state file this port could read otherwise.
 pub(crate) fn primary_agents(home: &Path) -> Option<Vec<&'static str>> {
+    Some(
+        primary_agent_clients(home)?
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect(),
+    )
+}
+
+/// `agent_workflows.primary_agent_roots()`: each configured primary client's
+/// name and root folder, in `PRIMARY_AGENTS` order.
+pub(crate) fn primary_agent_clients(home: &Path) -> Option<Vec<(&'static str, PathBuf)>> {
     let state_path = home.join(".config/agentbrew/state.yaml");
     let state = if absent(&state_path) {
         Canon::Map(Vec::new())
@@ -293,7 +299,7 @@ pub(crate) fn primary_agents(home: &Path) -> Option<Vec<&'static str>> {
         },
         _ => Vec::new(),
     };
-    let mut names = Vec::new();
+    let mut clients = Vec::new();
     for (name, folder) in PRIMARY_AGENTS {
         // `by_name`: the last record with this name wins, as in a dict.
         let record = records.iter().rev().find(|r| {
@@ -335,10 +341,10 @@ pub(crate) fn primary_agents(home: &Path) -> Option<Vec<&'static str>> {
             None => home.join(folder),
         };
         if root.is_dir() || matches!(detected, Some(Canon::Bool(true))) {
-            names.push(*name);
+            clients.push((*name, root));
         }
     }
-    Some(names)
+    Some(clients)
 }
 
 /// `shutil.which(name)` on `PATH`.
@@ -353,9 +359,140 @@ pub(crate) fn which(name: &str) -> Option<PathBuf> {
     })
 }
 
+/// `self_update.FRESH_SECONDS`: a successful refresh is reused for 30 minutes.
+const FRESH_SECONDS: i64 = 30 * 60;
+
+/// `self_update._clean_heads`: `(top, git status --porcelain=v2 --branch)`
+/// for every checkout, or None when any checkout is dirty, behind, ahead,
+/// detached, or git fails (then no stamp is written or reused).
+fn clean_heads(found: &[(String, Vec<String>)]) -> Option<Vec<(String, String)>> {
+    let mut heads = Vec::new();
+    for (top, _) in found {
+        let (rc, status) = git(
+            Path::new(top),
+            &[
+                "status",
+                "--porcelain=v2",
+                "--branch",
+                "--untracked-files=no",
+            ],
+            10,
+        );
+        let rows: Vec<&str> = status.lines().collect();
+        if rc != 0
+            || rows.iter().any(|row| !row.starts_with("# branch."))
+            || !rows.contains(&"# branch.ab +0 -0")
+        {
+            return None;
+        }
+        heads.push((top.clone(), status));
+    }
+    Some(heads)
+}
+
+fn sorted_map(pairs: &[(String, String)]) -> Vec<(String, String)> {
+    let mut out = pairs.to_vec();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+fn canon_pairs(value: Option<&Canon>) -> Option<Vec<(String, String)>> {
+    let Some(Canon::Map(pairs)) = value else {
+        return None;
+    };
+    let mut out = Vec::new();
+    for (key, val) in pairs {
+        match (key, val) {
+            (Canon::Str(k), Canon::Str(v)) => out.push((k.clone(), v.clone())),
+            _ => return None,
+        }
+    }
+    Some(sorted_map(&out))
+}
+
+fn now_seconds() -> Option<i64> {
+    i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs()).ok()
+}
+
+/// `self_update._recent_success`: the age in whole minutes when the stamp
+/// matches this checkout set, the agent clients and the current clean heads.
+fn recent_success(
+    store: &careerbrew_vault::store::Store<'_>,
+    stamp: &Path,
+    own: &str,
+    clients: &[(String, String)],
+    found: &[(String, Vec<String>)],
+) -> Option<i64> {
+    let saved = store.read_json(stamp, Canon::Map(Vec::new()), false).ok()?;
+    if get(&saved, "root") != Some(&Canon::Str(own.to_owned()))
+        || canon_pairs(get(&saved, "clients"))? != sorted_map(clients)
+    {
+        return None;
+    }
+    let Some(Canon::Int(at)) = get(&saved, "at") else {
+        return None;
+    };
+    let at: i64 = at.to_string().parse().ok()?;
+    let now = now_seconds()?;
+    if !(now - FRESH_SECONDS < at && at <= now) {
+        return None;
+    }
+    let saved_heads = canon_pairs(get(&saved, "heads"))?;
+    if saved_heads.is_empty() || !careerbrew_setup::preflight::launcher_ready() {
+        return None;
+    }
+    let current = sorted_map(&clean_heads(found)?);
+    (current == saved_heads).then(|| (now - at) / 60)
+}
+
+fn write_stamp(
+    store: &careerbrew_vault::store::Store<'_>,
+    stamp: &Path,
+    own: &str,
+    clients: &[(String, String)],
+    found: &[(String, Vec<String>)],
+    refresh: &[(Refresh, Vec<String>)],
+) -> bool {
+    let Some(heads) = clean_heads(found) else {
+        return true;
+    };
+    if heads.is_empty()
+        || !found.iter().zip(refresh).all(|((top, _), (r, _))| {
+            !r.after.is_empty()
+                && heads.iter().any(|(t, status)| {
+                    t == top
+                        && status
+                            .lines()
+                            .any(|row| row.starts_with(&format!("# branch.oid {}", r.after)))
+                })
+        })
+    {
+        return true;
+    }
+    let Some(now) = now_seconds() else {
+        return false;
+    };
+    let map = |pairs: &[(String, String)]| {
+        Canon::Map(
+            sorted_map(pairs)
+                .into_iter()
+                .map(|(k, v)| (Canon::Str(k), Canon::Str(v)))
+                .collect(),
+        )
+    };
+    let value = Canon::Map(vec![
+        (Canon::Str("at".into()), Canon::Int(now.into())),
+        (Canon::Str("clients".into()), map(clients)),
+        (Canon::Str("heads".into()), map(&heads)),
+        (Canon::Str("root".into()), Canon::Str(own.to_owned())),
+    ]);
+    store.write_json(stamp, &value).is_ok()
+}
+
 /// `day start --update-only` with or without `--json`.
 pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let json = args.flag("json");
+    let force = args.flag("force");
     if !json && ctx.redact_inputs_present() {
         return None; // `say` runs `privacy.redact`
     }
@@ -375,7 +512,12 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let step_file = own_step_file(&repo)?;
-    let agents = any_primary_agent(&home)?;
+    let agent_clients = primary_agent_clients(&home)?;
+    let agents = !agent_clients.is_empty();
+    let clients: Vec<(String, String)> = agent_clients
+        .iter()
+        .map(|(name, root)| ((*name).to_owned(), root.display().to_string()))
+        .collect();
     let agentbrew = which("agentbrew");
 
     // `start.checkouts(declared)`: careerbrew's own checkout, then the
@@ -422,8 +564,37 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let found: Vec<(String, Vec<String>)> = match top {
         Some(t) if t == own => vec![(t, reasons)],
         Some(_) => return None,
-        None => vec![(own, vec!["careerbrew".to_owned()])],
+        None => vec![(own.clone(), vec!["careerbrew".to_owned()])],
     };
+
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != ctx.root {
+        return None;
+    }
+    let store = vault.store();
+    let root_lock = File::open(&ctx.root).ok()?;
+    root_lock.lock().ok()?;
+    let stamp = ctx.root.join("work").join("update-success.json");
+    if !force {
+        if let Some(age) = recent_success(&store, &stamp, &own, &clients, &found) {
+            let stdout = if json {
+                format!("{{\"ok\": true, \"updated\": false, \"changed_files\": [], \"refresh\": [], \"repairs\": [], \"skipped_minutes_ago\": {age}}}\n")
+            } else {
+                format!("refresh: skipped, passed {age} min ago\n")
+            };
+            return Some(Outcome {
+                stdout,
+                stderr: String::new(),
+                code: 0,
+                emit_event: true,
+            });
+        }
+    }
+    match std::fs::remove_file(&stamp) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return None,
+    }
 
     let mut refresh = Vec::new();
     let mut changed = Vec::new();
@@ -491,6 +662,9 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 }
             }
         }
+    }
+    if ok && !write_stamp(&store, &stamp, &own, &clients, &found, &refresh) {
+        return None;
     }
 
     let mut stdout = String::new();

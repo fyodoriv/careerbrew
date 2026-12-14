@@ -14,6 +14,8 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "tests_affected.py"
+# A hang guard, not a speed check: a loaded, paused gate stretched one call past 20 s (#655).
+INVOKE_WALL_SECONDS = 120
 A = "tests/unit/test_alpha.py"
 B = "tests/unit/test_beta.py"
 C = "tests/unit/test_other.py"
@@ -84,7 +86,7 @@ class Repo:
             capture_output=True,
             text=True,
             check=False,
-            timeout=20,
+            timeout=INVOKE_WALL_SECONDS,
         )
 
     def assert_modules(self, *expected: str, ref: str | None = None) -> None:
