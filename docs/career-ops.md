@@ -61,6 +61,16 @@ Code: `career_ops.applications`, `strategy.application_rows`,
 tracker exists, the native `jobs week --json` and `jobs metric` hand off to
 Python (rust-28f).
 
+## Evaluation reports
+
+careerbrew reads the company and the role from each report's first heading,
+such as `# Evaluation: {Company} — {Role}`. Some language templates write
+` -- ` (fr, nl, it, id, ja, ko, pl, da, nb, hi). An em dash, an en dash,
+` -- ` and a plain ` - ` all split the heading, tried in that order, so a
+hyphen inside a role stays in the role. A report with no company is left
+out of `jobs strategy` and `jobs choose`. Code: `career_ops.parse_report`.
+Tests: `tests/unit/test_issue_833.py` (every heading in the pin).
+
 ## First install and language prompts
 
 Install Git and Node (which includes npm) before running `careerbrew ops install`.
@@ -121,7 +131,8 @@ Run these once, on the personal machine, before the first scan.
    - `location.authorized_in`: the countries where you may work without a visa;
    - `location.needs_sponsorship`: `true` only if you need a visa outside them;
    - `compensation.location_flexibility`: `"Remote only, any time zone overlap"`;
-   - `compensation.minimum`: your walk-away number (careerbrew's pay check reads it too).
+   - `compensation.minimum`: your walk-away number. The agent compares each
+     offer with it during the `oferta` mode; careerbrew runs no code check on it.
 7. Run a first scan with `uv run careerbrew ops run scan`, then score the
    results with the `oferta` mode. careerbrew ranks them in the job-switch plan.
    A scan that says `portals.yml not found` means step 5 did not finish.
