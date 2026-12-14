@@ -544,7 +544,7 @@ fn providers_keep_deferred_execution_boundaries() {
             ),
             (
                 "tutor.exercises._child",
-                270,
+                271,
                 "[sys.executable, \"-I\", \"-c\", HARNESS]"
             ),
         ])
@@ -822,8 +822,8 @@ fn workday_keeps_seven_runtime_boundaries() {
             ("day.watch._rebuild", 305, "fn()"),
             ("workday.watch.run_pass", 460, "runner(s[\"cycle\"]"),
             ("workday.gate.run_verify", 62, "subprocess.run(argv"),
-            ("day.watch.start", 494, "subprocess.Popen(cmd"),
-            ("day.watch._reexec", 429, "os.execv(sys.executable, args)"),
+            ("day.watch.start", 495, "subprocess.Popen(cmd"),
+            ("day.watch._reexec", 430, "os.execv(sys.executable, args)"),
             (
                 "workday.start.preflight",
                 253,

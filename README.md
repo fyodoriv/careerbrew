@@ -35,8 +35,8 @@ If careerbrew saves you time, you can [sponsor its author on GitHub](https://git
 - **One main command (`/work`):** `careerbrew day run --json` prints `mode`, the tracks `/work` runs on this machine, in order, each with why, its skills and its done line. `corporate-setup` runs while a corporate machine has no working company plugin; `work-day` runs the plugin's steps; `job-switch` teaches one study block while a job-search or interview goal is ahead (or after `careerbrew jobs search-start`); `indie` runs your own repos as income bets; `learn` runs when you ask; `plan` (`/work plan <plan>`, personal machines) starts one Orca worker per agent host on a plan's ready tasks and merges only their green PRs (US-127). Skipped tracks say why. `/work indie`, `/work setup`, `/work learn <topic>` or `/work job` runs one track alone. It replaced `/indie`, `/careerbrew-corporate` and `/careerbrew-learn` (US-124).
 - **Job search command center:** one private page with your target and its timeline, ranked target companies, the latest matching openings by source, this week's job news, your pipeline with pass rates, hours against your plan, and the next 3 actions.
 - **Job-switch strategy:** ask Claude "plan my job switch". It asks about your track, pay floor, where you may work, start date and hours, checks the track against the code you shipped this year, and recommends one strategy with a dated plan. The shortlist includes short quotes for pay and remote claims, plus a source log for each company. The study plan shows when each resource was checked (skills `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`).
-- **LinkedIn, read only:** ask Claude "search LinkedIn for remote staff roles". The `careerbrew-linkedin` MCP server runs a pinned [linkedin-mcp-server](https://github.com/stickerdaniel/linkedin-mcp-server) in a browser profile of its own; you sign in there once with `uv run python -m careerbrew.linkedin_mcp login`. It only reads (jobs, companies, people, your conversations): sending, connecting, applying and saving are refused, and no cookie is copied from your normal browser (skill `careerbrew-linkedin-search`, [decision 0011](docs/decisions/0011-linkedin-read-only-browser.md)).
-- **Job hunt:** career-ops scans job boards and scores each job; careerbrew turns the scores into tiers (dream, target, practice) and a season strategy.
+- **LinkedIn, read only:** On a corporate machine the server connects with zero tools. On your personal machine, ask Claude "search LinkedIn for remote staff roles". The `careerbrew-linkedin` MCP server runs a pinned [linkedin-mcp-server](https://github.com/stickerdaniel/linkedin-mcp-server) in a browser profile of its own; you sign in there once with `uv run python -m careerbrew.linkedin_mcp login`. It only reads (jobs, companies, people, your conversations): sending, connecting, applying and saving are refused, and no cookie is copied from your normal browser (skill `careerbrew-linkedin-search`, [decision 0011](docs/decisions/0011-linkedin-read-only-browser.md)).
+- **Job hunt:** career-ops scans job boards and scores each job; careerbrew turns the scores into tiers (dream, target, practice) and a season strategy. The strategy counts choices that match scored reports. For each unmatched choice, it shows the command to remove it. In Practice, the resume checklist points you to `careerbrew ops mode pdf` for the chosen report. Press **I sent it** to log the application in its chosen tier.
 - **Interview prep:** spaced-repetition flashcards with public explanations, graded coding exercises, voice drills transcribed locally, readiness charts, and a teacher that plans each day toward your next goal.
 - **Promotion:** evidence from git, GitHub, and plugins; ladder matching; a promotion doc and chart; gaps by priority; each PM update graded against your next ladder level (`careerbrew day pm-grade`, for you only), and the same ladder grading ranks your plan; a public-safe LinkedIn block.
 - **Workday:** a day watcher, a daily log, and a PM update draft (Copy and Send). A work feed of Slack, PagerDuty, and Outlook asks, ranked projects (Active now), a day plan, and a week view.
@@ -180,11 +180,12 @@ git clone git@github.com:fyodoriv/careerbrew.git && cd careerbrew && scripts/set
 uv run careerbrew init                 # create private/ files from profile/examples
 uv run careerbrew data edit profile.yaml   # open the profile in an editor
 uv run careerbrew data set profile.yaml --name "<your name>" --employer "<your employer>"  # replace the placeholders; no editor
-uv run careerbrew ops install         # career-ops, the job-search engine careerbrew wraps (docs/career-ops.md)
-uv run careerbrew ops run scan        # any career-ops script; `ops mode oferta` prints an agent mode
+uv run careerbrew ops install         # career-ops, npm packages and Chromium download (a few minutes)
+uv run careerbrew ops run scan        # any career-ops script; `ops mode de` lists German prompts
+uv run careerbrew config set jobs_scan_daily true   # the day watcher runs the scan once a day; `ops status` shows the last run
 uv run careerbrew jobs strategy        # the season plan from your career-ops reports -> private/out/strategy.md
 uv run careerbrew jobs choose 001 target   # you choose a career-ops report for a tier; careerbrew never chooses
-uv run careerbrew jobs plan            # the dated 13-week search plan (at most 8 h a week) and its run page
+uv run careerbrew jobs plan            # dates and hours from your saved switch strategy; open Command center for each week’s tasks
 uv run careerbrew jobs week            # hours, funnel and practice against your last search, with pivot lines; a saved job-switch plan sets the target
 uv run careerbrew jobs metric hours-per-offer   # one number; the last line is the number (for indie measure)
 uv run careerbrew career gain add --stage screen --tool careerbrew --how "..." --evidence <pointer> --spend-usd 80   # a career gain one of your tools led to
@@ -238,12 +239,15 @@ uv run careerbrew work project absorb [<name>] <link|file|t001|#channel>   # add
 uv run careerbrew work project sync   # memory file <-> project, both ways (the watcher does it each cycle): an edit with links, `trackers:`, `channels:`, `links:`, or `status:` lines updates the project; Slack, Jira, PagerDuty, mail, and PR items that match the project go into the file as dated notes with their link, once (a project with no file: into its nearest parent's, headed with its name); personal events never do (`config set project_memory_sync false` turns it off)
 # `careerbrew checkup` reads what changed in stale sources, writes notes, and proposes related sources (child epics)
 uv run careerbrew work linkedin --role "Senior Engineer" --show  # public-safe LinkedIn Experience block
+uv run careerbrew work proofs save --file proofs.json --verdict pass   # keep the proofs of a judge pass in the durable store ([docs/proofs.md](docs/proofs.md)); `import <folder>` reads an evidence cache
+uv run careerbrew work proofs view promo   # judged proofs by role (also `monthly --month YYYY-MM`, `linkedin`); `list` filters; `correct` and `retire` never delete
 uv run careerbrew work linkedin --pack --role "Staff Engineer"  # private proof pack page: accomplishments, public proof links, a suggested headline, about text and bullets (public facts only; plugins add rows with `provides.proofs`)
 # job boards, filters, scores and LinkedIn: career-ops (`ops run scan`, `ops mode oferta`); pay bands: `jobs levels` below
 uv run careerbrew jobs levels Stripe   # levels.fyi pay by level for career-ops's offer modes (your own sign-in: `careerbrew secret set levels-fyi`)
 uv run careerbrew mail scan            # interview and recruiter emails (Outlook, Fastmail, Proton)
 uv run careerbrew interview Stripe --show    # every step of the loop, tips, traps, sources
 uv run careerbrew prep check Stripe    # interactive readiness check with gaps
+uv run careerbrew prep story "<title>" --competencies a,b --situation "..." --action "..." --result "..."   # fill in your story and its competencies
 uv run careerbrew day plan             # today's time-blocked plan from your calendar
 uv run careerbrew day next             # what to work on right now, and why
 uv run careerbrew day handoff show     # what yesterday's session left for this morning; verify each item live
@@ -255,7 +259,7 @@ uv run careerbrew report latest [--run review] [--json]   # the newest run page 
 uv run careerbrew goals set "Onsite at Datadog" --kind interview --company Datadog --date 2026-11-05   # only you set goals
 uv run careerbrew teach next           # teacher mode: the next step and why (best in the web app: Teach me)
 uv run careerbrew exercises list       # 150 coding exercises in the classic order, with your progress
-uv run careerbrew jobs choose <posting> target   # careerbrew suggests jobs; you choose them
+uv run careerbrew jobs choose 7 target   # choose career-ops report 7 for your target tier
 uv run careerbrew backup create        # encrypted, verified backup of private/
 uv run careerbrew config set backup_icloud true   # opt-in: also keep an encrypted copy in iCloud Drive/careerbrew
 uv run careerbrew data status          # encryption at rest: on, and how many files are sealed
@@ -325,6 +329,16 @@ two fixed Python API trials with the frozen reference. It does not activate a
 Rust application route or prove resource improvements.
 
 The full plan to move careerbrew to Rust, with each step's gate and the current state, is [docs/rust-migration.md](docs/rust-migration.md). What it measures today: [State of rust-00](docs/rust-migration.md#state-of-rust-00).
+
+## Releases
+
+Every push to `main` runs the hosted gate ([docs/ci.md](docs/ci.md)). When it is green, [`.github/workflows/release-on-need.yml`](.github/workflows/release-on-need.yml) checks the commits since the last `v*` tag:
+
+- `feat:` bumps the minor version, `fix:` and `perf:` bump the patch version, and a breaking change (`!` or a `BREAKING CHANGE:` footer) bumps the minor version while careerbrew is `0.x` and the major version from `1.0.0`. Docs, chore, test, and refactor commits alone release nothing.
+- The release is an annotated tag `vX.Y.Z` plus a GitHub Release whose notes list commit subjects only. Nothing is committed to `main`.
+- Before anything is tagged, the job checks that the commit is still the head of `main` with every required check green (including `public-readiness`), runs `scripts/public-readiness.sh --released` on the commit, and scans the notes with `careerbrew privacy scan --file` and `gitleaks`. If a newer commit landed meanwhile, the newer push's run releases instead.
+
+To move the version in `pyproject.toml` (which `careerbrew --version` and telemetry report), run `scripts/release.sh <x.y.z>` on a branch and merge its PR; the next green run tags that exact version. To release by hand or retry, run `gh workflow run release-on-need.yml` (or `scripts/release.sh tag` after a manual version bump).
 
 ## Docs
 

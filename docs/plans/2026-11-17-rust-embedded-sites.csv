@@ -110,6 +110,8 @@ embedded,tests/e2e/us-110-pm-promise-outcomes.sh,"HOME=""$CAREERBREW_CLIENT_HOME
 embedded,tests/e2e/us-110-pm-promise-outcomes.sh,"cb work promise stats --days 7 --json | ""$ROOT/.venv/bin/python"" -c '",rust-27
 embedded,tests/e2e/us-110-pm-promise-outcomes.sh,"proposal=""$(printf '%s' ""$out"" | ""$ROOT/.venv/bin/python"" -c '",rust-27
 embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import json,sys; p=json.load(sys.stdin); assert p[""max_week_hours""] <= 8, p[""max_week_hours""]; assert p[""change_pct""][""weeks""] < -60' <<<""$plan"" || fail ""a plan week is over 8 h, or the plan is not 3x faster""",rust-27
+embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import json,sys; assert not any(i[""id""].startswith(""week-"") for i in json.load(sys.stdin)[""done""])' <<<""$summary"" || fail ""an unlogged plan week appears in Done""",rust-27
+embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import datetime as d,json; start=d.date(2027,1,4); print(json.dumps({""version"":1,""companies"":[],""weeks"":[{""week"":i+1,""date"":(start+d.timedelta(weeks=i)).isoformat(),""hours"":4 if i<8 else 3,""main"":""strategy-text-canary""} for i in range(34)]}))' | data_write out/reports/job-switch-2026-12-01.json",rust-27
 embedded,tests/e2e/us-18-prep.sh,"ids=""$(cb prep check Amazon --json | python3 -c 'import json,sys; g=json.load(sys.stdin)[""gaps""]; print("","".join(x[""id""] for x in g if not x.get(""auto"")))')""",rust-27
 embedded,tests/e2e/us-18-prep.sh,"python3 - ""$json"" <<'PY' || fail ""story bank and behavioral readiness are measured automatically""",rust-27
 embedded,tests/e2e/us-23-day-watch.sh,"python3 - ""$st"" <<'PY' || fail ""cycle stays under 500 ms CPU and 120 MB""",rust-27
@@ -177,8 +179,10 @@ npm-script,web/package.json,"visual",rust-27
 npm-script,web/package.json,"visual:update",rust-27
 pyproject-script,pyproject.toml,"careerbrew",rust-26
 embedded,tests/e2e/us-126-career-ops.sh,"cat >""$FAKE/node"" <<'SH'",rust-27
+embedded,tests/e2e/us-129-proof-store.sh,"ID=""$(cb work proofs list --role led --json | ""$ROOT/.venv/bin/python"" -c 'import json, sys; print(json.load(sys.stdin)[""proofs""][0][""id""])')""",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,"run: |",rust-27
+workflow-run,.github/workflows/ci.yml,"run: cargo test --locked -p careerbrew-xtask --test resources",rust-27
 workflow-run,.github/workflows/ci.yml,"run: |",rust-27
 workflow-run,.github/workflows/ci.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: git show-ref --verify --quiet refs/heads/main || git branch main origin/main",rust-27
@@ -202,6 +206,14 @@ workflow-run,.github/workflows/public-readiness.yml,"run: scripts/public-readine
 workflow-run,.github/workflows/public-readiness.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: |",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: | #2",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: python3 scripts/release-on-need.py gate --repo ""$REPO"" --event ""$EVENT_NAME"" --event-json ""$EVENT_PATH"" --github-output ""$GITHUB_OUTPUT""",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: python3 scripts/release-on-need.py plan --sha ""$SHA"" --repo ""$REPO"" --notes ""$RUNNER_TEMP/release-notes.md"" --github-output ""$GITHUB_OUTPUT""",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: scripts/public-readiness.sh --released --tree ""$SHA""",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: uv sync --locked",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: |",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: | #2",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: | #3",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: | #4",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npm ci --no-audit --no-fund && npm run build",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium #2",rust-27
