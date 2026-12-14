@@ -17,7 +17,7 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
    - **metric**: one number an agent or the owner can read today. Start from today's value.
    - **measure**: the exact command that prints the metric on its last line. Measurement comes before the bet: "owner reads it from <place>" is not a measure. When no command exists yet, name the command to build, and make building it the first task.
    - **success** and **pivot**: two numbers with a date, at most 8 weeks out. Pivot is under success.
-   - **first task**: the first piece of work the bet needs.
+   - **first task**: the first piece of work the bet needs. When recording that task in TASKS.md for a chosen bet, add an indented `- **Bet**: <bet id>` line using the saved bet ID.
    - **traffic** and **first reading**: where the people come from (a form with no stated traffic source reads zero whether or not demand exists), and the date of the first pivot reading, so a metric that starts at zero does not hold the bet in week 1.
    - The measure command must count exactly what the metric text says. A feeder bet names what it feeds and how that link is counted.
 3. **Five judges, fresh context each.** Start five subagents at once. Give each the facts, all candidates, and one role. Each judge returns `PASS` or `FAIL` per candidate with one reason, and the fix that would make a fail pass.
