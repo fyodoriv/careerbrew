@@ -800,6 +800,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a new upcoming goal, when I save it, then today's plan starts with its study blocks in the same response.
   - Given a different goal, when I save it, then the old goal's blocks are gone.
   - Given several upcoming goals, when I change any of them, then the nearest goal still ahead drives the schedule, and the next takes over when its date passes.
+  - Given a dated current goal, when I (or the switch-strategy skill) set a goal dated after it, then the new goal joins the queue behind it and the output names the goal that stays current; a goal dated before it replaces it, and the output names the goal it replaced (issue #828).
 - **Metric**: `goal_replan_seconds`. **Target**: < 1 s.
 - **Skill**: `skills/careerbrew-teacher`
 - **Web views**: Goals
