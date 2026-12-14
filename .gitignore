@@ -50,6 +50,12 @@ __pycache__/
 *.cbk
 *.cbsync
 .DS_Store
+# Your own company research stays on this machine (issue #779): the batch files and what
+# scripts/import-research.py builds from them. The base research files stay public.
+/knowledge/research/interview-research-*.yaml
+/knowledge/research/ai-policy-research-*.yaml
+/knowledge/companies-extra/
+/knowledge/sources-extra.yaml
 
 # Allow the Rust migration workspace and its explicit source files.
 !/Cargo.toml
@@ -153,6 +159,7 @@ __pycache__/
 !/crates/cbcli/
 /crates/cbcli/*
 !/crates/cbcli/Cargo.toml
+!/crates/cbcli/build.rs
 !/crates/cbcli/src/
 /crates/cbcli/src/*
 !/crates/cbcli/src/lib.rs
@@ -297,7 +304,9 @@ __pycache__/
 !/xtask/tests/fixtures/capture/actions-reference-career-gains-v12.json
 !/xtask/tests/fixtures/capture/actions-reference-career-ops-v13.json
 !/xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json
-!/xtask/tests/fixtures/capture/actions-reference-peer-carry-v15.json
+!/xtask/tests/fixtures/capture/actions-reference-proof-store-v15.json
+!/xtask/tests/fixtures/capture/actions-reference-ops-install-v16.json
+!/xtask/tests/fixtures/capture/actions-reference-peer-carry-v17.json
 !/xtask/tests/fixtures/capture/observer/
 /xtask/tests/fixtures/capture/observer/*
 !/xtask/tests/fixtures/capture/observer/sitecustomize.py
@@ -325,7 +334,9 @@ __pycache__/
 !/xtask/tests/fixtures/capture/http-reference-career-gains-v12.json
 !/xtask/tests/fixtures/capture/http-reference-career-ops-v13.json
 !/xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json
-!/xtask/tests/fixtures/capture/http-reference-peer-carry-v15.json
+!/xtask/tests/fixtures/capture/http-reference-proof-store-v15.json
+!/xtask/tests/fixtures/capture/http-reference-ops-install-v16.json
+!/xtask/tests/fixtures/capture/http-reference-peer-carry-v17.json
 
 !/xtask/tests/capture_data.rs
 !/xtask/tests/capture_data_cli.rs

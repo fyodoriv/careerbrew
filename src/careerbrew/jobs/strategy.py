@@ -26,6 +26,8 @@ than their count. The model:
 
 from __future__ import annotations
 
+import re
+import shlex
 from collections import defaultdict
 from collections.abc import Sequence
 from datetime import datetime, timedelta
@@ -46,6 +48,8 @@ def applications_path():
 
 
 def log_application(company: str, tier: str, stage: str) -> None:
+    if tier not in TIERS:
+        raise ValueError(f"tier must be one of {', '.join(TIERS)}")
     if stage not in STAGES:
         raise ValueError(f"stage must be one of {STAGES}")
     store.append_jsonl(applications_path(), [{"company": company, "tier": tier, "stage": stage, "at": calendar.now_utc().isoformat(timespec="seconds"), "origin": "user"}])
@@ -55,25 +59,52 @@ def log_application(company: str, tier: str, stage: str) -> None:
 COOLDOWN_DAYS = 365  # reapply cooldowns are 6-12 months (rule one-loop-per-season); use the long end
 
 
-def used_companies(at: datetime | None = None) -> set[str]:
-    """Companies (casefolded) whose loop is spent: any stage past `applied` within the cooldown."""
+_LEGAL = re.compile(r"[\s,]+(?:inc|incorporated|llc|ltd|limited|corp|corporation|co|company|gmbh|ag|sa|plc|bv|oy|ab|pty)\.?$")
+
+
+def company_key(name: str) -> str:
+    """One company under every spelling: casefolded, spaces folded, a trailing legal form dropped ("Acme Inc." is "acme")."""
+    key = " ".join(str(name).casefold().split()).rstrip(".")
+    while (short := _LEGAL.sub("", key).rstrip(" ,.")) and short != key:
+        key = short
+    return key
+
+
+def application_rows() -> list[dict[str, Any]]:
+    """Every application stage row (issue 715): career-ops's tracker, the source of truth, and `jobs log`
+    (history, and companies with no career-ops report). A tracker row with a report takes the report's
+    company name, so it joins the openings by report number; other rows join by `company_key`."""
+    rows = list(store.read_jsonl(applications_path()))  # as logged: each reader checks its own fields
+    tracked = career_ops.applications()
+    if tracked:
+        names = {r["id"]: r["company"] for r in career_ops.reports()}
+        picks = chosen()
+        for r in tracked:
+            rows.append({"company": names.get(r["report"]) or r["company"], "tier": picks.get(r["report"]), "stage": r["stage"], "at": r["at"], "origin": "career-ops", "report": r["report"]})
+    return rows
+
+
+def used_companies(at: datetime | None = None, rows: list[dict[str, Any]] | None = None) -> set[str]:
+    """Companies (by `company_key`) whose loop is spent: any stage past `applied` within the cooldown."""
     at = at or calendar.now_utc()
     since = (at - timedelta(days=COOLDOWN_DAYS)).isoformat()
     out: set[str] = set()
-    for row in store.read_jsonl(applications_path()):
+    for row in application_rows() if rows is None else rows:
         when = str(row.get("at") or "")
         if row["stage"] != "applied" and when and when >= since[: len(when)]:  # no date: never block forever
-            out.add(row["company"].casefold())
+            out.add(company_key(row["company"]))
     return out
 
 
-def pass_rates() -> dict[str, dict[str, float]]:
+def pass_rates(rows: list[dict[str, Any]] | None = None) -> dict[str, dict[str, float]]:
     """Per tier: loops (companies past 'applied') and pass rate (reached onsite or offer)."""
     latest: dict[str, dict[str, Any]] = {}
     reached: dict[str, set[str]] = defaultdict(set)
-    for row in store.read_jsonl(applications_path()):
-        latest[row["company"]] = row
-        reached[row["company"]].add(row["stage"])
+    for row in application_rows() if rows is None else rows:
+        key = company_key(row["company"])
+        if row.get("tier") or key not in latest:  # a tracker row with no chosen tier keeps the logged tier
+            latest[key] = row
+        reached[key].add(row["stage"])
     out: dict[str, dict[str, float]] = {}
     for tier in BASE_P_OFFER:
         comps = [c for c, r in latest.items() if r["tier"] == tier and reached[c] - {"applied"}]
@@ -120,13 +151,14 @@ def report_rows() -> list[dict[str, Any]]:
 
 
 def build() -> dict[str, Any]:
-    used = used_companies()
+    apps = application_rows()
+    used = used_companies(rows=apps)
     best: dict[str, dict[str, Any]] = {}
     by_id: dict[str, dict[str, Any]] = {}
     used_names: set[str] = set()
     for row in report_rows():
         by_id[row["posting_id"]] = row
-        key = row["company"].casefold()
+        key = company_key(row["company"])
         if key in used:
             used_names.add(row["company"])
             continue
@@ -144,11 +176,11 @@ def build() -> dict[str, Any]:
         tier = "dream" if i < n_dream else "target" if i < n_dream + n_target else "practice"
         suggested[tier].append(dict(row))
     for pid, tier in picks.items():
-        if pid in by_id and by_id[pid]["company"].casefold() not in used:
+        if pid in by_id and company_key(by_id[pid]["company"]) not in used:
             tiers[tier].append({**by_id[pid], "chosen": True})
     gaps: list[tuple[str, float]] = []
     ready = tutor.readiness(CORE_TOPICS)
-    rates = pass_rates()
+    rates = pass_rates(apps)
     for group in (tiers, suggested):
         for tier, rows in group.items():
             p_base = BASE_P_OFFER[tier]
@@ -163,6 +195,11 @@ def build() -> dict[str, Any]:
         phase = "practice"
     else:
         phase = "learn"
+    stale_ids = sorted(picks.keys() - by_id.keys())
+    steps = _steps(phase, ready, gaps, tiers)
+    if stale_ids:
+        commands = ", ".join(f"`careerbrew jobs unchoose {shlex.quote(pid)}`" for pid in stale_ids)
+        steps.append(f"Saved choices without a scored report: {len(stale_ids)}. To remove them, run {commands}.")
     plan = {
         "generated_at": calendar.now_utc().isoformat(timespec="seconds"),
         "phase": phase,
@@ -171,10 +208,11 @@ def build() -> dict[str, Any]:
         "pass_rates": rates,
         "tiers": tiers,
         "suggested": suggested,
-        "chosen": len(picks),
+        "chosen": len(picks) - len(stale_ids),
+        "stale": len(stale_ids),
         "skill_gaps": gaps,
         "used_this_season": sorted(used_names),
-        "steps": _steps(phase, ready, gaps, tiers),
+        "steps": steps,
     }
     store.write_json(paths.sub("jobs", "strategy.json"), plan)
     paths.sub("out", "strategy.md").write_text(render(plan), encoding="utf-8")
@@ -186,7 +224,7 @@ def _steps(phase: str, ready: float, gaps: Sequence[tuple[str, float]], tiers: d
     gap_names = ", ".join(s for s, _ in gaps[:4]) or "the core topics; career-ops upskill names role gaps"
     steps = [
         f"Learn: close the top skill gaps ({gap_names}) with `careerbrew drill` daily until readiness >= {GATES['practice']:.0%} (now {ready:.0%}).",
-        f"Practice: apply to {min(5, len(tiers['practice']))} practice companies; log each stage with `careerbrew jobs log`.",
+        f"Practice: apply to {min(5, len(tiers['practice']))} practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).",
         f"Target: after >= {GATES['min_practice_loops']} practice loops with pass rate >= {GATES['pass_rate']:.0%} and readiness >= {GATES['target']:.0%}, apply to target companies by expected value.",
         f"Dream: only when readiness >= {GATES['dream']:.0%} and target pass rate >= {GATES['pass_rate']:.0%}. One loop per company per season; do not spend it early.",
     ]

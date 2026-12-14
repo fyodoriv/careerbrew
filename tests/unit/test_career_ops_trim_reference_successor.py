@@ -57,13 +57,3 @@ def test_http_successor_changes_only_the_two_catalog_answers():
             assert after == expected
         else:
             assert after == before
-
-
-def test_the_live_catalog_adds_only_the_two_peer_transfer_commands(tmp_path, monkeypatch):
-    from careerbrew import actions
-
-    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
-    live = json.loads(json.dumps(actions.catalog()))
-    assert live == _load("actions-reference-peer-carry-v15.json")
-    assert {a["name"] for a in live} - {a["name"] for a in _load("actions-reference-career-ops-trim-v14.json")} == {"peer.export", "peer.import"}
-    assert [a for a in live if a["name"] not in {"peer.export", "peer.import"}] == _load("actions-reference-career-ops-trim-v14.json")
