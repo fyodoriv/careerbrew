@@ -1,5 +1,7 @@
 # Metrics
 
+The [ranked feature guide](features.md) uses editorial estimates based on workflow evidence. The measures below help you test those estimates in your own use.
+
 Two kinds: **outcome metrics** about you (computed by `careerbrew review` from `private/`), and the **build metric** about this repo (capability coverage).
 
 ## Outcome metrics
