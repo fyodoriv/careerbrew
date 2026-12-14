@@ -3073,6 +3073,22 @@ decision was `activate`. Fetch the four records with
   ratio is below 1.10. `decide` returned component-only `activate`; all four
   same-head planted controls returned `keep-python`. Production routes, shipped
   crates and activation remain unchanged.
+- **Notion import write path (2026-12-14, issue 294):** `import.notion`
+  without `--check` now runs native in a plaintext data folder
+  (`crates/cbcli/src/steps/rust20_import.rs`). It writes the same Library
+  pages and index, jobs board, application log, `notion` deck, profile
+  skills, story bank, work evidence and leak terms as
+  `notion_import.run`, prints the same three lines and logs the same
+  `notion.import` row. It works out every write first and refuses before
+  the first one. Python still runs it for an encrypted folder (each sealed
+  write differs, and the bundle seal is a write), for a date form other
+  than `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM[:SS[.fff|.ffffff]]` with an
+  optional `Z` or `±HH:MM`, for a field of a type Python would print or
+  strip differently, for a hidden or non-file `*.md` entry in the Library
+  folder, and for a printed line that an old or new leak term would
+  redact. Parity: `import_notion_matches_python` in
+  `crates/cbcli/tests/step_rust20.rs` (a fresh import, a rich bundle over
+  existing stores, both imported twice, and five refusal controls).
 
 ### rust-21: Port teacher, goals, practice and mistake tracking
 
