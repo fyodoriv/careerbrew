@@ -95,7 +95,7 @@ private pattern.
 
 Facts on the core:
 
-- The merge gate is the hosted checks: `gate (ubuntu-24.04)`, `gate (macos-15)`, `public-readiness` ([ci.md](ci.md)).
+- The merge gate is the hosted checks: `gate (ubuntu-24.04)` and `public-readiness` ([ci.md](ci.md)). CI is Linux only.
 - A PreToolUse hook `hooks/block-local-tests.sh` is on `main` (PR #108). It blocks an agent's local test run in a careerbrew core checkout. The opt-out is `CAREERBREW_ALLOW_LOCAL_TESTS=1`.
 - The hook does not protect a plugin repo. It exits 0 (allows the command) outside a careerbrew core checkout.
 - Path assumption: its Agentfile command hardcodes `$HOME/apps/careerbrew/hooks/block-local-tests.sh`. A core checkout in another folder has no hook at all.

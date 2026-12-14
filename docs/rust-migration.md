@@ -1,22 +1,37 @@
 # Rust migration plan
 
-This page is the complete plan to move careerbrew's code outside the UI from
-Python and shell to Rust. It is the one public source for the Rust tasks
-`rust-00` to `rust-28`, tracked as GitHub issues with the `tasks.md` label. A
-worker with only this repository can do any step from this page and the task issue.
+## Port freeze (#547)
 
-- **Status:** in progress. One Rust command runs by default: `careerbrew
-  actions` routes to `careerbrew-native` since `rust-03` activated
-  (2026-11-19, [rust-03 verdict](#rust-03-verdict)). No other gain is claimed. See [Current state](#current-state) and
-  [State of rust-00](#state-of-rust-00).
-- **Next task:** `rust-14` (live listening, review asks and notifications).
-  `rust-00` through `rust-13` have their recorded preparation or component
-  results; only the `rust-03` action catalog is active in production. Follow-ups
-  and later activation closure remain task issues (label `tasks.md`).
-- **How to read it:** the [goal](#goal-and-vision) and [decision](#decision-and-rejected-alternatives),
-  then the [measurement protocol](#measurement-protocol-for-every-step), then
-  [build order versus production activation](#build-order-versus-production-activation),
-  then your step in the [work breakdown](#work-breakdown).
+Keep shipping the native binary and fix bugs in its live routes. Implement new
+actions in Python. The build order and activation instructions below are
+historical. Do not start or resume a route port from the migration backlog.
+
+The registry gate's companion unit test compares native action names with
+`tests/fixtures/frozen-native-routes.txt`. The freeze starts with 254 routes
+after PR #553 changed nine of the 263 counted in the issue. Remove names from
+the fixture only in the PR that provides retirement evidence.
+
+Before retiring a live slice, compare native dispatch with
+`CAREERBREW_NATIVE=off` on the same synthetic cases. Record equal output
+(including errors and exit status), resulting state and privacy behavior.
+Measure paired runs on the same machine and workload. Retire the slice only
+when Python's p95 is less than 1.10 times the native p95 and all parity checks
+pass. Keep the native slice when evidence is missing.
+
+**Hypothesis.** Freezing new ports cuts weekly Rust-path commits by 80–100%.
+Issue #547 recorded 98 commits in 90 days, or 7.62 per week.
+
+**Measurement.** Run the following on updated main each week for four weeks.
+Record the count in the upkeep report for each consecutive seven-day window.
+
+```sh
+git rev-list --count --since='7 days ago' HEAD -- crates/ xtask/ Cargo.toml Cargo.lock config/native-routes.txt
+```
+
+**Success.** At most six commits over four weeks (at least an 80% reduction
+from the 30.49 expected at the prior rate). **Pivot.** At 16 or more commits
+(under 50% reduction), identify what drove the work and review it with the owner.
+**Anchor.** Revamp plan Phase 0, lever L4, projected-cut table, careerbrew row (issue #547).
 
 ## Contents
 
@@ -2520,6 +2535,11 @@ the crate until the rust-05 and rust-07 closure is native, so
 
 ### rust-14: Port live listening, review asks and notifications
 
+The native CLI keeps its key-free session reads and Python fallback. Workday
+builds the session rows, assigns attention, and renders the text listing for
+both callers. The CLI preserves Python field order in its JSON output.
+
+
 - **Depends on:** `rust-10`, `rust-11`, `rust-13`.
 - **Boundary:** live-cycle decisions and explicit external-action adapters.
 - **Change:**
@@ -3575,7 +3595,7 @@ decision was `activate`. Fetch the four records with
   | `rust-27b` developer scripts, hooks and installers | 38 | `rust-00`; installers wait for `rust-26` | Move setup, doctor, the gate, checkup, batch gate, metrics and proof, leak checks and release packaging to `xtask`. Port the embedded Node and esbuild backend checker in `check-card-code.py`; the kept UI TypeScript is not an exception for this maintenance code. Check the syntax of Python teaching examples with a maintained native parser, checked against the current `compile()` oracle, with the invalid-code controls; never skip them silently. | clean install, doctor, fast and full gates pass without Python |
   | `rust-27c` e2e stories | 114 | the story's domain step; `lib.sh` and the 11 stories no domain step owns wait for `rust-26` | Port the story runner (`lib.sh`, `browser_story`, the seed helpers) to native test support. Each domain step ports its own stories on that runner. | every story id still has a native e2e test per case |
   | `rust-27d` evals | 39 | `rust-23` (judge adapters) | Port `evals/run.py` and `run.sh` orchestration. Keep the cases, the rubric and the owner labels as data. | eval agreement and owner-label checks match the Python run |
-  | `rust-27e` CI workflows | 3 | `rust-27a` to `rust-27d` | Switch the hosted jobs to the native commands. Keep the required check names `gate (ubuntu-24.04)`, `gate (macos-15)` and `public-readiness`. | the three hosted checks are green without Python |
+  | `rust-27e` CI workflows | 3 | `rust-27a` to `rust-27d` | Switch the hosted jobs to the native commands. Keep the required check names `gate (ubuntu-24.04)` and `public-readiness` (CI is Linux only since issue #880). | the two required hosted checks are green without Python |
 
 - **Component pre-registration (2026-11-27):** the native tools that
   already landed run behind their scripts, and one more tool is ported.
@@ -4121,6 +4141,22 @@ character, a checkout path pathlib would rewrite (relative, `~user`, `//`,
 `.` parts), TOML where 1.0 and 1.1 differ or with a date, a bracketed host
 with a `%` zone or an IPv4 part, and an agentbrew registry the YAML reader
 cannot parse.
+
+**rust-29o, the whole `day.run` (2026-12-03, #452).** `day run` and
+`day run --json` now run natively in the day start home
+(`steps/rust29o_day_run.rs`, a child of the native day start so it shares
+its preflight rows and checkout reader; cases in
+`crates/cbcli/tests/step_rust29o.rs`) when business text is hidden. The
+JSON keeps Python's key order: `start_of_day` (the saved start record, or a
+live preflight before the first start), the steps with their public fields,
+stages, rows, question records, handled items, wrap-up, PM promises, the
+`/work` mode (machine role and `CAREERBREW_WORK_ARGS`, including the
+asked-only, personal-only `plan` track added in #552; cases
+`rust29o-arg-plan` and `rust29o-arg-plan-refused`), the session
+contract and the dashboard, then the checkout labels. It still exits 64 for
+a terminal or a redaction run, a plugin's step, a machine record that is
+not a mapping, sent PM text or a PM-update promise, any other file the plan
+home does not hold (goals, sessions), and the forms the day start refuses.
 
 **rust-28h prep, a callable day log (2026-12-02, #452).** The native start
 needs `daylog.save()` from another handler. `steps/rust28c.rs` now exposes

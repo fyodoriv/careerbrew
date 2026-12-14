@@ -40,7 +40,9 @@ SECTION_TITLES = {
     "other": "Other changes",
 }
 BLOCKING_CONCLUSIONS = frozenset({"failure", "cancelled", "timed_out", "action_required", "stale", "startup_failure"})
-DEFAULT_REQUIRED_CHECKS = ("gate (ubuntu-24.04)", "gate (macos-15)", "public-readiness")
+# The fallback when branch protection cannot be read. CI is Linux only (issue #880):
+# no macOS check is required, so none may be waited for here.
+DEFAULT_REQUIRED_CHECKS = ("gate (ubuntu-24.04)", "public-readiness")
 GIT_TIMEOUT_SECONDS = 120
 
 
