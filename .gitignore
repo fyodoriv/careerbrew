@@ -311,6 +311,7 @@ __pycache__/
 !/xtask/tests/fixtures/capture/actions-reference-job-plan-v17.json
 !/xtask/tests/fixtures/capture/actions-reference-project-status-v17.json
 !/xtask/tests/fixtures/capture/actions-reference-feed-analysis-v17.json
+!/xtask/tests/fixtures/capture/actions-reference-merge-train-v18.json
 !/xtask/tests/fixtures/capture/observer/
 /xtask/tests/fixtures/capture/observer/*
 !/xtask/tests/fixtures/capture/observer/sitecustomize.py
@@ -344,6 +345,7 @@ __pycache__/
 !/xtask/tests/fixtures/capture/http-reference-job-plan-v17.json
 !/xtask/tests/fixtures/capture/http-reference-project-status-v17.json
 !/xtask/tests/fixtures/capture/http-reference-feed-analysis-v17.json
+!/xtask/tests/fixtures/capture/http-reference-merge-train-v18.json
 
 !/xtask/tests/capture_data.rs
 !/xtask/tests/capture_data_cli.rs

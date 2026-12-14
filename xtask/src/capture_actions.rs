@@ -19,9 +19,9 @@ const HISTORICAL_REFERENCE: &str =
 const HISTORICAL_REFERENCE_SHA256: &str =
     "99cc30068c2264989d166acc38f114494b6252d0a4860a32506af25a53ccbba0";
 const REFERENCE: &str =
-    include_str!("../tests/fixtures/capture/actions-reference-ops-run-args-v17.json");
+    include_str!("../tests/fixtures/capture/actions-reference-merge-train-v18.json");
 const OBSERVER: &str = include_str!("../tests/fixtures/capture/observer/sitecustomize.py");
-const REFERENCE_SHA256: &str = "d33ca0a9fd88b0fe0931e502c283349b3bb67500781ce8cc2490185f90fa8512";
+const REFERENCE_SHA256: &str = "5f7ac79c323d6b1aa01622c9ce714731f2fb69f791aa4035ce8a54f11c87234f";
 const LIMIT: u64 = 4 * 1024 * 1024;
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
@@ -134,6 +134,14 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         "xtask/tests/fixtures/capture/http-reference-ops-install-v16.json",
         "xtask/tests/fixtures/capture/actions-reference-ops-run-args-v17.json",
         "xtask/tests/fixtures/capture/http-reference-ops-run-args-v17.json",
+        "xtask/tests/fixtures/capture/actions-reference-job-plan-v17.json",
+        "xtask/tests/fixtures/capture/http-reference-job-plan-v17.json",
+        "xtask/tests/fixtures/capture/actions-reference-project-status-v17.json",
+        "xtask/tests/fixtures/capture/http-reference-project-status-v17.json",
+        "xtask/tests/fixtures/capture/actions-reference-feed-analysis-v17.json",
+        "xtask/tests/fixtures/capture/http-reference-feed-analysis-v17.json",
+        "xtask/tests/fixtures/capture/actions-reference-merge-train-v18.json",
+        "xtask/tests/fixtures/capture/http-reference-merge-train-v18.json",
         // rust-03: `careerbrew actions` and /api/actions read their rows from this file.
         "crates/cbcli/registry/registry.json",
     ] {
@@ -277,11 +285,43 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         ),
         (
             "xtask/tests/fixtures/capture/actions-reference-ops-run-args-v17.json",
-            REFERENCE_SHA256,
+            "d33ca0a9fd88b0fe0931e502c283349b3bb67500781ce8cc2490185f90fa8512",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-ops-run-args-v17.json",
             "115521670d8ec1ffa09c9fc11f6f78b83baade7f888da55bb85b714ea698e3fd",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-job-plan-v17.json",
+            "f6997b0189d4e01230e83878fa9e62b3ad3a7be37dd63e24366f2cf5ac55636c",
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-job-plan-v17.json",
+            "93690a750e7d8688e84c728bdb8623f070a40f8779e9a6e8ee6985461b7e099d",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-project-status-v17.json",
+            "845404883f79b7cead7e3add93080d844fd15157a2ada6f846d1ab6b51e27eaa",
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-project-status-v17.json",
+            "935062976cd224b28f072d7db3cfb18c927abed5d8bfc6dc8be6075fd295ceab",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-feed-analysis-v17.json",
+            "9efe302a191571b396ddce05f087c2372a001094a43de087ced1dacfb8c20d0e",
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-feed-analysis-v17.json",
+            "a9b88dc309fe05102809c1f3f029a7538bd37294eedfcc5262075fd864fa855b",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-merge-train-v18.json",
+            REFERENCE_SHA256,
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-merge-train-v18.json",
+            "75dcae2cb3002eb50f1f375571fc871a11246ddccb89315ae29c3d5973cf8973",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-rules-promise-v3.json",
@@ -1309,12 +1349,12 @@ pub fn validate(receipt: &Value) -> Result<(), String> {
             != HISTORICAL_REFERENCE.as_bytes()
         || digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
         || fs::read(
-            root.join("xtask/tests/fixtures/capture/actions-reference-ops-run-args-v17.json"),
+            root.join("xtask/tests/fixtures/capture/actions-reference-merge-train-v18.json"),
         )
         .map_err(|_| "current action reference missing")?
             != REFERENCE.as_bytes()
         || receipt["reference_sha256"] != REFERENCE_SHA256
-        || receipt["reference_revision"] != "ops-run-args-v17"
+        || receipt["reference_revision"] != "merge-train-v18"
         || receipt["historical_reference_sha256"] != HISTORICAL_REFERENCE_SHA256
         || receipt["observer_sha256"] != digest(OBSERVER.as_bytes())
     {
@@ -1421,7 +1461,7 @@ fn capture_mode(
         "source_revision": source_revision.trim(),
         "capture_executable_sha256": digest(&fs::read(observer_executable).map_err(|_| "cannot hash capture executable")?),
         "fixture_sha256": digest(CASE.as_bytes()),
-        "reference_sha256": REFERENCE_SHA256, "reference_revision":"ops-run-args-v17", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
+        "reference_sha256": REFERENCE_SHA256, "reference_revision":"merge-train-v18", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
         "sources_before": source_before, "sources_after": sources(root)?,
         "python_before": python_before, "python_after": identity()?,
         "executions": [first, second],

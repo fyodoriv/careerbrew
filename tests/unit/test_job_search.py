@@ -436,14 +436,13 @@ def test_an_unusable_strategy_leaves_the_clock_and_previous_plan_alone():
 
 
 def test_catalog_successor_adds_only_the_funnel_choice():
-    from careerbrew import actions
-
+    # The live catalog is checked against the newest successor (test_merge_train_reference_successor.py).
     fixtures = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
     old = json.loads((fixtures / "actions-reference-ops-install-v16.json").read_text())
     metric = next(action for action in old if action["name"] == "jobs.metric")
     next(arg for arg in metric["args"] if arg["name"] == "name")["choices"].append("funnel")
     new = json.loads((fixtures / "actions-reference-job-plan-v17.json").read_text())
-    assert new == old == json.loads(json.dumps(actions.catalog()))
+    assert new == old
     http = json.loads((fixtures / "http-reference-ops-install-v16.json").read_text())
     for index in (0, 4):
         row = http[index]

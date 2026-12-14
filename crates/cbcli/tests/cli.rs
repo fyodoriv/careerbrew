@@ -8,7 +8,7 @@ use std::process::{Command, Output};
 
 const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
 const REFERENCE: &str =
-    include_str!("../../../xtask/tests/fixtures/capture/actions-reference-ops-run-args-v17.json");
+    include_str!("../../../xtask/tests/fixtures/capture/actions-reference-merge-train-v18.json");
 const ROOT_USAGE_HEAD: &str =
     "usage: careerbrew [-h] [--no-watch] [--no-web] [--no-refresh] [--version]\n";
 
@@ -89,9 +89,9 @@ fn the_text_listing_ends_with_the_count_line() {
     let result = native(home.path(), &["actions"]);
     assert_eq!(result.status.code(), Some(0));
     let out = text(&result.stdout);
-    assert_eq!(out.lines().count(), 272);
+    assert_eq!(out.lines().count(), 274);
     assert!(out.ends_with(
-        "\n271 action(s); the web app runs them in Actions; details: careerbrew actions --json\n"
+        "\n273 action(s); the web app runs them in Actions; details: careerbrew actions --json\n"
     ));
 }
 

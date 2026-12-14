@@ -25,7 +25,7 @@ mod capture_http {
                 != HISTORICAL_REFERENCE.as_bytes()
             || shared::digest(HISTORICAL_REFERENCE.as_bytes()) != HISTORICAL_REFERENCE_SHA256
             || std::fs::read(
-                root.join("xtask/tests/fixtures/capture/http-reference-ops-run-args-v17.json"),
+                root.join("xtask/tests/fixtures/capture/http-reference-merge-train-v18.json"),
             )
             .unwrap()
                 != REFERENCE.as_bytes()
@@ -123,6 +123,14 @@ pub fn rejects_changed_reference_inputs_before_python() {
         "xtask/tests/fixtures/capture/http-reference-ops-install-v16.json",
         "xtask/tests/fixtures/capture/actions-reference-ops-run-args-v17.json",
         "xtask/tests/fixtures/capture/http-reference-ops-run-args-v17.json",
+        "xtask/tests/fixtures/capture/actions-reference-job-plan-v17.json",
+        "xtask/tests/fixtures/capture/http-reference-job-plan-v17.json",
+        "xtask/tests/fixtures/capture/actions-reference-project-status-v17.json",
+        "xtask/tests/fixtures/capture/http-reference-project-status-v17.json",
+        "xtask/tests/fixtures/capture/actions-reference-feed-analysis-v17.json",
+        "xtask/tests/fixtures/capture/http-reference-feed-analysis-v17.json",
+        "xtask/tests/fixtures/capture/actions-reference-merge-train-v18.json",
+        "xtask/tests/fixtures/capture/http-reference-merge-train-v18.json",
         "xtask/tests/fixtures/capture/actions-reference-v1.json",
         "xtask/tests/fixtures/capture/actions-reference-promise-v2.json",
         "xtask/tests/fixtures/capture/http-reference-v1.json",
