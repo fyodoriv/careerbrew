@@ -412,6 +412,28 @@ def test_a_hand_edited_bad_model_or_effort_falls_back_with_a_warning():
     assert "indie_session_model 'gone'" in got["warning"] and "indie_session_effort 'Low'" in got["warning"]
 
 
+def test_only_a_bad_effort_keeps_the_valid_model_and_warns_about_the_effort_alone():
+    config.set_value("indie_session_model", "sonnet")
+    _hand_written_settings(indie_session_effort="turbo")
+    got = indie.session_start()
+    assert (got["model"], got["model_id"], got["effort"]) == ("sonnet", "claude-sonnet-5-5", "low")
+    assert "indie_session_effort 'turbo'" in got["warning"] and "indie_session_model" not in got["warning"]
+
+
+@pytest.mark.parametrize("alias", [None, "", "  ", " opus ", "None"])
+def test_a_blank_none_or_padded_alias_never_becomes_a_session_model(monkeypatch, alias):
+    from careerbrew import models, store
+
+    real = store.read_yaml
+    table = {None: "claude-none-1", "  ": "claude-blank-1", " sonnet ": "claude-sonnet-5-5", "opus": "claude-opus-5-5", 7: "claude-int-1"}
+    monkeypatch.setattr(store, "read_yaml", lambda path, default=None: {"session_models": table} if path.name == "models.yaml" else real(path, default))
+    assert models.session_models() == {"sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5"}
+    _hand_written_settings(indie_session_model=alias)
+    got = indie.session_start()
+    assert (got["model"], got["model_id"]) == ("opus", "claude-opus-5-5")
+    assert "indie_session_model" in got["warning"]
+
+
 def test_a_valid_choice_has_no_warning():
     config.set_value("indie_session_model", "haiku")
     assert "warning" not in indie.session_start()
