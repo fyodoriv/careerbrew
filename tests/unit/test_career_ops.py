@@ -595,13 +595,10 @@ def test_each_reachable_mode_opens_its_prompts(tmp_path, monkeypatch):
     assert all(path.is_file() for paths in opened.values() for path in paths)
 
 
-def test_ops_action_metadata_matches_the_frozen_successor(tmp_path, monkeypatch):
-    from careerbrew import actions
-
-    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
+def test_ops_action_metadata_matches_the_frozen_successor():
+    # The live catalog is checked against the newest successor (test_ops_run_args_reference_successor.py).
     fixtures = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
     current = json.loads((fixtures / "actions-reference-ops-install-v16.json").read_text())
-    assert json.loads(json.dumps(actions.catalog())) == current
     previous = json.loads((fixtures / "actions-reference-proof-store-v15.json").read_text())
     changed = [after["name"] for before, after in zip(previous, current, strict=True) if before != after]
     assert changed == ["ops.install", "ops.mode"]
