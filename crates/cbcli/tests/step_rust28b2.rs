@@ -324,8 +324,9 @@ fn day_run_with_a_work_steps_setting_that_is_no_list() {
     // rust-28: a list may now be served by the usual plan run; either way
     // the output must match Python.
     assert_same(&h, &["day", "run"], false, "day.run list");
+    // rust-29o: the default plan's JSON is served natively now.
     let h = home("rust28b2-day-none", &[ZONE, PLAIN]);
-    assert_refused(&h, &["day", "run", "--json"], "day.run default");
+    assert_same(&h, &["day", "run", "--json"], true, "day.run default");
 }
 
 /// rust-28: the usual `day run` (text) in a plan home: careerbrew's own
@@ -1202,7 +1203,8 @@ fn work_collect_reads_command_sources_and_connectors() {
     no_python(&mut h);
     assert_same(&h, &["work", "collect"], true, "connectors file");
 
-    // A real connector needs HTTPS and a secret store: still Python's.
+    // A connector source runs natively since rust-29b (`step_rust29b.rs`):
+    // a Jira source with no token is Python's `KeyError`.
     let h = home(
         "rust28p-collect-jira",
         &[
@@ -1214,8 +1216,7 @@ fn work_collect_reads_command_sources_and_connectors() {
             ),
         ],
     );
-    let seen = observe(&h, &["work", "collect"], &Side::Native);
-    assert_eq!(seen.code, Some(64), "a connector source: {seen:?}");
+    assert_same(&h, &["work", "collect"], true, "a connector source");
 }
 
 /// rust-28p (#452): odd `gh` answers handled as Python handles them: line

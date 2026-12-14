@@ -1,5 +1,7 @@
 # Independent mode (`/work indie`)
 
+Compare the [Indie dashboard](feature-inventory.md#indie-dashboard) for quick portfolio triage with the [independent day](feature-inventory.md#indie-run) for running and measuring bets. The [ranked feature guide](features.md) covers both.
+
 The indie track is what `/work` runs on a personal machine (US-124); `/work indie` runs it alone. It runs your own projects as income bets, so agent time goes where it pays back. The goal it serves: replace a salary with income from your own software.
 
 ## Start
@@ -65,6 +67,7 @@ Limits to know:
 
 - The asks trend divides total asks by total outcomes for weeks with at least one day record. A recorded week with zero asks counts. The hours trend divides total hours by total outcomes for weeks with measured hours, including weeks with only adapter hours. A failed agent-time read leaves the week’s hours unknown.
 - An outcome counts for the week its commit landed, even when no hours were recorded for that bet. Record hours every day (`careerbrew indie end`) or the cost per outcome reads too low.
+- Give `--measure` one executable and its arguments, such as `--measure './bin/tool --metric'`. The command starts in the bet’s repo. Saving rejects a leading `cd`, unquoted home paths such as `~/bin/tool`, and unquoted `&&`, `|`, or `;`. For a multi-step measurement, save the path to an executable script.
 - A measure command that exits with an error records no reading.
 - careerbrew's own bet reads its metric with `careerbrew telemetry users --days 28`: distinct public installs active in the last 28 days, from PostHog (issue #365). Save it with `careerbrew indie bet careerbrew --measure 'careerbrew telemetry users --days 28'` after you set the read key once: `careerbrew secret set posthog_personal_key` (a PostHog personal API key with scope `query:read`). Corporate use never reaches PostHog, so this number never includes it.
 
