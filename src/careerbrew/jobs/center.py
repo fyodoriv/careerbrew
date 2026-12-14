@@ -421,9 +421,40 @@ def _week(row: Any, today: date) -> dict[str, Any] | None:
     }
 
 
+PLAN_PARTS = ("weeks", "phases", "measures", "open_questions", "resources", "loop_coverage", "learning_rules", "before_start")
+
+
+def _load(page: Path) -> dict[str, Any] | None:
+    """One job-switch file as a version 1 object, else None."""
+    try:
+        data = json.loads(_read(page) or "null")
+    except (ValueError, RecursionError):  # a deeply nested file is broken too, never a server error
+        return None
+    return data if isinstance(data, dict) and data.get("version") == 1 else None
+
+
+def _borrow(data: dict[str, Any], older: list[Path], out: dict[str, Any]) -> None:
+    """Issue 823: the shortlist skill re-run writes a newer file with companies only, and the strategy skill may
+    write one with a plan only. A part the newest file lacks (its companies, or its study plan: no weeks) comes
+    whole from the newest older file that has it, and the page names that file, so the plan and its target stay."""
+    for marker, keys, notes, said in (
+        ("companies", ("companies",), out["problems"], "it has no companies, so they come from {}: copy them into this file"),
+        ("weeks", PLAN_PARTS, out["plan_problems"], "it has no study plan, so the plan comes from {}: copy that plan into this file"),
+    ):
+        if _list(data, marker):
+            continue
+        for page in reversed(older):
+            old = _load(page)
+            if old is not None and _list(old, marker):
+                data.update({k: old.get(k) for k in keys})
+                notes.append(said.format(page.name))
+                break
+
+
 def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
     """The newest job-switch file in `out/reports/` (job-switch-<YYYY-MM-DD>.json, written by the
-    careerbrew-company-shortlist and careerbrew-switch-strategy skills): the companies ranked by goal fit in code,
+    careerbrew-company-shortlist and careerbrew-switch-strategy skills; a part it lacks comes from an older file,
+    `_borrow`): the companies ranked by goal fit in code,
     the Ask-first and excluded ones apart, and the study plan with this week marked. None when there is no file.
     `cap` is the owner's weekly hour limit (`jobs search-start`): a week planned above it is a plan problem."""
     folder = paths.data_root() / "out" / "reports"
@@ -459,13 +490,11 @@ def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
     }
     if page is None:
         return out
-    try:
-        data = json.loads(_read(page) or "null")
-    except (ValueError, RecursionError):  # a deeply nested file is broken too, never a server error
-        data = None
-    if not isinstance(data, dict) or data.get("version") != 1:
+    data = _load(page)
+    if data is None:
         out["problems"].append("the file is not a version 1 job-switch object")
         return out
+    _borrow(data, [p for _, p in files[:-1]], out)
     rows = _list(data, "companies")
     companies = []
     seen: set[str] = set()

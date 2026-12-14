@@ -3,6 +3,8 @@
 import os
 from datetime import date, datetime, time, timedelta
 
+import pytest
+
 from careerbrew import calendar, goals, machine, paths, server, store
 from careerbrew.jobs import career_ops, center, search, strategy
 
@@ -457,6 +459,27 @@ def test_long_remote_and_when_text_keeps_15_words_in_the_table_cell():
     assert c["when_cell"] == c["when"] == "Apply in week 3", "short text is not cut"
 
 
+FIFTEEN_WORDS = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [(FIFTEEN_WORDS, FIFTEEN_WORDS), (FIFTEEN_WORDS + " sixteen", FIFTEEN_WORDS + " …")],
+    ids=["exactly-15", "exactly-16"],
+)
+def test_command_center_cell_word_limit(text, expected):
+    row = {"company": "Example", "fit": _fit(1, 1), "canada": "yes", "where_remote": text, "when": text}
+    _switch("2026-12-02", {"version": 1, "companies": [row]})
+    ranked = center.build(TODAY)["switch"]["ranked"][0]
+    assert ranked["where_remote_cell"] == expected
+    assert ranked["when_cell"] == expected
+
+
+def test_short_cell_preserves_mixed_whitespace():
+    text = "one\ttwo  three four five six seven eight nine ten"
+    assert center._cell(text) == text
+
+
 def test_loop_coverage_and_cited_learning_rules():
     _switch("2026-12-02", SWITCH)
     sw = center.build(TODAY)["switch"]
@@ -482,3 +505,35 @@ def test_loop_coverage_and_cited_learning_rules():
     assert sw["loop_coverage"][0]["weeks"] == [1] and sw["learning_rules"][0]["source"] is None
     _switch("2026-12-02", {"version": 1, "companies": SWITCH["companies"]})
     assert center.build(TODAY)["switch"]["plan_problems"] == [], "a file with no weeks yet asks for no coverage"
+
+
+def test_a_newer_companies_only_file_keeps_the_older_plan_and_target_and_says_so():
+    """Issue 823: a shortlist re-run writes a newer file with companies only; the study plan, measures and target stay."""
+    _switch("2026-12-02", SWITCH)
+    plan_only = {k: v for k, v in SWITCH.items() if k != "companies"}
+    before = center.build(TODAY)["switch"]
+    target = search.plan_target(TODAY)
+    assert target == {"hours": 15.0, "weeks": 3.0, "source": "plan"}
+    _switch("2026-12-05", {"version": 1, "companies": [{"company": "Tailspin", "fit": _fit(2, 2), "canada": "yes"}]})
+    got = center.build(TODAY)["switch"]
+    assert got["date"] == "2026-12-05" and [c["company"] for c in got["ranked"]] == ["Tailspin"], "the newest companies win"
+    for key in ("weeks", "phases", "measures", "loop_coverage", "learning_rules", "before_start", "this_week"):
+        assert got[key] == before[key], key
+    assert search.plan_target(TODAY) == target, "the target does not fall back to 3x"
+    assert got["plan_problems"] == ["it has no study plan, so the plan comes from job-switch-2026-12-02.json: copy that plan into this file"]
+    assert got["problems"] == []
+    # The other way round: a newer plan-only file keeps the older companies, named too.
+    _switch("2026-12-06", plan_only)
+    got = center.build(TODAY)["switch"]
+    assert [c["company"] for c in got["ranked"]] == ["Tailspin"] and got["weeks"] == before["weeks"]
+    assert got["problems"] == ["it has no companies, so they come from job-switch-2026-12-05.json: copy them into this file"]
+    assert got["plan_problems"] == []
+
+
+def test_an_older_file_that_is_broken_or_has_no_plan_lends_nothing():
+    _switch("2026-11-01", "{broken")
+    _switch("2026-11-02", {"version": 1, "companies": [{"company": "Old", "fit": _fit(2, 2), "canada": "yes"}]})
+    _switch("2026-12-05", {"version": 1, "companies": [{"company": "Tailspin", "fit": _fit(2, 2), "canada": "yes"}]})
+    got = center.build(TODAY)["switch"]
+    assert got["weeks"] == [] and got["plan_problems"] == [] and got["problems"] == []
+    assert search.plan_target(TODAY) is None

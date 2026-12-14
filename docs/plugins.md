@@ -157,6 +157,8 @@ agentbrew allows one team at a time and trusts its Agentfile. careerbrew allows 
 
 The owner can order a deployed command without giving a plugin access to a host command. For an empty setting, set `work_steps` to a JSON array, for example `careerbrew config set work_steps '[{"step":"/example-check","scope":["example-work"],"after":["/example-prep"]}]'`. `config set` replaces the whole list: read `careerbrew config` first and retain existing entries when adding or updating one. Comma-separated names still work. Plugin steps must be shipped under that plugin's `provides`; they never fall back to host commands. Every long-running step needs a `scope` or `uses` entry when it shares the plan with another long-running step.
 
+With a plugin installed, `careerbrew day check` checks the deployed work command and compares Agentfile steps with the plan. It checks home-relative paths in plugin instructions and step fields. A failed check holds new dispatch and still processes running-step timeouts. It exits nonzero on failure. The owner's terminal shows the missing names and paths. Restricted output shows counts and repair instructions. Move omitted Agentfile steps into the manifest's `work_steps` and refresh the plugin.
+
 A plugin adds `/work` steps under `work_steps:` (issue #257). A step is a name, or a mapping with `step:` and the fields below (issue #258). `careerbrew day run --json` shows `stages` as an earliest-start view. The runner uses `careerbrew day check --json` after each completion to start its `ready` steps without waiting for unrelated stage peers (issue #308). Each step's `ready_when` lists effective `after` dependencies, `scope_free`, `resources_free`, `runs_alone`, and `signin_required`; `why` explains safety waits. A dependency releases on done or blocked, never failed. The ready list is one safe batch: mark its steps running before the next dispatch check.
 
 | Field | What it says | Example |
@@ -252,6 +254,13 @@ careerbrew day suggestions --plugin acme   # id, status (open, accepted, dismiss
 - Pass a `--link` (the PR, the ticket) or put the PR (`owner/repo#12`) or ticket key in `--what`: when the feed or evidence careerbrew already reads shows it done (a review the owner gave, the PR merged, CI green), the suggestion leaves the list (`day suggestions` reads its status as `expired`; the owner can bring it back) or says "maybe done". `--ref` matched to a feed event's id or thread counts too.
 
 ## Feed events
+
+A plugin can send a `meeting-notes` event with its own event ID. Set
+`thread` to the calendar result’s exact `ref` (or its result ID if it has
+no ref). Put short PM-ready strings in `original.goal` and
+`original.outcome`. The draft uses the available fields for a work
+meeting the owner led. Personal notes, recurring meetings and standups
+are excluded. The feed’s original retention period applies.
 
 A plugin that reads a tool careerbrew has no connector for sends its events to the core work feed instead of keeping its own store:
 

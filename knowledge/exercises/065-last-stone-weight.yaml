@@ -55,7 +55,10 @@ tests:
 scale:
   generator: "def make(n):\n    return [[(i * 7919) % 1000 + 1 for i in range(n)]]\n"
   sizes:
+  - 1000
+  - 3162
   - 10000
+  - 31623
   - 100000
   expected: O(n log n)
 hints:

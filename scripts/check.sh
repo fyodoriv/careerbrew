@@ -15,7 +15,15 @@
 # The cache lives in .metrics/cache/<step>, one file per step, per checkout.
 # rust-tooling: builds or checks Rust on purpose and ships nothing (tests/unit/test_rust_shipped_crates.py).
 set -euo pipefail
-cd "$(dirname "$0")/.."
+if [[ "${1:-}" == --help ]]; then
+  echo "Usage: scripts/check.sh [full|fast] or scripts/check.sh inputs [STEP ...]"
+  exit 0
+fi
+script_dir="$(dirname "$0")"
+if [[ "${1:-}" != inputs && -z "${HEAVY_RUN_HELD:-}" ]] && command -v heavy-run >/dev/null 2>&1; then
+  exec heavy-run "$script_dir/${0##*/}" "$@"
+fi
+cd "$script_dir/.."
 # A git hook exports GIT_DIR and friends; tests that run git would then write to this repo.
 unset $(git rev-parse --local-env-vars)
 mode="${1:-full}"
@@ -96,6 +104,7 @@ step() {
 }
 
 step docs scripts/check-docs.sh
+step activation-anchors uv run --quiet python -I scripts/check-activation-anchors.py
 step learnings uv run --quiet python scripts/learnings-table.py --check
 # Leak terms can change outside the tracked tree. Always scan the current terms.
 content_key="$key"; key=""

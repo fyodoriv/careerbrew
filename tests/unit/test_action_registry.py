@@ -81,6 +81,14 @@ def test_every_action_has_its_help_and_a_route_line():
     assert reg["notes"]["agent_notes"] == actions.AGENT_NOTES
 
 
+def test_native_routes_match_the_port_freeze():
+    gen = _gen()
+    routes = gen.read_routes(gen.ROUTES.read_text(encoding="utf-8"))
+    native = {name for name, route in routes.items() if route == "native"}
+    frozen = (ROOT / "tests/fixtures/frozen-native-routes.txt").read_text(encoding="utf-8")
+    assert native == set(frozen.splitlines()), "See the port freeze in docs/rust-migration.md"
+
+
 def test_the_help_was_rendered_by_the_pinned_python_at_80_columns():
     meta = _committed()["meta"]
     pinned = (ROOT / ".python-version").read_text(encoding="utf-8").strip()

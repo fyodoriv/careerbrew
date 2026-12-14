@@ -15,7 +15,9 @@ Checks (exit 1 on any failure, one line per problem with the fix):
 - the follow-up import task is named: `follow_up_task` (its id) and
   `follow_up_issue` (its GitHub issue number; tasks live in GitHub issues).
 
-Offline and read-only. `--gaps` prints the included items that are not covered yet.
+Run with `uv run python scripts/check-handbook-coverage.py`. The check reads the
+local manifest and coverage file without re-fetching the upstream revision.
+`--gaps` prints the included items that are not covered yet.
 """
 
 from __future__ import annotations
@@ -125,6 +127,9 @@ def check(root: Path = ROOT) -> tuple[list[str], dict]:
         for e in evidence:
             e = e if isinstance(e, dict) else {}
             path, pattern = str(e.get("path") or ""), str(e.get("match") or "")
+            if pattern in {r"\S", ".", ".*"}:
+                problems.append(f"{where}: trivial evidence pattern {pattern!r} (fix: match a specific criterion in {path!r})")
+                continue
             try:
                 ok = bool(path and pattern) and evidence_ok(root, path, pattern)
             except re.error:
