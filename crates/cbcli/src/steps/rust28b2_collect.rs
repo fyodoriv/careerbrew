@@ -1,19 +1,26 @@
 //! rust-28: the usual `work collect` run (`cmd_work_collect` with
 //! `evidence.collect`, `memory_sync.sync_out`, `runs.work_collect` and
-//! `report.finish`). Served in a plain-text or sealed home with no plugin.
+//! `report.finish`). Served in a plain-text or sealed home.
 //! Its sources are the maps of `work/sources.yaml` and then
 //! `work/connectors.yaml`: `kind: gh` and `kind: git` run as `collect_gh`
 //! and `collect_git` do (with the `store.cached` entry), a `kind: command`
-//! source records the error `collect_command` raises with no plugin
-//! installed, and kinds `collect` skips are skipped. The work feed's own
-//! evidence rows (`feed.evidence_items`) come after them. The rows go
-//! through `store.upsert_jsonl` (the vault store's port of it), a failing or
-//! missing tool is a source error, and the project memory notes are written
-//! (or removed) by `careerbrew_memory::memory_sync::sync_out`. The run ends
-//! with the run page (or, with `run_pages` off, the evidence, source error
-//! and project memory lines). Every printed line, source error and summary
-//! field goes through `privacy.redact` with the terms of
-//! `sensitive-terms.txt` and `profile.yaml`, as Python's do.
+//! source records the error `collect_command` raises for a user source with
+//! no plugin of that name, and kinds `collect` skips are skipped. The work
+//! feed's own evidence rows (`feed.evidence_items`) come after them. The
+//! rows go through `store.upsert_jsonl` (the vault store's port of it), a
+//! failing or missing tool is a source error, and the project memory notes
+//! are written (or removed) by `careerbrew_memory::memory_sync::sync_out`.
+//! The run ends with the run page (or, with `run_pages` off, the evidence,
+//! source error and project memory lines). Every printed line, source error
+//! and summary field goes through `privacy.redact` with the terms of
+//! `sensitive-terms.txt`, `profile.yaml` and the installed plugins' terms
+//! files, as Python's do.
+//!
+//! rust-29a: a home with installed company plugins is served too
+//! (`careerbrew_setup::redaction`): each plugin's `evidence_sources` files
+//! add their `gh` and `git` sources after the user's, with the plugin's
+//! `origin` on each row, and a plugin policy with `agent_may_read_business`
+//! lets business text show as a terminal does (`cli.may_show_business`).
 //!
 //! A connector source (`github`, `jira`, `slack`, `gdocs`, `zoom`, `outlook`,
 //! `pagerduty`) runs as `connectors.run` does since rust-29b
@@ -172,7 +179,6 @@ pub(super) fn own_inputs_ok(ctx: &Ctx) -> bool {
     if !super::rust14::event_version_ok()
         || !super::rust14::pinned_clock_ok()
         || !super::rust14::zone_ok(&ctx.root)
-        || !absent(&ctx.root.join("plugins.lock.json"))
     {
         return false;
     }
@@ -196,6 +202,7 @@ pub(super) fn own_inputs_ok(ctx: &Ctx) -> bool {
 
 /// One `gh` source: its `--author`, `--limit` and `GH_HOST` values.
 struct Source {
+    origin: String,
     author: String,
     limit: String,
     host: Option<String>,
@@ -203,6 +210,7 @@ struct Source {
 
 /// One `git` source: `str(repo)`, `repo.name` and its author emails.
 struct GitSource {
+    origin: String,
     repo: String,
     name: String,
     authors: Vec<String>,
@@ -217,7 +225,7 @@ enum Want {
     Connector(String, Canon),
 }
 
-fn source(item: &Canon) -> Option<Source> {
+fn source(item: &Canon, origin: &str) -> Option<Source> {
     let author = match get(item, "author") {
         None => "@me".to_owned(),
         Some(Canon::Str(text)) => text.clone(),
@@ -242,6 +250,7 @@ fn source(item: &Canon) -> Option<Source> {
         return None;
     }
     Some(Source {
+        origin: origin.to_owned(),
         author,
         limit,
         host,
@@ -251,7 +260,7 @@ fn source(item: &Canon) -> Option<Source> {
 /// `Path(src["path"]).expanduser()` and `src.get("authors") or []`; None
 /// for a path `pathlib` would print another way or authors that are not a
 /// list of strings.
-fn git_source(item: &Canon) -> Option<GitSource> {
+fn git_source(item: &Canon, origin: &str) -> Option<GitSource> {
     let Some(Canon::Str(raw)) = get(item, "path") else {
         return None;
     };
@@ -283,6 +292,7 @@ fn git_source(item: &Canon) -> Option<GitSource> {
         Some(_) => return None,
     };
     Some(GitSource {
+        origin: origin.to_owned(),
         repo,
         name,
         authors,
@@ -417,7 +427,7 @@ fn collect_gh(src: &Source) -> Option<Result<Vec<Canon>, String>> {
             ("state", state),
             ("draft", Canon::Bool(draft)),
             ("tags", Canon::List(tags)),
-            ("origin", Canon::Str("user".to_owned())),
+            ("origin", Canon::Str(src.origin.clone())),
         ];
         rows.push(map(pairs));
     }
@@ -623,7 +633,7 @@ fn collect_git(
         };
         let tags = tags_for(&title).into_iter().map(Canon::Str).collect();
         set(&mut pairs, "tags", Canon::List(tags));
-        set(&mut pairs, "origin", Canon::Str("user".to_owned()));
+        set(&mut pairs, "origin", Canon::Str(src.origin.clone()));
         rows.push(Canon::Map(pairs));
     }
     Some(Ok(rows))
@@ -1014,6 +1024,39 @@ fn memory_inputs_ok(
     Some(())
 }
 
+/// The plugin part of `evidence.sources_list()`: each `evidence_sources`
+/// file's `sources` then `connectors`, with the plugin's origin. None for a
+/// file Python reads another way or raises on.
+fn plugin_sources(
+    store: &careerbrew_vault::store::Store<'_>,
+    plugins: &[careerbrew_setup::plugins::Installed],
+) -> Option<Vec<(String, Canon)>> {
+    let mut out = Vec::new();
+    for (origin, path) in
+        careerbrew_setup::redaction::plugin_resources(plugins, "evidence_sources")?
+    {
+        let text = store.read_text(&path, None, true).ok()??;
+        if odd_text(&text) {
+            return None;
+        }
+        let data = match store.read_yaml(&path, Canon::Map(Vec::new()), true).ok()? {
+            Canon::Null => continue,
+            data @ Canon::Map(_) => data,
+            _ => return None,
+        };
+        for key in ["sources", "connectors"] {
+            match get(&data, key) {
+                None => {}
+                Some(Canon::List(items)) => {
+                    out.extend(items.iter().map(|item| (origin.clone(), item.clone())));
+                }
+                Some(_) => return None,
+            }
+        }
+    }
+    Some(out)
+}
+
 /// The usual `work collect`; None refuses.
 pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
@@ -1026,24 +1069,38 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     if store.encryption_enabled() && !context.key_file.is_file() {
         return None;
     }
-    if !absent(&root.join("plugins.lock.json")) {
+    // `plugins.resources("evidence_sources")` reads the base folder first.
+    if !absent(
+        &super::unowned::repo_root()?
+            .join("knowledge")
+            .join("evidence_sources"),
+    ) {
         return None;
     }
-    let terms = careerbrew_career::linkedin::sensitive_terms().ok()?;
-    // `evidence.sources_list`: the sources, then the connectors, both "user".
-    let mut items: Vec<Canon> = Vec::new();
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let terms = careerbrew_setup::redaction::sensitive_terms(root, &plugins)?;
+    // `evidence.sources_list`: the sources, then the connectors, both
+    // "user", then each plugin's evidence files with its origin.
+    let mut items: Vec<(String, Canon)> = Vec::new();
     for (rel, key) in [
         ("work/sources.yaml", "sources"),
         ("work/connectors.yaml", "connectors"),
     ] {
         match get(&read_yaml(root, rel)?, key) {
             None => {}
-            Some(Canon::List(list)) => items.extend(list.iter().cloned()),
+            Some(Canon::List(list)) => {
+                items.extend(list.iter().map(|item| ("user".to_owned(), item.clone())));
+            }
             Some(_) => return None,
         }
     }
+    items.extend(plugin_sources(&store, &plugins)?);
+    // `collect_command` looks the origin up by plugin name.
+    let user_plugin = plugins
+        .iter()
+        .any(|p| p.entry.get("name").and_then(|n| n.as_str()) == Some("user"));
     let mut wanted = Vec::new();
-    for item in &items {
+    for (origin, item) in &items {
         if !matches!(item, Canon::Map(_)) {
             return None;
         }
@@ -1051,11 +1108,11 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
             return None;
         };
         match kind.as_str() {
-            "gh" => wanted.push(Want::Gh(source(item)?)),
-            "git" => wanted.push(Want::Git(git_source(item)?)),
-            // `collect_command` with no plugin installed: the user's own
-            // source names no plugin that may run commands.
-            "command" => wanted.push(Want::Command),
+            "gh" => wanted.push(Want::Gh(source(item, origin)?)),
+            "git" => wanted.push(Want::Git(git_source(item, origin)?)),
+            // `collect_command` for a user source: no plugin of that name
+            // may run commands. A plugin's own command source goes to Python.
+            "command" if origin == "user" && !user_plugin => wanted.push(Want::Command),
             other if super::rust29b_connectors::KINDS.contains(&other) => {
                 wanted.push(Want::Connector(other.to_owned(), item.clone()));
             }
@@ -1098,8 +1155,9 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     };
     let pages = flag("run_pages")?;
     let memory_sync = flag("project_memory_sync")?;
-    // `may_show_business`: a terminal (no plugin policy, no web request here).
-    let allowed = ctx.terminal();
+    // `may_show_business`: a terminal or a plugin policy that lets agents
+    // read business text (no web request here).
+    let allowed = ctx.terminal() || careerbrew_setup::redaction::agent_may_read_business(&plugins)?;
 
     let path = root.join("work").join("evidence.jsonl");
     let have = jsonl_rows(&store, &path)?;
