@@ -17,6 +17,7 @@ import yaml
 
 from .. import paths, plugins
 from ..agent_workflows import WorkflowSourceError, command_report_ready, primary_agent_roots, read_workflow_bytes, repository_workflows
+from .steps import StepError, normalize
 
 
 def command_report(repo: Path) -> Any:
@@ -60,7 +61,16 @@ def reported_bodies(report: Any, source: Path, required_agents: set[str]) -> lis
     return texts
 
 
-def check(declared: list[dict[str, Any]], *, repo: Path | None = None, agentfiles: list[Path] | None = None, report: Any = None, required_agents: set[str] | None = None) -> list[dict[str, Any]]:
+def check(
+    declared: list[dict[str, Any]],
+    *,
+    repo: Path | None = None,
+    agentfiles: list[Path] | None = None,
+    report: Any = None,
+    required_agents: set[str] | None = None,
+    details: list[str] | None = None,
+    plugin_roots: dict[str, Path] | None = None,
+) -> list[dict[str, Any]]:
     repo = repo or paths.REPO_ROOT
     required_agents = set(primary_agent_roots()) if required_agents is None else required_agents
     if agentfiles is None:
@@ -78,6 +88,28 @@ def check(declared: list[dict[str, Any]], *, repo: Path | None = None, agentfile
     ready = not unreadable and (not required_agents or command_report_ready(report, [str(source.resolve())], required_agents))
     installed = reported_bodies(report, source, required_agents) if not unreadable else []
     texts = [want.decode("utf-8", errors="replace"), *installed]
+    missing_steps = []
+    for step in declared:
+        root = (plugin_roots or {}).get(step.get("from", ""))
+        if root is not None:
+            texts.extend(step.get(key, "") for key in ("about", "verify", "cycle", "review_ask_cycle"))
+            texts.extend(step.get("watch", []))
+            texts.extend(step.get("uses", []))
+            texts.extend(step.get("scope", []))
+        if not step.get("path"):
+            if plugin_roots is None:
+                missing_steps.append(step)
+            continue
+        path = Path(step["path"]).expanduser()
+        if not path.is_file():
+            missing_steps.append(step)
+            continue
+        if root is None:
+            continue
+        try:
+            texts.append(read_workflow_bytes(path, root).decode("utf-8"))
+        except (OSError, UnicodeError, WorkflowSourceError):
+            missing_steps.append(step)
     missing_paths = []
     for text in texts:
         plain = re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1[^\n]*$", "", text)
@@ -86,20 +118,27 @@ def check(declared: list[dict[str, Any]], *, repo: Path | None = None, agentfile
     lost = []
     for agentfile in agentfiles:
         try:
-            data = yaml.safe_load(agentfile.read_text()) or {}
+            data = yaml.safe_load(read_workflow_bytes(agentfile, agentfile.parent)) or {}
             legacy = data.get("workSteps", []) if isinstance(data, dict) else []
             if not isinstance(legacy, list):
                 lost.append("invalid workSteps")
                 continue
             for entry in legacy:
                 name = entry.get("step") if isinstance(entry, dict) else entry
-                if not isinstance(name, str) or "/" + name.lstrip("/") not in planned:
-                    lost.append("legacy step")
+                try:
+                    step_name = normalize(name) if isinstance(name, str) else ""
+                except StepError:
+                    step_name = ""
+                if step_name not in planned:
+                    lost.append(step_name or "invalid step name")
         except FileNotFoundError:
             continue
         except (OSError, ValueError, yaml.YAMLError):
             lost.append("unreadable Agentfile")
-    missing_steps = [s for s in declared if not s.get("path") or not Path(s["path"]).expanduser().is_file()]
+    if details is not None:
+        details.extend(f"unplanned Agentfile step: {name}" for name in sorted(set(lost)))
+        details.extend(f"missing instruction path: {path}" for path in sorted(set(missing_paths)))
+        details.extend(f"unresolved step: {step['step']}" for step in missing_steps)
     return [
         {
             "check": "installed-command",
@@ -108,6 +147,17 @@ def check(declared: list[dict[str, Any]], *, repo: Path | None = None, agentfile
             "safe": "preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit",
         },
         {"check": "command-paths", "ok": not missing_paths, "value": f"{len(set(missing_paths))} missing path(s)", "safe": "repair the missing ~/ paths in the installed /work source, then agentbrew sync"},
-        {"check": "plan-steps", "ok": not lost, "value": f"{len(lost)} missing legacy step(s)", "safe": "move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh"},
+        {"check": "plan-steps", "ok": not lost, "value": f"{len(set(lost))} missing legacy step(s)", "safe": "move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh"},
         {"check": "step-files", "ok": not missing_steps, "value": f"{len(missing_steps)} unresolved step(s)", "safe": "repair each source_error in careerbrew day run --json; restore its declared file in its owning source"},
     ]
+
+
+def plugin_preflight(declared: list[dict[str, Any]], *, show: bool) -> list[str]:
+    installed = plugins.installed()
+    if not installed:
+        return []
+    agentfiles = sorted({Path(root) / "Agentfile.yaml" for p in installed for root in (p.get("local_path"), p["root"]) if root})
+    roots = {p["origin"]: Path(p["root"]) for p in installed}
+    details: list[str] = []
+    rows = check(declared, agentfiles=agentfiles, details=details if show else None, plugin_roots=roots)
+    return [f"{r['check']}: {r['value']}. {r['safe']}" for r in rows if not r["ok"]] + details
