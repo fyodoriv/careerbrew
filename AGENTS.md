@@ -543,7 +543,9 @@ Careerbrew. Set its import path to the runtime, installed packages and source
 directories so package discovery scans only allowed directories. Keep mutable fixtures under the child-owned scratch folder. The
 child loads the fixed `Etc/GMT+4` zone and UTC before it installs the guard and
 keeps both until it exits, so the zone cache answers the watcher's lookups. A
-zone read under the guard printed the UTC fallback warning on hosted Linux. Run
+zone read under the guard printed the UTC fallback warning on hosted Linux. Each
+watcher cycle also lists and reads the public `knowledge/companies` loops
+(`changes.current`); the guard allows that folder and its files. Run
 `tests/unit/test_watch_gate_child_boundary.py` and `tests/unit/test_day.py`
 on hosted CI when changing the guard.
 

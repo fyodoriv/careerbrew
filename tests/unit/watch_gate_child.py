@@ -78,6 +78,9 @@ def public_reads() -> dict[str, Path]:
         str(REPO / "knowledge/ladders/generic-swe.yaml"): REPO / "knowledge/ladders/generic-swe.yaml",
         "/dev/null": Path("/dev/null"),
     }
+    # Each watcher cycle hashes the public company loops to notice a changed one.
+    for path in sorted((REPO / "knowledge/companies").glob("*.yaml")):
+        reads[str(path)] = path
     for name in ("UTC", "Etc/GMT+4"):
         path = Path("/usr/share/zoneinfo") / name
         if path.is_file():
@@ -207,7 +210,7 @@ def main() -> None:
     # watcher's later lookups of the fixed zone read no zoneinfo file under the guard.
     zones = (ZoneInfo(os.environ["TZ"]), ZoneInfo("UTC"))
     denied: list[str] = []
-    install_guard(root, import_roots(site), public_reads(), (REPO / "knowledge/ladders",), denied)
+    install_guard(root, import_roots(site), public_reads(), (REPO / "knowledge/ladders", REPO / "knowledge/companies"), denied)
     if (root / ".owner").read_text(encoding="utf-8") != MARKER:
         raise SystemExit("watch fixture ownership refused")
     startup = rss_mib()
