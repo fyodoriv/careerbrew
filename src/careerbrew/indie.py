@@ -172,6 +172,26 @@ def bet(ident: str) -> dict[str, Any]:
     return b
 
 
+def income_bet_lines(ident: str, b: dict[str, Any]) -> dict[str, float | None] | None:
+    """Recognize the careerbrew bet's hourly ratio without executing its command."""
+    if ident != "careerbrew" or not isinstance(b.get("measure"), str):
+        return None
+    try:
+        args = shlex.split(b["measure"])
+    except ValueError:
+        return None
+    if len(args) >= 2 and Path(args[0]).name == "uv" and args[1] == "run":
+        args = args[2:]
+    if len(args) != 4 or Path(args[0]).name != "careerbrew" or args[1:] != ["jobs", "metric", "income-per-hour"]:
+        return None
+
+    def line(key: str) -> float | None:
+        value = b.get(key)
+        return value if (type(value) is float or type(value) is int) and math.isfinite(value) else None
+
+    return {"target": line("success"), "pivot": line("pivot")}
+
+
 def ready(b: dict[str, Any]) -> list[str]:
     """What a bet still lacks before it may be activated. The measure command comes first (owner, 2026-11-29): no bet without a stable way to read it."""
     return [f for f in ("kind", "hypothesis", "metric") if not b.get(f)] + [f for f in ("success", "pivot") if b.get(f) is None] + ([] if b.get("measure") else ["measure"])
@@ -329,6 +349,7 @@ def review(weeks: int = 4, at: datetime | None = None) -> dict[str, Any]:
     use_adapter = bool(config.get("indie_agent_time_command"))
     cum = {i: [_adapter_hours(i, 7 * k) for k in range(weeks + 1)] for i in active} if use_adapter else {}
     out_weeks = []
+    weeks_with_day_rows = set()
     for k in range(weeks - 1, -1, -1):
         start, end = at - timedelta(days=7 * (k + 1)), at - timedelta(days=7 * k)
         n = sum(1 for ts in times.values() for t in ts if start < t <= end)
@@ -340,7 +361,10 @@ def review(weeks: int = 4, at: datetime | None = None) -> dict[str, Any]:
         else:
             hours = round(sum(r["hours"] for r in mine), 2) if mine else None
         asks = sum(r.get("asks", 0) for r in mine)
-        out_weeks.append({"week_ending": end.date().isoformat(), "outcomes": n, "agent_hours": hours, "asks": asks, "hours_per_outcome": _ratio(hours, n), "asks_per_outcome": _ratio(float(asks), n) if mine else None})
+        week_ending = end.date().isoformat()
+        if mine:
+            weeks_with_day_rows.add(week_ending)
+        out_weeks.append({"week_ending": week_ending, "outcomes": n, "agent_hours": hours, "asks": asks, "hours_per_outcome": _ratio(hours, n), "asks_per_outcome": _ratio(float(asks), n) if mine else None})
     rows = readings()
     per_bet = []
     for i, b in sorted(active.items()):
@@ -353,15 +377,18 @@ def review(weeks: int = 4, at: datetime | None = None) -> dict[str, Any]:
         vals = [r[key] for r in rows_ if r[key] is not None]
         return round(sum(vals) / len(vals), 2) if vals else None
 
-    def cost(rows_: list[dict[str, Any]], key: str, per: str) -> float | None:
+    def cost(rows_: list[dict[str, Any]], key: str) -> float | None:
         """Total cost over total outcomes for the weeks that have the cost: a week with hours and no outcome still counts."""
-        have = [r for r in rows_ if r[key] is not None and r[per] is not None]
+        if key == "asks":
+            have = [r for r in rows_ if r["week_ending"] in weeks_with_day_rows]
+        else:
+            have = [r for r in rows_ if r[key] is not None]
         return _ratio(float(sum(r[key] for r in have)), sum(r["outcomes"] for r in have)) if have else None
 
     trend = {
         "outcomes": {"earlier": mean(old, "outcomes"), "recent": mean(new, "outcomes")},
-        "hours_per_outcome": {"earlier": cost(old, "agent_hours", "agent_hours"), "recent": cost(new, "agent_hours", "agent_hours")},
-        "asks_per_outcome": {"earlier": cost(old, "asks", "agent_hours"), "recent": cost(new, "asks", "agent_hours")},
+        "hours_per_outcome": {"earlier": cost(old, "agent_hours"), "recent": cost(new, "agent_hours")},
+        "asks_per_outcome": {"earlier": cost(old, "asks"), "recent": cost(new, "asks")},
     }
     events.emit("indie.review", weeks=weeks, outcomes=sum(w["outcomes"] for w in out_weeks), bets=len(active))
     return {"weeks": out_weeks, "bets": per_bet, "trend": trend, "goal": progress(at), "hours_source": "adapter" if use_adapter else "sessions"}
@@ -461,7 +488,7 @@ def rank(at: datetime | None = None) -> list[dict[str, Any]]:
 def _contract() -> str:
     from .work import sessions
 
-    return "You are the session for one bet. Work only in its repo and deliver its next action. " + sessions.SHARED_CONTRACT + "An outcome is a merged feat, fix or perf change; a plan is not an outcome."
+    return sessions.SHARED_CONTRACT + "You are the session for one bet. Work only in its repo and deliver its next action. An outcome is a merged feat, fix or perf change; a plan is not an outcome."
 
 
 CONTRACT = _contract()

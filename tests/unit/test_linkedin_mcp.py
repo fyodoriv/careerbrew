@@ -342,7 +342,7 @@ def test_the_event_log_holds_tool_names_and_verdicts_only(home, monkeypatch):
     text = (home / "logs" / "events.jsonl").read_text()
     rows = [json.loads(line) for line in text.splitlines()]
     assert CANARY not in text
-    assert [(r["event"], r.get("command"), r.get("status")) for r in rows] == [
+    assert [(r["event"], r.get("tool"), r.get("status")) for r in rows] == [
         ("linkedin.tool", "search_jobs", "allowed"),
         ("linkedin.tool", "send_message", "refused"),
         ("linkedin.list", None, None),

@@ -7714,27 +7714,6 @@
   "agent_note": "agents (/work): run before each stage and on each watch pass; run a step it set back for a retry again"
  },
  {
-  "name": "day.active",
-  "command": "careerbrew day active",
-  "help": "exit 0 while today's work day is active, or 1 before start, after expiry or after end",
-  "args": [
-   {
-    "name": "window_hours",
-    "flag": "--window-hours",
-    "kind": "int",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "whole hours from today's latest day start (default 14)",
-    "default": 14
-   }
-  ],
-  "ui": true,
-  "terminal_only": null,
-  "confirm": null,
-  "agent_note": null
- },
- {
   "name": "day.start",
   "command": "careerbrew day start",
   "help": "start the /work day once, before the first step: fast-forward every checkout the steps read (never a reset), check the shell, and probe sign-in",
@@ -9069,8 +9048,8 @@
     "flag": null,
     "kind": "text",
     "choices": null,
-    "required": true,
-    "many": false,
+    "required": false,
+    "many": true,
     "help": "arguments passed to the script",
     "default": null
    }

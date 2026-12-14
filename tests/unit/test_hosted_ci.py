@@ -1,11 +1,14 @@
 """The hosted gate workflow keeps the pins the gate's frozen fixtures need."""
 
 import re
+import shlex
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/gate-part.yml"  # each part of ci.yml runs this workflow
-REFERENCE = ROOT / "xtask/tests/fixtures/capture/http-reference-day-active-v17.json"
+REFERENCE = ROOT / "xtask/tests/fixtures/capture/http-reference-day-active-v18.json"
 
 
 def test_the_runner_python_is_the_one_in_the_frozen_http_reference():
@@ -51,3 +54,14 @@ def test_every_playwright_browser_install_has_a_time_limit_and_retries():
         assert text.count("timeout-minutes: 10") >= 2, name
         assert "continue-on-error: true" in text, name
         assert "if: steps.browser.outcome != 'success'" in text, name
+
+
+@pytest.mark.parametrize("workflow", ["gate-part.yml", "public-readiness.yml"])
+def test_gitleaks_download_retries_all_errors(workflow):
+    lines = (WORKFLOW.parent / workflow).read_text().splitlines()
+    downloads = [shlex.split(line) for line in lines if line.lstrip().startswith("curl ") and "github.com/gitleaks/gitleaks/releases/download/" in line]
+    assert len(downloads) == 1
+    args = downloads[0]
+    assert "--retry-all-errors" in args
+    assert args[args.index("--retry") + 1] == "5"
+    assert args[args.index("--retry-delay") + 1] == "5"
