@@ -3200,6 +3200,26 @@ decision was `activate`. Fetch the four records with
   `RuntimeError`, so error classes are not compared. Since an oracle error
   stub refuses verify, any native case error is a mismatch, and no case can
   pass on a matching error class.
+- **Native references, slice 1 (2026-12-14, issue #297):** the 9
+  "arrays and hashing" exercises (001 to 009) get Rust reference solutions
+  and scaling generators in `crates/exercises/src/reference.rs`. The new bin
+  `exercise-reference-runner` speaks the learner-harness protocol, runs only
+  those references (`code` is `reference`, or `wrong-class` for the planted
+  O(n^2) `contains_duplicate`), and starts no other program. The runner core
+  validates each exercise from its real YAML file with this runner as its
+  language: every test, the comparison mode, and the scaling decision at the
+  YAML sizes. Design tests (`ops`) are not ported yet. Component only: the
+  `exercises` gate step and `exercises check` still run Python.
+  - **Hypothesis:** 9/9 native references pass their exercise content check
+    with no Python process, and the planted wrong-class control is rejected
+    on growth while it passes every test.
+  - **Measurement:** `cargo test -p careerbrew-exercises --test references`
+    (hosted `rust-test`).
+  - **Success:** 9/9 validate with no problem; the wrong-class control gets
+    exactly one complexity problem; learner code and unknown functions are
+    refused.
+  - **Pivot:** a reference that cannot pass without changing its YAML file
+    stays on Python, and its exercise moves to a later slice.
 
 ### rust-23: Port local voice, model routes and judge adapters
 
