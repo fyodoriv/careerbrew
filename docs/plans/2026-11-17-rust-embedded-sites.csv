@@ -206,6 +206,14 @@ workflow-run,.github/workflows/public-readiness.yml,"run: scripts/public-readine
 workflow-run,.github/workflows/public-readiness.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: |",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: | #2",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: python3 scripts/release-on-need.py gate --repo ""$REPO"" --event ""$EVENT_NAME"" --event-json ""$EVENT_PATH"" --github-output ""$GITHUB_OUTPUT""",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: python3 scripts/release-on-need.py plan --sha ""$SHA"" --repo ""$REPO"" --notes ""$RUNNER_TEMP/release-notes.md"" --github-output ""$GITHUB_OUTPUT""",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: scripts/public-readiness.sh --released --tree ""$SHA""",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: uv sync --locked",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: |",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: | #2",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: | #3",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: | #4",rust-27
 workflow-run,.github/workflows/restic.yml,"run: cargo test --locked -p careerbrew-vault --test restic -- --ignored",rust-27
 workflow-run,.github/workflows/restic.yml,"run: |",rust-27
 workflow-run,.github/workflows/restic.yml,"run: | #2",rust-27
