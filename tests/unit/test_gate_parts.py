@@ -29,40 +29,99 @@ def _gate_steps() -> list[str]:
     return names
 
 
+NIGHTLY = ROOT / ".github/workflows/macos-nightly.yml"
+# The part matrix of each OS: Linux in the pull-request workflow, macOS in the nightly one.
+PART_JOBS = {"linux": (WORKFLOW, "linux"), "macos": (NIGHTLY, "macos")}
+# A run on one of these events must never wait for a macOS runner (issue #880).
+PR_PATH = {"pull_request", "push", "merge_group"}
+
+
 def _parts(os_name: str) -> list[dict]:
-    return yaml.safe_load(WORKFLOW.read_text())["jobs"][os_name]["strategy"]["matrix"]["part"]
+    path, job = PART_JOBS[os_name]
+    return yaml.safe_load(path.read_text())["jobs"][job]["strategy"]["matrix"]["part"]
 
 
-def test_ready_pr_has_one_macos_runner_and_drafts_have_none():
-    # Fail closed on an unknown runner, job-level condition, or reusable workflow.
-    count = 0
-    for path in WORKFLOW.parent.glob("*.y*ml"):
+def _strings(value) -> list[str]:
+    """Every string inside a YAML value: a runner label may hide in a list, a matrix, or a `with` input."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [s for k, v in value.items() for s in _strings(k) + _strings(v)]
+    if isinstance(value, list):
+        return [s for v in value for s in _strings(v)]
+    return []
+
+
+def _triggers(workflow: dict) -> set[str]:
+    on = workflow.get(True, workflow.get("on"))  # PyYAML reads the Actions key "on" as True.
+    if isinstance(on, str):
+        return {on}
+    return set(on or [])
+
+
+def macos_on_pr_path(workflow: dict, root: Path = ROOT) -> list[str]:
+    """The ids of jobs that could ask for a macOS runner on a pull request, push or merge group."""
+    if not _triggers(workflow) & PR_PATH:
+        return []
+    bad = []
+    for name, job in (workflow.get("jobs") or {}).items():
+        # The runner, the matrix that may feed it, and the inputs of a called workflow.
+        seen = _strings(job.get("runs-on")) + _strings(job.get("strategy")) + _strings(job.get("with"))
+        uses = job.get("uses", "")
+        if uses.startswith("./"):
+            for called in (yaml.safe_load((root / uses).read_text()).get("jobs") or {}).values():
+                runner = called.get("runs-on")
+                # The called workflow takes its runner from an input (checked above) or names one itself.
+                if not (isinstance(runner, str) and runner.startswith("${{ inputs.")):
+                    seen += _strings(runner) + _strings(called.get("strategy"))
+        elif uses:
+            seen.append(uses)  # a remote reusable workflow: its runner cannot be checked, so refuse it
+        if any("macos" in s.lower() for s in seen) or (uses and not uses.startswith("./")):
+            bad.append(name)
+    return bad
+
+
+def test_no_pr_or_push_job_names_a_macos_runner():
+    # CI is Linux only (issue #880): the account has 5 macOS slots, and PR runs queued for hours behind them.
+    for path in sorted(WORKFLOW.parent.glob("*.y*ml")):
         workflow = yaml.safe_load(path.read_text())
-        triggers = workflow[True]  # PyYAML reads the Actions key "on" as True.
-        if "pull_request" not in triggers:
-            continue
-        assert workflow["concurrency"]["cancel-in-progress"] is True
-        for job in workflow["jobs"].values():
-            runner = job.get("runs-on")
-            if "uses" in job:
-                assert job["uses"] == "./.github/workflows/gate-part.yml"
-                called = yaml.safe_load((ROOT / job["uses"]).read_text())["jobs"]
-                assert list(called) == ["part"]
-                assert called["part"]["runs-on"] == "${{ inputs.os }}" and "strategy" not in called["part"]
-                runner = job["with"]["os"]
-            if runner == "ubuntu-24.04":
-                continue
-            assert runner == "macos-15"
-            if job.get("if") == "github.event_name != 'pull_request'":
-                continue
-            assert job.get("if") == "github.event_name == 'pull_request' && !github.event.pull_request.draft"
-            assert "strategy" not in job
-            count += 1
-    assert count == 1
+        assert macos_on_pr_path(workflow) == [], f"{path.name} runs macOS on a pull request or push"
+        if _triggers(workflow) & {"pull_request", "merge_group"}:
+            # A newer push to the same PR cancels the older run.
+            concurrency = workflow["concurrency"]
+            assert concurrency["cancel-in-progress"] is True, path.name
+            assert "head_ref" in concurrency["group"] and "github.ref" in concurrency["group"], path.name
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "on: [pull_request]\njobs:\n  a:\n    runs-on: macos-15\n",
+        "on:\n  push:\n    branches: [main]\njobs:\n  a:\n    runs-on: [self-hosted, macOS]\n",
+        "on: merge_group\njobs:\n  a:\n    strategy:\n      matrix:\n        os: [ubuntu-24.04, macos-latest]\n    runs-on: ${{ matrix.os }}\n",
+        "on: pull_request\njobs:\n  a:\n    uses: ./.github/workflows/gate-part.yml\n    with:\n      os: macos-15\n",
+        "on: pull_request\njobs:\n  a:\n    uses: someone/repo/.github/workflows/x.yml@0123456789abcdef0123456789abcdef01234567\n",
+    ],
+)
+def test_the_macos_check_catches_every_way_to_ask_for_a_mac(text):
+    assert macos_on_pr_path(yaml.safe_load(text)) == ["a"]
+
+
+def test_the_macos_check_leaves_linux_and_nightly_jobs_alone():
+    linux = "on: pull_request\njobs:\n  a:\n    uses: ./.github/workflows/gate-part.yml\n    with:\n      os: ubuntu-24.04\n"
+    nightly = "on:\n  schedule:\n    - cron: '0 0 * * *'\n  workflow_dispatch:\njobs:\n  a:\n    runs-on: macos-15\n"
+    assert macos_on_pr_path(yaml.safe_load(linux)) == []
+    assert macos_on_pr_path(yaml.safe_load(nightly)) == []
+
+
+def test_the_nightly_macos_workflow_never_runs_on_a_pull_request_or_push():
+    workflow = yaml.safe_load(NIGHTLY.read_text())
+    assert _triggers(workflow) == {"schedule", "workflow_dispatch"}
+    assert workflow["concurrency"]["cancel-in-progress"] is True
 
 
 def test_both_oses_run_their_parts_through_the_one_part_workflow():
-    jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
+    jobs = {os: yaml.safe_load(path.read_text())["jobs"][job] for os, (path, job) in PART_JOBS.items()}
     assert [jobs[os]["with"]["os"] for os in ("linux", "macos")] == ["ubuntu-24.04", "macos-15"]
     assert {jobs[os]["uses"] for os in ("linux", "macos")} == {"./.github/workflows/gate-part.yml"}
 
@@ -98,15 +157,17 @@ def test_the_e2e_parts_name_every_shard_once(os_name):
     assert sorted(shards) == [f"{i}/{n}" for i in range(1, n + 1)]
 
 
-def test_each_os_has_one_required_check_name_that_waits_for_all_its_parts():
+def test_each_os_has_one_summary_check_that_waits_for_all_its_parts():
     jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
-    names = {job.get("name") for job in jobs.values()}
-    # Branch protection on main requires these names (docs/ci.md, "Branch rule on `main`").
-    assert {"gate (ubuntu-24.04)", "gate (macos-15)"} <= names
+    nightly = yaml.safe_load(NIGHTLY.read_text())["jobs"]
+    # Branch protection on main requires `gate (ubuntu-24.04)` (docs/ci.md, "Branch rule on `main`").
+    # The nightly summary is never a required check: its name differs on purpose.
     waits = {job["name"]: job["needs"] for job in jobs.values() if job.get("name", "").startswith("gate (")}
-    assert waits == {"gate (ubuntu-24.04)": "linux", "gate (macos-15)": ["macos", "macos-smoke"]}
-    for job in jobs.values():
-        if job.get("name", "").startswith("gate ("):
+    assert waits == {"gate (ubuntu-24.04)": "linux"}
+    summaries = {job["name"]: job["needs"] for job in nightly.values() if job.get("name", "").startswith("nightly (")}
+    assert summaries == {"nightly (macos-15)": ["macos", "darwin-resources"]}
+    for job in [*jobs.values(), *nightly.values()]:
+        if job.get("name", "").startswith(("gate (", "nightly (")):
             # Report failed parts, but release the branch group when the whole run is cancelled.
             assert "!cancelled()" in job["if"]
             assert "= success ]" in job["steps"][-1]["run"]

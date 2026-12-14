@@ -169,7 +169,7 @@ Run every command from the repo root.
 
 ## Rules
 
-1. A change is done when the hosted checks of its pull request are green: `gate (ubuntu-24.04)`, `gate (macos-15)` and `public-readiness` ([`docs/ci.md`](docs/ci.md)). Show the `gh pr checks <pr>` output. Tests run on hosted CI only: run lint, format and type checks while you work, push, and read `gh pr checks <pr>`. The `hooks/block-local-tests.sh` hook blocks local test runs (opt-out: `CAREERBREW_ALLOW_LOCAL_TESTS=1` exported before the agent starts).
+1. A change is done when the hosted checks of its pull request are green: `gate (ubuntu-24.04)` and `public-readiness` ([`docs/ci.md`](docs/ci.md)). CI is Linux only; macOS coverage is the local gate and the nightly job (`macos-nightly.yml`, never required). No `pull_request`, `push` or `merge_group` job may name a macOS runner (`tests/unit/test_gate_parts.py`). Show the `gh pr checks <pr>` output. Tests run on hosted CI only: run lint, format and type checks while you work, push, and read `gh pr checks <pr>`. The `hooks/block-local-tests.sh` hook blocks local test runs (opt-out: `CAREERBREW_ALLOW_LOCAL_TESTS=1` exported before the agent starts).
 2. A bug fix starts with a failing test that reproduces it.
 3. Each change updates its docs in the same commit (see `## Docs upkeep`).
 4. Touch only what the task needs. Note other problems as task issues (`## Task Management`).
@@ -187,7 +187,7 @@ Run every command from the repo root.
 
 ## Gotchas
 
-- Draft PRs run Linux only. Mark ready to get macOS. Use one manual repro run per branch.
+- CI is Linux only: no PR, draft or ready, gets a macOS runner. For a macOS repro, run `gh workflow run macos-nightly.yml --ref <branch>` once per branch.
 
 The synthetic storage signal fixture may read back SA_NOCLDWAIT along with
 SIG_IGN on macOS. Verify the requested ignored handler and fail closed on either

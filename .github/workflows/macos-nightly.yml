@@ -1,0 +1,82 @@
+name: macOS nightly
+
+# The hosted macOS coverage. CI is Linux only (issue #880): no pull request,
+# push or merge-group run waits for one of the account's few macOS runners.
+# This workflow runs the full four-part gate on macos-15 once a night and on
+# demand, plus the Darwin resource-accounting tests that the pull-request
+# smoke job used to run. It is never a required check. The owner's local gate
+# on the Mac is the other macOS coverage. Read docs/ci.md before you change it.
+# The safety rules of ci.yml apply here too: no secrets, no artifact,
+# read-only token, pinned actions, standard runners.
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+    inputs:
+      cold:
+        description: skip the Playwright cache (re-measure, docs/ci.md "Dependency caches")
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-nightly-${{ github.ref }}-${{ github.event_name == 'schedule' && github.run_id || 'latest' }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: ${{ matrix.part.name }} (macos-15)
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - name: checks
+            steps: docs learnings leaks sources handbook stories secrets tasks format lint types unit registry public-cards card-code web-types web-lint web-unit web-build
+          - name: native
+            steps: exercises rust-fmt rust-clippy rust-test rust-inventory rust-policy-io
+          - name: e2e-1
+            steps: e2e
+            shard: 1/2
+          - name: e2e-2
+            steps: e2e
+            shard: 2/2
+    uses: ./.github/workflows/gate-part.yml
+    with:
+      os: macos-15
+      steps: ${{ matrix.part.steps }}
+      shard: ${{ matrix.part.shard || '' }}
+      gitleaks_asset: darwin_arm64
+      cold: ${{ inputs.cold == true }}
+      gitleaks_sha256: b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
+
+  # Darwin child and descendant memory accounting (cfg(target_os = "macos")
+  # paths in xtask/tests/resources.rs). The native part runs it too; this job
+  # names it on its own, so a red Darwin accounting test is easy to find.
+  darwin-resources:
+    name: darwin resources (macos-15)
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Darwin child and descendant memory accounting
+        run: cargo test --locked -p careerbrew-xtask --test resources
+
+  nightly-macos:
+    name: nightly (macos-15)
+    needs: [macos, darwin-resources]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        env:
+          FULL: ${{ needs.macos.result }}
+          DARWIN: ${{ needs.darwin-resources.result }}
+        run: |
+          echo "parts: $FULL, darwin resources: $DARWIN"
+          [ "$FULL" = success ] && [ "$DARWIN" = success ]

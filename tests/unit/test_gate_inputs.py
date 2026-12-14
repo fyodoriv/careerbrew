@@ -38,6 +38,7 @@ MENTIONS = {
     ("tests/e2e/us-119-indie-dashboard.sh", "TASKS.md"): "writes a TASKS.md into its own scratch repos; it never reads this repo's",
     ("web/e2e/indie-board.ts", "TASKS.md"): "a synthetic board's source label; no file is read",
     (".github/workflows/ci.yml", "docs/learnings"): "the step names `docs learnings` in a CHECK_STEPS list, not the folder",
+    (".github/workflows/macos-nightly.yml", "docs/learnings"): "the step names `docs learnings` in a CHECK_STEPS list, not the folder",
 }
 # Walks over the whole repo in code that some excluding step runs, each checked by hand.
 WALKS = {
