@@ -30,6 +30,13 @@ expect "$(cb day update /drafts --handled 'branch:main' 2>&1 || true)" "breaks U
 # Readiness releases a successor while its unrelated stage peer still runs.
 cb day update /careerbrew --status done >/dev/null
 cb day update /review --status running >/dev/null
+if blocked="$(cb day check --json)"; then
+  echo "expected the missing plugin checkout to block dispatch" >&2
+  exit 1
+fi
+expect "$blocked" '"ready": []' "a missing checkout blocks dispatch"
+expect "$blocked" "command-paths" "preflight explains the missing checkout"
+mkdir -p "$CAREERBREW_CLIENT_HOME/code/repo"
 ready="$(cb day check --json)"
 expect "$ready" '"ready": ["/status-report"]' "successor starts without waiting for the unrelated review"
 # Quick owner-turn dispatchers are declared in the startup plan.
