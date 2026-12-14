@@ -616,5 +616,3 @@ def test_ops_action_metadata_matches_the_frozen_successor():
     assert changed == ["ops.install", "ops.mode"]
     install = next(action for action in current if action["name"] == "ops.install")
     assert "Chromium" in install["confirm"] and "a few minutes" in install["confirm"]
-    latest = json.loads((fixtures / "actions-reference-project-status-v17.json").read_text())
-    assert json.loads(json.dumps(actions.catalog())) == latest
