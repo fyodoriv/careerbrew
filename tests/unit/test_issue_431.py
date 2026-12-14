@@ -32,4 +32,8 @@ def last_stone_weight(stones):
     result = exercises.run(ex, code)
     assert all(case["ok"] for case in result["results"])
     cx = exercises._complexity(ex, result["scale"])
-    assert cx and cx["slope"] is not None and not cx["ok"], cx
+    assert cx and not cx["ok"], cx
+    if cx["slope"] is None:
+        # A slow runner stops the quadratic run at its CPU or wall limit before a slope exists; that is a rejection too.
+        reasons = [row.get("reason", "") for row in result["scale"]]
+        assert any("limit" in reason for reason in reasons), result["scale"]
