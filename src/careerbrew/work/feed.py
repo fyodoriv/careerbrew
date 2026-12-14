@@ -267,7 +267,7 @@ def analyze(item: dict[str, Any], rule_list: list[dict[str, Any]], origin: str, 
 
 def signal(item: dict[str, Any]) -> str:
     """`launch`, `check-in`, or "" for one clean event (issue #239): only the owner's own posts in a channel count."""
-    if item.get("actor") != "me" or not item.get("channel") or item.get("kind") in ("dm", "mail", "meeting"):
+    if item.get("actor") != "me" or not item.get("channel") or item.get("kind") in ("dm", "mail", "meeting", "meeting-notes"):
         return ""
     pinned = isinstance(item.get("original"), dict) and bool(item["original"].get("pinned_to"))
     if pinned or _LAUNCH.search(str(item.get("text") or "")):
