@@ -101,6 +101,7 @@ def install_guard(
     exact_reads: dict[str, Path],
     exact_directories: tuple[Path, ...],
     denied: list[str],
+    refused: list[str] | None = None,
 ) -> None:
     if Path.cwd() != root or any(path.resolve(strict=True) != path or not path.is_dir() for path in (root, *readonly_roots, *exact_directories)):
         raise RuntimeError("watch fixture path binding refused")
@@ -114,22 +115,24 @@ def install_guard(
         "os.utime": 3,
     }
 
-    def refuse(kind: str) -> None:
+    def refuse(kind: str, where: object = None) -> None:
         denied.append(kind)
+        if refused is not None:
+            refused.append(f"{kind} {where}")
         raise BoundaryError(kind)
 
     def check(value, operation: str) -> None:
         if isinstance(value, int):
-            refuse(operation)
+            refuse(operation, f"descriptor {value}")
         spelling = os.fsdecode(value)
         raw = Path(spelling)
         if ".." in raw.parts:
-            refuse(operation)
+            refuse(operation, spelling)
         path = raw if raw.is_absolute() else root / raw
         try:
             resolved = path.resolve()
         except (OSError, RuntimeError):
-            refuse(operation)
+            refuse(operation, spelling)
             return
         if operation == "filesystem-read" and exact_reads.get(spelling) == resolved:
             if spelling == "/dev/null":
@@ -138,17 +141,17 @@ def install_guard(
             if stat.S_ISREG(info.st_mode) and (resolved.is_relative_to(REPO) or (info.st_uid == 0 and not info.st_mode & 0o022)):
                 return
         if resolved != path:
-            refuse(operation)
+            refuse(operation, spelling)
         for base in (root, *readonly_roots):
             if path.is_relative_to(base):
                 names = {part.casefold() for part in path.relative_to(base).parts}
                 if names & sensitive_names or any(name == ".env" or name.startswith(".env.") for name in names):
-                    refuse(operation)
+                    refuse(operation, spelling)
                 if base == root or operation in {"filesystem-read", "filesystem-enumerate"}:
                     return
         if operation == "filesystem-enumerate" and path in exact_directories and spelling == str(path):
             return
-        refuse(operation)
+        refuse(operation, spelling)
 
     def open_operation(flags: int) -> str:
         writing = flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND)
@@ -160,7 +163,7 @@ def install_guard(
 
     def guarded_open(path, flags, mode=0o777, *, dir_fd=None):
         if dir_fd is not None:
-            refuse(open_operation(flags))
+            refuse(open_operation(flags), f"{os.fsdecode(path)} relative to a descriptor")
         fd = primitive_open(path, flags, mode)
         info = os.fstat(fd)
         opened_files[fd] = (info.st_dev, info.st_ino)
@@ -175,7 +178,7 @@ def install_guard(
             if isinstance(path, int):
                 info = os.fstat(path)
                 if opened_files.get(path) != (info.st_dev, info.st_ino):
-                    refuse(operation)
+                    refuse(operation, f"descriptor {path}")
             else:
                 check(path, operation)
         elif event in {"os.listdir", "os.scandir"}:
@@ -210,7 +213,8 @@ def main() -> None:
     # watcher's later lookups of the fixed zone read no zoneinfo file under the guard.
     zones = (ZoneInfo(os.environ["TZ"]), ZoneInfo("UTC"))
     denied: list[str] = []
-    install_guard(root, import_roots(site), public_reads(), (REPO / "knowledge/ladders", REPO / "knowledge/companies"), denied)
+    refused: list[str] = []
+    install_guard(root, import_roots(site), public_reads(), (REPO / "knowledge/ladders", REPO / "knowledge/companies"), denied, refused)
     if (root / ".owner").read_text(encoding="utf-8") != MARKER:
         raise SystemExit("watch fixture ownership refused")
     startup = rss_mib()
@@ -241,6 +245,7 @@ def main() -> None:
             "cycles": [{key: cycle[key] for key in ("added", "cpu_ms", "rss_mb")} for cycle in (first, second)],
             "cursors": {name: cursors[name]["ok"] for name in ("evidence", "calendar")},
             "denied": denied,
+            "refused": refused,
         }
     finally:
         del allocation, zones
