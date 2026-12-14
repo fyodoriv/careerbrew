@@ -8,7 +8,10 @@ they are green. Nobody waits for a full gate on their own machine.
 Draft PRs run Linux only. A ready PR adds one macOS smoke job. It runs the
 native resource-accounting integration tests on Darwin, including child peak
 memory in bytes and process-tree sampling. It skips browser and Python setup.
-The required macOS gate reports skipped on drafts.
+The required macOS gate reports skipped on drafts. A green `gate (macos-15)`
+on a pull request therefore proves only the smoke job. For a change to
+macOS-specific behavior, start the full matrix on the branch before the merge:
+`gh workflow run ci.yml --ref <branch>`.
 
 Main pushes, nightly CI (04:23 UTC), and manual CI runs exercise the full
 four-part macOS matrix. Each push has its own run. A failed macOS part fails
@@ -228,8 +231,9 @@ workflow sets `CAREERBREW_VISUAL_PICTURES=hosted` for that. The pictures are
 drawn on the same runner image, so the same fonts draw and compare. They are
 the only approved set: no Mac draws or compares a picture. A hosted macOS
 runner draws each screen 50 to 160 pixels off (run 43493131555: 176 of 196
-visual tests failed that way), so the macOS job checks only that every story
-has its pictures and that Playwright lists every visual test. The darwin set
+visual tests failed that way), so the full macOS run (main push, nightly,
+manual) checks only that every story has its pictures and that Playwright
+lists every visual test. No macOS job runs these checks on a pull request. The darwin set
 that a developer Mac used to draw was removed on 2026-12-02 (issue #494).
 
 - **Draw or redraw them**: the manual workflow
