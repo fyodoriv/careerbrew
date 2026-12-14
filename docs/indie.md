@@ -61,7 +61,7 @@ What an agent sees: ids, states, counts, and `KEEP` / `WATCH` / `PIVOT`. A bet's
 
 Limits to know:
 
-- A week's trend is its total agent-hours (and asks) over its total outcomes. A week with a failed agent-time read shows no hours, never a lower number.
+- The asks trend divides total asks by total outcomes for weeks with at least one day record. A recorded week with zero asks counts. The hours trend divides total hours by total outcomes for weeks with measured hours, including weeks with only adapter hours. A failed agent-time read leaves the week’s hours unknown.
 - An outcome counts for the week its commit landed, even when no hours were recorded for that bet. Record hours every day (`careerbrew indie end`) or the cost per outcome reads too low.
 - A measure command that exits with an error records no reading.
 - careerbrew's own bet reads its metric with `careerbrew telemetry users --days 28`: distinct public installs active in the last 28 days, from PostHog (issue #365). Save it with `careerbrew indie bet careerbrew --measure 'careerbrew telemetry users --days 28'` after you set the read key once: `careerbrew secret set posthog_personal_key` (a PostHog personal API key with scope `query:read`). Corporate use never reaches PostHog, so this number never includes it.
