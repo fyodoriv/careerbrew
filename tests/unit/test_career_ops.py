@@ -587,9 +587,10 @@ def test_ops_action_metadata_matches_the_frozen_successor(tmp_path, monkeypatch)
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
     fixtures = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
     current = json.loads((fixtures / "actions-reference-ops-install-v16.json").read_text())
-    assert json.loads(json.dumps(actions.catalog())) == current
     previous = json.loads((fixtures / "actions-reference-proof-store-v15.json").read_text())
     changed = [after["name"] for before, after in zip(previous, current, strict=True) if before != after]
     assert changed == ["ops.install", "ops.mode"]
     install = next(action for action in current if action["name"] == "ops.install")
     assert "Chromium" in install["confirm"] and "a few minutes" in install["confirm"]
+    latest = json.loads((fixtures / "actions-reference-project-status-v17.json").read_text())
+    assert json.loads(json.dumps(actions.catalog())) == latest

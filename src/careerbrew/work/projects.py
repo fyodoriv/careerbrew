@@ -14,9 +14,9 @@ Record: `<data root>/work/projects.yaml` (encrypted at rest like every data file
       links: [<name>]          # related projects
       proposed: [{kind, ref, title, parent, via}]  # sources research or the memory file found; the inbox asks (issue #147)
       archived_at: ISO UTC     # set by `work project archive` or `deactivate`: not watched, never stale (issue #172)
-      status: active | inactive  # default active; inactive refuses session opens (issue #520)
+      status: active | inactive  # written on a status change (unset: active); inactive refuses session opens (issue #520)
       status_reason: one line  # why the project is inactive ("archived" for `archive`); business data
-      status_since: YYYY-MM-DD # when the project entered its current status (legacy records: archived_at or created_at)
+      status_since: YYYY-MM-DD # when the project entered its current status (unset status: archived_at or created_at)
       updates: [{at: ISO UTC, kind, text}]  # the last UPDATES_KEPT changes an agent saw, newest last (issue #172)
       kind: prep               # optional: it prepares the owner for an event; done only after its readiness gate (issue #276)
       event_on: YYYY-MM-DD     # a prep project's event day: that day's plan starts with its open gates
@@ -250,8 +250,7 @@ def overlaps_inactive(name: str, parent: str) -> bool:
 
 
 def new_record(stale_after: str | int = DEFAULT_STALE_DAYS) -> dict[str, Any]:
-    created_at = _now().isoformat(timespec="seconds")
-    return {"incarnation_id": uuid.uuid4().hex, "created_at": created_at, "status": "active", "status_reason": "", "status_since": created_at[:10], "memory": "", "stale_after_days": parse_days(stale_after), "sources": [], "tasks": []}
+    return {"incarnation_id": uuid.uuid4().hex, "created_at": _now().isoformat(timespec="seconds"), "memory": "", "stale_after_days": parse_days(stale_after), "sources": [], "tasks": []}
 
 
 def session_record(name: str) -> tuple[dict[str, Any], dict[str, Any], bool]:
