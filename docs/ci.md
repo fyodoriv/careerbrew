@@ -24,6 +24,7 @@ run replaces an older one. Nightly runs have a separate group.
 | `gate (ubuntu-24.04)` | `ubuntu-24.04` | green when all six parts of the Linux gate passed (see "Parallel parts") |
 | `gate (macos-15)` | `ubuntu-24.04` | aggregates the macOS smoke on ready PRs or all four macOS parts on full runs |
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
+| `release-on-need` | `ubuntu-24.04` | after a green `CI` or `public-readiness` run on `main` (or manual dispatch): tags `vX.Y.Z` and publishes a GitHub Release when a `feat`/`fix`/`perf`/breaking commit landed since the last `v*` tag (see "Automatic releases") |
 
 ## Parallel parts
 
@@ -107,6 +108,24 @@ The lesson of a change goes in the pull request body (Predicted / Observed /
 Lesson). Do not add a file to the learnings folder under `docs/`: the public
 tree leaves that folder out, so `public-readiness` fails that pull request.
 
+### Wait for a change in an upstream repository
+
+Run `scripts/watch-upstream.py OWNER/REPO --timeout 1800 --interval 60`
+with an authenticated GitHub CLI. Both options take seconds. The first poll
+sets a silent baseline. After that, the helper prints one line per observed
+change to the default branch head or the update time of an open or closed
+issue. A new issue also prints a line. Pull requests are excluded.
+
+```text
+example/core head main 0123456789abcdef0123456789abcdef01234567
+example/core issue #4 2026-01-02T10:00:00Z
+```
+
+The watcher reads all issue pages. Several edits to one issue between polls
+appear as one update. The timeout includes API calls and sleeps. Expiry
+exits with status 0. A rate limit prints a notice to stderr and delays the
+next poll by at least five minutes. Other read failures exit with status 1.
+
 ## Tests run on hosted CI only
 
 The `hooks/block-local-tests.sh` hook (Claude Code PreToolUse on Bash,
@@ -142,6 +161,41 @@ Only the first one is green. A green run for an older commit never counts.
 `CHECKUP_LOCAL_GATE=1 scripts/checkup.sh` runs the full gate on this machine
 instead.
 
+## Automatic releases
+
+[`.github/workflows/release-on-need.yml`](../.github/workflows/release-on-need.yml)
+releases careerbrew when a green push to `main` needs one (issue #870). It runs
+on `workflow_run` (`completed`) of `CI` and `public-readiness` on `main`, and on
+manual `workflow_dispatch`. One concurrency group (`release-on-need-<repo>`, no
+cancel-in-progress) serializes runs so two releases never race.
+
+Two gates run before anything is tagged; either one not passing exits 0 with a
+notice:
+
+1. **Safe gate** (`scripts/release-on-need.py gate`): the `CI` push run on the
+   head SHA succeeded, that SHA is still `origin/main`, and every required check
+   from branch protection (read live, defaulting to `gate (ubuntu-24.04)`,
+   `gate (macos-15)` and `public-readiness`) plus every other check run on that
+   SHA completed with no failure or cancellation. A still-running check is polled
+   for up to 3 minutes, so a late `public-readiness` run still releases.
+2. **Need gate** (`scripts/release-on-need.py plan`): since the highest reachable
+   `vX.Y.Z` tag, at least one commit is `feat`, `fix`, `perf`, or breaking (`!`
+   or a `BREAKING CHANGE:` / `BREAKING-CHANGE:` footer). Breaking bumps minor
+   while `0.x` and major from `1.0.0`; `feat` bumps minor; `fix` and `perf` bump
+   patch. When `pyproject.toml` already holds a higher untagged version (from
+   `scripts/release.sh <x.y.z>`), that version is tagged without a second bump.
+
+The publish job runs `scripts/public-readiness.sh --released --tree <sha>` on the
+release commit and scans the notes with `careerbrew privacy scan --file` and
+`gitleaks stdin --ignore-gitleaks-allow`. Only then does it create an annotated
+tag `vX.Y.Z` (as `github-actions[bot]`) and a GitHub Release built from commit
+subjects only. It never commits to `main`. If `main` moved or the release already
+exists, it exits 0 with a notice.
+
+Permissions: workflow-level `actions: read`, `checks: read`, `contents: read`;
+only the `release` job gets `contents: write` so it can push the tag and create
+the release with `GITHUB_TOKEN`. No repository secret is used.
+
 ## Safety rules
 
 Keep every rule when you change a workflow.
@@ -149,7 +203,7 @@ Keep every rule when you change a workflow.
 - Use only the standard runners `ubuntu-24.04` and `macos-15`. Never a larger runner.
 - Use no repository secret.
 - Never use the `pull_request_target` trigger. A fork pull request must get a read-only token.
-- Keep `permissions: contents: read`.
+- Keep workflow-level `permissions` read-only (`contents: read`, plus `actions: read` and `checks: read` where a gate reads runs). Only a job that publishes a release or files a drift issue gets the one write scope it needs (`contents: write` on `release-on-need`, `issues: write` on `career-ops drift`).
 - Upload no artifact. A log or a trace would be a public download. One
   exception: `migration-measure.yml` uploads the four content-free migration
   records of each step, and nothing else (see "Batched migration measurement";
