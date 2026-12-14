@@ -410,7 +410,7 @@ fn work_session_ask_errors_match_python() {
 /// Saved asks of sess-1 (`questions.qid("session:sess-1", text)`) in
 /// carried days, as `questions.save` writes them: an open one two days back,
 /// a closed one three days back, and a closed one today.
-const CARRIED: &[(&str, &str)] = &[
+const CARRIED_ASKS: &[(&str, &str)] = &[
     (".plaintext", ""),
     (
         "day/work-2026-11-18.json",
@@ -478,7 +478,7 @@ fn work_session_ask_saves_a_repeated_question_like_python() {
     let carried = prepare_setup(&Setup {
         id: "ask-carried",
         cli: OPEN,
-        files: CARRIED,
+        files: CARRIED_ASKS,
     });
     for (label, argv) in [
         (
@@ -530,7 +530,7 @@ fn the_repeat_ask_comparison_detects_a_wrong_home_day() {
     let home = prepare_setup(&Setup {
         id: "ask-repeat-control",
         cli: OPEN,
-        files: CARRIED,
+        files: CARRIED_ASKS,
     });
     let argv = &[
         "work",
