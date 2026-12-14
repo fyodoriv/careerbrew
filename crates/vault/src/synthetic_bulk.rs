@@ -215,7 +215,7 @@ pub(crate) fn run(cases: &mut Vec<Value>, data_root: &Path) -> Result<(), String
         let checkout = root.join("learn/synthetic/replay/7");
         plain_file(&checkout.join(".git/HEAD"), "ref: refs/heads/main\n")?;
         plain_file(&checkout.join("code.py"), "value = 1\n")?;
-        for folder in ["logs", "out", ".edit", "plugins"] {
+        for folder in ["logs", "out", ".edit", "plugins", "career-ops"] {
             plain_file(&root.join(folder).join("plain.txt"), PLAIN)?;
         }
         plain_file(&root.join("work/ignored.lock"), PLAIN)?;

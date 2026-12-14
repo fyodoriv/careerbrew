@@ -34,7 +34,7 @@ fn rust_23_registers_the_release_candidate_and_effective_inputs() {
     let floors = std::fs::read_to_string(manifest.join("src/noise_floor.rs")).unwrap();
     assert_eq!(floors.matches("step: \"rust-23\"").count(), 2);
     let compare = std::fs::read_to_string(manifest.join("src/rust23.rs")).unwrap();
-    assert!(compare.contains("const FLOAT_LEAVES: usize = 12;"));
+    assert!(compare.contains("const FLOAT_LEAVES: usize = 8;"));
 }
 
 #[test]
@@ -73,7 +73,7 @@ fn rust_23_verify_and_write_controls_share_identity() {
         serde_json::from_slice(&std::fs::read(&verified).unwrap()).unwrap();
     assert_eq!(record["case_count"], 10);
     assert_eq!(record["passed_count"], 10);
-    assert_eq!(record["float_leaves"], 12);
+    assert_eq!(record["float_leaves"], 8);
     assert_eq!(record["violations"]["contract"], 0);
     assert_eq!(record["violations"]["privacy"], 0);
     assert!(record["cases"].as_array().unwrap().iter().all(|case| {
