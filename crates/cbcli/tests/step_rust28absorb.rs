@@ -320,3 +320,27 @@ fn work_project_absorb_links_files_and_repos_natively() {
         "absorb a bracketed host",
     );
 }
+
+/// #697: on a terminal the console script captures the binary's output, so
+/// the binary must read `CAREERBREW_NATIVE_STDOUT_TTY`. A tracker key is
+/// read on a terminal (here: no connector, so Python notes the error), never
+/// stored as "ref only"; a task id is still served natively.
+#[test]
+fn work_project_absorb_on_a_terminal_through_the_console_script() {
+    strict(NOW);
+    let h = saved_home("rust28absorb-tty");
+    let read = ["work", "project", "absorb", "ABC-7"];
+    assert_refused_tty(&h, &read, "absorb a tracker key on a terminal");
+    assert_console_tty(&h, &read, "absorb a tracker key on a terminal");
+    let want = observe_tty(&h, &read, &Side::Python);
+    assert!(
+        !want.stdout.contains("reading business data is off"),
+        "{}",
+        want.stdout
+    );
+    assert_same_tty(
+        &h,
+        &["work", "project", "absorb", "alpha", "t001"],
+        "absorb a task on a terminal",
+    );
+}
