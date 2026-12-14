@@ -187,6 +187,11 @@ Run every command from the repo root.
 
 ## Gotchas
 
+When adding a console script to `pyproject.toml`, assign its name in
+`docs/plans/2026-11-17-rust-embedded-sites.csv` (#357). Stage both files.
+Run `cargo xtask migration inventory --check` before pushing. Use
+`cargo xtask migration inventory --sites-list` to locate an unassigned entry.
+
 - Draft PRs run Linux only. Mark ready to get macOS. Use one manual repro run per branch.
 
 The synthetic storage signal fixture may read back SA_NOCLDWAIT along with
