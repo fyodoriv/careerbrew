@@ -53,6 +53,27 @@ def _list(v: str) -> list[str]:
     return [x.strip() for x in v.split(",") if x.strip()]
 
 
+JOB_DRILL_AREAS = ("coding", "system-design", "behavioral")
+JOB_FUNNEL = ("applied", "screen", "onsite", "offer")
+
+
+def _weakest_first(raw: str) -> list[str]:
+    areas = _list(raw)
+    if any(area not in JOB_DRILL_AREAS for area in areas) or len(set(areas)) != len(areas):
+        raise ValueError("rank coding, system-design or behavioral once each, weakest first")
+    return areas
+
+
+def _last_funnel(raw: str) -> list[int]:
+    counts = raw.split(",")
+    if len(counts) != len(JOB_FUNNEL) or not all(re.fullmatch(r"[0-9]{1,9}", count.strip()) for count in counts):
+        raise ValueError("give four counts of up to nine digits: applied, screen, onsite, offer")
+    values = [int(count) for count in counts]
+    if values != sorted(values, reverse=True):
+        raise ValueError("each stage count must be at most the previous count")
+    return values
+
+
 def _email(v: str) -> str:
     if v and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", v):
         raise ValueError("use an email address, or empty")
@@ -191,6 +212,8 @@ SESSION_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 # key: (default, parser, help)
 DEFAULTS: dict[str, tuple[Any, Any, str]] = {
+    "jobs_weakest_first": ([], _weakest_first, "drill areas in priority order: coding, system-design, behavioral (comma-separated)"),
+    "jobs_last_funnel": ([], _last_funnel, "last search counts in order: applied, screen, onsite, offer (comma-separated)"),
     "ladder": ("generic-swe", _text, "promotion ladder id (a company plugin sets its own)"),
     "target_level": ("senior", _text, "the level you are working toward, a level of the ladder"),
     "work_start": ("09:00", _hhmm, "work day start, local time"),
