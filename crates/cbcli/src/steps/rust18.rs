@@ -921,7 +921,7 @@ fn emit_counts(ctx: &Ctx, event: &str, texts: &[(&str, &str)], counts: &[(&str, 
 
 // ---------- work standup ----------
 //
-// Rebuild saved reports for non-terminal callers. Input transactions and
+// Build reports for non-terminal callers. Inputs outside the JSON subset and
 // cases that could display business text stay with Python.
 
 /// `standup.CSS`, byte for byte.
@@ -1235,22 +1235,39 @@ fn work_standup(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn standup_report(args: &Parsed, ctx: &Ctx) -> Option<(String, i32)> {
-    // Inputs, and a terminal (titles may show), go to Python. (A `-` value
-    // never reaches here: the shared parser sends it to Python.)
-    let inputs = ["rows", "talk", "extra", "proof"]
-        .iter()
-        .any(|k| given(args, k).is_some());
-    if inputs || ctx.terminal() {
+    if ctx.terminal() {
         return None;
     }
+    let mut inputs = serde_json::json!({});
+    for key in ["rows", "talk", "extra", "proof"] {
+        if let Some(name) = given(args, key) {
+            if name.starts_with('~') || !Path::new(name).is_file() {
+                return None;
+            }
+            let text = std::fs::read_to_string(name).ok()?;
+            let data: Value = serde_json::from_str(&text).ok()?;
+            // The reference loader is YAML, even on a JSON file.
+            if careerbrew_setup::value::yaml_read(&text).ok()? != data {
+                return None;
+            }
+            inputs[key] = data;
+        }
+    }
+    let save_notes = ["talk", "extra", "proof"]
+        .iter()
+        .any(|key| inputs.get(*key).is_some());
     let root = ctx.root.to_str()?;
     if !plain_root(root) {
         return None;
     }
     let cfg = standup_cfg(ctx)?;
     let w = standup_window(ctx, &cfg)?;
-    let saved =
-        careerbrew_career::read_json(&ctx.root.join("work/standup.json"), Value::Null).ok()?;
+    let stamp = when::iso_seconds(&py_now(ctx)?);
+    let rows_path = ctx.root.join("work/standup.json");
+    let saved = match inputs.get("rows") {
+        Some(data) => standup::parse_rows(data, &stamp)?,
+        None => careerbrew_career::read_json(&rows_path, Value::Null).ok()?,
+    };
     let rows = saved["rows"].as_array();
     if !saved.is_null() && rows.is_none() {
         return None;
@@ -1264,8 +1281,13 @@ fn standup_report(args: &Parsed, ctx: &Ctx) -> Option<(String, i32)> {
         &cfg,
     )?;
     let notes_path = ctx.root.join("work/standup-notes.json");
-    let notes = careerbrew_career::read_json(&notes_path, Value::Null).ok()?;
-    if std::fs::symlink_metadata(&notes_path).is_ok() {
+    let current = careerbrew_career::read_json(&notes_path, Value::Null).ok()?;
+    let notes = if save_notes {
+        standup::parse_notes(&w.range, &saved, &current, &inputs, &stamp)?
+    } else {
+        current
+    };
+    if save_notes || std::fs::symlink_metadata(&notes_path).is_ok() {
         // Python owns deletion of expired notes. Do not bypass that write.
         if notes["window"] != when::iso(&w.range.start)
             || (!careerbrew_career::truthy(notes.get("talk"))
@@ -1351,10 +1373,32 @@ fn standup_report(args: &Parsed, ctx: &Ctx) -> Option<(String, i32)> {
     html.push("<footer>Made by careerbrew from your local evidence and work feed. It holds business data: keep it on this machine, and delete it when you are done.</footer></main></body></html>".to_owned());
     let html = html.join("\n") + "\n";
 
-    let mut out = format!(
+    let mut out = String::new();
+    let mut note_fields = vec![];
+    if save_notes {
+        let talk = notes["talk"].as_object()?.len();
+        let extra = notes["extra"].as_array()?.len();
+        let checks = notes["proof"].as_object().map_or(0, |p| p.len());
+        let plural = |n: usize| if n == 1 { "" } else { "s" };
+        let proofs = if gated {
+            format!(", {checks} proof check{}", plural(checks))
+        } else {
+            String::new()
+        };
+        out.push_str(&format!("agent notes: {talk} talking point{}, {extra} extra action{}{proofs} (kept until the next standup)\n",plural(talk),plural(extra)));
+        note_fields = vec![
+            ("event", "\"work.standup.notes\"".into()),
+            ("status", "\"ok\"".into()),
+            ("talk", talk.to_string()),
+            ("extra", extra.to_string()),
+            ("gated", gated.to_string()),
+            ("proofs", checks.to_string()),
+        ];
+    }
+    out.push_str(&format!(
         "standup since {} ({}), until {}; compares against the {} standup (standup_window {})\n",
         w.since, w.tz_name, w.until, w.compares, cfg.mode
-    );
+    ));
     let tail = |sep: &str, close: &str| {
         if updated.is_empty() {
             String::new()
@@ -1396,11 +1440,38 @@ fn standup_report(args: &Parsed, ctx: &Ctx) -> Option<(String, i32)> {
         out.push('\n');
     }
 
-    // Every check has passed: the writes Python makes, in its order.
+    let mut row_fields = vec![];
+    if inputs.get("rows").is_some() {
+        row_fields = vec![
+            ("event", "\"work.standup.rows\"".into()),
+            ("status", "\"ok\"".into()),
+            ("rows", rows?.len().to_string()),
+            ("groups", saved["groups"].as_array()?.len().to_string()),
+        ];
+    }
+    for path in [&rows_path, &notes_path] {
+        if std::fs::symlink_metadata(path).is_ok_and(|m| !m.is_file()) {
+            return None;
+        }
+    }
     for dir in ["work", "work/feed", "out"] {
         std::fs::create_dir_all(ctx.root.join(dir)).ok()?;
     }
-    std::fs::write(&page, html).ok()?;
+    // After a successful save, never restart the transaction in Python.
+    for (path, value, fields) in [
+        (&rows_path, &saved, row_fields),
+        (&notes_path, &notes, note_fields),
+    ] {
+        if !fields.is_empty() {
+            if careerbrew_career::write_json(path, value).is_err() {
+                return Some(("error: could not save standup data\n".into(), 1));
+            }
+            standup_emit(ctx, fields);
+        }
+    }
+    if std::fs::write(&page, html).is_err() {
+        return Some(("error: could not write standup page\n".into(), 1));
+    }
     standup_emit(
         ctx,
         vec![

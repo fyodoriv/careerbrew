@@ -2986,9 +2986,10 @@ Anchor: the US-65 and US-95 input contracts (2026).
 The existing native route now rebuilds standup pages from saved rows,
 evidence, feed events and current notes. It checks every proof on each
 build. The page keeps the Python styles. The CLI sends counts and failure
-reasons to agents, with no row titles or quotes. Python still handles new
-input transactions, terminal output, expired notes, offset changes and
-unsupported records. This does not retire Python or change the route list.
+reasons to agents, with no row titles or quotes. JSON files for rows, talking points, extra actions and proof checks are
+validated before saving either record. Python still handles stdin, non-JSON
+input, terminal output, expired-note cleanup, offset changes and unsupported
+records. This does not retire Python or change the route list.
 
 ### rust-19: Port job search, interview prep and public research
 

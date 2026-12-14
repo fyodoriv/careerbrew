@@ -529,11 +529,77 @@ fn work_standup_saved_work_and_input_fallback() {
         files: &[ZONE, PLAIN, ("rows.json", "[]")],
     });
     let file = input.data.join("rows.json").display().to_string();
-    refused(
+    same(
         &input,
         &["work", "standup", "--rows", &file],
         "work.standup --rows",
     );
+}
+
+#[test]
+fn standup_json_inputs_save_one_report() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-fresh",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "rows.json",
+                r#"[{"title":"Rollout","owner":"me","key":"syn-12"}]"#,
+            ),
+            (
+                "talk.json",
+                r#"{"Rollout":["Shipped <today>","Next: review"]}"#,
+            ),
+            (
+                "extra.json",
+                r#"[{"title":"Checked status","kind":"call","at":"2026-11-20T08:15","row":"Rollout"}]"#,
+            ),
+            (
+                "proof.json",
+                r#"{"Rollout":{"verdict":"pass","proofs":[{"source":"git","url":"https://example.com/12","quote":"merged","checked_at":"2026-11-20T08:45"}]}}"#,
+            ),
+            ("bad.json", r#"{"Unknown":"Do not write"}"#),
+        ],
+    });
+    let file = |name: &str| home.data.join(name).display().to_string();
+    let args = &[
+        "work",
+        "standup",
+        "--rows",
+        &file("rows.json"),
+        "--talk",
+        &file("talk.json"),
+        "--extra",
+        &file("extra.json"),
+        "--proof",
+        &file("proof.json"),
+    ];
+    same(
+        &home,
+        args,
+        "standup saves normalized rows, notes, page and events",
+    );
+    let html = std::fs::read_to_string(home.data.join("out/standup.html")).unwrap();
+    assert!(html.contains("Shipped &lt;today&gt;"));
+    assert!(html.contains("Checked status"));
+    assert!(html.contains("merged"));
+    assert_refused(
+        &home,
+        &[
+            "work",
+            "standup",
+            "--rows",
+            &file("rows.json"),
+            "--talk",
+            &file("bad.json"),
+        ],
+        "invalid note",
+    );
+    assert!(!home.data.join("work/standup.json").exists());
+    assert!(!home.data.join("work/standup-notes.json").exists());
 }
 
 #[test]

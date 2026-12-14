@@ -871,3 +871,166 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
     }
     Some(report)
 }
+
+/// Normalize the input in memory. The CLI checks the whole report before
+/// saving either record. Invalid inputs go to Python for its diagnostics.
+pub fn parse_rows(data: &Value, stamp: &str) -> Option<Value> {
+    use serde_json::json;
+    let rows = if data.is_array() {
+        data.as_array()?
+    } else {
+        data["rows"].as_array()?
+    };
+    if rows.len() > 300 {
+        return None;
+    }
+    let groups = list(&data["groups"])?;
+    let key = Regex::new(r"^[A-Za-z][A-Za-z0-9]+-\d+$").ok()?;
+    let normalize = |v: &Value, group: bool| -> Option<Value> {
+        let target = Target::new(v, String::new(), &key)?;
+        let mut repos = words(&v["repos"])?;
+        repos.extend(words(&v["repo"])?);
+        let mut out = json!({"project":project(&v["project"]),"keys":target.keys,"repos":repos,"aliases":words(&v["aliases"])?});
+        if group {
+            out["label"] = clean(v["label"].as_str()?, 60).into();
+            out["never_rows"] = match v.get("never_rows") {
+                None => false,
+                Some(x) => x.as_bool()?,
+            }
+            .into();
+        } else {
+            out["title"] = clean(v["title"].as_str()?, 200).into();
+            out["status"] = clean(field(&v["status"])?, 60).into();
+            out["owner"] = clean(field(&v["owner"])?, 120).into();
+            out["mine"] = match v.get("mine") {
+                None => false,
+                Some(x) => x.as_bool()?,
+            }
+            .into();
+            let url = clean(field(&v["url"])?, 500);
+            out["url"] = if http(&url) { url } else { String::new() }.into();
+        }
+        Some(out)
+    };
+    let rows = rows
+        .iter()
+        .map(|v| normalize(v, false))
+        .collect::<Option<Vec<_>>>()?;
+    let groups = groups
+        .iter()
+        .map(|v| normalize(v, true))
+        .collect::<Option<Vec<_>>>()?;
+    let prefixes = words(&data["ticket_projects"])?
+        .into_iter()
+        .map(|p| p.to_ascii_uppercase())
+        .collect::<Vec<_>>();
+    Some(json!({"rows":rows,"groups":groups,"ticket_projects":prefixes,"saved_at":stamp}))
+}
+
+fn parse_talk(value: &Value) -> Option<Value> {
+    let points = if value.is_string() {
+        std::slice::from_ref(value)
+    } else {
+        value.as_array()?
+    };
+    if !(1..=5).contains(&points.len()) {
+        return None;
+    }
+    let mut out = vec![];
+    for point in points {
+        let s = clean(point.as_str()?, 201);
+        if s.is_empty() || s.chars().count() > 200 {
+            return None;
+        }
+        out.push(s);
+    }
+    if value.is_string() {
+        Some(out.pop()?.into())
+    } else {
+        Some(out.into())
+    }
+}
+
+fn parse_check(value: &Value) -> Option<Value> {
+    use serde_json::json;
+    let verdict = clean(value["verdict"].as_str()?, 10).to_lowercase();
+    if !matches!(verdict.as_str(), "pass" | "fail") {
+        return None;
+    }
+    let mut proofs = vec![];
+    for p in list(&value["proofs"])? {
+        p.as_object()?;
+        if proofs.len() == 20 {
+            return None;
+        }
+        proofs.push(json!({"source":clean(field(&p["source"])?,60),"url":clean(field(&p["url"])?,500),"checked_at":clean(field(&p["checked_at"])?,40),"quote":clean(field(&p["quote"])?,500)}));
+    }
+    Some(json!({"verdict":verdict,"proofs":proofs,"reason":clean(field(&value["reason"])?,300)}))
+}
+
+pub fn parse_notes(
+    w: &Window,
+    saved: &Value,
+    current: &Value,
+    inputs: &Value,
+    stamp: &str,
+) -> Option<Value> {
+    use serde_json::json;
+    let titles = saved["rows"]
+        .as_array()?
+        .iter()
+        .map(|r| Some(clean(r["title"].as_str()?, 200)))
+        .collect::<Option<BTreeSet<_>>>()?;
+    let mut out =
+        json!({"window":when::iso(&w.start),"talk":{},"extra":[],"proof":null,"saved_at":stamp});
+    if current["window"] == out["window"] {
+        for key in ["talk", "extra", "proof"] {
+            if !current[key].is_null() {
+                out[key] = current[key].clone();
+            }
+        }
+    }
+    for key in ["talk", "proof"] {
+        if let Some(data) = inputs.get(key) {
+            let mut map = serde_json::Map::new();
+            for (name, value) in data.as_object()? {
+                let title = clean(name, 200);
+                if !titles.contains(&title) || map.contains_key(&title) {
+                    return None;
+                }
+                map.insert(
+                    title,
+                    if key == "talk" {
+                        parse_talk(value)?
+                    } else {
+                        parse_check(value)?
+                    },
+                );
+            }
+            out[key] = map.into();
+        }
+    }
+    if let Some(data) = inputs.get("extra") {
+        let mut extras = vec![];
+        for x in data.get("extra").unwrap_or(data).as_array()? {
+            let title = clean(x["title"].as_str()?, 200);
+            let kind = clean(x["kind"].as_str()?, 30).to_lowercase();
+            let at = w.time(x["at"].as_str()?)?;
+            let row = clean(field(&x["row"])?, 200);
+            let url = clean(field(&x["url"])?, 500);
+            if title.is_empty()
+                || kind.is_empty()
+                || at < w.start
+                || at > w.end
+                || extras.len() == 200
+                || (truthy(x.get("row")) && !titles.contains(&row))
+            {
+                return None;
+            }
+            let url = if http(&url) { url } else { String::new() };
+            extras.push(json!({"title":title,"kind":kind,"at":when::iso(&at),"row":row,"url":url}));
+        }
+        out["extra"] = extras.into();
+    }
+    Some(out)
+}
