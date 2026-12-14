@@ -328,6 +328,34 @@ def test_hours_that_are_not_a_finite_number_are_left_out():
     assert not any("nan" in (a.get("why") or "") for a in center.build(TODAY)["next"])
 
 
+def _log(total: int, start: str = "2026-11-30") -> None:
+    """Log whole hours from the search start, 13 h a day (one row holds 16 h at most)."""
+    search.start(start)
+    for i in range(0, total, 13):
+        search.log_hours(min(13, total - i), "apply", date.fromordinal(date.fromisoformat(start).toordinal() + i // 13).isoformat())
+
+
+def test_the_used_share_is_a_share_of_the_target_beside_it():
+    _log(39)
+    got = center.build(TODAY)["hours"]
+    assert (got["total"], got["target_total"]) == (39.0, 78.0)
+    assert got["used_pct"] == 50.0, "39 h of a 78 h target is half, not 16.7% (the share of the last search's 234 h; issue 826)"
+
+
+def test_the_used_share_follows_the_saved_plans_target():
+    _switch("2026-12-02", {"version": 1, "weeks": [{"week": 1, "date": "2026-12-07", "hours": 12}, {"week": 2, "date": "2026-12-14", "hours": 8}]})
+    _log(5)
+    got = center.build(TODAY)["hours"]
+    assert (got["total"], got["target_total"], got["used_pct"]) == (5.0, 20.0, 25.0), "the page shows the plan's 20 h target, so the share is of 20 h"
+
+
+def test_a_target_of_zero_hours_shows_no_used_share():
+    _switch("2026-12-02", {"version": 1, "weeks": [{"week": 1, "date": "2026-12-07", "hours": 0}]})
+    _log(5)
+    got = center.build(TODAY)["hours"]
+    assert got["target_total"] == 0.0 and got["used_pct"] is None, "no share of nothing: the page then shows the target alone"
+
+
 def _plan_on(day: date) -> dict:
     got = center.switch(day)
     assert got is not None
