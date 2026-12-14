@@ -52,7 +52,10 @@ fn workspace(base: &Path, name: &str) -> Result<Ctx> {
     std::env::set_var("CAREERBREW_TEST_OWNER", "1");
     std::env::set_var("TZ", "UTC");
     write_yaml(&root, "settings.yaml", &json!({"timezone": "UTC"}))?;
-    let seams = Seams::synthetic(&repo)?;
+    let mut seams = Seams::synthetic(&repo)?;
+    // The rust-21 negative control: the shipped teacher code reads no
+    // environment for it; only this synthetic driver does.
+    seams.plant_utc_day = std::env::var("CAREERBREW_RUST21_PLANT_UTC").as_deref() == Ok("1");
     Ctx::from_env(&repo, seams)
 }
 

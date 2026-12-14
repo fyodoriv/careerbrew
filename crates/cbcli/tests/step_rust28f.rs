@@ -292,6 +292,12 @@ fn a_saved_job_switch_plan_refuses() {
         "metric switch plan",
     );
     refused(&plan, &["jobs", "week", "--json"], "week switch plan");
+    refused(&plan, &["jobs", "plan", "--json"], "dated strategy plan");
+    let prefs = home(
+        "rust28f-prefs",
+        &[ZONE, PLAIN, SETTINGS, ("jobs/preferences-2027.yaml", "{}")],
+    );
+    refused(&prefs, &["jobs", "plan", "--json"], "strategy preferences");
     let other = home(
         "rust28f-other-report",
         &[
@@ -302,4 +308,55 @@ fn a_saved_job_switch_plan_refuses() {
         ],
     );
     every_metric(&other, "metric other report");
+}
+
+const LEGAL_APPS: (&str, &str) = (
+    "jobs/applications.jsonl",
+    "{\"company\": \"Acme\", \"tier\": \"target\", \"stage\": \"applied\", \"at\": \"2026-10-07T09:00:00+00:00\"}\n\
+     {\"company\": \"Acme Inc.\", \"tier\": \"target\", \"stage\": \"screen\", \"at\": \"2026-10-20T09:00:00+00:00\"}\n\
+     {\"company\": \"  ACME,  LLC. \", \"tier\": \"target\", \"stage\": \"onsite\", \"at\": \"2026-10-27T09:00:00+00:00\"}\n\
+     {\"company\": \"Inc\", \"tier\": \"target\", \"stage\": \"applied\", \"at\": \"2026-10-08T09:00:00+00:00\"}\n\
+     {\"company\": \"Bco\", \"tier\": \"target\", \"stage\": \"applied\", \"at\": \"2026-10-08T09:00:00+00:00\"}\n\
+     {\"company\": \"B, Co, Ltd\", \"tier\": \"target\", \"stage\": \"screen\", \"at\": \"2026-10-09T09:00:00+00:00\"}\n",
+);
+
+const TRACKER: &str = "| # | Date | Company | Role | Score | Status | PDF | Report | Notes |\n\
+     |---|---|---|---|---|---|---|---|---|\n\
+     | 1 | 2026-10-06 | Example Shop | Staff | 4.6/5 | Applied | x | - | synthetic |\n";
+
+#[test]
+fn one_company_under_every_legal_form_matches_python() {
+    // Issue 715: "Acme" and "Acme Inc." are one company in the funnel (`strategy.company_key`).
+    strict(NOW);
+    let h = home("rust28f-legal", &[ZONE, PLAIN, SETTINGS, LEGAL_APPS]);
+    every_metric(&h, "metric legal forms");
+    same(&h, &["jobs", "week", "--json"], "week legal forms");
+}
+
+#[test]
+fn a_career_ops_tracker_refuses() {
+    // Issue 715: the career-ops tracker joins the funnel; reading it stays Python.
+    strict(NOW);
+    let data = home(
+        "rust28f-tracker",
+        &[
+            ZONE,
+            PLAIN,
+            SETTINGS,
+            ("career-ops/data/applications.md", TRACKER),
+        ],
+    );
+    let root = home(
+        "rust28f-tracker-root",
+        &[
+            ZONE,
+            PLAIN,
+            SETTINGS,
+            ("career-ops/applications.md", TRACKER),
+        ],
+    );
+    for h in [&data, &root] {
+        refused(h, &["jobs", "metric", "hours-total"], "metric tracker");
+        refused(h, &["jobs", "week", "--json"], "week tracker");
+    }
 }

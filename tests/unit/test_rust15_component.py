@@ -159,6 +159,11 @@ def test_workday_records_questions_stages_and_sessions_match_python(candidate, t
         assert legacy["legacy_end"]["exit"] == {"int": "0"} and legacy["legacy_loops"] == ["new"]
         assert legacy["quiet_open"] == {"id": "resumed", "brief": "prior private handoff", "brief_status": ""}
         assert legacy["quiet_reused"] == "prior private handoff"
+        assert legacy["shown_open_json"]["value"]["brief"] == "prior private handoff"
+        assert "project handoff: prior private handoff" in legacy["shown_open"]["stdout"]
+        (visible_session,) = legacy["shown_list_json"]["value"]["sessions"]
+        assert visible_session["project"] == "billing" and visible_session["handoff"] == "visible synthetic handoff"
+        assert "handoff: visible synthetic handoff" in legacy["shown_list"]["stdout"]
         assert legacy["quiet_receipt"] is True and legacy["quiet_reuse_writes"] == {"int": "0"}
         answers.append(done.stdout)
     assert answers[0] == answers[1]
