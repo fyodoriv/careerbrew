@@ -171,7 +171,7 @@ def test_evaluate_checks_passes_when_required_checks_are_green_and_allows_skippe
 @pytest.mark.parametrize(
     "runs",
     [
-        _green_runs()[:-1] + _green_runs()[:2],
+        [r for r in _green_runs() if r["name"] != "public-readiness"],
         _green_runs()[:2] + [_check("public-readiness", status="queued", conclusion=None, run_id=3)],
         _green_runs()[:2] + [_check("public-readiness", status="in_progress", conclusion=None, run_id=3)],
         _green_runs() + [_check("extra-check", status="in_progress", conclusion=None, run_id=6)],
@@ -274,7 +274,7 @@ def test_plan_cli_on_a_scratch_repo_releases_once_then_says_nothing_to_release(h
 
 def _fake_gh_gate(tmp_path: Path, checks: list[dict], ci_conclusion: str = "success") -> dict[str, str]:
     tools = tmp_path / "bin"
-    tools.mkdir(exist_ok=True)
+    tools.mkdir(parents=True, exist_ok=True)
     ci = json.dumps({"workflow_runs": [{"id": 5, "status": "completed", "conclusion": ci_conclusion}]})
     protection = json.dumps({"required_status_checks": {"checks": [{"context": name} for name in ron.DEFAULT_REQUIRED_CHECKS]}})
     lines = "\n".join(json.dumps(c) for c in checks)
