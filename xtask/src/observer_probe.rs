@@ -985,17 +985,8 @@ else:
             root.join("exporter.py"),
         )
         .unwrap();
-        let python = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .join(".venv/bin/python");
-        let cli = root.join("unit-transport");
-        fs::write(
-            &cli,
-            format!("#!{}\n{}", python.display(), CONTROLLER_TRANSPORT),
-        )
-        .unwrap();
-        fs::set_permissions(&cli, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::write(root.join("unit-transport"), CONTROLLER_TRANSPORT).unwrap();
+        let cli = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake-docker.sh");
         let docker = Docker {
             endpoint: "unix:///synthetic/docker.sock".into(),
             owned: root.to_owned(),
@@ -1013,6 +1004,17 @@ else:
             image,
         };
         (dir, docker, owner)
+    }
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn transport_runs_with_an_open_script_writer() {
+        let (dir, mut docker, _) = fixture("empty-cp");
+        // Model a fork that inherited the fixture writer before it closed.
+        let _writer = fs::OpenOptions::new()
+            .write(true)
+            .open(dir.path().join("unit-transport"))
+            .unwrap();
+        docker.check_daemon().unwrap();
     }
     #[test]
     fn transport_t01_empty_cp_is_not_complete_evidence() {
