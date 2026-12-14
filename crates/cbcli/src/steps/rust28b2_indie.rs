@@ -359,6 +359,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     if get(&settings, "indie_session_model").is_some()
+        || get(&settings, "indie_red_first").is_some()
         || get(&settings, "indie_session_effort").is_some()
     {
         return None;

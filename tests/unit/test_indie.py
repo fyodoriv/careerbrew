@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from careerbrew import cli, config, indie, machine, runs
+from careerbrew import cli, config, connectors, indie, machine, runs, store
 from careerbrew.work import projects, sessions
 
 NOW = "2026-11-19T10:00+00:00"
@@ -102,6 +102,34 @@ def test_an_active_bet_gets_a_session_and_its_first_unblocked_task():
     top = p["bets"][0]
     assert top["bet"] == "alpha" and top["slot"] and top["next"]["kind"] == "task"
     assert top["next"]["id"] == "open-alpha" and top["next"]["priority"] == "P1"
+
+
+def test_red_first_prefers_owned_open_failure_in_current_repo(apps, home, monkeypatch):
+    _git(apps / "alpha", "remote", "add", "origin", "git@github.com:example/alpha.git")
+    indie.scan()
+    _activate("alpha")
+    store.write_yaml(home / "work" / "connectors.yaml", {"connectors": [{"kind": "github", "token": "env:CB_TEST_GITHUB"}]})
+    monkeypatch.setenv("CB_TEST_GITHUB", "synthetic")
+    monkeypatch.setenv("CAREERBREW_HTTP_FIXTURES", str(Path(__file__).resolve().parents[1] / "fixtures" / "http"))
+    read = connectors.http_json
+    queries = []
+
+    def capture(url, headers, body, **kwargs):
+        queries.append(body["variables"]["filter"])
+        return read(url, headers, body, **kwargs)
+
+    monkeypatch.setattr(connectors, "http_json", capture)
+    assert _plan()["bets"][0]["next"]["kind"] == "task"
+    assert not queries
+    config.set_value("indie_red_first", "true")
+    assert _plan()["bets"][0]["next"] == {"kind": "red_pr", "number": 8, "do": "fix failing checks on PR #8"}
+    assert queries == ["repo:example/alpha is:pr is:open author:@me status:failure sort:created-asc"]
+
+    _git(apps / "alpha", "remote", "set-url", "origin", "https://github.com/example/other.git")
+    assert _plan()["bets"][0]["next"]["id"] == "open-alpha"
+    assert "repo:example/other " in queries[-1]
+    monkeypatch.delenv("CB_TEST_GITHUB")
+    assert _plan()["bets"][0]["next"]["id"] == "open-alpha"
 
 
 def test_the_plan_carries_the_attention_legend_and_no_name_colors():
