@@ -3149,6 +3149,18 @@ decision was `activate`. Fetch the four records with
   **Pivot.** One discrepancy or either ratio above 1.10 blocks rollout
   of the affected capability. Retain Python for incomplete dependencies.
   **Anchor.** [Kalibera and Jones, 2013](https://doi.org/10.1145/2464157.2464160).
+- **Read-only CLI scope (#296).** `teach next` can show a recent repeat
+  before the local budget check and a first lesson or confirmed exercise
+  before any attempts or card reviews. `teach improvements` uses the
+  component rules for validated study histories without private decks or
+  review state. Both keep the existing role and redaction checks.
+  The tutor loads decks once in insertion order for validation, keeping
+  sorted ids for scheduling. The component now queues later goals and
+  includes uncovered interview rounds in study choices. Python and Rust
+  grade independently from the same execution and readability results.
+  Learner code execution, company lookup and persistent day re-planning
+  still need end-to-end verification before switching those writes.
+  The CLI still hands timed JSON, graded drills and owner goal writes to Python.
 
 ### rust-22: Port exercise execution and complexity checks
 

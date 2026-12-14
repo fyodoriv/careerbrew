@@ -440,6 +440,7 @@ dependencies = [
 name = "careerbrew-teacher"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-exercises",
  "careerbrew-policy",
  "careerbrew-projects",
  "careerbrew-setup",
