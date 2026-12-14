@@ -131,7 +131,8 @@ Run these once, on the personal machine, before the first scan.
    - `location.authorized_in`: the countries where you may work without a visa;
    - `location.needs_sponsorship`: `true` only if you need a visa outside them;
    - `compensation.location_flexibility`: `"Remote only, any time zone overlap"`;
-   - `compensation.minimum`: your walk-away number (careerbrew's pay check reads it too).
+   - `compensation.minimum`: your walk-away number. The agent compares each
+     offer with it during the `oferta` mode; careerbrew runs no code check on it.
 7. Run a first scan with `uv run careerbrew ops run scan`, then score the
    results with the `oferta` mode. careerbrew ranks them in the job-switch plan.
    A scan that says `portals.yml not found` means step 5 did not finish.
