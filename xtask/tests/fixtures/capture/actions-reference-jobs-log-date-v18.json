@@ -9058,8 +9058,8 @@
     "flag": null,
     "kind": "text",
     "choices": null,
-    "required": true,
-    "many": false,
+    "required": false,
+    "many": true,
     "help": "arguments passed to the script",
     "default": null
    }

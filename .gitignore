@@ -259,6 +259,7 @@ __pycache__/
 !/xtask/tests/native_dispatch.rs
 !/xtask/tests/fixtures/
 /xtask/tests/fixtures/*
+!/xtask/tests/fixtures/fake-docker.sh
 !/xtask/tests/fixtures/depvec/
 /xtask/tests/fixtures/depvec/*
 !/xtask/tests/fixtures/depvec/driver.py
@@ -305,9 +306,9 @@ __pycache__/
 !/xtask/tests/fixtures/capture/actions-reference-career-ops-v13.json
 !/xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json
 !/xtask/tests/fixtures/capture/actions-reference-proof-store-v15.json
-!/xtask/tests/fixtures/capture/actions-reference-jobs-log-date-v16.json
 !/xtask/tests/fixtures/capture/actions-reference-ops-install-v16.json
-!/xtask/tests/fixtures/capture/actions-reference-jobs-log-date-v17.json
+!/xtask/tests/fixtures/capture/actions-reference-ops-run-args-v17.json
+!/xtask/tests/fixtures/capture/actions-reference-jobs-log-date-v18.json
 !/xtask/tests/fixtures/capture/observer/
 /xtask/tests/fixtures/capture/observer/*
 !/xtask/tests/fixtures/capture/observer/sitecustomize.py
@@ -336,9 +337,9 @@ __pycache__/
 !/xtask/tests/fixtures/capture/http-reference-career-ops-v13.json
 !/xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json
 !/xtask/tests/fixtures/capture/http-reference-proof-store-v15.json
-!/xtask/tests/fixtures/capture/http-reference-jobs-log-date-v16.json
 !/xtask/tests/fixtures/capture/http-reference-ops-install-v16.json
-!/xtask/tests/fixtures/capture/http-reference-jobs-log-date-v17.json
+!/xtask/tests/fixtures/capture/http-reference-ops-run-args-v17.json
+!/xtask/tests/fixtures/capture/http-reference-jobs-log-date-v18.json
 
 !/xtask/tests/capture_data.rs
 !/xtask/tests/capture_data_cli.rs

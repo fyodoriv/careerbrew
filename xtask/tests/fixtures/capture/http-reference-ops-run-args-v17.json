@@ -673,16 +673,6 @@
               "many": false,
               "help": "",
               "default": null
-            },
-            {
-              "name": "date",
-              "flag": "--date",
-              "kind": "text",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "the day the stage happened, YYYY-MM-DD (default today; never a future day)",
-              "default": null
             }
           ],
           "ui": true,
@@ -9061,8 +9051,8 @@
               "flag": null,
               "kind": "text",
               "choices": null,
-              "required": true,
-              "many": false,
+              "required": false,
+              "many": true,
               "help": "arguments passed to the script",
               "default": null
             }
@@ -9492,7 +9482,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "174407",
+      "content-length": "174201",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -10245,16 +10235,6 @@
               "many": false,
               "help": "",
               "default": null
-            },
-            {
-              "name": "date",
-              "flag": "--date",
-              "kind": "text",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "the day the stage happened, YYYY-MM-DD (default today; never a future day)",
-              "default": null
             }
           ],
           "ui": true,
@@ -18633,8 +18613,8 @@
               "flag": null,
               "kind": "text",
               "choices": null,
-              "required": true,
-              "many": false,
+              "required": false,
+              "many": true,
               "help": "arguments passed to the script",
               "default": null
             }
@@ -19064,7 +19044,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "174407",
+      "content-length": "174201",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",

@@ -670,16 +670,6 @@
     "many": false,
     "help": "",
     "default": null
-   },
-   {
-    "name": "date",
-    "flag": "--date",
-    "kind": "text",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "the day the stage happened, YYYY-MM-DD (default today; never a future day)",
-    "default": null
    }
   ],
   "ui": true,
@@ -8973,7 +8963,7 @@
   ],
   "ui": true,
   "terminal_only": null,
-  "confirm": "downloads career-ops and its npm packages (network, about 15 s)",
+  "confirm": "downloads career-ops, its npm packages and a Chromium browser (network, a few minutes)",
   "agent_note": null
  },
  {
@@ -9058,8 +9048,8 @@
     "flag": null,
     "kind": "text",
     "choices": null,
-    "required": true,
-    "many": false,
+    "required": false,
+    "many": true,
     "help": "arguments passed to the script",
     "default": null
    }
@@ -9072,7 +9062,7 @@
  {
   "name": "ops.mode",
   "command": "careerbrew ops mode",
-  "help": "print the prompt file of one career-ops agent mode (oferta, deep, interview-prep, ...) for the agent to follow",
+  "help": "print the prompt path for a career-ops mode or list the prompts for a language",
   "args": [
    {
     "name": "name",
@@ -9088,7 +9078,7 @@
   "ui": true,
   "terminal_only": null,
   "confirm": null,
-  "agent_note": "agents: read the printed mode file and follow it with the career-ops checkout as the working folder; never submit, send or post"
+  "agent_note": "agents: choose the matching prompt if several paths are listed, then follow the prompt with the career-ops checkout as the working folder; never submit, send or post"
  },
  {
   "name": "peer.status",
