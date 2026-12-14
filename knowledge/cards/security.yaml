@@ -39,6 +39,7 @@ cards:
   match:
   - ab28fa5f1e7f
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-17ded5c6bfc2
   question: How does authentication work in web applications?
   answer: 'Authentication proves who a user is: they present credentials such as a password, a passkey
@@ -73,6 +74,44 @@ cards:
   match:
   - 30d02e93fd98
   prompt: 1f344914
+  refreshed: 835056fa
+- id: kb-1bbd84136769
+  question: How should a system store and protect user passwords?
+  answer: Never store passwords in plain text or with fast hashes. Hash each password with a slow, salted
+    algorithm built for passwords, such as Argon2id, bcrypt, or scrypt, compare hashes in constant time,
+    and add rate limiting, breached-password checks, and multi-factor authentication.
+  topic: security
+  tags:
+  - security
+  - passwords
+  - hashing
+  - authentication
+  explanation: "## In plain words\nIf your database leaks, attackers should not be able to recover users'\
+    \ passwords. You store a one-way, deliberately slow fingerprint of each password instead of the password\
+    \ itself. When a user logs in, you compute the fingerprint again and compare.\n\n## How it works\n\
+    - **Hash, do not encrypt:** encryption can be reversed with the key; a hash cannot.\n- **Use a password\
+    \ hashing function:** Argon2id (current first choice), scrypt, or bcrypt. They are slow and, for Argon2\
+    \ and scrypt, memory-hard, which makes guessing billions of passwords expensive.\n- **Salt:** a unique\
+    \ random value per user, stored with the hash, so identical passwords produce different hashes and\
+    \ precomputed tables are useless. The libraries handle this.\n- **Tune the cost** so one hash takes\
+    \ tens to hundreds of milliseconds on your hardware, and raise it over time; rehash on next login.\n\
+    - **Optional pepper:** a secret kept outside the database and mixed in.\n- **Around the hash:** TLS\
+    \ in transit, rate limiting and lockouts, checks against known breached passwords, MFA, and secure\
+    \ reset flows with short-lived single-use tokens.\n\n## Example\n```python\nfrom argon2 import PasswordHasher\
+    \  # pip install argon2-cffi\n\nph = PasswordHasher()\nstored = ph.hash(\"correct horse battery staple\"\
+    )\n\ndef login(attempt: str) -> bool:\n    try:\n        return ph.verify(stored, attempt)\n    except\
+    \ Exception:\n        return False\n\nprint(login(\"correct horse battery staple\"))  # True\nprint(login(\"\
+    wrong\"))                          # False\n```\n\n## Common mistakes\n- Using MD5, SHA-1, or even\
+    \ plain SHA-256: they are far too fast.\n- One global salt for all users.\n- Writing your own crypto\
+    \ instead of using a vetted library.\n- Logging passwords in request logs or error messages.\n\n##\
+    \ In the interview\nSay \"salted, slow, adaptive hash such as Argon2id or bcrypt\" in the first sentence.\
+    \ Then cover the surrounding defences. Follow-ups: why slowness matters (offline brute force), how\
+    \ to migrate old hashes, and password reset security. Mention that delegating to an identity provider\
+    \ is often the best option.\n"
+  match:
+  - '122679650804'
+  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-3f4a3864731b
   question: How would you prepare for and respond to a DDoS attack?
   answer: Prepare by putting a CDN or DDoS protection service and a web application firewall in front,
@@ -110,6 +149,7 @@ cards:
   match:
   - 962dc09ac147
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-b472e61e1f58
   question: What are cookies?
   answer: Cookies are small name-value pairs a server asks the browser to store with Set-Cookie; the browser
@@ -143,6 +183,7 @@ cards:
   match:
   - b472e61e1f58
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-eafe7f162963
   question: What are JWTs (JSON Web Tokens)?
   answer: 'A JWT is a compact, URL-safe token with three base64url parts: a header, a JSON payload of
@@ -214,6 +255,7 @@ cards:
   match:
   - eafe7f162963
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-82aab5c16fa6
   question: What are session tokens?
   answer: A session token is a random, unguessable identifier the server issues after login and the client
@@ -292,6 +334,7 @@ cards:
   match:
   - 82aab5c16fa6
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-453014a6ade6
   question: What are XSS (cross-site scripting) attacks?
   answer: XSS happens when an attacker gets their script to run in another user's browser on your site,
@@ -324,12 +367,13 @@ cards:
   match:
   - a5fac86b68de
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-a57ae0487e1e
-  question: What is a CSRF token, and how does it look in HTML?
+  question: What is a CSRF token, and why can a forged cross-site request not include it?
   answer: A CSRF token is a secret, unpredictable value tied to the user's session that the server puts
     in its forms and checks on every state-changing request. A malicious site can make the browser send
-    cookies but cannot read the token, so its forged requests fail. In HTML it is usually a hidden input
-    field.
+    cookies but cannot read your page, so it cannot learn the token. SameSite cookies add a layer but
+    do not replace it.
   topic: security
   tags:
   - csrf
@@ -358,6 +402,7 @@ cards:
   match:
   - 0afb25849989
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-17b9d8af84a4
   question: What is a man-in-the-middle (MITM) attack?
   answer: In a MITM attack, an attacker secretly sits between two parties, relaying and possibly reading
@@ -390,6 +435,7 @@ cards:
   match:
   - 8b3158193631
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-ed7507250692
   question: What is hashing in cryptography?
   answer: A cryptographic hash function maps any input to a fixed-size digest that is deterministic, fast
@@ -422,6 +468,7 @@ cards:
   match:
   - ed7507250692
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-700bb892c258
   question: What is HTTPS?
   answer: HTTPS is HTTP sent inside a TLS-encrypted connection. It gives confidentiality (others cannot
@@ -492,6 +539,7 @@ cards:
   match:
   - 700bb892c258
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-9a768e3ed383
   question: What is salting in cryptography?
   answer: A salt is a unique random value added to each password before hashing and stored next to the
@@ -563,6 +611,7 @@ cards:
   match:
   - 9a768e3ed383
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-e8885fbb6792
   question: What is the Content Security Policy (CSP) header?
   answer: Content-Security-Policy is an HTTP response header that tells the browser which sources of scripts,
@@ -596,6 +645,7 @@ cards:
   match:
   - b5ac0e987fd8
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-1cfae3def904
   question: What is UI redressing (clickjacking)?
   answer: UI redressing, or clickjacking, tricks a user into clicking something different from what they
@@ -626,3 +676,74 @@ cards:
   match:
   - d78398201a6f
   prompt: 1f344914
+  refreshed: 835056fa
+- id: kb-8a5a230a6704
+  question: Why are passkeys phishing-resistant when passwords plus one-time codes are not?
+  answer: 'A passkey is a FIDO2/WebAuthn key pair: the private key stays on the device, and the browser
+    signs a server challenge only for the exact domain it was registered on. A fake site gets no valid
+    signature, and there is no shared secret to steal or replay. A one-time code can be typed into a phishing
+    page and relayed live.'
+  topic: security
+  tags:
+  - passkeys
+  - webauthn
+  - authentication
+  - phishing
+  explanation: '## In plain words
+
+    With a password and a one-time code, you prove who you are by telling the site a secret. Anyone who
+    tricks you into telling them, on a look-alike site, can repeat it. With a passkey you never tell anyone
+    a secret. Your device proves it holds a private key by signing a fresh challenge, and it only does
+    that for the real site''s domain.
+
+
+    ## How it works
+
+    - **Registration:** the device creates a new key pair for one relying party (the site''s domain).
+    The site stores only the public key and a credential id.
+
+    - **Sign-in:** the site sends a random challenge. The browser passes the challenge and the actual
+    page origin to the authenticator, which signs them after a local check (fingerprint, face or device
+    PIN).
+
+    - **Origin binding:** the browser, not the user, decides the origin. On `examp1e.com` the passkey
+    for `example.com` is never offered, and a signature made for another origin fails verification.
+
+    - **No shared secret:** a breach of the server leaks only public keys; there is nothing to reuse elsewhere.
+
+    - **Sync:** passkeys usually sync through the platform''s password manager (Apple, Google, Microsoft,
+    or third-party managers), so losing one phone does not lock the user out. Device-bound keys on a hardware
+    security key do not sync.
+
+
+    ## Example
+
+    An attacker sends a link to a perfect copy of a bank''s login page. With password plus SMS code, the
+    victim types both, and the attacker''s server replays them to the real bank within seconds (an adversary-in-the-middle
+    attack). With a passkey, the browser sees the fake domain, offers no passkey, and the attack yields
+    nothing.
+
+
+    ## Common mistakes
+
+    - Thinking passkeys are just "biometric login"; the biometric only unlocks the key locally and never
+    leaves the device.
+
+    - Keeping a weak fallback (SMS reset, email link) that attackers target instead.
+
+    - Assuming all MFA is equal; TOTP and push approvals can be relayed or fatigued.
+
+    - Forgetting account recovery design when the user loses every device.
+
+
+    ## In the interview
+
+    Explain origin binding and public-key challenge-response; that is the core. Then cover rollout trade-offs:
+    recovery flows, mixed devices, and keeping passwords during migration. Mention that NIST SP 800-63B
+    treats phishing-resistant authenticators as the strongest tier. References: https://www.w3.org/TR/webauthn-3/
+    and https://fidoalliance.org/passkeys/.
+
+    '
+  match: []
+  prompt: 1f344914
+  refreshed: 835056fa

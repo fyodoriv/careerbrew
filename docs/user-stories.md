@@ -1,5 +1,7 @@
 # User stories
 
+See the [feature inventory](feature-inventory.md) to find the ranked workflow for a story ID. The [feature guide](features.md) gives its user benefit and attention estimate.
+
 Each story is something you can do end to end. Every story has:
 - a **Mode**: job search, job helper (your current job), or platform;
 - acceptance criteria written as "Given …, when …, then …";
@@ -798,6 +800,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a new upcoming goal, when I save it, then today's plan starts with its study blocks in the same response.
   - Given a different goal, when I save it, then the old goal's blocks are gone.
   - Given several upcoming goals, when I change any of them, then the nearest goal still ahead drives the schedule, and the next takes over when its date passes.
+  - Given a dated current goal, when I (or the switch-strategy skill) set a goal dated after it, then the new goal joins the queue behind it and the output names the goal that stays current; a goal dated before it replaces it, and the output names the goal it replaced (issue #828).
 - **Metric**: `goal_replan_seconds`. **Target**: < 1 s.
 - **Skill**: `skills/careerbrew-teacher`
 - **Web views**: Goals
@@ -2123,10 +2126,11 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a start day and no saved strategy or 2027 preferences, when I run `careerbrew jobs plan`, then a dated 13-week starter plan with phases (positioning, target list, applications and referrals, interview loops, negotiation) is saved to my private data; every week names its hours (never over 8) and its outcome, and the run page shows the total against the baseline as a % change.
   - Given a saved switch strategy, `jobs plan` uses its dated weeks and hour budgets. Command center shows the private tasks and application dates. Planned weeks appear in a schedule. Writing the plan never completes a week. With 2027 preferences but no usable schedule, the command directs me to the strategy page.
   - Given hours I logged with `careerbrew jobs hours` and timed card reviews and drill attempts, when I run `careerbrew jobs metric <name>`, then it prints a content-free line and, on its last line, the number alone, so `careerbrew indie measure` can read it.
+  - Given that I have logged hours without setting a start day with `careerbrew jobs search-start`, when I run `careerbrew jobs week`, then it counts the search weeks from the day of my first logged hour.
   - Given application stages in career-ops's tracker (the one place to track an application; `careerbrew jobs log` only for a company with no career-ops report), when I run `careerbrew jobs week`, then the page shows each week's hours and funnel, the conversions, the share of the baseline used, and every pivot line crossed (two weeks over the cap, few screens by week 6, no onsite by week 10, past week 13 or 19.5 with no offer, over 78 h or 117 h with no offer). A crossed 19.5-week or 117 h line sets status `pivot`.
   - Given a saved job-switch plan (`out/reports/job-switch-<day>.json`, written by the careerbrew-switch-strategy skill) whose every week names its hours, when I run `careerbrew jobs metric <name> --json` or `careerbrew jobs week`, then the target is the plan's own (the sum of its weeks' hours and its week count, `target_source: plan`), the same as on the plan page, and the target lines use it; with no plan, or a week with no hours, the target stays 3x the baseline (`target_source: factor`). The pivot line stays 2x the baseline.
   - Given hours out of range, a bad date, or an unknown kind, when I log them, then the command refuses and records nothing.
-  - Given `current_pay_cad_year` (a number, or a `[low, high]` pair whose midpoint counts) and `current_hours_week` in my private `jobs/preferences-2027.yaml`, when I run `careerbrew jobs metric income-per-hour`, then its last line is yearly pay divided by yearly hours (hours a week x `working_weeks_year`, default 48), so an indie bet can track it with higher as better. A missing or empty file, a missing or malformed value, under 1 hour a week, or a pay of 0 is refused with a message that names the key, never its value.
+  - Given `current_pay_cad_year` (a number, or a `[low, high]` pair whose midpoint counts) and `current_hours_week` in my private `jobs/preferences-2027.yaml`, when I run `careerbrew jobs metric income-per-hour`, then its last line is yearly pay divided by yearly hours (hours a week x `working_weeks_year`, default 48), so an indie bet can track it with higher as better. When the careerbrew bet uses this measure, JSON shows its target, pivot and latest activation baseline. A missing or empty file, a missing or malformed value, under 1 hour a week, or a pay of 0 is refused with a message that names the key, never its value.
   - Given a corporate-role machine, when any of these commands runs, then it is refused like every job-hunt command.
 - **Metric**: hours of job-search work per offer, and calendar weeks from the start to the first offer, against the owner's baseline (234 h, 39 weeks). **Target**: 78 h or fewer and 13 weeks or fewer (3x), or the saved job-switch plan's own hours and weeks when one exists; the pivot line is 117 h or 19.5 weeks (2x).
 - **Skill**: `skills/careerbrew-job-hunt`
@@ -2289,6 +2293,25 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | personal, job search, corporate without a plugin, one command | `tests/e2e/us-124-work-mode.sh` | none |
+
+## US-125: Keep every flashcard small, current and free of duplicates, with one re-runnable skill
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job search
+- **As** an owner who studies flashcards for a staff+ interview loop, **I want** one skill that checks every card I have against sourced card-writing rules and keeps, rewrites, merges, deletes or adds cards, **so that** each review covers one current fact and I never study the same thing twice.
+- **Acceptance criteria**:
+  - Given public and private cards, when I run `scripts/card-refresh.py check`, then it prints per deck how many cards need review and why, as reason codes only, ends with `rules <hash>: N change(s) needed`, and exits 0 only at 0 (test: `test_every_card_needs_review_until_it_is_stamped_then_check_passes`).
+  - Given a plan that breaks a hard rule (no question mark, an answer over 60 words, more than 3 list lines, markup outside code), when I apply it, then it is refused and nothing is written; `--dry-run` writes nothing either (test: `test_the_hard_rules_refuse_a_plan_and_write_nothing`).
+  - Given a merge, a rewrite or a delete, when I apply it, then a merge keeps the target's id and moves the private matches to it, a rewrite keeps the id and its review history, and a delete reports the review history it stops (tests: `test_merge_keeps_the_target_and_its_private_matches`, `test_a_rewrite_keeps_the_card_id_and_its_review_history`).
+  - Given a private card that a public card answers, when I check, then it counts as a change unless I marked it personal; given a Notion re-import, when I check, then the lost decisions show as drift and `reapply` puts them back (tests: `test_a_private_copy_of_a_public_card_is_a_change_unless_it_is_personal`, `test_reapply_restores_private_decisions_after_a_notion_reimport`).
+  - Given the committed public deck, when the hosted checks run, then every public card is reviewed under the current rules (test: `test_the_committed_public_deck_meets_the_current_card_rules`).
+- **Metric**: `scripts/card-refresh.py check` changes needed on the owner's machine. **Target**: 0 after each refresh (1,647 before the first run on 2026-12-03, 0 after it); the pivot line is any change left after a full run.
+- **Skill**: `skills/careerbrew-card-refresh`
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| check, dry run, apply, merge into a public card, personal private card, Notion re-import drift and reapply, no card text in output | `tests/e2e/us-125-card-refresh.sh` | none |
 
 ## US-126: Run every career-ops feature through careerbrew
 

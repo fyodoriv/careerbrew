@@ -1,5 +1,7 @@
 # Independent mode (`/work indie`)
 
+Compare the [Indie dashboard](feature-inventory.md#indie-dashboard) for quick portfolio triage with the [independent day](feature-inventory.md#indie-run) for running and measuring bets. The [ranked feature guide](features.md) covers both.
+
 The indie track is what `/work` runs on a personal machine (US-124); `/work indie` runs it alone. It runs your own projects as income bets, so agent time goes where it pays back. The goal it serves: replace a salary with income from your own software.
 
 ## Start
@@ -36,6 +38,8 @@ careerbrew indie decide <id> activate --yes
 
 A bet with no hypothesis gets no agent time: it becomes a question for you. Only you decide (`activate`, `persevere`, `pause`, `pivot`, `kill`); an agent's call with no `--yes` is refused. Measurement comes before the bet: `activate` needs a `--measure "<command>"` that prints the metric on its last line (run in the repo, no shell), and it runs that command once. Its first reading is the baseline: it is recorded, and it never counts toward a pivot hold. If the command does not exist yet, building it is the bet's first task. An active bet with no measure command keeps its session, and its next action is to build that command. Add `--lower-is-better` when a lower number is better.
 
+When the careerbrew bet uses `careerbrew jobs metric income-per-hour` as its measure, run `careerbrew jobs metric income-per-hour --json` to compare the current ratio with the latest activation baseline. The target and pivot come from the bet's saved success and pivot lines. Before activation, the baseline, start date and percentage change are null.
+
 ### Enabler bets: confirmed career gains (US-120)
 
 Since 2026-11-30, careerbrew, agentbrew, dotfiles and tasks-md chase no income. Each is an `enabler` bet with one goal: career gains (a reply, a screen, a passed round, an offer, staff-level evidence) that blind judges confirm the tool caused, by 2027-08-01. Lines: careerbrew success 3, pivot 1; the other three success 2, pivot 1. Work hours and the $100-a-month tool budget stay the same; a gain that needed more of either does not count.
@@ -61,8 +65,9 @@ What an agent sees: ids, states, counts, and `KEEP` / `WATCH` / `PIVOT`. A bet's
 
 Limits to know:
 
-- A week's trend is its total agent-hours (and asks) over its total outcomes. A week with a failed agent-time read shows no hours, never a lower number.
+- The asks trend divides total asks by total outcomes for weeks with at least one day record. A recorded week with zero asks counts. The hours trend divides total hours by total outcomes for weeks with measured hours, including weeks with only adapter hours. A failed agent-time read leaves the week’s hours unknown.
 - An outcome counts for the week its commit landed, even when no hours were recorded for that bet. Record hours every day (`careerbrew indie end`) or the cost per outcome reads too low.
+- Give `--measure` one executable and its arguments, such as `--measure './bin/tool --metric'`. The command starts in the bet’s repo. Saving rejects a leading `cd`, unquoted home paths such as `~/bin/tool`, and unquoted `&&`, `|`, or `;`. For a multi-step measurement, save the path to an executable script.
 - A measure command that exits with an error records no reading.
 - careerbrew's own bet reads its metric with `careerbrew telemetry users --days 28`: distinct public installs active in the last 28 days, from PostHog (issue #365). Save it with `careerbrew indie bet careerbrew --measure 'careerbrew telemetry users --days 28'` after you set the read key once: `careerbrew secret set posthog_personal_key` (a PostHog personal API key with scope `query:read`). Corporate use never reaches PostHog, so this number never includes it.
 
