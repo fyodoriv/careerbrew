@@ -1,5 +1,7 @@
 # Integrations and machines
 
+The [feature inventory](feature-inventory.md#connect) lists what connector setup unlocks. The [ranked feature guide](features.md) compares the effort of evidence capture, feed review and notifications.
+
 ## Connectors
 
 careerbrew reads your own activity from work tools and turns it into evidence (metadata only: title, date, link, tags). Evidence never holds message bodies or document text. The work feed is different: it keeps each event's original, a message's text included, encrypted for `feed_keep_days` days (default 30, see [Work feed](#work-feed)).
@@ -26,6 +28,8 @@ Then run `careerbrew work collect`. Connector evidence feeds the promotion case 
 - the changed files, `CODEOWNERS` (`.github/`, the root, then `docs/`, on the base branch), and the reviews of the last 20 closed PRs on the same base.
 
 It names at least the required count, and never fewer than two people. Code owners of the changed paths come first (the last matching rule wins, as on GitHub), then recent reviewers of files in the same folders, then people the PR already asks. Group handles such as `@org/team` and the PR's author never count; groups are listed as FYI. Each person gets the paths to review. When too few people are found, the command fails and says how many to add with `--reviewer <login>`. `--check <file|->` checks a draft someone else wrote and refuses one that names too few people. Token scope: fine-grained "Pull requests: read" and "Contents: read" (for `CODEOWNERS`); branch protection also needs "Administration: read", and without it the rulesets alone decide.
+
+When a Careerbrew agent mentions your own open PR in a work report, draft, or status line, it searches your sent chat messages for the PR URL during that run. Each review request appears as a date linked to the message that asked. A completed search with no requests shows `never asked`. A failed or incomplete search shows `review history unavailable`.
 
 ### Outlook sign-in
 
@@ -330,7 +334,7 @@ careerbrew tracks how much of the [Tech Interview Handbook](https://github.com/y
 - **License and access terms**: the repository is public under the MIT license (its `LICENSE` at the pinned commit). Reading the tree and the page front matter with a script is allowed. careerbrew stores only ids, paths, URLs and git blob ids, never page text.
 - **Pinned source**: `knowledge/research/tech-interview-handbook-manifest.json` lists every Markdown file at one commit. Rebuild it with `uv run python scripts/gen-handbook-manifest.py` (network: one GitHub API call plus one raw read per published page; `GITHUB_TOKEN` raises the rate limit). `--check` exits 1 when the committed manifest differs from the source. `--ref <sha>` moves the pin.
 - **Decisions**: `knowledge/research/tech-interview-handbook-coverage.yaml` gives each file its URL, section, access (`public`, `unlisted`, `repo-only`), an include or exclude decision with a reason, and for included items the consumer skills, the card boundary (`public` deck, `private` owner answers, or `none`) and the coverage level with evidence.
-- **Check**: `uv run python scripts/check-handbook-coverage.py` (gate step `handbook`, offline). `--gaps` lists the included items careerbrew does not cover yet; task `handbook-interview-import` (GitHub issue 373) imports them.
+- **Check**: `uv run python scripts/check-handbook-coverage.py` (gate step `handbook`). It compares the two local revision pins without fetching upstream. For covered and partial items, cite a regex that identifies the supporting content, such as a specific rubric criterion. `--gaps` lists the included items careerbrew does not cover yet; task `handbook-interview-import` (GitHub issue 373) imports them.
 
 ## Notion
 
