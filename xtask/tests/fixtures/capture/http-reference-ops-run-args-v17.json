@@ -324,27 +324,6 @@
           "agent_note": null
         },
         {
-          "name": "settings.team",
-          "command": "careerbrew settings team",
-          "help": "select a team from an installed plugin",
-          "args": [
-            {
-              "name": "name",
-              "flag": null,
-              "kind": "text",
-              "choices": null,
-              "required": true,
-              "many": false,
-              "help": "",
-              "default": null
-            }
-          ],
-          "ui": true,
-          "terminal_only": null,
-          "confirm": null,
-          "agent_note": null
-        },
-        {
           "name": "config.show",
           "command": "careerbrew config show",
           "help": "every setting, its value, and where it comes from",
@@ -9072,8 +9051,8 @@
               "flag": null,
               "kind": "text",
               "choices": null,
-              "required": true,
-              "many": false,
+              "required": false,
+              "many": true,
               "help": "arguments passed to the script",
               "default": null
             }
@@ -9503,7 +9482,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "174526",
+      "content-length": "174201",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -9907,27 +9886,6 @@
           "agent_note": null
         },
         {
-          "name": "settings.team",
-          "command": "careerbrew settings team",
-          "help": "select a team from an installed plugin",
-          "args": [
-            {
-              "name": "name",
-              "flag": null,
-              "kind": "text",
-              "choices": null,
-              "required": true,
-              "many": false,
-              "help": "",
-              "default": null
-            }
-          ],
-          "ui": true,
-          "terminal_only": null,
-          "confirm": null,
-          "agent_note": null
-        },
-        {
           "name": "config.show",
           "command": "careerbrew config show",
           "help": "every setting, its value, and where it comes from",
@@ -18655,8 +18613,8 @@
               "flag": null,
               "kind": "text",
               "choices": null,
-              "required": true,
-              "many": false,
+              "required": false,
+              "many": true,
               "help": "arguments passed to the script",
               "default": null
             }
@@ -19086,7 +19044,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "174526",
+      "content-length": "174201",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
