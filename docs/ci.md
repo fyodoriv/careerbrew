@@ -58,6 +58,9 @@ Those setup tests took 12m 03s in run `48985509022`. Every group builds the
 companion binaries its integration tests call. The local full gate runs
 `cargo test --all`.
 
+- `web-types` runs `npm run typecheck` in `web/`. It checks the app, Vite config,
+  and Playwright specs and helpers in `e2e/`, `visual/`, and `issue373/`.
+
 - `CHECK_STEPS="<step> ..."` runs only those steps of `scripts/check.sh`. A
   name that does not run (a typo, or a step whose tool is missing) fails it.
 - `E2E_SHARD=i/n` runs one share of the story files. A story's line
