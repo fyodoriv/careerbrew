@@ -334,7 +334,7 @@ local and include local source/runtime paths. This developer harness compares
 two fixed Python API trials with the frozen reference. It does not activate a
 Rust application route or prove resource improvements.
 
-Careerbrew keeps shipping its native binary. New actions run in Python. The [Rust port freeze](docs/rust-migration.md#port-freeze-547) covers live-route fixes and the evidence required to retire a slice.
+Careerbrew keeps shipping its native binary, and route ports to it resumed on 2026-12-14. A new action starts in Python until its port lands. [Rust ports resumed](docs/rust-migration.md#ports-resumed-2026-12-14) covers ports, live-route fixes and the evidence required to retire a slice.
 
 ## Releases
 
