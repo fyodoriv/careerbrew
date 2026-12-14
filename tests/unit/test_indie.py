@@ -199,6 +199,63 @@ def test_measure_accepts_quoted_and_escaped_literals():
     assert indie.measure("alpha")["value"] == 5
 
 
+def test_sponsors_measure_records_a_zero_reading_and_reports_its_day(apps, tmp_path, monkeypatch, capsys):
+    fixtures = tmp_path / "http" / "api.github.com"
+    fixtures.mkdir(parents=True)
+    reply = fixtures / "graphql.json"
+    reply.write_text(json.dumps({"data": {"viewer": {"sponsorshipsAsMaintainer": {"totalCount": 0}}}}))
+    monkeypatch.setenv("CAREERBREW_HTTP_FIXTURES", str(fixtures.parent))
+    monkeypatch.setenv("PATH", os.pathsep.join([str(tmp_path), str(Path(sys.executable).parent), os.environ["PATH"]]))
+    indie.scan()
+    indie.set_bet("alpha", measure="careerbrew-sponsors-count")
+    assert indie.measure("alpha")["value"] == 0
+    reply.write_text(json.dumps({"errors": [{"message": CANARY}], "data": {"viewer": None}}))
+    with pytest.raises(indie.IndieError, match="no reading recorded"):
+        indie.measure("alpha")
+    assert len(indie.readings("alpha")) == 1
+    capsys.readouterr()
+    assert cli.main(["indie", "bets", "--json"]) == 0
+    by_id = {row["bet"]: row for row in json.loads(capsys.readouterr().out)["bets"]}
+    assert by_id["alpha"]["last_read_day"] == indie.readings("alpha")[0]["at"][:10]
+    assert by_id["beta"]["last_read_day"] is None
+
+
+@pytest.mark.parametrize("count", [None, True, -1, "2"])
+def test_sponsors_helper_refuses_invalid_counts(count, monkeypatch, capsys):
+    monkeypatch.setenv("CAREERBREW_HTTP_FIXTURES", "unused")
+    monkeypatch.setattr(connectors, "http_json", lambda *args, **kwargs: {"data": {"viewer": {"sponsorshipsAsMaintainer": {"totalCount": count}}}})
+    capsys.readouterr()
+    assert indie.sponsors_count_command() == 1
+    assert capsys.readouterr().out == ""
+
+
+def test_sponsors_uses_only_the_signed_in_account_and_requests_only_the_count(tmp_path, monkeypatch, capsys):
+    gh = tmp_path / "gh"
+    gh.write_text("""#!/bin/sh
+[ "$*" = 'api --hostname github.com graphql -f query={ viewer { sponsorshipsAsMaintainer(first: 1, activeOnly: true, includePrivate: true) { totalCount } } }' ] || exit 1
+[ -z "$GH_TOKEN$GITHUB_TOKEN" ] || exit 1
+echo '{"data":{"viewer":{"sponsorshipsAsMaintainer":{"totalCount":17}}}}'
+""")
+    gh.chmod(0o700)
+    monkeypatch.delenv("CAREERBREW_HTTP_FIXTURES", raising=False)
+    monkeypatch.setenv("GH_TOKEN", CANARY)
+    monkeypatch.setenv("GITHUB_TOKEN", CANARY)
+    monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ["PATH"])
+    capsys.readouterr()
+    assert indie.sponsors_count_command() == 0
+    assert capsys.readouterr().out == "17\n"
+    gh.write_text(f"#!/bin/sh\necho {CANARY} >&2\nexit 1\n")
+    assert indie.sponsors_count_command() == 1
+    captured = capsys.readouterr()
+    assert captured.out == "" and CANARY not in captured.err
+
+
+def test_corporate_sponsors_helper_stops_before_github(monkeypatch):
+    monkeypatch.setattr(machine, "role", lambda: "corporate")
+    monkeypatch.setattr(connectors, "github_sponsors_count", lambda: pytest.fail("unexpected GitHub request"))
+    assert indie.sponsors_count_command() == 1
+
+
 def test_a_measure_command_runs_in_the_repo_without_a_shell(apps):
     indie.scan()
     _activate("alpha")

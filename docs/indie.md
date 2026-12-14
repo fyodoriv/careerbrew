@@ -40,6 +40,21 @@ A bet with no hypothesis gets no agent time: it becomes a question for you. Only
 
 When the careerbrew bet uses `careerbrew jobs metric income-per-hour` as its measure, run `careerbrew jobs metric income-per-hour --json` to compare the current ratio with the latest activation baseline. The target and pivot come from the bet's saved success and pivot lines. Before activation, the baseline, start date and percentage change are null.
 
+### Measure a GitHub Sponsors bet
+
+Use this source when the metric is the number of active sponsorships received by your personal GitHub account. It counts across the account. Choose it for a bet only if that account-wide count measures the bet.
+
+On a personal machine, check that `gh auth status --hostname github.com` shows the account you want to measure. The helper uses that login and ignores token overrides from jobs. You need no new key. In the web app, use **Actions** to set the bet’s measure command to `careerbrew-sponsors-count` and run **indie measure**. Or use the CLI with your bet ID.
+
+```bash
+careerbrew indie bet <id> --measure careerbrew-sponsors-count
+careerbrew indie measure <id>
+```
+
+The helper prints one integer, including private sponsorships in the total. Zero is valid. GitHub errors and missing access record no reading. Activation takes a baseline. Later measurements read the current account again. To stop, replace the measure command.
+
+To check weekly coverage, run `careerbrew indie bets --json`. Among rows with `state` equal to `active`, count those with a `last_read_day` in the past seven days and divide by the number of active rows. A bet with no dated reading has `last_read_day: null`.
+
 ### Enabler bets: confirmed career gains (US-120)
 
 Since 2026-11-30, careerbrew, agentbrew, dotfiles and tasks-md chase no income. Each is an `enabler` bet with one goal: career gains (a reply, a screen, a passed round, an offer, staff-level evidence) that blind judges confirm the tool caused, by 2027-08-01. Lines: careerbrew success 3, pivot 1; the other three success 2, pivot 1. Work hours and the $100-a-month tool budget stay the same; a gain that needed more of either does not count.

@@ -11,6 +11,7 @@ fail() { echo "FAIL  $1 -> fix: $2"; fails=$((fails + 1)); }
 need() { if command -v "$1" >/dev/null 2>&1; then ok "$1 installed"; else fail "$1 missing" "$2"; fi; }
 
 need git "install git"
+if command -v gh >/dev/null 2>&1; then ok "gh installed"; else echo "note  optional GitHub Sponsors measure needs GitHub CLI (gh)"; fi
 if command -v node >/dev/null 2>&1; then ok "node installed (web app)"; else fail "node missing (web app)" "install Node.js 20+ (brew install node)"; fi
 [ -f web/dist/index.html ] && ok "web app built" || fail "web app not built" "cd web && npm ci && npm run build"
 if [ -d web/node_modules ]; then

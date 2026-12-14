@@ -19,7 +19,7 @@ pages, mail, meetings, and your own actions, read over the last `feed_days` days
 
 Security:
 - tokens are references (secrets.py), resolved per call, never stored;
-- every request goes through `http_json`, which enforces the plugin policy
+- the personal Sponsors count uses the GitHub CLI after a host check; other requests use the HTTP helpers and plugin policy
   `allowed_hosts` and `allowed_connectors` (corporate machines);
 - evidence keeps only metadata (titles, dates, links, counts), never message bodies. The work
   feed keeps the original event (a Slack message's text) encrypted and apart from its analysis,
@@ -36,6 +36,7 @@ import base64
 import json
 import os
 import re
+import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -212,6 +213,33 @@ def github_red_pr(origin: str) -> int | None:
     except (RuntimeError, OSError, ValueError, TypeError, KeyError, AttributeError):
         pass
     return None
+
+
+def github_sponsors_count() -> int:
+    """Read only the viewer's active sponsorship count from GitHub."""
+    url = "https://api.github.com/graphql"
+    check_host(url)
+    query = "{ viewer { sponsorshipsAsMaintainer(first: 1, activeOnly: true, includePrivate: true) { totalCount } } }"
+    if os.environ.get("CAREERBREW_HTTP_FIXTURES"):
+        reply = http_json(url, {}, {"query": query})
+    else:
+        # Use the saved github.com account even when a job supplies its own token.
+        env = {k: v for k, v in os.environ.items() if k not in {"GH_TOKEN", "GITHUB_TOKEN"}}
+        env["GH_PROMPT_DISABLED"] = "1"
+        try:
+            result = subprocess.run(["gh", "api", "--hostname", "github.com", "graphql", "-f", f"query={query}"], env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=True)
+            reply = json.loads(result.stdout)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            raise ConnectorError("GitHub Sponsors request failed") from None
+    if not isinstance(reply, dict) or reply.get("errors"):
+        raise ConnectorError("GitHub could not read the sponsorship count")
+    try:
+        count = reply["data"]["viewer"]["sponsorshipsAsMaintainer"]["totalCount"]
+    except (KeyError, TypeError):
+        raise ConnectorError("GitHub omitted the sponsorship count") from None
+    if type(count) is not int or count < 0:
+        raise ConnectorError("GitHub returned an invalid sponsorship count")
+    return count
 
 
 def github(cfg: dict[str, Any], origin: str) -> list[dict[str, Any]]:
