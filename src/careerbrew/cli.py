@@ -283,7 +283,10 @@ def cmd_drill_answer(a: argparse.Namespace) -> int:
 
 
 def cmd_drill_speak(a: argparse.Namespace) -> int:
-    """Voice practice: ask the question (aloud with --aloud), transcribe the spoken answer locally, grade it."""
+    """Voice practice: ask the question (aloud with --aloud), transcribe the spoken answer locally, propose a grade.
+
+    Nothing is recorded (#770): the proposal names the `drill answer` command that records it once checked.
+    """
     import shutil
     import subprocess
 
@@ -303,9 +306,11 @@ def cmd_drill_speak(a: argparse.Namespace) -> int:
         return 1
     if out["source"] == "audio":
         say(f"Transcript: {out['transcript']}")
-    say("Met: " + (", ".join(out["row"]["met"]) or "none"))
+    say("Proposed: " + (", ".join(out["met"]) or "none"))
     for line in out["feedback"]:
         say(line)
+    say("Not recorded: the keyword grade is a proposal. Check each criterion, then record it:")
+    say(f"  {voice.record_command(a.item, out['met'], a.seconds)}")
     return 0
 
 
@@ -2327,7 +2332,7 @@ def cmd_interview(a: argparse.Namespace) -> int:
     text = interview.render(info, with_sources=not a.no_sources)
     out = paths.sub("out", f"interview-{''.join(c if c.isalnum() else '-' for c in a.company.casefold())}.md")
     out.write_text(text, encoding="utf-8")
-    say(text if a.show else f"{info['company']}: {len(info['loop'])} step(s) ({'sourced company loop' if info['known'] else 'shared default loop'}); full guide with tips and sources: {out}")
+    say(text if a.show else f"{info['company']}: {len(info['loop'])} step(s) ({interview.loop_kind(info)}); full guide with tips and sources: {out}")
     return 0
 
 
@@ -4424,17 +4429,20 @@ def cmd_ops(a: argparse.Namespace) -> int:
 
 def _ops(a: argparse.Namespace, cops: Any) -> int:
     if a.sub in ("install", "status"):
-        st = cops.install() if a.sub == "install" else cops.status()
+        st = cops.install() if a.sub == "install" else {**cops.status(), "daily_scan": cops.scan_status()}
         if a.json:
             print(json.dumps(st, sort_keys=True))
-            return 0
-        say(f"career-ops {st['tag']} ({st['commit'][:12]}): {'installed' if st['installed'] else 'not installed'}{'' if not st['installed'] or st['head_matches'] else ', NOT at the pinned commit'}")
-        say(f"  code: {st['home']}")
-        say(f"  data: {st['data_root']}")
-        say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else ' (needs 22.13 or newer)'}")
-        if not st["installed"]:
-            say("next: careerbrew ops install")
-        return 0 if a.sub == "install" or st["installed"] else 1
+        else:
+            say(f"career-ops {st['tag']} ({st['commit'][:12]}): {'installed' if st['installed'] else 'not installed'}{'' if not st['installed'] or st['head_matches'] else ', NOT at the pinned commit'}")
+            say(f"  code: {st['home']}")
+            say(f"  data: {st['data_root']}{'' if not st['installed'] or st['data_marker'] else ' (the checkout does not point here yet: run careerbrew ops install)'}")
+            say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else ' (needs 22.13 or newer)'}")
+            if "daily_scan" in st:
+                _ops_daily_scan(st["daily_scan"])
+            if not st["installed"]:
+                say("next: careerbrew ops install")
+        ready = st["installed"] and st["head_matches"] and st["node_ok"]
+        return 0 if a.sub == "install" or ready else 1
     if a.sub == "coverage":
         feats = cops.upstream_features(Path(a.checkout).expanduser()) if a.checkout else cops.locked_features()
         if a.write_lock:
@@ -4454,9 +4462,21 @@ def _ops(a: argparse.Namespace, cops: Any) -> int:
     if a.sub == "run":
         args = a.args[1:] if a.args[:1] == ["--"] else a.args
         return cops.run(a.script, args)
-    print(cops.mode_file(a.name))
-    say(f"run it with CAREER_OPS_ROOT={cops.data_root()} and the career-ops checkout as the working folder")
+    print(*cops.mode_files(a.name), sep="\n")
+    say(f"run it with the career-ops checkout as the working folder; its {cops.MARKER} file sends every write to {cops.data_root()}")
     return 0
+
+
+def _ops_daily_scan(ds: dict[str, Any]) -> None:
+    """The daily scan lines of `ops status` (issue #644): counts and times only."""
+    last = ds["last"]
+    say(f"  daily scan: {'on' if ds['on'] else 'off (turn on: careerbrew config set jobs_scan_daily true)'}")
+    if last:
+        got = f"{last['added']} new posting(s) passed the filters" if isinstance(last.get("added"), int) else f"error {last.get('error') or 'unknown'}"
+        say(f"  last scan: {last['at']} {last['result']}: {got}")
+    lag = ds["lag"]
+    lag_text = f"median posting-to-scan lag {lag['median_days']:g} day(s) over {lag['postings']} posting(s)" if lag["median_days"] is not None else "no dated postings yet"
+    say(f"  last 7 days: {ds['ok_days']} ok, {ds['failed_days']} failed; {lag_text}")
 
 
 def cmd_peer(a: argparse.Namespace) -> int:
@@ -5435,7 +5455,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add(op, "run", cmd_ops, "run one career-ops npm script on your careerbrew data (for example scan, tracker, liveness, pdf, doctor)")
     sp.add_argument("script")
     sp.add_argument("args", nargs=argparse.REMAINDER, help="arguments passed to the script")
-    sp = add(op, "mode", cmd_ops, "print the prompt file of one career-ops agent mode (oferta, deep, interview-prep, ...) for the agent to follow")
+    sp = add(op, "mode", cmd_ops, "print the prompt path for a career-ops mode or list the prompts for a language")
     sp.add_argument("name")
 
     pe = sub.add_parser("peer", help="how /indie and /work improve each other: unreviewed peer lessons and source changes, one trial at a time (US-113)").add_subparsers(dest="sub", required=True)

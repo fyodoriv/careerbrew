@@ -1,8 +1,9 @@
 """A fake LinkedIn MCP server for US-128 (never real LinkedIn).
 
 It speaks newline-delimited JSON-RPC on stdio like the pinned upstream, lists every tool of that
-release plus one new write tool, and answers each call with `called <name>`. It appends its argv,
-the cookie-import environment it saw, and each call it received to the file FAKE_LINKEDIN_LOG.
+release with its recorded annotations plus one new write tool, and answers each call with
+`called <name>`. It appends its argv, the cookie-import and network opt-out environment it saw, and each call it
+received to the file FAKE_LINKEDIN_LOG.
 `--login` and `--status` print one line and exit, like the upstream's terminal modes.
 
 FAKE_LINKEDIN_MODE picks a failure (issue #681): `crash-on-call` exits with status 3 on the first
@@ -18,35 +19,12 @@ import os
 import signal
 import sys
 import time
+from pathlib import Path
 
-TOOLS = [
-    "get_person_profile",
-    "search_people",
-    "connect_with_person",
-    "get_sidebar_profiles",
-    "get_my_profile",
-    "get_company_profile",
-    "get_company_posts",
-    "search_companies",
-    "get_company_employees",
-    "get_job_details",
-    "get_job_apply_url",
-    "get_easy_apply_form",
-    "search_jobs",
-    "get_saved_jobs",
-    "dismiss_job",
-    "get_feed",
-    "search_posts",
-    "get_inbox",
-    "get_conversation",
-    "search_conversations",
-    "archive_conversation",
-    "send_message",
-    "reply_to_conversation",
-    "close_session",
-    "get_session_status",
-    "brand_new_write_tool",
-]
+# Every tool of the pinned release with its real annotations (tests/fixtures/linkedin/tools-list-<pin>.json),
+# plus one new write tool the pin does not know.
+RECORDED = json.loads((Path(__file__).with_name("tools-list-4.31.0.json")).read_text(encoding="utf-8"))["tools"]
+TOOLS = [*RECORDED, {"name": "brand_new_write_tool", "title": "Brand New Write Tool", "annotations": {"destructiveHint": True}}]
 
 
 def log(line: str) -> None:
@@ -57,7 +35,8 @@ def log(line: str) -> None:
 def main() -> int:
     args = sys.argv[1:]
     log("argv " + " ".join(args))
-    log("env IMPORT_FROM_BROWSER=" + os.environ.get("IMPORT_FROM_BROWSER", "<unset>") + " AUTO_IMPORT_FROM_BROWSER=" + os.environ.get("AUTO_IMPORT_FROM_BROWSER", "<unset>"))
+    seen = ("IMPORT_FROM_BROWSER", "AUTO_IMPORT_FROM_BROWSER", "LINKEDIN_MCP_REMOTE_TOOLS", "LINKEDIN_MCP_CHECK_FOR_UPDATES")
+    log("env " + " ".join(f"{key}={os.environ.get(key, '<unset>')}" for key in seen))
     if "--login" in args:
         print("fake login: signed in to the dedicated profile")
         return 0
@@ -78,7 +57,7 @@ def main() -> int:
         if method == "initialize":
             result = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "fake-linkedin", "version": "0"}}
         elif method == "tools/list":
-            result = {"tools": [{"name": name, "inputSchema": {"type": "object"}} for name in TOOLS]}
+            result = {"tools": [{**tool, "inputSchema": {"type": "object"}} for tool in TOOLS]}
         elif method == "tools/call":
             name = msg["params"]["name"]
             log("call " + name)

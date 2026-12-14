@@ -7,7 +7,8 @@ JSON-RPC method that is not on `ALLOWED_METHODS` is refused. careerbrew drafts; 
 
 The upstream always gets `--no-auto-import` (it never copies a cookie out of the owner's normal
 browser) and `--no-daemon` (the browser lives only while the agent session runs it). Tool calls
-are spaced at least `min_gap()` seconds apart (human pace). The event log gets the tool name and
+are spaced at least `min_gap()` seconds apart (human pace). Its remote tool catalog and update
+check are always off (`OPT_OUT_ENV`), so it talks only to LinkedIn. The event log gets the tool name and
 the verdict only, never arguments or results (docs/observability.md).
 
 Usage (the Agentfile MCP entry starts `serve`; the owner runs `login` once):
@@ -38,7 +39,10 @@ from . import __version__, events, machine
 UPSTREAM_PACKAGE = "mcp-server-linkedin"
 UPSTREAM_VERSION = "4.31.0"
 
-# Read tools of the pinned release. Everything else is hidden and refused.
+# Read tools of the pinned release. Everything else is hidden and refused. Each one (bar the two
+# session tools) carries `readOnlyHint: True` upstream; `tests/fixtures/linkedin/tools-list-<pin>.json`
+# records those annotations, and a test re-checks this list against it when the pin moves (#679).
+SESSION_TOOLS = frozenset({"get_session_status", "close_session"})
 ALLOWED_TOOLS = frozenset(
     {
         "search_jobs",
@@ -50,14 +54,14 @@ ALLOWED_TOOLS = frozenset(
         "get_person_profile",
         "get_my_profile",
         "search_people",
-        "search_conversations",
-        "get_conversation",
-        "get_session_status",
-        "close_session",
+        *SESSION_TOOLS,
     }
 )
-# Tools that write, act for the owner, or step into an application. Not needed for the filter
-# (deny by default covers them); named so tests and docs can prove each one is refused.
+# Tools that write, act for the owner, step into an application, or mark messages as read. Not
+# needed for the filter (deny by default covers them); named so tests and docs can prove each one
+# is refused. The three conversation readers click-visit inbox rows, and LinkedIn marks a visited
+# row as read (upstream messaging.py; `get_inbox` too, though upstream calls it read-only), so a
+# read would clear the owner's unread markers and could send read receipts (#679).
 BLOCKED_TOOLS = frozenset(
     {
         "send_message",
@@ -68,6 +72,9 @@ BLOCKED_TOOLS = frozenset(
         "dismiss_job",
         "archive_conversation",
         "get_easy_apply_form",
+        "get_inbox",
+        "get_conversation",
+        "search_conversations",
     }
 )
 # JSON-RPC methods a client may send. Responses (no method) to the server's own requests pass.
@@ -75,6 +82,13 @@ ALLOWED_METHODS = frozenset({"initialize", "ping", "tools/list", "tools/call"})
 # Environment the upstream reads that could undo a fixed flag (cookie import, profile, daemon).
 SCRUBBED_ENV = ("IMPORT_FROM_BROWSER", "AUTO_IMPORT_FROM_BROWSER", "USER_DATA_DIR", "DAEMON_ENABLED", "TRANSPORT")
 FIXED_FLAGS = ("--no-auto-import", "--no-daemon")
+# The upstream's own network calls besides LinkedIn, turned off on every launch (issue #680): the
+# remote tool catalog (a GET to a third-party host whose User-Agent names the OS, CPU and Python,
+# and whose signed text would reach the agent) and the PyPI update check. Set after the caller's
+# environment, so a caller's `on` cannot undo them. Checked against `remote_catalog.opted_out` in
+# OPT_OUT_CHECKED_FOR; moving UPSTREAM_VERSION re-checks these names, then moves that pin too.
+OPT_OUT_ENV = {"LINKEDIN_MCP_REMOTE_TOOLS": "off", "LINKEDIN_MCP_CHECK_FOR_UPDATES": "off"}
+OPT_OUT_CHECKED_FOR = "4.31.0"
 DEFAULT_MIN_GAP = 3.0  # seconds between two tool calls
 # Shutdown: how long the upstream gets to exit after its stdin closes, then after SIGTERM.
 CLOSE_WAIT_SECONDS = 30.0
@@ -125,6 +139,7 @@ def upstream_env(base: dict[str, str] | None = None) -> dict[str, str]:
     env = dict(os.environ if base is None else base)
     for key in SCRUBBED_ENV:
         env.pop(key, None)
+    env.update(OPT_OUT_ENV)
     return env
 
 

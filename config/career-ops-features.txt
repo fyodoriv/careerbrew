@@ -53,6 +53,7 @@ mode:master-profile
 mode:oferta
 mode:ofertas
 mode:offer-prep
+mode:onboarding
 mode:outcome
 mode:patterns
 mode:pdf

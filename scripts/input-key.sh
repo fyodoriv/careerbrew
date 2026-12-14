@@ -8,6 +8,8 @@
 #   scripts/e2e.sh records its per-file results under it (.metrics/e2e-results.json),
 #   for consumers that display the last recorded run.
 # Outside a git checkout, or on any git error, it exits 1: then nothing is cached.
+# rust-tooling: runs the dev-only careerbrew-xtask binary only when it is newer than every file it is
+# built from, and its old code otherwise (xtask/tests/native_dispatch.rs).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # Native dispatch (rust-27b): run the built careerbrew-xtask when it is newer
