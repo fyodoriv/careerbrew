@@ -2976,6 +2976,13 @@ decision was `activate`. Fetch the four records with
 - **Anchor:** [US-95](user-stories.md#us-95-my-standup-carries-only-real-updates-each-backed-by-a-check-made-right-before-it)
   and Kalibera and Jones (2013), [Rigorous benchmarking in reasonable time](https://doi.org/10.1145/2464157.2464160).
 
+The existing native route now rebuilds standup pages from saved rows,
+evidence, feed events and current notes. It checks every proof on each
+build. The page keeps the Python styles. The CLI sends counts and failure
+reasons to agents, with no row titles or quotes. Python still handles new
+input transactions, terminal output, expired notes, offset changes and
+unsupported records. This does not retire Python or change the route list.
+
 ### rust-19: Port job search, interview prep and public research
 
 - **Depends on:** `rust-08`, `rust-09`, `rust-12`, `rust-20`.

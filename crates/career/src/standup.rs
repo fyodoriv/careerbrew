@@ -1,0 +1,873 @@
+//! Saved standup reports. All state belongs to one build. Unsupported
+//! data returns None before the CLI writes the page or an event.
+use crate::{
+    truthy,
+    when::{self, At},
+};
+use careerbrew_projects::project_priority;
+use chrono_tz::Tz;
+use regex::Regex;
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+
+pub struct Window {
+    pub start: At,
+    pub end: At,
+    pub zone: Tz,
+    pub minutes: i64,
+}
+
+impl Window {
+    fn time(&self, text: &str) -> Option<At> {
+        let (dt, offset) = when::parse(text.trim()).ok()?;
+        Some(match offset {
+            Some(o) => when::fixed(dt, o),
+            None => when::attach(dt, self.zone),
+        })
+    }
+
+    fn label(&self, at: At) -> String {
+        when::strftime(&when::into(&at, self.zone), "%a %b %d, %H:%M")
+    }
+
+    fn gate(&self, check: &Value, errors: &mut Vec<String>) -> Option<String> {
+        if !truthy(Some(check)) {
+            errors.push("no proof for this row".into());
+            return Some(String::new());
+        }
+        check.as_object()?;
+        if check["verdict"] != "pass" {
+            errors.push("verdict is fail".into());
+        }
+        let proofs = list(&check["proofs"])?;
+        if proofs.is_empty() {
+            errors.push("no proof".into());
+        }
+        let mut html = String::from("<ul class=\"proofs\">");
+        for (i, p) in proofs.iter().enumerate() {
+            p.as_object()?;
+            let mut fail = |why: &str| errors.push(format!("proof {} {why}", i + 1));
+            let url = field(&p["url"])?;
+            let source = field(&p["source"])?;
+            let quote = field(&p["quote"])?;
+            if !http(url) {
+                fail("has no http(s) url");
+            }
+            if source.is_empty() {
+                fail("has no source");
+            }
+            if quote.is_empty() {
+                fail("has no quote");
+            }
+            let text = field(&p["checked_at"])?;
+            if text.trim().is_empty() || !text.bytes().any(|b| b.is_ascii_digit()) {
+                fail("checked_at is not an ISO time");
+                continue;
+            }
+            let at = self.time(text)?;
+            if at <= self.start {
+                fail("was checked before the window started");
+            } else if at < self.end - chrono::Duration::minutes(self.minutes) {
+                fail(&format!("is older than {} minutes", self.minutes));
+            } else if at > self.end + chrono::Duration::minutes(5) {
+                fail("checked_at is in the future");
+            }
+            html.push_str(&format!(
+                r#"<li class="proof"><span class="source">Checked {} in {}:</span> {}</li>"#,
+                self.label(at),
+                esc(source),
+                link(url, quote)
+            ));
+        }
+        html.push_str("</ul>");
+        Some(html)
+    }
+}
+
+fn field(v: &Value) -> Option<&str> {
+    if v.is_null() {
+        Some("")
+    } else {
+        v.as_str()
+    }
+}
+fn list(v: &Value) -> Option<&[Value]> {
+    if v.is_null() {
+        Some(&[])
+    } else {
+        Some(v.as_array()?)
+    }
+}
+fn flag(v: &Value) -> Option<bool> {
+    if v.is_null() {
+        Some(false)
+    } else {
+        v.as_bool()
+    }
+}
+fn clean(s: &str, n: usize) -> String {
+    s.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(n)
+        .collect()
+}
+fn words(v: &Value) -> Option<Vec<String>> {
+    let mut result = Vec::new();
+    let values = if v.is_string() {
+        std::slice::from_ref(v)
+    } else {
+        list(v)?
+    };
+    for value in values {
+        let text = clean(value.as_str()?, 120);
+        if !text.is_empty() && !result.contains(&text) {
+            result.push(text);
+        }
+    }
+    Some(result)
+}
+fn project(v: &Value) -> String {
+    let name = if v.is_object() {
+        if truthy(v.get("title")) {
+            &v["title"]
+        } else {
+            &v["name"]
+        }
+    } else {
+        v
+    };
+    clean(name.as_str().unwrap_or(""), 120)
+}
+fn http(url: &str) -> bool {
+    url.starts_with("http://") || url.starts_with("https://")
+}
+fn esc(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#x27;")
+}
+fn link(url: &str, title: &str) -> String {
+    if !http(url) {
+        return esc(title);
+    }
+    format!(
+        r#"<a href="{}" rel="noreferrer noopener">{}</a>"#,
+        esc(url),
+        esc(title)
+    )
+}
+fn badges(keys: &[String]) -> String {
+    keys.iter()
+        .map(|k| format!(r#"<span class="key">{}</span>"#, esc(k)))
+        .collect()
+}
+
+struct Target {
+    title: String,
+    project: String,
+    keys: Vec<String>,
+    repos: Vec<String>,
+    aliases: Vec<(String, Regex)>,
+    actions: Vec<Action>,
+}
+
+impl Target {
+    fn new(v: &Value, title: String, valid: &Regex) -> Option<Self> {
+        let mut keys = Vec::new();
+        for k in words(&v["keys"])?.into_iter().chain(words(&v["key"])?) {
+            if !valid.is_match(&k) {
+                return None;
+            }
+            let key = k.to_uppercase();
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        let mut repos = Vec::new();
+        for repo in words(&v["repos"])?.into_iter().chain(words(&v["repo"])?) {
+            repos.push(repo.rsplit('/').next()?.to_lowercase());
+            repos.push(repo.to_lowercase());
+        }
+        let mut aliases = Vec::new();
+        for word in words(&v["aliases"])? {
+            let re = Regex::new(&format!(r"(?i)(?:^|\W){}(?:$|\W)", regex::escape(&word))).ok()?;
+            aliases.push((word, re));
+        }
+        Some(Self {
+            title,
+            project: project(&v["project"]).to_lowercase(),
+            keys,
+            repos,
+            aliases,
+            actions: vec![],
+        })
+    }
+
+    fn hit(&self, a: &Action, level: usize) -> Option<String> {
+        match level {
+            0 if !a.project.is_empty() && a.project.to_lowercase() == self.project => {
+                Some(format!("project {}", a.project))
+            }
+            1 => a
+                .keys
+                .iter()
+                .find(|k| self.keys.contains(k))
+                .map(|k| format!("ticket {k}")),
+            2 if !a.repo.is_empty()
+                && self.repos.iter().any(|r| {
+                    *r == a.repo.to_lowercase()
+                        || *r == a.repo.rsplit('/').next().unwrap_or("").to_lowercase()
+                }) =>
+            {
+                Some(format!("repo {}", a.repo))
+            }
+            3 => self
+                .aliases
+                .iter()
+                .find(|(_, re)| re.is_match(&a.title))
+                .map(|(s, _)| format!("word \"{s}\"")),
+            _ => None,
+        }
+    }
+}
+
+struct Tickets {
+    prefixes: BTreeSet<String>,
+    pattern: Regex,
+}
+impl Tickets {
+    fn strip(&self, s: &str, keys: &mut Vec<String>) -> String {
+        self.pattern
+            .replace_all(s, |caps: &regex::Captures<'_>| {
+                let m = caps.get(0).unwrap();
+                let prefix = caps[1].to_ascii_uppercase();
+                if s[..m.start()].ends_with(|c: char| c.is_ascii_alphanumeric())
+                    || !self.prefixes.contains(&prefix)
+                    || s[m.end()..].starts_with(|c: char| c.is_ascii_alphanumeric())
+                {
+                    return m.as_str().to_owned();
+                }
+                let key = m.as_str().to_uppercase();
+                if !keys.contains(&key) {
+                    keys.push(key);
+                }
+                " ".to_string()
+            })
+            .into_owned()
+    }
+    fn keys(&self, s: &str) -> Vec<String> {
+        let mut keys = Vec::new();
+        self.strip(s, &mut keys);
+        keys
+    }
+}
+
+struct Action {
+    at: At,
+    title: String,
+    repo: String,
+    url: String,
+    project: String,
+    keys: Vec<String>,
+    kinds: Vec<String>,
+    via: String,
+    extra: bool,
+}
+
+struct Copy {
+    action: Action,
+    same: Vec<String>,
+    pr: String,
+}
+
+fn lead(kind: &str) -> u8 {
+    match kind {
+        "pr" | "github" => 0,
+        "commit" => 1,
+        _ => 2,
+    }
+}
+
+fn merge(mut group: Vec<Copy>) -> Action {
+    group.sort_by_key(|c| (lead(&c.action.kinds[0]), c.action.at));
+    let mut items = group.into_iter().map(|c| c.action);
+    let mut first = items.next().unwrap();
+    for a in items {
+        first.at = first.at.max(a.at);
+        if first.repo.is_empty() || (!first.repo.contains('/') && a.repo.contains('/')) {
+            first.repo = a.repo;
+        }
+        if first.url.is_empty() {
+            first.url = a.url;
+        }
+        if first.project.is_empty() {
+            first.project = a.project;
+        }
+        for k in a.keys {
+            if !first.keys.contains(&k) {
+                first.keys.push(k);
+            }
+        }
+        for k in a.kinds {
+            if !first.kinds.contains(&k) {
+                first.kinds.push(k);
+            }
+        }
+    }
+    first
+}
+
+/// A copy can bridge two groups. A title alone cannot join two actions
+/// from the same source, two distinct links or two different PRs.
+fn dedupe(mut copies: Vec<Copy>) -> Vec<Action> {
+    copies.sort_by_key(|c| c.action.at);
+    let mut index = BTreeMap::<String, usize>::new();
+    let mut groups: Vec<Vec<Copy>> = vec![];
+    for c in copies {
+        let mut pr = c.pr.clone();
+        let mut hits = Vec::new();
+        for i in c
+            .same
+            .iter()
+            .filter_map(|k| index.get(k).copied())
+            .collect::<BTreeSet<_>>()
+        {
+            let g = &groups[i];
+            if let Some(id) = g.iter().find(|o| !o.pr.is_empty()) {
+                if !pr.is_empty() && pr != id.pr {
+                    continue;
+                }
+            }
+            let strong = c
+                .same
+                .iter()
+                .any(|k| !k.starts_with("t:") && index.get(k) == Some(&i));
+            if !strong
+                && g.iter().any(|o| {
+                    let (a, b) = (&c.action, &o.action);
+                    a.kinds == b.kinds || (!a.url.is_empty() && !b.url.is_empty() && a.url != b.url)
+                })
+            {
+                continue;
+            }
+            if let Some(id) = g.iter().find(|o| !o.pr.is_empty()) {
+                pr.clone_from(&id.pr);
+            }
+            hits.push(i);
+        }
+        let i = hits.first().copied().unwrap_or_else(|| {
+            groups.push(vec![]);
+            groups.len() - 1
+        });
+        for j in hits.into_iter().skip(1) {
+            let rest = std::mem::take(&mut groups[j]);
+            groups[i].extend(rest);
+            for n in index.values_mut() {
+                if *n == j {
+                    *n = i;
+                }
+            }
+        }
+        for key in &c.same {
+            index.insert(key.clone(), i);
+        }
+        groups[i].push(c);
+    }
+    groups
+        .into_iter()
+        .filter(|g| !g.is_empty())
+        .map(merge)
+        .collect()
+}
+
+fn collect(
+    w: &Window,
+    tickets: &Tickets,
+    ranked: &[Value],
+    evidence: &[Value],
+    feed: &[Value],
+) -> Option<Vec<Action>> {
+    let mut personal = BTreeSet::new();
+    let slack = Regex::new(r"^slack:[^:]+:(\d+\.\d+)$").ok()?;
+    for r in feed {
+        r.as_object()?;
+        if truthy(r.get("personal")) {
+            let id = r["id"].as_str()?;
+            personal.insert(id.to_owned());
+            if let Some(m) = slack.captures(id) {
+                personal.insert(format!("slack:{}", &m[1]));
+            }
+        }
+    }
+    let pr_id = Regex::new(r"(?:^|:)pr:[^#\s]+#(\d+)$").ok()?;
+    let pr_url = Regex::new(r"/(?:pull|pulls|merge_requests)/(\d+)").ok()?;
+    let pr_title = Regex::new(r"(?i)\(#(\d+)\)\s*$|\b(?:PR|pull request|MR)\s*#(\d+)\b").ok()?;
+    let suffix = Regex::new(r"\s*\(#\d+\)\s*$").ok()?;
+    let mut copies = vec![];
+    for (rows, from_feed) in [(evidence, false), (feed, true)] {
+        for r in rows {
+            r.as_object()?;
+            if truthy(r.get("personal")) {
+                continue;
+            }
+            if from_feed
+                && (r["actor"] != "me"
+                    || matches!(
+                        field(&r["kind"])?,
+                        "dm" | "mention" | "message" | "mail" | "meeting"
+                    ))
+            {
+                continue;
+            }
+            let id = field(&r["id"])?;
+            if !from_feed && personal.contains(id) {
+                continue;
+            }
+            let stamp = field(&r["at"])?;
+            if stamp.trim().is_empty() {
+                continue;
+            }
+            let at = w.time(stamp)?;
+            if at < w.start || at > w.end {
+                continue;
+            }
+            let kind = if from_feed {
+                r["id"].as_str()?;
+                r["title"].as_str()?;
+                if truthy(r.get("tags")) {
+                    for tag in r["tags"].as_array()? {
+                        tag.as_str()?;
+                    }
+                }
+                if r["source"].as_str()? == "pagerduty" {
+                    "pagerduty"
+                } else {
+                    "feed"
+                }
+            } else if truthy(r.get("kind")) {
+                r["kind"].as_str()?
+            } else {
+                "item"
+            };
+            let title = clean(field(&r["title"])?, 200);
+            let url = field(&r["url"])?;
+            let repo = if from_feed || !truthy(r.get("repo")) {
+                project_priority::repo_of(id, url)
+            } else {
+                r["repo"].as_str()?.into()
+            };
+            let mut project = project(&r["project"]);
+            if project.is_empty() && !ranked.is_empty() {
+                let keys = project_priority::keys(&title, &repo, url, "", ranked);
+                if let Some(hit) = project_priority::matching(&keys, ranked) {
+                    project = hit["name"].as_str()?.to_owned();
+                }
+            }
+            let short = repo.rsplit('/').next()?.to_lowercase();
+            let number = pr_id
+                .captures(id)
+                .or_else(|| pr_url.captures(url))
+                .or_else(|| pr_title.captures(&title))
+                .and_then(|m| m.get(1).or_else(|| m.get(2)).map(|n| n.as_str().to_owned()));
+            let mut same = vec![];
+            let mut pr = String::new();
+            if let Some(n) = number.filter(|_| !short.is_empty()) {
+                pr = format!("pr:{short}#{n}");
+                same.push(pr.clone());
+            }
+            if !id.is_empty() {
+                same.push(format!("id:{id}"));
+            }
+            if !title.is_empty() {
+                same.push(format!(
+                    "t:{short}:{}",
+                    suffix.replace(&title, "").to_lowercase()
+                ));
+            }
+            let keys = tickets.keys(&format!("{title} {url} {id}"));
+            let action = Action {
+                at,
+                title,
+                repo,
+                url: if http(url) { url.into() } else { String::new() },
+                project,
+                keys,
+                kinds: vec![kind.into()],
+                extra: false,
+                via: String::new(),
+            };
+            copies.push(Copy { action, same, pr });
+        }
+    }
+    Some(dedupe(copies))
+}
+
+fn noun(kind: &str, extra: bool) -> &'static str {
+    if extra {
+        return match kind {
+            "slack" | "chat" | "thread" | "message" => "thread",
+            "meeting" | "call" => "meeting",
+            "mail" | "email" => "email",
+            "doc" => "doc",
+            _ => "action",
+        };
+    }
+    match kind {
+        "pr" | "github" => "PR",
+        "commit" => "commit",
+        "jira" => "ticket",
+        "note" => "note",
+        "pagerduty" => "incident",
+        "gdocs" => "doc",
+        "zoom" | "outlook" => "meeting",
+        "slack" => "shout-out",
+        "feed" => "event",
+        _ => "item",
+    }
+}
+
+struct Speech {
+    prefix: Regex,
+    number: Regex,
+    empty: Regex,
+    tail: Regex,
+}
+impl Speech {
+    fn new() -> Option<Self> {
+        Some(Self{
+            prefix:Regex::new(r"(?i)^(?:feat|fix|docs|chore|refactor|tests?|perf|build|ci|style|revert)(?:\([^)]*\))?!?:\s*").ok()?,
+            number:Regex::new(r"#\d+\b").ok()?,
+            empty:Regex::new(r"[(\[][\s,:;]*[)\]]").ok()?,
+            tail:Regex::new(r"(?i)\s+(?:for|in|on|of|to|from|re|via|and|with|closes|fixes)$").ok()?,
+        })
+    }
+    fn point(&self, a: &Action, tickets: &Tickets) -> String {
+        let text = tickets.strip(&self.prefix.replace(&a.title, ""), &mut vec![]);
+        let text = self.number.replace_all(&text, " ");
+        let text = self.empty.replace_all(&text, " ");
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let trim = &[' ', ':', '-', ',', ';', '.'][..];
+        let mut phrase = text.trim_matches(trim);
+        while let Some(m) = self.tail.find(phrase) {
+            phrase = phrase[..m.start()].trim_matches(trim);
+        }
+        let count = format!("1 {}", noun(&a.kinds[0], a.extra));
+        if phrase.is_empty() {
+            return format!("{count}.");
+        }
+        let mut title = phrase.to_owned();
+        if phrase.chars().count() > 70 {
+            let head: String = phrase.chars().take(70).collect();
+            title = head
+                .rsplit_once(' ')
+                .map_or(head.as_str(), |(s, _)| s)
+                .trim_end_matches(trim)
+                .to_owned()
+                + "…";
+        }
+        let mut chars = title.chars();
+        let first = chars.next().unwrap().to_uppercase();
+        format!("{first}{} ({count}).", chars.as_str())
+    }
+}
+
+fn talk_html(points: &[String], agent: bool) -> String {
+    let by = if agent {
+        r#" <span class="by">written by an agent</span>"#
+    } else {
+        ""
+    };
+    if points.len() == 1 {
+        return format!(r#"<p class="talk">{}{by}</p>"#, esc(&points[0]));
+    }
+    let items: String = points
+        .iter()
+        .map(|p| format!("<li>{}</li>", esc(p)))
+        .collect();
+    format!(r#"<ul class="talk">{items}</ul>{by}"#)
+}
+
+fn actions_html(actions: &[Action], w: &Window) -> String {
+    if actions.is_empty() {
+        return r#"<p class="evidence note">No actions of yours since the last standup.</p>"#
+            .into();
+    }
+    let mut html = String::from(r#"<ul class="evidence">"#);
+    for a in actions {
+        let mut nouns = vec![];
+        for k in &a.kinds {
+            let n = noun(k, a.extra);
+            if !nouns.contains(&n) {
+                nouns.push(n);
+            }
+        }
+        let title = if a.url.is_empty() {
+            format!(r#"<span class="title">{}</span>"#, esc(&a.title))
+        } else {
+            link(&a.url, &a.title)
+        };
+        let mut details = String::new();
+        if !a.repo.is_empty() {
+            details.push_str(&format!(r#" <span class="repo">{}</span>"#, esc(&a.repo)));
+        }
+        details.push_str(&badges(&a.keys));
+        if !a.via.is_empty() {
+            details.push_str(&format!(r#" <span class="via">via {}</span>"#, esc(&a.via)));
+        }
+        html.push_str(&format!(r#"<li class="action" data-kinds="{}"><time datetime="{}">{}</time> <span class="kinds">{}</span> {title}{details}</li>"#,
+            esc(&a.kinds.join(" ")),when::iso(&when::into(&a.at,w.zone)),w.label(a.at),nouns.join(" · ")));
+    }
+    html + "</ul>"
+}
+
+#[derive(Default)]
+pub struct Report {
+    pub sections: Vec<String>,
+    pub actions: usize,
+    pub on_rows: usize,
+    pub shown: usize,
+    pub yours: usize,
+    pub hidden: usize,
+    pub gated: bool,
+    pub failed: Vec<String>,
+    pub groups: Vec<(String, usize)>,
+}
+
+pub struct Inputs<'a> {
+    pub saved: &'a Value,
+    pub notes: &'a Value,
+    pub evidence: &'a [Value],
+    pub feed: &'a [Value],
+    pub ranked: &'a [Value],
+    pub me: &'a [String],
+}
+
+pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
+    let Inputs {
+        saved,
+        notes,
+        evidence,
+        feed,
+        ranked,
+        me,
+    } = input;
+    let rows = list(&saved["rows"])?;
+    let groups = list(&saved["groups"])?;
+    if rows.len() > 300 || !(1..=1440).contains(&w.minutes) {
+        return None;
+    }
+    let key_pattern = Regex::new(r"^[A-Za-z][A-Za-z0-9]+-\d+$").ok()?;
+    // Python compares local wall times across offset changes. Leave
+    // transition windows to its timezone implementation.
+    if w.start.offset() != w.end.offset() {
+        return None;
+    }
+    let mut targets = vec![];
+    let mut titles = BTreeMap::new();
+    let mut early = vec![];
+    let mut late = vec![];
+    for (i, row) in rows.iter().enumerate() {
+        let title = clean(row["title"].as_str()?, 200);
+        if title.is_empty() || row.get("mine").is_some_and(|v| !v.is_boolean()) {
+            return None;
+        }
+        titles.insert(title.clone(), i);
+        targets.push(Target::new(row, title, &key_pattern)?);
+    }
+    let mut labels = BTreeSet::from(["other work".to_string()]);
+    for g in groups {
+        let label = clean(g["label"].as_str()?, 60);
+        if label.is_empty() || !labels.insert(label.to_lowercase()) {
+            return None;
+        }
+        let target = Target::new(g, label, &key_pattern)?;
+        if target.project.is_empty()
+            && target.keys.is_empty()
+            && target.repos.is_empty()
+            && target.aliases.is_empty()
+        {
+            return None;
+        }
+        if g.get("never_rows").is_some_and(|v| !v.is_boolean()) {
+            return None;
+        }
+        if flag(&g["never_rows"])? {
+            early.push(targets.len());
+        } else {
+            late.push(targets.len());
+        }
+        targets.push(target);
+    }
+    let other = targets.len();
+    targets.push(Target::new(
+        &Value::Null,
+        "Other work".into(),
+        &key_pattern,
+    )?);
+    let mut prefixes = BTreeSet::new();
+    let valid = Regex::new(r"^[a-zA-Z][a-zA-Z0-9]+$").ok()?;
+    for name in words(&saved["ticket_projects"])? {
+        if !valid.is_match(&name) {
+            return None;
+        }
+        prefixes.insert(name.to_uppercase());
+    }
+    for target in &targets {
+        for key in &target.keys {
+            prefixes.insert(key.split_once('-')?.0.into());
+        }
+    }
+    let tickets = Tickets {
+        prefixes,
+        pattern: Regex::new(r"([a-zA-Z][a-zA-Z0-9]+)-\d+").ok()?,
+    };
+    let headings: Vec<_> = targets.iter().map(|t| badges(&t.keys)).collect();
+    for t in &mut targets[..rows.len()] {
+        t.keys.extend(tickets.keys(&t.title));
+    }
+
+    let mut actions = collect(w, &tickets, ranked, evidence, feed)?;
+    let mut report = Report {
+        actions: actions.len(),
+        gated: notes["proof"].is_object(),
+        ..Report::default()
+    };
+    for x in list(&notes["extra"])? {
+        let at = w.time(x["at"].as_str()?)?;
+        if at < w.start || at > w.end {
+            continue;
+        }
+        let title = x["title"].as_str()?.to_owned();
+        let url = field(&x["url"])?.to_owned();
+        if !url.is_empty() && !http(&url) {
+            return None;
+        }
+        let keys = tickets.keys(&format!("{title} {url}"));
+        let mut action = Action {
+            at,
+            title,
+            url,
+            keys,
+            repo: String::new(),
+            project: String::new(),
+            kinds: vec![x["kind"].as_str()?.into()],
+            extra: true,
+            via: String::new(),
+        };
+        report.actions += 1;
+        if let Some(&i) = titles.get(field(&x["row"])?) {
+            action.via = "an agent".to_owned();
+            targets[i].actions.push(action);
+        } else {
+            actions.push(action);
+        }
+    }
+    let row_indices: Vec<_> = (0..rows.len()).collect();
+    for mut action in actions {
+        let (i, via) = [&early, &row_indices, &late]
+            .into_iter()
+            .find_map(|indices| {
+                (0..4).find_map(|level| {
+                    indices
+                        .iter()
+                        .find_map(|&i| targets[i].hit(&action, level).map(|via| (i, via)))
+                })
+            })
+            .unwrap_or((other, String::new()));
+        action.via = via;
+        targets[i].actions.push(action);
+    }
+    let speech = Speech::new()?;
+    for (i, t) in targets.iter_mut().enumerate() {
+        let done = &mut t.actions;
+        done.sort_by_key(|a| std::cmp::Reverse(when::iso(&when::into(&a.at, w.zone))));
+        let generated = || {
+            done.iter()
+                .take(3)
+                .map(|a| speech.point(a, &tickets))
+                .collect::<Vec<_>>()
+        };
+        let Some(row) = rows.get(i) else {
+            if !done.is_empty() {
+                report.groups.push((t.title.clone(), done.len()));
+                report.sections.push(format!(
+                    r#"<section class="group"><h2>{}</h2>{}{}</section>"#,
+                    esc(&t.title),
+                    talk_html(&generated(), false),
+                    actions_html(done, w)
+                ));
+            }
+            continue;
+        };
+        let said = &notes["talk"][&t.title];
+        let check = &notes["proof"][&t.title];
+        if check.is_null() && done.is_empty() && !truthy(Some(said)) {
+            report.hidden += 1;
+            continue;
+        }
+        let mut proofs = String::new();
+        if report.gated {
+            let mut errors = vec![];
+            proofs = w.gate(check, &mut errors)?;
+            if !errors.is_empty() {
+                report
+                    .failed
+                    .push(format!("  failed row {}: {}\n", i + 1, errors.join("; ")));
+                continue;
+            }
+        }
+        let agent = truthy(Some(said));
+        let mut points = if !agent {
+            generated()
+        } else if let Some(s) = said.as_str() {
+            vec![s.to_owned()]
+        } else {
+            said.as_array()?
+                .iter()
+                .map(|v| v.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()?
+        };
+        if points.is_empty() {
+            let n = check["proofs"].as_array()?.len();
+            points.push(format!(
+                "Checked live in {n} source{}: see the proof below.",
+                if n == 1 { "" } else { "s" }
+            ));
+        }
+        let owner = clean(field(&row["owner"])?, 120);
+        let mine = flag(&row["mine"])?
+            || owner.eq_ignore_ascii_case("me")
+            || me
+                .iter()
+                .any(|name| name.to_lowercase() == owner.to_lowercase());
+        report.shown += 1;
+        report.yours += usize::from(mine);
+        report.on_rows += done.len();
+        let owner = if mine {
+            "you"
+        } else if owner.is_empty() {
+            "no owner"
+        } else {
+            &owner
+        };
+        let status = clean(field(&row["status"])?, 60);
+        let status = if status.is_empty() {
+            "not given"
+        } else {
+            &status
+        };
+        let heading = link(&clean(field(&row["url"])?, 500), &t.title);
+        let actions = if done.is_empty() && report.gated {
+            String::new()
+        } else {
+            actions_html(done, w)
+        };
+        report.sections.push(format!(r#"<section class="row{}"><h2>{heading}{}</h2>{}<p class="status"><b>Status:</b> {} · <b>Owner:</b> {}</p>{actions}{proofs}</section>"#,
+            if mine{" mine"}else{""},headings[i],talk_html(&points,agent),esc(status),esc(owner)));
+    }
+    Some(report)
+}

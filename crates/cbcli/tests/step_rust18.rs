@@ -480,7 +480,7 @@ fn work_standup_matches_python() {
 }
 
 #[test]
-fn work_standup_refuses_what_it_cannot_match() {
+fn work_standup_saved_work_and_input_fallback() {
     strict(NOW);
     let new = prepare_setup(&Setup {
         id: "standup-new-evidence",
@@ -492,7 +492,7 @@ fn work_standup_refuses_what_it_cannot_match() {
             ("work/evidence.jsonl", EVIDENCE_NEW),
         ],
     });
-    refused(
+    same(
         &new,
         &["work", "standup"],
         "work.standup evidence in the window",
@@ -517,7 +517,7 @@ fn work_standup_refuses_what_it_cannot_match() {
         cli: &[],
         files: &[ZONE, PLAIN, ("work/standup.json", ROWS_GROUPED)],
     });
-    refused(&grouped, &["work", "standup"], "work.standup groups");
+    same(&grouped, &["work", "standup"], "work.standup groups");
     refused(
         &grouped,
         &["work", "standup", "--rows", "-", "--talk", "-"],
@@ -534,6 +534,98 @@ fn work_standup_refuses_what_it_cannot_match() {
         &["work", "standup", "--rows", &file],
         "work.standup --rows",
     );
+}
+
+#[test]
+fn standup_deduplicates_and_filters_private_work() {
+    strict(NOW);
+    let home=prepare_setup(&Setup{
+        id:"standup-matched", cli:&[],
+        files:&[ZONE,PLAIN,("work/standup.json",r#"{"rows":[{"title":"Export <&>","owner":"me","keys":["SYN-12"],"status":"review & ship","url":"https://example.com/?a=1&b=2"},{"title":"More","aliases":["lint"]}],"groups":[{"label":"Tools","never_rows":true,"repos":["tools"]}]}"#),
+        ("work/evidence.jsonl",concat!(
+        "{\"id\":\"pr:example/shop#42\",\"kind\":\"pr\",\"title\":\"feat: SYN-12 Export UTF-8 names\",\"at\":\"2026-11-19T11:00\",\"url\":\"https://github.example.com/example/shop/pull/42\"}\n",
+        "{\"id\":\"git:shop:abcd\",\"kind\":\"commit\",\"title\":\"feat: SYN-12 Export UTF-8 names (#42)\",\"at\":\"2026-11-19T11:30Z\"}\n",
+        "{\"id\":\"slack:123.45\",\"kind\":\"slack\",\"title\":\"private recognition\",\"at\":\"2026-11-19T12:00Z\"}\n",
+        "{\"id\":\"git:tools:123\",\"kind\":\"commit\",\"title\":\"fix: lint\",\"at\":\"2026-11-19T13:00Z\"}\n",
+        "{\"id\":\"n1\",\"kind\":\"note\",\"title\":\"fix: lint\",\"at\":\"2026-11-19T13:05Z\"}\n",
+        "{\"id\":\"n2\",\"kind\":\"note\",\"title\":\"fix: lint\",\"at\":\"2026-11-19T13:10Z\"}\n")),
+        ("work/feed/events.jsonl",concat!(
+        "{\"id\":\"feed:42\",\"actor\":\"me\",\"source\":\"github\",\"kind\":\"pr\",\"title\":\"Export\",\"at\":\"2026-11-19T11:45Z\",\"url\":\"https://github.example.com/example/shop/pull/42\"}\n",
+        "{\"id\":\"slack:C1:123.45\",\"personal\":true,\"title\":\"private event\"}\n",
+        "{\"id\":\"mail:1\",\"actor\":\"me\",\"kind\":\"mail\",\"title\":\"private mail\",\"at\":\"2026-11-19T12:00Z\"}\n"))]
+    });
+    same(
+        &home,
+        &["work", "standup", "--show"],
+        "dedupe, alias, group precedence, personal aliases",
+    );
+    let html = std::fs::read_to_string(home.data.join("out/standup.html")).unwrap();
+    assert_eq!(html.matches("class=\"action\"").count(), 4);
+    assert!(html.contains("Export UTF-8 names (1 PR)."));
+    assert!(html.contains("Export &lt;&amp;&gt;"));
+    assert!(!html.contains("private"));
+}
+
+#[test]
+fn standup_checks_every_proof_again_at_build_time() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-proofs",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/standup.json",
+                r#"{"rows":[{"title":"Order export"},{"title":"Rollout plan"},{"title":"Stale claim"},{"title":"Future claim"},{"title":"Missing check"},{"title":"Rejected claim"},{"title":"Hidden"}]}"#,
+            ),
+        ],
+    });
+    let fixture = |name: &str| -> serde_json::Value {
+        let s = std::fs::read_to_string(repo().join("tests/fixtures/standup").join(name)).unwrap();
+        serde_json::from_str(
+            &s.replace("2026-10-19T09:35", "2026-11-20T08:35")
+                .replace("2026-10-16", "2026-11-19"),
+        )
+        .unwrap()
+    };
+    let mut proof = fixture("proof.json");
+    let good = proof["Order export"].clone();
+    for (title, at) in [
+        ("Rollout plan", "2026-11-20T08:00"),
+        ("Stale claim", "2026-11-20T07:59"),
+        ("Future claim", "2026-11-20T09:06"),
+    ] {
+        proof[title] = good.clone();
+        proof[title]["proofs"][0]["checked_at"] = at.into();
+    }
+    proof["Rejected claim"] = serde_json::json!({"verdict":"fail","reason":"private reason","proofs":[{"source":"","url":"javascript:bad","quote":"","checked_at":"2026-11-19T10:00"}]});
+    let notes = serde_json::json!({"window":"2026-11-19T10:00:00+00:00","extra":fixture("extra.json"),"talk":{"Rollout plan":["One <tag>","Two & three"],"Missing check":"private claim"},"proof":proof});
+    let path = home._dir.path().join("snap/data/work/standup-notes.json");
+    std::fs::write(&path, notes.to_string()).unwrap();
+    let args = &["work", "standup", "--show"];
+    same(
+        &home,
+        args,
+        "fresh, stale, missing, future and failed proof",
+    );
+    let result = observe(&home, args, &Side::Native);
+    assert!(result.stdout.contains("proof check: 2 passed, 4 failed"));
+    assert!(!result.stdout.contains("Order export"));
+    assert!(!result.stdout.contains("private"));
+    let html = std::fs::read_to_string(home.data.join("out/standup.html")).unwrap();
+    assert!(html.contains("One &lt;tag&gt;"));
+    assert!(html.contains("via an agent"));
+    assert!(html.contains("Merged on Friday"));
+    for excluded in ["private", "claim", "javascript:", "Hidden"] {
+        assert!(!html.contains(excluded));
+    }
+    std::fs::write(
+        path,
+        r#"{"window":"2026-11-19T10:00:00+00:00","talk":{"Order export":"private"},"proof":{}}"#,
+    )
+    .unwrap();
+    same(&home, args, "no row passed");
 }
 
 /// Negative control for "work.standup": another standup time gives another
