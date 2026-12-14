@@ -3,3 +3,4 @@ crates/vault/tests/restic.rs,keep-native,rust-00,Hosted scratch vault round trip
 .github/workflows/restic.yml,keep-native,rust-00,Hosted transport qualification for the restic migration
 crates/cbcli/src/bin/careerbrew-restic.rs,port,rust-06,Policy-checked snapshot transport for the Python CLI
 src/careerbrew/snapshots.py,port,rust-06,Python interface to the native snapshot transport
+tests/unit/test_restic_backup.py,port,rust-06,Port each assertion/helper with its domain slice; retire remaining harness here
