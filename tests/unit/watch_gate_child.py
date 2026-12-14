@@ -123,10 +123,34 @@ def install_guard(
             refused.append(f"{kind} {where}")
         raise BoundaryError(kind)
 
+    # Imports repeatedly visit the same immutable runtime directories. Cache
+    # those prefixes only for this child. Scratch paths always resolve afresh.
+    runtime_dirs = {str(base) for base in readonly_roots}
+    runtime_prefixes = tuple(base + "/" for base in runtime_dirs)
+
+    def runtime_read(spelling: str, operation: str) -> None:
+        parent, leaf = os.path.split(spelling)
+        name = leaf.casefold()
+        if name in sensitive_names or name == ".env" or name.startswith(".env."):
+            refuse(operation, spelling)
+        if parent not in runtime_dirs:
+            runtime_read(parent, operation)
+        try:
+            mode = os.lstat(spelling).st_mode
+        except (FileNotFoundError, NotADirectoryError):
+            return
+        if stat.S_ISLNK(mode):
+            refuse(operation, spelling)
+        if stat.S_ISDIR(mode):
+            runtime_dirs.add(spelling)
+
     def check(value, operation: str) -> None:
         if isinstance(value, int):
             refuse(operation, f"descriptor {value}")
         spelling = os.fsdecode(value)
+        if operation in {"filesystem-read", "filesystem-enumerate"} and spelling.startswith(runtime_prefixes) and os.path.normpath(spelling) == spelling:
+            runtime_read(spelling, operation)
+            return
         raw = Path(spelling)
         if ".." in raw.parts:
             refuse(operation, spelling)

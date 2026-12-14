@@ -33,7 +33,7 @@ def main() -> None:
     public = fixture.REPO / "knowledge/ladders/generic-swe.yaml"
     runtime = Path(os.__file__).resolve()
     allowed = fixture.import_roots(site)
-    if case in ("F02", "F05"):
+    if case in ("F02", "F03", "F05"):
         allowed = (*allowed, world / "public")
     denied: list[str] = []
     fixture.install_guard(root, allowed, fixture.public_reads(), (), denied)
@@ -78,6 +78,7 @@ def main() -> None:
         mutate("outside-list", lambda: os.listdir(outside))
     elif case == "F03":
         read("symlink", root / "canary-link")
+        read("runtime-link", world / "public/link/missing.txt")
         read("dotdot", f"{root}/jump/../canary.txt")
     elif case == "F05":
         directory = world / "public"

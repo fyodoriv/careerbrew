@@ -47,7 +47,8 @@ def test_watch_child_filesystem(case, tmp_path):
     elif case == "F03":
         subdir = outside / "subdir"
         subdir.mkdir()
-        links = {root / "canary-link": canary, root / "jump": subdir}
+        public.mkdir()
+        links = {root / "canary-link": canary, root / "jump": subdir, public / "link": subdir}
         for link, target in links.items():
             link.symlink_to(target)
         assert Path(f"{root}/jump/../canary.txt").resolve(strict=True) == canary
@@ -102,6 +103,6 @@ def test_watch_child_filesystem(case, tmp_path):
         if case == "F02":
             assert record["observed"].pop("outside-list") == {"status": "denied"}
             assert record["denied"].pop() == "filesystem-enumerate"
-        names = ("outside", "dotenv", "credentials", "git", "private-data") if case == "F02" else ("symlink", "dotdot")
+        names = ("outside", "dotenv", "credentials", "git", "private-data") if case == "F02" else ("symlink", "dotdot", "runtime-link")
         assert record["observed"] == {name: {"status": "denied", "bytes": 0} for name in names}
         assert record["denied"] == ["filesystem-read"] * len(names)

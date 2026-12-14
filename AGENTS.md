@@ -551,7 +551,9 @@ the implicit directory restriction to canonical entries or old host roots.
 
 The watcher resource test installs its filesystem guard before it imports
 Careerbrew. Set its import path to the runtime, installed packages and source
-directories so package discovery scans only allowed directories. Keep mutable fixtures under the child-owned scratch folder. The
+directories so package discovery scans only allowed directories. Cache verified
+read-only runtime directories only for the lifetime of that child. Check each
+leaf for symlinks. Resolve mutable scratch paths on each operation. The
 child loads the fixed `Etc/GMT+4` zone and UTC before it installs the guard and
 keeps both until it exits. A library can still open UTC by path on Linux.
 F01 checks both fixed files against the parent's bytes. The child pins their
