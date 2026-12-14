@@ -4,7 +4,7 @@
     uv run python scripts/gen-registry.py          write both files
     uv run python scripts/gen-registry.py --check  exit 1 when either file is stale (the `registry` gate step)
 
-The CLI parser stays the source until rust-26. This script walks it once and writes
+This script combines CLI commands and web-only declarations and writes
 crates/cbcli/registry/registry.json:
   meta   the Python minor version, the help width, and the row count
   notes  TERMINAL_ONLY, CONFIRM, YES_FROM_CONFIRM, and AGENT_NOTES, verbatim
@@ -12,7 +12,7 @@ crates/cbcli/registry/registry.json:
   help   each parser path ("" for the root, "day", "config set") to its --help text at 80 columns
 `actions.catalog()`, the web app's Actions view, and the native pilot binary read this file.
 
-It also writes config/native-routes.txt: one `<action> <python|native>` line per action. A new
+It also writes config/native-routes.txt: one `<action> <python|native>` line per CLI action. A new
 action starts as `python`; an existing line keeps its route.
 """
 
@@ -50,7 +50,7 @@ def export() -> dict[str, Any]:
     saved = {k: os.environ.get(k) for k in ("COLUMNS", "LINES")}
     os.environ["COLUMNS"], os.environ["LINES"] = str(COLUMNS), "24"  # argparse reads the width from COLUMNS
     try:
-        rows = json.loads(json.dumps(actions.catalog_from_parser()))
+        rows = json.loads(json.dumps(actions.registry_rows()))
         help_texts = _help_texts(build_parser())
     finally:
         for k, v in saved.items():
@@ -86,6 +86,10 @@ def read_routes(text: str) -> dict[str, str]:
     return routes
 
 
+def cli_names(registry: dict[str, Any]) -> list[str]:
+    return [r["name"] for r in registry["rows"] if "route" not in r]
+
+
 def render_routes(names: list[str], old: dict[str, str]) -> str:
     return ROUTES_HEADER + "".join(f"{n} {old.get(n, 'python')}\n" for n in names)
 
@@ -112,7 +116,7 @@ def stale(registry_text: str, routes_text: str) -> list[str]:
     found += [f"help[{p!r}]" for p in sorted(set(old_help) | set(new_help)) if old_help.get(p) != new_help.get(p)]
     if not found and registry_text != render(fresh):
         found.append(str(REGISTRY.relative_to(ROOT)) + " (formatting)")
-    names = [r["name"] for r in fresh["rows"]]
+    names = cli_names(fresh)
     if routes_text != render_routes(names, read_routes(routes_text)):
         found.append(str(ROUTES.relative_to(ROOT)))
     return found
@@ -139,7 +143,7 @@ def main(argv: list[str] | None = None) -> int:
     fresh = export()
     REGISTRY.parent.mkdir(parents=True, exist_ok=True)
     REGISTRY.write_text(render(fresh), encoding="utf-8")
-    ROUTES.write_text(render_routes([r["name"] for r in fresh["rows"]], read_routes(routes_text)), encoding="utf-8")
+    ROUTES.write_text(render_routes(cli_names(fresh), read_routes(routes_text)), encoding="utf-8")
     print(f"gen-registry: wrote {fresh['meta']['rows']} action(s) and {len(fresh['help'])} help page(s)")
     return 0
 
