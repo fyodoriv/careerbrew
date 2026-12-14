@@ -8,7 +8,9 @@ PATH. The stub gh records each status post in a file, so no test calls the real 
 import json
 import os
 import shutil
+import signal
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -21,6 +23,7 @@ SCRIPT = ROOT / "scripts" / "local-gate.sh"
 CHECK_SH = """#!/usr/bin/env bash
 echo "gate $(git rev-parse 'HEAD^{tree}') $(ls | tr '\\n' ,)" >> "$STUB_LOG"
 echo "TOKEN=synthetic-secret-value-1234"
+[ -z "${STUB_SLEEP:-}" ] || sleep "$STUB_SLEEP"
 if [ -n "${STUB_MOVE_HEAD:-}" ]; then
   python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["headRefOid"]="f"*40; json.dump(d,open(p,"w"))' "$STUB_MOVE_HEAD"
 fi
@@ -231,6 +234,22 @@ def test_a_failed_setup_is_a_failure_named_as_setup(g):
     assert g.statuses()[-1]["state"] == "failure"
     assert g.statuses()[-1]["description"].startswith("scripts/setup.sh failed")
     assert g.gates() == []
+
+
+def test_a_run_stopped_after_pending_posts_error_and_cleans_up(g):
+    sha = g.pr(19, {"g.txt": "g\n"})
+    p = subprocess.Popen(["bash", str(g.repo / "scripts" / "local-gate.sh"), "19"], cwd=g.repo, env={**g.env, "STUB_SLEEP": "3"}, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    deadline = time.monotonic() + 60
+    while not g.gates() and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert g.gates(), "the stub gate never started"
+    p.send_signal(signal.SIGTERM)
+    p.communicate(timeout=60)
+    assert p.returncode == 130
+    # The stopped run leaves no `pending` behind on the PR head.
+    assert [s["state"] for s in g.statuses()] == ["pending", "error"]
+    assert g.statuses()[-1]["path"].endswith(sha)
+    assert g.clean()
 
 
 def test_no_post_runs_the_gate_but_posts_nothing(g):

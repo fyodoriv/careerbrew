@@ -12,10 +12,12 @@
 #    description holds the gate's summary line (a step name, never a log line).
 #    If the head moved during the run, the result still goes on the gated sha and
 #    the script exits 3: the new head needs its own run.
-# 5. Remove the scratch worktree and the fetched ref, also on an error.
+# 5. Remove the scratch worktree and the fetched ref, also on an error. A run
+#    stopped after `pending` (Ctrl-C, a killed session) posts `error`, so no
+#    status stays pending.
 #
 # --no-post runs everything but posts no status. Never pushes or merges.
-# Exit: 0 passed, 1 failed, 2 refused, 3 passed or failed but the head moved.
+# Exit: 0 passed, 1 failed, 2 refused, 3 passed or failed but the head moved, 130 stopped.
 # The last line is one summary: "local-gate: <verdict>: ...". Logs: .metrics/local-gate/<stamp>/.
 # Settings (env): LOCAL_GATE_REMOTE (origin), LOCAL_GATE_CONTEXT (local-gate),
 # LOCAL_GATE_SCRATCH (the folder that holds the scratch worktree),
@@ -76,13 +78,16 @@ ref="refs/local-gate/pr-$pr-$$"
 main_root="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 scratch="${LOCAL_GATE_SCRATCH:-$main_root/../wt.noindex}"
 wt="$scratch/cb-local-gate-$pr-$$"
+status_open=0  # 1 while `pending` is the last status posted
 # shellcheck disable=SC2329  # the EXIT trap runs it
 cleanup() {
+  [ "$status_open" = 0 ] || post_status error "stopped before the gate finished: run it again" || true
   [ ! -e "$wt" ] || git worktree remove --force "$wt" >> "$logdir/worktree.log" 2>&1 || rm -rf "$wt"
   git worktree prune >> "$logdir/worktree.log" 2>&1
   git update-ref -d "$ref" >> "$logdir/worktree.log" 2>&1
 }
 trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
 
 git fetch -q "$remote" "$base" 2>> "$logdir/fetch.log" || { summary "refused: git fetch $remote $base failed"; exit 2; }
 base_sha="$(git rev-parse FETCH_HEAD)"
@@ -102,7 +107,7 @@ if ! "${git_s[@]}" -C "$wt" merge -q --no-ff --no-edit -m "local-gate: PR #$pr" 
 fi
 
 # --- 3. The full gate --------------------------------------------------------------
-post_status pending "full gate running on $base $short + this head" || true
+post_status pending "full gate running on $base $short + this head" && status_open=1
 gate_log="$logdir/gate.log"
 echo "local-gate: full gate on $base $short + #$pr ${sha:0:8} ($gate_log)" >&2
 verdict=failure line=""
@@ -125,6 +130,7 @@ minutes=$(( ($(date +%s) - start_s + 59) / 60 ))
 # --- 4. Post the result on the gated sha -------------------------------------------
 posted=1
 post_status "$verdict" "$line on $base $short + this head, $minutes min" || posted=0
+status_open=0
 now="$(gh pr view "$pr" --json headRefOid --jq .headRefOid 2>> "$logdir/pr.err")"
 moved=""
 [ -z "$now" ] || [ "$now" = "$sha" ] || moved="; the head moved to ${now:0:8} during the run, so run the gate again"

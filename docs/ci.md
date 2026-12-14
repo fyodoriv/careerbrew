@@ -166,10 +166,12 @@ request (issue #885):
    `step '<name>' failed`), the base sha and the minutes. No log line, test
    output or secret reaches GitHub. Logs stay in `.metrics/local-gate/<stamp>/`.
 5. It removes the scratch worktree and the fetched ref, also after an error.
+   A run stopped after `pending` (Ctrl-C, a killed session) posts `error`,
+   so no status stays pending.
 
 If the head moved during the run, the result still goes on the sha that was
 gated, and the script exits 3: the new head needs its own run. Exit codes: 0
-passed, 1 failed, 2 refused, 3 head moved. `--no-post` runs the gate and
+passed, 1 failed, 2 refused, 3 head moved, 130 stopped. `--no-post` runs the gate and
 posts nothing. Tests: `tests/unit/test_local_gate.py`.
 
 **Who may run it:** only on the owner's personal Mac, with a `gh` sign-in
