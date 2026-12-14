@@ -61,6 +61,16 @@ Code: `career_ops.applications`, `strategy.application_rows`,
 tracker exists, the native `jobs week --json` and `jobs metric` hand off to
 Python (rust-28f).
 
+## Evaluation reports
+
+careerbrew reads the company and the role from each report's first heading,
+such as `# Evaluation: {Company} — {Role}`. Some language templates write
+` -- ` (fr, nl, it, id, ja, ko, pl, da, nb, hi). An em dash, an en dash,
+` -- ` and a plain ` - ` all split the heading, tried in that order, so a
+hyphen inside a role stays in the role. A report with no company is left
+out of `jobs strategy` and `jobs choose`. Code: `career_ops.parse_report`.
+Tests: `tests/unit/test_issue_833.py` (every heading in the pin).
+
 ## First install and language prompts
 
 Install Git and Node (which includes npm) before running `careerbrew ops install`.

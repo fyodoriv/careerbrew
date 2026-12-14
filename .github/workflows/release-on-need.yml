@@ -1,0 +1,154 @@
+name: release-on-need
+
+# Releases careerbrew automatically when a green push to `main` contains a user-facing
+# change (issue #870). Two gates must both pass before anything is tagged:
+#   1. Safe gate (`scripts/release-on-need.py gate`): the CI push run on the head of
+#      `main` concluded `success`, that SHA is still the head of `origin/main`, and
+#      every required check run on that SHA (including `public-readiness`) concluded
+#      `success`. Otherwise the job exits 0 with a notice.
+#   2. Need gate (`scripts/release-on-need.py plan`): at least one commit since the last
+#      reachable `v*` tag is `feat`, `fix`, `perf`, or a breaking change. Bump:
+#      breaking -> minor while 0.x, else major; feat -> minor; fix/perf -> patch.
+# Output: one annotated tag `vX.Y.Z` and a GitHub Release whose notes are built from
+# commit subjects only, after `scripts/public-readiness.sh --released`,
+# `careerbrew privacy scan --file`, and `gitleaks` pass on them. Never commits to `main`.
+#
+# Safety rules (docs/ci.md): standard `ubuntu-24.04` runner, no repository secret
+# (only the job-scoped `GITHUB_TOKEN`), no `pull_request_target`, no artifact upload,
+# every action pinned to a 40-character commit SHA. `CI` and `public-readiness` are
+# separate workflows, so either completing on `main` re-checks the gate: whichever
+# finishes last can release.
+
+on:
+  workflow_run:
+    workflows: [CI, public-readiness]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  checks: read
+  contents: read
+
+concurrency:
+  group: release-on-need-${{ github.repository }}
+  cancel-in-progress: false
+
+env:
+  # Never send usage data from a runner: an empty key means nothing is sent.
+  CAREERBREW_POSTHOG_KEY: ""
+  DO_NOT_TRACK: "1"
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+jobs:
+  release:
+    name: release-on-need
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      checks: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          # The publish step pushes the annotated tag with this job's contents:write token.
+          persist-credentials: true
+
+      - name: Safe gate (green CI and required checks on main's head)
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_PATH: ${{ github.event_path }}
+          REPO: ${{ github.repository }}
+        run: python3 scripts/release-on-need.py gate --repo "$REPO" --event "$EVENT_NAME" --event-json "$EVENT_PATH" --github-output "$GITHUB_OUTPUT"
+
+      - name: Need gate (commits since the last v* tag)
+        id: plan
+        if: steps.gate.outputs.release == 'true'
+        env:
+          REPO: ${{ github.repository }}
+          SHA: ${{ steps.gate.outputs.sha }}
+        run: python3 scripts/release-on-need.py plan --sha "$SHA" --repo "$REPO" --notes "$RUNNER_TEMP/release-notes.md" --github-output "$GITHUB_OUTPUT"
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: steps.plan.outputs.needed == 'true'
+        with:
+          enable-cache: false
+          python-version: "3.12.16"
+
+      - name: Python packages
+        if: steps.plan.outputs.needed == 'true'
+        run: uv sync --locked
+
+      - name: Rust sources (the public-readiness licence check reads their manifests)
+        if: steps.plan.outputs.needed == 'true'
+        run: |
+          pin="$(sed -nE 's/^channel = "([0-9.]+)"$/\1/p' rust-toolchain.toml)"
+          [ -n "$pin" ] || { echo "no Rust pin found in rust-toolchain.toml" >&2; exit 1; }
+          rustup toolchain install "$pin" --profile minimal --no-self-update
+          cargo fetch --locked
+
+      - name: gitleaks (pinned release, checked SHA-256)
+        if: steps.plan.outputs.needed == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/gitleaks"
+          file="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/gitleaks/$file" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$file"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks/$file" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks/$file" -C "$RUNNER_TEMP/gitleaks" gitleaks
+          mv "$RUNNER_TEMP/gitleaks/gitleaks" "$RUNNER_TEMP/bin/gitleaks"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Public-readiness on the release commit
+        if: steps.plan.outputs.needed == 'true'
+        env:
+          SHA: ${{ steps.plan.outputs.sha }}
+        run: scripts/public-readiness.sh --released --tree "$SHA"
+
+      - name: Privacy scan of the release notes
+        if: steps.plan.outputs.needed == 'true'
+        env:
+          NOTES: ${{ steps.plan.outputs.notes }}
+        run: |
+          uv run careerbrew privacy scan --file "$NOTES"
+          gitleaks stdin --no-banner --redact --ignore-gitleaks-allow < "$NOTES"
+
+      - name: Publish the annotated tag and GitHub Release
+        if: steps.plan.outputs.needed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ steps.plan.outputs.sha }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          NOTES: ${{ steps.plan.outputs.notes }}
+        run: |
+          set -euo pipefail
+          git fetch --quiet --force origin +refs/heads/main:refs/remotes/origin/main +refs/tags/*:refs/tags/*
+          tip="$(git rev-parse origin/main)"
+          if [ "$tip" != "$SHA" ]; then
+            echo "::notice::release-on-need: main moved to $tip before tagging; nothing released"
+            exit 0
+          fi
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "::notice::release-on-need: release $TAG already exists; nothing to do"
+            exit 0
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "release-on-need: tag $TAG is already on origin; creating its GitHub Release"
+            gh release create "$TAG" --repo "$REPO" --title "careerbrew $VERSION" --notes-file "$NOTES" --verify-tag
+          else
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" tag -a "$TAG" -m "careerbrew $VERSION" "$SHA"
+            git push origin "refs/tags/$TAG"
+            if ! gh release create "$TAG" --repo "$REPO" --title "careerbrew $VERSION" --notes-file "$NOTES" --verify-tag; then
+              git push origin ":refs/tags/$TAG" || true
+              exit 1
+            fi
+          fi
+          echo "release-on-need: published $TAG at $SHA"
