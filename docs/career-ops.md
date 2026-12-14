@@ -22,6 +22,10 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
 - **Runs every feature** of that release:
   - an npm script: `careerbrew ops run <script> [-- args]` (scan, tracker, liveness, pdf, doctor, …);
     from the web Actions view (`ops.run`), the script's output shows in the run's output once it ends;
+    there, `args` takes the script's own arguments, `--` ones included
+    (`--file u.txt`). A web run stops the script after 15 minutes, and refuses
+    `serve:dashboard`, `ui` and `capture:server`, which serve a page until you
+    stop them: run those in a terminal.
   - an agent mode: `careerbrew ops mode <name>` prints the prompt file an agent follows (oferta, deep, apply, interview-prep, patterns, calibrate, …).
 - **Adds extras on top**, named `extra:` in the manifest: rank results in the
   job-switch plan, put the pipeline next to the plan's measures, turn upskill
@@ -131,7 +135,8 @@ Run these once, on the personal machine, before the first scan.
    - `location.authorized_in`: the countries where you may work without a visa;
    - `location.needs_sponsorship`: `true` only if you need a visa outside them;
    - `compensation.location_flexibility`: `"Remote only, any time zone overlap"`;
-   - `compensation.minimum`: your walk-away number (careerbrew's pay check reads it too).
+   - `compensation.minimum`: your walk-away number. The agent compares each
+     offer with it during the `oferta` mode; careerbrew runs no code check on it.
 7. Run a first scan with `uv run careerbrew ops run scan`, then score the
    results with the `oferta` mode. careerbrew ranks them in the job-switch plan.
    A scan that says `portals.yml not found` means step 5 did not finish.
