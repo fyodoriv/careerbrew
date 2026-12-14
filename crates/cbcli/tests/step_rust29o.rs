@@ -126,7 +126,7 @@ fn day_run_prints_the_plan_natively() {
 #[test]
 fn day_run_reads_the_work_argument_natively() {
     strict(NOW);
-    let cases: [(&'static str, Files, &str); 3] = [
+    let cases: [(&'static str, Files, &str); 5] = [
         ("rust29o-arg-learn", &[PLAIN, NO_STEPS], " Learn: rust "),
         (
             "rust29o-arg-refused",
@@ -134,6 +134,12 @@ fn day_run_reads_the_work_argument_natively() {
             "indie",
         ),
         ("rust29o-arg-review", &[PLAIN, NO_STEPS], "review"),
+        ("rust29o-arg-plan", &[PLAIN, NO_STEPS], " Plan: roadmap "),
+        (
+            "rust29o-arg-plan-refused",
+            &[PLAIN, NO_STEPS, CORPORATE],
+            "plan",
+        ),
     ];
     for (id, files, argument) in cases {
         let mut h = run_home(id, files);

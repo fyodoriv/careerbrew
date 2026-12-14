@@ -238,6 +238,7 @@ fn mode(role: &O, argument: &str) -> O {
         ));
     }
     skipped.push(("learn", "runs only when asked: `/work learn <topic>`"));
+    skipped.push(("plan", "runs only when asked: `/work plan <plan>`"));
     let stripped = argument.trim_matches(|c: char| c == ' ' || c == '\t');
     let lower = stripped.to_ascii_lowercase();
     let first = lower
@@ -255,7 +256,7 @@ fn mode(role: &O, argument: &str) -> O {
     };
     let mut refused = String::new();
     if let Some(asked) = asked {
-        if matches!(asked, "job-switch" | "indie") && corporate {
+        if matches!(asked, "job-switch" | "indie" | "plan") && corporate {
             refused = format!("`{first}` is personal-only and this machine's role is corporate");
         } else {
             chosen = vec![(asked, format!("asked for: `/work {stripped}`"))];
@@ -1169,7 +1170,7 @@ type Track = (
     &'static str,
     &'static str,
 );
-const TRACKS: &[Track] = &[("corporate-setup", &["$(careerbrew where)/skills/careerbrew-corporate-setup/SKILL.md", "$(careerbrew where)/skills/careerbrew-corporate-plugin/SKILL.md"], "careerbrew machine ready", "the summary line of `careerbrew machine ready` says `corporate readiness: N/N`"), ("work-day", &["$(careerbrew where)/skills/careerbrew-work-day/SKILL.md"], "careerbrew day start", "`careerbrew day end` ran and `careerbrew day loop end` exits 0"), ("job-switch", &["$(careerbrew where)/skills/careerbrew-switch-strategy/SKILL.md", "$(careerbrew where)/skills/careerbrew-study-plan/SKILL.md", "$(careerbrew where)/skills/careerbrew-interview-drill/SKILL.md"], "careerbrew jobs week", "one study block is taught and graded (a drill or card review), and `careerbrew jobs hours <h>` logged its time"), ("indie", &["$(careerbrew where)/skills/careerbrew-indie/SKILL.md"], "careerbrew indie run --json", "`careerbrew indie end` ran and `careerbrew indie review` wrote its page"), ("learn", &["$(careerbrew where)/skills/careerbrew-learn-project/SKILL.md"], "careerbrew learn list", "`careerbrew learn status <project>` shows the session's known % and the next review")];
+const TRACKS: &[Track] = &[("corporate-setup", &["$(careerbrew where)/skills/careerbrew-corporate-setup/SKILL.md", "$(careerbrew where)/skills/careerbrew-corporate-plugin/SKILL.md"], "careerbrew machine ready", "the summary line of `careerbrew machine ready` says `corporate readiness: N/N`"), ("work-day", &["$(careerbrew where)/skills/careerbrew-work-day/SKILL.md"], "careerbrew day start", "`careerbrew day end` ran and `careerbrew day loop end` exits 0"), ("job-switch", &["$(careerbrew where)/skills/careerbrew-switch-strategy/SKILL.md", "$(careerbrew where)/skills/careerbrew-study-plan/SKILL.md", "$(careerbrew where)/skills/careerbrew-interview-drill/SKILL.md"], "careerbrew jobs week", "one study block is taught and graded (a drill or card review), and `careerbrew jobs hours <h>` logged its time"), ("indie", &["$(careerbrew where)/skills/careerbrew-indie/SKILL.md"], "careerbrew indie run --json", "`careerbrew indie end` ran and `careerbrew indie review` wrote its page"), ("learn", &["$(careerbrew where)/skills/careerbrew-learn-project/SKILL.md"], "careerbrew learn list", "`careerbrew learn status <project>` shows the session's known % and the next review"), ("plan", &["$(careerbrew where)/skills/careerbrew-work-plan/SKILL.md"], "careerbrew where", "each host has one worker on a ready task or a stated reason for none, and each green worker PR is merged or sent back with review notes")];
 const ARGUMENTS: &[(&str, &str)] = &[
     ("setup", "corporate-setup"),
     ("corporate", "corporate-setup"),
@@ -1180,6 +1181,7 @@ const ARGUMENTS: &[(&str, &str)] = &[
     ("interview", "job-switch"),
     ("indie", "indie"),
     ("learn", "learn"),
+    ("plan", "plan"),
 ];
 const PASS_THROUGH: &[&str] = &["end of day", "review"];
 const PM_RULE: &str = "If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first.";
