@@ -102,7 +102,7 @@ def test_highest_bump_wins_across_commits():
     assert (plan.version, plan.bump) == ("0.2.0", "minor")
     mixed.append(ron.Commit("4", "chore!: drop python 3.11"))
     plan = ron.plan_release(mixed, ["v0.1.0"], "0.1.0")
-    assert (plan.version, plan.bump) == ("0.3.0", "minor")
+    assert (plan.version, plan.bump) == ("0.2.0", "minor")
     plan = ron.plan_release(mixed, ["v1.1.0"], "1.1.0")
     assert (plan.version, plan.bump) == ("2.0.0", "major")
 
@@ -232,6 +232,7 @@ def _scratch_repo(tmp_path: Path) -> tuple[Path, Path]:
     _git(repo, "config", "user.email", "test@example.com")
     _git(repo, "config", "commit.gpgsign", "false")
     (repo / "pyproject.toml").write_text('[project]\nname = "careerbrew"\nversion = "0.1.0"\n', encoding="utf-8")
+    _git(repo, "add", "pyproject.toml")
     return origin, repo
 
 
