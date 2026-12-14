@@ -219,7 +219,7 @@ const standupRow = (i: number): StandupRow => ({ title: `Synthetic standup row $
 const tierRow = (i: number): TierRow => ({ company: `Company ${i}`, title: `Synthetic suggestion ${i}`, want: 50 - i, p_offer: 0.1, ev: 1, url: "", posting_id: `sug-${i}` });
 const boardJob = (i: number): BoardJob => ({ id: `b-${i}`, company: `Company ${i}`, role: `Synthetic board job ${i}`, stage: null, want: 50 - i, salary: null, location: null, remote: null, url: null, reason_no: null, last_their_contact: null, created: null });
 const task = (i: number): Task => ({ id: `t${i}`, title: `Synthetic task ${i}`, impact: 3, urgency: 3, estimate_h: 1, competencies: [], due: null, score: 50 - i, promo_bonus: 0, project: null });
-const project = (i: number): ProjectRow => ({ name: `Synthetic project ${i}`, title: "", group: "", parent: "", links: [], children: 0, depth: 0, sources: 1, stale: 0 });
+const project = (i: number): ProjectRow => ({ name: `Synthetic project ${i}`, archived: false, title: "", group: "", parent: "", links: [], children: 0, depth: 0, sources: 1, stale: 0 });
 const evidence = (i: number) => ({ id: `e-${i}`, kind: "note", title: `Synthetic evidence ${i}`, at: at(i), tags: [] });
 const run = (i: number): RunSummary => ({ id: `synthetic-${i}`, run: "checkup", title: `Synthetic run ${i}`, at: at(i), status: "ok", personal: true, counts: {}, commands: [], done: [], blockers: [], next: [] });
 

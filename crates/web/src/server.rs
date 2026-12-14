@@ -110,11 +110,11 @@ pub const ROUTES: &[Route] = &[
     get("/api/tab-key", Native),
     // The warm state lives in the Python response cache that holds the cached views.
     get("/api/ping", Python("rust-25")),
-    get("/api/overview", Python("rust-17")),
+    get("/api/overview", Ported("rust-17")),
     get("/api/today", Python("rust-17")),
     get("/api/week", Python("rust-17")),
     get("/api/daylog", Python("rust-17")),
-    get_prefix("/api/daylog/", Python("rust-17")),
+    get_prefix("/api/daylog/", Ported("rust-17")),
     get("/api/inbox", Python("rust-17")),
     get("/api/jobs", Python("rust-19")),
     get("/api/jobs/search", Python("rust-19")),
@@ -127,7 +127,7 @@ pub const ROUTES: &[Route] = &[
     get_prefix("/api/focus/", Python("rust-09")),
     get("/api/promises", Ported("rust-09")),
     get("/api/agents", Ported("rust-10")),
-    get("/api/feed/asks", Python("rust-13")),
+    get("/api/feed/asks", Ported("rust-13")),
     get("/api/feed/health", Ported("rust-14")),
     get("/api/notifications", Ported("rust-14")),
     get("/api/checklist", Ported("rust-24")),
@@ -147,14 +147,14 @@ pub const ROUTES: &[Route] = &[
     get("/api/goals", Python("rust-21")),
     get("/api/mistakes", Python("rust-21")),
     get("/api/exercises", Python("rust-22")),
-    get("/api/indie", Python("rust-24")),
+    get("/api/indie", Ported("rust-24")),
     post_prefix("/api/inbox/", Python("rust-17")),
     post_prefix("/api/inbox-group/", Python("rust-17")),
     post("/api/pm/draft", Python("rust-17")),
     post("/api/pm/send", Python("rust-17")),
     post_prefix("/api/watch/", Python("rust-17")),
-    post_prefix("/api/notifications/", Python("rust-14")),
-    post_prefix("/api/promises/", Python("rust-09")),
+    post_prefix("/api/notifications/", Ported("rust-14")),
+    post_prefix("/api/promises/", Ported("rust-09")),
     post("/api/tasks", Ported("rust-09")),
     post_prefix("/api/tasks/", Ported("rust-09")),
     post_prefix("/api/actions/", Ported("rust-26")),
@@ -749,10 +749,17 @@ impl State {
         if crate::work_views::serves(path) {
             return crate::work_views::get(&self.ctx, path);
         }
+        if crate::work_rest::serves(path) {
+            return crate::work_rest::get(&self.ctx, path);
+        }
         if let Some(reference) = path.strip_prefix("/api/reports/") {
             return crate::reads::report_page_get(&self.ctx, reference);
         }
+        if let Some(day) = path.strip_prefix("/api/daylog/") {
+            return crate::day_views::daylog_day_get(&self.ctx, day);
+        }
         match path {
+            "/api/overview" => crate::day_views::overview_get(&self.ctx).map(Ok),
             "/api/actions" => crate::reads::actions_get().map(Ok),
             "/api/reports" => crate::reads::reports_get(&self.ctx).map(Ok),
             _ => self.native_get(path).map(Ok),
@@ -801,6 +808,7 @@ impl State {
                         // Python's response cache marks a cached view it rebuilt.
                         let extra = if matches!(path.as_str(), "/api/agents" | "/api/actions")
                             || crate::work_views::cached(&path)
+                            || crate::work_rest::cached(&path)
                         {
                             vec![("X-Careerbrew-Cache".to_owned(), "miss".to_owned())]
                         } else {
@@ -850,6 +858,7 @@ impl State {
         };
         let answer = match path {
             "/api/config" => crate::views::config_post(&self.ctx, &parsed)?,
+            p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, p)?,
             p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed)?,
             _ => crate::acts::post(&self.ctx, path, &parsed)?,
         };

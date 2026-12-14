@@ -20,6 +20,14 @@ Each workflow cancels superseded runs for the same PR, including when a PR
 becomes a draft. Manual runs share the branch group with PR runs, so a newer
 run replaces an older one. Nightly runs have a separate group.
 
+## Local gate queue
+
+When installed, `heavy-run` takes one slot per direct invocation of
+`scripts/check.sh` or `scripts/e2e.sh`. A nested gate with `HEAVY_RUN_HELD`
+set uses the same slot. Help and `scripts/check.sh inputs`
+run outside the queue. Without `heavy-run`, both scripts run directly.
+The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
+
 ## What runs
 
 | Check | Runner | Commands |
@@ -49,6 +57,9 @@ test-name filters. One selects `new_user`, and the other skips that same string.
 Those setup tests took 12m 03s in run `48985509022`. Every group builds the
 companion binaries its integration tests call. The local full gate runs
 `cargo test --all`.
+
+- `web-types` runs `npm run typecheck` in `web/`. It checks the app, Vite config,
+  and Playwright specs and helpers in `e2e/`, `visual/`, and `issue373/`.
 
 - `CHECK_STEPS="<step> ..."` runs only those steps of `scripts/check.sh`. A
   name that does not run (a typo, or a step whose tool is missing) fails it.
