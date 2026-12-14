@@ -574,6 +574,9 @@ def cmd_goals_set(a: argparse.Namespace) -> int:
     except goals.GoalError as e:
         say(str(e))
         return 1
+    if r["upcoming"] is None:
+        say("Goal saved. There is no upcoming goal.")
+        return 0
     # issue #828: a later goal queues behind a nearer one, and a replaced goal is named
     say(goals.set_or_queue_line(r, a.title))
     return 0
