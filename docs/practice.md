@@ -1,5 +1,7 @@
 # Practice: flashcards for interview knowledge
 
+Compare flashcards, drills, coding exercises and interview prep checks in the [ranked feature guide](features.md).
+
 careerbrew has two ways to practise:
 
 - **Drill** (`careerbrew drill`): open questions graded with binary rubrics, for coding, system design and behavioural answers.
@@ -81,10 +83,21 @@ Every card can have a full explanation: the idea in plain words, how it works, a
 
 The deck keeps improving: the `card-explainer` skill writes cards with `prompts/card-explainer.md`, `careerbrew cards publish` checks each card against the bar and for personal data, and `careerbrew cards explain-queue` brings cards back when the prompt improves, a card fails the bar, or learners keep grading it "again", or you report a problem with it ("Report a problem with this explanation" under every explanation in Practice and Library; reports stay in `private/`).
 
+### Refresh every card
+
+The `careerbrew-card-refresh` skill keeps the whole deck small and current: public and private cards alike. It checks each card against `prompts/card-rules.md` (five hard rules a script checks, and judgment rules with a source each: Wozniak's twenty rules, Matuschak, the Tech Interview Handbook, staff-engineer guides), then keeps, rewrites, merges, deletes, or adds cards.
+
+- `uv run python scripts/card-refresh.py check` is the dry run: per deck, how many cards need review and why (reason codes only), ending with `rules <hash>: N change(s) needed`.
+- `apply <plan> --dry-run --keep` validates a plan and prints counts per action; `apply <plan>` writes it.
+- A rewrite or a merge target keeps its id, so its review history stays. A merged or deleted card stops being scheduled.
+- A private card that a public card already answers is deleted, so you practise the refreshed public card. Your own stories stay private, shortened to a cue.
+- Decisions on private cards are saved encrypted in `tutor/card-refresh.json`. After a Notion import, `reapply` puts them back.
+- Changing `prompts/card-rules.md` sends every card back for review; the hosted checks fail until the public deck is reviewed again.
+
 ### Company names in public cards
 
 - `cards publish` refuses a card whose question asks why one company, when that company is not a sample in `knowledge/companies/`. The forms it checks: "Why do you want to join X?", "Why did you apply to X?", "Why are you interested in X?", and a whole question "Why X?".
-- It also refuses a question that names a company from your application log, spelled as you logged it ("Linear" blocks "Linear", not "linear search"). This check runs only on your machine and prints no name.
+- It also refuses a question that names a company from your application log, spelled as you logged it ("Linear" blocks "Linear", not "linear search"). This check runs only on your machine and prints no name. If the application log is unreadable, publish warns once and continues with the other checks. A missing log is normal on a new installation.
 - Ask such a card as "Why this company?" instead.
 - `cards public-check` (a gate step, native and Python alike) checks only the first rule, so it gives the same answer on every machine.
 - Known limit: a whole question "Why Redux?" also counts as a company question; ask it as "Why use Redux?".
@@ -121,3 +134,12 @@ These diagnostics do not change scaling thresholds, timing, or verdicts. They
 exclude child output and exception text. Existing learner error fields stay
 available. The check validates every exercise on each run. Old saved passes are not
 reused because validation and runtime inputs are not fully bound.
+
+For `last-stone-weight`, the grader fits CPU time across five sizes from 1,000
+to 100,000 stones. The wider range reduces the effect of a single slow timing
+on the fitted slope. The limit for an O(n log n) solution is 1.6.
+
+Exercise 052 times the search on fresh balanced trees. Each timed batch uses up
+to two trees so setup fits the CPU budget. The timer excludes disposal of the previous batch. Once the largest search takes at
+least 1 ms of CPU time, its growth must meet the logarithmic limit. Other
+exercises use the default 50 ms floor unless they declare their own.

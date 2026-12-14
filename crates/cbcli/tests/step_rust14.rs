@@ -879,3 +879,28 @@ fn the_comparison_detects_planted_differences_in_wave_four() {
     assert_ne!(start, cycle);
     assert_eq!(start.code, Some(2));
 }
+
+/// #697: `notify list --show` on a terminal shows titles, so the console
+/// script must hand it to Python even though the binary's own stdout is
+/// captured (`CAREERBREW_NATIVE_STDOUT_TTY`).
+#[test]
+fn notify_list_show_on_a_terminal_through_the_console_script() {
+    strict("2026-11-20T09:00:00");
+    let h = prepare_setup(&Setup {
+        id: "notify-show-tty",
+        cli: NOTIFY_ON,
+        files: &[
+            ("day/notifications.json", NOTIFICATIONS),
+            ("day/inbox.json", INBOX),
+        ],
+    });
+    for args in [
+        &["notify", "list", "--show"][..],
+        &["notify", "list", "--all", "--show"],
+    ] {
+        assert_refused_tty(&h, args, "notify list --show on a terminal");
+        assert_console_tty(&h, args, "notify list --show on a terminal");
+        let want = observe_tty(&h, args, &Side::Python);
+        assert!(!want.stdout.contains("titles hidden"), "{}", want.stdout);
+    }
+}

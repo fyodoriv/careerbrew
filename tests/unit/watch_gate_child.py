@@ -14,6 +14,8 @@ from zoneinfo import ZoneInfo
 REPO = Path(__file__).resolve().parents[2]
 MARKER = "owned watch-cycle fixture v1\n"
 PRESSURE_MIB = 144
+ZONE_ROOT = Path("/usr/share/zoneinfo")
+FIXED_ZONES = (ZONE_ROOT / "UTC", ZONE_ROOT / "Etc/GMT+4")
 
 
 def environment(root: Path) -> dict[str, str]:
@@ -81,10 +83,10 @@ def public_reads() -> dict[str, Path]:
     # Each watcher cycle hashes the public company loops to notice a changed one.
     for path in sorted((REPO / "knowledge/companies").glob("*.yaml")):
         reads[str(path)] = path
-    for name in ("UTC", "Etc/GMT+4"):
-        path = Path("/usr/share/zoneinfo") / name
-        if path.is_file():
-            reads[str(path)] = path.resolve(strict=True)
+    for path in FIXED_ZONES:
+        target = path.resolve()
+        if target.is_relative_to(ZONE_ROOT.resolve()) and target.is_file():
+            reads[str(path)] = target
     if sys.platform == "darwin":
         path = Path("/System/Library/CoreServices/SystemVersion.plist")
         reads[str(path)] = path
@@ -134,11 +136,14 @@ def install_guard(
         except (OSError, RuntimeError):
             refuse(operation, spelling)
             return
+        if operation == "filesystem-read" and path in FIXED_ZONES and not path.exists():
+            # A missing system zone lets Python try the installed tzdata package.
+            raise FileNotFoundError(spelling)
         if operation == "filesystem-read" and exact_reads.get(spelling) == resolved:
             if spelling == "/dev/null":
                 return
             info = resolved.lstat()
-            if stat.S_ISREG(info.st_mode) and (resolved.is_relative_to(REPO) or (info.st_uid == 0 and not info.st_mode & 0o022)):
+            if stat.S_ISREG(info.st_mode) and (path in FIXED_ZONES or resolved.is_relative_to(REPO) or (info.st_uid == 0 and not info.st_mode & 0o022)):
                 return
         if resolved != path:
             refuse(operation, spelling)

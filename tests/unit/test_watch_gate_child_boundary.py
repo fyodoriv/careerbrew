@@ -86,6 +86,10 @@ def test_watch_child_filesystem(case, tmp_path):
         for label, path in (("public", public_file), ("runtime", Path(os.__file__).resolve())):
             raw = path.read_bytes()
             want[label] = {"status": "allowed", "bytes": len(raw), "sha256": _digest(raw)}
+        for zone in fixture.FIXED_ZONES:
+            if zone.is_file():
+                raw = zone.read_bytes()
+                want[str(zone)] = {"status": "allowed", "bytes": len(raw), "sha256": _digest(raw)}
         assert record["observed"] == want and record["denied"] == []
     elif case == "F04":
         assert record["observed"] == {name: {"status": "denied"} for name in ("outside-write", "outside-rename")}

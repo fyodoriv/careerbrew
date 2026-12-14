@@ -36,7 +36,7 @@ def main() -> None:
     if case in ("F02", "F05"):
         allowed = (*allowed, world / "public")
     denied: list[str] = []
-    fixture.install_guard(root, allowed, {str(public): public}, (), denied)
+    fixture.install_guard(root, allowed, fixture.public_reads(), (), denied)
     if (root / ".owner").read_text(encoding="utf-8") != fixture.MARKER:
         raise SystemExit("watch probe ownership refused")
     fixture.configure_import_path(site)
@@ -66,6 +66,9 @@ def main() -> None:
         observed["scratch"] = {"sealed": vault.is_sealed(path.read_bytes()), "readback": store.read_text(path) == SYNTHETIC}
         read("public", public)
         read("runtime", runtime)
+        for zone in fixture.FIXED_ZONES:
+            if zone.is_file():
+                read(str(zone), zone)
     elif case == "F02":
         read("outside", outside / "canary.txt")
         read("dotenv", world / "public/.env")

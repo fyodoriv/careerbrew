@@ -1,0 +1,2 @@
+tests/unit/test_watch_gate_child_boundary.py,port,rust-27,Port the watcher child filesystem assertions
+tests/unit/watch_gate_filesystem_probe.py,port,rust-27,Port the synthetic watcher filesystem probe
