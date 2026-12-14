@@ -189,6 +189,10 @@ Run every command from the repo root.
 
 - Draft PRs run Linux only. A ready PR adds only one macOS smoke job (the `xtask` resource-accounting tests), so a green `gate (macos-15)` on a PR does not prove a macOS fix. The full four-part macOS matrix runs on main pushes, nightly and manual runs. Before you merge a change to macOS-specific behavior, run `gh workflow run ci.yml --ref <branch>` and read that run's macOS parts. Use one manual run per branch, after the PR's own checks end: both share one run group, and a newer run cancels the older one ([`docs/ci.md`](docs/ci.md)).
 
+For exercise timing failures, check the sizes used by `_scale_sizes`. With two
+configured endpoints it adds their geometric midpoint, which has almost zero
+weight in the log-log slope. Issue #431 widens the range for the heap exercise.
+
 The synthetic storage signal fixture may read back SA_NOCLDWAIT along with
 SIG_IGN on macOS. Verify the requested ignored handler and fail closed on either
 incompatible condition; a start-attempt marker needs stderr before process exit
