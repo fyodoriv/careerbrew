@@ -16,6 +16,8 @@ RULES = [
     ("careerbrew-company-shortlist", "Keep only companies with proof"),
     ("careerbrew-study-plan", "Never claim a skill is ready"),
     ("careerbrew-study-plan", "Cepeda et al. 2006"),
+    ("careerbrew-switch-strategy", "every ranked company exactly once on the stage board"),
+    ("careerbrew-study-plan", "a different interview round type in the side block"),
 ]
 
 
