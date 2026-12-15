@@ -1,12 +1,11 @@
-//! Typed seams for steps that are not merged yet.
+//! Providers for the teacher component.
 //!
 //! - [`Runner`]: `exercises.run` and `exercises.grade` (rust-22, PR 236).
 //! - [`Loops`]: `interview.loop_for` (rust-19, PR 238).
 //! - [`Planner`]: `goals.replan` (the day planner).
 //!
-//! The synthetic providers read the same fixtures as the Python oracle
-//! (`tests/fixtures/rust21/`). Reconciling them with the real rust-19 and
-//! rust-22 components is a listed follow-up. The exercise catalog, attempts,
+//! The workload supplies synthetic execution results, style and loop inputs.
+//! Rust-22 computes the grade. The exercise catalog, attempts,
 //! status and submit bookkeeping here are the read and record side of
 //! `tutor/exercises.py` that the teacher needs; they do not run learner code.
 
@@ -20,9 +19,15 @@ pub trait Runner {
     fn grade(&self, exercise: &Value, code: &str, outcome: &Value) -> Result<Value>;
 }
 
-/// Interview loops (rust-19): the step ids of a company's loop.
+/// The sourced rounds and the default rounds missing from partial research.
+#[derive(Default)]
+pub struct InterviewLoop {
+    pub steps: Vec<String>,
+    pub uncovered: Vec<String>,
+}
+
 pub trait Loops {
-    fn loop_steps(&self, company: &str) -> Result<Vec<String>>;
+    fn loop_steps(&self, company: &str) -> Result<InterviewLoop>;
 }
 
 /// The day planner: rebuild today's plan after a goal change.
@@ -45,7 +50,7 @@ fn read_fixture(path: &Path) -> Result<Value> {
     Ok(serde_json::from_str(&data)?)
 }
 
-/// The synthetic runner: outcome and grade keyed by the submitted code.
+/// The synthetic runner: outcome and readability findings keyed by the submitted code.
 pub struct SyntheticRunner {
     outcomes: Value,
 }
@@ -59,12 +64,11 @@ impl Runner for SyntheticRunner {
             .ok_or_else(|| err("KeyError", format!("'{code}'")))
     }
 
-    fn grade(&self, _exercise: &Value, code: &str, _outcome: &Value) -> Result<Value> {
-        self.outcomes
-            .get(code)
-            .and_then(|row| row.get("grade"))
-            .cloned()
-            .ok_or_else(|| err("KeyError", format!("'{code}'")))
+    fn grade(&self, exercise: &Value, code: &str, outcome: &Value) -> Result<Value> {
+        let style = careerbrew_tutor::strings(self.outcomes[code].get("style"));
+        Ok(careerbrew_exercises::decide::grade(
+            exercise, outcome, &style,
+        ))
     }
 }
 
@@ -73,8 +77,11 @@ pub struct SyntheticLoops {
 }
 
 impl Loops for SyntheticLoops {
-    fn loop_steps(&self, company: &str) -> Result<Vec<String>> {
-        Ok(careerbrew_tutor::strings(self.loops.get(company)))
+    fn loop_steps(&self, company: &str) -> Result<InterviewLoop> {
+        Ok(InterviewLoop {
+            steps: careerbrew_tutor::strings(self.loops["loops"].get(company)),
+            uncovered: careerbrew_tutor::strings(self.loops["uncovered"].get(company)),
+        })
     }
 }
 
@@ -95,9 +102,7 @@ impl Seams {
             runner: Box::new(SyntheticRunner {
                 outcomes: runner["outcomes"].clone(),
             }),
-            loops: Box::new(SyntheticLoops {
-                loops: loops["loops"].clone(),
-            }),
+            loops: Box::new(SyntheticLoops { loops }),
             planner: Box::new(SyntheticPlanner),
             plant_utc_day: false,
         })
@@ -140,11 +145,15 @@ fn order(exercise: &Value) -> f64 {
 
 /// `exercises.load`: every catalog file, in curriculum order (stable sort).
 pub fn load(ctx: &Ctx) -> Result<Vec<Value>> {
-    let dir = exercises_dir(ctx);
+    catalog(&exercises_dir(ctx))
+}
+
+/// Load the curriculum without constructing execution or re-plan providers.
+pub fn catalog(dir: &Path) -> Result<Vec<Value>> {
     if !dir.is_dir() {
         return Ok(Vec::new());
     }
-    let mut files = std::fs::read_dir(&dir)?
+    let mut files = std::fs::read_dir(dir)?
         .flatten()
         .map(|entry| entry.path())
         .filter(|path| path.extension().is_some_and(|ext| ext == "yaml"))
@@ -235,17 +244,14 @@ pub fn next_exercise(ctx: &Ctx, focus: &[String], skip: &[String]) -> Result<Opt
                     .is_some_and(|row| truthy(field(row, "solved")) || truthy(field(row, "synced")))
         })
         .collect::<Vec<_>>();
-    let focused = todo
-        .iter()
-        .filter(|exercise| focus.contains(&text(field(exercise, "pattern"))))
-        .cloned()
-        .collect::<Vec<_>>();
-    let todo = if !focus.is_empty() && !focused.is_empty() {
-        focused
-    } else {
-        todo
-    };
-    Ok(todo.into_iter().next())
+    Ok(preferred(&todo, focus).cloned())
+}
+
+/// Keep curriculum order, falling back to the first item if no topic matches.
+pub fn preferred<'a>(todo: &'a [Value], focus: &[String]) -> Option<&'a Value> {
+    todo.iter()
+        .find(|ex| focus.contains(&text(field(ex, "pattern"))))
+        .or_else(|| todo.first())
 }
 
 /// `exercises.submit`: run and grade through the runner seam, store the
