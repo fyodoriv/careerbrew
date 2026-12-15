@@ -25,21 +25,6 @@ from .. import calendar, config, events, paths, plugins, store
 RATING_NAMES = {Rating.Again: "again", Rating.Hard: "hard", Rating.Good: "good", Rating.Easy: "easy"}
 
 
-CORE_TOPICS = ["data structures", "system design", "behavioral"]
-STAFF_TOPICS = ["staff system design", "staff behavioral", "project deep-dive"]
-
-
-def target_topics() -> list[str]:
-    level = str(config.get("target_level")).lower().replace("-", " ").replace("_", " ").split()
-    if {"staff", "staff+", "principal", "distinguished", "fellow"}.intersection(level):
-        return CORE_TOPICS + STAFF_TOPICS
-    return CORE_TOPICS.copy()
-
-
-def criteria(item: dict[str, Any]) -> list[dict[str, str]]:
-    return [{"id": c["id"], "text": c["text"]} for c in rubrics()[item["rubric"]]["criteria"]]
-
-
 def now() -> datetime:
     return calendar.now_utc()
 
@@ -216,3 +201,18 @@ def feedback(row: dict[str, Any]) -> list[str]:
     for cid in row["missed"]:
         lines.append(f"Practice: {crit[cid]}")
     return lines
+
+
+CORE_TOPICS = ["data structures", "system design", "behavioral"]
+STAFF_TOPICS = ["staff system design", "staff behavioral", "project deep-dive"]
+
+
+def target_topics() -> list[str]:
+    level = str(config.get("target_level")).lower().replace("-", " ").replace("_", " ").split()
+    if {"staff", "staff+", "principal", "distinguished", "fellow"}.intersection(level):
+        return CORE_TOPICS + STAFF_TOPICS
+    return CORE_TOPICS.copy()
+
+
+def criteria(item: dict[str, Any]) -> list[dict[str, str]]:
+    return [{"id": c["id"], "text": c["text"]} for c in rubrics()[item["rubric"]]["criteria"]]

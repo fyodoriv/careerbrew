@@ -37,6 +37,7 @@ from .. import calendar, events, paths, store
 from ..tutor import engine as tutor
 from . import career_ops
 
+CORE_TOPICS = tutor.CORE_TOPICS
 GATES = {"practice": 0.5, "target": 0.7, "dream": 0.8, "pass_rate": 0.5, "min_practice_loops": 3}
 BASE_P_OFFER = {"practice": 0.35, "target": 0.25, "dream": 0.15}
 STAGES = ["applied", "screen", "onsite", "offer", "rejected", "withdrawn"]

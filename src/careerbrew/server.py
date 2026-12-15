@@ -176,7 +176,9 @@ def drill_view() -> dict[str, Any]:
     from .tutor import engine, voice
 
     it = engine.next_item(engine.target_topics())
-    return {"item": it, "criteria": engine.criteria(it) if it else [], "stt": bool(voice.stt_command())}
+    criteria = engine.criteria(it) if it else []
+    stt = bool(voice.stt_command())
+    return {"item": it, "criteria": criteria, "stt": stt}
 
 
 def goals_view() -> dict[str, Any]:
