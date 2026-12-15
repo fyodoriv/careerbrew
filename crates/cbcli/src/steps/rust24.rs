@@ -7,8 +7,10 @@
 //! - `time baseline <action> <minutes>`: `config.set_value` through the
 //!   rust-02 settings rows, as `config set` does (`rust05`), with its
 //!   `ValueError` line;
-//! - `checklist` when none of the files its steps read exists (only the
-//!   settings may be set);
+//! - `checklist`: the native `/api/checklist` view (rust-29d,
+//!   `careerbrew_web::work_views`) gives every step's done mark, including
+//!   the work tools, watcher, task, goal and inbox files, and this prints
+//!   it; a shape that view leaves to Python refuses here too;
 //! - `work project list` (text and `--json`) with no project at all;
 //! - `work project rules`: no rules, hidden rules (exit 3), or an unknown
 //!   project;
@@ -71,6 +73,7 @@ use crate::{events, Outcome};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use careerbrew_vault::transfer::Context;
+use careerbrew_web::json::J;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -1337,81 +1340,75 @@ fn explain_scaffold(ctx: &Ctx, name: &str, short: bool, deep: bool) -> Option<Ou
 
 // ---------- checklist ----------
 
-/// id-free copy of `checklist.STEPS`: title, why, view, command.
-const STEPS: &[(&str, &str, &str, &str)] = &[
-    ("Connect a work tool", "careerbrew reads your commits, PRs, tickets, and messages from it, so the log and the suggestions fill in", "#/setup", "careerbrew connect"),
-    ("Turn on the day watcher", "it keeps Today, the day log, and the suggestions fresh while you work", "#/setup", "careerbrew day watch on"),
-    ("Add your first task", "the planner fits it into your day and Next step names it", "#/week", "careerbrew work task \"<title>\" --hours 1"),
-    ("Set a goal", "Teach me and the plan work toward it", "#/goals", "careerbrew goals set \"<title>\" --date <YYYY-MM-DD>"),
-    ("Accept or dismiss one suggestion", "a suggestion changes nothing until you decide; Today explains each one", "#/today", "careerbrew day inbox"),
-    ("Say where your PM update goes", "Copy update and Send use it", "#/setup", "careerbrew config set pm_slack <#channel>"),
-];
-
-/// `config.get(key)` truthiness, from the stored settings or the default.
-fn setting_truthy(settings: &Pairs, key: &str, default: bool) -> bool {
-    get(settings, key).map_or(default, truthy)
+/// The text field `key` of a view object.
+fn view_text<'a>(fields: &'a [(String, J)], key: &str) -> Option<&'a str> {
+    match view_field(fields, key)? {
+        J::Str(text) => Some(text.as_str()),
+        _ => None,
+    }
 }
 
+fn view_field<'a>(fields: &'a [(String, J)], key: &str) -> Option<&'a J> {
+    fields.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+}
+
+/// `cmd_checklist`: `checklist.build()` printed as lines. The facts come
+/// from the native web view of `/api/checklist` (rust-29d), which reads
+/// the work tools, watcher, task, goal and inbox files as Python does and
+/// returns None (Python runs the command) for any shape it reads another
+/// way, an installed plugin, or a folder it cannot make.
 fn checklist(ctx: &Ctx) -> Option<Outcome> {
-    // The first five steps are done only when their files say so; served
-    // only when none of those files exists, so each reads as not done.
-    for rel in [
-        "work/sources.yaml",
-        "work/connectors.yaml",
-        "day/watch.json",
-        "work/tasks.yaml",
-        "goals.yaml",
-        "day/inbox.json",
-    ] {
-        if !absent(&ctx.root.join(rel)) {
-            return None;
-        }
-    }
-    // `evidence.sources_list` also reads the repo's base sources folder.
-    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../knowledge/evidence_sources");
-    if !super::rust18::same_repo() || !absent(&base) {
+    let vault = vault_context()?;
+    if vault.root != ctx.root {
         return None;
     }
-    for dir in ["work", "day"] {
-        let path = ctx.root.join(dir);
-        if !(path.is_dir() || absent(&path)) {
-            return None;
-        }
-    }
-    let vault = vault_context()?;
-    let store = vault.store();
-    let settings = read_map(&store, &ctx.root.join("settings.yaml"))?;
     // `goals.load` reads `calendar.now()`.
+    let settings = read_map(&vault.store(), &ctx.root.join("settings.yaml"))?;
     if !clock_safe(&settings) {
         return None;
     }
-    make_dirs(&ctx.root, &["work"])?;
-    make_dirs(&ctx.root, &["day"])?;
-    let pm = setting_truthy(&settings, "pm_slack", false)
-        || setting_truthy(&settings, "pm_email", false);
-    let hidden = !setting_truthy(&settings, "first_run_checklist", true);
-    let done: Vec<bool> = (0..STEPS.len()).map(|i| i == 5 && pm).collect();
-    let count = done.iter().filter(|d| **d).count();
+    let J::Obj(view) = careerbrew_web::work_views::get(&vault, "/api/checklist")?.ok()? else {
+        return None;
+    };
+    let (Some(J::Int(done)), Some(J::Int(total)), Some(J::Bool(hidden)), Some(J::Bool(show))) = (
+        view_field(&view, "done"),
+        view_field(&view, "total"),
+        view_field(&view, "hidden"),
+        view_field(&view, "show"),
+    ) else {
+        return None;
+    };
+    let Some(J::List(steps)) = view_field(&view, "steps") else {
+        return None;
+    };
     let mut out = format!(
-        "getting started: {count} of {} done{}\n",
-        STEPS.len(),
-        if hidden {
+        "getting started: {done} of {total} done{}\n",
+        if *hidden {
             " (hidden on Dashboard: first_run_checklist is false)"
         } else {
             ""
         }
     );
-    for ((title, why, view, command), done) in STEPS.iter().zip(&done) {
-        if *done {
-            out.push_str(&format!("[x] {title}\n"));
-        } else {
-            let view = view.strip_prefix("#/").unwrap_or(view);
-            out.push_str(&format!(
-                "[ ] {title}: {command} (or {view} in the web app); {why}\n"
-            ));
+    for step in steps {
+        let J::Obj(step) = step else { return None };
+        let title = view_text(step, "title")?;
+        match view_field(step, "done")? {
+            J::Bool(true) => out.push_str(&format!("[x] {title}\n")),
+            J::Bool(false) => {
+                let (command, view, why) = (
+                    view_text(step, "command")?,
+                    view_text(step, "view")?,
+                    view_text(step, "why")?,
+                );
+                let view = view.strip_prefix("#/").unwrap_or(view);
+                out.push_str(&format!(
+                    "[ ] {title}: {command} (or {view} in the web app); {why}\n"
+                ));
+            }
+            _ => return None,
         }
     }
-    if !hidden && count < STEPS.len() {
+    if *show {
         out.push_str("hide it on Dashboard: careerbrew config set first_run_checklist false\n");
     }
     said(out, 0)

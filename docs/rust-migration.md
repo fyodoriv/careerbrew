@@ -2861,6 +2861,52 @@ decision was `activate`. Fetch the four records with
 - **Gate:** 100% of execution and state-transition cases agree; 0 duplicate
   dispatches, false success claims or lost wrap-up requests in 1,000 interleavings.
   Activation needs the `rust-16` + `rust-17` + `rust-24` closure.
+- **Loop lifecycle prediction (#290, 2026-12-14).** At `7d2f2cbf9` the native
+  CLI refuses all three requests below. The executor can mark a live feed
+  or watcher stopped before it reports that it cannot stop the service.
+  - **Hypothesis:** Complete shutdown under the existing session and loop
+    locks, check catch-up deadlines and return immediately on a busy pass
+    lock. Rust can serve all three cases without a second dispatch.
+  - **Measurement:** Run `cargo test --locked -p careerbrew-cli --test step_rust16 day_loop`
+    and `cargo test --locked -p careerbrew-workexec` in the hosted gate.
+    Compare synthetic output, exit, file digests and events with Python.
+  - **Success:** 3/3 paths served, 100% agreement, 0 lost loop records,
+    0 duplicate dispatches in 1,000 lock interleavings.
+  - **Pivot:** At 1 difference or unsafe write, keep the affected case on
+    Python. A component result does not qualify the full activation closure.
+  - **Anchor:** [Python watch lifecycle (2026)](../src/careerbrew/workday/watch.py#L262-L282).
+- **Self-rearming loop prediction (#290, 2026-12-14).** At `74bdfa1dd`
+  the harness supplies a fake command runner and never enters the wait loop.
+  - **Hypothesis:** A bounded subprocess with null streams and a child-only
+    watch marker will match Python for successful and failing cycles.
+    Rechecking shutdown every five seconds will prevent a pass after end.
+  - **Measurement:** Add real synthetic commands and a supplied sleep to
+    `loop-pass`. Run the hosted `migration-measure.yml` for `rust-16` and
+    compare the complete records in `tests/unit/test_rust16_component.py`.
+  - **Success:** 100% command and sleep receipts agree, 1 completed pass,
+    1 five-second sleep, 0 dispatches after end and 0 child output bytes.
+  - **Pivot:** At 1 leaked byte, duplicate pass or mismatch, keep real
+    loops on Python and fix the executor before enabling them.
+  - **Anchor:** [Python run and wait loop (2026)](../src/careerbrew/workday/watch.py#L507-L523).
+- **Production coverage (#290, 2026-12-14).** All ten route keys already
+  select native handlers on main. This slice extends `day.loop`:
+  - `end` takes the session lock before the loop lock. It marks owned loops
+    stopped and lists remaining loops and unlisted project sessions. It
+    stops the live feed through the rust-14 writer and updates an idle
+    day watcher under its state lock. A watcher with a PID or a held
+    watcher lock stays on Python before the loop records change.
+  - A busy `pass` emits the skip event. A current `catch-up` reads the
+    loop and wrap-up deadlines without claiming a pass. Exactly five
+    minutes late still counts as current.
+  - The executor runs the startup verification command and supplies a
+    self-rearming loop. Cycle children alone inherit the skip marker.
+    Both runners discard standard streams, wait with a timeout and reap
+    their child. The synthetic loop ends during its first five-second
+    wait. The next pass sees the end marker before loading inputs.
+  - Python retains production dispatch of due passes, `run`, review
+    inventory and clock-driven handoff and day-log writes. The activation closure
+    still requires rust-17 and rust-24. See the later rust-28 and rust-29
+    entries for the native startup and plan cases.
 - **Component pre-registration (2026-11-27):** source base
   `94d34d2f257d25530c789978fd8ce85dcef2f1b1` (stacked on the rust-15 branch,
   draft PR 233). The new `careerbrew-workexec` crate reuses the rust-15
@@ -3444,6 +3490,36 @@ records. This does not retire Python or change the route list.
   verify side runs with a cleared environment in its own fresh home and
   trace file, so two steps' traces never mix; the name tells a reader
   nothing about which step wrote a trace.
+
+#### Checklist facts from the shared web view (#300, 2026-12-14)
+
+- **Hypothesis**: The native `checklist` command can print the done marks
+  from the native `/api/checklist` view (rust-29d) instead of keeping its own
+  readers. At 52790a85a it serves only a data folder with none of the files
+  its steps read, so 0 of the 5 file-based marks (work tool, watcher, task,
+  goal, inbox) are read natively.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test
+  step_rust24 checklist` on hosted CI. Compare stdout, exit code, files and
+  events with Python for a fresh folder, a goal file, every step done, a
+  partly done folder, and two shapes left to Python.
+- **Success**: 5/5 file-based marks are read natively with 100% parity in
+  every served case; the two left-to-Python shapes refuse (exit 64) with no
+  output and no event.
+- **Pivot**: At 1 mismatch, keep that file's shape on Python (the old
+  "no file exists" rule) and fix the shared view first, since the web app
+  reads the same code.
+- **Anchor**: [the rust-29d `/api/checklist` view and its parity cases
+  (2026)](../crates/web/src/work_views.rs) at 52790a85a;
+  Munafò et al. 2017, doi:10.1038/s41562-016-0021 (pre-registration).
+
+The CLI handler in `crates/cbcli/src/steps/rust24.rs` calls
+`careerbrew_web::work_views::get(.., "/api/checklist")` and prints its
+answer as `cmd_checklist` does. It keeps the rust-24 clock and redaction
+checks. It adds no reader of its own, so the web view and the CLI cannot
+drift apart. A shape the view leaves to Python (a plugin, a YAML date in a
+goal, a task in the old one-`link` form, a file the vault cannot read)
+refuses before any write. Production routes are unchanged:
+`checklist` was already routed native.
 
 ### rust-25: Replace the HTTP server behind the unchanged UI
 
