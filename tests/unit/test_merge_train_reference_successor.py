@@ -1,8 +1,9 @@
-"""The merge-train successor joins the three v17 siblings of ops-run-args-v17 into one frozen catalog.
+"""The merge-train successor joins the train's sibling successors of the action catalog into one frozen catalog.
 
-Three pull requests each froze their own successor of ops-install-v16: job-plan (the funnel metric choice,
-#403), project-status (project activate and deactivate, #520) and feed-analysis (work feed pending and
-analyze, #425). Main had frozen ops-run-args-v17. v18 is the live catalog with all four; every action it
+Main froze signed-releases-v19. Seven pull requests on the train each froze their own successor from an older
+base: job-plan (the funnel metric choice, #403), project-status (project activate and deactivate, #520),
+feed-analysis (work feed pending and analyze, #425), project-sources (#424), indie-readback (#385),
+indie-reading (#353) and jobs-log-date (#722). v20 is the live catalog with all of them; every action it
 changes or adds comes from one sibling, and the HTTP pair changes only its two catalog answers.
 """
 
@@ -12,10 +13,23 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "xtask/tests/fixtures/capture"
-SIBLINGS = ("job-plan", "project-status", "feed-analysis")
+SIBLINGS = ("job-plan-v17", "project-status-v17", "feed-analysis-v17", "project-sources-v17", "indie-readback-v17", "indie-reading-v17", "jobs-log-date-v18")
 PINS = {
-    "actions-reference-ops-run-args-v17.json": "d33ca0a9fd88b0fe0931e502c283349b3bb67500781ce8cc2490185f90fa8512",
-    "http-reference-ops-run-args-v17.json": "115521670d8ec1ffa09c9fc11f6f78b83baade7f888da55bb85b714ea698e3fd",
+    "actions-reference-signed-releases-v19.json": "3e264f95d7a63d7bf117d1bb1de106496ec058386ef212af82401e76a03dfd8e",
+    "http-reference-signed-releases-v19.json": "65205cf624472ac69ea36b5fa1465b2409c15185d926feea0d0fa1762e333a8a",
+}
+CHANGED = {
+    "jobs.log": "jobs-log-date-v18",
+    "jobs.metric": "job-plan-v17",
+    "work.project.source": "project-sources-v17",
+    "work.project.list": "project-status-v17",
+    "work.project.deactivate": "project-status-v17",
+    "work.project.activate": "project-status-v17",
+    "work.feed.pending": "feed-analysis-v17",
+    "work.feed.analyze": "feed-analysis-v17",
+    "work.session.handoff": "indie-readback-v17",
+    "indie.bet": "indie-reading-v17",
+    "indie.measure": "indie-reading-v17",
 }
 
 
@@ -23,33 +37,31 @@ def _load(name):
     return json.loads((FIXTURES / name).read_text())
 
 
-def test_the_v17_references_stay_byte_identical():
+def test_the_v19_references_stay_byte_identical():
     for name, expected in PINS.items():
         assert hashlib.sha256((FIXTURES / name).read_bytes()).hexdigest() == expected
 
 
 def test_each_change_comes_from_one_sibling_successor():
-    v16 = {a["name"]: a for a in _load("actions-reference-ops-install-v16.json")}
-    base = _load("actions-reference-ops-run-args-v17.json")
-    new = _load("actions-reference-merge-train-v18.json")
-    names = [a["name"] for a in new]
-    assert [n for n in names if n in {a["name"] for a in base}] == [a["name"] for a in base]
-    siblings = [{a["name"]: a for a in _load(f"actions-reference-{s}-v17.json")} for s in SIBLINGS]
+    base = _load("actions-reference-signed-releases-v19.json")
+    new = _load("actions-reference-merge-train-v20.json")
+    assert [a["name"] for a in new if a["name"] in {b["name"] for b in base}] == [b["name"] for b in base]
+    siblings = {s: {a["name"]: a for a in _load(f"actions-reference-{s}.json")} for s in SIBLINGS}
     kept = {a["name"]: a for a in base}
-    changed = []
+    changed = {}
     for action in new:
         if kept.get(action["name"]) == action:
             continue
-        sources = [s for s in siblings if s.get(action["name"]) == action and v16.get(action["name"]) != action]
+        sources = [s for s, rows in siblings.items() if rows.get(action["name"]) == action]
         assert len(sources) == 1, action["name"]
-        changed.append(action["name"])
-    assert sorted(changed) == sorted(["jobs.metric", "work.project.list", "work.project.deactivate", "work.project.activate", "work.feed.pending", "work.feed.analyze"])
+        changed[action["name"]] = sources[0]
+    assert changed == CHANGED
 
 
 def test_http_successor_changes_only_the_two_catalog_answers():
-    new_actions = _load("actions-reference-merge-train-v18.json")
-    old_http = _load("http-reference-ops-run-args-v17.json")
-    new_http = _load("http-reference-merge-train-v18.json")
+    new_actions = _load("actions-reference-merge-train-v20.json")
+    old_http = _load("http-reference-signed-releases-v19.json")
+    new_http = _load("http-reference-merge-train-v20.json")
     assert len(old_http) == len(new_http)
     for index, (before, after) in enumerate(zip(old_http, new_http, strict=True)):
         if index in (0, 4):
@@ -65,4 +77,4 @@ def test_the_live_catalog_equals_the_merge_train_successor(tmp_path, monkeypatch
     from careerbrew import actions
 
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
-    assert json.loads(json.dumps(actions.catalog())) == _load("actions-reference-merge-train-v18.json")
+    assert json.loads(json.dumps(actions.catalog())) == _load("actions-reference-merge-train-v20.json")

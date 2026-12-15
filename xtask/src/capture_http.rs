@@ -19,10 +19,10 @@ const HISTORICAL_REFERENCE: &str = include_str!("../tests/fixtures/capture/http-
 const HISTORICAL_REFERENCE_SHA256: &str =
     "e58db0db976b3205bc206437141e3877a440a3a8a46f9da713e4a215fdb9eaf3";
 const REFERENCE: &str =
-    include_str!("../tests/fixtures/capture/http-reference-signed-releases-v19.json");
-const REFERENCE_SHA256: &str = "65205cf624472ac69ea36b5fa1465b2409c15185d926feea0d0fa1762e333a8a";
+    include_str!("../tests/fixtures/capture/http-reference-merge-train-v20.json");
+const REFERENCE_SHA256: &str = "9492f74a7ad02239d626c150afc119a8b8c8533ee2c852c054dd6d90827f0386";
 const ACTIONS: &str =
-    include_str!("../tests/fixtures/capture/actions-reference-signed-releases-v19.json");
+    include_str!("../tests/fixtures/capture/actions-reference-merge-train-v20.json");
 const LIMIT: usize = 4 * 1024 * 1024;
 
 fn live(check: &mut dyn FnMut() -> Result<bool, String>) -> Result<(), String> {
@@ -722,10 +722,8 @@ fn run_mode(root: &Path, python: &Path, output: &Path, fault: &str) -> Result<()
             .map_err(|_| "HTTP reference missing")?
             != HISTORICAL_REFERENCE.as_bytes()
         || shared::digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
-        || fs::read(
-            root.join("xtask/tests/fixtures/capture/http-reference-signed-releases-v19.json"),
-        )
-        .map_err(|_| "current HTTP reference missing")?
+        || fs::read(root.join("xtask/tests/fixtures/capture/http-reference-merge-train-v20.json"))
+            .map_err(|_| "current HTTP reference missing")?
             != REFERENCE.as_bytes()
     {
         return Err("HTTP reference changed".into());

@@ -321,6 +321,27 @@
   "agent_note": null
  },
  {
+  "name": "settings.team",
+  "command": "careerbrew settings team",
+  "help": "select a team from an installed plugin",
+  "args": [
+   {
+    "name": "name",
+    "flag": null,
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "",
+    "default": null
+   }
+  ],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": null,
+  "agent_note": null
+ },
+ {
   "name": "config.show",
   "command": "careerbrew config show",
   "help": "every setting, its value, and where it comes from",
@@ -669,6 +690,16 @@
     "required": true,
     "many": false,
     "help": "",
+    "default": null
+   },
+   {
+    "name": "date",
+    "flag": "--date",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "the day the stage happened, YYYY-MM-DD (default today; never a future day)",
     "default": null
    }
   ],
@@ -2706,7 +2737,7 @@
  {
   "name": "work.project.source",
   "command": "careerbrew work project source",
-  "help": "add a source: doc, tracker, repo, chat, memory, or url",
+  "help": "add a doc, tracker, repo, chat, memory, or URL source, or remove one",
   "args": [
    {
     "name": "name",
@@ -2723,7 +2754,7 @@
     "flag": null,
     "kind": "text",
     "choices": null,
-    "required": true,
+    "required": false,
     "many": false,
     "help": "",
     "default": null
@@ -2733,9 +2764,29 @@
     "flag": null,
     "kind": "text",
     "choices": null,
-    "required": true,
+    "required": false,
     "many": false,
     "help": "",
+    "default": null
+   },
+   {
+    "name": "undo_remove",
+    "flag": "--undo-remove",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "restore the last removed source using its undo token",
+    "default": null
+   },
+   {
+    "name": "remove",
+    "flag": "--remove",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "remove the exact saved ref and print its undo command",
     "default": null
    }
   ],
@@ -4506,6 +4557,26 @@
     "many": false,
     "help": "an http(s) link to the detail",
     "default": null
+   },
+   {
+    "name": "actual_model",
+    "flag": "--actual-model",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "model ID reported by the started session (pair with --actual-effort)",
+    "default": null
+   },
+   {
+    "name": "actual_effort",
+    "flag": "--actual-effort",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "effort reported by the started session (pair with --actual-model)",
+    "default": null
    }
   ],
   "ui": true,
@@ -6001,11 +6072,52 @@
     "many": false,
     "help": "",
     "default": null
+   },
+   {
+    "name": "signer",
+    "flag": "--signer",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "SSH public key or allowed-signers file for a source ending in @<tag>",
+    "default": null
    }
   ],
   "ui": true,
   "terminal_only": null,
   "confirm": "installs a plugin (with --allow-exec its commands can run on this machine)",
+  "agent_note": null
+ },
+ {
+  "name": "plugin.update",
+  "command": "careerbrew plugin update",
+  "help": "install another signed release of a pinned plugin",
+  "args": [
+   {
+    "name": "name",
+    "flag": null,
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "",
+    "default": null
+   },
+   {
+    "name": "tag",
+    "flag": null,
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "",
+    "default": null
+   }
+  ],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": "replaces an installed plugin with another signed release",
   "agent_note": null
  },
  {
@@ -8560,6 +8672,16 @@
     "default": null
    },
    {
+    "name": "first_reading",
+    "flag": "--first-reading",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "first day to measure after the activation baseline, YYYY-MM-DD (empty to clear)",
+    "default": null
+   },
+   {
     "name": "deadline",
     "flag": "--deadline",
     "kind": "text",
@@ -8718,6 +8840,26 @@
     "default": null
    },
    {
+    "name": "remove_last",
+    "flag": "--remove-last",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "remove this bet's latest reading",
+    "default": null
+   },
+   {
+    "name": "yes",
+    "flag": "--yes",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "confirm removal of the latest reading",
+    "default": null
+   },
+   {
     "name": "json",
     "flag": "--json",
     "kind": "flag",
@@ -8730,7 +8872,7 @@
   ],
   "ui": true,
   "terminal_only": null,
-  "confirm": "runs the bet's measure command on this machine (unless you pass a value)",
+  "confirm": "records a value or runs the bet's measure command locally. Removing its latest reading requires --remove-last and --yes",
   "agent_note": null
  },
  {

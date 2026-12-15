@@ -312,7 +312,7 @@ __pycache__/
 !/xtask/tests/fixtures/capture/actions-reference-job-plan-v17.json
 !/xtask/tests/fixtures/capture/actions-reference-project-status-v17.json
 !/xtask/tests/fixtures/capture/actions-reference-feed-analysis-v17.json
-!/xtask/tests/fixtures/capture/actions-reference-merge-train-v18.json
+!/xtask/tests/fixtures/capture/actions-reference-merge-train-v20.json
 !/xtask/tests/fixtures/capture/actions-reference-signed-releases-v19.json
 !/xtask/tests/fixtures/capture/actions-reference-project-sources-v17.json
 !/xtask/tests/fixtures/capture/actions-reference-indie-readback-v17.json
@@ -352,7 +352,7 @@ __pycache__/
 !/xtask/tests/fixtures/capture/http-reference-job-plan-v17.json
 !/xtask/tests/fixtures/capture/http-reference-project-status-v17.json
 !/xtask/tests/fixtures/capture/http-reference-feed-analysis-v17.json
-!/xtask/tests/fixtures/capture/http-reference-merge-train-v18.json
+!/xtask/tests/fixtures/capture/http-reference-merge-train-v20.json
 !/xtask/tests/fixtures/capture/http-reference-signed-releases-v19.json
 !/xtask/tests/fixtures/capture/http-reference-project-sources-v17.json
 !/xtask/tests/fixtures/capture/http-reference-indie-readback-v17.json

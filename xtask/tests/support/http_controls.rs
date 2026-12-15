@@ -25,7 +25,7 @@ mod capture_http {
                 != HISTORICAL_REFERENCE.as_bytes()
             || shared::digest(HISTORICAL_REFERENCE.as_bytes()) != HISTORICAL_REFERENCE_SHA256
             || std::fs::read(
-                root.join("xtask/tests/fixtures/capture/http-reference-signed-releases-v19.json"),
+                root.join("xtask/tests/fixtures/capture/http-reference-merge-train-v20.json"),
             )
             .unwrap()
                 != REFERENCE.as_bytes()
@@ -125,6 +125,22 @@ pub fn rejects_changed_reference_inputs_before_python() {
         "xtask/tests/fixtures/capture/http-reference-ops-run-args-v17.json",
         "xtask/tests/fixtures/capture/actions-reference-team-settings-v18.json",
         "xtask/tests/fixtures/capture/http-reference-signed-releases-v19.json",
+        "xtask/tests/fixtures/capture/actions-reference-job-plan-v17.json",
+        "xtask/tests/fixtures/capture/http-reference-job-plan-v17.json",
+        "xtask/tests/fixtures/capture/actions-reference-project-status-v17.json",
+        "xtask/tests/fixtures/capture/http-reference-project-status-v17.json",
+        "xtask/tests/fixtures/capture/actions-reference-feed-analysis-v17.json",
+        "xtask/tests/fixtures/capture/http-reference-feed-analysis-v17.json",
+        "xtask/tests/fixtures/capture/actions-reference-project-sources-v17.json",
+        "xtask/tests/fixtures/capture/http-reference-project-sources-v17.json",
+        "xtask/tests/fixtures/capture/actions-reference-indie-readback-v17.json",
+        "xtask/tests/fixtures/capture/http-reference-indie-readback-v17.json",
+        "xtask/tests/fixtures/capture/actions-reference-indie-reading-v17.json",
+        "xtask/tests/fixtures/capture/http-reference-indie-reading-v17.json",
+        "xtask/tests/fixtures/capture/actions-reference-jobs-log-date-v18.json",
+        "xtask/tests/fixtures/capture/http-reference-jobs-log-date-v18.json",
+        "xtask/tests/fixtures/capture/actions-reference-merge-train-v20.json",
+        "xtask/tests/fixtures/capture/http-reference-merge-train-v20.json",
         "xtask/tests/fixtures/capture/actions-reference-v1.json",
         "xtask/tests/fixtures/capture/actions-reference-promise-v2.json",
         "xtask/tests/fixtures/capture/http-reference-v1.json",
