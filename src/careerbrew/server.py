@@ -178,7 +178,7 @@ def drill_view() -> dict[str, Any]:
 
     it = engine.next_item(engine.target_topics())
     criteria = engine.criteria(it) if it else []
-    stt = bool(voice.stt_command())
+    stt = voice.available()
     return {"item": it, "criteria": criteria, "stt": stt}
 
 
