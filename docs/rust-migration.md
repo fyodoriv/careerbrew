@@ -3085,6 +3085,14 @@ between. Reading under the lock leaves no such gap. Other due forms
 (`20261123`, a week day), sealed folders and files in another shape still go
 to Python.
 
+#### Sent promise histories (#291, 2026-12-15)
+
+- **Hypothesis**: Replacing the one-bullet fixture writer with a project transaction preserves every prose promise and its receipt across edits and replays. At `b22bfec81` the component covers 0 of the 2 PM outcome fixtures. Its five-case Python baseline over 30 runs on macOS arm64 had CPU p95 825396 µs and peak RSS 81723392 bytes.
+- **Measurement**: Run `heavy-run --exclusive cargo xtask migration baseline --step rust-17`, `heavy-run cargo xtask migration verify --step rust-17`, `heavy-run --exclusive cargo xtask migration measure --step rust-17 --pairs 30` and `cargo xtask migration decide --step rust-17` on the expanded workload. Compare project records after validating random identities and binding observation revisions to the exact saved day. Count replay writes.
+- **Success**: Both fixtures agree with Python for 100% of cases with 0 duplicate records, idle writes or privacy violations. Paired CPU p95 and peak RSS must each stay within 1.10 times Python in both regimes.
+- **Pivot**: At 1 mismatch, unintended write or leak, or either ratio above 1.10, hold activation and revise the transaction.
+- **Anchor**: [Sent promise observations and replay rules (2026)](../src/careerbrew/day/pm_promises.py#L256-L336) and [project sync (2026)](../src/careerbrew/work/projects.py#L817-L862).
+
 ### rust-18: Port evidence, promotion, standup and work profiles
 
 - **Depends on:** `rust-09`, `rust-11`, `rust-17`.
