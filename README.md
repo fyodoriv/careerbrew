@@ -250,7 +250,7 @@ uv run careerbrew work proofs view promo   # judged proofs by role (also `monthl
 uv run careerbrew work linkedin --pack --role "Staff Engineer"  # private proof pack page: accomplishments, public proof links, a suggested headline, about text and bullets (public facts only; plugins add rows with `provides.proofs`)
 # job boards, filters, scores and LinkedIn: career-ops (`ops run scan`, `ops mode oferta`); pay bands: `jobs levels` below
 uv run careerbrew jobs levels Stripe   # levels.fyi pay by level for career-ops's offer modes (your own sign-in: `careerbrew secret set levels-fyi`)
-uv run careerbrew mail scan            # interview and recruiter emails (Outlook, Fastmail, Proton)
+uv run careerbrew mail scan            # interview and recruiter emails in the inbox (Outlook, Fastmail, Proton)
 uv run careerbrew interview Stripe --show    # every step of the loop, tips, traps, sources
 uv run careerbrew prep check Stripe    # interactive readiness check with gaps
 uv run careerbrew prep story "<title>" --competencies a,b --situation "..." --action "..." --result "..."   # fill in your story and its competencies
@@ -264,7 +264,7 @@ uv run careerbrew review --html        # KEEP / WATCH / PIVOT on every outcome m
 uv run careerbrew report latest [--run review] [--json]   # the newest run page as text: done, blockers, next commands (--json for agents); `report list` shows every kept page
 uv run careerbrew goals set "Onsite at Datadog" --kind interview --company Datadog --date 2026-11-05   # only you set goals; a goal dated after the current one joins the queue behind it, never replaces it
 uv run careerbrew teach next           # teacher mode: the next step and why (best in the web app: Teach me)
-uv run careerbrew exercises list       # 150 coding exercises in the classic order, with your progress
+uv run careerbrew exercises list       # 150 roadmap exercises, then handbook practice, with your progress
 uv run careerbrew jobs choose 7 target   # choose career-ops report 7 for your target tier
 uv run careerbrew backup create        # encrypted, verified backup of private/
 uv run careerbrew config set backup_icloud true   # opt-in: also keep an encrypted copy in iCloud Drive/careerbrew
@@ -286,6 +286,7 @@ See [coverage, completion and separate review ages](docs/integrations.md#direct-
 
 ```bash
 uv run careerbrew plugin add git@github.example.com:you/careerbrew-acme.git   # or a local folder
+uv run careerbrew settings team team-a   # if the installed plugin defines team-a
 uv run careerbrew plugin list      # what each plugin provides + the merged (strictest) policy
 uv run careerbrew plugin verify    # detect changed plugin files
 uv run careerbrew plugin remove acme --purge-data
@@ -334,7 +335,7 @@ local and include local source/runtime paths. This developer harness compares
 two fixed Python API trials with the frozen reference. It does not activate a
 Rust application route or prove resource improvements.
 
-Careerbrew keeps shipping its native binary. New actions run in Python. The [Rust port freeze](docs/rust-migration.md#port-freeze-547) covers live-route fixes and the evidence required to retire a slice.
+Careerbrew keeps shipping its native binary, and route ports to it resumed on 2026-12-14. A new action starts in Python until its port lands. [Rust ports resumed](docs/rust-migration.md#ports-resumed-2026-12-14) covers ports, live-route fixes and the evidence required to retire a slice.
 
 ## Releases
 

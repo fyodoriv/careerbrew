@@ -71,7 +71,7 @@ One week covers all three parts of the staff+ loop. Mix them across the week; do
 
 - Days 1 to 3 need an item of one part. `drill next` and `drill session` cannot pick one: they give due reviews first, then a new item in your weakest topic.
 - Find the day's ids with `careerbrew drill list` (the first column).
-- `drill speak` prints the question, then proposes a grade for your answer. Use `--text "<answer>"` when you have no microphone.
+- `drill speak` prints the question, then proposes a grade for your answer. Use `--text "<answer>"` when you have no microphone. If you pass both `--audio` and `--text`, the audio takes priority. The native CLI uses the same local speech settings and discards the temporary audio after each answer.
 - The proposal is a keyword match: a cue you negate ("no edge case") does not count, and a hyphen matches a space. It still misses some paraphrases, so nothing is recorded until you check it: run the `drill answer` line it prints, with the criteria you really met. In the web app, tick them and press **Record grade**.
 - To grade yourself, run `careerbrew drill answer <id> --met <criterion,ids>` instead.
 
@@ -123,6 +123,7 @@ Cards are personal-only: a corporate-role machine refuses them, like the rest of
 ## Coding exercise checks
 
 `careerbrew exercises check` validates reference solutions and their scaling.
+The growth estimate uses the median of five CPU timings at each input size.
 A failed scaling run now names the observed failure: wall timeout, signal exit,
 nonzero exit, malformed result, scale execution error, or numeric growth rejection.
 The diagnostic includes the test/scale stage, observed exit code or signal, and

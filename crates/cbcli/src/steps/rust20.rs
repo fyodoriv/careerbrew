@@ -22,9 +22,10 @@
 //!   of 0 or less, an empty queue, or standard input at `/dev/null` (the
 //!   first prompt reads end of file and the session stops). Any other
 //!   input may grade a card, which Python does.
-//! - `import.notion` is served with `--check` only (it reads the bundle
-//!   and the stores); the import itself writes many stores, the sensitive
-//!   terms list, and seals the bundle.
+//! - `import.notion` is served with `--check`, and without it in a
+//!   plaintext data folder only (`rust20_import.rs`, issue 294): an
+//!   encrypted folder seals every store it writes and the bundle, so Python
+//!   runs it there.
 //! - `cards.stats` is served here, not through the domain crate's `stats`:
 //!   Python orders tied topics by first card in deck-file order and keeps
 //!   microseconds in its 30-day bound (gaps 8 and 9), so this module counts
@@ -43,6 +44,9 @@ use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use std::path::{Path, PathBuf};
+
+#[path = "rust20_import.rs"]
+mod import;
 
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
@@ -625,10 +629,16 @@ impl careerbrew_vault::events::Clock for NowClock {
 /// `events.emit(event, status=...)`; a failed log write is ignored, as the
 /// command's own write already happened.
 fn emit(root: &Path, event: &str, status: &str) {
-    let fields = Canon::Map(vec![(
-        Canon::Str("status".into()),
-        Canon::Str(status.into()),
-    )]);
+    emit_fields(
+        root,
+        event,
+        vec![(Canon::Str("status".into()), Canon::Str(status.into()))],
+    );
+}
+
+/// `events.emit(event, **fields)`, with the same rule as `emit`.
+fn emit_fields(root: &Path, event: &str, fields: Vec<(Canon, Canon)>) {
+    let fields = Canon::Map(fields);
     let _ = careerbrew_vault::events::emit(
         root,
         std::env::var("CAREERBREW_EVENTS").ok().as_deref(),
@@ -2086,17 +2096,17 @@ fn notion_story_ids(files: &Files) -> Option<std::collections::BTreeSet<String>>
 }
 
 /// `cmd_import_notion --check`: `notion_import.check(folder)` as one line,
-/// exit 0 when every item is present, else 1. The import itself writes
-/// many stores and seals the bundle: Python runs it.
+/// exit 0 when every item is present, else 1. Without `--check` the import
+/// itself runs in `import::run`.
 fn import_notion(args: &Parsed, files: &Files) -> Option<Outcome> {
-    if !args.flag("check") {
-        return None;
-    }
     let given = args.text("dir").filter(|dir| !dir.is_empty());
     let folder = match given {
         Some(dir) => PathBuf::from(dir),
         None => files.root.join("imports/notion"),
     };
+    if !args.flag("check") {
+        return import::run(files, &folder);
+    }
     let bundle = notion_bundle(files, &folder)?;
     let library = id_rows(files.json("library/notion/index.json")?)?;
     let deck = notion_deck_ids(files)?;

@@ -209,9 +209,11 @@ careerbrew reads levels.fyi only through its official free MCP ([levels.fyi/mcp]
 
 | Provider | How | Secret |
 |---|---|---|
-| Outlook / Microsoft 365 | Microsoft Graph `/me/messages`, scope `Mail.ReadBasic` | `keychain:careerbrew.graph` |
+| Outlook / Microsoft 365 | Microsoft Graph `/me/mailFolders/inbox/messages`, scope `Mail.ReadBasic` | `keychain:careerbrew.graph` |
 | Fastmail | JMAP with a read-only API token (Fastmail API tokens are for your own personal use; an app for other people must use OAuth) | `keychain:careerbrew.fastmail` |
 | Proton Mail | Proton Mail Bridge IMAP on `127.0.0.1:1143` (paid plan) | `keychain:careerbrew.proton-bridge` |
+
+The scan and watcher read the Outlook inbox and the Fastmail mailbox with the inbox role. A missing inbox is an account error. IMAP defaults to INBOX. To ignore your own incoming copies, list your addresses in each account's `me` field, for example `me: [me@example.com]`. The scan recognizes “interviews”, “interviewing”, recruiter calls and job offers. “Offer”, “availability”, “recruiter” and “next steps” alone do not trigger an alert.
 
 `mail scan` reads only the message id, sender, subject, and date. The work feed's Outlook reader also reads recipients, importance, flag, conversation id, and the message link. Bodies are never fetched (`BODY.PEEK[HEADER.FIELDS ...]` on IMAP). Mail is never sent. A message with no subject, sender, or date (JMAP and Graph send `null`) reads as empty text and counts as `other`; it never stops the scan or hides another account (issue #801). Accounts carry `machine: personal | corporate | any`; a corporate-role machine reads only corporate/any accounts and never processes job-hunt mail.
 
@@ -334,7 +336,9 @@ careerbrew tracks how much of the [Tech Interview Handbook](https://github.com/y
 - **License and access terms**: the repository is public under the MIT license (its `LICENSE` at the pinned commit). Reading the tree and the page front matter with a script is allowed. careerbrew stores only ids, paths, URLs and git blob ids, never page text.
 - **Pinned source**: `knowledge/research/tech-interview-handbook-manifest.json` lists every Markdown file at one commit. Rebuild it with `uv run python scripts/gen-handbook-manifest.py` (network: one GitHub API call plus one raw read per published page; `GITHUB_TOKEN` raises the rate limit). `--check` exits 1 when the committed manifest differs from the source. `--ref <sha>` moves the pin.
 - **Decisions**: `knowledge/research/tech-interview-handbook-coverage.yaml` gives each file its URL, section, access (`public`, `unlisted`, `repo-only`), an include or exclude decision with a reason, and for included items the consumer skills, the card boundary (`public` deck, `private` owner answers, or `none`) and the coverage level with evidence.
-- **Check**: `uv run python scripts/check-handbook-coverage.py` (gate step `handbook`). It compares the two local revision pins without fetching upstream. For covered and partial items, cite a regex that identifies the supporting content, such as a specific rubric criterion. `--gaps` lists the included items careerbrew does not cover yet; task `handbook-interview-import` (GitHub issue 373) imports them.
+- **Lessons**: Choose [technical rounds](../knowledge/interview/handbook-technical-rounds.md), [algorithms and debugging](../knowledge/interview/handbook-algorithms.md) or [career conversations](../knowledge/interview/handbook-career-conversations.md). Each lesson has a practice prompt and a source link. Personal answers stay in the owner’s private notes. The graded tree exercise is `sum-root-to-leaf-numbers` in the exercise list.
+- **Queue practice**: In Library → Interview knowledge, open “How would you test whether a queue preserves arrival order?” in the computer science deck. Trace a removal, an insertion and a refill before revealing the answer.
+- **Check**: `uv run python scripts/check-handbook-coverage.py` (gate step `handbook`). It compares the two local revision pins without fetching upstream. For covered and partial items, cite a regex that identifies the supporting content, such as a specific rubric criterion. `--gaps` lists the included items careerbrew does not cover yet. When updating the pin, compare IDs and blob IDs against the previous manifest. Review each added or changed page and update its decision and evidence before running the offline gate.
 
 ## Notion
 

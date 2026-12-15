@@ -5,8 +5,11 @@ It reads only what careerbrew already keeps in the data folder, so any user gets
 - the target: the nearest upcoming goal of kind `job-search` (its title and date: the day the new job starts),
   plus `jobs/target.yaml` for the notice period, the longest gap between jobs, and the stage lead times;
 - the timeline: milestones planned back from the start day (offer, onsites, screens, applications);
-- ranked companies: the tiers you chose in the season strategy (`jobs/strategy.json`), by expected value;
-- latest openings: career-ops evaluation reports (`<data root>/career-ops/reports`), best score first;
+- ranked companies: the tiers you chose in the season strategy (`jobs/strategy.json`, computed again in memory
+  when a career-ops report or liveness verdict is newer: `strategy.current`), by expected value;
+- latest openings: career-ops evaluation reports (`<data root>/career-ops/reports`), best score first; a posting
+  career-ops's liveness check last found closed (`data/liveness-checks.tsv`) is marked and goes last; and the last
+  scan with its inbox (`career-ops/data/scan-history.tsv` and `pipeline.md`: a scan writes no report);
 - this week's job news: the newest `out/reports/job-trends-<YYYY-MM-DD>.html` page (any agent or task may write it);
 - the pipeline: the funnel and stage pass rates of every application (career-ops's tracker, the source of truth,
   plus `jobs log` and the Notion import; `strategy.application_rows`), and each live application;
@@ -185,6 +188,7 @@ def _companies(plan: dict[str, Any], latest: dict[str, dict[str, Any]]) -> tuple
                 "ev": ev if isinstance(ev, int | float) else None,
                 "url": r.get("url"),
                 "stage": (latest.get(strategy.company_key(name)) or {}).get("stage"),
+                "expired": bool(r.get("expired")),
             }
             old = rows.get(strategy.company_key(name))
             if old is None or (row["ev"] or row["want"] or 0) > (old["ev"] or old["want"] or 0):
@@ -194,11 +198,13 @@ def _companies(plan: dict[str, Any], latest: dict[str, dict[str, Any]]) -> tuple
 
 
 def _openings(today: date, apps: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    """career-ops evaluation reports, best score first. `scanned` is the newest report's file date."""
+    """career-ops evaluation reports, best score first. `scanned` is the newest report's file date; `scan` is the
+    last scan's date and the inbox postings it left to evaluate."""
     folder = career_ops.data_root() / "reports"
     stamps = [f.stat().st_mtime for f in folder.glob("*.md")] if folder.is_dir() else []
     scanned = datetime.fromtimestamp(max(stamps), tz=calendar.local_tz()).date() if stamps else None
     picked, spent = strategy.chosen(), strategy.used_companies(rows=apps)
+    checks = career_ops.liveness()
     rows = [
         {
             "id": r["id"],
@@ -213,14 +219,19 @@ def _openings(today: date, apps: list[dict[str, Any]] | None = None) -> dict[str
             "source": "career-ops",
             "chosen": picked.get(r["id"]),
             "spent": strategy.company_key(r["company"]) in spent,
+            "expired": career_ops.expired(r["url"], checks),
         }
         for r in career_ops.reports()
         if r["score"] is not None
     ]
-    rows.sort(key=lambda r: (r["spent"], -r["want"], r["company"], r["id"]))
+    rows.sort(key=lambda r: (r["spent"] or r["expired"], -r["want"], r["company"], r["id"]))
+    state = career_ops.scan_state()
+    # The scan's own files date it; with none (reports evaluated one by one), the newest report stands in.
+    last = datetime.fromtimestamp(state["mtime"], tz=calendar.local_tz()).date() if state["mtime"] is not None else scanned
     return {
         "scanned": _iso(scanned),
         "days_old": (today - scanned).days if scanned else None,
+        "scan": {"date": _iso(last), "days_old": (today - last).days if last else None, "pending": state["pending"]},
         "total": len(rows),
         "by_source": {"career-ops": len(rows)} if rows else {},
         "rows": rows[:8],
@@ -597,13 +608,16 @@ def _income() -> dict[str, Any]:
 
 def _hours(data: dict[str, Any]) -> dict[str, Any]:
     v = data["values"]
+    total, target = v["hours-total"], data["baseline"]["target_hours"]
     return {
         "week": v["hours-week"],
         "plan": data["pace"]["plan"],
         "cap": data["pace"]["cap"],
-        "total": v["hours-total"],
-        "target_total": data["baseline"]["target_hours"],
-        "used_pct": data["used_pct"]["hours"],
+        "total": total,
+        "target_total": target,
+        # The page shows this share beside the target, so it is a share of that target (issue 826).
+        # `search.compute`'s own `used_pct` is a share of the last search's baseline, which `jobs week` labels so.
+        "used_pct": round(total / target * 100, 1) if target else None,
         "weeks_elapsed": data["weeks_elapsed"],
         "started": data["started"],
         "set": data["set"],
@@ -676,12 +690,24 @@ def next_actions(c: dict[str, Any], today: date) -> list[dict[str, Any]]:
                 "link": None,
             }
         )
-    if opens["scanned"] is None or (opens["days_old"] or 0) >= STALE_DAYS:
+    scan = opens["scan"]
+    if scan["pending"]:  # evaluate the inbox before another scan: a rescan skips every posting already in it
+        n = scan["pending"]
+        out.append(
+            {
+                "id": "evaluate",
+                "do": f"Evaluate {n} new posting{'' if n == 1 else 's'} from the last scan",
+                "why": "the scan left them unscored in career-ops's inbox (data/pipeline.md)",
+                "command": "careerbrew ops mode pipeline",
+                "link": None,
+            }
+        )
+    elif scan["date"] is None or (scan["days_old"] or 0) >= STALE_DAYS:
         out.append(
             {
                 "id": "scan",
                 "do": "Scan for new openings and evaluate them",
-                "why": "no career-ops report yet" if opens["scanned"] is None else f"the newest career-ops report is {opens['days_old']} days old",
+                "why": "no career-ops scan yet" if scan["date"] is None else f"the last career-ops scan is {scan['days_old']} days old",
                 "command": "careerbrew ops run scan",
                 "link": None,
             }
@@ -705,7 +731,7 @@ def build(today: date | None = None) -> dict[str, Any]:
     data = search.compute(today)
     apps = strategy.application_rows()
     latest = _latest_stage(apps)
-    plan = store.read_json(paths.data_root() / "jobs" / "strategy.json", {}) or {}
+    plan = strategy.current()
     companies, chosen = _companies(plan, latest)
     out: dict[str, Any] = {
         "today": today.isoformat(),

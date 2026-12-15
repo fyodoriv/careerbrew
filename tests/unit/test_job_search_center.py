@@ -1,11 +1,12 @@
 """US-117: the job-search command center (careerbrew.jobs.center, `/api/jobs/search`). Synthetic data only."""
 
-from datetime import date
+import os
+from datetime import date, datetime, time, timedelta
 
 import pytest
 
-from careerbrew import goals, machine, paths, server, store
-from careerbrew.jobs import center, search, strategy
+from careerbrew import calendar, goals, machine, paths, server, store
+from careerbrew.jobs import career_ops, center, search, strategy
 
 TODAY = date(2026, 12, 7)
 
@@ -70,6 +71,70 @@ def test_openings_are_career_ops_reports_best_score_first():
     assert got["rows"][0]["where"] == "Halifax, NS" and got["rows"][0]["advertised_comp"] == "80–90k CAD/year"
     assert got["rows"][1]["where"] == "" and got["rows"][1]["advertised_comp"] is None
     assert got["rows"][1]["spent"] is True and got["scanned"] is not None
+
+
+def _scan(day: date, inbox: str | None) -> None:
+    """A career-ops scan on `day` (issue #716): it appends to `data/scan-history.tsv` and the inbox `data/pipeline.md`."""
+    folder = paths.data_root() / "career-ops" / "data"
+    folder.mkdir(parents=True, exist_ok=True)
+    files = [folder / "scan-history.tsv"]
+    files[0].write_text("url\tfirst_seen\tportal\ttitle\tcompany\tstatus\n", encoding="utf-8")
+    if inbox is not None:
+        files.append(folder / "pipeline.md")
+        files[1].write_text(inbox, encoding="utf-8")
+    stamp = datetime.combine(day, time(12), tzinfo=calendar.local_tz()).timestamp()
+    for f in files:
+        os.utime(f, (stamp, stamp))
+
+
+INBOX = """# Pipeline
+
+## Pending
+- [ ] https://jobs.example.com/101 | Northwind | Staff Engineer | Remote
+- [ ] https://jobs.example.com/102 | Contoso | Principal Engineer
+- [ ] ~~https://jobs.example.com/103 | Fabrikam | SRE~~
+not a posting - [ ] https://jobs.example.com/104
+
+## Processed
+- [x] #001 | https://jobs.example.com/100 | Tailspin | Staff Engineer | 4.1/5 | PDF ✅
+- [!] https://jobs.example.com/105 | could not fetch
+"""
+
+
+def test_a_fresh_scan_with_postings_in_its_inbox_asks_to_evaluate_them_not_to_scan_again():
+    _goal("2027-04-05")
+    search.start(TODAY.isoformat())
+    _scan(TODAY, INBOX)
+    got = center.build(TODAY)
+    assert got["openings"]["scan"] == {"date": TODAY.isoformat(), "days_old": 0, "pending": 2}
+    assert got["openings"]["scanned"] is None, "a scan writes no report"
+    ids = [a["id"] for a in got["next"]]
+    assert "scan" not in ids and ids.count("evaluate") == 1
+    evaluate = next(a for a in got["next"] if a["id"] == "evaluate")
+    assert evaluate["do"] == "Evaluate 2 new postings from the last scan"
+    assert evaluate["command"] == "careerbrew ops mode pipeline"
+
+
+def test_an_old_scan_with_an_empty_inbox_asks_for_a_scan_even_after_a_new_report():
+    _scan(TODAY - timedelta(days=10), "## Pending\n\n## Processed\n- [x] #001 | https://jobs.example.com/100 | Tailspin | SRE | 4.1/5\n")
+    _report(1, "Tailspin", "4.1/5")  # evaluated today, from the old scan's inbox
+    got = center.build(TODAY)
+    assert got["openings"]["scan"] == {"date": (TODAY - timedelta(days=10)).isoformat(), "days_old": 10, "pending": 0}
+    scan = next(a for a in got["next"] if a["id"] == "scan")
+    assert scan["why"] == "the last career-ops scan is 10 days old" and scan["command"] == "careerbrew ops run scan"
+    assert "evaluate" not in [a["id"] for a in got["next"]]
+
+
+def test_with_no_scan_files_the_newest_report_dates_the_last_scan():
+    _report(1, "Tailspin", "4.1/5")
+    got = center.build(TODAY)["openings"]
+    assert got["scan"]["pending"] == 0 and got["scan"]["date"] == got["scanned"] is not None
+
+
+def test_pending_postings_counts_only_open_unexpired_inbox_lines():
+    assert career_ops.pending_postings(INBOX) == 2
+    assert career_ops.pending_postings("") == 0
+    assert career_ops.pending_postings("  - [ ] https://jobs.example.com/1\n- [ ]https://jobs.example.com/2\n") == 0
 
 
 def test_the_news_block_reads_the_newest_trends_page_as_plain_text():
@@ -326,6 +391,34 @@ def test_hours_that_are_not_a_finite_number_are_left_out():
     got = center.switch(TODAY, 8.0)
     assert got is not None and [w["hours"] for w in got["weeks"]] == [None, None] and got["plan_problems"] == [center.COVERAGE_MISSING, center.RULES_MISSING]
     assert not any("nan" in (a.get("why") or "") for a in center.build(TODAY)["next"])
+
+
+def _log(total: int, start: str = "2026-11-30") -> None:
+    """Log whole hours from the search start, 13 h a day (one row holds 16 h at most)."""
+    search.start(start)
+    for i in range(0, total, 13):
+        search.log_hours(min(13, total - i), "apply", date.fromordinal(date.fromisoformat(start).toordinal() + i // 13).isoformat())
+
+
+def test_the_used_share_is_a_share_of_the_target_beside_it():
+    _log(39)
+    got = center.build(TODAY)["hours"]
+    assert (got["total"], got["target_total"]) == (39.0, 78.0)
+    assert got["used_pct"] == 50.0, "39 h of a 78 h target is half, not 16.7% (the share of the last search's 234 h; issue 826)"
+
+
+def test_the_used_share_follows_the_saved_plans_target():
+    _switch("2026-12-02", {"version": 1, "weeks": [{"week": 1, "date": "2026-12-07", "hours": 12}, {"week": 2, "date": "2026-12-14", "hours": 8}]})
+    _log(5)
+    got = center.build(TODAY)["hours"]
+    assert (got["total"], got["target_total"], got["used_pct"]) == (5.0, 20.0, 25.0), "the page shows the plan's 20 h target, so the share is of 20 h"
+
+
+def test_a_target_of_zero_hours_shows_no_used_share():
+    _switch("2026-12-02", {"version": 1, "weeks": [{"week": 1, "date": "2026-12-07", "hours": 0}]})
+    _log(5)
+    got = center.build(TODAY)["hours"]
+    assert got["target_total"] == 0.0 and got["used_pct"] is None, "no share of nothing: the page then shows the target alone"
 
 
 def _plan_on(day: date) -> dict:
