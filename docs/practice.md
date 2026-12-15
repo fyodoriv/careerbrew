@@ -144,3 +144,11 @@ Exercise 052 times the search on fresh balanced trees. Each timed batch uses up
 to two trees so setup fits the CPU budget. The timer excludes disposal of the previous batch. Once the largest search takes at
 least 1 ms of CPU time, its growth must meet the logarithmic limit. Other
 exercises use the default 50 ms floor unless they declare their own.
+
+### Drill grading checks
+
+We expect one review per confirmed voice grade, at least a day before a good
+drill repeats, and the same readiness in progress and history. The JSON rubric
+must support grading with spaced IDs. Run `uv run pytest tests/unit/test_drill_focus.py`
+in CI. Revisit the scheduler or topic selection on any failure.
+See the staff loop above and issues #771, #772, #774 and #775.
