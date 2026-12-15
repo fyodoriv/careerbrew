@@ -3,7 +3,7 @@
 //! Fake transports, fake speech engines and a fixture server on 127.0.0.1
 //! and a free OS port only. No real model, network host or owner file.
 
-use crate::http::{closed_port, Fixture};
+use crate::http::{closed_port, Fixture, Reply};
 use crate::judge::{self, Agreement, Judge, Label, Verdict};
 use crate::models::{self, route_report, Route, Transport, TransportError};
 use crate::voice::{self, TutorPractice};
@@ -26,6 +26,12 @@ pub const CASES: &[&str] = &[
     "agreement-run",
     "voice-transcribe",
     "voice-answer",
+    "judge-repr",
+    "json-nonfinite",
+    "http-replies",
+    "https-transport",
+    "voice-decode",
+    "drill-aloud",
 ];
 const CANARY: &str = "RUST23CANARYTERM";
 const TOKEN: &str = "rust23-synthetic-token";
@@ -230,6 +236,7 @@ fn seen_report(fixture: &Fixture) -> Value {
             .into_iter()
             .map(|seen| {
                 json!({
+                    "method": seen.method,
                     "path": seen.path,
                     "auth": seen.authorization.as_deref() == Some(&format!("Bearer {TOKEN}")),
                     "auth_present": seen.authorization.is_some(),
@@ -1247,12 +1254,18 @@ fn voice_answer(base: &Path) -> Result<Value> {
         ),
     ];
     for (label, item, text, audio, seconds) in calls {
-        let (code, stdout) = voice::drill_speak(&practice, item, text, audio, seconds)?;
+        let (code, stdout) = voice::drill_speak(&practice, item, text, audio, seconds, false)?;
         printed.insert(label.into(), json!({"code": code, "stdout": stdout}));
     }
     ws.settings(json!({}))?;
-    let (code, stdout) =
-        voice::drill_speak(&practice, "beh-impact-1", None, Some(&wav_text), None)?;
+    let (code, stdout) = voice::drill_speak(
+        &practice,
+        "beh-impact-1",
+        None,
+        Some(&wav_text),
+        None,
+        false,
+    )?;
     printed.insert("no-engine".into(), json!({"code": code, "stdout": stdout}));
     Ok(json!({
         "cues": cue_rows, "said": said, "clauses": clause_rows, "affirmed": affirmed,
@@ -1260,6 +1273,426 @@ fn voice_answer(base: &Path) -> Result<Value> {
         "commands": commands, "confirmed": confirmed, "bad_source": bad_source,
         "printed": printed, "events": events(&ws)?,
     }))
+}
+
+// --- #299: parity gaps outside the component cases ---------------------------------
+
+/// Item 3 and 4: `str()` of float, list and dict evidence, NaN and Infinity.
+fn judge_repr(_base: &Path) -> Result<Value> {
+    let replies = [
+        r#"{"verdict": "PASS", "evidence": 1.50}"#,
+        r#"{"verdict": "PASS", "evidence": 1e16}"#,
+        r#"{"verdict": "PASS", "evidence": 12345678901234567.0}"#,
+        r#"{"verdict": "PASS", "evidence": 0.0001}"#,
+        r#"{"verdict": "PASS", "evidence": 1E-5}"#,
+        r#"{"verdict": "PASS", "evidence": -0.0}"#,
+        r#"{"verdict": "PASS", "evidence": -0}"#,
+        r#"{"verdict": "PASS", "evidence": 1e400}"#,
+        r#"{"verdict": "PASS", "evidence": NaN}"#,
+        r#"{"verdict": "FAIL", "evidence": -Infinity}"#,
+        r#"{"verdict": "PASS", "evidence": 123456789012345678901234567890}"#,
+        r#"{"verdict": "PASS", "evidence": [1, 2.50, "it's", null, true, {"k": "v"}]}"#,
+        r#"{"verdict": "PASS", "evidence": {"zeta": 1, "alpha": [0.5, "a\"b"]}}"#,
+        r#"{"verdict": "PASS", "evidence": {"dup": 1, "other": 2, "dup": 3}}"#,
+        r#"{"verdict": "PASS", "evidence": [" nbsp", "\u0007bell", "tab\tend", " line", "😀"]}"#,
+        r#"{"verdict": NaN, "evidence": "not a verdict"}"#,
+        r#"{"verdict": ["PASS"], "evidence": 1}"#,
+        r#"{"verdict": "PASS", "verdict": "FAIL", "evidence": "last verdict wins"}"#,
+    ];
+    let parsed = replies
+        .iter()
+        .map(|reply| verdict_pair(&judge::parse_verdict(reply)))
+        .collect::<Vec<_>>();
+    Ok(json!({"parsed": parsed}))
+}
+
+/// Count the judge cache, then remove it: its file names hash the fixture port.
+fn drop_cache(folder: &Path) -> Result<usize> {
+    let count = if folder.exists() {
+        std::fs::read_dir(folder)?.count()
+    } else {
+        0
+    };
+    let _ = std::fs::remove_dir_all(folder);
+    Ok(count)
+}
+
+fn port_free(mut row: Value, port: u16) -> Value {
+    if let Some(message) = row.get("message").and_then(Value::as_str) {
+        let replaced = message.replace(&port.to_string(), "<port>");
+        row["message"] = json!(replaced);
+    }
+    row
+}
+
+fn complete_value() -> Result<Value> {
+    let fallback = || "fallback".to_owned();
+    models::complete(
+        "synthetic prompt",
+        "personal",
+        &fallback,
+        &mut models::HttpTransport,
+    )
+    .map(|(text, name)| json!([text, name]))
+}
+
+fn fixture_routes(name: &str, url: &str) -> String {
+    format!("routes:\n  - name: {name}\n    provider: ollama\n    base_url: {url}\n    model: synth\n    private_data: true\n")
+}
+
+/// Item 4: replies with NaN, Infinity, repeated keys, a byte order mark and a big int.
+fn json_nonfinite(base: &Path) -> Result<Value> {
+    let ws = Workspace::new(base, "json-nonfinite")?;
+    let finished =
+        |text: &str| format!(r#"{{"message": {{"content": "{text}"}}, "finish_reason": "stop"}}"#);
+    let mut bom = b"\xef\xbb\xbf".to_vec();
+    bom.extend(
+        format!(
+            r#"{{"choices": [{}]}}"#,
+            finished("after a byte order mark")
+        )
+        .into_bytes(),
+    );
+    let replies: Vec<(u16, Vec<u8>)> = vec![
+        (200, br#"{"choices": [{"message": {"content": "finite text"}, "finish_reason": "stop", "logprobs": NaN}], "usage": {"cost": Infinity, "floor": -Infinity}}"#.to_vec()),
+        (200, br#"{"choices": [{"message": {"content": NaN}, "finish_reason": "stop"}]}"#.to_vec()),
+        (200, br#"{"choices": [NaN]}"#.to_vec()),
+        (
+            200,
+            format!(
+                r#"{{"choices": [{}], "choices": [{}]}}"#,
+                finished("first"),
+                finished("last wins")
+            )
+            .into_bytes(),
+        ),
+        (200, bom),
+        (
+            200,
+            format!(
+                r#"{{"choices": [{}], "usage": 123456789012345678901234567890}}"#,
+                finished("big usage")
+            )
+            .into_bytes(),
+        ),
+        (200, br#"{"choices": [{"message": {"content": "via complete"}}], "usage": NaN}"#.to_vec()),
+        (200, br#"{"choices": [{"message": {"content": "lower case"}}], "usage": nan}"#.to_vec()),
+    ];
+    let mut fixture = Fixture::start(replies)?;
+    let port = fixture.port;
+    let run = || -> Result<(Vec<Value>, Vec<Value>)> {
+        ws.models_yaml(SYNTH_ROUTES)?;
+        std::env::set_var("EVALS_LLM_URL", fixture.url());
+        let mut j = Judge::from_config(None, Some(ws.base.join("cache")))?;
+        let mut results = Vec::new();
+        for n in 0..6 {
+            let answer =
+                j.answer(&json!({"skill": "rust23-none", "input": format!("nonfinite {n}")}));
+            results.push(port_free(outcome(answer), port));
+        }
+        std::env::remove_var("EVALS_LLM_URL");
+        ws.models_yaml(&fixture_routes("fixture", &fixture.url()))?;
+        let complete = (0..2).map(|_| outcome(complete_value())).collect();
+        Ok((results, complete))
+    };
+    let ran = run();
+    fixture.close();
+    std::env::remove_var("EVALS_LLM_URL");
+    let (results, complete) = ran?;
+    Ok(json!({
+        "results": results, "complete": complete,
+        "cached": drop_cache(&ws.base.join("cache"))?, "events": events(&ws)?,
+    }))
+}
+
+fn raw(status: &str, headers: &[&str], body: &[u8]) -> Vec<u8> {
+    let mut head = format!("HTTP/1.1 {status}\r\n");
+    for header in headers {
+        head.push_str(header);
+        head.push_str("\r\n");
+    }
+    head.push_str("Connection: close\r\n\r\n");
+    let mut out = head.into_bytes();
+    out.extend_from_slice(body);
+    out
+}
+
+fn chunked(body: &[u8], size: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    for part in body.chunks(size) {
+        out.extend(format!("{:x}\r\n", part.len()).into_bytes());
+        out.extend_from_slice(part);
+        out.extend_from_slice(b"\r\n");
+    }
+    out.extend_from_slice(b"0\r\n\r\n");
+    out
+}
+
+fn moved(status: &str, location: &str) -> Reply {
+    let header = format!("Location: {location}");
+    Reply::Raw(raw(status, &[header.as_str(), "Content-Length: 0"], b""))
+}
+
+fn answered(text: &str) -> Reply {
+    Reply::Json(200, completion(json!(text), Some("stop")))
+}
+
+/// Item 2: a chunked reply and urllib's redirect rules, with the connector
+/// policy for models.
+fn http_replies(base: &Path) -> Result<Value> {
+    let ws = Workspace::new(base, "http-replies")?;
+    let mut replies = vec![
+        Reply::Raw(raw(
+            "200 OK",
+            &[
+                "Content-Type: application/json",
+                "Transfer-Encoding: chunked",
+            ],
+            &chunked(&completion(json!("chunked answer"), Some("stop")), 7),
+        )),
+        moved("302 Found", "/v1/moved"),
+        answered("after 302"),
+        moved("303 See Other", "http://127.0.0.1:{port}/v1/other"),
+        answered("after 303"),
+        moved("307 Temporary Redirect", "/v1/again"),
+        Reply::Raw(raw("302 Found", &["Content-Length: 0"], b"")),
+    ];
+    for _ in 0..5 {
+        replies.push(moved("302 Found", "/v1/loop"));
+    }
+    replies.extend([
+        moved("302 Found", "http://localhost:{port}/v1/cross"),
+        answered("cross origin"),
+        moved("302 Found", "http://localhost:{port}/v1/cross"),
+        moved("302 Found", "http://localhost:{port}/v1/cross"),
+        answered("plain follows"),
+    ]);
+    let mut fixture = Fixture::start(replies)?;
+    let port = fixture.port;
+    let run = || -> Result<(Vec<Value>, Value)> {
+        ws.models_yaml(&SYNTH_ROUTES.replace(
+            "    model: synth-local:1b\n",
+            "    model: synth-local:1b\n    api_key_env: RUST23_TOKEN\n",
+        ))?;
+        std::env::set_var("RUST23_TOKEN", TOKEN);
+        std::env::set_var("EVALS_LLM_URL", fixture.url());
+        let mut j = Judge::from_config(None, Some(ws.base.join("cache")))?;
+        let mut results = Vec::new();
+        for n in 0..7 {
+            let answer =
+                j.answer(&json!({"skill": "rust23-none", "input": format!("replies {n}")}));
+            results.push(port_free(outcome(answer), port));
+        }
+        std::env::remove_var("EVALS_LLM_URL");
+        let url = fixture.url();
+        ws.models_yaml(&format!(
+            "routes:\n  - name: token\n    provider: ollama\n    base_url: {url}\n    model: synth\n    api_key_env: RUST23_TOKEN\n    private_data: true\n  - name: plain\n    provider: ollama\n    base_url: {url}\n    model: synth\n    private_data: true\n"
+        ))?;
+        Ok((results, outcome(complete_value())))
+    };
+    let ran = run();
+    let seen = seen_report(&fixture);
+    fixture.close();
+    std::env::remove_var("EVALS_LLM_URL");
+    let (results, complete) = ran?;
+    Ok(json!({
+        "results": results, "complete": complete, "seen": seen,
+        "cached": drop_cache(&ws.base.join("cache"))?, "events": events(&ws)?,
+    }))
+}
+
+const OPENSSL_CONFIG: &str = "[req]
+distinguished_name = dn
+x509_extensions = ext
+prompt = no
+[dn]
+CN = 127.0.0.1
+[ext]
+subjectAltName = IP:127.0.0.1
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature,keyEncipherment
+extendedKeyUsage = serverAuth
+";
+const OPENSSL: [&str; 3] = [
+    "/usr/bin/openssl",
+    "/opt/homebrew/bin/openssl",
+    "/usr/local/bin/openssl",
+];
+
+/// A fresh self-signed certificate for 127.0.0.1, made with the system `openssl`.
+fn certificate(folder: &Path) -> Result<(PathBuf, PathBuf)> {
+    let config = folder.join("openssl.cnf");
+    std::fs::write(&config, OPENSSL_CONFIG)?;
+    let (cert, key) = (folder.join("cert.pem"), folder.join("key.pem"));
+    let tool = OPENSSL
+        .into_iter()
+        .find(|path| Path::new(path).exists())
+        .ok_or_else(|| Error::new("StopIteration", ""))?;
+    let done = std::process::Command::new(tool)
+        .args([
+            "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-config",
+        ])
+        .arg(&config)
+        .arg("-keyout")
+        .arg(&key)
+        .arg("-out")
+        .arg(&cert)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", folder)
+        .output()?;
+    if !done.status.success() {
+        return Err(Error::new("CalledProcessError", "openssl req failed"));
+    }
+    Ok((cert, key))
+}
+
+/// Item 1: HTTPS to a local fixture, refused until SSL_CERT_FILE trusts
+/// its certificate.
+fn https_transport(base: &Path) -> Result<Value> {
+    let ws = Workspace::new(base, "https-transport")?;
+    std::env::remove_var("SSL_CERT_FILE");
+    let folder = tempfile::Builder::new().prefix("rust23-tls-").tempdir()?;
+    let (cert, key) = certificate(folder.path())?;
+    let mut fixture = Fixture::start_tls(
+        vec![
+            (200, completion(json!("HTTPS answer"), Some("stop"))),
+            (200, completion(json!("HTTPS complete"), Some("stop"))),
+        ],
+        &cert,
+        &key,
+    )?;
+    let port = fixture.port;
+    let ask = |input: &str| {
+        outcome(
+            Judge::from_config(None, Some(ws.base.join("cache")))
+                .and_then(|mut j| j.answer(&json!({"skill": "rust23-none", "input": input}))),
+        )
+    };
+    let run = || -> Result<Value> {
+        ws.models_yaml(SYNTH_ROUTES)?;
+        std::env::set_var("EVALS_LLM_URL", fixture.url());
+        let mut untrusted = ask("https untrusted");
+        if let Some(message) = untrusted.get("message").and_then(Value::as_str) {
+            let cut = message.replace(&port.to_string(), "<port>");
+            let cut = cut.split(" (").next().unwrap_or("").to_owned();
+            untrusted["message"] = json!(cut);
+        }
+        std::env::set_var("SSL_CERT_FILE", &cert);
+        let trusted = ask("https trusted");
+        std::env::remove_var("EVALS_LLM_URL");
+        ws.models_yaml(&fixture_routes("tls", &fixture.url()))?;
+        let complete = outcome(complete_value());
+        std::env::remove_var("SSL_CERT_FILE");
+        let complete_untrusted = outcome(complete_value());
+        Ok(json!({
+            "untrusted": untrusted, "trusted": trusted, "complete": complete,
+            "complete_untrusted": complete_untrusted,
+        }))
+    };
+    let ran = run();
+    let seen = seen_report(&fixture);
+    fixture.close();
+    std::env::remove_var("SSL_CERT_FILE");
+    std::env::remove_var("EVALS_LLM_URL");
+    folder.close()?;
+    let mut report = ran?;
+    report["seen"] = seen;
+    report["cached"] = json!(drop_cache(&ws.base.join("cache"))?);
+    report["events"] = events(&ws)?;
+    Ok(report)
+}
+
+const DECODE_ENGINE: &str = r#"case "$2" in
+  start) printf 'ok \377 tail\n' ;;
+  continuation) printf 'ab\342\050\241' ;;
+  prefix) printf '\360\220\050' ;;
+  truncated) printf 'hi \342\202' ;;
+  stderr) printf 'fine words\n'; printf '\377' >&2 ;;
+  failing) printf '\377'; exit 4 ;;
+  surrogate) printf '\355\240\200' ;;
+  overlong) printf '\300\257' ;;
+  newlines) printf 'line one\r\nline two\r' ;;
+esac
+"#;
+const DECODE_MODES: [&str; 9] = [
+    "start",
+    "continuation",
+    "prefix",
+    "truncated",
+    "stderr",
+    "failing",
+    "surrogate",
+    "overlong",
+    "newlines",
+];
+
+/// Item 5: engine output that is not UTF-8 fails as Python's text-mode
+/// `subprocess.run` does.
+fn voice_decode(base: &Path) -> Result<Value> {
+    let ws = Workspace::new(base, "voice-decode")?;
+    let audio = ws.base.join("answer.wav");
+    std::fs::write(
+        &audio,
+        std::fs::read(voice_fixtures().join("behavioral-answer.wav"))?,
+    )?;
+    let engine = ws.script("decode-engine", DECODE_ENGINE)?;
+    let mut out = Map::new();
+    for mode in DECODE_MODES {
+        ws.settings(json!({"stt_command": format!("{} {{audio}} {mode}", engine.display())}))?;
+        out.insert(mode.into(), outcome(voice::transcribe(&audio)));
+    }
+    let tmp = std::env::var("TMPDIR")
+        .ok()
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/tmp"));
+    let left = if tmp.exists() {
+        std::fs::read_dir(&tmp)?
+            .flatten()
+            .filter(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("careerbrew-voice-")
+            })
+            .count()
+    } else {
+        0
+    };
+    out.insert("temp-dirs-left".into(), json!(left));
+    Ok(Value::Object(out))
+}
+
+/// Item 6: `drill speak --aloud` runs `say` with the question when it is on PATH.
+fn drill_aloud(base: &Path) -> Result<Value> {
+    let ws = Workspace::new(base, "drill-aloud")?;
+    let log = ws.base.join("say.log");
+    let typed = "Clarify edge cases first. Brute force is O(n^2), two pointers is O(n).";
+    let practice = TutorPractice::open()?;
+    let speak = |item: &str| -> Result<Value> {
+        let (code, stdout) = voice::drill_speak(&practice, item, Some(typed), None, None, true)?;
+        Ok(json!({"code": code, "stdout": stdout}))
+    };
+    let mut printed = Map::new();
+    printed.insert("no-say".into(), speak("arrays-two-pointers-1")?);
+    ws.script(
+        "say",
+        &format!("/bin/echo \"$#:$1\" >> \"{}\"\n", log.display()),
+    )?;
+    printed.insert("say".into(), speak("arrays-two-pointers-1")?);
+    printed.insert("unknown".into(), speak("rust23-unknown")?);
+    ws.script(
+        "say",
+        &format!("/bin/echo \"exit 3\" >> \"{}\"\nexit 3\n", log.display()),
+    )?;
+    printed.insert("say-fails".into(), speak("arrays-two-pointers-1")?);
+    let said = std::fs::read_to_string(&log)?
+        .lines()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    // The `tutor.voice` rows carry float scores; the events file is compared as a write.
+    Ok(json!({"printed": printed, "said": said}))
 }
 
 fn run_case(name: &str, base: &Path) -> Result<Value> {
@@ -1274,6 +1707,12 @@ fn run_case(name: &str, base: &Path) -> Result<Value> {
         "agreement-run" => agreement_run(base),
         "voice-transcribe" => voice_transcribe(base),
         "voice-answer" => voice_answer(base),
+        "judge-repr" => judge_repr(base),
+        "json-nonfinite" => json_nonfinite(base),
+        "http-replies" => http_replies(base),
+        "https-transport" => https_transport(base),
+        "voice-decode" => voice_decode(base),
+        "drill-aloud" => drill_aloud(base),
         _ => Err(Error::value("unknown case")),
     }
 }
