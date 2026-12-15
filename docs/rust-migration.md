@@ -3152,6 +3152,14 @@ stale decisions and activation of the full writer remain separate work.
 - **Pivot**: At 1 mismatch, retain Python dispatch for the affected transaction until corrected.
 - **Anchor**: [Python owner confirmation (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b661/src/careerbrew/cli.py#L3272-L3278).
 
+#### Shown PM drafts and events (#929, 2026-12-15)
+
+- **Hypothesis**: The component can learn a manually recorded draft and emit the same content-free counts as Python. At 7a036b661 native dispatch serves 0 shown drafts.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust17` with direct and console dispatch. Compare output, records, history and event fields after masking the random project identity and validating its shape.
+- **Success**: 100% agreement for shown drafts and replays, 0 private event values and 0 duplicate promise events.
+- **Pivot**: At 1 discrepancy keep the affected input on Python.
+- **Anchor**: [Python sent draft handler (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b661/src/careerbrew/cli.py#L1898-L1911).
+
 ### rust-18: Port evidence, promotion, standup and work profiles
 
 - **Depends on:** `rust-09`, `rust-11`, `rust-17`.
