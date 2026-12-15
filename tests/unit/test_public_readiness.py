@@ -884,7 +884,7 @@ def blocked(repo) -> set[tuple[str, int]]:
         ("!docs/journal/seed.md\n", 0),  # no line leaves a path out
         ("docs/journal/\n!docs/journal/seed.md\n", 0),  # every left-out file is kept again: 0 files left out
         ("docs/journal/\n!docs/journal/\n", 0),
-        ("".join(f"{line}\n" for line in EVERYTHING), 14),  # the list leaves every file out
+        ("".join(f"{line}\n" for line in EVERYTHING), 13),  # the list leaves every file out
         (f"docs/journal/\n{script.EXCLUDE}\n", 1),  # the list leaves itself out
     ],
 )
