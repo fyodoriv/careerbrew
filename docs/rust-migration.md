@@ -3096,6 +3096,38 @@ between. Reading under the lock leaves no such gap. Other due forms
 (`20261123`, a week day), sealed folders and files in another shape still go
 to Python.
 
+#### Sent promise histories (#291, 2026-12-15)
+
+- **Hypothesis**: Replacing the one-bullet fixture writer with a project transaction preserves every prose promise and its receipt across edits and replays. At `b22bfec81` the component covers 0 of the 2 PM outcome fixtures. Its five-case Python baseline over 30 runs on macOS arm64 had CPU p95 825396 µs and peak RSS 81723392 bytes.
+- **Measurement**: Run `heavy-run --exclusive cargo xtask migration baseline --step rust-17`, `heavy-run cargo xtask migration verify --step rust-17`, `heavy-run --exclusive cargo xtask migration measure --step rust-17 --pairs 30` and `cargo xtask migration decide --step rust-17` on the expanded workload. Compare project records after validating random identities and binding observation revisions to the exact saved day. Count replay writes.
+- **Success**: Both fixtures agree with Python for 100% of cases with 0 duplicate records, idle writes or privacy violations. Paired CPU p95 and peak RSS must each stay within 1.10 times Python in both regimes.
+- **Pivot**: At 1 mismatch, unintended write or leak, or either ratio above 1.10, hold activation and revise the transaction.
+- **Anchor**: [Sent promise observations and replay rules (2026)](../src/careerbrew/day/pm_promises.py#L256-L336) and [project sync (2026)](../src/careerbrew/work/projects.py#L817-L862).
+
+The component reads the configured workweek for each invocation. It takes
+the project lock under the sent-day lock and saves only changed records.
+The new differential phase compares ten synthetic histories, including
+an edit and reversal, a manual closure and a skipped workday. This writer
+accepts ASCII prose in a promise-only store. Links, project matching and
+other text stay outside its measured scope. No CLI dispatch changes.
+
+**Additional prediction before the decision and handoff cases.** Both
+actionable states (done and moved) should match Python after acceptance,
+with zero successful replays or accepts after a source edit. Both handoff
+views should agree on every item with zero live text in the restricted
+view. Use the same measurement and hold on any mismatch. Compare the
+decision revision against the saved binding before masking the random
+value. See [acceptance (2026)](../src/careerbrew/work/projects.py#L965-L984)
+and [live handoffs (2026)](../src/careerbrew/day/handoff.py#L123-L130).
+
+The synthetic component now applies confirmed done and moved decisions.
+It holds the sent-day and feed locks while it checks the receipt and
+takes the project lock. It checks the proposal again against the current
+project before saving. The handoff removes manual duplicates by tracked
+link, including closed promises. The restricted view omits live text.
+The CLI still requires the existing owner confirmation. Resolution of
+stale decisions and activation of the full writer remain separate work.
+
 ### rust-18: Port evidence, promotion, standup and work profiles
 
 - **Depends on:** `rust-09`, `rust-11`, `rust-17`.
