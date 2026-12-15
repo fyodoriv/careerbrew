@@ -1,10 +1,8 @@
 """rust-16 Python oracle for work-day execution: proofs, timeouts, timing, the watch loop and wrap-up.
 
-The native candidate mirrors this synthetic workload. Every data root, clock and
-command runner is synthetic: no real watcher, cycle command or verify command
-runs. The plan, the live-feed cycle result, the pass clock and the cycle runner
-are supplied facts, so the loop's own decisions are compared, not its
-neighbours. The report holds step names, states, counts and times only.
+The native candidate mirrors the supplied plans, clocks and live results.
+Only fixed synthetic commands run in the self-rearming case. No real user
+steps, feed sources or notification tools run.
 """
 
 from __future__ import annotations
@@ -349,6 +347,25 @@ def loop_pass(base: Path) -> dict[str, Any]:
     out["restarted"] = watch.run_pass(clock=clock, runner=runner)
     out["calls"] = runner.calls
     out["status"] = watch.status()
+    PASS_STEPS[:] = [
+        {"step": "/marker", "from": "settings", "cycle": """/bin/sh -c 'echo SYNTHCANARY; echo SYNTHCANARY >&2; test "$CAREERBREW_WATCH_PHASE" = skip'""", "watch": []},
+        {"step": "/error", "from": "settings", "cycle": "/bin/sh -c 'exit 4'", "watch": []},
+    ]
+    sleeps: list[int] = []
+
+    def end_during_wait(seconds: float) -> None:
+        sleeps.append(int(seconds))
+        watch.end()
+
+    count = watch.run(sleep=end_during_wait, clock=clock, max_passes=2)
+    after = watch.status()
+    out["loop_run"] = {
+        "passes": count,
+        "sleeps": sleeps,
+        "last": after["last"],
+        "ended": after["ended"],
+        "verify": list(gate.run_verify("/bin/sh -c 'exit 7'")),
+    }
     return out
 
 

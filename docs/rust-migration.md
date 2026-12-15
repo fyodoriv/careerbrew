@@ -2889,8 +2889,13 @@ decision was `activate`. Fetch the four records with
   - A busy `pass` emits the skip event. A current `catch-up` reads the
     loop and wrap-up deadlines without claiming a pass. Exactly five
     minutes late still counts as current.
-  - Python retains due passes, `run`, review inventory, subprocess execution
-    and clock-driven handoff and day-log writes. The activation closure
+  - The executor runs the startup verification command and supplies a
+    self-rearming loop. Cycle children alone inherit the skip marker.
+    Both runners discard standard streams, wait with a timeout and reap
+    their child. The synthetic loop ends during its first five-second
+    wait. The next pass sees the end marker before loading inputs.
+  - Python retains production dispatch of due passes, `run`, review
+    inventory and clock-driven handoff and day-log writes. The activation closure
     still requires rust-17 and rust-24. See the later rust-28 and rust-29
     entries for the native startup and plan cases.
 - **Component pre-registration (2026-11-27):** source base

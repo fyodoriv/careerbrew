@@ -584,6 +584,7 @@ pub fn day_watcher_running(root: &Path) -> Result<bool> {
 // ---------- one pass ----------
 
 /// The supplied facts of one pass: the plan's steps and the live-feed cycle's result.
+#[derive(Clone)]
 pub struct PassInputs<'a> {
     pub steps: &'a [Value],
     pub live: Value,
@@ -591,6 +592,45 @@ pub struct PassInputs<'a> {
 
 pub type Clock<'a> = &'a mut dyn FnMut() -> f64;
 pub type Runner<'a> = &'a mut dyn FnMut(&str, f64) -> (bool, String);
+
+/// A cycle child skips the watch phase to avoid recursively starting another pass.
+pub fn run_cycle(command: &str, seconds: f64) -> (bool, String) {
+    gate::run_command(command, seconds, true)
+}
+
+/// Clear the old end marker once per invocation. Every subsequent pass checks for
+/// a concurrent shutdown under the pass lock, including the pass after a wait.
+pub fn run<'a>(
+    root: &Path,
+    mut inputs: impl FnMut() -> Result<PassInputs<'a>>,
+    clock: Clock,
+    mut sleep: impl FnMut(u64) -> Result<()>,
+    max_passes: Option<usize>,
+) -> Result<usize> {
+    changing(root, |state| {
+        state.as_object_mut().expect("loop store").remove("ended");
+        Ok(())
+    })?;
+    let mut count = 0;
+    while max_passes.is_none_or(|limit| count < limit) {
+        let pass = run_pass_inner(root, &mut inputs, clock, &mut run_cycle, false, false)?;
+        match pass["status"].as_str() {
+            Some("ended") => break,
+            Some("ok" | "failed") => count += 1,
+            _ => {}
+        }
+        let mut remaining = match pass["interval"].as_u64() {
+            Some(seconds) if seconds > 0 => seconds,
+            _ => interval(&passes_of(&load(root)?)) as u64,
+        };
+        while remaining > 0 && !load(root)?.get("ended").is_some_and(truthy) {
+            let slice = remaining.min(5);
+            sleep(slice)?;
+            remaining -= slice;
+        }
+    }
+    Ok(count)
+}
 
 fn rearm_at(seconds: i64) -> String {
     let mut at = now() + Duration::seconds(seconds);
@@ -633,12 +673,12 @@ pub fn run_pass(
     runner: Runner,
     restart: bool,
 ) -> Result<Value> {
-    run_pass_inner(root, inputs, clock, runner, restart, false)
+    run_pass_inner(root, || Ok(inputs.clone()), clock, runner, restart, false)
 }
 
-pub(crate) fn run_pass_inner(
+pub(crate) fn run_pass_inner<'a>(
     root: &Path,
-    inputs: &PassInputs,
+    inputs: impl FnOnce() -> Result<PassInputs<'a>>,
     clock: Clock,
     runner: Runner,
     restart: bool,
@@ -665,7 +705,8 @@ pub(crate) fn run_pass_inner(
     let Some(digests) = began else {
         return Ok(json!({"status": "ended"}));
     };
-    let result_live = inputs.live.clone();
+    let inputs = inputs()?;
+    let result_live = inputs.live;
     if live_state(root)?["running"].as_bool().unwrap_or(false) {
         changing(root, |state| {
             record(state, "live-feed", LIVE_ID, "");
@@ -876,4 +917,29 @@ pub fn catch_up(root: &Path, inputs: &PassInputs, clock: Clock, runner: Runner) 
         result["status"].clone()
     };
     Ok(json!({"status": shown, "due": owned["due"], "pass": result}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::run_cycle;
+
+    #[test]
+    fn cycle_reports_only_the_outcome() {
+        assert_eq!(
+            run_cycle("/bin/sh -c 'exec /bin/sleep 10'", 0.05),
+            (false, "timed out after 0.05 s".into())
+        );
+        assert_eq!(
+            run_cycle("/bin/sh -c 'kill -TERM $$'", 10.0),
+            (false, "exit -15".into())
+        );
+        assert_eq!(
+            run_cycle("/no-such-synthetic-directory/tool", 10.0),
+            (false, "could not start (FileNotFoundError)".into())
+        );
+        assert_eq!(
+            run_cycle("/bin/echo 'unclosed", 10.0),
+            (false, "could not start (ValueError)".into())
+        );
+    }
 }
