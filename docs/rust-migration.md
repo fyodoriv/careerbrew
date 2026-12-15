@@ -3134,6 +3134,22 @@ records. This does not retire Python or change the route list.
   and the oracle went with them. The native CLI routes in
   `crates/cbcli/src/steps/rust19.rs` stay. Still to port: strategy, interview
   loops, the prep checklist and runs, research and the CLI handlers.
+- **Chosen jobs (2026-12-14, issue 293):** `jobs.choose` and `jobs.unchoose`
+  run native (`jobs_choose` and `jobs_unchoose` in
+  `crates/cbcli/src/steps/rust19.rs`). They write the same
+  `jobs/chosen.json`, print the same lines and log the same `jobs.choose`
+  row as `strategy.choose` and `strategy.unchoose`; an unknown report prints
+  the same message and exits 1. The report ids come from
+  `career-ops/reports/*.md` with the same heading rule as
+  `career_ops.parse_report` (`_HEADS`, first 40 lines). Python still runs
+  them on a corporate machine, for a report number that is not printable
+  ASCII or holds a quote or a backslash, for a report file name outside
+  ASCII or with a `.MD` case variant, for a `*.md` entry that is not a
+  plain file, is not UTF-8, or holds another line break, control character
+  or whitespace than a space or a tab, and for a `chosen.json` that is not
+  a mapping or repeats a key. Parity: `jobs_choose_matches_python` and
+  `jobs_unchoose_matches_python` in `crates/cbcli/tests/step_rust19.rs`.
+  Left on Python in rust-19: `jobs.strategy` and `jobs.levels`.
 
 ### rust-20: Port flashcards, FSRS and Notion import
 
