@@ -318,7 +318,7 @@ fn report_ids(ctx: &Ctx) -> Option<Vec<String>> {
             return None;
         }
         let digits: String = name.chars().take_while(char::is_ascii_digit).collect();
-        if digits.is_empty() || name[digits.len()..].chars().next() != Some('-') {
+        if digits.is_empty() || !name[digits.len()..].starts_with('-') {
             continue;
         }
         let id = digits_id(&digits)??;
