@@ -582,3 +582,37 @@ def test_declared_issue_queue_prefers_the_active_bet(tmp_path, monkeypatch):
     monkeypatch.setattr(subprocess, "run", read_issues)
     assert indie.next_action({"path": str(tmp_path)}, "sample")["id"] == "sample-task"
     assert indie.next_action({"path": str(tmp_path)}, "other")["id"] == "general"
+
+
+def test_first_reading_refuses_early_and_plans_only_due_bets(monkeypatch):
+    indie.scan()
+    indie.set_bet("alpha", first_reading="2026-11-20")
+    _activate("alpha")
+    _activate("beta")
+    with pytest.raises(indie.IndieError, match="2026-11-20"):
+        indie.measure("alpha", 0)
+    assert [r.get("baseline") for r in indie.readings("alpha")] == [True]
+    assert _plan()["measure_bets"] == ["beta"]
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-11-20T12:00+00:00")
+    assert set(_plan()["measure_bets"]) == {"alpha", "beta"}
+    assert indie.measure("alpha", 0)["status"] == "PIVOT"
+
+
+def test_first_reading_undo_preserves_other_bets_and_decision_boundary():
+    indie.scan()
+    _activate("alpha")
+    _activate("beta")
+    indie.measure("alpha", 0)
+    indie.decide("alpha", "persevere")
+    indie.measure("beta", 7)
+    undo = ["indie", "measure", "alpha", "--remove-last"]
+    assert cli.main(undo) == 2
+    assert len(indie.readings("alpha")) == 2
+    assert cli.main([*undo, "--yes"]) == 0
+    assert [r.get("baseline") for r in indie.readings("alpha")] == [True]
+    assert indie.readings("beta")[-1]["value"] == 7
+    indie.measure("alpha", 0)
+    indie.measure("alpha", 0)
+    assert indie.held("alpha", indie.bet("alpha"))
+    assert cli.main([*undo, "--yes"]) == 0
+    assert not indie.held("alpha", indie.bet("alpha"))

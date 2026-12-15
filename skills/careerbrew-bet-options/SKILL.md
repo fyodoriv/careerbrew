@@ -29,7 +29,7 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 4. **Fix once, then cut.** Revise each failed candidate with the judges' fixes and send the revised set back to all five judges, as the final round for those candidates. A candidate that still fails any judge is cut.
 5. **Second batch for empty slots.** If fewer than five passed, draft new candidates (not the cut ones again) that answer the judges' failure reasons, and send them to five fresh judges once. At most two batches in all.
 6. **Show five.** Rank the candidates that passed all five judges by the Income judge's number, then by time to first reading. Show the top five in one table: kind, hypothesis, metric (today → success / pivot, date), first task, and the Skeptic's reason in one line. If fewer than five passed, show those and say how many were cut and why. Never pad the list with a candidate that failed a judge.
-7. **The owner picks.** Ask once: pick one, edit one, or reject all. Say which you would pick and why in one line. After the owner's answer, save it with `careerbrew indie bet <id> --kind … --hypothesis … --metric … --success … --pivot … [--measure …]`, and run `careerbrew indie decide <id> activate --yes` only after the owner says yes to activation.
+7. **The owner picks.** Ask once: pick one, edit one, or reject all. Say which you would pick and why in one line. After the owner's answer, save it with `careerbrew indie bet <id> --kind … --hypothesis … --metric … --success … --pivot … [--measure …] [--first-reading YYYY-MM-DD]`, and run `careerbrew indie decide <id> activate --yes` only after the owner says yes to activation.
 
 ## Rules
 

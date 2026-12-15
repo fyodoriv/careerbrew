@@ -21,7 +21,7 @@ The agent explains the plan, asks one round of questions (use or contribute, the
 - Prepare for interviews: drill flashcards, coding exercises, and voice answers, and see your readiness climb.
 - Get promoted: collect evidence of your work, match it to a ladder, and write the promotion doc you could file today.
 - Run your workday: one Today page with what asks you, your plan, and a PM update ready to copy into Slack.
-- Work on your own projects as income bets (`/work indie`): agent time goes to the projects that pay back, and each week shows what an outcome cost.
+- Work on your own projects as income bets (`/work indie`): agent time goes to the projects that pay back, and each week shows what an outcome cost. Set a bet’s first reading date or undo a mistaken reading with the [Indie commands](docs/indie.md).
 - Give a standup in one minute: what you did since the last one, with the evidence.
 - Learn a codebase or a topic so it sticks, with spaced reviews and retests.
 - Keep your career data private: careerbrew itself keeps your data on your machine and encrypts its data records. A few files are plaintext by design, and a few opt-in features send data out; [privacy](docs/privacy.md) lists each one. What an agent reads with its own tools goes to that agent's provider ([privacy](docs/privacy.md)).

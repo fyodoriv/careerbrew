@@ -2058,6 +2058,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a host read-back at handoff, the session list records the actual model and effort even when they differ from the plan.
   - Given active bets with recorded hours, when the plan is built, then an untried bet is tried once, a bet with outcomes per agent-hour ranks first, and at most one `enabler` bet holds a session.
   - Given a GitHub Sponsors bet with `careerbrew-sponsors-count`, when I run `careerbrew indie measure` without a value, then the existing GitHub login supplies only the active count. A failed read leaves the previous reading intact.
+  - Before the scheduled first reading date, the day plan skips that measurement and the CLI refuses it. The owner can undo the latest reading for one bet.
   - Given a bet whose last two readings are under its pivot line, when the plan is built, then the bet is held with no session until I decide.
   - Given an income goal and a month's income that I typed, when any command prints, then it shows a percentage of the target and never an amount or a hypothesis text.
   - Given a day of sessions, when I run `careerbrew indie end` and `careerbrew indie review --json`, then each week shows outcomes (merged `feat`, `fix`, `perf` commits), agent-hours and asks per outcome; a week with no recorded hours is `null`, never zero.
