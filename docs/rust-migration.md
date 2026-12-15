@@ -3069,6 +3069,14 @@ lock followed by the feed lock. Missing locks, unsupported records and
 stale decisions that may need resolution go to Python. This slice leaves
 promise writes, production routing and retirement decisions unchanged.
 
+#### Watch source checkpoints (#929, 2026-12-15)
+
+- **Hypothesis**: A Rust cycle with per-source checkpoints can retain successful results when another account fails. At 7a036b661 the watch adapter cannot run a cycle.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-day watch::` and `heavy-run cargo test --locked -p careerbrew-cli --test step_rust23` with synthetic sources, a fixed clock, a prior mail failure, a pause and a repeat.
+- **Success**: 100% of expected cursors and counts agree, 0 duplicate results and 0 source calls after pause.
+- **Pivot**: At 1 lost checkpoint, duplicate row or early retry keep the cycle on Python.
+- **Anchor**: [Python cycle (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b661/src/careerbrew/day/watch.py#L327-L381).
+
 #### Stored cycle, plan and log records (#929, 2026-12-15)
 
 - **Hypothesis**: Reusing the focus planner and day results reader lets native commands report a populated day without printing business text. At 7a036b661 the handlers refuse current log generation, planning around stored tasks and cycle status with results.
