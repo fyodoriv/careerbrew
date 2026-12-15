@@ -111,6 +111,12 @@ fn search_start_matches_python() {
         &["jobs", "search-start", "--date", "2026-11-16"],
         "search-start keeps the baseline",
     );
+    // Issue 827: a baseline change alone keeps the start.
+    same(
+        &set,
+        &["jobs", "search-start", "--baseline-hours", "300"],
+        "search-start keeps the start",
+    );
     refused(
         &h,
         &["jobs", "search-start", "--date", "2026-02-30"],
@@ -153,6 +159,18 @@ fn hours_matches_python() {
         "hours fresh",
     );
     refused(&h, &["jobs", "hours", "17"], "hours over the range");
+    // Issue 767: a day before a set start prints a note, in Python.
+    let set = home("rust28f-hours-set", &[ZONE, PLAIN, SETTINGS]);
+    same(
+        &set,
+        &["jobs", "hours", "1", "--date", "2026-10-05"],
+        "hours on the start day",
+    );
+    refused(
+        &set,
+        &["jobs", "hours", "1", "--date", "2026-10-04"],
+        "hours before the start",
+    );
     refused(&h, &["jobs", "hours", "abc"], "hours not a number");
     refused(
         &h,
@@ -222,7 +240,17 @@ fn plan_matches_python() {
         "plan bad start",
     );
     let fresh = home("rust28f-plan-fresh", &[ZONE, PLAIN]);
-    same(&fresh, &["jobs", "plan", "--json"], "plan json fresh");
+    // Issue 764: with no start the plan is a preview that writes nothing, in Python.
+    refused(
+        &fresh,
+        &["jobs", "plan", "--json"],
+        "plan json fresh preview",
+    );
+    same(
+        &fresh,
+        &["jobs", "plan", "--json", "--start", "2026-11-30"],
+        "plan json fresh start",
+    );
     let tight = home(
         "rust28f-plan-cap",
         &[

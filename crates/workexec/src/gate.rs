@@ -44,6 +44,73 @@ pub fn may_run(root: &Path, origin: &str) -> Result<bool> {
         .is_some_and(|allowed| allowed.as_bool().unwrap_or(false)))
 }
 
+/// `type(e).__name__` for an `OSError` from `subprocess.run`.
+fn os_error_class(error: &std::io::Error) -> &'static str {
+    match error.raw_os_error() {
+        Some(1 | 13) => "PermissionError",
+        Some(2) => "FileNotFoundError",
+        Some(20) => "NotADirectoryError",
+        Some(21) => "IsADirectoryError",
+        _ => "OSError",
+    }
+}
+
+/// `gate.run_verify(command)`: (passed, why). Its output goes nowhere.
+pub fn run_verify(command: &str) -> (bool, String) {
+    run_command(command, 120.0, false)
+}
+
+/// Run only a command already approved by the caller's plugin gate.
+pub(crate) fn run_command(command: &str, seconds: f64, cycle: bool) -> (bool, String) {
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::{Command, Stdio};
+    use std::time::Duration;
+    use wait_timeout::ChildExt;
+
+    let Ok(timeout) = Duration::try_from_secs_f64(seconds) else {
+        return (false, "could not start (ValueError)".into());
+    };
+    let Ok(argv) = careerbrew_vault::cli::editor_argv(command) else {
+        return (false, "could not start (ValueError)".to_owned());
+    };
+    let Some((program, rest)) = argv.split_first() else {
+        return (false, "could not start (IndexError)".to_owned());
+    };
+    let mut child = Command::new(program);
+    if cycle {
+        child.env(crate::watch::SKIP_ENV, "skip");
+    }
+    let child = child
+        .args(rest)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+    let mut child = match child {
+        Ok(child) => child,
+        Err(error) => {
+            return (
+                false,
+                format!("could not start ({})", os_error_class(&error)),
+            )
+        }
+    };
+    match child.wait_timeout(timeout) {
+        Ok(None) | Err(_) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            (false, format!("timed out after {seconds} s"))
+        }
+        Ok(Some(status)) if status.success() => (true, String::new()),
+        Ok(Some(status)) => {
+            let code = status
+                .code()
+                .unwrap_or_else(|| -status.signal().unwrap_or(1));
+            (false, format!("exit {code}"))
+        }
+    }
+}
+
 /// A `running` row whose start is more than `minutes` ago, or that cannot prove its start.
 pub fn overdue(row: &Value, minutes: i64, at: DateTime<FixedOffset>) -> bool {
     if text(field(row, "status")) != "running" {

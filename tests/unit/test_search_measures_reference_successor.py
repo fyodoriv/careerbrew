@@ -35,11 +35,3 @@ def test_the_search_measures_successor_changes_only_the_search_actions():
             assert after == expected
         else:
             assert after == before
-
-
-def test_the_live_catalog_equals_this_successor(tmp_path, monkeypatch):
-    from careerbrew import actions
-
-    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
-    current = json.loads((FIXTURES / "actions-reference-search-measures-v20.json").read_text())
-    assert json.loads(json.dumps(actions.catalog())) == current

@@ -177,8 +177,10 @@ def cmd_jobs_search_start(a: argparse.Namespace) -> int:
     """Start the job-search clock (US-116): week 1 begins on this day; the baseline is your last search."""
     from .jobs import search
 
+    kept = a.date is None and search.settings()["started"] is not None
     s = search.start(a.date, a.baseline_hours, a.baseline_weeks, a.hours_per_week, a.baseline_funnel)
-    say(f"search started {s['started']}: baseline {s['baseline_hours']:g} h over {s['baseline_weeks']:g} weeks; plan {s['hours_per_week']:g} h a week (cap {s['cap_hours_week']:g})")
+    head = f"search start kept {s['started']} (move it with --date)" if kept else f"search started {s['started']}"
+    say(f"{head}: baseline {s['baseline_hours']:g} h over {s['baseline_weeks']:g} weeks; plan {s['hours_per_week']:g} h a week (cap {s['cap_hours_week']:g})")
     return 0
 
 
@@ -188,6 +190,10 @@ def cmd_jobs_hours(a: argparse.Namespace) -> int:
 
     row = search.log_hours(a.hours, a.kind, a.date)
     say(f"logged {row['hours']:g} h {row['kind']} on {row['day']}")
+    started = search.settings()["started"]
+    if started and row["day"] < started:
+        # Issue 767: the row is kept, but no total counts it until the start moves back.
+        say(f"note: {row['day']} is before the search start {started}, so no total counts it; to count it: careerbrew jobs search-start --date {row['day']}")
     return 0
 
 
@@ -247,6 +253,8 @@ def cmd_jobs_plan(a: argparse.Namespace) -> int:
     if a.json:
         print(json.dumps(plan, indent=1, sort_keys=True))
         return 0
+    if plan.get("preview"):
+        say("preview: the search has no start yet, so nothing was saved; save it with careerbrew jobs plan --start YYYY-MM-DD")
     step = run_say()
     for w in plan["weeks"]:
         step(f"week {w['week']:>2} {w['from']}  {w['phase']:<26} {w['hours']:>4g} h  {w['outcome']}")
@@ -4470,7 +4478,7 @@ def _ops(a: argparse.Namespace, cops: Any) -> int:
             say(f"career-ops {st['tag']} ({st['commit'][:12]}): {'installed' if st['installed'] else 'not installed'}{'' if not st['installed'] or st['head_matches'] else ', NOT at the pinned commit'}")
             say(f"  code: {st['home']}")
             say(f"  data: {st['data_root']}{'' if not st['installed'] or st['data_marker'] else ' (the checkout does not point here yet: run careerbrew ops install)'}")
-            say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else ' (needs 22.13 or newer)'}")
+            say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else f' (needs {cops.REQUIREMENT})'}")
             if "daily_scan" in st:
                 _ops_daily_scan(st["daily_scan"])
             if not st["installed"]:

@@ -24,11 +24,7 @@ mod capture_http {
                 .unwrap()
                 != HISTORICAL_REFERENCE.as_bytes()
             || shared::digest(HISTORICAL_REFERENCE.as_bytes()) != HISTORICAL_REFERENCE_SHA256
-            || std::fs::read(
-                root.join("xtask/tests/fixtures/capture/http-reference-search-measures-v20.json"),
-            )
-            .unwrap()
-                != REFERENCE.as_bytes()
+            || std::fs::read(root.join(shared::catalog::HTTP_PATH)).unwrap() != REFERENCE.as_bytes()
             || shared::digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
         {
             return Err("HTTP control input identity differs".into());
@@ -115,21 +111,14 @@ pub fn rejects_changed_reference_inputs_before_python() {
         "xtask/tests/fixtures/capture/http-reference-career-gains-v12.json",
         "xtask/tests/fixtures/capture/actions-reference-career-ops-v13.json",
         "xtask/tests/fixtures/capture/http-reference-career-ops-v13.json",
-        "xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json",
-        "xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json",
-        "xtask/tests/fixtures/capture/actions-reference-proof-store-v15.json",
-        "xtask/tests/fixtures/capture/actions-reference-ops-install-v16.json",
-        "xtask/tests/fixtures/capture/http-reference-proof-store-v15.json",
-        "xtask/tests/fixtures/capture/http-reference-ops-install-v16.json",
-        "xtask/tests/fixtures/capture/actions-reference-ops-run-args-v17.json",
-        "xtask/tests/fixtures/capture/http-reference-ops-run-args-v17.json",
-        "xtask/tests/fixtures/capture/actions-reference-team-settings-v18.json",
-        "xtask/tests/fixtures/capture/http-reference-search-measures-v20.json",
         "xtask/tests/fixtures/capture/actions-reference-v1.json",
         "xtask/tests/fixtures/capture/actions-reference-promise-v2.json",
         "xtask/tests/fixtures/capture/http-reference-v1.json",
         "xtask/tests/fixtures/capture/http-reference-promise-v2.json",
-    ] {
+    ]
+    .into_iter()
+    .chain(capture_actions::catalog::PINS.iter().map(|&(name, _)| name))
+    {
         let path = shadow.join(name);
         let original = std::fs::read(&path).unwrap();
         std::fs::write(&path, b"changed synthetic reference").unwrap();

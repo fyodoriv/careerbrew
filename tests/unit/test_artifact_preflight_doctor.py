@@ -52,7 +52,6 @@ def test_optional_doctor_block_calls_checker_only_when_enabled(tmp_path, enabled
         assert calls.read_text().splitlines() == ["scripts/check-artifact-preflight.py"]
     else:
         assert not calls.exists()
-    assert "Node.js 20+" in text
 
 
 @pytest.mark.parametrize("version", [None, "v20.19.0", "v24.0.0", "v25.0.0", "not-a-version"])

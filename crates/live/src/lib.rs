@@ -1,9 +1,8 @@
-//! Component-only live listening, source health, review asks and notifications.
+//! Live listening, source health, review asks and notifications.
 //!
-//! No production route selects this crate. Every mutation stays below the
-//! invocation-owned synthetic data root and uses the existing native storage,
-//! feed, project, draft, memory and setup providers. Later-owned inbox, goal,
-//! result and standup behavior crosses only explicit typed provider seams.
+//! The CLI selects bounded local operations after checking the data root,
+//! output policy and providers. The synthetic workload owns its test root,
+//! recorded HTTP responses and fake notifier. It never enables live sends.
 
 pub mod cli;
 pub mod health;
