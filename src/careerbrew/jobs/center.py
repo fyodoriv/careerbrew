@@ -23,13 +23,16 @@ It is job-hunt data at `/api/jobs/search`, so the web app refuses it on a corpor
 
 from __future__ import annotations
 
+import argparse
+import functools
 import json
 import math
 import re
+import shlex
 from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from .. import calendar, goals, paths, store
 from . import career_ops, search, strategy
@@ -53,7 +56,8 @@ TIER_ORDER = {"dream": 0, "target": 1, "practice": 2}
 SWITCH_GLOB = "job-switch-*.json"
 SWITCH_NAME = re.compile(r"job-switch-(\d{4}-\d{2}-\d{2})\.json")
 FIT_PARTS = ("pay", "ai", "dev", "world", "remote")  # goal-fit points, 0 to 2 each, out of 10
-CANADA = ("yes", "region", "ask", "no")  # can the owner work remote from their country: named, a region that holds it, unknown, no
+RANKED = ("yes", "region")  # the rows the shortlist ranks; each needs an https proof page
+CANADA = (*RANKED, "ask", "no")  # can the owner work remote from their country: named, a region that holds it, unknown, no
 TEXT_MAX = 600
 
 
@@ -338,6 +342,8 @@ def _company(row: Any, i: int, problems: list[str]) -> dict[str, Any] | None:
     out: dict[str, Any] = {"company": name, "fit": fit, "score": sum(fit.values()), "canada": canada, "pay_known": row.get("pay_known") is True}
     out |= {k: _text(row.get(k)) for k in TEXT_KEYS}
     out["canada_url"], out["loop_source"] = _link(row.get("canada_url")), _link(row.get("loop_source"))
+    if canada in RANKED and out["canada_url"] is None:  # a ranked row needs its proof page (issue 708)
+        problems.append(f"companies[{i}]: canada_url is missing or not an https link")
     out["post_date"], out["ask_by"], out["checked"] = (_iso(_day(row.get(k))) if row.get(k) else None for k in ("post_date", "ask_by", "checked"))
     misses = row.get("misses", [])
     if not isinstance(misses, list) or any(m not in MISSES for m in misses):
@@ -373,9 +379,13 @@ def _coverage(data: dict[str, Any], weeks: list[dict[str, Any]], problems: list[
     known = {w["week"] for w in weeks}
     out = []
     for key, name in LOOP_PARTS.items():
-        nums = v.get(key)
-        nums = [n for n in nums if _whole(n)] if isinstance(nums, list) else []
-        if not nums:
+        raw = v.get(key)
+        raw = raw if isinstance(raw, list) else []
+        for j, n in enumerate(raw):
+            if not _whole(n):
+                problems.append(f"loop_coverage.{key}: entry {j} is not a whole week number")
+        nums = [n for n in raw if _whole(n)]
+        if not raw:
             problems.append(f"loop_coverage: no week drills {name}")
         for n in nums:
             if n not in known:
@@ -410,6 +420,49 @@ def _list(data: dict[str, Any], key: str) -> list[Any]:
 
 MEASURE_KEYS = ("metric", "baseline", "target", "pivot", "command")
 PHASE_KEYS = ("weeks", "dates", "stage", "do", "check")
+
+
+def _command_problem(command: str) -> str | None:
+    """Why a measure's command cannot run, named without its text; None when careerbrew's own parser accepts it."""
+    try:
+        argv = shlex.split(command)
+    except ValueError:
+        argv = []
+    if len(argv) < 2 or argv[0] != "careerbrew":
+        return "the command is not a careerbrew command"
+    return None if _parses(tuple(argv[1:])) else "careerbrew does not know this command or one of its arguments"
+
+
+class _Refused(Exception):
+    pass
+
+
+def _refuse(*_a: Any, **_k: Any) -> NoReturn:
+    raise _Refused
+
+
+@functools.lru_cache(maxsize=1)
+def _parser() -> Any:
+    """The CLI parser, made silent: an error, --help or exit raises instead of printing or exiting."""
+    from ..cli import build_parser  # late: the CLI imports this module
+
+    root = build_parser()  # once per process: a build costs about 0.2 s of CPU
+    todo = [root]
+    while todo:  # this parser instance only; never the process's stdout or stderr, which the web app may capture
+        p = todo.pop()
+        p.error = p.exit = p.print_help = p.print_usage = _refuse  # type: ignore[method-assign]
+        todo += [sp for a in p._actions if isinstance(a, argparse._SubParsersAction) for sp in a.choices.values()]
+    return root
+
+
+@functools.lru_cache(maxsize=64)
+def _parses(argv: tuple[str, ...]) -> bool:
+    """Whether the CLI parser accepts argv; it only parses, it never runs the command."""
+    try:
+        args = _parser().parse_args(list(argv))
+    except (_Refused, SystemExit):  # an unknown command, a bad choice, or --help
+        return False
+    return getattr(args, "fn", None) is not None  # a group with no action under it is not a command
 
 
 def _whole(v: Any) -> bool:
@@ -520,7 +573,7 @@ def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
             companies.append(c)
     for c in companies:
         out["counts"][c["canada"]] += 1
-    ranked = sorted((c for c in companies if c["canada"] in ("yes", "region")), key=lambda c: ("pay" in c["misses"], "post" in c["misses"], -c["score"], -c["fit"]["pay"], -c["fit"]["ai"], c["company"].lower()))
+    ranked = sorted((c for c in companies if c["canada"] in RANKED), key=lambda c: ("pay" in c["misses"], "post" in c["misses"], -c["score"], -c["fit"]["pay"], -c["fit"]["ai"], c["company"].lower()))
     out["ranked"] = [{**c, "rank": i + 1} for i, c in enumerate(ranked)]
     out["ask"] = sorted((c for c in companies if c["canada"] == "ask"), key=lambda c: (c["ask_by"] or "9999", c["company"].lower()))
     out["excluded"] = sorted((c for c in companies if c["canada"] == "no"), key=lambda c: c["company"].lower())
@@ -559,10 +612,10 @@ def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
         missing = [k for k in MEASURE_KEYS if not row[k]]
         if missing:
             plan_problems.append(f"measures[{i}]: {', '.join(missing)} missing")
-        elif not re.search(r"\d", row["pivot"]):
+        if row["pivot"] and not re.search(r"\d", row["pivot"]):
             plan_problems.append(f"measures[{i}]: the pivot has no number")
-        elif not row["command"].startswith("careerbrew "):
-            plan_problems.append(f"measures[{i}]: the command is not a careerbrew command")
+        if row["command"] and (why := _command_problem(row["command"])):  # checked apart from the pivot (issue 708)
+            plan_problems.append(f"measures[{i}]: {why}")
         out["measures"].append(row)
     for i, q in enumerate(_list(data, "open_questions")):
         text = _text(q.get("question")) if isinstance(q, dict) else ""

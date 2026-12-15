@@ -252,8 +252,8 @@ SWITCH = {
     "companies": [
         {"company": "Fabrikam", "fit": _fit(2, 1), "canada": "region", "role": "Staff Engineer", "canada_url": "https://jobs.example.com/f", "post_date": "2026-11-01"},
         {"company": "Northwind", "fit": _fit(2, 2), "canada": "yes", "role": "Staff Engineer", "canada_url": "javascript:alert(1)"},
-        {"company": "Contoso", "fit": _fit(2, 1), "canada": "yes", "role": "Senior Engineer"},
-        {"company": "Adatum", "fit": _fit(0, 2, 2, 2, 2), "canada": "yes"},
+        {"company": "Contoso", "fit": _fit(2, 1), "canada": "yes", "role": "Senior Engineer", "canada_url": "https://jobs.example.com/c"},
+        {"company": "Adatum", "fit": _fit(0, 2, 2, 2, 2), "canada": "yes", "canada_url": "https://jobs.example.com/a"},
         {"company": "Litware", "fit": _fit(2, 2), "canada": "ask", "ask_by": "2027-03-22"},
         {"company": "Proseware", "fit": _fit(2, 2), "canada": "no", "evidence": "0 of 12 open posts name Canada"},
         {"company": "Broken", "fit": {"pay": 3}, "canada": "yes"},
@@ -281,7 +281,7 @@ def test_the_switch_block_ranks_confirmed_companies_in_code_and_keeps_ask_and_no
     assert [c["company"] for c in got["ask"]] == ["Litware"] and got["ask"][0]["ask_by"] == "2027-03-22"
     assert [c["company"] for c in got["excluded"]] == ["Proseware"]
     assert got["counts"] == {"yes": 3, "region": 1, "ask": 1, "no": 1}
-    assert got["problems"] == ["companies[6]: fit is missing or wrong"], "a bad row is named by place and field, never by value"
+    assert got["problems"] == ["companies[1]: canada_url is missing or not an https link", "companies[6]: fit is missing or wrong"], "a bad row is named by place and field, never by value"
     by = {c["company"]: c for c in got["ranked"]}
     assert by["Fabrikam"]["canada_url"] == "https://jobs.example.com/f" and by["Fabrikam"]["post_date"] == "2026-11-01"
     assert by["Northwind"]["canada_url"] is None, "only https links reach the page"
@@ -376,6 +376,8 @@ def test_bad_rows_are_named_never_dropped_silently():
         "companies[0]: company is missing or wrong",
         "companies[1]: company is missing or wrong",
         "companies[2]: canada is missing or wrong",
+        "companies[3]: canada_url is missing or not an https link",
+        "companies[4]: canada_url is missing or not an https link",
         "companies: wingtip is listed twice",
     ]
     assert got["plan_problems"] == [
@@ -385,7 +387,9 @@ def test_bad_rows_are_named_never_dropped_silently():
         "phases[0]: not a phase",
         "measures[0]: not a measure",
         "measures[1]: pivot missing",
+        "measures[1]: careerbrew does not know this command or one of its arguments",
         "measures[2]: the pivot has no number",
+        "measures[2]: careerbrew does not know this command or one of its arguments",
         "open_questions[0]: question is missing",
         "resources[0]: gap or resource is missing",
         center.COVERAGE_MISSING,
@@ -560,7 +564,7 @@ def test_a_newer_companies_only_file_keeps_the_older_plan_and_target_and_says_so
     before = center.build(TODAY)["switch"]
     target = search.plan_target(TODAY)
     assert target == {"hours": 15.0, "weeks": 3.0, "source": "plan", "from": "2026-12-07"}
-    _switch("2026-12-05", {"version": 1, "companies": [{"company": "Tailspin", "fit": _fit(2, 2), "canada": "yes"}]})
+    _switch("2026-12-05", {"version": 1, "companies": [{"company": "Tailspin", "fit": _fit(2, 2), "canada": "yes", "canada_url": "https://jobs.example.com/t"}]})
     got = center.build(TODAY)["switch"]
     assert got["date"] == "2026-12-05" and [c["company"] for c in got["ranked"]] == ["Tailspin"], "the newest companies win"
     for key in ("weeks", "phases", "measures", "loop_coverage", "learning_rules", "before_start", "this_week"):
@@ -578,8 +582,8 @@ def test_a_newer_companies_only_file_keeps_the_older_plan_and_target_and_says_so
 
 def test_an_older_file_that_is_broken_or_has_no_plan_lends_nothing():
     _switch("2026-11-01", "{broken")
-    _switch("2026-11-02", {"version": 1, "companies": [{"company": "Old", "fit": _fit(2, 2), "canada": "yes"}]})
-    _switch("2026-12-05", {"version": 1, "companies": [{"company": "Tailspin", "fit": _fit(2, 2), "canada": "yes"}]})
+    _switch("2026-11-02", {"version": 1, "companies": [{"company": "Old", "fit": _fit(2, 2), "canada": "yes", "canada_url": "https://jobs.example.com/o"}]})
+    _switch("2026-12-05", {"version": 1, "companies": [{"company": "Tailspin", "fit": _fit(2, 2), "canada": "yes", "canada_url": "https://jobs.example.com/t"}]})
     got = center.build(TODAY)["switch"]
     assert got["weeks"] == [] and got["plan_problems"] == [] and got["problems"] == []
     assert search.plan_target(TODAY) is None
