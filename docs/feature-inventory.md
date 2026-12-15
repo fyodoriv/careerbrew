@@ -307,7 +307,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Setup (4/5)** — Personal projects, income goal, signals and active bets.
 
-- **Actions** — `indie.goal`, `indie.income`, `indie.scan`, `indie.bets`, `indie.bet`, `indie.decide`, `indie.measure`, `indie.review`, `indie.run`, `indie.end`, `peer.status`, `peer.experiment`
+- **Actions** — `indie.goal`, `indie.income`, `indie.scan`, `indie.bets`, `indie.bet`, `indie.decide`, `indie.measure`, `indie.review`, `indie.run`, `indie.end`, `peer.status`, `peer.experiment`, `peer.export`, `peer.import`
 - **Stories** — `US-112`, `US-113`, `US-114`
 - **Skills** — `careerbrew-indie`, `careerbrew-bet-options`
 

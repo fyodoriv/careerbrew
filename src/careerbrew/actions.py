@@ -32,6 +32,8 @@ from pathlib import Path
 from typing import Any
 
 TERMINAL_ONLY = {
+    "peer.export": "redirect scanned lesson lines to a local transfer file",
+    "peer.import": "it reads an owner-reviewed file from the personal machine",
     "start": "it starts the web app you are already using; run `careerbrew` in a terminal",
     "serve": "it is the web app itself",
     "open": "it opens the web app you are already using; run `careerbrew open` in a terminal",

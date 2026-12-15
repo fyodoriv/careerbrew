@@ -323,6 +323,7 @@ __pycache__/
 !/xtask/tests/fixtures/capture/actions-reference-indie-reading-v17.json
 !/xtask/tests/fixtures/capture/actions-reference-jobs-log-date-v18.json
 !/xtask/tests/fixtures/capture/actions-reference-search-measures-v20.json
+!/xtask/tests/fixtures/capture/actions-reference-peer-carry-v20.json
 !/xtask/tests/fixtures/capture/observer/
 /xtask/tests/fixtures/capture/observer/*
 !/xtask/tests/fixtures/capture/observer/sitecustomize.py
@@ -364,6 +365,7 @@ __pycache__/
 !/xtask/tests/fixtures/capture/http-reference-indie-reading-v17.json
 !/xtask/tests/fixtures/capture/http-reference-jobs-log-date-v18.json
 !/xtask/tests/fixtures/capture/http-reference-search-measures-v20.json
+!/xtask/tests/fixtures/capture/http-reference-peer-carry-v20.json
 
 !/xtask/tests/capture_data.rs
 !/xtask/tests/capture_data_cli.rs
