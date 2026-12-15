@@ -2642,6 +2642,34 @@ both callers. The CLI preserves Python field order in its JSON output.
   exact source and each returned `keep-python` with `verify-check-failed` and
   `verify-violation`. The candidate and production boundary are unchanged.
 
+#### Configured live CLI cases (#288, 2026-12-14)
+
+- **Hypothesis**: Reduce Python fallbacks for live work. Can the CLI serve configured live start and status, review asks with recorded responses, and enabled notification checks with no candidates? At 7d2f2cbf99b08dab9946fc46ac1d83f75ff9cf0a the handlers refuse all four cases. The prior 12/12 synthetic component result measures no production dispatch.
+- **Measurement**: `heavy-run cargo test --locked -p careerbrew-cli --test step_rust14 --test step_rust09` and `heavy-run cargo test --locked -p careerbrew-live`. Compare synthetic homes, live and GitHub fixtures, fake notifier first on PATH, fixed clock, exact streams and exit, normalized event timing and encrypted file sizes. Use the rust-14 paired protocol for resource decisions.
+- **Success**: All 4 cases run natively with 100% parity and 0 unsolicited sends, content leaks or duplicate writes. CPU and tree RSS p95 must each stay at or below 1.10 times baseline for rollout.
+- **Pivot**: Keep Python for any path with 1 mismatch, unverified external effect or ratio above 1.10. Split at the last verified native dependency.
+- **Anchor**: Careerbrew #288 (2026), Kalibera and Jones (2013), Rigorous Benchmarking in Reasonable Time, DOI 10.1145/2464157.2464160.
+
+Run the synthetic component from the repository root. Plugin validation
+reads the version from `pyproject.toml` in the child working directory.
+The source file uses the CLI's PyYAML-compatible writer. Check both the
+sealed size and the plaintext bytes in synthetic homes. A list indented
+two extra spaces can change the encrypted size even with matching output.
+
+The ten action names already route to the native binary. The CLI can start
+a file-configured feed, resume with saved cursors, show text status before
+the first receipt, and check an enabled, empty notification queue. It
+rechecks the queue under the notification lock and never launches a
+notifier on that path. Recorded GitHub responses support reviewer selection
+and checks against a draft file. Piped output hides people and pull targets.
+
+Use `CAREERBREW_NATIVE=off` for a Python comparison. A real GitHub request,
+active intake with downstream writes, a nonempty notification queue and
+plugin policy still use Python. The synthetic providers alone cannot
+authorize live delivery. The component tests exercise cycle locks, cursor
+retention, draft-only follow-ups, review deduplication, approval counts,
+roster precedence and fake notification delivery.
+
 #### Review follow-up for rust-15 through rust-18 (#348)
 
 - **Hypothesis:** Comparing both session projections, sent-Tomorrow writes,
