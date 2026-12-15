@@ -19,9 +19,9 @@ const HISTORICAL_REFERENCE: &str =
 const HISTORICAL_REFERENCE_SHA256: &str =
     "99cc30068c2264989d166acc38f114494b6252d0a4860a32506af25a53ccbba0";
 const REFERENCE: &str =
-    include_str!("../tests/fixtures/capture/actions-reference-search-measures-v18.json");
+    include_str!("../tests/fixtures/capture/actions-reference-search-measures-v20.json");
 const OBSERVER: &str = include_str!("../tests/fixtures/capture/observer/sitecustomize.py");
-const REFERENCE_SHA256: &str = "f5e13e99f58e660ffff036abc9558237f4d70bc7685b5e1464624dd55b17802a";
+const REFERENCE_SHA256: &str = "8e3fd69770f7105f0d243d928a2e9a5c31b8b5dec54f1fcb19a622592b68fb76";
 const LIMIT: u64 = 4 * 1024 * 1024;
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
@@ -132,12 +132,16 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         "xtask/tests/fixtures/capture/actions-reference-ops-install-v16.json",
         "xtask/tests/fixtures/capture/http-reference-proof-store-v15.json",
         "xtask/tests/fixtures/capture/http-reference-ops-install-v16.json",
-        "xtask/tests/fixtures/capture/actions-reference-search-measures-v17.json",
-        "xtask/tests/fixtures/capture/http-reference-search-measures-v17.json",
         "xtask/tests/fixtures/capture/actions-reference-ops-run-args-v17.json",
         "xtask/tests/fixtures/capture/http-reference-ops-run-args-v17.json",
-        "xtask/tests/fixtures/capture/actions-reference-search-measures-v18.json",
-        "xtask/tests/fixtures/capture/http-reference-search-measures-v18.json",
+        "xtask/tests/fixtures/capture/actions-reference-team-settings-v18.json",
+        "xtask/tests/fixtures/capture/http-reference-team-settings-v18.json",
+        "xtask/tests/fixtures/capture/actions-reference-signed-releases-v15.json",
+        "xtask/tests/fixtures/capture/http-reference-signed-releases-v15.json",
+        "xtask/tests/fixtures/capture/actions-reference-signed-releases-v19.json",
+        "xtask/tests/fixtures/capture/http-reference-signed-releases-v19.json",
+        "xtask/tests/fixtures/capture/actions-reference-search-measures-v20.json",
+        "xtask/tests/fixtures/capture/http-reference-search-measures-v20.json",
         // rust-03: `careerbrew actions` and /api/actions read their rows from this file.
         "crates/cbcli/registry/registry.json",
     ] {
@@ -280,14 +284,6 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
             "8941f54f6ce4d91de9dbbacd1d4436105b513ed8ab0ba92fbb450c533d45b0e9",
         ),
         (
-            "xtask/tests/fixtures/capture/actions-reference-search-measures-v17.json",
-            "3668dbaeedb6f1255770c34188955e9f4d34e07c5c771909e128eef9ca0c01e2",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-search-measures-v17.json",
-            "10efc3423e365953ee82bab719a7c9d4fd4852808b6af81d9d6b02849cecddf3",
-        ),
-        (
             "xtask/tests/fixtures/capture/actions-reference-ops-run-args-v17.json",
             "d33ca0a9fd88b0fe0931e502c283349b3bb67500781ce8cc2490185f90fa8512",
         ),
@@ -296,12 +292,36 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
             "115521670d8ec1ffa09c9fc11f6f78b83baade7f888da55bb85b714ea698e3fd",
         ),
         (
-            "xtask/tests/fixtures/capture/actions-reference-search-measures-v18.json",
+            "xtask/tests/fixtures/capture/actions-reference-signed-releases-v15.json",
+            "d9b2a89b0b78e7acd1ac66ff3da6786195fc295a63eba87833e478b7c3fc7b35",
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-signed-releases-v15.json",
+            "1da406ba808dd211db6596e42550cb6426a13abf05d3a300edcd61169a052914",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-team-settings-v18.json",
+            "4deb47d6a9fc7cbc78ffb78765791e98446ddf4fd0adfda4606a5535281aa3ba",
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-team-settings-v18.json",
+            "260a075d36117e2d34ab6fda966ecd13e7190440950fc3c66a0f4be91cbf1ab6",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-signed-releases-v19.json",
+            "3e264f95d7a63d7bf117d1bb1de106496ec058386ef212af82401e76a03dfd8e",
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-signed-releases-v19.json",
+            "65205cf624472ac69ea36b5fa1465b2409c15185d926feea0d0fa1762e333a8a",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-search-measures-v20.json",
             REFERENCE_SHA256,
         ),
         (
-            "xtask/tests/fixtures/capture/http-reference-search-measures-v18.json",
-            "6410bb5621db7eaa746fe7fe6ca4fa12def0f9e13a7f9c12268d14734c111819",
+            "xtask/tests/fixtures/capture/http-reference-search-measures-v20.json",
+            "01d13fae07f1fef375c09024af7fbbb0a65942b025d97ae8a92a19f9bb5ef804",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-rules-promise-v3.json",
@@ -1315,12 +1335,12 @@ pub fn validate(receipt: &Value) -> Result<(), String> {
             != HISTORICAL_REFERENCE.as_bytes()
         || digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
         || fs::read(
-            root.join("xtask/tests/fixtures/capture/actions-reference-search-measures-v18.json"),
+            root.join("xtask/tests/fixtures/capture/actions-reference-search-measures-v20.json"),
         )
         .map_err(|_| "current action reference missing")?
             != REFERENCE.as_bytes()
         || receipt["reference_sha256"] != REFERENCE_SHA256
-        || receipt["reference_revision"] != "search-measures-v18"
+        || receipt["reference_revision"] != "search-measures-v20"
         || receipt["historical_reference_sha256"] != HISTORICAL_REFERENCE_SHA256
         || receipt["observer_sha256"] != digest(OBSERVER.as_bytes())
     {
@@ -1427,7 +1447,7 @@ fn capture_mode(
         "source_revision": source_revision.trim(),
         "capture_executable_sha256": digest(&fs::read(observer_executable).map_err(|_| "cannot hash capture executable")?),
         "fixture_sha256": digest(CASE.as_bytes()),
-        "reference_sha256": REFERENCE_SHA256, "reference_revision":"search-measures-v18", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
+        "reference_sha256": REFERENCE_SHA256, "reference_revision":"search-measures-v20", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
         "sources_before": source_before, "sources_after": sources(root)?,
         "python_before": python_before, "python_after": identity()?,
         "executions": [first, second],

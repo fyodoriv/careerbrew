@@ -20,6 +20,14 @@ Each workflow cancels superseded runs for the same PR, including when a PR
 becomes a draft. Manual runs share the branch group with PR runs, so a newer
 run replaces an older one. Nightly runs have a separate group.
 
+## Local gate queue
+
+When installed, `heavy-run` takes one slot per direct invocation of
+`scripts/check.sh` or `scripts/e2e.sh`. A nested gate with `HEAVY_RUN_HELD`
+set uses the same slot. Help and `scripts/check.sh inputs`
+run outside the queue. Without `heavy-run`, both scripts run directly.
+The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
+
 ## What runs
 
 | Check | Runner | Commands |
@@ -38,7 +46,7 @@ Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
 
 | Part | `CHECK_STEPS` | Usual time (macOS) |
 |---|---|---|
-| `checks` | `docs` to `tasks`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | about 10 min |
+| `checks` | `docs`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | about 10 min |
 | `native` | `exercises` and the five Rust steps | about 10 min |
 | `e2e-1` | `e2e` with `E2E_SHARD=1/2` | about 13 min |
 | `e2e-2` | `e2e` with `E2E_SHARD=2/2` | about 9 min |
@@ -49,6 +57,9 @@ test-name filters. One selects `new_user`, and the other skips that same string.
 Those setup tests took 12m 03s in run `48985509022`. Every group builds the
 companion binaries its integration tests call. The local full gate runs
 `cargo test --all`.
+
+- `web-types` runs `npm run typecheck` in `web/`. It checks the app, Vite config,
+  and Playwright specs and helpers in `e2e/`, `visual/`, and `issue373/`.
 
 - `CHECK_STEPS="<step> ..."` runs only those steps of `scripts/check.sh`. A
   name that does not run (a typo, or a step whose tool is missing) fails it.
@@ -72,10 +83,40 @@ companion binaries its integration tests call. The local full gate runs
 - When a story becomes much slower or faster, change its weight line to the
   time in the log line `e2e: ok <file> (<s> s)`.
 
+### Whole-file merge resolutions (`merges`)
+
+Resolving a conflicted file with `git checkout --ours <file>` (or merging with
+`-s ours`) takes the branch's whole file and silently drops incoming edits
+from `main` that git could have merged cleanly (issue #379). The `merges` step
+in `scripts/check.sh` refuses that:
+
+- It replays every two-parent merge commit in `origin/main..HEAD` with
+  `git merge-tree --write-tree -X ours <branch> <incoming>`. `-X ours` resolves
+  only conflicting hunks to the branch and keeps every clean incoming edit.
+- A file fails when the merge commit kept the branch's whole file unchanged
+  (same content and mode), while the replay kept an incoming edit the merge
+  dropped. Resolving a conflicted hunk by hand, taking `--ours` when every
+  incoming hunk conflicted, or keeping a file deleted on a modify/delete
+  conflict all pass.
+- On a hosted pull-request checkout, GitHub's synthetic merge commit has
+  `origin/main` as parent 1 and the branch as parent 2. The step finds the
+  parent on `origin/main` instead of assuming parent 1 is the branch.
+- It reads git refs and history rather than file content, so it never reuses a
+  cached pass. With no merge commits it finishes in a few milliseconds.
+
+When it fails, restore the incoming edits git could merge cleanly in each named
+file (keep only the conflicting hunks resolved to your side) before committing
+the merge, or amend the merge commit before pushing. Do not use `-s ours` to
+sync a branch with `main`; use `git merge origin/main` (or `git merge -X ours
+origin/main`).
+
 Each part installs the tools a new machine lacks: uv, Node 24, the Rust version
 that `rust-toolchain.toml` pins, gitleaks (a pinned release with a checked
 SHA-256), and Playwright's Chromium. Then it runs the same two commands a
 contributor runs.
+
+Both the gate parts and public-readiness retry a failed gitleaks download up to
+five times, waiting five seconds between attempts. This includes HTTP 618 errors.
 
 The uv step pins the exact Python version, because the frozen HTTP reference
 of the Rust capture tests holds it in a `Server` header
@@ -399,12 +440,12 @@ record in `.metrics/cache/`. A runner starts with that folder empty. The
 workflow does not save and restore it with `actions/cache`. This was measured
 on 2026-11-14 and stopped before any code:
 
-- Only 11 steps may reuse a pass: `docs`, `learnings`, `sources`, `stories`,
-  `secrets`, `tasks`, `public-cards`, `card-code`, `web-lint`, `web-unit` and
-  `web-build`. The other steps always run by design, because their inputs are
-  not fully keyed (the list is at the top of `scripts/check.sh`; the reasons
-  are in `AGENTS.md`, "Gotchas").
-- In run 43571680438 (a push to `main`), those 11 steps took at most 29 seconds
+- Only 12 steps may reuse a pass: `docs`, `activation-anchors`, `learnings`,
+  `sources`, `stories`, `secrets`, `tasks`, `public-cards`, `card-code`,
+  `web-lint`, `web-unit` and `web-build`. The other steps always run by design,
+  because their inputs are not fully keyed (the list is at the top of
+  `scripts/check.sh`; the reasons are in `AGENTS.md`, "Gotchas").
+- In run 43571680438 (a push to `main`), those steps (11 at the time) took at most 29 seconds
   in each job. The times come from the log timestamps of the gate step:
 
 | Part of the gate step | `ubuntu-24.04` | `macos-15` | May reuse a pass |
