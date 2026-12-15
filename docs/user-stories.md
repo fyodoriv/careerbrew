@@ -56,6 +56,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** an employee, **I want** to add my company's ladder, sources, terms, and policy, and remove them cleanly, **so that** company content never sits in the base repo.
 - **Acceptance criteria**:
   - Given a plugin folder or git URL, when I run `plugin add`, then its ladder and policy apply and `plugin verify` reports it intact.
+  - Given two teams in a plugin, selecting either team applies its defaults. A saved personal setting wins until the owner unsets it.
   - Given a changed plugin file, when I run `plugin verify`, then it reports TAMPERED.
   - Given an installed plugin, when I run `plugin remove --purge-data`, then its files, its origin-tagged records, and derived outputs are gone (drafts and project updates made from them stay).
 - **Metric**: failed `plugin.add` events per month. **Target**: 0.
@@ -778,9 +779,9 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: job search
 - **As** a candidate, **I want** LeetCode-style exercises in the classic pattern order, run locally and graded on correctness, complexity, and readability, with my solve time kept, **so that** I build skill in the order interviews test it.
 - **Acceptance criteria**:
-  - Given the curriculum, when I list it, then 150 exercises run from arrays and hashing to bit manipulation.
+  - Given the curriculum, when I list it, then the first 150 roadmap exercises run from arrays and hashing to bit manipulation, followed by the handbook tree exercise.
   - Given a submission, when it runs, then I see tests passed, whether it meets the expected complexity, readability findings, and a score; time is stored.
-  - Given a correct solution on a busy machine, when the complexity check runs, then it still passes: each run is timed in CPU time (time spent waiting for a CPU does not count as growth, and does not cut the run off as too slow), growth is fitted over 3 sizes from the fastest of 5 runs each, and only a wrong class (for example quadratic for linear, or cubic for quadratic) fails.
+  - Given a correct solution on a busy machine, when the complexity check runs, then it still passes: each run is timed in CPU time (time spent waiting for a CPU does not count as growth, and does not cut the run off as too slow), growth is fitted over 3 sizes from the median CPU time of 5 runs at each size, and only a wrong class (for example quadratic for linear, or cubic for quadratic) fails.
   - Given problems I solved elsewhere, when I sync a public LeetCode profile or list slugs, then those exercises are skipped.
 - **Metric**: `exercise_pass_rate` (first-try passes over attempts, event `exercise.submit`). **Target**: rising week over week.
 - **Skill**: `skills/careerbrew-teacher`
@@ -2150,6 +2151,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Acceptance criteria**:
   - Given a job-search goal with a date (the day the new job starts), when I open Command center, then Target and timeline shows the role and milestones planned back from that day (applications, first screens, last onsites, offer and notice, the longest gap I accept), each as "Tue Mar 12" with how many days away, and the next one marked. The lead times come from `jobs/target.yaml`; a bad value falls back to its default and the page names the key, never the value.
   - Given career-ops evaluation reports (from `careerbrew ops run scan` and its evaluation mode), when I open it, then Latest openings shows the best 8 by score, best first, each with its score out of 100 and a role link that opens in a new tab. Where and Pay appear when a listed report supplies the corresponding field, and a company already spent this season goes last.
+  - Given a career-ops scan (it writes no report, only `data/scan-history.tsv` and the inbox `data/pipeline.md`), when the inbox holds N unchecked postings, then Next 3 actions asks to evaluate N new postings with `careerbrew ops mode pipeline` and not to scan again; when the inbox is empty, it asks for a scan only once the last scan, dated from those two files (or the newest report when neither exists), is 7 days old.
   - Given applications in career-ops's tracker or logged with `careerbrew jobs log`, when I open it, then Pipeline shows the funnel, the stage pass rates, any crossed pivot line, and each live application with its last change; one with no change for 7 days or more gets a follow-up action that names the tracker that holds it, and a `screen` or `onsite` recorded in the last 14 days puts "Prep for <company> <stage>" first in Next 3 actions, with `careerbrew ops mode interview-prep` (one at a time, the onsite first; issue #720).
   - Given a newest `out/reports/job-trends-<date>.html` page, when I open it, then This week's job news shows its title and the first items of each section as plain text (no script runs).
   - Given a newest `out/reports/job-switch-<date>.json` (version 1, written by the company-shortlist and switch-strategy skills), when I open it, then Companies to apply to ranks the companies that can hire me remote in Canada (Yes or Region) by goal fit in code, ties by pay, then AI, then name, in at most 6 columns with a link to each proof post and its date, one expandable card per company, the Ask-first companies apart with their ask-by day, and the excluded ones with their evidence; Study plan marks this week and shows the next 4 weeks with all weeks behind Show all; Measures shows each measure's target, pivot and command. A broken file shows only its problem, a bad or repeated row is named by place and field, a measure without a baseline, target, numeric pivot or `careerbrew` command, a loop part (system design, behavioral, technical deep dive) no week drills, a learning rule without a source, and a week over my weekly hour limit are plan problems, a file whose name holds no real day is named, the where-remote and when-to-apply cells keep about 15 words with the rest in the card, Study plan shows the loop coverage and the cited learning rules, after the last week the plan says it ended and shows its last weeks, open questions and what to study show in Study plan, and only `https://` links reach the page.
@@ -2162,7 +2164,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 | Case | Test | Log event |
 |---|---|---|
-| timeline from the goal and `jobs/target.yaml`, openings by source, news page, job-switch ranking, study plan and measures, bad rows and the hour limit, bad file names, measure commands, short table cells, loop coverage and cited rules, the ended plan, follow-ups, prep at a live screen or onsite, next 3 actions, empty folder, read writes nothing, corporate refusal; the page on the seed, with a target, and with a job-switch file | `tests/e2e/us-117-job-search-center.sh` | `web.view` |
+| timeline from the goal and `jobs/target.yaml`, openings by source, news page, job-switch ranking, study plan and measures, bad rows and the hour limit, bad file names, measure commands, short table cells, loop coverage and cited rules, the ended plan, follow-ups, prep at a live screen or onsite, next 3 actions, the scan inbox and the last scan's date, empty folder, read writes nothing, corporate refusal; the page on the seed, with a target, and with a job-switch file | `tests/e2e/us-117-job-search-center.sh` | `web.view` |
 
 ## US-118: Get a private proof pack of my work accomplishments, with a LinkedIn draft
 
@@ -2232,6 +2234,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given my profile and answers, when I ask for a job-switch strategy, then the agent compares 2 or 3 strategies, recommends one, and writes a dated plan with a measure table and open questions to a private report.
   - Given my criteria, when I ask for a company shortlist, then every fact has a source link and a checked date, and facts it could not open go to an Unverified section.
   - The private report preserves pay and remote quotes, each company's Sources read list, and the date checked for each study resource.
+  - Given seven ranked companies in one stage, when I open the strategy report, then all seven appear under that stage in rank order.
   - Given the plan, when I ask for a study plan, then each learning rule cites its source and hours fit my weekly limit.
   - The agent never applies or messages anyone.
 - **Metric**: sourced shortlist companies matching the owner's criteria. **Target**: 12; the pivot line is 8.
@@ -2266,7 +2269,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: job search
 - **As** an owner who wants a remote staff+ job, **I want** a study plan that fits my weekly hours, **so that** my job-switch plan (US-121) rests on facts I can check.
 - **Acceptance criteria**:
-  - Given the strategy, when I ask for a study plan, then it covers system design, behavioral and a technical deep dive, each learning rule cites its source, and hours fit my weekly limit.
+  - Given the strategy, when I ask for a study plan, then it covers system design, behavioral and a technical deep dive. Each study week pairs two different round types inside my weekly hours. Each learning rule cites its source.
   - Each resource shows the date its link was checked. Failed checks appear under Open questions.
   - Given a request to apply or message a company, when the skill runs, then it refuses and only plans.
 - **Metric**: sourced shortlist companies matching the owner's criteria (US-121). **Target**: 12; the pivot line is 8.

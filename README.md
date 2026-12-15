@@ -36,7 +36,7 @@ See the [ranked feature guide](docs/features.md) for what to use first, what eac
 
 - **One main command (`/work`):** `careerbrew day run --json` prints `mode`, the tracks `/work` runs on this machine, in order, each with why, its skills and its done line. `corporate-setup` runs while a corporate machine has no working company plugin; `work-day` runs the plugin's steps; `job-switch` teaches one study block while a job-search or interview goal is ahead (or after `careerbrew jobs search-start`); `indie` runs your own repos as income bets; `learn` runs when you ask; `plan` (`/work plan <plan>`, personal machines) starts one Orca worker per agent host on a plan's ready tasks and merges only their green PRs (US-127). Skipped tracks say why. `/work indie`, `/work setup`, `/work learn <topic>` or `/work job` runs one track alone. It replaced `/indie`, `/careerbrew-corporate` and `/careerbrew-learn` (US-124).
 - **Job search command center:** one private page with your target and its timeline, ranked target companies, the latest matching openings by source, this week's job news, your pipeline with pass rates, hours against your plan, and the next 3 actions.
-- **Job-switch strategy:** ask Claude "plan my job switch". It asks about your track, pay floor, where you may work, start date and hours, checks the track against the code you shipped this year, and recommends one strategy with a dated plan. The shortlist includes short quotes for pay and remote claims, plus a source log for each company. The study plan shows when each resource was checked (skills `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`).
+- **Job-switch strategy:** ask Claude "plan my job switch". It asks about your track, pay floor, where you may work, start date and hours, checks the track against the code you shipped this year, and recommends one strategy with a dated plan. The shortlist includes short quotes for pay and remote claims, plus a source log for each company. The strategy page groups every ranked company by stage. Each study week pairs two interview round types within your hours. The study plan shows when each resource was checked (skills `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`).
 - **LinkedIn, read only:** On a corporate machine the server connects with zero tools. On your personal machine, ask Claude "search LinkedIn for remote staff roles". The `careerbrew-linkedin` MCP server runs a pinned [linkedin-mcp-server](https://github.com/stickerdaniel/linkedin-mcp-server) in a browser profile of its own; you sign in there once with `uv run python -m careerbrew.linkedin_mcp login`. It only reads (jobs, companies, people, your conversations): sending, connecting, applying and saving are refused, and no cookie is copied from your normal browser (skill `careerbrew-linkedin-search`, [decision 0011](docs/decisions/0011-linkedin-read-only-browser.md)).
 - **Job hunt:** career-ops scans job boards and scores each job; careerbrew turns the scores into tiers (dream, target, practice) and a season strategy. The strategy counts choices that match scored reports. For each unmatched choice, it shows the command to remove it. In Practice, the resume checklist points you to `careerbrew ops mode pdf` for the chosen report. Press **I sent it** to log the application in its chosen tier.
 - **Interview prep:** spaced-repetition flashcards with public explanations, graded coding exercises, voice drills transcribed locally, readiness charts, and a teacher that plans each day toward your next goal.
@@ -265,7 +265,7 @@ uv run careerbrew review --html        # KEEP / WATCH / PIVOT on every outcome m
 uv run careerbrew report latest [--run review] [--json]   # the newest run page as text: done, blockers, next commands (--json for agents); `report list` shows every kept page
 uv run careerbrew goals set "Onsite at Datadog" --kind interview --company Datadog --date 2026-11-05   # only you set goals; a goal dated after the current one joins the queue behind it, never replaces it
 uv run careerbrew teach next           # teacher mode: the next step and why (best in the web app: Teach me)
-uv run careerbrew exercises list       # 150 coding exercises in the classic order, with your progress
+uv run careerbrew exercises list       # 150 roadmap exercises, then handbook practice, with your progress
 uv run careerbrew jobs choose 7 target   # choose career-ops report 7 for your target tier
 uv run careerbrew backup create        # encrypted, verified backup of private/
 uv run careerbrew config set backup_icloud true   # opt-in: also keep an encrypted copy in iCloud Drive/careerbrew
@@ -287,6 +287,7 @@ See [coverage, completion and separate review ages](docs/integrations.md#direct-
 
 ```bash
 uv run careerbrew plugin add git@github.example.com:you/careerbrew-acme.git   # or a local folder
+uv run careerbrew settings team team-a   # if the installed plugin defines team-a
 uv run careerbrew plugin list      # what each plugin provides + the merged (strictest) policy
 uv run careerbrew plugin verify    # detect changed plugin files
 uv run careerbrew plugin remove acme --purge-data
@@ -335,7 +336,7 @@ local and include local source/runtime paths. This developer harness compares
 two fixed Python API trials with the frozen reference. It does not activate a
 Rust application route or prove resource improvements.
 
-Careerbrew keeps shipping its native binary. New actions run in Python. The [Rust port freeze](docs/rust-migration.md#port-freeze-547) covers live-route fixes and the evidence required to retire a slice.
+Careerbrew keeps shipping its native binary, and route ports to it resumed on 2026-12-14. A new action starts in Python until its port lands. [Rust ports resumed](docs/rust-migration.md#ports-resumed-2026-12-14) covers ports, live-route fixes and the evidence required to retire a slice.
 
 ## Releases
 
