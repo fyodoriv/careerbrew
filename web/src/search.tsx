@@ -335,7 +335,7 @@ export function JobSearchView() {
               <Stat label="Total" value={`${d.hours.total} h`} sub={`target ${d.hours.target_total} h${d.hours.used_pct !== null ? ` (${d.hours.used_pct}% used)` : ""}`} />
               <Stat label="Income per hour" value={d.hours.income_per_hour.value !== null ? String(d.hours.income_per_hour.value) : "–"} sub={d.hours.income_per_hour.why ?? undefined} />
             </div>
-            {!d.hours.set && <Empty>The search clock is not started: run <code>careerbrew jobs plan</code>.</Empty>}
+            {!d.hours.set && <Empty>The search clock is not started: run <code>careerbrew jobs plan --start &lt;YYYY-MM-DD&gt;</code> with week 1's Monday.</Empty>}
           </Section>
         </div>
       )}
