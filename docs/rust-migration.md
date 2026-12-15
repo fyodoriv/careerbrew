@@ -2633,6 +2633,14 @@ both callers. The CLI preserves Python field order in its JSON output.
   exact source and each returned `keep-python` with `verify-check-failed` and
   `verify-violation`. The candidate and production boundary are unchanged.
 
+#### Configured live CLI cases (#288, 2026-12-14)
+
+- **Hypothesis**: Reduce Python fallbacks for live work. Can the CLI serve configured live start and status, review asks with recorded responses, and enabled notification checks with no candidates? At 7d2f2cbf99b08dab9946fc46ac1d83f75ff9cf0a the handlers refuse all four cases. The prior 12/12 synthetic component result measures no production dispatch.
+- **Measurement**: `heavy-run cargo test --locked -p careerbrew-cli --test step_rust14 --test step_rust09` and `heavy-run cargo test --locked -p careerbrew-live`. Compare synthetic homes, live and GitHub fixtures, fake notifier first on PATH, fixed clock, exact streams and exit, normalized event timing and encrypted file sizes. Use the rust-14 paired protocol for resource decisions.
+- **Success**: All 4 cases run natively with 100% parity and 0 unsolicited sends, content leaks or duplicate writes. CPU and tree RSS p95 must each stay at or below 1.10 times baseline for rollout.
+- **Pivot**: Keep Python for any path with 1 mismatch, unverified external effect or ratio above 1.10. Split at the last verified native dependency.
+- **Anchor**: [Careerbrew issue 288](https://github.com/fyodoriv/careerbrew/issues/288) (2026), Kalibera and Jones (2013), Rigorous Benchmarking in Reasonable Time, DOI 10.1145/2464157.2464160.
+
 #### Review follow-up for rust-15 through rust-18 (#348)
 
 - **Hypothesis:** Comparing both session projections, sent-Tomorrow writes,
