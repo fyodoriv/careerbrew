@@ -1,4 +1,4 @@
-//! Component CLI adapters. Production argument parsing and routes stay unchanged.
+//! CLI adapters shared by the synthetic workload and guarded native handlers.
 
 use crate::{field, listen, live, notify, read_plain, review, text, truthy, Result};
 use careerbrew_feed::cli::invocation;
@@ -7,40 +7,50 @@ use std::path::Path;
 
 pub fn live_start(root: &Path, sources: &Path) -> Value {
     match read_plain(sources).and_then(|text| live::start(root, &text)) {
-        Ok(result) => {
-            let sources = result["sources"].as_array().cloned().unwrap_or_default();
-            let mut out = format!("live feed running: {} source(s), {} required; each cycle: careerbrew work live cycle\n", sources.len(), sources.iter().filter(|source| truthy(field(source, "required"))).count());
-            for source in &sources {
-                let where_ = if text(field(source, "adapter")) == "file" {
-                    format!("inbox {}", text(field(source, "inbox")))
-                } else {
-                    format!("connector {}", text(field(source, "connector")))
-                };
-                out.push_str(&format!(
-                    "  {:<10} {:<8} {}  {}; since {}  ({})\n",
-                    text(field(source, "name")),
-                    text(field(source, "kind")),
-                    if truthy(field(source, "required")) {
-                        "required"
-                    } else {
-                        "optional"
-                    },
-                    where_,
-                    text(field(source, "since")).pipe_empty("the start"),
-                    text(field(source, "origin"))
-                ));
-            }
-            if sources.iter().any(|source| {
-                !field(source, "pull")
-                    .and_then(Value::as_object)
-                    .is_none_or(serde_json::Map::is_empty)
-            }) {
-                out.push_str("pull hosts and channels hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n");
-            }
-            invocation(0, out)
-        }
+        Ok(result) => invocation(0, start_text(&result)),
         Err(error) => invocation(2, format!("error: {}\n", error.message)),
     }
+}
+
+/// Render a restricted start receipt without exposing pull targets.
+pub fn start_text(result: &Value) -> String {
+    let sources = result["sources"].as_array().cloned().unwrap_or_default();
+    let mut out = format!(
+        "live feed running: {} source(s), {} required; each cycle: careerbrew work live cycle\n",
+        sources.len(),
+        sources
+            .iter()
+            .filter(|source| truthy(field(source, "required")))
+            .count()
+    );
+    for source in &sources {
+        let where_ = if text(field(source, "adapter")) == "file" {
+            format!("inbox {}", text(field(source, "inbox")))
+        } else {
+            format!("connector {}", text(field(source, "connector")))
+        };
+        out.push_str(&format!(
+            "  {:<10} {:<8} {}  {}; since {}  ({})\n",
+            text(field(source, "name")),
+            text(field(source, "kind")),
+            if truthy(field(source, "required")) {
+                "required"
+            } else {
+                "optional"
+            },
+            where_,
+            text(field(source, "since")).pipe_empty("the start"),
+            text(field(source, "origin"))
+        ));
+    }
+    if sources.iter().any(|source| {
+        !field(source, "pull")
+            .and_then(Value::as_object)
+            .is_none_or(serde_json::Map::is_empty)
+    }) {
+        out.push_str("pull hosts and channels hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n");
+    }
+    out
 }
 
 pub fn live_cycle(root: &Path) -> Value {
@@ -204,8 +214,15 @@ pub fn live_status(root: &Path, json_output: bool) -> Value {
             for command in health["commands"].as_array().into_iter().flatten() {
                 out.push_str(&format!("  fix: {}\n", text(Some(command))));
             }
-            for source in last["not_stored"].as_array().into_iter().flatten() {
-                out.push_str(&format!("  not_stored: {}\n", text(Some(source))));
+            if let Some(missing) = last["not_stored"]
+                .as_array()
+                .filter(|rows| !rows.is_empty())
+            {
+                let names = missing
+                    .iter()
+                    .map(|row| text(Some(row)))
+                    .collect::<Vec<_>>();
+                out.push_str(&format!("  not_stored: {}\n", names.join(", ")));
             }
             for source in state["sources"].as_array().into_iter().flatten() {
                 out.push_str(&format!(

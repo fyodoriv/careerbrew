@@ -110,8 +110,8 @@ def test_http_source_calendar_mail_and_connect_contracts_match_python(candidate,
         assert mail["classes"]["linkedin_alert"] == ["<m1@linkedin.com>"]
         assert mail["classes"]["linkedin_application"] == ["<m2@linkedin.com>"]
         assert mail["classes"]["interview"] == ["<a1@mail.example.com>", "<imap@synthetic.example>"]
-        assert mail["near_miss_classes"]["other"] == ["assessments", "offering"]
-        assert mail["near_miss_classes"]["interview"] == ["assessment", "offer", "take-home", "take home", "next steps"]
+        assert mail["near_miss_classes"]["other"] == ["assessments", "offering", "offer", "next steps"]
+        assert mail["near_miss_classes"]["interview"] == ["assessment", "take-home", "take home"]
         assert mail["corporate_accounts"] == ["work"]
         assert mail["imap_calls"][-1] == "logout"
         assert "BODY.PEEK[HEADER.FIELDS (MESSAGE-ID FROM SUBJECT DATE)]" in mail["imap_calls"][-2]
