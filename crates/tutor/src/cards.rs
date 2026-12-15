@@ -115,6 +115,25 @@ pub fn add(
 }
 
 pub fn all_cards(root: &Path, public_dir: &Path) -> Result<BTreeMap<String, Value>> {
+    load_cards(root, public_dir, |_| {})
+}
+
+/// Python dict iteration keeps the first position and the last value of each id.
+/// The review queue still uses sorted ids from `all_cards`.
+pub fn ordered_cards(root: &Path, public_dir: &Path) -> Result<Vec<Value>> {
+    let mut order = Vec::new();
+    let mut cards = load_cards(root, public_dir, |id| order.push(id.to_owned()))?;
+    Ok(order
+        .into_iter()
+        .filter_map(|id| cards.remove(&id))
+        .collect())
+}
+
+fn load_cards(
+    root: &Path,
+    public_dir: &Path,
+    mut first: impl FnMut(&str),
+) -> Result<BTreeMap<String, Value>> {
     let folder = root.join("tutor/decks");
     let mut files = std::fs::read_dir(&folder)
         .ok()
@@ -138,6 +157,9 @@ pub fn all_cards(root: &Path, public_dir: &Path) -> Result<BTreeMap<String, Valu
         {
             let id = text(field(&card, "id"));
             card["deck"] = json!(path.file_stem().unwrap_or_default().to_string_lossy());
+            if !out.contains_key(&id) {
+                first(&id);
+            }
             out.insert(id, card);
         }
     }
@@ -150,6 +172,9 @@ pub fn all_cards(root: &Path, public_dir: &Path) -> Result<BTreeMap<String, Valu
         matches.push(crate::public::qhash(&text(field(&card, "question"))));
         if matches.iter().all(|hash| !mine.contains(hash)) {
             let id = text(field(&card, "id"));
+            if !out.contains_key(&id) {
+                first(&id);
+            }
             out.insert(
                 id,
                 json!({

@@ -2958,6 +2958,22 @@ decision was `activate`. Fetch the four records with
   2026-11-27). Production routes, native routes, shipped crates and activation
   are unchanged.
 
+#### Receipt-backed promise reads (#291, 2026-12-14)
+
+- **Hypothesis**: Checking the committed sent receipt under the day and feed locks lets Rust serve both promise outcomes and stats for current observations. At b1c19f36d both handlers refuse these records (0/2 in step_rust17.rs).
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust17` on hosted CI. Compare output, exit code, files and events against Python for current, stale, edited and owner-entered records.
+- **Success**: 2/2 handlers serve the supported cases with 100% parity, 0 stale proposals and 0 extra writes.
+- **Pivot**: At 1 mismatch or 1 stale proposal, keep the affected input on Python and revise the receipt reader.
+- **Anchor**: [Python sent-day binding and revision check (2026)](../src/careerbrew/day/pm_learn.py#L151-L165).
+
+The existing native `work promise outcomes` and `work promise stats`
+handlers can read current observations and accepted decisions. They check
+the exact receipt, retained message and saved text against the binding.
+Each invocation reads a revision once per source day, under the sent-day
+lock followed by the feed lock. Missing locks, unsupported records and
+stale decisions that may need resolution go to Python. This slice leaves
+promise writes, production routing and retirement decisions unchanged.
+
 ### rust-18: Port evidence, promotion, standup and work profiles
 
 - **Depends on:** `rust-09`, `rust-11`, `rust-17`.
@@ -3229,6 +3245,32 @@ records. This does not retire Python or change the route list.
   that the teacher agrees with Python over those fixtures, not that the real
   rust-19 and rust-22 components agree. That stays open until the seams are
   reconciled with those steps.
+- **Read-only CLI prediction (#296, 2026-12-14).** At base `b1c19f36d`,
+  the native handler refuses all nonempty feedback and mistake logs.
+  **Hypothesis.** Reuse the teacher rules and preserve deck order to serve
+  real study histories without changing the next step or its proposals.
+  **Measurement.** Compare Python and native output, exit and state in
+  `cargo test -p careerbrew-cli --test step_rust21` on CI. Run
+  `gh workflow run migration-measure.yml -f steps="rust-20 rust-21"`
+  on the branch for component parity and paired measurements.
+  **Success.** All new supported cases run natively with exact agreement,
+  zero unexpected writes and no local-day errors. Require 7/7 teacher
+  vectors and CPU and peak RSS p95 at most 1.10 times Python.
+  **Pivot.** One discrepancy or either ratio above 1.10 blocks rollout
+  of the affected capability. Retain Python for incomplete dependencies.
+  **Anchor.** [Kalibera and Jones, 2013](https://doi.org/10.1145/2464157.2464160).
+- **Read-only CLI scope (#296).** `teach next` can show a recent repeat
+  before the local budget check and a first lesson or confirmed exercise
+  before any attempts or card reviews. `teach improvements` uses the
+  component rules for validated study histories without private decks or
+  review state. Both keep the existing role and redaction checks.
+  The tutor loads decks once in insertion order for validation, keeping
+  sorted ids for scheduling. The component now queues later goals and
+  includes uncovered interview rounds in study choices. Python and Rust
+  grade independently from the same execution and readability results.
+  Learner code execution, company lookup and persistent day re-planning
+  still need end-to-end verification before switching those writes.
+  The CLI still hands timed JSON, graded drills and owner goal writes to Python.
 
 ### rust-22: Port exercise execution and complexity checks
 

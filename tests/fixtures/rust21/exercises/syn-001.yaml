@@ -25,3 +25,5 @@ tests:
   - args: [[5, 5, 5, 5]]
     expected: 2
     note: large values
+scale:
+  expected: O(n)

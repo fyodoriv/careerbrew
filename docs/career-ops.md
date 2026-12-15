@@ -138,7 +138,13 @@ Run these once, on the personal machine, before the first scan.
    - `compensation.minimum`: your walk-away number. The agent compares each
      offer with it during the `oferta` mode; careerbrew runs no code check on it.
 7. Run a first scan with `uv run careerbrew ops run scan`, then score the
-   results with the `oferta` mode. careerbrew ranks them in the job-switch plan.
+   whole inbox with the `pipeline` mode (`uv run careerbrew ops mode pipeline`);
+   use the `oferta` mode for one posting at a time. A scan writes no report:
+   it adds each new posting to the inbox `data/pipeline.md` and every posting
+   it saw to `data/scan-history.tsv`. careerbrew ranks the reports in the
+   job-switch plan. The Command center dates the last scan from those two
+   files, and while the inbox holds postings its next action is "Evaluate N new
+   postings", not another scan (the scan skips postings it has already seen).
    A scan that says `portals.yml not found` means step 5 did not finish.
 8. Start the search clock. Job-search prep starts in January 2027 (owner
    answer). Set week 1 and the baseline:
