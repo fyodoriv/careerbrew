@@ -773,13 +773,35 @@ fn held(ident: &str, b: &Canon, rows: &[Canon]) -> Option<bool> {
     )
 }
 
+/// The non-baseline readings of a bet dated before its first reading date (issue #353).
+fn early_readings(ident: &str, b: &Canon, rows: &[Canon]) -> Option<usize> {
+    let first = match get(b, "first_reading") {
+        None => "",
+        Some(Canon::Str(day)) => day.as_str(),
+        Some(_) => return None,
+    };
+    let mut count = 0;
+    for row in rows.iter().filter(|r| bet_is(r, ident)) {
+        if get(row, "baseline").is_some_and(|value| !falsy(value)) {
+            continue;
+        }
+        let day: String = text(row, "at")?.chars().take(10).collect();
+        if day.as_str() < first {
+            count += 1;
+        }
+    }
+    Some(count)
+}
+
 struct BetRow {
     bet: String,
     state: String,
     kind: String,
     lacks: Vec<String>,
     held: bool,
+    early: usize,
     status: String,
+    last_read_day: Option<String>,
 }
 
 fn indie_bets(args: &Parsed, files: &Files) -> Option<Outcome> {
@@ -798,7 +820,17 @@ fn indie_bets(args: &Parsed, files: &Files) -> Option<Outcome> {
             Some(_) => return None,
         };
         let mut status = "no-data".to_owned();
+        let mut last_read_day = None;
         for row in rows.iter().filter(|r| bet_is(r, ident)) {
+            last_read_day = text(row, "at")
+                .and_then(|at| at.get(..10))
+                .filter(|day| {
+                    day.bytes().enumerate().all(|(i, b)| match i {
+                        4 | 7 => b == b'-',
+                        _ => b.is_ascii_digit(),
+                    })
+                })
+                .map(str::to_owned);
             status = text(row, "status")?.to_owned();
         }
         out.push(BetRow {
@@ -807,7 +839,9 @@ fn indie_bets(args: &Parsed, files: &Files) -> Option<Outcome> {
             kind,
             lacks: ready(b),
             held: held(ident, b, &rows)?,
+            early: early_readings(ident, b, &rows)?,
             status,
+            last_read_day,
         });
     }
     files.touch("indie")?;
@@ -816,13 +850,18 @@ fn indie_bets(args: &Parsed, files: &Files) -> Option<Outcome> {
             .iter()
             .map(|r| {
                 format!(
-                    "{{\"bet\": {}, \"state\": {}, \"kind\": {}, \"lacks\": {}, \"held\": {}, \"metric_status\": {}}}",
+                    "{{\"bet\": {}, \"state\": {}, \"kind\": {}, \"lacks\": {}, \"held\": {}, \"early_readings\": {}, \"metric_status\": {}, \"last_read_day\": {}}}",
                     json_str(&r.bet),
                     json_str(&r.state),
                     json_str(&r.kind),
                     json_list(&r.lacks),
                     r.held,
-                    json_str(&r.status)
+                    r.early,
+                    json_str(&r.status),
+                    r.last_read_day
+                        .as_deref()
+                        .map(json_str)
+                        .unwrap_or_else(|| "null".into())
                 )
             })
             .collect();

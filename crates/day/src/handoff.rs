@@ -1,5 +1,4 @@
-//! The end-of-day handoff (Python `day/handoff.py`), without the live promise
-//! projection (`with_promises`, which reads rust-11 promise records).
+//! The end-of-day handoff and live promise projection (Python `day/handoff.py`).
 //!
 //! Each load-change-save holds the day's `.handoff-<day>.json.lock`.
 
@@ -159,4 +158,21 @@ pub fn latest_before(root: &Path, day: NaiveDate) -> Result<(Option<NaiveDate>, 
         }
     }
     Ok((None, Vec::new()))
+}
+
+/// Tracked links replace manual promise entries even after closure.
+pub fn with_promises(root: &Path, items: &[Value], business: bool) -> Result<Vec<Value>> {
+    use careerbrew_projects::promises;
+    let links = promises::open_list(root, false, true)?
+        .into_iter()
+        .map(|row| text(row.get("url")))
+        .filter(|url| !url.is_empty())
+        .collect::<std::collections::BTreeSet<_>>();
+    let mut kept: Vec<_> = items
+        .iter()
+        .filter(|item| item["section"] != "promises" || !links.contains(&text(item.get("link"))))
+        .cloned()
+        .collect();
+    kept.extend(promises::handoff_items(root, business)?);
+    Ok(kept)
 }

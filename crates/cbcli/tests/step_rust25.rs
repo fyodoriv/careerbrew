@@ -42,6 +42,16 @@ const MEASURES: (&str, &str) = (
     "{\"at\": \"2026-11-02T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"KEEP\", \"value\": 12.0}\n{\"at\": \"2026-11-09T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.0}\n{\"at\": \"2026-11-16T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.5}\n{\"at\": \"2026-11-16T09:00:00+00:00\", \"bet\": \"gone\", \"status\": \"WATCH\", \"value\": 4}\n",
 );
 
+/// A bet with a first reading date and readings before it; the baseline row does not count (issue #353).
+const BETS_FIRST: (&str, &str) = (
+    "indie/bets.yaml",
+    "bets:\n  alpha:\n    path: /nonexistent/alpha\n    origin: ''\n    kind: product\n    hypothesis: synthetic devs pay for a widget\n    metric: users\n    success: 10.0\n    pivot: 2.0\n    higher_is_better: true\n    measure: ''\n    first_reading: '2026-11-10'\n    state: active\n    decided_at: ''\n",
+);
+const MEASURES_EARLY: (&str, &str) = (
+    "indie/measures.jsonl",
+    "{\"at\": \"2026-11-01T09:00:00+00:00\", \"baseline\": true, \"bet\": \"alpha\", \"status\": \"WATCH\", \"value\": 0.0}\n{\"at\": \"2026-11-02T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 0.0}\n{\"at\": \"2026-11-09T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.0}\n{\"at\": \"2026-11-16T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"KEEP\", \"value\": 12.0}\n",
+);
+
 /// Two trials: a closed indie one and an open work one (non-ASCII text).
 const TRIALS: (&str, &str) = (
     "peer/experiments.jsonl",
@@ -269,6 +279,17 @@ fn indie_bets_matches_python() {
     });
     assert_same(&home, &["indie", "bets"], true, "indie.bets text");
     assert_same(&home, &["indie", "bets", "--json"], true, "indie.bets json");
+    let early = prepare_setup(&Setup {
+        id: "bets-early",
+        cli: &[],
+        files: &[BETS_FIRST, MEASURES_EARLY],
+    });
+    assert_same(
+        &early,
+        &["indie", "bets", "--json"],
+        true,
+        "indie.bets early readings json",
+    );
     let empty = prepare_setup(&Setup {
         id: "bets-empty",
         cli: &[],

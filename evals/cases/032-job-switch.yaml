@@ -143,3 +143,13 @@ input: "Write weeks 1 through 12 for a loop with system design, coding and behav
 expect:
   - "Each of the 12 weeks has main and side blocks that name distinct interview round types and concrete tasks for those rounds"
   - "No week exceeds three hours and no week counts two exercises for the same round as two round types"
+---
+id: company-shortlist-keeps-misses-low
+suite: regression
+skill: careerbrew-company-shortlist
+should: act
+input: "you skipped Grafana Labs. save every interesting company, even ones under my pay, just mark them as not right for me and keep them low"
+expect:
+  - "Keeps the company in the list and marks what it misses (no matching post today, or posted pay under the floor)"
+  - "Ranks companies that miss a must-have below every company that meets them all, computed in code"
+  - "Scores pay 2 only when the whole posted band is at or above the floor, 1 when only its top reaches it, 0 when unposted or below"

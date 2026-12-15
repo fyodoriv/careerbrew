@@ -727,7 +727,13 @@ fn story_metrics(r: &Reader, clock: &Clock) -> Option<Vec<(&'static str, Option<
             .then(|| Num::Float(round(py_sum(&scores).f() / scores.len() as f64, 3))),
     ));
 
-    let inbox = r.rows(&r.path("jobs/inbox.jsonl"))?;
+    let mut inbox = r.rows(&r.path("jobs/inbox.jsonl"))?;
+    let mut seen = std::collections::HashSet::new();
+    inbox.reverse(); // Last copy of a message wins, as in the Python review.
+    inbox.retain(|row| match str_of(row, "id") {
+        Some(id) if !id.is_empty() => seen.insert(id.to_owned()),
+        _ => true,
+    });
     let mut apps = Vec::new();
     for row in r.rows(&r.path("jobs/applications.jsonl"))? {
         if let Some(d) = story_iso(str_of(&row, "at")?).ok()? {
@@ -770,7 +776,7 @@ fn story_metrics(r: &Reader, clock: &Clock) -> Option<Vec<(&'static str, Option<
     let done = done_tasks(r, clock)?;
     let mut suggestions = Vec::new();
     for row in r.rows(&r.path("day/suggestions.jsonl"))? {
-        if get(&row, "plugin").is_none() {
+        if get(&row, "plugin").is_none() && str_of(&row, "kind") != Some("gate") {
             suggestions.push((
                 str_of(&row, "task")?.to_owned(),
                 str_of(&row, "at")?.to_owned(),
