@@ -1,10 +1,7 @@
-//! Component-only teacher, goals, practice and mistake tracking (rust-21).
+//! Teacher, goals, practice and mistake tracking (rust-21).
 //!
-//! No production route selects this crate. It reuses the rust-20 tutor crate
-//! for cards, FSRS, mistake records and storage. Steps that are not merged yet
-//! sit behind the typed seams in [`seams`]: the exercise runner (rust-22),
-//! interview loops (rust-19) and the day re-plan. The synthetic providers
-//! there mirror the Python oracle's providers exactly.
+//! The CLI uses the read-only rules. The full workflow runs only in the
+//! component harness, with the providers in [`seams`].
 
 pub mod goals;
 pub mod seams;

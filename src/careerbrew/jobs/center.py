@@ -6,7 +6,8 @@ It reads only what careerbrew already keeps in the data folder, so any user gets
   plus `jobs/target.yaml` for the notice period, the longest gap between jobs, and the stage lead times;
 - the timeline: milestones planned back from the start day (offer, onsites, screens, applications);
 - ranked companies: the tiers you chose in the season strategy (`jobs/strategy.json`), by expected value;
-- latest openings: career-ops evaluation reports (`<data root>/career-ops/reports`), best score first;
+- latest openings: career-ops evaluation reports (`<data root>/career-ops/reports`), best score first, and the last
+  scan with its inbox (`career-ops/data/scan-history.tsv` and `pipeline.md`: a scan writes no report);
 - this week's job news: the newest `out/reports/job-trends-<YYYY-MM-DD>.html` page (any agent or task may write it);
 - the pipeline: the funnel and stage pass rates of every application (career-ops's tracker, the source of truth,
   plus `jobs log` and the Notion import; `strategy.application_rows`), and each live application;
@@ -194,7 +195,8 @@ def _companies(plan: dict[str, Any], latest: dict[str, dict[str, Any]]) -> tuple
 
 
 def _openings(today: date, apps: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    """career-ops evaluation reports, best score first. `scanned` is the newest report's file date."""
+    """career-ops evaluation reports, best score first. `scanned` is the newest report's file date; `scan` is the
+    last scan's date and the inbox postings it left to evaluate."""
     folder = career_ops.data_root() / "reports"
     stamps = [f.stat().st_mtime for f in folder.glob("*.md")] if folder.is_dir() else []
     scanned = datetime.fromtimestamp(max(stamps), tz=calendar.local_tz()).date() if stamps else None
@@ -218,9 +220,13 @@ def _openings(today: date, apps: list[dict[str, Any]] | None = None) -> dict[str
         if r["score"] is not None
     ]
     rows.sort(key=lambda r: (r["spent"], -r["want"], r["company"], r["id"]))
+    state = career_ops.scan_state()
+    # The scan's own files date it; with none (reports evaluated one by one), the newest report stands in.
+    last = datetime.fromtimestamp(state["mtime"], tz=calendar.local_tz()).date() if state["mtime"] is not None else scanned
     return {
         "scanned": _iso(scanned),
         "days_old": (today - scanned).days if scanned else None,
+        "scan": {"date": _iso(last), "days_old": (today - last).days if last else None, "pending": state["pending"]},
         "total": len(rows),
         "by_source": {"career-ops": len(rows)} if rows else {},
         "rows": rows[:8],
@@ -415,9 +421,40 @@ def _week(row: Any, today: date) -> dict[str, Any] | None:
     }
 
 
+PLAN_PARTS = ("weeks", "phases", "measures", "open_questions", "resources", "loop_coverage", "learning_rules", "before_start")
+
+
+def _load(page: Path) -> dict[str, Any] | None:
+    """One job-switch file as a version 1 object, else None."""
+    try:
+        data = json.loads(_read(page) or "null")
+    except (ValueError, RecursionError):  # a deeply nested file is broken too, never a server error
+        return None
+    return data if isinstance(data, dict) and data.get("version") == 1 else None
+
+
+def _borrow(data: dict[str, Any], older: list[Path], out: dict[str, Any]) -> None:
+    """Issue 823: the shortlist skill re-run writes a newer file with companies only, and the strategy skill may
+    write one with a plan only. A part the newest file lacks (its companies, or its study plan: no weeks) comes
+    whole from the newest older file that has it, and the page names that file, so the plan and its target stay."""
+    for marker, keys, notes, said in (
+        ("companies", ("companies",), out["problems"], "it has no companies, so they come from {}: copy them into this file"),
+        ("weeks", PLAN_PARTS, out["plan_problems"], "it has no study plan, so the plan comes from {}: copy that plan into this file"),
+    ):
+        if _list(data, marker):
+            continue
+        for page in reversed(older):
+            old = _load(page)
+            if old is not None and _list(old, marker):
+                data.update({k: old.get(k) for k in keys})
+                notes.append(said.format(page.name))
+                break
+
+
 def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
     """The newest job-switch file in `out/reports/` (job-switch-<YYYY-MM-DD>.json, written by the
-    careerbrew-company-shortlist and careerbrew-switch-strategy skills): the companies ranked by goal fit in code,
+    careerbrew-company-shortlist and careerbrew-switch-strategy skills; a part it lacks comes from an older file,
+    `_borrow`): the companies ranked by goal fit in code,
     the Ask-first and excluded ones apart, and the study plan with this week marked. None when there is no file.
     `cap` is the owner's weekly hour limit (`jobs search-start`): a week planned above it is a plan problem."""
     folder = paths.data_root() / "out" / "reports"
@@ -453,13 +490,11 @@ def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
     }
     if page is None:
         return out
-    try:
-        data = json.loads(_read(page) or "null")
-    except (ValueError, RecursionError):  # a deeply nested file is broken too, never a server error
-        data = None
-    if not isinstance(data, dict) or data.get("version") != 1:
+    data = _load(page)
+    if data is None:
         out["problems"].append("the file is not a version 1 job-switch object")
         return out
+    _borrow(data, [p for _, p in files[:-1]], out)
     rows = _list(data, "companies")
     companies = []
     seen: set[str] = set()
@@ -650,12 +685,24 @@ def next_actions(c: dict[str, Any], today: date) -> list[dict[str, Any]]:
                 "link": None,
             }
         )
-    if opens["scanned"] is None or (opens["days_old"] or 0) >= STALE_DAYS:
+    scan = opens["scan"]
+    if scan["pending"]:  # evaluate the inbox before another scan: a rescan skips every posting already in it
+        n = scan["pending"]
+        out.append(
+            {
+                "id": "evaluate",
+                "do": f"Evaluate {n} new posting{'' if n == 1 else 's'} from the last scan",
+                "why": "the scan left them unscored in career-ops's inbox (data/pipeline.md)",
+                "command": "careerbrew ops mode pipeline",
+                "link": None,
+            }
+        )
+    elif scan["date"] is None or (scan["days_old"] or 0) >= STALE_DAYS:
         out.append(
             {
                 "id": "scan",
                 "do": "Scan for new openings and evaluate them",
-                "why": "no career-ops report yet" if opens["scanned"] is None else f"the newest career-ops report is {opens['days_old']} days old",
+                "why": "no career-ops scan yet" if scan["date"] is None else f"the last career-ops scan is {scan['days_old']} days old",
                 "command": "careerbrew ops run scan",
                 "link": None,
             }

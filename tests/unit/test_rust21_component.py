@@ -85,6 +85,25 @@ def test_the_rust_component_prints_the_oracles_bytes(reports):
     assert rust == python
 
 
+def test_queue_edits_partial_interviews_and_retry_grades(reports):
+    data = results(reports[1])
+    later, edit, nearer = data["goals-queue"]["queue_changes"]
+    assert later["kept"]["title"] == "Legacy"
+    assert [row["title"] for row in edit["queue"]] == ["Legacy", "Later"]
+    assert edit["queue"][1]["minutes_per_day"] == {"int": "30"}
+    assert nearer["replaced"]["title"] == "Legacy"
+    assert nearer["upcoming"]["title"] == "Nearer"
+    design = data["goals-focus-blocks"]["focus"]["interview-design"]
+    assert "exercise" in design["activities"]
+    assert "coding-onsite" not in design["loop"]
+    attempts = data["teacher-flow"]["attempts"]
+    assert len(attempts) == 7
+    assert attempts[0]["score"] == {"float": "0.23"}
+    assert attempts[4]["correct"] and attempts[4]["complexity_ok"] is False
+    assert attempts[4]["score"] == {"float": "0.75"}
+    assert attempts[-1]["score"] == {"float": "0.95"}
+
+
 def test_study_steps_count_by_the_settings_zones_local_day(reports):
     day = results(reports[0])["teacher-local-day"]
     # 03:30 UTC is still Oct 19 in New York: two of the four rows, 30 whole minutes.
