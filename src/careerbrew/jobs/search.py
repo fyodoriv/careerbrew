@@ -243,6 +243,24 @@ def funnel(since: date | None = None, before: date | None = None, rows: list[dic
     return {s: sum(1 for v in reached.values() if s in v) for s in FUNNEL}
 
 
+def _first_reached(since: date, rows: list[dict[str, Any]]) -> list[dict[str, date]]:
+    """Per company, the first day since `since` it reached each funnel stage, a later stage counting as reaching
+    the earlier ones (as in `funnel`). Issue 830: a week row counts a stage only in the week a company first
+    reached it, so one application is applied in one week, and the week rows add up to the search's funnel."""
+    first: dict[str, dict[str, date]] = {}
+    for r in rows:
+        d = _local_day(str(r.get("at") or ""))
+        stage = r.get("stage")
+        company = strategy.company_key(str(r.get("company") or ""))
+        if d is None or d < since or not company or stage not in strategy.STAGES:
+            continue
+        got = first.setdefault(company, {})
+        for s in FUNNEL[: FUNNEL.index(stage) + 1] if stage in FUNNEL else ("applied",):
+            if s not in got or d < got[s]:
+                got[s] = d
+    return list(first.values())
+
+
 def _first_offer_day(since: date, rows: list[dict[str, Any]]) -> date | None:
     days = [d for r in rows if r.get("stage") == "offer" and (d := _local_day(str(r.get("at") or ""))) and d >= since]
     return min(days) if days else None
@@ -301,10 +319,11 @@ def compute(at: date | None = None) -> dict[str, Any]:
     drill, drills = _practice(attempts, "score", today, 14)
     ret, reviewed = _practice(reviews, "rating", today, 30)
     weeks = []
+    first = _first_reached(since, apps)
     for i in range(max(math.ceil(((today - since).days + 1) / 7), 0)):
         lo = since + timedelta(days=7 * i)
         hi = lo + timedelta(days=7)
-        wf = funnel(lo, hi, rows=apps)
+        wf = {st: sum(1 for c in first if st in c and lo <= c[st] < hi) for st in FUNNEL}
         weeks.append({"week": i + 1, "from": lo.isoformat(), "hours": round(sum(r["hours"] for r in rows if lo <= r["day"] < hi), 2), "applied": wf["applied"], "screen": wf["screen"], "onsite": wf["onsite"], "offer": wf["offer"]})
     values = {
         "hours-per-offer": hours_per_offer,
@@ -319,7 +338,7 @@ def compute(at: date | None = None) -> dict[str, Any]:
     }
     bh, bw = s["baseline_hours"], s["baseline_weeks"]
     target = plan_target(today) or {"hours": round(bh / TARGET_FACTOR, 1), "weeks": round(bw / TARGET_FACTOR, 1), "source": "factor"}
-    lines = _lines(weeks, f, offer_day is not None, s["cap_hours_week"], target, total, bh, bw, weeks_elapsed)
+    lines = _lines(weeks, f, offer_day is not None, s["cap_hours_week"], target, total, bh, bw, weeks_elapsed, _plan_weeks(target, since, today))
 
     def comparison(base: float | None, goal: float, pivot: float, line: str) -> dict[str, Any]:
         return {"baseline": base, "target": goal, "pivot": pivot, "line": line}
@@ -388,10 +407,24 @@ def plan_target(today: date) -> dict[str, Any] | None:
     weeks = sw.get("weeks") or []
     if not weeks or any(w["hours"] is None for w in weeks) or any(p.startswith("weeks[") for p in sw["plan_problems"]):
         return None
-    return {"hours": round(float(sum(w["hours"] for w in weeks)), 1), "weeks": float(len(weeks)), "source": "plan"}
+    return {"hours": round(float(sum(w["hours"] for w in weeks)), 1), "weeks": float(len(weeks)), "source": "plan", "from": weeks[0]["date"]}
 
 
-def _lines(weeks: list[dict[str, Any]], f: dict[str, int], has_offer: bool, cap: float, target: dict[str, Any], hours: float, base_hours: float, base_weeks: float, elapsed: float) -> list[dict[str, Any]]:
+def _plan_weeks(target: dict[str, Any], since: date, today: date) -> tuple[int, int] | None:
+    """Issue 765: a saved plan's week target counts from the plan's first week, not from the search start.
+    Returns (weeks of the plan begun by today, the search week in which the plan's target day falls), or None
+    for the 3x target, which counts from the search start."""
+    first = _day(target["from"]) if target["source"] == "plan" and target.get("from") else None
+    if first is None:
+        return None
+    begun = max(math.ceil(((today - first).days + 1) / 7), 0)
+    end = first + timedelta(days=7 * int(target["weeks"]))
+    return begun, max((end - since).days // 7 + 1, 1)
+
+
+def _lines(
+    weeks: list[dict[str, Any]], f: dict[str, int], has_offer: bool, cap: float, target: dict[str, Any], hours: float, base_hours: float, base_weeks: float, elapsed: float, plan_weeks: tuple[int, int] | None = None
+) -> list[dict[str, Any]]:
     n = len(weeks)
     over = [w["hours"] > cap for w in weeks[:-1]]
     pivot_hours = round(base_hours / PIVOT_FACTOR, 1)
@@ -401,7 +434,12 @@ def _lines(weeks: list[dict[str, Any]], f: dict[str, int], has_offer: bool, cap:
         ("over-cap", 1, f"two weeks in a row over {cap:g} h: cut scope, do not add hours", any(a and b for a, b in zip(over, over[1:], strict=False))),
         ("few-screens", 6, "by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals", n >= 6 and f["applied"] >= 10 and f["screen"] * 5 < f["applied"]),
         ("no-onsite", 10, "by week 10, no onsite: change the target list or the loop prep", n >= 10 and f["onsite"] == 0),
-        ("past-target", int(target["weeks"]) + 1, f"past week {target['weeks']:g} with no offer: the {source} target is missed", not has_offer and elapsed > target["weeks"]),
+        (
+            "past-target",
+            plan_weeks[1] if plan_weeks else int(target["weeks"]) + 1,
+            f"past week {target['weeks']:g} with no offer: the {source} target is missed",
+            not has_offer and (plan_weeks[0] if plan_weeks else elapsed) > target["weeks"],
+        ),
         ("past-pivot", int(pivot_weeks) + 1, f"past week {pivot_weeks:g} with no offer: under 2x better, pivot the approach", not has_offer and elapsed > pivot_weeks),
         ("past-target-hours", 1, f"over {target['hours']:g} h with no offer: the {source} hours target is missed", not has_offer and hours > target["hours"]),
         ("past-pivot-hours", 1, f"over {pivot_hours:g} h with no offer: under 2x better, pivot the approach", not has_offer and hours > pivot_hours),

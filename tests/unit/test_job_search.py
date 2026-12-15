@@ -550,3 +550,39 @@ def test_the_job_switch_track_logs_only_untimed_work():
     search.start(START)
     store.append_jsonl(search.tutor._attempts_path(), [{"item": "x", "score": 1, "seconds": 1800, "at": "2026-12-01T15:00:00+00:00"}])
     assert search.compute(date(2026, 12, 2))["values"]["hours-total"] == 0.5, "the drill's own clock is the whole total"
+
+
+# ---------- issues 765 and 830: the plan target's start, and the weekly funnel rows ----------
+
+
+def test_the_saved_plans_week_target_counts_from_the_plans_first_week():
+    """Issue 765: the search clock started 3 weeks before a 12-week plan; plan week 11 is not past the target."""
+    search.start("2026-12-14")
+    _switch_plan(12, 5, day="2026-12-20")  # rows start at START, so move them: week 1 is 2027-01-04
+    from careerbrew import paths
+
+    page = paths.data_root() / "out" / "reports" / "job-switch-2026-12-20.json"
+    body = json.loads(page.read_text(encoding="utf-8"))
+    for i, w in enumerate(body["weeks"]):
+        w["date"] = date.fromordinal(date(2027, 1, 4).toordinal() + 7 * i).isoformat()
+    page.write_text(json.dumps(body), encoding="utf-8")
+    got = search.compute(date(2027, 3, 15))  # search week 14, plan week 11
+    line = {x["id"]: x for x in got["lines"]}["past-target"]
+    assert len(got["weeks"]) == 14 and line["tripped"] is False, "plan week 11 of 12: the target is not missed"
+    assert line["from_week"] == 16, "the plan ends on Sunday 2027-03-28, the end of search week 15"
+    assert {x["id"]: x for x in search.compute(date(2027, 3, 29))["lines"]}["past-target"]["tripped"] is True, "the day after the plan's last week"
+
+
+def test_a_week_row_counts_each_stage_in_the_week_a_company_first_reached_it():
+    """Issue 830: applied in week 1, screen in week 3, rejected in week 4 is one application, applied in week 1 only.
+    A tracker keeps one row per application (issue 715): an onsite-only row in week 2 is applied, screen and onsite
+    in week 2. The week rows add up to the search's funnel."""
+    search.start(START)
+    _apps(("a", "applied", "2026-12-01T10:00:00+00:00"), ("a", "screen", "2026-12-15T10:00:00+00:00"), ("a", "rejected", "2026-12-22T10:00:00+00:00"))
+    _apps(("b", "onsite", "2026-12-08T10:00:00+00:00"))
+    got = search.compute(date(2026, 12, 27))
+    assert [w["applied"] for w in got["weeks"]] == [1, 1, 0, 0]
+    assert [w["screen"] for w in got["weeks"]] == [0, 1, 1, 0]
+    assert [w["onsite"] for w in got["weeks"]] == [0, 1, 0, 0]
+    assert got["funnel"] == {"applied": 2, "screen": 2, "onsite": 1, "offer": 0}
+    assert all(sum(w[s] for w in got["weeks"]) == got["funnel"][s] for s in got["funnel"]), "the week rows add up to the funnel"

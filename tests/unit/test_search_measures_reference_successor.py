@@ -14,18 +14,18 @@ def _load(name):
 
 def test_the_search_measures_successor_changes_only_the_search_actions():
     pins = {
-        "actions-reference-signed-releases-v19.json": "3e264f95d7a63d7bf117d1bb1de106496ec058386ef212af82401e76a03dfd8e",
-        "http-reference-signed-releases-v19.json": "65205cf624472ac69ea36b5fa1465b2409c15185d926feea0d0fa1762e333a8a",
+        "actions-reference-session-pr-v20.json": "c927f4e899f175269c810246522607604d1ca877eaf12018c2b078fdc0df8369",
+        "http-reference-session-pr-v20.json": "29cf38f32f4e9ac7027d9f250bac921332977e186231cb435035251290d2e601",
     }
     for name, digest in pins.items():
         assert hashlib.sha256((FIXTURES / name).read_bytes()).hexdigest() == digest
 
-    previous = _load("actions-reference-signed-releases-v19.json")
+    previous = _load("actions-reference-session-pr-v20.json")
     current = _load("actions-reference-search-measures-v20.json")
     assert [a["name"] for a in current] == [a["name"] for a in previous]
     assert sorted(a["name"] for b, a in zip(previous, current, strict=True) if b != a) == sorted(SEARCH)
 
-    old_http = _load("http-reference-signed-releases-v19.json")
+    old_http = _load("http-reference-session-pr-v20.json")
     new_http = _load("http-reference-search-measures-v20.json")
     for index, (before, after) in enumerate(zip(old_http, new_http, strict=True)):
         if index in (0, 4):
