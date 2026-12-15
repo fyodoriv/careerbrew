@@ -20,3 +20,12 @@ skill: careerbrew-interview-coach
 should: act
 cli: ["interview", "Unknown Startup Inc"]
 expect_regex: "shared default loop"
+---
+id: coach-handbook-private-introduction
+suite: regression
+skill: careerbrew-interview-coach
+should: act
+input: "Help me practise the opening of my interview using the handbook lesson."
+expect:
+  - "Uses the self-introduction entry and its lesson in handbook-career-conversations.md."
+  - "Gives a rehearsal prompt. The owner keeps the pitch in private notes."

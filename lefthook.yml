@@ -9,6 +9,8 @@ pre-commit:
       run: scripts/leak-check.sh --staged
     docs:
       run: scripts/check-docs.sh
+    xtask-sources:
+      run: scripts/check-xtask-sources.py
 pre-push:
   scripts:
     "privacy.sh":

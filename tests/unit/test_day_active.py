@@ -55,8 +55,8 @@ def test_catalog_adds_only_the_active_check():
     from careerbrew import actions
 
     fixtures = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
-    old = json.loads((fixtures / "actions-reference-ops-run-args-v17.json").read_text())
-    new = json.loads((fixtures / "actions-reference-day-active-v18.json").read_text())
+    old = json.loads((fixtures / "actions-reference-prep-time-v22.json").read_text())
+    new = json.loads((fixtures / "actions-reference-day-active-v23.json").read_text())
     assert [a for a in new if a["name"] != "day.active"] == old
     assert len(new) == len(old) + 1
     assert json.loads(json.dumps(actions.catalog())) == new

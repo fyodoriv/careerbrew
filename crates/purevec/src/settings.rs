@@ -45,6 +45,8 @@ enum P {
 /// `DEFAULTS` before the generated `time_baseline_*` keys: key, default,
 /// validator, help, in insertion order.
 const DEFAULTS: &[(&str, D, P, &str)] = &[
+    ("jobs_weakest_first", D::Strs(&[]), P::Delegated, "drill areas in priority order: coding, system-design, behavioral (comma-separated)"),
+    ("jobs_last_funnel", D::Strs(&[]), P::Delegated, "last search counts in order: applied, screen, onsite, offer (comma-separated)"),
     ("ladder", D::Str("generic-swe"), P::Text, "promotion ladder id (a company plugin sets its own)"),
     ("target_level", D::Str("senior"), P::Text, "the level you are working toward, a level of the ladder"),
     ("work_start", D::Str("09:00"), P::Hhmm, "work day start, local time"),
@@ -99,9 +101,10 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("work_session_cap", D::Int(3), P::Int(1, 10), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
     ("indie_roots", D::Str("~/apps"), P::Same, "folders that hold your own repos, comma-separated; `careerbrew indie scan` looks two levels deep (US-112)"),
     ("indie_repos", D::Str(""), P::Same, "the repos that are your bets, comma-separated folder names (empty: every repo under indie_roots)"),
+    ("indie_red_first", D::Bool(false), P::Bool, "prefer an owned GitHub pull request with failing checks over the next indie task"),
     ("indie_agent_time_command", D::Str(""), P::Same, "a command that prints JSON with `toolMs` for one repo; {project} is the bet and {days} the window (empty: hours come from the day's sessions)"),
-    ("indie_session_model", D::Str("opus"), P::Delegated, "the model each /indie bet session starts on: an alias from session_models in config/models.yaml (opus, sonnet, haiku, fable)"),
-    ("indie_session_effort", D::Str("low"), P::Choice(&["low", "medium", "high", "xhigh", "max"]), "the reasoning effort each /indie bet session starts with: low, medium, high, xhigh, or max"),
+    ("indie_session_model", D::Str("opus"), P::Delegated, "the model each /work indie bet session starts on: an alias from session_models in config/models.yaml (opus, sonnet, haiku, fable)"),
+    ("indie_session_effort", D::Str("low"), P::Choice(&["low", "medium", "high", "xhigh", "max"]), "the reasoning effort each /work indie bet session starts with: low, medium, high, xhigh, or max"),
     ("work_claim_minutes", D::Int(30), P::Int(1, 480), "minutes a project session's claim on a shared thread or draft lasts after it was last taken (`work claim take`, issue #274)"),
     ("agent_keep_days", D::Int(7), P::Int(1, 90), "days Agent activity keeps each background agent's events (`work agent event`, issue #272)"),
     ("outlook_client_id", D::Str(""), P::Text, "the app registration (client ID) `careerbrew connect outlook` signs in with: your company's approved app; empty: a company plugin's connector_defaults.outlook.client_id"),
