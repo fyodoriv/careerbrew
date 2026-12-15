@@ -163,6 +163,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given career-ops evaluation reports, when I run `jobs strategy`, then each company sits in exactly one tier and the current phase is marked.
   - Given readiness below the gate, when I ask about dream companies, then the plan keeps me in practice.
   - Given a company whose loop I already used, when the plan rebuilds, then that company is listed as used this season.
+  - Given suggestions, when I run `jobs strategy`, then the terminal lists each one by report number, suggested tier and Want (the companies stay in `out/strategy.md`), so I can choose without opening a file (issue 839).
   - Given a career-ops report scored after the last `jobs strategy`, when I open Job hunt, then it is among the suggestions I can choose, with no CLI call (the view computes the strategy again in memory and writes nothing). A posting whose newest career-ops liveness verdict is `expired` is never suggested, and a chosen one stays in its tier marked "posting closed".
 - **Metric**: share of dream applications sent with readiness >= 0.8. **Target**: 100%.
 - **Skill**: `skills/careerbrew-job-hunt`
@@ -819,6 +820,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Acceptance criteria**:
   - Given career-ops evaluation reports, when the strategy runs, then tiers are empty and suggestions are listed until I choose.
   - Given a report number, when I choose it, then any spelling of that number works (`2` and `002`), and an unknown number is refused.
+  - Given a report with no score, a company that used its loop this season, or a number two reports share, when I choose it, then `jobs choose` refuses with the reason (a shared number names both files), so every choice shows in a tier (issues 836, 837).
   - Given my choice, when the strategy runs, then the job is in the tier I chose, and I can take it back.
 - **Metric**: chosen jobs with a sourced interview loop (`loops_sourced`). **Target**: >= 1.0.
 - **Skill**: `skills/careerbrew-job-hunt`
