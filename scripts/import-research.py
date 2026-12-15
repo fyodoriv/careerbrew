@@ -9,7 +9,7 @@ Writes:
 - knowledge/sources.yaml            one id per distinct URL the base files cite (plus EXTRA_SOURCES);
 - sources-extra.yaml (same folder)  sources only the batch files cite (removed when there are none);
 - knowledge/interview/steps.yaml    shared steps; each tip and trap cites its step's sources;
-- knowledge/companies/<id>.yaml     base company loops; each loop step and tip cites the company's sources;
+- knowledge/companies/<id>.yaml     base company loops; each loop step and tip cites its own sources;
 - knowledge/companies-extra/<id>.yaml  company loops from the batch files;
 - knowledge/strategy.yaml           strategy rules mapped to research claims.
 Rerun after updating the research file; review the diff before committing.
@@ -63,27 +63,57 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:48]
 
 
+def _day(value: object, where: str) -> str:
+    """A strict YYYY-MM-DD calendar date; the file's mtime is never a checked date."""
+    text = str(value or "").strip()
+    try:
+        parsed = date.fromisoformat(text)
+    except ValueError:
+        parsed = None
+    if parsed is None or parsed.isoformat() != text:
+        raise SystemExit(f"{where}: needs a real YYYY-MM-DD date (fix: set it to the day you opened the sources)")
+    return text
+
+
+def _validate_company(cid: str, c: dict, known_steps: dict) -> None:
+    """Every loop step, tip, presence, and remote policy cites its own sources (never the company's whole list)."""
+    if not c.get("sources"):
+        raise SystemExit(f"{cid}: no company sources (fix: list the pages you opened)")
+    unknown = [s["step"] for s in c["loop"] if s["step"] not in known_steps]
+    if unknown:
+        raise SystemExit(f"{cid}: uses unknown steps {unknown}")
+    for s in c["loop"]:
+        if not s.get("sources"):
+            raise SystemExit(f"{cid}: loop step {s['step']} has no sources (fix: list the source URLs that back this step)")
+    for t in c.get("company_tips", []):
+        if not isinstance(t, dict) or not t.get("sources"):
+            raise SystemExit(f"{cid}: each company tip must be a {{text, sources}} mapping with its own sources")
+    for key in ("remote_policy", *(k for k in c if k.endswith("_presence"))):
+        if c.get(key) and not c[key].get("sources"):
+            raise SystemExit(f"{cid}: {key} has no sources")
+
+
 def main() -> None:
     d = yaml.safe_load((ROOT / "knowledge" / "research" / "interview-research.yaml").read_text(encoding="utf-8"))
     # Extra company research files (interview-research-*.yaml) add companies; the base file owns steps and claims.
-    base_checked = str((d.get("meta") or {}).get("researched_on", "2026-10-18"))
+    base_checked = _day((d.get("meta") or {}).get("researched_on"), "interview-research.yaml meta.researched_on")
     checked_by_company = {cid: base_checked for cid in d["companies"]}
     base_companies = list(d["companies"])
+    for cid in base_companies:
+        _validate_company(cid, d["companies"][cid], d["steps"])
     official = {"sec.gov", *base_companies}
     for extra in sorted((ROOT / "knowledge" / "research").glob("interview-research-*.yaml")):
         more = yaml.safe_load(extra.read_text(encoding="utf-8")) or {}
         official |= set((more.get("meta") or {}).get("official_hosts") or [])
-        extra_checked = str((more.get("meta") or {}).get("researched_on") or date.fromtimestamp(extra.stat().st_mtime).isoformat())
+        extra_checked = _day((more.get("meta") or {}).get("researched_on"), f"{extra.name} meta.researched_on")
         for cid, c in (more.get("companies") or {}).items():
             if not c.get("loop"):
                 print(f"skipped {cid}: no verified interview steps in {extra.name}")
                 continue
-            checked_by_company[cid] = extra_checked
             if cid in d["companies"]:
                 raise SystemExit(f"{extra.name}: company {cid} already researched elsewhere")
-            unknown = [s["step"] for s in c.get("loop", []) if s["step"] not in d["steps"]]
-            if unknown:
-                raise SystemExit(f"{extra.name}: company {cid} uses unknown steps {unknown}")
+            _validate_company(cid, c, d["steps"])
+            checked_by_company[cid] = _day(c["checked"], f"{cid} checked") if c.get("checked") else extra_checked
             d["companies"][cid] = c
     by_url: dict[str, str] = {}
     sources: dict[str, dict[str, str]] = {}
@@ -92,10 +122,11 @@ def main() -> None:
 
     def sid(src: dict[str, str]) -> str:
         url = src["url"].strip()
+        checked = _day(src["checked"], f"source {url} checked") if src.get("checked") else current_checked["date"]
         if url in by_url:
             key = by_url[url]
             if key not in frozen:
-                sources[key]["checked"] = max(sources[key]["checked"], current_checked["date"])
+                sources[key]["checked"] = max(sources[key]["checked"], checked)
             return key
         host = re.sub(r"^https?://(www\.)?", "", url).split("/")[0]
         base = slug(f"{host.split('.')[0]}-{src.get('title', '')}")[:40] or slug(host)
@@ -103,7 +134,7 @@ def main() -> None:
         while key in sources:
             key, n = f"{base}-{n}", n + 1
         sources[key] = {
-            "checked": current_checked["date"],
+            "checked": checked,
             "title": src.get("title", host),
             "url": url,
             "kind": "official" if any(w in host for w in (official if frozen else {"sec.gov", *base_companies})) else "guide",
@@ -150,19 +181,19 @@ def main() -> None:
             out["aliases"] = c["aliases"]
         tp = c.get("local_presence") or next((v for k, v in c.items() if k.endswith("_presence")), None)  # batch research files name this key after a place
         if tp:
-            out["local_presence"] = {"value": tp.get("value"), "note": tp.get("note", ""), "sources": [sid(x) for x in tp.get("sources", [])] or ids}
+            out["local_presence"] = {"value": tp.get("value"), "note": tp.get("note", ""), "sources": [sid(x) for x in tp.get("sources", [])]}
         if c.get("remote_policy"):
             rp = c["remote_policy"]
-            out["remote_policy"] = {"text": rp.get("summary") or rp.get("text", ""), "sources": [sid(x) for x in rp.get("sources", [])] or ids}
-        out["loop"] = [{"step": s["step"], "notes": s.get("notes", ""), "sources": [sid(x) for x in s.get("sources", [])] or ids} for s in c["loop"]]
+            out["remote_policy"] = {"text": rp.get("summary") or rp.get("text", ""), "sources": [sid(x) for x in rp.get("sources", [])]}
+        out["loop"] = [{"step": s["step"], "notes": s.get("notes", ""), "sources": [sid(x) for x in s.get("sources", [])]} for s in c["loop"]]
         if c.get("complete") is True:  # the sources confirm every round; without it the loop is partial (issue #780)
             out["complete"] = True
-        out["company_tips"] = [{"text": t if isinstance(t, str) else t.get("text", ""), "sources": ids} for t in c.get("company_tips", [])]
+        out["company_tips"] = [{"text": t["text"], "sources": [sid(x) for x in t["sources"]]} for t in c.get("company_tips", [])]
         out["values_or_principles"] = c.get("values_or_principles", [])
         policies = base_policies if cid in base_companies else ai_policies
         pol = policies.get(cid.replace("-", "").replace(" ", "")) or policies.get(cid)
         if pol and pol.get("sources"):
-            current_checked["date"] = str(pol.get("checked", current_checked["date"]))
+            current_checked["date"] = _day(pol["checked"], f"{cid} ai_policy checked") if pol.get("checked") else current_checked["date"]
             out["ai_policy"] = {"allowed": pol.get("allowed", "unknown"), "summary": pol.get("summary", ""), "rounds": pol.get("rounds", {}), "checked": current_checked["date"], "sources": [sid(x) for x in pol["sources"]]}
         out["sources"] = ids
         target = comp_dir if cid in base_companies else extra_dir
