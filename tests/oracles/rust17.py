@@ -31,6 +31,7 @@ CASES = (
     "handoff-records",
     "pm-sent-receipts",
     "pm-lessons",
+    "promise-histories",
 )
 CANARY = "SYNTHCANARY-rust17-private"
 
@@ -432,6 +433,55 @@ def pm_lessons(base: Path) -> dict[str, Any]:
     }
 
 
+def promise_histories(base: Path) -> dict[str, Any]:
+    fixtures = ROOT / "tests/fixtures/pm-promise-outcomes"
+    histories = json.loads((fixtures / "histories.json").read_text())
+    skipped = json.loads((fixtures / "skipped-workday.json").read_text())
+    report = {}
+    for case in ("O01", "O02", "O03", "O04", "O05", "edit", "gap", "ambiguous", "unrelated", "no-receipt"):
+        ws = Workspace(base, case)
+        gap = case in {"gap", "ambiguous", "unrelated", "no-receipt"}
+        data = skipped if gap else histories
+        at(data["first_clock" if gap else "clock"])
+        first = data["first_sent" if gap else "first"]
+        pm_learn.save_sent(data["first_day"], first, receipt=data["first_receipt"])
+        (original,) = projects.records()
+        if case == "ambiguous":
+            pm_learn.save_sent(data["older_day"], data["older_sent"])
+        if case == "O05":
+            projects.close_promise(original, data[case]["manual_close"])
+        if gap:
+            at(data["next_clock"])
+            sent = data["unrelated_sent" if case == "unrelated" else "repeated_sent"]
+        else:
+            sent = data[case if case in data else "O01"].get("sent", data["O01"]["sent"])
+        day = data["next_day"]
+        receipt = None if case == "no-receipt" else data["next_receipt"]
+        pm_learn.save_sent(day, sent, receipt=receipt)
+        before = projects.records()
+        if case == "edit":
+            pm_learn.save_sent(day, data["O02"]["sent"], receipt=receipt)
+            removed = projects.records()
+            pm_learn.save_sent(day, sent, receipt=receipt)
+            assert all(row["promise"]["pm_removed"] for name, row in removed.items() if name != original)
+            assert all(row["incarnation_id"] == before[name]["incarnation_id"] for name, row in projects.records().items())
+            before = projects.records()
+        count = trace_count(ws.base)
+        pm_learn.save_sent(day, sent, receipt=receipt)
+        rows = projects.records()
+        assert before == rows
+        revision = pm_learn._outcome_revision(day, sent)
+        ids = set()
+        for row in rows.values():
+            ident = row["incarnation_id"]
+            row["incarnation_id"] = bool(re.fullmatch(r"[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}", ident) and ident not in ids)
+            ids.add(ident)
+            if observation := row["promise"].get("pm_observation"):
+                observation["revision"] = bool(revision and observation["revision"] == revision)
+        report[case] = {"rows": rows, "original": original, "replay_writes": trace_count(ws.base) - count, "sealed": sealed(projects.path())}
+    return report
+
+
 def run(case: str, base: Path) -> dict[str, Any]:
     return {
         "difflib-vectors": difflib_vectors,
@@ -439,6 +489,7 @@ def run(case: str, base: Path) -> dict[str, Any]:
         "handoff-records": handoff_records,
         "pm-sent-receipts": pm_sent_receipts,
         "pm-lessons": pm_lessons,
+        "promise-histories": promise_histories,
     }[case](base)
 
 

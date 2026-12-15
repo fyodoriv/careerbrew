@@ -3093,6 +3093,22 @@ to Python.
 - **Pivot**: At 1 mismatch, unintended write or leak, or either ratio above 1.10, hold activation and revise the transaction.
 - **Anchor**: [Sent promise observations and replay rules (2026)](../src/careerbrew/day/pm_promises.py#L256-L336) and [project sync (2026)](../src/careerbrew/work/projects.py#L817-L862).
 
+The component reads the configured workweek for each invocation. It takes
+the project lock under the sent-day lock and saves only changed records.
+The new differential phase compares ten synthetic histories, including
+an edit and reversal, a manual closure and a skipped workday. This writer
+accepts ASCII prose in a promise-only store. Links, project matching and
+other text stay outside its measured scope. No CLI dispatch changes.
+
+**Additional prediction before the decision and handoff cases.** Both
+actionable states (done and moved) should match Python after acceptance,
+with zero successful replays or accepts after a source edit. Both handoff
+views should agree on every item with zero live text in the restricted
+view. Use the same measurement and hold on any mismatch. Compare the
+decision revision against the saved binding before masking the random
+value. See [acceptance (2026)](../src/careerbrew/work/projects.py#L965-L984)
+and [live handoffs (2026)](../src/careerbrew/day/handoff.py#L123-L130).
+
 ### rust-18: Port evidence, promotion, standup and work profiles
 
 - **Depends on:** `rust-09`, `rust-11`, `rust-17`.
