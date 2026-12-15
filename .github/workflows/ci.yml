@@ -5,10 +5,6 @@ name: CI
 # (gate-part.yml; docs/ci.md, "Parallel parts"). It runs on GitHub's standard runners,
 # which are free for a public repository. Read docs/ci.md before you change it.
 #
-# A pull request runs only the cheap `lint` job: its merge check is the `local-gate`
-# status that scripts/local-gate.sh posts (issue #885). The full gate runs on every
-# push to main, nightly and by hand, so a local/hosted difference shows within a day.
-#
 # Safety:
 # - No secrets are used. A fork pull request gets a read-only token.
 # - No `private/` data and no real `.env` exist on a runner. Tests use synthetic data.
@@ -19,7 +15,6 @@ name: CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main]
   push:
     branches: [main]
@@ -28,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       cold:
-        description: skip the Playwright cache (re-measure, docs/ci.md "Dependency caches")
+        description: skip dependency caches (re-measure, docs/ci.md "Dependency caches")
         type: boolean
         default: false
 
@@ -36,38 +31,19 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref && format('refs/heads/{0}', github.head_ref) || github.ref }}-${{ github.event_name == 'push' && github.sha || github.event_name == 'schedule' && github.run_id || 'latest' }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
-  # The only job on a pull request: the leak scan, format and lint, in minutes.
-  lint:
+  readiness:
     if: github.event_name == 'pull_request'
-    name: lint (ubuntu-24.04)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      CAREERBREW_POSTHOG_KEY: ""
-      DO_NOT_TRACK: "1"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: false
-          python-version: "3.12.16"
-      - name: Python packages
-        run: uv sync --locked
-      - name: Leak scan (scripts/leak-check.sh)
-        run: scripts/leak-check.sh
-      - name: Format and lint (ruff)
-        run: |
-          uv run ruff format --check .
-          uv run ruff check .
+    uses: ./.github/workflows/public-readiness.yml
 
   linux:
-    if: github.event_name != 'pull_request'
+    needs: readiness
+    if: >-
+      !cancelled() && (github.event_name != 'pull_request' ||
+        (needs.readiness.result == 'success' && needs.readiness.outputs.docs_only == 'false'))
     name: ${{ matrix.part.name }} (ubuntu-24.04)
     strategy:
       fail-fast: false
@@ -128,20 +104,27 @@ jobs:
       cold: ${{ inputs.cold == true }}
       gitleaks_sha256: b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
 
-  # The hosted gate of a push, nightly or manual run (docs/ci.md, "Branch rule on `main`"):
-  # one per OS, green only when every part of that OS passed. release-on-need reads them.
   gate-linux:
-    name: gate (ubuntu-24.04)
-    needs: linux
-    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+    name: local-gate
+    needs: [readiness, linux]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Every part passed
+      - name: Require the selected checks
         env:
+          EVENT: ${{ github.event_name }}
+          READY: ${{ needs.readiness.result }}
+          DOCS: ${{ needs.readiness.outputs.docs_only }}
           RESULT: ${{ needs.linux.result }}
         run: |
-          echo "parts: $RESULT"
+          if [ "$EVENT" = pull_request ]; then
+            [ "$READY" = success ] || exit 1
+            case "$DOCS:$RESULT" in
+              true:skipped|false:success) exit 0 ;;
+              *) exit 1 ;;
+            esac
+          fi
           [ "$RESULT" = success ]
 
   gate-macos:
@@ -153,7 +136,5 @@ jobs:
     steps:
       - name: Every part passed
         env:
-          RESULT: ${{ needs.macos.result }}
-        run: |
-          echo "parts: $RESULT"
-          [ "$RESULT" = success ]
+          FULL: ${{ needs.macos.result }}
+        run: '[ "$FULL" = success ]'

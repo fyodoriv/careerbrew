@@ -15,7 +15,6 @@ const OWNERS: &[&str] = &[
 #[derive(Debug)]
 struct Node<'a> {
     path: &'a str,
-    line: usize,
 }
 
 #[derive(Debug)]
@@ -23,7 +22,7 @@ struct Call<'a> {
     kind: &'a str,
     from: &'a str,
     to: &'a str,
-    line: usize,
+    offset: i64,
     expression: &'a str,
 }
 
@@ -32,7 +31,7 @@ struct DataUse<'a> {
     artifact: &'a str,
     access: &'a str,
     caller: &'a str,
-    line: usize,
+    offset: i64,
     expression: &'a str,
 }
 
@@ -40,15 +39,16 @@ struct DataUse<'a> {
 struct Manifest<'a> {
     nodes: BTreeMap<&'a str, Node<'a>>,
     calls: Vec<Call<'a>>,
-    unresolved: BTreeSet<(&'a str, usize, &'a str)>,
+    unresolved: BTreeSet<(&'a str, i64, &'a str)>,
     data_uses: BTreeSet<DataUse<'a>>,
 }
 
-fn line_number(text: &str) -> Result<usize, &'static str> {
-    text.parse()
+/// An offset cell holds one canonical integer: `-1`, `0`, `12`.
+fn offset(text: &str) -> Result<i64, &'static str> {
+    text.parse::<i64>()
         .ok()
-        .filter(|line| *line > 0)
-        .ok_or("invalid line")
+        .filter(|value| value.to_string() == text)
+        .ok_or("invalid offset")
 }
 
 fn module(symbol: &str) -> &str {
@@ -90,14 +90,14 @@ fn owns_symbol(path: &str, symbol: &str) -> bool {
 
 fn combined_input() -> String {
     let providers = PROVIDERS
-        .strip_prefix("activation-manifest-v1\td6b798a\tpartial\n")
+        .strip_prefix("activation-manifest-v2\td6b798a\tpartial\n")
         .expect("provider manifest revision and partial coverage");
     format!("{MANIFEST}{providers}")
 }
 
 fn parse(text: &str) -> Result<Manifest<'_>, &'static str> {
     let mut rows = text.lines();
-    if rows.next() != Some("activation-manifest-v1\te18041d\tpartial") {
+    if rows.next() != Some("activation-manifest-v2\te18041d\tpartial") {
         return Err("invalid header");
     }
     let mut nodes = BTreeMap::new();
@@ -107,53 +107,47 @@ fn parse(text: &str) -> Result<Manifest<'_>, &'static str> {
     let mut data_uses = BTreeSet::new();
     for row in rows {
         match row.split('\t').collect::<Vec<_>>().as_slice() {
-            ["node", symbol, owner, path, line]
-                if OWNERS.contains(owner) && symbol.contains('.') =>
-            {
+            ["node", symbol, owner, path] if OWNERS.contains(owner) && symbol.contains('.') => {
                 if !owns_symbol(path, symbol) {
                     return Err("invalid node path");
                 }
-                let node = Node {
-                    path,
-                    line: line_number(line)?,
-                };
-                if nodes.insert(*symbol, node).is_some() {
+                if nodes.insert(*symbol, Node { path }).is_some() {
                     return Err("duplicate node");
                 }
             }
-            [kind @ ("cross" | "local"), from, to, line, expression]
+            [kind @ ("cross" | "local"), from, to, cell, expression]
                 if nodes.contains_key(from) && nodes.contains_key(to) && !expression.is_empty() =>
             {
                 if (*kind == "local") != (nodes[from].path == nodes[to].path) {
                     return Err("incorrect edge kind");
                 }
-                let line = line_number(line)?;
-                if !sites.insert((*from, *to, line)) {
+                let offset = offset(cell)?;
+                if !sites.insert((*from, *to, offset)) {
                     return Err("duplicate call site");
                 }
                 calls.push(Call {
                     kind,
                     from,
                     to,
-                    line,
+                    offset,
                     expression,
                 });
             }
-            ["unresolved", from, line, expression, reason]
+            ["unresolved", from, cell, expression, reason]
                 if nodes.contains_key(from) && !expression.is_empty() && !reason.is_empty() =>
             {
-                if !unresolved.insert((*from, line_number(line)?, *expression)) {
+                if !unresolved.insert((*from, offset(cell)?, *expression)) {
                     return Err("duplicate unresolved boundary");
                 }
             }
-            ["data", artifact, access @ ("read" | "write"), caller, line, expression]
+            ["data", artifact, access @ ("read" | "write"), caller, cell, expression]
                 if nodes.contains_key(caller) && !artifact.is_empty() && !expression.is_empty() =>
             {
                 let use_site = DataUse {
                     artifact,
                     access,
                     caller,
-                    line: line_number(line)?,
+                    offset: offset(cell)?,
                     expression,
                 };
                 if !data_uses.insert(use_site) {
@@ -176,37 +170,66 @@ fn read_source(node: &Node<'_>) -> String {
     fs::read_to_string(root.join(node.path)).unwrap()
 }
 
-fn check_anchor(manifest: &Manifest<'_>, symbol: &str, line: usize, expression: &str) {
+fn indent(line: &str) -> usize {
+    line.len() - line.trim_start().len()
+}
+
+fn is_code(line: &str) -> bool {
+    let trimmed = line.trim_start();
+    !trimmed.is_empty() && !trimmed.starts_with('#')
+}
+
+/// The index of the one line that declares the symbol: a function at the left
+/// margin, or a method inside its class. No table pins it, so an edit above the
+/// function changes no row.
+fn declaration(lines: &[&str], path: &str, symbol: &str) -> usize {
+    let module = module_path(path).unwrap();
+    let member = symbol.strip_prefix(&format!("{module}.")).unwrap();
+    let def = format!("def {}(", name(symbol));
+    let found: Vec<usize> = match member.split_once('.') {
+        None => (0..lines.len())
+            .filter(|&index| lines[index].starts_with(&def))
+            .collect(),
+        Some((class, _)) => {
+            let heads = [format!("class {class}("), format!("class {class}:")];
+            let owner = (0..lines.len())
+                .find(|&index| heads.iter().any(|head| lines[index].starts_with(head)))
+                .unwrap_or_else(|| panic!("{symbol} class is not declared"));
+            (owner + 1..lines.len())
+                .take_while(|&index| !is_code(lines[index]) || indent(lines[index]) > 0)
+                .filter(|&index| lines[index].trim_start().starts_with(&def))
+                .collect()
+        }
+    };
+    assert_eq!(found.len(), 1, "{symbol} must be declared exactly once");
+    found[0]
+}
+
+fn check_anchor(manifest: &Manifest<'_>, symbol: &str, offset: i64, expression: &str) {
     let node = &manifest.nodes[symbol];
     let source = read_source(node);
     let lines: Vec<_> = source.lines().collect();
-    let declaration = lines[node.line - 1];
-    assert!(
-        declaration
-            .trim_start()
-            .starts_with(&format!("def {}(", name(symbol))),
-        "{symbol} declaration changed"
-    );
-    let index = line - 1;
+    let declared = declaration(&lines, node.path, symbol);
+    let index = usize::try_from(declared as i64 + offset)
+        .ok()
+        .filter(|index| *index < lines.len())
+        .unwrap_or_else(|| panic!("{symbol} anchor {offset} is outside its file"));
     assert!(
         lines[index].contains(expression),
-        "{symbol} anchor {line} changed"
+        "{symbol} anchor {offset} changed"
     );
-    if line < node.line {
-        assert_eq!(line + 1, node.line, "{symbol} decorator moved");
+    if offset < 0 {
+        assert_eq!(offset, -1, "{symbol} decorator moved");
         assert!(
             expression.starts_with('@'),
             "{symbol} anchor precedes its declaration"
         );
     } else {
-        let indent = declaration.len() - declaration.trim_start().len();
+        let margin = indent(lines[declared]);
         assert!(
-            lines[node.line..=index].iter().all(|line| {
-                let trimmed = line.trim_start();
-                trimmed.is_empty()
-                    || trimmed.starts_with('#')
-                    || line.len() - trimmed.len() > indent
-            }),
+            lines[declared + 1..=index]
+                .iter()
+                .all(|line| !is_code(line) || indent(line) > margin),
             "{symbol} anchor is outside its function"
         );
     }
@@ -314,7 +337,7 @@ fn verifies_twenty_eight_cross_module_calls() {
     );
     for call in calls {
         assert!(call.expression.starts_with(call.to));
-        check_anchor(&manifest, call.from, call.line, call.expression);
+        check_anchor(&manifest, call.from, call.offset, call.expression);
     }
 }
 
@@ -329,7 +352,7 @@ fn verifies_twenty_three_local_bridges() {
     assert_eq!(calls.len(), 23);
     for call in calls {
         assert!(call.expression.contains(&format!("{}(", name(call.to))));
-        check_anchor(&manifest, call.from, call.line, call.expression);
+        check_anchor(&manifest, call.from, call.offset, call.expression);
     }
 }
 
@@ -375,8 +398,8 @@ fn keeps_all_unresolved_boundaries_visible() {
             .collect::<BTreeSet<_>>(),
         expected
     );
-    for (from, line, expression) in &manifest.unresolved {
-        check_anchor(&manifest, from, *line, expression);
+    for (from, offset, expression) in &manifest.unresolved {
+        check_anchor(&manifest, from, *offset, expression);
     }
 }
 
@@ -470,7 +493,7 @@ fn providers_pin_forty_eight_cross_module_sites() {
         assert!(call
             .expression
             .starts_with(&format!("{alias}.{}(", name(call.to))));
-        check_anchor(&manifest, call.from, call.line, call.expression);
+        check_anchor(&manifest, call.from, call.offset, call.expression);
     }
 }
 
@@ -494,7 +517,7 @@ fn providers_pin_twenty_nine_local_sites() {
     );
     for call in calls {
         assert!(call.expression.starts_with(&format!("{}(", name(call.to))));
-        check_anchor(&manifest, call.from, call.line, call.expression);
+        check_anchor(&manifest, call.from, call.offset, call.expression);
     }
 }
 
@@ -536,21 +559,17 @@ fn providers_keep_deferred_execution_boundaries() {
     assert_eq!(
         new,
         BTreeSet::from([
-            ("research.page", 37, "connectors.http_get(url)"),
-            (
-                "tutor.engine.mastery",
-                184,
-                "sched.get_card_retrievability("
-            ),
+            ("research.page", 3, "connectors.http_get(url)"),
+            ("tutor.engine.mastery", 11, "sched.get_card_retrievability("),
             (
                 "tutor.exercises._child",
-                272,
+                21,
                 "[sys.executable, \"-I\", \"-c\", HARNESS]"
             ),
         ])
     );
-    for (caller, line, expression) in new {
-        check_anchor(&manifest, caller, line, expression);
+    for (caller, offset, expression) in new {
+        check_anchor(&manifest, caller, offset, expression);
     }
 }
 
@@ -562,7 +581,7 @@ fn providers_keep_snapshot_data_outside_call_graph() {
         .data_uses
         .iter()
         .map(|site| {
-            check_anchor(&manifest, site.caller, site.line, site.expression);
+            check_anchor(&manifest, site.caller, site.offset, site.expression);
             (site.artifact, site.access, site.caller)
         })
         .collect();
@@ -615,7 +634,7 @@ fn providers_detect_planted_strategy_tutor_cycle() {
 
 fn workday_input() -> String {
     let workday = WORKDAY
-        .strip_prefix("activation-manifest-v1\td003b413\tpartial\n")
+        .strip_prefix("activation-manifest-v2\td003b413\tpartial\n")
         .expect("workday manifest revision and partial coverage");
     format!("{}{workday}", combined_input())
 }
@@ -716,7 +735,7 @@ fn workday_pins_sixty_cross_module_sites() {
             call.from,
             call.to
         );
-        check_anchor(&manifest, call.from, call.line, call.expression);
+        check_anchor(&manifest, call.from, call.offset, call.expression);
     }
 }
 
@@ -747,7 +766,7 @@ fn workday_pins_twenty_two_local_sites() {
     assert_eq!(count("day.log.") + count("day.pm_"), 4);
     for call in calls {
         assert!(call.expression.starts_with(&format!("{}(", name(call.to))));
-        check_anchor(&manifest, call.from, call.line, call.expression);
+        check_anchor(&manifest, call.from, call.offset, call.expression);
     }
 }
 
@@ -818,34 +837,32 @@ fn workday_keeps_seven_runtime_boundaries() {
     assert_eq!(
         new,
         BTreeSet::from([
-            ("day.watch.run_cycle", 332, "fn(day)"),
-            ("day.watch._rebuild", 305, "fn()"),
-            ("workday.watch.run_pass", 460, "runner(s[\"cycle\"]"),
-            ("workday.gate.run_verify", 62, "subprocess.run(argv"),
-            ("day.watch.start", 495, "subprocess.Popen(cmd"),
-            ("day.watch._reexec", 430, "os.execv(sys.executable, args)"),
+            ("day.watch.run_cycle", 19, "fn(day)"),
+            ("day.watch._rebuild", 14, "fn()"),
+            ("workday.watch.run_pass", 42, "runner(s[\"cycle\"]"),
+            ("workday.gate.run_verify", 4, "subprocess.run(argv"),
+            ("day.watch.start", 8, "subprocess.Popen(cmd"),
+            ("day.watch._reexec", 4, "os.execv(sys.executable, args)"),
             (
                 "workday.start.preflight",
-                253,
+                13,
                 "runner([\"sed\", \"--version\"])"
             ),
         ])
     );
-    for (caller, line, expression) in new {
-        check_anchor(&manifest, caller, line, expression);
+    for (caller, offset, expression) in new {
+        check_anchor(&manifest, caller, offset, expression);
     }
     check_anchor(
         &manifest,
         "day.watch._rebuild",
-        299,
+        8,
         "lambda: daylog.save(day)",
     );
     let source = read_source(&manifest.nodes["day.watch.run_cycle"]);
     assert!(source
         .lines()
-        .nth(269)
-        .unwrap()
-        .contains("\"changes\": _src_changes"));
+        .any(|line| line.starts_with("SOURCES = ") && line.contains("\"changes\": _src_changes")));
 }
 
 #[test]

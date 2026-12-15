@@ -214,6 +214,11 @@ pub fn outcome_revision(root: &Path, day: &str) -> Result<String> {
     sent.lock()?;
     let feed = std::fs::File::open(careerbrew_feed::feed::feed_dir(root).join(".lock"))?;
     feed.lock()?;
+    outcome_revision_locked(root, day)
+}
+
+/// Caller holds the sent-day and feed locks until it finishes using the revision.
+pub(crate) fn outcome_revision_locked(root: &Path, day: &str) -> Result<String> {
     let saved = store_read_text(root, &sent_relative(day))?.unwrap_or_default();
     let receipt = receipt_relative(day);
     if saved.is_empty() || !root.join(&receipt).try_exists()? {

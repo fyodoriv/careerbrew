@@ -1552,7 +1552,7 @@ fn drill_list(files: &Files) -> Option<Outcome> {
 
 // ---------- drill next ----------
 
-/// `jobs.strategy.CORE_TOPICS`.
+/// `tutor.engine.CORE_TOPICS`.
 const CORE_TOPICS: &[&str] = &["data structures", "system design", "behavioral"];
 
 /// Python's truth value for a plain value.
@@ -1785,6 +1785,11 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
         }
     }
     let plan = files.json("jobs/strategy.json")?;
+    // Python resolves configured targets, including team settings.
+    let settings = files.yaml("settings.yaml")?;
+    if get(&settings, "target_level").is_some() || get(&settings, "selected_team").is_some() {
+        return None;
+    }
     let mut focus: Vec<String> = CORE_TOPICS.iter().map(|t| (*t).to_owned()).collect();
     if !falsy(&plan) {
         if !plain_map(&plan) {
@@ -1840,7 +1845,12 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
     } else {
         items.iter().collect()
     };
-    let out = match pool.into_iter().min_by(|a, b| a.0.cmp(&b.0)) {
+    let selected = if let Some(id) = args.text("item") {
+        Some(items.iter().find(|(key, _)| key == id)?)
+    } else {
+        pool.into_iter().min_by(|a, b| a.0.cmp(&b.0))
+    };
+    let out = match selected {
         None => "nothing due and no new items. Come back when reviews are due.\n".to_owned(),
         Some((id, item)) => drill_item(args, &repo, id, item)?,
     };
@@ -1859,6 +1869,23 @@ fn drill_item(args: &Parsed, repo: &Path, id: &str, item: &Canon) -> Option<Stri
         return None;
     };
     set(&mut pairs, "mode", Canon::Str("learn".into()));
+    let rubric_id = text(item, "rubric")?;
+    let rubrics = rubrics(repo)?;
+    let (_, rubric) = rubrics.iter().find(|(known, _)| known == rubric_id)?;
+    let Some(Canon::List(criteria)) = get(rubric, "criteria") else {
+        return None;
+    };
+    if args.flag("json") {
+        let mut public = Vec::new();
+        for criterion in criteria {
+            let mut fields = Vec::new();
+            for key in ["id", "text"] {
+                set(&mut fields, key, Canon::Str(text(criterion, key)?.into()));
+            }
+            public.push(Canon::Map(fields));
+        }
+        set(&mut pairs, "criteria", Canon::List(public));
+    }
     let item = Canon::Map(pairs);
     let mut out = String::new();
     if args.flag("json") {
@@ -1877,12 +1904,6 @@ fn drill_item(args: &Parsed, repo: &Path, id: &str, item: &Canon) -> Option<Stri
         Some(Canon::Str(teach)) if teach.is_empty() => None,
         Some(Canon::Str(teach)) => Some(teach.as_str()),
         Some(_) => return None,
-    };
-    let rubric_id = text(&item, "rubric")?;
-    let rubrics = rubrics(repo)?;
-    let (_, rubric) = rubrics.iter().find(|(known, _)| known == rubric_id)?;
-    let Some(Canon::List(criteria)) = get(rubric, "criteria") else {
-        return None;
     };
     let mut parts = Vec::new();
     for criterion in criteria {
@@ -2733,6 +2754,9 @@ fn cards_grade(args: &Parsed, files: &Files) -> Option<Outcome> {
         + i64::from(lapse);
     let threshold = base.map_or(LEECH_LAPSES, |base| base + LEECH_LAPSES / 2);
     let leech = lapse && lapses >= threshold;
+    let due_day = chrono::DateTime::from_timestamp_micros(next.due)?
+        .with_timezone(&careerbrew_tutor::local_zone(&files.root))
+        .date_naive();
     let store = files.vault.store();
     std::fs::create_dir_all(files.root.join("tutor")).ok()?;
     store
@@ -2766,7 +2790,7 @@ fn cards_grade(args: &Parsed, files: &Files) -> Option<Outcome> {
         ),
         (Canon::Str("first".into()), Canon::Bool(first)),
         (Canon::Str("at".into()), Canon::Str(at_stamp)),
-        (Canon::Str("due".into()), Canon::Str(due_stamp.clone())),
+        (Canon::Str("due".into()), Canon::Str(due_stamp)),
         (Canon::Str("seconds".into()), Canon::Null),
         (Canon::Str("lapse".into()), Canon::Bool(lapse)),
         (Canon::Str("lapses".into()), Canon::Int(lapses.into())),
@@ -2778,10 +2802,7 @@ fn cards_grade(args: &Parsed, files: &Files) -> Option<Outcome> {
     emit(&files.root, "cards.review", rating_name);
     let suffix = if leech { " (leech: suspended)" } else { "" };
     ok(
-        format!(
-            "{id}: {rating_name}; next review {}{suffix}\n",
-            &due_stamp[..10]
-        ),
+        format!("{id}: {rating_name}; next review {due_day}{suffix}\n"),
         0,
     )
 }

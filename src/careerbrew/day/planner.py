@@ -132,8 +132,8 @@ def build(day: date | None = None, now: datetime | None = None, persist: bool = 
     remaining = [Block(b.start, b.end) for b in blocks]
     budget = int(sum(b.minutes for b in blocks) * FOCUS_FACTOR)
     schedule, unplaced = [], []
-    for g in [*_gate_blocks(day), *goals.study_blocks(day)]:  # an event's open prep gates come first (issue #276), then the owner's upcoming goal
-        slot = next((b for b in remaining if b.minutes >= g["minutes"]), None)
+    for g in [*_gate_blocks(day, now), *goals.study_blocks(day)]:  # an event's open prep gates come first (issue #276), then the owner's upcoming goal
+        slot = next((b for b in remaining if _fits(g, b)), None)
         if slot is None or g["minutes"] > budget:
             unplaced.append(g["id"])
             continue
@@ -178,10 +178,24 @@ def is_workday(day: date) -> bool:
     return day.weekday() in days
 
 
-def _gate_blocks(day: date) -> list[dict[str, Any]]:
+def _fits(item: dict[str, Any], slot: Block) -> bool:
+    return slot.minutes >= item["minutes"] and ("deadline" not in item or slot.start + timedelta(minutes=item["minutes"]) <= item["deadline"])
+
+
+def _gate_blocks(day: date, now: datetime | None = None) -> list[dict[str, Any]]:
     """Prep gates for `day`: events up to the next workday, so a Monday event's gates show on Friday (issue #276)."""
     nxt = next((day + timedelta(days=n) for n in range(1, 8) if is_workday(day + timedelta(days=n))), day + timedelta(days=1))
-    return projects.gate_blocks(day, nxt)
+    gates = projects.gate_blocks(day, nxt if is_workday(day) else day)
+    eligible = []
+    for gate in gates:
+        if "before" in gate:
+            deadline = _at(day, gate["before"])
+            now = now or calendar.now()
+            if now.date() == day and now + timedelta(minutes=gate["minutes"]) > deadline:
+                continue
+            gate["deadline"] = deadline
+        eligible.append(gate)
+    return eligible
 
 
 def plan_week(start: date | None = None, days: int = 7, now: datetime | None = None) -> list[dict[str, Any]]:
@@ -216,8 +230,8 @@ def plan_week(start: date | None = None, days: int = 7, now: datetime | None = N
         free_min = sum(b.minutes for b in blocks)
         budget = int(free_min * FOCUS_FACTOR)
         schedule, left = [], []
-        for g in [*_gate_blocks(d), *goals.study_blocks(d)] if workday else []:
-            slot = next((b for b in blocks if b.minutes >= g["minutes"]), None)
+        for g in [*_gate_blocks(d, now), *goals.study_blocks(d)] if workday else []:
+            slot = next((b for b in blocks if _fits(g, b)), None)
             if slot is None or g["minutes"] > budget:
                 continue
             budget -= g["minutes"]
@@ -274,8 +288,11 @@ def _reason(t: dict[str, Any], gp: dict[str, float]) -> str:
 
 
 def log_suggestion(nxt: dict[str, Any]) -> None:
-    if nxt.get("kind") == "task":
-        store.append_jsonl(paths.sub("day", "suggestions.jsonl"), [{"at": calendar.now().isoformat(timespec="minutes"), "task": nxt["task"]}])
+    if nxt.get("kind") in ("task", "gate"):
+        row = {"at": calendar.now().isoformat(timespec="minutes"), "task": nxt["task"]}
+        if nxt["kind"] == "gate":
+            row["kind"] = "gate"
+        store.append_jsonl(paths.sub("day", "suggestions.jsonl"), [row])
 
 
 def _feed_next(now: datetime, window: int) -> dict[str, Any] | None:
@@ -344,11 +361,15 @@ def next_step(now: datetime | None = None) -> dict[str, Any]:
     open_ids = {t["id"] for t in priorities.load() if priorities.is_open(t)}
     cal_rows, of = _ratio_rows(), projects.task_projects()
     ranked = {t["id"]: t for t in priorities.rank(_gap_priorities(), today=day)}
-    gates = {b["id"]: b["minutes"] for b in _gate_blocks(day)}  # a prep gate still open (issue #276) comes before any task
+    gates = {b["id"]: b for b in _gate_blocks(day, now)}
     study = {b["id"]: b["minutes"] for b in goals.study_blocks(day)}  # the current goal's study blocks (issue #811)
     for item in plan.get("schedule", []):
-        if item["task"] in gates and gates[item["task"]] <= window:
-            return {"kind": "gate", "task": item["task"], "title": item["title"], "text": f"Close this prep gate now ({window} min free).", "reason": item["reason"]}
+        if gate := gates.get(item["task"]):
+            free = Block(now, now + timedelta(minutes=window))
+            if _fits(gate, free):
+                if "deadline" in gate:
+                    free.end = min(free.end, gate["deadline"])
+                return {"kind": "gate", "task": item["task"], "title": item["title"], "text": f"Close this prep gate now ({free.minutes} min free).", "reason": gate["reason"]}
         if item["task"] in study and _study_open(item, now) and study[item["task"]] <= window:
             return {
                 "kind": "study",

@@ -61,7 +61,23 @@ def find_company(name: str) -> dict[str, Any] | None:
     cs = companies()
     if key in cs:
         return cs[key]
-    return next((c for c in cs.values() if c.get("name", "").casefold() == key), None)
+    from .jobs.strategy import company_key
+
+    def normalized(value: str) -> str:
+        return "".join(ch for ch in company_key(value) if ch.isalnum())
+
+    exact = [cid for cid, c in cs.items() if c.get("name", "").casefold() == key]
+    wanted = normalized(key)
+    matches = exact
+    if not matches and wanted:
+        for cid, company in cs.items():
+            aliases = company.get("aliases")
+            names = [cid, company.get("name", ""), *(aliases if isinstance(aliases, list) else [])]
+            if any(isinstance(v, str) and normalized(v) == wanted for v in names):
+                matches.append(cid)
+    if len(matches) > 1:
+        raise ValueError(f"Ambiguous company. Choose an id from {', '.join(sorted(matches))}")
+    return cs[matches[0]] if matches else None
 
 
 def patterns(min_share: float = 0.4) -> dict[str, Any]:
@@ -166,6 +182,7 @@ def loop_for(company: str, seniority: int = 3) -> dict[str, Any]:
         "values": [],
         "sources": [],
         "ai_shared": patterns()["ai_shared_patterns"],
+        "checked": None,
     }
 
 
@@ -187,10 +204,15 @@ def render(info: dict[str, Any], with_sources: bool = True) -> str:
 
     lines = [f"# Interview loop: {info['company']}", ""]
     if not info["known"]:
-        lines += ["No sourced loop for this company yet: this is the shared default for the level, built from the steps most sourced companies use (see `careerbrew interview-patterns`). Run the company-research skill to add one.", ""]
+        lines += [
+            "No sourced loop for this company yet: this is the shared default for the level, built from the steps most sourced companies use (see `careerbrew interview-patterns`). Run the careerbrew-company-research skill to add one.",
+            "",
+        ]
     elif missing_rounds(info):
         kinds = " or ".join(missing_rounds(info))
         lines += [f"Partial loop: the sources name no {kinds} round. Your study plan keeps {kinds} practice from the shared default loop.", ""]
+    if info.get("checked"):
+        lines += [f"Loop checked: {info['checked']}", ""]
     if info.get("remote_policy"):
         lines.append(f"Remote policy: {info['remote_policy'].get('text', '')}{cite(info['remote_policy'].get('sources', []))}")
     if info.get("local_presence"):
@@ -210,8 +232,8 @@ def render(info: dict[str, Any], with_sources: bool = True) -> str:
             lines.append(f"At {info['company']}: {st['company_notes']}{cite(st.get('company_sources', []))}")
         if st.get("evaluated"):
             lines.append("They evaluate: " + " ".join(e.rstrip(".") + "." for e in st["evaluated"]))
-        lines += [f"- Tip: {t['text']}" for t in st.get("tips", [])]
-        lines += [f"- Avoid: {t['text']}" for t in st.get("traps", [])]
+        lines += [f"- Tip: {t['text']}{cite(t.get('sources', []))}" for t in st.get("tips", [])]
+        lines += [f"- Avoid: {t['text']}{cite(t.get('sources', []))}" for t in st.get("traps", [])]
     if info.get("company_tips"):
         lines += ["", "## Company tips"]
         lines += [f"- {t['text']}{cite(t.get('sources', []))}" for t in info["company_tips"]]

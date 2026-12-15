@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Local gate: the merge check of one pull request, run on the owner's Mac (issue #885).
+# Local gate: an optional full gate of one pull request on the owner's Mac (issue #885).
+# It is not the merge check: the hosted `local-gate` check is (docs/ci.md). This posts
+# its own `mac-gate` status, so a Mac result shows before the merge without a hosted Mac.
 #   scripts/local-gate.sh [--no-post] <pr>
 #
 # 1. Read the PR with gh. Refuse it (exit 2, no status posted) when it is not open,
@@ -8,7 +10,7 @@
 #    merge ref does. A conflict posts `failure` ("conflicts with <base>").
 # 3. Post `pending`, then run scripts/setup.sh and the full scripts/check.sh there,
 #    through heavy-run (the Mac-wide queue).
-# 4. Post `success` or `failure` on the head sha, context `local-gate`. The
+# 4. Post `success` or `failure` on the head sha, context `mac-gate`. The
 #    description holds the gate's summary line (a step name, never a log line).
 #    If the head moved during the run, the result still goes on the gated sha and
 #    the script exits 3: the new head needs its own run.
@@ -19,7 +21,7 @@
 # --no-post runs everything but posts no status. Never pushes or merges.
 # Exit: 0 passed, 1 failed, 2 refused, 3 passed or failed but the head moved, 130 stopped.
 # The last line is one summary: "local-gate: <verdict>: ...". Logs: .metrics/local-gate/<stamp>/.
-# Settings (env): LOCAL_GATE_REMOTE (origin), LOCAL_GATE_CONTEXT (local-gate),
+# Settings (env): LOCAL_GATE_REMOTE (origin), LOCAL_GATE_CONTEXT (mac-gate),
 # LOCAL_GATE_SCRATCH (the folder that holds the scratch worktree),
 # LOCAL_GATE_E2E_PORT (8898, so a worker's own Playwright port never leaks in).
 set -uo pipefail
@@ -40,7 +42,7 @@ for a in "$@"; do
   esac
 done
 remote="${LOCAL_GATE_REMOTE:-origin}"
-context="${LOCAL_GATE_CONTEXT:-local-gate}"
+context="${LOCAL_GATE_CONTEXT:-mac-gate}"
 logdir=".metrics/local-gate/$(date -u +%Y%m%dT%H%M%SZ)-$$"
 mkdir -p "$logdir"
 summary() { echo "local-gate: $1 ($(( $(date +%s) - start_s )) s; logs: $logdir)"; }

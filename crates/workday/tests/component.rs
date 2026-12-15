@@ -139,6 +139,13 @@ fn canonical_unicode_write_readiness_privacy_and_lock_controls() {
         vec!["/c"]
     );
 
+    let mut pr = json!({"pr_state": "ready", "has_handoff": true});
+    assert_eq!(work_session::attention(&pr), "soon");
+    pr["pr_state"] = json!("merged");
+    assert_eq!(work_session::attention(&pr), "done");
+    pr["has_handoff"] = json!(false);
+    assert_eq!(work_session::attention(&pr), "soon");
+
     let raw = json!({
         "id": "sess-a", "project": "billing", "day": "2026-11-02", "started": "2026-11-02T09:00:00+00:00",
         "ended": "", "state": "live", "questions": 1, "has_handoff": false, "wrap_requested_at": "", "handoff_at": "",

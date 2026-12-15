@@ -2,8 +2,8 @@
 # careerbrew/hooks/block-local-tests.sh
 #
 # Hook: block-local-tests. Event: PreToolUse on Bash. Verdict: block (exit 2).
-# Source rule: AGENTS.md "Rules" 1: a PR merges on the `local-gate` status,
-# which only scripts/local-gate.sh posts, so no other test run starts here.
+# Source rule: AGENTS.md "Rules" 1: hosted checks are the gate, so tests do
+# not run on this machine.
 #
 # Blocks a local test run inside a careerbrew checkout: pytest (also through
 # python -m, uv run, uvx), cargo test, cargo nextest, scripts/check.sh,
@@ -11,8 +11,8 @@
 # tests/e2e/*.sh, evals/run.sh, npm test, npm run test* and visual*, vitest,
 # playwright test, node --test and bun test. Also when started by heavy-run,
 # xargs, find -exec, npx, npm exec, pnpm dlx, yarn, bunx, bash -c or eval.
-# Allowed: scripts/local-gate.sh <pr> (also through heavy-run: it runs the full
-# gate on a scratch worktree and posts the `local-gate` status, issue #885),
+# Allowed: scripts/local-gate.sh <pr> (also through heavy-run: an optional full
+# gate of one PR in a scratch worktree that posts the `mac-gate` status, issue #885),
 # lint, format, typecheck, build, one hook's own .test.sh, and any
 # command outside a careerbrew checkout. A checkout is a folder (or a parent
 # of it) whose pyproject.toml says name = "careerbrew" and that holds
@@ -166,7 +166,7 @@ _is_test_run() {
   local word="${w[0]}" tool="${w[0]##*/}" a
   # Gate and story scripts, by their path in the repo.
   case "$word" in
-    # The one way to run the full gate here: a PR head, merged with its base, in a scratch worktree.
+    # An optional full gate of one PR: its head merged with its base, in a scratch worktree.
     *scripts/local-gate.sh) return 1 ;;
     *scripts/check.sh)
       # `scripts/check.sh inputs <step>` only prints a step's inputs.
@@ -332,14 +332,15 @@ done <<< "$stripped"
 for d in "${dirs[@]}"; do
   if _is_careerbrew_checkout "$d"; then
     cat >&2 <<'MSG'
-BLOCKED: careerbrew runs its tests only through the local gate of a pull request.
-Run lint, format or a type check while you work (`uv run ruff check .`,
-`uv run pyright`, `npm run typecheck`). Then push, open the PR, and run its gate:
+BLOCKED: careerbrew tests run on hosted CI only, not on this machine.
+Run lint, format or a type check locally (`uv run ruff check .`, `uv run pyright`,
+`npm run typecheck`). Then push the branch and read the hosted checks:
+  gh pr checks <pr> --watch
+  gh run view <run-id> --log-failed
+Optional Mac result for one PR (posts `mac-gate`, not a merge check):
   heavy-run scripts/local-gate.sh <pr>
-It merges the PR head with main in a scratch worktree, runs the full gate there,
-and posts the `local-gate` status.
 Opt-out: export CAREERBREW_ALLOW_LOCAL_TESTS=1 before the agent starts.
-See docs/ci.md ("The local gate").
+See docs/ci.md ("Tests run on hosted CI only").
 MSG
     exit 2
   fi

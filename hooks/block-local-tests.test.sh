@@ -41,7 +41,7 @@ for c in "pytest" "pytest tests/unit/test_x.py -q" "uv run pytest -q" "uv run --
   check 2 "$c"
 done
 
-# Issue #885: the local gate of one PR is the allowed full gate, also through heavy-run.
+# Issue #885: the optional Mac gate of one PR is allowed, also through heavy-run.
 for c in "scripts/local-gate.sh 12" "heavy-run scripts/local-gate.sh 12" "heavy-run --exclusive scripts/local-gate.sh 12" \
          "./scripts/local-gate.sh --no-post 12" "bash scripts/local-gate.sh 12" "scripts/local-gate.sh --help"; do
   check 0 "$c"
@@ -126,10 +126,10 @@ check 2 "CAREERBREW_ALLOW_LOCAL_TESTS=1 uv run pytest"
 check 2 "export CAREERBREW_ALLOW_LOCAL_TESTS=1; pytest"
 check 2 "env CAREERBREW_ALLOW_LOCAL_TESTS=1 scripts/check.sh fast"
 
-# The block message names the local gate command, its status and the opt-out.
+# The block message names hosted CI, gh pr checks, the optional Mac gate and the opt-out.
 msg=$(python3 -c 'import json; print(json.dumps({"tool_input":{"command":"pytest"}}))' \
   | (cd "$CHECKOUT" && bash "$SCRIPT" 2>&1 >/dev/null))
-for want in "heavy-run scripts/local-gate.sh <pr>" "local-gate" "CAREERBREW_ALLOW_LOCAL_TESTS=1"; do
+for want in "hosted CI" "gh pr checks <pr>" "heavy-run scripts/local-gate.sh <pr>" "CAREERBREW_ALLOW_LOCAL_TESTS=1"; do
   case "$msg" in *"$want"*) ;; *) echo "FAIL: block message lacks: $want"; FAIL=1 ;; esac
 done
 

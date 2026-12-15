@@ -1,11 +1,13 @@
 [package]
 name = "careerbrew-depvec"
+default-run = "careerbrew-depvec"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
 publish = false
 
 [dependencies]
+regex = "=1.13.2"
 fsrs = "=7.0.0"
 http = "=1.5.0"
 rlimit = "=0.11.0"

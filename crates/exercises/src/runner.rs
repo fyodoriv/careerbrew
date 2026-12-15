@@ -98,7 +98,7 @@ struct Finished {
 
 fn spawn_and_wait(
     language: &Language,
-    payload: &Value,
+    input: Vec<u8>,
     wall: u64,
     cpu: u64,
 ) -> Result<Option<Finished>, String> {
@@ -121,7 +121,6 @@ fn spawn_and_wait(
         command.pre_exec(move || set_limits(cpu));
     }
     let mut child = command.spawn().map_err(|_| "cannot start the runner")?;
-    let input = serde_json::to_vec(payload).map_err(|_| "cannot encode the payload")?;
     let mut stdin = child.stdin.take().ok_or("the runner has no stdin")?;
     let writer = std::thread::spawn(move || {
         let _ = stdin.write_all(&input);
@@ -184,7 +183,8 @@ pub fn child(
 ) -> Result<Value, String> {
     let wall = wall.unwrap_or(decide::WALL_SECONDS);
     let cpu = cpu.unwrap_or(decide::CPU_SECONDS);
-    let Some(done) = spawn_and_wait(language, payload, wall, cpu)? else {
+    let input = serde_json::to_vec(payload).map_err(|_| "cannot encode the payload")?;
+    let Some(done) = spawn_and_wait(language, input, wall, cpu)? else {
         let error = format!(
             "time limit: the code ran longer than {wall} s (an infinite loop, or too slow)"
         );
@@ -396,4 +396,68 @@ pub fn validate(language: &Language, ex: &Value) -> Result<Vec<String>, String> 
         }
     }
     Ok(problems)
+}
+
+/// Only explicit Python practice selects this adapter. The normal curriculum
+/// gate has no interpreter dependency. Use the same isolated interpreter
+/// program as the teaching examples while the old CLI is still supported.
+pub struct PythonPractice {
+    pub interpreter: PathBuf,
+}
+
+impl PythonPractice {
+    pub fn run(&self, exercise: &Value, code: &str) -> Result<Value, String> {
+        let harness = include_str!("../../../src/careerbrew/tutor/exercises.py")
+            .split_once("HARNESS = r\"\"\"")
+            .and_then(|(_, rest)| rest.split_once("\"\"\""))
+            .map(|(body, _)| body)
+            .ok_or("missing practice harness")?;
+        let language = Language {
+            program: self.interpreter.clone(),
+            args: vec!["-I".into(), "-c".into(), harness.into()],
+        };
+        run(&language, exercise, code, true)
+    }
+
+    fn readability(&self, code: &str) -> Option<Vec<String>> {
+        let language = Language {
+            program: self.interpreter.clone(),
+            args: [
+                "-I",
+                "-m",
+                "ruff",
+                "check",
+                "--no-cache",
+                "--select",
+                "E,F,B,SIM,C4",
+                "--ignore",
+                "E501",
+                "--output-format",
+                "json",
+                "-",
+            ]
+            .map(String::from)
+            .into(),
+        };
+        let done =
+            spawn_and_wait(&language, code.as_bytes().to_vec(), 20, decide::CPU_SECONDS).ok()??;
+        let rows: Vec<Value> = serde_json::from_str(&done.stdout).ok()?;
+        let mut codes: Vec<_> = rows
+            .iter()
+            .filter_map(|r| r["code"].as_str().map(String::from))
+            .collect();
+        codes.sort();
+        codes.dedup();
+        Some(codes)
+    }
+
+    pub fn grade(&self, exercise: &Value, code: &str, outcome: &Value) -> Value {
+        let grade = decide::grade(exercise, outcome, &[]);
+        if grade["correct"] == true {
+            if let Some(codes) = self.readability(code).filter(|codes| !codes.is_empty()) {
+                return decide::grade(exercise, outcome, &codes);
+            }
+        }
+        grade
+    }
 }

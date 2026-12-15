@@ -1,0 +1,2 @@
+tests/unit/test_issue_425.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/unit/test_feed_analysis_reference_successor.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

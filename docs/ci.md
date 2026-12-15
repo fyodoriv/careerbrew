@@ -1,26 +1,44 @@
 # Hosted checks (CI)
 
-**The `local-gate` status is the merge gate** (issue #885, owner decision
-2026-12-14). `scripts/local-gate.sh <pr>` runs the full gate for a pull
-request head on the owner's Mac and posts that commit status. Branch
-protection on `main` requires only `local-gate`. See "The local gate" below.
+Every pull request and every push to `main` runs the gate on clean GitHub
+runners ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
+**The hosted checks are the merge gate.** A pull request merges when
+they are green. Nobody waits for a full gate on their own machine.
 
-A pull request also runs two cheap hosted checks: `lint (ubuntu-24.04)` (the
-leak scan, ruff format and ruff lint) and `public-readiness`. They take
-minutes and use no macOS runner. GitHub allowed this account about one hosted
-job at a time in December 2026, and careerbrew used most of the free hosted
-time, so a pull request no longer waits for the hosted full gate.
+PRs use Linux only. The required check is called `local-gate` for compatibility
+with branch protection. GitHub Actions runs it. It requires public readiness
+and the six Linux parts. A failed readiness check stops the matrix.
 
-The full hosted gate ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml))
-runs on every push to `main`, nightly (04:23 UTC) and by hand
-(`gh workflow run ci.yml --ref <branch>`). It runs the six Linux parts and the
-four macOS parts. A local result that differs from the hosted one therefore
-shows within a day. A failed part fails the push workflow that
-`scripts/hosted-gate.sh` checks for the current `main` tip, and
-`release-on-need` releases only after a green push run. For a change to
-macOS-specific behavior, start the full matrix on the branch before the
-merge. Each push has its own run. Manual runs share the branch group with PR
-runs, so a newer run replaces an older one. Nightly runs have a separate group.
+For a PR that only changes Markdown under `docs/` or the root README,
+CONTRIBUTING, RECURRING or INSTALL Markdown files, readiness also runs the
+documentation, source, story, leak, secret, task and merge checks. Only then
+can the matrix be skipped. The filter reads the entire NUL-separated diff
+from the event base to the tested merge, including both sides of a rename.
+An empty diff runs everything. A missing decision fails the gate.
+
+Only main pushes, nightly runs (04:23 UTC) and manual runs use the full
+four-part macOS matrix, including Darwin resource accounting. These runs
+also run full Linux checks. A macOS failure fails the main push workflow.
+Use `gh workflow run ci.yml --ref <branch>` to investigate Darwin behavior.
+A new PR push cancels the previous run for that PR number. Changing draft
+status does not repeat checks. Manual runs cannot cancel PR checks.
+
+## Native exercise and card checks
+
+Run `cargo run --locked --quiet --bin exercise-reference-runner -- --check`
+from the repository root to validate the public curriculum. The command
+returns an error if it cannot read the catalog or any check fails. The gate reads
+the YAML tests, comparison modes and scale sizes. Each reference runs in a
+fresh child with CPU, memory and wall limits. Add a Rust reference and a
+typed generator for each new scaled exercise. The Python examples remain
+available for practice. The gate does not evaluate their source strings.
+
+Run `cargo run --locked --quiet --bin check-card-code` to parse fenced
+examples. Ruff parses Python and Oxc parses JavaScript and TypeScript,
+including multi-file examples. A script can redeclare a function. The
+Python card checker also rejects duplicate parameters and misplaced
+returns, breaks and continues. It does not run the Python compiler.
+
 
 ## Local gate queue
 
@@ -34,10 +52,8 @@ The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
 
 | Check | Runner | Commands |
 |---|---|---|
-| `local-gate` | the owner's Mac | a commit status, not a workflow: `scripts/local-gate.sh <pr>` posts it on a PR head after the full gate ran on that head merged with `main` (see "The local gate"). The only check that `main` requires |
-| `lint (ubuntu-24.04)` | `ubuntu-24.04` | pull requests only: `scripts/leak-check.sh`, `ruff format --check`, `ruff check` |
-| `gate (ubuntu-24.04)` | `ubuntu-24.04` | push, nightly and manual runs: green when all six parts of the Linux gate passed (see "Parallel parts") |
-| `gate (macos-15)` | `ubuntu-24.04` | push, nightly and manual runs: green when all four macOS parts passed |
+| `local-gate` | `ubuntu-24.04` | checks the selected Linux jobs and PR readiness |
+| `gate (macos-15)` | `ubuntu-24.04` | aggregates all four macOS parts outside PRs |
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
 | `release-on-need` | `ubuntu-24.04` | after a green `CI` or `public-readiness` run on `main` (or manual dispatch): tags `vX.Y.Z` and publishes a GitHub Release when a `feat`/`fix`/`perf`/breaking commit landed since the last `v*` tag (see "Automatic releases") |
 
@@ -79,8 +95,8 @@ companion binaries its integration tests call. The local full gate runs
   `gh run view <run-id> --attempt <number> --log-failed`.
 - `tests/unit/test_gate_parts.py` fails when the parts do not run every gate
   step, when a package group or story shard is missing, or when a ready PR
-  could allocate a second macOS runner. Add a new gate step to one part in `ci.yml` (both lists).
-- The required checks `gate (ubuntu-24.04)` and `gate (macos-15)` are small
+  could allocate a macOS runner. Add a new gate step to one part in `ci.yml` (both lists).
+- The summary checks `local-gate` and `gate (macos-15)` are small
   jobs that wait for their OS's parts. Cancelling the workflow also cancels
   its summaries so the next branch run can start. A part that fails, is cancelled, or is skipped makes
   its OS's check red when that OS is required to run.
@@ -122,6 +138,11 @@ contributor runs.
 Both the gate parts and public-readiness retry a failed gitleaks download up to
 five times, waiting five seconds between attempts. This includes HTTP 618 errors.
 
+The gate and visual-picture jobs give each Chromium install ten minutes and
+retry once. On Linux, a timed-out install can leave apt updating package lists.
+Before the retry, the job waits up to two minutes for apt to release its lock.
+If apt still holds it, the wait step fails. The macOS retry starts immediately.
+
 The uv step pins the exact Python version, because the frozen HTTP reference
 of the Rust capture tests holds it in a `Server` header
 (`tests/unit/test_hosted_ci.py` keeps the two equal). The uv cache is off, so
@@ -141,18 +162,16 @@ cannot be cloned.
 
 The runners set `UNIT_JOBS=2` and `E2E_JOBS=2`: a standard runner has few CPUs.
 
-## Work with the merge checks
+## Work with the hosted checks
 
-1. While you work, run lint, format and type checks only (see "The local
-   gate" below for why tests do not run by hand here).
+1. While you work, run lint, format and type checks only. Tests run on
+   hosted CI only (see "Tests run on hosted CI only" below).
 2. Push when the change is reviewable. The pre-push hook takes seconds: it
    checks the push context, runs the leak scan, and runs gitleaks on every
    commit the push adds. It runs no test.
-3. Open the pull request. Then run its gate: `heavy-run scripts/local-gate.sh <pr>`.
-   It queues on the Mac-wide `heavy-run` lock, so start it in the background
-   and do other work.
-4. Merge when `gh pr checks <pr>` shows `local-gate`, `lint (ubuntu-24.04)`
-   and `public-readiness` green on the head sha.
+3. Open the pull request. Wait with `gh run watch <run-id> --interval 30` in
+   the background and do other work.
+4. Merge when `gh pr checks <pr>` shows the required check and all selected jobs green.
 
 The lesson of a change goes in the pull request body (Predicted / Observed /
 Lesson). Do not add a file to the learnings folder under `docs/`: the public
@@ -176,51 +195,33 @@ appear as one update. The timeout includes API calls and sleeps. Expiry
 exits with status 0. A rate limit prints a notice to stderr and delays the
 next poll by at least five minutes. Other read failures exit with status 1.
 
-## The local gate
+## Ignored xtask sources
 
-`scripts/local-gate.sh [--no-post] <pr>` is the merge check of one pull
-request (issue #885):
+Before commit, the hook checks for ignored, untracked Rust files under
+`xtask/src` and `xtask/tests`. A hosted checkout cannot see a file Git
+left behind. To run the same check by hand, use
+`scripts/check-xtask-sources.py` from the repository root.
 
-1. It reads the PR with `gh`. It refuses (exit 2, no status) a PR that is not
-   open, comes from a fork, or whose head moved while it was read. Code from a
-   fork never runs on the owner's Mac.
-2. It merges the PR head into its base branch in a new scratch worktree, as
-   GitHub's merge ref does. A conflict posts `failure`.
-3. It posts `pending`, then runs `scripts/setup.sh` and the full
-   `scripts/check.sh` there, through `heavy-run`.
-4. It posts `success` or `failure` on the head sha, context `local-gate`. The
-   description is check.sh's own summary line (`full gate passed` or
-   `step '<name>' failed`), the base sha and the minutes. No log line, test
-   output or secret reaches GitHub. Logs stay in `.metrics/local-gate/<stamp>/`.
-5. It removes the scratch worktree and the fetched ref, also after an error.
-   A run stopped after `pending` (Ctrl-C, a killed session) posts `error`,
-   so no status stays pending.
+For a new source file, add its printed `!/` line to the root
+`.gitignore`, then stage the rule and the source together. For a new
+subdirectory, follow the existing `xtask/src/bin` pattern: allow the
+directory, ignore its contents, then allow each intended source file.
 
-If the head moved during the run, the result still goes on the sha that was
-gated, and the script exits 3: the new head needs its own run. Exit codes: 0
-passed, 1 failed, 2 refused, 3 head moved, 130 stopped. `--no-post` runs the gate and
-posts nothing. Tests: `tests/unit/test_local_gate.py`.
-
-**Who may run it:** only on the owner's personal Mac, with a `gh` sign-in
-that can write commit statuses to the repository: the owner, the sprint
-coordinator, or a sprint worker for its own pull request. Never on a
-corporate machine, and never for a fork. A worker that runs it for its own
-PR may use `--no-post` and leave the post to the coordinator.
+## Tests run on hosted CI only
 
 The `hooks/block-local-tests.sh` hook (Claude Code PreToolUse on Bash,
-declared in `Agentfile.yaml`) lets `scripts/local-gate.sh` through, alone or
-through `heavy-run`. It blocks every other local test run in a careerbrew
+declared in `Agentfile.yaml`) blocks a local test run in a careerbrew
 checkout: pytest, cargo test or nextest, `scripts/check.sh`,
 `scripts/e2e.sh`, `scripts/batch-gate.sh`, `tests/e2e/*.sh`,
 `evals/run.sh`, and the web tests (`npm test`, `npm run visual*`, vitest,
 `playwright test`), also through heavy-run, xargs, npx, bash -c or eval.
-A test chained after the local gate (`scripts/local-gate.sh 12; pytest`) is
-still blocked. Lint, format, type checks and builds stay allowed.
+Lint, format, type checks and builds stay allowed. Read the result with
+`gh pr checks <pr> --watch` and `gh run view <run-id> --log-failed`.
 
-To run other tests by hand, export `CAREERBREW_ALLOW_LOCAL_TESTS=1` before
-the agent starts. Setting it inside a command does not work: the hook reads
-its own environment. The hook's own test is
-`bash hooks/block-local-tests.test.sh`
+When the hosted checks are unavailable, export
+`CAREERBREW_ALLOW_LOCAL_TESTS=1` before the agent starts. Setting it inside a
+command does not work: the hook reads its own environment. The hook's own
+test is `bash hooks/block-local-tests.test.sh`
 (`tests/unit/test_block_local_tests_hook.py` runs it in the gate).
 
 agentbrew keys a hook by its event, matcher and agents. A later layered
@@ -241,6 +242,35 @@ Only the first one is green. A green run for an older commit never counts.
 `CHECKUP_LOCAL_GATE=1 scripts/checkup.sh` runs the full gate on this machine
 instead.
 
+## The Mac gate (optional)
+
+`heavy-run scripts/local-gate.sh <pr>` runs the full gate for one pull request
+on the owner's Mac and posts the result as the `mac-gate` commit status on the
+PR head (issue #885). It is not a merge check: branch protection requires only
+the hosted `local-gate` check, and no branch rule names `mac-gate`. Use it to
+see a macOS result before the merge without a hosted macOS job.
+
+1. It reads the PR with `gh` and refuses (exit 2, no status) a fork, a PR that
+   is not open, or a head that moved while it was read.
+2. In a new scratch worktree it merges the PR head into its base, as GitHub's
+   merge ref does. A conflict posts `failure`.
+3. It posts `pending`, then runs `scripts/setup.sh` and the full
+   `scripts/check.sh` there, through heavy-run.
+4. It posts `success` or `failure` with the gate's summary line (a step name,
+   never a log line). If the head moved during the run, the result still goes
+   on the gated sha and the script exits 3.
+5. It removes the scratch worktree and the fetched ref, also on an error. A
+   run stopped after `pending` posts `error`.
+
+Exit codes: 0 passed, 1 failed, 2 refused, 3 head moved, 130 stopped.
+`--no-post` runs everything and posts nothing. Logs go to
+`.metrics/local-gate/<stamp>/`. The hook above lets this one command through,
+also under heavy-run, and nothing chained after it.
+
+Who may run it: only on the owner's personal Mac, with a `gh` sign-in that can
+write commit statuses: the owner, the sprint coordinator, or a sprint worker
+for its own pull request. Never on a corporate machine, and never for a fork.
+
 ## Automatic releases
 
 [`.github/workflows/release-on-need.yml`](../.github/workflows/release-on-need.yml)
@@ -254,9 +284,8 @@ notice:
 
 1. **Safe gate** (`scripts/release-on-need.py gate`): the `CI` push run on the
    head SHA succeeded, that SHA is still `origin/main`, and every required check
-   from branch protection (read live, defaulting to `gate (ubuntu-24.04)`,
-   `gate (macos-15)` and `public-readiness`; the PR-only `local-gate` status is
-   skipped, because a squash merge makes a new commit that never gets it) plus every other check run on that
+   from branch protection (read live, defaulting to `local-gate`,
+   `gate (macos-15)` and `public-readiness`) plus every other check run on that
    SHA completed with no failure or cancellation. A still-running check is polled
    for up to 3 minutes, so a late `public-readiness` run still releases.
 2. **Need gate** (`scripts/release-on-need.py plan`): since the highest reachable
@@ -303,7 +332,7 @@ still runs the repo's own privacy scan (`scripts/leak-check.sh`) and gitleaks.
 
 ## Approved pictures on the Linux runner
 
-`gate (ubuntu-24.04)` compares every screen of the visual tests (US-75) with
+`local-gate` compares every screen of the visual tests (US-75) with
 its `*-linux.png` picture, with no pixel of slack (`maxDiffPixels: 0`). The
 workflow sets `CAREERBREW_VISUAL_PICTURES=hosted` for that. The pictures are
 drawn on the same runner image, so the same fonts draw and compare. They are
@@ -418,6 +447,13 @@ a macOS minute on a private repository is billed as 10.
 
 ## Dependency caches
 
+For #911, cache locked Cargo crate downloads and uv dependencies. Run
+Chromium setup only for e2e shards. Link the restored uv cache to its default
+path because the offline Rust bootstrap clears the environment. Never restore build outputs or a test
+verdict. The measurements below predate this change. They compared npm
+plus uv and a compiled Rust cache. Recheck the smaller caches separately.
+
+
 Measured on 2026-11-16 with `workflow_dispatch` runs of `ci.yml`: a warm arm
 (caches on) and a cold arm (caches off). Each number is the mean seconds per
 run, ± one standard deviation, summed over the 4 parts of one OS. A cache's
@@ -446,7 +482,7 @@ Limits of this measurement:
 - The ubuntu uv + npm and Playwright warm rows leave out run 43992355392: its
   e2e-2 part failed at gitleaks and skipped those steps, so its sums were partial.
 - The ubuntu Rust warm row leaves out run 43992362019: its native gate failed
-  early at the Python `exercises` step, not at a Rust step.
+  early at the then-Python `exercises` step, not at a Rust step.
 - Some other warm runs failed on steps that were not timed. Their timed steps count.
 - Whether each warm restore was a hit or a miss was not recorded.
 - The arms were not interleaved: all warm runs started first, the cold runs
@@ -456,8 +492,7 @@ Re-measure:
 
 1. On a branch, restore what a cache needs:
    - Playwright: nothing; `-f cold=true` skips its cache step.
-   - uv: `enable-cache: true` on setup-uv, and the guarded step that links
-     `$UV_CACHE_DIR` to `~/.cache/uv` (it exits early when `UV_CACHE_DIR` is empty).
+   - uv and Cargo downloads: `-f cold=true` skips both in gate-part.
    - npm: `cache: npm` and `cache-dependency-path: web/package-lock.json` on setup-node.
    - Rust: the trial step "Cache Rust build (trial)" in `gate-part.yml` at
      commit f3441ceff5fd, the head of warm run 43992340679
@@ -567,33 +602,10 @@ compare with the time from the first `Running` line to the last
 
 ## Branch rule on `main`
 
-`main` requires one check: the `local-gate` commit status. The owner approved
-this rule on 2026-12-14 (issue #885); from 2026-11-13 it required the three
-hosted checks. This call sets it (an administrator of the repository runs it):
-
-```bash
-gh api -X PUT repos/{owner}/{repo}/branches/main/protection --input - <<'JSON'
-{
-  "required_status_checks": {
-    "strict": false,
-    "checks": [
-      {"context": "local-gate"}
-    ]
-  },
-  "enforce_admins": false,
-  "required_pull_request_reviews": null,
-  "restrictions": null,
-  "allow_force_pushes": false,
-  "allow_deletions": false
-}
-JSON
-```
-
-- Read it: `gh api repos/{owner}/{repo}/branches/main/protection --jq '.required_status_checks.checks[].context'`.
-- Remove it: `gh api -X DELETE repos/{owner}/{repo}/branches/main/protection`.
-- `enforce_admins` is `false`, so the owner can still merge when GitHub itself
-  is down. Agents never use that path: a red check is read and fixed.
-- If a check name changes in a workflow, change it here in the same pull request.
+On 2026-12-14 GitHub listed only `local-gate` as required. Verify with
+`gh api repos/{owner}/{repo}/branches/main/protection/required_status_checks --jq .contexts`.
+Keep this check on every PR, including docs-only changes. The release
+workflow still checks the main push and all reported jobs.
 
 ## Action updates
 
@@ -608,11 +620,34 @@ Get the commit of a release tag, then replace the SHA and the comment:
 gh api repos/<owner>/<action>/commits/<tag> --jq .sha
 ```
 
-## Runner allocation experiment (2026-12-12)
+## Runner allocation experiment (2026-12-12, superseded by #911)
 
 - Hypothesis: one focused Darwin resource-accounting smoke test per ready PR reduces macOS demand by 75%. Running the Linux Rust package groups concurrently reduces Linux gate wall time by at least 10%.
 - Measurement: use `gh api --paginate repos/{owner}/{repo}/actions/runs/<id>/jobs`. Count started jobs with a macOS runner label. Measure elapsed time from the earliest Linux matrix part start to completion of the Linux gate.
 - Success: one macOS runner on ready PRs, zero on drafts, all four parts on main pushes, nightly and manual runs, and Linux at or below 48m 47s.
 - Pivot: correct any runner count or missing check before delivery. Revisit Linux grouping if the first comparable green run exceeds 48m 47s.
 - Anchor: baseline PR run `48939121131` (inspect with `gh run view 48939121131`) used four macOS jobs. Linux took 54m 13s. Linux Rust tests spent about 28 minutes before the xtask package and 17 minutes in xtask.
-- Superseded on 2026-12-14 (issue #885): pull requests run no macOS job and no full gate; the `local-gate` status replaced them.
+
+## PR runner time experiment (#911)
+
+- **Hypothesis**: Faster PR feedback. How much runner time does each push use? Removing duplicate setup and routing prose changes separately should cut median job-minutes per push by 30%.
+- **Measurement**: `python3 scripts/ci-minutes.py --before 2026-12-15T03:39:50Z` and `python3 scripts/ci-minutes.py --after MERGE_TIME` over 20 completed PR pushes per window. Include cancellations.
+- **Success**: At least 30% below the 97.175 job-minute baseline with all tests retained.
+- **Pivot**: Below 10% savings, report the expensive jobs and stop. Reject any loss of test coverage.
+- **Anchor**: GitHub Actions (2026), `gh run view 49446322845 --json jobs`, job start and end times.
+
+Replace MERGE_TIME with the UTC merge timestamp. Run the second command
+once the first 20 pushes finish, within 200 PR workflow runs. The baseline
+uses the last 20 completed pushes as of the snapshot, including cancelled
+work. Group each branch and head SHA once, summing repeat events. Count
+jobs with steps, excluding skips. Sum elapsed job seconds before dividing
+by 60. Queue time and manual measurements are outside this metric.
+
+| Workflow | Median jobs before | Median minutes before | Scheduled jobs after (code / docs) |
+|---|---:|---:|---:|
+| CI | 8 | 96.417 | 8 / 2 |
+| public-readiness | 1 | 0.750 | 0 / 0 (included in CI) |
+
+The two workflow medians need not sum to the median per push. On a full
+ready PR without cancellations the count drops from 10 to 8. The six
+Linux parts remain. The old macOS smoke and its summary no longer run.

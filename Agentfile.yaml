@@ -32,7 +32,7 @@ mcp:
 commands:
   - ./commands
 
-# Only scripts/local-gate.sh runs tests here (docs/ci.md, "The local gate"). agentbrew copies the command as is,
+# Tests run on hosted CI only (docs/ci.md). agentbrew copies the command as is,
 # so it names the main checkout's stable path; the hook itself checks that the
 # command runs inside a careerbrew checkout. A missing file does nothing.
 hooks:

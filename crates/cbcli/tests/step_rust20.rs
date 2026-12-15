@@ -542,6 +542,12 @@ fn drill_next_matches_python() {
     assert_same(&empty, &["drill", "next"], true, "drill.next empty");
     assert_same(
         &empty,
+        &["drill", "next", "--item", "sd-staff-feed-1-worked"],
+        true,
+        "week one staff worked example",
+    );
+    assert_same(
+        &empty,
         &["drill", "next", "--json"],
         true,
         "drill.next empty json",
@@ -1622,4 +1628,15 @@ fn cards_grade_refuses_what_python_must_run() {
         &["cards", "grade", PUBLIC_ID, "good"],
         "cards.grade terms",
     );
+}
+
+#[test]
+fn cards_grade_uses_configured_day_across_utc_midnight() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "grade-local",
+        cli: SEED,
+        files: &[PLAIN, ("settings.yaml", "timezone: Pacific/Kiritimati\n")],
+    });
+    first_grade_matches(&home, "again");
 }

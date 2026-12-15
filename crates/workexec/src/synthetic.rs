@@ -1,6 +1,6 @@
 //! Synthetic rust-16 differential workload over native component functions.
-//! It mirrors `tests/oracles/rust16.py` step for step. Every clock, runner,
-//! plan and live-feed result is supplied; no real command or watcher runs.
+//! It mirrors `tests/oracles/rust16.py` with supplied plans, clocks and live
+//! results. Only fixed synthetic commands run in the self-rearming case.
 
 use crate::{
     cron_check, day_data, day_relative, end, error, gate, parse_iso, timing, typed, watch,
@@ -513,7 +513,7 @@ fn pass(
     };
     watch::run_pass_inner(
         root,
-        &inputs,
+        || Ok(inputs),
         &mut || clock.next(),
         &mut |command, seconds| runner.run(command, seconds),
         restart,
@@ -584,6 +584,37 @@ fn loop_pass(base: &Path) -> Result<Value> {
     );
     out.insert("calls".into(), json!(runner.calls));
     out.insert("status".into(), watch::status(root)?);
+    // End the loop from its first sleep. The next pass must see the end
+    // marker before asking for inputs or starting another child.
+    let cycles = [
+        json!({"step": "/marker", "from": "settings", "cycle": r#"/bin/sh -c 'echo SYNTHCANARY; echo SYNTHCANARY >&2; test "$CAREERBREW_WATCH_PHASE" = skip'"#}),
+        json!({"step": "/error", "from": "settings", "cycle": "/bin/sh -c 'exit 4'"}),
+    ];
+    let mut sleeps = Vec::new();
+    let count = watch::run(
+        root,
+        || {
+            Ok(watch::PassInputs {
+                steps: &cycles,
+                live: json!({"status": "ok"}),
+            })
+        },
+        &mut || clock.next(),
+        |seconds| {
+            sleeps.push(seconds);
+            watch::end_loops(root)?;
+            Ok(())
+        },
+        Some(2),
+    )?;
+    let after = watch::status(root)?;
+    out.insert(
+        "loop_run".into(),
+        json!({
+            "passes": count, "sleeps": sleeps, "last": after["last"], "ended": after["ended"],
+            "verify": gate::run_verify("/bin/sh -c 'exit 7'"),
+        }),
+    );
     Ok(Value::Object(out))
 }
 

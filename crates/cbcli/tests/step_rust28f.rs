@@ -35,6 +35,7 @@ const APPS: (&str, &str) = (
      {\"company\": \"Example Org\", \"tier\": \"target\", \"stage\": \"rejected\", \"at\": \"2026-10-30T09:00:00\"}\n\
      {\"company\": \"Old Corp\", \"tier\": \"dream\", \"stage\": \"onsite\", \"at\": \"2026-09-01T09:00:00+00:00\"}\n\
      {\"company\": \"\", \"stage\": \"applied\", \"at\": \"2026-10-09T09:00:00+00:00\"}\n\
+     {\"company\": \"a\", \"stage\": \"offer\", \"at\": \"2026-12-01T00:00:00Z\"}\n\
      {\"company\": \"No Date\", \"stage\": \"applied\"}\n",
 );
 
@@ -84,6 +85,11 @@ fn search_start_matches_python() {
     strict(NOW);
     let h = home("rust28f-start", &[ZONE, PLAIN]);
     same(&h, &["jobs", "search-start"], "search-start default");
+    refused(
+        &h,
+        &["jobs", "search-start", "--baseline-funnel", "40,10,4,1"],
+        "an aggregate baseline is written by Python",
+    );
     same(
         &h,
         &[
@@ -106,10 +112,21 @@ fn search_start_matches_python() {
         &["jobs", "search-start", "--date", "2026-11-16"],
         "search-start keeps the baseline",
     );
+    // Issue 827: a baseline change alone keeps the start.
+    same(
+        &set,
+        &["jobs", "search-start", "--baseline-hours", "300"],
+        "search-start keeps the start",
+    );
     refused(
         &h,
         &["jobs", "search-start", "--date", "2026-02-30"],
         "search-start bad date",
+    );
+    refused(
+        &h,
+        &["jobs", "search-start", "--date", "2026-12-01"],
+        "future search start",
     );
     refused(
         &h,
@@ -148,6 +165,18 @@ fn hours_matches_python() {
         "hours fresh",
     );
     refused(&h, &["jobs", "hours", "17"], "hours over the range");
+    // Issue 767: a day before a set start prints a note, in Python.
+    let set = home("rust28f-hours-set", &[ZONE, PLAIN, SETTINGS]);
+    same(
+        &set,
+        &["jobs", "hours", "1", "--date", "2026-10-05"],
+        "hours on the start day",
+    );
+    refused(
+        &set,
+        &["jobs", "hours", "1", "--date", "2026-10-04"],
+        "hours before the start",
+    );
     refused(&h, &["jobs", "hours", "abc"], "hours not a number");
     refused(
         &h,
@@ -192,7 +221,7 @@ fn long_searches_cross_the_pivot_lines() {
             ),
             (
                 "jobs/search-hours.jsonl",
-                "{\"day\": \"2026-03-03\", \"hours\": 60}\n{\"day\": \"2026-04-03\", \"hours\": 10.125}\n",
+                "{\"day\": \"2026-03-03\", \"hours\": 15}\n{\"day\": \"2026-03-04\", \"hours\": 15}\n{\"day\": \"2026-03-05\", \"hours\": 15}\n{\"day\": \"2026-03-06\", \"hours\": 15}\n{\"day\": \"2026-04-03\", \"hours\": 10.125}\n",
             ),
         ],
     );
@@ -207,8 +236,13 @@ fn plan_matches_python() {
     same(&h, &["jobs", "plan", "--json"], "plan json set");
     same(
         &h,
-        &["jobs", "plan", "--json", "--start", "2026-12-07"],
+        &["jobs", "plan", "--json", "--start", "2026-11-23"],
         "plan json restart",
+    );
+    refused(
+        &h,
+        &["jobs", "plan", "--json", "--start", "2026-12-07"],
+        "future plan start",
     );
     refused(&h, &["jobs", "plan"], "plan run page");
     refused(
@@ -216,8 +250,27 @@ fn plan_matches_python() {
         &["jobs", "plan", "--json", "--start", "nope"],
         "plan bad start",
     );
+    let weighted = home(
+        "rust28f-plan-weighted",
+        &[
+            PLAIN,
+            SETTINGS,
+            ("settings.yaml", "jobs_weakest_first: [coding]"),
+        ],
+    );
+    refused(&weighted, &["jobs", "plan", "--json"], "weighted plan");
     let fresh = home("rust28f-plan-fresh", &[ZONE, PLAIN]);
-    same(&fresh, &["jobs", "plan", "--json"], "plan json fresh");
+    // Issue 764: with no start the plan is a preview that writes nothing, in Python.
+    refused(
+        &fresh,
+        &["jobs", "plan", "--json"],
+        "plan json fresh preview",
+    );
+    same(
+        &fresh,
+        &["jobs", "plan", "--json", "--start", "2026-11-30"],
+        "plan json fresh start",
+    );
     let tight = home(
         "rust28f-plan-cap",
         &[

@@ -40,11 +40,7 @@ SECTION_TITLES = {
     "other": "Other changes",
 }
 BLOCKING_CONCLUSIONS = frozenset({"failure", "cancelled", "timed_out", "action_required", "stale", "startup_failure"})
-DEFAULT_REQUIRED_CHECKS = ("gate (ubuntu-24.04)", "gate (macos-15)", "public-readiness")
-# Commit statuses posted only on a pull request head (scripts/local-gate.sh, issue #885). A
-# squash merge makes a new commit on main, so they never report there: skip them, or the
-# release would wait for a check that never comes.
-PR_ONLY_CONTEXTS = frozenset({"local-gate"})
+DEFAULT_REQUIRED_CHECKS = ("local-gate", "gate (macos-15)", "public-readiness")
 GIT_TIMEOUT_SECONDS = 120
 
 
@@ -240,7 +236,6 @@ def _required_checks(repo: str) -> tuple[str, ...]:
         names = tuple(str(item["context"]) for item in checks.get("checks", []) if item.get("context"))
         if not names:
             names = tuple(str(name) for name in checks.get("contexts", []))
-        names = tuple(name for name in names if name not in PR_ONLY_CONTEXTS)
         return names or DEFAULT_REQUIRED_CHECKS
     except (subprocess.CalledProcessError, KeyError, TypeError, ValueError):
         return DEFAULT_REQUIRED_CHECKS

@@ -1,4 +1,4 @@
-"""scripts/local-gate.sh: the full gate for one PR head on this machine, posted as the `local-gate` status (issue #885).
+"""scripts/local-gate.sh: the full gate for one PR head on this machine, posted as the `mac-gate` status (issue #885).
 
 Each test runs the real script in a tiny repo cloned from a local bare "origin", with stub
 scripts/check.sh and scripts/setup.sh in the PR trees, and a stub `gh` and `heavy-run` first on
@@ -162,7 +162,7 @@ def test_a_passing_head_gets_pending_then_success_on_its_sha(g):
     posts = g.statuses()
     assert [p["state"] for p in posts] == ["pending", "success"]
     assert {p["path"] for p in posts} == {f"repos/owner/repo/statuses/{sha}"}
-    assert {p["context"] for p in posts} == {"local-gate"}
+    assert {p["context"] for p in posts} == {"mac-gate"}
     assert posts[-1]["description"].startswith("full gate passed on main ")
     assert all(len(p["description"]) <= 140 for p in posts)
     # The gate ran once, on main merged with the PR head, through the Mac-wide queue.
