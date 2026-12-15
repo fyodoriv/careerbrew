@@ -314,7 +314,19 @@ def mode_file(name: str) -> Path:
 # The kinds are tried in this order, so `Acme — Staff Engineer - Platform` keeps the role's own hyphen.
 _HEADS = tuple(re.compile(rf"^#\s+(?:[^:\n—–]*:\s*)?(.+?)\s+{sep}\s+(.+?)\s*$") for sep in ("[—–]", "--", "-"))
 _FIELD = re.compile(r"^\*\*(Date|URL|Score|Decision):\*\*\s*(.+?)\s*$")
-_SCORE = re.compile(r"(\d+(?:\.\d+)?)\s*/\s*5")
+# A dot or a comma is the decimal mark: career-ops writes `4,2/5` in its nl, de and fr modes (issue 832).
+# The score starts the value, so `pending — compare with 3/5` and `-1/5` are no score, and `4.2/50` is
+# not out of 5 (issue 834). Full-width digits and marks read as ASCII, as career-ops's `parseScore` does.
+_SCORE = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*/\s*5(?![.,]?\d)")
+_FULLWIDTH = str.maketrans({**{chr(0xFF10 + i): str(i) for i in range(10)}, "\uff0e": ".", "\uff0c": ","})
+
+
+def _score(value: object) -> float | None:
+    """Pure: the score out of 5 in a report line or tracker cell, or None when it has none.
+    Only 0 to 5 counts: career-ops reads any other value as no score (issue 834)."""
+    s = _SCORE.match(str(value).translate(_FULLWIDTH).replace("**", ""))
+    score = float(s.group(1).replace(",", ".")) if s else None
+    return score if score is not None and 0 <= score <= 5 else None
 
 
 def report_id(value: str) -> str:
@@ -340,8 +352,7 @@ def parse_report(name: str, text: str) -> dict[str, Any] | None:
         elif f := _FIELD.match(line):
             key, value = f.group(1).lower(), f.group(2)
             if key == "score":
-                s = _SCORE.search(value)
-                row["score"] = float(s.group(1)) if s else None
+                row["score"] = _score(value)
             else:
                 row[key] = value
     # The report can quote the job description before its final Machine Summary.
@@ -408,8 +419,7 @@ def parse_tracker(text: str) -> list[dict[str, Any]]:
         if not str(row.get("num", "")).strip().lstrip("#").isdigit():
             continue
         row["num"] = report_id(row["num"])
-        s = _SCORE.search(str(row.get("score", "")))
-        row["score"] = float(s.group(1)) if s else None
+        row["score"] = _score(row.get("score", ""))
         out.append(row)
     return out
 

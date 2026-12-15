@@ -75,6 +75,15 @@ hyphen inside a role stays in the role. A report with no company is left
 out of `jobs strategy` and `jobs choose`. Code: `career_ops.parse_report`.
 Tests: `tests/unit/test_issue_833.py` (every heading in the pin).
 
+A score is read as career-ops wrote it, in any of its languages: `4.2/5` and
+`4,2/5` (the nl, de and fr spelling) are both 4.2. A report or tracker score
+with no `N/5` reads as no score. The strategy's Want is the score times 20
+(issue 832). The score must start the value and lie from 0 to 5: `6/5`,
+`-1/5`, `4.2/50` and `pending, compare with 3/5` read as no score, so the job
+is not ranked (issue 834). Full-width digits read as ASCII, as in career-ops.
+Code: `career_ops._score`. Tests: `tests/unit/test_career_ops.py`,
+`tests/unit/test_issue_834.py`.
+
 ## First install and language prompts
 
 Install Git and Node (which includes npm) before running `careerbrew ops install`.
