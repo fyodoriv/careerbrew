@@ -5,6 +5,12 @@ to Claude Code and ChatGPT Work/Codex. CLI actions and the web Actions view use
 the existing parser-generated action catalogue; no extra action list is maintained.
 Use `careerbrew actions --json` for arguments and terminal-only reasons.
 
+Find each repo-owned command and skill by workflow in the [feature inventory](feature-inventory.md).
+
+Run `careerbrew where` to locate workflow sources from any working directory.
+Both the shell launcher and the checkout’s virtual-environment executable print
+the absolute checkout path on one line.
+
 Work steps resolve the owning checkout's declared command files and skill
 directories before host mirrors. The lookup keeps exact-file selection and
 checks ownership again before reading. A plugin step stays within its declared

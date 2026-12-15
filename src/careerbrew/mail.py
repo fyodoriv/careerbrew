@@ -61,7 +61,7 @@ def graph(acc: dict[str, Any], days: int) -> list[Message]:
     tok = msauth.bearer(acc)
     since = _since(days).strftime("%Y-%m-%dT%H:%M:%SZ")
     api = acc.get("api", "https://graph.microsoft.com/v1.0").rstrip("/")
-    url = f"{api}/me/messages?$select=id,internetMessageId,from,subject,receivedDateTime&$top=100&$orderby=receivedDateTime%20desc&$filter=receivedDateTime%20ge%20{since}"
+    url = f"{api}/me/mailFolders/inbox/messages?$select=id,internetMessageId,from,subject,receivedDateTime&$top=100&$orderby=receivedDateTime%20desc&$filter=receivedDateTime%20ge%20{since}"
     data = connectors.http_json(url, {"Authorization": f"Bearer {tok}"})
     return [
         Message(m.get("internetMessageId") or m["id"], (((m.get("from") or {}).get("emailAddress") or {}).get("address") or "").lower(), m.get("subject") or "", m.get("receivedDateTime") or "", acc.get("name", "graph"))
@@ -75,15 +75,23 @@ def jmap(acc: dict[str, Any], days: int) -> list[Message]:
     session = connectors.http_json(acc.get("session_url", "https://api.fastmail.com/jmap/session"), hdr)
     account_id = session["primaryAccounts"]["urn:ietf:params:jmap:mail"]
     api_url = session["apiUrl"]
+    using = ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail"]
+    query = {"using": using, "methodCalls": [["Mailbox/query", {"accountId": account_id, "filter": {"role": "inbox"}}, "0"]]}
+    boxes = connectors.http_json(api_url, hdr, body=query)
+    ids = next((r[1]["ids"] for r in boxes["methodResponses"] if r[0] == "Mailbox/query"), [])
+    if len(ids) != 1:
+        raise RuntimeError("Cannot identify the inbox")
     req = {
-        "using": ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail"],
+        "using": using,
         "methodCalls": [
-            ["Email/query", {"accountId": account_id, "filter": {"after": _since(days).strftime("%Y-%m-%dT%H:%M:%SZ")}, "sort": [{"property": "receivedAt", "isAscending": False}], "limit": 100}, "0"],
+            ["Email/query", {"accountId": account_id, "filter": {"inMailbox": ids[0], "after": _since(days).strftime("%Y-%m-%dT%H:%M:%SZ")}, "sort": [{"property": "receivedAt", "isAscending": False}], "limit": 100}, "0"],
             ["Email/get", {"accountId": account_id, "#ids": {"resultOf": "0", "name": "Email/query", "path": "/ids"}, "properties": ["id", "messageId", "from", "subject", "receivedAt"]}, "1"],
         ],
     }
     resp = connectors.http_json(api_url, hdr, body=req)
-    got = next((r[1] for r in resp.get("methodResponses", []) if r[0] == "Email/get"), {"list": []})
+    got = next((r[1] for r in resp.get("methodResponses", []) if r[0] == "Email/get"), None)
+    if got is None:
+        raise RuntimeError("Inbox read failed")
     return [Message((m.get("messageId") or [m["id"]])[0], ((m.get("from") or [{}])[0].get("email") or "").lower(), m.get("subject") or "", m.get("receivedAt") or "", acc.get("name", "jmap")) for m in got.get("list", [])]
 
 
@@ -133,7 +141,7 @@ def imap(acc: dict[str, Any], days: int, factory: ImapFactory | None = None) -> 
 
 READERS = {"graph": graph, "jmap": jmap, "imap": imap}
 
-INTERVIEW = re.compile(r"\b(interview|phone screen|onsite|on-site|technical screen|recruiter|next steps|availability|offer|coding challenge|take[- ]home|assessment)\b", re.IGNORECASE)
+INTERVIEW = re.compile(r"\b(interview(?:s|ing)?|phone screen|onsite|on-site|technical screen|recruiter (?:call|screen|chat)|(?:job|employment) offer|offer letter|coding challenge|take[- ]home|assessment)\b", re.IGNORECASE)
 
 
 def fetch(days: int = 7) -> tuple[list[Message], list[str]]:
@@ -141,7 +149,8 @@ def fetch(days: int = 7) -> tuple[list[Message], list[str]]:
     errors: list[str] = []
     for acc in accounts():
         try:
-            out.extend(READERS[acc["kind"]](acc, days))
+            own = {address.lower() for address in acc.get("me", [])}
+            out.extend(m for m in READERS[acc["kind"]](acc, days) if m.sender not in own)
         except (OSError, KeyError, ValueError, RuntimeError, imaplib.IMAP4.error) as exc:
             errors.append(f"{acc.get('name', acc.get('kind'))}: {type(exc).__name__}")
             events.emit("mail.error", source_kind=str(acc.get("kind")), error=type(exc).__name__)
@@ -166,3 +175,10 @@ def classify(msgs: list[Message]) -> dict[str, list[Message]]:
         else:
             out["other"].append(m)
     return out
+
+
+def save_interviews(messages: list[Message]) -> None:
+    """Manual scans and the watcher share one inbox per data root."""
+    if messages:
+        rows = [{"id": m.id, "sender_domain": m.sender.split("@")[-1], "subject": m.subject, "received": m.received} for m in messages]
+        store.upsert_jsonl(paths.sub("jobs", "inbox.jsonl"), rows, ("sender_domain", "subject", "received"))

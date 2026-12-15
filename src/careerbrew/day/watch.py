@@ -231,20 +231,30 @@ def _src_memory(day) -> list[dict[str, Any]]:
     return []
 
 
-def _src_mail(day) -> list[dict[str, Any]]:
+def _mail_days(last_good: str | None, started: datetime) -> int:
+    if not last_good:
+        return 1
+    # Round up to whole days and overlap the boundary of an exact day.
+    return min(14, max(1, (started - datetime.fromisoformat(last_good)).days + 1))
+
+
+def _src_mail(day, *, days: int = 1, errors: list[str] | None = None) -> list[dict[str, Any]]:
     """Interview emails (metadata only). Job-hunt mail is never kept on a corporate machine."""
     from .. import machine, mail
 
     if not mail.accounts():
         return []
-    msgs, _errors = mail.fetch(days=1)
-    groups = mail.classify(msgs)
+    msgs, failed = mail.fetch(days=days)
+    if errors is not None:
+        errors.extend(failed)
     if machine.role() == "corporate":
         return []
-    rows = [{"id": f"mail:{store.digest(m.id)[:16]}", "at": m.received, "kind": "mail-interview", "title": m.subject, "source": "mail", "origin": "user"} for m in groups["interview"]]
-    if rows:
-        store.append_jsonl(paths.sub("jobs", "inbox.jsonl"), [{"id": m.id, "sender_domain": m.sender.split("@")[-1], "subject": m.subject, "received": m.received} for m in groups["interview"]])
-    return rows
+    interviews = mail.classify(msgs)["interview"]
+    if not interviews:
+        return []
+    seen = {row.get("id") for row in store.read_jsonl(paths.sub("jobs", "inbox.jsonl"))}
+    mail.save_interviews(interviews)
+    return [{"id": f"mail:{store.digest(m.id)[:16]}", "at": m.received, "kind": "mail-interview", "title": m.subject, "source": "mail", "origin": "user"} for m in interviews if m.id not in seen]
 
 
 def _src_changes(day) -> list[dict[str, Any]]:
@@ -324,19 +334,30 @@ def run_cycle() -> dict[str, Any]:
     for name, fn in SOURCES.items():
         if read_state().get("state") == "paused":
             break
-        last = (cursors.get(name) or {}).get("at")
+        previous = cursors.get(name) or {}
+        last = previous.get("at")
+        last_good = previous.get("last_good") or (last if previous.get("ok", True) else None)
         # The throttle cursors and cycle stats are the watcher's own, on the wall clock: they measure real elapsed time.
-        if last and name in MIN_GAP_S and (datetime.now() - datetime.fromisoformat(last)).total_seconds() < MIN_GAP_S[name]:
+        started = datetime.now()
+        if last and name in MIN_GAP_S and (started - datetime.fromisoformat(last)).total_seconds() < MIN_GAP_S[name]:
             continue
         try:
-            rows = fn(day)
+            failures: list[str] = []
+            rows = _src_mail(day, days=_mail_days(last_good, started), errors=failures) if fn is _src_mail else fn(day)
             n = results.append(rows, day)
             added += n
             if name == "mail":
                 new_mail = n
+                if failures:
+                    # Keep healthy accounts' rows but retry the same window for failed accounts.
+                    raise RuntimeError("Incomplete mail check")
             cursors[name] = {"at": datetime.now().isoformat(timespec="seconds"), "ok": True}
+            if name == "mail":
+                cursors[name]["last_good"] = started.isoformat(timespec="seconds")
         except Exception as exc:  # noqa: BLE001 (a broken source must not stop the watcher)
             cursors[name] = {"at": datetime.now().isoformat(timespec="seconds"), "ok": False, "error": type(exc).__name__}
+            if name == "mail" and last_good:
+                cursors[name]["last_good"] = last_good
             events.emit("day.source.error", source_kind=name, error=type(exc).__name__, story="us-26")
         store.write_json(cursors_path(), cursors)  # checkpoint after every source
     if added or not daylog.path_for(day).exists():
@@ -416,9 +437,14 @@ def _maybe_suggest() -> None:
     except Exception:  # noqa: BLE001
         return
     key = f"{nxt.get('kind')}:{nxt.get('task', '')}"
-    if nxt.get("kind") in ("task", "study", "prepare", "log") and read_state().get("last_suggestion") != key:
+    if nxt.get("kind") == "gate":
+        key = f"gate:{store.digest(nxt['task'])}"
+    if nxt.get("kind") in ("task", "study", "gate", "prepare", "log") and read_state().get("last_suggestion") != key:
         write_state(last_suggestion=key)
         planner.log_suggestion(nxt)
+        if nxt["kind"] == "gate":
+            notify("Next: close the open prep gate in today's plan.")
+            return
         title = f" {nxt['title']}" if nxt.get("title") else ""
         notify(f"Next:{title} — {nxt['text']}")
 

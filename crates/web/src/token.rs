@@ -110,7 +110,7 @@ pub fn parse_iso(text: &str) -> Option<(NaiveDateTime, Option<FixedOffset>)> {
     None
 }
 
-fn zone_name(ctx: &Context) -> String {
+pub(crate) fn zone_name(ctx: &Context) -> String {
     let saved = settings(ctx);
     if let Some(Canon::Str(zone)) = setting(&saved, "timezone") {
         if !zone.is_empty() {

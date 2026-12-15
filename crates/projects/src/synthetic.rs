@@ -248,7 +248,7 @@ fn readiness_gates(base: &Path) -> Result<Value> {
         .unwrap_or_else(|| "accepted".into());
     let blocks_before = projects::gate_blocks(
         root,
-        NaiveDate::from_ymd_opt(2026, 11, 3).expect("fixture day"),
+        NaiveDate::from_ymd_opt(2026, 11, 2).expect("fixture day"),
     )?
     .into_iter()
     .map(|row| selected(&row, &["id", "minutes", "gate", "project", "reason"]))
@@ -259,7 +259,7 @@ fn readiness_gates(base: &Path) -> Result<Value> {
     let archived = projects::list_rows(root)?[0]["archived"].clone();
     let blocks_after = projects::gate_blocks(
         root,
-        NaiveDate::from_ymd_opt(2026, 11, 3).expect("fixture day"),
+        NaiveDate::from_ymd_opt(2026, 11, 2).expect("fixture day"),
     )?;
     let bad_counts = [(0, 0), (3, 4), (5, -1), (501, 0)]
         .into_iter()

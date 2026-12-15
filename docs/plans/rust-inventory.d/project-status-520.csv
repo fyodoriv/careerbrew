@@ -1,0 +1,6 @@
+tests/unit/test_issue_520.py,port,rust-27,Port inactive project status and session admission controls
+tests/unit/test_project_status_reference_successor.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+web/e2e/projects.spec.ts,keep-ui,,Keep Projects page status controls and comfort checks in TypeScript
+web/src/projects.test.tsx,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
+web/src/projects.tsx,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
+web/visual/us-107-projects.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27

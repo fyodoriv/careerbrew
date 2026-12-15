@@ -38,13 +38,28 @@ The prompt names: the tasks in order; claim each issue; one PR per issue with th
 
 Before launch, check that every file the prompt names exists on the base branch (`git ls-tree origin/main <path>`): a worker told to read a missing file stops and waits.
 
-A launch is live only when `orca agent list --json` shows that agent `working` in that worktree. Quote the line. A created worktree alone is not proof.
+A launch is live only when `orca agent list --json` shows that agent `working` in that worktree. Quote the line. A created worktree alone is not proof. Then write a `working` row to the worker receipt (step 3a).
+
+## 3a. Write the worker receipt
+
+Each time you start, check or stop a worker, append one row to the worker receipt `~/.local/state/revamp/workers.tsv`. agentbrew's revamp story S25 reads it: each host's newest row must be at most 2 days old and `working` or `done`.
+
+- Columns, tab-separated: `date` (today, `YYYY-MM-DD`), `host` (`claude`, `codex` or `kimi`), `task` (the issue id only, such as `careerbrew#942`; never a title), `state`.
+- States: `working` (live in `orca agent list --json`), `done` (its PR is green or merged), `blocked` (it wrote a blocker and stopped), `stopped` (you stopped or paused it: stall, quota, or the host was skipped).
+- Write a row at every pass for every host, not only when the state changes. Append only; never edit or delete a row.
+
+```
+f="$HOME/.local/state/revamp/workers.tsv"
+mkdir -p "${f%/*}"
+[ -s "$f" ] || printf 'date\thost\ttask\tstate\n' > "$f"
+printf '%s\t%s\t%s\t%s\n' "$(date +%F)" <host> "<repo>#<N>" <state> >> "$f"
+```
 
 ## 4. Review and merge
 
 - Watch each worker PR's checks with a real watch, not a status nudge. A red check: read its log, then send the worker the exact failing line (`orca` terminal send, or a PR comment).
 - A green PR: review the diff against its issue. Merge when the checks are green and the review is clean; otherwise comment what to change.
-- After a merge, give that host its next ready task (step 2).
+- After a merge, write a `done` row for that host (step 3a), then give it its next ready task (step 2).
 
 ## Quota, stalls and disagreements
 
@@ -56,15 +71,15 @@ A launch is live only when `orca agent list --json` shows that agent `working` i
 | Codex | A usage-limit message in the worker's terminal, and the reset time it shows. | Pause the worker. |
 | Kimi | `kimi-usage` or the host's usage page. Under 10% left counts as out. | Do not launch it. Pause a running worker. |
 
-- A paused worker leaves its branch pushed and its PR as a draft. The PR body has a `## Pending` list.
+- A paused worker leaves its branch pushed and its PR as a draft. The PR body has a `## Pending` list. Write a `stopped` row for it (step 3a).
 - Do not move a paused task before the reset time.
 - One exception: a careerbrew task goes first while a job search is near. When another host has quota, give that task to that host.
 - Resume at the reset time the host reported. Check the quota again at the next pass first.
 - Write each paused host and its reset time in the report.
 
-**Re-check cadence.** Check every worker and each host's quota at every pass. Passes are at most 60 minutes apart. Check again for the 9 am and 6 pm reports.
+**Re-check cadence.** Check every worker and each host's quota at every pass, and write one receipt row per host (step 3a). Passes are at most 60 minutes apart. Check again for the 9 am and 6 pm reports.
 
-**Stall rule.** A worker with no new commit, PR update or message for 90 minutes gets one nudge. After 30 more minutes with no answer, stop the worker. Put its task back as ready.
+**Stall rule.** A worker with no new commit, PR update or message for 90 minutes gets one nudge. After 30 more minutes with no answer, stop the worker, write a `stopped` row (step 3a), and put its task back as ready.
 
 **Review round cap.** A PR gets at most two failed judge or review rounds. After the second failure, do one of these:
 

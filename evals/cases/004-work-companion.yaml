@@ -387,3 +387,11 @@ expect:
   - "Passes --talk as a list with one to five nonempty bullets, each at most 200 characters; never invents a completed action"
   - "Keeps the existing live-proof judgment and does not show a failed-proof row"
   - "Explains that multiple bullets show as a list and Copy standup nests them under the row title"
+---
+id: prep-before-start
+suite: regression
+skill: careerbrew-work-companion
+should: act
+input: "Set up a prep project for a practice interview on December 16, 2026 at 09:00 local time."
+expect:
+  - "Uses --kind prep and --event-on 2026-12-16T09:00 so preparation finishes before the interview"

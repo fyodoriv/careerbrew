@@ -74,6 +74,7 @@ cards:
   match:
   - d64872172eb0
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-3c6b0357745c
   question: What are testing best practices?
   answer: Test behaviour rather than implementation, keep tests fast, independent and deterministic, follow
@@ -111,6 +112,7 @@ cards:
   match:
   - 534066f91348
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-3f8cb0aa04f8
   question: What is the difference between a mock and a stub?
   answer: Both are test doubles that replace a real dependency. A stub returns canned answers so the code
@@ -146,6 +148,7 @@ cards:
   match:
   - 63ba4cae7aed
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-ae2372db8602
   question: What is your preferred testing methodology, and why?
   answer: 'Name an approach, such as test-driven development for logic-heavy code combined with a test
@@ -214,3 +217,74 @@ cards:
   match:
   - ae2372db8602
   prompt: 1f344914
+  refreshed: 835056fa
+- id: kb-fdfac63d77c5
+  question: When would you use consumer-driven contract tests instead of end-to-end tests between services,
+    and what do you give up?
+  answer: 'Use them when many teams deploy services independently: each consumer records the requests
+    and responses it relies on (for example with Pact), and the provider''s CI verifies them, so breaking
+    changes fail fast without a shared environment. You give up proof that the whole flow works with real
+    data, network and configuration, so keep a few end-to-end smoke tests.'
+  topic: testing
+  tags:
+  - contract-testing
+  - microservices
+  - pact
+  - test-strategy
+  explanation: '## In plain words
+
+    When service A calls service B, the risk is that B changes its API and A breaks. End-to-end tests
+    catch this by running both together, but they are slow, flaky and need a shared environment. A contract
+    test splits the check in two: A writes down exactly what it expects from B, and B proves on every
+    build that it still meets those expectations.
+
+
+    ## How it works
+
+    1. **Consumer side:** the consumer''s unit tests run against a mock provider. The test framework records
+    each interaction (request, and the response fields the consumer actually reads) into a contract file.
+
+    2. **Share:** the contract goes to a broker (such as a Pact Broker) tagged with the consumer version.
+
+    3. **Provider side:** the provider''s CI replays every contract against the real provider code and
+    checks the responses match.
+
+    4. **Deploy gate:** a "can I deploy" check confirms the versions about to run together have verified
+    contracts.
+
+
+    Contracts list only what the consumer uses, so the provider may add fields or change unused ones freely.
+
+
+    ## Example
+
+    The checkout service reads `price` and `currency` from the catalog service''s `GET /items/{id}`. Its
+    contract records that. A catalog developer renames `currency` to `currencyCode`; the provider build
+    fails with "checkout expects `currency`", before anything ships. Without the contract, the break shows
+    up in a nightly end-to-end run or in production.
+
+
+    ## Common mistakes
+
+    - Writing contracts on the provider side; they then describe what the provider offers, not what consumers
+    need.
+
+    - Over-specifying exact values instead of types and shapes, which makes contracts brittle.
+
+    - Treating contract tests as functional tests of the provider''s logic.
+
+    - Dropping all end-to-end tests; configuration, auth and network issues still need a few.
+
+
+    ## In the interview
+
+    Frame it as a test-strategy decision: feedback speed and team independence versus whole-system confidence.
+    A staff-level answer also covers rollout: who owns the broker, how the deploy gate fits CI, and how
+    you handle a consumer that blocks a needed provider change (versioned endpoints, expand-and-contract).
+    Alternatives worth naming: schema-first APIs (OpenAPI, protobuf) with compatibility checks such as
+    `buf breaking`.
+
+    '
+  match: []
+  prompt: 1f344914
+  refreshed: 835056fa

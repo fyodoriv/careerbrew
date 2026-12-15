@@ -155,7 +155,7 @@ fn pair_init(ctx: &Ctx) -> Option<Outcome> {
     // On a terminal Python prints the key itself. The console script runs
     // this binary with its output captured, so a terminal shows only on
     // stdin there: either one goes to Python.
-    if ctx.env.stdout_is_terminal || std::io::stdin().is_terminal() {
+    if ctx.terminal() || std::io::stdin().is_terminal() {
         return None;
     }
     let path = checked_key_path(ctx)?;
