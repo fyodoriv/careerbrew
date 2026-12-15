@@ -5,12 +5,15 @@
 pub mod actions_run;
 pub mod acts;
 pub mod cases;
+pub mod day_views;
 pub mod http;
 pub mod json;
 pub mod mime;
 pub mod reads;
 pub mod server;
 pub mod token;
+pub mod tutor_views;
 pub mod version;
 pub mod views;
+pub mod work_rest;
 pub mod work_views;

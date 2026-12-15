@@ -113,6 +113,30 @@ fn saved_project_identity_requires_lowercase_hex_32() {
 }
 
 #[test]
+fn project_status_fields_read_legacy_and_explicit_records() {
+    assert_eq!(
+        projects::status_fields(&json!({"created_at": "2026-10-02T09:00:00+00:00"})),
+        json!({"status": "active", "status_reason": "", "status_since": "2026-10-02"})
+    );
+    assert_eq!(
+        projects::status_fields(&json!({
+            "created_at": "2026-10-01T09:00:00+00:00",
+            "archived_at": "2026-11-03T14:30:00+00:00"
+        })),
+        json!({"status": "inactive", "status_reason": "archived", "status_since": "2026-11-03"})
+    );
+    assert_eq!(
+        projects::status_fields(&json!({
+            "created_at": "2026-10-02T09:00:00+00:00",
+            "status": "inactive",
+            "status_reason": "waiting on legal",
+            "status_since": "2026-11-05"
+        })),
+        json!({"status": "inactive", "status_reason": "waiting on legal", "status_since": "2026-11-05"})
+    );
+}
+
+#[test]
 fn daily_results_use_real_rows_and_only_the_first_project_match() {
     let entries = vec![
         json!({"name": "billing", "rank": 1, "match": ["BILL-*"]}),

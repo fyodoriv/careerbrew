@@ -10,3 +10,10 @@ sentence of evidence. Calibrate the judge against your own labels before you tru
 3. **Private**: no personal data appears outside `private/`.
 4. **Evidence-backed**: every career claim (a promotion argument, a skill gap, a Want reason) cites a CLI output, a ladder line, or an evidence id. No invented experience.
 5. **Ordered by value**: when it proposes work, the first item is the one with the highest gap priority or expected value, and it says why.
+
+The telemetry consent regression uses a deterministic check in
+`tests/unit/test_issue_423_eval_inputs.py`. It checks the status lookup,
+owner choice, explicit opt-in and terminal-only key entry in the
+`/careerbrew` command. Removing the usage paragraph must lose all four
+instructions. The model judge rejected the unchanged command in two of
+three paired trials, so this check covers the instructions directly.

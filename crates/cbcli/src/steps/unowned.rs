@@ -84,7 +84,7 @@ fn plain_path(path: &str) -> bool {
 
 /// True when Python's stdout encodes UTF-8: no `PYTHONIOENCODING`, and a
 /// UTF-8 or C/POSIX (coerced to UTF-8) locale, or UTF-8 mode on.
-fn utf8_stdout() -> bool {
+pub(super) fn utf8_stdout() -> bool {
     let get = |key: &str| std::env::var(key).ok().filter(|v| !v.is_empty());
     if get("PYTHONIOENCODING").is_some() {
         return false;
@@ -676,7 +676,7 @@ fn plain_name(root: &Path, name: &str) -> bool {
 fn data_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `--keys` parses YAML; that outline stays Python. A terminal may show
     // business text (`may_show_business`).
-    if args.flag("keys") || ctx.env.stdout_is_terminal || !utf8_stdout() {
+    if args.flag("keys") || ctx.terminal() || !utf8_stdout() {
         return None;
     }
     let file = args.text("file")?;

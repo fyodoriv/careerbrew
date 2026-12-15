@@ -5,7 +5,7 @@
 upstream: https://github.com/career-ops-hq/career-ops.git
 tag: career-ops-v1.41.0
 # The commit may be ahead of the tag when a fix lands before the next release.
-commit: cd3a80d754fe31ccb2866452d59915f3c7e3a0ba
+commit: 1c5d53d727254b30249f61c469dd9456414bb451
 features:
   "lang:ar": {via: mode}
   "lang:at": {via: mode}
@@ -59,7 +59,7 @@ features:
   "mode:latex-tex": {via: mode}
   "mode:master-profile": {via: mode}
   "mode:onboarding": {via: mode, extra: "careerbrew offers its own profile facts as the starting answers; the writer puts portals.yml under the data root (issue #713)"}
-  "mode:oferta": {via: mode, extra: "careerbrew adds the US$ pay floor rule with a dated FX rate and levels.fyi bands"}
+  "mode:oferta": {via: mode, extra: "careerbrew adds levels.fyi bands; the agent compares pay with the US$ floor at a dated FX rate (no code check)"}
   "mode:ofertas": {via: mode}
   "mode:offer-prep": {via: mode, extra: "careerbrew adds levels.fyi bands for the level (jobs levels)"}
   "mode:outcome": {via: mode}

@@ -428,25 +428,51 @@ companies:
     loop:
       - step: online-assessment
         notes: "May include the Google Hiring Assessment (work-style) and a role-related coding exercise (official)."
+        sources:
+          - {title: "Google Careers: Our hiring process", url: "https://www.google.com/about/careers/applications/how-we-hire/"}
       - step: recruiter-screen
         notes: "One or two short recruiter conversations that assess key skills and preferences such as location (official)."
+        sources:
+          - {title: "Google Careers: Our hiring process", url: "https://www.google.com/about/careers/applications/how-we-hire/"}
       - step: take-home
         notes: "Some roles ask for small project work before interviews, such as a case study or code sample (official)."
+        sources:
+          - {title: "Google Careers: Our hiring process", url: "https://www.google.com/about/careers/applications/how-we-hire/"}
       - step: technical-phone-screen
         notes: "Third-party: data structures and algorithms in a Google Doc, with syntactically correct code expected. A second screen may follow."
+        sources:
+          - {title: "interviewing.io: Google interview guide", url: "https://interviewing.io/google-interview-questions"}
       - step: coding-onsite
         notes: "A panel of structured interviews with clear rubrics, over video or in person. Third-party: usually 4-6 rounds, mostly coding."
+        sources:
+          - {title: "Google Careers: Our hiring process", url: "https://www.google.com/about/careers/applications/how-we-hire/"}
+          - {title: "interviewing.io: Google interview guide", url: "https://interviewing.io/google-interview-questions"}
       - step: system-design
         notes: "Third-party: more system design and domain questions for experienced candidates."
+        sources:
+          - {title: "interviewing.io: Google interview guide", url: "https://interviewing.io/google-interview-questions"}
       - step: behavioral
         notes: "Official tips ask you to prepare leadership and past-experience examples. Third-party: behavioral rounds are optional."
+        sources:
+          - {title: "Google Careers: Interview tips", url: "https://www.google.com/about/careers/applications/interview-tips/"}
+          - {title: "interviewing.io: Google interview guide", url: "https://interviewing.io/google-interview-questions"}
       - step: team-match
         notes: "Third-party: a hiring committee reviews your packet, then team matching; both you and the manager must opt in."
+        sources:
+          - {title: "interviewing.io: Google interview guide", url: "https://interviewing.io/google-interview-questions"}
     company_tips:
-      - "AI tools are not permitted during Google interviews (official)."
-      - "Build a library of examples by cross-referencing your resume with the job description (official)."
-      - "Practice coding in a plain doc with no IDE (third-party)."
-      - "If you are not selected, Google typically asks you to wait at least a year before reapplying for the same type of role (official)."
+      - text: "AI tools are not permitted during Google interviews (official)."
+        sources:
+          - {title: "Google Careers: Interview tips", url: "https://www.google.com/about/careers/applications/interview-tips/"}
+      - text: "Build a library of examples by cross-referencing your resume with the job description (official)."
+        sources:
+          - {title: "Google Careers: Interview tips", url: "https://www.google.com/about/careers/applications/interview-tips/"}
+      - text: "Practice coding in a plain doc with no IDE (third-party)."
+        sources:
+          - {title: "interviewing.io: Google interview guide", url: "https://interviewing.io/google-interview-questions"}
+      - text: "If you are not selected, Google typically asks you to wait at least a year before reapplying for the same type of role (official)."
+        sources:
+          - {title: "Google Careers: Our hiring process", url: "https://www.google.com/about/careers/applications/how-we-hire/"}
     values_or_principles: []
     sources:
       - title: "Google Careers: Our hiring process"
@@ -467,22 +493,45 @@ companies:
     loop:
       - step: online-assessment
         notes: "SDE II OA (official): 90 minutes for 2 coding questions, 20 minutes of system design scenarios, and an 8-minute Work Style Survey tied to the Leadership Principles."
+        sources:
+          - {title: "Amazon: SDE II interview prep", url: "https://www.amazon.jobs/content/en/how-we-hire/sde-ii-interview-prep"}
       - step: recruiter-screen
         notes: "A recruiter sets up the loop after the OA (official). Third-party: experienced candidates may get a recruiter call instead of the OA."
+        sources:
+          - {title: "Amazon: SDE II interview prep", url: "https://www.amazon.jobs/content/en/how-we-hire/sde-ii-interview-prep"}
+          - {title: "interviewing.io: Amazon interview guide", url: "https://interviewing.io/amazon-interview-questions"}
       - step: technical-phone-screen
         notes: "Third-party: if the OA is skipped, a 30-40 minute coding screen, sometimes with Leadership Principle questions."
+        sources:
+          - {title: "interviewing.io: Amazon interview guide", url: "https://interviewing.io/amazon-interview-questions"}
       - step: coding-onsite
         notes: "Loop of four 55-minute interviews (official). Write real code, not pseudocode, and test edge cases."
+        sources:
+          - {title: "Amazon: SDE II interview prep", url: "https://www.amazon.jobs/content/en/how-we-hire/sde-ii-interview-prep"}
       - step: system-design
         notes: "At least one system design question (official), judged on practicality, reliability, scalability, and more."
+        sources:
+          - {title: "Amazon: SDE II interview prep", url: "https://www.amazon.jobs/content/en/how-we-hire/sde-ii-interview-prep"}
       - step: behavioral
         notes: "Every interviewer asks 2-3 Leadership Principle questions (official). Use STAR."
+        sources:
+          - {title: "Amazon: SDE II interview prep", url: "https://www.amazon.jobs/content/en/how-we-hire/sde-ii-interview-prep"}
       - step: bar-raiser
         notes: "A trained Bar Raiser from outside the team joins the loop as an objective steward of the Leadership Principles (official). Third-party: can veto a hire."
+        sources:
+          - {title: "Amazon: Exploring Amazon's unique interview process", url: "https://www.aboutamazon.com/news/workplace/how-amazon-hires"}
+          - {title: "interviewing.io: Amazon interview guide", url: "https://interviewing.io/amazon-interview-questions"}
     company_tips:
-      - "Prepare one or two STAR stories for each Leadership Principle, with metrics."
-      - "Expect a decision within 5 business days after the loop (official SDE II page)."
-      - "AI use in interviews is prohibited (third-party)."
+      - text: "Prepare one or two STAR stories for each Leadership Principle, with metrics."
+        sources:
+          - {title: "Amazon: SDE II interview prep", url: "https://www.amazon.jobs/content/en/how-we-hire/sde-ii-interview-prep"}
+          - {title: "Amazon: Leadership Principles", url: "https://www.amazon.jobs/content/en/our-workplace/leadership-principles"}
+      - text: "Expect a decision within 5 business days after the loop (official SDE II page)."
+        sources:
+          - {title: "Amazon: SDE II interview prep", url: "https://www.amazon.jobs/content/en/how-we-hire/sde-ii-interview-prep"}
+      - text: "AI use in interviews is prohibited (third-party)."
+        sources:
+          - {title: "interviewing.io: Amazon interview guide", url: "https://interviewing.io/amazon-interview-questions"}
     values_or_principles:
       - "Customer Obsession"
       - "Ownership"
@@ -523,22 +572,42 @@ companies:
     loop:
       - step: recruiter-screen
         notes: "Third-party: 30 minutes, plus a second 30-minute recruiter call to prepare for the onsite."
+        sources:
+          - {title: "interviewing.io: Stripe interview guide", url: "https://interviewing.io/stripe-interview-questions"}
       - step: technical-phone-screen
         notes: "Third-party: 1 hour in your own IDE or CoderPad; not standard LeetCode-style."
+        sources:
+          - {title: "interviewing.io: Stripe interview guide", url: "https://interviewing.io/stripe-interview-questions"}
       - step: coding-onsite
         notes: "Third-party: 1-hour practical coding focused on decisions and issues that affect client integrations."
+        sources:
+          - {title: "interviewing.io: Stripe interview guide", url: "https://interviewing.io/stripe-interview-questions"}
       - step: coding-onsite
         notes: "Third-party: 'Bug bash' / bug squash, 1 hour finding bugs in given code. A methodical approach matters."
+        sources:
+          - {title: "interviewing.io: Stripe interview guide", url: "https://interviewing.io/stripe-interview-questions"}
       - step: coding-onsite
         notes: "Third-party: 'Integrations', 1 hour using the Stripe API for merchant scenarios (below Staff). Staff and above present a written one-pager instead."
+        sources:
+          - {title: "interviewing.io: Stripe interview guide", url: "https://interviewing.io/stripe-interview-questions"}
       - step: system-design
         notes: "Third-party: 1 hour on scalability, reliability, and usability."
+        sources:
+          - {title: "interviewing.io: Stripe interview guide", url: "https://interviewing.io/stripe-interview-questions"}
       - step: behavioral
         notes: "Third-party: 1 hour with a hiring manager or 'Leveler', often referencing Stripe's operating principles."
+        sources:
+          - {title: "interviewing.io: Stripe interview guide", url: "https://interviewing.io/stripe-interview-questions"}
     company_tips:
-      - "AI use in interviews is prohibited (third-party)."
-      - "Practice reading and debugging unfamiliar code and calling real APIs, not only LeetCode."
-      - "Explain why you chose an approach. Reasoning and trade-offs are scored."
+      - text: "AI use in interviews is prohibited (third-party)."
+        sources:
+          - {title: "interviewing.io: Stripe interview guide", url: "https://interviewing.io/stripe-interview-questions"}
+      - text: "Practice reading and debugging unfamiliar code and calling real APIs, not only LeetCode."
+        sources:
+          - {title: "interviewing.io: Stripe interview guide", url: "https://interviewing.io/stripe-interview-questions"}
+      - text: "Explain why you chose an approach. Reasoning and trade-offs are scored."
+        sources:
+          - {title: "interviewing.io: Stripe interview guide", url: "https://interviewing.io/stripe-interview-questions"}
     values_or_principles:
       - "Users first"
       - "Create with craft and beauty"
@@ -565,23 +634,45 @@ companies:
     loop:
       - step: recruiter-screen
         notes: "Screening call, 30-40 minutes. Covers why GitLab, past roles, location, visa, notice period, and the salary range. Offers use market pay, not pay history (official)."
+        sources:
+          - {title: "GitLab Candidate Handbook", url: "https://handbook.gitlab.com/handbook/hiring/candidate-faq/"}
       - step: online-assessment
         notes: "An assessment is required for certain roles (official)."
+        sources:
+          - {title: "GitLab Candidate Handbook", url: "https://handbook.gitlab.com/handbook/hiring/candidate-faq/"}
       - step: take-home
         notes: "Technical interview part 1: an async review of a self-contained merge request, sent at least 72 hours ahead. Spend up to an hour and finish 24 hours before the call (official)."
+        sources:
+          - {title: "GitLab Handbook: Technical Interviews", url: "https://handbook.gitlab.com/handbook/hiring/interviewing/technical/"}
       - step: pair-programming
         notes: "Technical interview part 2: a 90-minute video call where you walk through your review and write code to improve the MR. AI use is encouraged (official)."
+        sources:
+          - {title: "GitLab Handbook: Technical Interviews", url: "https://handbook.gitlab.com/handbook/hiring/interviewing/technical/"}
       - step: behavioral
         notes: "Team interviews: behavioral, panel, and/or technical, depending on the role (official)."
+        sources:
+          - {title: "GitLab Candidate Handbook", url: "https://handbook.gitlab.com/handbook/hiring/candidate-faq/"}
       - step: reference-check
         notes: "References stage, with an optional chat with a Team Member Resource Group member (official)."
+        sources:
+          - {title: "GitLab Candidate Handbook", url: "https://handbook.gitlab.com/handbook/hiring/candidate-faq/"}
       - step: offer-negotiation
         notes: "Offer and background screening (official)."
+        sources:
+          - {title: "GitLab Candidate Handbook", url: "https://handbook.gitlab.com/handbook/hiring/candidate-faq/"}
     company_tips:
-      - "Write clear, kind MR comments. Async written communication is a core signal."
-      - "Map your stories to the CREDIT values."
-      - "After rejection for qualifications, wait 6 months to reapply for the same role. Technical feedback stays valid 6 months for the same job family."
-      - "A 2026 working group proposed redesigning the technical interview for AI-assisted work, so ask the recruiter for the current format."
+      - text: "Write clear, kind MR comments. Async written communication is a core signal."
+        sources:
+          - {title: "GitLab Handbook: Technical Interviews", url: "https://handbook.gitlab.com/handbook/hiring/interviewing/technical/"}
+      - text: "Map your stories to the CREDIT values."
+        sources:
+          - {title: "GitLab Handbook: Values (CREDIT)", url: "https://handbook.gitlab.com/handbook/values/"}
+      - text: "After rejection for qualifications, wait 6 months to reapply for the same role. Technical feedback stays valid 6 months for the same job family."
+        sources:
+          - {title: "GitLab Candidate Handbook", url: "https://handbook.gitlab.com/handbook/hiring/candidate-faq/"}
+      - text: "A 2026 working group proposed redesigning the technical interview for AI-assisted work, so ask the recruiter for the current format."
+        sources:
+          - {title: "GitLab Handbook: AI-Native Hiring Working Group", url: "https://handbook.gitlab.com/handbook/company/working-groups/ai-native-hiring/"}
     values_or_principles:
       - "Collaboration"
       - "Results for Customers"
@@ -612,22 +703,43 @@ companies:
     loop:
       - step: recruiter-screen
         notes: "Initial screen by phone or Zoom with the recruiter and/or hiring manager (official)."
+        sources:
+          - {title: "Datadog: The Candidate Experience", url: "https://careers.datadoghq.com/candidate-experience/"}
       - step: technical-phone-screen
         notes: "Third-party: about 1 hour, two coding questions in CoderPad."
+        sources:
+          - {title: "interviewing.io: Datadog interview guide", url: "https://interviewing.io/datadog-interview-questions"}
       - step: coding-onsite
         notes: "Face-to-face interviews, possibly several rounds or panels (official). Third-party: 1-2 coding rounds, medium problems with practical twists."
+        sources:
+          - {title: "Datadog: The Candidate Experience", url: "https://careers.datadoghq.com/candidate-experience/"}
+          - {title: "interviewing.io: Datadog interview guide", url: "https://interviewing.io/datadog-interview-questions"}
       - step: system-design
         notes: "Third-party: 1 hour with a narrower scope than 'design Twitter'; used for leveling."
+        sources:
+          - {title: "interviewing.io: Datadog interview guide", url: "https://interviewing.io/datadog-interview-questions"}
       - step: take-home
         notes: "Some roles get a take-home project, scoped by the recruiter (official)."
+        sources:
+          - {title: "Datadog: The Candidate Experience", url: "https://careers.datadoghq.com/candidate-experience/"}
       - step: hiring-manager
         notes: "Third-party: behavioral round led by a hiring manager or director. For some roles, a final executive interview (official)."
+        sources:
+          - {title: "interviewing.io: Datadog interview guide", url: "https://interviewing.io/datadog-interview-questions"}
       - step: team-match
         notes: "Third-party: a hiring committee decides, then team matching happens."
+        sources:
+          - {title: "interviewing.io: Datadog interview guide", url: "https://interviewing.io/datadog-interview-questions"}
     company_tips:
-      - "Follow Datadog's AI guidelines for interviews. Misuse or failure to disclose AI use can disqualify you (official)."
-      - "Tell your recruiter about any deadlines you have (official)."
-      - "Be ready to explain design choices and impact on past projects (third-party)."
+      - text: "Follow Datadog's AI guidelines for interviews. Misuse or failure to disclose AI use can disqualify you (official)."
+        sources:
+          - {title: "Datadog: The Candidate Experience", url: "https://careers.datadoghq.com/candidate-experience/"}
+      - text: "Tell your recruiter about any deadlines you have (official)."
+        sources:
+          - {title: "Datadog: The Candidate Experience", url: "https://careers.datadoghq.com/candidate-experience/"}
+      - text: "Be ready to explain design choices and impact on past projects (third-party)."
+        sources:
+          - {title: "interviewing.io: Datadog interview guide", url: "https://interviewing.io/datadog-interview-questions"}
     values_or_principles: []
     sources:
       - title: "Datadog: The Candidate Experience"

@@ -109,7 +109,7 @@ function SwitchCompanies({ s }: { s: JobSwitch }) {
           <h3>Ask first</h3>
           <p className="muted small">Their posts name neither Canada nor a region that holds it. Ask the recruiter; apply only on a yes.</p>
           <ul className="rows">{s.ask.map((c, i) => (
-            <li key={i}><strong>{c.company}</strong>{c.ask_by ? `: ask by ${friendlyDay(c.ask_by)}` : ""}. Goal fit {c.score}/10. {c.canada_note || c.where_remote}{c.evidence && <>. Their post: “{c.evidence}” ({postDateLabel(c)})</>}{c.canada_url && <> <a href={c.canada_url} rel="noreferrer noopener" target="_blank">{c.canada_label || "Job post"}</a></>}</li>
+            <li key={i}><strong>{c.company}</strong>{c.ask_by ? `: ask by ${friendlyDay(c.ask_by)}${c.overdue ? " (passed: re-check)" : ""}` : ""}. Goal fit {c.score}/10. {c.canada_note || c.where_remote}{c.evidence && <>. Their post: “{c.evidence}” ({postDateLabel(c)})</>}{c.canada_url && <> <a href={c.canada_url} rel="noreferrer noopener" target="_blank">{c.canada_label || "Job post"}</a></>}</li>
           ))}</ul>
         </>
       )}
@@ -162,7 +162,7 @@ function StudyPlan({ s, today }: { s: JobSwitch; today: string }) {
         <>
           <h3>Open questions</h3>
           <ul className="rows">{(s.open_questions ?? []).map((q, i) => (
-            <li key={i}><strong>{q.question}</strong>{q.by ? ` By ${friendlyDay(q.by)}.` : ""}{q.next && <div className="muted small">{q.next}</div>}</li>
+            <li key={i}><strong>{q.question}</strong>{q.by ? ` By ${friendlyDay(q.by)}${q.overdue ? " (passed: re-check)" : ""}.` : ""}{q.next && <div className="muted small">{q.next}</div>}</li>
           ))}</ul>
         </>
       )}
@@ -233,9 +233,9 @@ function OpeningsTable({ rows }: { rows: JobSearch["openings"]["rows"] }) {
   const showPay = rows.some((row) => row.advertised_comp);
   return (
     <DataTable>
-      <thead><tr><th className="num">Score / 100</th><th>Company</th><th>Role</th>{showWhere && <th>Where</th>}{showPay && <th>Pay</th>}<th>Source</th></tr></thead>
+      <thead><tr><th className="num">Report</th><th className="num">Score / 100</th><th>Company</th><th>Role</th>{showWhere && <th>Where</th>}{showPay && <th>Pay</th>}<th>Source</th></tr></thead>
       <tbody>{rows.map((r) => (
-        <tr key={r.id}><td className="num">{r.want}</td><td>{r.company}{r.chosen && <span className="tag"> {r.chosen}</span>}{r.spent && <span className="muted small"> (spent this season)</span>}</td><td><a href={r.url} rel="noreferrer noopener" target="_blank">{r.title}</a></td>{showWhere && <td>{r.where || "–"}</td>}{showPay && <td>{r.advertised_comp || "–"}</td>}<td className="muted">{r.source}</td></tr>
+        <tr key={r.id}><td className="num">{r.id}</td><td className="num">{r.want}</td><td>{r.company}{r.chosen && <span className="tag"> {r.chosen}</span>}{r.spent && <span className="muted small"> (spent this season)</span>}{r.expired && <span className="muted small"> (posting closed)</span>}</td><td><a href={r.url} rel="noreferrer noopener" target="_blank">{r.title}</a></td>{showWhere && <td>{r.where || "–"}</td>}{showPay && <td>{r.advertised_comp || "–"}</td>}<td className="muted">{r.source}</td></tr>
       ))}</tbody>
     </DataTable>
   );
@@ -260,7 +260,7 @@ export function JobSearchView() {
                 <DataTable>
                   <thead><tr><th>Company</th><th>Tier</th><th>Role</th><th className="num">EV</th><th>Stage</th></tr></thead>
                   <tbody>{d.companies.map((c) => (
-                    <tr key={c.company}><td>{c.url ? <a href={c.url} rel="noreferrer noopener" target="_blank">{c.company}</a> : c.company}</td><td>{c.tier}</td><td>{c.title ?? ""}</td><td className="num">{c.ev ?? c.want ?? ""}</td><td>{c.stage ?? ""}</td></tr>
+                    <tr key={c.company}><td>{c.url ? <a href={c.url} rel="noreferrer noopener" target="_blank">{c.company}</a> : c.company}</td><td>{c.tier}</td><td>{c.title ?? ""}{c.expired && <span className="muted small"> (posting closed)</span>}</td><td className="num">{c.ev ?? c.want ?? ""}</td><td>{c.stage ?? ""}</td></tr>
                   ))}</tbody>
                 </DataTable>
               ) : <Empty>No ranking yet: run <code>careerbrew jobs strategy</code>, then choose in <a href="#/jobs">Job hunt</a>.</Empty>}
@@ -339,7 +339,7 @@ export function JobSearchView() {
               <Stat label="Total" value={`${d.hours.total} h`} sub={`target ${d.hours.target_total} h${d.hours.used_pct !== null ? ` (${d.hours.used_pct}% used)` : ""}`} />
               <Stat label="Income per hour" value={d.hours.income_per_hour.value !== null ? String(d.hours.income_per_hour.value) : "–"} sub={d.hours.income_per_hour.why ?? undefined} />
             </div>
-            {!d.hours.set && <Empty>The search clock is not started: run <code>careerbrew jobs plan</code>.</Empty>}
+            {!d.hours.set && <Empty>The search clock is not started: run <code>careerbrew jobs plan --start &lt;YYYY-MM-DD&gt;</code> with week 1's Monday.</Empty>}
           </Section>
         </div>
       )}

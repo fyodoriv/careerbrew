@@ -19,7 +19,7 @@ pages, mail, meetings, and your own actions, read over the last `feed_days` days
 
 Security:
 - tokens are references (secrets.py), resolved per call, never stored;
-- every request goes through `http_json`, which enforces the plugin policy
+- the personal Sponsors count uses the GitHub CLI after a host check; other requests use the HTTP helpers and plugin policy
   `allowed_hosts` and `allowed_connectors` (corporate machines);
 - evidence keeps only metadata (titles, dates, links, counts), never message bodies. The work
   feed keeps the original event (a Slack message's text) encrypted and apart from its analysis,
@@ -36,6 +36,7 @@ import base64
 import json
 import os
 import re
+import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -108,17 +109,15 @@ def _origin(url: str) -> tuple[str, str, int]:
 
 
 class _PolicyRedirect(urllib.request.HTTPRedirectHandler):
-    """Check each redirect target like the first address: the host policy, then the caller's own check.
+    """Apply the caller's destination policy to each redirect.
 
     Also refuse a move from HTTPS to plain HTTP, and a move to another origin for a request that carries a token."""
 
-    def __init__(self, also: Callable[[str], None] | None = None):
-        self.also = also
+    def __init__(self, check_target: Callable[[str], None] = check_host):
+        self.check_target = check_target
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
-        check_host(newurl)
-        if self.also:
-            self.also(newurl)
+        self.check_target(newurl)
         old, new = _origin(req.full_url), _origin(newurl)
         if old[0] == "https" and new[0] != "https":
             raise ConnectorError(f"redirect from HTTPS to plain HTTP refused ({new[1]})")
@@ -127,9 +126,20 @@ class _PolicyRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def open_with_redirect_policy(req: urllib.request.Request, timeout: float, check_target: Callable[[str], None]) -> Any:
+    """Apply the destination check, credential-origin check and downgrade check before each hop."""
+    return urllib.request.build_opener(_PolicyRedirect(check_target)).open(req, timeout=timeout)
+
+
 def open_url(req: urllib.request.Request, timeout: float, also: Callable[[str], None] | None = None) -> Any:
     """Open a request whose first host the caller checked. A redirect to a host outside the policy, to plain HTTP from HTTPS, or to another origin with a token raises ConnectorError."""
-    return urllib.request.build_opener(_PolicyRedirect(also)).open(req, timeout=timeout)  # noqa: S310 (policy-checked hosts)
+
+    def check_target(url: str) -> None:
+        check_host(url)
+        if also:
+            also(url)
+
+    return open_with_redirect_policy(req, timeout, check_target)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -162,6 +172,74 @@ def _since(cfg: dict[str, Any]) -> datetime:
 
 def _item(origin: str, kind: str, iid: str, title: str, at: str, url: str = "", tags: list[str] | None = None) -> dict[str, Any]:
     return {"id": f"{kind}:{iid}", "kind": kind, "title": title[:200], "at": at, "url": url, "tags": sorted(set(tags or []) | set(tags_for(title))), "origin": origin}
+
+
+_RED_PR_QUERY = """query($filter: String!) {
+  search(type: ISSUE, first: 10, query: $filter) {
+    nodes { ... on PullRequest { number state viewerDidAuthor repository { nameWithOwner }
+      commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+    } }
+  }
+}"""
+
+
+def github_red_pr(origin: str) -> int | None:
+    """Read only PR and check metadata for a personal GitHub repository."""
+    from .work.evidence import sources_list
+
+    match = re.fullmatch(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+?)(?:\.git)?/?", origin)
+    if not match:
+        return None
+    repo = match[1]
+    try:
+        allowed = plugins.effective_policy().get("allowed_connectors")
+        if allowed is not None and "github" not in allowed:
+            return None
+        cfg = next((s for s in sources_list() if s.get("kind") == "github" and (s.get("api") or "https://api.github.com").rstrip("/") == "https://api.github.com"), None)
+        if not cfg:
+            return None
+        query = f"repo:{repo} is:pr is:open author:@me status:failure sort:created-asc"
+        headers = {"Authorization": f"Bearer {secrets.resolve(cfg['token'])}"}
+        result = http_json("https://api.github.com/graphql", headers, {"query": _RED_PR_QUERY, "variables": {"filter": query}}, allow_redirects=False, timeout=5)
+        if result.get("errors"):
+            return None
+        for pr in result["data"]["search"]["nodes"]:
+            if pr["state"] != "OPEN" or pr["viewerDidAuthor"] is not True or pr["repository"]["nameWithOwner"].casefold() != repo.casefold():
+                continue
+            commits = pr["commits"]["nodes"]
+            rollup = commits[-1]["commit"].get("statusCheckRollup") if commits else None
+            if rollup and rollup.get("state") in ("FAILURE", "ERROR") and type(pr["number"]) is int and pr["number"] > 0:
+                return pr["number"]
+    except (RuntimeError, OSError, ValueError, TypeError, KeyError, AttributeError):
+        pass
+    return None
+
+
+def github_sponsors_count() -> int:
+    """Read only the viewer's active sponsorship count from GitHub."""
+    url = "https://api.github.com/graphql"
+    check_host(url)
+    query = "{ viewer { sponsorshipsAsMaintainer(first: 1, activeOnly: true, includePrivate: true) { totalCount } } }"
+    if os.environ.get("CAREERBREW_HTTP_FIXTURES"):
+        reply = http_json(url, {}, {"query": query})
+    else:
+        # Use the saved github.com account even when a job supplies its own token.
+        env = {k: v for k, v in os.environ.items() if k not in {"GH_TOKEN", "GITHUB_TOKEN"}}
+        env["GH_PROMPT_DISABLED"] = "1"
+        try:
+            result = subprocess.run(["gh", "api", "--hostname", "github.com", "graphql", "-f", f"query={query}"], env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=True)
+            reply = json.loads(result.stdout)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            raise ConnectorError("GitHub Sponsors request failed") from None
+    if not isinstance(reply, dict) or reply.get("errors"):
+        raise ConnectorError("GitHub could not read the sponsorship count")
+    try:
+        count = reply["data"]["viewer"]["sponsorshipsAsMaintainer"]["totalCount"]
+    except (KeyError, TypeError):
+        raise ConnectorError("GitHub omitted the sponsorship count") from None
+    if type(count) is not int or count < 0:
+        raise ConnectorError("GitHub returned an invalid sponsorship count")
+    return count
 
 
 def github(cfg: dict[str, Any], origin: str) -> list[dict[str, Any]]:

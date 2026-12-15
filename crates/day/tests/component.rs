@@ -1,6 +1,6 @@
 //! Direct native controls for rust-17's synthetic component boundary.
 
-use careerbrew_day::promises::{bullets, LockOnlyPromises, PromiseRecorder};
+use careerbrew_day::promises::{bullets, PromiseRecorder, ProsePromises};
 use careerbrew_day::{difflib, handoff, pm_learn, results, Result};
 use serde_json::json;
 use std::cell::RefCell;
@@ -109,20 +109,75 @@ fn sent_text_calls_the_promise_seam_inside_the_sent_day_lock() {
     assert_eq!(calls[1].0, "");
     assert!(!root.join(pm_learn::receipt_relative("2026-10-27")).exists());
     // The project lock is taken after the sent-day lock, and nothing is written.
-    pm_learn::save_sent(&root, "2026-10-28", "Plain text.", None, &LockOnlyPromises).unwrap();
+    pm_learn::save_sent(&root, "2026-10-28", "Plain text.", None, &ProsePromises).unwrap();
     assert!(root.join("work/.projects.yaml.lock").exists());
     assert!(!root.join("work/projects.yaml").exists());
 }
 
 #[test]
-fn the_synthetic_promise_provider_refuses_tomorrow_bullets() {
+fn sent_prose_reuses_the_identity_and_refuses_links_before_project_writes() {
     let _guard = ENV_LOCK.lock().unwrap();
     let scratch = tempfile::tempdir().unwrap();
     let root = setup(scratch.path());
     let text = "Today: done.\nTomorrow\n- Ship the export\n- Ship the export\n  with tests";
     assert_eq!(bullets(text), vec!["Ship the export with tests".to_owned()]);
-    let error = LockOnlyPromises
-        .record(&root, "2026-10-27", text, "")
-        .unwrap_err();
+    let save = |body| pm_learn::save_sent(&root, "2026-10-27", body, None, &ProsePromises);
+    save(text).unwrap();
+    let before = careerbrew_projects::projects::load(&root).unwrap();
+    assert_eq!(before.as_object().unwrap().len(), 1);
+    save("Tomorrow\n- SHIP the export with tests").unwrap();
+    let error = save("Tomorrow\n- Other\n- https://example.com/Case").unwrap_err();
     assert_eq!(error.class, "PromiseSeamUnsupported");
+    assert_eq!(careerbrew_projects::projects::load(&root).unwrap(), before);
+}
+
+#[test]
+fn edits_restore_only_automatic_removals_and_keep_manual_closures() {
+    let _guard = ENV_LOCK.lock().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let root = setup(scratch.path());
+    let day = "2026-10-30";
+    let save = |body| pm_learn::save_sent(&root, day, body, None, &ProsePromises).unwrap();
+    let body = "Tomorrow\n- Review\n- Ship";
+    save(body);
+    let records = || careerbrew_projects::projects::load(&root).unwrap();
+    let before = records();
+    let names: Vec<_> = before.as_object().unwrap().keys().collect();
+    assert_eq!(names.len(), 2);
+    let (manual, automatic) = (names[0], names[1]);
+    assert_eq!(before[automatic]["promise"]["due"], "2026-11-02");
+    careerbrew_projects::projects::close_promise(&root, manual, "dropped").unwrap();
+    let closed = records();
+    save("Today\n- Testing");
+    assert_eq!(records()[automatic]["promise"]["pm_removed"], true);
+    save(body);
+    let restored = records();
+    assert_eq!(restored[manual], closed[manual]);
+    assert_eq!(restored[automatic], before[automatic]);
+}
+
+#[test]
+fn the_handoff_deduplicates_only_promises_and_respects_closure() {
+    use careerbrew_projects::promises;
+    let _guard = ENV_LOCK.lock().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let root = setup(scratch.path());
+    let link = "https://example.com/tracked";
+    let name = promises::add(&root, "Review", "Team", "", link, "").unwrap();
+    let manual = json!({"section":"promises","link":link});
+    let other = json!({"section":"prs","link":link});
+    let items = [manual, other.clone()];
+    let live = handoff::with_promises(&root, &items, false).unwrap();
+    assert_eq!(
+        live,
+        vec![
+            other.clone(),
+            json!({"id":name,"section":"promises","live":true,"link":link})
+        ]
+    );
+    promises::close(&root, &name, "done").unwrap();
+    assert_eq!(
+        handoff::with_promises(&root, &items, true).unwrap(),
+        vec![other]
+    );
 }

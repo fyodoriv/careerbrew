@@ -453,6 +453,9 @@ pub fn attention(row: &Value) -> &'static str {
     if !ended && (text(field(&activity, "status")) == "running" || claims || newer) {
         return "working";
     }
+    if text(field(row, "pr_state")) == "ready" {
+        return "soon";
+    }
     if ended
         || field(row, "has_handoff")
             .and_then(Value::as_bool)
@@ -471,14 +474,32 @@ pub fn listing(root: &Path, include_ended: bool) -> Result<Vec<Value>> {
     let open_questions = crate::questions::open_records(root, crate::today())?;
     let keep =
         (crate::now() - Duration::days(crate::setting(root, "agent_keep_days", 7)?)).date_naive();
+    listing_rows(
+        state["sessions"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default(),
+        &claims,
+        &runs,
+        &open_questions,
+        crate::today(),
+        keep,
+        include_ended,
+    )
+}
+
+/// Build listing rows from records already read by the caller.
+pub fn listing_rows(
+    sessions: &[Value],
+    claims: &[Value],
+    runs: &[Value],
+    open_questions: &[Value],
+    today: chrono::NaiveDate,
+    keep: chrono::NaiveDate,
+    include_ended: bool,
+) -> Result<Vec<Value>> {
     let mut out = Vec::new();
-    for session in state
-        .get("sessions")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .rev()
-    {
+    for session in sessions.iter().rev() {
         let ended = !text(field(session, "ended")).is_empty();
         if ended && (!include_ended || crate::day(&text(field(session, "day")))? < keep) {
             continue;
@@ -496,7 +517,7 @@ pub fn listing(root: &Path, include_ended: bool) -> Result<Vec<Value>> {
             .filter(|question| text(field(question, "step")) == step_of(&ident))
             .count();
         let mut row = json!({
-            "state": sessions::session_state(session, crate::today()),
+            "state": sessions::session_state(session, today),
             "activity": activity,
             "claims": mine,
             "questions": question_count,
@@ -514,6 +535,10 @@ pub fn listing(root: &Path, include_ended: bool) -> Result<Vec<Value>> {
             "handoff_at",
         ] {
             row[key] = session.get(key).cloned().unwrap_or_else(|| json!(""));
+        }
+        if let Some(state @ ("ready" | "merged")) = session.get("pr_state").and_then(Value::as_str)
+        {
+            row["pr_state"] = json!(state);
         }
         row["attention"] = json!(attention(&row));
         out.push(row);
@@ -585,8 +610,12 @@ pub fn list_cli(root: &Path, include_ended: bool, as_json: bool, show: bool) -> 
         };
         return invocation_json(0, json!({"cap": cap, "sessions": sessions}));
     }
+    invocation_text(0, listing_text(&rows, cap, show))
+}
+
+pub fn listing_text(rows: &[Value], cap: i64, show: bool) -> String {
     if rows.is_empty() {
-        return invocation_text(0, "no project sessions: the /work agent opens one per pressing project with careerbrew work session open <project> --id <session id>\n".into());
+        return "no project sessions: the /work agent opens one per pressing project with careerbrew work session open <project> --id <session id>\n".into();
     }
     let mut output = rows
         .iter()
@@ -608,5 +637,5 @@ pub fn list_cli(root: &Path, include_ended: bool, as_json: bool, show: bool) -> 
     if !show {
         output.push_str("projects and handoffs hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n");
     }
-    invocation_text(0, output)
+    output
 }

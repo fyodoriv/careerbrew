@@ -4,8 +4,14 @@ One row per doc: the question it answers and who reads it.
 
 | Doc | Answers | Audience |
 |---|---|---|
+| [agent-commands.md](agent-commands.md) | Which command runs each development or release task? | agent |
+| [agent-change-map.md](agent-change-map.md) | Which source files, tests, and docs change together? | agent |
+| [agent-gotchas.md](agent-gotchas.md) | Which past failure or host constraint applies to this change? | agent |
 | [VISION.md](VISION.md) | Why does this exist, what is out of scope, when do we stop? | both |
+| [features.md](features.md) | Which workflows help me most for the attention they take? | both |
+| [feature-inventory.md](feature-inventory.md) | Which action, web view, story, skill or command belongs to each workflow? | both |
 | [career-ops.md](career-ops.md) | How does careerbrew run and update the pinned engine? See the [integration status and retro](career-ops.md#integration-status-and-retro) for install proof and review results. | both |
+| [job-search-parity.md](job-search-parity.md) | Which job-search features passed at the tested career-ops revision, and which careerbrew extras do we still need? | both |
 | [user-stories.md](user-stories.md) | What can a user do, end to end? | both |
 | [feedback-signals.md](feedback-signals.md) | Which of my decisions change what careerbrew does next, and how? | both |
 | [decisions/](decisions/) | Why was a hard-to-undo choice made? | both |
