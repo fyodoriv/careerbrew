@@ -3146,7 +3146,7 @@ stale decisions and activation of the full writer remain separate work.
 - **Measurement**: Run `heavy-run cargo xtask migration verify --step rust-17` on synthetic histories and `scripts/migration-records.sh run rust-17 30 "$out"` on the same revision. Compare project rows, live and restricted handoffs, replay writes and privacy controls.
 - **Success**: 100% agreement for all three inputs, 0 wrong parents, duplicates, idle writes or leaks, and cold and warm CPU p95 and peak RSS ratios at most 1.10.
 - **Pivot**: At 1 mismatch, extra write or leak, or any ratio above 1.10, retain Python for the transaction and revise the adapter.
-- **Anchor**: [Python PM identity and project rules (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b661/src/careerbrew/day/pm_promises.py#L57-L228) and Kalibera and Jones (2013), doi:10.1145/2464157.2464160.
+- **Anchor**: [Python PM identity and project rules (2026)](../src/careerbrew/day/pm_promises.py#L57-L228) and Kalibera and Jones (2013), doi:10.1145/2464157.2464160.
 
 #### Corrected PM decisions (#929, 2026-12-15)
 
@@ -3154,7 +3154,7 @@ stale decisions and activation of the full writer remain separate work.
 - **Measurement**: Run `heavy-run cargo xtask migration verify --step rust-17` against corrected done and moved histories. Compare history, status, due date, replacement projects, replay and write counts. Validate prior revision identity before normalizing it.
 - **Success**: 100% parity for keep, reopen and drop, 0 repeated writes or stale accepts, and CPU p95 and peak RSS ratios at most 1.10 over 30 pairs.
 - **Pivot**: At 1 disagreement, duplicate or leak, or a ratio above 1.10, hold activation and correct the transaction.
-- **Anchor**: [Python PM decision resolution (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b661/src/careerbrew/work/projects.py#L958-L1039).
+- **Anchor**: [Python PM decision resolution (2026)](../src/careerbrew/work/projects.py#L958-L1039).
 
 #### Terminal confirmation for PM outcomes (#929, 2026-12-15)
 
@@ -3162,7 +3162,7 @@ stale decisions and activation of the full writer remain separate work.
 - **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust17`. Compare status, stdout, events and saved files with Python, direct and via console dispatch, in a synthetic terminal and with pipes.
 - **Success**: Both dispatch paths match Python for 100% of tested requests with 0 unconfirmed writes and 0 fallbacks after mutation.
 - **Pivot**: At 1 mismatch, retain Python dispatch for the affected transaction until corrected.
-- **Anchor**: [Python owner confirmation (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b661/src/careerbrew/cli.py#L3272-L3278).
+- **Anchor**: [Python owner confirmation (2026)](../src/careerbrew/cli.py#L3272-L3278).
 
 #### Shown PM drafts and events (#929, 2026-12-15)
 
@@ -3170,7 +3170,7 @@ stale decisions and activation of the full writer remain separate work.
 - **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust17` with direct and console dispatch. Compare output, records, history and event fields after masking the random project identity and validating its shape.
 - **Success**: 100% agreement for shown drafts and replays, 0 private event values and 0 duplicate promise events.
 - **Pivot**: At 1 discrepancy keep the affected input on Python.
-- **Anchor**: [Python sent draft handler (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b661/src/careerbrew/cli.py#L1898-L1911).
+- **Anchor**: [Python sent draft handler (2026)](../src/careerbrew/cli.py#L1898-L1911).
 
 The sent-day writer folds prose separately from each link. It keeps the
 URL path, query, fragment, user info and zone case. A project link must
