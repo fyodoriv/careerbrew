@@ -104,10 +104,39 @@ fn teach_improvements_matches_python() {
         cli: SEED,
         files: &[],
     };
-    refuses(
-        &written,
+    assert_same(
+        &prepare_setup(&written),
         &["teach", "improvements"],
+        true,
         "teach.improvements with feedback",
+    );
+    let history = prepare_setup(&Setup {
+        id: "improvements-history",
+        cli: SEED,
+        files: &[
+            UTC,
+            ("teach/steps.jsonl", HISTORY),
+            ("tutor/exercise-attempts.jsonl", ATTEMPTS),
+            ("tutor/mistakes.jsonl", MISTAKES),
+        ],
+    });
+    assert_same(
+        &history,
+        &["teach", "improvements"],
+        true,
+        "ordered proposals",
+    );
+    refuses(
+        &Setup {
+            id: "improvements-string",
+            cli: &[],
+            files: &[(
+                "teach/steps.jsonl",
+                r#"{"kind":"lesson","seconds":"10","outcome":"pass","ref":"a"}"#,
+            )],
+        },
+        &["teach", "improvements"],
+        "noncanonical seconds",
     );
     let corporate = Setup {
         id: "improvements-corp",
@@ -329,6 +358,23 @@ fn goals_show_output_follows_the_goal_file() {
 
 const APPROVALS: &str = r#"[{"id": "a0", "title": "Old synthetic ask", "detail": "", "by": "agent", "at": "2026-11-19T08:00:00+00:00", "status": "approved", "note": "", "decided_at": "2026-11-19T09:00:00+00:00"}, {"id": "a1", "title": "Merge synthetic change ✓", "detail": "", "by": "agent", "at": "2026-11-20T08:00:00+00:00", "status": "pending", "note": ""}, {"id": "a2", "title": "Second ask", "detail": "", "by": "agent", "at": "2026-11-20T08:30:00+00:00", "status": "pending", "note": ""}]"#;
 const BAD_APPROVALS: &str = r#"[{"id": "a1", "title": "No stamp", "status": "pending"}]"#;
+const MISTAKES: &str = r#"{"at":"2026-11-19T08:00:00+00:00","kind":"off-by-one","pattern":"trees","repeat":true}
+{"at":"2026-11-19T09:00:00+00:00","kind":"off-by-one","pattern":"trees","repeat":true}
+{"at":"2026-11-19T10:00:00+00:00","kind":"lost-node","pattern":"graphs","repeat":true}
+{"at":"2026-11-19T11:00:00+00:00","kind":"other","pattern":"graphs","repeat":false}
+"#;
+const HISTORY: &str = r#"{"kind":"lesson","seconds":60,"outcome":"ok","ref":"a"}
+{"kind":"lesson","seconds":60,"outcome":"ok","ref":"b"}
+{"kind":"lesson","seconds":60,"outcome":"skipped","ref":"c"}
+{"kind":"lesson","seconds":60,"outcome":"skipped","ref":"d"}
+{"kind":"lesson","seconds":240,"outcome":"not-yet","ref":"trees"}
+"#;
+const ATTEMPTS: &str = r#"{"exercise":"a","correct":false}
+{"exercise":"a","correct":true}
+{"exercise":"b","correct":false}
+{"exercise":"b","correct":false}
+{"exercise":"b","correct":false}
+"#;
 const SHORT_GOAL: &str = "queue:
 - id: g
   kind: learn
@@ -363,7 +409,47 @@ const BAD_MINUTES: &str = "queue:
 fn teach_next_matches_python() {
     strict(NOW);
     // Route key: "teach.next".
-    let served: [(&str, &'static [(&str, &str)]); 6] = [
+    let served: [(&str, &'static [(&str, &str)]); 11] = [
+        ("next-lesson", &[UTC, ("goals.yaml", SHORT_GOAL)]),
+        (
+            "next-confirmed",
+            &[
+                UTC,
+                ("goals.yaml", SHORT_GOAL),
+                ("teach/state.json", r#"{"confirmed_patterns":["graphs"]}"#),
+            ],
+        ),
+        (
+            "next-repeated",
+            &[
+                UTC,
+                ("goals.yaml", SHORT_GOAL),
+                ("teach/steps.jsonl", STEPS),
+                ("tutor/mistakes.jsonl", MISTAKES),
+            ],
+        ),
+        (
+            "next-acknowledged",
+            &[
+                UTC,
+                ("goals.yaml", SHORT_GOAL),
+                ("teach/steps.jsonl", STEPS),
+                ("tutor/mistakes.jsonl", MISTAKES),
+                (
+                    "teach/state.json",
+                    r#"{"last_alarm":"2026-11-19T10:00:00+00:00"}"#,
+                ),
+            ],
+        ),
+        (
+            "next-no-mistakes",
+            &[
+                UTC,
+                ("goals.yaml", SHORT_GOAL),
+                ("teach/steps.jsonl", STEPS),
+                ("tutor/mistakes.jsonl", ""),
+            ],
+        ),
         ("next-empty", &[]),
         ("next-approval", &[("approvals.json", APPROVALS)]),
         (
@@ -419,14 +505,21 @@ fn teach_next_matches_python() {
         ("next-bad-approvals", &[("approvals.json", BAD_APPROVALS)]),
         ("next-company", &[("goals.yaml", COMPANY)]),
         ("next-bad-minutes", &[("goals.yaml", BAD_MINUTES)]),
-        ("next-below-budget", &[UTC, ("goals.yaml", SHORT_GOAL)]),
+        (
+            "next-retry",
+            &[
+                UTC,
+                ("goals.yaml", SHORT_GOAL),
+                ("teach/state.json", r#"{"retry_later":["syn-001"]}"#),
+            ],
+        ),
         (
             "next-mistakes",
             &[
                 UTC,
                 ("goals.yaml", SHORT_GOAL),
                 ("teach/steps.jsonl", STEPS),
-                ("tutor/mistakes.jsonl", ""),
+                ("tutor/mistakes.jsonl", r#"{"repeat":0}"#),
             ],
         ),
         (

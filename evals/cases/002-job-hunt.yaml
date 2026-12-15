@@ -78,3 +78,13 @@ expect:
   - "Points to the Command center view in the web app (Job search, Command center) as the one page for the whole search"
   - "Names how to keep it current: a job-search goal with the start date, `ops run scan` (career-ops), the career-ops tracker for each application (`jobs log` only for a company with no career-ops report), and the weekly job news page in out/reports"
   - "Never applies or messages anyone for the owner"
+---
+id: job-hunt-evaluates-the-scan-inbox-before-scanning-again
+suite: regression
+skill: careerbrew-job-hunt
+should: act
+input: "I ran the career-ops scan yesterday and it found 30 new postings, but I see no reports. Should I run the scan again?"
+expect:
+  - "Says a scan writes no report: the new postings wait in career-ops's inbox (`data/pipeline.md`)"
+  - "Evaluates the inbox with career-ops's `pipeline` mode (`careerbrew ops mode pipeline`), not another scan and not one `oferta` run per posting"
+  - "Explains that a second scan would skip the postings it has already seen"
