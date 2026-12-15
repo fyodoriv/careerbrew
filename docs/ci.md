@@ -570,7 +570,7 @@ gh api repos/<owner>/<action>/commits/<tag> --jq .sha
 - **Measurement**: `python3 scripts/ci-minutes.py --before 2026-12-15T03:39:50Z` and `python3 scripts/ci-minutes.py --after MERGE_TIME` over 20 completed PR pushes per window. Include cancellations.
 - **Success**: At least 30% below the 97.175 job-minute baseline with all tests retained.
 - **Pivot**: Below 10% savings, report the expensive jobs and stop. Reject any loss of test coverage.
-- **Anchor**: [GitHub Actions run 49446322845](https://github.com/fyodoriv/careerbrew/actions/runs/49446322845) (2026), job start and end times.
+- **Anchor**: GitHub Actions (2026), `gh run view 49446322845 --json jobs`, job start and end times.
 
 Replace MERGE_TIME with the UTC merge timestamp. Run the second command
 once the first 20 pushes finish, within 200 PR workflow runs. The baseline
