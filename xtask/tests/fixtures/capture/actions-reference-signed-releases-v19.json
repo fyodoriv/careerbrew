@@ -4386,41 +4386,6 @@
   "agent_note": null
  },
  {
-  "name": "work.session.pr-state",
-  "command": "careerbrew work session pr-state",
-  "help": "record the current PR state for session attention",
-  "args": [
-   {
-    "name": "id",
-    "flag": null,
-    "kind": "text",
-    "choices": null,
-    "required": true,
-    "many": false,
-    "help": "the session's id",
-    "default": null
-   },
-   {
-    "name": "state",
-    "flag": null,
-    "kind": "choice",
-    "choices": [
-     "ready",
-     "merged",
-     "none"
-    ],
-    "required": true,
-    "many": false,
-    "help": "ready for review, merged, or none to clear the previous PR",
-    "default": null
-   }
-  ],
-  "ui": true,
-  "terminal_only": null,
-  "confirm": null,
-  "agent_note": null
- },
- {
   "name": "work.session.handoff",
   "command": "careerbrew work session handoff",
   "help": "write the project's end-of-day handoff (one per project; a new one replaces it)",
@@ -5949,11 +5914,52 @@
     "many": false,
     "help": "",
     "default": null
+   },
+   {
+    "name": "signer",
+    "flag": "--signer",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "SSH public key or allowed-signers file for a source ending in @<tag>",
+    "default": null
    }
   ],
   "ui": true,
   "terminal_only": null,
   "confirm": "installs a plugin (with --allow-exec its commands can run on this machine)",
+  "agent_note": null
+ },
+ {
+  "name": "plugin.update",
+  "command": "careerbrew plugin update",
+  "help": "install another signed release of a pinned plugin",
+  "args": [
+   {
+    "name": "name",
+    "flag": null,
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "",
+    "default": null
+   },
+   {
+    "name": "tag",
+    "flag": null,
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "",
+    "default": null
+   }
+  ],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": "replaces an installed plugin with another signed release",
   "agent_note": null
  },
  {

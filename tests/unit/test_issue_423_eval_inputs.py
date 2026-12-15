@@ -245,3 +245,22 @@ def test_designated_source_directory_symlink_is_refused(tmp_path, monkeypatch, k
             module.load_cases()
         else:
             judge.skill_text("synthetic")
+
+
+def test_telemetry_consent_instructions_and_missing_paragraph():
+    source = Path(__file__).resolve().parents[2] / "commands" / "careerbrew.md"
+    lines = source.read_text(encoding="utf-8").splitlines()
+    rules = (
+        "run `uv run careerbrew telemetry status`",
+        "Never answer the consent question for them",
+        "run `telemetry on` only after they say yes",
+        "typed by the owner with `careerbrew secret set`, never in chat",
+    )
+
+    def missing(text):
+        normalized = " ".join(text.split())
+        return [rule for rule in rules if rule not in normalized]
+
+    assert not missing("\n".join(lines))
+    without_consent = "\n".join(line for line in lines if not line.startswith("Usage counts:"))
+    assert missing(without_consent) == list(rules)
