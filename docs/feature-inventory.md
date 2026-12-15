@@ -171,7 +171,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Job search · Rank 15.** `careerbrew jobs strategy`, `careerbrew jobs week`, `careerbrew jobs metric`. [Workflow guide](web.md).
 
-**Setup (2/5)** — Personal role, goals, a target and regular search inputs.
+**Setup (2/5)** — Personal role, goals, a target and regular search inputs. With a preferences file, [save dated weeks](career-ops.md) before running `jobs plan`.
 
 - **Actions** — `jobs.strategy`, `jobs.log`, `jobs.search-start`, `jobs.hours`, `jobs.metric`, `jobs.week`, `jobs.plan`
 - **Stories** — `US-04`, `US-116`
