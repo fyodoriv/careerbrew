@@ -19,9 +19,9 @@ const HISTORICAL_REFERENCE: &str =
 const HISTORICAL_REFERENCE_SHA256: &str =
     "99cc30068c2264989d166acc38f114494b6252d0a4860a32506af25a53ccbba0";
 const REFERENCE: &str =
-    include_str!("../tests/fixtures/capture/actions-reference-session-pr-v18.json");
+    include_str!("../tests/fixtures/capture/actions-reference-session-pr-v19.json");
 const OBSERVER: &str = include_str!("../tests/fixtures/capture/observer/sitecustomize.py");
-const REFERENCE_SHA256: &str = "c508c4aabab8eaff977ab2372e51b0df7ae74b8d0578972d0617688dee7cc913";
+const REFERENCE_SHA256: &str = "22ee63081bd68ba771ed7d6b0444627d534e2d30941e3d54f51bb23ae98dc238";
 const LIMIT: u64 = 4 * 1024 * 1024;
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
@@ -134,8 +134,10 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         "xtask/tests/fixtures/capture/http-reference-ops-install-v16.json",
         "xtask/tests/fixtures/capture/actions-reference-ops-run-args-v17.json",
         "xtask/tests/fixtures/capture/http-reference-ops-run-args-v17.json",
-        "xtask/tests/fixtures/capture/actions-reference-session-pr-v18.json",
-        "xtask/tests/fixtures/capture/http-reference-session-pr-v18.json",
+        "xtask/tests/fixtures/capture/actions-reference-team-settings-v18.json",
+        "xtask/tests/fixtures/capture/http-reference-team-settings-v18.json",
+        "xtask/tests/fixtures/capture/actions-reference-session-pr-v19.json",
+        "xtask/tests/fixtures/capture/http-reference-session-pr-v19.json",
         // rust-03: `careerbrew actions` and /api/actions read their rows from this file.
         "crates/cbcli/registry/registry.json",
     ] {
@@ -286,12 +288,20 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
             "115521670d8ec1ffa09c9fc11f6f78b83baade7f888da55bb85b714ea698e3fd",
         ),
         (
-            "xtask/tests/fixtures/capture/actions-reference-session-pr-v18.json",
+            "xtask/tests/fixtures/capture/actions-reference-team-settings-v18.json",
+            "4deb47d6a9fc7cbc78ffb78765791e98446ddf4fd0adfda4606a5535281aa3ba",
+        ),
+        (
+            "xtask/tests/fixtures/capture/http-reference-team-settings-v18.json",
+            "260a075d36117e2d34ab6fda966ecd13e7190440950fc3c66a0f4be91cbf1ab6",
+        ),
+        (
+            "xtask/tests/fixtures/capture/actions-reference-session-pr-v19.json",
             REFERENCE_SHA256,
         ),
         (
-            "xtask/tests/fixtures/capture/http-reference-session-pr-v18.json",
-            "7861ef73096ffe3695b76653d995c4347df886f140358b36af9fcf36d0e889f9",
+            "xtask/tests/fixtures/capture/http-reference-session-pr-v19.json",
+            "806e8966f5b3fd021e1ddcad86da0376c29ca43464b95c087415b1bb0a09704e",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-rules-promise-v3.json",
@@ -1304,11 +1314,11 @@ pub fn validate(receipt: &Value) -> Result<(), String> {
             .map_err(|_| "historical action reference missing")?
             != HISTORICAL_REFERENCE.as_bytes()
         || digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
-        || fs::read(root.join("xtask/tests/fixtures/capture/actions-reference-session-pr-v18.json"))
+        || fs::read(root.join("xtask/tests/fixtures/capture/actions-reference-session-pr-v19.json"))
             .map_err(|_| "current action reference missing")?
             != REFERENCE.as_bytes()
         || receipt["reference_sha256"] != REFERENCE_SHA256
-        || receipt["reference_revision"] != "session-pr-v18"
+        || receipt["reference_revision"] != "session-pr-v19"
         || receipt["historical_reference_sha256"] != HISTORICAL_REFERENCE_SHA256
         || receipt["observer_sha256"] != digest(OBSERVER.as_bytes())
     {
@@ -1415,7 +1425,7 @@ fn capture_mode(
         "source_revision": source_revision.trim(),
         "capture_executable_sha256": digest(&fs::read(observer_executable).map_err(|_| "cannot hash capture executable")?),
         "fixture_sha256": digest(CASE.as_bytes()),
-        "reference_sha256": REFERENCE_SHA256, "reference_revision":"session-pr-v18", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
+        "reference_sha256": REFERENCE_SHA256, "reference_revision":"session-pr-v19", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
         "sources_before": source_before, "sources_after": sources(root)?,
         "python_before": python_before, "python_after": identity()?,
         "executions": [first, second],

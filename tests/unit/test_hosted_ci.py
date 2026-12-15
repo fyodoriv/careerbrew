@@ -8,7 +8,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/gate-part.yml"  # each part of ci.yml runs this workflow
-REFERENCE = ROOT / "xtask/tests/fixtures/capture/http-reference-session-pr-v18.json"
+REFERENCE = ROOT / "xtask/tests/fixtures/capture/http-reference-session-pr-v19.json"
 
 
 def test_the_runner_python_is_the_one_in_the_frozen_http_reference():

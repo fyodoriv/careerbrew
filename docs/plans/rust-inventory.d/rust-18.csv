@@ -13,3 +13,4 @@ crates/career/src/bin/career-component.rs,port,rust-18,Synthetic-only native car
 xtask/src/rust18.rs,port,rust-18,rust-18 semantic differential runner and planted write controls
 xtask/tests/rust18.rs,keep-native,rust-00,rust-18 registration evidence identity and planted write controls
 crates/career/tests/pure.rs,keep-native,rust-00,rust-18 pure tag keyword scrub and ranking controls
+crates/career/src/standup.rs,port,rust-18,Standup evidence and feed matching with proof gates and talking points

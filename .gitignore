@@ -308,7 +308,7 @@ __pycache__/
 !/xtask/tests/fixtures/capture/actions-reference-proof-store-v15.json
 !/xtask/tests/fixtures/capture/actions-reference-ops-install-v16.json
 !/xtask/tests/fixtures/capture/actions-reference-ops-run-args-v17.json
-!/xtask/tests/fixtures/capture/actions-reference-session-pr-v18.json
+!/xtask/tests/fixtures/capture/actions-reference-session-pr-v19.json
 !/xtask/tests/fixtures/capture/observer/
 /xtask/tests/fixtures/capture/observer/*
 !/xtask/tests/fixtures/capture/observer/sitecustomize.py
@@ -339,7 +339,7 @@ __pycache__/
 !/xtask/tests/fixtures/capture/http-reference-proof-store-v15.json
 !/xtask/tests/fixtures/capture/http-reference-ops-install-v16.json
 !/xtask/tests/fixtures/capture/http-reference-ops-run-args-v17.json
-!/xtask/tests/fixtures/capture/http-reference-session-pr-v18.json
+!/xtask/tests/fixtures/capture/http-reference-session-pr-v19.json
 
 !/xtask/tests/capture_data.rs
 !/xtask/tests/capture_data_cli.rs
@@ -395,3 +395,6 @@ __pycache__/
 !/xtask/tests/fixtures/linux-observer-replay-v7/manifest.json
 !/xtask/tests/fixtures/linux-observer-replay-v7/README.md
 !/xtask/tests/wait4_accounting.rs
+
+!/xtask/tests/fixtures/capture/actions-reference-team-settings-v18.json
+!/xtask/tests/fixtures/capture/http-reference-team-settings-v18.json

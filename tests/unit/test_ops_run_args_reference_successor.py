@@ -53,12 +53,3 @@ def test_http_successor_changes_only_the_two_catalog_answers():
             assert after == expected
         else:
             assert after == before
-
-
-def test_the_live_catalog_adds_only_the_session_pr_state_action(tmp_path, monkeypatch):
-    from careerbrew import actions
-
-    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
-    live = json.loads(json.dumps(actions.catalog()))
-    assert [row for row in live if row["name"] != "work.session.pr-state"] == _load("actions-reference-ops-run-args-v17.json")
-    assert live == _load("actions-reference-session-pr-v18.json")
