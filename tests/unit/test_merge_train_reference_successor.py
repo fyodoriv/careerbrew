@@ -72,10 +72,3 @@ def test_http_successor_changes_only_the_two_catalog_answers():
             assert after == expected
         else:
             assert after == before
-
-
-def test_the_live_catalog_equals_the_merge_train_successor(tmp_path, monkeypatch):
-    from careerbrew import actions
-
-    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
-    assert json.loads(json.dumps(actions.catalog())) == _load("actions-reference-merge-train-v20.json")

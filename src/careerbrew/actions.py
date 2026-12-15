@@ -324,7 +324,8 @@ def argv_for(action: dict[str, Any], values: dict[str, Any]) -> list[str]:
         raise ActionError(f"unknown field(s) {sorted(unknown)} for {action['name']}")
     for a in action["args"]:
         v = values.get(a["name"])
-        if v is None or v is False or v == "" or v == [] or ("route" not in action and v == 0):
+        owner_number = (action["name"], a["name"]) in {("indie.goal", "monthly"), ("indie.income", "amount"), ("indie.measure", "value")}
+        if v is None or v is False or v == "" or v == [] or ("route" not in action and v == 0 and not owner_number):
             if a["required"]:
                 raise ActionError(f"{a['name']} is required for {action['name']}")
             continue

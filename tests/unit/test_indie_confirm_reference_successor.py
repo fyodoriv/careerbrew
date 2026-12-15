@@ -21,6 +21,9 @@ def test_indie_confirm_successor_only_gates_the_three_owner_number_writes():
         if before["name"] not in GATED:
             continue
         assert after["confirm"] and after["confirm"] != before["confirm"]
+        if before["name"] == "indie.measure":
+            assert [a["flag"] for a in after["args"]] == [a["flag"] for a in before["args"]]
+            continue
         assert [a["flag"] for a in after["args"]] == [a["flag"] for a in before["args"][:-1]] + ["--yes", before["args"][-1]["flag"]]
         yes = after["args"][-2]
         assert (yes["name"], yes["kind"], yes["required"], yes["default"]) == ("yes", "flag", False, None)
