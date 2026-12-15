@@ -3136,6 +3136,14 @@ stale decisions and activation of the full writer remain separate work.
 - **Pivot**: At 1 mismatch, extra write or leak, or any ratio above 1.10, retain Python for the transaction and revise the adapter.
 - **Anchor**: [Python PM identity and project rules (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b661/src/careerbrew/day/pm_promises.py#L57-L228) and Kalibera and Jones (2013), doi:10.1145/2464157.2464160.
 
+#### Corrected PM decisions (#929, 2026-12-15)
+
+- **Hypothesis**: Binding a correction to the current receipt, all matching projects and a possible replacement will let the native writer apply 3 of 3 choices once, up from 0 at 7a036b661.
+- **Measurement**: Run `heavy-run cargo xtask migration verify --step rust-17` against corrected done and moved histories. Compare history, status, due date, replacement projects, replay and write counts. Validate prior revision identity before normalizing it.
+- **Success**: 100% parity for keep, reopen and drop, 0 repeated writes or stale accepts, and CPU p95 and peak RSS ratios at most 1.10 over 30 pairs.
+- **Pivot**: At 1 disagreement, duplicate or leak, or a ratio above 1.10, hold activation and correct the transaction.
+- **Anchor**: [Python PM decision resolution (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b661/src/careerbrew/work/projects.py#L958-L1039).
+
 ### rust-18: Port evidence, promotion, standup and work profiles
 
 - **Depends on:** `rust-09`, `rust-11`, `rust-17`.
