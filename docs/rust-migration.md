@@ -3069,6 +3069,14 @@ lock followed by the feed lock. Missing locks, unsupported records and
 stale decisions that may need resolution go to Python. This slice leaves
 promise writes, production routing and retirement decisions unchanged.
 
+#### Encrypted day handoffs (#929, 2026-12-15)
+
+- **Hypothesis**: The existing vault can read, update and reseal both handoff actions without exposing the handoff text. At 7a036b661 Rust refuses both encrypted writes.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust16 day_handoff`. Compare decrypted synthetic handoffs, statuses, events and file inventories directly and through the console script.
+- **Success**: 2 of 2 actions match Python with 0 plaintext records and 0 fallback attempts after a write.
+- **Pivot**: Keep the affected action on Python at 1 discrepancy or leak.
+- **Anchor**: [Python handoff records (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b661/src/careerbrew/day/handoff.py).
+
 #### Watch source checkpoints (#929, 2026-12-15)
 
 - **Hypothesis**: A Rust cycle with per-source checkpoints can retain successful results when another account fails. At 7a036b661 the watch adapter cannot run a cycle.
