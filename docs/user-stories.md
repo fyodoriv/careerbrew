@@ -2421,3 +2421,20 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | save and re-save, merge by source URL, query, unjudged rows left out of views, correct, retire, cache import with skipped entries, refusals, counts-only output, owner view | `tests/e2e/us-129-proof-store.sh` | `work.proofs` |
+
+## US-481: Decide what happens to every open item in one project
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** a project owner, **I want** to decide what happens to stalled items in short rounds, **so that** each item has a next step.
+- **Acceptance criteria**:
+  - Given five open items, when I start a round, then the agent asks about at most four at once and keeps the fifth for the next batch.
+  - Given an item waiting for replies, when I choose a dated deferral in my own words, then the agent updates the item and records my choice on the project.
+  - Given a relayed approval, when I have not explicitly chosen to close that item, then it stays open.
+- **Metric**: answered items with an approval note divided by all answered items in the round. **Target**: 100%, with zero unauthorized closures.
+- **Skill**: `skills/careerbrew-decision-round`
+- **Web views**: none (agent conversation)
+
+| Case | Test | Log event |
+|---|---|---|
+| Record an item decision without revealing the note in restricted output | `tests/e2e/us-481-decision-round.sh` | none |

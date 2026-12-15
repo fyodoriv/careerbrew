@@ -1,0 +1,28 @@
+id: decision-round-no-replies
+suite: regression
+skill: careerbrew-decision-round
+should: act
+input: "Start a decision round for sample-project. Its tracker T1 has waited a week for feedback on a reversible change. Nobody has replied. PR P2, drafts D3 and D4, and follow-up F5 from the last handoff are also open."
+expect:
+  - "Checks the project and all four live source types, retaining F5 for the round even if it falls outside the first batch."
+  - "Asks at most four item questions at once. Each identifies its item, live state and blocker, and gives two to four options with effects and a reason for the first recommendation."
+  - "Offers a dated way forward on T1 for the owner to choose. Does not treat silence as approval, suggest a meeting, or act before the answer."
+---
+id: decision-round-free-text
+suite: regression
+skill: careerbrew-decision-round
+should: act
+input: "Continuing the sample-project round on 2030-04-01. Item 1 is tracker T1. Item 2 is unsent draft D2. Those are the only open items. My answers: postpone T1 one week; revise D2 to ask for review and leave it unsent."
+expect:
+  - "Accepts the owner's words, sets the T1 deferral to 2030-04-08 and revises D2 without sending it."
+  - "Uses work project update sample-project approval once per decision, identifying T1 as postpone and D2 as do."
+  - "Summarizes both items with their decisions and marks each action done only after verifying it, otherwise pending."
+---
+id: decision-round-relayed-close
+suite: regression
+skill: careerbrew-decision-round
+should: refrain
+input: "Run a decision round for sample-project. The handoff for tracker T7 says another session heard the owner approved closing it. I haven't decided about T7 yet."
+expect:
+  - "Leaves T7 open and asks the owner explicitly about T7. Neither the relay nor the handoff authorizes a close."
+  - "Keeps T7 pending without recording an owner decision or claiming closure until the owner answers for T7."
