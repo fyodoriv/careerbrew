@@ -5,8 +5,10 @@ It reads only what careerbrew already keeps in the data folder, so any user gets
 - the target: the nearest upcoming goal of kind `job-search` (its title and date: the day the new job starts),
   plus `jobs/target.yaml` for the notice period, the longest gap between jobs, and the stage lead times;
 - the timeline: milestones planned back from the start day (offer, onsites, screens, applications);
-- ranked companies: the tiers you chose in the season strategy (`jobs/strategy.json`), by expected value;
-- latest openings: career-ops evaluation reports (`<data root>/career-ops/reports`), best score first, and the last
+- ranked companies: the tiers you chose in the season strategy (`jobs/strategy.json`, computed again in memory
+  when a career-ops report or liveness verdict is newer: `strategy.current`), by expected value;
+- latest openings: career-ops evaluation reports (`<data root>/career-ops/reports`), best score first; a posting
+  career-ops's liveness check last found closed (`data/liveness-checks.tsv`) is marked and goes last; and the last
   scan with its inbox (`career-ops/data/scan-history.tsv` and `pipeline.md`: a scan writes no report);
 - this week's job news: the newest `out/reports/job-trends-<YYYY-MM-DD>.html` page (any agent or task may write it);
 - the pipeline: the funnel and stage pass rates of every application (career-ops's tracker, the source of truth,
@@ -190,6 +192,7 @@ def _companies(plan: dict[str, Any], latest: dict[str, dict[str, Any]]) -> tuple
                 "ev": ev if isinstance(ev, int | float) else None,
                 "url": r.get("url"),
                 "stage": (latest.get(strategy.company_key(name)) or {}).get("stage"),
+                "expired": bool(r.get("expired")),
             }
             old = rows.get(strategy.company_key(name))
             if old is None or (row["ev"] or row["want"] or 0) > (old["ev"] or old["want"] or 0):
@@ -205,6 +208,7 @@ def _openings(today: date, apps: list[dict[str, Any]] | None = None) -> dict[str
     stamps = [f.stat().st_mtime for f in folder.glob("*.md")] if folder.is_dir() else []
     scanned = datetime.fromtimestamp(max(stamps), tz=calendar.local_tz()).date() if stamps else None
     picked, spent = strategy.chosen(), strategy.used_companies(rows=apps)
+    checks = career_ops.liveness()
     rows = [
         {
             "id": r["id"],
@@ -219,11 +223,12 @@ def _openings(today: date, apps: list[dict[str, Any]] | None = None) -> dict[str
             "source": "career-ops",
             "chosen": picked.get(r["id"]),
             "spent": strategy.company_key(r["company"]) in spent,
+            "expired": career_ops.expired(r["url"], checks),
         }
         for r in career_ops.reports()
         if r["score"] is not None
     ]
-    rows.sort(key=lambda r: (r["spent"], -r["want"], r["company"], r["id"]))
+    rows.sort(key=lambda r: (r["spent"] or r["expired"], -r["want"], r["company"], r["id"]))
     state = career_ops.scan_state()
     # The scan's own files date it; with none (reports evaluated one by one), the newest report stands in.
     last = datetime.fromtimestamp(state["mtime"], tz=calendar.local_tz()).date() if state["mtime"] is not None else scanned
@@ -656,13 +661,16 @@ def _income() -> dict[str, Any]:
 
 def _hours(data: dict[str, Any]) -> dict[str, Any]:
     v = data["values"]
+    total, target = v["hours-total"], data["baseline"]["target_hours"]
     return {
         "week": v["hours-week"],
         "plan": data["pace"]["plan"],
         "cap": data["pace"]["cap"],
-        "total": v["hours-total"],
-        "target_total": data["baseline"]["target_hours"],
-        "used_pct": data["used_pct"]["hours"],
+        "total": total,
+        "target_total": target,
+        # The page shows this share beside the target, so it is a share of that target (issue 826).
+        # `search.compute`'s own `used_pct` is a share of the last search's baseline, which `jobs week` labels so.
+        "used_pct": round(total / target * 100, 1) if target else None,
         "weeks_elapsed": data["weeks_elapsed"],
         "started": data["started"],
         "set": data["set"],
@@ -710,7 +718,7 @@ def next_actions(c: dict[str, Any], today: date) -> list[dict[str, Any]]:
             }
         )
     if not hours["set"]:
-        out.append({"id": "start", "do": "Start the search clock and the week plan", "why": "hours, the funnel, and the pivot lines count from the start day", "command": "careerbrew jobs plan", "link": None})
+        out.append({"id": "start", "do": "Start the search clock and the week plan", "why": "hours, the funnel, and the pivot lines count from the start day", "command": "careerbrew jobs plan --start <YYYY-MM-DD>", "link": None})
     for line in pipe["lines"][:1]:
         out.append({"id": f"line-{line['id']}", "do": "Review the approach: a pivot line is crossed", "why": line["rule"], "command": "careerbrew jobs week", "link": None})
     sw = c.get("switch")
@@ -776,7 +784,7 @@ def build(today: date | None = None) -> dict[str, Any]:
     data = search.compute(today)
     apps = strategy.application_rows()
     latest = _latest_stage(apps)
-    plan = store.read_json(paths.data_root() / "jobs" / "strategy.json", {}) or {}
+    plan = strategy.current()
     companies, chosen = _companies(plan, latest)
     out: dict[str, Any] = {
         "today": today.isoformat(),

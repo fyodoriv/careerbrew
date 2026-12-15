@@ -1,0 +1,1 @@
+tests/unit/test_issue_834.py,port,rust-27,Port the career-ops score range assertions with the career-ops slice

@@ -78,7 +78,7 @@ skill: careerbrew-study-plan
 should: act
 input: "propose the education I need for staff interviews; I have 5 hours a week"
 expect:
-  - "Ranks gaps from profile.yaml and `careerbrew jobs interview-gaps` before picking resources"
+  - "Ranks gaps from profile.yaml and the shortlist loops (`careerbrew interview <company>`) before picking resources, uses `careerbrew jobs interview-gaps` only to pick companies whose loops need research, and names a real cards subcommand (`careerbrew cards next` or `careerbrew cards stats`)"
   - "Gives one or two linked resources per gap with time cost, prefers careerbrew cards and drills and free material, and names a price for any paid one"
   - "Shows Date checked in YYYY-MM-DD next to every scheduled resource link and records failed checks with the attempt dates under Open questions"
   - "Schedules weekly blocks within 5 hours, each with a done check such as a graded drill or a written doc"
