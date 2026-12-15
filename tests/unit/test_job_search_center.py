@@ -289,12 +289,12 @@ def test_the_switch_block_ranks_confirmed_companies_in_code_and_keeps_ask_and_no
 
 def test_a_company_that_misses_a_must_have_stays_listed_but_ranks_below_the_rest():
     rows = [
-        {"company": "Underpaid", "fit": _fit(2, 2, 2, 2, 2), "canada": "yes", "misses": ["pay"]},
-        {"company": "Closed", "fit": _fit(2, 2, 2, 2), "canada": "yes", "misses": ["post"]},
-        {"company": "Both", "fit": _fit(2, 2, 2, 2, 2), "canada": "yes", "misses": ["pay", "post"]},
-        {"company": "Plain", "fit": _fit(0, 1), "canada": "region"},
-        {"company": "Fine", "fit": _fit(1, 1), "canada": "yes", "misses": []},
-        {"company": "Odd", "fit": _fit(2, 2), "canada": "yes", "misses": ["salary"]},
+        {"company": "Underpaid", "fit": _fit(2, 2, 2, 2, 2), "canada": "yes", "canada_url": "https://jobs.example.com/c", "misses": ["pay"]},
+        {"company": "Closed", "fit": _fit(2, 2, 2, 2), "canada": "yes", "canada_url": "https://jobs.example.com/c", "misses": ["post"]},
+        {"company": "Both", "fit": _fit(2, 2, 2, 2, 2), "canada": "yes", "canada_url": "https://jobs.example.com/c", "misses": ["pay", "post"]},
+        {"company": "Plain", "fit": _fit(0, 1), "canada": "region", "canada_url": "https://jobs.example.com/c"},
+        {"company": "Fine", "fit": _fit(1, 1), "canada": "yes", "canada_url": "https://jobs.example.com/c", "misses": []},
+        {"company": "Odd", "fit": _fit(2, 2), "canada": "yes", "canada_url": "https://jobs.example.com/c", "misses": ["salary"]},
     ]
     _switch("2026-12-02", {**SWITCH, "companies": rows})
     got = center.build(TODAY)["switch"]
