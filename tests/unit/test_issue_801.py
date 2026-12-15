@@ -20,6 +20,8 @@ def _fake_http(graph_reply):
         if url.endswith("/jmap/session"):
             return SESSION
         if url == SESSION["apiUrl"]:
+            if body["methodCalls"][0][0] == "Mailbox/query":
+                return {"methodResponses": [["Mailbox/query", {"ids": ["box1"]}, "0"]]}
             return JMAP_NULLS
         return graph_reply
 
