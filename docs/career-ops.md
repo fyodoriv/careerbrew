@@ -14,7 +14,7 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
     `CAREER_OPS_ROOT` is set, so every mode and script an agent runs writes
     there, even in a fresh shell. `careerbrew ops mode` rewrites a missing or
     stale marker, and `careerbrew ops run` also sets `CAREER_OPS_ROOT`.
-  - It refuses a checkout at any other commit, needs Node 22.13 or newer, and
+  - It refuses a checkout at any other commit, needs Node 22.13+ on 22.x or Node 23.4+, and
     turns off career-ops's community asks (`data/.community-asks/off`).
 - `careerbrew ops status` and `careerbrew ops status --json` exit 0 when the
   pinned checkout is installed and Node is at least 22.13. They exit 1 when
@@ -115,7 +115,12 @@ and upstream's own lint and test scripts.
 
 ## Start a search (runbook)
 
-Run these once, on the personal machine, before the first scan.
+Run `scripts/doctor.sh` before the first scan. It checks the Node version.
+On a personal machine it also reports whether PDF intake has `pdftotext`
+and whether the installed career-ops checkout matches the pin. These two
+checks are advisory. Follow the fix on each line, then run doctor again.
+
+Run these steps on the personal machine:
 
 1. Install the pinned engine and check it:
    `uv run careerbrew ops install`, then `uv run careerbrew ops run doctor`.

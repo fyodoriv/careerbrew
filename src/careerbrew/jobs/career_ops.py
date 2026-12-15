@@ -41,6 +41,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import yaml
 
 from .. import calendar, events, paths, store
+from .node_runtime import REQUIREMENT, node_version, supported
 
 STORY = "US-126"
 MANIFEST = paths.REPO_ROOT / "config" / "career-ops.yaml"
@@ -49,7 +50,6 @@ VIAS = ("run", "mode", "skip")
 # career-ops's resolver reads this file in the checkout when no env var names the data root
 # (upstream modes/_shared.md "Data Root Resolution Order", path-resolver.mjs getCareerOpsRoot).
 MARKER = ".career-ops-data"
-MIN_NODE = (22, 13)
 # Upstream keeps shared context in `modes/_*.md`, but `_onboarding.md` is the first-run mode
 # that writes `portals.yml` and `config/profile.yml` (issue #713). It is routed as `onboarding`.
 PRIVATE_MODES = {"onboarding": "_onboarding.md"}
@@ -141,17 +141,6 @@ def env() -> dict[str, str]:
     return e
 
 
-def node_version(runner: Callable[..., Any] = subprocess.run) -> tuple[int, int] | None:
-    if not shutil.which("node"):
-        return None
-    r = runner(["node", "--version"], capture_output=True, text=True, check=False)
-    try:
-        major, minor = r.stdout.strip().lstrip("v").split(".")[:2]
-        return int(major), int(minor)
-    except ValueError:
-        return None
-
-
 def status(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
     m = manifest()
     h = home(m)
@@ -169,7 +158,7 @@ def status(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
         "data_root": str(data_root()),
         "data_marker": installed and marker_ok(h),
         "node": ".".join(map(str, nv)) if nv else None,
-        "node_ok": bool(nv) and nv >= MIN_NODE,
+        "node_ok": supported(nv),
     }
 
 
@@ -181,8 +170,8 @@ def install(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
         if not shutil.which(tool):
             raise CareerOpsError(f"career-ops needs {tool}. Run `brew install {package}`, then `careerbrew ops install` again")
     nv = node_version(runner)
-    if not nv or nv < MIN_NODE:
-        raise CareerOpsError(f"career-ops needs Node {MIN_NODE[0]}.{MIN_NODE[1]} or newer; found {nv and '.'.join(map(str, nv))}. Install it (brew install node) and run `careerbrew ops install` again")
+    if not supported(nv):
+        raise CareerOpsError(f"career-ops needs {REQUIREMENT}; found {nv and '.'.join(map(str, nv))}. Install it (brew install node) and run `careerbrew ops install` again")
     if not (h / "package.json").is_file():
         # Fetch the exact commit: the pin may be a fix that is ahead of the tag.
         h.mkdir(parents=True, exist_ok=True)

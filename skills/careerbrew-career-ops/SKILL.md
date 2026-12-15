@@ -11,7 +11,7 @@ careerbrew never rebuilds a job-search feature that career-ops has (docs/VISION.
 
 ## Steps
 
-1. **Check the install.** Run `careerbrew ops status`. If it says `not installed` or `NOT at the pinned commit`, run `careerbrew ops install` (Node 22.13 or newer). Code lives outside the repo; data lives in `<data root>/career-ops`.
+1. **Check the install.** Run `careerbrew ops status`. If it says `not installed` or `NOT at the pinned commit`, run `careerbrew ops install` (Node 22.13+ on 22.x or Node 23.4+). Code lives outside the repo; data lives in `<data root>/career-ops`.
 2. **First run.** If `careerbrew ops run doctor -- --json` reports `onboardingNeeded`, follow career-ops's onboarding mode: `careerbrew ops mode onboarding` (upstream `modes/_onboarding.md`). It runs `node doctor.mjs --json --init-templates` and `node onboard-write.mjs`, which writes `portals.yml` (the scan's job-board list) and `config/profile.yml`. Run both from the career-ops checkout; its `.career-ops-data` marker sends the files to `<data root>/career-ops`; never use doctor's `cp templates/portals.example.yml portals.yml` fix. Use `intake` first for documents the owner already has. Done when doctor reports `"onboardingNeeded": false`. Offer the facts careerbrew already holds (its `profile.yaml`; `careerbrew data show profile.yaml --keys` lists them) as the starting point, and write `cv.md` and `config/profile.yml` only after the owner confirms.
 3. **Pick the feature.** Find the owner's request in the routing table of the installed `AGENTS.md` (Skill Modes) or in `config/career-ops.yaml`.
    - A **script** (`via: run`): `careerbrew ops run <name> [-- args]`, for example `careerbrew ops run scan`, `careerbrew ops run liveness -- <url>`, `careerbrew ops run tracker`.

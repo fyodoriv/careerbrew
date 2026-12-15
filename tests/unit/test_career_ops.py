@@ -586,7 +586,7 @@ def test_install_names_the_missing_tool_before_creating_checkout(tmp_path, monke
     checkout = tmp_path / "checkout"
     monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(checkout))
     monkeypatch.setattr(cops.shutil, "which", lambda name: None if name == tool else "/bin/" + name)
-    monkeypatch.setattr(cops, "node_version", lambda runner: cops.MIN_NODE)
+    monkeypatch.setattr(cops, "node_version", lambda runner: (22, 13))
     with pytest.raises(cops.CareerOpsError, match=rf"{tool}.*brew install {package}"):
         cops.install(lambda *args, **kwargs: pytest.fail("started a subprocess"))
     assert not checkout.exists()
