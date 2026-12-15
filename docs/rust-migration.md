@@ -3391,7 +3391,7 @@ The 10 component cases above do not exercise production dispatch.
 - **Measurement**: `heavy-run cargo test --locked -p careerbrew-cli --test step_rust21 drill_speak` and `heavy-run cargo test --locked -p careerbrew-xtask --test rust23` on hosted CI. Run US-57 in the full gate.
 - **Success**: 100% CLI parity on served cases and 10/10 component cases, 0 extra writes and 0 unconfirmed attempts.
 - **Pivot**: 1 mismatch, retained transcript or policy bypass blocks activation. Keep Python for any unqualified path. A CPU or RSS p95 ratio above 1.10 blocks retirement.
-- **Anchor**: [Careerbrew US-57](https://github.com/fyodoriv/careerbrew/blob/52790a85ace5d3feb77c7173fc071be810807bb2/tests/e2e/us-57-voice-practice.sh) (2026), Kalibera and Jones (2013), DOI 10.1145/2464157.2464160.
+- **Anchor**: [Careerbrew US-57](../tests/e2e/us-57-voice-practice.sh) (2026), Kalibera and Jones (2013), DOI 10.1145/2464157.2464160.
 
 #### Voice CLI coverage (#298)
 
