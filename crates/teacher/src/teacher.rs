@@ -201,41 +201,7 @@ pub fn decide(ctx: &Ctx, id: &str, decision: &str, note: &str) -> Result<Value> 
 /// Cards in Python's `all_cards()` order: deck files by name, cards in deck
 /// order, first position kept; public cards after them.
 pub fn ordered_cards(ctx: &Ctx) -> Result<Vec<Value>> {
-    let all = careerbrew_tutor::cards::all_cards(&ctx.root, &ctx.public)?;
-    let decks = ctx.root.join("tutor/decks");
-    let mut files = if decks.is_dir() {
-        std::fs::read_dir(&decks)?
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| path.extension().is_some_and(|ext| ext == "yaml"))
-            .collect::<Vec<_>>()
-    } else {
-        Vec::new()
-    };
-    files.sort();
-    let mut order = Vec::<String>::new();
-    for file in files {
-        let deck = careerbrew_tutor::read_yaml_abs(&file, json!({}))?;
-        for card in field(&deck, "cards")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            let id = text(field(card, "id"));
-            if !order.contains(&id) {
-                order.push(id);
-            }
-        }
-    }
-    for id in all.keys() {
-        if !order.contains(id) {
-            order.push(id.clone());
-        }
-    }
-    Ok(order
-        .into_iter()
-        .filter_map(|id| all.get(&id).cloned())
-        .collect())
+    careerbrew_tutor::cards::ordered_cards(&ctx.root, &ctx.public)
 }
 
 fn public_exercise(ctx: &Ctx, ex: &Value) -> Result<Value> {
@@ -286,6 +252,28 @@ fn mini(ex: &Value) -> Value {
     json!({"title": field(ex, "title"), "statement": field(ex, "statement"), "solution": field(ex, "solution")})
 }
 
+/// Only the newest unacknowledged repeat among the last five attempts interrupts study.
+pub fn recent_repeat<'a>(mistakes: &'a [Value], last_alarm: &str) -> Option<&'a Value> {
+    mistakes
+        .iter()
+        .rev()
+        .take(5)
+        .find(|m| truthy(field(m, "repeat")) && text(field(m, "at")).as_str() > last_alarm)
+}
+
+pub fn mistake_step(rep: &Value) -> Value {
+    step(
+        "mistake",
+        format!(
+            "This mistake repeated: {} in {}",
+            text(field(rep, "kind")).replace('-', " "),
+            text(field(rep, "pattern"))
+        ),
+        "Repeated mistakes get fixed first, so they stop.",
+        json!({"mistake": rep}),
+    )
+}
+
 /// `next_step`: the single most useful thing to do now.
 pub fn next_step(ctx: &Ctx) -> Result<Value> {
     let goal = goals::load(ctx)?["upcoming"].clone();
@@ -312,23 +300,8 @@ pub fn next_step(ctx: &Ctx) -> Result<Value> {
     }
     let s = state(ctx)?;
     let all_mistakes = crate::load_mistakes(&ctx.root)?;
-    let recent = &all_mistakes[all_mistakes.len().saturating_sub(5)..];
-    let last_alarm = text(field(&s, "last_alarm"));
-    if let Some(rep) = recent
-        .iter()
-        .rev()
-        .find(|m| truthy(field(m, "repeat")) && text(field(m, "at")) > last_alarm)
-    {
-        return Ok(step(
-            "mistake",
-            format!(
-                "This mistake repeated: {} in {}",
-                text(field(rep, "kind")).replace('-', " "),
-                text(field(rep, "pattern"))
-            ),
-            "Repeated mistakes get fixed first, so they stop.",
-            json!({"mistake": rep}),
-        ));
+    if let Some(rep) = recent_repeat(&all_mistakes, &text(field(&s, "last_alarm"))) {
+        return Ok(mistake_step(rep));
     }
     if today_minutes(ctx)? >= budget {
         return Ok(step(
@@ -909,9 +882,25 @@ fn push(out: &mut Vec<Value>, signal: &str, reference: String, proposal: String)
 /// `improvements`: predicted feedback with a proposed fix.
 pub fn improvements(ctx: &Ctx) -> Result<Vec<Value>> {
     let rows = log(ctx)?;
+    let attempts = seams::attempts(ctx, None)?;
+    let mistakes = crate::load_mistakes(&ctx.root)?;
+    let stats = careerbrew_tutor::cards::stats(&ctx.root, &ctx.public, careerbrew_tutor::now())?;
+    let suspended = careerbrew_tutor::strings(field(&stats, "suspended"));
+    let written = crate::read_jsonl(&ctx.root, FEEDBACK)?;
+    Ok(proposals(&rows, &attempts, &mistakes, &suspended, &written))
+}
+
+/// Apply the same rules to the CLI's validated records and the component workload.
+pub fn proposals(
+    rows: &[Value],
+    attempts: &[Value],
+    mistakes: &[Value],
+    suspended: &[String],
+    written: &[Value],
+) -> Vec<Value> {
     let mut out = Vec::new();
     let mut by_kind = BTreeMap::<String, Vec<i64>>::new();
-    for row in &rows {
+    for row in rows {
         by_kind
             .entry(text(field(row, "kind")))
             .or_default()
@@ -945,12 +934,12 @@ pub fn improvements(ctx: &Ctx) -> Result<Vec<Value>> {
     }
     let mut stuck_order = Vec::<String>::new();
     let mut stuck = BTreeMap::<String, i64>::new();
-    for a in seams::attempts(ctx, None)? {
-        let id = text(field(&a, "exercise"));
+    for a in attempts {
+        let id = text(field(a, "exercise"));
         if !stuck.contains_key(&id) {
             stuck_order.push(id.clone());
         }
-        let n = if truthy(field(&a, "correct")) {
+        let n = if truthy(field(a, "correct")) {
             0
         } else {
             stuck.get(&id).copied().unwrap_or(0) + 1
@@ -965,13 +954,9 @@ pub fn improvements(ctx: &Ctx) -> Result<Vec<Value>> {
     }
     let mut rep_order = Vec::<String>::new();
     let mut reps = BTreeMap::<String, i64>::new();
-    for m in crate::load_mistakes(&ctx.root)? {
-        if truthy(field(&m, "repeat")) {
-            let key = format!(
-                "{}: {}",
-                text(field(&m, "pattern")),
-                text(field(&m, "kind"))
-            );
+    for m in mistakes {
+        if truthy(field(m, "repeat")) {
+            let key = format!("{}: {}", text(field(m, "pattern")), text(field(m, "kind")));
             if !reps.contains_key(&key) {
                 rep_order.push(key.clone());
             }
@@ -1010,11 +995,9 @@ pub fn improvements(ctx: &Ctx) -> Result<Vec<Value>> {
         let reference = text(field(row, "ref"));
         push(&mut out, "low-confirm", reference.clone(), format!("The lesson for {reference} did not land: rewrite it with an analogy and a tiny example."));
     }
-    let stats = careerbrew_tutor::cards::stats(&ctx.root, &ctx.public, careerbrew_tutor::now())?;
-    for card in careerbrew_tutor::strings(field(&stats, "suspended")) {
+    for card in suspended {
         push(&mut out, "card-leech", card.clone(), format!("Card {card} is a leech: rewrite it smaller, or report it for a better explanation."));
     }
-    let written = crate::read_jsonl(&ctx.root, FEEDBACK)?;
     for row in &written[written.len().saturating_sub(10)..] {
         let reference = or(field(row, "step"))
             .map(|v| text(Some(v)))
@@ -1030,5 +1013,5 @@ pub fn improvements(ctx: &Ctx) -> Result<Vec<Value>> {
         let signal = text(field(row, "signal"));
         row["auto"] = json!(auto(&signal));
     }
-    Ok(out)
+    out
 }

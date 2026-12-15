@@ -906,3 +906,54 @@ pub fn show_text(
     lines.push(format!("labels: {}/{MIN_LABELS}", done.len()));
     Ok(lines.join("\n"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn agreement_requires_enough_current_labels_and_includes_the_boundary() {
+        for (total, matched, decision, trusted) in [
+            (19, 19, "COLLECT", false),
+            (20, 13, "PIVOT", false),
+            (20, 14, "CALIBRATE", false),
+            (20, 16, "CALIBRATE", false),
+            (20, 17, "KEEP", true),
+        ] {
+            let agreement = Agreement {
+                rows: (0..total)
+                    .map(|i| {
+                        let verdict = if i < matched { "pass" } else { "fail" };
+                        (format!("synthetic-{i}"), "pass".into(), verdict.into())
+                    })
+                    .collect(),
+                stale: vec!["old".into()],
+            };
+            assert_eq!(agreement.trusted(), trusted);
+            assert!(agreement.decision().starts_with(decision));
+        }
+    }
+
+    #[test]
+    fn cache_separates_endpoint_and_token_budget_without_storing_prompt_in_name() {
+        let route = Route::new("local", "ollama", "synthetic", true, "http://localhost:1");
+        let judge = Judge::new(
+            route.clone(),
+            route.clone(),
+            Box::new(CompleteHttpTransport),
+            PathBuf::new(),
+        );
+        let messages = json!([{"role":"user","content":"synthetic-canary"}]);
+        let payload = Judge::payload(&route, &messages, ANSWER_TOKENS);
+        assert_eq!(payload["max_tokens"], 1024);
+        assert_eq!(payload["reasoning_effort"], "none");
+        let key = judge.path(&route, &payload);
+        assert!(!key.to_string_lossy().contains("synthetic-canary"));
+        let grading = Judge::payload(&route, &messages, JUDGE_TOKENS);
+        assert_eq!(grading["max_tokens"], 256);
+        assert_ne!(key, judge.path(&route, &grading));
+        let mut other = route.clone();
+        other.base_url = "http://localhost:2".into();
+        assert_ne!(key, judge.path(&other, &payload));
+    }
+}

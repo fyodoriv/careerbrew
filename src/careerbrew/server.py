@@ -120,8 +120,9 @@ def job_search() -> dict[str, Any]:
 def jobs() -> dict[str, Any]:
     """The season strategy (tiers from career-ops reports, docs/career-ops.md) and the Notion jobs board."""
     from . import notion_import
+    from .jobs import strategy
 
-    plan = store.read_json(paths.sub("jobs", "strategy.json"), {}) or {}
+    plan = strategy.current()
     board = [{k: j.get(k) for k in ("id", "company", "role", "stage", "want", "salary", "location", "remote", "url", "reason_no", "last_their_contact", "created")} for j in notion_import.jobs_board()]
     return {"strategy": plan, "board": board}
 
@@ -292,7 +293,7 @@ def _ranked_first(rows: list[dict[str, Any]], rank: dict[str, int]) -> list[dict
 def work() -> dict[str, Any]:
     from .work import evidence, priorities, project_priority, projects, promo
 
-    s = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
+    s = config.workflow_settings()
     try:
         asm = promo.assess(s.get("ladder", "generic-swe"), s.get("target_level", "senior"))
         gaps = promo.gaps(asm)

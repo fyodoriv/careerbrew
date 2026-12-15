@@ -525,6 +525,7 @@ pub fn publish(
         .collect::<BTreeMap<_, _>>();
     let mut new_private = BTreeMap::<String, Value>::new();
     let mut problems = Vec::new();
+    let samples = sample_companies(&repo_root.join("knowledge/companies"))?;
     let mut skipped_count = 0;
     for (index, row) in rows.iter().enumerate() {
         let source = text(field(row, "source_id"));
@@ -609,6 +610,7 @@ pub fn publish(
             continue;
         }
         let mut bad = lint(&card);
+        bad.extend(company_hits(&card, &samples));
         let hits = personal_hits(root, &card)?;
         if !hits.is_empty() {
             bad.push(format!("personal data ({})", hits.join(", ")));
@@ -717,30 +719,39 @@ fn why_company() -> &'static Regex {
     })
 }
 
-/// `public._sample_companies()`: the file stems and `name:` lines in knowledge/companies/, case-folded.
-pub fn sample_companies(companies_dir: &Path) -> BTreeSet<String> {
+/// Sample names are YAML file stems and string-valued top-level names.
+pub fn sample_companies(companies_dir: &Path) -> Result<BTreeSet<String>> {
+    use careerbrew_vault::{canon::Canon, json_yaml::yaml_read};
+
     let mut out = BTreeSet::new();
-    for entry in std::fs::read_dir(companies_dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
-        let path = entry.path();
+    let entries = match std::fs::read_dir(companies_dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(out),
+        Err(err) => return Err(err.into()),
+    };
+    for entry in entries {
+        let path = entry?.path();
         if path.extension().is_none_or(|extension| extension != "yaml") {
             continue;
         }
         if let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) {
             out.insert(casefold(stem));
         }
-        let body = std::fs::read_to_string(&path).unwrap_or_default();
-        if let Some(name) = body.lines().find_map(|line| line.strip_prefix("name:")) {
-            out.insert(casefold(
-                name.trim().trim_matches(|c| c == '"' || c == '\''),
-            ));
+        let body = std::fs::read_to_string(&path)?;
+        if let Canon::Map(fields) =
+            yaml_read(&body).map_err(|_| TutorError::value("invalid sample company YAML"))?
+        {
+            for (key, value) in fields {
+                let (Canon::Str(key), Canon::Str(name)) = (key, value) else {
+                    continue;
+                };
+                if key == "name" && !name.is_empty() {
+                    out.insert(casefold(&name));
+                }
+            }
         }
     }
-    out.remove("");
-    out
+    Ok(out)
 }
 
 /// `public.company_hits(card, samples)`: content-free, never the name itself.
@@ -765,7 +776,7 @@ pub fn check(public_dir: &Path) -> Result<Vec<String>> {
         .parent()
         .map(|parent| parent.join("companies"))
         .unwrap_or_default();
-    check_with(public_dir, &sample_companies(&companies))
+    check_with(public_dir, &sample_companies(&companies)?)
 }
 
 /// The gate check with the repo's sample companies (`public.check()`).

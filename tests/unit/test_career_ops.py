@@ -346,6 +346,18 @@ def test_reports_read_number_company_role_and_score_from_career_ops_reports():
     assert cops.parse_report("004-x.md", "**Score:** N/A\n") is None, "a report needs a company"
 
 
+@pytest.mark.parametrize(
+    ("score", "want"),
+    [("4.2/5", 4.2), ("4,2/5", 4.2), ("3,9 / 5", 3.9), ("2,5/5", 2.5), ("**4,6/5**", 4.6), ("4/5", 4.0), ("N/A", None), ("4.2/50", None)],
+)
+def test_a_decimal_comma_score_reads_as_career_ops_wrote_it(score, want):
+    """Issue 832: career-ops writes `4,2/5` in its nl, de and fr modes; reading it as 2/5 sank a strong job to practice."""
+    row = cops.parse_report("004-x.md", f"# Evaluation: Synthetic Co — Staff Engineer\n\n**Score:** {score}\n")
+    assert row is not None and row["score"] == want
+    tracked = cops.parse_tracker(f"| # | Company | Score |\n|---|---|---|\n| 4 | Synthetic Co | {score} |\n")
+    assert tracked[0]["score"] == want
+
+
 def test_padding_is_not_identity_for_report_and_tracker_numbers():
     assert cops.report_id("007") == cops.report_id("7") == cops.report_id("#7") == "7"
 
@@ -394,6 +406,20 @@ def test_calibrate_is_none_without_career_ops_data_and_on_a_failed_or_slow_run(t
     assert cops.calibrate(lambda cmd, **kw: SimpleNamespace(returncode=1, stdout="")) is None
     good = json.dumps({"verdict": {"kind": "separating"}, "bands": [{"interviewRate": 20}, {"interviewRate": 45}]})
     assert cops.score_separation(cops.calibrate(lambda cmd, **kw: SimpleNamespace(returncode=0, stdout=good))) == 25.0
+
+
+def test_no_guide_claims_a_pay_floor_check_that_code_runs():
+    # Issue #723: the docs said careerbrew's pay check reads `compensation.minimum`,
+    # but no careerbrew code reads career-ops's profile. The agent applies the floor
+    # during `oferta`; every guide must say so and none may promise a code check.
+    root = Path(__file__).resolve().parents[2]
+    guides = ["docs/career-ops.md", "skills/careerbrew-career-ops/SKILL.md", "config/career-ops.yaml"]
+    for rel in guides:
+        text = (root / rel).read_text()
+        assert "pay check reads it" not in text, rel
+        assert "no code check" in text, rel
+    extra = cops.manifest()["features"]["mode:oferta"]["extra"]
+    assert "agent" in extra and "no code check" in extra
 
 
 # ---------- the daily scan (issue #644) ----------
@@ -560,7 +586,7 @@ def test_install_names_the_missing_tool_before_creating_checkout(tmp_path, monke
     checkout = tmp_path / "checkout"
     monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(checkout))
     monkeypatch.setattr(cops.shutil, "which", lambda name: None if name == tool else "/bin/" + name)
-    monkeypatch.setattr(cops, "node_version", lambda runner: cops.MIN_NODE)
+    monkeypatch.setattr(cops, "node_version", lambda runner: (22, 13))
     with pytest.raises(cops.CareerOpsError, match=rf"{tool}.*brew install {package}"):
         cops.install(lambda *args, **kwargs: pytest.fail("started a subprocess"))
     assert not checkout.exists()
@@ -581,13 +607,10 @@ def test_each_reachable_mode_opens_its_prompts(tmp_path, monkeypatch):
     assert all(path.is_file() for paths in opened.values() for path in paths)
 
 
-def test_ops_action_metadata_matches_the_frozen_successor(tmp_path, monkeypatch):
-    from careerbrew import actions
-
-    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
+def test_ops_action_metadata_matches_the_frozen_successor():
+    # The live catalog is checked against the newest successor (test_action_registry.py).
     fixtures = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
     current = json.loads((fixtures / "actions-reference-ops-install-v16.json").read_text())
-    assert json.loads(json.dumps(actions.catalog())) == json.loads((fixtures / "actions-reference-indie-confirm-v17.json").read_text())
     previous = json.loads((fixtures / "actions-reference-proof-store-v15.json").read_text())
     changed = [after["name"] for before, after in zip(previous, current, strict=True) if before != after]
     assert changed == ["ops.install", "ops.mode"]

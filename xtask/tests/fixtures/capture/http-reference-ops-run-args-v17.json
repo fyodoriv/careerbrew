@@ -8255,16 +8255,6 @@
               "default": null
             },
             {
-              "name": "yes",
-              "flag": "--yes",
-              "kind": "flag",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "the owner confirmed --monthly",
-              "default": null
-            },
-            {
               "name": "json",
               "flag": "--json",
               "kind": "flag",
@@ -8277,7 +8267,7 @@
           ],
           "ui": true,
           "terminal_only": null,
-          "confirm": "changes the income target when you supply a monthly amount",
+          "confirm": null,
           "agent_note": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type"
         },
         {
@@ -8316,16 +8306,6 @@
               "default": null
             },
             {
-              "name": "yes",
-              "flag": "--yes",
-              "kind": "flag",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "the owner confirmed --amount",
-              "default": null
-            },
-            {
               "name": "json",
               "flag": "--json",
               "kind": "flag",
@@ -8338,7 +8318,7 @@
           ],
           "ui": true,
           "terminal_only": null,
-          "confirm": "records income when you supply an amount",
+          "confirm": null,
           "agent_note": "agents: never ask for the amount in chat and never pass --amount yourself; give the owner the command to type"
         },
         {
@@ -8633,16 +8613,6 @@
               "default": null
             },
             {
-              "name": "yes",
-              "flag": "--yes",
-              "kind": "flag",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "the owner confirmed --value",
-              "default": null
-            },
-            {
               "name": "json",
               "flag": "--json",
               "kind": "flag",
@@ -8655,8 +8625,8 @@
           ],
           "ui": true,
           "terminal_only": null,
-          "confirm": "records the reading you supply or runs the stored measure command on this machine",
-          "agent_note": "agents: run the stored measure command freely; pass --value with --yes only for a reading the owner confirmed"
+          "confirm": "runs the bet's measure command on this machine (unless you pass a value)",
+          "agent_note": null
         },
         {
           "name": "indie.review",
@@ -9081,8 +9051,8 @@
               "flag": null,
               "kind": "text",
               "choices": null,
-              "required": true,
-              "many": false,
+              "required": false,
+              "many": true,
               "help": "arguments passed to the script",
               "default": null
             }
@@ -9512,7 +9482,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "174885",
+      "content-length": "174201",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -17847,16 +17817,6 @@
               "default": null
             },
             {
-              "name": "yes",
-              "flag": "--yes",
-              "kind": "flag",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "the owner confirmed --monthly",
-              "default": null
-            },
-            {
               "name": "json",
               "flag": "--json",
               "kind": "flag",
@@ -17869,7 +17829,7 @@
           ],
           "ui": true,
           "terminal_only": null,
-          "confirm": "changes the income target when you supply a monthly amount",
+          "confirm": null,
           "agent_note": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type"
         },
         {
@@ -17908,16 +17868,6 @@
               "default": null
             },
             {
-              "name": "yes",
-              "flag": "--yes",
-              "kind": "flag",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "the owner confirmed --amount",
-              "default": null
-            },
-            {
               "name": "json",
               "flag": "--json",
               "kind": "flag",
@@ -17930,7 +17880,7 @@
           ],
           "ui": true,
           "terminal_only": null,
-          "confirm": "records income when you supply an amount",
+          "confirm": null,
           "agent_note": "agents: never ask for the amount in chat and never pass --amount yourself; give the owner the command to type"
         },
         {
@@ -18225,16 +18175,6 @@
               "default": null
             },
             {
-              "name": "yes",
-              "flag": "--yes",
-              "kind": "flag",
-              "choices": null,
-              "required": false,
-              "many": false,
-              "help": "the owner confirmed --value",
-              "default": null
-            },
-            {
               "name": "json",
               "flag": "--json",
               "kind": "flag",
@@ -18247,8 +18187,8 @@
           ],
           "ui": true,
           "terminal_only": null,
-          "confirm": "records the reading you supply or runs the stored measure command on this machine",
-          "agent_note": "agents: run the stored measure command freely; pass --value with --yes only for a reading the owner confirmed"
+          "confirm": "runs the bet's measure command on this machine (unless you pass a value)",
+          "agent_note": null
         },
         {
           "name": "indie.review",
@@ -18673,8 +18613,8 @@
               "flag": null,
               "kind": "text",
               "choices": null,
-              "required": true,
-              "many": false,
+              "required": false,
+              "many": true,
               "help": "arguments passed to the script",
               "default": null
             }
@@ -19104,7 +19044,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "174885",
+      "content-length": "174201",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",

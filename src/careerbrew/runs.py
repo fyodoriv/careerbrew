@@ -722,6 +722,9 @@ def search_plan(plan: dict[str, Any]) -> Run:
     r.counts = {"weeks": len(plan["weeks"]), "hours": plan["total_hours"], "max_week_hours": plan["max_week_hours"]}
     r.headline = f"job search plan from {plan['started']}: {len(plan['weeks'])} weeks ({pct['weeks']:+.1f}%), {plan['total_hours']:g} h ({pct['hours']:+.1f}%) against the baseline; at most {plan['max_week_hours']:g} h a week"
     r.commands = ["careerbrew jobs plan", "careerbrew jobs week"]
+    if plan.get("preview"):  # issue 764: no start yet, so nothing was saved
+        r.headline = "preview, nothing saved: " + r.headline
+        r.next.insert(0, Item("Save the plan and start the search clock on week 1's Monday", id="start", command="careerbrew jobs plan --start <YYYY-MM-DD>"))
     return r
 
 

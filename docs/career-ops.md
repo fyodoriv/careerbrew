@@ -14,7 +14,7 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
     `CAREER_OPS_ROOT` is set, so every mode and script an agent runs writes
     there, even in a fresh shell. `careerbrew ops mode` rewrites a missing or
     stale marker, and `careerbrew ops run` also sets `CAREER_OPS_ROOT`.
-  - It refuses a checkout at any other commit, needs Node 22.13 or newer, and
+  - It refuses a checkout at any other commit, needs Node 22.13+ on 22.x or Node 23.4+, and
     turns off career-ops's community asks (`data/.community-asks/off`).
 - `careerbrew ops status` and `careerbrew ops status --json` exit 0 when the
   pinned checkout is installed and Node is at least 22.13. They exit 1 when
@@ -22,6 +22,10 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
 - **Runs every feature** of that release:
   - an npm script: `careerbrew ops run <script> [-- args]` (scan, tracker, liveness, pdf, doctor, …);
     from the web Actions view (`ops.run`), the script's output shows in the run's output once it ends;
+    there, `args` takes the script's own arguments, `--` ones included
+    (`--file u.txt`). A web run stops the script after 15 minutes, and refuses
+    `serve:dashboard`, `ui` and `capture:server`, which serve a page until you
+    stop them: run those in a terminal.
   - an agent mode: `careerbrew ops mode <name>` prints the prompt file an agent follows (oferta, deep, apply, interview-prep, patterns, calibrate, …).
 - **Adds extras on top**, named `extra:` in the manifest: rank results in the
   job-switch plan, put the pipeline next to the plan's measures, turn upskill
@@ -61,6 +65,25 @@ Code: `career_ops.applications`, `strategy.application_rows`,
 tracker exists, the native `jobs week --json` and `jobs metric` hand off to
 Python (rust-28f).
 
+## Evaluation reports
+
+careerbrew reads the company and the role from each report's first heading,
+such as `# Evaluation: {Company} — {Role}`. Some language templates write
+` -- ` (fr, nl, it, id, ja, ko, pl, da, nb, hi). An em dash, an en dash,
+` -- ` and a plain ` - ` all split the heading, tried in that order, so a
+hyphen inside a role stays in the role. A report with no company is left
+out of `jobs strategy` and `jobs choose`. Code: `career_ops.parse_report`.
+Tests: `tests/unit/test_issue_833.py` (every heading in the pin).
+
+A score is read as career-ops wrote it, in any of its languages: `4.2/5` and
+`4,2/5` (the nl, de and fr spelling) are both 4.2. A report or tracker score
+with no `N/5` reads as no score. The strategy's Want is the score times 20
+(issue 832). The score must start the value and lie from 0 to 5: `6/5`,
+`-1/5`, `4.2/50` and `pending, compare with 3/5` read as no score, so the job
+is not ranked (issue 834). Full-width digits read as ASCII, as in career-ops.
+Code: `career_ops._score`. Tests: `tests/unit/test_career_ops.py`,
+`tests/unit/test_issue_834.py`.
+
 ## First install and language prompts
 
 Install Git and Node (which includes npm) before running `careerbrew ops install`.
@@ -92,7 +115,12 @@ and upstream's own lint and test scripts.
 
 ## Start a search (runbook)
 
-Run these once, on the personal machine, before the first scan.
+Run `scripts/doctor.sh` before the first scan. It checks the Node version.
+On a personal machine it also reports whether PDF intake has `pdftotext`
+and whether the installed career-ops checkout matches the pin. These two
+checks are advisory. Follow the fix on each line, then run doctor again.
+
+Run these steps on the personal machine:
 
 1. Install the pinned engine and check it:
    `uv run careerbrew ops install`, then `uv run careerbrew ops run doctor`.
@@ -121,9 +149,16 @@ Run these once, on the personal machine, before the first scan.
    - `location.authorized_in`: the countries where you may work without a visa;
    - `location.needs_sponsorship`: `true` only if you need a visa outside them;
    - `compensation.location_flexibility`: `"Remote only, any time zone overlap"`;
-   - `compensation.minimum`: your walk-away number (careerbrew's pay check reads it too).
+   - `compensation.minimum`: your walk-away number. The agent compares each
+     offer with it during the `oferta` mode; careerbrew runs no code check on it.
 7. Run a first scan with `uv run careerbrew ops run scan`, then score the
-   results with the `oferta` mode. careerbrew ranks them in the job-switch plan.
+   whole inbox with the `pipeline` mode (`uv run careerbrew ops mode pipeline`);
+   use the `oferta` mode for one posting at a time. A scan writes no report:
+   it adds each new posting to the inbox `data/pipeline.md` and every posting
+   it saw to `data/scan-history.tsv`. careerbrew ranks the reports in the
+   job-switch plan. The Command center dates the last scan from those two
+   files, and while the inbox holds postings its next action is "Evaluate N new
+   postings", not another scan (the scan skips postings it has already seen).
    A scan that says `portals.yml not found` means step 5 did not finish.
 8. Start the search clock. Job-search prep starts in January 2027 (owner
    answer). Set week 1 and the baseline:
@@ -183,9 +218,22 @@ Measure (issue #644): 7 days in a row with an `ok` run, and a median lag
 of 1 day or less. Pivot: if 2 of 7 runs fail, run the scan at `/work`
 start instead.
 
-Not done here: career-ops does not re-filter postings already in
-`data/pipeline.md` after you add a `block` rule. careerbrew never writes
-career-ops files, so that belongs upstream (a follow-up task).
+### Re-filter the inbox after a filter change
+
+A posting saved to the inbox `data/pipeline.md` stays pending when you
+later change `title_filter` or `location_filter` in `portals.yml`, or add a
+company to `data/blacklist.md`. career-ops's `reconcile --refilter` (since
+the pin `1c5d53d7`, upstream PR 9104, issue 649) replays the current
+filters over every pending posting:
+
+1. `uv run careerbrew ops run reconcile --refilter --dry-run` lists the
+   postings it would drop and writes nothing.
+2. `uv run careerbrew ops run reconcile --refilter` drops them and logs each
+   one to `data/discard.log`. A second run with the same rules changes
+   nothing.
+
+careerbrew never writes career-ops files itself; this runs career-ops's own
+script.
 
 ## Apply and track (runbook)
 
@@ -252,6 +300,26 @@ uv run careerbrew ops run liveness --no-fallback --no-record --file <data root>/
   Lever hides confidential postings from its public API, so the browser check
   decides it.
 
+## What the web views read
+
+- Job hunt (its suggestions and Choose buttons) and the Command center
+  (Target companies) read the season strategy as the reports stand now.
+  When a report or the liveness record is newer than the saved
+  `jobs/strategy.json`, the view computes the strategy again in memory and
+  writes nothing. So a report scored today is choosable today, with no
+  `careerbrew jobs strategy` run. That run, or a choice, still saves the plan.
+- Latest openings shows each report's number, the one `careerbrew jobs choose`
+  takes.
+- careerbrew reads career-ops's own liveness record,
+  `data/liveness-checks.tsv` (`url`, `checked_at`, `result`). A posting whose
+  newest verdict is `expired` is marked "posting closed", goes last in Latest
+  openings, and is never suggested. A posting you chose stays in its tier,
+  marked. Only a liveness run without `--no-record` writes that record.
+- URLs match after the generic part of career-ops's URL key (https, lowercase
+  host, no fragment, no tracking parameters, sorted query, no trailing slash).
+  A URL only a per-board rewrite would match stays unmarked, so a posting never
+  loses its rank by mistake.
+
 ## Keep it integrated
 
 - `.github/workflows/career-ops-drift.yml` runs every Monday. It reads the
@@ -264,7 +332,8 @@ uv run careerbrew ops run liveness --no-fallback --no-record --file <data root>/
   4. Set `tag` and `commit` to the new release.
 - The pin may be a commit ahead of its tag, when an upstream fix lands before
   the next release (2026-12-09: `cd3a80d7`, PR #6557, the US-only location fix
-  on top of `career-ops-v1.41.0`). `careerbrew ops install` fetches the exact
+  on top of `career-ops-v1.41.0`; 2026-12-14: `1c5d53d7`, PR 9104,
+  `reconcile --refilter`, with the same 161 features). `careerbrew ops install` fetches the exact
   commit, so clone with `git fetch --depth 1 origin <commit>` in that case.
 - Never write a careerbrew copy of a career-ops feature. Report a gap upstream
   (`report-upstream` skill) or mark it `skip` with a why.
