@@ -59,6 +59,77 @@ fn jobs_log_matches_python() {
         &["jobs", "log", "Synthetic Co", "practice", "lunch"],
         "jobs.log bad stage",
     );
+    // Issue 722: a stage logged late keeps the day it happened (local noon, in UTC).
+    same(
+        &home,
+        &[
+            "jobs",
+            "log",
+            "Synthetic Co",
+            "practice",
+            "screen",
+            "--date",
+            "2026-11-16",
+        ],
+        "jobs.log past date",
+    );
+    let zoned = prepare_setup(&Setup {
+        id: "log-zoned",
+        cli: &[&["config", "set", "timezone", "Pacific/Kiritimati"]],
+        files: &[],
+    });
+    same(
+        &zoned,
+        &[
+            "jobs",
+            "log",
+            "Synthetic Co",
+            "practice",
+            "screen",
+            "--date",
+            "2026-11-16",
+        ],
+        "jobs.log past date in a far zone",
+    );
+    same(
+        &home,
+        &[
+            "jobs",
+            "log",
+            "Synthetic Co",
+            "practice",
+            "onsite",
+            "--date",
+            "2026-11-20",
+        ],
+        "jobs.log today's date",
+    );
+    refused(
+        &home,
+        &[
+            "jobs",
+            "log",
+            "Synthetic Co",
+            "practice",
+            "offer",
+            "--date",
+            "2026-11-21",
+        ],
+        "jobs.log future date",
+    );
+    refused(
+        &home,
+        &[
+            "jobs",
+            "log",
+            "Synthetic Co",
+            "practice",
+            "offer",
+            "--date",
+            "2026-02-30",
+        ],
+        "jobs.log bad date",
+    );
     refused(
         &corporate("log-corporate"),
         &["jobs", "log", "Synthetic Co", "practice", "applied"],

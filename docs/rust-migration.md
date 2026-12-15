@@ -937,14 +937,25 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
 - **Gate:** 100% of pilot CLI contracts agree; 0 action-registry discrepancies;
   the pilot runs with Python unavailable.
 - **Progress:**
-  - The registry exists. `scripts/gen-registry.py` walks the argparse tree
-    (still the source until `rust-26`) and writes one committed file,
+  - To add a web-only action, add its dotted name to `WEB_ACTIONS` in
+    `src/careerbrew/actions.py`. Supply a `WebAction` with a standalone
+    `argparse.ArgumentParser` for the form fields and a handler that takes
+    its parsed namespace, prints output, and returns an integer exit code.
+    Set `confirm` to a description of the effect when confirmation is needed.
+    Run `uv run python scripts/gen-registry.py`. The catalog row contains
+    `route`. POST JSON such as `{"values":{"count":2}}` to that route on the
+    authenticated local web app. Include `"confirm": true` after approval
+    when required. The handler must produce output suitable for agents. In
+    the feature’s Playwright story, POST to the literal route with
+    `await page.request.post(...)` so the action coverage check can find it.
+  - `scripts/gen-registry.py` combines CLI leaves and web-only declarations
+    and writes one committed file,
     `crates/cbcli/registry/registry.json`: `meta` (Python minor version, help
     width, row count), `notes` (the terminal-only, confirm, yes-from-confirm and
     agent-note maps), `rows` (the exact `careerbrew actions --json` rows) and
     `help` (each parser path's `--help` text, rendered at a pinned 80 columns
     on the pinned Python). It also writes `config/native-routes.txt`, one
-    `<action> <python|native>` line per action, all `python` today; a
+    `<action> <python|native>` line per CLI action; a
     regeneration keeps each existing route.
   - `actions.catalog()` reads that file, so `careerbrew actions`, the web app's
     Actions view and `actions.run()` read one list, and the catalog builds no
@@ -4181,6 +4192,39 @@ letter at or above U+0530 whose lowercase form Rust may write another way.
 Parity cases: `crates/cbcli/tests/step_rust28absorb.rs` and
 `crates/cbcli/tests/step_rust28ework.rs`.
 
+**rust-29n projects rest (2026-12-03, #452,
+`crates/cbcli/src/steps/rust29n_import.rs`, `rust29n_absorb.rs`):**
+`work project import` now also reads a file inside the data root (through
+the vault store, sealed or not, with no newline change), any extension
+(only `.json` reads as JSON), universal newlines outside the root, JSON
+floats, big integers and objects (Python's `str()` and `repr()`, objects in
+file order), keys that meet after lowercasing, any ignored column name,
+values PyYAML escapes, and cased letters of the scripts whose case pairs
+were set by Unicode 14.0 (`lower_same`). `work project absorb` strips the
+ref as `research.detect` does and prints its `ReadError` line.
+Import and absorb no longer refuse a home with redaction inputs (the
+example `profile.yaml` that `careerbrew init` writes, a
+`sensitive-terms.txt`, an installed plugin's terms): every printed line goes
+through `privacy.redact` with the terms `machine_facts::sensitive_terms`
+reads, as Python's `say` does. Absorb with a plugin installed reads the
+merged plugin policy; when it allows business reading, the run counts as a
+terminal run. Only a terms source the port cannot read still refuses.
+`machine new-user` with no email prints Python's `ValueError` line, after
+the `--plugin` install. Still Python (exit 64): a Google Sheets link (no
+HTTPS client in the native build), non-ASCII text inside a printed
+`repr`, a lone surrogate; for absorb, bracketed or `%` hosts, `~user`
+paths, saved sources `normalize_sources` would rewrite, and a terminal run
+that reads a source; for `work linkedin`, `--pack`, a `--max` below 0 (the
+shared argv parser refuses a negative value), odd zone, clock or event
+version, and errors before the model step; for `machine new-user`, a git
+URL, two or more plugins, `settings_defaults` past the ladder and level,
+multi-key `connector_defaults`, unusual profile or connectors shapes, and
+a folder in `out/reports`. Parity cases:
+`crates/cbcli/tests/step_rust28ework.rs` and
+`crates/cbcli/tests/step_rust28b_newuser.rs`.
+The sealed import case checks the encryption marker and compares the
+decrypted project records after masking each generated identity.
+
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
 
 **rust-28e2 (`crates/cbcli/src/steps/rust28e2.rs`):** `day.sessions-page` (US-115) routes native, in all three forms: the host session list on stdin, `--save-url` and `--show-url`. It ports `daypage.parse` (every error message), `daypage.build` over `careerbrew_workday`'s session listing and open questions, `runs.day_sessions`, and the run page writer (`report.render`, the summary JSON, `latest.*`, pruning and the `report.write` event). The console script reads a piped stdin before it starts the binary and hands the same bytes to Python on a refusal (`NATIVE_STDIN` in `cli.py`). It refuses (exit 64) a redaction input, a host document Python's `json` could read another way (a surrogate escape, a duplicate key, a raw or odd control character, a malformed number), a non-ASCII unknown key, a session or question value of an unexpected type, and a non-boolean `run_pages`. Parity cases: `crates/cbcli/tests/step_rust28e2.rs`.
@@ -4265,6 +4309,29 @@ git URL, two plugins, no email, an odd manifest, connectors or profile
 shape, and a folder in `out/reports` at the role change still run in
 Python. Tests: `crates/cbcli/tests/step_rust28a_checkup.rs` and
 `crates/cbcli/tests/step_rust28b_newuser.rs` (no Python on the native side).
+
+**rust-29a, redaction and company plugins (2026-12-03, #452).** `checkup`
+(online and `--offline`) and `work collect` now run in Rust in a home with
+a `profile.yaml`, a `sensitive-terms.txt` or installed plugins. The shared
+module `crates/setup/src/redaction.rs` reads `privacy.sensitive_terms()`,
+the plugins' terms (`machine.plugin_terms()`), `plugins.verify()`, a
+plugin's provided files and its business-read policy. Checkup scans the repo
+with the plugin terms, flags a changed plugin, counts a plugin ladder, and
+adds each plugin `checkup` step (skipped without `--allow-exec`). Rust runs
+those steps last, as Python does. It decides every hand-over before the
+first step starts; after that it never hands over, so no plugin command runs
+twice. A step that prints text that is not UTF-8 ends the run as Python's
+`UnicodeDecodeError` does (`error: ...`, one `cli.error` row, exit 2). A
+page write that fails after a step ran ends with `error: ...` and exit 1
+(Python prints a traceback there). `work collect` reads plugin
+`evidence_sources` files after the user's sources, with the plugin's
+origin, and follows the plugins' `agent_may_read_business` policy. Still in
+Python: a plugin evidence source in the online checkup, a plugin step whose
+command is not found, a plugin step to run when stdout is not UTF-8, plugin
+resource folders, a sealed home with no key file, and the plugin wiring of
+`day start` and `absorb`. Tests: `crates/cbcli/tests/step_rust29a.rs` (no
+Python on the native side; sealed homes, a `.DS_Store` beside the plugin
+ladders, the business policy merge, and a step that must run once).
 
 **rust-28a3 (2026-12-01):** `serve` routes native as a hand-over too.
 `server.start_background` records the pid of the `careerbrew serve` process
@@ -4387,6 +4454,32 @@ answered by the Python handler: `/api/work`, `/api/standup`, `/api/review`,
 `/api/focus`, `/api/feed/asks` with feed events, and `/api/indie` with a
 live bet or a goal.
 
+**rust-29e, tutor views (2026-12-03, #452):** the native web front now
+answers seven tutor GET routes and one control itself
+(`crates/web/src/tutor_views.rs`): `/api/mistakes`, `/api/goals`,
+`/api/exercises`, `/api/library`, `/api/library/<page>`, `/api/cards` (the
+queue of 30 and the stats, over the owner's decks and the public deck in
+`knowledge/cards/`) and `/api/teach/improvements`, and
+`POST /api/explanations/<id>/flag`. Output keeps Python's key order and
+float `repr`. The parsed public deck and exercise catalog stay in a
+process-scope cache keyed by path, size and modification time. A shape it
+cannot read the Python way forwards to the Python handler: a map with a key
+twice or a key that is not text, a YAML date, a field of another type, a
+stamp that is not `YYYY-MM-DDTHH:MM:SS[.ffffff]+HH:MM`, an FSRS state the
+`careerbrew_tutor` parser refuses, a hidden or non-file `*.yaml` entry, a
+Notion page file that is not a plain relative name, and an interview goal
+that names a company (its focus reads the company's loop). Still answered
+by the Python handler: `GET /api/teach` (the step timer and the next-step
+seams), `GET /api/drill` (FSRS mastery of every drill item),
+`POST /api/cards/<id>/review` (py-fsrs fuzzes intervals with `random()`),
+`POST /api/teach/complete` (runs learner code) and `POST /api/goals` (it
+re-plans the day). Cases: `mistakes-*`, `goals-*`, `exercises-catalog`,
+`library-*`, `teach-improvements-*`, `cards-*` and `explanations-flag-*` in
+`tests/fixtures/web/rust25-cases.json`, checked with no Python at all in
+`test_tutor_views_answer_like_python_with_no_python_at_all`, with their
+`web.view` and `web.act` rows. `forward-goals` now holds an interview goal
+with a company, so it still reaches the Python handler.
+
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
 `native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
 `crates/cbcli/tests/step_rust28c_policy.rs`). `connect` runs the shared
@@ -4496,7 +4589,7 @@ recorded head (`--force` refreshes anyway; `--force` without `--update-only`
 is refused with exit 2). The launcher routes every `--update-only` and
 `--force` call to Python so all callers share one stamp owner. Adding
 `--force` to `day.start` makes `actions-reference-refresh-v21.json` and
-`http-reference-refresh-v21.json` the successor to session-pr-v20 (272 actions).
+`http-reference-refresh-v21.json` the successor to merge-train-v20 (276 actions).
 
 **rust-28b, `day.start --fix` (2026-12-02, #452).** The GitHub connector
 repair now runs in Rust when it changes nothing

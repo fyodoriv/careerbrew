@@ -107,13 +107,13 @@ def test_refresh_successor_adds_only_force():
 
     fixtures = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
     pins = {
-        "actions-reference-session-pr-v20.json": "c927f4e899f175269c810246522607604d1ca877eaf12018c2b078fdc0df8369",
-        "http-reference-session-pr-v20.json": "29cf38f32f4e9ac7027d9f250bac921332977e186231cb435035251290d2e601",
+        "actions-reference-merge-train-v20.json": "c4a34a9d6ec043ca2703446453ed325ee2f42df48e93114cbae4a08cb5afffac",
+        "http-reference-merge-train-v20.json": "623aa33ccd5347e19708efcd173627ec8e440cd2b9ef48014bc9040d894dd598",
     }
     for name, digest in pins.items():
         assert hashlib.sha256((fixtures / name).read_bytes()).hexdigest() == digest
 
-    previous = json.loads((fixtures / "actions-reference-session-pr-v20.json").read_text())
+    previous = json.loads((fixtures / "actions-reference-merge-train-v20.json").read_text())
     current = json.loads((fixtures / "actions-reference-refresh-v21.json").read_text())
     assert [a["name"] for a in current] == [a["name"] for a in previous]
     changed = [after["name"] for before, after in zip(previous, current, strict=True) if before != after]
@@ -123,7 +123,7 @@ def test_refresh_successor_adds_only_force():
     start["args"] = [arg for arg in start["args"] if arg["flag"] != "--force"]
     assert current == previous
 
-    old_http = json.loads((fixtures / "http-reference-session-pr-v20.json").read_text())
+    old_http = json.loads((fixtures / "http-reference-merge-train-v20.json").read_text())
     new_http = json.loads((fixtures / "http-reference-refresh-v21.json").read_text())
     assert len(old_http) == len(new_http)
     for index, (before, after) in enumerate(zip(old_http, new_http, strict=True)):
