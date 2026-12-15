@@ -89,3 +89,61 @@ def test_mail_scan_cli_on_personal_machine(accounts, monkeypatch, capsys):
     assert "LinkedIn alerts" not in out, "career-ops scans for jobs; mail keeps only interview mail"
     assert "2 interview or recruiter email" in out
     assert (accounts / "jobs" / "inbox.jsonl").exists()
+
+
+def test_interview_subject_precision_and_recall():
+    invites = [
+        "Your interviews are scheduled",
+        "Interviewing with us: schedule",
+        "Interview invite",
+        "Recruiter call",
+        "Phone screen",
+        "Technical screen",
+        "On-site schedule",
+        "Coding challenge",
+        "Job offer",
+        "Your offer letter",
+    ]
+    other = [
+        "Our best offer",
+        "Product availability update",
+        "Try Recruiter Lite free",
+        "Next steps on your application",
+        "Limited time offer",
+        "New product availability",
+        "Recruiter newsletter",
+        "Next steps",
+        "Your weekly digest",
+        "Free trial",
+    ]
+    messages = [mail.Message(str(i), "", subject, "", "test") for i, subject in enumerate(invites + other)]
+    found = {m.subject for m in mail.classify(messages)["interview"]}
+    assert found == set(invites)
+
+
+@pytest.mark.parametrize("kind", ["graph", "jmap"])
+def test_received_inbox_only(accounts, monkeypatch, kind):
+    folders = ["inbox", "sent", "drafts", "junk", "deleted"]
+    rows = [{"id": folder, "subject": "Interview invite"} for folder in folders]
+    rows.append({"id": "copy", "subject": "Re: Interview", "from": [{"email": "ME@example.com"}]})
+
+    def http(url, headers, body=None):
+        if url.endswith("/jmap/session"):
+            return {"primaryAccounts": {"urn:ietf:params:jmap:mail": "a"}, "apiUrl": "https://example.com/api"}
+        if body is None:
+            messages = rows[:1] if "/me/mailFolders/inbox/messages?" in url else rows[:-1]
+            return {"value": [*messages, {**rows[-1], "from": {"emailAddress": {"address": "ME@example.com"}}}]}
+        method, args, _ = body["methodCalls"][0]
+        if method == "Mailbox/query":
+            assert args["filter"] == {"role": "inbox"}
+            return {"methodResponses": [["Mailbox/query", {"ids": ["box1"]}, "0"]]}
+        assert method == "Email/query" and "after" in args["filter"]
+        messages = [rows[0], rows[-1]] if args["filter"].get("inMailbox") == "box1" else rows
+        return {"methodResponses": [["Email/get", {"list": messages}, "1"]]}
+
+    monkeypatch.setattr(mail.connectors, "http_json", http)
+    acc = next(a for a in mail.accounts() if a["kind"] == kind)
+    monkeypatch.setattr(mail, "accounts", lambda: [{**acc, "me": ["me@example.com"]}])
+    messages, errors = mail.fetch()
+    assert not errors
+    assert [m.id for m in messages] == ["inbox"]
