@@ -3194,7 +3194,7 @@ fn drill_progress(ctx: &Ctx) -> Option<Outcome> {
         "Spaced repetition (FSRS) with binary rubrics. Private; stays on this machine.",
     );
     rep.kpis(&[
-        ("readiness (core)".into(), "0%".into()),
+        ("readiness (target)".into(), "0%".into()),
         ("attempts".into(), "0".into()),
         ("due now".into(), "0".into()),
     ]);
