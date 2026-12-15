@@ -3243,6 +3243,17 @@ records. This does not retire Python or change the route list.
   a mapping or repeats a key. Parity: `jobs_choose_matches_python` and
   `jobs_unchoose_matches_python` in `crates/cbcli/tests/step_rust19.rs`.
   Left on Python in rust-19: `jobs.strategy` and `jobs.levels`.
+- **Strategy prediction (2026-12-15, [#906](https://github.com/fyodoriv/careerbrew/issues/906))**
+  - **Hypothesis**: Native planning preserves Python's output, files and event
+    for 100% of served synthetic cases with zero extra writes.
+  - **Measurement**: `cargo test --locked -p careerbrew-cli --test step_rust19`
+    and `grep -cE '^(jobs|interview|research|prep|mail)[^ ]* native$' config/native-routes.txt`.
+  - **Success**: All direct and console comparisons pass, every refusal
+    leaves files unchanged, and native routes rise from 16 to 17 of 18.
+  - **Pivot**: Defer uncertain float or percent formatting to Python.
+    Keep the route on Python at two or more mismatches.
+  - **Anchor**: [Python strategy at the baseline](https://github.com/fyodoriv/careerbrew/blob/7a036b6616cac2b36ffd8691d82c685231740fba/src/careerbrew/jobs/strategy.py#L244),
+    2026. Munafò et al. (2017), doi:10.1038/s41562-016-0021.
 
 ### rust-20: Port flashcards, FSRS and Notion import
 
