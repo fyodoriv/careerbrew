@@ -542,6 +542,119 @@ fn src(home: &Home) -> String {
     format!("{}/src", home.home.display())
 }
 
+fn refresh_home() -> Home {
+    strict(NOW);
+    prepare_setup(&Setup {
+        id: "refresh-local",
+        cli: &[&["plugin", "add", "~/src", "--allow-exec"]],
+        files: PLUGIN_SRC,
+    })
+}
+
+#[test]
+fn plugin_refresh_replaces_the_copy_and_keeps_first_install_and_permission() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = refresh_home();
+    let snap = home._dir.path().join("snap");
+    let source = snap.join("home/src");
+    let lock = snap.join("data/plugins.lock.json");
+    let earlier = "2026-11-01T08:00:00+00:00";
+    let original = std::fs::read_to_string(&lock).unwrap();
+    assert!(original.contains(NOW));
+    std::fs::write(lock, original.replace(NOW, earlier)).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: synth-plugin\nversion: 0.2.0\nsensitive_terms: terms.txt\npolicy:\n  agent_may_read_business: false\n",
+    ).unwrap();
+    std::fs::write(source.join("terms.txt"), "synth-plugin\n").unwrap();
+    std::fs::remove_file(source.join(".hidden")).unwrap();
+    let args = ["plugin", "refresh"];
+    assert!(assert_same(&home, &args, true, "plugin.refresh"));
+    let result = observe(&home, &args, &Side::Native);
+    assert_eq!(result.code, Some(0));
+    assert!(!result.stdout.contains("synth-plugin"));
+    assert!(!result.stdout.contains(&src(&home)));
+    let installed = home.data.join("plugins/synth-plugin");
+    assert!(!installed.join(".hidden").exists());
+    assert_eq!(
+        installed.metadata().unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+    let lock: careerbrew_setup::serde_json::Value = careerbrew_setup::serde_json::from_slice(
+        &std::fs::read(home.data.join("plugins.lock.json")).unwrap(),
+    )
+    .unwrap();
+    let entry = &lock["plugins"]["synth-plugin"];
+    assert_eq!(entry["first_installed_at"], earlier);
+    assert_eq!(entry["installed_at"], NOW);
+    assert_eq!(entry["exec_allowed"], true);
+    assert_eq!(entry["version"], "0.2.0");
+}
+
+#[test]
+fn plugin_refresh_keeps_a_sealed_lock_and_default_permissions() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "refresh-sealed",
+        cli: &[&["plugin", "add", "~/src"]],
+        files: &[(
+            concat!("../ho", "me/src/careerbrew-plugin.yaml"),
+            "name: synth-plugin\nversion: 0.1.0\n",
+        )],
+    });
+    assert!(assert_same(
+        &home,
+        &["plugin", "refresh"],
+        true,
+        "plugin.refresh"
+    ));
+    let lock = std::fs::read(home.data.join("plugins.lock.json")).unwrap();
+    assert!(lock.starts_with(b"gAAAAA") || lock.starts_with(b"CBV1\n"));
+}
+
+#[test]
+fn plugin_refresh_refuses_before_writes() {
+    for case in [
+        "missing", "renamed", "commands", "link", "edited", "managed",
+    ] {
+        let home = refresh_home();
+        let snap = home._dir.path().join("snap");
+        let source = snap.join("home/src");
+        let manifest = source.join("careerbrew-plugin.yaml");
+        match case {
+            "missing" => std::fs::remove_dir_all(source).unwrap(),
+            "renamed" => std::fs::write(manifest, "name: other\nversion: 1\n").unwrap(),
+            "commands" => std::fs::write(
+                manifest,
+                "name: synth-plugin\nversion: 1\nprovides:\n  commands: commands/*.md\n",
+            )
+            .unwrap(),
+            "link" => std::os::unix::fs::symlink("notes-b", source.join("link")).unwrap(),
+            "edited" => {
+                std::fs::write(snap.join("data/plugins/synth-plugin/.hidden"), "local edit")
+                    .unwrap()
+            }
+            "managed" => {
+                std::fs::create_dir_all(snap.join("data/agentbrew")).unwrap();
+                std::fs::write(snap.join("data/agentbrew/Agentfile.yaml"), "commands: []\n")
+                    .unwrap();
+            }
+            _ => unreachable!(),
+        }
+        let mut before = Vec::new();
+        walk(&home.data, &home.data, &mut before);
+        before.sort();
+        let result = observe(&home, &["plugin", "refresh"], &Side::Native);
+        assert_eq!(result.code, Some(64), "{case}");
+        assert!(
+            result.stdout.is_empty() && result.events.is_empty(),
+            "{case}"
+        );
+        assert_eq!(result.files, before, "{case}");
+        assert!(!home.data.join("plugins/.staging").exists());
+    }
+}
+
 #[test]
 fn plugin_add_matches_python_on_a_first_install() {
     strict(NOW);

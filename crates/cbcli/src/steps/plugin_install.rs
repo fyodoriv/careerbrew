@@ -4,7 +4,8 @@
 //! the `plugin.add` row. `plugin add <folder>` serves it here when the
 //! narrow `rust07` handler refuses (a richer manifest, a `.git` folder, a
 //! profile, a sealed home); `machine new-user --plugin <folder>` uses
-//! `prepare` and `Prepared::apply` too.
+//! `prepare` and `Prepared::apply` too. Refresh reuses the same source
+//! checks after `rust07` verifies the previous installation.
 //!
 //! `prepare` reads and checks everything first; it returns None (exit 64,
 //! Python runs the command) when:
@@ -88,6 +89,7 @@ pub(super) struct Prepared {
     pub(super) manifest: Value,
     settings_text: Option<String>,
     allow_exec: bool,
+    refresh_first_install: Option<String>,
 }
 
 /// `plugins.add(source, allow_exec)`'s checks and texts.
@@ -100,6 +102,16 @@ pub(super) fn prepare(ctx: &Ctx, source: &str, allow_exec: bool) -> Option<Prepa
     if !empty_lock(ctx, &store)? {
         return None;
     }
+    prepare_source(ctx, &store, source, allow_exec, None)
+}
+
+fn prepare_source(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store,
+    source: &str,
+    allow_exec: bool,
+    refresh: Option<(&str, &str)>,
+) -> Option<Prepared> {
     let expanded = crate::events::expand_user(source, std::env::var("HOME").ok())?;
     if !expanded.starts_with('/') || !expanded.is_ascii() {
         return None;
@@ -140,8 +152,12 @@ pub(super) fn prepare(ctx: &Ctx, source: &str, allow_exec: bool) -> Option<Prepa
         }
     }
     let plugins = ctx.root.join("plugins");
+    match refresh {
+        Some((expected, _)) if name != expected || local_text != source => return None,
+        None if !absent(&plugins.join(&name)) => return None,
+        _ => {}
+    }
     for path in [
-        plugins.join(&name),
         plugins.join(".staging"),
         ctx.root.join("agentbrew/Agentfile.yaml"),
     ] {
@@ -149,7 +165,10 @@ pub(super) fn prepare(ctx: &Ctx, source: &str, allow_exec: bool) -> Option<Prepa
             return None;
         }
     }
-    let settings_text = settings_after(ctx, &store, &manifest)?;
+    if refresh.is_some() && manifest.get("team_settings").is_some() {
+        return None;
+    }
+    let settings_text = settings_after(ctx, store, &manifest)?;
     Some(Prepared {
         source: source_path,
         entries,
@@ -159,6 +178,7 @@ pub(super) fn prepare(ctx: &Ctx, source: &str, allow_exec: bool) -> Option<Prepa
         manifest,
         settings_text,
         allow_exec,
+        refresh_first_install: refresh.map(|(_, first)| first.to_owned()),
     })
 }
 
@@ -253,6 +273,24 @@ impl Prepared {
             }
         }
         let dest = plugins.join(&self.name);
+        if self.refresh_first_install.is_some() {
+            // Do not replace the installed copy if the source changed
+            // between preflight and staging.
+            let staged = store
+                .read_yaml(
+                    &staging.join(careerbrew_setup::plugins::MANIFEST),
+                    Canon::Null,
+                    false,
+                )
+                .ok()?;
+            if value::from_canon(&staged) != self.manifest
+                || careerbrew_setup::plugins::validate_manifest(&self.manifest, &staging).is_err()
+            {
+                let _ = std::fs::remove_dir_all(&staging);
+                return None;
+            }
+            std::fs::remove_dir_all(&dest).ok()?;
+        }
         std::fs::rename(&staging, &dest).ok()?;
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o700)).ok()?;
@@ -273,7 +311,10 @@ impl Prepared {
             (s("local_path"), s(&self.local_text)),
             (s("tree_sha256"), s(&tree_sha)),
             (s("installed_at"), s(&now)),
-            (s("first_installed_at"), s(&now)),
+            (
+                s("first_installed_at"),
+                s(self.refresh_first_install.as_deref().unwrap_or(&now)),
+            ),
             (s("exec_allowed"), Canon::Bool(self.allow_exec)),
             (s("extends"), Canon::Null),
             (s("commands"), Canon::List(Vec::new())),
@@ -310,5 +351,29 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     );
     let text = super::unowned::printable(careerbrew_policy::outputs::redact(&line, &terms) + "\n")?;
     prepared.apply(ctx)?;
+    super::unowned::ok(text, 0)
+}
+
+/// The lock, old tree and clock have already been checked by `rust07`.
+pub(super) fn serve_refresh(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store,
+    name: &str,
+    source: &str,
+    allow_exec: bool,
+    first: &str,
+) -> Option<Outcome> {
+    let prepared = prepare_source(ctx, store, source, allow_exec, Some((name, first)))?;
+    let mut terms = prepared.terms_after(ctx)?;
+    terms.sort_by_key(|term| std::cmp::Reverse(term.chars().count()));
+    let line = format!("refreshed 1 plugin(s): {name}");
+    let text = super::unowned::printable(careerbrew_policy::outputs::redact(&line, &terms) + "\n")?;
+    // Never ask the console to retry a partially applied refresh.
+    if prepared.apply(ctx).is_none() {
+        return super::unowned::ok(
+            "plugin refresh failed; check the installed copy before retrying\n".into(),
+            1,
+        );
+    }
     super::unowned::ok(text, 0)
 }
