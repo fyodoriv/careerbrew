@@ -3177,7 +3177,8 @@ The CLI passes the actual terminal streams through for a confirmed
 alone cannot authorize a decision. The plaintext adapter checks the
 receipt and rechecks the projects under lock. The sent draft handler
 saves a shown draft and learns from it under the same sent-day lock.
-A changed set of promises emits one count. A replay emits no promise
+A changed set of promises emits one count. The CLI uses its PyYAML serializer under the project lock so
+the next read can validate the saved form. A replay emits no promise
 event. Confirmed corrections use the same receipt-bound writer. Python
 retains unsupported stores. Keep all 25 assertion sources until their native coverage passes.
 

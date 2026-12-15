@@ -183,6 +183,16 @@ fn apply(every: &mut Value, name: &str, ctx: &Value, choice: &str) -> ProjectRes
 /// Read the choices for one corrected receipt. A caller that supplies a
 /// confirmed proposal applies it under the sent-day, feed and project locks.
 pub fn review(root: &Path, name: &str, day: &str, proposal: Option<&str>) -> Result<Vec<Value>> {
+    review_with(root, name, day, proposal, projects::save)
+}
+
+pub(super) fn review_with(
+    root: &Path,
+    name: &str,
+    day: &str,
+    proposal: Option<&str>,
+    save: super::SaveProjects,
+) -> Result<Vec<Value>> {
     iso_day(day)?;
     pm_learn::with_sent_lock(root, day, || {
         let feed_lock = careerbrew_feed::feed::feed_dir(root).join(".lock");
@@ -212,7 +222,7 @@ pub fn review(root: &Path, name: &str, day: &str, proposal: Option<&str>) -> Res
                         &ctx,
                         choice["choice"].as_str().ok_or_else(stale)?,
                     )?;
-                    projects::save(root, &every)
+                    save(root, &every)
                 })?;
             }
             Ok(choices)

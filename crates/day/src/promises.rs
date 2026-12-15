@@ -291,7 +291,19 @@ impl SentDay<'_> {
     }
 }
 
+/// Writer called under the project lock. CLI callers use their PyYAML
+/// serializer so their next read can check the same bytes.
+pub type SaveProjects = fn(&Path, &Value) -> ProjectResult<()>;
+
+pub struct WithWriter(pub SaveProjects);
+
 impl PromiseRecorder for ProsePromises {
+    fn record(&self, root: &Path, day: &str, text: &str, revision: &str) -> Result<()> {
+        WithWriter(projects::save).record(root, day, text, revision)
+    }
+}
+
+impl PromiseRecorder for WithWriter {
     fn record(&self, root: &Path, day: &str, text: &str, revision: &str) -> Result<()> {
         let date = crate::iso_day(day)?;
         let settings = careerbrew_feed::read_yaml(root, "settings.yaml", json!({}))?;
@@ -318,7 +330,7 @@ impl PromiseRecorder for ProsePromises {
             if every == original {
                 return Ok(None);
             }
-            projects::save(root, &every)?;
+            (self.0)(root, &every)?;
             Ok(Some(count))
         })?;
         if let Some(count) = changed {
@@ -350,6 +362,10 @@ fn stale() -> ProjectError {
 
 /// Apply a confirmed observation or correction. Callers own confirmation.
 pub fn accept(root: &Path, proposal: &str) -> Result<()> {
+    accept_with(root, proposal, projects::save)
+}
+
+pub fn accept_with(root: &Path, proposal: &str, save: SaveProjects) -> Result<()> {
     use crate::pm_learn;
     let records = projects::load(root)?;
     for (name, row) in records.as_object().ok_or_else(unsupported)? {
@@ -359,7 +375,7 @@ pub fn accept(root: &Path, proposal: &str) -> Result<()> {
                 .as_str()
                 .filter(|day| crate::iso_day(day).is_ok())
             {
-                let options = review(root, name, day, Some(proposal))?;
+                let options = resolution::review_with(root, name, day, Some(proposal), save)?;
                 if options.iter().any(|o| o["id"] == proposal) {
                     return Ok(());
                 }
@@ -406,7 +422,7 @@ pub fn accept(root: &Path, proposal: &str) -> Result<()> {
                         row["archived_at"] = json!(stamp);
                     }
                     row["promise"]["pm_decision"] = decision;
-                    projects::save(root, &every)
+                    save(root, &every)
                 })?;
                 Ok(())
             })?

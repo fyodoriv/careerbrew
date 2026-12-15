@@ -467,6 +467,23 @@ fn promise_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 // ---------- day pm-sent ----------
 
+fn save_pm_projects(
+    root: &std::path::Path,
+    every: &serde_json::Value,
+) -> careerbrew_projects::Result<()> {
+    let data = Canon::Map(vec![(
+        Canon::Str("projects".into()),
+        careerbrew_setup::value::to_canon(every),
+    )]);
+    let text = crate::pyyaml::safe_dump(&data)
+        .ok_or_else(|| careerbrew_projects::ProjectError::value("unsupported project record"))?;
+    let context = careerbrew_vault::transfer::Context::from_env()?;
+    context
+        .store()
+        .write_text(&root.join("work/projects.yaml"), &text)?;
+    Ok(())
+}
+
 /// Check the input and store before the first lock. Once the sent-day
 /// transaction starts, an error ends this invocation without a retry.
 fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -500,7 +517,7 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         )
         .ok()?;
     if truthy(Some(&shown))? {
-        use careerbrew_day::{pm_learn, promises::ProsePromises};
+        use careerbrew_day::{pm_learn, promises::WithWriter};
         let fields = map_or_empty(Some(&shown))?;
         plain_keys(fields)?;
         for key in ["raw", "shown"] {
@@ -520,9 +537,10 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
         let body = body.replace("\r\n", "\n").replace('\r', "\n");
+        let writer = WithWriter(save_pm_projects);
         let result = pm_learn::with_sent_lock(root, &day, || {
-            pm_learn::save_sent_locked(root, &day, &body, None, &ProsePromises)?;
-            pm_learn::learn_sent_locked(root, &day, &ProsePromises)
+            pm_learn::save_sent_locked(root, &day, &body, None, &writer)?;
+            pm_learn::learn_sent_locked(root, &day, &writer)
         });
         return Some(match result {
             Ok(true) => out(format!("learned from the sent update for {day}\n"), 0),
@@ -1073,7 +1091,7 @@ fn accept_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
         return Some(
-            match careerbrew_day::promises::accept(&ctx.root, proposal) {
+            match careerbrew_day::promises::accept_with(&ctx.root, proposal, save_pm_projects) {
                 Ok(()) => out("PM promise outcome accepted\n".into(), 0),
                 Err(error) if error.message == "PM promise proposal is no longer current" => {
                     stale()
