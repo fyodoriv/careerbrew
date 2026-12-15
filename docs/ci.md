@@ -26,7 +26,8 @@ status does not repeat checks. Manual runs cannot cancel PR checks.
 ## Native exercise and card checks
 
 Run `cargo run --locked --quiet --bin exercise-reference-runner -- --check`
-from the repository root to validate the public curriculum. The gate reads
+from the repository root to validate the public curriculum. The command
+returns an error if it cannot read the catalog or any check fails. The gate reads
 the YAML tests, comparison modes and scale sizes. Each reference runs in a
 fresh child with CPU, memory and wall limits. Add a Rust reference and a
 typed generator for each new scaled exercise. The Python examples remain

@@ -10,7 +10,7 @@
 
 use std::io::Read;
 
-fn check() -> Result<bool, String> {
+fn check() -> Result<(), String> {
     use careerbrew_exercises::{catalog, runner::Language};
     let language = Language {
         program: std::env::current_exe().map_err(|_| "runner unavailable")?,
@@ -26,19 +26,16 @@ fn check() -> Result<bool, String> {
         rows.len(),
         problems.len()
     );
-    Ok(problems.is_empty())
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err("exercise validation failed".into())
+    }
 }
 
-fn main() {
+fn main() -> Result<(), String> {
     if std::env::args().nth(1).as_deref() == Some("--check") {
-        match check() {
-            Ok(true) => return,
-            Ok(false) => std::process::exit(1),
-            Err(e) => {
-                eprintln!("{e}");
-                std::process::exit(2)
-            }
-        }
+        return check();
     }
     let mut input = String::new();
     let payload = match std::io::stdin().read_to_string(&mut input) {
@@ -47,4 +44,5 @@ fn main() {
     };
     let result = careerbrew_exercises::reference::run_payload(&payload);
     println!("{result}");
+    Ok(())
 }
