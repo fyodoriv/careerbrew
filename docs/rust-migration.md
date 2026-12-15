@@ -1778,6 +1778,15 @@ the crate until the rust-05 and rust-07 closure is native, so
 - **Outputs:** native live policy, the third provider of the approval closure.
 - **Gate:** 100% of readiness, manifest and repair cases agree; 0 secret
   disclosures, silent repairs or unmanaged configuration writes.
+
+**Local plugin refresh prediction (#287, 2026-12-14)**
+
+- **Hypothesis**: Reusing the checked local installer lets Rust refresh one installed local plugin without Python. At revision `7d2f2cbf99b08dab9946fc46ac1d83f75ff9cf0a`, the handler refuses every installed plugin. All eleven setup actions already have native routes.
+- **Measurement**: `heavy-run cargo test --locked -p careerbrew-cli --test step_rust07` compares the native binary and console with Python on synthetic homes, including a changed local source, permission retention, private terms and refusal controls. Use the shared pinned clock, file digests and normalized event times. Run `heavy-run cargo xtask migration verify --step rust-07 --python "$PWD/.venv/bin/python" --out "$PWD/.metrics/verify-287.json"` for the nine setup groups.
+- **Success**: 100% output, exit, state and event agreement, 9/9 setup groups and 0 disclosures or writes on refusal.
+- **Pivot**: Any mismatch, 1 unsafe write or 1 disclosure keeps that case on Python. A paired CPU or RSS p95 ratio above 1.10 blocks wider activation.
+- **Anchor**: [Python refresh contract, 2026](../src/careerbrew/plugins.py#L481-L496) and Kalibera and Jones (2013), [Rigorous Benchmarking in Reasonable Time](https://doi.org/10.1145/2464157.2464160).
+
 - **Component slice (native adapters, no production dispatch):**
   - `crates/setup/` holds manifest validation, strictest policy merge, plugin
     install/refresh/verify/remove, command-source ownership, machine role and
@@ -3655,7 +3664,7 @@ records. This does not retire Python or change the route list.
     | rust-04 | 8 | 0 | `approvals.*`, `privacy.scan`, `draft.route`, `draft.judge`: the policy crate has decisions, not handlers |
     | rust-05 | 2 | 0 | `data.edit`, `secret.set`: handlers exist; they need a terminal and an editor, so the parity harness does not cover them yet |
     | rust-06 | 7 | 2 | `backup.create`, `backup.restore`, `pair.join`, `sync.export`, `sync.import`: writers; handlers exist, parity cases not written |
-    | rust-07 | 11 | 4 | `init`, `plugin.add`, `plugin.remove`, `plugin.refresh`, `machine.set`, `machine.split-plugin-evidence`, `pair.init`: writers; handlers exist, parity cases not written |
+    | rust-07 | 11 | 11 | All have parity cases. Unsupported inputs still use Python. See the [refresh boundary](plugins.md) and `crates/cbcli/tests/step_rust07.rs`. |
     | rust-08 | 1 | 0 | `connect`: network and secrets |
     | rust-09 | 6 | 0 | `work.priority.*`, `work.task-set`, `work.impact`, `work.done`: component only, no CLI adapter |
     | rust-10 | 9 | 0 | `work.agent.*`, `work.claim.*`, `draft.fit`, `draft.replace`, `draft.show`, `draft.check`: component only |
