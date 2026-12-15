@@ -3144,6 +3144,14 @@ stale decisions and activation of the full writer remain separate work.
 - **Pivot**: At 1 disagreement, duplicate or leak, or a ratio above 1.10, hold activation and correct the transaction.
 - **Anchor**: [Python PM decision resolution (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b661/src/careerbrew/work/projects.py#L958-L1039).
 
+#### Terminal confirmation for PM outcomes (#929, 2026-12-15)
+
+- **Hypothesis**: Sharing the real terminal for confirmed promise decisions lets the native adapter require both terminal streams and an explicit yes. At 7a036b661 it refuses every confirmed call.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust17`. Compare status, stdout, events and saved files with Python, direct and via console dispatch, in a synthetic terminal and with pipes.
+- **Success**: Both dispatch paths match Python for 100% of tested requests with 0 unconfirmed writes and 0 fallbacks after mutation.
+- **Pivot**: At 1 mismatch, retain Python dispatch for the affected transaction until corrected.
+- **Anchor**: [Python owner confirmation (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b661/src/careerbrew/cli.py#L3272-L3278).
+
 ### rust-18: Port evidence, promotion, standup and work profiles
 
 - **Depends on:** `rust-09`, `rust-11`, `rust-17`.
