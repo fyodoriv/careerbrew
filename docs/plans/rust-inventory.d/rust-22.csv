@@ -13,6 +13,8 @@ crates/exercises/src/bin/exercises-component.rs,port,rust-22,Synthetic-only nati
 crates/exercises/src/bin/exercise-fixture-runner.rs,keep-native,rust-00,Synthetic language runner with calibrated CPU-time costs shared by both sides
 xtask/src/rust22.rs,port,rust-22,Shared differential registration with decision-level timing semantic writes and planted controls
 xtask/tests/rust22.rs,keep-native,rust-00,rust-22 registration evidence identity and planted write and wrong-class controls
-crates/exercises/src/reference.rs,port,rust-22,Native reference solutions scaling generators and harness for ported exercises (slice 1 arrays and hashing)
+crates/exercises/src/reference.rs,port,rust-22,Native reference solutions scaling generators and harness for ported exercises
 crates/exercises/src/bin/exercise-reference-runner.rs,port,rust-22,Native reference runner speaking the learner-harness protocol with no Python
 crates/exercises/tests/references.rs,keep-native,rust-00,rust-22 native references pass the real exercise content check and reject the wrong-class control
+crates/exercises/src/reference/design.rs,port,rust-22,Native operation sequences with one instance per design test
+crates/exercises/src/reference/sequences.rs,port,rust-22,Two pointers sliding windows and stacks with typed generators and cubic control
