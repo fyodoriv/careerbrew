@@ -261,7 +261,8 @@ fn routes_config(base: &Path) -> Result<Value> {
     std::env::set_var("RUST23_ACCOUNT", "acct-7");
     let synth = routes_list()?;
     std::env::remove_var("RUST23_ACCOUNT");
-    ws.models_yaml("judge: {route: local}\n")?;
+    ws.models_yaml("session_models: {' first ': ' synth-one ', ' ': ignored, empty: ' ', invalid: 7, 12: ignored}\n")?;
+    let aliases = models::session_models()?;
     let no_routes = routes_list()?;
     std::fs::remove_file(ws.config.join("models.yaml"))?;
     let missing_file = routes_list()?;
@@ -282,7 +283,7 @@ fn routes_config(base: &Path) -> Result<Value> {
         hosts.insert(url.into(), json!(models::on_this_machine(&route)));
     }
     Ok(json!({
-        "real_unset": real_unset, "real_set": real_set, "synthetic": synth,
+        "aliases": aliases, "real_unset": real_unset, "real_set": real_set, "synthetic": synth,
         "no_routes": no_routes, "missing_file": missing_file, "nameless": nameless, "hosts": hosts,
     }))
 }

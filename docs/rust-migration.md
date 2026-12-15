@@ -3393,6 +3393,27 @@ The 10 component cases above do not exercise production dispatch.
 - **Pivot**: 1 mismatch, retained transcript or policy bypass blocks activation. Keep Python for any unqualified path. A CPU or RSS p95 ratio above 1.10 blocks retirement.
 - **Anchor**: [Careerbrew US-57](https://github.com/fyodoriv/careerbrew/blob/52790a85ace5d3feb77c7173fc071be810807bb2/tests/e2e/us-57-voice-practice.sh) (2026), Kalibera and Jones (2013), DOI 10.1145/2464157.2464160.
 
+#### Voice CLI coverage (#298)
+
+The existing native `drill.speak` route now handles typed answers and
+local audio through the rust-21 teacher and rust-23 voice adapter.
+The teacher resolves the item, rubric and settings before starting a child.
+The voice adapter uses the configured command or local whisper-cli and
+converts non-WAV input with ffmpeg when available. The transcript lives
+only for this invocation. The CLI emits one `tutor.voice` event with the
+source, word count and score. It never confirms the proposed grade.
+
+The `step_rust21` tests compare the binary and console script with Python
+on the same synthetic inputs, including files and event rows. The component
+oracle also checks session model aliases. Judge tests cover cache keys,
+token budgets and the existing trust threshold of 85% on at least 20 labels.
+
+Corporate roles, redaction inputs, `--aloud` and unsupported settings stay
+on Python. After speech starts, an unexpected engine error ends the command
+with a generic error to avoid replaying the audio. Use
+`CAREERBREW_ROUTE_DRILL_SPEAK=python` for rollback. The transport and
+malformed-output gaps in #299 remain separate. No Python route is retired.
+
 ### rust-24: Port reports, metrics, checkups and remaining domain helpers
 
 - **Depends on:** `rust-06`, `rust-17`, `rust-18`, `rust-19`, `rust-23`.
