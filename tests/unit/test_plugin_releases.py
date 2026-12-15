@@ -72,14 +72,14 @@ def test_the_live_catalog_equals_the_signed_release_successor(tmp_path, monkeypa
     pins = {
         "actions-reference-signed-releases-v15.json": "d9b2a89b0b78e7acd1ac66ff3da6786195fc295a63eba87833e478b7c3fc7b35",
         "http-reference-signed-releases-v15.json": "1da406ba808dd211db6596e42550cb6426a13abf05d3a300edcd61169a052914",
-        "actions-reference-ops-run-args-v17.json": "d33ca0a9fd88b0fe0931e502c283349b3bb67500781ce8cc2490185f90fa8512",
-        "http-reference-ops-run-args-v17.json": "115521670d8ec1ffa09c9fc11f6f78b83baade7f888da55bb85b714ea698e3fd",
+        "actions-reference-team-settings-v18.json": "4deb47d6a9fc7cbc78ffb78765791e98446ddf4fd0adfda4606a5535281aa3ba",
+        "http-reference-team-settings-v18.json": "260a075d36117e2d34ab6fda966ecd13e7190440950fc3c66a0f4be91cbf1ab6",
     }
     for name, digest in pins.items():
         assert hashlib.sha256((fixtures / name).read_bytes()).hexdigest() == digest
 
-    previous = json.loads((fixtures / "actions-reference-ops-run-args-v17.json").read_text())
-    current = json.loads((fixtures / "actions-reference-signed-releases-v18.json").read_text())
+    previous = json.loads((fixtures / "actions-reference-team-settings-v18.json").read_text())
+    current = json.loads((fixtures / "actions-reference-signed-releases-v19.json").read_text())
     added = [a["name"] for a in current if a["name"] not in {o["name"] for o in previous}]
     assert added == ["plugin.update"]
     assert [a["name"] for a in current if a["name"] not in added] == [o["name"] for o in previous]
@@ -88,8 +88,8 @@ def test_the_live_catalog_equals_the_signed_release_successor(tmp_path, monkeypa
     add = next(a for a in current if a["name"] == "plugin.add")
     assert [arg["flag"] for arg in add["args"]].count("--signer") == 1
 
-    old_http = json.loads((fixtures / "http-reference-ops-run-args-v17.json").read_text())
-    new_http = json.loads((fixtures / "http-reference-signed-releases-v18.json").read_text())
+    old_http = json.loads((fixtures / "http-reference-team-settings-v18.json").read_text())
+    new_http = json.loads((fixtures / "http-reference-signed-releases-v19.json").read_text())
     assert len(old_http) == len(new_http)
     for index, (before, after) in enumerate(zip(old_http, new_http, strict=True)):
         if index in (0, 4):

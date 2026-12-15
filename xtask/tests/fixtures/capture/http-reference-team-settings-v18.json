@@ -324,6 +324,27 @@
      "agent_note": null
     },
     {
+     "name": "settings.team",
+     "command": "careerbrew settings team",
+     "help": "select a team from an installed plugin",
+     "args": [
+      {
+       "name": "name",
+       "flag": null,
+       "kind": "text",
+       "choices": null,
+       "required": true,
+       "many": false,
+       "help": "",
+       "default": null
+      }
+     ],
+     "ui": true,
+     "terminal_only": null,
+     "confirm": null,
+     "agent_note": null
+    },
+    {
      "name": "config.show",
      "command": "careerbrew config show",
      "help": "every setting, its value, and where it comes from",
@@ -5896,52 +5917,11 @@
        "many": false,
        "help": "",
        "default": null
-      },
-      {
-       "name": "signer",
-       "flag": "--signer",
-       "kind": "text",
-       "choices": null,
-       "required": false,
-       "many": false,
-       "help": "SSH public key or allowed-signers file for a source ending in @<tag>",
-       "default": null
       }
      ],
      "ui": true,
      "terminal_only": null,
      "confirm": "installs a plugin (with --allow-exec its commands can run on this machine)",
-     "agent_note": null
-    },
-    {
-     "name": "plugin.update",
-     "command": "careerbrew plugin update",
-     "help": "install another signed release of a pinned plugin",
-     "args": [
-      {
-       "name": "name",
-       "flag": null,
-       "kind": "text",
-       "choices": null,
-       "required": true,
-       "many": false,
-       "help": "",
-       "default": null
-      },
-      {
-       "name": "tag",
-       "flag": null,
-       "kind": "text",
-       "choices": null,
-       "required": true,
-       "many": false,
-       "help": "",
-       "default": null
-      }
-     ],
-     "ui": true,
-     "terminal_only": null,
-     "confirm": "replaces an installed plugin with another signed release",
      "agent_note": null
     },
     {
@@ -9523,7 +9503,7 @@
   },
   "headers": {
    "cache-control": "no-store",
-   "content-length": "174921",
+   "content-length": "174526",
    "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
    "content-type": "application/json",
    "cross-origin-resource-policy": "same-origin",
@@ -9927,6 +9907,27 @@
      "agent_note": null
     },
     {
+     "name": "settings.team",
+     "command": "careerbrew settings team",
+     "help": "select a team from an installed plugin",
+     "args": [
+      {
+       "name": "name",
+       "flag": null,
+       "kind": "text",
+       "choices": null,
+       "required": true,
+       "many": false,
+       "help": "",
+       "default": null
+      }
+     ],
+     "ui": true,
+     "terminal_only": null,
+     "confirm": null,
+     "agent_note": null
+    },
+    {
      "name": "config.show",
      "command": "careerbrew config show",
      "help": "every setting, its value, and where it comes from",
@@ -15499,52 +15500,11 @@
        "many": false,
        "help": "",
        "default": null
-      },
-      {
-       "name": "signer",
-       "flag": "--signer",
-       "kind": "text",
-       "choices": null,
-       "required": false,
-       "many": false,
-       "help": "SSH public key or allowed-signers file for a source ending in @<tag>",
-       "default": null
       }
      ],
      "ui": true,
      "terminal_only": null,
      "confirm": "installs a plugin (with --allow-exec its commands can run on this machine)",
-     "agent_note": null
-    },
-    {
-     "name": "plugin.update",
-     "command": "careerbrew plugin update",
-     "help": "install another signed release of a pinned plugin",
-     "args": [
-      {
-       "name": "name",
-       "flag": null,
-       "kind": "text",
-       "choices": null,
-       "required": true,
-       "many": false,
-       "help": "",
-       "default": null
-      },
-      {
-       "name": "tag",
-       "flag": null,
-       "kind": "text",
-       "choices": null,
-       "required": true,
-       "many": false,
-       "help": "",
-       "default": null
-      }
-     ],
-     "ui": true,
-     "terminal_only": null,
-     "confirm": "replaces an installed plugin with another signed release",
      "agent_note": null
     },
     {
@@ -19126,7 +19086,7 @@
   },
   "headers": {
    "cache-control": "no-store",
-   "content-length": "174921",
+   "content-length": "174526",
    "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
    "content-type": "application/json",
    "cross-origin-resource-policy": "same-origin",

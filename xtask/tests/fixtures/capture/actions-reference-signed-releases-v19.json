@@ -321,6 +321,27 @@
   "agent_note": null
  },
  {
+  "name": "settings.team",
+  "command": "careerbrew settings team",
+  "help": "select a team from an installed plugin",
+  "args": [
+   {
+    "name": "name",
+    "flag": null,
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "",
+    "default": null
+   }
+  ],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": null,
+  "agent_note": null
+ },
+ {
   "name": "config.show",
   "command": "careerbrew config show",
   "help": "every setting, its value, and where it comes from",
