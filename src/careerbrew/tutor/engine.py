@@ -1,7 +1,7 @@
 """Learner model and drill engine.
 
 - Items come from knowledge/topics.yaml, plugin `knowledge` files with items,
-  and generated skill-gap items (`add_gap_items`).
+  and generated items (`add_gap_items`: no production caller since PR #553).
 - Each item has an FSRS card (py-fsrs) in `<data root>/tutor/cards.json`.
 - Each attempt records which binary rubric criteria were met. The share met
   maps to an FSRS rating: < 0.5 Again, < 0.7 Hard, < 0.9 Good, else Easy.

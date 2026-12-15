@@ -3036,8 +3036,8 @@ records. This does not retire Python or change the route list.
   - Port strategy, interview loops and prep gates. Job platform adapters,
     criteria, Want scores and LinkedIn alerts left careerbrew on 2026-12-03:
     career-ops scans, filters and scores jobs now (`docs/career-ops.md`).
-  - `rust-20` first extracts the native gap-queue provider that `jobs.strategy`
-    reads from `tutor.engine`. The rest of the teacher stays for `rust-21`.
+  - `jobs.strategy` reads no skill-gap queue since PR #553 (issue 706), so it
+    needs no `tutor.engine` provider. The teacher stays for `rust-21`.
   - Keep the corporate-role blocks, source terms and public-only research.
 - **Inputs:** `src/careerbrew/jobs/`, `interview.py`, `prep.py`, `research.py`;
   the job-board fixtures (owner map).
@@ -3059,9 +3059,9 @@ records. This does not retire Python or change the route list.
 - **Change:**
   - Port scheduling with a maintained FSRS library checked against the current
     vectors, card grading, public deck checks and Notion import.
-  - Also port the shared `tutor.engine` gap-queue and provider primitives and
-    the mistake-record helpers that `jobs.strategy` and exercise submission
-    need, before their consumers. Leave the teacher orchestration to `rust-21`.
+  - Also port the shared `tutor.engine` provider primitives and the
+    mistake-record helpers that exercise submission needs, before their
+    consumers. Leave the teacher orchestration to `rust-21`.
   - Keep private and public cards apart, learning timestamps, and import idempotence.
 - **Inputs:** `src/careerbrew/tutor/cards.py`, `public.py`, `notion_import.py`,
   `tutor/engine.py` (shared providers), `tutor/mistakes.py` (record helpers);

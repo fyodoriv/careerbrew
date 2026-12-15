@@ -216,7 +216,10 @@ career-ops checkout as its working folder (`careerbrew-career-ops` skill).
 
 1. **Choose.** `uv run careerbrew jobs choose <report number> <tier>` (tier:
    `practice`, `target` or `dream`), then `uv run careerbrew jobs strategy`.
-   careerbrew never chooses for you.
+   careerbrew never chooses for you. `jobs choose` refuses a report with no
+   score, a company that used its loop this season, and a number two reports
+   share (it names both files), since none of them would show in a tier
+   (issues 836, 837).
 2. **Tailor.** `uv run careerbrew ops mode pdf` tailors the CV to the report
    and writes the PDF. `uv run careerbrew ops mode cover` drafts a cover letter
    when the form asks for one.

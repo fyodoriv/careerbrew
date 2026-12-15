@@ -364,6 +364,19 @@ def reports(root: Path | None = None) -> list[dict[str, Any]]:
     return sorted(out, key=lambda r: int(r["id"]) if r["id"].isdigit() else 0)
 
 
+def duplicate_reports(root: Path | None = None) -> dict[str, list[str]]:
+    """Report numbers that two or more report files share, with their file names (issue 836).
+
+    career-ops keeps numbers unique only when its reserve script names them, and `jobs choose` takes a number.
+    """
+    folder = (root or data_root()) / "reports"
+    files: dict[str, list[str]] = {}
+    for f in sorted(folder.glob("*.md")):
+        if r := parse_report(f.name, f.read_text(encoding="utf-8", errors="replace")):
+            files.setdefault(r["id"], []).append(f.name)
+    return {rid: names for rid, names in files.items() if len(names) > 1}
+
+
 # A scan writes no report: it appends new postings to the inbox `data/pipeline.md` and every posting it saw to
 # `data/scan-history.tsv` (upstream scan.mjs PIPELINE_PATH and SCAN_HISTORY_PATH). The `pipeline` mode then
 # evaluates each `- [ ]` inbox line and checks it off; a struck-out `- [ ] ~~...~~` line is an expired posting.
