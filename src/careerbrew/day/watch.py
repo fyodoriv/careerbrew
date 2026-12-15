@@ -231,11 +231,11 @@ def _src_memory(day) -> list[dict[str, Any]]:
     return []
 
 
-def _mail_days(last_good: str | None) -> int:
+def _mail_days(last_good: str | None, started: datetime) -> int:
     if not last_good:
         return 1
     # Round up to whole days and overlap the boundary of an exact day.
-    return min(14, max(1, (datetime.now() - datetime.fromisoformat(last_good)).days + 1))
+    return min(14, max(1, (started - datetime.fromisoformat(last_good)).days + 1))
 
 
 def _src_mail(day, *, days: int = 1, errors: list[str] | None = None) -> list[dict[str, Any]]:
@@ -338,12 +338,12 @@ def run_cycle() -> dict[str, Any]:
         last = previous.get("at")
         last_good = previous.get("last_good") or (last if previous.get("ok", True) else None)
         # The throttle cursors and cycle stats are the watcher's own, on the wall clock: they measure real elapsed time.
-        if last and name in MIN_GAP_S and (datetime.now() - datetime.fromisoformat(last)).total_seconds() < MIN_GAP_S[name]:
+        started = datetime.now()
+        if last and name in MIN_GAP_S and (started - datetime.fromisoformat(last)).total_seconds() < MIN_GAP_S[name]:
             continue
         try:
             failures: list[str] = []
-            started = datetime.now().isoformat(timespec="seconds")
-            rows = _src_mail(day, days=_mail_days(last_good), errors=failures) if fn is _src_mail else fn(day)
+            rows = _src_mail(day, days=_mail_days(last_good, started), errors=failures) if fn is _src_mail else fn(day)
             n = results.append(rows, day)
             added += n
             if name == "mail":
@@ -353,7 +353,7 @@ def run_cycle() -> dict[str, Any]:
                     raise RuntimeError("Incomplete mail check")
             cursors[name] = {"at": datetime.now().isoformat(timespec="seconds"), "ok": True}
             if name == "mail":
-                cursors[name]["last_good"] = started
+                cursors[name]["last_good"] = started.isoformat(timespec="seconds")
         except Exception as exc:  # noqa: BLE001 (a broken source must not stop the watcher)
             cursors[name] = {"at": datetime.now().isoformat(timespec="seconds"), "ok": False, "error": type(exc).__name__}
             if name == "mail" and last_good:
