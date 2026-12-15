@@ -3556,6 +3556,22 @@ records. This does not retire Python or change the route list.
     and peak RSS each stay within 1.10 times baseline in the hosted batch.
   - **Anchor**: Kalibera and Jones (2013), [Rigorous Benchmarking in
     Reasonable Time](https://doi.org/10.1145/2464157.2464160).
+- **Practice and sync components (#297).** The isolated Python practice
+  adapter starts only for an explicit Python exercise. It shares the
+  Python teaching harness and sends the submitted code over stdin. It
+  uses the teacher's existing attempt store and mistake tracking.
+  The profile adapter reads recent solves and optional solved pages.
+  The session is scoped to the invocation. Only the solved-list request
+  to the fixed HTTPS origin gets the session. The tests use fixtures.
+  The normal reference and card gates run Rust. The released CLI keeps
+  its previous dispatch until the full activation measurement.
+  - **Measurement**: hosted `cargo test -p careerbrew-cli --test exercise_practice`
+    and the source crate's profile tests. The core comparison includes
+    the same recorded tree walk with and without the exercise cutoff.
+  - **Success**: three submissions, exactly three attempt records, one
+    repeated mistake, one sync event and zero credentials in public requests.
+    The tree walk must fail at 1 ms and pass at the default 50 ms cutoff.
+  - **Pivot**: any difference keeps the affected CLI case on the old route.
 
 ### rust-23: Port local voice, model routes and judge adapters
 

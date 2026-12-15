@@ -311,3 +311,48 @@ fn repr_matches_python_for_the_got_field() {
         "[True, None, 1, 2.5, \"it's\", {'a': [1]}]"
     );
 }
+
+#[test]
+fn explicit_python_practice_reports_answers_errors_and_readability() {
+    let practice = runner::PythonPractice {
+        interpreter: root().join(".venv/bin/python"),
+    };
+    let ex = exercise("binary-search");
+    let code="def search(nums, target):\n    import sys\n    return nums.index(target) if target in nums else -1\n";
+    let result = practice.run(&ex, code).unwrap();
+    assert_answers(&ex, &result);
+    let grade = practice.grade(&ex, code, &result);
+    assert_eq!(grade["correct"], true);
+    assert!(grade["style"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|c| c == "F401"));
+    let invalid = practice.run(&ex, "def search(:").unwrap();
+    assert_eq!(invalid["line"], 1);
+    assert_eq!(
+        practice.grade(&ex, "def search(:", &invalid)["correct"],
+        false
+    );
+    let thrown = practice
+        .run(&ex, "def search(*args):\n    raise ValueError('example')")
+        .unwrap();
+    assert_eq!(thrown["results"][0]["line"], 2);
+    assert_eq!(thrown["results"][0]["error"], "ValueError: example");
+}
+
+#[test]
+fn a_full_tree_walk_exceeds_the_lookup_budget_only_with_the_bst_floor() {
+    let ex = exercise("lowest-common-ancestor-of-a-binary-search-tree");
+    let walk =
+        serde_json::json!([{"n":10000,"ms":1.09},{"n":31623,"ms":3.46},{"n":100000,"ms":11.08}]);
+    let rows = walk.as_array().unwrap();
+    assert_eq!(
+        decide::complexity(ex.get("scale"), rows).unwrap()["ok"],
+        false
+    );
+    assert_eq!(
+        decide::complexity(Some(&serde_json::json!({"expected":"O(log n)"})), rows).unwrap()["ok"],
+        true
+    );
+}

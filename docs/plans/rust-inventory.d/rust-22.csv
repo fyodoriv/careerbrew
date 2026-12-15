@@ -26,3 +26,5 @@ crates/exercises/src/reference/dynamic.rs,port,rust-22,Dynamic programming refer
 crates/exercises/src/reference/greedy.rs,port,rust-22,Greedy and interval and numeric references with typed generators
 crates/exercises/src/catalog.rs,port,rust-22,Native curriculum loader and check_all gate
 crates/depvec/src/bin/check-card-code.rs,port,rust-22,Native card fences and parser checks for the repository gate
+crates/sources/src/leetcode.rs,port,rust-22,Study sync requests and bounded profile pagination
+crates/cbcli/tests/exercise_practice.rs,keep-native,rust-00,Explicit Python practice and offline profile sync with a synthetic home
