@@ -997,11 +997,14 @@ fn voice_transcribe(base: &Path) -> Result<Value> {
     put("no-engine-cmd", json!(voice::stt_command()?));
     put("no-engine", outcome(voice::transcribe(&audio)));
     ws.settings(json!({"stt_model": "~/models/ggml base.bin"}))?;
-    put("model-without-whisper", json!(voice::stt_command()?));
+    put("model-without-whisper", outcome(voice::transcribe(&audio)));
     ws.script(
         "whisper-cli",
         &format!("/bin/echo \"$@\" > \"{log_text}\"\n/bin/echo \"[00:00.000 --> 00:01.000]  whisper says hi\"\n"),
     )?;
+    put("missing-model", outcome(voice::transcribe(&audio)));
+    std::fs::create_dir_all(ws.base.join("home/models"))?;
+    std::fs::write(ws.base.join("home/models/ggml base.bin"), b"synthetic")?;
     put("model-with-whisper", json!(voice::stt_command()?));
     put("whisper-run", outcome(voice::transcribe(&audio)));
     put(

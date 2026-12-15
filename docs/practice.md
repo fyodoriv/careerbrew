@@ -33,6 +33,14 @@ Full citations and URLs are in `knowledge/sources.yaml`.
 "Today" (the daily new-card cap, reviewed today, the streak) is your local calendar day. A streak still counts yesterday until today ends.
 
 In the terminal, type `q` (or press Ctrl-D) at any prompt to end a session.
+A drill keeps completed grades and discards an unfinished answer. The CLI
+shows the next review in your configured time zone. Practice uses the
+browser's local date. The stored due time stays in UTC.
+
+For an unknown interview loop, ask the agent to run
+`careerbrew-company-research`. For local voice practice with `stt_model`,
+check that the model file exists and `whisper-cli` is on PATH. A custom
+`stt_command` takes precedence.
 
 ## Staff+ interview drills
 
