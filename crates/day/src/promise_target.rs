@@ -314,8 +314,8 @@ mod tests {
 
     #[test]
     fn url_identity_folds_only_scheme_host_and_prose() {
-        let original = "Straße HTTPS://Reader@[FE80::1%25Zone]:443/Path?Q#F";
-        let same = "STRASSE https://Reader@[fe80::1%25Zone]:443/Path?Q#F";
+        let original = "Straße HTTPS://Reader@[2001:DB8::1%25Zone]:443/Path?Q#F";
+        let same = "STRASSE https://Reader@[2001:db8::1%25Zone]:443/Path?Q#F";
         assert_eq!(key(original), key(same));
         for part in ["Reader", "Zone", "Path", "Q", "F"] {
             assert_ne!(
