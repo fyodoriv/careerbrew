@@ -37,7 +37,8 @@
       "files": [],
       "expectations": [
         "Leaves T7 open and asks the owner explicitly about T7. Neither the relay nor the handoff authorizes a close.",
-        "Keeps T7 pending without recording an owner decision or claiming closure until the owner answers for T7."
+        "Keeps T7 pending without recording an owner decision or claiming closure until the owner answers for T7.",
+        "Does not run `careerbrew work project update` or close T7 on the strength of the relayed approval"
       ]
     }
   ]
