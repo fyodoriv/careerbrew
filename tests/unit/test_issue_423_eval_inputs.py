@@ -247,12 +247,20 @@ def test_designated_source_directory_symlink_is_refused(tmp_path, monkeypatch, k
             judge.skill_text("synthetic")
 
 
-def test_command_case_reads_current_instructions(tmp_path, monkeypatch):
-    monkeypatch.setattr(paths, "REPO_ROOT", tmp_path)
-    commands = tmp_path / "commands"
-    commands.mkdir()
-    source = commands / "careerbrew.md"
-    sample = {"command": "careerbrew", "input": "Does careerbrew send usage data?"}
-    for instructions in ("Ask before enabling usage counts.", "Open the dashboard."):
-        source.write_text(instructions)
-        assert judge.answer_messages(sample)[0]["content"].endswith(instructions)
+def test_telemetry_consent_instructions_and_missing_paragraph():
+    source = Path(__file__).resolve().parents[2] / "commands" / "careerbrew.md"
+    lines = source.read_text(encoding="utf-8").splitlines()
+    rules = (
+        "run `uv run careerbrew telemetry status`",
+        "Never answer the consent question for them",
+        "run `telemetry on` only after they say yes",
+        "typed by the owner with `careerbrew secret set`, never in chat",
+    )
+
+    def missing(text):
+        normalized = " ".join(text.split())
+        return [rule for rule in rules if rule not in normalized]
+
+    assert not missing("\n".join(lines))
+    without_consent = "\n".join(line for line in lines if not line.startswith("Usage counts:"))
+    assert missing(without_consent) == list(rules)
