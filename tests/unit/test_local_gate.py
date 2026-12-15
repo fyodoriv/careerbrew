@@ -262,6 +262,10 @@ def test_no_post_runs_the_gate_but_posts_nothing(g):
 
 def test_the_script_never_pushes_merges_or_bypasses_review():
     code = "\n".join(line for line in SCRIPT.read_text().splitlines() if not line.lstrip().startswith("#"))
+    # The one allowed force: removing the script's own scratch worktree (`$wt`), never a ref or a push.
+    allowed = 'git worktree remove --force "$wt"'
+    assert code.count(allowed) == 1, allowed
+    code = code.replace(allowed, "")
     for word in ("git push", "pr merge", "--force", "--admin", "rebase", "set -x"):
         assert word not in code, word
 
