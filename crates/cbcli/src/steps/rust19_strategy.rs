@@ -350,17 +350,17 @@ fn applications(
     tracker(ctx, reports, picks, &mut apps)?;
     apps.sort_by(|a, b| a.at.cmp(&b.at));
     let mut history = BTreeMap::<String, History>::new();
-    for app in apps {
-        let h = history.entry(app.company).or_default();
-        if !app.tier.is_empty() && (app.tier != "history" || h.tier.is_empty()) {
-            h.tier = app.tier
+    for application in apps {
+        let h = history.entry(application.company).or_default();
+        if !application.tier.is_empty() && (application.tier != "history" || h.tier.is_empty()) {
+            h.tier = application.tier
         }
-        let interview = matches!(app.stage.as_str(), "screen" | "onsite" | "offer");
-        let looped = interview || (app.notion && app.stage == "rejected");
+        let interview = matches!(application.stage.as_str(), "screen" | "onsite" | "offer");
+        let looped = interview || (application.notion && application.stage == "rejected");
         h.looped |= looped;
-        h.passed |= matches!(app.stage.as_str(), "onsite" | "offer");
-        if (looped || (app.stage != "applied" && h.in_loop)) && !app.at.is_empty() {
-            h.used |= app.at.as_str() >= &since[..since.len().min(app.at.len())];
+        h.passed |= matches!(application.stage.as_str(), "onsite" | "offer");
+        if (looped || (application.stage != "applied" && h.in_loop)) && !application.at.is_empty() {
+            h.used |= application.at.as_str() >= &since[..since.len().min(application.at.len())];
         }
         h.in_loop = interview;
     }
