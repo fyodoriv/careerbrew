@@ -273,6 +273,26 @@ uv run careerbrew ops run liveness --no-fallback --no-record --file <data root>/
   Lever hides confidential postings from its public API, so the browser check
   decides it.
 
+## What the web views read
+
+- Job hunt (its suggestions and Choose buttons) and the Command center
+  (Target companies) read the season strategy as the reports stand now.
+  When a report or the liveness record is newer than the saved
+  `jobs/strategy.json`, the view computes the strategy again in memory and
+  writes nothing. So a report scored today is choosable today, with no
+  `careerbrew jobs strategy` run. That run, or a choice, still saves the plan.
+- Latest openings shows each report's number, the one `careerbrew jobs choose`
+  takes.
+- careerbrew reads career-ops's own liveness record,
+  `data/liveness-checks.tsv` (`url`, `checked_at`, `result`). A posting whose
+  newest verdict is `expired` is marked "posting closed", goes last in Latest
+  openings, and is never suggested. A posting you chose stays in its tier,
+  marked. Only a liveness run without `--no-record` writes that record.
+- URLs match after the generic part of career-ops's URL key (https, lowercase
+  host, no fragment, no tracking parameters, sorted query, no trailing slash).
+  A URL only a per-board rewrite would match stays unmarked, so a posting never
+  loses its rank by mistake.
+
 ## Keep it integrated
 
 - `.github/workflows/career-ops-drift.yml` runs every Monday. It reads the
