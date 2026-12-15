@@ -3776,6 +3776,57 @@ goal, a task in the old one-`link` form, a file the vault cannot read)
 refuses before any write. Production routes are unchanged:
 `checklist` was already routed native.
 
+#### Company and page pivots (#908, 2026-12-15)
+
+- **Hypothesis**: At 7a036b661 the native `changes` command hands every
+  difference to Python. With no evaluation reports to rebuild, it can
+  mark interview prep stale and log company and page changes itself.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust25 changes`.
+  Use the existing pinned clock and synthetic Python snapshot. Add, change
+  and remove companies, drop tracked pages with and without a known company,
+  and preserve an existing prep mark and log. Compare direct native and
+  routed runs to Python for exit, stdout, files and events with only the
+  shared test harness normalization. Check refusal with reports, a ladder
+  change or invalid marks before writes. Use the hosted rust-24 batch for
+  the component resource check (30 pairs).
+- **Success**: 100% agreement, zero extra writes or public fields. Component
+  CPU p95 and peak RSS must each stay at or below 1.10 times Python.
+- **Pivot**: Keep a case on Python on one discrepancy, one privacy violation
+  or either ratio above 1.10. The component benchmark alone does not prove
+  the CLI path's speed.
+- **Anchor**: [Python check and pivot (2026)](../src/careerbrew/changes.py)
+  and [prep marks](../src/careerbrew/prep.py) at 7a036b661.
+  Munafò et al. 2017, doi:10.1038/s41562-016-0021.
+
+**Encrypted folder extension (same base and thresholds)**. Predict that
+an existing encrypted snapshot supports the same five differences without
+creating a key. In the same suite, compare the three decrypted output files
+and require all three to stay sealed. Refuse an unreadable encrypted event
+log before any write. A single mismatch keeps sealed pivots on Python.
+
+**Compatibility finding (ea0f67240)**. The first comparison failed for both
+storage modes. Python removes the last letter of each section name. For
+`companies` that gives `companie`, so the CLI prints `noted` and writes no
+prep mark for that entry. Preserve this behavior until the reference changes.
+For the same five differences, require one snapshot write, one prep mark
+from the known page, five private rows and one count event. A repeat run
+must add zero writes. Also compare a company-only change with a report
+present. It must not rebuild strategy or touch prep. Keep the same suite,
+normalization and pivot thresholds.
+
+The existing native `changes` route lives in
+[`rust25.rs`](../crates/cbcli/src/steps/rust25.rs). It keeps the company
+records it hashes and uses the jobs reader to detect evaluation reports.
+In a plaintext or encrypted folder, it records company changes and marks
+prep stale for companies citing a removed page when no reports need a
+strategy rebuild. The private log holds the action text. The
+`changes.pivot` event carries only the count.
+
+Fetching pages, installed plugins, ladder or plugin changes, strategy
+rebuilds and first-time key setup still require Python. The handler checks these
+before replacing the snapshot. After writing starts, an I/O error stops the
+command so a second implementation cannot replay a partial update.
+
 ### rust-25: Replace the HTTP server behind the unchanged UI
 
 - **Depends on:** `rust-03`, `rust-04`, `rust-14`, `rust-16`, `rust-17`,
