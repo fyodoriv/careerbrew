@@ -2372,6 +2372,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Acceptance criteria**:
   - Given a personal machine, when I run `/work plan <plan>`, then only the `plan` track runs: this session coordinates one Orca worker per agent host, workers stop at a green PR, and only this session merges; a corporate machine refuses it (tests: `test_an_argument_that_names_a_track_runs_it_alone`, `test_a_corporate_machine_refuses_a_personal_only_track_and_keeps_its_plan`).
   - Given the `plan` track, when it loads, then its skill tells the coordinator to launch Kimi through Orca directly, to call a worker started only when `orca agent list --json` shows it working, and to merge only green PRs (evals: `work-plan-one-worker-per-host`, `work-plan-coordinator-merges-only-green`).
+  - Given the coordinator starts, checks or stops a worker, when it acts, then its skill appends one row (`date`, `host`, `task`, `state`) to `~/.local/state/revamp/workers.tsv`; `task` is an issue id only and `state` is `working`, `done`, `blocked` or `stopped`, so agentbrew's revamp story S25 sees each host's newest row (eval: `work-plan-writes-the-worker-receipt`).
 - **Metric**: hosts with a live worker on a ready task at each report time. **Target**: 3 of 3 when tasks and quota allow; the pivot line is 1 of 3 for a week.
 - **Skill**: `skills/careerbrew-work-plan`
 - **Web views**: none

@@ -29,5 +29,8 @@ skill="$(cat "$ROOT/skills/careerbrew-work-plan/SKILL.md")"
 expect "$skill" "--agent kimi" "Kimi launches through Orca directly"
 expect "$skill" "orca agent list --json" "a worker counts as started only when Orca shows it working"
 expect "$skill" "Only the coordinator merges" "workers never merge"
+expect "$skill" "~/.local/state/revamp/workers.tsv" "the coordinator writes the worker receipt that revamp story S25 reads"
+expect "$skill" "date\\thost\\ttask\\tstate" "the receipt header is date, host, task, state"
+expect "$skill" "the issue id only" "the task column holds an issue id, never a title"
 
 echo "ok US-127"
