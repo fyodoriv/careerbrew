@@ -162,3 +162,6 @@ before using `drill answer` once, for example with `--met "clarify, approach"`.
 The native tutor also skips short steps when grading a spoken answer.
 A hard first drill waits at least a day, even when a hard flashcard
 would return in minutes.
+
+The tutor comparison uses a named synthetic plugin. Its lock entry needs
+the plugin name so the settings lookup can resolve the target level.

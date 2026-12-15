@@ -705,7 +705,7 @@ fn providers_and_mistakes(base: &Path) -> Result<Value> {
     write_json(
         &ws.root,
         "plugins.lock.json",
-        &json!({"plugins": {"rust20plug": {"origin": "plugin:rust20plug"}}}),
+        &json!({"plugins": {"rust20plug": {"name": "rust20plug", "origin": "plugin:rust20plug"}}}),
     )?;
     let knowledge = engine::resources(&ws.root, &repo_root(), "knowledge")?;
     let rubric_resources = engine::resources(&ws.root, &repo_root(), "rubrics")?;

@@ -454,7 +454,7 @@ def _providers_and_mistakes(_base: Path) -> dict[str, Any]:
         plugin_root / "rubrics" / "plugin.yaml",
         {"id": "plugin-rubric", "criteria": [{"id": "plugin-criterion", "text": "Synthetic plugin criterion"}]},
     )
-    store.write_json(ws.root / "plugins.lock.json", {"plugins": {"rust20plug": {"origin": "plugin:rust20plug"}}})
+    store.write_json(ws.root / "plugins.lock.json", {"plugins": {"rust20plug": {"name": "rust20plug", "origin": "plugin:rust20plug"}}})
     added = engine.add_gap_items(["Rust"])
     repeated = engine.add_gap_items(["Rust"])
     item = engine.items()["gap-rust-1"]
