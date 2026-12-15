@@ -16,6 +16,9 @@
 //!   a corporate machine, and any value Python would read or print in a way
 //!   this module does not copy byte for byte (a non-ISO date Python still
 //!   parses, a non-ASCII company, a float outside the plain `repr` range).
+//! - `jobs plan` with no start set and no `--start` (a preview that writes
+//!   nothing, issue 764), and `jobs hours` for a day before a set start (a
+//!   note says no total counts it, issue 767).
 //! - a folder with a saved job-switch plan (`out/reports/job-switch-*.json`):
 //!   its weeks set the hours and weeks target (issue 534), and reading that
 //!   plan stays Python (`center.switch`). Without one the target is 3x the
@@ -904,6 +907,47 @@ fn funnel(apps: &[App], since: Option<i64>, before: Option<i64>) -> [i64; 4] {
     out
 }
 
+/// `_first_reached(since)`: per company, the first day on or after `since`
+/// it reached each funnel stage, a later stage counting as reaching the
+/// earlier ones. Issue 830: a week row counts a stage only in that week.
+fn first_reached(apps: &[App], since: i64) -> Vec<[Option<i64>; 4]> {
+    let mut first: Vec<(&str, [Option<i64>; 4])> = Vec::new();
+    for a in apps {
+        let Some(d) = a.day else { continue };
+        let Some(stage) = a.stage.as_deref() else {
+            continue;
+        };
+        if d < since || a.company.is_empty() || !STAGES.contains(&stage) {
+            continue;
+        }
+        let at = match first.iter().position(|(c, _)| *c == a.company) {
+            Some(i) => i,
+            None => {
+                first.push((&a.company, [None; 4]));
+                first.len() - 1
+            }
+        };
+        let upto = FUNNEL.iter().position(|s| *s == stage).unwrap_or(0);
+        for slot in first[at].1.iter_mut().take(upto + 1) {
+            if slot.is_none_or(|old| d < old) {
+                *slot = Some(d);
+            }
+        }
+    }
+    first.into_iter().map(|(_, days)| days).collect()
+}
+
+/// The week row's counts: companies that first reached each stage in [lo, hi).
+fn week_funnel(first: &[[Option<i64>; 4]], lo: i64, hi: i64) -> [i64; 4] {
+    let mut out = [0i64; 4];
+    for days in first {
+        for (i, d) in days.iter().enumerate() {
+            out[i] += i64::from(d.is_some_and(|d| lo <= d && d < hi));
+        }
+    }
+    out
+}
+
 fn funnel_json(f: [i64; 4]) -> J {
     J::map(FUNNEL.iter().zip(f).map(|(k, v)| (*k, J::Int(v))).collect())
 }
@@ -999,10 +1043,11 @@ fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
     let n_weeks = if span <= 0 { 0 } else { (span + 6) / 7 };
     let mut weeks = Vec::new();
     let mut week_hours = Vec::new();
+    let first = first_reached(&apps, since);
     for i in 0..n_weeks {
         let lo = since + 7 * i;
         let hi = lo + 7;
-        let wf = funnel(&apps, Some(lo), Some(hi));
+        let wf = week_funnel(&first, lo, hi);
         let hours = sum_round(
             rows.iter().filter(|r| lo <= r.0 && r.0 < hi).map(|r| r.1),
             2,
@@ -1217,7 +1262,11 @@ fn start_values(
     hpw: Option<&str>,
 ) -> Option<Start> {
     let cur = settings(io)?;
-    let started = arg_day(day, today(ctx)?)?;
+    // Without `--date`, a start already set stays (issue 827).
+    let started = match (day, cur.started) {
+        (None, Some(d)) => d,
+        _ => arg_day(day, today(ctx)?)?,
+    };
     let bh = number(bh, 1.0, 5000.0)?.unwrap_or(cur.baseline_hours);
     let bw = number(bw, 1.0, 260.0)?.unwrap_or(cur.baseline_weeks);
     let hpw = number(hpw, 0.5, CAP_HOURS_WEEK)?.unwrap_or(cur.hours_per_week);
@@ -1263,6 +1312,7 @@ fn write_start(ctx: &Ctx, io: &Io, s: &Start) -> Option<()> {
 }
 
 fn search_start(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
+    let kept = args.text("date").is_none() && settings(io)?.started.is_some();
     let s = start_values(
         ctx,
         io,
@@ -1272,9 +1322,16 @@ fn search_start(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         args.text("hours_per_week"),
     )?;
     let st = &s.settings;
+    let head = if kept {
+        format!(
+            "search start kept {} (move it with --date)",
+            civil(s.started)
+        )
+    } else {
+        format!("search started {}", civil(s.started))
+    };
     let line = format!(
-        "search started {}: baseline {} h over {} weeks; plan {} h a week (cap {})\n",
-        civil(s.started),
+        "{head}: baseline {} h over {} weeks; plan {} h a week (cap {})\n",
         fmt_g(st.baseline_hours)?,
         fmt_g(st.baseline_weeks)?,
         fmt_g(st.hours_per_week)?,
@@ -1291,7 +1348,12 @@ fn hours(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     }
     let h = number(Some(args.text("hours")?), 0.05, 16.0)??;
     let h = py_round(h, 2);
-    let day = civil(arg_day(args.text("date"), today(ctx)?)?);
+    let day = arg_day(args.text("date"), today(ctx)?)?;
+    // A day before a set start prints a note (issue 767), which stays Python.
+    if settings(io)?.started.is_some_and(|s| day < s) {
+        return None;
+    }
+    let day = civil(day);
     let at = when::iso_seconds(&py_now_utc(ctx)?);
     let line = format!("logged {} h {kind} on {day}\n", fmt_g(h)?);
     float_repr(h)?;
@@ -1378,10 +1440,11 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         return None;
     }
     let cur = settings(io)?;
-    // `start()` runs with `--start`, or when no start day is set yet.
+    // `start()` runs with `--start`. With no start day set yet the plan is a
+    // preview that writes nothing (issue 764), which stays Python.
     let start = match args.text("start") {
         Some(day) => Some(start_values(ctx, io, Some(day), None, None, None)?),
-        None if cur.started.is_none() => Some(start_values(ctx, io, None, None, None, None)?),
+        None if cur.started.is_none() => return None,
         None => None,
     };
     let s = start.as_ref().map_or(&cur, |st| &st.settings);

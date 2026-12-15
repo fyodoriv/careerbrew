@@ -33,7 +33,7 @@ def measure(at: datetime | None = None) -> dict[str, float | None]:
     at = at or calendar.now()  # the pinned clock in tests and e2e runs, like every view (US-75)
     out: dict[str, float | None] = {}
     out["score_separation"] = career_ops.score_separation(career_ops.calibrate())
-    out["readiness"] = tutor.readiness(strategy.CORE_TOPICS, at) if tutor.attempts() else None
+    out["readiness"] = tutor.readiness(tutor.target_topics(), at) if tutor.attempts() else None
     from .tutor import cards
 
     recent = [a for a in [*tutor.attempts(), *cards.reviews()] if datetime.fromisoformat(a["at"]) >= at - timedelta(days=30)]

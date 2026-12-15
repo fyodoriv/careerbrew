@@ -45,7 +45,7 @@ pub const STEP: super::Step = super::Step {
     run,
 };
 
-/// `strategy.CORE_TOPICS`.
+/// `tutor.engine.CORE_TOPICS`.
 const CORE_TOPICS: &[&str] = &["data structures", "system design", "behavioral"];
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
@@ -451,6 +451,10 @@ fn measure(r: &Reader, clock: &Clock, repo: &Path) -> Option<Vec<(&'static str, 
     let readiness = if attempts.is_empty() {
         None
     } else {
+        let settings = or_empty_map(r.yaml(&r.path("settings.yaml"))?)?;
+        if get(&settings, "target_level").is_some() || get(&settings, "selected_team").is_some() {
+            return None;
+        }
         let topics: Vec<String> = CORE_TOPICS.iter().map(|t| (*t).to_owned()).collect();
         Some(Num::Float(
             careerbrew_tutor::engine::readiness(root, repo, &[], &[], &topics, at).ok()?,
@@ -564,28 +568,59 @@ fn median(values: &mut [Num]) -> Option<Num> {
     })
 }
 
-/// `strategy.pass_rates()["practice"]`, None when no loop.
+/// `strategy._interviewed`: a screen or a later stage, or a `rejected` row
+/// from the Notion import (issue 835).
+fn interviewed(row: &Pairs, stage: &str) -> bool {
+    matches!(stage, "screen" | "onsite" | "offer")
+        || (stage == "rejected"
+            && matches!(get(row, "origin"), Some(Canon::Str(origin)) if origin == "notion"))
+}
+
+/// `strategy._sets_tier`: a newer row sets its company's tier when it has
+/// one, and a Notion import's `history` row never replaces a tier the owner
+/// chose (issue 838).
+fn sets_tier(tier: &str, held: &str) -> bool {
+    !tier.is_empty() && (tier != "history" || held.is_empty() || held == "history")
+}
+
+/// `strategy.pass_rates()["practice"]`, None when no loop. A company
+/// rejected or withdrawn before any interview is no loop (issue 835). Rows
+/// count in date order, not file order (issue 838).
 fn practice_pass_rate(rows: &[Pairs]) -> Option<Option<Num>> {
-    let mut latest: Vec<(String, String, Vec<String>)> = Vec::new();
+    let mut dated: Vec<(&str, &Pairs)> = Vec::new();
     for row in rows {
+        let at = match get(row, "at") {
+            None | Some(Canon::Null) => "",
+            Some(Canon::Str(at)) => at.as_str(),
+            Some(_) => return None,
+        };
+        dated.push((at, row));
+    }
+    dated.sort_by(|a, b| a.0.cmp(b.0)); // stable, like Python's `sorted`
+    let mut latest: Vec<(String, String, Vec<String>, bool)> = Vec::new();
+    for (_, row) in dated {
         let company = str_of(row, "company")?.to_owned();
         let stage = str_of(row, "stage")?.to_owned();
         let tier = str_of(row, "tier")?.to_owned();
-        match latest.iter_mut().find(|(c, _, _)| *c == company) {
+        let looped = interviewed(row, &stage);
+        match latest.iter_mut().find(|(c, _, _, _)| *c == company) {
             Some(slot) => {
-                slot.1 = tier;
+                if sets_tier(&tier, &slot.1) {
+                    slot.1 = tier;
+                }
                 slot.2.push(stage);
+                slot.3 |= looped;
             }
-            None => latest.push((company, tier, vec![stage])),
+            None => latest.push((company, tier, vec![stage], looped)),
         }
     }
     let comps: Vec<_> = latest
         .iter()
-        .filter(|(_, tier, reached)| tier == "practice" && reached.iter().any(|s| s != "applied"))
+        .filter(|(_, tier, _, looped)| tier == "practice" && *looped)
         .collect();
     let passed = comps
         .iter()
-        .filter(|(_, _, reached)| reached.iter().any(|s| s == "onsite" || s == "offer"))
+        .filter(|(_, _, reached, _)| reached.iter().any(|s| s == "onsite" || s == "offer"))
         .count();
     Some((!comps.is_empty()).then(|| Num::Float(round(passed as f64 / comps.len() as f64, 3))))
 }

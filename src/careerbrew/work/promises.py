@@ -252,6 +252,17 @@ def view(name: str, p: dict[str, Any], today: date, business: bool) -> dict[str,
     return row
 
 
+def completed_source_links() -> set[str]:
+    """Evidence links on completed promises, including links added after a chat ask."""
+    return {
+        source["ref"]
+        for project in projects.records().values()
+        if project.get("kind") == "promise" and project.get("archived_at") and (project.get("promise") or {}).get("closed") == "done"
+        for source in project.get("sources") or []
+        if source.get("kind") in ("url", "chat") and source.get("ref")
+    }
+
+
 def open_list(business: bool = True, include_closed: bool = False) -> list[dict[str, Any]]:
     """Open promises (not archived): overdue first, then by due day (none last), then oldest. Without `business`,
     the title and who it was made to stay out."""

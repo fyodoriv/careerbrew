@@ -181,6 +181,30 @@ def test_income_per_hour_divides_yearly_pay_by_yearly_hours():
     assert data["change_pct"] == {} and data["baseline"] is None
 
 
+def test_income_metric_reports_the_configured_bets_activation_and_lines(capsys, monkeypatch):
+    from careerbrew import cli, indie
+
+    _prefs({"current_pay_cad_year": 48, "current_hours_week": 1})
+    indie._save({"careerbrew": {"state": "active", "measure": "uv run careerbrew jobs metric income-per-hour", "success": 1.05, "pivot": 1.0}})
+    indie.measure("careerbrew", 0.8, baseline=True)
+    started = indie.readings("careerbrew")[0]["at"][:10]
+    indie.measure("careerbrew", 0.95)
+
+    assert cli.main(["jobs", "metric", "income-per-hour", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert (result["baseline"], result["target"], result["pivot"]) == (0.8, 1.05, 1.0)
+    assert (result["started"], result["change_pct"]) == (started, 25.0)
+
+    monkeypatch.setattr(cli, "may_show_business", lambda: False)
+    assert cli.main(["indie", "bet", "careerbrew"]) == 0
+    assert "success: 1.05, pivot: 1.0" in capsys.readouterr().out
+
+    indie.set_bet("careerbrew", measure="careerbrew jobs metric hours-total")
+    assert cli.main(["jobs", "metric", "income-per-hour", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert all(result[field] is None for field in ("target", "pivot", "baseline", "started", "change_pct"))
+
+
 def test_income_per_hour_takes_the_midpoint_of_a_pay_pair_and_the_owners_weeks():
     _prefs({"current_pay_cad_year": [80000, 120000], "current_hours_week": 50, "working_weeks_year": 50})
     assert search.metric("income-per-hour")[0] == 40.0, "100000 / (50 h x 50 weeks)"
@@ -370,3 +394,105 @@ def test_an_unusable_strategy_leaves_the_clock_and_previous_plan_alone():
         search.build_plan("2027-01-04")
     assert search.plan() == previous
     assert search.settings()["started"] == START
+
+
+def test_changing_the_baseline_keeps_the_search_start_and_its_hours(capsys):
+    """Issue 827: `search-start --baseline-hours` alone never moves week 1."""
+    from careerbrew import cli
+
+    search.start(START)
+    search.log_hours(2, "apply", "2026-12-01")
+    before = search.compute(date(2026, 12, 14))["values"]["hours-total"]
+    assert cli.main(["jobs", "search-start", "--baseline-hours", "300"]) == 0
+    out = capsys.readouterr().out
+    assert f"search start kept {START}" in out and "--date" in out
+    assert search.settings()["started"] == START
+    assert search.settings()["baseline_hours"] == 300
+    assert search.compute(date(2026, 12, 14))["values"]["hours-total"] == before == 2
+    assert cli.main(["jobs", "search-start", "--date", "2026-12-07"]) == 0
+    assert "search started 2026-12-07" in capsys.readouterr().out
+    assert search.settings()["started"] == "2026-12-07"
+    assert search.settings()["baseline_hours"] == 300, "a new start keeps the baseline"
+
+
+def test_reading_the_plan_before_a_start_changes_no_file(capsys):
+    """Issue 764: `jobs plan` with no start and no --start is a preview; it never starts the clock."""
+    from careerbrew import cli
+
+    assert cli.main(["jobs", "plan", "--json"]) == 0
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["preview"] is True and len(plan["weeks"]) == 13
+    assert not search._settings_path().exists()
+    assert not search._plan_path().exists()
+    assert search.compute()["set"] is False
+    assert cli.main(["jobs", "plan", "--json", "--start", START]) == 0
+    saved = json.loads(capsys.readouterr().out)
+    assert "preview" not in saved and saved["started"] == START
+    assert search.settings()["started"] == START and search.plan() == saved
+
+
+def test_hours_logged_before_the_search_start_say_they_do_not_count(capsys):
+    """Issue 767: an hour before the start is kept, but the owner is told it does not count and how to move the start."""
+    from careerbrew import cli
+
+    search.start(START)
+    assert cli.main(["jobs", "hours", "2", "--kind", "prep", "--date", "2026-11-20"]) == 0
+    out = capsys.readouterr().out
+    assert "logged 2 h prep on 2026-11-20" in out
+    assert f"before the search start {START}" in out
+    assert "careerbrew jobs search-start --date 2026-11-20" in out
+    assert search.compute(date(2026, 12, 3))["values"]["hours-total"] == 0
+    assert cli.main(["jobs", "hours", "1", "--date", START]) == 0
+    assert "before the search start" not in capsys.readouterr().out
+
+
+def test_the_job_switch_track_logs_only_untimed_work():
+    """Issue 824: a drill or card review times itself, so the track never asks to log its time again."""
+    from pathlib import Path
+
+    from careerbrew.workday import mode
+
+    done = mode.TRACKS["job-switch"]["done_when"]
+    assert "times itself" in done and "only untimed work" in done
+    track = (Path(__file__).resolve().parents[2] / "skills/careerbrew-work-day/tracks.md").read_text()
+    assert "Log the time with `careerbrew jobs hours <h>`" not in track
+    assert "log only untimed work" in track
+    search.start(START)
+    store.append_jsonl(search.tutor._attempts_path(), [{"item": "x", "score": 1, "seconds": 1800, "at": "2026-12-01T15:00:00+00:00"}])
+    assert search.compute(date(2026, 12, 2))["values"]["hours-total"] == 0.5, "the drill's own clock is the whole total"
+
+
+# ---------- issues 765 and 830: the plan target's start, and the weekly funnel rows ----------
+
+
+def test_the_saved_plans_week_target_counts_from_the_plans_first_week():
+    """Issue 765: the search clock started 3 weeks before a 12-week plan; plan week 11 is not past the target."""
+    search.start("2026-12-14")
+    _switch_plan(12, 5, day="2026-12-20")  # rows start at START, so move them: week 1 is 2027-01-04
+    from careerbrew import paths
+
+    page = paths.data_root() / "out" / "reports" / "job-switch-2026-12-20.json"
+    body = json.loads(page.read_text(encoding="utf-8"))
+    for i, w in enumerate(body["weeks"]):
+        w["date"] = date.fromordinal(date(2027, 1, 4).toordinal() + 7 * i).isoformat()
+    page.write_text(json.dumps(body), encoding="utf-8")
+    got = search.compute(date(2027, 3, 15))  # search week 14, plan week 11
+    line = {x["id"]: x for x in got["lines"]}["past-target"]
+    assert len(got["weeks"]) == 14 and line["tripped"] is False, "plan week 11 of 12: the target is not missed"
+    assert line["from_week"] == 16, "the plan ends on Sunday 2027-03-28, the end of search week 15"
+    assert {x["id"]: x for x in search.compute(date(2027, 3, 29))["lines"]}["past-target"]["tripped"] is True, "the day after the plan's last week"
+
+
+def test_a_week_row_counts_each_stage_in_the_week_a_company_first_reached_it():
+    """Issue 830: applied in week 1, screen in week 3, rejected in week 4 is one application, applied in week 1 only.
+    A tracker keeps one row per application (issue 715): an onsite-only row in week 2 is applied, screen and onsite
+    in week 2. The week rows add up to the search's funnel."""
+    search.start(START)
+    _apps(("a", "applied", "2026-12-01T10:00:00+00:00"), ("a", "screen", "2026-12-15T10:00:00+00:00"), ("a", "rejected", "2026-12-22T10:00:00+00:00"))
+    _apps(("b", "onsite", "2026-12-08T10:00:00+00:00"))
+    got = search.compute(date(2026, 12, 27))
+    assert [w["applied"] for w in got["weeks"]] == [1, 1, 0, 0]
+    assert [w["screen"] for w in got["weeks"]] == [0, 1, 1, 0]
+    assert [w["onsite"] for w in got["weeks"]] == [0, 1, 0, 0]
+    assert got["funnel"] == {"applied": 2, "screen": 2, "onsite": 1, "offer": 0}
+    assert all(sum(w[s] for w in got["weeks"]) == got["funnel"][s] for s in got["funnel"]), "the week rows add up to the funnel"

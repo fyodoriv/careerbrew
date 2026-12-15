@@ -6,6 +6,9 @@
 #                                request titles since the last tag, and commit. Then open a PR.
 #   scripts/release.sh tag       after that PR merged: tag main's tip `v<version>` and push the tag.
 #
+# Automatic releases run in .github/workflows/release-on-need.yml on green main pushes;
+# this script moves pyproject.toml (and is the manual fallback when Actions cannot release).
+#
 # The version is a plain x.y.z (telemetry sends only that). It must be higher than the current one.
 set -euo pipefail
 cd "$(dirname "$0")/.."

@@ -544,7 +544,7 @@ fn providers_keep_deferred_execution_boundaries() {
             ),
             (
                 "tutor.exercises._child",
-                270,
+                272,
                 "[sys.executable, \"-I\", \"-c\", HARNESS]"
             ),
         ])

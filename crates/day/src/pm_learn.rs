@@ -93,15 +93,8 @@ pub fn receipt_id(root: &Path, day: &str) -> Result<String> {
     if !root.join(&relative).exists() {
         return Ok(String::new());
     }
-    let receipt = read_json_optional(root, &relative).ok().flatten();
-    if let Some(Value::Object(map)) = &receipt {
-        if map.len() == 1 {
-            if let Some(Value::String(identity)) = map.get("id") {
-                if RECEIPT_ID.is_match(identity) {
-                    return Ok(identity.clone());
-                }
-            }
-        }
+    if let Some(identity) = valid_receipt(root, &relative) {
+        return Ok(identity);
     }
     careerbrew_feed::emit(
         root,
@@ -113,6 +106,20 @@ pub fn receipt_id(root: &Path, day: &str) -> Result<String> {
         ],
     )?;
     Ok(String::new())
+}
+
+fn valid_receipt(root: &Path, relative: &str) -> Option<String> {
+    let receipt = read_json_optional(root, relative).ok().flatten();
+    if let Some(Value::Object(map)) = &receipt {
+        if map.len() == 1 {
+            if let Some(Value::String(identity)) = map.get("id") {
+                if RECEIPT_ID.is_match(identity) {
+                    return Some(identity.clone());
+                }
+            }
+        }
+    }
+    None
 }
 
 pub fn hint(line: &str) -> &'static str {
@@ -188,13 +195,54 @@ pub fn save_sent_locked(
     Ok(())
 }
 
-fn record_outcome_revision(root: &Path, day: &str, identity: &str, value: &str) -> Result<String> {
-    let digest = careerbrew_vault::helpers::digest(&[
+fn binding_digest(day: &str, identity: &str, value: &str) -> Result<String> {
+    Ok(careerbrew_vault::helpers::digest(&[
         Canon::Str("pm-sent-binding-v2".into()),
         Canon::Str(day.into()),
         Canon::Str(identity.into()),
         Canon::Str(strip(value).into()),
-    ])?;
+    ])?)
+}
+
+/// Read one committed revision under the same lock order as Python outcomes.
+/// An owner-entered text has no revision. Leave malformed receipts to Python
+/// so only one reader emits the diagnostic.
+pub fn outcome_revision(root: &Path, day: &str) -> Result<String> {
+    // A later refusal must leave no new files, even lock files.
+    let canonical = iso_day(day)?;
+    let sent = std::fs::File::open(root.join(format!("day/.pm-sent-{canonical}.lock")))?;
+    sent.lock()?;
+    let feed = std::fs::File::open(careerbrew_feed::feed::feed_dir(root).join(".lock"))?;
+    feed.lock()?;
+    let saved = store_read_text(root, &sent_relative(day))?.unwrap_or_default();
+    let receipt = receipt_relative(day);
+    if saved.is_empty() || !root.join(&receipt).try_exists()? {
+        return Ok(String::new());
+    }
+    let identity =
+        valid_receipt(root, &receipt).ok_or_else(|| value_error("unsupported receipt"))?;
+    let current = sent_from_feed(root, day, &saved, &identity, true)?;
+    if current.as_deref() != Some(strip(&saved)) {
+        return Ok(String::new());
+    }
+    let digest = binding_digest(day, &identity, &saved)?;
+    let Some(Value::Object(binding)) = read_json_optional(root, &outcome_relative(day))? else {
+        return Ok(String::new());
+    };
+    if binding.len() != 2 || binding.get("digest").and_then(Value::as_str) != Some(digest.as_str())
+    {
+        return Ok(String::new());
+    }
+    Ok(binding
+        .get("revision")
+        .and_then(Value::as_str)
+        .filter(|r| HEX32.is_match(r))
+        .unwrap_or_default()
+        .to_owned())
+}
+
+fn record_outcome_revision(root: &Path, day: &str, identity: &str, value: &str) -> Result<String> {
+    let digest = binding_digest(day, identity, value)?;
     let old = read_json_optional(root, &outcome_relative(day))
         .ok()
         .flatten();
@@ -238,6 +286,16 @@ pub fn pm_sent_text_locked(root: &Path, day: &str) -> Result<Option<String>> {
         let value = strip(&saved);
         return Ok((!value.is_empty()).then(|| value.to_owned()));
     }
+    sent_from_feed(root, day, &saved, &identity, false)
+}
+
+fn sent_from_feed(
+    root: &Path,
+    day: &str,
+    saved: &str,
+    identity: &str,
+    strict: bool,
+) -> Result<Option<String>> {
     let target = strip(&settings_text(root, "pm_slack")?).to_owned();
     if target.is_empty() && identity.is_empty() {
         return Ok(None);
@@ -286,6 +344,9 @@ pub fn pm_sent_text_locked(root: &Path, day: &str) -> Result<Option<String>> {
             }
         }
         let at = text(field(&event, "at"));
+        if strict && !matches!(crate::parse_iso(&at), Some(crate::Stamp::Aware(_))) {
+            return Err(value_error("unsupported sent event timestamp"));
+        }
         if local_day(&at).map(|d| d.format("%Y-%m-%d").to_string()) == Some(day.to_owned()) {
             ids.insert(id);
         }
@@ -299,7 +360,7 @@ pub fn pm_sent_text_locked(root: &Path, day: &str) -> Result<Option<String>> {
         if let Some(found) = texts.iter().find(|value| !value.is_empty()) {
             return Ok(Some(found.clone()));
         }
-        let value = strip(&saved);
+        let value = strip(saved);
         return Ok((!value.is_empty()).then(|| value.to_owned()));
     }
     let mut best = (0.0f64, String::new());
