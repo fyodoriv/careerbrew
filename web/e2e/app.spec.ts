@@ -156,16 +156,19 @@ test("Practice: recall, reveal, grade with keys, and the next card appears", asy
   await expect(page.getByRole("group", { name: "Reviewed today" })).toContainText("2");
 });
 
-test.describe("Practice in Pacific time", () => {
-  test.use({ timezoneId: "America/Los_Angeles" });
-  test("renders a UTC review on its local day", async ({ page }) => {
+test("Practice renders a UTC review on its Pacific day", async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, timezoneId: "America/Los_Angeles" });
+  try {
+    await page.goto(`/#token=${TOKEN}`);
     await page.route("**/api/cards/*/review", (route) =>
       route.fulfill({ json: { review: { due: `${addDays(TODAY, 1)}T01:31:00Z`, leech: false } } }));
     await page.getByRole("link", { name: "Practice", exact: true }).click();
     await page.getByRole("button", { name: "Show answer (Space)" }).click();
     await page.getByRole("button", { name: "1 Again" }).click();
     await expect(page.getByRole("status")).toContainText(`Next review ${shortDay(TODAY)}`);
-  });
+  } finally {
+    await page.close();
+  }
 });
 
 test("Library: pages are grouped, filterable, and open", async ({ page }) => {
