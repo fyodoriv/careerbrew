@@ -579,3 +579,11 @@ gh api repos/<owner>/<action>/commits/<tag> --jq .sha
 - Success: one macOS runner on ready PRs, zero on drafts, all four parts on main pushes, nightly and manual runs, and Linux at or below 48m 47s.
 - Pivot: correct any runner count or missing check before delivery. Revisit Linux grouping if the first comparable green run exceeds 48m 47s.
 - Anchor: baseline PR run `48939121131` (inspect with `gh run view 48939121131`) used four macOS jobs. Linux took 54m 13s. Linux Rust tests spent about 28 minutes before the xtask package and 17 minutes in xtask.
+
+## PR runner time experiment (#911)
+
+- **Hypothesis**: Faster PR feedback. How much runner time does each push use? Removing duplicate setup and routing prose changes separately should cut median job-minutes per push by 30%.
+- **Measurement**: `python3 scripts/ci-minutes.py --before 2026-12-15T03:21:44Z` and `python3 scripts/ci-minutes.py --after MERGE_TIME` over 20 completed PR pushes per window. Include cancellations.
+- **Success**: At least 30% below the 97.175 job-minute baseline with all tests retained.
+- **Pivot**: Below 10% savings, report the expensive jobs and stop. Reject any loss of test coverage.
+- **Anchor**: [GitHub Actions run 49446322845](https://github.com/fyodoriv/careerbrew/actions/runs/49446322845) (2026), job start and end times.
