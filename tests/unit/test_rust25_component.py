@@ -294,6 +294,8 @@ ACT_EVENTS = {
         {"event": "teach.feedback", "status": "written"},
         {"event": "web.act", "route": "teach.feedback", "status": "ok"},
     ],
+    "explanations-flag-ok": [{"event": "web.act", "route": "explanations.flag", "status": "ok"}],
+    "explanations-flag-unknown": [{"event": "web.act", "route": "explanations.flag", "status": "refused"}],
 }
 
 
@@ -396,6 +398,59 @@ def test_work_views_answer_like_python_with_no_python_at_all(candidate: Path, tm
     assert answer["time-saved-empty"]["body"]["weeks"] == []
 
 
+# rust-29j: more Work and Dashboard routes the native front answers itself (crates/web/src/work_rest.rs).
+WORK_REST = {
+    "feed-asks-empty": 200,
+    "feed-asks-limit": 200,
+    "indie-empty": 200,
+    "indie-killed-bets": 200,
+    "promises-close-done": 200,
+    "promises-close-dropped": 200,
+    "promises-close-no-block": 200,
+    "promises-close-unknown": 400,
+    "promises-close-not-promise": 400,
+    "notifications-act-read": 200,
+    "notifications-act-snooze": 200,
+    "notifications-act-dismiss": 200,
+    "notifications-act-read-closed": 200,
+    "notifications-act-accept-dm": 400,
+    "notifications-act-already": 400,
+    "notifications-act-unknown": 400,
+}
+
+
+def test_work_rest_answers_and_writes_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """rust-29j: each served route answers, writes its files and leaves its event rows like Python, with no Python on hand."""
+    assert set(WORK_REST) <= NATIVE
+    env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
+    actual = by_case(run([str(candidate), "--all"], native_env))
+    for case, status in WORK_REST.items():
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["status"] == status, case
+    answer = {case: json.loads(actual[case]) for case in WORK_REST}
+    names = {case: [e["event"] for e in a["events"] if e["event"] not in PLUMBING_EVENTS] for case, a in answer.items()}
+    assert ["x-careerbrew-cache", "miss"] in answer["feed-asks-limit"]["headers"]
+    assert answer["feed-asks-limit"]["body"] == {"asks": [], "total": 0, "limit": 1000, "events": 0, "overdue_hours": 12, "closed_today": 0}
+    indie = answer["indie-killed-bets"]["body"]
+    assert (indie["projects"], indie["generated_at"], indie["goal"]["month"], indie["goal"]["months_recorded"]) == ([], "2026-11-20T10:00:00+00:00", "2026-10", 2)
+    assert names["indie-empty"] == ["indie.dashboard"]
+    done = answer["promises-close-done"]
+    assert [p["name"] for p in done["body"]["promises"]] == ["gamma", "beta"]
+    assert "    promise:\n      due: '2026-11-18'\n" in done["files"]["work/projects.yaml"]
+    assert "pm_removed" not in done["files"]["work/projects.yaml"]
+    assert "closed: done\n    title: send the numbers\n    archived_at: '2026-11-20T10:00:00+00:00'\n" in done["files"]["work/projects.yaml"]
+    assert names["promises-close-done"] == ["work.promise", "web.act"]
+    assert answer["promises-close-unknown"]["body"] == {"error": "no promise nobody (see: careerbrew work promise list)"}
+    assert names["promises-close-unknown"] == ["web.act"]
+    snoozed = json.loads(answer["notifications-act-snooze"]["files"]["day/notifications.json"])["items"][2]
+    assert (snoozed["status"], snoozed["snooze_until"], snoozed["snoozes"]) == ("snoozed", "2026-11-20T11:00:00+00:00", ["2026-11-19T10:00:00+00:00", "2026-11-20T10:00:00+00:00"])
+    assert names["notifications-act-snooze"] == ["notify.act", "web.act"]
+    assert answer["notifications-act-already"]["body"] == {"error": "n2 is already dismissed"}
+    assert answer["notifications-act-unknown"]["body"] == {"error": "no notification n9 (see: careerbrew notify list)"}
+
+
 def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_path: Path) -> None:
     """rust-28i: with the event log on, each case writes the same content-free rows (`web.api`, `web.view`, ...)."""
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
@@ -414,13 +469,121 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
             ("actions-catalog", "actions"),
             ("reports-empty", "reports"),
             ("report-page-latest", "reports.page"),
+            ("overview-fresh", "overview"),
+            ("daylog-day-kept", "daylog.day"),
+            ("mistakes-empty", "mistakes"),
+            ("goals-empty", "goals"),
+            ("exercises-catalog", "exercises"),
+            ("library-list", "library"),
+            ("library-page-public", "library.page"),
+            ("cards-public", "cards"),
             ("priority-empty", "priority"),
             ("promises-empty", "promises"),
             ("checklist-empty", "checklist"),
+            ("feed-asks-empty", "feed.asks"),
+            ("indie-empty", "indie"),
         )
     }
     assert json.loads(actual["actions-catalog"])["events"][0] == {"cached": False, "event": "web.api", "route": "actions", "status": "ok"}
     assert json.loads(actual["report-page-missing-run"])["events"] == []
+
+
+# rust-29c: the day views the native front answers itself (crates/web/src/day_views.rs).
+DAY_VIEWS = {
+    "overview-fresh": 200,
+    "overview-state": 200,
+    "overview-old-state": 200,
+    "daylog-day-kept": 200,
+    "daylog-day-missing": 404,
+    "daylog-day-bad": 400,
+    "daylog-day-bad-date": 400,
+}
+DAY_EVENTS = {
+    "overview-fresh": [{"cached": False, "event": "web.api", "route": "overview", "status": "ok"}, {"event": "web.view", "route": "overview", "story": "us-89"}],
+    "daylog-day-missing": [],
+}
+
+
+def test_day_views_answer_and_lock_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """rust-29c: the day views answer, create their lock and log like Python, with no Python on hand."""
+    assert set(DAY_VIEWS) <= NATIVE
+    env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    for case, status in DAY_VIEWS.items():
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["status"] == status, case
+    for case, rows in DAY_EVENTS.items():
+        assert json.loads(actual[case])["events"] == rows, case
+    body = {case: json.loads(actual[case])["body"] for case in DAY_VIEWS}
+    assert body["overview-fresh"] == {"role": "personal", "plugins": [], "watcher": {"state": "off", "running": False, "reloads": 0, "today": {}}}
+    assert body["overview-state"]["role"] == "corporate"
+    assert body["overview-state"]["watcher"] == {"state": "running", "running": False, "reloads": 3, "today": {"commit": 2, "pr": 1, "other": 1}}
+    assert body["overview-old-state"]["watcher"]["state"] == "paused"
+    assert json.loads(actual["overview-fresh"])["files"] == {"day/watch.lock": ""}
+    assert body["daylog-day-kept"] == {"day": "2026-11-18", "markdown": "# synthetic earlier day\n\n- shipped the synthetic doc\n"}
+    assert body["daylog-day-missing"] == {"error": "no log kept for 2026-11-17"}
+    assert body["daylog-day-bad"] == body["daylog-day-bad-date"] == {"error": "use a date like 2026-10-20"}
+
+
+# rust-29e: the tutor views and the explanation flag the native front answers itself (crates/web/src/tutor_views.rs).
+TUTOR_CASES = {
+    "mistakes-empty": 200,
+    "mistakes-stored": 200,
+    "goals-empty": 200,
+    "goals-stored": 200,
+    "goals-undated-custom": 200,
+    "goals-legacy-promotion": 200,
+    "goals-interview-no-company": 200,
+    "exercises-catalog": 200,
+    "library-list": 200,
+    "library-page-public": 200,
+    "library-page-private": 200,
+    "library-page-notion": 200,
+    "library-page-missing": 404,
+    "teach-improvements-empty": 200,
+    "teach-improvements-stored": 200,
+    "cards-public": 200,
+    "cards-stored": 200,
+    "explanations-flag-ok": 200,
+    "explanations-flag-private-no-note": 200,
+    "explanations-flag-unknown": 404,
+}
+
+
+def test_tutor_views_answer_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """rust-29e: each tutor view and the explanation flag answer and write like Python, with no Python on hand."""
+    assert set(TUTOR_CASES) <= NATIVE
+    env = synthetic_env(tmp_path)
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    for case, status in TUTOR_CASES.items():
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["status"] == status, case
+    body = {case: json.loads(actual[case])["body"] for case in TUTOR_CASES}
+    assert body["mistakes-empty"] == {"total": 0, "repeat_rate": None, "top": [], "recent": []}
+    assert body["mistakes-stored"]["top"] == [["two pointers: off-by-one", 3], ["trees: null-check", 1]]
+    assert body["mistakes-stored"]["repeat_rate"] == 0.5
+    goals = body["goals-stored"]
+    assert (goals["upcoming"]["id"], goals["days_left"], goals["focus"]["patterns"], goals["focus"]["card_topics"]) == ("learn-graphs", 11, ["graphs"], ["caching"])
+    assert body["goals-legacy-promotion"]["days_left"] == 0
+    assert body["goals-interview-no-company"]["focus"]["why"] == "the interview loop"
+    rows = {row["id"]: row for row in body["exercises-catalog"]["exercises"]}
+    kept = ("attempts", "solved", "best", "best_seconds", "synced")
+    assert {k: rows["contains-duplicate"][k] for k in kept} == {"attempts": 3, "solved": True, "best": 1.0, "best_seconds": 200, "synced": True}
+    assert rows["valid-anagram"]["synced"] is True and rows["valid-anagram"]["attempts"] == 0
+    assert body["library-page-notion"]["markdown"] == "# Synthetic notes\n\nA made-up page.\n"
+    assert body["library-page-missing"] == {"error": "no such library page"}
+    signals = [row["signal"] for row in body["teach-improvements-stored"]["improvements"]]
+    assert signals == ["slow-step", "stuck-exercise", "repeat-mistake", "skipped", "low-confirm", "card-leech", "written", "written"]
+    stats = body["cards-stored"]["stats"]
+    assert (stats["reviewed_today"], stats["streak_days"], stats["suspended"], stats["new_per_day"]) == (1, 2, ["mine-ccc"], 3)
+    assert [row["mode"] for row in body["cards-stored"]["queue"]] == ["review", "new", "new"]
+    assert body["explanations-flag-ok"]["flag"] == {"note": "the example is wrong", "at": "2026-11-20T10:00:00+00:00"}
+    flags = json.loads(json.loads(actual["explanations-flag-ok"])["files"]["tutor/explanation-flags.json"])
+    assert set(flags) == {"kb-older", "kb-b34d21ae5816"}
+    assert body["explanations-flag-private-no-note"]["flag"]["note"] == "unclear or wrong"
+    assert body["explanations-flag-unknown"] == {"error": "unknown explanation no-such-card"}
 
 
 def test_the_native_view_routes_are_the_python_view_routes() -> None:

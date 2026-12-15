@@ -26,7 +26,7 @@ from typing import Any
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from . import calendar, events, machine, paths, store
+from . import calendar, config, events, machine, paths, store
 
 SETTINGS_KEYS = ("ladder", "target_level")
 
@@ -111,7 +111,7 @@ def import_bundle(src: Path) -> dict[str, Any]:
         applied = {}
         if incoming.get("ladder") in ladders:
             applied["ladder"] = incoming["ladder"]
-        ladder_id = applied.get("ladder") or settings.get("ladder", "generic-swe")
+        ladder_id = applied.get("ladder") or config.get("ladder")
         if ladder_id in ladders and incoming.get("target_level") in ladders[ladder_id]["levels"]:
             applied["target_level"] = incoming["target_level"]
         settings.update(applied)

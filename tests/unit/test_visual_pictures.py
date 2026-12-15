@@ -10,8 +10,8 @@ SCRIPT = ROOT / "scripts/visual-pictures.sh"
 WORKFLOW = ROOT / ".github/workflows/visual-pictures.yml"
 SPEC = "web/visual/__screenshots__/us-24-day-next.spec.ts"
 PICTURE = f"{SPEC}/next-step-phone-linux.png"
-INVENTORY = "docs/proof/public-readiness-binaries.tsv"
-HEADER = "path\tprovenance\tsha256\tgenerator\n"
+INVENTORY = "docs/proof/public-readiness-binaries.d"
+GENERATOR = "web/visual/us-24-day-next.spec.ts"
 # An approved picture of the repo stands in for a new one: the script moves bytes, it draws nothing here.
 PNG = next((ROOT / "web/visual/__screenshots__").rglob("*-linux.png")).read_bytes()
 
@@ -36,10 +36,19 @@ def _log(tmp_path: Path, pictures: dict[str, bytes]) -> Path:
 
 
 def _checkout(tmp_path: Path) -> Path:
+    """A checkout whose inventory holds a stale row for PICTURE and the row of another file."""
     checkout = tmp_path / "checkout"
-    (checkout / "docs/proof").mkdir(parents=True)
-    (checkout / INVENTORY).write_text(HEADER + f"{PICTURE}\tgenerated\t{'0' * 64}\tweb/visual/us-24-day-next.spec.ts\n" + "web/z.png\tsynthetic\tabc\t-\n")
+    stale = checkout / INVENTORY / f"{PICTURE}.tsv"
+    stale.parent.mkdir(parents=True)
+    stale.write_text(f"generated\t{'0' * 64}\t{GENERATOR}\n")
+    (checkout / INVENTORY / "web/z.png.tsv").write_text("synthetic\tabc\t-\n")
     return checkout
+
+
+def _rows(checkout: Path) -> dict[str, str]:
+    """The inventory: the path of each file that has a row file -> its row."""
+    folder = checkout / INVENTORY
+    return {row.relative_to(folder).as_posix().removesuffix(".tsv"): row.read_text() for row in folder.rglob("*.tsv")}
 
 
 def test_a_picture_printed_on_the_runner_is_written_byte_for_byte_with_its_inventory_row(tmp_path):
@@ -51,14 +60,25 @@ def test_a_picture_printed_on_the_runner_is_written_byte_for_byte_with_its_inven
     assert "wrote 2 picture(s)" in done.stdout
     assert (checkout / PICTURE).read_bytes() == PNG
     assert (checkout / other).read_bytes() == PNG + b"\0"
-    rows = (checkout / INVENTORY).read_text().splitlines(keepends=True)
-    assert rows[0] == HEADER
-    # The stale row is replaced, the new one added, another file's row kept, and the rows stay sorted.
-    assert rows[1:] == [
-        f"{other}\tgenerated\t{hashlib.sha256(PNG + bytes(1)).hexdigest()}\tweb/visual/us-24-day-next.spec.ts\n",
-        f"{PICTURE}\tgenerated\t{hashlib.sha256(PNG).hexdigest()}\tweb/visual/us-24-day-next.spec.ts\n",
-        "web/z.png\tsynthetic\tabc\t-\n",
-    ]
+    # The stale row is replaced, the new one gets its own row file, and another file's row is kept.
+    assert _rows(checkout) == {
+        other: f"generated\t{hashlib.sha256(PNG + bytes(1)).hexdigest()}\t{GENERATOR}\n",
+        PICTURE: f"generated\t{hashlib.sha256(PNG).hexdigest()}\t{GENERATOR}\n",
+        "web/z.png": "synthetic\tabc\t-\n",
+    }
+
+
+def test_rows_pins_each_picture_of_the_checkout_and_removes_the_row_of_a_picture_that_is_gone(tmp_path):
+    """After a merge of the main branch, one command makes the picture rows match the pictures (#934)."""
+    checkout = _checkout(tmp_path)
+    (checkout / PICTURE).parent.mkdir(parents=True)
+    (checkout / PICTURE).write_bytes(PNG)
+    (checkout / INVENTORY / f"{SPEC}/gone-desktop-linux.png.tsv").write_text(f"generated\t{'1' * 64}\t{GENERATOR}\n")
+    done = _run(checkout, "rows")
+    assert done.returncode == 0, done.stderr
+    assert "wrote 1 row(s)" in done.stdout
+    assert "removed 1 row(s)" in done.stdout
+    assert _rows(checkout) == {PICTURE: f"generated\t{hashlib.sha256(PNG).hexdigest()}\t{GENERATOR}\n", "web/z.png": "synthetic\tabc\t-\n"}
 
 
 def test_a_cut_or_changed_log_writes_no_picture(tmp_path):
@@ -68,13 +88,13 @@ def test_a_cut_or_changed_log_writes_no_picture(tmp_path):
     cut = next(i for i, line in enumerate(lines) if f"visual-picture-begin {PICTURE}" in line)
     log.write_text("\n".join(lines[: cut + 3]) + "\n")  # the second picture stops after two lines of base64
     checkout = _checkout(tmp_path)
-    before = (checkout / INVENTORY).read_text()
+    before = _rows(checkout)
     done = _run(checkout, "fetch", "--log", str(log))
     assert done.returncode == 1
     assert "does not have the SHA-256 the run printed" in done.stderr
     # Not even the first, complete picture is written.
     assert not (checkout / "web").exists()
-    assert (checkout / INVENTORY).read_text() == before
+    assert _rows(checkout) == before
 
 
 def test_a_log_cannot_write_outside_the_linux_pictures(tmp_path):

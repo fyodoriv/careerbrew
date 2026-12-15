@@ -17,8 +17,8 @@
 #   --release-tree-id            print the id of the git tree object of the release tree, then stop.
 #   --write-release-tree <dir>   write the release tree into a new or empty folder, then stop.
 #   --list-dangling              print the S21 files, one `<paths>` TAB `<file>` line each, then stop.
-#   --list-binaries              print `<path>` TAB `<sha256>` per non-text file: the rows that
-#                docs/proof/public-readiness-binaries.tsv must hold (surface S7).
+#   --list-binaries              print `<path>` TAB `<sha256>` per non-text file: each needs its row
+#                file docs/proof/public-readiness-binaries.d/<path>.tsv (surface S7).
 #   --first-run  S17 also runs setup, doctor and the fast gate in a scratch copy of the release
 #                tree with a scratch HOME and scratch XDG folders. Slow. Without it S17 runs
 #                scripts/check-docs.sh there and can fail, but cannot pass.

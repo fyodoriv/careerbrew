@@ -110,24 +110,25 @@ pub const ROUTES: &[Route] = &[
     get("/api/tab-key", Native),
     // The warm state lives in the Python response cache that holds the cached views.
     get("/api/ping", Python("rust-25")),
-    get("/api/overview", Python("rust-17")),
+    get("/api/overview", Ported("rust-17")),
     get("/api/today", Python("rust-17")),
     get("/api/week", Python("rust-17")),
     get("/api/daylog", Python("rust-17")),
-    get_prefix("/api/daylog/", Python("rust-17")),
+    get_prefix("/api/daylog/", Ported("rust-17")),
     get("/api/inbox", Python("rust-17")),
     get("/api/jobs", Python("rust-19")),
     get("/api/jobs/search", Python("rust-19")),
     get("/api/interviews", Python("rust-19")),
     get_prefix("/api/interviews/", Python("rust-19")),
     get("/api/work", Python("rust-18")),
+    get("/api/work/projects", Python("rust-25")),
     get("/api/standup", Python("rust-18")),
     get("/api/priority", Ported("rust-09")),
     get("/api/focus", Python("rust-09")),
     get_prefix("/api/focus/", Python("rust-09")),
     get("/api/promises", Ported("rust-09")),
     get("/api/agents", Ported("rust-10")),
-    get("/api/feed/asks", Python("rust-13")),
+    get("/api/feed/asks", Ported("rust-13")),
     get("/api/feed/health", Ported("rust-14")),
     get("/api/notifications", Ported("rust-14")),
     get("/api/checklist", Ported("rust-24")),
@@ -138,23 +139,23 @@ pub const ROUTES: &[Route] = &[
     get("/api/config", Ported("rust-02")),
     get("/api/actions", Ported("rust-26")),
     get("/api/setup", Python("rust-07")),
-    get("/api/cards", Python("rust-20")),
-    get("/api/library", Python("rust-20")),
-    get_prefix("/api/library/", Python("rust-20")),
+    get("/api/cards", Ported("rust-20")),
+    get("/api/library", Ported("rust-20")),
+    get_prefix("/api/library/", Ported("rust-20")),
     get("/api/teach", Python("rust-21")),
-    get("/api/teach/improvements", Python("rust-21")),
+    get("/api/teach/improvements", Ported("rust-21")),
     get("/api/drill", Python("rust-21")),
-    get("/api/goals", Python("rust-21")),
-    get("/api/mistakes", Python("rust-21")),
-    get("/api/exercises", Python("rust-22")),
-    get("/api/indie", Python("rust-24")),
+    get("/api/goals", Ported("rust-21")),
+    get("/api/mistakes", Ported("rust-21")),
+    get("/api/exercises", Ported("rust-22")),
+    get("/api/indie", Ported("rust-24")),
     post_prefix("/api/inbox/", Python("rust-17")),
     post_prefix("/api/inbox-group/", Python("rust-17")),
     post("/api/pm/draft", Python("rust-17")),
     post("/api/pm/send", Python("rust-17")),
     post_prefix("/api/watch/", Python("rust-17")),
-    post_prefix("/api/notifications/", Python("rust-14")),
-    post_prefix("/api/promises/", Python("rust-09")),
+    post_prefix("/api/notifications/", Ported("rust-14")),
+    post_prefix("/api/promises/", Ported("rust-09")),
     post("/api/tasks", Ported("rust-09")),
     post_prefix("/api/tasks/", Ported("rust-09")),
     post_prefix("/api/actions/", Ported("rust-26")),
@@ -169,7 +170,7 @@ pub const ROUTES: &[Route] = &[
     post("/api/jobs/unchoose", Python("rust-19")),
     post_prefix("/api/approvals/", Ported("rust-04")),
     post_prefix("/api/cards/", Python("rust-20")),
-    post_prefix("/api/explanations/", Python("rust-20")),
+    post_prefix("/api/explanations/", Ported("rust-20")),
 ];
 
 /// The owner of `method path`: an exact route first, then the longest prefix.
@@ -229,6 +230,7 @@ pub const VIEW_ROUTES: &[&str] = &[
     "daylog",
     "daylog.day",
     "work",
+    "work.projects",
     "priority",
     "agents",
     "jobs",
@@ -746,13 +748,23 @@ impl State {
     /// A ported GET view: `native_get`, or a read-only view of `reads`
     /// (which may answer an API error). None forwards the request.
     fn native_read(&self, path: &str) -> Option<crate::reads::Answer> {
+        if let Some(answer) = crate::tutor_views::read(&self.ctx, &self.dist, path) {
+            return Some(answer);
+        }
         if crate::work_views::serves(path) {
             return crate::work_views::get(&self.ctx, path);
+        }
+        if crate::work_rest::serves(path) {
+            return crate::work_rest::get(&self.ctx, path);
         }
         if let Some(reference) = path.strip_prefix("/api/reports/") {
             return crate::reads::report_page_get(&self.ctx, reference);
         }
+        if let Some(day) = path.strip_prefix("/api/daylog/") {
+            return crate::day_views::daylog_day_get(&self.ctx, day);
+        }
         match path {
+            "/api/overview" => crate::day_views::overview_get(&self.ctx).map(Ok),
             "/api/actions" => crate::reads::actions_get().map(Ok),
             "/api/reports" => crate::reads::reports_get(&self.ctx).map(Ok),
             _ => self.native_get(path).map(Ok),
@@ -801,6 +813,7 @@ impl State {
                         // Python's response cache marks a cached view it rebuilt.
                         let extra = if matches!(path.as_str(), "/api/agents" | "/api/actions")
                             || crate::work_views::cached(&path)
+                            || crate::work_rest::cached(&path)
                         {
                             vec![("X-Careerbrew-Cache".to_owned(), "miss".to_owned())]
                         } else {
@@ -850,8 +863,10 @@ impl State {
         };
         let answer = match path {
             "/api/config" => crate::views::config_post(&self.ctx, &parsed)?,
+            p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, p)?,
             p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed)?,
-            _ => crate::acts::post(&self.ctx, path, &parsed)?,
+            _ => crate::tutor_views::act(&self.ctx, &self.dist, path, &parsed)
+                .or_else(|| crate::acts::post(&self.ctx, path, &parsed))?,
         };
         // Python clears its response cache in a `finally`, after any answer,
         // except for a route that changes no view (`KEEPS_CACHE`).
@@ -1111,7 +1126,7 @@ mod tests {
         assert_eq!(owner("GET", "/api/focus"), Some(Python("rust-09")));
         assert_eq!(
             owner("GET", "/api/teach/improvements"),
-            Some(Python("rust-21"))
+            Some(Ported("rust-21"))
         );
         assert_eq!(owner("GET", "/api/nope"), None);
         assert_eq!(owner("POST", "/api/nope"), Some(Python("rust-25")));

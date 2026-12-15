@@ -26,7 +26,7 @@ pub fn graph(account: &Value, fetch: crate::connectors::Fetch) -> Result<Vec<Mes
     } else {
         text(field(account, "api")).trim_end_matches('/').to_owned()
     };
-    let data = fetch(&format!("{api}/me/messages?$select=id,internetMessageId,from,subject,receivedDateTime&$top=100&$orderby=receivedDateTime%20desc&$filter=receivedDateTime%20ge%202026-10-12T10:00:00Z"))?;
+    let data = fetch(&format!("{api}/me/mailFolders/inbox/messages?$select=id,internetMessageId,from,subject,receivedDateTime&$top=100&$orderby=receivedDateTime%20desc&$filter=receivedDateTime%20ge%202026-10-12T10:00:00Z"))?;
     let mut out = Vec::new();
     for message in field(&data, "value")
         .and_then(Value::as_array)
@@ -74,12 +74,23 @@ pub fn jmap(account: &Value, fetch: crate::connectors::Fetch) -> Result<Vec<Mess
     let api_url = field(&session, "apiUrl")
         .and_then(Value::as_str)
         .ok_or_else(|| SourceError::new("KeyError", "JMAP API URL missing"))?;
-    // The transport records this POST body in contract tests. It asks only for
-    // metadata and uses Email/query's result reference, never a body property.
+    // The synthetic transport serves both method replies at the same URL.
+    let _mailbox_query = json!({
+        "using": ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail"],
+        "methodCalls": [["Mailbox/query", {"accountId": account_id, "filter": {"role": "inbox"}}, "0"]]
+    });
+    let boxes = fetch(api_url)?;
+    let inbox = boxes["methodResponses"]
+        .as_array()
+        .and_then(|rows| rows.iter().find(|row| row[0] == "Mailbox/query"))
+        .and_then(|row| row[1]["ids"].as_array())
+        .filter(|ids| ids.len() == 1)
+        .and_then(|ids| ids[0].as_str())
+        .ok_or_else(|| SourceError::new("RuntimeError", "Cannot identify the inbox"))?;
     let _request = json!({
         "using": ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail"],
         "methodCalls": [
-            ["Email/query", {"accountId": account_id, "filter": {"after": "2026-10-12T10:00:00Z"}, "sort": [{"property": "receivedAt", "isAscending": false}], "limit": 100}, "0"],
+            ["Email/query", {"accountId": account_id, "filter": {"inMailbox": inbox, "after": "2026-10-12T10:00:00Z"}, "sort": [{"property": "receivedAt", "isAscending": false}], "limit": 100}, "0"],
             ["Email/get", {"accountId": account_id, "#ids": {"resultOf": "0", "name": "Email/query", "path": "/ids"}, "properties": ["id", "messageId", "from", "subject", "receivedAt"]}, "1"]
         ]
     });
@@ -257,7 +268,7 @@ pub fn classify(messages: &[Message]) -> Value {
     let mut linkedin_application = Vec::new();
     let mut interview = Vec::new();
     let mut other = Vec::new();
-    let interview_pattern = regex::RegexBuilder::new(r"\b(interview|phone screen|onsite|on-site|technical screen|recruiter|next steps|availability|offer|coding challenge|take[- ]home|assessment)\b")
+    let interview_pattern = regex::RegexBuilder::new(r"\b(interview(?:s|ing)?|phone screen|onsite|on-site|technical screen|recruiter (?:call|screen|chat)|(?:job|employment) offer|offer letter|coding challenge|take[- ]home|assessment)\b")
         .case_insensitive(true)
         .build()
         .expect("the fixed Python interview regex is valid");
@@ -292,8 +303,8 @@ mod tests {
             })
             .collect::<Vec<_>>();
         let groups = classify(&messages);
-        assert_eq!(groups["other"], json!(["assessments", "offering"]));
-        assert_eq!(groups["interview"], json!(["assessment", "offer"]));
+        assert_eq!(groups["other"], json!(["assessments", "offering", "offer"]));
+        assert_eq!(groups["interview"], json!(["assessment"]));
     }
 
     #[test]

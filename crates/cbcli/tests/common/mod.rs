@@ -313,6 +313,11 @@ pub fn normalize(row: &str) -> String {
 
 pub fn observe(home: &Home, args: &[&str], side: &Side) -> Observed {
     restore(home);
+    observe_current(home, args, side)
+}
+
+/// Observe after the caller restores the home and acquires any fixture locks.
+pub fn observe_current(home: &Home, args: &[&str], side: &Side) -> Observed {
     let output = match side {
         Side::Python => python(home, args)
             .env("CAREERBREW_NATIVE", "off")

@@ -312,6 +312,36 @@ pub fn set_upcoming(ctx: &Ctx, goal: Option<&Value>) -> Result<Value> {
     set_queue(ctx, &queue)
 }
 
+/// `goals set` keeps a nearer dated goal, even for an undated new goal.
+/// An edit uses the title-derived id and never queues a duplicate.
+pub fn set_or_queue(ctx: &Ctx, goal: &Value) -> Result<Value> {
+    let data = load(ctx)?;
+    let current = &data["upcoming"];
+    let mut input = goal.clone();
+    input["id"] = Value::Null;
+    let new = clean(ctx, &input)?;
+    let different = !current.is_null() && current["id"] != new["id"];
+    let keep = different
+        && date_of(current).is_some_and(|date| date_of(&new).is_none_or(|next| date < next));
+    let mut queue = list(field(&data, "queue"));
+    queue.retain(|row| {
+        row["id"] != new["id"] && (keep || current.is_null() || row["id"] != current["id"])
+    });
+    if keep {
+        queue.push(new);
+    } else {
+        queue.insert(0, new);
+    }
+    let mut result = set_queue(ctx, &queue)?;
+    result["kept"] = if keep { current.clone() } else { Value::Null };
+    result["replaced"] = if different && !keep {
+        current.clone()
+    } else {
+        Value::Null
+    };
+    Ok(result)
+}
+
 /// `remove`.
 pub fn remove(ctx: &Ctx, id: &str) -> Result<Value> {
     let queue = list(field(&load(ctx)?, "queue"))
@@ -367,11 +397,17 @@ pub fn focus(ctx: &Ctx, goal: Option<&Value>) -> Result<Value> {
     match kind.as_str() {
         "interview" => {
             let company = or(field(&goal, "company")).map(|value| text(Some(value)));
-            let steps = match &company {
+            let interview = match &company {
                 Some(company) => ctx.seams.loops.loop_steps(company)?,
-                None => Vec::new(),
+                None => seams::InterviewLoop::default(),
             };
-            let has = |id: &str| steps.iter().any(|step| step == id);
+            let steps = interview.steps;
+            let has = |id: &str| {
+                steps
+                    .iter()
+                    .chain(&interview.uncovered)
+                    .any(|step| step == id)
+            };
             let mut activities = Vec::new();
             if CODING_STEPS.iter().any(|step| has(step)) || steps.is_empty() {
                 activities.push("exercise");

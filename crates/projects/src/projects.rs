@@ -119,6 +119,42 @@ pub fn new_record() -> Value {
     })
 }
 
+/// `projects.status_fields`: stored status or the legacy `archived_at` / `created_at` default.
+pub fn status_fields(project: &Value) -> Value {
+    let archived = chars(&text(field(project, "archived_at")), 10);
+    let status = if !archived.is_empty() {
+        "inactive".to_owned()
+    } else {
+        let stored = field(project, "status").filter(|value| truthy(Some(value)));
+        stored.map_or_else(|| "active".to_owned(), |value| text(Some(value)))
+    };
+    let reason = field(project, "status_reason")
+        .filter(|value| truthy(Some(value)))
+        .map_or_else(
+            || {
+                if archived.is_empty() {
+                    String::new()
+                } else {
+                    "archived".to_owned()
+                }
+            },
+            |value| text(Some(value)),
+        );
+    let since = field(project, "status_since")
+        .filter(|value| truthy(Some(value)))
+        .map_or_else(
+            || {
+                if archived.is_empty() {
+                    chars(&text(field(project, "created_at")), 10)
+                } else {
+                    archived.clone()
+                }
+            },
+            |value| chars(&text(Some(value)), 10),
+        );
+    json!({"status": status, "status_reason": reason, "status_since": since})
+}
+
 #[derive(Default)]
 pub struct AddOptions {
     pub title: String,
@@ -198,7 +234,7 @@ pub fn add(root: &Path, name: &str, options: AddOptions) -> Result<Value> {
             )));
         }
         if !options.event_on.is_empty() {
-            crate::date(&options.event_on)
+            event_start(&options.event_on)
                 .map_err(|_| ProjectError::project("the event day looks like 2026-11-03"))?;
             if options.kind != "prep" {
                 return Err(ProjectError::project(
@@ -828,15 +864,35 @@ pub fn archive(root: &Path, name: &str, on: bool, force: bool) -> Result<()> {
                 .unwrap_or_default();
             return Err(ProjectError::project(format!("{name} is not ready: {} of {} gate(s) open ({names}); fix: {fix} (the event was cancelled? archive it with --force)", open.len(), GATES.len())));
         }
+        let stamp = stamp();
+        let previous = status_fields(project);
+        let kind = text(field(project, "kind"));
         if on {
-            project["archived_at"] = json!(stamp());
+            if !truthy(field(project, "archived_at")) {
+                project["archived_at"] = json!(stamp);
+            }
         } else {
             project
                 .as_object_mut()
                 .expect("project object")
                 .remove("archived_at");
         }
-        if text(field(project, "kind")) == "promise" {
+        if kind != "promise" {
+            let status = if on { "inactive" } else { "active" };
+            let since = if text(field(&previous, "status")) == status {
+                text(field(&previous, "status_since"))
+            } else {
+                String::new()
+            };
+            project["status"] = json!(status);
+            project["status_reason"] = json!(if on { "archived" } else { "" });
+            project["status_since"] = json!(if since.is_empty() {
+                chars(&stamp, 10)
+            } else {
+                since
+            });
+        }
+        if kind == "promise" {
             if on {
                 if text(field(&project["promise"], "closed")).is_empty() {
                     project["promise"]["closed"] = json!("done");
@@ -852,12 +908,27 @@ pub fn archive(root: &Path, name: &str, on: bool, force: bool) -> Result<()> {
     })
 }
 
+fn event_start(value: &str) -> Result<(NaiveDate, Option<&str>)> {
+    let Some((day, start)) = value.split_once('T') else {
+        return Ok((crate::date(value)?, None));
+    };
+    if start.len() != 5 || chrono::NaiveTime::parse_from_str(start, "%H:%M").is_err() {
+        return Err(ProjectError::project("invalid event time"));
+    }
+    Ok((crate::date(day)?, Some(start)))
+}
+
 pub fn gate_blocks(root: &Path, day: NaiveDate) -> Result<Vec<Value>> {
     let every = load(root)?;
     let mut out = Vec::new();
     for (name, project) in every.as_object().into_iter().flat_map(|rows| rows.iter()) {
-        let on = NaiveDate::parse_from_str(&text(field(project, "event_on")), "%Y-%m-%d");
-        let Ok(on) = on else { continue };
+        let event = text(field(project, "event_on"));
+        let Ok((on, start)) = event_start(&event) else {
+            continue;
+        };
+        if on == day && start.is_none() {
+            continue;
+        }
         if !text(field(project, "archived_at")).is_empty()
             || !(day <= on && on <= day.succ_opt().unwrap_or(day))
         {
@@ -874,14 +945,18 @@ pub fn gate_blocks(root: &Path, day: NaiveDate) -> Result<Vec<Value>> {
             .filter(|gate| !truthy(field(gate, "done")))
         {
             let when = if on == day { "today" } else { "tomorrow" };
-            out.push(json!({
+            let mut block = json!({
                 "id": format!("gate:{name}:{}", text(field(gate, "gate"))),
                 "title": format!("Prep gate: {}", text(field(gate, "text"))),
                 "minutes": 15,
                 "gate": true,
                 "project": name,
                 "reason": format!("the event is {when} and this gate is open (see: careerbrew work project show {name})")
-            }));
+            });
+            if on == day {
+                block["before"] = json!(start);
+            }
+            out.push(block);
         }
     }
     Ok(out)

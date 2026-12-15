@@ -1,8 +1,8 @@
-//! Component-only work-day execution: step proofs, timeouts and retries,
+//! Native work-day execution: step proofs, timeouts and retries,
 //! per-step timing, the one watch loop with its pass lock, turn-start
 //! catch-up and the movable graceful wrap-up (rust-16).
 //!
-//! No production route selects this crate. Mutable state has data-root
+//! The CLI calls the supported handlers. Mutable state has data-root
 //! lifecycle: the loop store `day/loops.json` changes only under
 //! `day/.loops.json.lock`, a pass holds `day/.loop.lock` for its whole run,
 //! and the day file changes only under its canonical day lock. Nothing is

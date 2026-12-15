@@ -12,6 +12,11 @@ expect "$(cb report latest)" "goal:exercise" "the day plan starts with the goal'
 CAREERBREW_TEST_OWNER=1 cb goals set "Promotion case" --kind promotion >/dev/null
 cb day plan >/dev/null
 out="$(cb report latest)"; expect "$out" "goal:promotion" "a new goal changes the plan"; refute "$out" "goal:exercise" "the old goal's blocks are gone"
+# issue #828: a far target (a job switch) queues behind a nearer goal instead of dropping it, and says so
+CAREERBREW_TEST_OWNER=1 cb goals set "Onsite" --kind interview --date 2029-01-10 >/dev/null
+expect "$(CAREERBREW_TEST_OWNER=1 cb goals set "Staff engineer" --kind job-search --date 2029-06-01)" "Onsite stays current until 2029-01-10" "a later goal never drops the nearer one"
+expect "$(cb goals show)" "upcoming: Onsite [interview]" "the nearer goal still drives the schedule"
+expect "$(CAREERBREW_TEST_OWNER=1 cb goals set "Screen" --kind interview --date 2029-01-03)" "It replaced: Onsite" "a nearer goal replaces the current one and names it"
 expect "$(CAREERBREW_TEST_OWNER=1 cb goals set "x" --kind learn --date tomorrow || true)" "date must be a date" "bad input is refused"
 event_seen goals.update
 cd "$ROOT/web"
