@@ -204,9 +204,22 @@ Measure (issue #644): 7 days in a row with an `ok` run, and a median lag
 of 1 day or less. Pivot: if 2 of 7 runs fail, run the scan at `/work`
 start instead.
 
-Not done here: career-ops does not re-filter postings already in
-`data/pipeline.md` after you add a `block` rule. careerbrew never writes
-career-ops files, so that belongs upstream (a follow-up task).
+### Re-filter the inbox after a filter change
+
+A posting saved to the inbox `data/pipeline.md` stays pending when you
+later change `title_filter` or `location_filter` in `portals.yml`, or add a
+company to `data/blacklist.md`. career-ops's `reconcile --refilter` (since
+the pin `1c5d53d7`, upstream PR 9104, issue 649) replays the current
+filters over every pending posting:
+
+1. `uv run careerbrew ops run reconcile --refilter --dry-run` lists the
+   postings it would drop and writes nothing.
+2. `uv run careerbrew ops run reconcile --refilter` drops them and logs each
+   one to `data/discard.log`. A second run with the same rules changes
+   nothing.
+
+careerbrew never writes career-ops files itself; this runs career-ops's own
+script.
 
 ## Apply and track (runbook)
 
@@ -285,7 +298,8 @@ uv run careerbrew ops run liveness --no-fallback --no-record --file <data root>/
   4. Set `tag` and `commit` to the new release.
 - The pin may be a commit ahead of its tag, when an upstream fix lands before
   the next release (2026-12-09: `cd3a80d7`, PR #6557, the US-only location fix
-  on top of `career-ops-v1.41.0`). `careerbrew ops install` fetches the exact
+  on top of `career-ops-v1.41.0`; 2026-12-14: `1c5d53d7`, PR 9104,
+  `reconcile --refilter`, with the same 161 features). `careerbrew ops install` fetches the exact
   commit, so clone with `git fetch --depth 1 origin <commit>` in that case.
 - Never write a careerbrew copy of a career-ops feature. Report a gap upstream
   (`report-upstream` skill) or mark it `skip` with a why.

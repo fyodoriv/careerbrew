@@ -446,6 +446,8 @@ STATE_ALIASES = {
     "aplicada": "applied",
     "enviada": "applied",
     "respondido": "responded",
+    "respondida": "responded",
+    "contestada": "responded",
     "screening": "assessment",
     "online assessment": "assessment",
     "online screening": "assessment",
