@@ -85,7 +85,7 @@ def test_a_research_run_leaves_git_status_clean(tmp_path, capsys):
         "meta": {"researched_on": "2026-01-01"},
         "steps": {"behavioral": step},
         "claims": [{"claim_id": c, "sources": [_src(c)]} for c in claims],
-        "companies": {"base-co": {"name": "Base Co", "loop": [{"step": "behavioral"}], "sources": [_src("base")]}},
+        "companies": {"base-co": {"name": "Base Co", "loop": [{"step": "behavioral", "sources": [_src("base")]}], "sources": [_src("base")]}},
     }
     (research / "interview-research.yaml").write_text(yaml.safe_dump(base))
     (research / "ai-policy-research.yaml").write_text(yaml.safe_dump({"meta": {"checked": "2026-01-01"}, "ai_policy": {}}))
@@ -95,7 +95,9 @@ def test_a_research_run_leaves_git_status_clean(tmp_path, capsys):
     git(root, "commit", "--quiet", "-m", "base")
 
     # The research: a batch for the company you want to join, and AI rules for it and for a base company.
-    (research / "interview-research-mine.yaml").write_text(yaml.safe_dump({"meta": {"researched_on": "2026-02-02"}, "companies": {"target-co": {"name": "Target Co", "loop": [{"step": "behavioral"}], "sources": [_src("target")]}}}))
+    (research / "interview-research-mine.yaml").write_text(
+        yaml.safe_dump({"meta": {"researched_on": "2026-02-02"}, "companies": {"target-co": {"name": "Target Co", "loop": [{"step": "behavioral", "sources": [_src("target")]}], "sources": [_src("target")]}}})
+    )
     policy = {"allowed": "no", "summary": "s", "checked": "2026-02-02", "sources": [_src("target-ai")]}
     (research / "ai-policy-research-mine.yaml").write_text(yaml.safe_dump({"ai_policy": {"targetco": policy, "baseco": policy}}))
     importer.main()

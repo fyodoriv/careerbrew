@@ -542,6 +542,12 @@ fn drill_next_matches_python() {
     assert_same(&empty, &["drill", "next"], true, "drill.next empty");
     assert_same(
         &empty,
+        &["drill", "next", "--item", "sd-staff-feed-1-worked"],
+        true,
+        "week one staff worked example",
+    );
+    assert_same(
+        &empty,
         &["drill", "next", "--json"],
         true,
         "drill.next empty json",
@@ -1016,7 +1022,8 @@ fn with(extra: &[(&'static str, &'static str)]) -> Vec<(&'static str, &'static s
 #[test]
 fn import_notion_check_matches_python() {
     strict(NOW);
-    // Route key: "import.notion" (with `--check` only).
+    // Route key: "import.notion" (with `--check`; the import itself is
+    // `import_notion_matches_python`).
     let mut fresh_files = with(&[]);
     fresh_files.push(PLAIN);
     let fresh_files: &'static [(&str, &str)] = Box::leak(fresh_files.into_boxed_slice());
@@ -1060,16 +1067,6 @@ fn import_notion_check_matches_python() {
         &["import", "notion", "--check"],
         true,
         "import.notion check of a sealed bundle",
-    );
-    // The import itself writes many stores: Python runs it.
-    refuses(
-        &Setup {
-            id: "notion-run",
-            cli: &[],
-            files: fresh_files,
-        },
-        &["import", "notion"],
-        "import.notion run",
     );
     refuses(
         &Setup {
@@ -1155,6 +1152,193 @@ fn import_notion_check_matches_python() {
         },
         &["import", "notion", "--check"],
         "import.notion check with a boolean count",
+    );
+}
+
+/// A bundle with every kind and the shapes the import reads: sections,
+/// mapped, unmapped and missing stages, each date form, skill years as a
+/// float, text, null and `true`, a skill twice in two cases, Markdown in
+/// card questions, cards with no answer or no question, and past jobs with
+/// and without people.
+const RICH: &[(&str, &str)] = &[
+    (
+        "imports/notion/manifest.json",
+        r#"{"counts": {"pages": 2, "jobs": 6, "flashcards": 4, "plan": 1, "skills": 4, "stories": 2, "past_job": 2}}"#,
+    ),
+    (
+        "imports/notion/pages.json",
+        r#"[{"id": "p1aaaaaaaaaa", "title": "Synthetic notes!", "markdown": "Some notes.", "path": "Career/Notes", "updated": "2026-11-01", "truncated": true}, {"id": "p2", "title": "Ünïcode Title — long", "section": "interview", "markdown": null}]"#,
+    ),
+    (
+        "imports/notion/jobs.json",
+        r#"[{"id": "j1", "title": "Examplecorp: engineer", "stage": "Resume stage", "last_their_contact": "2026-10-01T10:00:00Z", "markdown": "Notes on the role.", "salary": 150000.5}, {"id": "j2", "title": "Samplehouse : staff", "stage": "No: Onsite", "last_my_contact": "2026-09-15"}, {"id": "j3", "title": "Nocolon", "stage": "Custom stage", "created": "2026-08-01T09:30:00.123456-04:00", "markdown": "  "}, {"id": "j4", "title": "Nostage: dev"}, {"id": "j5", "title": "Later: dev", "stage": "Not started"}, {"id": "j6", "title": "Won: lead", "stage": "Hired", "created": "2026-07-04T23:30+02:00", "remote": true}]"#,
+    ),
+    (
+        "imports/notion/flashcards.json",
+        r#"[{"id": "f1", "question": "**What** is a `heap`\\?", "answer": "", "markdown": "A tree.", "tags": ["DS", "heap"]}, {"id": "f2", "question": "Plain?"}, {"id": "f3", "question": null}, {"id": "f4", "question": "__Bold__ \\[x\\] \\\\*", "answer": " Yes ", "tags": []}]"#,
+    ),
+    (
+        "imports/notion/plan.json",
+        r#"[{"id": "g1cccccccccc", "goal": "Learn graphs", "status": "open", "markdown": "Plan text"}]"#,
+    ),
+    (
+        "imports/notion/skills.json",
+        r#"[{"id": "s1", "name": "Rust", "years": 2.5, "highlight": "Ownership  "}, {"id": "s2", "name": "Python", "years": "6"}, {"id": "s3", "name": "go", "years": null, "highlight": "Goroutines"}, {"id": "s4", "name": "Go", "years": true}]"#,
+    ),
+    (
+        "imports/notion/stories.json",
+        r#"[{"id": "t1", "title": "Fixed a flaky test", "tags": ["debugging"], "markdown": "It was slow."}, {"id": "t2", "title": "Led a migration"}]"#,
+    ),
+    (
+        "imports/notion/past_job.json",
+        r#"[{"id": "q1", "title": "Weekly 1:1s", "person": "Avery Sample", "employer": "Samplecorp", "updated": "2026-05-01", "markdown": "Talked."}, {"id": "q2", "title": "Other 1:1s"}]"#,
+    ),
+    // Stores an earlier import and the owner wrote.
+    ("profile.yaml", "name: Sample Person\nskills:\n  python: 4\n"),
+    ("sensitive-terms.txt", "zebrafruit\nSamplecorp\n"),
+    (
+        "jobs/applications.jsonl",
+        "{\"company\": \"Manual\", \"stage\": \"applied\", \"at\": \"2026-01-01T00:00:00+00:00\"}\n\n{\"company\": \"Old\", \"origin\": \"notion\", \"notion_id\": \"x\"}\n",
+    ),
+    (
+        "work/evidence.jsonl",
+        "{\"id\": \"e1\", \"kind\": \"note\", \"title\": \"manual\", \"at\": \"2026-01-01T00:00:00+00:00\"}\n{\"id\": \"notion:old\", \"origin\": \"notion\"}\n",
+    ),
+    (
+        "prep/stories.yaml",
+        "stories:\n- id: s01\n  title: Manual story\n  competencies:\n  - ownership\n  situation: ''\n  action: ''\n  result: ''\n  added: '2026-01-02'\n- id: notion-old\n  title: Old\n  origin: notion\n",
+    ),
+    ("library/notion/old-page-zzzz.md", "old\n"),
+    ("library/notion/keep.txt", "keep\n"),
+    PLAIN,
+];
+
+fn rich(extra: &[(&'static str, &'static str)]) -> &'static [(&'static str, &'static str)] {
+    let mut out = RICH.to_vec();
+    for (name, text) in extra {
+        out.retain(|(known, _)| known != name);
+        out.push((name, text));
+    }
+    Box::leak(out.into_boxed_slice())
+}
+
+#[test]
+fn import_notion_matches_python() {
+    strict(NOW);
+    // Route key: "import.notion" (the import itself, issue 294).
+    let mut fresh_files = with(&[]);
+    fresh_files.push(PLAIN);
+    let fresh_files: &'static [(&str, &str)] = Box::leak(fresh_files.into_boxed_slice());
+    // No profile yet: the import starts it from the example profile.
+    let fresh = prepare_setup(&Setup {
+        id: "import-fresh",
+        cli: &[],
+        files: fresh_files,
+    });
+    assert_same(&fresh, &["import", "notion"], true, "import.notion fresh");
+    let dir = format!("{}/imports/notion", fresh.data.display());
+    assert_same(
+        &fresh,
+        &["import", "notion", "--dir", &dir],
+        true,
+        "import.notion with a folder",
+    );
+    // A second import replaces what the first one wrote.
+    let again = prepare_setup(&Setup {
+        id: "import-again",
+        cli: IMPORT,
+        files: fresh_files,
+    });
+    assert_same(&again, &["import", "notion"], true, "import.notion again");
+    let full = prepare_setup(&Setup {
+        id: "import-rich",
+        cli: &[],
+        files: rich(&[]),
+    });
+    assert_same(&full, &["import", "notion"], true, "import.notion rich");
+    let full_again = prepare_setup(&Setup {
+        id: "import-rich-again",
+        cli: IMPORT,
+        files: rich(&[]),
+    });
+    assert_same(
+        &full_again,
+        &["import", "notion"],
+        true,
+        "import.notion rich again",
+    );
+
+    // An encrypted folder seals every write: Python runs it.
+    let sealed_files: &'static [(&str, &str)] = Box::leak(with(&[]).into_boxed_slice());
+    refuses(
+        &Setup {
+            id: "import-sealed",
+            cli: &[],
+            files: sealed_files,
+        },
+        &["import", "notion"],
+        "import.notion sealed",
+    );
+    let mut corporate = with(&[]);
+    corporate.extend([PLAIN, CORPORATE]);
+    refuses(
+        &Setup {
+            id: "import-corp",
+            cli: &[],
+            files: Box::leak(corporate.into_boxed_slice()),
+        },
+        &["import", "notion"],
+        "import.notion corporate",
+    );
+    // Negative control: Python's `fromisoformat` reads a space separator;
+    // this port reads only the `T` form, so it refuses.
+    refuses(
+        &Setup {
+            id: "import-space-date",
+            cli: &[],
+            files: rich(&[(
+                "imports/notion/past_job.json",
+                r#"[{"id": "q1", "title": "Weekly", "updated": "2026-05-01 10:00:00"}, {"id": "q2", "title": "Other"}]"#,
+            )]),
+        },
+        &["import", "notion"],
+        "import.notion space date",
+    );
+    // `glob("*.md")` lists a hidden page too.
+    refuses(
+        &Setup {
+            id: "import-hidden-md",
+            cli: &[],
+            files: rich(&[("library/notion/.hidden.md", "x\n")]),
+        },
+        &["import", "notion"],
+        "import.notion hidden page",
+    );
+    // A new leak term that the printed counts hold: `say` redacts.
+    refuses(
+        &Setup {
+            id: "import-new-term",
+            cli: &[],
+            files: rich(&[(
+                "imports/notion/past_job.json",
+                r#"[{"id": "q1", "title": "Weekly", "employer": "Pages"}, {"id": "q2", "title": "Other"}]"#,
+            )]),
+        },
+        &["import", "notion"],
+        "import.notion new term in a line",
+    );
+    // Tags as text: Python iterates its characters.
+    refuses(
+        &Setup {
+            id: "import-text-tags",
+            cli: &[],
+            files: rich(&[(
+                "imports/notion/flashcards.json",
+                r#"[{"id": "f1", "question": "Q?", "tags": "abc"}, {"id": "f2"}, {"id": "f3"}, {"id": "f4"}]"#,
+            )]),
+        },
+        &["import", "notion"],
+        "import.notion text tags",
     );
 }
 
@@ -1444,4 +1628,15 @@ fn cards_grade_refuses_what_python_must_run() {
         &["cards", "grade", PUBLIC_ID, "good"],
         "cards.grade terms",
     );
+}
+
+#[test]
+fn cards_grade_uses_configured_day_across_utc_midnight() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "grade-local",
+        cli: SEED,
+        files: &[PLAIN, ("settings.yaml", "timezone: Pacific/Kiritimati\n")],
+    });
+    first_grade_matches(&home, "again");
 }

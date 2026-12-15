@@ -22,15 +22,31 @@ pub enum Got {
 
 /// GET `url` with `headers` (name, value). Redirects are not followed.
 pub fn get(url: &str, headers: &[(&str, String)], timeout: Duration) -> Got {
+    request(url, headers, timeout, None)
+}
+
+pub(crate) fn request(
+    url: &str,
+    headers: &[(&str, String)],
+    timeout: Duration,
+    body: Option<&str>,
+) -> Got {
     let agent = ureq::AgentBuilder::new()
         .redirects(0)
         .timeout(timeout)
         .build();
-    let mut request = agent.get(url);
+    let mut request = if body.is_some() {
+        agent.post(url)
+    } else {
+        agent.get(url)
+    };
     for (name, value) in headers {
         request = request.set(name, value);
     }
-    let response = match request.call() {
+    let response = match match body {
+        Some(text) => request.send_string(text),
+        None => request.call(),
+    } {
         Ok(response) => response,
         Err(ureq::Error::Status(code, response)) => {
             // `http.client` strips the reason phrase.

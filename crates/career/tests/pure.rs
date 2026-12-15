@@ -94,3 +94,23 @@ fn impact_and_numbers_rank_first() {
     assert_eq!(plain, (-2, 0, "a".to_owned()));
     assert_eq!(strong, (-10, 0, "b".to_owned()));
 }
+
+#[test]
+fn the_role_keeps_its_words_and_still_scrubs() {
+    for role in [
+        "Lead Engineer, Platform",
+        "Support Engineer",
+        "Design Lead, Payments",
+    ] {
+        assert_eq!(linkedin::role(role, &[], true).unwrap(), role);
+    }
+    let terms = vec!["Zorblax".to_owned()];
+    assert_eq!(
+        linkedin::role("Lead Engineer, Zorblax", &terms, true).unwrap(),
+        "Lead Engineer, an internal project"
+    );
+    assert_eq!(
+        linkedin::role("Lead Engineer, 3rd Platform", &[], false).unwrap(),
+        "Lead Engineer"
+    );
+}

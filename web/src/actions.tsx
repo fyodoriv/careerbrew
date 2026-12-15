@@ -24,9 +24,10 @@ function Field({ arg, value, set }: { arg: ActionArg; value: unknown; set: (v: u
       </label>
     );
   }
+  const event = arg.name === "event_on";
   return (
     <label className="field">{label}
-      <input aria-label={arg.name} type={arg.kind === "int" || arg.kind === "number" ? "number" : "text"} value={String(value ?? "")} placeholder={arg.many ? "comma-separated" : arg.help}
+      <input aria-label={arg.name} title={event ? arg.help : undefined} type={arg.kind === "int" || arg.kind === "number" ? "number" : "text"} value={String(value ?? "")} placeholder={event ? "YYYY-MM-DD[THH:MM]" : arg.many ? "comma-separated" : arg.help}
         onChange={(e) => set(arg.many ? e.target.value.split(",").map((x) => x.trim()).filter(Boolean) : e.target.value)} />
     </label>
   );
