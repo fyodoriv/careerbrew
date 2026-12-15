@@ -9,6 +9,7 @@ agent-skill,skills/careerbrew-best-practices/SKILL.md,"skills/careerbrew-best-pr
 agent-skill,skills/careerbrew-bet-options/SKILL.md,"skills/careerbrew-bet-options/SKILL.md",rust-27
 agent-skill,skills/careerbrew-browser-research/SKILL.md,"skills/careerbrew-browser-research/SKILL.md",rust-27
 agent-skill,skills/careerbrew-card-explainer/SKILL.md,"skills/careerbrew-card-explainer/SKILL.md",rust-27
+agent-skill,skills/careerbrew-card-refresh/SKILL.md,"skills/careerbrew-card-refresh/SKILL.md",rust-27
 agent-skill,skills/careerbrew-career-gains/SKILL.md,"skills/careerbrew-career-gains/SKILL.md",rust-27
 agent-skill,skills/careerbrew-career-ops/SKILL.md,"skills/careerbrew-career-ops/SKILL.md",rust-27
 agent-skill,skills/careerbrew-company-research/SKILL.md,"skills/careerbrew-company-research/SKILL.md",rust-27
@@ -66,6 +67,8 @@ embedded,skills/careerbrew-work-day/shell-traps.md,"| GNU sed first on PATH | `s
 embedded,skills/careerbrew-work-day/shell-traps.md,"| zsh does not split words | `for f in $F` loops once, over the whole string | loop over an array (`for f in ""${files[@]}""`), use `${=F}` in zsh, or run the line with `bash -c` |",rust-27
 embedded,src/careerbrew/day/watch.py,"args = cmd.split() if cmd else [sys.executable, ""-c"", check, str(code_dir())]",rust-17
 embedded,src/careerbrew/day/watch.py,"script = [""-e"", ""on run argv"", ""-e"", 'display notification (item 1 of argv) with title ""careerbrew""', ""-e"", ""end run""]",rust-17
+embedded,src/careerbrew/plugins.py,"git(""-c"", ""protocol.allow=never"", ""-c"", ""protocol.file.allow=always"", ""-c"", ""protocol.https.allow=always"", ""-c"", ""protocol.ssh.allow=always"", ""fetch"", ""--depth=1"", ""--no-tags"", ""--"", source, f""{ref}:{ref}"")",rust-07
+embedded,src/careerbrew/plugins.py,"verified = git(""-c"", f""gpg.ssh.allowedSignersFile={signer_path}"", ""-c"", ""gpg.openpgp.program=false"", ""-c"", ""gpg.x509.program=false"", ""-c"", ""gpg.ssh.program=ssh-keygen"", ""verify-tag"", oid)",rust-07
 embedded,src/careerbrew/tutor/exercises.py,"[sys.executable, ""-I"", ""-c"", HARNESS],",rust-22
 embedded,src/careerbrew/workday/end.py,"found[(m[1].lower(), m[2])] = {""text"": f""PR {m[1]}#{m[2]} from {step}"", ""link"": """", ""recheck"": shlex.join([""sh"", ""-c"", OPEN_PR_IN, m[2], m[1]])}",rust-16
 embedded,src/careerbrew/workday/end.py,"found[key] = {""text"": f""PR {m[1]}#{m[2]} from {row['step']}"", ""link"": row[""link""], ""recheck"": shlex.join([""sh"", ""-c"", OPEN_PR, row[""link""]])}",rust-16
@@ -206,6 +209,14 @@ workflow-run,.github/workflows/public-readiness.yml,"run: scripts/public-readine
 workflow-run,.github/workflows/public-readiness.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: |",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: | #2",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: python3 scripts/release-on-need.py gate --repo ""$REPO"" --event ""$EVENT_NAME"" --event-json ""$EVENT_PATH"" --github-output ""$GITHUB_OUTPUT""",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: python3 scripts/release-on-need.py plan --sha ""$SHA"" --repo ""$REPO"" --notes ""$RUNNER_TEMP/release-notes.md"" --github-output ""$GITHUB_OUTPUT""",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: scripts/public-readiness.sh --released --tree ""$SHA""",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: uv sync --locked",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: |",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: | #2",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: | #3",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: | #4",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npm ci --no-audit --no-fund && npm run build",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium #2",rust-27

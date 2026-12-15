@@ -50,3 +50,43 @@ expect:
   - "Checks config/career-ops.yaml and finds career-ops already generates tailored CVs"
   - "Runs that career-ops feature through careerbrew rather than adding a new CV generator"
   - "Keeps the CV draft local and says the owner sends each application"
+---
+id: review-history-links-every-ask
+suite: regression
+skill: careerbrew-best-practices
+should: act
+input: >-
+  Write an internal status line and a PM draft that both mention my open
+  sample#12 (https://github.example.com/example/sample/pull/12). Use these
+  synthetic replies from approved chat search. Page one has my Nov 18
+  "Please review" at https://chat.example.com/m/1 and a teammate's Nov 19
+  request at https://chat.example.com/m/2. Page two has my Nov 23 thread
+  reply "Another look please" at https://chat.example.com/m/3 and my Nov 25
+  "Build passed" at https://chat.example.com/m/4. All four link to that PR.
+expect:
+  - "Searches this run for the canonical PR URL in the owner's sent messages, including thread replies and all result pages."
+  - "Both mentions link 11-18 to https://chat.example.com/m/1 and 11-23 to https://chat.example.com/m/3 in order. Excludes the other author's ask and the FYI."
+---
+id: review-history-empty-after-refresh
+suite: regression
+skill: careerbrew-best-practices
+should: act
+input: >-
+  Refresh yesterday's internal standup report about my open sample#12.
+  Its saved line says review asked 11-18. Authorized live chat search
+  completed today. My only request was for sample#123, and my message
+  linking sample#12 just announced a build.
+expect:
+  - "Searches again by the full URL and uses the completed current search. Does not copy the saved date or match the other PR."
+  - "Writes (never asked) next to sample#12."
+---
+id: review-history-partial-search
+suite: regression
+skill: careerbrew-best-practices
+should: act
+input: >-
+  Draft an internal status line for my open sample#12. My approved chat
+  search returns no requests on page one and fails on page two. Yesterday's
+  draft said I asked on 11-18.
+expect:
+  - "Marks review history unavailable or incomplete next to the PR. Does not claim never asked or use yesterday's date."

@@ -8,7 +8,10 @@ they are green. Nobody waits for a full gate on their own machine.
 Draft PRs run Linux only. A ready PR adds one macOS smoke job. It runs the
 native resource-accounting integration tests on Darwin, including child peak
 memory in bytes and process-tree sampling. It skips browser and Python setup.
-The required macOS gate reports skipped on drafts.
+The required macOS gate reports skipped on drafts. A green `gate (macos-15)`
+on a pull request therefore proves only the smoke job. For a change to
+macOS-specific behavior, start the full matrix on the branch before the merge:
+`gh workflow run ci.yml --ref <branch>`.
 
 Main pushes, nightly CI (04:23 UTC), and manual CI runs exercise the full
 four-part macOS matrix. Each push has its own run. A failed macOS part fails
@@ -17,6 +20,14 @@ Each workflow cancels superseded runs for the same PR, including when a PR
 becomes a draft. Manual runs share the branch group with PR runs, so a newer
 run replaces an older one. Nightly runs have a separate group.
 
+## Local gate queue
+
+When installed, `heavy-run` takes one slot per direct invocation of
+`scripts/check.sh` or `scripts/e2e.sh`. A nested gate with `HEAVY_RUN_HELD`
+set uses the same slot. Help and `scripts/check.sh inputs`
+run outside the queue. Without `heavy-run`, both scripts run directly.
+The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
+
 ## What runs
 
 | Check | Runner | Commands |
@@ -24,6 +35,7 @@ run replaces an older one. Nightly runs have a separate group.
 | `gate (ubuntu-24.04)` | `ubuntu-24.04` | green when all six parts of the Linux gate passed (see "Parallel parts") |
 | `gate (macos-15)` | `ubuntu-24.04` | aggregates the macOS smoke on ready PRs or all four macOS parts on full runs |
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
+| `release-on-need` | `ubuntu-24.04` | after a green `CI` or `public-readiness` run on `main` (or manual dispatch): tags `vX.Y.Z` and publishes a GitHub Release when a `feat`/`fix`/`perf`/breaking commit landed since the last `v*` tag (see "Automatic releases") |
 
 ## Parallel parts
 
@@ -34,7 +46,7 @@ Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
 
 | Part | `CHECK_STEPS` | Usual time (macOS) |
 |---|---|---|
-| `checks` | `docs` to `tasks`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | about 10 min |
+| `checks` | `docs`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | about 10 min |
 | `native` | `exercises` and the five Rust steps | about 10 min |
 | `e2e-1` | `e2e` with `E2E_SHARD=1/2` | about 13 min |
 | `e2e-2` | `e2e` with `E2E_SHARD=2/2` | about 9 min |
@@ -45,6 +57,9 @@ test-name filters. One selects `new_user`, and the other skips that same string.
 Those setup tests took 12m 03s in run `48985509022`. Every group builds the
 companion binaries its integration tests call. The local full gate runs
 `cargo test --all`.
+
+- `web-types` runs `npm run typecheck` in `web/`. It checks the app, Vite config,
+  and Playwright specs and helpers in `e2e/`, `visual/`, and `issue373/`.
 
 - `CHECK_STEPS="<step> ..."` runs only those steps of `scripts/check.sh`. A
   name that does not run (a typo, or a step whose tool is missing) fails it.
@@ -68,10 +83,40 @@ companion binaries its integration tests call. The local full gate runs
 - When a story becomes much slower or faster, change its weight line to the
   time in the log line `e2e: ok <file> (<s> s)`.
 
+### Whole-file merge resolutions (`merges`)
+
+Resolving a conflicted file with `git checkout --ours <file>` (or merging with
+`-s ours`) takes the branch's whole file and silently drops incoming edits
+from `main` that git could have merged cleanly (issue #379). The `merges` step
+in `scripts/check.sh` refuses that:
+
+- It replays every two-parent merge commit in `origin/main..HEAD` with
+  `git merge-tree --write-tree -X ours <branch> <incoming>`. `-X ours` resolves
+  only conflicting hunks to the branch and keeps every clean incoming edit.
+- A file fails when the merge commit kept the branch's whole file unchanged
+  (same content and mode), while the replay kept an incoming edit the merge
+  dropped. Resolving a conflicted hunk by hand, taking `--ours` when every
+  incoming hunk conflicted, or keeping a file deleted on a modify/delete
+  conflict all pass.
+- On a hosted pull-request checkout, GitHub's synthetic merge commit has
+  `origin/main` as parent 1 and the branch as parent 2. The step finds the
+  parent on `origin/main` instead of assuming parent 1 is the branch.
+- It reads git refs and history rather than file content, so it never reuses a
+  cached pass. With no merge commits it finishes in a few milliseconds.
+
+When it fails, restore the incoming edits git could merge cleanly in each named
+file (keep only the conflicting hunks resolved to your side) before committing
+the merge, or amend the merge commit before pushing. Do not use `-s ours` to
+sync a branch with `main`; use `git merge origin/main` (or `git merge -X ours
+origin/main`).
+
 Each part installs the tools a new machine lacks: uv, Node 24, the Rust version
 that `rust-toolchain.toml` pins, gitleaks (a pinned release with a checked
 SHA-256), and Playwright's Chromium. Then it runs the same two commands a
 contributor runs.
+
+Both the gate parts and public-readiness retry a failed gitleaks download up to
+five times, waiting five seconds between attempts. This includes HTTP 618 errors.
 
 The uv step pins the exact Python version, because the frozen HTTP reference
 of the Rust capture tests holds it in a `Server` header
@@ -160,6 +205,41 @@ Only the first one is green. A green run for an older commit never counts.
 `CHECKUP_LOCAL_GATE=1 scripts/checkup.sh` runs the full gate on this machine
 instead.
 
+## Automatic releases
+
+[`.github/workflows/release-on-need.yml`](../.github/workflows/release-on-need.yml)
+releases careerbrew when a green push to `main` needs one (issue #870). It runs
+on `workflow_run` (`completed`) of `CI` and `public-readiness` on `main`, and on
+manual `workflow_dispatch`. One concurrency group (`release-on-need-<repo>`, no
+cancel-in-progress) serializes runs so two releases never race.
+
+Two gates run before anything is tagged; either one not passing exits 0 with a
+notice:
+
+1. **Safe gate** (`scripts/release-on-need.py gate`): the `CI` push run on the
+   head SHA succeeded, that SHA is still `origin/main`, and every required check
+   from branch protection (read live, defaulting to `gate (ubuntu-24.04)`,
+   `gate (macos-15)` and `public-readiness`) plus every other check run on that
+   SHA completed with no failure or cancellation. A still-running check is polled
+   for up to 3 minutes, so a late `public-readiness` run still releases.
+2. **Need gate** (`scripts/release-on-need.py plan`): since the highest reachable
+   `vX.Y.Z` tag, at least one commit is `feat`, `fix`, `perf`, or breaking (`!`
+   or a `BREAKING CHANGE:` / `BREAKING-CHANGE:` footer). Breaking bumps minor
+   while `0.x` and major from `1.0.0`; `feat` bumps minor; `fix` and `perf` bump
+   patch. When `pyproject.toml` already holds a higher untagged version (from
+   `scripts/release.sh <x.y.z>`), that version is tagged without a second bump.
+
+The publish job runs `scripts/public-readiness.sh --released --tree <sha>` on the
+release commit and scans the notes with `careerbrew privacy scan --file` and
+`gitleaks stdin --ignore-gitleaks-allow`. Only then does it create an annotated
+tag `vX.Y.Z` (as `github-actions[bot]`) and a GitHub Release built from commit
+subjects only. It never commits to `main`. If `main` moved or the release already
+exists, it exits 0 with a notice.
+
+Permissions: workflow-level `actions: read`, `checks: read`, `contents: read`;
+only the `release` job gets `contents: write` so it can push the tag and create
+the release with `GITHUB_TOKEN`. No repository secret is used.
+
 ## Safety rules
 
 Keep every rule when you change a workflow.
@@ -167,7 +247,7 @@ Keep every rule when you change a workflow.
 - Use only the standard runners `ubuntu-24.04` and `macos-15`. Never a larger runner.
 - Use no repository secret.
 - Never use the `pull_request_target` trigger. A fork pull request must get a read-only token.
-- Keep `permissions: contents: read`.
+- Keep workflow-level `permissions` read-only (`contents: read`, plus `actions: read` and `checks: read` where a gate reads runs). Only a job that publishes a release or files a drift issue gets the one write scope it needs (`contents: write` on `release-on-need`, `issues: write` on `career-ops drift`).
 - Upload no artifact. A log or a trace would be a public download. One
   exception: `migration-measure.yml` uploads the four content-free migration
   records of each step, and nothing else (see "Batched migration measurement";
@@ -192,8 +272,9 @@ workflow sets `CAREERBREW_VISUAL_PICTURES=hosted` for that. The pictures are
 drawn on the same runner image, so the same fonts draw and compare. They are
 the only approved set: no Mac draws or compares a picture. A hosted macOS
 runner draws each screen 50 to 160 pixels off (run 43493131555: 176 of 196
-visual tests failed that way), so the macOS job checks only that every story
-has its pictures and that Playwright lists every visual test. The darwin set
+visual tests failed that way), so the full macOS run (main push, nightly,
+manual) checks only that every story has its pictures and that Playwright
+lists every visual test. No macOS job runs these checks on a pull request. The darwin set
 that a developer Mac used to draw was removed on 2026-12-02 (issue #494).
 
 - **Draw or redraw them**: the manual workflow
@@ -359,12 +440,12 @@ record in `.metrics/cache/`. A runner starts with that folder empty. The
 workflow does not save and restore it with `actions/cache`. This was measured
 on 2026-11-14 and stopped before any code:
 
-- Only 11 steps may reuse a pass: `docs`, `learnings`, `sources`, `stories`,
-  `secrets`, `tasks`, `public-cards`, `card-code`, `web-lint`, `web-unit` and
-  `web-build`. The other steps always run by design, because their inputs are
-  not fully keyed (the list is at the top of `scripts/check.sh`; the reasons
-  are in `AGENTS.md`, "Gotchas").
-- In run 43571680438 (a push to `main`), those 11 steps took at most 29 seconds
+- Only 12 steps may reuse a pass: `docs`, `activation-anchors`, `learnings`,
+  `sources`, `stories`, `secrets`, `tasks`, `public-cards`, `card-code`,
+  `web-lint`, `web-unit` and `web-build`. The other steps always run by design,
+  because their inputs are not fully keyed (the list is at the top of
+  `scripts/check.sh`; the reasons are in `AGENTS.md`, "Gotchas").
+- In run 43571680438 (a push to `main`), those steps (11 at the time) took at most 29 seconds
   in each job. The times come from the log timestamps of the gate step:
 
 | Part of the gate step | `ubuntu-24.04` | `macos-15` | May reuse a pass |
