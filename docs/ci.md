@@ -385,7 +385,8 @@ a macOS minute on a private repository is billed as 10.
 ## Dependency caches
 
 For #911, cache locked Cargo crate downloads and uv dependencies. Run
-Chromium setup only for e2e shards. Never restore build outputs or a test
+Chromium setup only for e2e shards. Link the restored uv cache to its default
+path because the offline Rust bootstrap clears the environment. Never restore build outputs or a test
 verdict. The measurements below predate this change. They compared npm
 plus uv and a compiled Rust cache. Recheck the smaller caches separately.
 

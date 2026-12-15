@@ -191,6 +191,8 @@ Run every command from the repo root.
 
 - PRs use Linux only. The hosted `local-gate` includes public readiness. Markdown-only changes on the docs allowlist run the short checks. Main pushes, nightly and manual runs retain the Darwin resource tests in the full macOS matrix ([`docs/ci.md`](docs/ci.md)).
 
+- CI setup (#911) must expose the warm uv cache at the path returned by `uv --no-config cache dir` with a cleared environment. The offline bootstrap in `xtask/src/capture_data.rs` cannot read the runner’s `UV_CACHE_DIR`. Register new scripts and workflow commands in the [migration inventories](docs/rust-migration.md).
+
 For exercise timing failures, check the sizes used by `_scale_sizes`. With two
 configured endpoints it adds their geometric midpoint, which has almost zero
 weight in the log-log slope. Issue #431 widens the range for the heap exercise.
