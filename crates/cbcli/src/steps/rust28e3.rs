@@ -572,18 +572,38 @@ fn interviewed(row: &Pairs, stage: &str) -> bool {
             && matches!(get(row, "origin"), Some(Canon::Str(origin)) if origin == "notion"))
 }
 
+/// `strategy._sets_tier`: a newer row sets its company's tier when it has
+/// one, and a Notion import's `history` row never replaces a tier the owner
+/// chose (issue 838).
+fn sets_tier(tier: &str, held: &str) -> bool {
+    !tier.is_empty() && (tier != "history" || held.is_empty() || held == "history")
+}
+
 /// `strategy.pass_rates()["practice"]`, None when no loop. A company
-/// rejected or withdrawn before any interview is no loop (issue 835).
+/// rejected or withdrawn before any interview is no loop (issue 835). Rows
+/// count in date order, not file order (issue 838).
 fn practice_pass_rate(rows: &[Pairs]) -> Option<Option<Num>> {
-    let mut latest: Vec<(String, String, Vec<String>, bool)> = Vec::new();
+    let mut dated: Vec<(&str, &Pairs)> = Vec::new();
     for row in rows {
+        let at = match get(row, "at") {
+            None | Some(Canon::Null) => "",
+            Some(Canon::Str(at)) => at.as_str(),
+            Some(_) => return None,
+        };
+        dated.push((at, row));
+    }
+    dated.sort_by(|a, b| a.0.cmp(b.0)); // stable, like Python's `sorted`
+    let mut latest: Vec<(String, String, Vec<String>, bool)> = Vec::new();
+    for (_, row) in dated {
         let company = str_of(row, "company")?.to_owned();
         let stage = str_of(row, "stage")?.to_owned();
         let tier = str_of(row, "tier")?.to_owned();
         let looped = interviewed(row, &stage);
         match latest.iter_mut().find(|(c, _, _, _)| *c == company) {
             Some(slot) => {
-                slot.1 = tier;
+                if sets_tier(&tier, &slot.1) {
+                    slot.1 = tier;
+                }
                 slot.2.push(stage);
                 slot.3 |= looped;
             }

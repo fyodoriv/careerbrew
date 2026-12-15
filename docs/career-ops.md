@@ -87,6 +87,15 @@ so its `rejected` rows always count as a loop. Code: `strategy.used_companies`,
 `strategy.pass_rates`, `strategy.INTERVIEW_STAGES`. Tests:
 `tests/unit/test_issue_835.py`.
 
+The pass rates read each company's rows in date order, not file order, and
+take its tier from the newest row that sets one. A Notion import row (tier
+`history`) never replaces a tier you chose, so a re-import that writes older
+rows after yours keeps your practice loops (issue 838). The native
+`metrics weekly` follows the same rule. Code: `strategy._sets_tier`,
+`strategy.pass_rates`, `practice_pass_rate` in
+`crates/cbcli/src/steps/rust28e3.rs`. Tests: `tests/unit/test_issue_838.py`,
+`crates/cbcli/tests/step_rust28e3.rs`.
+
 ## Evaluation reports
 
 careerbrew reads the company and the role from each report's first heading,

@@ -112,15 +112,22 @@ def used_companies(at: datetime | None = None, rows: list[dict[str, Any]] | None
     return out
 
 
+def _sets_tier(row: dict[str, Any], held: dict[str, Any]) -> bool:
+    """True when a newer row sets its company's tier: it has a tier, and a Notion import's `history` row never
+    replaces a tier the owner chose (issue 838). A tracker row with no chosen tier keeps the logged tier."""
+    return bool(row.get("tier")) and (row["tier"] != "history" or held.get("tier") in (None, "", "history"))
+
+
 def pass_rates(rows: list[dict[str, Any]] | None = None) -> dict[str, dict[str, float]]:
     """Per tier: loops (companies that reached an interview stage) and pass rate (reached onsite or offer).
-    A company rejected or withdrawn before any interview is no loop (issue 835)."""
+    A company rejected or withdrawn before any interview is no loop (issue 835). Rows count in date order, not
+    file order, so a re-import that writes older rows last never changes the tier (issue 838)."""
     latest: dict[str, dict[str, Any]] = {}
     reached: dict[str, set[str]] = defaultdict(set)
     looped: set[str] = set()
-    for row in application_rows() if rows is None else rows:
+    for row in sorted(application_rows() if rows is None else rows, key=lambda r: str(r.get("at") or "")):
         key = company_key(row["company"])
-        if row.get("tier") or key not in latest:  # a tracker row with no chosen tier keeps the logged tier
+        if key not in latest or _sets_tier(row, latest[key]):
             latest[key] = row
         reached[key].add(row["stage"])
         if _interviewed(row):
