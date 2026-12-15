@@ -88,3 +88,12 @@ expect:
   - "Says a scan writes no report: the new postings wait in career-ops's inbox (`data/pipeline.md`)"
   - "Evaluates the inbox with career-ops's `pipeline` mode (`careerbrew ops mode pipeline`), not another scan and not one `oferta` run per posting"
   - "Explains that a second scan would skip the postings it has already seen"
+---
+id: job-hunt-explains-the-strategy-from-its-output
+suite: regression
+skill: careerbrew-job-hunt
+should: act
+input: "Run my job-search strategy and tell me which jobs to pick."
+expect:
+  - "Runs `careerbrew jobs strategy` and names suggestions by the report numbers it prints, with the `jobs choose <report number> <tier>` command"
+  - "Leaves the choice to the owner and never claims skill gaps were added as drill items or that practice companies were picked for skill transfer"
