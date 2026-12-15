@@ -1325,7 +1325,7 @@ pub fn validate(receipt: &Value) -> Result<(), String> {
             != HISTORICAL_REFERENCE.as_bytes()
         || digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
         || fs::read(
-            root.join("xtask/tests/fixtures/capture/actions-reference-team-settings-v18.json"),
+            root.join("xtask/tests/fixtures/capture/actions-reference-signed-releases-v19.json"),
         )
         .map_err(|_| "current action reference missing")?
             != REFERENCE.as_bytes()
