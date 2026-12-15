@@ -64,6 +64,18 @@ sys.exit(0 if valid else 1)
   else
     fail "native Serde derive dependency unavailable or incompatible" 'restore xtask serde =1.0.229 with derive and Cargo.lock; cargo fetch --locked'
   fi
+  if [ -f crates/exercises/Cargo.toml ]; then
+    if printf '%s' "$metadata" | "$native_py" -c '
+import json, sys
+packages = json.load(sys.stdin)["packages"]
+deps = [d for p in packages if p["name"] == "careerbrew-exercises" for d in p["dependencies"] if d["name"] == "hashlink"]
+sys.exit(0 if len(deps) == 1 and deps[0]["req"] == "=0.12.2" and deps[0].get("kind") is None and deps[0].get("target") is None else 1)
+' 2>/dev/null; then
+      ok "exercise LRU dependency (locked, offline)"
+    else
+      fail "exercise LRU dependency unavailable or incompatible" 'restore hashlink =0.12.2 in crates/exercises/Cargo.toml and Cargo.lock'
+    fi
+  fi
 fi
 
 if [ -f .env.example ]; then
