@@ -99,12 +99,14 @@ indie.scan
 init
 interview
 interview-patterns
+jobs.choose
 jobs.hours
 jobs.interview-gaps
 jobs.log
 jobs.metric
 jobs.plan
 jobs.search-start
+jobs.unchoose
 jobs.week
 ladder.import
 ladder.levels
