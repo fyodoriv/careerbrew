@@ -139,15 +139,15 @@ pub const ROUTES: &[Route] = &[
     get("/api/config", Ported("rust-02")),
     get("/api/actions", Ported("rust-26")),
     get("/api/setup", Python("rust-07")),
-    get("/api/cards", Python("rust-20")),
-    get("/api/library", Python("rust-20")),
-    get_prefix("/api/library/", Python("rust-20")),
+    get("/api/cards", Ported("rust-20")),
+    get("/api/library", Ported("rust-20")),
+    get_prefix("/api/library/", Ported("rust-20")),
     get("/api/teach", Python("rust-21")),
-    get("/api/teach/improvements", Python("rust-21")),
+    get("/api/teach/improvements", Ported("rust-21")),
     get("/api/drill", Python("rust-21")),
-    get("/api/goals", Python("rust-21")),
-    get("/api/mistakes", Python("rust-21")),
-    get("/api/exercises", Python("rust-22")),
+    get("/api/goals", Ported("rust-21")),
+    get("/api/mistakes", Ported("rust-21")),
+    get("/api/exercises", Ported("rust-22")),
     get("/api/indie", Ported("rust-24")),
     post_prefix("/api/inbox/", Python("rust-17")),
     post_prefix("/api/inbox-group/", Python("rust-17")),
@@ -170,7 +170,7 @@ pub const ROUTES: &[Route] = &[
     post("/api/jobs/unchoose", Python("rust-19")),
     post_prefix("/api/approvals/", Ported("rust-04")),
     post_prefix("/api/cards/", Python("rust-20")),
-    post_prefix("/api/explanations/", Python("rust-20")),
+    post_prefix("/api/explanations/", Ported("rust-20")),
 ];
 
 /// The owner of `method path`: an exact route first, then the longest prefix.
@@ -748,6 +748,9 @@ impl State {
     /// A ported GET view: `native_get`, or a read-only view of `reads`
     /// (which may answer an API error). None forwards the request.
     fn native_read(&self, path: &str) -> Option<crate::reads::Answer> {
+        if let Some(answer) = crate::tutor_views::read(&self.ctx, &self.dist, path) {
+            return Some(answer);
+        }
         if crate::work_views::serves(path) {
             return crate::work_views::get(&self.ctx, path);
         }
@@ -862,7 +865,8 @@ impl State {
             "/api/config" => crate::views::config_post(&self.ctx, &parsed)?,
             p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, p)?,
             p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed)?,
-            _ => crate::acts::post(&self.ctx, path, &parsed)?,
+            _ => crate::tutor_views::act(&self.ctx, &self.dist, path, &parsed)
+                .or_else(|| crate::acts::post(&self.ctx, path, &parsed))?,
         };
         // Python clears its response cache in a `finally`, after any answer,
         // except for a route that changes no view (`KEEPS_CACHE`).
@@ -1122,7 +1126,7 @@ mod tests {
         assert_eq!(owner("GET", "/api/focus"), Some(Python("rust-09")));
         assert_eq!(
             owner("GET", "/api/teach/improvements"),
-            Some(Python("rust-21"))
+            Some(Ported("rust-21"))
         );
         assert_eq!(owner("GET", "/api/nope"), None);
         assert_eq!(owner("POST", "/api/nope"), Some(Python("rust-25")));
