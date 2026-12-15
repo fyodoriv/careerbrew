@@ -36,6 +36,7 @@ from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import yaml
 
@@ -452,6 +453,8 @@ STATE_ALIASES = {
     "aplicada": "applied",
     "enviada": "applied",
     "respondido": "responded",
+    "respondida": "responded",
+    "contestada": "responded",
     "screening": "assessment",
     "online assessment": "assessment",
     "online screening": "assessment",
@@ -527,6 +530,74 @@ def applications(root: Path | None = None) -> list[dict[str, Any]]:
             rows.append({**base_row, "stage": now, "at": last})
         out.extend(rows)
     return out
+
+
+# career-ops's own tracking-parameter list (`url-key.mjs`, TRACKING_PARAMS).
+_TRACKING = re.compile(r"^(utm_.*|gh_src|fbclid|gclid|mc_cid|mc_eid|igshid|_hsenc|_hsmi|trk|trackingid|msclkid|gbraid|wbraid|yclid|ttclid|twclid|li_fat_id|mkt_tok)$", re.IGNORECASE)
+_STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d:[0-5]\d([+-]([01]\d|2[0-3]):[0-5]\d)?)?$")
+
+
+def url_key(url: str) -> str:
+    """Pure: the comparable form of a posting URL, the generic part of career-ops's `normalizeUrl`.
+
+    https for http, a lowercase host, no fragment, no tracking parameters, the rest sorted, and no
+    single trailing slash. It skips upstream's per-board rewrites, so a URL only a rewrite would
+    match stays unmatched: the posting then keeps its rank, never loses it by mistake.
+    """
+    try:
+        u = urlsplit(str(url).strip())
+    except ValueError:
+        return ""
+    if u.scheme.lower() not in ("http", "https") or not u.hostname:
+        return ""
+    host = u.hostname.removesuffix(".") if not u.hostname.endswith("..") else u.hostname
+    netloc = host + (f":{u.port}" if u.port else "")
+    query = urlencode(sorted((k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if not _TRACKING.match(k)))
+    path = u.path[:-1] if len(u.path) > 1 and u.path.endswith("/") else u.path or "/"
+    return urlunsplit(("https", netloc, path, query, ""))
+
+
+def liveness_path(root: Path | None = None) -> Path:
+    return (root or data_root()) / "data" / "liveness-checks.tsv"
+
+
+def _instant(stamp: str) -> float:
+    at = datetime.fromisoformat(stamp)
+    return (at if at.tzinfo else at.replace(tzinfo=calendar.local_tz())).timestamp()
+
+
+def parse_liveness(text: str) -> dict[str, dict[str, str]]:
+    """Pure: career-ops's `data/liveness-checks.tsv` (`url`, `checked_at`, `result`), newest verdict per URL key.
+
+    Only `active` and `expired` rows count (career-ops records no other verdict); a bad row is skipped.
+    """
+    out: dict[str, dict[str, str]] = {}
+    for line in text.splitlines():
+        if not line.strip() or line.startswith("url\t"):
+            continue
+        url, stamp, result = ([*line.split("\t"), "", ""])[:3]
+        key, stamp = url_key(url), stamp.strip()
+        if not key or result not in ("active", "expired") or not _STAMP.match(stamp):
+            continue
+        try:
+            at = _instant(stamp)
+        except ValueError:
+            continue
+        old = out.get(key)
+        if old is None or _instant(old["checked_at"]) <= at:
+            out[key] = {"result": result, "checked_at": stamp}
+    return out
+
+
+def liveness(root: Path | None = None) -> dict[str, dict[str, str]]:
+    """The newest liveness verdict per posting URL key; empty when career-ops has not checked any."""
+    f = liveness_path(root)
+    return parse_liveness(f.read_text(encoding="utf-8", errors="replace")) if f.is_file() else {}
+
+
+def expired(url: str, checks: dict[str, dict[str, str]]) -> bool:
+    """True when the newest liveness verdict for this posting URL is `expired`."""
+    return (checks.get(url_key(url)) or {}).get("result") == "expired"
 
 
 CALIBRATE_TIMEOUT = 30

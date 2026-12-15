@@ -2653,6 +2653,34 @@ both callers. The CLI preserves Python field order in its JSON output.
   exact source and each returned `keep-python` with `verify-check-failed` and
   `verify-violation`. The candidate and production boundary are unchanged.
 
+#### Configured live CLI cases (#288, 2026-12-14)
+
+- **Hypothesis**: Reduce Python fallbacks for live work. Can the CLI serve configured live start and status, review asks with recorded responses, and enabled notification checks with no candidates? At 7d2f2cbf99b08dab9946fc46ac1d83f75ff9cf0a the handlers refuse all four cases. The prior 12/12 synthetic component result measures no production dispatch.
+- **Measurement**: `heavy-run cargo test --locked -p careerbrew-cli --test step_rust14 --test step_rust09` and `heavy-run cargo test --locked -p careerbrew-live`. Compare synthetic homes, live and GitHub fixtures, fake notifier first on PATH, fixed clock, exact streams and exit, normalized event timing and encrypted file sizes. Use the rust-14 paired protocol for resource decisions.
+- **Success**: All 4 cases run natively with 100% parity and 0 unsolicited sends, content leaks or duplicate writes. CPU and tree RSS p95 must each stay at or below 1.10 times baseline for rollout.
+- **Pivot**: Keep Python for any path with 1 mismatch, unverified external effect or ratio above 1.10. Split at the last verified native dependency.
+- **Anchor**: Careerbrew #288 (2026), Kalibera and Jones (2013), Rigorous Benchmarking in Reasonable Time, DOI 10.1145/2464157.2464160.
+
+Run the synthetic component from the repository root. Plugin validation
+reads the version from `pyproject.toml` in the child working directory.
+The source file uses the CLI's PyYAML-compatible writer. Check both the
+sealed size and the plaintext bytes in synthetic homes. A list indented
+two extra spaces can change the encrypted size even with matching output.
+
+The ten action names already route to the native binary. The CLI can start
+a file-configured feed, resume with saved cursors, show text status before
+the first receipt, and check an enabled, empty notification queue. It
+rechecks the queue under the notification lock and never launches a
+notifier on that path. Recorded GitHub responses support reviewer selection
+and checks against a draft file. Piped output hides people and pull targets.
+
+Use `CAREERBREW_NATIVE=off` for a Python comparison. A real GitHub request,
+active intake with downstream writes, a nonempty notification queue and
+plugin policy still use Python. The synthetic providers alone cannot
+authorize live delivery. The component tests exercise cycle locks, cursor
+retention, draft-only follow-ups, review deduplication, approval counts,
+roster precedence and fake notification delivery.
+
 #### Review follow-up for rust-15 through rust-18 (#348)
 
 - **Hypothesis:** Comparing both session projections, sent-Tomorrow writes,
@@ -3501,6 +3529,36 @@ records. This does not retire Python or change the route list.
   verify side runs with a cleared environment in its own fresh home and
   trace file, so two steps' traces never mix; the name tells a reader
   nothing about which step wrote a trace.
+
+#### Checklist facts from the shared web view (#300, 2026-12-14)
+
+- **Hypothesis**: The native `checklist` command can print the done marks
+  from the native `/api/checklist` view (rust-29d) instead of keeping its own
+  readers. At 52790a85a it serves only a data folder with none of the files
+  its steps read, so 0 of the 5 file-based marks (work tool, watcher, task,
+  goal, inbox) are read natively.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test
+  step_rust24 checklist` on hosted CI. Compare stdout, exit code, files and
+  events with Python for a fresh folder, a goal file, every step done, a
+  partly done folder, and two shapes left to Python.
+- **Success**: 5/5 file-based marks are read natively with 100% parity in
+  every served case; the two left-to-Python shapes refuse (exit 64) with no
+  output and no event.
+- **Pivot**: At 1 mismatch, keep that file's shape on Python (the old
+  "no file exists" rule) and fix the shared view first, since the web app
+  reads the same code.
+- **Anchor**: [the rust-29d `/api/checklist` view and its parity cases
+  (2026)](../crates/web/src/work_views.rs) at 52790a85a;
+  Munafò et al. 2017, doi:10.1038/s41562-016-0021 (pre-registration).
+
+The CLI handler in `crates/cbcli/src/steps/rust24.rs` calls
+`careerbrew_web::work_views::get(.., "/api/checklist")` and prints its
+answer as `cmd_checklist` does. It keeps the rust-24 clock and redaction
+checks. It adds no reader of its own, so the web view and the CLI cannot
+drift apart. A shape the view leaves to Python (a plugin, a YAML date in a
+goal, a task in the old one-`link` form, a file the vault cannot read)
+refuses before any write. Production routes are unchanged:
+`checklist` was already routed native.
 
 ### rust-25: Replace the HTTP server behind the unchanged UI
 
