@@ -229,9 +229,9 @@ function OpeningsTable({ rows }: { rows: JobSearch["openings"]["rows"] }) {
   const showPay = rows.some((row) => row.advertised_comp);
   return (
     <DataTable>
-      <thead><tr><th className="num">Score / 100</th><th>Company</th><th>Role</th>{showWhere && <th>Where</th>}{showPay && <th>Pay</th>}<th>Source</th></tr></thead>
+      <thead><tr><th className="num">Report</th><th className="num">Score / 100</th><th>Company</th><th>Role</th>{showWhere && <th>Where</th>}{showPay && <th>Pay</th>}<th>Source</th></tr></thead>
       <tbody>{rows.map((r) => (
-        <tr key={r.id}><td className="num">{r.want}</td><td>{r.company}{r.chosen && <span className="tag"> {r.chosen}</span>}{r.spent && <span className="muted small"> (spent this season)</span>}</td><td><a href={r.url} rel="noreferrer noopener" target="_blank">{r.title}</a></td>{showWhere && <td>{r.where || "–"}</td>}{showPay && <td>{r.advertised_comp || "–"}</td>}<td className="muted">{r.source}</td></tr>
+        <tr key={r.id}><td className="num">{r.id}</td><td className="num">{r.want}</td><td>{r.company}{r.chosen && <span className="tag"> {r.chosen}</span>}{r.spent && <span className="muted small"> (spent this season)</span>}{r.expired && <span className="muted small"> (posting closed)</span>}</td><td><a href={r.url} rel="noreferrer noopener" target="_blank">{r.title}</a></td>{showWhere && <td>{r.where || "–"}</td>}{showPay && <td>{r.advertised_comp || "–"}</td>}<td className="muted">{r.source}</td></tr>
       ))}</tbody>
     </DataTable>
   );
@@ -256,7 +256,7 @@ export function JobSearchView() {
                 <DataTable>
                   <thead><tr><th>Company</th><th>Tier</th><th>Role</th><th className="num">EV</th><th>Stage</th></tr></thead>
                   <tbody>{d.companies.map((c) => (
-                    <tr key={c.company}><td>{c.url ? <a href={c.url} rel="noreferrer noopener" target="_blank">{c.company}</a> : c.company}</td><td>{c.tier}</td><td>{c.title ?? ""}</td><td className="num">{c.ev ?? c.want ?? ""}</td><td>{c.stage ?? ""}</td></tr>
+                    <tr key={c.company}><td>{c.url ? <a href={c.url} rel="noreferrer noopener" target="_blank">{c.company}</a> : c.company}</td><td>{c.tier}</td><td>{c.title ?? ""}{c.expired && <span className="muted small"> (posting closed)</span>}</td><td className="num">{c.ev ?? c.want ?? ""}</td><td>{c.stage ?? ""}</td></tr>
                   ))}</tbody>
                 </DataTable>
               ) : <Empty>No ranking yet: run <code>careerbrew jobs strategy</code>, then choose in <a href="#/jobs">Job hunt</a>.</Empty>}
@@ -335,7 +335,7 @@ export function JobSearchView() {
               <Stat label="Total" value={`${d.hours.total} h`} sub={`target ${d.hours.target_total} h${d.hours.used_pct !== null ? ` (${d.hours.used_pct}% used)` : ""}`} />
               <Stat label="Income per hour" value={d.hours.income_per_hour.value !== null ? String(d.hours.income_per_hour.value) : "–"} sub={d.hours.income_per_hour.why ?? undefined} />
             </div>
-            {!d.hours.set && <Empty>The search clock is not started: run <code>careerbrew jobs plan</code>.</Empty>}
+            {!d.hours.set && <Empty>The search clock is not started: run <code>careerbrew jobs plan --start &lt;YYYY-MM-DD&gt;</code> with week 1's Monday.</Empty>}
           </Section>
         </div>
       )}

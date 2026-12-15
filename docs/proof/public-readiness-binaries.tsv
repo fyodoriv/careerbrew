@@ -28,8 +28,8 @@ web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-deskt
 web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-phone-linux.png	generated	e0a43d3ff9294de75d448366ca0604a95e4bdb821571605a22042a03c4a9e952	web/visual/us-117-job-search-center.spec.ts
 web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-switch-desktop-linux.png	generated	977b4db41fd9283fc3987e1cb4b2fd1af385f50a7c22c7ea3e44b065b4a72ca3	web/visual/us-117-job-search-center.spec.ts
 web/visual/__screenshots__/us-117-job-search-center.spec.ts/command-center-switch-phone-linux.png	generated	a99099afabe64e4df5d6f0ae202aaad5c79fad163a4434b7068b4c9814429891	web/visual/us-117-job-search-center.spec.ts
-web/visual/__screenshots__/us-117-job-search-center.spec.ts/latest-openings-desktop-linux.png	generated	6894b0a3c5ad9e00ddb280eb622369d63629cc07016c10f5dbc5a2cc8dcc2e02	web/visual/us-117-job-search-center.spec.ts
-web/visual/__screenshots__/us-117-job-search-center.spec.ts/latest-openings-phone-linux.png	generated	127b2bedc3c028b8714176f512907437e352cd4625bcae1ea1f1713f4c6d7acd	web/visual/us-117-job-search-center.spec.ts
+web/visual/__screenshots__/us-117-job-search-center.spec.ts/latest-openings-desktop-linux.png	generated	ab3a2c4e79cb457b02267c94e8182505c714cd4b0df71de33613f0c78f0fd3c8	web/visual/us-117-job-search-center.spec.ts
+web/visual/__screenshots__/us-117-job-search-center.spec.ts/latest-openings-phone-linux.png	generated	8fd6d63a039af55258fd710df76e66ece5132460c43ff2bf19bd3337dd780d13	web/visual/us-117-job-search-center.spec.ts
 web/visual/__screenshots__/us-119-indie-dashboard.spec.ts/indie-projects-desktop-linux.png	generated	9d5774b8ecddbb1e62df2fef27c700beb2aad4fc8371b6f9d238642dae79f93f	web/visual/us-119-indie-dashboard.spec.ts
 web/visual/__screenshots__/us-119-indie-dashboard.spec.ts/indie-projects-phone-linux.png	generated	a79f4379cf8ec4755aa6c0c568f69d6c35ef0bcfaec97b0dcb7419605024f1d1	web/visual/us-119-indie-dashboard.spec.ts
 web/visual/__screenshots__/us-119-indie-dashboard.spec.ts/indie-summary-desktop-linux.png	generated	31d41948ae854eb70355ddbbe840aee64de152a7a02f7d306b21361d9407ac46	web/visual/us-119-indie-dashboard.spec.ts
@@ -78,8 +78,8 @@ web/visual/__screenshots__/us-35-web-app.spec.ts/view-reports-desktop-linux.png	
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-reports-phone-linux.png	generated	82a972fdcdde301e6c05ad0e07f5f2fa19ec66f4e6b53500d7260272b57b0a69	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-review-desktop-linux.png	generated	04ed4eec86a111b698972bb17b6dbc0af0743f389213cbbf719c97c6945244ba	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-review-phone-linux.png	generated	8a2846c0f0f590174b5b4bcf7151197242db399cce7fedb3efadede1b9c707ba	web/visual/us-35-web-app.spec.ts
-web/visual/__screenshots__/us-35-web-app.spec.ts/view-search-desktop-linux.png	generated	6d4719a0e9aceeb4e449fdd8d27ffc40a5f202ac58bde1c43e291345285958ae	web/visual/us-35-web-app.spec.ts
-web/visual/__screenshots__/us-35-web-app.spec.ts/view-search-phone-linux.png	generated	6e50e18dec91a0d81aba476b4ecd31691ac6c0ead5593ee9f41474678fe3d747	web/visual/us-35-web-app.spec.ts
+web/visual/__screenshots__/us-35-web-app.spec.ts/view-search-desktop-linux.png	generated	95dceee58e7737ab396961fb957d107397237ba7d74488ff1304d24a0bc22613	web/visual/us-35-web-app.spec.ts
+web/visual/__screenshots__/us-35-web-app.spec.ts/view-search-phone-linux.png	generated	b976fce349afe3cc6a60ecbd0d05ce4bc5260a6b252baac5577aa6dd86bca856	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-setup-desktop-linux.png	generated	9cb0a8878a45277f7762ad436d6ef21e1504ac1c222120243d2e6d5e0fd7db78	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-setup-phone-linux.png	generated	6921615a149b415bede334d697f9feb660ced90dccdca19856cf977bc7d34272	web/visual/us-35-web-app.spec.ts
 web/visual/__screenshots__/us-35-web-app.spec.ts/view-standup-desktop-linux.png	generated	8f60aed73a4c3dcc4208756cdcaede999b0e703b3a11dedadddfe5f496b7088a	web/visual/us-35-web-app.spec.ts
