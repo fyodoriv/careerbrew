@@ -12,6 +12,7 @@ pub mod pm_learn;
 pub mod promises;
 pub mod results;
 pub mod synthetic;
+pub mod watch;
 
 pub use careerbrew_feed::{FeedError as DayError, Result};
 use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime};
