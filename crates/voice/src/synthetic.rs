@@ -1398,6 +1398,8 @@ fn json_nonfinite(base: &Path) -> Result<Value> {
     let ran = run();
     fixture.close();
     std::env::remove_var("EVALS_LLM_URL");
+    // The fixture port is random: leave port-free routes behind.
+    ws.models_yaml(SYNTH_ROUTES)?;
     let (results, complete) = ran?;
     Ok(json!({
         "results": results, "complete": complete,
@@ -1494,6 +1496,8 @@ fn http_replies(base: &Path) -> Result<Value> {
     let seen = seen_report(&fixture);
     fixture.close();
     std::env::remove_var("EVALS_LLM_URL");
+    // The fixture port is random: leave port-free routes behind.
+    ws.models_yaml(SYNTH_ROUTES)?;
     let (results, complete) = ran?;
     Ok(json!({
         "results": results, "complete": complete, "seen": seen,
@@ -1596,6 +1600,8 @@ fn https_transport(base: &Path) -> Result<Value> {
     std::env::remove_var("SSL_CERT_FILE");
     std::env::remove_var("EVALS_LLM_URL");
     folder.close()?;
+    // The fixture port is random: leave port-free routes behind.
+    ws.models_yaml(SYNTH_ROUTES)?;
     let mut report = ran?;
     report["seen"] = seen;
     report["cached"] = json!(drop_cache(&ws.base.join("cache"))?);
@@ -1670,6 +1676,8 @@ fn drill_aloud(base: &Path) -> Result<Value> {
     let log = ws.base.join("say.log");
     let typed = "Clarify edge cases first. Brute force is O(n^2), two pointers is O(n).";
     let practice = TutorPractice::open()?;
+    // `cli.cmd_drill_speak` reads `tutor.items()`, which creates the folder.
+    std::fs::create_dir_all(ws.root.join("tutor"))?;
     let speak = |item: &str| -> Result<Value> {
         let (code, stdout) = voice::drill_speak(&practice, item, Some(typed), None, None, true)?;
         Ok(json!({"code": code, "stdout": stdout}))

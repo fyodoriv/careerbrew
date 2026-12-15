@@ -907,6 +907,8 @@ def _json_nonfinite(base: Path) -> dict[str, Any]:
     finally:
         fixture.close()
         os.environ.pop("EVALS_LLM_URL", None)
+    # The fixture port is random: leave port-free routes behind.
+    ws.models_yaml(SYNTH_ROUTES)
     return {"results": results, "complete": complete, "cached": _drop_cache(ws.base / "cache"), "events": _events(ws)}
 
 
@@ -961,6 +963,8 @@ def _http_replies(base: Path) -> dict[str, Any]:
     finally:
         fixture.close()
         os.environ.pop("EVALS_LLM_URL", None)
+    # The fixture port is random: leave port-free routes behind.
+    ws.models_yaml(SYNTH_ROUTES)
     return {"results": results, "complete": complete, "seen": seen, "cached": _drop_cache(ws.base / "cache"), "events": _events(ws)}
 
 
@@ -1021,6 +1025,8 @@ def _https_transport(base: Path) -> dict[str, Any]:
             os.environ.pop("SSL_CERT_FILE", None)
             os.environ.pop("EVALS_LLM_URL", None)
             urllib.request.install_opener(None)
+    # The fixture port is random: leave port-free routes behind.
+    ws.models_yaml(SYNTH_ROUTES)
     return {
         "untrusted": untrusted,
         "trusted": trusted,
