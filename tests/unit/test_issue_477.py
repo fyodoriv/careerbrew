@@ -101,25 +101,21 @@ def test_launcher_uses_one_stamp_owner_even_with_native_enabled(monkeypatch):
     assert cli._native_route(["day", "start", "--update-only", "--json"]) is None
 
 
-def test_refresh_v17_successor_adds_only_force_to_ops_install_v16(tmp_path, monkeypatch):
+def test_refresh_successor_adds_only_force():
     import hashlib
     import json
     from pathlib import Path
 
-    from careerbrew import actions
-
     fixtures = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
     pins = {
-        "actions-reference-refresh-v15.json": "637ac384c51d5b679c3eedaf049af31e9bd5b9f50db1d036b2ded43e4846179c",
-        "http-reference-refresh-v15.json": "0e5de19526c32b6d323d95f2587e8bd4e835b1dd2f6bc5cb1568a79e97ddb959",
-        "actions-reference-refresh-v17.json": "6087db13637305bd2cbb2bf22ccaa1de62bf0bfeb643600fbda667f8133692ad",
-        "http-reference-refresh-v17.json": "48ac0dc9859fb8b145e4ca9f20e76ab2d8a2112aac89f543ec71e9f72ea233da",
+        "actions-reference-session-pr-v20.json": "c927f4e899f175269c810246522607604d1ca877eaf12018c2b078fdc0df8369",
+        "http-reference-session-pr-v20.json": "29cf38f32f4e9ac7027d9f250bac921332977e186231cb435035251290d2e601",
     }
     for name, digest in pins.items():
         assert hashlib.sha256((fixtures / name).read_bytes()).hexdigest() == digest
 
-    previous = json.loads((fixtures / "actions-reference-ops-install-v16.json").read_text())
-    current = json.loads((fixtures / "actions-reference-refresh-v17.json").read_text())
+    previous = json.loads((fixtures / "actions-reference-session-pr-v20.json").read_text())
+    current = json.loads((fixtures / "actions-reference-refresh-v21.json").read_text())
     assert [a["name"] for a in current] == [a["name"] for a in previous]
     changed = [after["name"] for before, after in zip(previous, current, strict=True) if before != after]
     assert changed == ["day.start"]
@@ -128,17 +124,14 @@ def test_refresh_v17_successor_adds_only_force_to_ops_install_v16(tmp_path, monk
     start["args"] = [arg for arg in start["args"] if arg["flag"] != "--force"]
     assert current == previous
 
-    old_http = json.loads((fixtures / "http-reference-ops-install-v16.json").read_text())
-    new_http = json.loads((fixtures / "http-reference-refresh-v17.json").read_text())
+    old_http = json.loads((fixtures / "http-reference-session-pr-v20.json").read_text())
+    new_http = json.loads((fixtures / "http-reference-refresh-v21.json").read_text())
     assert len(old_http) == len(new_http)
     for index, (before, after) in enumerate(zip(old_http, new_http, strict=True)):
         if index in (0, 4):
             expected = json.loads(json.dumps(before))
-            expected["body"]["actions"] = json.loads((fixtures / "actions-reference-refresh-v17.json").read_text())
+            expected["body"]["actions"] = json.loads((fixtures / "actions-reference-refresh-v21.json").read_text())
             expected["headers"]["content-length"] = str(len(json.dumps(expected["body"]).encode()))
             assert after == expected
         else:
             assert after == before
-
-    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
-    assert json.loads(json.dumps(actions.catalog())) == json.loads((fixtures / "actions-reference-refresh-v17.json").read_text())

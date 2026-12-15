@@ -104,10 +104,39 @@ fn teach_improvements_matches_python() {
         cli: SEED,
         files: &[],
     };
-    refuses(
-        &written,
+    assert_same(
+        &prepare_setup(&written),
         &["teach", "improvements"],
+        true,
         "teach.improvements with feedback",
+    );
+    let history = prepare_setup(&Setup {
+        id: "improvements-history",
+        cli: SEED,
+        files: &[
+            UTC,
+            ("teach/steps.jsonl", HISTORY),
+            ("tutor/exercise-attempts.jsonl", ATTEMPTS),
+            ("tutor/mistakes.jsonl", MISTAKES),
+        ],
+    });
+    assert_same(
+        &history,
+        &["teach", "improvements"],
+        true,
+        "ordered proposals",
+    );
+    refuses(
+        &Setup {
+            id: "improvements-string",
+            cli: &[],
+            files: &[(
+                "teach/steps.jsonl",
+                r#"{"kind":"lesson","seconds":"10","outcome":"pass","ref":"a"}"#,
+            )],
+        },
+        &["teach", "improvements"],
+        "noncanonical seconds",
     );
     let corporate = Setup {
         id: "improvements-corp",
@@ -329,6 +358,23 @@ fn goals_show_output_follows_the_goal_file() {
 
 const APPROVALS: &str = r#"[{"id": "a0", "title": "Old synthetic ask", "detail": "", "by": "agent", "at": "2026-11-19T08:00:00+00:00", "status": "approved", "note": "", "decided_at": "2026-11-19T09:00:00+00:00"}, {"id": "a1", "title": "Merge synthetic change ✓", "detail": "", "by": "agent", "at": "2026-11-20T08:00:00+00:00", "status": "pending", "note": ""}, {"id": "a2", "title": "Second ask", "detail": "", "by": "agent", "at": "2026-11-20T08:30:00+00:00", "status": "pending", "note": ""}]"#;
 const BAD_APPROVALS: &str = r#"[{"id": "a1", "title": "No stamp", "status": "pending"}]"#;
+const MISTAKES: &str = r#"{"at":"2026-11-19T08:00:00+00:00","kind":"off-by-one","pattern":"trees","repeat":true}
+{"at":"2026-11-19T09:00:00+00:00","kind":"off-by-one","pattern":"trees","repeat":true}
+{"at":"2026-11-19T10:00:00+00:00","kind":"lost-node","pattern":"graphs","repeat":true}
+{"at":"2026-11-19T11:00:00+00:00","kind":"other","pattern":"graphs","repeat":false}
+"#;
+const HISTORY: &str = r#"{"kind":"lesson","seconds":60,"outcome":"ok","ref":"a"}
+{"kind":"lesson","seconds":60,"outcome":"ok","ref":"b"}
+{"kind":"lesson","seconds":60,"outcome":"skipped","ref":"c"}
+{"kind":"lesson","seconds":60,"outcome":"skipped","ref":"d"}
+{"kind":"lesson","seconds":240,"outcome":"not-yet","ref":"trees"}
+"#;
+const ATTEMPTS: &str = r#"{"exercise":"a","correct":false}
+{"exercise":"a","correct":true}
+{"exercise":"b","correct":false}
+{"exercise":"b","correct":false}
+{"exercise":"b","correct":false}
+"#;
 const SHORT_GOAL: &str = "queue:
 - id: g
   kind: learn
@@ -363,7 +409,47 @@ const BAD_MINUTES: &str = "queue:
 fn teach_next_matches_python() {
     strict(NOW);
     // Route key: "teach.next".
-    let served: [(&str, &'static [(&str, &str)]); 6] = [
+    let served: [(&str, &'static [(&str, &str)]); 11] = [
+        ("next-lesson", &[UTC, ("goals.yaml", SHORT_GOAL)]),
+        (
+            "next-confirmed",
+            &[
+                UTC,
+                ("goals.yaml", SHORT_GOAL),
+                ("teach/state.json", r#"{"confirmed_patterns":["graphs"]}"#),
+            ],
+        ),
+        (
+            "next-repeated",
+            &[
+                UTC,
+                ("goals.yaml", SHORT_GOAL),
+                ("teach/steps.jsonl", STEPS),
+                ("tutor/mistakes.jsonl", MISTAKES),
+            ],
+        ),
+        (
+            "next-acknowledged",
+            &[
+                UTC,
+                ("goals.yaml", SHORT_GOAL),
+                ("teach/steps.jsonl", STEPS),
+                ("tutor/mistakes.jsonl", MISTAKES),
+                (
+                    "teach/state.json",
+                    r#"{"last_alarm":"2026-11-19T10:00:00+00:00"}"#,
+                ),
+            ],
+        ),
+        (
+            "next-no-mistakes",
+            &[
+                UTC,
+                ("goals.yaml", SHORT_GOAL),
+                ("teach/steps.jsonl", STEPS),
+                ("tutor/mistakes.jsonl", ""),
+            ],
+        ),
         ("next-empty", &[]),
         ("next-approval", &[("approvals.json", APPROVALS)]),
         (
@@ -419,14 +505,21 @@ fn teach_next_matches_python() {
         ("next-bad-approvals", &[("approvals.json", BAD_APPROVALS)]),
         ("next-company", &[("goals.yaml", COMPANY)]),
         ("next-bad-minutes", &[("goals.yaml", BAD_MINUTES)]),
-        ("next-below-budget", &[UTC, ("goals.yaml", SHORT_GOAL)]),
+        (
+            "next-retry",
+            &[
+                UTC,
+                ("goals.yaml", SHORT_GOAL),
+                ("teach/state.json", r#"{"retry_later":["syn-001"]}"#),
+            ],
+        ),
         (
             "next-mistakes",
             &[
                 UTC,
                 ("goals.yaml", SHORT_GOAL),
                 ("teach/steps.jsonl", STEPS),
-                ("tutor/mistakes.jsonl", ""),
+                ("tutor/mistakes.jsonl", r#"{"repeat":0}"#),
             ],
         ),
         (
@@ -565,7 +658,7 @@ fn drill_answer_matches_python() {
             "answer",
             "arrays-two-pointers-1",
             "--met",
-            "zz,clarify,aa,zz",
+            "zz, clarify, aa,zz",
         ],
         true,
         "drill.answer unknown criteria",
@@ -606,7 +699,7 @@ fn drill_answer_matches_python() {
 #[test]
 fn drill_speak_matches_python() {
     strict(NOW);
-    // Route key: "drill.speak": errors only, never speech or grading.
+    // Route key: "drill.speak": proposals do not record attempts.
     let home = prepare_setup(&Setup {
         id: "drill-speak",
         cli: &[],
@@ -642,22 +735,36 @@ fn drill_speak_matches_python() {
         true,
         "drill.speak audio with no engine",
     );
-    // Negative controls: a typed answer is graded and recorded; aloud speaks.
-    refuses_natively(
-        &Setup {
-            id: "drill-speak-text",
-            cli: &[],
-            files: &[PLAIN],
-        },
-        &[
-            "drill",
-            "speak",
-            "arrays-two-pointers-1",
-            "--text",
-            "two pointers",
-        ],
-        "drill.speak typed answer",
-    );
+    for answer in [
+        "Clarify edge cases. Brute-force is O(n^2), two pointers is O(n).",
+        "No clarify, no example. I don't know.",
+    ] {
+        assert_same(
+            &home,
+            &[
+                "drill",
+                "speak",
+                "arrays-two-pointers-1",
+                "--text",
+                answer,
+                "--seconds",
+                "0",
+            ],
+            true,
+            "drill.speak typed proposal",
+        );
+    }
+    for files in [&[PLAIN, CORPORATE], &[PLAIN, TERMS]] {
+        refuses_natively(
+            &Setup {
+                id: "drill-speak-guard",
+                cli: &[],
+                files,
+            },
+            &["drill", "speak", "beh-impact-1", "--text", "zebrafruit"],
+            "drill.speak guard",
+        );
+    }
     refuses(
         &Setup {
             id: "drill-speak-aloud",
@@ -667,21 +774,82 @@ fn drill_speak_matches_python() {
         &["drill", "speak", "arrays-two-pointers-1", "--aloud"],
         "drill.speak aloud",
     );
-    refuses(
-        &Setup {
-            id: "drill-speak-engine",
-            cli: &[],
-            files: &[PLAIN, ("settings.yaml", "stt_command: false {audio}\n")],
-        },
-        &[
-            "drill",
-            "speak",
-            "arrays-two-pointers-1",
-            "--audio",
-            "answer.wav",
+    let engine = prepare_setup(&Setup {
+        id: "drill-speak-engine",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "stt_command: tests/fixtures/voice/fake-stt.sh {audio}\n",
+            ),
         ],
-        "drill.speak engine set",
+    });
+    for audio in ["answer.wav", "tests/fixtures/voice/behavioral-answer.wav"] {
+        assert_same(
+            &engine,
+            &[
+                "drill",
+                "speak",
+                "beh-impact-1",
+                "--audio",
+                audio,
+                "--text",
+                "ignored",
+                "--seconds",
+                "42",
+            ],
+            true,
+            "drill.speak audio takes precedence",
+        );
+    }
+}
+
+#[test]
+fn drill_speak_converts_and_discards_audio() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "drill-speak-whisper",
+        cli: &[],
+        files: &[PLAIN, ("settings.yaml", "stt_model: 'model with spaces'\n")],
+    });
+    common::fake_tools(
+        &mut home,
+        &[
+            (
+                "ffmpeg",
+                r#"[ "$6 $7 $8 $9" = "-ar 16000 -ac 1" ] || exit 2
+printf synthetic > "${10}""#,
+            ),
+            (
+                "whisper-cli",
+                r#"[ "$1 $2 $3" = "-nt -np -m" ] && [ "$4" = "model with spaces" ] && [ "$5" = "-f" ] && [ "$(cat "$6")" = synthetic ] || exit 3
+printf '[00:01] The situation was ephemeralcanary\n'"#,
+            ),
+        ],
     );
+    let tmp = home._dir.path().join("scratch");
+    std::fs::create_dir(&tmp).unwrap();
+    common::with_env(&mut home, "TMPDIR", tmp.to_str().unwrap());
+    let args = [
+        "drill",
+        "speak",
+        "beh-impact-1",
+        "--audio",
+        "tests/fixtures/voice/behavioral-answer.txt",
+    ];
+    assert_same(&home, &args, true, "drill.speak converted audio");
+    let result = common::observe(&home, &args, &common::Side::Native);
+    assert_eq!(result.code, Some(0));
+    assert!(result
+        .stdout
+        .contains("Transcript: The situation was ephemeralcanary"));
+    assert!(tmp.read_dir().unwrap().next().is_none());
+    assert!(!result
+        .events
+        .iter()
+        .any(|row| row.contains("ephemeralcanary")));
+    assert!(!home.data.join("tutor/attempts.jsonl").exists());
 }
 
 #[test]

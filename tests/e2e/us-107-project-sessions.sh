@@ -141,6 +141,14 @@ cb config set work_session_cap 3 >/dev/null
 cb work project add resume-test >/dev/null
 cb work session open resume-test --id prior-session >/dev/null
 cb work session handoff prior-session 'SYNTHETIC-SESSION-RESUME' >/dev/null
+for state in ready merged; do
+  expect "$(cb work session pr-state prior-session "$state")" "session PR state recorded: $state" "record PR state after handoff"
+  cb work session list --json | uv run python -c '
+import json, sys
+row = next(r for r in json.load(sys.stdin)["sessions"] if r["id"] == "prior-session")
+assert row["attention"] == {"ready": "soon", "merged": "done"}[sys.argv[1]]
+' "$state" || fail "wrong attention after PR state $state"
+done
 cb work session end prior-session >/dev/null
 export CAREERBREW_NOW="2026-11-03T09:00:00-04:00"
 out="$(cb work session open resume-test --id resumed-session --json)"

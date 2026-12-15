@@ -13,15 +13,19 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[allow(dead_code)]
+pub(crate) mod catalog {
+    include!("../tests/fixtures/capture/catalog.rs");
+}
+
 const CASE: &str = include_str!("../tests/fixtures/capture/actions-v1.json");
 const HISTORICAL_REFERENCE: &str =
     include_str!("../tests/fixtures/capture/actions-reference-v1.json");
 const HISTORICAL_REFERENCE_SHA256: &str =
     "99cc30068c2264989d166acc38f114494b6252d0a4860a32506af25a53ccbba0";
-const REFERENCE: &str =
-    include_str!("../tests/fixtures/capture/actions-reference-refresh-v17.json");
+const REFERENCE: &str = catalog::ACTIONS;
 const OBSERVER: &str = include_str!("../tests/fixtures/capture/observer/sitecustomize.py");
-const REFERENCE_SHA256: &str = "6087db13637305bd2cbb2bf22ccaa1de62bf0bfeb643600fbda667f8133692ad";
+const REFERENCE_SHA256: &str = catalog::ACTIONS_SHA256;
 const LIMIT: u64 = 4 * 1024 * 1024;
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
@@ -126,16 +130,8 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         "xtask/tests/fixtures/capture/http-reference-career-gains-v12.json",
         "xtask/tests/fixtures/capture/actions-reference-career-ops-v13.json",
         "xtask/tests/fixtures/capture/http-reference-career-ops-v13.json",
-        "xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json",
-        "xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json",
-        "xtask/tests/fixtures/capture/actions-reference-refresh-v15.json",
-        "xtask/tests/fixtures/capture/http-reference-refresh-v15.json",
-        "xtask/tests/fixtures/capture/actions-reference-proof-store-v15.json",
-        "xtask/tests/fixtures/capture/actions-reference-ops-install-v16.json",
-        "xtask/tests/fixtures/capture/http-reference-proof-store-v15.json",
-        "xtask/tests/fixtures/capture/http-reference-ops-install-v16.json",
-        "xtask/tests/fixtures/capture/actions-reference-refresh-v17.json",
-        "xtask/tests/fixtures/capture/http-reference-refresh-v17.json",
+        "xtask/tests/fixtures/capture/catalog-chain.in",
+        "xtask/tests/fixtures/capture/catalog.rs",
         // rust-03: `careerbrew actions` and /api/actions read their rows from this file.
         "crates/cbcli/registry/registry.json",
     ] {
@@ -143,6 +139,13 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
             name.to_owned(),
             digest(&fs::read(root.join(name)).map_err(|_| "source input missing")?),
         );
+    }
+    for &(name, pin) in catalog::PINS {
+        let bytes = fs::read(root.join(name)).map_err(|_| "source input missing")?;
+        if digest(&bytes) != pin {
+            return Err("reference input differs".into());
+        }
+        hashes.insert(name.to_owned(), pin.to_owned());
     }
     for (name, pin) in [
         (
@@ -252,46 +255,6 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         (
             "xtask/tests/fixtures/capture/http-reference-career-ops-v13.json",
             "310ae3b2a2cdc61498536102c6106361c02b9c23f370a5c1e0a187c9068df1af",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json",
-            "9f606d2290812d41e46ce1019af9f2494ba546186b26f1b1d5c2be363ad425d6",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json",
-            "4b5047628dd789a322bb7e409d29a1b92a5f684af50e121f9104f95e7056ac23",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-refresh-v15.json",
-            "637ac384c51d5b679c3eedaf049af31e9bd5b9f50db1d036b2ded43e4846179c",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-refresh-v15.json",
-            "0e5de19526c32b6d323d95f2587e8bd4e835b1dd2f6bc5cb1568a79e97ddb959",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-proof-store-v15.json",
-            "2ae9c3ea64a01ee6f6a8b0344acd2b2824c7e3847cbc0e59a49cd0bf4dc7f915",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-proof-store-v15.json",
-            "ca4b0a9e02dc47530cf0df324956a489e7c784831a624bf18322fe9c26fbd8d1",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-ops-install-v16.json",
-            "9b3dfe19ad2342f3271a05566d7f285e430cbbc523df8c26a260c9b298747867",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-ops-install-v16.json",
-            "8941f54f6ce4d91de9dbbacd1d4436105b513ed8ab0ba92fbb450c533d45b0e9",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-refresh-v17.json",
-            REFERENCE_SHA256,
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-refresh-v17.json",
-            "48ac0dc9859fb8b145e4ca9f20e76ab2d8a2112aac89f543ec71e9f72ea233da",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-rules-promise-v3.json",
@@ -896,9 +859,11 @@ fn execute_during_observed_inner(
             })?,
         );
     let mut child = RunningChild {
-        child: command
-            .spawn()
-            .map_err(|_| before_spawn(OwnerFailureCause::Spawn, "cannot execute capture child"))?,
+        child: command.spawn().map_err(|error| OwnerFailure {
+            cause: OwnerFailureCause::Spawn,
+            observation: None,
+            message: format!("cannot execute capture child: {:?}", error.kind()),
+        })?,
         released: false,
         #[cfg(test)]
         group_signals: probe.unwrap_or_default(),
@@ -1302,11 +1267,11 @@ pub fn validate(receipt: &Value) -> Result<(), String> {
             .map_err(|_| "historical action reference missing")?
             != HISTORICAL_REFERENCE.as_bytes()
         || digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
-        || fs::read(root.join("xtask/tests/fixtures/capture/actions-reference-refresh-v17.json"))
+        || fs::read(root.join(catalog::ACTIONS_PATH))
             .map_err(|_| "current action reference missing")?
             != REFERENCE.as_bytes()
         || receipt["reference_sha256"] != REFERENCE_SHA256
-        || receipt["reference_revision"] != "refresh-v17"
+        || receipt["reference_revision"] != catalog::REVISION
         || receipt["historical_reference_sha256"] != HISTORICAL_REFERENCE_SHA256
         || receipt["observer_sha256"] != digest(OBSERVER.as_bytes())
     {
@@ -1413,7 +1378,7 @@ fn capture_mode(
         "source_revision": source_revision.trim(),
         "capture_executable_sha256": digest(&fs::read(observer_executable).map_err(|_| "cannot hash capture executable")?),
         "fixture_sha256": digest(CASE.as_bytes()),
-        "reference_sha256": REFERENCE_SHA256, "reference_revision":"refresh-v17", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
+        "reference_sha256": REFERENCE_SHA256, "reference_revision":catalog::REVISION, "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
         "sources_before": source_before, "sources_after": sources(root)?,
         "python_before": python_before, "python_after": identity()?,
         "executions": [first, second],

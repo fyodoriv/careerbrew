@@ -5,25 +5,40 @@ runners ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
 **The hosted checks are the merge gate.** A pull request merges when
 they are green. Nobody waits for a full gate on their own machine.
 
-Draft PRs run Linux only. A ready PR adds one macOS smoke job. It runs the
-native resource-accounting integration tests on Darwin, including child peak
-memory in bytes and process-tree sampling. It skips browser and Python setup.
-The required macOS gate reports skipped on drafts.
+PRs use Linux only. The required check is called `local-gate` for compatibility
+with branch protection. GitHub Actions runs it. It requires public readiness
+and the six Linux parts. A failed readiness check stops the matrix.
 
-Main pushes, nightly CI (04:23 UTC), and manual CI runs exercise the full
-four-part macOS matrix. Each push has its own run. A failed macOS part fails
-the push workflow that `scripts/hosted-gate.sh` checks for the current main tip.
-Each workflow cancels superseded runs for the same PR, including when a PR
-becomes a draft. Manual runs share the branch group with PR runs, so a newer
-run replaces an older one. Nightly runs have a separate group.
+For a PR that only changes Markdown under `docs/` or the root README,
+CONTRIBUTING, RECURRING or INSTALL Markdown files, readiness also runs the
+documentation, source, story, leak, secret, task and merge checks. Only then
+can the matrix be skipped. The filter reads the entire NUL-separated diff
+from the event base to the tested merge, including both sides of a rename.
+An empty diff runs everything. A missing decision fails the gate.
+
+Only main pushes, nightly runs (04:23 UTC) and manual runs use the full
+four-part macOS matrix, including Darwin resource accounting. These runs
+also run full Linux checks. A macOS failure fails the main push workflow.
+Use `gh workflow run ci.yml --ref <branch>` to investigate Darwin behavior.
+A new PR push cancels the previous run for that PR number. Changing draft
+status does not repeat checks. Manual runs cannot cancel PR checks.
+
+## Local gate queue
+
+When installed, `heavy-run` takes one slot per direct invocation of
+`scripts/check.sh` or `scripts/e2e.sh`. A nested gate with `HEAVY_RUN_HELD`
+set uses the same slot. Help and `scripts/check.sh inputs`
+run outside the queue. Without `heavy-run`, both scripts run directly.
+The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
 
 ## What runs
 
 | Check | Runner | Commands |
 |---|---|---|
-| `gate (ubuntu-24.04)` | `ubuntu-24.04` | green when all six parts of the Linux gate passed (see "Parallel parts") |
-| `gate (macos-15)` | `ubuntu-24.04` | aggregates the macOS smoke on ready PRs or all four macOS parts on full runs |
+| `local-gate` | `ubuntu-24.04` | checks the selected Linux jobs and PR readiness |
+| `gate (macos-15)` | `ubuntu-24.04` | aggregates all four macOS parts outside PRs |
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
+| `release-on-need` | `ubuntu-24.04` | after a green `CI` or `public-readiness` run on `main` (or manual dispatch): tags `vX.Y.Z` and publishes a GitHub Release when a `feat`/`fix`/`perf`/breaking commit landed since the last `v*` tag (see "Automatic releases") |
 
 ## Parallel parts
 
@@ -34,7 +49,7 @@ Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
 
 | Part | `CHECK_STEPS` | Usual time (macOS) |
 |---|---|---|
-| `checks` | `docs` to `tasks`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | about 10 min |
+| `checks` | `docs`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | about 10 min |
 | `native` | `exercises` and the five Rust steps | about 10 min |
 | `e2e-1` | `e2e` with `E2E_SHARD=1/2` | about 13 min |
 | `e2e-2` | `e2e` with `E2E_SHARD=2/2` | about 9 min |
@@ -45,6 +60,9 @@ test-name filters. One selects `new_user`, and the other skips that same string.
 Those setup tests took 12m 03s in run `48985509022`. Every group builds the
 companion binaries its integration tests call. The local full gate runs
 `cargo test --all`.
+
+- `web-types` runs `npm run typecheck` in `web/`. It checks the app, Vite config,
+  and Playwright specs and helpers in `e2e/`, `visual/`, and `issue373/`.
 
 - `CHECK_STEPS="<step> ..."` runs only those steps of `scripts/check.sh`. A
   name that does not run (a typo, or a step whose tool is missing) fails it.
@@ -60,18 +78,48 @@ companion binaries its integration tests call. The local full gate runs
   `gh run view <run-id> --attempt <number> --log-failed`.
 - `tests/unit/test_gate_parts.py` fails when the parts do not run every gate
   step, when a package group or story shard is missing, or when a ready PR
-  could allocate a second macOS runner. Add a new gate step to one part in `ci.yml` (both lists).
-- The required checks `gate (ubuntu-24.04)` and `gate (macos-15)` are small
+  could allocate a macOS runner. Add a new gate step to one part in `ci.yml` (both lists).
+- The summary checks `local-gate` and `gate (macos-15)` are small
   jobs that wait for their OS's parts. Cancelling the workflow also cancels
   its summaries so the next branch run can start. A part that fails, is cancelled, or is skipped makes
   its OS's check red when that OS is required to run.
 - When a story becomes much slower or faster, change its weight line to the
   time in the log line `e2e: ok <file> (<s> s)`.
 
+### Whole-file merge resolutions (`merges`)
+
+Resolving a conflicted file with `git checkout --ours <file>` (or merging with
+`-s ours`) takes the branch's whole file and silently drops incoming edits
+from `main` that git could have merged cleanly (issue #379). The `merges` step
+in `scripts/check.sh` refuses that:
+
+- It replays every two-parent merge commit in `origin/main..HEAD` with
+  `git merge-tree --write-tree -X ours <branch> <incoming>`. `-X ours` resolves
+  only conflicting hunks to the branch and keeps every clean incoming edit.
+- A file fails when the merge commit kept the branch's whole file unchanged
+  (same content and mode), while the replay kept an incoming edit the merge
+  dropped. Resolving a conflicted hunk by hand, taking `--ours` when every
+  incoming hunk conflicted, or keeping a file deleted on a modify/delete
+  conflict all pass.
+- On a hosted pull-request checkout, GitHub's synthetic merge commit has
+  `origin/main` as parent 1 and the branch as parent 2. The step finds the
+  parent on `origin/main` instead of assuming parent 1 is the branch.
+- It reads git refs and history rather than file content, so it never reuses a
+  cached pass. With no merge commits it finishes in a few milliseconds.
+
+When it fails, restore the incoming edits git could merge cleanly in each named
+file (keep only the conflicting hunks resolved to your side) before committing
+the merge, or amend the merge commit before pushing. Do not use `-s ours` to
+sync a branch with `main`; use `git merge origin/main` (or `git merge -X ours
+origin/main`).
+
 Each part installs the tools a new machine lacks: uv, Node 24, the Rust version
 that `rust-toolchain.toml` pins, gitleaks (a pinned release with a checked
 SHA-256), and Playwright's Chromium. Then it runs the same two commands a
 contributor runs.
+
+Both the gate parts and public-readiness retry a failed gitleaks download up to
+five times, waiting five seconds between attempts. This includes HTTP 618 errors.
 
 The uv step pins the exact Python version, because the frozen HTTP reference
 of the Rust capture tests holds it in a `Server` header
@@ -101,7 +149,7 @@ The runners set `UNIT_JOBS=2` and `E2E_JOBS=2`: a standard runner has few CPUs.
    commit the push adds. It runs no test.
 3. Open the pull request. Wait with `gh run watch <run-id> --interval 30` in
    the background and do other work.
-4. Merge when `gh pr checks <pr>` shows all three checks green.
+4. Merge when `gh pr checks <pr>` shows the required check and all selected jobs green.
 
 The lesson of a change goes in the pull request body (Predicted / Observed /
 Lesson). Do not add a file to the learnings folder under `docs/`: the public
@@ -160,6 +208,41 @@ Only the first one is green. A green run for an older commit never counts.
 `CHECKUP_LOCAL_GATE=1 scripts/checkup.sh` runs the full gate on this machine
 instead.
 
+## Automatic releases
+
+[`.github/workflows/release-on-need.yml`](../.github/workflows/release-on-need.yml)
+releases careerbrew when a green push to `main` needs one (issue #870). It runs
+on `workflow_run` (`completed`) of `CI` and `public-readiness` on `main`, and on
+manual `workflow_dispatch`. One concurrency group (`release-on-need-<repo>`, no
+cancel-in-progress) serializes runs so two releases never race.
+
+Two gates run before anything is tagged; either one not passing exits 0 with a
+notice:
+
+1. **Safe gate** (`scripts/release-on-need.py gate`): the `CI` push run on the
+   head SHA succeeded, that SHA is still `origin/main`, and every required check
+   from branch protection (read live, defaulting to `local-gate`,
+   `gate (macos-15)` and `public-readiness`) plus every other check run on that
+   SHA completed with no failure or cancellation. A still-running check is polled
+   for up to 3 minutes, so a late `public-readiness` run still releases.
+2. **Need gate** (`scripts/release-on-need.py plan`): since the highest reachable
+   `vX.Y.Z` tag, at least one commit is `feat`, `fix`, `perf`, or breaking (`!`
+   or a `BREAKING CHANGE:` / `BREAKING-CHANGE:` footer). Breaking bumps minor
+   while `0.x` and major from `1.0.0`; `feat` bumps minor; `fix` and `perf` bump
+   patch. When `pyproject.toml` already holds a higher untagged version (from
+   `scripts/release.sh <x.y.z>`), that version is tagged without a second bump.
+
+The publish job runs `scripts/public-readiness.sh --released --tree <sha>` on the
+release commit and scans the notes with `careerbrew privacy scan --file` and
+`gitleaks stdin --ignore-gitleaks-allow`. Only then does it create an annotated
+tag `vX.Y.Z` (as `github-actions[bot]`) and a GitHub Release built from commit
+subjects only. It never commits to `main`. If `main` moved or the release already
+exists, it exits 0 with a notice.
+
+Permissions: workflow-level `actions: read`, `checks: read`, `contents: read`;
+only the `release` job gets `contents: write` so it can push the tag and create
+the release with `GITHUB_TOKEN`. No repository secret is used.
+
 ## Safety rules
 
 Keep every rule when you change a workflow.
@@ -167,7 +250,7 @@ Keep every rule when you change a workflow.
 - Use only the standard runners `ubuntu-24.04` and `macos-15`. Never a larger runner.
 - Use no repository secret.
 - Never use the `pull_request_target` trigger. A fork pull request must get a read-only token.
-- Keep `permissions: contents: read`.
+- Keep workflow-level `permissions` read-only (`contents: read`, plus `actions: read` and `checks: read` where a gate reads runs). Only a job that publishes a release or files a drift issue gets the one write scope it needs (`contents: write` on `release-on-need`, `issues: write` on `career-ops drift`).
 - Upload no artifact. A log or a trace would be a public download. One
   exception: `migration-measure.yml` uploads the four content-free migration
   records of each step, and nothing else (see "Batched migration measurement";
@@ -186,14 +269,15 @@ still runs the repo's own privacy scan (`scripts/leak-check.sh`) and gitleaks.
 
 ## Approved pictures on the Linux runner
 
-`gate (ubuntu-24.04)` compares every screen of the visual tests (US-75) with
+`local-gate` compares every screen of the visual tests (US-75) with
 its `*-linux.png` picture, with no pixel of slack (`maxDiffPixels: 0`). The
 workflow sets `CAREERBREW_VISUAL_PICTURES=hosted` for that. The pictures are
 drawn on the same runner image, so the same fonts draw and compare. They are
 the only approved set: no Mac draws or compares a picture. A hosted macOS
 runner draws each screen 50 to 160 pixels off (run 43493131555: 176 of 196
-visual tests failed that way), so the macOS job checks only that every story
-has its pictures and that Playwright lists every visual test. The darwin set
+visual tests failed that way), so the full macOS run (main push, nightly,
+manual) checks only that every story has its pictures and that Playwright
+lists every visual test. No macOS job runs these checks on a pull request. The darwin set
 that a developer Mac used to draw was removed on 2026-12-02 (issue #494).
 
 - **Draw or redraw them**: the manual workflow
@@ -300,6 +384,13 @@ a macOS minute on a private repository is billed as 10.
 
 ## Dependency caches
 
+For #911, cache locked Cargo crate downloads and uv dependencies. Run
+Chromium setup only for e2e shards. Link the restored uv cache to its default
+path because the offline Rust bootstrap clears the environment. Never restore build outputs or a test
+verdict. The measurements below predate this change. They compared npm
+plus uv and a compiled Rust cache. Recheck the smaller caches separately.
+
+
 Measured on 2026-11-16 with `workflow_dispatch` runs of `ci.yml`: a warm arm
 (caches on) and a cold arm (caches off). Each number is the mean seconds per
 run, ± one standard deviation, summed over the 4 parts of one OS. A cache's
@@ -338,8 +429,7 @@ Re-measure:
 
 1. On a branch, restore what a cache needs:
    - Playwright: nothing; `-f cold=true` skips its cache step.
-   - uv: `enable-cache: true` on setup-uv, and the guarded step that links
-     `$UV_CACHE_DIR` to `~/.cache/uv` (it exits early when `UV_CACHE_DIR` is empty).
+   - uv and Cargo downloads: `-f cold=true` skips both in gate-part.
    - npm: `cache: npm` and `cache-dependency-path: web/package-lock.json` on setup-node.
    - Rust: the trial step "Cache Rust build (trial)" in `gate-part.yml` at
      commit f3441ceff5fd, the head of warm run 43992340679
@@ -359,12 +449,12 @@ record in `.metrics/cache/`. A runner starts with that folder empty. The
 workflow does not save and restore it with `actions/cache`. This was measured
 on 2026-11-14 and stopped before any code:
 
-- Only 11 steps may reuse a pass: `docs`, `learnings`, `sources`, `stories`,
-  `secrets`, `tasks`, `public-cards`, `card-code`, `web-lint`, `web-unit` and
-  `web-build`. The other steps always run by design, because their inputs are
-  not fully keyed (the list is at the top of `scripts/check.sh`; the reasons
-  are in `AGENTS.md`, "Gotchas").
-- In run 43571680438 (a push to `main`), those 11 steps took at most 29 seconds
+- Only 12 steps may reuse a pass: `docs`, `activation-anchors`, `learnings`,
+  `sources`, `stories`, `secrets`, `tasks`, `public-cards`, `card-code`,
+  `web-lint`, `web-unit` and `web-build`. The other steps always run by design,
+  because their inputs are not fully keyed (the list is at the top of
+  `scripts/check.sh`; the reasons are in `AGENTS.md`, "Gotchas").
+- In run 43571680438 (a push to `main`), those steps (11 at the time) took at most 29 seconds
   in each job. The times come from the log timestamps of the gate step:
 
 | Part of the gate step | `ubuntu-24.04` | `macos-15` | May reuse a pass |
@@ -449,34 +539,10 @@ compare with the time from the first `Running` line to the last
 
 ## Branch rule on `main`
 
-`main` requires the three checks. The owner approved this rule on 2026-11-13.
-This call sets it (an administrator of the repository runs it):
-
-```bash
-gh api -X PUT repos/{owner}/{repo}/branches/main/protection --input - <<'JSON'
-{
-  "required_status_checks": {
-    "strict": false,
-    "checks": [
-      {"context": "gate (ubuntu-24.04)"},
-      {"context": "gate (macos-15)"},
-      {"context": "public-readiness"}
-    ]
-  },
-  "enforce_admins": false,
-  "required_pull_request_reviews": null,
-  "restrictions": null,
-  "allow_force_pushes": false,
-  "allow_deletions": false
-}
-JSON
-```
-
-- Read it: `gh api repos/{owner}/{repo}/branches/main/protection --jq '.required_status_checks.checks[].context'`.
-- Remove it: `gh api -X DELETE repos/{owner}/{repo}/branches/main/protection`.
-- `enforce_admins` is `false`, so the owner can still merge when GitHub itself
-  is down. Agents never use that path: a red check is read and fixed.
-- If a check name changes in a workflow, change it here in the same pull request.
+On 2026-12-14 GitHub listed only `local-gate` as required. Verify with
+`gh api repos/{owner}/{repo}/branches/main/protection/required_status_checks --jq .contexts`.
+Keep this check on every PR, including docs-only changes. The release
+workflow still checks the main push and all reported jobs.
 
 ## Action updates
 
@@ -491,10 +557,34 @@ Get the commit of a release tag, then replace the SHA and the comment:
 gh api repos/<owner>/<action>/commits/<tag> --jq .sha
 ```
 
-## Runner allocation experiment (2026-12-12)
+## Runner allocation experiment (2026-12-12, superseded by #911)
 
 - Hypothesis: one focused Darwin resource-accounting smoke test per ready PR reduces macOS demand by 75%. Running the Linux Rust package groups concurrently reduces Linux gate wall time by at least 10%.
 - Measurement: use `gh api --paginate repos/{owner}/{repo}/actions/runs/<id>/jobs`. Count started jobs with a macOS runner label. Measure elapsed time from the earliest Linux matrix part start to completion of the Linux gate.
 - Success: one macOS runner on ready PRs, zero on drafts, all four parts on main pushes, nightly and manual runs, and Linux at or below 48m 47s.
 - Pivot: correct any runner count or missing check before delivery. Revisit Linux grouping if the first comparable green run exceeds 48m 47s.
 - Anchor: baseline PR run `48939121131` (inspect with `gh run view 48939121131`) used four macOS jobs. Linux took 54m 13s. Linux Rust tests spent about 28 minutes before the xtask package and 17 minutes in xtask.
+
+## PR runner time experiment (#911)
+
+- **Hypothesis**: Faster PR feedback. How much runner time does each push use? Removing duplicate setup and routing prose changes separately should cut median job-minutes per push by 30%.
+- **Measurement**: `python3 scripts/ci-minutes.py --before 2026-12-15T03:39:50Z` and `python3 scripts/ci-minutes.py --after MERGE_TIME` over 20 completed PR pushes per window. Include cancellations.
+- **Success**: At least 30% below the 97.175 job-minute baseline with all tests retained.
+- **Pivot**: Below 10% savings, report the expensive jobs and stop. Reject any loss of test coverage.
+- **Anchor**: GitHub Actions (2026), `gh run view 49446322845 --json jobs`, job start and end times.
+
+Replace MERGE_TIME with the UTC merge timestamp. Run the second command
+once the first 20 pushes finish, within 200 PR workflow runs. The baseline
+uses the last 20 completed pushes as of the snapshot, including cancelled
+work. Group each branch and head SHA once, summing repeat events. Count
+jobs with steps, excluding skips. Sum elapsed job seconds before dividing
+by 60. Queue time and manual measurements are outside this metric.
+
+| Workflow | Median jobs before | Median minutes before | Scheduled jobs after (code / docs) |
+|---|---:|---:|---:|
+| CI | 8 | 96.417 | 8 / 2 |
+| public-readiness | 1 | 0.750 | 0 / 0 (included in CI) |
+
+The two workflow medians need not sum to the median per push. On a full
+ready PR without cancellations the count drops from 10 to 8. The six
+Linux parts remain. The old macOS smoke and its summary no longer run.

@@ -8,11 +8,12 @@ every action has its help text and a route line.
 
 import importlib.util
 import json
-import re
 import sys
 from pathlib import Path
 
 from careerbrew import actions
+
+from .test_catalog_successor import current_revision, pair
 
 ROOT = Path(__file__).resolve().parents[2]
 FIX = "fix: uv run python scripts/gen-registry.py"
@@ -28,15 +29,6 @@ def _gen():
 
 def _committed() -> dict:
     return json.loads(actions.REGISTRY.read_text(encoding="utf-8"))
-
-
-def _reference() -> Path:
-    """The actions reference the Rust capture tests point at (REFERENCE in capture_actions.rs)."""
-    src = (ROOT / "xtask" / "src" / "capture_actions.rs").read_text(encoding="utf-8")
-    m = re.search(r'const REFERENCE: &str =\s*include_str!\("([^"]+)"\)', src)
-    assert m, "capture_actions.rs names its REFERENCE"
-    name = Path(m.group(1)).name
-    return ROOT / "xtask" / "tests" / "fixtures" / "capture" / name
 
 
 def test_the_committed_registry_and_routes_equal_a_fresh_export():
@@ -58,7 +50,7 @@ def test_the_registry_rows_equal_the_parser_walk():
 
 
 def test_the_rows_print_byte_equal_to_the_frozen_actions_reference():
-    reference = _reference()
+    reference, _ = pair(ROOT, current_revision())
     assert reference.is_file(), reference
     assert json.dumps(actions.catalog(), indent=1) + "\n" == reference.read_text(encoding="utf-8"), (
         f"`careerbrew actions --json` moved from {reference.name}: a catalog change needs a successor reference pair (AGENTS.md Gotchas, 2026-11-15)"
@@ -79,6 +71,28 @@ def test_every_action_has_its_help_and_a_route_line():
     assert reg["notes"]["confirm"] == actions.CONFIRM
     assert set(reg["notes"]["yes_from_confirm"]) == actions.YES_FROM_CONFIRM
     assert reg["notes"]["agent_notes"] == actions.AGENT_NOTES
+
+
+def _left_native(routes_text: str, kept_text: str) -> set[str]:
+    """Kept native names whose route is no longer native (retirement needs evidence)."""
+    routes = _gen().read_routes(routes_text)
+    native = {name for name, route in routes.items() if route == "native"}
+    return set(kept_text.splitlines()) - native
+
+
+def test_no_native_route_leaves_without_retirement_evidence():
+    gen = _gen()
+    kept = (ROOT / "tests/fixtures/frozen-native-routes.txt").read_text(encoding="utf-8")
+    left = _left_native(gen.ROUTES.read_text(encoding="utf-8"), kept)
+    assert not left, f"{sorted(left)} left the native set: remove a name from the fixture only with retirement evidence (docs/rust-migration.md, Ports resumed)"
+
+
+def test_a_new_native_route_passes_and_a_dropped_one_fails():
+    header = _gen().ROUTES_HEADER
+    kept = "actions\ninit\n"
+    assert _left_native(header + "actions native\ninit native\nnew.port native\n", kept) == set(), "a port adds a native route"
+    assert _left_native(header + "actions native\ninit python\n", kept) == {"init"}, "a route moved back to Python"
+    assert _left_native(header + "actions native\n", kept) == {"init"}, "a route removed from the file"
 
 
 def test_the_help_was_rendered_by_the_pinned_python_at_80_columns():

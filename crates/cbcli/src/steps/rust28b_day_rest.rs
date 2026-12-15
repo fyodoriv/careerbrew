@@ -4,14 +4,9 @@
 //! `urlsplit` for the MCP URLs, and `tomllib.loads` for the Codex config.
 use super::{py_space, J};
 use careerbrew_workday::questions::{LocalRechecks, RecheckProvider};
+pub(super) use careerbrew_workexec::gate::run_verify as probe;
 use serde_json::{Map, Value};
-use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
-
-/// `gate.VERIFY_SECONDS`.
-const VERIFY_SECONDS: u64 = 120;
 
 /// A probe command this module runs as Python does: ASCII with no control
 /// character but a tab, splitting into at least one word. None refuses
@@ -27,64 +22,6 @@ pub(super) fn probe_ok(command: &str) -> Option<()> {
     match careerbrew_vault::cli::editor_argv(command) {
         Ok(argv) if argv.is_empty() => None,
         _ => Some(()),
-    }
-}
-
-/// `type(e).__name__` for an `OSError` from `subprocess.run`.
-fn os_error_class(error: &std::io::Error) -> &'static str {
-    match error.raw_os_error() {
-        Some(1 | 13) => "PermissionError",
-        Some(2) => "FileNotFoundError",
-        Some(20) => "NotADirectoryError",
-        Some(21) => "IsADirectoryError",
-        _ => "OSError",
-    }
-}
-
-/// `gate.run_verify(command)`: (passed, why). Its output goes nowhere.
-pub(super) fn probe(command: &str) -> (bool, String) {
-    let Ok(argv) = careerbrew_vault::cli::editor_argv(command) else {
-        return (false, "could not start (ValueError)".to_owned());
-    };
-    let Some((program, rest)) = argv.split_first() else {
-        return (false, "could not start (IndexError)".to_owned());
-    };
-    let child = Command::new(program)
-        .args(rest)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
-    let mut child = match child {
-        Ok(child) => child,
-        Err(error) => {
-            return (
-                false,
-                format!("could not start ({})", os_error_class(&error)),
-            )
-        }
-    };
-    let deadline = Instant::now() + Duration::from_secs(VERIFY_SECONDS);
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break None;
-            }
-        }
-    };
-    match status {
-        None => (false, format!("timed out after {VERIFY_SECONDS} s")),
-        Some(status) if status.success() => (true, String::new()),
-        Some(status) => {
-            let code = status
-                .code()
-                .unwrap_or_else(|| -status.signal().unwrap_or(1));
-            (false, format!("exit {code}"))
-        }
     }
 }
 

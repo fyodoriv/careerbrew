@@ -37,10 +37,13 @@ MENTIONS = {
     ("src/careerbrew/indie_dashboard.py", "TASKS.md"): "reads the TASKS.md of each personal project's own repo (US-119), never this repo's",
     ("tests/e2e/us-119-indie-dashboard.sh", "TASKS.md"): "writes a TASKS.md into its own scratch repos; it never reads this repo's",
     ("web/e2e/indie-board.ts", "TASKS.md"): "a synthetic board's source label; no file is read",
+    (".github/workflows/public-readiness.yml", "RECURRING.md"): "the PR path filter selects the docs checks outside the gate cache",
+    (".github/workflows/public-readiness.yml", "docs/learnings"): "the name of the learnings step in CHECK_STEPS",
     (".github/workflows/ci.yml", "docs/learnings"): "the step names `docs learnings` in a CHECK_STEPS list, not the folder",
 }
 # Walks over the whole repo in code that some excluding step runs, each checked by hand.
 WALKS = {
+    "scripts/catalog-successor.py": "counts Python files under src/careerbrew only",
     "tests/e2e/us-01-setup.sh": "copies the repo, then runs scripts/setup.sh and doctor.sh in the copy; those scripts are in this test's grep",
     "tests/e2e/us-26-sources.sh": "copies knowledge/, config/, and scripts/: none holds a left-out path",
     "tests/e2e/us-40-corporate-rehearsal.sh": "bundles the committed main branch (never in any cache key) and reads only its push remote and checkup state",
