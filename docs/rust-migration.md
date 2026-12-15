@@ -3436,6 +3436,36 @@ records. This does not retire Python or change the route list.
   trace file, so two steps' traces never mix; the name tells a reader
   nothing about which step wrote a trace.
 
+#### Checklist facts from the shared web view (#300, 2026-12-14)
+
+- **Hypothesis**: The native `checklist` command can print the done marks
+  from the native `/api/checklist` view (rust-29d) instead of keeping its own
+  readers. At 52790a85a it serves only a data folder with none of the files
+  its steps read, so 0 of the 5 file-based marks (work tool, watcher, task,
+  goal, inbox) are read natively.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test
+  step_rust24 checklist` on hosted CI. Compare stdout, exit code, files and
+  events with Python for a fresh folder, a goal file, every step done, a
+  partly done folder, and two shapes left to Python.
+- **Success**: 5/5 file-based marks are read natively with 100% parity in
+  every served case; the two left-to-Python shapes refuse (exit 64) with no
+  output and no event.
+- **Pivot**: At 1 mismatch, keep that file's shape on Python (the old
+  "no file exists" rule) and fix the shared view first, since the web app
+  reads the same code.
+- **Anchor**: [the rust-29d `/api/checklist` view and its parity cases
+  (2026)](https://github.com/fyodoriv/careerbrew/blob/52790a85a/crates/web/src/work_views.rs);
+  Munafò et al. 2017, doi:10.1038/s41562-016-0021 (pre-registration).
+
+The CLI handler in `crates/cbcli/src/steps/rust24.rs` calls
+`careerbrew_web::work_views::get(.., "/api/checklist")` and prints its
+answer as `cmd_checklist` does. It keeps the rust-24 clock and redaction
+checks. It adds no reader of its own, so the web view and the CLI cannot
+drift apart. A shape the view leaves to Python (a plugin, a YAML date in a
+goal, a task in the old one-`link` form, a file the vault cannot read)
+refuses before any write. Production routes are unchanged:
+`checklist` was already routed native.
+
 ### rust-25: Replace the HTTP server behind the unchanged UI
 
 - **Depends on:** `rust-03`, `rust-04`, `rust-14`, `rust-16`, `rust-17`,
