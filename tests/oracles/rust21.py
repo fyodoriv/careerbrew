@@ -5,7 +5,7 @@ real `teacher`, `goals`, `tutor.mistakes` and `tutor.cards` code. Three seams
 stand in for steps that are not merged yet, with synthetic providers that the
 Rust component mirrors exactly:
 
-- the exercise runner (`exercises.run`, `exercises.grade`, rust-22) reads
+- the exercise runner and readability checks (rust-22) read
   `tests/fixtures/rust21/runner.json`, keyed by the submitted code;
 - interview loops (`interview.loop_for`, rust-19) read
   `tests/fixtures/rust21/loops.json`;
@@ -45,15 +45,15 @@ FIX = ROOT / "tests" / "fixtures" / "rust21"
 NOW = "2026-10-19T13:00:00+00:00"
 FUTURE = "2099-01-01T00:00:00+00:00"
 RUNNER = json.loads((FIX / "runner.json").read_text(encoding="utf-8"))["outcomes"]
-LOOPS = json.loads((FIX / "loops.json").read_text(encoding="utf-8"))["loops"]
+LOOPS = json.loads((FIX / "loops.json").read_text(encoding="utf-8"))
 
 # Fixed vectors never use random FSRS interval fuzzing (as in rust-20). These
 # replacements have process scope only in this oracle invocation.
 cards.Scheduler = lambda: fsrs.Scheduler(enable_fuzzing=False)
 engine.Scheduler = lambda: fsrs.Scheduler(enable_fuzzing=False)
 exercises.run = lambda ex, code, with_scale=True: json.loads(json.dumps(RUNNER[code]["outcome"]))
-exercises.grade = lambda ex, code, outcome: json.loads(json.dumps(RUNNER[code]["grade"]))
-interview.loop_for = lambda company, seniority=3: {"loop": [{"id": step} for step in LOOPS.get(company, [])]}
+exercises._readability = lambda code: list(RUNNER[code]["style"])
+interview.loop_for = lambda company, seniority=3: {"loop": [{"id": step} for step in LOOPS["loops"].get(company, [])], "uncovered": LOOPS["uncovered"].get(company, [])}
 goals.replan = lambda: {"synthetic": "replan"}
 
 
@@ -164,6 +164,9 @@ def _goals_queue(base: Path) -> dict[str, Any]:
     bad_by = _error(lambda: goals.set_long_term([{"text": "x", "by": "soon"}]))
     store.write_yaml(paths.sub("goals.yaml"), {"upcoming": {"id": "legacy", "kind": "learn", "title": "Legacy", "date": "2026-12-01", "minutes_per_day": 40}})
     legacy = goals.load()
+    later = goals.set_or_queue({"title": "Later", "date": "2027-01-01"})
+    edit = goals.set_or_queue({"title": "Later", "minutes_per_day": 30})
+    nearer = goals.set_or_queue({"title": "Nearer", "date": "2026-11-15"})
     many = goals.set_queue([{"title": f"Goal {n}", "date": f"2026-11-{n + 1:02d}"} for n in range(22)])
     for n in range(21):
         goals.remove(f"goal-{n}")
@@ -195,6 +198,7 @@ def _goals_queue(base: Path) -> dict[str, Any]:
         "long_term": long_term,
         "bad_by": bad_by,
         "legacy": legacy,
+        "queue_changes": [later, edit, nearer],
         "many_upcoming": many["upcoming"]["id"],
         "history": [[row["id"], row["replaced_at"]] for row in history],
         "history_count": len(history),
