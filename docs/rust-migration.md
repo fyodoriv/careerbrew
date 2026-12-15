@@ -4626,6 +4626,17 @@ with a redaction input. `day.start` stays in the narrow row: the plain day
 start (the plan, the shell preflight, the sign-in probe and the morning
 handoff) and `--fix` still run in Python.
 
+**`day.start --update-only` refresh stamp (2026-12-13, #477).** A successful
+refresh writes the encrypted `work/update-success.json` (Unix seconds from the shared calendar clock,
+checkout heads, and agent client roots) under an exclusive lock on the data
+root. Both Python and `rust28b_start.rs` skip fetches and repairs when the
+stamp is under 30 minutes old and every checkout is still clean and at the
+recorded head (`--force` refreshes anyway; `--force` without `--update-only`
+is refused with exit 2). The launcher routes every `--update-only` and
+`--force` call to Python so all callers share one stamp owner. Adding
+`--force` to `day.start` makes `actions-reference-refresh-v21.json` and
+`http-reference-refresh-v21.json` the successor to merge-train-v20 (276 actions).
+
 **rust-28b, `day.start --fix` (2026-12-02, #452).** The GitHub connector
 repair now runs in Rust when it changes nothing
 (`crates/cbcli/src/steps/rust28b_fix.rs`, cases in
