@@ -4359,20 +4359,7 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
         latest = {row["bet"]: row for row in rows}
         out = []
         for ident, b in sorted(indie.bets().items()):
-            reading = latest.get(ident, {})
-            day = str(reading.get("at", ""))[:10]
-            out.append(
-                {
-                    "bet": ident,
-                    "state": b["state"],
-                    "kind": b.get("kind", ""),
-                    "lacks": indie.ready(b),
-                    "held": indie.held(ident, b, rows),
-                    "early_readings": sum(1 for r in rows if r["bet"] == ident and not r.get("baseline") and r["at"][:10] < b.get("first_reading", "")),
-                    "metric_status": reading.get("status", "no-data"),
-                    "last_read_day": day if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", day) else None,
-                }
-            )
+            out.append(indie.bet_row(ident, b, rows, latest.get(ident, {})))
         if a.json:
             print(json.dumps({"bets": out}))
             return 0

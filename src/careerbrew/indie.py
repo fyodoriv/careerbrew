@@ -332,6 +332,21 @@ def reading_due(b: dict[str, Any], day: date) -> bool:
     return not b.get("first_reading") or day.isoformat() >= b["first_reading"]
 
 
+def bet_row(ident: str, b: dict[str, Any], rows: list[dict[str, Any]], latest: dict[str, Any]) -> dict[str, Any]:
+    """Show the latest reading day and status without exposing the measured value."""
+    day = str(latest.get("at", ""))[:10]
+    return {
+        "bet": ident,
+        "state": b["state"],
+        "kind": b.get("kind", ""),
+        "lacks": ready(b),
+        "held": held(ident, b, rows),
+        "early_readings": sum(1 for r in rows if r["bet"] == ident and not r.get("baseline") and r["at"][:10] < b.get("first_reading", "")),
+        "metric_status": latest.get("status", "no-data"),
+        "last_read_day": day if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", day) else None,
+    }
+
+
 def measure(ident: str, value: float | None = None, baseline: bool = False) -> dict[str, Any]:
     """Record one reading of the bet's metric: the given value, or the last line its `measure` command prints (run in the repo, no shell).
     A `baseline` reading is the one `decide activate` takes before the bet starts."""
