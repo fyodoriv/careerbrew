@@ -366,11 +366,12 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: job helper
 - **As** an employee, **I want** a paste-ready LinkedIn Experience description of my results, **so that** my profile shows impact without anything confidential.
 - **Acceptance criteria**:
-  - Given evidence, when I run `work linkedin --show`, then impact-first bullets under 2,000 characters appear, scrubbed of terms, ids, links, and paths, plus a list of suspect words to review.
+  - Given evidence, when I run `work linkedin --show` in my terminal or the web app (or a policy sets `agent_may_read_business: true`), then impact-first bullets under 2,000 characters appear, scrubbed of terms, ids, links, and paths, plus a list of suspect words to review; on an agent's pipe it prints counts only.
+  - Given equal-score results, when I run it, then the newest results win; and my `--role` keeps its words (scrubbed, never put in past tense).
   - Given a policy with `public_metrics: false`, when I run it, then no digit or number word stays in the block or in the proof pack.
 - **Metric**: runs blocked by the final leak check. **Target**: 0.
 - **Skill**: `skills/careerbrew-linkedin-profile`
-- **Web views**: none
+- **Web views**: none (the owner runs it in the Actions view or their terminal; there is no LinkedIn screen)
 
 | Case | Test | Log event |
 |---|---|---|

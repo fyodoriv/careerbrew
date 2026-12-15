@@ -262,6 +262,21 @@ pub fn clean(
     Ok(format!("{head}{}.", chars.as_str()))
 }
 
+/// `_role(text, terms, public_metrics)`: scrubbed as public text, never put in past tense.
+pub fn role(text: &str, terms: &[String], public_metrics: bool) -> Result<String> {
+    let trimmed = py::strip(text);
+    let mut clean = if trimmed.is_empty() {
+        String::new()
+    } else {
+        scrub::scrub_public(&Rules::python(), trimmed, terms, scrub::REPLACEMENT)
+            .map_err(privacy)?
+    };
+    if !clean.is_empty() && !public_metrics {
+        clean = no_numbers(&clean);
+    }
+    Ok(py::strip_chars(&Re::new(r"\s+", false).sub(&clean, " "), " .-:").to_owned())
+}
+
 /// `_rank(item)`: (negated score, 0, at).
 pub fn rank(item: &Value) -> (i64, i64, String) {
     let score = item
@@ -314,7 +329,7 @@ pub fn build(role: &str, max_bullets: usize, since: Option<&str>) -> Result<Bloc
 /// it gets the intro and returns the text `models.complete` gives (the
 /// intro itself when no model answers).
 pub fn compose(
-    role: &str,
+    role_text: &str,
     max_bullets: usize,
     since: Option<&str>,
     polish: &mut dyn FnMut(&str) -> Result<String>,
@@ -336,8 +351,15 @@ pub fn compose(
             repo.rsplit('/').next().unwrap_or("").to_owned()
         })
         .collect();
+    // `_ranked`: newest first on equal scores (both sorts are stable; `rank`
+    // keeps its `(score, 0, at)` shape for the rust-18 oracle, so ties sort
+    // on the score part only).
     let mut sorted = items.clone();
-    sorted.sort_by_key(rank);
+    sorted.sort_by_key(|a| std::cmp::Reverse(crate::text_of(a.get("at"))));
+    sorted.sort_by_key(|item| {
+        let (score, zero, _) = rank(item);
+        (score, zero)
+    });
     let mut picked: Vec<String> = Vec::new();
     let mut seen = BTreeSet::new();
     for it in &sorted {
@@ -385,18 +407,20 @@ pub fn compose(
     } else {
         focus
     };
-    let role = py::strip(role);
-    let lead = if role.is_empty() {
-        String::new()
-    } else {
-        format!("{role}. ")
-    };
-    let mut intro = format!("{lead}Focused on {focus}.");
-    let polished = polish(&intro)?;
+    let lead = role(role_text, &terms, public_metrics)?;
+    let focus_line = format!("Focused on {focus}.");
+    let polished = polish(&focus_line)?;
     let cleaned = clean(&polished, &repos, &terms, public_metrics)?;
-    if !cleaned.is_empty() {
-        intro = cleaned;
-    }
+    let focus_line = if cleaned.is_empty() {
+        focus_line
+    } else {
+        cleaned
+    };
+    let intro = if lead.is_empty() {
+        focus_line
+    } else {
+        format!("{lead}. {focus_line}")
+    };
     let mut text = joined(&intro, &picked);
     while py::len(&text) > LIMIT && !picked.is_empty() {
         picked.pop();

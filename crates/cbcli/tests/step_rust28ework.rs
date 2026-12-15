@@ -346,10 +346,79 @@ fn work_linkedin_with_a_model_that_answers() {
         seen.events
     );
     assert!(
-        seen.stdout.contains("synthetic billing tools"),
-        "{}",
-        seen.stdout
+        seen.files
+            .iter()
+            .any(|f| f.contains("synthetic billing tools")),
+        "{:?}",
+        seen.files
     );
+    assert_same_tty(
+        &h,
+        &["work", "linkedin", "--show"],
+        "model answers on a terminal",
+    );
+}
+
+/// Eight equal-score rows from 2019 to 2026, one with a CamelCase suspect.
+const TIED: (&str, &str) = (
+    "work/evidence.jsonl",
+    concat!(
+        "{\"at\": \"2019-06-01\", \"id\": \"t1\", \"kind\": \"note\", \"tags\": [\"impact\"], \"title\": \"Shipped the alpha rollout\"}\n",
+        "{\"at\": \"2020-06-01\", \"id\": \"t2\", \"kind\": \"note\", \"tags\": [\"impact\"], \"title\": \"Shipped the bravo rollout\"}\n",
+        "{\"at\": \"2021-06-01\", \"id\": \"t3\", \"kind\": \"note\", \"tags\": [\"impact\"], \"title\": \"Shipped the charlie rollout\"}\n",
+        "{\"at\": \"2022-06-01\", \"id\": \"t4\", \"kind\": \"note\", \"tags\": [\"impact\"], \"title\": \"Shipped the delta rollout\"}\n",
+        "{\"at\": \"2023-06-01\", \"id\": \"t5\", \"kind\": \"note\", \"tags\": [\"impact\"], \"title\": \"Shipped the echo rollout\"}\n",
+        "{\"at\": \"2024-06-01\", \"id\": \"t6\", \"kind\": \"note\", \"tags\": [\"impact\"], \"title\": \"Shipped the foxtrot rollout\"}\n",
+        "{\"at\": \"2025-06-01\", \"id\": \"t7\", \"kind\": \"note\", \"tags\": [\"impact\"], \"title\": \"Shipped the ZorblaxGateway golf rollout\"}\n",
+        "{\"at\": \"2026-06-01\", \"id\": \"t8\", \"kind\": \"note\", \"tags\": [\"impact\"], \"title\": \"Shipped the hotel rollout\"}\n",
+    ),
+);
+
+/// #788, #789, #790: a pipe gets counts only, a terminal gets the suspect
+/// words and the block; equal scores keep the newest rows; the role keeps
+/// its words.
+#[test]
+fn work_linkedin_gate_ties_and_role() {
+    strict(NOW);
+    let h = with(
+        home("rust28m-linkedin-ties", &[ZONE, PLAIN, TIED]),
+        &[LLM_OFF],
+    );
+    let piped = observe(&h, &["work", "linkedin", "--show"], &Side::Python);
+    assert!(
+        !piped.stdout.contains("ZorblaxGateway") && !piped.stdout.contains("hotel"),
+        "{}",
+        piped.stdout
+    );
+    assert_same(&h, &["work", "linkedin", "--show"], true, "pipe hides text");
+    let tty = observe_tty(&h, &["work", "linkedin", "--show"], &Side::Python);
+    assert!(
+        tty.stdout.contains("ZorblaxGateway")
+            && tty.stdout.contains("hotel")
+            && tty.stdout.contains("golf")
+            && !tty.stdout.contains("alpha")
+            && !tty.stdout.contains("bravo"),
+        "{}",
+        tty.stdout
+    );
+    assert_same_tty(&h, &["work", "linkedin", "--show"], "terminal shows newest");
+    for role in [
+        "Lead Engineer, Platform",
+        "Support Engineer",
+        "Design Lead, Payments",
+    ] {
+        let seen = observe_tty(
+            &h,
+            &["work", "linkedin", "--role", role, "--show"],
+            &Side::Native,
+        );
+        assert!(
+            seen.stdout.contains(&format!("{role}. Focused on impact.")),
+            "{role}: {}",
+            seen.stdout
+        );
+        assert_same_tty(&h, &["work", "linkedin", "--role", role, "--show"], role);
+    }
 }
 
 /// Two saved projects with fixed identities (#452).
