@@ -1,23 +1,34 @@
 //! rust-28: the usual `work collect` run (`cmd_work_collect` with
 //! `evidence.collect`, `memory_sync.sync_out`, `runs.work_collect` and
-//! `report.finish`). Served in a plain-text or sealed home with no plugin.
+//! `report.finish`). Served in a plain-text or sealed home.
 //! Its sources are the maps of `work/sources.yaml` and then
 //! `work/connectors.yaml`: `kind: gh` and `kind: git` run as `collect_gh`
 //! and `collect_git` do (with the `store.cached` entry), a `kind: command`
-//! source records the error `collect_command` raises with no plugin
-//! installed, and kinds `collect` skips are skipped. The work feed's own
-//! evidence rows (`feed.evidence_items`) come after them. The rows go
-//! through `store.upsert_jsonl` (the vault store's port of it), a failing or
-//! missing tool is a source error, and the project memory notes are written
-//! (or removed) by `careerbrew_memory::memory_sync::sync_out`. The run ends
-//! with the run page (or, with `run_pages` off, the evidence, source error
-//! and project memory lines). Every printed line, source error and summary
-//! field goes through `privacy.redact` with the terms of
-//! `sensitive-terms.txt` and `profile.yaml`, as Python's do.
+//! source records the error `collect_command` raises for a user source with
+//! no plugin of that name, and kinds `collect` skips are skipped. The work
+//! feed's own evidence rows (`feed.evidence_items`) come after them. The
+//! rows go through `store.upsert_jsonl` (the vault store's port of it), a
+//! failing or missing tool is a source error, and the project memory notes
+//! are written (or removed) by `careerbrew_memory::memory_sync::sync_out`.
+//! The run ends with the run page (or, with `run_pages` off, the evidence,
+//! source error and project memory lines). Every printed line, source error
+//! and summary field goes through `privacy.redact` with the terms of
+//! `sensitive-terms.txt`, `profile.yaml` and the installed plugins' terms
+//! files, as Python's do.
 //!
-//! It refuses (exit 64, Python runs it) for a connector source (it needs an
-//! HTTPS client and the keychain, 1Password and OAuth secret readers, which
-//! this binary does not have), an installed plugin (its sources, policy and
+//! rust-29a: a home with installed company plugins is served too
+//! (`careerbrew_setup::redaction`): each plugin's `evidence_sources` files
+//! add their `gh` and `git` sources after the user's, with the plugin's
+//! `origin` on each row, and a plugin policy with `agent_may_read_business`
+//! lets business text show as a terminal does (`cli.may_show_business`).
+//!
+//! A connector source (`github`, `jira`, `slack`, `gdocs`, `zoom`, `outlook`,
+//! `pagerduty`) runs as `connectors.run` does since rust-29b
+//! (`rust29b_connectors`); Slack and PagerDuty only with no feed rules or
+//! feed marks, and a team roster that reads cleanly.
+//!
+//! It refuses (exit 64, Python runs it) for a connector step that module
+//! refuses (an `outlook` device sign-in among them), an installed plugin (its sources, policy and
 //! `command` runs), a tool answer that is not UTF-8 or not JSON Python
 //! reads, and a stored row or input Python raises on before any write, or
 //! could compare or write back another way.
@@ -25,6 +36,7 @@ use super::rust14::{get, read_yaml};
 use super::rust16::pin_clock;
 use super::rust28b2::absent;
 use super::rust28c::{emit, F};
+use super::rust29b_connectors::Ev;
 use super::unowned::{summaries, Summary};
 use super::Ctx;
 use crate::registry::Json;
@@ -89,7 +101,7 @@ const WORD_TAGS: &[(&str, &str)] = &[
 const NOTE_DAYS: i64 = 7;
 
 /// `evidence.tags_for`.
-fn tags_for(title: &str) -> Vec<String> {
+pub(super) fn tags_for(title: &str) -> Vec<String> {
     let low = title.to_lowercase();
     let head = low
         .split(':')
@@ -129,7 +141,7 @@ fn py_space(c: char) -> bool {
 }
 
 /// What `subprocess.run(..., text=True)` reads: `\r\n` and `\r` become `\n`.
-fn universal(text: &str) -> String {
+pub(super) fn universal(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
@@ -167,7 +179,6 @@ pub(super) fn own_inputs_ok(ctx: &Ctx) -> bool {
     if !super::rust14::event_version_ok()
         || !super::rust14::pinned_clock_ok()
         || !super::rust14::zone_ok(&ctx.root)
-        || !absent(&ctx.root.join("plugins.lock.json"))
     {
         return false;
     }
@@ -191,6 +202,7 @@ pub(super) fn own_inputs_ok(ctx: &Ctx) -> bool {
 
 /// One `gh` source: its `--author`, `--limit` and `GH_HOST` values.
 struct Source {
+    origin: String,
     author: String,
     limit: String,
     host: Option<String>,
@@ -198,6 +210,7 @@ struct Source {
 
 /// One `git` source: `str(repo)`, `repo.name` and its author emails.
 struct GitSource {
+    origin: String,
     repo: String,
     name: String,
     authors: Vec<String>,
@@ -208,9 +221,11 @@ enum Want {
     Gh(Source),
     Git(GitSource),
     Command,
+    /// A connector (rust-29b): its kind and its map.
+    Connector(String, Canon),
 }
 
-fn source(item: &Canon) -> Option<Source> {
+fn source(item: &Canon, origin: &str) -> Option<Source> {
     let author = match get(item, "author") {
         None => "@me".to_owned(),
         Some(Canon::Str(text)) => text.clone(),
@@ -235,6 +250,7 @@ fn source(item: &Canon) -> Option<Source> {
         return None;
     }
     Some(Source {
+        origin: origin.to_owned(),
         author,
         limit,
         host,
@@ -244,7 +260,7 @@ fn source(item: &Canon) -> Option<Source> {
 /// `Path(src["path"]).expanduser()` and `src.get("authors") or []`; None
 /// for a path `pathlib` would print another way or authors that are not a
 /// list of strings.
-fn git_source(item: &Canon) -> Option<GitSource> {
+fn git_source(item: &Canon, origin: &str) -> Option<GitSource> {
     let Some(Canon::Str(raw)) = get(item, "path") else {
         return None;
     };
@@ -276,6 +292,7 @@ fn git_source(item: &Canon) -> Option<GitSource> {
         Some(_) => return None,
     };
     Some(GitSource {
+        origin: origin.to_owned(),
         repo,
         name,
         authors,
@@ -283,7 +300,7 @@ fn git_source(item: &Canon) -> Option<GitSource> {
 }
 
 /// True when a JSON value holds a number Python reads as a float.
-fn json_float(value: &Value) -> bool {
+pub(super) fn json_float(value: &Value) -> bool {
     match value {
         Value::Number(n) => {
             let text = n.to_string();
@@ -303,7 +320,7 @@ fn canon_of(value: &Value) -> Option<Canon> {
 }
 
 /// `f"{value}"` of a JSON value; None for one this port does not spell.
-fn py_format(value: &Value) -> Option<String> {
+pub(super) fn py_format(value: &Value) -> Option<String> {
     match value {
         Value::String(text) => Some(text.clone()),
         Value::Number(_) if !json_float(value) => Some(value.to_string()),
@@ -315,12 +332,12 @@ fn py_format(value: &Value) -> Option<String> {
 }
 
 /// `str(KeyError(key))`, the text Python records for a missing field.
-fn key_error(key: &str) -> String {
+pub(super) fn key_error(key: &str) -> String {
     format!("'{key}'")
 }
 
 /// The spawn error Python records for a tool that is not on `PATH`.
-fn spawn_error(tool: &str, error: &std::io::Error) -> Option<String> {
+pub(super) fn spawn_error(tool: &str, error: &std::io::Error) -> Option<String> {
     (error.kind() == std::io::ErrorKind::NotFound)
         .then(|| format!("[Errno 2] No such file or directory: '{tool}'"))
 }
@@ -410,7 +427,7 @@ fn collect_gh(src: &Source) -> Option<Result<Vec<Canon>, String>> {
             ("state", state),
             ("draft", Canon::Bool(draft)),
             ("tags", Canon::List(tags)),
-            ("origin", Canon::Str("user".to_owned())),
+            ("origin", Canon::Str(src.origin.clone())),
         ];
         rows.push(map(pairs));
     }
@@ -616,7 +633,7 @@ fn collect_git(
         };
         let tags = tags_for(&title).into_iter().map(Canon::Str).collect();
         set(&mut pairs, "tags", Canon::List(tags));
-        set(&mut pairs, "origin", Canon::Str("user".to_owned()));
+        set(&mut pairs, "origin", Canon::Str(src.origin.clone()));
         rows.push(Canon::Map(pairs));
     }
     Some(Ok(rows))
@@ -1007,6 +1024,39 @@ fn memory_inputs_ok(
     Some(())
 }
 
+/// The plugin part of `evidence.sources_list()`: each `evidence_sources`
+/// file's `sources` then `connectors`, with the plugin's origin. None for a
+/// file Python reads another way or raises on.
+fn plugin_sources(
+    store: &careerbrew_vault::store::Store<'_>,
+    plugins: &[careerbrew_setup::plugins::Installed],
+) -> Option<Vec<(String, Canon)>> {
+    let mut out = Vec::new();
+    for (origin, path) in
+        careerbrew_setup::redaction::plugin_resources(plugins, "evidence_sources")?
+    {
+        let text = store.read_text(&path, None, true).ok()??;
+        if odd_text(&text) {
+            return None;
+        }
+        let data = match store.read_yaml(&path, Canon::Map(Vec::new()), true).ok()? {
+            Canon::Null => continue,
+            data @ Canon::Map(_) => data,
+            _ => return None,
+        };
+        for key in ["sources", "connectors"] {
+            match get(&data, key) {
+                None => {}
+                Some(Canon::List(items)) => {
+                    out.extend(items.iter().map(|item| (origin.clone(), item.clone())));
+                }
+                Some(_) => return None,
+            }
+        }
+    }
+    Some(out)
+}
+
 /// The usual `work collect`; None refuses.
 pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
@@ -1019,24 +1069,38 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     if store.encryption_enabled() && !context.key_file.is_file() {
         return None;
     }
-    if !absent(&root.join("plugins.lock.json")) {
+    // `plugins.resources("evidence_sources")` reads the base folder first.
+    if !absent(
+        &super::unowned::repo_root()?
+            .join("knowledge")
+            .join("evidence_sources"),
+    ) {
         return None;
     }
-    let terms = careerbrew_career::linkedin::sensitive_terms().ok()?;
-    // `evidence.sources_list`: the sources, then the connectors, both "user".
-    let mut items: Vec<Canon> = Vec::new();
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let terms = careerbrew_setup::redaction::sensitive_terms(root, &plugins)?;
+    // `evidence.sources_list`: the sources, then the connectors, both
+    // "user", then each plugin's evidence files with its origin.
+    let mut items: Vec<(String, Canon)> = Vec::new();
     for (rel, key) in [
         ("work/sources.yaml", "sources"),
         ("work/connectors.yaml", "connectors"),
     ] {
         match get(&read_yaml(root, rel)?, key) {
             None => {}
-            Some(Canon::List(list)) => items.extend(list.iter().cloned()),
+            Some(Canon::List(list)) => {
+                items.extend(list.iter().map(|item| ("user".to_owned(), item.clone())));
+            }
             Some(_) => return None,
         }
     }
+    items.extend(plugin_sources(&store, &plugins)?);
+    // `collect_command` looks the origin up by plugin name.
+    let user_plugin = plugins
+        .iter()
+        .any(|p| p.entry.get("name").and_then(|n| n.as_str()) == Some("user"));
     let mut wanted = Vec::new();
-    for item in &items {
+    for (origin, item) in &items {
         if !matches!(item, Canon::Map(_)) {
             return None;
         }
@@ -1044,15 +1108,40 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
             return None;
         };
         match kind.as_str() {
-            "gh" => wanted.push(Want::Gh(source(item)?)),
-            "git" => wanted.push(Want::Git(git_source(item)?)),
-            // `collect_command` with no plugin installed: the user's own
-            // source names no plugin that may run commands.
-            "command" => wanted.push(Want::Command),
+            "gh" => wanted.push(Want::Gh(source(item, origin)?)),
+            "git" => wanted.push(Want::Git(git_source(item, origin)?)),
+            // `collect_command` for a user source: no plugin of that name
+            // may run commands. A plugin's own command source goes to Python.
+            "command" if origin == "user" && !user_plugin => wanted.push(Want::Command),
+            other if super::rust29b_connectors::KINDS.contains(&other) => {
+                wanted.push(Want::Connector(other.to_owned(), item.clone()));
+            }
             other if RUN_KINDS.contains(&other) => return None,
             _ => {}
         }
     }
+    // Slack recognition and PagerDuty evidence pass the work feed's rules,
+    // marks and team roster; the port knows only the built-in rules. A
+    // roster only turns a `noise` triage into `fyi`, which neither the
+    // personal flag nor the evidence (always `mine`) reads, so a roster
+    // that `team.load` reads cleanly changes nothing.
+    let feed_judged = wanted.iter().any(
+        |want| matches!(want, Want::Connector(kind, _) if kind == "slack" || kind == "pagerduty"),
+    );
+    if feed_judged && (!absent(&root.join("work/feed-rules.yaml")) || !team_reads(root)) {
+        return None;
+    }
+    // The connector state only when a connector runs: a fixtures folder
+    // named in an odd form must not stop a `gh`, `git` or `command` run.
+    let mut conn = if wanted
+        .iter()
+        .any(|want| matches!(want, Want::Connector(..)))
+    {
+        Some(super::rust29b_connectors::Conn::new()?)
+    } else {
+        None
+    };
+    let mut source_events: Vec<Ev> = Vec::new();
     let settings = pin_clock(root)?;
     let settings = match &settings {
         Value::Null => serde_json::Map::new(),
@@ -1066,8 +1155,9 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     };
     let pages = flag("run_pages")?;
     let memory_sync = flag("project_memory_sync")?;
-    // `may_show_business`: a terminal (no plugin policy, no web request here).
-    let allowed = ctx.terminal();
+    // `may_show_business`: a terminal or a plugin policy that lets agents
+    // read business text (no web request here).
+    let allowed = ctx.terminal() || careerbrew_setup::redaction::agent_may_read_business(&plugins)?;
 
     let path = root.join("work").join("evidence.jsonl");
     let have = jsonl_rows(&store, &path)?;
@@ -1075,8 +1165,11 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     if !feed_rows_ok(&feed) {
         return None;
     }
+    if feed_judged && feed.iter().any(|(_, row)| get(row, "marked").is_some()) {
+        return None;
+    }
     let mut found: Vec<Canon> = Vec::new();
-    let mut reasons: Vec<(&'static str, String)> = Vec::new();
+    let mut reasons: Vec<String> = Vec::new();
     let mut cache_writes: Vec<(PathBuf, Vec<Canon>)> = Vec::new();
     let mut cache_dir = false;
     for want in &wanted {
@@ -1093,6 +1186,18 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
                         .to_owned(),
                 ),
             ),
+            Want::Connector(kind, cfg) => {
+                let conn = conn.as_mut()?;
+                let result = conn.run(cfg, kind);
+                source_events.append(&mut conn.events);
+                (
+                    kind.as_str(),
+                    match result {
+                        Ok(rows) => Ok(rows),
+                        Err(fail) => Err(fail.text()?),
+                    },
+                )
+            }
         };
         match result {
             // Personal events never become evidence (issue #72).
@@ -1105,7 +1210,8 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
                     .chars()
                     .take(200)
                     .collect();
-                reasons.push((kind, format!("{kind}: {text}")));
+                reasons.push(format!("{kind}: {text}"));
+                source_events.push(Ev::CollectError(kind.to_owned()));
             }
         }
     }
@@ -1166,12 +1272,25 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
             store.write_json(file, &entry).ok()?;
         }
     }
-    for (kind, _) in &reasons {
-        emit(
-            ctx,
-            "work.collect.error",
-            &[("source_kind", F::S(kind)), ("story", F::S("us-08"))],
-        );
+    // The source events, in the order Python writes them.
+    for event in &source_events {
+        match event {
+            Ev::Missing(kind) => emit(ctx, "secret.missing", &[("source_kind", F::S(kind))]),
+            Ev::Run(kind, items) => emit(
+                ctx,
+                "connector.run",
+                &[
+                    ("items", F::I(*items)),
+                    ("source_kind", F::S(kind)),
+                    ("status", F::S("ok")),
+                ],
+            ),
+            Ev::CollectError(kind) => emit(
+                ctx,
+                "work.collect.error",
+                &[("source_kind", F::S(kind)), ("story", F::S("us-08"))],
+            ),
+        }
     }
     let (added, _replaced) = store.upsert_jsonl(&path, &found, VERSION_FIELDS).ok()?;
     let new = i64::try_from(added).ok()?;
@@ -1218,7 +1337,7 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
         );
     }
     let line = format!("evidence: {new} new, {total} total, {errors} source error(s)");
-    let texts: Vec<String> = reasons.iter().map(|(_, text)| text.clone()).collect();
+    let texts: Vec<String> = reasons.clone();
     let memory_parts = memory_parts(notes, projects, removed);
     let stdout = if pages {
         let page = page(new, total, &texts, &memory_parts, notes, removed);
@@ -1350,8 +1469,23 @@ fn fix_capture(after: &str) -> Option<&str> {
     Some(&after[..end])
 }
 
+/// True when `work/team.yaml` is absent, or `team.load` reads it with no
+/// error: a mapping (or an empty file) whose `team` is missing, null or a
+/// list. Any other form refuses, so Python raises as it does.
+fn team_reads(root: &Path) -> bool {
+    if absent(&root.join("work/team.yaml")) {
+        return true;
+    }
+    read_yaml(root, "work/team.yaml").is_some_and(|data| {
+        matches!(
+            get(&data, "team"),
+            None | Some(Canon::Null | Canon::List(_))
+        )
+    })
+}
+
 /// `str.strip()`.
-fn py_strip(text: &str) -> &str {
+pub(super) fn py_strip(text: &str) -> &str {
     text.trim_matches(py_space)
 }
 

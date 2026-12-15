@@ -10,18 +10,26 @@
 #   scripts/visual-pictures.sh fetch <run-id>           on your machine: write the pictures of that run here
 #   scripts/visual-pictures.sh fetch --log <file>       the same, from a saved `gh run view <run-id> --log`
 #   scripts/visual-pictures.sh print <picture>...       print pictures the way `draw` does (paths from the repo root)
+#   scripts/visual-pictures.sh rows                     after a merge: write the inventory row of each Linux picture
+#                                                       here from its bytes, and remove the row of a picture that is gone
 #   scripts/visual-pictures.sh failures                 after a failed gate part: print each failed visual test's
 #                                                       actual, expected and diff picture and its page text
 set -euo pipefail
 # VISUAL_PICTURES_ROOT: tests point the script at a scratch folder.
 ROOT="${VISUAL_PICTURES_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 SHOTS="web/visual/__screenshots__"
-INVENTORY="docs/proof/public-readiness-binaries.tsv"
+# The public-readiness inventory (surface S7): one row file per non-text file, `<path>.tsv` in this folder.
+INVENTORY="docs/proof/public-readiness-binaries.d"
 # The only paths `fetch` writes. A log is text anyone's run can print, so a path is checked, never trusted.
 PICTURE='^web/visual/__screenshots__/[A-Za-z0-9_-][A-Za-z0-9._-]*\.spec\.ts/[A-Za-z0-9_-][A-Za-z0-9._-]*-(desktop|phone)-linux\.png$'
 
 die() { echo "visual-pictures: $*" >&2; exit 1; }
 sha() { shasum -a 256 "$1" | cut -c1-64; }
+# write_row <picture> <sha256>: the picture's own row file, so two branches never change the same inventory lines.
+write_row() {
+  mkdir -p "$ROOT/$INVENTORY/$(dirname "$1")"
+  printf 'generated\t%s\t%s\n' "$2" "$(dirname "$1" | sed 's|/__screenshots__||')" > "$ROOT/$INVENTORY/$1.tsv"
+}
 
 print_pictures() {
   local path
@@ -123,23 +131,38 @@ fetch() {
     mkdir -p "$ROOT/$(dirname "$path")"
     cp "$tmp/$file.png" "$ROOT/$path"
     n=$((n + 1))
-    # The public-readiness inventory holds one row per non-text file (surface S7).
-    if [ -f "$ROOT/$INVENTORY" ]; then
-      { head -1 "$ROOT/$INVENTORY"
-        { tail -n +2 "$ROOT/$INVENTORY" | awk -F'\t' -v p="$path" '$1 != p'
-          printf '%s\tgenerated\t%s\t%s\n' "$path" "$want" "$(dirname "$path" | sed 's|/__screenshots__||')"
-        } | LC_ALL=C sort
-      } > "$tmp/inventory"
-      cp "$tmp/inventory" "$ROOT/$INVENTORY"
-    fi
+    if [ -d "$ROOT/$INVENTORY" ]; then write_row "$path" "$want"; fi
   done < "$tmp/list"
   echo "visual-pictures: wrote $n picture(s) and their rows in $INVENTORY; open each picture before you commit it"
+}
+
+# After a merge of the main branch: each Linux picture of this checkout gets the row of its bytes, and a row
+# whose picture is gone is removed. It reads no log and draws nothing.
+rows() {
+  local path row n=0 gone=0
+  [ -d "$ROOT/$INVENTORY" ] || die "no inventory folder: $INVENTORY"
+  if [ -d "$ROOT/$SHOTS" ]; then
+    while IFS= read -r path; do
+      [[ "$path" =~ $PICTURE ]] || continue
+      write_row "$path" "$(sha "$ROOT/$path")"
+      n=$((n + 1))
+    done < <(cd "$ROOT" && find "$SHOTS" -type f -name '*-linux.png' | LC_ALL=C sort)
+  fi
+  if [ -d "$ROOT/$INVENTORY/$SHOTS" ]; then
+    while IFS= read -r row; do
+      [ -f "$ROOT/${row%.tsv}" ] && continue
+      rm "$ROOT/$INVENTORY/$row"
+      gone=$((gone + 1))
+    done < <(cd "$ROOT/$INVENTORY" && find "$SHOTS" -type f -name '*.tsv' | LC_ALL=C sort)
+  fi
+  echo "visual-pictures: wrote $n row(s) in $INVENTORY and removed $gone row(s) of pictures that are gone"
 }
 
 case "${1:-}" in
   draw) shift; draw "$@" ;;
   fetch) shift; fetch "$@" ;;
   print) shift; print_pictures "$@" ;;
+  rows) shift; rows ;;
   failures) shift; failures ;;
-  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

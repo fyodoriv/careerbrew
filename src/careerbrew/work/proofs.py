@@ -162,7 +162,7 @@ def build(role: str = "", max_rows: int = MAX_ROWS, since: str | None = None) ->
     repos = {str(e.get("repo", "")).split("/")[-1] for e in items if e.get("repo")} - {r.split("/")[-1] for r in public_repos}
     rows: list[dict[str, Any]] = []
     held = {"text": 0, "links": 0, "tickets": 0}
-    for it in sorted(items, key=linkedin._rank)[:max_rows]:
+    for it in linkedin._ranked(items)[:max_rows]:
         base = str(it.get("title", ""))
         if it.get("impact"):
             base = f"{base}: {it['impact']}"

@@ -9,9 +9,9 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 
 Make this block from work results only if the employer's confidentiality policy allows it; if the user has not said so, ask first. Agent-provider gate: before you read work data with your own tools, follow rule 1 of `careerbrew-best-practices`.
 
-1. `uv run careerbrew work linkedin --role "<title>, <team>" --show`. The block already passed the public leak check.
-2. Read the "review before posting" list aloud. For each suspect word, ask: is it internal? If yes, add it to sensitive terms and re-run.
-3. Offer tone edits only: stronger verbs, one number per bullet if the user has it. Never add codenames, customers, internal tools, or numbers the policy forbids.
+1. `uv run careerbrew work linkedin --role "<title>, <team>" --show` (add `--since <YYYY-MM-DD>` with the quarter's first day when the user asks about this quarter). The block already passed the public leak check, and equal-score results keep the newest first. In the owner's terminal or the web app it prints the block and the suspect list; on an agent's pipe without `agent_may_read_business: true` it prints counts only, so ask the owner to run it in their terminal or the Actions view (or paste the block) before you polish tone.
+2. Read the "review before posting" list aloud (when the gate lets you see it; otherwise the owner reads it). For each suspect word, ask: is it internal? If yes, add it to sensitive terms and re-run.
+3. Offer tone edits only on the bullets: stronger verbs, one number per bullet if the user has it. Keep the `--role` words as given. Never add codenames, customers, internal tools, or numbers the policy forbids.
 4. Remind the user to paste it themselves; careerbrew never posts.
 5. For a private proof pack (each accomplishment with its proof links, plus a suggested headline, about text and bullets): `uv run careerbrew work linkedin --pack --role "<title>"`, then `uv run careerbrew open --report latest`. It keeps public facts only; "held back: internal" items stay out. Plugins add rows with `provides.proofs` (docs/plugins.md, "Proof rows").
 

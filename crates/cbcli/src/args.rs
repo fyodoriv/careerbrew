@@ -3,7 +3,8 @@
 //!
 //! It accepts only forms whose meaning is certain: exact `--flag` names
 //! (no abbreviations, no `--flag=value`), plain decimal numbers, values
-//! that do not start with `-`, and listed choices. Anything else returns
+//! that do not start with `-` (except signed `report list --top` integers),
+//! and listed choices. Anything else returns
 //! `None`, so the command refuses (exit 64) and Python parses it, prints
 //! its own error and exits as before. A refusal is never wrong, only slower.
 use crate::registry::{Json, Registry};
@@ -110,7 +111,7 @@ fn is_number(text: &str) -> bool {
 /// Reads one value of `spec`'s kind, or None for a form argparse could read
 /// differently (or reject).
 fn value_of(spec: &Spec, text: &str) -> Option<Value> {
-    if text.starts_with('-') || text.is_empty() && spec.kind != "text" {
+    if text.is_empty() && spec.kind != "text" {
         return None;
     }
     if let Some(choices) = &spec.choices {
@@ -190,7 +191,12 @@ pub fn parse(reg: &Registry, name: &str, rest: &[String]) -> Option<Parsed> {
                 i += 1;
                 continue;
             }
-            let value = value_of(spec, rest.get(i + 1)?)?;
+            let word = rest.get(i + 1)?;
+            let signed_limit = name == "report.list" && arg == "--top" && spec.kind == "int";
+            if word.starts_with('-') && !signed_limit {
+                return None;
+            }
+            let value = value_of(spec, word)?;
             if spec.many {
                 let Value::Text(text) = value else {
                     return None;

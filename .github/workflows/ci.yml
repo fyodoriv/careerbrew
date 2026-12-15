@@ -15,7 +15,6 @@ name: CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main]
   push:
     branches: [main]
@@ -24,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       cold:
-        description: skip the Playwright cache (re-measure, docs/ci.md "Dependency caches")
+        description: skip dependency caches (re-measure, docs/ci.md "Dependency caches")
         type: boolean
         default: false
 
@@ -32,18 +31,26 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref && format('refs/heads/{0}', github.head_ref) || github.ref }}-${{ github.event_name == 'push' && github.sha || github.event_name == 'schedule' && github.run_id || 'latest' }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
+  readiness:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/public-readiness.yml
+
   linux:
+    needs: readiness
+    if: >-
+      !cancelled() && (github.event_name != 'pull_request' ||
+        (needs.readiness.result == 'success' && needs.readiness.outputs.docs_only == 'false'))
     name: ${{ matrix.part.name }} (ubuntu-24.04)
     strategy:
       fail-fast: false
       matrix:
         part:
           - name: checks
-            steps: docs learnings leaks sources handbook stories secrets tasks format lint types unit registry public-cards card-code web-types web-lint web-unit web-build
+            steps: docs activation-anchors learnings leaks sources handbook stories secrets tasks merges format lint types unit registry public-cards card-code web-types web-lint web-unit web-build
           - name: native
             steps: exercises rust-fmt rust-clippy rust-test rust-inventory rust-policy-io
             rust_group: workspace-rest
@@ -79,7 +86,7 @@ jobs:
       matrix:
         part:
           - name: checks
-            steps: docs learnings leaks sources handbook stories secrets tasks format lint types unit registry public-cards card-code web-types web-lint web-unit web-build
+            steps: docs activation-anchors learnings leaks sources handbook stories secrets tasks merges format lint types unit registry public-cards card-code web-types web-lint web-unit web-build
           - name: native
             steps: exercises rust-fmt rust-clippy rust-test rust-inventory rust-policy-io
           - name: e2e-1
@@ -97,48 +104,37 @@ jobs:
       cold: ${{ inputs.cold == true }}
       gitleaks_sha256: b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
 
-  macos-smoke:
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
-    runs-on: macos-15
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Darwin child and descendant memory accounting
-        run: cargo test --locked -p careerbrew-xtask --test resources
-
-  # The required checks on main (docs/ci.md, "Branch rule on `main`"): one per OS,
-  # green only when every part of that OS passed.
   gate-linux:
-    name: gate (ubuntu-24.04)
-    needs: linux
+    name: local-gate
+    needs: [readiness, linux]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Every part passed
+      - name: Require the selected checks
         env:
+          EVENT: ${{ github.event_name }}
+          READY: ${{ needs.readiness.result }}
+          DOCS: ${{ needs.readiness.outputs.docs_only }}
           RESULT: ${{ needs.linux.result }}
         run: |
-          echo "parts: $RESULT"
+          if [ "$EVENT" = pull_request ]; then
+            [ "$READY" = success ] || exit 1
+            case "$DOCS:$RESULT" in
+              true:skipped|false:success) exit 0 ;;
+              *) exit 1 ;;
+            esac
+          fi
           [ "$RESULT" = success ]
 
   gate-macos:
     name: gate (macos-15)
-    needs: [macos, macos-smoke]
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    needs: macos
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Every part passed
         env:
           FULL: ${{ needs.macos.result }}
-          SMOKE: ${{ needs.macos-smoke.result }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          if [ "$EVENT" = pull_request ]; then
-            [ "$SMOKE" = success ] && [ "$FULL" = skipped ]
-          else
-            [ "$FULL" = success ] && [ "$SMOKE" = skipped ]
-          fi
+        run: '[ "$FULL" = success ]'

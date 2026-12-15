@@ -2,3 +2,7 @@
 # Every folder under crates/ is a member, so a new crate edits no shared list (#350).
 members =["xtask", "experiments/hash", "crates/*"]
 resolver = "2"
+
+# The exercise integration tests measure real growth in fresh child processes.
+[profile.test.package.careerbrew-exercises]
+opt-level = 2

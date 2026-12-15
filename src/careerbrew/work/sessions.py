@@ -42,6 +42,7 @@ from .. import config, events, paths, store
 STORY = "US-107"
 ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")  # the loop id rule (`day loop add --id`)
 STATES = ("live", "stale", "ended")
+PR_STATES = ("ready", "merged", "none")
 HANDOFF_SECTION = "projects"
 WRAP_NOTE = "Finish the current step, save work, update drafts, write the project handoff, then report. Do not start a new step. Keep the session running until the main session reads your report."
 CONTRACT = (
@@ -244,6 +245,8 @@ def open_session(project: str, ident: str = "") -> dict[str, Any]:
         before, loop_before = repr(st), repr(loop_state)
         today = _today()
         record, all_projects, migrated = projects.session_record(project)
+        if projects.status_fields(record)["status"] == "inactive":
+            raise SessionError("this project is inactive; resume it with careerbrew work project activate <name> (or careerbrew work project unarchive <name>)")
         incarnation = record["incarnation_id"]
         if sum(row.get("incarnation_id") == incarnation for row in all_projects.values()) != 1:
             raise SessionError("saved project identity is ambiguous; repair the project record before opening a session")
@@ -420,13 +423,28 @@ def ask(session: str, text: str, options: list[str] | None = None, pick: str = "
     return q
 
 
-def write_handoff(target: str, text: str, link: str = "") -> dict[str, Any]:
+def record_pr_state(target: str, pr_state: str) -> None:
+    """Save the host's observation of the session's current PR under the session lock."""
+    if pr_state not in PR_STATES:
+        raise SessionError("expected a PR state of ready, merged, or none")
+    with _changing() as st:
+        s = _must(target, st)
+        if pr_state == "none":
+            s.pop("pr_state", None)
+        else:
+            s["pr_state"] = pr_state
+
+
+def write_handoff(target: str, text: str, link: str = "", *, actual_model: str | None = None, actual_effort: str | None = None) -> dict[str, Any]:
     """The project's end-of-day handoff: one item per project in the day's handoff ("Project sessions"); a new one replaces the last."""
     from ..day import handoff
 
     text = " ".join(str(text or "").split())
     if not text:
         raise SessionError("the handoff is empty: say in one line where the project stands and the next step")
+    if actual_model is not None or actual_effort is not None:
+        if not actual_model or not actual_model.strip() or actual_effort not in config.SESSION_EFFORTS:
+            raise SessionError("provide both --actual-model and --actual-effort from the started session")
     if link and not link.startswith(("https://", "http://")):
         raise SessionError("--link must be a full http(s) URL")
     with _changing() as st:
@@ -434,6 +452,8 @@ def write_handoff(target: str, text: str, link: str = "") -> dict[str, Any]:
         item = handoff.add(HANDOFF_SECTION, f"{s['project']}: {text}", link)
         if s.get("handoff_id") and s["handoff_id"] != item["id"]:
             handoff.done(s["handoff_id"])
+        if actual_model is not None:
+            s["session_start_actual"] = {"model": actual_model.strip(), "effort": actual_effort}
         s.update(handoff=text, handoff_link=link, handoff_id=item["id"])
         stamp = _now()
         if s.get("wrap_requested_at"):
@@ -542,13 +562,25 @@ def listing(include_ended: bool = False) -> list[dict[str, Any]]:
                 "has_handoff": _fresh_handoff(s),
             }
         )
+        if "session_start_actual" in s:
+            out[-1]["session_start_actual"] = s["session_start_actual"]
+        if s.get("pr_state") in ("ready", "merged"):
+            out[-1]["pr_state"] = s["pr_state"]
         out[-1]["attention"] = attention(out[-1])
     return out
 
 
 def public(row: dict[str, Any]) -> dict[str, Any]:
     """A session row without business data: no project, handoff, claimed resource, or event title."""
+    from .. import models
+
+    observed = row.get("session_start_actual")
+    actual = {}
+    if isinstance(observed, dict) and observed.get("effort") in config.SESSION_EFFORTS:
+        model = observed.get("model")
+        actual["session_start_actual"] = {"model": model if model in models.session_models().values() else "(hidden)", "effort": observed["effort"]}
     return {
+        **actual,
         "id": row["id"],
         "project": hashlib.sha256(row["project"].encode()).hexdigest()[:8],
         **{k: row[k] for k in ("day", "started", "ended", "state", "questions", "has_handoff", "wrap_requested_at", "handoff_at", "attention")},
@@ -557,7 +589,7 @@ def public(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-# Shared by /work and /indie (one session per project or bet). Changing one side's session model changes both:
+# Shared by the work-day and indie tracks of /work (one session per project or bet). Changing one side's session model changes both:
 # tests/unit/test_session_parity.py fails when the two plans, contracts or skill blocks drift apart.
 # A session's title emoji says how much it needs the owner, from what careerbrew already records (asks, handoff, claims, agent events).
 ATTENTION = {
@@ -594,6 +626,8 @@ def attention(row: dict[str, Any]) -> str:
     newer = bool(row["handoff_at"] and act["at"] and act["at"] > row["handoff_at"])
     if not row["ended"] and (act["status"] == "running" or row["claims"] or newer):
         return "working"
+    if row.get("pr_state") == "ready":
+        return "soon"
     if row["ended"] or row["has_handoff"]:
         return "done"
     return "soon"

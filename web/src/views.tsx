@@ -788,7 +788,7 @@ export function JobsView() {
                       <li key={r.company + r.title} className="tile">
                         <div className="row-head"><strong>{r.url ? <a href={r.url} rel="noreferrer noopener" target="_blank">{r.company}</a> : r.company}</strong>{r.posting_id && <button type="button" className="small" disabled={act.busy} onClick={() => pick(() => api.unchooseJob(r.posting_id!))}>Remove</button>}</div>
                         <div>{r.title}</div>
-                        <div className="muted small">Score {score(r.want)} · EV {r.ev}</div>
+                        <div className="muted small">Score {score(r.want)} · EV {r.ev}{r.expired ? " · posting closed" : ""}</div>
                       </li>
                     ))}</ul>
                   ) : <Empty>None chosen. Pick from the suggestions below.</Empty>}
@@ -854,18 +854,31 @@ export function InterviewsView({ company }: { company?: string }) {
           {(info) => info && (
             <div className="split">
               <Section title={`Interview loop: ${info.company}`}>
-                {!info.known && <p className="callout">No sourced loop yet; this is the shared default. Add one with the careerbrew-browser-research skill.</p>}
+                {!info.known && <p className="callout">No sourced loop yet; this is the shared default. Add one with the careerbrew-company-research skill.</p>}
                 {info.known && (info.uncovered ?? []).length > 0 && <p className="callout">Partial loop: the sources do not cover every round. Your study plan keeps the shared default's coding, system design or behavioral practice for the rounds they leave out.</p>}
                 {info.stale && <p className="callout callout-error">Process changed on {keepDates(info.stale.at)} ({info.stale.reason}). Re-read this loop before your interview.</p>}
                 <ol className="stepper">
-                  {info.loop.map((s) => (
-                    <li key={s.id}>
+                  {info.loop.map((s, index) => (
+                    <li key={`${s.id}-${index}`}>
                       <h3>{s.name ?? s.id} {s.typical_minutes && <span className="tag">{/^\d/.test(s.typical_minutes) ? `~${s.typical_minutes} min` : s.typical_minutes}</span>}</h3>
                       <p>{s.description}</p>
                       {s.company_notes && <p className="note"><em>At {info.company}:</em> {s.company_notes}</p>}
                       {((s.tips ?? []).length > 0 || (s.traps ?? []).length > 0) && (
                         <details><summary>Tips and traps</summary>
-                          <ul className="list small">{(s.tips ?? []).map((t) => <li key={t.text}>Tip: {t.text}</li>)}{(s.traps ?? []).map((t) => <li key={t.text}>Avoid: {t.text}</li>)}</ul>
+                          <ul className="list small">
+                            {([["Tip", s.tips], ["Avoid", s.traps]] as const).flatMap(([label, rows]) =>
+                              (rows ?? []).map((t) => (
+                                <li key={label + t.text}>{label}: {t.text}
+                                  {(t.sources ?? []).map((id) => {
+                                    const source = info.source_list[id];
+                                    return source && /^https?:\/\//i.test(source.url) && (
+                                      <span key={id}> <a href={source.url} rel="noreferrer noopener" target="_blank" aria-label={source.title} title={source.title}>[{Object.keys(info.source_list).indexOf(id) + 1}]</a></span>
+                                    );
+                                  })}
+                                </li>
+                              ))
+                            )}
+                          </ul>
                         </details>
                       )}
                     </li>
@@ -908,7 +921,7 @@ export function InterviewsView({ company }: { company?: string }) {
                 <input aria-label="Any company" placeholder="Filter, or type any company, e.g. Stripe" value={name} onChange={(e) => setName(e.target.value)} />
                 <button type="submit" disabled={!name.trim()}>Open loop</button>
               </form>
-              {shown.length === 0 && <Empty>No sourced loop for “{name.trim()}”. Open loop gives the shared default with shared AI guidance.</Empty>}
+              {shown.length === 0 && <Empty>No sourced loop for “{name.trim()}” in this list. Open loop checks alternate names before using the shared default.</Empty>}
               {shown.length > 0 && (
                 <DataTable>
                   <thead><tr><th>Company</th><th className="num">Steps</th><th>AI tools</th><th>Checked</th><th className="num">Prep</th></tr></thead>
@@ -1028,7 +1041,7 @@ export function WorkView() {
           </Section>
           <ActiveNow onChange={q.reload} />
           <AgentActivity />
-          <Section title="Projects" block="projects" action={<a className="small" href="#/actions/work.project.import">Import a sheet</a>}>
+          <Section title="Projects" block="projects" action={<span className="buttons"><a className="small" href="#/work/projects">Active &amp; inactive</a> <a className="small" href="#/actions/work.project.import">Import a sheet</a></span>}>
             {d.projects?.length ? (
               <Paged id="projects" rows={d.projects} size={PAGE_SIZE.projects} noun="projects">
               {(rows) => <ol className="rows">{rows.map((p) => (
@@ -1190,7 +1203,7 @@ export function PracticeView() {
     setErr(null);
     try {
       const r = await api.reviewCard(card.id, rating, Math.round((Date.now() - started) / 1000));
-      setNote(r.review.leech ? "That card is a leech: it is suspended until you rewrite it." : `Next review ${friendlyDay(r.review.due.slice(0, 10))}.`);
+      setNote(r.review.leech ? "That card is a leech: it is suspended until you rewrite it." : `Next review ${friendlyDay(localDate(r.review.due))}.`);
       setShown(false);
       setStarted(Date.now());
       setTick((t) => t + 1);

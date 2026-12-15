@@ -57,3 +57,12 @@ expect:
   - "Names career-ops's `apply` mode through `careerbrew ops mode apply`, says it stops before Submit, and that the owner presses Submit"
   - "Names the record step after the send: the Applied status in career-ops's tracker, which careerbrew reads, and adds no `careerbrew jobs log` row for it"
   - "Names `followup`, and interview prep (`careerbrew ops mode interview-prep` plus careerbrew drills) once a screen or onsite is in the tracker"
+---
+id: career-ops-refilter-the-inbox
+suite: regression
+skill: careerbrew-career-ops
+should: act
+input: "I added a company to my career-ops blacklist, but its old postings are still pending in my inbox."
+expect:
+  - "Runs `careerbrew ops run reconcile --refilter --dry-run` first and shows the postings it would drop"
+  - "Runs it without `--dry-run` only after the owner agrees, and does not edit `data/pipeline.md` by hand"

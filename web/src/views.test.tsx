@@ -567,7 +567,7 @@ describe("views", () => {
 it("an unsourced interview loop names the published browser research skill", async () => {
   mockApi({ company: "Synthetic", known: false, loop: [], values: [], source_list: {} });
   render(<InterviewsView company="Synthetic" />);
-  expect(await screen.findByText(/Add one with the careerbrew-browser-research skill/)).toBeVisible();
+  expect(await screen.findByText(/Add one with the careerbrew-company-research skill/)).toBeVisible();
 });
 
 it("a partly sourced interview loop says it is partial (issue #780)", async () => {

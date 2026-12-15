@@ -110,6 +110,7 @@ pub const STEPS: &[Step] = &[
             "crates/cbcli/src/main.rs",
             "crates/cbcli/src/registry.rs",
             "crates/cbcli/src/render.rs",
+            "src/careerbrew/agent-web-mirrors.txt",
             "crates/cbcli/src/help.rs",
             "crates/cbcli/src/events.rs",
             "crates/cbcli/registry/registry.json",
@@ -419,6 +420,7 @@ pub const STEPS: &[Step] = &[
             "tests/fixtures/http/docs.google.com/spreadsheets_d_sheet-private_export.html",
             "tests/fixtures/http/graph.microsoft.com/v1.0_me.json",
             "tests/fixtures/http/graph.microsoft.com/v1.0_me_calendarView.json",
+            "tests/fixtures/http/graph.microsoft.com/v1.0_me_mailFolders_inbox_messages.json",
             "tests/fixtures/http/graph.microsoft.com/v1.0_me_messages.json",
             "tests/fixtures/http/jira.example.com/rest_api_3_issue_PROJ-7.json",
             "tests/fixtures/http/jira.example.com/rest_api_3_myself.json",
@@ -1206,8 +1208,8 @@ pub const STEPS: &[Step] = &[
         // rust-16 compares work-day execution: step proofs, timeouts and
         // retries, timing, loop records, one watch pass with its lock, the
         // turn-start catch-up claim and the wrap-up control. The plan, the
-        // live-feed result, the pass clock and the cycle runner are supplied
-        // facts. Production routes and activation stay unchanged.
+        // live-feed result and the pass clock are supplied facts. The
+        // self-rearming pass runs fixed synthetic commands.
         id: "rust-16",
         oracle: &["-I", "-B", "tests/oracles/rust16.py", "--all"],
         cases: &[],
@@ -1242,6 +1244,9 @@ pub const STEPS: &[Step] = &[
             "src/careerbrew/calendar.py",
             "Cargo.toml",
             "Cargo.lock",
+            "crates/live/Cargo.toml",
+            "crates/live/src/live.rs",
+            "crates/vault/src/cli.rs",
             "crates/workexec/Cargo.toml",
             "crates/workexec/src/lib.rs",
             "crates/workexec/src/gate.rs",
@@ -1284,8 +1289,8 @@ pub const STEPS: &[Step] = &[
     Step {
         // rust-17 compares day results, the end-of-day handoff, sent-PM
         // receipts and PM lessons through native component functions. The
-        // sent-Tomorrow promise writer is a typed seam. Production routes and
-        // activation stay unchanged.
+        // sent-Tomorrow writer compares both prose history fixtures.
+        // Production routes and activation stay unchanged.
         id: "rust-17",
         oracle: &["-I", "-B", "tests/oracles/rust17.py", "--all"],
         cases: &[],
@@ -1380,6 +1385,8 @@ pub const STEPS: &[Step] = &[
             "xtask/src/rust17.rs",
         ],
         fixtures: &[
+            "tests/fixtures/pm-promise-outcomes/histories.json",
+            "tests/fixtures/pm-promise-outcomes/skipped-workday.json",
             "profile/examples/day/calendars.yaml",
             "profile/examples/mail.yaml",
             "profile/examples/profile.yaml",
@@ -1661,6 +1668,10 @@ pub const STEPS: &[Step] = &[
             "src/careerbrew/vault.py",
             "Cargo.toml",
             "Cargo.lock",
+            "crates/exercises/Cargo.toml",
+            "crates/exercises/src/lib.rs",
+            "crates/exercises/src/decide.rs",
+            "crates/exercises/src/py.rs",
             "crates/teacher/Cargo.toml",
             "crates/teacher/src/lib.rs",
             "crates/teacher/src/goals.rs",

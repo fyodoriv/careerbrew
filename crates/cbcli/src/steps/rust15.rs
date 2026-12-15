@@ -12,8 +12,11 @@
 //! Wave 6 adds `work session ask` for a new question: the session errors
 //! (no open session, a session from an earlier day), the record's
 //! `ValueError`s, and a first save of a question id in a plain-text data
-//! folder. Every other case (an id already saved, a command recheck, a
-//! quiet project) stays with Python.
+//! folder. Issue #289 adds an id already saved in a carried day: an open
+//! record updates in place and keeps its first `createdAt`, a closed one of
+//! today with the same text stays closed, and a closed one of an earlier day
+//! opens again today. A command recheck, a quiet project and a day with two
+//! records of one id stay with Python.
 //!
 //! Wave 8 adds `day check`, `day update` and `day question add` over the
 //! `careerbrew_workday` and `careerbrew_workexec` components. Each one needs
@@ -119,7 +122,7 @@ fn plain_day(day: &str) -> bool {
 
 /// One saved session as Python's `_load` accepts it and the crate reads it
 /// the same way.
-fn session_ok(session: &Canon) -> bool {
+pub(super) fn session_ok(session: &Canon) -> bool {
     if !matches!(session, Canon::Map(_))
         || ["id", "project", "day", "started", "ended"]
             .iter()
@@ -136,7 +139,7 @@ fn session_ok(session: &Canon) -> bool {
 
 /// One saved claim as Python's `_load` accepts it; an aware `until`, so
 /// `_prune` compares it the same way.
-fn claim_ok(claim: &Canon) -> bool {
+pub(super) fn claim_ok(claim: &Canon) -> bool {
     matches!(claim, Canon::Map(_))
         && ["resource", "session", "until"]
             .iter()
@@ -183,6 +186,9 @@ fn day_file_ok(root: &Path, day: &str) -> bool {
 }
 
 fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
+    if args.text("actual_model").is_some() || args.text("actual_effort").is_some() {
+        return None;
+    }
     let root = &ctx.root;
     let target = args.text("id")?;
     let raw = args.text("text")?;
@@ -656,7 +662,10 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             Some(Canon::List(items)) => &items[..],
             _ => &[][..],
         };
-        if saved.iter().any(|q| !clearly_distinct(q, &text, recheck)) {
+        if saved
+            .iter()
+            .any(|q| string(q, "id") == Some(qid.as_str()) || !clearly_distinct(q, &text, recheck))
+        {
             return None;
         }
         if n == 0 {

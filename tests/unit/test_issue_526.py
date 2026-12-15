@@ -66,7 +66,7 @@ def test_page_displays_a_host_message_receipt():
 def test_live_catalog_matches_question_reference():
     from careerbrew import actions
 
-    fixture = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture/actions-reference-questions-v18.json"
+    fixture = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture/actions-reference-questions-v23.json"
     assert json.loads(json.dumps(actions.catalog())) == json.loads(fixture.read_text())
 
 

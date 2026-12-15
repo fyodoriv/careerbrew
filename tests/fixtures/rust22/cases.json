@@ -24,7 +24,9 @@
     {"spec": {"expected": "O(log n)", "sizes": [10, 40]}, "rows": [{"n": 10, "ms": 50.0}, {"n": 40, "ms": 60.0}]},
     {"spec": {"expected": "O(1)", "sizes": [10, 40]}, "rows": [{"n": 10, "ms": 40.0}, {"n": 40, "ms": 120.0}]},
     {"spec": {"expected": "O(n log n)", "sizes": [10, 40]}, "rows": [{"n": 10, "ms": 0.01}, {"n": 20, "ms": 0.02}, {"n": 40, "ms": 0.04}]},
-    {"spec": {"expected": "O(n log n)", "sizes": [10, 40]}, "rows": [{"n": 10, "ms": 20}, {"n": 40, "ms": 90}]}
+    {"spec": {"expected": "O(n log n)", "sizes": [10, 40]}, "rows": [{"n": 10, "ms": 20}, {"n": 40, "ms": 90}]},
+    {"spec": {"expected": "O(log n)", "floor_ms": 1}, "rows": [{"n": 10000, "ms": 1.09}, {"n": 31623, "ms": 3.46}, {"n": 100000, "ms": 11.08}]},
+    {"spec": {"expected": "O(log n)"}, "rows": [{"n": 10000, "ms": 1.09}, {"n": 31623, "ms": 3.46}, {"n": 100000, "ms": 11.08}]}
   ],
   "compare": [
     {"got": [1, 2, 3], "exp": [1, 2, 3], "mode": "exact"},

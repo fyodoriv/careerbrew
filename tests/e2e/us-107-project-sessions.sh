@@ -138,11 +138,48 @@ expect "$(cb work project list)" "quiet until 2026-11-04" "the saved quiet date 
 expect "$(cb work session open quiet-test --id quiet-session 2>&1 || true)" "project is quiet" "a quiet project gets no new session"
 cb work project set quiet-test --quiet-until none >/dev/null
 expect "$(cb work session open quiet-test --id quiet-session)" "session quiet-session opened" "clearing the date resumes the project"
+cb work project archive quiet-test >/dev/null
+if out="$(cb work session open quiet-test 2>&1)"; then
+    echo "an archived project reused a live session" >&2
+    exit 1
+fi
+expect "$out" "work project unarchive" "a refused open shows how to resume"
+cb work project unarchive quiet-test >/dev/null
+expect "$(cb work session open quiet-test)" "session quiet-session reused" "unarchiving restores session admission"
+# Explicit status (#520): deactivate requires a reason, lists filter by status, add warns on overlap, activate restores opens.
+if out="$(cb work project deactivate quiet-test --reason "" 2>&1)"; then
+    echo "an empty deactivation reason was accepted" >&2
+    exit 1
+fi
+expect "$out" "one-line reason" "deactivate requires a one-line reason"
+cb work project deactivate quiet-test --reason "paused after the launch" >/dev/null
+out="$(cb work project list --status inactive)"
+expect "$out" "inactive" "the inactive list shows the explicit status"
+expect "$out" "2026-11-02" "the inactive list shows the status date"
+refute "$out" "paused after the launch" "restricted output hides the free-text reason"
+refute "$(cb work project list --status active)" "quiet-test" "the active list leaves out the inactive project"
+expect "$(cb work project list --status inactive --json)" '"status": "inactive"' "JSON carries the explicit status"
+if out="$(cb work session open quiet-test 2>&1)"; then
+    echo "a deactivated project reused a live session" >&2
+    exit 1
+fi
+expect "$out" "work project activate" "a deactivated project's refusal names activate"
+expect "$(cb work project add quiet-test-followup)" "overlaps an inactive project" "adding an overlapping name warns"
+cb work project activate quiet-test >/dev/null
+expect "$(cb work session open quiet-test)" "session quiet-session reused" "activating restores session admission"
 # The next day's opened session can resume its prior-day handoff without leaking it in restricted output.
 cb config set work_session_cap 3 >/dev/null
 cb work project add resume-test >/dev/null
 cb work session open resume-test --id prior-session >/dev/null
 cb work session handoff prior-session 'SYNTHETIC-SESSION-RESUME' >/dev/null
+for state in ready merged; do
+  expect "$(cb work session pr-state prior-session "$state")" "session PR state recorded: $state" "record PR state after handoff"
+  cb work session list --json | uv run python -c '
+import json, sys
+row = next(r for r in json.load(sys.stdin)["sessions"] if r["id"] == "prior-session")
+assert row["attention"] == {"ready": "soon", "merged": "done"}[sys.argv[1]]
+' "$state" || fail "wrong attention after PR state $state"
+done
 cb work session end prior-session >/dev/null
 export CAREERBREW_NOW="2026-11-03T09:00:00-04:00"
 out="$(cb work session open resume-test --id resumed-session --json)"

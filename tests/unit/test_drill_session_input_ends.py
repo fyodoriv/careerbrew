@@ -34,3 +34,16 @@ def test_a_full_answer_still_grades_the_item(home, monkeypatch, capsys):
     monkeypatch.setattr("sys.stdin", io.StringIO("\n" + "y\n" * 20))
     assert main(["drill", "session", "--count", "1"]) == 0
     assert "session done: 1 item(s)" in capsys.readouterr().out
+
+
+def test_quit_at_answer_or_mid_grade_discards_only_the_open_item(home, monkeypatch, capsys):
+    from careerbrew.tutor import engine
+
+    assert main(["init"]) == 0
+    engine.record("beh-impact-1", ["result"])
+    prior = engine.attempts()
+    for prefix in ("", "\ny\n"):
+        monkeypatch.setattr("sys.stdin", io.StringIO(prefix + " Q \n" + "n\n" * 20))
+        assert main(["drill", "session", "--count", "1"]) == 0
+        assert "session stopped: 0 item(s)" in capsys.readouterr().out
+        assert engine.attempts() == prior
