@@ -3128,6 +3128,14 @@ link, including closed promises. The restricted view omits live text.
 The CLI still requires the existing owner confirmation. Resolution of
 stale decisions and activation of the full writer remain separate work.
 
+#### Sent promise identities and parents (#929, 2026-12-15)
+
+- **Hypothesis**: Folding prose separately from URL targets and matching only unambiguous active parents lets Rust reproduce Python's linked and Unicode promises. At 7a036b661 the writer refuses all three inputs (links, Unicode and ordinary parent projects).
+- **Measurement**: Run `heavy-run cargo xtask migration verify --step rust-17` on synthetic histories and `scripts/migration-records.sh run rust-17 30 "$out"` on the same revision. Compare project rows, live and restricted handoffs, replay writes and privacy controls.
+- **Success**: 100% agreement for all three inputs, 0 wrong parents, duplicates, idle writes or leaks, and cold and warm CPU p95 and peak RSS ratios at most 1.10.
+- **Pivot**: At 1 mismatch, extra write or leak, or any ratio above 1.10, retain Python for the transaction and revise the adapter.
+- **Anchor**: [Python PM identity and project rules (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b661/src/careerbrew/day/pm_promises.py#L57-L228) and Kalibera and Jones (2013), doi:10.1145/2464157.2464160.
+
 ### rust-18: Port evidence, promotion, standup and work profiles
 
 - **Depends on:** `rust-09`, `rust-11`, `rust-17`.
