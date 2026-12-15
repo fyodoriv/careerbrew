@@ -256,6 +256,7 @@ dependencies = [
  "regex",
  "serde_json",
  "tempfile",
+ "yaml-rust2",
 ]
 
 [[package]]

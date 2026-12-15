@@ -40,7 +40,7 @@ SECTION_TITLES = {
     "other": "Other changes",
 }
 BLOCKING_CONCLUSIONS = frozenset({"failure", "cancelled", "timed_out", "action_required", "stale", "startup_failure"})
-DEFAULT_REQUIRED_CHECKS = ("gate (ubuntu-24.04)", "gate (macos-15)", "public-readiness")
+DEFAULT_REQUIRED_CHECKS = ("local-gate", "gate (macos-15)", "public-readiness")
 GIT_TIMEOUT_SECONDS = 120
 
 

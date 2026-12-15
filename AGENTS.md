@@ -64,7 +64,7 @@ See the [command reference](docs/agent-commands.md) for migration, measurement, 
 
 ## Rules
 
-1. A change is done when the hosted checks of its pull request are green: `gate (ubuntu-24.04)`, `gate (macos-15)` and `public-readiness` ([`docs/ci.md`](docs/ci.md)). On a pull request, `gate (macos-15)` covers one macOS smoke job only: a change to macOS-specific behavior is done when a manual full run is green too (`gh workflow run ci.yml --ref <branch>`, then `gh run view <run-id>`). Show the `gh pr checks <pr>` output. Tests run on hosted CI only: run lint, format and type checks while you work, push, and read `gh pr checks <pr>`. The `hooks/block-local-tests.sh` hook blocks local test runs (opt-out: `CAREERBREW_ALLOW_LOCAL_TESTS=1` exported before the agent starts).
+1. Require the hosted `local-gate` and all selected PR jobs to pass ([`docs/ci.md`](docs/ci.md)). Show the `gh pr checks <pr>` output. Tests run on hosted CI only: run lint, format and type checks while you work, push, and read `gh pr checks <pr>`. The `hooks/block-local-tests.sh` hook blocks local test runs (opt-out: `CAREERBREW_ALLOW_LOCAL_TESTS=1` exported before the agent starts).
 2. A bug fix starts with a failing test that reproduces it.
 3. Each change updates its docs in the same commit (see `## Docs upkeep`).
 4. Touch only what the task needs. Note other problems as task issues (`## Task Management`).
@@ -84,7 +84,7 @@ See the [command reference](docs/agent-commands.md) for migration, measurement, 
 
 For a failure, search [troubleshooting and past fixes](docs/agent-gotchas.md) by symptom, test name, or issue number. This reference also covers hook setup, proposal identity, and host-specific fixtures.
 
-Draft PRs run Linux only. A ready PR adds one macOS smoke job, so a macOS-specific change also needs a green manual run (`gh workflow run ci.yml --ref <branch>`) after the PR's own checks end ([`docs/ci.md`](docs/ci.md)).
+PRs use Linux only. The hosted `local-gate` includes public readiness. Markdown-only changes on the docs allowlist run the short checks. Main pushes, nightly and manual runs retain the Darwin resource tests in the full macOS matrix ([`docs/ci.md`](docs/ci.md)).
 
 ## Delivery
 

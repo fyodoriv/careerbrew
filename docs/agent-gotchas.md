@@ -92,7 +92,9 @@ When adding a console script to `pyproject.toml`, assign its name in
 Run `cargo xtask migration inventory --check` before pushing. Use
 `cargo xtask migration inventory --sites-list` to locate an unassigned entry.
 
-- Draft PRs run Linux only. A ready PR adds only one macOS smoke job (the `xtask` resource-accounting tests), so a green `gate (macos-15)` on a PR does not prove a macOS fix. The full four-part macOS matrix runs on main pushes, nightly and manual runs. Before you merge a change to macOS-specific behavior, run `gh workflow run ci.yml --ref <branch>` and read that run's macOS parts. Use one manual run per branch, after the PR's own checks end: both share one run group, and a newer run cancels the older one ([`docs/ci.md`](ci.md)).
+- PRs use Linux only. The hosted `local-gate` includes public readiness. Markdown-only changes on the docs allowlist run the short checks. Main pushes, nightly and manual runs retain the Darwin resource tests in the full macOS matrix ([`ci.md`](ci.md)).
+
+- CI setup (#911) must expose the warm uv cache at the path returned by `uv --no-config cache dir` with a cleared environment. The offline bootstrap in `xtask/src/capture_data.rs` cannot read the runner’s `UV_CACHE_DIR`. Register new scripts and workflow commands in the [migration inventories](rust-migration.md).
 
 For exercise timing failures, check the sizes used by `_scale_sizes`. With two
 configured endpoints it adds their geometric midpoint, which has almost zero
