@@ -1,5 +1,7 @@
 # Install careerbrew with your AI agent
 
+Choose a workflow in the [ranked feature guide](docs/features.md). The [feature inventory](docs/feature-inventory.md) lists the setup each one needs.
+
 This playbook works in Claude Code, ChatGPT.app Work/Codex, or the Codex CLI.
 A person starts it with the prompt at the top of
 [README.md](README.md), or with one sentence:

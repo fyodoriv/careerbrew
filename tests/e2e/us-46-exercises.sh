@@ -4,7 +4,8 @@
 source "$(dirname "$0")/lib.sh"
 "$ROOT/.venv/bin/careerbrew" init >/dev/null
 out="$(cb exercises list)"; expect "$out" "  1  arrays and hashing" "the curriculum starts with arrays and hashing"
-expect "$(printf '%s\n' "$out" | tail -1)" "150  bit manipulation" "and ends with bit manipulation"
+expect "$(printf '%s\n' "$out" | sed -n '150p')" "150  bit manipulation" "the classic roadmap ends with bit manipulation"
+expect "$out" "151  trees" "the handbook tree exercise follows the classic roadmap"
 printf 'def contains_duplicate(nums):\n    for i in range(len(nums)):\n        for j in range(i + 1, len(nums)):\n            if nums[i] == nums[j]:\n                return True\n    return False\n' > "$SCRATCH/slow.py"
 out="$(cb exercises submit contains-duplicate "$SCRATCH/slow.py" --seconds 300)"
 expect "$out" "5/5 tests" "correct answers pass the tests"

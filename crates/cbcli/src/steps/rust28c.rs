@@ -111,7 +111,7 @@ const WHY: &str = "  why: run in your terminal or open the Dashboard view\n";
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.env.stdout_is_terminal || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
+    if ctx.terminal() || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
         return None;
     }
     if name == "day.send" && args.flag("yes") {
@@ -120,6 +120,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
+    if ctx.team_defaults_present() {
+        return None;
+    }
     let cfg = settings(&store, &ctx.root, true)?;
     let via = match args.text("via") {
         None => cfg.via,
@@ -1442,11 +1445,14 @@ impl SavedLog {
 
 /// See `SavedLog`.
 pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<SavedLog> {
-    if ctx.env.stdout_is_terminal || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
+    if ctx.terminal() || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
         return None;
     }
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
+    if ctx.team_defaults_present() {
+        return None;
+    }
     let cfg = settings(&store, &ctx.root, false)?;
     let day_plan = DayPlan::new(local_now(&ctx.root)?, cfg.inputs.end_min);
     let home = home(&ctx.root, day_plan.day, true, false, extra)?;
