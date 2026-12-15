@@ -313,6 +313,11 @@ pub fn normalize(row: &str) -> String {
 
 pub fn observe(home: &Home, args: &[&str], side: &Side) -> Observed {
     restore(home);
+    observe_current(home, args, side)
+}
+
+/// Observe after the caller restores the home and acquires any fixture locks.
+pub fn observe_current(home: &Home, args: &[&str], side: &Side) -> Observed {
     let output = match side {
         Side::Python => python(home, args)
             .env("CAREERBREW_NATIVE", "off")
@@ -347,4 +352,90 @@ pub fn observe(home: &Home, args: &[&str], side: &Side) -> Observed {
 
 pub fn argv(name: &str) -> Vec<&str> {
     name.split('.').collect()
+}
+
+/// Runs `argv` under a pseudo-terminal and prints what it wrote (with
+/// `\r\n` as `\n`); exits with its exit code.
+pub const PTY: &str = "import os, pty, sys\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[1], sys.argv[1:])\nout = b''\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
+
+/// `observe` with stdout on a terminal.
+pub fn observe_tty(h: &Home, args: &[&str], side: &Side) -> Observed {
+    restore(h);
+    let py = repo().join(".venv/bin/python");
+    let mut cmd = std::process::Command::new(&py);
+    cmd.arg("-c").arg(PTY);
+    match side {
+        Side::Python | Side::Console => {
+            cmd.arg(&py).args(["-m", "careerbrew"]).args(args);
+        }
+        Side::Native => {
+            cmd.arg(BIN).args(args);
+        }
+    }
+    base(&mut cmd, h);
+    match side {
+        Side::Python => {
+            cmd.env("CAREERBREW_NATIVE", "off");
+        }
+        Side::Console => {
+            cmd.env("CAREERBREW_NATIVE_BIN", BIN);
+        }
+        Side::Native => {}
+    }
+    let output = cmd.output().unwrap();
+    let mut files = Vec::new();
+    walk(&h.data, &h.data, &mut files);
+    files.sort();
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .map(normalize)
+        .collect();
+    Observed {
+        code: output.status.code(),
+        stdout: String::from_utf8(output.stdout).unwrap(),
+        files,
+        events,
+    }
+}
+
+pub fn assert_same_tty(h: &Home, args: &[&str], label: &str) {
+    let want = observe_tty(h, args, &Side::Python);
+    let direct = observe_tty(h, args, &Side::Native);
+    assert_ne!(direct.code, Some(64), "{label}: refused natively");
+    assert_eq!(direct, want, "{label}: natively");
+    let console = observe_tty(h, args, &Side::Console);
+    assert_eq!(console, want, "{label}: via the console script");
+}
+
+pub fn assert_refused_tty(h: &Home, args: &[&str], label: &str) {
+    let direct = observe_tty(h, args, &Side::Native);
+    assert_eq!(direct.code, Some(64), "{label}: served natively");
+    // On a terminal, stderr shares the pty, so the hand-over notice is the
+    // only line allowed.
+    assert!(
+        direct
+            .stdout
+            .lines()
+            .all(|line| line.starts_with("native: unsupported"))
+            && direct.events.is_empty(),
+        "{label}: {direct:?}"
+    );
+}
+
+/// Checks one argv on a terminal through the console script only: it must
+/// print and write what Python does, whether the native binary serves it or
+/// hands it back (#697). The hand-back's `cli.native_unsupported` row is the
+/// only difference allowed.
+pub fn assert_console_tty(h: &Home, args: &[&str], label: &str) {
+    let want = observe_tty(h, args, &Side::Python);
+    let mut console = observe_tty(h, args, &Side::Console);
+    if let Some(at) = console
+        .events
+        .iter()
+        .position(|row| row.contains("cli.native_unsupported"))
+    {
+        console.events.remove(at);
+    }
+    assert_eq!(console, want, "{label}: via the console script");
 }

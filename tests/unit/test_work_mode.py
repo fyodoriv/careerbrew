@@ -159,12 +159,12 @@ def test_work_is_the_one_career_command_and_routes_by_mode():
             assert skill.rsplit("/skills/", 1)[1] in text, f"/work loads {skill} for {track}"
 
 
-def test_each_track_has_its_section_and_work_stays_under_agentbrews_command_limit():
+def test_each_track_has_its_section_and_work_keeps_command_headroom():
     tracks = (ROOT / "skills" / "careerbrew-work-day" / "tracks.md").read_text()
     for track in mode.TRACKS:
         assert f"## `{track}`" in tracks, f"tracks.md explains the {track} track"
     work = (ROOT / "commands" / "work.md").read_bytes()
-    assert len(work) <= 8000, "agentbrew's command-hard lint fails a command over 8,000 bytes: move detail into tracks.md"
+    assert len(work) <= 7000, f"/work uses {len(work)} bytes of its 7,000-byte budget. Move track details into tracks.md."
     assert "skills/careerbrew-work-day/tracks.md" in work.decode()
 
 

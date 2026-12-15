@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import re
 import subprocess
@@ -895,6 +896,33 @@ def test_the_step_error_list_is_the_work_day_gates_list():
     from careerbrew.workday import gate
 
     assert telemetry.STEP_ERRORS == set(gate.ERROR_CLASSES)
+
+
+def test_every_linkedin_event_keeps_its_documented_fields(home, monkeypatch):
+    """Issue #682: `linkedin.*` events lost `status` (allowed, login, status) and the tool name before they left."""
+    from careerbrew import linkedin_mcp
+
+    monkeypatch.setenv("CAREERBREW_EVENTS", "on")
+    proxy = linkedin_mcp.Proxy(io.StringIO(), io.StringIO())
+    proxy.from_client(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "search_jobs", "arguments": {}}}))
+    proxy.from_client(json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "send_message", "arguments": {}}}))
+    proxy.from_client(json.dumps({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": CANARY.lower(), "arguments": {}}}))
+    for status in ("ok", "refused", "failed", "login", "status"):
+        events.emit("linkedin.start", status=status)
+    rows = [json.loads(line) for line in events.log_path().read_text().splitlines()]
+    sent = [telemetry.to_event(r, "id") for r in rows]
+    got = [(e["event"], e["properties"].get("tool"), e["properties"].get("status")) for e in sent if e]
+    assert got == [
+        ("linkedin.tool", "search_jobs", "allowed"),
+        ("linkedin.tool", "send_message", "refused"),
+        ("linkedin.tool", None, "refused"),  # a name off the pinned lists never leaves; the verdict does
+        ("linkedin.start", None, "ok"),
+        ("linkedin.start", None, "refused"),
+        ("linkedin.start", None, "failed"),
+        ("linkedin.start", None, "login"),
+        ("linkedin.start", None, "status"),
+    ]
+    assert all(telemetry._string_ok("tool", t) == t for t in linkedin_mcp.ALLOWED_TOOLS | linkedin_mcp.BLOCKED_TOOLS)
 
 
 def test_every_action_careerbrew_emits_may_leave():

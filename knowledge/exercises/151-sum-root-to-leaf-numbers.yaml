@@ -1,0 +1,63 @@
+id: sum-root-to-leaf-numbers
+order: 151
+pattern: trees
+difficulty: medium
+title: Add the numbers at the leaves
+leetcode: sum-root-to-leaf-numbers
+lesson: |
+  Think of each branch as a copy of a number you have started typing.
+  To append digit 3 to prefix 24, compute 24 * 10 + 3. When the path
+  forks, both children inherit 243. Only a leaf finishes a number.
+statement: |
+  Every node in a binary tree holds one decimal digit. Read the digits
+  along each path from the root to a leaf as one number. Return the sum
+  of those numbers. Leading zeroes are allowed. An empty tree sums to zero.
+function: sum_paths
+signature: "def sum_paths(root: Optional[TreeNode]) -> int:"
+starter: |
+  def sum_paths(root: Optional[TreeNode]) -> int:
+      pass
+tests:
+  - {args: [{tree: []}], expected: 0, note: no complete paths}
+  - {args: [{tree: [7]}], expected: 7, note: the root is also a leaf}
+  - {args: [{tree: [0, 3, 5]}], expected: 8, note: a leading zero adds no place value}
+  - {args: [{tree: [2, 0, 4, null, null, 1]}], expected: 261, note: paths 20 and 241}
+  - {args: [{tree: [3, null, 0, null, 2]}], expected: 302, note: preserve an interior zero}
+scale:
+  generator: |
+    def make(n):
+        nodes = [TreeNode(i % 10) for i in range(n)]
+        for i in range(1, n):
+            parent = nodes[(i - 1) // 2]
+            if i % 2:
+                parent.left = nodes[i]
+            else:
+                parent.right = nodes[i]
+        return [nodes[0]]
+  sizes: [10000, 100000]
+  expected: O(n)
+hints:
+  - What information about the ancestors do you need when you reach a node?
+  - A stack entry can hold a node and the number formed before that node.
+  - Add the extended prefix to the total only when both child links are empty.
+solution: |
+  def sum_paths(root: Optional[TreeNode]) -> int:
+      if root is None:
+          return 0
+      total = 0
+      stack = [(root, 0)]
+      while stack:
+          node, prefix = stack.pop()
+          value = prefix * 10 + node.val
+          if node.left is None and node.right is None:
+              total += value
+          if node.left is not None:
+              stack.append((node.left, value))
+          if node.right is not None:
+              stack.append((node.right, value))
+      return total
+pitfalls:
+  edge-case: A node with one child still belongs to an unfinished path.
+  wrong-answer: Keep the prefix with each stack entry so one sibling cannot overwrite another's digits.
+  timeout: Carry the prefix forward instead of walking back through the ancestors at every leaf.
+  exception: Check for an empty root before reading its digit.

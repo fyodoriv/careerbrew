@@ -496,6 +496,228 @@ const ODD_STAMP: Setup = Setup {
     )],
 };
 
+const RECEIPT_PROJECTS: &str = "projects:
+  p-moved:
+    kind: promise
+    promise:
+      made_at: '2026-11-18T09:00:00'
+      pm_observation: {day: '2026-11-19', revision: '0123456789abcdef0123456789abcdef', state: moved, due: '2026-11-20'}
+  p-done:
+    kind: promise
+    title: Synthetic hidden title
+    promise:
+      made_at: '2026-11-18T09:00:00'
+      pm_observation: {day: '2026-11-19', revision: '0123456789abcdef0123456789abcdef', state: done, due: ''}
+  p-missing:
+    kind: promise
+    promise:
+      made_at: '2026-11-18T09:00:00'
+      pm_observation: {day: '2026-11-19', revision: '0123456789abcdef0123456789abcdef', state: not-mentioned, due: ''}
+  p-ambiguous:
+    kind: promise
+    promise:
+      made_at: '2026-11-18T09:00:00'
+      pm_observation: {day: '2026-11-19', revision: '0123456789abcdef0123456789abcdef', state: ambiguous, due: ''}
+  p-stale:
+    kind: promise
+    promise:
+      pm_observation: {day: '2026-11-19', revision: 'ffffffffffffffffffffffffffffffff', state: done, due: ''}
+";
+
+const SAVED_PM: (&str, &str) = ("day/pm-sent-2026-11-19.md", "Today\n- Ship the sample\n");
+const RECEIPT: (&str, &str) = (
+    "day/pm-sent-receipt-2026-11-19.json",
+    r#"{"id":"slack:D291:123.456"}"#,
+);
+const BINDING: (&str, &str) = (
+    "day/pm-sent-outcome-2026-11-19.json",
+    r#"{"digest":"cc035c30bd53b844e0a737f8","revision":"0123456789abcdef0123456789abcdef"}"#,
+);
+const SENT_LOCK: (&str, &str) = ("day/.pm-sent-2026-11-19.lock", "");
+const FEED_LOCK: (&str, &str) = ("work/feed/.lock", "");
+const OBSERVATIONS: (&str, &str) = ("work/projects.yaml", RECEIPT_PROJECTS);
+const EDIT: (&str, &str) = (
+    "work/feed/originals.jsonl",
+    r#"{"id":"slack:D291:123.456","text":"Edited sample"}
+{"id":"slack:D292:123.456","text":"Other recipient"}
+"#,
+);
+const MESSAGE: (&str, &str) = (
+    "work/feed/events.jsonl",
+    r#"{"id":"slack:D291:123.456","source":"slack","actor":"me","at":"2026-11-19T12:00:00Z"}
+"#,
+);
+const ACCEPTED: (&str,&str) = ("work/projects.yaml", "projects:
+  p-kept:
+    kind: promise
+    archived_at: '2026-11-20'
+    promise:
+      made_at: '2026-11-18T09:00:00'
+      due: '2026-11-19'
+      closed: done
+      pm_decision: {day: '2026-11-19', revision: '0123456789abcdef0123456789abcdef', state: done}
+  p-accepted:
+    kind: promise
+    promise:
+      made_at: '2026-11-18T09:00:00'
+      pm_moved: true
+      pm_decision: {day: '2026-11-19', revision: '0123456789abcdef0123456789abcdef', state: moved}
+      pm_observation: {day: '2026-11-19', revision: '0123456789abcdef0123456789abcdef', state: moved, due: '2026-11-20'}
+");
+
+#[test]
+fn receipt_bound_outcomes_and_stats_match_python() {
+    strict(NOW);
+    for (setup, actionable) in [
+        (
+            Setup {
+                id: "receipt",
+                cli: &[],
+                files: &[
+                    SENT_LOCK,
+                    FEED_LOCK,
+                    OBSERVATIONS,
+                    SAVED_PM,
+                    RECEIPT,
+                    BINDING,
+                    EDIT,
+                    (
+                        "work/feed/events.jsonl",
+                        r#"{"id":"slack:D292:123.456","source":"slack","actor":"me","at":"2026-11-19T12:00:00Z"}
+"#,
+                    ),
+                ],
+            },
+            true,
+        ),
+        (
+            Setup {
+                id: "sealed-receipt",
+                cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+                files: &[
+                    SENT_LOCK,
+                    FEED_LOCK,
+                    OBSERVATIONS,
+                    SAVED_PM,
+                    RECEIPT,
+                    BINDING,
+                ],
+            },
+            true,
+        ),
+        (
+            Setup {
+                id: "edited",
+                cli: &[],
+                files: &[
+                    SENT_LOCK,
+                    FEED_LOCK,
+                    OBSERVATIONS,
+                    SAVED_PM,
+                    RECEIPT,
+                    BINDING,
+                    MESSAGE,
+                    EDIT,
+                ],
+            },
+            false,
+        ),
+        (
+            Setup {
+                id: "manual",
+                cli: &[],
+                files: &[
+                    SENT_LOCK,
+                    FEED_LOCK,
+                    OBSERVATIONS,
+                    SAVED_PM,
+                    BINDING,
+                    MESSAGE,
+                    EDIT,
+                ],
+            },
+            false,
+        ),
+        (
+            Setup {
+                id: "accepted",
+                cli: &[],
+                files: &[SENT_LOCK, FEED_LOCK, ACCEPTED, SAVED_PM, RECEIPT, BINDING],
+            },
+            false,
+        ),
+        (
+            Setup {
+                id: "wrong-binding",
+                cli: &[],
+                files: &[
+                    SENT_LOCK,
+                    FEED_LOCK,
+                    OBSERVATIONS,
+                    SAVED_PM,
+                    BINDING,
+                    (RECEIPT.0, r#"{"id":"slack:D292:123.456"}"#),
+                ],
+            },
+            false,
+        ),
+    ] {
+        let home = prepare_setup(&setup);
+        for args in [
+            &["work", "promise", "outcomes"][..],
+            &["work", "promise", "outcomes", "--json"],
+            &["work", "promise", "stats", "--days", "7", "--json"],
+        ] {
+            assert_same(&home, args, true, setup.id);
+        }
+        let result = observe(
+            &home,
+            &["work", "promise", "outcomes", "--json"],
+            &Side::Native,
+        );
+        assert_eq!(
+            result.stdout.matches("pm-outcome-").count(),
+            if actionable { 2 } else { 0 },
+            "{}",
+            setup.id
+        );
+        assert!(!result.stdout.contains("Synthetic hidden title"));
+        assert!(!result.stdout.contains("p-stale"));
+    }
+}
+
+#[test]
+fn stale_decisions_and_missing_locks_stay_on_python() {
+    strict(NOW);
+    for setup in [
+        Setup {
+            id: "accepted-edit",
+            cli: &[],
+            files: &[
+                SENT_LOCK, FEED_LOCK, ACCEPTED, SAVED_PM, RECEIPT, BINDING, MESSAGE, EDIT,
+            ],
+        },
+        Setup {
+            id: "missing-lock",
+            cli: &[],
+            files: &[OBSERVATIONS, SAVED_PM, RECEIPT, BINDING],
+        },
+    ] {
+        let home = prepare_setup(&setup);
+        for args in [
+            &["work", "promise", "outcomes", "--json"][..],
+            &["work", "promise", "stats", "--days", "7"],
+        ] {
+            refuses(&home, args, setup.id);
+            if setup.id == "missing-lock" {
+                observe(&home, args, &Side::Native);
+                assert!(!home.data.join(SENT_LOCK.0).exists());
+                assert!(!home.data.join(FEED_LOCK.0).exists());
+            }
+        }
+    }
+}
+
 #[test]
 fn work_promise_outcomes_matches_python() {
     strict(NOW);

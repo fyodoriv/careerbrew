@@ -160,6 +160,9 @@ fn goals_queue(base: &Path) -> Result<Value> {
         &json!({"upcoming": {"id": "legacy", "kind": "learn", "title": "Legacy", "date": "2026-12-01", "minutes_per_day": 40}}),
     )?;
     let legacy = goals::load(c)?;
+    let later = goals::set_or_queue(c, &json!({"title":"Later", "date":"2027-01-01"}))?;
+    let edit = goals::set_or_queue(c, &json!({"title":"Later", "minutes_per_day":30}))?;
+    let nearer = goals::set_or_queue(c, &json!({"title":"Nearer", "date":"2026-11-15"}))?;
     let many = queue(
         c,
         json!((0..22)
@@ -208,6 +211,7 @@ fn goals_queue(base: &Path) -> Result<Value> {
         "long_term": long_term,
         "bad_by": bad_by,
         "legacy": legacy,
+        "queue_changes": [later, edit, nearer],
         "many_upcoming": many["upcoming"]["id"],
         "history": history.iter().map(|row| json!([row["id"], row["replaced_at"]])).collect::<Vec<_>>(),
         "history_count": history.len(),

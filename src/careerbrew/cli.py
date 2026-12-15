@@ -22,7 +22,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import __version__, backup, connectors, events, machine, paths, plugins, privacy, review, secrets, store, sync, vault
+from . import __version__, backup, config, connectors, events, machine, paths, plugins, privacy, review, secrets, store, sync, vault
 from .charts import Report
 from .jobs import strategy
 from .tutor import engine as tutor
@@ -197,7 +197,10 @@ def cmd_jobs_metric(a: argparse.Namespace) -> int:
 
     value, data = search.metric(a.name)
     if a.json:
-        print(json.dumps({"metric": a.name, "value": value, "unit": search.METRICS[a.name][0], "baseline": data["baseline"], "change_pct": data["change_pct"].get(a.name), "started": data["started"]}, sort_keys=True))
+        result = {"metric": a.name, "value": value, "unit": search.METRICS[a.name][0], "baseline": data["baseline"], "change_pct": data["change_pct"].get(a.name), "started": data["started"]}
+        if a.name == "income-per-hour":
+            result.update(target=data["target"], pivot=data["pivot"])
+        print(json.dumps(result, sort_keys=True))
         return 0
     unit, what = search.METRICS[a.name]
     change = data["change_pct"].get(a.name)
@@ -554,12 +557,12 @@ def cmd_goals_set(a: argparse.Namespace) -> int:
     if not _owner_terminal():
         return 1
     try:
-        r = goals.set_upcoming({"kind": a.kind, "title": a.title, "date": a.date, "company": a.company, "topics": [t.strip() for t in a.topics.split(",") if t.strip()], "minutes_per_day": a.minutes})
+        r = goals.set_or_queue({"kind": a.kind, "title": a.title, "date": a.date, "company": a.company, "topics": [t.strip() for t in a.topics.split(",") if t.strip()], "minutes_per_day": a.minutes})
     except goals.GoalError as e:
         say(str(e))
         return 1
-    blocks = [s for s in r["plan"]["schedule"] if s.get("goal")]
-    say(f"upcoming goal set: {r['upcoming']['title']}. Today re-planned: {len(blocks)} study block(s) first.")
+    # issue #828: a later goal queues behind a nearer one, and a replaced goal is named
+    say(goals.set_or_queue_line(r, a.title))
     return 0
 
 
@@ -781,7 +784,7 @@ def cmd_work_note(a: argparse.Namespace) -> int:
 
 
 def _assessment(a: argparse.Namespace) -> dict[str, Any]:
-    settings = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
+    settings = config.workflow_settings()
     ladder = a.ladder or settings.get("ladder", "generic-swe")
     level = a.level or settings.get("target_level", "senior")
     return promo.assess(ladder, level)
@@ -1993,8 +1996,14 @@ def cmd_backup_restore(a: argparse.Namespace) -> int:
 
 
 def cmd_plugin_add(a: argparse.Namespace) -> int:
-    e = plugins.add(a.source, allow_exec=a.allow_exec)
+    e = plugins.add(a.source, allow_exec=a.allow_exec, signer=a.signer)
     say(f"added plugin {e['name']} {e['version']} ({e['origin']}), exec_allowed={e['exec_allowed']}")
+    return 0
+
+
+def cmd_plugin_update(a: argparse.Namespace) -> int:
+    entry = plugins.update(a.name, a.tag)
+    say(f"updated plugin {entry['name']} to {entry['tag']}")
     return 0
 
 
@@ -2016,7 +2025,8 @@ def cmd_plugin_list(_a: argparse.Namespace) -> int:
         say("no plugins installed")
     for p in ps:
         provides = ",".join(sorted((p["manifest"].get("provides") or {}).keys()))
-        say(f"{p['name']:<16} {p['version']:<8} provides={provides} exec={p['exec_allowed']}")
+        tag = f" tag={p['tag']}" if "tag" in p else ""
+        say(f"{p['name']:<16} {p['version']:<8} provides={provides} exec={p['exec_allowed']}{tag}")
     pol = plugins.effective_policy()
     say(f"effective policy: {json.dumps(pol)}")
     return 0
@@ -2971,6 +2981,14 @@ def cmd_telemetry(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_settings_team(a: argparse.Namespace) -> int:
+    from . import team_settings
+
+    team_settings.select(a.name)
+    say("Team settings selected.")
+    return 0
+
+
 def cmd_config(a: argparse.Namespace) -> int:
     from . import config
 
@@ -3380,27 +3398,32 @@ def _error_classes() -> tuple[str, ...]:
 
 def cmd_day_check(a: argparse.Namespace) -> int:
     """The next pass (#259): a running step past its timeout is set back for one retry, then marked failed."""
-    from .workday import gate
+    from .workday import gate, workflow_check
     from .workday import plan as workday_plan
     from .workday.steps import StepError
 
     try:
         plan = workday_plan.build()
         declared = plan["steps"]
+        findings = workflow_check.plugin_preflight(declared, show=may_show_business())
         got = gate.check(declared)
         from .workday import stages as workday_stages
         from .workday import status as workday_status
 
-        got["ready"] = workday_stages.ready(declared, workday_status.rows([s["step"] for s in declared]))
+        got["ready"] = [] if findings else workday_stages.ready(declared, workday_status.rows([s["step"] for s in declared]))
     except StepError as e:
         return _workday_fail(str(e), "US-100")
     wrap_up = plan.get("wrap_up", {})
     held = wrap_up.get("phase") == "held"
+    if findings:
+        got["preflight"] = findings
     if a.json:
         if held:
             got["wrap_up"] = wrap_up
         print(json.dumps(got))
-        return 0
+        return int(bool(findings))
+    for finding in findings:
+        say(finding)
     limits = {s["step"]: s["timeout"] for s in declared}
     for step in got["retry"]:
         say(f"  {step} timed out after {limits[step]} min: retry {gate.MAX_ATTEMPTS} of {gate.MAX_ATTEMPTS} (run {step} again)")
@@ -3410,7 +3433,7 @@ def cmd_day_check(a: argparse.Namespace) -> int:
         say("automatic day end is paused. Resume with careerbrew day wrap --at HH:MM.")
     say("ready: " + (", ".join(got["ready"]) or "none"))
     say(f"work day check: {got['checked']} running, {len(got['retry'])} to retry, {len(got['failed'])} failed after a timeout")
-    return 0
+    return int(bool(findings))
 
 
 def cmd_day_start(a: argparse.Namespace) -> int:
@@ -4271,6 +4294,8 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
                 + (f", lacks {', '.join(out['lacks'])}" if out["lacks"] else ", ready")
                 + (f"\n  hypothesis: {b.get('hypothesis', '')}\n  metric: {b.get('metric', '')} (success {b.get('success')}, pivot {b.get('pivot')})" if show else "")
             )
+            if not show and (lines := indie.income_bet_lines(a.id, b)):
+                say(f"  success: {lines['target']}, pivot: {lines['pivot']}")
         return 0
     if sub == "decide":
         if not a.yes:
@@ -4576,6 +4601,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--no-web", dest="no_web", action="store_true")
     sp.add_argument("--no-refresh", dest="no_refresh", action="store_true")
     add(sub, "checklist", cmd_checklist, "getting started: the first steps for a new user, each done or with the command that does it")
+    team = sub.add_parser("settings", help="settings from installed plugins").add_subparsers(dest="action", required=True)
+    choose = team.add_parser("team", help="select a team from an installed plugin")
+    choose.add_argument("name")
+    choose.set_defaults(fn=cmd_settings_team, story_cmd="settings")
     cf = sub.add_parser("config", help="settings with defaults: show, set, unset (people and agents)").add_subparsers(dest="action")
     cf.add_parser("show", help="every setting, its value, and where it comes from")
     sp = cf.add_parser("set", help="validate and save a setting")
@@ -5146,6 +5175,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add(pl, "add", cmd_plugin_add, "install a plugin from a folder or git URL")
     sp.add_argument("source")
     sp.add_argument("--allow-exec", action="store_true")
+    sp.add_argument("--signer", help="SSH public key or allowed-signers file for a source ending in @<tag>")
+    sp = add(pl, "update", cmd_plugin_update, "install another signed release of a pinned plugin")
+    sp.add_argument("name")
+    sp.add_argument("tag")
     sp = add(pl, "remove", cmd_plugin_remove, "uninstall a plugin")
     sp.add_argument("name")
     sp.add_argument("--purge-data", action="store_true")
