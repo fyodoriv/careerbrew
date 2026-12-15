@@ -100,5 +100,7 @@ def test_the_live_catalog_equals_the_signed_release_successor(tmp_path, monkeypa
         else:
             assert after == before
 
+    # A later successor may change other actions; the live catalog as a whole is checked by the newest successor test.
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
-    assert json.loads(json.dumps(actions.catalog())) == current
+    live = {a["name"]: a for a in json.loads(json.dumps(actions.catalog()))}
+    assert [live[a["name"]] for a in current if a["name"] in ("plugin.add", "plugin.update")] == [a for a in current if a["name"] in ("plugin.add", "plugin.update")]
