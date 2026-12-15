@@ -438,3 +438,69 @@ def test_hour_log_read_bounds_and_an_untimed_card_review():
     store.append_jsonl(search.cards._reviews_path(), [{"at": START, "card": "synthetic"}, {"at": "2026-12-01T12:00:00Z", "seconds": 600}])
     rows = search.hour_rows(date.fromisoformat(START), date.fromisoformat(START))
     assert [(row["source"], row["hours"]) for row in rows] == [("log", 0.05), ("log", 16.0)]
+
+
+def test_changing_the_baseline_keeps_the_search_start_and_its_hours(capsys):
+    """Issue 827: `search-start --baseline-hours` alone never moves week 1."""
+    from careerbrew import cli
+
+    search.start(START)
+    search.log_hours(2, "apply", "2026-12-01")
+    before = search.compute(date(2026, 12, 14))["values"]["hours-total"]
+    assert cli.main(["jobs", "search-start", "--baseline-hours", "300"]) == 0
+    out = capsys.readouterr().out
+    assert f"search start kept {START}" in out and "--date" in out
+    assert search.settings()["started"] == START
+    assert search.settings()["baseline_hours"] == 300
+    assert search.compute(date(2026, 12, 14))["values"]["hours-total"] == before == 2
+    assert cli.main(["jobs", "search-start", "--date", "2026-12-07"]) == 0
+    assert "search started 2026-12-07" in capsys.readouterr().out
+    assert search.settings()["started"] == "2026-12-07"
+    assert search.settings()["baseline_hours"] == 300, "a new start keeps the baseline"
+
+
+def test_reading_the_plan_before_a_start_changes_no_file(capsys):
+    """Issue 764: `jobs plan` with no start and no --start is a preview; it never starts the clock."""
+    from careerbrew import cli
+
+    assert cli.main(["jobs", "plan", "--json"]) == 0
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["preview"] is True and len(plan["weeks"]) == 13
+    assert not search._settings_path().exists()
+    assert not search._plan_path().exists()
+    assert search.compute()["set"] is False
+    assert cli.main(["jobs", "plan", "--json", "--start", START]) == 0
+    saved = json.loads(capsys.readouterr().out)
+    assert "preview" not in saved and saved["started"] == START
+    assert search.settings()["started"] == START and search.plan() == saved
+
+
+def test_hours_logged_before_the_search_start_say_they_do_not_count(capsys):
+    """Issue 767: an hour before the start is kept, but the owner is told it does not count and how to move the start."""
+    from careerbrew import cli
+
+    search.start(START)
+    assert cli.main(["jobs", "hours", "2", "--kind", "prep", "--date", "2026-11-20"]) == 0
+    out = capsys.readouterr().out
+    assert "logged 2 h prep on 2026-11-20" in out
+    assert f"before the search start {START}" in out
+    assert "careerbrew jobs search-start --date 2026-11-20" in out
+    assert search.compute(date(2026, 12, 3))["values"]["hours-total"] == 0
+    assert cli.main(["jobs", "hours", "1", "--date", START]) == 0
+    assert "before the search start" not in capsys.readouterr().out
+
+
+def test_the_job_switch_track_logs_only_untimed_work():
+    """Issue 824: a drill or card review times itself, so the track never asks to log its time again."""
+    from pathlib import Path
+
+    from careerbrew.workday import mode
+
+    done = mode.TRACKS["job-switch"]["done_when"]
+    assert "times itself" in done and "only untimed work" in done
+    track = (Path(__file__).resolve().parents[2] / "skills/careerbrew-work-day/tracks.md").read_text()
+    assert "Log the time with `careerbrew jobs hours <h>`" not in track
+    assert "log only untimed work" in track
+    search.start(START)
+    store.append_jsonl(search.tutor._attempts_path(), [{"item": "x", "score": 1, "seconds": 1800, "at": "2026-12-01T15:00:00+00:00"}])
+    assert search.compute(date(2026, 12, 2))["values"]["hours-total"] == 0.5, "the drill's own clock is the whole total"
