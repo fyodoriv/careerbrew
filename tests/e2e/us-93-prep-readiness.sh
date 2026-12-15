@@ -9,7 +9,7 @@ expect "$(cb work project add demo --kind prep --event-on 'next tuesday' 2>&1 ||
 cb work project add plain >/dev/null
 expect "$(cb work project gate plain tool 2>&1 || true)" "careerbrew work project set plain --kind prep" "error case: a plain project has no gates"
 # A prep project starts with four open gates, each with its fix.
-out="$(cb work project add demo --kind prep --event-on 2026-11-03)"
+out="$(cb work project add demo --kind prep --event-on 2026-11-03T12:00)"
 expect "$out" "done only when these 4 gates pass" "add --kind prep creates the gates"
 expect "$out" "fix: careerbrew work project gate demo tool" "each open gate names its fix"
 expect "$(cb work project gate demo quiz 2>&1 || true)" "not marked by hand: careerbrew work project quiz demo" "error case: the quiz follows from its results"
@@ -23,6 +23,7 @@ expect "$(cb work project gate demo questions)" "2 of 4 gates pass" "mark the qu
 CAREERBREW_NOW=2026-11-03T08:00+00:00 cb day plan >/dev/null
 python3 -c 'import json,sys; t=[s["task"] for s in json.load(sys.stdin)["schedule"]]; assert t[:2]==["gate:demo:links","gate:demo:quiz"], t' <<<"$(data_cat day/plan-2026-11-03.json)" || fail "the event day starts with the open gates"
 expect "$(CAREERBREW_NOW=2026-11-03T08:00+00:00 cb day next)" "Close this prep gate now" "on the event day the next step is an open gate"
+refute "$(CAREERBREW_NOW=2026-11-03T12:00 cb day next)" "Close this prep gate now" "the event has started even if the saved plan still has gates"
 # A quiz with misses keeps the gate open; a re-quiz must ask every miss again.
 out="$(cb work project quiz demo --asked 10 --missed 2)"
 expect "$out" "score 80% (8 of 10), 2 miss(es)" "the quiz result is stored as counts"

@@ -90,6 +90,8 @@ def test_routes_judge_and_voice_contracts_match_python(candidate, tmp_path):
         assert all("error" not in row["result"] for row in report["cases"])
         texts.append(done.stdout)
 
+        assert case(report, "routes-config")["aliases"] == {"first": "synth-one"}
+
         # Local route first: the first route that answers wins, and it is local.
         first = case(report, "complete-routing")["first-answers"]
         assert first["result"] == {"ok": ["local answer", "local"]}

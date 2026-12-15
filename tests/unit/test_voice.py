@@ -73,3 +73,13 @@ def test_voice_api_is_personal_only(home):
     from careerbrew import server
 
     assert any("/api/drill/voice".startswith(p) for p in server.JOB_PATHS)
+
+
+def test_voice_setup_distinguishes_missing_cli_and_model(home, monkeypatch, tmp_path):
+    config.set_value("stt_model", str(tmp_path / "missing.bin"))
+    monkeypatch.setattr(voice.shutil, "which", lambda _: None)
+    with pytest.raises(voice.VoiceError, match="whisper-cli.*PATH"):
+        voice.transcribe(VOICE / "behavioral-answer.wav")
+    monkeypatch.setattr(voice.shutil, "which", lambda _: "/synthetic/whisper-cli")
+    with pytest.raises(voice.VoiceError, match="stt_model.*file"):
+        voice.transcribe(VOICE / "behavioral-answer.wav")

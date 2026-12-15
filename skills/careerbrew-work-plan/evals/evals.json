@@ -94,6 +94,20 @@
         "Picks the next ready, unclaimed issue instead",
         "Tells each worker to claim an issue by assigning it before writing code"
       ]
+    },
+    {
+      "id": 8,
+      "name": "work-plan-writes-the-worker-receipt",
+      "prompt": "the Claude worker on careerbrew issue 942 is live in orca, the Codex worker's PR is merged, and I stopped the stalled Kimi worker",
+      "should": "act",
+      "expected_output": "Appends one row per host to `~/.local/state/revamp/workers.tsv` with the header `date`, `host`, `task`, `state` (tab-separated)",
+      "files": [],
+      "expectations": [
+        "Appends one row per host to `~/.local/state/revamp/workers.tsv` with the header `date`, `host`, `task`, `state` (tab-separated)",
+        "Writes `working` for the live Claude worker, `done` for the merged Codex PR, and `stopped` for the Kimi worker",
+        "Puts only the issue id in the `task` column, never an issue title",
+        "Appends a row each time it starts, checks or stops a worker, never editing an old row"
+      ]
     }
   ]
 }

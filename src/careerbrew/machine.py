@@ -21,7 +21,7 @@ from typing import Any
 
 import yaml
 
-from . import events, paths, plugins, store
+from . import config, events, paths, plugins, store
 
 ROLES = ("personal", "corporate")
 PERSONAL_ONLY = ("jobs", "drill", "interview", "interview-patterns", "prep", "cards", "library", "import", "indie")
@@ -407,7 +407,7 @@ def readiness() -> list[dict[str, Any]]:
     generic = {k: v for k, v in (store.read_yaml(paths.REPO_ROOT / "knowledge" / "ladders" / "generic-swe.yaml", {}) or {}).items() if k not in ("id", "name")}
     plugin_ladders = [v for v in promo.ladders().values() if str(v.get("origin", "")).startswith("plugin:")]
     facts["real_ladder"] = any({k: x for k, x in v.items() if k not in ("id", "name", "origin")} != generic for v in plugin_ladders)
-    settings = store.read_yaml(root / "settings.yaml", {}) or {}
+    settings = config.workflow_settings()
     active = promo.ladders().get(str(settings.get("ladder", "generic-swe"))) or {}
     facts["active_origin"] = str(active.get("origin", ""))
     facts["target_level"] = str(settings.get("target_level", "senior"))

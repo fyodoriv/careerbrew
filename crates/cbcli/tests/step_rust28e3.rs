@@ -51,6 +51,10 @@ const REVIEWS: (&str, &str) = (
         "{\"card\": \"c2\", \"rating\": \"good\", \"at\": \"2026-11-17T08:00:00+00:00\"}\n",
     ),
 );
+/// Issue 835: Sample Corp was rejected before any interview, so it is no
+/// loop; the Notion import's `rejected` is one. Issue 838: Example Labs's
+/// onsite counts as a practice loop although an older Notion `history` row
+/// follows it in the file. Four loops, two passed.
 const APPLICATIONS: (&str, &str) = (
     "jobs/applications.jsonl",
     concat!(
@@ -59,12 +63,16 @@ const APPLICATIONS: (&str, &str) = (
         "{\"company\": \"Example Shop\", \"tier\": \"practice\", \"stage\": \"onsite\", \"at\": \"2026-11-12T10:00:00+00:00\", \"origin\": \"user\"}\n",
         "{\"company\": \"Example Tools\", \"tier\": \"practice\", \"stage\": \"screen\", \"at\": \"2026-11-14T10:00:00+00:00\", \"origin\": \"user\"}\n",
         "{\"company\": \"Sample Corp\", \"tier\": \"practice\", \"stage\": \"rejected\", \"at\": \"2026-11-15T10:00:00+00:00\", \"origin\": \"user\"}\n",
+        "{\"company\": \"Sample Labs\", \"tier\": \"practice\", \"stage\": \"rejected\", \"at\": \"2026-11-16T10:00:00+00:00\", \"origin\": \"notion\"}\n",
+        "{\"company\": \"Example Labs\", \"tier\": \"practice\", \"stage\": \"onsite\", \"at\": \"2026-11-13T10:00:00+00:00\", \"origin\": \"user\"}\n",
+        "{\"company\": \"Example Labs\", \"tier\": \"history\", \"stage\": \"applied\", \"at\": \"2026-11-02T10:00:00+00:00\", \"origin\": \"notion\"}\n",
     ),
 );
 const INBOX: (&str, &str) = (
     "jobs/inbox.jsonl",
     concat!(
-        "{\"received\": \"2026-11-04T09:00:00+00:00\", \"subject\": \"Interview\"}\n",
+        "{\"id\": \"m1\", \"received\": \"2025-01-01T09:00:00+00:00\"}\n",
+        "{\"id\": \"m1\", \"received\": \"2026-11-04T09:00:00+00:00\", \"subject\": \"Interview\"}\n",
         "{\"received\": \"2026-11-15T09:00:00\", \"subject\": \"Interview 2\"}\n",
     ),
 );
@@ -106,6 +114,7 @@ const SUGGESTIONS: (&str, &str) = (
     "day/suggestions.jsonl",
     concat!(
         "{\"task\": \"t1\", \"at\": \"2026-11-18T09:00:00\"}\n",
+        "{\"kind\": \"gate\", \"task\": \"gate:demo:tool\", \"at\": \"2026-11-18T09:00:00\"}\n",
         "{\"task\": \"t2\", \"at\": \"2026-11-18T09:00:00\"}\n",
         "{\"plugin\": \"x\", \"task\": \"t3\", \"at\": \"2026-11-17T09:00:00\"}\n",
     ),
@@ -250,7 +259,7 @@ fn the_populated_review_row_has_values() {
         "\"score_separation\": null",
         "\"readiness\": 0.",
         "\"retention\": 0.8",
-        "\"practice_pass_rate\": 0.333",
+        "\"practice_pass_rate\": 0.5",
         "\"promo_coverage\": 0.6",
         "\"gap_closure\": 0.05",
         "\"estimate_ratio\": 1.5",

@@ -22,14 +22,18 @@ The list itself is not read. --list-dangling prints `<paths>` TAB `<file>` per c
 With --released a path counts when the list covers it and the commit does not hold it; a plain
 path must then end with a file extension, so a path pattern in prose does not count.
 
-S7 reads the inventory docs/proof/public-readiness-binaries.tsv: one row per non-text file,
-`<path>` TAB `<provenance>` TAB `<sha256>` TAB `<generator>`. The provenance is generated, synthetic,
-own-recording or third-party-licensed; `pending` lists a file that is not cleared yet and counts.
+S7 reads the inventory folder docs/proof/public-readiness-binaries.d/: one row file per non-text
+file, `<path of the file>.tsv`, that holds one line, `<provenance>` TAB `<sha256>` TAB `<generator>`.
+One file per row, so two branches that add or redraw different files never change the same lines.
+The provenance is generated, synthetic, own-recording or third-party-licensed; `pending` lists a
+file that is not cleared yet and counts.
 The generator of a `generated` row is a file of the release tree; any other row takes `-`.
 A file is non-text when it holds a NUL byte, when it starts with a UTF-16 or UTF-32 byte order mark
 (the text checks read bytes, so they cannot read it), or when its name or its first bytes say that
 it is a picture, a sound, a PDF, a font or an archive. A file counts when it has no row, a row with another
-word, a hash that differs from its content, or a generator that is missing. A row for no file counts.
+word, a hash that differs from its content, or a generator that is missing. A row for no file counts,
+and so do a row file that is not one such line and the single inventory file of before
+(docs/proof/public-readiness-binaries.tsv), which nothing reads now.
 A PNG counts when it holds a chunk outside IHDR PLTE IDAT IEND tRNS gAMA cHRM sRGB sBIT bKGD pHYs,
 or bytes after IEND: those chunks hold picture data only, and every other chunk can hold text, a
 time or a profile. It also counts when a chunk has a wrong checksum or a size that its kind does
@@ -70,7 +74,9 @@ addresses (also with an IPv4 tail), MAC addresses (pairs, the dotted form, and t
 digits after a word such as mac or ether), UUIDs, reverse-domain job labels (any first word on
 a line that speaks of launchd), account ids, analytics keys, phone numbers and private document
 links. The allowlist is searched too, without the `<rule>:<text>` word of its S22 lines. Rules clear the reserved example names, the documentation ranges, the loopback address and
-filler values. An `S22 <path> <rule>:<text> <reason>` line clears one text in one file.
+filler values. In Python source, S22 clears a host prefix followed by an underscore when the
+parser confirms the full name is an attribute. Strings, comments and file names keep the host check.
+An `S22 <path> <rule>:<text> <reason>` line clears one text in one file.
 The line may hold `sha256:<hash of the text>` in place of the text.
 config/public-readiness-allow.txt holds the S3 paths and the `S10` and `S22` rule lines. A line
 that starts with a surface id and does not have the shape of a rule line, or holds two spaces
@@ -123,6 +129,7 @@ Known limits:
 from __future__ import annotations
 
 import argparse
+import ast
 import datetime
 import fnmatch
 import getpass
@@ -155,8 +162,10 @@ for _name in ("PUBLIC_READINESS_PATTERN", "OSS_READINESS_INTERNAL_PATTERN"):
 ALLOW = "config/public-readiness-allow.txt"
 EXCLUDE = "config/public-release-exclude.txt"
 TREE_READERS = ("S1", "S3", "S7", "S10", "S11", "S13", "S14", "S16", "S17", "S20", "S21", "S22")
-BINARIES = "docs/proof/public-readiness-binaries.tsv"
-BINARIES_HEADER = "path\tprovenance\tsha256\tgenerator\n"
+# The S7 inventory: the row file of `<path>` is BINARIES + `<path>` + BINARY_ROW.
+BINARIES = "docs/proof/public-readiness-binaries.d/"
+BINARY_ROW = ".tsv"
+BINARIES_BEFORE = "docs/proof/public-readiness-binaries.tsv"
 PROVENANCE = ("generated", "synthetic", "own-recording", "third-party-licensed")
 PENDING = "pending"
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -559,15 +568,17 @@ def binaries(tree: Tree) -> dict[str, str]:
 
 def s7_inventory(tree: Tree) -> tuple[int, str]:
     """The number of inventory problems and a fixed note with one count per kind."""
-    text = tree.text(BINARIES) or ""
     rows: dict[str, list[str]] = {}
-    bad = 0 if text.startswith(BINARIES_HEADER) else 1
-    for line in text.splitlines()[1:]:
-        cells = line.split("\t")
-        if len(cells) != 4 or cells[0] in rows:
+    bad = int(BINARIES_BEFORE in tree.files)
+    for name, data in tree.files.items():
+        if not (name.startswith(BINARIES) and name.endswith(BINARY_ROW)):
+            continue
+        text = data.decode("utf-8", errors="replace")
+        cells = text.removesuffix("\n").split("\t")
+        if not text.endswith("\n") or "\n" in text[:-1] or len(cells) != 3:
             bad += 1
             continue
-        rows[cells[0]] = cells[1:]
+        rows[name[len(BINARIES) : -len(BINARY_ROW)]] = cells
     found = binaries(tree)
     tally = {"missing": 0, "pending": 0, "changed": 0, "metadata": 0, "unverified": 0, "stale": sum(1 for path in rows if path not in found), "malformed": bad}
     for path, digest in found.items():
@@ -1299,10 +1310,28 @@ def identifier_safe(rule: str, found: bytes, context: bool = False) -> bool:
     return False
 
 
-def identifiers(data: bytes):
+def python_attribute_ends(data: bytes) -> set[int]:
+    """Byte offsets after attribute names in UTF-8 Python source."""
+    try:
+        source = data.decode("utf-8")
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError, RecursionError):
+        return set()
+    starts = [0, *(match.end() for match in re.finditer(rb"\r\n|\r|\n", data))]
+    return {starts[node.end_lineno - 1] + node.end_col_offset for node in ast.walk(tree) if isinstance(node, ast.Attribute) and node.end_lineno is not None and node.end_col_offset is not None}
+
+
+def identifiers(data: bytes, python_source: bool = False):
     """Each (rule, matched text) of one file, or of one file name, that no rule clears."""
+    attribute_ends = None
     for rule, pattern in IDENTIFIERS.items():
         for found in pattern.finditer(data):
+            if python_source and rule == "host" and data[found.end() : found.end() + 1] == b"_":
+                suffix = re.compile(rb"_\w*").match(data, found.end())
+                if attribute_ends is None:
+                    attribute_ends = python_attribute_ends(data)
+                if suffix and suffix.end() in attribute_ends:
+                    continue
             text = found.groupdict().get("t") or found[0]
             if not identifier_safe(rule, text, context=bool(found.groupdict().get("t"))):
                 yield rule, text
@@ -1329,7 +1358,7 @@ def s22(tree: Tree) -> Result:
         if path == ALLOW:
             # The allowlist is read like any file, without the one `<rule>:<text>` word of each S22 line.
             data = b"\n".join(b" ".join(w for n, w in enumerate(line.split(b" ")) if n != 2 or not line.startswith(b"S22 ")) for line in data.splitlines())
-        for rule, found in [*identifiers(name), *(identifiers(data) if is_text(data) else ())]:
+        for rule, found in [*identifiers(name), *(identifiers(data, python_source=path.endswith(".py")) if is_text(data) else ())]:
             # A line holds the text itself, or `sha256:` and the hash of the text when a secret scanner would flag the text there.
             forms = {(path, f"{rule}:{found.decode('utf-8', errors='replace')}"), (path, f"{rule}:sha256:{hashlib.sha256(found).hexdigest()}")} & keys
             used |= forms

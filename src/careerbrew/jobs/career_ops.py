@@ -36,10 +36,12 @@ from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import yaml
 
 from .. import calendar, events, paths, store
+from .node_runtime import REQUIREMENT, node_version, supported
 
 STORY = "US-126"
 MANIFEST = paths.REPO_ROOT / "config" / "career-ops.yaml"
@@ -48,7 +50,6 @@ VIAS = ("run", "mode", "skip")
 # career-ops's resolver reads this file in the checkout when no env var names the data root
 # (upstream modes/_shared.md "Data Root Resolution Order", path-resolver.mjs getCareerOpsRoot).
 MARKER = ".career-ops-data"
-MIN_NODE = (22, 13)
 # Upstream keeps shared context in `modes/_*.md`, but `_onboarding.md` is the first-run mode
 # that writes `portals.yml` and `config/profile.yml` (issue #713). It is routed as `onboarding`.
 PRIVATE_MODES = {"onboarding": "_onboarding.md"}
@@ -140,17 +141,6 @@ def env() -> dict[str, str]:
     return e
 
 
-def node_version(runner: Callable[..., Any] = subprocess.run) -> tuple[int, int] | None:
-    if not shutil.which("node"):
-        return None
-    r = runner(["node", "--version"], capture_output=True, text=True, check=False)
-    try:
-        major, minor = r.stdout.strip().lstrip("v").split(".")[:2]
-        return int(major), int(minor)
-    except ValueError:
-        return None
-
-
 def status(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
     m = manifest()
     h = home(m)
@@ -168,7 +158,7 @@ def status(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
         "data_root": str(data_root()),
         "data_marker": installed and marker_ok(h),
         "node": ".".join(map(str, nv)) if nv else None,
-        "node_ok": bool(nv) and nv >= MIN_NODE,
+        "node_ok": supported(nv),
     }
 
 
@@ -180,8 +170,8 @@ def install(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
         if not shutil.which(tool):
             raise CareerOpsError(f"career-ops needs {tool}. Run `brew install {package}`, then `careerbrew ops install` again")
     nv = node_version(runner)
-    if not nv or nv < MIN_NODE:
-        raise CareerOpsError(f"career-ops needs Node {MIN_NODE[0]}.{MIN_NODE[1]} or newer; found {nv and '.'.join(map(str, nv))}. Install it (brew install node) and run `careerbrew ops install` again")
+    if not supported(nv):
+        raise CareerOpsError(f"career-ops needs {REQUIREMENT}; found {nv and '.'.join(map(str, nv))}. Install it (brew install node) and run `careerbrew ops install` again")
     if not (h / "package.json").is_file():
         # Fetch the exact commit: the pin may be a fix that is ahead of the tag.
         h.mkdir(parents=True, exist_ok=True)
@@ -313,7 +303,19 @@ def mode_file(name: str) -> Path:
 # The kinds are tried in this order, so `Acme — Staff Engineer - Platform` keeps the role's own hyphen.
 _HEADS = tuple(re.compile(rf"^#\s+(?:[^:\n—–]*:\s*)?(.+?)\s+{sep}\s+(.+?)\s*$") for sep in ("[—–]", "--", "-"))
 _FIELD = re.compile(r"^\*\*(Date|URL|Score|Decision):\*\*\s*(.+?)\s*$")
-_SCORE = re.compile(r"(\d+(?:\.\d+)?)\s*/\s*5")
+# A dot or a comma is the decimal mark: career-ops writes `4,2/5` in its nl, de and fr modes (issue 832).
+# The score starts the value, so `pending — compare with 3/5` and `-1/5` are no score, and `4.2/50` is
+# not out of 5 (issue 834). Full-width digits and marks read as ASCII, as career-ops's `parseScore` does.
+_SCORE = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*/\s*5(?![.,]?\d)")
+_FULLWIDTH = str.maketrans({**{chr(0xFF10 + i): str(i) for i in range(10)}, "\uff0e": ".", "\uff0c": ","})
+
+
+def _score(value: object) -> float | None:
+    """Pure: the score out of 5 in a report line or tracker cell, or None when it has none.
+    Only 0 to 5 counts: career-ops reads any other value as no score (issue 834)."""
+    s = _SCORE.match(str(value).translate(_FULLWIDTH).replace("**", ""))
+    score = float(s.group(1).replace(",", ".")) if s else None
+    return score if score is not None and 0 <= score <= 5 else None
 
 
 def report_id(value: str) -> str:
@@ -339,8 +341,7 @@ def parse_report(name: str, text: str) -> dict[str, Any] | None:
         elif f := _FIELD.match(line):
             key, value = f.group(1).lower(), f.group(2)
             if key == "score":
-                s = _SCORE.search(value)
-                row["score"] = float(s.group(1)) if s else None
+                row["score"] = _score(value)
             else:
                 row[key] = value
     # The report can quote the job description before its final Machine Summary.
@@ -364,6 +365,42 @@ def reports(root: Path | None = None) -> list[dict[str, Any]]:
     return sorted(out, key=lambda r: int(r["id"]) if r["id"].isdigit() else 0)
 
 
+def duplicate_reports(root: Path | None = None) -> dict[str, list[str]]:
+    """Report numbers that two or more report files share, with their file names (issue 836).
+
+    career-ops keeps numbers unique only when its reserve script names them, and `jobs choose` takes a number.
+    """
+    folder = (root or data_root()) / "reports"
+    files: dict[str, list[str]] = {}
+    for f in sorted(folder.glob("*.md")):
+        if r := parse_report(f.name, f.read_text(encoding="utf-8", errors="replace")):
+            files.setdefault(r["id"], []).append(f.name)
+    return {rid: names for rid, names in files.items() if len(names) > 1}
+
+
+# A scan writes no report: it appends new postings to the inbox `data/pipeline.md` and every posting it saw to
+# `data/scan-history.tsv` (upstream scan.mjs PIPELINE_PATH and SCAN_HISTORY_PATH). The `pipeline` mode then
+# evaluates each `- [ ]` inbox line and checks it off; a struck-out `- [ ] ~~...~~` line is an expired posting.
+SCAN_FILES = ("scan-history.tsv", "pipeline.md")
+_PENDING = re.compile(r"^- \[ \]\s+(?!~~)")
+
+
+def pending_postings(text: str) -> int:
+    """Pure: the inbox lines the `pipeline` mode has yet to evaluate (modes/pipeline.md: `- [ ] ` lines)."""
+    return sum(1 for line in text.splitlines() if _PENDING.match(line))
+
+
+def scan_state(root: Path | None = None) -> dict[str, Any]:
+    """When career-ops last scanned (the newest mtime of its scan files, or None) and the inbox postings left to evaluate."""
+    folder = (root or data_root()) / "data"
+    files = [f for name in SCAN_FILES if (f := folder / name).is_file()]
+    inbox = folder / "pipeline.md"
+    return {
+        "mtime": max((f.stat().st_mtime for f in files), default=None),
+        "pending": pending_postings(inbox.read_text(encoding="utf-8", errors="replace")) if inbox.is_file() else 0,
+    }
+
+
 _TRACKER_FIELDS = {"#": "num", "num": "num", "date": "date", "company": "company", "role": "role", "score": "score", "status": "status", "report": "report", "notes": "notes"}
 
 
@@ -384,8 +421,7 @@ def parse_tracker(text: str) -> list[dict[str, Any]]:
         if not str(row.get("num", "")).strip().lstrip("#").isdigit():
             continue
         row["num"] = report_id(row["num"])
-        s = _SCORE.search(str(row.get("score", "")))
-        row["score"] = float(s.group(1)) if s else None
+        row["score"] = _score(row.get("score", ""))
         out.append(row)
     return out
 
@@ -423,6 +459,8 @@ STATE_ALIASES = {
     "aplicada": "applied",
     "enviada": "applied",
     "respondido": "responded",
+    "respondida": "responded",
+    "contestada": "responded",
     "screening": "assessment",
     "online assessment": "assessment",
     "online screening": "assessment",
@@ -498,6 +536,74 @@ def applications(root: Path | None = None) -> list[dict[str, Any]]:
             rows.append({**base_row, "stage": now, "at": last})
         out.extend(rows)
     return out
+
+
+# career-ops's own tracking-parameter list (`url-key.mjs`, TRACKING_PARAMS).
+_TRACKING = re.compile(r"^(utm_.*|gh_src|fbclid|gclid|mc_cid|mc_eid|igshid|_hsenc|_hsmi|trk|trackingid|msclkid|gbraid|wbraid|yclid|ttclid|twclid|li_fat_id|mkt_tok)$", re.IGNORECASE)
+_STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d:[0-5]\d([+-]([01]\d|2[0-3]):[0-5]\d)?)?$")
+
+
+def url_key(url: str) -> str:
+    """Pure: the comparable form of a posting URL, the generic part of career-ops's `normalizeUrl`.
+
+    https for http, a lowercase host, no fragment, no tracking parameters, the rest sorted, and no
+    single trailing slash. It skips upstream's per-board rewrites, so a URL only a rewrite would
+    match stays unmatched: the posting then keeps its rank, never loses it by mistake.
+    """
+    try:
+        u = urlsplit(str(url).strip())
+    except ValueError:
+        return ""
+    if u.scheme.lower() not in ("http", "https") or not u.hostname:
+        return ""
+    host = u.hostname.removesuffix(".") if not u.hostname.endswith("..") else u.hostname
+    netloc = host + (f":{u.port}" if u.port else "")
+    query = urlencode(sorted((k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if not _TRACKING.match(k)))
+    path = u.path[:-1] if len(u.path) > 1 and u.path.endswith("/") else u.path or "/"
+    return urlunsplit(("https", netloc, path, query, ""))
+
+
+def liveness_path(root: Path | None = None) -> Path:
+    return (root or data_root()) / "data" / "liveness-checks.tsv"
+
+
+def _instant(stamp: str) -> float:
+    at = datetime.fromisoformat(stamp)
+    return (at if at.tzinfo else at.replace(tzinfo=calendar.local_tz())).timestamp()
+
+
+def parse_liveness(text: str) -> dict[str, dict[str, str]]:
+    """Pure: career-ops's `data/liveness-checks.tsv` (`url`, `checked_at`, `result`), newest verdict per URL key.
+
+    Only `active` and `expired` rows count (career-ops records no other verdict); a bad row is skipped.
+    """
+    out: dict[str, dict[str, str]] = {}
+    for line in text.splitlines():
+        if not line.strip() or line.startswith("url\t"):
+            continue
+        url, stamp, result = ([*line.split("\t"), "", ""])[:3]
+        key, stamp = url_key(url), stamp.strip()
+        if not key or result not in ("active", "expired") or not _STAMP.match(stamp):
+            continue
+        try:
+            at = _instant(stamp)
+        except ValueError:
+            continue
+        old = out.get(key)
+        if old is None or _instant(old["checked_at"]) <= at:
+            out[key] = {"result": result, "checked_at": stamp}
+    return out
+
+
+def liveness(root: Path | None = None) -> dict[str, dict[str, str]]:
+    """The newest liveness verdict per posting URL key; empty when career-ops has not checked any."""
+    f = liveness_path(root)
+    return parse_liveness(f.read_text(encoding="utf-8", errors="replace")) if f.is_file() else {}
+
+
+def expired(url: str, checks: dict[str, dict[str, str]]) -> bool:
+    """True when the newest liveness verdict for this posting URL is `expired`."""
+    return (checks.get(url_key(url)) or {}).get("result") == "expired"
 
 
 CALIBRATE_TIMEOUT = 30
