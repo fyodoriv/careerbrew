@@ -3697,6 +3697,9 @@ records. This does not retire Python or change the route list.
   replies, NaN JSON, non-UTF-8 engine output, `--aloud` (`say`), the exact
   Python `repr` of float, list and dict evidence, the `evals/run.py`
   orchestration (`rust-27d`), and the native `Practice` provider (rust-21).
+  #299 closes the first six with six more cases (16 in all) and records
+  the rest as evidence limits; see "Parity gaps outside the component
+  cases" below.
 - **Change (#770, 2026-12-13):** the voice grade is a proposal. `voice.answer`
   records nothing, `voice.confirm` records the checked criteria, and the
   grader skips negated cues and reads a hyphen as a space (`voice.clauses`,
@@ -3730,11 +3733,74 @@ on the same synthetic inputs, including files and event rows. The component
 oracle also checks session model aliases. Judge tests cover cache keys,
 token budgets and the existing trust threshold of 85% on at least 20 labels.
 
-Corporate roles, redaction inputs, `--aloud` and unsupported settings stay
-on Python. After speech starts, an unexpected engine error ends the command
-with a generic error to avoid replaying the audio. Use
-`CAREERBREW_ROUTE_DRILL_SPEAK=python` for rollback. The transport and
-malformed-output gaps in #299 remain separate. No Python route is retired.
+Corporate roles, redaction inputs and unsupported settings stay on Python.
+`--aloud` is served natively since #299 (below). After speech starts, an
+unexpected engine error ends the command with a generic error to avoid
+replaying the audio. Use `CAREERBREW_ROUTE_DRILL_SPEAK=python` for rollback.
+No Python route is retired.
+
+#### Parity gaps outside the component cases (#299, 2026-12-15)
+
+Baseline at `7a036b661`: the native client speaks plain HTTP only, reads
+no chunked reply, follows no redirect, and refuses `NaN` in JSON. Judge
+evidence prints serde's number text and sorted dict keys. Engine output
+that is not UTF-8 fails with a made-up message, and `--aloud` hands the
+run to Python.
+
+- **Hypothesis**: one added differential case per gap fails on the
+  baseline Rust code and passes after the fix.
+- **Measurement**: `heavy-run cargo test --locked -p careerbrew-xtask --test
+  rust23` and `heavy-run cargo test --locked -p careerbrew-cli --test
+  step_rust21 drill_speak` on hosted CI.
+- **Success**: 16/16 component cases with exactly 8 float leaves and zero
+  violations. The 3 planted write controls still fail.
+- **Pivot**: a gap that the harness cannot observe is recorded below as an
+  evidence limit, not as a passing case.
+- **Anchor**: Basili, Caldiera and Rombach (1994), "The Goal Question
+  Metric Approach", Encyclopedia of Software Engineering.
+
+Six component cases cover the six observable gaps. Each case runs the same
+script on both sides against its own fixture server or fake engine:
+
+| Gap (#299 item) | Case | What both sides must print |
+|---|---|---|
+| 1. HTTPS transport | `https-transport` | A self-signed fixture made at run time by the system `openssl`: refused until `SSL_CERT_FILE` names it, then answered, for the judge and `models.complete` |
+| 2. Chunked and redirect replies | `http-replies` | A chunked answer; 302 and 303 followed as a GET; 307, a missing `Location` and a loop fail as urllib fails; the judge carries the token to another origin, and `models.complete` refuses that hop (connector policy) |
+| 3. Python `repr` of evidence | `judge-repr` | `str()` of floats (`1e+16`, `inf`, `nan`), big ints, lists, dicts in key order, repeated keys, escaped characters |
+| 4. NaN and Infinity in JSON | `json-nonfinite` | `NaN`, `Infinity`, repeated keys, a byte order mark and a big int in a reply |
+| 5. Non-UTF-8 engine output | `voice-decode` | Python's exact `UnicodeDecodeError` text for stdout, then stderr, before the exit code |
+| 6. `drill speak --aloud` | `drill-aloud` | `say` gets the question when it is on PATH; its exit code does not matter |
+
+What changed:
+
+- The client is `ureq` (rustls with ring, the same pinned crates as
+  `crates/sources`). It trusts the bundled Mozilla roots and the PEM file
+  in `SSL_CERT_FILE`. It follows redirects itself with urllib's rules:
+  301 to 303 turn a POST into a GET, 307 and 308 fail for a POST, and
+  4 repeats or 10 hops fail. `models.complete` adds the connector policy:
+  a corporate local route stays local, there is no HTTPS downgrade, and a
+  request with a token never moves to another origin.
+- Replies decode with the vault's `json.loads` port, so `NaN`, `Infinity`,
+  repeated keys and big ints read as in Python. Evidence prints through
+  `str()` over that decoded value.
+- The native `drill.speak` route runs `say` after the question line, as
+  Python does. The `step_rust21` test uses a silent fake `say`.
+
+Evidence limits (not observable as a differential case):
+
+- Item 7: the `evals/run.py` orchestration stays with `rust-27d` (its row in
+  the follow-up table).
+- Item 8: the component's `voice::Practice` still backs onto the rust-20
+  tutor engine. The production route already uses the rust-21 teacher, and
+  `step_rust21 drill_speak` compares it with Python.
+- Item 9: `write_counts` compares one snapshot before and one after each
+  phase, so a path written twice in one phase counts once. Event row counts
+  and the planted duplicate control still catch repeated writes that change
+  the file.
+- A non-finite float as the reply `content` itself has no
+  `serde_json::Value` form. The judge reads it as "no text", as Python does;
+  `models.complete` returns `null` where Python returns the float.
+- Like the old client, `ureq` here reads no `HTTP_PROXY` or `HTTPS_PROXY`.
 
 ### rust-24: Port reports, metrics, checkups and remaining domain helpers
 
