@@ -1,15 +1,18 @@
 # Rust migration plan
 
-## Port freeze (#547)
+## Ports resumed (2026-12-14)
 
-Keep shipping the native binary and fix bugs in its live routes. Implement new
-actions in Python. The build order and activation instructions below are
-historical. Do not start or resume a route port from the migration backlog.
+The owner ended the port freeze from #547 on 2026-12-14 (issue #887). Route
+ports resume, in parallel with the rest of the revamp plan, so milestone M11
+(careerbrew fully native, stories S15 and S16) can finish. The build order and
+activation instructions below are live again.
 
-The registry gate's companion unit test compares native action names with
-`tests/fixtures/frozen-native-routes.txt`. The freeze starts with 254 routes
-after PR #553 changed nine of the 263 counted in the issue. Remove names from
-the fixture only in the PR that provides retirement evidence.
+A port PR switches its action's line in `config/native-routes.txt` to `native`
+and adds the name to `tests/fixtures/frozen-native-routes.txt`. The registry
+gate's companion unit test (`tests/unit/test_action_registry.py`) accepts a new
+native route. It still fails when a name in the fixture leaves the native set.
+Remove a name from the fixture only in the PR that provides retirement
+evidence.
 
 Before retiring a live slice, compare native dispatch with
 `CAREERBREW_NATIVE=off` on the same synthetic cases. Record equal output
@@ -18,20 +21,25 @@ Measure paired runs on the same machine and workload. Retire the slice only
 when Python's p95 is less than 1.10 times the native p95 and all parity checks
 pass. Keep the native slice when evidence is missing.
 
-**Hypothesis.** Freezing new ports cuts weekly Rust-path commits by 80–100%.
-Issue #547 recorded 98 commits in 90 days, or 7.62 per week.
+**Freeze measurement: not measured.** The freeze predicted an 80–100% cut in
+weekly Rust-path commits (baseline: 7.62 per week, issue #547). It planned four
+weekly counts. The freeze ended before the four-week window completed, so its
+hypothesis is "not measured", not "confirmed".
 
-**Measurement.** Run the following on updated main each week for four weeks.
-Record the count in the upkeep report for each consecutive seven-day window.
+**Hypothesis (resume).** With the freeze lifted, port PRs can merge again and
+the tracked Python file count starts to fall. **Measurement.** Run the
+following on updated main each week:
 
 ```sh
+git ls-files '*.py' | wc -l
 git rev-list --count --since='7 days ago' HEAD -- crates/ xtask/ Cargo.toml Cargo.lock config/native-routes.txt
 ```
 
-**Success.** At most six commits over four weeks (at least an 80% reduction
-from the 30.49 expected at the prior rate). **Pivot.** At 16 or more commits
-(under 50% reduction), identify what drove the work and review it with the owner.
-**Anchor.** Revamp plan Phase 0, lever L4, projected-cut table, careerbrew row (issue #547).
+**Success.** No port PR fails on the native-route test, and the Python count
+is below 553 within two weeks. **Pivot.** At more than 15 Rust-path commits per
+week with no drop in the Python count for two weeks, stop and ask the owner.
+**Anchor.** Issue #547 (baseline 7.62 Rust-path commits per week); revamp plan
+M11; issue #887.
 
 ## Contents
 
