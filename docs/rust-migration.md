@@ -3454,7 +3454,7 @@ records. This does not retire Python or change the route list.
   "no file exists" rule) and fix the shared view first, since the web app
   reads the same code.
 - **Anchor**: [the rust-29d `/api/checklist` view and its parity cases
-  (2026)](https://github.com/fyodoriv/careerbrew/blob/52790a85a/crates/web/src/work_views.rs);
+  (2026)](../crates/web/src/work_views.rs) at 52790a85a;
   Munafò et al. 2017, doi:10.1038/s41562-016-0021 (pre-registration).
 
 The CLI handler in `crates/cbcli/src/steps/rust24.rs` calls
