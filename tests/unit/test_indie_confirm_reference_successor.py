@@ -23,4 +23,4 @@ def test_indie_confirm_successor_only_gates_the_three_owner_number_writes():
         assert after["confirm"] and after["confirm"] != before["confirm"]
         assert [a["flag"] for a in after["args"]] == [a["flag"] for a in before["args"][:-1]] + ["--yes", before["args"][-1]["flag"]]
         yes = after["args"][-2]
-        assert (yes["name"], yes["kind"], yes["required"], yes["default"]) == ("yes", "bool", False, False)
+        assert (yes["name"], yes["kind"], yes["required"], yes["default"]) == ("yes", "flag", False, None)
