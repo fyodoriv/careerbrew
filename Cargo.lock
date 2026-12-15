@@ -552,6 +552,7 @@ dependencies = [
 name = "careerbrew-workexec"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-live",
  "careerbrew-projects",
  "careerbrew-sessions",
  "careerbrew-setup",

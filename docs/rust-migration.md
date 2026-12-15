@@ -2866,6 +2866,20 @@ decision was `activate`. Fetch the four records with
   - **Pivot:** At 1 difference or unsafe write, keep the affected case on
     Python. A component result does not qualify the full activation closure.
   - **Anchor:** [Python watch lifecycle (2026)](https://github.com/fyodoriv/careerbrew/blob/7d2f2cbf99b08dab9946fc46ac1d83f75ff9cf0a/src/careerbrew/workday/watch.py#L262-L282).
+- **Production coverage (#290, 2026-12-14).** All ten route keys already
+  select native handlers on main. This slice extends `day.loop`:
+  - `end` takes the session lock before the loop lock. It marks owned loops
+    stopped and lists remaining loops and unlisted project sessions. It
+    stops the live feed through the rust-14 writer and updates an idle
+    day watcher under its state lock. A watcher with a PID or a held
+    watcher lock stays on Python before the loop records change.
+  - A busy `pass` emits the skip event. A current `catch-up` reads the
+    loop and wrap-up deadlines without claiming a pass. Exactly five
+    minutes late still counts as current.
+  - Python retains due passes, `run`, review inventory, subprocess execution
+    and clock-driven handoff and day-log writes. The activation closure
+    still requires rust-17 and rust-24. See the later rust-28 and rust-29
+    entries for the native startup and plan cases.
 - **Component pre-registration (2026-11-27):** source base
   `94d34d2f257d25530c789978fd8ce85dcef2f1b1` (stacked on the rust-15 branch,
   draft PR 233). The new `careerbrew-workexec` crate reuses the rust-15

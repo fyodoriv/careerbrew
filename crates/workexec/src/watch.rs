@@ -310,14 +310,85 @@ pub fn stop(root: &Path, loop_id: &str, session_record: &str, missing_ok: bool) 
     Ok(json!({"id": loop_id, "stopped": n}))
 }
 
+/// Keep the watcher idle and its state stable until the off record is saved.
+/// A live process needs Python's signal and wait path. Never signal a stored PID here.
+struct IdleWatcher {
+    _probe: File,
+    _state_lock: File,
+    state: Value,
+}
+
+impl IdleWatcher {
+    fn prepare(root: &Path) -> Result<Self> {
+        let open = |name: &str| {
+            OpenOptions::new()
+                .read(true)
+                .append(true)
+                .create(true)
+                .open(root.join(name))
+        };
+        let probe = open("day/watch.lock")?;
+        probe
+            .try_lock_shared()
+            .map_err(|_| error("NotPorted", "active day watcher"))?;
+        let state_lock = open("day/watch.state.lock")?;
+        state_lock.lock()?;
+        let mut state = read_json(root, "day/watch.json", json!({}))?;
+        if !state.is_object() || state.get("pid").is_some_and(truthy) {
+            return Err(error("NotPorted", "day watcher needs a signal"));
+        }
+        let version = match state.get("version") {
+            None => 1,
+            Some(v) => v
+                .as_i64()
+                .ok_or_else(|| error("NotPorted", "invalid watcher version"))?,
+        };
+        if version < 2 {
+            let fields = state.as_object_mut().expect("checked object");
+            fields.entry("reloads").or_insert(json!(0));
+            fields.entry("cpu_history").or_insert(json!([]));
+            state["version"] = json!(2);
+        }
+        Ok(Self {
+            _probe: probe,
+            _state_lock: state_lock,
+            state,
+        })
+    }
+
+    fn stop(mut self, root: &Path) -> Result<()> {
+        self.state["state"] = json!("off");
+        write_json(root, "day/watch.json", &self.state)
+    }
+}
+
 /// End of day: stop every loop careerbrew owns, and list the ones only the agent can stop.
 pub fn end_loops(root: &Path) -> Result<Value> {
-    let (owned, left) = careerbrew_sessions::sessions::changing(root, |sessions| {
+    end_loops_checked(root, |_| true)
+}
+
+/// Validate the session snapshot under its lock, before changing either store.
+pub fn end_loops_checked(root: &Path, validate: impl FnOnce(&Value) -> bool) -> Result<Value> {
+    let (owned, left, watcher) = careerbrew_sessions::sessions::changing(root, |sessions| {
+        if !validate(sessions) {
+            return Err(error("NotPorted", "session records need Python validation"));
+        }
         changing(root, |state| {
             let owned = running(state)
                 .into_iter()
                 .filter(|lp| OWNED.contains(&text(field(lp, "kind")).as_str()))
                 .collect::<Vec<_>>();
+            // Decide whether this invocation owns shutdown before mutating the records.
+            let watcher = if owned.iter().any(|lp| lp["kind"] == "day-watcher") {
+                Some(IdleWatcher::prepare(root)?)
+            } else {
+                None
+            };
+            if owned.iter().any(|lp| lp["kind"] == "live-feed")
+                && !read_json(root, "work/live/state.json", json!({}))?.is_object()
+            {
+                return Err(error("NotPorted", "invalid live state"));
+            }
             state["ended"] = json!(stamp());
             for lp in &owned {
                 stop_id(state, &text(field(lp, "id")));
@@ -348,18 +419,14 @@ pub fn end_loops(root: &Path) -> Result<Value> {
                     lp
                 })
                 .collect::<Vec<_>>();
-            Ok((owned_after, left))
+            Ok((owned_after, left, watcher))
         })
     })?;
-    let kinds = owned
-        .iter()
-        .map(|lp| text(field(lp, "kind")))
-        .collect::<Vec<_>>();
-    if kinds.iter().any(|k| k == "live-feed" || k == "day-watcher") {
-        return Err(error(
-            "NotPorted",
-            "stopping the live feed or the day watcher is rust-14/rust-17 work",
-        ));
+    if owned.iter().any(|lp| lp["kind"] == "live-feed") {
+        careerbrew_live::live::stop(root).map_err(|_| watch_error("could not stop live feed"))?;
+    }
+    if let Some(watcher) = watcher {
+        watcher.stop(root)?;
     }
     emit(
         root,
@@ -553,6 +620,11 @@ fn stale(state: &Value) -> Vec<Value> {
         .collect()
 }
 
+pub fn skipped_pass(root: &Path) -> Result<Value> {
+    emit(root, "workday.loop", json!({"status": "skipped"}))?;
+    Ok(json!({"status": "skipped", "reason": "previous cycle running"}))
+}
+
 /// One pass: lock, the live cycle, each watch-capable step's cycle, then measure and re-arm.
 pub fn run_pass(
     root: &Path,
@@ -573,8 +645,7 @@ pub(crate) fn run_pass_inner(
     repeat_dispatch: bool,
 ) -> Result<Value> {
     let Some(held) = try_pass_lock(root)? else {
-        emit(root, "workday.loop", json!({"status": "skipped"}))?;
-        return Ok(json!({"status": "skipped", "reason": "previous cycle running"}));
+        return skipped_pass(root);
     };
     let start = clock();
     let today = today_text();
