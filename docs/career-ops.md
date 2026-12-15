@@ -420,6 +420,12 @@ company sites when you run scan or liveness; it never submits an application.
 
 ## Proof
 
+Before retiring a job-search path, compare agentbrew’s S16 inventory
+(`revamp/data/job-search-features.txt`)
+with `careerbrew jobs --help` and `careerbrew ops --help`. Try each feature
+with synthetic data at the proposed pin. Keep the existing path for any gap.
+Record each result in the [job-search parity record](job-search-parity.md).
+
 - Story: US-126 in `docs/user-stories.md`; e2e `tests/e2e/us-126-career-ops.sh`.
 - Skill: `skills/careerbrew-career-ops`; eval `evals/cases/034-career-ops.yaml`.
 
