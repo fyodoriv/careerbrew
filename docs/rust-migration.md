@@ -3792,6 +3792,19 @@ creating a key. In the same suite, compare the three decrypted output files
 and require all three to stay sealed. Refuse an unreadable encrypted event
 log before any write. A single mismatch keeps sealed pivots on Python.
 
+The existing native `changes` route lives in
+[`rust25.rs`](../crates/cbcli/src/steps/rust25.rs). It keeps the company
+records it hashes and uses the jobs reader to detect evaluation reports.
+In a plaintext or encrypted folder without reports, it can mark prep stale
+for added or changed companies and for companies citing a removed page.
+A removed company still gets a log entry. The private log holds the action text. The
+`changes.pivot` event carries only the count.
+
+Fetching pages, installed plugins, ladder or plugin changes, strategy
+rebuilds and first-time key setup still require Python. The handler checks these
+before replacing the snapshot. After writing starts, an I/O error stops the
+command so a second implementation cannot replay a partial update.
+
 ### rust-25: Replace the HTTP server behind the unchanged UI
 
 - **Depends on:** `rust-03`, `rust-04`, `rust-14`, `rust-16`, `rust-17`,

@@ -872,3 +872,146 @@ fn changes_negative_control_new_ladder_is_a_change() {
     let native = observe(&home, &["changes"], &Side::Native);
     assert_eq!(native.code, Some(64), "a new ladder must refuse natively");
 }
+
+fn pivot_home(files: &'static [(&'static str, &'static str)]) -> common::Home {
+    let home = prepare_setup(&Setup {
+        id: "changes-pivot",
+        cli: BASELINE,
+        files,
+    });
+    let path = home._dir.path().join("snap/data/changes/snapshot.json");
+    let key = std::fs::read_to_string(&home.key).ok();
+    let key = key.as_deref().map(str::trim);
+    let raw = std::fs::read(&path).unwrap();
+    let plain = careerbrew_vault::open(key, &raw).unwrap();
+    let mut prev: serde_json::Value = serde_json::from_slice(&plain).unwrap();
+    let companies = prev["companies"].as_object_mut().unwrap();
+    companies.remove("amazon").unwrap();
+    *companies.get_mut("gitlab").unwrap() = "old".into();
+    companies.insert("former".into(), "old".into());
+    prev["pages"] = serde_json::json!({
+        "aboutamazon-amazon-ceo-andy-jassy-s-upda": "old",
+        "unknown-source": "old"
+    });
+    let edited = prev.to_string().into_bytes();
+    let bytes = match key {
+        Some(key) => careerbrew_vault::seal(key, &edited).unwrap(),
+        None => edited,
+    };
+    std::fs::write(path, bytes).unwrap();
+    home
+}
+
+#[test]
+fn changes_company_and_page_pivots_match_python() {
+    strict(NOW);
+    for files in [
+        &[PLAIN] as &[(&str, &str)],
+        &[
+            PLAIN,
+            (
+                "prep/stale.json",
+                r#"{"other":{"company":"Other"},"gitlab":{}}"#,
+            ),
+            ("changes/events.jsonl", "{\"kind\": \"earlier\"}\n"),
+        ],
+    ] {
+        let mut home = pivot_home(files);
+        assert_same(&home, &["changes"], true, "company and page pivots");
+        let trace = home._dir.path().join("writes");
+        common::with_env(
+            &mut home,
+            "CAREERBREW_RUST13_WRITE_TRACE",
+            trace.to_str().unwrap(),
+        );
+        let first = observe(&home, &["changes"], &Side::Native);
+        assert_eq!(first.code, Some(0));
+        assert!(first.stdout.contains("prep marked stale for Amazon;"));
+        assert!(first.stdout.contains("prep marked stale for no company;"));
+        let again = common::observe_current(&home, &["changes"], &Side::Native);
+        assert_eq!(again.code, Some(0));
+        assert!(again.stdout.starts_with("no changes"));
+        assert_eq!(first.files, again.files);
+        // One snapshot and three marks: Amazon, GitLab, then Amazon's source.
+        let writes = std::fs::read_to_string(trace).unwrap();
+        let paths: Vec<_> = writes
+            .lines()
+            .map(|line| {
+                std::path::Path::new(line)
+                    .strip_prefix(&home.data)
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+            })
+            .collect();
+        assert_eq!(
+            paths,
+            [
+                "changes/snapshot.json",
+                "prep/stale.json",
+                "prep/stale.json",
+                "prep/stale.json"
+            ]
+        );
+        assert_eq!(
+            again
+                .events
+                .iter()
+                .filter(|e| e.contains("changes.pivot"))
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
+fn changes_pivot_refuses_before_updating_snapshot() {
+    strict(NOW);
+    for files in [
+        &[
+            PLAIN,
+            (
+                "career-ops/reports/007-synthetic-co.md",
+                "# Evaluation: Synthetic Co — Staff Engineer\n",
+            ),
+        ] as &[(&str, &str)],
+        &[PLAIN, ("prep/stale.json", "[1]")],
+        &[],
+    ] {
+        let home = pivot_home(files);
+        let mut before = Vec::new();
+        let data = home._dir.path().join("snap/data");
+        if files.is_empty() {
+            std::fs::write(data.join("changes/events.jsonl"), "CBV1\nbroken").unwrap();
+        }
+        common::walk(&data, &data, &mut before);
+        before.sort();
+        let native = observe(&home, &["changes"], &Side::Native);
+        assert_eq!(native.code, Some(64));
+        assert!(native.stdout.is_empty() && native.events.is_empty());
+        assert_eq!(native.files, before);
+    }
+}
+
+#[test]
+fn changes_sealed_pivot_preserves_encryption_and_content() {
+    strict(NOW);
+    let home = pivot_home(&[]);
+    assert_same(&home, &["changes"], true, "sealed changes");
+    let key = std::fs::read_to_string(&home.key).unwrap();
+    let read = |side| {
+        let seen = observe(&home, &["changes"], &side);
+        assert_eq!(seen.code, Some(0));
+        [
+            "changes/snapshot.json",
+            "prep/stale.json",
+            "changes/events.jsonl",
+        ]
+        .map(|rel| {
+            let raw = std::fs::read(home.data.join(rel)).unwrap();
+            assert!(raw.starts_with(careerbrew_vault::MAGIC));
+            careerbrew_vault::open(Some(key.trim()), &raw).unwrap()
+        })
+    };
+    assert_eq!(read(Side::Python), read(Side::Native));
+}
