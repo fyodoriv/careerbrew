@@ -275,7 +275,8 @@ def _routes_config(base: Path) -> dict[str, Any]:
     os.environ["RUST23_ACCOUNT"] = "acct-7"
     synth = [_route(r) for r in models.routes()]
     os.environ.pop("RUST23_ACCOUNT")
-    ws.models_yaml("judge: {route: local}\n")
+    ws.models_yaml("session_models: {' first ': ' synth-one ', ' ': ignored, empty: ' ', invalid: 7, 12: ignored}\n")
+    aliases = models.session_models()
     no_routes = [_route(r) for r in models.routes()]
     missing = ws.config / "models.yaml"
     missing.unlink()
@@ -285,7 +286,7 @@ def _routes_config(base: Path) -> dict[str, Any]:
     hosts = {}
     for url in ("http://LOCALHOST:1/v1", "http://127.0.0.1/v1", "http://[::1]/v1", "http://user@localhost:9/", "localhost:11434/v1", "", "http://localhost.example.invalid/v1", "https://127.0.0.2/v1"):
         hosts[url] = models._on_this_machine(models.Route("h", "p", "m", True, base_url=url))
-    return {"real_unset": real_unset, "real_set": real_set, "synthetic": synth, "no_routes": no_routes, "missing_file": missing_file, "nameless": nameless, "hosts": hosts}
+    return {"aliases": aliases, "real_unset": real_unset, "real_set": real_set, "synthetic": synth, "no_routes": no_routes, "missing_file": missing_file, "nameless": nameless, "hosts": hosts}
 
 
 def _allowed_names(sensitivity: str) -> Any:
