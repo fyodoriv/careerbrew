@@ -1,7 +1,7 @@
 //! Check public teaching examples without executing snippets or starting Python.
 use careerbrew_depvec::code_parse;
 use regex::Regex;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::process::ExitCode;
 use yaml_rust2::YamlLoader;
 
@@ -19,7 +19,7 @@ impl Report {
     }
     fn block(&mut self, id: &str, lang: &str, code: &str, files: &Regex) {
         let valid = match lang {
-            "python" => code_parse::run("python-parse", &json!(code)).is_ok(),
+            "python" => code_parse::card_python(code),
             "json" => serde_json::from_str::<Value>(code).is_ok(),
             "yaml" | "yml" => YamlLoader::load_from_str(code).is_ok_and(|docs| docs.len() <= 1),
             "js" | "javascript" | "jsx" | "ts" | "typescript" | "tsx" => {
@@ -30,11 +30,7 @@ impl Report {
                 };
                 let split = files.is_match(code);
                 for part in files.split(code).filter(|p| !split || !p.trim().is_empty()) {
-                    self.record(
-                        id,
-                        loader,
-                        code_parse::run("js-parse", &json!({"loader":loader,"code":part})).is_ok(),
-                    )
+                    self.record(id, loader, code_parse::card_js(loader, part))
                 }
                 return;
             }

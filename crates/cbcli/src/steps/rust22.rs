@@ -748,10 +748,13 @@ fn submit(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 pub fn sync_profile(username: &str) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     personal(&vault)?;
-    let profile=match careerbrew_sources::leetcode::read(username){
-        Ok(profile)=>profile,
-        Err(e) if e.class=="ValueError"=>return done(&[e.message],1),
-        Err(e)=>return done(&[format!("LeetCode is unreachable from this machine ({}); nothing changed. Check the network and try again.",e.class)],1),
+    let profile = match careerbrew_sources::leetcode::read(username) {
+        Ok(profile) => profile,
+        Err(e) if e.class == "ValueError" => return done(&[e.message], 1),
+        Err(e) => {
+            let message = format!("LeetCode is unreachable from this machine ({}); nothing changed. Check the network and try again.", e.class);
+            return done(&[message], 1);
+        }
     };
     let result = mark_solved(
         &vault,

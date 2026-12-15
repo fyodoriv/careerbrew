@@ -6,9 +6,8 @@ use std::collections::{HashMap, VecDeque};
 struct Levels {
     tree: Vec<Option<i64>>,
 }
-#[derive(Default, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(from = "Levels", into = "Levels")]
-#[derive(Clone)]
 struct Tree(Option<Box<Node>>);
 #[derive(PartialEq, Clone)]
 struct Node {
@@ -108,7 +107,7 @@ fn is_subtree((a, b): (Tree, Tree)) -> bool {
     }
     b.0.is_none() || contains(&a, &b)
 }
-fn lca_bst((t, a, b): (Tree, i64, i64)) -> Option<i64> {
+fn lca_bst(t: &Tree, a: i64, b: i64) -> Option<i64> {
     let mut cur = t.node();
     while let Some(p) = cur {
         cur = if p.v > a.max(b) {
@@ -121,6 +120,36 @@ fn lca_bst((t, a, b): (Tree, i64, i64)) -> Option<i64> {
     }
     None
 }
+type Lookup = fn(&Tree, i64, i64) -> Option<i64>;
+
+fn check_lookup(args: &[serde_json::Value], lookup: Lookup) -> Result<serde_json::Value, String> {
+    let (tree, a, b): (Tree, i64, i64) =
+        serde_json::from_value(serde_json::Value::Array(args.to_vec()))
+            .map_err(|e| e.to_string())?;
+    Ok(serde_json::json!(lookup(&tree, a, b)))
+}
+
+// Dropping an owned tree takes linear time. Borrow the inputs so teardown
+// never counts as part of a logarithmic search.
+fn time_lookup(n: i64, k: usize, lookup: Lookup) -> f64 {
+    let batch: Vec<_> = (0..k).map(|_| balanced(1, n as usize)).collect();
+    let start = super::cpu_ms();
+    for tree in &batch {
+        std::hint::black_box(lookup(std::hint::black_box(tree), 1, 2));
+    }
+    (super::cpu_ms() - start) / k as f64
+}
+
+fn full_walk(t: &Tree, a: i64, b: i64) -> Option<i64> {
+    let mut values = Vec::new();
+    inorder(t, &mut |v| {
+        values.push(v);
+        true
+    });
+    std::hint::black_box(values);
+    lca_bst(t, a, b)
+}
+
 fn level_order((t,): (Tree,)) -> Vec<Vec<i64>> {
     let mut q: VecDeque<_> = t.node().into_iter().collect();
     let mut out = vec![];
@@ -233,11 +262,16 @@ pub(super) fn references() -> Vec<super::Reference> {
         case!("balanced-binary-tree", is_balanced, |n| (balanced(1, n),)),
         case!("same-tree", is_same_tree),
         case!("subtree-of-another-tree", is_subtree),
-        case!(
-            "lowest-common-ancestor-of-a-binary-search-tree",
-            lca_bst,
-            |n| (balanced(1, n), 1, 2)
-        ),
+        super::Reference {
+            id: "lowest-common-ancestor-of-a-binary-search-tree",
+            function: "lca_bst",
+            check: |args| check_lookup(args, lca_bst),
+            time: Some(|n, k| time_lookup(n, k, lca_bst)),
+            wrong_class: Some(super::WrongClass {
+                check: |args| check_lookup(args, full_walk),
+                time: |n, k| time_lookup(n, k, full_walk),
+            }),
+        },
         case!("binary-tree-level-order-traversal", level_order, |n| (
             balanced(1, n),
         )),

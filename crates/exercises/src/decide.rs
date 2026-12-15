@@ -14,7 +14,7 @@ pub const WALL_SECONDS: u64 = 15;
 pub const SCALE_WALL_SECONDS: u64 = 600;
 /// The scaling run's timed runs share one process, so they share a larger CPU limit.
 pub const SCALE_CPU_SECONDS: u64 = 60;
-/// Timed runs per input size; the decision uses the fastest.
+/// Timed runs per input size; the decision uses the median.
 pub const SCALE_REPEATS: u64 = 5;
 /// Maximum fitted growth exponent per expected class (halfway to the next class).
 pub const COMPLEXITY_SLOPE: &[(&str, f64)] = &[
@@ -129,7 +129,11 @@ pub fn complexity(spec: Option<&Value>, scale: &[Value]) -> Option<Value> {
     let slope = growth_slope(&points);
     let limit = slope_limit(expected.as_str().unwrap_or(""));
     let last = row_number(&scale[scale.len() - 1], "ms");
-    let ok = slope <= limit || last < SMALL_MS;
+    let floor = spec
+        .get("floor_ms")
+        .and_then(Value::as_f64)
+        .unwrap_or(SMALL_MS);
+    let ok = slope <= limit || last < floor;
     Some(json!({"expected": expected, "slope": py::float_value(py::round2(slope)), "ok": ok}))
 }
 

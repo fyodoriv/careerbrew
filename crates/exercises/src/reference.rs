@@ -258,9 +258,12 @@ pub fn run_payload(payload: &Value) -> Value {
                     runs.clear();
                 }
             }
-            let best = runs.iter().copied().fold(f64::INFINITY, f64::min);
+            let mut ordered = runs.clone();
+            ordered.sort_by(f64::total_cmp);
+            let mid = ordered.len() / 2;
+            let median = (ordered[(ordered.len() - 1) / 2] + ordered[mid]) / 2.0;
             let runs: Vec<Value> = runs.into_iter().map(py::float_value).collect();
-            scale.push(json!({"n": n, "ms": py::float_value(best), "runs": runs}));
+            scale.push(json!({"n": n, "ms": py::float_value(median), "runs": runs}));
         }
     }
     json!({"results": results, "scale": scale})

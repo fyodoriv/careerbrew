@@ -34,8 +34,9 @@ available for practice. The gate does not evaluate their source strings.
 
 Run `cargo run --locked --quiet --bin check-card-code` to parse fenced
 examples. Ruff parses Python and Oxc parses JavaScript and TypeScript,
-including multi-file examples. These are syntax checks. Python compiler
-scope checks are a known gap in the dependency vectors.
+including multi-file examples. A script can redeclare a function. The
+Python card checker also rejects duplicate parameters and misplaced
+returns, breaks and continues. It does not run the Python compiler.
 
 
 ## Local gate queue

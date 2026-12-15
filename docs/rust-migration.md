@@ -3572,6 +3572,12 @@ records. This does not retire Python or change the route list.
     repeated mistake, one sync event and zero credentials in public requests.
     The tree walk must fail at 1 ms and pass at the default 50 ms cutoff.
   - **Pivot**: any difference keeps the affected CLI case on the old route.
+- **Timing parity (#297).** The recorded tree walk exposed a missing
+  per-exercise floor. Core parity went from 5/6 to 6/6 with the 1 ms
+  tree cutoff and the 50 ms default. Use the median of five fresh samples.
+  Time the lookup on a borrowed tree so node destruction cannot turn
+  a logarithmic lookup into a linear one. A full walk joins the quadratic
+  and cubic negative controls.
 
 ### rust-23: Port local voice, model routes and judge adapters
 

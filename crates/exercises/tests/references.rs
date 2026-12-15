@@ -199,8 +199,15 @@ fn assert_answers(ex: &Value, out: &Value) {
 #[test]
 fn wrong_classes_pass_every_test_and_fail_only_on_measured_growth() {
     // Keep debug builds within the CPU budget. Require enough work to clear
-    // the same 50 ms floor in release builds too.
-    for (id, sizes) in [("contains-duplicate", [3000, 30000]), ("3sum", [120, 1100])] {
+    // the exercise floor in release builds too.
+    for (id, sizes) in [
+        ("contains-duplicate", [3000, 30000]),
+        ("3sum", [120, 1100]),
+        (
+            "lowest-common-ancestor-of-a-binary-search-tree",
+            [30000, 500000],
+        ),
+    ] {
         let mut ex = exercise(id);
         ex["scale"]["sizes"] = serde_json::json!(sizes);
         let out = runner::run(&language(), &ex, reference::WRONG_CLASS_CODE, true).unwrap();
@@ -210,16 +217,12 @@ fn wrong_classes_pass_every_test_and_fail_only_on_measured_growth() {
         for row in scale {
             let runs = row["runs"].as_array().unwrap();
             assert_eq!(runs.len(), decide::SCALE_REPEATS as usize);
-            let min = runs
-                .iter()
-                .map(|v| v.as_f64().unwrap())
-                .fold(f64::INFINITY, f64::min);
-            assert_eq!(row["ms"].as_f64(), Some(min));
+            let mut ordered: Vec<_> = runs.iter().map(|v| v.as_f64().unwrap()).collect();
+            ordered.sort_by(f64::total_cmp);
+            assert_eq!(row["ms"].as_f64(), Some(ordered[ordered.len() / 2]));
         }
-        assert!(
-            scale[2]["ms"].as_f64().unwrap() >= decide::SMALL_MS,
-            "{id}: {scale:?}"
-        );
+        let floor = ex["scale"]["floor_ms"].as_f64().unwrap_or(decide::SMALL_MS);
+        assert!(scale[2]["ms"].as_f64().unwrap() >= floor, "{id}: {scale:?}");
         let cx = decide::complexity(ex.get("scale"), scale).unwrap();
         assert_eq!(cx["ok"], false, "{id}: {cx} {scale:?}");
         assert!(
