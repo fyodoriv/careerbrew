@@ -1206,8 +1206,8 @@ pub const STEPS: &[Step] = &[
         // rust-16 compares work-day execution: step proofs, timeouts and
         // retries, timing, loop records, one watch pass with its lock, the
         // turn-start catch-up claim and the wrap-up control. The plan, the
-        // live-feed result, the pass clock and the cycle runner are supplied
-        // facts. Production routes and activation stay unchanged.
+        // live-feed result and the pass clock are supplied facts. The
+        // self-rearming pass runs fixed synthetic commands.
         id: "rust-16",
         oracle: &["-I", "-B", "tests/oracles/rust16.py", "--all"],
         cases: &[],
@@ -1242,6 +1242,9 @@ pub const STEPS: &[Step] = &[
             "src/careerbrew/calendar.py",
             "Cargo.toml",
             "Cargo.lock",
+            "crates/live/Cargo.toml",
+            "crates/live/src/live.rs",
+            "crates/vault/src/cli.rs",
             "crates/workexec/Cargo.toml",
             "crates/workexec/src/lib.rs",
             "crates/workexec/src/gate.rs",
