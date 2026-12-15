@@ -1145,6 +1145,22 @@ fn which(program: &str) -> Option<String> {
         .map(|path| path.to_string_lossy().into_owned())
 }
 
+/// Run the empty check without ever entering the transport. Recheck the
+/// saved queue while holding the writer lock so a concurrent alert survives.
+pub fn check_idle(root: &Path) -> Result<bool> {
+    if !candidates(root, None)?.is_empty() {
+        return Ok(false);
+    }
+    locked(root, || {
+        let state = load(root)?;
+        if state != json!({"items": [], "popups": []}) {
+            return Ok(false);
+        }
+        save(root, &state)?;
+        Ok(true)
+    })
+}
+
 pub fn process(root: &Path, now_: Option<DateTime<FixedOffset>>) -> Result<(Value, Option<Value>)> {
     let now_ = now_.unwrap_or_else(now);
     let settings = settings(root)?;

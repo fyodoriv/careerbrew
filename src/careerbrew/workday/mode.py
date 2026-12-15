@@ -45,7 +45,7 @@ TRACKS: dict[str, dict[str, Any]] = {
             f"{SKILLS}/careerbrew-interview-drill/SKILL.md",
         ],
         "start": "careerbrew jobs week",
-        "done_when": "one study block is taught and graded (a drill or card review), and `careerbrew jobs hours <h>` logged its time",
+        "done_when": "one study block is taught and graded (a drill or card review, which careerbrew times itself); `careerbrew jobs hours <h>` logged only untimed work (reading, calls)",
     },
     "indie": {
         "skills": [f"{SKILLS}/careerbrew-indie/SKILL.md"],

@@ -16,6 +16,9 @@
 //!   a corporate machine, and any value Python would read or print in a way
 //!   this module does not copy byte for byte (a non-ISO date Python still
 //!   parses, a non-ASCII company, a float outside the plain `repr` range).
+//! - `jobs plan` with no start set and no `--start` (a preview that writes
+//!   nothing, issue 764), and `jobs hours` for a day before a set start (a
+//!   note says no total counts it, issue 767).
 //! - a folder with a saved job-switch plan (`out/reports/job-switch-*.json`):
 //!   its weeks set the hours and weeks target (issue 534), and reading that
 //!   plan stays Python (`center.switch`). Without one the target is 3x the
@@ -1259,7 +1262,11 @@ fn start_values(
     hpw: Option<&str>,
 ) -> Option<Start> {
     let cur = settings(io)?;
-    let started = arg_day(day, today(ctx)?)?;
+    // Without `--date`, a start already set stays (issue 827).
+    let started = match (day, cur.started) {
+        (None, Some(d)) => d,
+        _ => arg_day(day, today(ctx)?)?,
+    };
     let bh = number(bh, 1.0, 5000.0)?.unwrap_or(cur.baseline_hours);
     let bw = number(bw, 1.0, 260.0)?.unwrap_or(cur.baseline_weeks);
     let hpw = number(hpw, 0.5, CAP_HOURS_WEEK)?.unwrap_or(cur.hours_per_week);
@@ -1305,6 +1312,7 @@ fn write_start(ctx: &Ctx, io: &Io, s: &Start) -> Option<()> {
 }
 
 fn search_start(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
+    let kept = args.text("date").is_none() && settings(io)?.started.is_some();
     let s = start_values(
         ctx,
         io,
@@ -1314,9 +1322,16 @@ fn search_start(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         args.text("hours_per_week"),
     )?;
     let st = &s.settings;
+    let head = if kept {
+        format!(
+            "search start kept {} (move it with --date)",
+            civil(s.started)
+        )
+    } else {
+        format!("search started {}", civil(s.started))
+    };
     let line = format!(
-        "search started {}: baseline {} h over {} weeks; plan {} h a week (cap {})\n",
-        civil(s.started),
+        "{head}: baseline {} h over {} weeks; plan {} h a week (cap {})\n",
         fmt_g(st.baseline_hours)?,
         fmt_g(st.baseline_weeks)?,
         fmt_g(st.hours_per_week)?,
@@ -1333,7 +1348,12 @@ fn hours(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     }
     let h = number(Some(args.text("hours")?), 0.05, 16.0)??;
     let h = py_round(h, 2);
-    let day = civil(arg_day(args.text("date"), today(ctx)?)?);
+    let day = arg_day(args.text("date"), today(ctx)?)?;
+    // A day before a set start prints a note (issue 767), which stays Python.
+    if settings(io)?.started.is_some_and(|s| day < s) {
+        return None;
+    }
+    let day = civil(day);
     let at = when::iso_seconds(&py_now_utc(ctx)?);
     let line = format!("logged {} h {kind} on {day}\n", fmt_g(h)?);
     float_repr(h)?;
@@ -1420,10 +1440,11 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         return None;
     }
     let cur = settings(io)?;
-    // `start()` runs with `--start`, or when no start day is set yet.
+    // `start()` runs with `--start`. With no start day set yet the plan is a
+    // preview that writes nothing (issue 764), which stays Python.
     let start = match args.text("start") {
         Some(day) => Some(start_values(ctx, io, Some(day), None, None, None)?),
-        None if cur.started.is_none() => Some(start_values(ctx, io, None, None, None, None)?),
+        None if cur.started.is_none() => return None,
         None => None,
     };
     let s = start.as_ref().map_or(&cur, |st| &st.settings);
