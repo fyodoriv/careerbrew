@@ -252,6 +252,7 @@ dependencies = [
 name = "careerbrew-exercises"
 version = "0.1.0"
 dependencies = [
+ "hashlink",
  "libc",
  "regex",
  "serde_json",
