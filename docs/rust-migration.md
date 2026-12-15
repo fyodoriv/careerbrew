@@ -2641,6 +2641,20 @@ both callers. The CLI preserves Python field order in its JSON output.
 - **Pivot**: Keep Python for any path with 1 mismatch, unverified external effect or ratio above 1.10. Split at the last verified native dependency.
 - **Anchor**: [Careerbrew issue 288](https://github.com/fyodoriv/careerbrew/issues/288) (2026), Kalibera and Jones (2013), Rigorous Benchmarking in Reasonable Time, DOI 10.1145/2464157.2464160.
 
+The ten action names already route to the native binary. The CLI can start
+a file-configured feed, resume with saved cursors, show text status before
+the first receipt, and check an enabled, empty notification queue. It
+rechecks the queue under the notification lock and never launches a
+notifier on that path. Recorded GitHub responses support reviewer selection
+and checks against a draft file. Piped output hides people and pull targets.
+
+Use `CAREERBREW_NATIVE=off` for a Python comparison. A real GitHub request,
+active intake with downstream writes, a nonempty notification queue and
+plugin policy still use Python. The synthetic providers alone cannot
+authorize live delivery. The component tests exercise cycle locks, cursor
+retention, draft-only follow-ups, review deduplication, approval counts,
+roster precedence and fake notification delivery.
+
 #### Review follow-up for rust-15 through rust-18 (#348)
 
 - **Hypothesis:** Comparing both session projections, sent-Tomorrow writes,
