@@ -125,14 +125,21 @@ def _research_root(tmp_path, with_batch):
         "meta": {"researched_on": "2026-01-01"},
         "steps": {"behavioral": step},
         "claims": [{"claim_id": c, "sources": [src(c)]} for refs in ([r for _i, _t, rs in _load_script("import-research.py").RULES for r in rs],) for c in sorted(set(refs))],
-        "companies": {"base-co": {"name": "Base Co", "loop": [{"step": "behavioral"}], "sources": [src("base"), src("shared")]}},
+        "companies": {"base-co": {"name": "Base Co", "loop": [{"step": "behavioral", "sources": [src("base")]}], "sources": [src("base"), src("shared")]}},
     }
     research = tmp_path / "knowledge" / "research"
     research.mkdir(parents=True, exist_ok=True)
     (research / "interview-research.yaml").write_text(yaml.safe_dump(base))
     batch = research / "interview-research-9z.yaml"
     if with_batch:
-        batch.write_text(yaml.safe_dump({"meta": {"researched_on": "2026-02-02"}, "companies": {"batch-co": {"name": "Batch Co", "loop": [{"step": "behavioral"}], "sources": [src("batch"), src("shared")]}}}))
+        batch.write_text(
+            yaml.safe_dump(
+                {
+                    "meta": {"researched_on": "2026-02-02"},
+                    "companies": {"batch-co": {"name": "Batch Co", "loop": [{"step": "behavioral", "sources": [src("batch")]}], "sources": [src("batch"), src("shared")]}},
+                }
+            )
+        )
     else:
         batch.unlink(missing_ok=True)
     return tmp_path
@@ -190,3 +197,113 @@ def test_check_sources_reads_the_batch_folder_unless_told_not_to(tmp_path, monke
     assert module.main() == 1
     out = capsys.readouterr().out
     assert "6 companies" in out and "company bad loop 1: no sources" in out and "company bad examplecity_presence: no sources" in out
+
+
+def _write_batch(root, company, meta=None):
+    import yaml
+
+    research = root / "knowledge" / "research"
+    research.mkdir(parents=True, exist_ok=True)
+    batch = {"companies": {"batch-co": company}}
+    if meta is not None:
+        batch["meta"] = meta
+    (research / "interview-research-batch.yaml").write_text(yaml.safe_dump(batch), encoding="utf-8")
+
+
+# Issue #781: a step or tip must cite the source the research gave for that exact fact, never the company's whole source list.
+def test_import_keeps_each_steps_and_tips_own_sources(tmp_path, monkeypatch):
+    module = _load_script("import-research.py")
+    root = _research_root(tmp_path, with_batch=False)
+    _write_batch(
+        root,
+        {
+            "name": "Batch Co",
+            "loop": [{"step": "behavioral", "notes": "from the blog", "sources": [{"title": "Blog", "url": "https://blog.example.com/loop"}]}],
+            "company_tips": [{"text": "Blog tip", "sources": [{"title": "Blog", "url": "https://blog.example.com/tip"}]}],
+            "sources": [{"title": "Careers", "url": "https://careers.example.com/"}],
+        },
+        meta={"researched_on": "2026-03-03"},
+    )
+    monkeypatch.setattr(module, "ROOT", root)
+    module.main()
+    out = yaml_load(root / "knowledge" / "companies-extra" / "batch-co.yaml")
+    assert len(out["loop"][0]["sources"]) == 1 and len(out["company_tips"][0]["sources"]) == 1
+    assert out["loop"][0]["sources"] != out["sources"] and out["company_tips"][0]["sources"] != out["sources"]
+    extra_urls = {s["url"] for s in yaml_load(root / "knowledge" / "sources-extra.yaml")["sources"].values()}
+    assert extra_urls == {"https://blog.example.com/loop", "https://blog.example.com/tip", "https://careers.example.com/"}
+
+
+def test_import_refuses_unsourced_steps_and_tips_before_writing(tmp_path, monkeypatch):
+    module = _load_script("import-research.py")
+    root = _research_root(tmp_path, with_batch=False)
+    monkeypatch.setattr(module, "ROOT", root)
+    for company in (
+        {"name": "Batch Co", "loop": [{"step": "behavioral"}], "sources": [{"title": "Careers", "url": "https://careers.example.com/"}]},
+        {
+            "name": "Batch Co",
+            "loop": [{"step": "behavioral", "sources": [{"title": "Careers", "url": "https://careers.example.com/"}]}],
+            "company_tips": [{"text": "guessed tip"}],
+            "sources": [{"title": "Careers", "url": "https://careers.example.com/"}],
+        },
+        {
+            "name": "Batch Co",
+            "loop": [{"step": "behavioral", "sources": [{"title": "Careers", "url": "https://careers.example.com/"}]}],
+            "company_tips": ["an untracked string tip"],
+            "sources": [{"title": "Careers", "url": "https://careers.example.com/"}],
+        },
+    ):
+        _write_batch(root, company, meta={"researched_on": "2026-03-03"})
+        before = (root / "knowledge" / "interview" / "steps.yaml").read_bytes()
+        with pytest.raises(SystemExit, match="sources"):
+            module.main()
+        assert (root / "knowledge" / "interview" / "steps.yaml").read_bytes() == before, "nothing is written on a refused batch"
+
+
+# Issue #782: the checked date comes from the research, never the file's mtime.
+def test_import_requires_researched_on_and_ignores_mtime(tmp_path, monkeypatch):
+    import os
+    from datetime import datetime
+
+    module = _load_script("import-research.py")
+    root = _research_root(tmp_path, with_batch=False)
+    monkeypatch.setattr(module, "ROOT", root)
+    company = {
+        "name": "Batch Co",
+        "loop": [{"step": "behavioral", "sources": [{"title": "Careers", "url": "https://careers.example.com/"}]}],
+        "sources": [{"title": "Careers", "url": "https://careers.example.com/"}],
+    }
+    _write_batch(root, company, meta=None)
+    with pytest.raises(SystemExit, match="researched_on"):
+        module.main()
+    _write_batch(root, company, meta={"researched_on": "not-a-date"})
+    with pytest.raises(SystemExit, match="YYYY-MM-DD"):
+        module.main()
+
+    _write_batch(root, company, meta={"researched_on": "2026-03-03"})
+    batch_file = root / "knowledge" / "research" / "interview-research-batch.yaml"
+    old = datetime(2025, 1, 1).timestamp()
+    os.utime(batch_file, (old, old))
+    module.main()
+    out_file = root / "knowledge" / "companies-extra" / "batch-co.yaml"
+    assert yaml_load(out_file)["checked"] == "2026-03-03"
+    batch_file.write_text(batch_file.read_text(encoding="utf-8") + "# re-read later\n", encoding="utf-8")
+    module.main()
+    assert yaml_load(out_file)["checked"] == "2026-03-03", "editing a file without re-reading its sources never refreshes checked"
+
+
+def test_render_prints_the_loops_checked_date():
+    text = interview.render(interview.loop_for("Stripe"))
+    assert "Loop checked: 2026-10-18" in text
+    assert "Loop checked:" not in interview.render(interview.loop_for("Nobody Inc"))
+
+
+def test_base_research_sources_every_loop_step_and_company_tip():
+    from careerbrew import paths
+
+    raw = yaml_load(paths.REPO_ROOT / "knowledge" / "research" / "interview-research.yaml")
+    assert str(raw["meta"]["researched_on"]) == "2026-10-18"
+    for cid, c in raw["companies"].items():
+        for step in c["loop"]:
+            assert step.get("sources"), (cid, step["step"])
+        for tip in c.get("company_tips", []):
+            assert isinstance(tip, dict) and tip.get("sources"), (cid, tip)
