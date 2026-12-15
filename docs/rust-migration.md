@@ -2852,6 +2852,20 @@ decision was `activate`. Fetch the four records with
 - **Gate:** 100% of execution and state-transition cases agree; 0 duplicate
   dispatches, false success claims or lost wrap-up requests in 1,000 interleavings.
   Activation needs the `rust-16` + `rust-17` + `rust-24` closure.
+- **Loop lifecycle prediction (#290, 2026-12-14).** At `7d2f2cbf9` the native
+  CLI refuses all three requests below. The executor can mark a live feed
+  or watcher stopped before it reports that it cannot stop the service.
+  - **Hypothesis:** Complete shutdown under the existing session and loop
+    locks, check catch-up deadlines and return immediately on a busy pass
+    lock. Rust can serve all three cases without a second dispatch.
+  - **Measurement:** Run `cargo test --locked -p careerbrew-cli --test step_rust16 day_loop`
+    and `cargo test --locked -p careerbrew-workexec` in the hosted gate.
+    Compare synthetic output, exit, file digests and events with Python.
+  - **Success:** 3/3 paths served, 100% agreement, 0 lost loop records,
+    0 duplicate dispatches in 1,000 lock interleavings.
+  - **Pivot:** At 1 difference or unsafe write, keep the affected case on
+    Python. A component result does not qualify the full activation closure.
+  - **Anchor:** [Python watch lifecycle (2026)](https://github.com/fyodoriv/careerbrew/blob/7d2f2cbf99b08dab9946fc46ac1d83f75ff9cf0a/src/careerbrew/workday/watch.py#L262-L282).
 - **Component pre-registration (2026-11-27):** source base
   `94d34d2f257d25530c789978fd8ce85dcef2f1b1` (stacked on the rust-15 branch,
   draft PR 233). The new `careerbrew-workexec` crate reuses the rust-15
