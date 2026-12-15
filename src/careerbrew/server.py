@@ -120,8 +120,9 @@ def job_search() -> dict[str, Any]:
 def jobs() -> dict[str, Any]:
     """The season strategy (tiers from career-ops reports, docs/career-ops.md) and the Notion jobs board."""
     from . import notion_import
+    from .jobs import strategy
 
-    plan = store.read_json(paths.sub("jobs", "strategy.json"), {}) or {}
+    plan = strategy.current()
     board = [{k: j.get(k) for k in ("id", "company", "role", "stage", "want", "salary", "location", "remote", "url", "reason_no", "last_their_contact", "created")} for j in notion_import.jobs_board()]
     return {"strategy": plan, "board": board}
 
@@ -173,12 +174,12 @@ def _drill_voice(body: dict[str, Any]) -> dict[str, Any]:
 
 def drill_view() -> dict[str, Any]:
     """The next drill item for voice practice, its rubric, and whether local speech-to-text is set up."""
-    from .jobs import strategy
     from .tutor import engine, voice
 
-    it = engine.next_item(strategy.CORE_TOPICS)
-    rubric = engine.rubrics().get(it["rubric"], {}) if it else {}
-    return {"item": it, "criteria": [{"id": c["id"], "text": c["text"]} for c in rubric.get("criteria", [])], "stt": bool(voice.stt_command())}
+    it = engine.next_item(engine.target_topics())
+    criteria = engine.criteria(it) if it else []
+    stt = bool(voice.stt_command())
+    return {"item": it, "criteria": criteria, "stt": stt}
 
 
 def goals_view() -> dict[str, Any]:

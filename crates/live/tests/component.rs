@@ -43,3 +43,120 @@ fn review_sessions_use_one_digest_per_request() {
         listen::review_key("https://github.com/example/shop/pull/8")
     );
 }
+
+/// Run the real provider in its own process. The workload sets its own
+/// synthetic data root, clock, recorded HTTP responses and notifier PATH.
+fn workload(case: &str) -> serde_json::Value {
+    let home = tempfile::tempdir().unwrap();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_live-component"))
+        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", home.path())
+        .env("CAREERBREW_HOME", home.path())
+        .env("CAREERBREW_KEY_FILE", home.path().join("backup.key"))
+        .env("CAREERBREW_EVENTS", "off")
+        .args(["--case", case])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{case}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["cases"][0]["id"], case);
+    let row = &report["cases"][0]["result"];
+    assert!(row.get("error").is_none(), "{case}: {}", row["error"]);
+    row.clone()
+}
+
+#[test]
+fn owner_sources_win_and_plugin_rosters_stay_separate() {
+    let roster = workload("source-roster");
+    assert_eq!(roster["sources"][0]["name"], "chat");
+    assert_eq!(roster["sources"][0]["origin"], "user");
+    assert_eq!(roster["sources"][1]["origin"], "plugin:acme-live");
+    assert_eq!(roster["team"][0]["name"], "Sam Lee");
+    assert_eq!(roster["own_roster"], json!([]));
+    assert_eq!(roster["bad"], json!(vec!["LiveError"; 6]));
+}
+
+#[test]
+fn cycle_retains_cursors_and_does_not_repeat_work() {
+    let cycle = workload("live-cycle");
+    let verdicts = &cycle["first"]["verdicts"];
+    assert_eq!(verdicts["chat:1792929600.000100"], "answer");
+    assert_eq!(verdicts["tickets:PROJ-7"], "evidence");
+    assert_eq!(cycle["second"]["followups"], json!([]));
+    assert_eq!(
+        cycle["unchanged_state"],
+        json!({"seen":true, "followed":true})
+    );
+    assert_eq!(cycle["stopped_error"], "LiveError");
+    assert_eq!(cycle["lock_error"], "LiveError");
+    assert_eq!(
+        cycle["restarted"]["sources"][1]["since"],
+        "2026-10-21T14:20:00Z"
+    );
+    assert_eq!(cycle["clean"]["any"], false);
+}
+
+#[test]
+fn listening_leaves_drafts_and_one_content_free_review_session() {
+    let result = workload("listen-drafts");
+    assert_eq!(result["holding"], true);
+    assert_eq!(
+        result["review_notes"],
+        json!({"link":true, "draft":true, "verdict":true})
+    );
+    assert_eq!(result["updates"].as_array().unwrap().len(), 1);
+    assert_eq!(result["second"]["followups"], json!([]));
+    assert_eq!(result["kept_text"], "my own words, written earlier");
+    let sessions = result["sessions"].as_object().unwrap();
+    assert_eq!(sessions.len(), 1);
+    let session = &sessions[&listen::review_key("https://github.com/example-shop/api/pull/9")];
+    assert_eq!(session.as_object().unwrap().len(), 4);
+    assert_eq!(session["status"], "requested");
+    assert_eq!(session["event"], "chat:1792936860.000200");
+    assert!(session["opened"].is_string());
+    assert_eq!(session["url"], "https://github.com/example-shop/api/pull/9");
+    assert_eq!(result["clean"]["any"], false);
+    let links = workload("link-review");
+    assert_eq!(
+        links["re_review"][0]["actions"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap(),
+        "review session kept: one is already open for this request"
+    );
+}
+
+#[test]
+fn review_asks_require_people_and_reject_foreign_hosts() {
+    let result = workload("review-selection");
+    assert_eq!(result["shop"]["needed"], json!({"int":"2"}));
+    assert_eq!(result["shop"]["people"][0]["login"], "ana-dev");
+    assert_eq!(result["shop"]["people"][1]["login"], "ben-dev");
+    assert_eq!(result["tools"]["status"], "short");
+    assert_eq!(result["extra"]["status"], "ready");
+    assert_eq!(result["mismatch"], "ReviewAskError");
+    assert_eq!(result["patterns"], json!([true, true, false, false, true]));
+    for (index, ok) in [false, false, true, false, false].into_iter().enumerate() {
+        assert_eq!(result["checks"][index]["ok"], ok);
+    }
+}
+
+#[test]
+fn notifications_batch_once_and_respect_quiet_hours_and_caps() {
+    let dedup = workload("notify-dedup");
+    assert_eq!(dedup["first"]["reason"], "sent");
+    assert_eq!(dedup["repeated"]["reason"], "");
+    assert_eq!(dedup["repeated"]["new"], json!({"int":"0"}));
+    assert_eq!(dedup["notifier_clean"], true);
+    assert_eq!(dedup["sealed"], true);
+    let timed = workload("notify-time");
+    assert_eq!(timed["held"]["reason"], "quiet");
+    assert_eq!(timed["released"]["reason"], "sent");
+    assert_eq!(timed["away_calls"][0][0], "alerter");
+    assert_eq!(timed["capped"]["reason"], "cap");
+    assert_eq!(timed["early"]["reason"], "");
+    assert_eq!(timed["due"]["reason"], "sent");
+}

@@ -71,7 +71,7 @@ One week covers all three parts of the staff+ loop. Mix them across the week; do
 
 - Days 1 to 3 need an item of one part. `drill next` and `drill session` cannot pick one: they give due reviews first, then a new item in your weakest topic.
 - Find the day's ids with `careerbrew drill list` (the first column).
-- `drill speak` prints the question, then proposes a grade for your answer. Use `--text "<answer>"` when you have no microphone.
+- `drill speak` prints the question, then proposes a grade for your answer. Use `--text "<answer>"` when you have no microphone. If you pass both `--audio` and `--text`, the audio takes priority. The native CLI uses the same local speech settings and discards the temporary audio after each answer.
 - The proposal is a keyword match: a cue you negate ("no edge case") does not count, and a hyphen matches a space. It still misses some paraphrases, so nothing is recorded until you check it: run the `drill answer` line it prints, with the criteria you really met. In the web app, tick them and press **Record grade**.
 - To grade yourself, run `careerbrew drill answer <id> --met <criterion,ids>` instead.
 
@@ -144,3 +144,24 @@ Exercise 052 times the search on fresh balanced trees. Each timed batch uses up
 to two trees so setup fits the CPU budget. The timer excludes disposal of the previous batch. Once the largest search takes at
 least 1 ms of CPU time, its growth must meet the logarithmic limit. Other
 exercises use the default 50 ms floor unless they declare their own.
+
+### Drill grading checks
+
+We expect one review per confirmed voice grade, at least a day before a good
+drill repeats, and the same readiness in progress and history. The JSON rubric
+must support grading with spaced IDs. Run `uv run pytest tests/unit/test_drill_focus.py`
+in CI. Revisit the scheduler or topic selection on any failure.
+See the staff loop above and issues #771, #772, #774 and #775.
+
+Set `target_level` to `staff` or `principal` to include staff design,
+staff behavioral and project deep-dive in the drill rotation, progress
+and job-search gates. New history points use the target at grading time.
+Drills skip short learning steps. Flashcards keep them.
+`drill next --json` lists criterion IDs and text. Check a voice proposal
+before using `drill answer` once, for example with `--met "clarify, approach"`.
+The native tutor also skips short steps when grading a spoken answer.
+A hard first drill waits at least a day, even when a hard flashcard
+would return in minutes.
+
+The tutor comparison uses a named synthetic plugin. Its lock entry needs
+the plugin name so the settings lookup can resolve the target level.

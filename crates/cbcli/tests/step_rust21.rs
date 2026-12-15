@@ -658,7 +658,7 @@ fn drill_answer_matches_python() {
             "answer",
             "arrays-two-pointers-1",
             "--met",
-            "zz,clarify,aa,zz",
+            "zz, clarify, aa,zz",
         ],
         true,
         "drill.answer unknown criteria",
@@ -699,7 +699,7 @@ fn drill_answer_matches_python() {
 #[test]
 fn drill_speak_matches_python() {
     strict(NOW);
-    // Route key: "drill.speak": errors only, never speech or grading.
+    // Route key: "drill.speak": proposals do not record attempts.
     let home = prepare_setup(&Setup {
         id: "drill-speak",
         cli: &[],
@@ -735,22 +735,36 @@ fn drill_speak_matches_python() {
         true,
         "drill.speak audio with no engine",
     );
-    // Negative controls: a typed answer is graded and recorded; aloud speaks.
-    refuses_natively(
-        &Setup {
-            id: "drill-speak-text",
-            cli: &[],
-            files: &[PLAIN],
-        },
-        &[
-            "drill",
-            "speak",
-            "arrays-two-pointers-1",
-            "--text",
-            "two pointers",
-        ],
-        "drill.speak typed answer",
-    );
+    for answer in [
+        "Clarify edge cases. Brute-force is O(n^2), two pointers is O(n).",
+        "No clarify, no example. I don't know.",
+    ] {
+        assert_same(
+            &home,
+            &[
+                "drill",
+                "speak",
+                "arrays-two-pointers-1",
+                "--text",
+                answer,
+                "--seconds",
+                "0",
+            ],
+            true,
+            "drill.speak typed proposal",
+        );
+    }
+    for files in [&[PLAIN, CORPORATE], &[PLAIN, TERMS]] {
+        refuses_natively(
+            &Setup {
+                id: "drill-speak-guard",
+                cli: &[],
+                files,
+            },
+            &["drill", "speak", "beh-impact-1", "--text", "zebrafruit"],
+            "drill.speak guard",
+        );
+    }
     refuses(
         &Setup {
             id: "drill-speak-aloud",
@@ -760,21 +774,82 @@ fn drill_speak_matches_python() {
         &["drill", "speak", "arrays-two-pointers-1", "--aloud"],
         "drill.speak aloud",
     );
-    refuses(
-        &Setup {
-            id: "drill-speak-engine",
-            cli: &[],
-            files: &[PLAIN, ("settings.yaml", "stt_command: false {audio}\n")],
-        },
-        &[
-            "drill",
-            "speak",
-            "arrays-two-pointers-1",
-            "--audio",
-            "answer.wav",
+    let engine = prepare_setup(&Setup {
+        id: "drill-speak-engine",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "stt_command: tests/fixtures/voice/fake-stt.sh {audio}\n",
+            ),
         ],
-        "drill.speak engine set",
+    });
+    for audio in ["answer.wav", "tests/fixtures/voice/behavioral-answer.wav"] {
+        assert_same(
+            &engine,
+            &[
+                "drill",
+                "speak",
+                "beh-impact-1",
+                "--audio",
+                audio,
+                "--text",
+                "ignored",
+                "--seconds",
+                "42",
+            ],
+            true,
+            "drill.speak audio takes precedence",
+        );
+    }
+}
+
+#[test]
+fn drill_speak_converts_and_discards_audio() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "drill-speak-whisper",
+        cli: &[],
+        files: &[PLAIN, ("settings.yaml", "stt_model: 'model with spaces'\n")],
+    });
+    common::fake_tools(
+        &mut home,
+        &[
+            (
+                "ffmpeg",
+                r#"[ "$6 $7 $8 $9" = "-ar 16000 -ac 1" ] || exit 2
+printf synthetic > "${10}""#,
+            ),
+            (
+                "whisper-cli",
+                r#"[ "$1 $2 $3" = "-nt -np -m" ] && [ "$4" = "model with spaces" ] && [ "$5" = "-f" ] && [ "$(cat "$6")" = synthetic ] || exit 3
+printf '[00:01] The situation was ephemeralcanary\n'"#,
+            ),
+        ],
     );
+    let tmp = home._dir.path().join("scratch");
+    std::fs::create_dir(&tmp).unwrap();
+    common::with_env(&mut home, "TMPDIR", tmp.to_str().unwrap());
+    let args = [
+        "drill",
+        "speak",
+        "beh-impact-1",
+        "--audio",
+        "tests/fixtures/voice/behavioral-answer.txt",
+    ];
+    assert_same(&home, &args, true, "drill.speak converted audio");
+    let result = common::observe(&home, &args, &common::Side::Native);
+    assert_eq!(result.code, Some(0));
+    assert!(result
+        .stdout
+        .contains("Transcript: The situation was ephemeralcanary"));
+    assert!(tmp.read_dir().unwrap().next().is_none());
+    assert!(!result
+        .events
+        .iter()
+        .any(|row| row.contains("ephemeralcanary")));
+    assert!(!home.data.join("tutor/attempts.jsonl").exists());
 }
 
 #[test]

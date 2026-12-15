@@ -162,7 +162,14 @@ def cmd_jobs_strategy(a: argparse.Namespace) -> int:
     for s in plan["steps"]:
         say(f"- {s}")
     say("tiers: " + ", ".join(f"{t}={len(v)}" for t, v in plan["tiers"].items()))
-    say(f"gaps: {', '.join(s for s, _ in plan['skill_gaps']) or 'none'} (added as drill items)")
+    suggested = plan.get("suggested") or {}
+    if any(suggested.values()):  # report numbers and Want only: company names stay in strategy.md (issue 839)
+        say("suggestions (choose with `careerbrew jobs choose <report number> <tier>`):")
+        for tier in strategy.TIERS:
+            rows = suggested.get(tier) or []
+            more = f", +{len(rows) - 5} more" if len(rows) > 5 else ""
+            if rows:
+                say(f"  {tier}: " + ", ".join(f"{r['posting_id']} (Want {r['want']})" for r in rows[:5]) + more)
     say(f"full plan: {paths.sub('out', 'strategy.md')}")
     return 0
 
@@ -177,8 +184,10 @@ def cmd_jobs_search_start(a: argparse.Namespace) -> int:
     """Start the job-search clock (US-116): week 1 begins on this day; the baseline is your last search."""
     from .jobs import search
 
+    kept = a.date is None and search.settings()["started"] is not None
     s = search.start(a.date, a.baseline_hours, a.baseline_weeks, a.hours_per_week)
-    say(f"search started {s['started']}: baseline {s['baseline_hours']:g} h over {s['baseline_weeks']:g} weeks; plan {s['hours_per_week']:g} h a week (cap {s['cap_hours_week']:g})")
+    head = f"search start kept {s['started']} (move it with --date)" if kept else f"search started {s['started']}"
+    say(f"{head}: baseline {s['baseline_hours']:g} h over {s['baseline_weeks']:g} weeks; plan {s['hours_per_week']:g} h a week (cap {s['cap_hours_week']:g})")
     return 0
 
 
@@ -188,6 +197,10 @@ def cmd_jobs_hours(a: argparse.Namespace) -> int:
 
     row = search.log_hours(a.hours, a.kind, a.date)
     say(f"logged {row['hours']:g} h {row['kind']} on {row['day']}")
+    started = search.settings()["started"]
+    if started and row["day"] < started:
+        # Issue 767: the row is kept, but no total counts it until the start moves back.
+        say(f"note: {row['day']} is before the search start {started}, so no total counts it; to count it: careerbrew jobs search-start --date {row['day']}")
     return 0
 
 
@@ -245,6 +258,8 @@ def cmd_jobs_plan(a: argparse.Namespace) -> int:
     if a.json:
         print(json.dumps(plan, indent=1, sort_keys=True))
         return 0
+    if plan.get("preview"):
+        say("preview: the search has no start yet, so nothing was saved; save it with careerbrew jobs plan --start YYYY-MM-DD")
     step = run_say()
     for w in plan["weeks"]:
         step(f"week {w['week']:>2} {w['from']}  {w['phase']:<26} {w['hours']:>4g} h  {w['outcome']}")
@@ -264,13 +279,13 @@ def _print_item(it: dict[str, Any]) -> None:
 
 def cmd_drill_next(a: argparse.Namespace) -> int:
     plan = store.read_json(paths.sub("jobs", "strategy.json"), {}) or {}
-    focus = strategy.CORE_TOPICS + [s for s, _ in plan.get("skill_gaps", [])]
+    focus = tutor.target_topics() + [s for s, _ in plan.get("skill_gaps", [])]
     it = tutor.next_item(focus)
     if it is None:
         say("nothing due and no new items. Come back when reviews are due.")
         return 0
     if a.json:
-        say(json.dumps(it, indent=2))
+        say(json.dumps({**it, "criteria": tutor.criteria(it)}, indent=2))
     else:
         _print_item(it)
         say(f"grade with: careerbrew drill answer {it['id']} --met <criterion,ids>")
@@ -278,7 +293,7 @@ def cmd_drill_next(a: argparse.Namespace) -> int:
 
 
 def cmd_drill_answer(a: argparse.Namespace) -> int:
-    met = [m for m in (a.met or "").split(",") if m]
+    met = [m.strip() for m in (a.met or "").split(",") if m.strip()]
     row = tutor.record(a.item, met, seconds=a.seconds)
     for line in tutor.feedback(row):
         say(line)
@@ -321,7 +336,7 @@ def cmd_drill_session(a: argparse.Namespace) -> int:
     """Interactive loop for a human at the terminal: question, answer, self-grade per criterion."""
     done = 0
     while done < a.count:
-        it = tutor.next_item(strategy.CORE_TOPICS)
+        it = tutor.next_item(tutor.target_topics())
         if it is None:
             break
         _print_item(it)
@@ -726,7 +741,7 @@ def cmd_drill_progress(_a: argparse.Namespace) -> int:
     m = tutor.mastery()
     atts = tutor.attempts()
     due = sum(1 for c in tutor.cards().values() if c.due <= tutor.now())
-    rep.kpis([("readiness (core)", f"{tutor.readiness(strategy.CORE_TOPICS):.0%}"), ("attempts", str(len(atts))), ("due now", str(due))])
+    rep.kpis([("readiness (target)", f"{tutor.readiness(tutor.target_topics()):.0%}"), ("attempts", str(len(atts))), ("due now", str(due))])
     rep.bars("Mastery by topic", sorted(m.items(), key=lambda kv: -kv[1]))
     rep.line("Rubric score per attempt", [(x["at"][:16].replace("T", " "), x["score"]) for x in atts])
     hist = store.read_jsonl(paths.sub("tutor", "readiness.jsonl"))
@@ -738,7 +753,7 @@ def cmd_drill_progress(_a: argparse.Namespace) -> int:
     rep.bars("Most-missed rubric criteria (count)", sorted(missed.items(), key=lambda kv: -kv[1])[:8], max_value=max(missed.values(), default=1), fmt="{:.0f}")
     out = paths.sub("out", "progress.html")
     out.write_text(rep.html(), encoding="utf-8")
-    say(f"readiness {tutor.readiness(strategy.CORE_TOPICS):.0%} over {len(atts)} attempt(s); chart: {out}")
+    say(f"readiness {tutor.readiness(tutor.target_topics()):.0%} over {len(atts)} attempt(s); chart: {out}")
     return 0
 
 
@@ -4467,7 +4482,7 @@ def _ops(a: argparse.Namespace, cops: Any) -> int:
             say(f"career-ops {st['tag']} ({st['commit'][:12]}): {'installed' if st['installed'] else 'not installed'}{'' if not st['installed'] or st['head_matches'] else ', NOT at the pinned commit'}")
             say(f"  code: {st['home']}")
             say(f"  data: {st['data_root']}{'' if not st['installed'] or st['data_marker'] else ' (the checkout does not point here yet: run careerbrew ops install)'}")
-            say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else ' (needs 22.13 or newer)'}")
+            say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else f' (needs {cops.REQUIREMENT})'}")
             if "daily_scan" in st:
                 _ops_daily_scan(st["daily_scan"])
             if not st["installed"]:

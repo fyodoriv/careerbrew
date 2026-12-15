@@ -1,7 +1,7 @@
 //! `careerbrew.tutor.voice` and `cli.cmd_drill_speak` without `--aloud`.
 //!
 //! Speech-to-text runs only the configured local command. The audio copy and
-//! the transcript stay in a temp folder that is removed after each call.
+//! its temporary folder are removed after each call. The transcript stays in memory.
 //! Practice records go through the [`Practice`] seam (rust-21 owns the native
 //! teacher; the default backs onto the rust-20 tutor engine).
 
@@ -163,15 +163,18 @@ pub fn stt_command() -> Result<String> {
     if !command.is_empty() {
         return Ok(command);
     }
-    let model = setting("stt_model")?;
+    Ok(whisper_command(&setting("stt_model")?))
+}
+
+pub fn whisper_command(model: &str) -> String {
     if !model.is_empty() && which("whisper-cli").is_some() {
-        let expanded = crate::pure_path(&crate::expand_user(&model).to_string_lossy());
-        return Ok(format!(
+        let expanded = crate::pure_path(&crate::expand_user(model).to_string_lossy());
+        return format!(
             "whisper-cli -nt -np -m {} -f {{audio}}",
             shlex::quote(&expanded)
-        ));
+        );
     }
-    Ok(String::new())
+    String::new()
 }
 
 struct Ran {
@@ -258,7 +261,11 @@ fn to_wav(src: &Path, tmp: &Path) -> Result<PathBuf> {
 }
 
 pub fn transcribe(audio: &Path) -> Result<String> {
-    let command = stt_command()?;
+    transcribe_with(audio, &stt_command()?)
+}
+
+/// Use the command validated by the caller before starting any child.
+pub fn transcribe_with(audio: &Path, command: &str) -> Result<String> {
     if command.is_empty() {
         return Err(voice_error("no local speech-to-text engine: install whisper.cpp and run `careerbrew config set stt_model <path to ggml model>`, or type your answer with --text"));
     }
@@ -274,7 +281,7 @@ pub fn transcribe(audio: &Path) -> Result<String> {
     let done = {
         let wav = to_wav(audio, tmp.path())?;
         let wav = wav.to_string_lossy().into_owned();
-        let argv = shlex::split(&command)?
+        let argv = shlex::split(command)?
             .into_iter()
             .map(|part| part.replace("{audio}", &wav))
             .collect::<Vec<_>>();
@@ -440,16 +447,19 @@ fn criteria(rubric: &Value) -> Vec<Value> {
 
 pub fn grade(practice: &dyn Practice, item_id: &str, answer: &str) -> Result<Vec<String>> {
     let rubric = rubric(practice, item_id)?;
+    Ok(grade_criteria(&criteria(&rubric), answer))
+}
+
+fn grade_criteria(all: &[Value], answer: &str) -> Vec<String> {
     let parts = clauses(answer);
-    Ok(criteria(&rubric)
-        .iter()
+    all.iter()
         .filter(|c| {
             cues(c)
                 .iter()
                 .any(|cue| parts.iter().any(|part| affirms(part, cue)))
         })
         .map(|c| field(c, "id").map(py_str).unwrap_or_default())
-        .collect())
+        .collect()
 }
 
 /// `answer`: a proposed grade for one spoken or typed answer; nothing is
@@ -471,21 +481,30 @@ pub fn answer(
         ));
     };
     let all = criteria(&rubric(practice, item_id)?);
-    let met = grade(practice, item_id, &said)?;
+    let (out, fields) = proposal(&all, item_id, said, source, seconds);
+    careerbrew_tutor::emit(&data_root()?, "tutor.voice", fields)?;
+    Ok(out)
+}
+
+/// Invocation-only answer and the content-free fields for its one event.
+pub fn proposal(
+    all: &[Value],
+    item_id: &str,
+    said: String,
+    source: &'static str,
+    seconds: Option<i64>,
+) -> (Value, Vec<(&'static str, Canon)>) {
+    let met = grade_criteria(all, &said);
     let missed = all
         .iter()
         .filter(|c| !met.contains(&field(c, "id").map(py_str).unwrap_or_default()))
         .collect::<Vec<_>>();
     let score = careerbrew_projects::python_round(met.len() as f64 / all.len() as f64, 3);
-    careerbrew_tutor::emit(
-        &data_root()?,
-        "tutor.voice",
-        vec![
-            ("status", Canon::Str(source.into())),
-            ("words", Canon::Int(text::split(&said).len().into())),
-            ("score", Canon::Float(score)),
-        ],
-    )?;
+    let fields = vec![
+        ("status", Canon::Str(source.into())),
+        ("words", Canon::Int(text::split(&said).len().into())),
+        ("score", Canon::Float(score)),
+    ];
     let missed_ids = missed
         .iter()
         .map(|c| field(c, "id").map(py_str).unwrap_or_default())
@@ -499,10 +518,13 @@ pub fn answer(
             )
         })
         .collect::<Vec<_>>();
-    Ok(json!({
-        "transcript": said, "source": source, "item": item_id, "met": met,
-        "missed": missed_ids, "seconds": seconds, "recorded": false, "feedback": feedback,
-    }))
+    (
+        json!({
+            "transcript": said, "source": source, "item": item_id, "met": met,
+            "missed": missed_ids, "seconds": seconds, "recorded": false, "feedback": feedback,
+        }),
+        fields,
+    )
 }
 
 /// `record_command`: the command that records a checked proposal.
@@ -569,6 +591,11 @@ pub fn drill_speak(
         }
         Err(error) => return Err(error),
     };
+    print_proposal(&out, item_id, seconds, say);
+    Ok((0, printed))
+}
+
+pub fn print_proposal(out: &Value, item_id: &str, seconds: Option<i64>, mut say: impl FnMut(&str)) {
     if out["source"] == "audio" {
         say(&format!("Transcript: {}", py_str(&out["transcript"])));
     }
@@ -589,5 +616,4 @@ pub fn drill_speak(
     }
     say("Not recorded: the keyword grade is a proposal. Check each criterion, then record it:");
     say(&format!("  {}", record_command(item_id, &met, seconds)));
-    Ok((0, printed))
 }
