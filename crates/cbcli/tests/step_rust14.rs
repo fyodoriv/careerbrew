@@ -705,19 +705,34 @@ fn configured_start_and_status_match_python() {
         &["work", "live", "start", "--sources", "-"],
         "stdin remains unread",
     );
-    let given = prepare_setup(&Setup {
-        id: "start-given",
-        cli: &[],
-        files: &[("synthetic-sources.yaml", SOURCES_YAML)],
-    });
-    let file = given.data.join("synthetic-sources.yaml");
-    let file = file.to_str().unwrap().to_owned();
-    assert!(assert_same(
-        &given,
-        &["work", "live", "start", "--sources", &file],
-        true,
-        &format!("{LIVE_START} given")
-    ));
+    for (id, files) in [
+        (
+            "start-given",
+            &[("synthetic-sources.yaml", SOURCES_YAML)][..],
+        ),
+        (
+            "start-plain",
+            &[
+                (".plaintext", ""),
+                (
+                    "synthetic-sources.yaml",
+                    include_str!("../../../tests/fixtures/live/sources.yaml"),
+                ),
+            ][..],
+        ),
+    ] {
+        let given = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        let file = given.data.join("synthetic-sources.yaml");
+        let args = ["work", "live", "start", "--sources", file.to_str().unwrap()];
+        assert_same(&given, &args, true, id);
+        let receipt = observe(&given, &args, &Side::Native);
+        assert_eq!(receipt.code, Some(0));
+        assert!(!receipt.stdout.contains("team-alpha"));
+    }
 }
 
 #[test]

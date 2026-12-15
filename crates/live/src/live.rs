@@ -128,7 +128,7 @@ pub fn check_source(value: &Value, where_: &str) -> Result<Value> {
     Ok(Value::Object(out))
 }
 
-fn read_sources(data: &Value, where_: &str) -> Result<Vec<Value>> {
+pub fn read_sources(data: &Value, where_: &str) -> Result<Vec<Value>> {
     let Some(rows) = field(data, "sources") else {
         return Ok(Vec::new());
     };
@@ -246,7 +246,7 @@ pub fn roster(root: &Path) -> Result<Vec<Value>> {
     Ok(out)
 }
 
-pub fn parse_sources(text_: &str) -> Result<Vec<Value>> {
+pub fn save_sources(root: &Path, text_: &str) -> Result<Vec<Value>> {
     let data = careerbrew_vault::json_yaml::yaml_read(text_)
         .map(|value| careerbrew_setup::value::from_canon(&value))
         .map_err(|_| live_error("the source config is not YAML or JSON (fix: sources: [{name, kind, adapter, ...}])"))?;
@@ -254,11 +254,6 @@ pub fn parse_sources(text_: &str) -> Result<Vec<Value>> {
     if rows.is_empty() {
         return Err(live_error("the source config has no sources (fix: sources: [{name: chat, kind: chat, adapter: file, inbox: ...}])"));
     }
-    Ok(rows)
-}
-
-pub fn save_sources(root: &Path, text_: &str) -> Result<Vec<Value>> {
-    let rows = parse_sources(text_)?;
     write_yaml(
         root,
         "work/live-sources.yaml",

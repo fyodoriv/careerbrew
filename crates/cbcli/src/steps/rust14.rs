@@ -797,13 +797,56 @@ fn input_file(name: &str) -> Option<&Path> {
     (name != "-" && !name.starts_with('~') && path.is_file()).then_some(path)
 }
 
-fn configured_sources(root: &Path) -> Option<()> {
-    let config = read_yaml(root, "work/live-sources.yaml")?;
-    if !plain(&config) || !absent(root, "plugins.lock.json") {
+/// Keep the source field order of Python's check_source and the caller's
+/// nested pull order. The component JSON representation sorts mapping keys.
+fn source_yaml(config: &Canon) -> Option<String> {
+    if !plain(config) {
         return None;
     }
-    let rows = careerbrew_live::live::sources(root).ok()?;
-    (!rows.is_empty()).then_some(())
+    let raw = list(get(config, "sources"))?;
+    let parsed = careerbrew_live::live::read_sources(
+        &careerbrew_setup::value::from_canon(config),
+        "the source config",
+    )
+    .ok()?;
+    if parsed.is_empty() {
+        return None;
+    }
+    let mut sources = Vec::new();
+    for (row, source) in raw.iter().zip(parsed) {
+        let mut fields = Vec::new();
+        for key in [
+            "max_age_minutes",
+            "name",
+            "kind",
+            "required",
+            "adapter",
+            "inbox",
+            "connector",
+            "pull",
+        ] {
+            let Some(value) = source.get(key) else {
+                continue;
+            };
+            let normalized = careerbrew_setup::value::to_canon(value);
+            let field = match (key, get(row, key)) {
+                ("pull", Some(original)) => original.clone(),
+                ("required", Some(Canon::Bool(_)))
+                | ("max_age_minutes", Some(Canon::Int(_)))
+                | (_, None) => normalized,
+                ("name" | "kind" | "adapter" | "inbox" | "connector", Some(Canon::Str(_))) => {
+                    normalized
+                }
+                _ => return None,
+            };
+            fields.push((Canon::Str(key.to_owned()), field));
+        }
+        sources.push(Canon::Map(fields));
+    }
+    crate::pyyaml::safe_dump(&Canon::Map(vec![(
+        Canon::Str("sources".into()),
+        Canon::List(sources),
+    )]))
 }
 
 fn live_start(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
@@ -812,23 +855,23 @@ fn live_start(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if !event_version_ok() || !absent(root, "plugins.lock.json") {
         return None;
     }
-    if ctx.terminal() && (!no_live_sources(root) || args.text("sources").is_some()) {
-        return None;
-    }
-    let text = match args.text("sources").filter(|name| !name.is_empty()) {
-        Some(name) => {
-            let text = std::fs::read_to_string(input_file(name)?).ok()?;
-            live::parse_sources(&text).ok()?;
-            text
-        }
-        None if no_live_sources(root) => return Some(cli_error(
+    let input = args.text("sources").filter(|name| !name.is_empty());
+    if input.is_none() && no_live_sources(root) {
+        return Some(cli_error(
             ctx, "work.live", "liveerror",
             "no live sources (fix: careerbrew work live start --sources <file.yaml>, or install a plugin with live sources)",
-        )),
-        None => {
-            configured_sources(root)?;
-            String::new()
-        }
+        ));
+    }
+    if ctx.terminal() {
+        return None;
+    }
+    let replacement = if let Some(name) = input {
+        let text = std::fs::read_to_string(input_file(name)?).ok()?;
+        let config = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+        Some(source_yaml(&config)?)
+    } else {
+        source_yaml(&read_yaml(root, "work/live-sources.yaml")?)?;
+        None
     };
     let state = read_json(root, "work/live/state.json")?;
     if !matches!(state, Canon::Map(_))
@@ -838,7 +881,12 @@ fn live_start(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         return None;
     }
     // A failed save may already have installed the roster. Never replay it.
-    Some(match live::start(root, &text) {
+    let result = replacement
+        .map_or(Ok(()), |yaml| {
+            careerbrew_live::write_text(root, "work/live-sources.yaml", &yaml)
+        })
+        .and_then(|()| live::start(root, ""));
+    Some(match result {
         Ok(result) => written(ctx, "work.live", started, cli::start_text(&result)),
         Err(_) => cli_error(
             ctx,
@@ -1002,7 +1050,10 @@ const START_FIX: &str = "careerbrew work live start --sources <file.yaml>";
 fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
     if !no_live_sources(root) {
-        configured_sources(root)?;
+        if !absent(root, "plugins.lock.json") {
+            return None;
+        }
+        source_yaml(&read_yaml(root, "work/live-sources.yaml")?)?;
         let state = read_json(root, "work/live/state.json")?;
         if args.flag("json")
             || !matches!(state, Canon::Map(_))

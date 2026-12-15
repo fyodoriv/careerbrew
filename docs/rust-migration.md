@@ -2641,6 +2641,10 @@ both callers. The CLI preserves Python field order in its JSON output.
 - **Pivot**: Keep Python for any path with 1 mismatch, unverified external effect or ratio above 1.10. Split at the last verified native dependency.
 - **Anchor**: Careerbrew #288 (2026), Kalibera and Jones (2013), Rigorous Benchmarking in Reasonable Time, DOI 10.1145/2464157.2464160.
 
+The source file uses the CLI's PyYAML-compatible writer. Check both the
+sealed size and the plaintext bytes in synthetic homes. A list indented
+two extra spaces can change the encrypted size even with matching output.
+
 The ten action names already route to the native binary. The CLI can start
 a file-configured feed, resume with saved cursors, show text status before
 the first receipt, and check an enabled, empty notification queue. It
