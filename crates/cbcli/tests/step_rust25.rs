@@ -873,7 +873,7 @@ fn changes_negative_control_new_ladder_is_a_change() {
     assert_eq!(native.code, Some(64), "a new ladder must refuse natively");
 }
 
-fn pivot_home(files: &'static [(&'static str, &'static str)]) -> common::Home {
+fn pivot_home(pages: bool, files: &'static [(&'static str, &'static str)]) -> common::Home {
     let home = prepare_setup(&Setup {
         id: "changes-pivot",
         cli: BASELINE,
@@ -889,10 +889,12 @@ fn pivot_home(files: &'static [(&'static str, &'static str)]) -> common::Home {
     companies.remove("amazon").unwrap();
     *companies.get_mut("gitlab").unwrap() = "old".into();
     companies.insert("former".into(), "old".into());
-    prev["pages"] = serde_json::json!({
-        "aboutamazon-amazon-ceo-andy-jassy-s-upda": "old",
-        "unknown-source": "old"
-    });
+    if pages {
+        prev["pages"] = serde_json::json!({
+            "aboutamazon-amazon-ceo-andy-jassy-s-upda": "old",
+            "unknown-source": "old"
+        });
+    }
     let edited = prev.to_string().into_bytes();
     let bytes = match key {
         Some(key) => careerbrew_vault::seal(key, &edited).unwrap(),
@@ -916,7 +918,7 @@ fn changes_company_and_page_pivots_match_python() {
             ("changes/events.jsonl", "{\"kind\": \"earlier\"}\n"),
         ],
     ] {
-        let mut home = pivot_home(files);
+        let mut home = pivot_home(true, files);
         assert_same(&home, &["changes"], true, "company and page pivots");
         let trace = home._dir.path().join("writes");
         common::with_env(
@@ -932,7 +934,7 @@ fn changes_company_and_page_pivots_match_python() {
         assert_eq!(again.code, Some(0));
         assert!(again.stdout.starts_with("no changes"));
         assert_eq!(first.files, again.files);
-        // One snapshot and three marks: Amazon, GitLab, then Amazon's source.
+        // The one known page marks prep once. Company entries only log.
         let writes = std::fs::read_to_string(trace).unwrap();
         let paths: Vec<_> = writes
             .lines()
@@ -944,15 +946,7 @@ fn changes_company_and_page_pivots_match_python() {
                     .unwrap()
             })
             .collect();
-        assert_eq!(
-            paths,
-            [
-                "changes/snapshot.json",
-                "prep/stale.json",
-                "prep/stale.json",
-                "prep/stale.json"
-            ]
-        );
+        assert_eq!(paths, ["changes/snapshot.json", "prep/stale.json"]);
         assert_eq!(
             again
                 .events
@@ -964,21 +958,28 @@ fn changes_company_and_page_pivots_match_python() {
     }
 }
 
+const REPORT: (&str, &str) = (
+    "career-ops/reports/007-synthetic-co.md",
+    "# Evaluation: Synthetic Co — Staff Engineer\n",
+);
+
+#[test]
+fn changes_company_only_matches_python_with_reports() {
+    strict(NOW);
+    let home = pivot_home(false, &[PLAIN, REPORT]);
+    assert_same(&home, &["changes"], true, "company changes without pages");
+    assert!(!home.data.join("prep/stale.json").exists());
+}
+
 #[test]
 fn changes_pivot_refuses_before_updating_snapshot() {
     strict(NOW);
     for files in [
-        &[
-            PLAIN,
-            (
-                "career-ops/reports/007-synthetic-co.md",
-                "# Evaluation: Synthetic Co — Staff Engineer\n",
-            ),
-        ] as &[(&str, &str)],
+        &[PLAIN, REPORT] as &[(&str, &str)],
         &[PLAIN, ("prep/stale.json", "[1]")],
         &[],
     ] {
-        let home = pivot_home(files);
+        let home = pivot_home(true, files);
         let mut before = Vec::new();
         let data = home._dir.path().join("snap/data");
         if files.is_empty() {
@@ -996,7 +997,7 @@ fn changes_pivot_refuses_before_updating_snapshot() {
 #[test]
 fn changes_sealed_pivot_preserves_encryption_and_content() {
     strict(NOW);
-    let home = pivot_home(&[]);
+    let home = pivot_home(true, &[]);
     assert_same(&home, &["changes"], true, "sealed changes");
     let key = std::fs::read_to_string(&home.key).unwrap();
     let read = |side| {

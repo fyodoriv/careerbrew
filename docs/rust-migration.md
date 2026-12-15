@@ -3805,9 +3805,9 @@ normalization and pivot thresholds.
 The existing native `changes` route lives in
 [`rust25.rs`](../crates/cbcli/src/steps/rust25.rs). It keeps the company
 records it hashes and uses the jobs reader to detect evaluation reports.
-In a plaintext or encrypted folder without reports, it can mark prep stale
-for added or changed companies and for companies citing a removed page.
-A removed company still gets a log entry. The private log holds the action text. The
+In a plaintext or encrypted folder, it records company changes and marks
+prep stale for companies citing a removed page when no reports need a
+strategy rebuild. The private log holds the action text. The
 `changes.pivot` event carries only the count.
 
 Fetching pages, installed plugins, ladder or plugin changes, strategy

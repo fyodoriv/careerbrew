@@ -26,9 +26,9 @@
 //! - `changes`: the offline check (`changes.check`) hashes
 //!   the ladders and company files as Python does, writes the baseline
 //!   snapshot on a first run (plaintext data folder only) and prints the
-//!   no-change line. A company or page pivot marks stale prep when there
-//!   is no strategy to rebuild. Fetching pages, installed plugins,
-//!   re-planning and key setup stay on Python.
+//!   no-change line. Company changes are noted. Removed source pages
+//!   mark stale prep when there is no strategy to rebuild. Fetching pages,
+//!   installed plugins, re-planning and key setup stay on Python.
 //!
 //! Every handler checks the files it reads first, in the vault's typed form
 //! (`Canon`), and refuses on any shape Python would read differently or
@@ -1587,6 +1587,8 @@ fn pivots<'a>(prev: &'a Canon, companies: &'a Companies) -> Option<Vec<Pivot<'a>
     if !plain_map(old) {
         return None;
     }
+    // changes.check uses kind[:-1]. "companie" falls through to "noted".
+    const COMPANY: &str = "companie";
     for (id, hash) in &companies.hashes {
         let change = match get(old, id) {
             Some(Canon::Str(have)) if have == hash => continue,
@@ -1594,13 +1596,13 @@ fn pivots<'a>(prev: &'a Canon, companies: &'a Companies) -> Option<Vec<Pivot<'a>
             None => "added",
         };
         out.push(Pivot {
-            kind: "company",
+            kind: COMPANY,
             id,
             change,
-            names: vec![company_name(id, companies.records.get(id)?)?],
+            names: Vec::new(),
         });
     }
-    for (key, kind) in [("companies", "company"), ("pages", "page")] {
+    for (key, kind) in [("companies", COMPANY), ("pages", "page")] {
         let Some(section) = get(prev, key) else {
             continue;
         };
@@ -1616,12 +1618,9 @@ fn pivots<'a>(prev: &'a Canon, companies: &'a Companies) -> Option<Vec<Pivot<'a>
                 return None;
             }
             let mut names = Vec::new();
-            if kind == "company" {
+            if kind == COMPANY {
                 if companies.records.contains_key(id) {
                     continue;
-                }
-                if let Some(data) = companies.records.get(&careerbrew_learn::casefold(id)) {
-                    names.push(company_name(id, data)?);
                 }
             } else {
                 for (cid, data) in &companies.records {
@@ -1653,7 +1652,7 @@ fn apply_pivots(
     use careerbrew_setup::value::to_canon;
     use serde_json::json;
 
-    if !super::rust19::report_ids(ctx)?.is_empty() {
+    if changes.iter().any(|c| c.kind == "page") && !super::rust19::report_ids(ctx)?.is_empty() {
         return None; // Python must rebuild the job strategy.
     }
     clock_ok(files)?;
@@ -1703,13 +1702,16 @@ fn apply_pivots(
         names,
     } in changes
     {
-        let affected = if names.is_empty() {
-            "no company".to_owned()
+        let action = if kind == "page" {
+            let affected = if names.is_empty() {
+                "no company".to_owned()
+            } else {
+                names.join(", ")
+            };
+            format!("job strategy rebuilt; prep marked stale for {affected}; re-check sources")
         } else {
-            names.join(", ")
+            "noted".to_owned()
         };
-        let action =
-            format!("job strategy rebuilt; prep marked stale for {affected}; re-check sources");
         stdout.push_str(&format!("{change}: {kind} {id} -> {action}\n"));
         rows.push(to_canon(
             &json!({"kind":kind, "id":id, "change":change, "action":action, "at":at}),
