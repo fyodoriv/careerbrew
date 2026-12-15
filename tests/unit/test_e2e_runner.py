@@ -71,6 +71,21 @@ def test_a_serial_story_runs_alone_after_the_others(tmp_path):
     assert "e2e: 3 file(s) passed" in r.stdout
 
 
+def test_us59_geometry_runs_after_parallel_stories(tmp_path):
+    story = ROOT / "tests/e2e/us-59-pm-update.sh"
+    directives = "\n".join(line for line in story.read_text().splitlines() if line.startswith("# e2e:"))
+    root = _repo(
+        tmp_path,
+        {
+            story.name: directives + "\n" + WEB + 'test -f "$SHARED/peer-finished"',
+            "us-99-peer.sh": 'touch "$SHARED/peer-finished"',
+        },
+    )
+    # With one slot the browser normally starts first. Only a serial story runs after the peer.
+    result = _run(root, jobs=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_a_playwright_story_without_its_own_port_fails_with_the_fix(tmp_path):
     root = _repo(tmp_path, {"us-01-web.sh": "# npx playwright test\ntrue"})
     r = _run(root)

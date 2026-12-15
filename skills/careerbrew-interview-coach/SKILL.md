@@ -16,6 +16,8 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 
 Rules: every tip you give comes from the guide (cite its source URL when asked). Never invent a company's interview format.
 
+For a handbook topic, find its entry in `knowledge/research/tech-interview-handbook-coverage.yaml`. Use its evidence path to choose a lesson, card or exercise. For a private entry, give the prompt and let the owner answer in `private/`.
+
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract
 

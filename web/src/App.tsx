@@ -5,7 +5,7 @@ import { api, captureToken } from "./api";
 import { startLiveRefresh } from "./live";
 import { ReportsView } from "./reports";
 import { JobSearchView } from "./search";
-import { isBlocked, navGroups, personalOnly, type Role, useRoute, VIEWS } from "./router";
+import { followLink, isBlocked, navGroups, personalOnly, type Role, useRoute, VIEWS } from "./router";
 import { NotificationsView } from "./notifications";
 import { useSession } from "./session";
 import { SignInPage } from "./signin";
@@ -65,7 +65,7 @@ export default function App() {
             <div key={group} className="nav-group">
               <div className="nav-label">{group}</div>
               {views.map((v) => (
-                <a key={v.id} href={`#/${v.id}`} aria-current={route.view === v.id ? "page" : undefined}>{v.label}</a>
+                <a key={v.id} href={`#/${v.id}`} aria-current={route.view === v.id ? "page" : undefined} onClick={(e) => followLink(e, `#/${v.id}`)}>{v.label}</a>
               ))}
             </div>
           ))}

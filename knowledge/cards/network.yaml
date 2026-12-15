@@ -65,6 +65,7 @@ cards:
   match:
   - 4ddfd16ef529
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-24386f0a3634
   question: How does HTTP/3 differ from HTTP/2?
   answer: HTTP/3 keeps HTTP semantics but runs over QUIC on UDP instead of TCP. QUIC builds TLS 1.3 into
@@ -128,6 +129,7 @@ cards:
   match:
   - 75ec2a4d6991
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-d20c7aaf66a0
   question: How does the internet work?
   answer: The internet is a network of independent networks that agree on common protocols. Data is split
@@ -202,39 +204,7 @@ cards:
   match:
   - d20c7aaf66a0
   prompt: 1f344914
-- id: kb-53fc647327ba
-  question: What are examples of multipart MIME types?
-  answer: Multipart MIME types carry several parts, each with its own headers, in one body separated by
-    a boundary string. Common ones are multipart/form-data for HTML form uploads, multipart/mixed and
-    multipart/alternative for email, and multipart/byteranges for HTTP range responses.
-  topic: network
-  tags:
-  - http
-  - mime
-  - file-upload
-  explanation: "## In plain words\nA MIME type (also called a media type) labels what kind of data a body\
-    \ holds, such as `text/html` or `image/png`. A multipart type is like an envelope holding several\
-    \ letters: one message contains several separate parts, each with its own type.\n\n## How it works\n\
-    - The `Content-Type` header names the subtype and a `boundary` parameter, a random string that never\
-    \ appears in the data.\n- Each part starts with `--boundary`, then its own headers, a blank line,\
-    \ and its content. The body ends with `--boundary--`.\n- Common subtypes:\n  - `multipart/form-data`:\
-    \ a form with fields and file uploads.\n  - `multipart/mixed`: an email with attachments of different\
-    \ types.\n  - `multipart/alternative`: the same content in several formats (plain text and HTML);\
-    \ the client shows the best one it supports.\n  - `multipart/related`: parts that belong together,\
-    \ such as HTML plus its inline images.\n  - `multipart/byteranges`: a server answering a request for\
-    \ several byte ranges of a file.\n\n## Example\n```http\nPOST /upload HTTP/1.1\nContent-Type: multipart/form-data;\
-    \ boundary=XyZ\n\n--XyZ\nContent-Disposition: form-data; name=\"title\"\n\nHoliday\n--XyZ\nContent-Disposition:\
-    \ form-data; name=\"photo\"; filename=\"a.png\"\nContent-Type: image/png\n\n<binary bytes>\n--XyZ--\n\
-    ```\n\n## Common mistakes\n- Setting the `Content-Type` header by hand in `fetch` when sending `FormData`;\
-    \ the browser must add the boundary itself.\n- Using `application/x-www-form-urlencoded` for file\
-    \ uploads; it cannot carry binary files efficiently.\n- Forgetting the closing `--boundary--` when\
-    \ building a body manually.\n\n## In the interview\nName `multipart/form-data` first, since it is\
-    \ what web developers meet most, then the email types. Follow-ups: how to stream large uploads on\
-    \ the server (parse parts as a stream, not into memory), size limits, and validating the declared\
-    \ type of an uploaded file instead of trusting it.\n"
-  match:
-  - dfff8e1f0cae
-  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-32ab58d4569a
   question: What are the common DNS record types?
   answer: DNS records map a name to data. The common ones are A and AAAA (IPv4 and IPv6 addresses), CNAME
@@ -316,6 +286,7 @@ cards:
   match:
   - 37ef2c1fe966
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-5acb1349ad6d
   question: What is a CDN (content delivery network)?
   answer: A CDN is a network of servers spread around the world that caches content close to users. Requests
@@ -385,6 +356,7 @@ cards:
   match:
   - 68a7802fa094
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-4481c5ccb195
   question: What is a checksum?
   answer: A checksum is a small value computed from data and sent or stored with it. The receiver recomputes
@@ -416,6 +388,7 @@ cards:
   match:
   - 5ec0aaae7bbb
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-f43db6850a0a
   question: What is a forward proxy?
   answer: A forward proxy sits in front of clients and sends their requests to the internet on their behalf.
@@ -480,6 +453,7 @@ cards:
   match:
   - 3928d2ce5543
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-8c47082fa7c0
   question: What is a hot spot in load balancing?
   answer: A hot spot is a server, shard or partition that receives far more load than the others, often
@@ -511,6 +485,7 @@ cards:
   match:
   - c4d5555f536b
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-e4c307967e3f
   question: What is a recursive DNS resolver?
   answer: A recursive resolver is the DNS server clients ask first. It does the full lookup on their behalf,
@@ -581,6 +556,7 @@ cards:
   match:
   - 0e103a2726c6
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-ac9dbc43f049
   question: What is a reverse proxy?
   answer: A reverse proxy sits in front of servers and receives client requests on their behalf, then
@@ -612,205 +588,7 @@ cards:
   match:
   - bd36910b1131
   prompt: 1f344914
-- id: kb-15fc9f717d93
-  question: What is a root name server?
-  answer: Root name servers sit at the top of the DNS tree. They do not know the address of any website;
-    they answer with referrals to the name servers for each top-level domain such as .com or .org. There
-    are 13 named root server identities, each served by many machines via anycast.
-  topic: network
-  tags:
-  - dns
-  - networking
-  - name-servers
-  explanation: '## In plain words
-
-    The root servers are the first page of the DNS directory. They only say which directory to open next:
-    "for anything ending in `.com`, ask these servers". Everything else is handled further down the tree.
-
-
-    ## How it works
-
-    - The root zone lists every top-level domain and its name servers.
-
-    - There are 13 root server names, `a.root-servers.net` to `m.root-servers.net`, run by a dozen organisations.
-    Each name is served by many physical servers around the world using anycast (the same IP announced
-    from many places; routing picks the nearest).
-
-    - Resolvers ship with a "root hints" file listing these addresses.
-
-    - Because TLD referrals have long TTLs and are cached, resolvers rarely need to ask the root at all.
-
-    - The root zone is signed with DNSSEC, which makes it the anchor of the chain of trust.
-
-
-    ## Example
-
-    ```text
-
-    $ dig @a.root-servers.net www.example.com
-
-    ;; AUTHORITY SECTION:
-
-    com.  172800 IN NS a.gtld-servers.net.
-
-    ...
-
-    ```
-
-    The root does not return an address; it refers the resolver to the `.com` servers, and that referral
-    may be cached for two days.
-
-
-    ## Common mistakes
-
-    - Saying there are only 13 physical root servers; there are hundreds of instances.
-
-    - Thinking every lookup hits the root; caching avoids most of that.
-
-    - Confusing root servers with TLD servers.
-
-
-    ## In the interview
-
-    Place the root in the resolution chain, mention anycast and caching as the reasons it handles global
-    load, and mention DNSSEC as the trust anchor. A follow-up may ask what would happen if roots went
-    down: cached referrals keep most lookups working for a while.
-
-    '
-  match:
-  - f95fe5457562
-  prompt: 1f344914
-- id: kb-4bacea4bbcae
-  question: What is a server-selection strategy in load balancing?
-  answer: 'A server-selection strategy is the rule a load balancer uses to pick a backend for each request:
-    round robin, weighted round robin, least connections, least response time, random or power of two
-    choices, or hashing on IP or a key for affinity. The right choice depends on request cost, server
-    capacity and whether state must stick to one server.'
-  topic: network
-  tags:
-  - load-balancing
-  - system-design
-  - scalability
-  explanation: '## In plain words
-
-    A load balancer is a host at a restaurant, and the strategy is how the host decides which table each
-    new guest goes to: take turns, pick the least busy waiter, or always seat regulars at the same table.
-
-
-    ## How it works
-
-    - **Round robin**: next server in turn. Simple; fine when requests are similar.
-
-    - **Weighted round robin**: bigger servers get proportionally more.
-
-    - **Least connections**: pick the server with the fewest open connections; good for long or uneven
-    requests.
-
-    - **Least response time**: favour the fastest recent responders.
-
-    - **Random / power of two choices**: pick two random servers and send to the less loaded one; works
-    well with many balancers and stale information.
-
-    - **Hash-based** (client IP, user ID, or consistent hashing on a key): the same client or key goes
-    to the same server, useful for caches and sessions, but can create hot spots.
-
-    - All of these should skip servers that fail health checks.
-
-
-    ## Example
-
-    Three servers, one twice as big: weighted round robin with weights 2, 1, 1 sends the sequence A, A,
-    B, C, A, A, B, C. If some requests are video exports that take minutes, least connections avoids piling
-    them onto one server.
-
-
-    ## Common mistakes
-
-    - Using round robin when request costs vary wildly.
-
-    - Using IP hashing behind a corporate NAT, which sends a whole company to one server.
-
-    - Forgetting health checks, so traffic keeps flowing to a dead server.
-
-
-    ## In the interview
-
-    List a few strategies and say when each fits. Mention health checks, slow start for new servers, and
-    sticky sessions as a trade-off against even load. Interviewers like the "power of two choices" idea
-    and consistent hashing for caches.
-
-    '
-  match:
-  - 325f34262bd6
-  prompt: 1f344914
-- id: kb-ba5372a2dafb
-  question: What is a top-level domain (TLD) name server?
-  answer: A TLD name server is responsible for one top-level domain such as .com or .org. During resolution
-    it does not know the final address; it replies with the NS records of the authoritative name servers
-    for the second-level domain, such as example.com.
-  topic: network
-  tags:
-  - dns
-  - networking
-  - name-servers
-  explanation: '## In plain words
-
-    DNS is a tree. At the top are the root servers, below them the servers for each top-level domain (the
-    last label of a name, like `.com`, `.org` or `.uk`), and below those the servers that each domain
-    owner runs. A TLD server is the middle layer: it knows who is in charge of every domain under its
-    TLD, but not their addresses.
-
-
-    ## How it works
-
-    - A recursive resolver that has nothing cached first asks a root server, which points it to the servers
-    for the TLD.
-
-    - It then asks a TLD server: "where is `www.example.com`?"
-
-    - The TLD server answers with a referral: the NS records for `example.com` and, when needed, their
-    IP addresses (glue records).
-
-    - The resolver then asks those authoritative servers for the actual record.
-
-    - TLD servers are run by a registry (for example, the operator of `.com`). When you buy a domain at
-    a registrar, the registrar tells the registry which name servers to list for it.
-
-
-    ## Example
-
-    ```text
-
-    resolver -> root:  www.example.com?   -> "ask the .com servers"
-
-    resolver -> .com:  www.example.com?   -> "example.com is served by ns1.example-dns.net"
-
-    resolver -> ns1:   www.example.com?   -> A 203.0.113.10 (a documentation-only address)
-
-    ```
-
-    `dig +trace www.example.com` prints each of these steps.
-
-
-    ## Common mistakes
-
-    - Thinking the TLD server stores the website''s IP address.
-
-    - Confusing the registry (runs the TLD) with the registrar (sells the domain).
-
-    - Forgetting that resolvers cache TLD referrals, so most lookups never reach the root or TLD servers.
-
-
-    ## In the interview
-
-    Place the TLD server in the full lookup chain: root, TLD, authoritative. Mention caching and TTLs
-    as the reason this scales. A common follow-up is what happens when you change your domain''s name
-    servers: the TLD update can take time to be seen because resolvers cache the old NS records.
-
-    '
-  match:
-  - 7531e5c959c2
-  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-1a338a47afcf
   question: What is an access control list (ACL)?
   answer: An ACL is a list of rules attached to a resource that says which subjects may do which actions
@@ -885,6 +663,7 @@ cards:
   match:
   - 789ab8517615
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-17e5456c66a4
   question: What is an authoritative name server?
   answer: An authoritative name server holds the actual DNS records for a zone, such as example.com, and
@@ -951,6 +730,7 @@ cards:
   match:
   - 139723d60759
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-88884a7475f0
   question: What is an IP address?
   answer: An IP address is a numeric label that identifies a network interface so packets can be routed
@@ -1022,6 +802,7 @@ cards:
   match:
   - 88884a7475f0
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-6f8489e13bc6
   question: What is an IP packet?
   answer: 'An IP packet is the unit of data the Internet Protocol carries: a header with source and destination
@@ -1082,37 +863,7 @@ cards:
   match:
   - f3e5e5391cd8
   prompt: 1f344914
-- id: kb-74ce2414b546
-  question: What is bandwidth, and how can you improve it?
-  answer: Bandwidth is the maximum rate a link can carry data, measured in bits per second; throughput
-    is the rate you actually achieve. To get more, upgrade or add links, and to need less, compress, cache,
-    use efficient formats and send only the data you need.
-  topic: network
-  tags:
-  - bandwidth
-  - performance
-  - networking
-  explanation: "## In plain words\nBandwidth is the width of a pipe: how much water can flow through it\
-    \ each second. A wider pipe moves more water at once, but it does not make any single drop arrive\
-    \ sooner; that is latency.\n\n## How it works\n- **Units**: bits per second (Mbps, Gbps). File sizes\
-    \ are usually in bytes, so divide by 8.\n- **Throughput** is what you really get, limited by the slowest\
-    \ link, congestion, protocol overhead and TCP window size versus round-trip time (the bandwidth-delay\
-    \ product).\n- **Increase capacity**: faster plans or links, more links bonded together, a CDN to\
-    \ spread delivery, servers closer to users.\n- **Reduce demand**:\n  - Compress text with gzip or\
-    \ Brotli.\n  - Use efficient media: WebP or AVIF images, right-sized images, modern video codecs.\n\
-    \  - Cache with HTTP headers and CDNs, so repeat data is not sent.\n  - Send less: pagination, field\
-    \ selection, deltas instead of full payloads.\n- **Prioritise**: quality of service rules and traffic\
-    \ shaping keep important traffic flowing.\n\n## Example\nA 5 MB page over a 10 Mbps link takes about\
-    \ 5 × 8 / 10 = 4 seconds of transfer. Converting images to AVIF and compressing scripts brings it\
-    \ to 1.5 MB, about 1.2 seconds, without touching the network.\n\n## Common mistakes\n- Mixing up bits\
-    \ and bytes.\n- Treating bandwidth and latency as the same thing.\n- Buying a faster link when the\
-    \ bottleneck is TCP windowing or a slow server.\n\n## In the interview\nDefine bandwidth versus throughput,\
-    \ then split improvements into \"more capacity\" and \"less data\". Show you would measure first (where\
-    \ the bottleneck really is) and mention that for small web requests, latency usually matters more\
-    \ than bandwidth.\n"
-  match:
-  - d0ab6c02dde5
-  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-22be664f1c15
   question: What is DNS, and how is a domain name resolved into an IP address?
   answer: DNS is the internet's distributed directory that maps names to records such as IP addresses.
@@ -1184,7 +935,10 @@ cards:
     '
   match:
   - 043837f17ed5
+  - 7531e5c959c2
+  - f95fe5457562
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-08be7c74d599
   question: What is edge computing?
   answer: Edge computing runs code and stores data close to where users or devices are, such as CDN points
@@ -1245,6 +999,7 @@ cards:
   match:
   - 08be7c74d599
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-d2e73bb5a4ba
   question: What is HTTP (Hypertext Transfer Protocol)?
   answer: HTTP is the stateless request-response protocol of the web. A client sends a request with a
@@ -1324,6 +1079,7 @@ cards:
   match:
   - d2e73bb5a4ba
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-7aa8c12d2351
   question: What is latency, and how can you reduce it?
   answer: Latency is the delay for data to get from one point to another, often measured as round-trip
@@ -1356,6 +1112,7 @@ cards:
   match:
   - 3ed5e64f31a1
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-0ea2fe8f38fb
   question: What is Nginx?
   answer: Nginx is an open-source, event-driven web server commonly used as a reverse proxy, load balancer,
@@ -1388,6 +1145,7 @@ cards:
   match:
   - 0ea2fe8f38fb
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-dc7f1dc50021
   question: What is TCP (Transmission Control Protocol)?
   answer: TCP is a connection-oriented transport protocol that gives applications a reliable, ordered
@@ -1461,6 +1219,7 @@ cards:
   match:
   - dc7f1dc50021
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-5de2a63a8205
   question: What is the difference between bandwidth and latency?
   answer: Bandwidth is how much data a link can carry per second; latency is how long one piece of data
@@ -1520,7 +1279,9 @@ cards:
     '
   match:
   - 5de2a63a8205
+  - d0ab6c02dde5
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-21b8f759b42e
   question: What is the Internet Protocol (IP)?
   answer: IP is the network-layer protocol that gives every host an address and moves packets from source
@@ -1584,11 +1345,13 @@ cards:
   match:
   - f9344e93f64b
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-df230ffcaf8a
   question: What is the TLS (Transport Layer Security) handshake?
-  answer: The TLS handshake is the start of a secure connection where client and server agree on a protocol
-    version and cipher, the server proves its identity with a certificate, and both derive shared session
-    keys through an ephemeral Diffie-Hellman exchange. TLS 1.3 does this in one round trip.
+  answer: 'The TLS handshake starts a secure connection: client and server agree on a version and cipher,
+    the server proves its identity with a certificate, and both derive session keys through an ephemeral
+    Diffie-Hellman exchange. TLS 1.3 needs one round trip. Since 2024 major browsers default to a hybrid
+    post-quantum key exchange (X25519MLKEM768).'
   topic: network
   tags:
   - tls
@@ -1655,6 +1418,7 @@ cards:
   match:
   - dded001f3143
   prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-2eb571c335c0
   question: Which URLs have the same origin?
   answer: Two URLs have the same origin only when the scheme, host and port all match exactly. Paths,
@@ -1687,3 +1451,4 @@ cards:
   match:
   - bfdce172f6c1
   prompt: 1f344914
+  refreshed: 835056fa

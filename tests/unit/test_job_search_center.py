@@ -1,9 +1,12 @@
 """US-117: the job-search command center (careerbrew.jobs.center, `/api/jobs/search`). Synthetic data only."""
 
-from datetime import date
+import os
+from datetime import date, datetime, time, timedelta
 
-from careerbrew import goals, machine, paths, server, store
-from careerbrew.jobs import center, search, strategy
+import pytest
+
+from careerbrew import calendar, goals, machine, paths, server, store
+from careerbrew.jobs import career_ops, center, search, strategy
 
 TODAY = date(2026, 12, 7)
 
@@ -69,6 +72,70 @@ def test_openings_are_career_ops_reports_best_score_first():
     assert got["rows"][0]["where"] == "Halifax, NS" and got["rows"][0]["advertised_comp"] == "80–90k CAD/year"
     assert got["rows"][1]["where"] == "" and got["rows"][1]["advertised_comp"] is None
     assert got["rows"][1]["spent"] is True and got["scanned"] is not None
+
+
+def _scan(day: date, inbox: str | None) -> None:
+    """A career-ops scan on `day` (issue #716): it appends to `data/scan-history.tsv` and the inbox `data/pipeline.md`."""
+    folder = paths.data_root() / "career-ops" / "data"
+    folder.mkdir(parents=True, exist_ok=True)
+    files = [folder / "scan-history.tsv"]
+    files[0].write_text("url\tfirst_seen\tportal\ttitle\tcompany\tstatus\n", encoding="utf-8")
+    if inbox is not None:
+        files.append(folder / "pipeline.md")
+        files[1].write_text(inbox, encoding="utf-8")
+    stamp = datetime.combine(day, time(12), tzinfo=calendar.local_tz()).timestamp()
+    for f in files:
+        os.utime(f, (stamp, stamp))
+
+
+INBOX = """# Pipeline
+
+## Pending
+- [ ] https://jobs.example.com/101 | Northwind | Staff Engineer | Remote
+- [ ] https://jobs.example.com/102 | Contoso | Principal Engineer
+- [ ] ~~https://jobs.example.com/103 | Fabrikam | SRE~~
+not a posting - [ ] https://jobs.example.com/104
+
+## Processed
+- [x] #001 | https://jobs.example.com/100 | Tailspin | Staff Engineer | 4.1/5 | PDF ✅
+- [!] https://jobs.example.com/105 | could not fetch
+"""
+
+
+def test_a_fresh_scan_with_postings_in_its_inbox_asks_to_evaluate_them_not_to_scan_again():
+    _goal("2027-04-05")
+    search.start(TODAY.isoformat())
+    _scan(TODAY, INBOX)
+    got = center.build(TODAY)
+    assert got["openings"]["scan"] == {"date": TODAY.isoformat(), "days_old": 0, "pending": 2}
+    assert got["openings"]["scanned"] is None, "a scan writes no report"
+    ids = [a["id"] for a in got["next"]]
+    assert "scan" not in ids and ids.count("evaluate") == 1
+    evaluate = next(a for a in got["next"] if a["id"] == "evaluate")
+    assert evaluate["do"] == "Evaluate 2 new postings from the last scan"
+    assert evaluate["command"] == "careerbrew ops mode pipeline"
+
+
+def test_an_old_scan_with_an_empty_inbox_asks_for_a_scan_even_after_a_new_report():
+    _scan(TODAY - timedelta(days=10), "## Pending\n\n## Processed\n- [x] #001 | https://jobs.example.com/100 | Tailspin | SRE | 4.1/5\n")
+    _report(1, "Tailspin", "4.1/5")  # evaluated today, from the old scan's inbox
+    got = center.build(TODAY)
+    assert got["openings"]["scan"] == {"date": (TODAY - timedelta(days=10)).isoformat(), "days_old": 10, "pending": 0}
+    scan = next(a for a in got["next"] if a["id"] == "scan")
+    assert scan["why"] == "the last career-ops scan is 10 days old" and scan["command"] == "careerbrew ops run scan"
+    assert "evaluate" not in [a["id"] for a in got["next"]]
+
+
+def test_with_no_scan_files_the_newest_report_dates_the_last_scan():
+    _report(1, "Tailspin", "4.1/5")
+    got = center.build(TODAY)["openings"]
+    assert got["scan"]["pending"] == 0 and got["scan"]["date"] == got["scanned"] is not None
+
+
+def test_pending_postings_counts_only_open_unexpired_inbox_lines():
+    assert career_ops.pending_postings(INBOX) == 2
+    assert career_ops.pending_postings("") == 0
+    assert career_ops.pending_postings("  - [ ] https://jobs.example.com/1\n- [ ]https://jobs.example.com/2\n") == 0
 
 
 def test_the_news_block_reads_the_newest_trends_page_as_plain_text():
@@ -393,6 +460,27 @@ def test_long_remote_and_when_text_keeps_15_words_in_the_table_cell():
     assert c["when_cell"] == c["when"] == "Apply in week 3", "short text is not cut"
 
 
+FIFTEEN_WORDS = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [(FIFTEEN_WORDS, FIFTEEN_WORDS), (FIFTEEN_WORDS + " sixteen", FIFTEEN_WORDS + " …")],
+    ids=["exactly-15", "exactly-16"],
+)
+def test_command_center_cell_word_limit(text, expected):
+    row = {"company": "Example", "fit": _fit(1, 1), "canada": "yes", "where_remote": text, "when": text}
+    _switch("2026-12-02", {"version": 1, "companies": [row]})
+    ranked = center.build(TODAY)["switch"]["ranked"][0]
+    assert ranked["where_remote_cell"] == expected
+    assert ranked["when_cell"] == expected
+
+
+def test_short_cell_preserves_mixed_whitespace():
+    text = "one\ttwo  three four five six seven eight nine ten"
+    assert center._cell(text) == text
+
+
 def test_loop_coverage_and_cited_learning_rules():
     _switch("2026-12-02", SWITCH)
     sw = center.build(TODAY)["switch"]
@@ -418,3 +506,35 @@ def test_loop_coverage_and_cited_learning_rules():
     assert sw["loop_coverage"][0]["weeks"] == [1] and sw["learning_rules"][0]["source"] is None
     _switch("2026-12-02", {"version": 1, "companies": SWITCH["companies"]})
     assert center.build(TODAY)["switch"]["plan_problems"] == [], "a file with no weeks yet asks for no coverage"
+
+
+def test_a_newer_companies_only_file_keeps_the_older_plan_and_target_and_says_so():
+    """Issue 823: a shortlist re-run writes a newer file with companies only; the study plan, measures and target stay."""
+    _switch("2026-12-02", SWITCH)
+    plan_only = {k: v for k, v in SWITCH.items() if k != "companies"}
+    before = center.build(TODAY)["switch"]
+    target = search.plan_target(TODAY)
+    assert target == {"hours": 15.0, "weeks": 3.0, "source": "plan"}
+    _switch("2026-12-05", {"version": 1, "companies": [{"company": "Tailspin", "fit": _fit(2, 2), "canada": "yes"}]})
+    got = center.build(TODAY)["switch"]
+    assert got["date"] == "2026-12-05" and [c["company"] for c in got["ranked"]] == ["Tailspin"], "the newest companies win"
+    for key in ("weeks", "phases", "measures", "loop_coverage", "learning_rules", "before_start", "this_week"):
+        assert got[key] == before[key], key
+    assert search.plan_target(TODAY) == target, "the target does not fall back to 3x"
+    assert got["plan_problems"] == ["it has no study plan, so the plan comes from job-switch-2026-12-02.json: copy that plan into this file"]
+    assert got["problems"] == []
+    # The other way round: a newer plan-only file keeps the older companies, named too.
+    _switch("2026-12-06", plan_only)
+    got = center.build(TODAY)["switch"]
+    assert [c["company"] for c in got["ranked"]] == ["Tailspin"] and got["weeks"] == before["weeks"]
+    assert got["problems"] == ["it has no companies, so they come from job-switch-2026-12-05.json: copy them into this file"]
+    assert got["plan_problems"] == []
+
+
+def test_an_older_file_that_is_broken_or_has_no_plan_lends_nothing():
+    _switch("2026-11-01", "{broken")
+    _switch("2026-11-02", {"version": 1, "companies": [{"company": "Old", "fit": _fit(2, 2), "canada": "yes"}]})
+    _switch("2026-12-05", {"version": 1, "companies": [{"company": "Tailspin", "fit": _fit(2, 2), "canada": "yes"}]})
+    got = center.build(TODAY)["switch"]
+    assert got["weeks"] == [] and got["plan_problems"] == [] and got["problems"] == []
+    assert search.plan_target(TODAY) is None
