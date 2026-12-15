@@ -1233,6 +1233,7 @@ struct Info<'a> {
     presence_local: Option<&'a Canon>,
     ai_policy: Option<&'a Canon>,
     ai_shared: Option<Canon>,
+    checked: Option<&'a Canon>,
 }
 
 /// `{**all_steps.get(step, {}), "id": step, ...}`.
@@ -1297,6 +1298,10 @@ fn render(info: &Info, src: &[(String, Pairs)], with_sources: bool) -> Option<St
     } else if !missing_rounds(&info.uncovered).is_empty() {
         let kinds = missing_rounds(&info.uncovered).join(" or ");
         lines.push(format!("Partial loop: the sources name no {kinds} round. Your study plan keeps {kinds} practice from the shared default loop."));
+        lines.push(String::new());
+    }
+    if let Some(checked) = info.checked.filter(|v| truthy(v)) {
+        lines.push(format!("Loop checked: {}", py_text(checked)?));
         lines.push(String::new());
     }
     if let Some(rp) = truthy_map(info.remote_policy)? {
@@ -1438,6 +1443,7 @@ fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
                 presence_local: get(c, "local_presence"),
                 ai_policy: get(c, "ai_policy"),
                 ai_shared: None,
+                checked: get(c, "checked"),
             }
         }
         None => {
@@ -1457,6 +1463,7 @@ fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
                 presence_local: None,
                 ai_policy: None,
                 ai_shared: Some(pt.shared),
+                checked: None,
             }
         }
     };

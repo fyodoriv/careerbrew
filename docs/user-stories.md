@@ -213,7 +213,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: job search
 - **As** a candidate, **I want** the full interview loop for a company, with what each step evaluates, tips, and traps, **so that** nothing in the loop surprises me.
 - **Acceptance criteria**:
-  - Given a seeded company, when I run `careerbrew interview <company> --show`, then every step of its sourced loop appears with company notes, tips, traps, and sources.
+  - Given a seeded company, when I run `careerbrew interview <company> --show`, then every step of its sourced loop appears with company notes, tips, traps, its own sources (never replaced by the company's whole source list), and the loop's `Loop checked` date from `meta.researched_on` (never the file's modified time).
   - Given a company with no sourced loop, when I run it, then the shared default loop for my level appears, marked as the default.
   - Given a sourced loop whose sources name no coding, system design or behavioral round and that is not marked `complete: true`, when I run it, then it is marked a partial loop, and my interview goal's study keeps the default loop's practice for those rounds.
   - Given my pipeline, when I run `careerbrew jobs interview-gaps`, then every pipeline company without a sourced loop is listed, best first, with the research step.
