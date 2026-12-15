@@ -52,6 +52,8 @@ export interface SwitchCompany {
   canada_url: string | null; loop_source: string | null; post_date: string | null; ask_by: string | null; checked: string | null;
   // The table cells keep about 15 words; the card shows the whole text. Older payloads lack them.
   where_remote_cell?: string; when_cell?: string;
+  // Ask-first rows: the ask-by date has passed (issue 831). Older payloads lack it.
+  overdue?: boolean;
 }
 export interface SwitchWeek { week: number; date: string; stage: string; main: string; side: string; check: string; hours: number | null; now: boolean }
 export interface JobSwitch {
@@ -64,7 +66,7 @@ export interface JobSwitch {
   before_start: string; problems: string[];
   // The plan's own checks (bad rows, a week over the weekly hour limit) and its extra lists; older payloads lack them.
   plan_problems?: string[]; ended?: string | null;
-  open_questions?: { question: string; next: string; by: string | null }[];
+  open_questions?: { question: string; next: string; by: string | null; overdue?: boolean }[];
   resources?: { gap: string; resource: string; cost: string; hours: string; link: string | null }[];
   loop_coverage?: { part: string; name: string; weeks: number[] }[];
   learning_rules?: { rule: string; cite: string; source: string | null }[];

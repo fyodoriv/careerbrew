@@ -128,13 +128,22 @@ def timeline(start: date | None, s: dict[str, float], today: date) -> list[dict[
     return out
 
 
-def _target(today: date) -> dict[str, Any]:
+def _plan_end(sw: dict[str, Any] | None) -> date | None:
+    """The last day of the plan the owner follows (issue 825): the job-switch file's study plan when it has weeks
+    (its last week's Sunday), else the generic week plan from `jobs plan`."""
+    if sw and sw["weeks"]:
+        last = _day(sw["weeks"][-1]["date"])
+        return last + timedelta(days=6) if last else None
+    plan = search.plan() or {}
+    return _day((plan.get("weeks") or [{}])[-1].get("to")) if plan.get("weeks") else None
+
+
+def _target(today: date, sw: dict[str, Any] | None = None) -> dict[str, Any]:
     s, problems = target_settings()
     goal = target_goal(today)
     start = _day(goal.get("date")) if goal else None
     milestones = timeline(start, s, today)
-    plan = search.plan() or {}
-    plan_end = _day((plan.get("weeks") or [{}])[-1].get("to")) if plan.get("weeks") else None
+    plan_end = _plan_end(sw)
     offer_by = next((_day(m["date"]) for m in milestones if m["id"] == "offer"), None)
     late_days = (plan_end - offer_by).days if plan_end and offer_by else None
     return {
@@ -403,6 +412,11 @@ def _whole(v: Any) -> bool:
     return isinstance(v, int) and not isinstance(v, bool)
 
 
+def _hours_ok(v: Any) -> bool:
+    """A week's planned hours: a finite number above 0 (issue 829). Text, zero or a negative value is a plan problem."""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0
+
+
 def _week(row: Any, today: date) -> dict[str, Any] | None:
     start = _day(row.get("date")) if isinstance(row, dict) else None
     if start is None or not _whole(row.get("week")):
@@ -416,7 +430,7 @@ def _week(row: Any, today: date) -> dict[str, Any] | None:
         "main": _text(row.get("main")),
         "side": _text(row.get("side")),
         "check": _text(row.get("check")),
-        "hours": hours if isinstance(hours, (int, float)) and not isinstance(hours, bool) and math.isfinite(hours) else None,
+        "hours": hours if _hours_ok(hours) else None,
         "now": now,
     }
 
@@ -509,7 +523,7 @@ def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
         out["counts"][c["canada"]] += 1
     ranked = sorted((c for c in companies if c["canada"] in ("yes", "region")), key=lambda c: (-c["score"], -c["fit"]["pay"], -c["fit"]["ai"], c["company"].lower()))
     out["ranked"] = [{**c, "rank": i + 1} for i, c in enumerate(ranked)]
-    out["ask"] = sorted((c for c in companies if c["canada"] == "ask"), key=lambda c: (c["ask_by"] or "9999", c["company"].lower()))
+    out["ask"] = sorted(({**c, "overdue": bool(c["ask_by"] and c["ask_by"] < today.isoformat())} for c in companies if c["canada"] == "ask"), key=lambda c: (c["ask_by"] or "9999", c["company"].lower()))
     out["excluded"] = sorted((c for c in companies if c["canada"] == "no"), key=lambda c: c["company"].lower())
     out["rule"] = "Goal fit = Pay + AI + Dev (developer tools) + World (helps the world or creativity) + Remote (remote-first), 0 to 2 points each; Pay 0? means pay is not posted. Ties: pay, then AI, then name."
     plan_problems: list[str] = out["plan_problems"]
@@ -522,6 +536,8 @@ def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
             plan_problems.append(f"weeks[{i}]: week {w['week']} is listed twice")
         else:
             weeks.append(w)
+            if w["hours"] is None:  # named by place and field, never by value; the target then stays the default
+                plan_problems.append(f"weeks[{i}].hours: {'missing' if r.get('hours') is None else 'not a number of hours above 0'}")
             if cap is not None and w["hours"] is not None and w["hours"] > cap:
                 plan_problems.append(f"week {w['week']}: {w['hours']:g} h is over your limit of {cap:g} h a week")
     weeks.sort(key=lambda w: w["date"])
@@ -554,7 +570,8 @@ def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
         if not text:
             plan_problems.append(f"open_questions[{i}]: question is missing")
             continue
-        out["open_questions"].append({"question": text, "next": _text(q.get("next")), "by": _iso(_day(q.get("by"))) if q.get("by") else None})
+        by = _iso(_day(q.get("by"))) if q.get("by") else None
+        out["open_questions"].append({"question": text, "next": _text(q.get("next")), "by": by, "overdue": bool(by and by < today.isoformat())})
     for i, r in enumerate(_list(data, "resources")):
         row = {k: _text(r.get(k)) for k in ("gap", "resource", "cost", "hours")} if isinstance(r, dict) else {}
         if not row.get("gap") or not row.get("resource"):
@@ -620,13 +637,28 @@ def _hours(data: dict[str, Any]) -> dict[str, Any]:
 # ---------- the next 3 actions ----------
 
 
-def _plan_step(today: date) -> dict[str, Any] | None:
+def _plan_step(today: date, sw: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    if sw and sw["weeks"]:  # the job-switch study plan is the plan: its week is the step (issue 825)
+        return None
     plan = search.plan() or {}
     for w in plan.get("weeks") or []:
         lo, hi = _day(w.get("from")), _day(w.get("to"))
         if lo and hi and lo <= today <= hi and w.get("steps"):
             return {"week": w.get("week"), "phase": w.get("phase"), **w["steps"][0]}
     return None
+
+
+def _recheck(sw: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Issue 831: a shortlist file STALE_DAYS old or more, or a passed Ask-first or open-question date, asks for a
+    re-check (the shortlist skill re-checks postings and sets re-check dates 7 days out)."""
+    if not sw or sw["date"] is None:
+        return None
+    overdue = sum(1 for c in sw["ask"] if c.get("overdue")) + sum(1 for q in sw["open_questions"] if q.get("overdue"))
+    old = (sw["days_old"] or 0) >= STALE_DAYS
+    if not overdue and not old:
+        return None
+    why = [f"{overdue} ask-by or open-question date{'' if overdue == 1 else 's'} passed" if overdue else "", f"the shortlist is {sw['days_old']} days old" if old else ""]
+    return {"id": "recheck", "do": "Re-check the shortlist: postings, ask-by dates and open questions", "why": "; ".join(x for x in why if x), "command": None, "link": None, "skill": "careerbrew-company-shortlist"}
 
 
 def next_actions(c: dict[str, Any], today: date) -> list[dict[str, Any]]:
@@ -667,6 +699,9 @@ def next_actions(c: dict[str, Any], today: date) -> list[dict[str, Any]]:
         out.append({"id": "study-week", "do": f"Study week {now['week']}: {now['main']}", "why": "; ".join(x for x in why if x), "command": None, "link": None})
     elif sw and sw["starts"] and sw["starts"] > today.isoformat():
         out.append({"id": "study-start", "do": "Get ready: your study plan starts soon", "why": sw["before_start"] or "the study plan below starts on this day", "command": None, "link": None, "date": sw["starts"]})
+    recheck = _recheck(sw)
+    if recheck:
+        out.append(recheck)
     due = next((m for m in t["milestones"] if m["state"] == "next" and m["days"] <= 14 and m["id"] != "start"), None)
     if due:
         out.append({"id": f"milestone-{due['id']}", "do": due["label"], "why": f"due in {due['days']} day(s) on the timeline", "command": None, "link": None, "date": due["date"]})
@@ -709,7 +744,7 @@ def next_actions(c: dict[str, Any], today: date) -> list[dict[str, Any]]:
             out.append({"id": "choose", "do": "Re-plan the season with the jobs you chose", "why": f"{c['picked']} chosen job(s) are not in the strategy yet", "command": "careerbrew jobs strategy", "link": None})
         else:
             out.append({"id": "choose", "do": "Choose your target companies and their tiers", "why": "the ranking shows only suggestions until you choose", "command": None, "link": "#/jobs"})
-    step = _plan_step(today)
+    step = _plan_step(today, sw)
     if step and hours["week"] < hours["plan"]:
         out.append({"id": "plan-step", "do": step["do"], "why": f"week {step['week']} ({step['phase']}): {hours['week']:g} of {hours['plan']:g} planned hours done", "command": step.get("command"), "link": None})
     if news_page is None or (news_page["days_old"] or 0) >= STALE_DAYS:
@@ -725,16 +760,17 @@ def build(today: date | None = None) -> dict[str, Any]:
     latest = _latest_stage(apps)
     plan = store.read_json(paths.data_root() / "jobs" / "strategy.json", {}) or {}
     companies, chosen = _companies(plan, latest)
+    sw = switch(today, data["pace"]["cap"])
     out: dict[str, Any] = {
         "today": today.isoformat(),
-        "target": _target(today),
+        "target": _target(today, sw),
         "companies": companies,
         "companies_chosen": chosen,
         "picked": len(strategy.chosen()),
         "phase": plan.get("phase"),
         "openings": _openings(today, apps),
         "news": news(today),
-        "switch": switch(today, data["pace"]["cap"]),
+        "switch": sw,
         "pipeline": _pipeline(data, latest, today),
         "hours": _hours(data),
     }
