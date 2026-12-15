@@ -419,6 +419,7 @@ pub const STEPS: &[Step] = &[
             "tests/fixtures/http/docs.google.com/spreadsheets_d_sheet-private_export.html",
             "tests/fixtures/http/graph.microsoft.com/v1.0_me.json",
             "tests/fixtures/http/graph.microsoft.com/v1.0_me_calendarView.json",
+            "tests/fixtures/http/graph.microsoft.com/v1.0_me_mailFolders_inbox_messages.json",
             "tests/fixtures/http/graph.microsoft.com/v1.0_me_messages.json",
             "tests/fixtures/http/jira.example.com/rest_api_3_issue_PROJ-7.json",
             "tests/fixtures/http/jira.example.com/rest_api_3_myself.json",

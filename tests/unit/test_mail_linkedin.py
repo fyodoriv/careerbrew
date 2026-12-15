@@ -147,3 +147,15 @@ def test_received_inbox_only(accounts, monkeypatch, kind):
     messages, errors = mail.fetch()
     assert not errors
     assert [m.id for m in messages] == ["inbox"]
+
+
+def test_missing_inbox_never_falls_back_to_all_mail(accounts, monkeypatch):
+    def http(url, headers, body=None):
+        if body is None:
+            return {"primaryAccounts": {"urn:ietf:params:jmap:mail": "a"}, "apiUrl": "https://example.com/api"}
+        assert body["methodCalls"][0][0] == "Mailbox/query"
+        return {"methodResponses": [["Mailbox/query", {"ids": []}, "0"]]}
+
+    monkeypatch.setattr(mail.connectors, "http_json", http)
+    with pytest.raises(RuntimeError, match="inbox"):
+        mail.jmap(mail.accounts()[1], 7)
