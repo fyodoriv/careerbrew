@@ -41,6 +41,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import yaml
 
 from .. import calendar, events, paths, store
+from .node_runtime import REQUIREMENT, node_version, supported
 
 STORY = "US-126"
 MANIFEST = paths.REPO_ROOT / "config" / "career-ops.yaml"
@@ -49,7 +50,6 @@ VIAS = ("run", "mode", "skip")
 # career-ops's resolver reads this file in the checkout when no env var names the data root
 # (upstream modes/_shared.md "Data Root Resolution Order", path-resolver.mjs getCareerOpsRoot).
 MARKER = ".career-ops-data"
-MIN_NODE = (22, 13)
 # Upstream keeps shared context in `modes/_*.md`, but `_onboarding.md` is the first-run mode
 # that writes `portals.yml` and `config/profile.yml` (issue #713). It is routed as `onboarding`.
 PRIVATE_MODES = {"onboarding": "_onboarding.md"}
@@ -141,17 +141,6 @@ def env() -> dict[str, str]:
     return e
 
 
-def node_version(runner: Callable[..., Any] = subprocess.run) -> tuple[int, int] | None:
-    if not shutil.which("node"):
-        return None
-    r = runner(["node", "--version"], capture_output=True, text=True, check=False)
-    try:
-        major, minor = r.stdout.strip().lstrip("v").split(".")[:2]
-        return int(major), int(minor)
-    except ValueError:
-        return None
-
-
 def status(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
     m = manifest()
     h = home(m)
@@ -169,7 +158,7 @@ def status(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
         "data_root": str(data_root()),
         "data_marker": installed and marker_ok(h),
         "node": ".".join(map(str, nv)) if nv else None,
-        "node_ok": bool(nv) and nv >= MIN_NODE,
+        "node_ok": supported(nv),
     }
 
 
@@ -181,8 +170,8 @@ def install(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
         if not shutil.which(tool):
             raise CareerOpsError(f"career-ops needs {tool}. Run `brew install {package}`, then `careerbrew ops install` again")
     nv = node_version(runner)
-    if not nv or nv < MIN_NODE:
-        raise CareerOpsError(f"career-ops needs Node {MIN_NODE[0]}.{MIN_NODE[1]} or newer; found {nv and '.'.join(map(str, nv))}. Install it (brew install node) and run `careerbrew ops install` again")
+    if not supported(nv):
+        raise CareerOpsError(f"career-ops needs {REQUIREMENT}; found {nv and '.'.join(map(str, nv))}. Install it (brew install node) and run `careerbrew ops install` again")
     if not (h / "package.json").is_file():
         # Fetch the exact commit: the pin may be a fix that is ahead of the tag.
         h.mkdir(parents=True, exist_ok=True)
@@ -315,14 +304,18 @@ def mode_file(name: str) -> Path:
 _HEADS = tuple(re.compile(rf"^#\s+(?:[^:\n—–]*:\s*)?(.+?)\s+{sep}\s+(.+?)\s*$") for sep in ("[—–]", "--", "-"))
 _FIELD = re.compile(r"^\*\*(Date|URL|Score|Decision):\*\*\s*(.+?)\s*$")
 # A dot or a comma is the decimal mark: career-ops writes `4,2/5` in its nl, de and fr modes (issue 832).
-# The number must not follow a digit or a mark, so `4,2/5` never reads as `2/5`.
-_SCORE = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)?)\s*/\s*5(?!\d)")
+# The score starts the value, so `pending — compare with 3/5` and `-1/5` are no score, and `4.2/50` is
+# not out of 5 (issue 834). Full-width digits and marks read as ASCII, as career-ops's `parseScore` does.
+_SCORE = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*/\s*5(?![.,]?\d)")
+_FULLWIDTH = str.maketrans({**{chr(0xFF10 + i): str(i) for i in range(10)}, "\uff0e": ".", "\uff0c": ","})
 
 
 def _score(value: object) -> float | None:
-    """Pure: the score out of 5 in a report line or tracker cell, or None when it has none."""
-    s = _SCORE.search(str(value))
-    return float(s.group(1).replace(",", ".")) if s else None
+    """Pure: the score out of 5 in a report line or tracker cell, or None when it has none.
+    Only 0 to 5 counts: career-ops reads any other value as no score (issue 834)."""
+    s = _SCORE.match(str(value).translate(_FULLWIDTH).replace("**", ""))
+    score = float(s.group(1).replace(",", ".")) if s else None
+    return score if score is not None and 0 <= score <= 5 else None
 
 
 def report_id(value: str) -> str:

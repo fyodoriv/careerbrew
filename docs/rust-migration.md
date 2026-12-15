@@ -1065,6 +1065,29 @@ binary cannot find the repo on its own, so the console script passes it in
 Python's `expanduser` does. An empty `CAREERBREW_HOME`, `~user`, or no repo
 value exits 64, so Python runs and keeps its own behavior.
 
+#### Catalog successors
+
+After editing the CLI, regenerate its registry with `uv run python scripts/gen-registry.py`.
+Run `uv run python scripts/catalog-successor.py <name>` with a new lowercase name such as
+`review-help-v17`. Review and commit the two JSON fixtures and `catalog-chain.in`.
+The first entry pins the current action and HTTP files, action count and Python source count.
+When only Python files change, update the first entry's last number to the count from
+`git ls-files 'src/careerbrew/*.py' | wc -l` if it changed. Keep the historical counts.
+Older entries keep their byte pins. Only HTTP cases 0 and 4 receive new response bodies and lengths.
+Add a feature test for the intended action changes.
+
+If another catalog change reaches main first, commit your branch work and run:
+
+```sh
+git fetch origin main
+uv run python scripts/catalog-successor.py --rebase
+```
+
+The command starts a merge from the fetched main and leaves it open for review.
+If feature files conflict, resolve the source edits, regenerate the registry and stage those resolutions.
+Leave the catalog chain conflicted, then rerun the same command. It rebuilds and stages only the branch's
+reference pair and the merged chain. Review the staged changes before committing the merge.
+
 ### rust-04: Port privacy, policy and approval enforcement
 
 - **Depends on:** `rust-02`, `rust-03`.
@@ -3145,6 +3168,22 @@ records. This does not retire Python or change the route list.
   and the oracle went with them. The native CLI routes in
   `crates/cbcli/src/steps/rust19.rs` stay. Still to port: strategy, interview
   loops, the prep checklist and runs, research and the CLI handlers.
+- **Chosen jobs (2026-12-14, issue 293):** `jobs.choose` and `jobs.unchoose`
+  run native (`jobs_choose` and `jobs_unchoose` in
+  `crates/cbcli/src/steps/rust19.rs`). They write the same
+  `jobs/chosen.json`, print the same lines and log the same `jobs.choose`
+  row as `strategy.choose` and `strategy.unchoose`; an unknown report prints
+  the same message and exits 1. The report ids come from
+  `career-ops/reports/*.md` with the same heading rule as
+  `career_ops.parse_report` (`_HEADS`, first 40 lines). Python still runs
+  them on a corporate machine, for a report number that is not printable
+  ASCII or holds a quote or a backslash, for a report file name outside
+  ASCII or with a `.MD` case variant, for a `*.md` entry that is not a
+  plain file, is not UTF-8, or holds another line break, control character
+  or whitespace than a space or a tab, and for a `chosen.json` that is not
+  a mapping or repeats a key. Parity: `jobs_choose_matches_python` and
+  `jobs_unchoose_matches_python` in `crates/cbcli/tests/step_rust19.rs`.
+  Left on Python in rust-19: `jobs.strategy` and `jobs.levels`.
 
 ### rust-20: Port flashcards, FSRS and Notion import
 
@@ -3474,6 +3513,39 @@ records. This does not retire Python or change the route list.
   grader skips negated cues and reads a hyphen as a space (`voice.clauses`,
   `voice.affirms`). The `voice-answer` case covers all of it on both sides.
   Fewer recorded attempts leave 8 float leaves, not 12 (`FLOAT_LEAVES`).
+
+#### Voice CLI prediction (#298, 2026-12-14)
+
+Baseline at `52790a85a`: `drill.speak` serves errors. The rust-21 CLI tests
+require refusal for a typed answer and for a configured speech engine.
+The 10 component cases above do not exercise production dispatch.
+
+- **Hypothesis**: Reusing the voice adapter in the native CLI will serve typed and local audio proposals with identical output, events and files and no retained transcript.
+- **Measurement**: `heavy-run cargo test --locked -p careerbrew-cli --test step_rust21 drill_speak` and `heavy-run cargo test --locked -p careerbrew-xtask --test rust23` on hosted CI. Run US-57 in the full gate.
+- **Success**: 100% CLI parity on served cases and 10/10 component cases, 0 extra writes and 0 unconfirmed attempts.
+- **Pivot**: 1 mismatch, retained transcript or policy bypass blocks activation. Keep Python for any unqualified path. A CPU or RSS p95 ratio above 1.10 blocks retirement.
+- **Anchor**: [Careerbrew US-57](../tests/e2e/us-57-voice-practice.sh) (2026), Kalibera and Jones (2013), DOI 10.1145/2464157.2464160.
+
+#### Voice CLI coverage (#298)
+
+The existing native `drill.speak` route now handles typed answers and
+local audio through the rust-21 teacher and rust-23 voice adapter.
+The teacher resolves the item, rubric and settings before starting a child.
+The voice adapter uses the configured command or local whisper-cli and
+converts non-WAV input with ffmpeg when available. The transcript lives
+only for this invocation. The CLI emits one `tutor.voice` event with the
+source, word count and score. It never confirms the proposed grade.
+
+The `step_rust21` tests compare the binary and console script with Python
+on the same synthetic inputs, including files and event rows. The component
+oracle also checks session model aliases. Judge tests cover cache keys,
+token budgets and the existing trust threshold of 85% on at least 20 labels.
+
+Corporate roles, redaction inputs, `--aloud` and unsupported settings stay
+on Python. After speech starts, an unexpected engine error ends the command
+with a generic error to avoid replaying the audio. Use
+`CAREERBREW_ROUTE_DRILL_SPEAK=python` for rollback. The transport and
+malformed-output gaps in #299 remain separate. No Python route is retired.
 
 ### rust-24: Port reports, metrics, checkups and remaining domain helpers
 

@@ -58,6 +58,7 @@ embedded,scripts/check.sh,"step web-build bash -c ""cd web && npm run --silent b
 embedded,scripts/check.sh,"step web-lint bash -c ""cd web && npm run --silent lint""",rust-27
 embedded,scripts/check.sh,"step web-types bash -c ""cd web && npm run --silent typecheck""",rust-27
 embedded,scripts/check.sh,"step web-unit bash -c ""cd web && npm run --silent test""",rust-27
+embedded,scripts/doctor.sh,"if summary=""$( { uv run --quiet careerbrew ops status --json 2>/dev/null || [ ""$?"" -eq 1 ]; } | python3 -c '",rust-27
 embedded,scripts/doctor.sh,"uv run --quiet python -c ""import careerbrew, fsrs, cryptography, yaml"" 2>/dev/null && ok ""python deps import"" || fail ""python deps missing"" ""uv sync""",rust-27
 embedded,scripts/doctor.sh,"uv run --quiet python -c ""import xdist"" 2>/dev/null && ok ""pytest-xdist installed (the gate runs unit tests in parallel)"" || fail ""pytest-xdist missing (the gate's unit step needs it)"" ""uv sync""",rust-27
 embedded,scripts/doctor.sh,"va=""$(.venv/bin/python -c 'import platform; print(platform.machine())' 2>/dev/null)""",rust-27
@@ -241,3 +242,4 @@ embedded,evals/fixtures/artifact-proof/visual-v3-cases.json,"""html"": ""<!docty
 agent-skill,skills/careerbrew-switch-strategy/SKILL.md,"skills/careerbrew-switch-strategy/SKILL.md",rust-27
 agent-skill,skills/careerbrew-company-shortlist/SKILL.md,"skills/careerbrew-company-shortlist/SKILL.md",rust-27
 agent-skill,skills/careerbrew-study-plan/SKILL.md,"skills/careerbrew-study-plan/SKILL.md",rust-27
+embedded,scripts/catalog-successor.py,"return subprocess.check_output([sys.executable, ""-c"", ""from careerbrew.cli import main; raise SystemExit(main(['actions', '--json']))""], cwd=ROOT, env=env)",rust-26

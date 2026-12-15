@@ -195,7 +195,7 @@ uv run careerbrew jobs choose 001 target   # you choose a career-ops report for 
 uv run careerbrew config set jobs_weakest_first coding,system-design,behavioral
 uv run careerbrew config set jobs_last_funnel 40,20,2,1  # synthetic counts: applied, screen, onsite, offer
 uv run careerbrew jobs metric funnel --json  # current and baseline counts and pass rates for each stage
-uv run careerbrew jobs plan            # dates and hours from your saved switch strategy; open Command center for each week’s tasks
+uv run careerbrew jobs plan            # dates and hours from your saved switch strategy; before a start it is a preview that saves nothing; open Command center for each week’s tasks
 uv run careerbrew jobs log Acme target screen --date 2026-12-03   # an application stage; --date keeps a stage logged late in its own week
 uv run careerbrew jobs week            # hours, funnel and practice against your last search, with pivot lines; a saved job-switch plan sets the target
 uv run careerbrew jobs metric hours-per-offer   # one number; the last line is the number (for indie measure)
@@ -259,7 +259,7 @@ uv run careerbrew work proofs view promo   # judged proofs by role (also `monthl
 uv run careerbrew work linkedin --pack --role "Staff Engineer"  # private proof pack page: accomplishments, public proof links, a suggested headline, about text and bullets (public facts only; plugins add rows with `provides.proofs`)
 # job boards, filters, scores and LinkedIn: career-ops (`ops run scan`, `ops mode oferta`); pay bands: `jobs levels` below
 uv run careerbrew jobs levels Stripe   # levels.fyi pay by level for career-ops's offer modes (your own sign-in: `careerbrew secret set levels-fyi`)
-uv run careerbrew mail scan            # interview and recruiter emails (Outlook, Fastmail, Proton)
+uv run careerbrew mail scan            # interview and recruiter emails in the inbox (Outlook, Fastmail, Proton)
 uv run careerbrew interview Stripe --show    # every step of the loop, tips, traps, sources
 uv run careerbrew prep check Stripe    # interactive readiness check with gaps
 uv run careerbrew prep story "<title>" --competencies a,b --situation "..." --action "..." --result "..."   # fill in your story and its competencies

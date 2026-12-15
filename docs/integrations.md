@@ -224,9 +224,11 @@ careerbrew reads levels.fyi only through its official free MCP ([levels.fyi/mcp]
 
 | Provider | How | Secret |
 |---|---|---|
-| Outlook / Microsoft 365 | Microsoft Graph `/me/messages`, scope `Mail.ReadBasic` | `keychain:careerbrew.graph` |
+| Outlook / Microsoft 365 | Microsoft Graph `/me/mailFolders/inbox/messages`, scope `Mail.ReadBasic` | `keychain:careerbrew.graph` |
 | Fastmail | JMAP with a read-only API token (Fastmail API tokens are for your own personal use; an app for other people must use OAuth) | `keychain:careerbrew.fastmail` |
 | Proton Mail | Proton Mail Bridge IMAP on `127.0.0.1:1143` (paid plan) | `keychain:careerbrew.proton-bridge` |
+
+The scan and watcher read the Outlook inbox and the Fastmail mailbox with the inbox role. A missing inbox is an account error. IMAP defaults to INBOX. To ignore your own incoming copies, list your addresses in each account's `me` field, for example `me: [me@example.com]`. The scan recognizes “interviews”, “interviewing”, recruiter calls and job offers. “Offer”, “availability”, “recruiter” and “next steps” alone do not trigger an alert.
 
 `mail scan` reads only the message id, sender, subject, and date. The work feed's Outlook reader also reads recipients, importance, flag, conversation id, and the message link. Bodies are never fetched (`BODY.PEEK[HEADER.FIELDS ...]` on IMAP). Mail is never sent. A message with no subject, sender, or date (JMAP and Graph send `null`) reads as empty text and counts as `other`; it never stops the scan or hides another account (issue #801). Accounts carry `machine: personal | corporate | any`; a corporate-role machine reads only corporate/any accounts and never processes job-hunt mail.
 

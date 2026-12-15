@@ -63,11 +63,15 @@ def test_signed_release_lifecycle(home, tmp_path, monkeypatch, capsys):
     assert plugins.installed()[0]["version"] == "2"
 
 
-def test_the_signed_release_successor_changes_only_plugin_add_and_update():
-    # The live catalog is checked against the newest successor (test_merge_train_reference_successor.py).
+def test_signed_release_delta_and_current_catalog(tmp_path, monkeypatch):
     import hashlib
 
-    fixtures = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
+    from careerbrew import actions
+
+    from .test_catalog_successor import current_revision, pair
+
+    root = Path(__file__).resolve().parents[2]
+    fixtures = root / "xtask/tests/fixtures/capture"
     pins = {
         "actions-reference-signed-releases-v15.json": "d9b2a89b0b78e7acd1ac66ff3da6786195fc295a63eba87833e478b7c3fc7b35",
         "http-reference-signed-releases-v15.json": "1da406ba808dd211db6596e42550cb6426a13abf05d3a300edcd61169a052914",
@@ -98,3 +102,7 @@ def test_the_signed_release_successor_changes_only_plugin_add_and_update():
             assert after == expected
         else:
             assert after == before
+
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
+    latest, _ = pair(root, current_revision())
+    assert json.loads(json.dumps(actions.catalog())) == json.loads(latest.read_bytes())

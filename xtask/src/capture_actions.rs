@@ -13,15 +13,19 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[allow(dead_code)]
+pub(crate) mod catalog {
+    include!("../tests/fixtures/capture/catalog.rs");
+}
+
 const CASE: &str = include_str!("../tests/fixtures/capture/actions-v1.json");
 const HISTORICAL_REFERENCE: &str =
     include_str!("../tests/fixtures/capture/actions-reference-v1.json");
 const HISTORICAL_REFERENCE_SHA256: &str =
     "99cc30068c2264989d166acc38f114494b6252d0a4860a32506af25a53ccbba0";
-const REFERENCE: &str =
-    include_str!("../tests/fixtures/capture/actions-reference-merge-train-v20.json");
+const REFERENCE: &str = catalog::ACTIONS;
 const OBSERVER: &str = include_str!("../tests/fixtures/capture/observer/sitecustomize.py");
-const REFERENCE_SHA256: &str = "f69f36ac55a7c6de6637a2467e6f9f7c5572ec1a439681f0076382c20e7c6971";
+const REFERENCE_SHA256: &str = catalog::ACTIONS_SHA256;
 const LIMIT: u64 = 4 * 1024 * 1024;
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
@@ -126,36 +130,8 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         "xtask/tests/fixtures/capture/http-reference-career-gains-v12.json",
         "xtask/tests/fixtures/capture/actions-reference-career-ops-v13.json",
         "xtask/tests/fixtures/capture/http-reference-career-ops-v13.json",
-        "xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json",
-        "xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json",
-        "xtask/tests/fixtures/capture/actions-reference-proof-store-v15.json",
-        "xtask/tests/fixtures/capture/actions-reference-ops-install-v16.json",
-        "xtask/tests/fixtures/capture/http-reference-proof-store-v15.json",
-        "xtask/tests/fixtures/capture/http-reference-ops-install-v16.json",
-        "xtask/tests/fixtures/capture/actions-reference-ops-run-args-v17.json",
-        "xtask/tests/fixtures/capture/http-reference-ops-run-args-v17.json",
-        "xtask/tests/fixtures/capture/actions-reference-team-settings-v18.json",
-        "xtask/tests/fixtures/capture/http-reference-team-settings-v18.json",
-        "xtask/tests/fixtures/capture/actions-reference-signed-releases-v15.json",
-        "xtask/tests/fixtures/capture/http-reference-signed-releases-v15.json",
-        "xtask/tests/fixtures/capture/actions-reference-signed-releases-v19.json",
-        "xtask/tests/fixtures/capture/http-reference-signed-releases-v19.json",
-        "xtask/tests/fixtures/capture/actions-reference-job-plan-v17.json",
-        "xtask/tests/fixtures/capture/http-reference-job-plan-v17.json",
-        "xtask/tests/fixtures/capture/actions-reference-project-status-v17.json",
-        "xtask/tests/fixtures/capture/http-reference-project-status-v17.json",
-        "xtask/tests/fixtures/capture/actions-reference-feed-analysis-v17.json",
-        "xtask/tests/fixtures/capture/http-reference-feed-analysis-v17.json",
-        "xtask/tests/fixtures/capture/actions-reference-project-sources-v17.json",
-        "xtask/tests/fixtures/capture/http-reference-project-sources-v17.json",
-        "xtask/tests/fixtures/capture/actions-reference-indie-readback-v17.json",
-        "xtask/tests/fixtures/capture/http-reference-indie-readback-v17.json",
-        "xtask/tests/fixtures/capture/actions-reference-indie-reading-v17.json",
-        "xtask/tests/fixtures/capture/http-reference-indie-reading-v17.json",
-        "xtask/tests/fixtures/capture/actions-reference-jobs-log-date-v18.json",
-        "xtask/tests/fixtures/capture/http-reference-jobs-log-date-v18.json",
-        "xtask/tests/fixtures/capture/actions-reference-merge-train-v20.json",
-        "xtask/tests/fixtures/capture/http-reference-merge-train-v20.json",
+        "xtask/tests/fixtures/capture/catalog-chain.in",
+        "xtask/tests/fixtures/capture/catalog.rs",
         // rust-03: `careerbrew actions` and /api/actions read their rows from this file.
         "crates/cbcli/registry/registry.json",
     ] {
@@ -163,6 +139,13 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
             name.to_owned(),
             digest(&fs::read(root.join(name)).map_err(|_| "source input missing")?),
         );
+    }
+    for &(name, pin) in catalog::PINS {
+        let bytes = fs::read(root.join(name)).map_err(|_| "source input missing")?;
+        if digest(&bytes) != pin {
+            return Err("reference input differs".into());
+        }
+        hashes.insert(name.to_owned(), pin.to_owned());
     }
     for (name, pin) in [
         (
@@ -272,126 +255,6 @@ pub(crate) fn sources(root: &Path) -> Result<Value, String> {
         (
             "xtask/tests/fixtures/capture/http-reference-career-ops-v13.json",
             "310ae3b2a2cdc61498536102c6106361c02b9c23f370a5c1e0a187c9068df1af",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json",
-            "9f606d2290812d41e46ce1019af9f2494ba546186b26f1b1d5c2be363ad425d6",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-career-ops-trim-v14.json",
-            "4b5047628dd789a322bb7e409d29a1b92a5f684af50e121f9104f95e7056ac23",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-proof-store-v15.json",
-            "2ae9c3ea64a01ee6f6a8b0344acd2b2824c7e3847cbc0e59a49cd0bf4dc7f915",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-proof-store-v15.json",
-            "ca4b0a9e02dc47530cf0df324956a489e7c784831a624bf18322fe9c26fbd8d1",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-ops-install-v16.json",
-            "9b3dfe19ad2342f3271a05566d7f285e430cbbc523df8c26a260c9b298747867",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-ops-install-v16.json",
-            "8941f54f6ce4d91de9dbbacd1d4436105b513ed8ab0ba92fbb450c533d45b0e9",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-ops-run-args-v17.json",
-            "d33ca0a9fd88b0fe0931e502c283349b3bb67500781ce8cc2490185f90fa8512",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-ops-run-args-v17.json",
-            "115521670d8ec1ffa09c9fc11f6f78b83baade7f888da55bb85b714ea698e3fd",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-signed-releases-v15.json",
-            "d9b2a89b0b78e7acd1ac66ff3da6786195fc295a63eba87833e478b7c3fc7b35",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-signed-releases-v15.json",
-            "1da406ba808dd211db6596e42550cb6426a13abf05d3a300edcd61169a052914",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-team-settings-v18.json",
-            "4deb47d6a9fc7cbc78ffb78765791e98446ddf4fd0adfda4606a5535281aa3ba",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-team-settings-v18.json",
-            "260a075d36117e2d34ab6fda966ecd13e7190440950fc3c66a0f4be91cbf1ab6",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-signed-releases-v19.json",
-            "3e264f95d7a63d7bf117d1bb1de106496ec058386ef212af82401e76a03dfd8e",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-signed-releases-v19.json",
-            "65205cf624472ac69ea36b5fa1465b2409c15185d926feea0d0fa1762e333a8a",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-job-plan-v17.json",
-            "f6997b0189d4e01230e83878fa9e62b3ad3a7be37dd63e24366f2cf5ac55636c",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-job-plan-v17.json",
-            "93690a750e7d8688e84c728bdb8623f070a40f8779e9a6e8ee6985461b7e099d",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-project-status-v17.json",
-            "845404883f79b7cead7e3add93080d844fd15157a2ada6f846d1ab6b51e27eaa",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-project-status-v17.json",
-            "935062976cd224b28f072d7db3cfb18c927abed5d8bfc6dc8be6075fd295ceab",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-feed-analysis-v17.json",
-            "9efe302a191571b396ddce05f087c2372a001094a43de087ced1dacfb8c20d0e",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-feed-analysis-v17.json",
-            "a9b88dc309fe05102809c1f3f029a7538bd37294eedfcc5262075fd864fa855b",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-project-sources-v17.json",
-            "987da1db35477328dc9cfa2a8d28d49b9a5bb21d9fee675868dfe88c6de89e43",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-project-sources-v17.json",
-            "939a2ad3a62cfd4462d9ad7a58e9af582a2ee01623e6d4f5e2c1f9756444b86c",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-indie-readback-v17.json",
-            "9e8099c9f2c78a072861353f03a2e2e8e15d15ef4ef52417ce8c501f8f437a09",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-indie-readback-v17.json",
-            "b4aa51378433c837cd568ecf2235551083f58e837f231ed02b8d3eb3f0cd6718",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-indie-reading-v17.json",
-            "3618df5bc6ac2c977e556d211a19b16b622de0a2fdf9a5af19d226ac0706e5fa",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-indie-reading-v17.json",
-            "39320e77b4caa6d2286c48ebf8c2016fbf41f6205ab300cbd79e1d82cea120b8",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-jobs-log-date-v18.json",
-            "0c3f8f3227ca03d811fd2fc458a1f542ceac8692f88dd4e1dd9cb1c23391d257",
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-jobs-log-date-v18.json",
-            "c6fe5c50f9917e698bce2dc08b48a99486fab12f3d10dbfe82e56ad9ac940404",
-        ),
-        (
-            "xtask/tests/fixtures/capture/actions-reference-merge-train-v20.json",
-            REFERENCE_SHA256,
-        ),
-        (
-            "xtask/tests/fixtures/capture/http-reference-merge-train-v20.json",
-            "9492f74a7ad02239d626c150afc119a8b8c8533ee2c852c054dd6d90827f0386",
         ),
         (
             "xtask/tests/fixtures/capture/http-reference-rules-promise-v3.json",
@@ -1404,13 +1267,11 @@ pub fn validate(receipt: &Value) -> Result<(), String> {
             .map_err(|_| "historical action reference missing")?
             != HISTORICAL_REFERENCE.as_bytes()
         || digest(REFERENCE.as_bytes()) != REFERENCE_SHA256
-        || fs::read(
-            root.join("xtask/tests/fixtures/capture/actions-reference-merge-train-v20.json"),
-        )
-        .map_err(|_| "current action reference missing")?
+        || fs::read(root.join(catalog::ACTIONS_PATH))
+            .map_err(|_| "current action reference missing")?
             != REFERENCE.as_bytes()
         || receipt["reference_sha256"] != REFERENCE_SHA256
-        || receipt["reference_revision"] != "merge-train-v20"
+        || receipt["reference_revision"] != catalog::REVISION
         || receipt["historical_reference_sha256"] != HISTORICAL_REFERENCE_SHA256
         || receipt["observer_sha256"] != digest(OBSERVER.as_bytes())
     {
@@ -1517,7 +1378,7 @@ fn capture_mode(
         "source_revision": source_revision.trim(),
         "capture_executable_sha256": digest(&fs::read(observer_executable).map_err(|_| "cannot hash capture executable")?),
         "fixture_sha256": digest(CASE.as_bytes()),
-        "reference_sha256": REFERENCE_SHA256, "reference_revision":"merge-train-v20", "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
+        "reference_sha256": REFERENCE_SHA256, "reference_revision":catalog::REVISION, "historical_reference_sha256":HISTORICAL_REFERENCE_SHA256, "observer_sha256": digest(OBSERVER.as_bytes()),
         "sources_before": source_before, "sources_after": sources(root)?,
         "python_before": python_before, "python_after": identity()?,
         "executions": [first, second],

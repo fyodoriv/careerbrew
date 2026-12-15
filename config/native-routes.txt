@@ -20,8 +20,8 @@ config.set native
 config.unset native
 signals native
 checkup native
-jobs.choose python
-jobs.unchoose python
+jobs.choose native
+jobs.unchoose native
 jobs.interview-gaps native
 jobs.levels python
 jobs.strategy python
