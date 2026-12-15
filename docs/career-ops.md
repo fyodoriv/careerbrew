@@ -137,11 +137,11 @@ Run these once, on the personal machine, before the first scan.
    - `compensation.location_flexibility`: `"Remote only, any time zone overlap"`;
    - `compensation.minimum`: your walk-away number. The agent compares each
      offer with it during the `oferta` mode; careerbrew runs no code check on it.
-7. Run a first scan with `uv run careerbrew ops run scan`. A scan writes no
-   report: it adds each new posting to the inbox `data/pipeline.md` and every
-   posting it saw to `data/scan-history.tsv`. Then score the whole inbox with
-   the `pipeline` mode (`uv run careerbrew ops mode pipeline`); use the `oferta`
-   mode for one posting at a time. careerbrew ranks the reports in the
+7. Run a first scan with `uv run careerbrew ops run scan`, then score the
+   whole inbox with the `pipeline` mode (`uv run careerbrew ops mode pipeline`);
+   use the `oferta` mode for one posting at a time. A scan writes no report:
+   it adds each new posting to the inbox `data/pipeline.md` and every posting
+   it saw to `data/scan-history.tsv`. careerbrew ranks the reports in the
    job-switch plan. The Command center dates the last scan from those two
    files, and while the inbox holds postings its next action is "Evaluate N new
    postings", not another scan (the scan skips postings it has already seen).
