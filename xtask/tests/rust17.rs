@@ -19,6 +19,8 @@ fn rust_17_registers_the_release_candidate_and_effective_inputs() {
     assert!(baseline.contains("target/release/day-component"));
     for source in [
         "tests/oracles/rust17.py",
+        "tests/fixtures/pm-promise-outcomes/histories.json",
+        "tests/fixtures/pm-promise-outcomes/skipped-workday.json",
         "src/careerbrew/day/results.py",
         "src/careerbrew/day/handoff.py",
         "src/careerbrew/day/pm_learn.py",
