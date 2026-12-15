@@ -99,8 +99,10 @@ class Repo:
         return hashlib.sha256((self.root / rel).read_bytes()).hexdigest()
 
     def inventory(self, *rows: tuple[str, str, str]) -> None:
-        """Rows of (path, provenance, generator) with the hash of the file as it is now."""
-        self.write(BINARIES, script.BINARIES_HEADER + "".join(f"{path}\t{word}\t{self.sha(path)}\t{generator}\n" for path, word, generator in rows))
+        """The whole inventory: one row file per (path, provenance, generator), with the hash of the file as it is now."""
+        shutil.rmtree(self.root / BINARIES, ignore_errors=True)
+        for path, word, generator in rows:
+            self.write(f"{BINARIES}{path}{script.BINARY_ROW}", f"{word}\t{self.sha(path)}\t{generator}\n")
         self.commit()
 
     def owner_machine(self) -> None:
@@ -185,7 +187,6 @@ def repo(tmp_path):
     r.write("pyproject.toml", PYPROJECT)
     r.write("README.md", f"Install from https://github.com/{HANDLE}/samplebrew. By {OWNER} <{EMAIL}>.\n")
     r.write(ALLOW, "# comment\npyproject.toml\nREADME.md\n")
-    r.write(BINARIES, script.BINARIES_HEADER)
     r.write(SIGNATURES, script.SIGNATURES_HEADER)
     r.write("src/app.py", "print('hello')\n")
     r.write("docs/journal/seed.md", "seed\n")
@@ -450,30 +451,48 @@ def test_a_binary_whose_content_changed_after_its_inventory_row_fails_s7(repo):
     assert repo.run()[1]["S7"] == ("unsigned", 0)
 
 
+GOOD_ROW = "generated\t{sha}\tweb/shot.spec.ts\n"
+
+
 @pytest.mark.parametrize(
-    "row",
+    "rows",
     [
-        "web/shot.png\tgenerated\t{sha}\tweb/gone.spec.ts",  # the generator is not in the tree
-        "web/shot.png\tgenerated\t{sha}\t-",
-        "web/shot.png\tsynthetic\t{sha}\tsomeone said so",  # only a generated row names a generator
-        "web/shot.png\tgenerated\t{sha}",  # a row of the old two-column shape plus a hash
-        "web/shot.png\tgenerated\t{sha}\tweb/shot.spec.ts\nweb/gone.png\tgenerated\t{sha}\tweb/shot.spec.ts",  # a row for no file
-        "web/shot.png\tgenerated\t{sha}\tweb/shot.spec.ts\nweb/shot.png\tsynthetic\t{sha}\t-",  # two rows for one file
+        {"web/shot.png": "generated\t{sha}\tweb/gone.spec.ts\n"},  # the generator is not in the tree
+        {"web/shot.png": "generated\t{sha}\t-\n"},
+        {"web/shot.png": "synthetic\t{sha}\tsomeone said so\n"},  # only a generated row names a generator
+        {"web/shot.png": "generated\t{sha}\n"},  # a row without a generator
+        {"web/shot.png": "web/shot.png\t" + GOOD_ROW},  # a row of the single file of before: the path comes first
+        {"web/shot.png": GOOD_ROW.rstrip("\n")},  # a row that does not end its line
+        {"web/shot.png": GOOD_ROW + "synthetic\t{sha}\t-\n"},  # two rows for one file
+        {"web/shot.png": GOOD_ROW, "web/gone.png": GOOD_ROW},  # a row for no file
     ],
 )
-def test_an_inventory_row_that_proves_nothing_fails_s7(repo, row):
+def test_an_inventory_row_that_proves_nothing_fails_s7(repo, rows):
     repo.write("web/shot.png", PNG)
     repo.write("web/shot.spec.ts", "test()\n")
-    repo.write(BINARIES, script.BINARIES_HEADER + row.format(sha=hashlib.sha256(PNG).hexdigest()) + "\n")
+    for path, row in rows.items():
+        repo.write(f"{BINARIES}{path}{script.BINARY_ROW}", row.format(sha=hashlib.sha256(PNG).hexdigest()))
     repo.commit()
     code, got, _ = repo.run()
     assert code == 1 and got["S7"][0] == "fail" and got["S7"][1] >= 1
 
 
-def test_an_inventory_with_the_old_header_and_a_picture_with_a_text_chunk_fail_s7(repo):
-    repo.write(BINARIES, "path\tprovenance\n")
+def test_two_branches_that_add_different_binaries_change_different_inventory_files(repo):
+    """#934: one row file per binary, so the rows of two files share no line of any file."""
+    for name in ("one", "two"):
+        repo.write(f"web/{name}.png", PNG)
+    repo.write("web/shot.spec.ts", "test()\n")
+    repo.inventory(*((f"web/{name}.png", "generated", "web/shot.spec.ts") for name in ("one", "two")))
+    assert repo.run()[1]["S7"] == ("unsigned", 0)
+    rows = sorted(path.relative_to(repo.root).as_posix() for path in (repo.root / BINARIES).rglob("*") if path.is_file())
+    assert rows == [f"{BINARIES}web/one.png.tsv", f"{BINARIES}web/two.png.tsv"]
+
+
+def test_the_single_inventory_file_of_before_and_a_picture_with_a_text_chunk_fail_s7(repo):
+    repo.write(script.BINARIES_BEFORE, "path\tprovenance\tsha256\tgenerator\n")
     repo.commit()
     assert repo.run()[1]["S7"] == ("fail", 1)
+    (repo.root / script.BINARIES_BEFORE).unlink()
     noted = png(chunk(b"tEXt", b"note"))
     repo.write("web/shot.png", noted)
     repo.write("web/shot.spec.ts", "test()\n")
@@ -816,7 +835,7 @@ def test_the_written_release_tree_is_the_tree_the_checks_read_and_a_run_inside_i
     exclude(repo, JOURNAL)
     out = repo.tmp / "out"
     r = repo.raw("--write-release-tree", str(out))
-    assert r.returncode == 0 and r.stdout.strip() == "public-readiness: wrote 15 file(s), left out 2"
+    assert r.returncode == 0 and r.stdout.strip() == "public-readiness: wrote 14 file(s), left out 2"
     assert not (out / "docs" / "journal").exists() and (out / EXCLUDE).exists()
     assert (out / "LINK.md").is_symlink() and os.access(out / "scripts" / "tool.sh", os.X_OK) and not os.access(out / "src" / "app.py", os.X_OK)
     assert repo.raw("--write-release-tree", str(out)).returncode == 2  # never into a folder that holds files
