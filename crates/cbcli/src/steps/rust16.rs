@@ -864,8 +864,10 @@ fn loop_end(args: &Parsed, root: &Path, settings: &Value) -> Option<Outcome> {
     let mut snapshot = Value::Null;
     let validate = |sessions: &Value| {
         let store = careerbrew_setup::value::to_canon(sessions);
-        if !list(get(&store, "sessions")).is_some_and(|rows| rows.iter().all(super::rust15::session_ok))
-            || !list(get(&store, "claims")).is_some_and(|rows| rows.iter().all(super::rust15::claim_ok))
+        if !list(get(&store, "sessions"))
+            .is_some_and(|rows| rows.iter().all(super::rust15::session_ok))
+            || !list(get(&store, "claims"))
+                .is_some_and(|rows| rows.iter().all(super::rust15::claim_ok))
         {
             return false;
         }
@@ -894,7 +896,11 @@ fn loop_end(args: &Parsed, root: &Path, settings: &Value) -> Option<Outcome> {
             if i > 0 {
                 stdout.push_str(", ");
             }
-            loop_fields(&careerbrew_setup::value::to_canon(lp), &["kind", "id", "step"], &mut stdout);
+            loop_fields(
+                &careerbrew_setup::value::to_canon(lp),
+                &["kind", "id", "step"],
+                &mut stdout,
+            );
         }
         stdout.push_str("]}\n");
     } else {
@@ -912,7 +918,11 @@ fn loop_end(args: &Parsed, root: &Path, settings: &Value) -> Option<Outcome> {
             };
             stdout.push_str(&format!("  still running {line}: {fix}\n"));
         }
-        stdout.push_str(&format!("end of day: {} stopped, {} loop(s) running\n", stopped.len(), running.len()));
+        stdout.push_str(&format!(
+            "end of day: {} stopped, {} loop(s) running\n",
+            stopped.len(),
+            running.len()
+        ));
     }
     Some(out(stdout, i32::from(!running.is_empty())))
 }

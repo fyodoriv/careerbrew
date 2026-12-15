@@ -4,8 +4,8 @@
 //! `urlsplit` for the MCP URLs, and `tomllib.loads` for the Codex config.
 use super::{py_space, J};
 use careerbrew_workday::questions::{LocalRechecks, RecheckProvider};
-use serde_json::{Map, Value};
 pub(super) use careerbrew_workexec::gate::run_verify as probe;
+use serde_json::{Map, Value};
 use std::path::Path;
 
 /// A probe command this module runs as Python does: ASCII with no control
