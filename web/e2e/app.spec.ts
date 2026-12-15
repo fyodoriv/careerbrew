@@ -160,11 +160,11 @@ test.describe("Practice in Pacific time", () => {
   test.use({ timezoneId: "America/Los_Angeles" });
   test("renders a UTC review on its local day", async ({ page }) => {
     await page.route("**/api/cards/*/review", (route) =>
-      route.fulfill({ json: { review: { due: "2026-12-15T01:31:00Z", leech: false } } }));
+      route.fulfill({ json: { review: { due: `${addDays(TODAY, 1)}T01:31:00Z`, leech: false } } }));
     await page.getByRole("link", { name: "Practice", exact: true }).click();
     await page.getByRole("button", { name: "Show answer (Space)" }).click();
     await page.getByRole("button", { name: "1 Again" }).click();
-    await expect(page.getByRole("status")).toContainText("Next review Mon Dec 14");
+    await expect(page.getByRole("status")).toContainText(`Next review ${shortDay(TODAY)}`);
   });
 });
 

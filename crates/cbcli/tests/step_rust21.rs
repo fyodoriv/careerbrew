@@ -817,7 +817,11 @@ fn drill_speak_converts_and_discards_audio() {
         ],
     });
     std::fs::write(
-        home._dir.path().join("snap/home/model with spaces"),
+        home._dir
+            .path()
+            .join("snap")
+            .join("home")
+            .join("model with spaces"),
         b"synthetic",
     )
     .unwrap();
