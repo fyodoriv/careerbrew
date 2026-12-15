@@ -2055,6 +2055,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given personal repos under `indie_roots`, when I run `careerbrew indie run --json`, then every repo is a bet with a rank, a reason, and a next action; a bet with no hypothesis is a question for me and gets no session.
   - Given a bet, when an agent runs `careerbrew indie decide <bet> activate` with no `--yes` or with a field missing, then it is refused: only I activate, pause, pivot, or kill a bet.
   - Given an active bet with a tagged, unblocked task in its project's `TASKS.md`, the plan selects the first such task. With no match it selects the first open, unblocked task.
+  - Given a host read-back at handoff, the session list records the actual model and effort even when they differ from the plan.
   - Given active bets with recorded hours, when the plan is built, then an untried bet is tried once, a bet with outcomes per agent-hour ranks first, and at most one `enabler` bet holds a session.
   - Given a GitHub Sponsors bet with `careerbrew-sponsors-count`, when I run `careerbrew indie measure` without a value, then the existing GitHub login supplies only the active count. A failed read leaves the previous reading intact.
   - Given a bet whose last two readings are under its pivot line, when the plan is built, then the bet is held with no session until I decide.
