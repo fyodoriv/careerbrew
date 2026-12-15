@@ -712,6 +712,7 @@ fn promise_histories(base: &Path) -> Result<Value> {
         };
         save(sent)?;
         let mut before = projects::load(root)?;
+        let proposal = crate::promises::proposal_id(&original, &before[&original]["promise"])?;
         if case == "edit" {
             save(data["O02"]["sent"].as_str().unwrap())?;
             let removed = projects::load(root)?;
@@ -732,8 +733,24 @@ fn promise_histories(base: &Path) -> Result<Value> {
         if before != rows {
             return Err(crate::value_error("replay changed projects"));
         }
-        let revision = crate::read_json_optional(root, &pm_learn::outcome_relative(day))?
-            .unwrap_or(Value::Null);
+        let replay_writes = write_count(&ws.base) - count;
+        let mut decisions = Vec::new();
+        if matches!(case, "O01" | "O02" | "gap" | "edit") {
+            for _ in 0..2 {
+                decisions.push(match crate::promises::accept(root, &proposal) {
+                    Ok(()) => "accepted".to_owned(),
+                    Err(error) if error.class == "ProjectError" => error.message,
+                    Err(error) => return Err(error),
+                });
+            }
+            rows = projects::load(root)?;
+        }
+        let revision = pm_learn::with_sent_lock(root, day, || {
+            let lock = careerbrew_feed::feed::feed_dir(root).join(".lock");
+            careerbrew_vault::lock::with_exact_lock(&lock, || {
+                pm_learn::outcome_revision_locked(root, day)
+            })?
+        })?;
         let mut ids = BTreeSet::new();
         for row in rows.as_object_mut().unwrap().values_mut() {
             let id = row["incarnation_id"].as_str().unwrap();
@@ -745,13 +762,22 @@ fn promise_histories(base: &Path) -> Result<Value> {
                 && b"89ab".contains(&id.as_bytes()[16])
                 && ids.insert(id.to_owned());
             row["incarnation_id"] = json!(valid);
-            if let Some(obs) = row["promise"].get_mut("pm_observation") {
-                obs["revision"] = json!(revision["revision"]
-                    .as_str()
-                    .is_some_and(|r| r.len() == 32 && obs["revision"] == r));
+            for key in ["pm_observation", "pm_decision"] {
+                if let Some(binding) = row["promise"].get_mut(key) {
+                    binding["revision"] =
+                        json!(!revision.is_empty() && binding["revision"] == revision);
+                }
             }
         }
-        report[case] = json!({"rows":rows,"original":original,"replay_writes":write_count(&ws.base)-count,"sealed":sealed(&projects::projects_path(root))?});
+        report[case] = json!({
+            "rows": rows,
+            "original": original,
+            "replay_writes": replay_writes,
+            "sealed": sealed(&projects::projects_path(root))?,
+            "decisions": decisions,
+            "live": handoff::with_promises(root, &[], true)?,
+            "restricted": handoff::with_promises(root, &[], false)?,
+        });
     }
     Ok(report)
 }

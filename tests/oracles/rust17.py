@@ -22,8 +22,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from careerbrew import cli, store  # noqa: E402
-from careerbrew.day import handoff, pm_learn, results  # noqa: E402
-from careerbrew.work import projects  # noqa: E402
+from careerbrew.day import handoff, pm_learn, pm_promises, results  # noqa: E402
+from careerbrew.work import feed, projects  # noqa: E402
 
 CASES = (
     "difflib-vectors",
@@ -386,7 +386,7 @@ def pm_lessons(base: Path) -> dict[str, Any]:
     pm_learn.record("2026-10-24", "web save after the sent text")
     web_after_sent_writes = trace_count(ws.base)
     learned = pm_learn.rules()
-    lines = RAW.splitlines()
+    lines: list[str] = list(RAW.splitlines())
     applied = pm_learn.apply(lines, {"Ledger"}, learned)
     applied_none = pm_learn.apply(lines, set(), {"cut": [], "rename": {}, "parts": [], "order": {}, "added": {}, "days": 0})
     all_cut = pm_learn.apply(["Ops: status check: no action needed."], set(), learned)
@@ -454,11 +454,12 @@ def promise_histories(base: Path) -> dict[str, Any]:
             at(data["next_clock"])
             sent = data["unrelated_sent" if case == "unrelated" else "repeated_sent"]
         else:
-            sent = data[case if case in data else "O01"].get("sent", data["O01"]["sent"])
+            sent = data.get(case, {}).get("sent", data["O01"]["sent"])
         day = data["next_day"]
         receipt = None if case == "no-receipt" else data["next_receipt"]
         pm_learn.save_sent(day, sent, receipt=receipt)
         before = projects.records()
+        proposal = projects.pm_proposal_id(original, before[original]["promise"])
         if case == "edit":
             pm_learn.save_sent(day, data["O02"]["sent"], receipt=receipt)
             removed = projects.records()
@@ -470,15 +471,35 @@ def promise_histories(base: Path) -> dict[str, Any]:
         pm_learn.save_sent(day, sent, receipt=receipt)
         rows = projects.records()
         assert before == rows
-        revision = pm_learn._outcome_revision(day, sent)
+        replay_writes = trace_count(ws.base) - count
+        decisions = []
+        if case in {"O01", "O02", "gap", "edit"}:
+            for _ in range(2):
+                try:
+                    pm_promises.accept(proposal)
+                    decisions.append("accepted")
+                except projects.ProjectError as exc:
+                    decisions.append(str(exc))
+            rows = projects.records()
+        with pm_learn._sent_lock(day), feed._locked():
+            revision = pm_learn._outcome_revision(day, sent)
         ids = set()
         for row in rows.values():
             ident = row["incarnation_id"]
             row["incarnation_id"] = bool(re.fullmatch(r"[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}", ident) and ident not in ids)
             ids.add(ident)
-            if observation := row["promise"].get("pm_observation"):
-                observation["revision"] = bool(revision and observation["revision"] == revision)
-        report[case] = {"rows": rows, "original": original, "replay_writes": trace_count(ws.base) - count, "sealed": sealed(projects.path())}
+            for key in ("pm_observation", "pm_decision"):
+                if binding := row["promise"].get(key):
+                    binding["revision"] = bool(revision and binding["revision"] == revision)
+        report[case] = {
+            "rows": rows,
+            "original": original,
+            "replay_writes": replay_writes,
+            "sealed": sealed(projects.path()),
+            "decisions": decisions,
+            "live": handoff.with_promises([]),
+            "restricted": handoff.with_promises([], business=False),
+        }
     return report
 
 

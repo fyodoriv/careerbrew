@@ -331,3 +331,71 @@ impl PromiseRecorder for ProsePromises {
         Ok(())
     }
 }
+
+pub(crate) fn proposal_id(name: &str, promise: &Value) -> ProjectResult<String> {
+    let hash = digest(&[
+        Canon::Str(name.into()),
+        careerbrew_setup::value::to_canon(promise),
+    ])?;
+    Ok(format!("pm-outcome-{hash}"))
+}
+
+fn stale() -> ProjectError {
+    ProjectError::project("PM promise proposal is no longer current")
+}
+
+/// Component transaction for a confirmed done or moved proposal. Callers
+/// own confirmation. A stale decision needs a separate resolution.
+pub fn accept(root: &Path, proposal: &str) -> Result<()> {
+    use crate::pm_learn;
+    let records = projects::load(root)?;
+    for (name, row) in records.as_object().ok_or_else(unsupported)? {
+        let p = &row["promise"];
+        let obs = &p["pm_observation"];
+        if !obs.is_object() || proposal_id(name, p)? != proposal {
+            continue;
+        }
+        let day = obs["day"].as_str().ok_or_else(stale)?;
+        return pm_learn::with_sent_lock(root, day, || {
+            let feed_lock = careerbrew_feed::feed::feed_dir(root).join(".lock");
+            careerbrew_vault::lock::with_exact_lock(&feed_lock, || {
+                let revision = pm_learn::outcome_revision_locked(root, day)?;
+                if revision.is_empty() {
+                    return Err(stale().into());
+                }
+                projects::with_lock(root, || {
+                    let mut every = projects::load(root)?;
+                    let row = every.get_mut(name).ok_or_else(stale)?;
+                    let p = &row["promise"];
+                    let observed = &p["pm_observation"];
+                    if truthy(row.get("archived_at"))
+                        || observed["revision"] != revision
+                        || !matches!(observed["state"].as_str(), Some("done" | "moved"))
+                        || proposal_id(name, p)? != proposal
+                        || p["pm_decision"]["revision"] == revision
+                    {
+                        return Err(stale());
+                    }
+                    let mut decision = observed.clone();
+                    let stamp = careerbrew_projects::stamp();
+                    decision["accepted_at"] = json!(stamp);
+                    if decision["state"] == "moved" {
+                        let p = &mut row["promise"];
+                        if p.get("original_due").is_none() {
+                            p["original_due"] = p.get("due").ok_or_else(unsupported)?.clone();
+                        }
+                        p["due"] = decision["due"].clone();
+                        p["pm_moved"] = json!(true);
+                    } else {
+                        row["promise"]["closed"] = json!("done");
+                        row["archived_at"] = json!(stamp);
+                    }
+                    row["promise"]["pm_decision"] = decision;
+                    projects::save(root, &every)
+                })?;
+                Ok(())
+            })?
+        });
+    }
+    Err(stale().into())
+}

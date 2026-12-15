@@ -3109,6 +3109,14 @@ decision revision against the saved binding before masking the random
 value. See [acceptance (2026)](../src/careerbrew/work/projects.py#L965-L984)
 and [live handoffs (2026)](../src/careerbrew/day/handoff.py#L123-L130).
 
+The synthetic component now applies confirmed done and moved decisions.
+It holds the sent-day and feed locks while it checks the receipt and
+takes the project lock. It checks the proposal again against the current
+project before saving. The handoff removes manual duplicates by tracked
+link, including closed promises. The restricted view omits live text.
+The CLI still requires the existing owner confirmation. Resolution of
+stale decisions and activation of the full writer remain separate work.
+
 ### rust-18: Port evidence, promotion, standup and work profiles
 
 - **Depends on:** `rust-09`, `rust-11`, `rust-17`.

@@ -155,3 +155,29 @@ fn edits_restore_only_automatic_removals_and_keep_manual_closures() {
     assert_eq!(restored[manual], closed[manual]);
     assert_eq!(restored[automatic], before[automatic]);
 }
+
+#[test]
+fn the_handoff_deduplicates_only_promises_and_respects_closure() {
+    use careerbrew_projects::promises;
+    let _guard = ENV_LOCK.lock().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let root = setup(scratch.path());
+    let link = "https://example.com/tracked";
+    let name = promises::add(&root, "Review", "Team", "", link, "").unwrap();
+    let manual = json!({"section":"promises","link":link});
+    let other = json!({"section":"prs","link":link});
+    let items = [manual, other.clone()];
+    let live = handoff::with_promises(&root, &items, false).unwrap();
+    assert_eq!(
+        live,
+        vec![
+            other.clone(),
+            json!({"id":name,"section":"promises","live":true,"link":link})
+        ]
+    );
+    promises::close(&root, &name, "done").unwrap();
+    assert_eq!(
+        handoff::with_promises(&root, &items, true).unwrap(),
+        vec![other]
+    );
+}

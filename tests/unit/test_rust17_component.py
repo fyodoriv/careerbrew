@@ -117,7 +117,22 @@ def test_day_records_handoff_sent_pm_and_lessons_match_python(candidate, tmp_pat
             assert history["sealed"] and history["replay_writes"] == i(0)
             rows = history["rows"]
             original = rows[history["original"]]["promise"]
-            assert original["due"] == "2026-11-02"
+            assert original.get("original_due", original["due"]) == "2026-11-02"
+            assert all("text" not in item for item in history["restricted"])
+            assert history["restricted"] == [{key: value for key, value in item.items() if key != "text"} for item in history["live"]]
+            stale = "PM promise proposal is no longer current"
+            if name in {"O01", "O02", "gap"}:
+                assert history["decisions"] == ["accepted", stale]
+                assert original["pm_decision"]["revision"] is True
+                if name == "O01":
+                    assert original["closed"] == "done"
+                    assert all(item["id"] != history["original"] for item in history["live"])
+                else:
+                    assert original["pm_moved"] and original["due"] == original["pm_observation"]["due"]
+                    assert [item["id"] for item in history["live"]] == [history["original"]]
+            if name == "edit":
+                assert history["decisions"] == [stale, stale]
+                assert "pm_decision" not in original
             assert all(row["incarnation_id"] for row in rows.values())
             if name in expected:
                 obs = original["pm_observation"]
