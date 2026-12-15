@@ -2,10 +2,12 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 276
+  "rows": 278
  },
  "notes": {
   "terminal_only": {
+   "peer.export": "redirect scanned lesson lines to a local transfer file",
+   "peer.import": "it reads an owner-reviewed file from the personal machine",
    "start": "it starts the web app you are already using; run `careerbrew` in a terminal",
    "serve": "it is the web app itself",
    "open": "it opens the web app you are already using; run `careerbrew open` in a terminal",
@@ -857,6 +859,16 @@
      "required": false,
      "many": false,
      "help": "the planned pace, at most 8 (default 6)",
+     "default": null
+    },
+    {
+     "name": "baseline_funnel",
+     "flag": "--baseline-funnel",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "last search counts as applied,screen,onsite,offer",
      "default": null
     }
    ],
@@ -2447,6 +2459,16 @@
      "many": false,
      "help": "",
      "default": null
+    },
+    {
+     "name": "item",
+     "flag": "--item",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "show the lesson and question for this specific item",
+     "default": null
     }
    ],
    "ui": true,
@@ -2699,7 +2721,7 @@
      "choices": null,
      "required": false,
      "many": false,
-     "help": "a prep project's event day, YYYY-MM-DD: that day's plan starts with its open gates",
+     "help": "prep event in local time, YYYY-MM-DDTHH:MM or YYYY-MM-DD for prep on the prior workday",
      "default": null
     }
    ],
@@ -2780,7 +2802,7 @@
      "choices": null,
      "required": false,
      "many": false,
-     "help": "a prep project's event day, YYYY-MM-DD: that day's plan starts with its open gates",
+     "help": "prep event in local time, YYYY-MM-DDTHH:MM or YYYY-MM-DD for prep on the prior workday",
      "default": null
     },
     {
@@ -9482,6 +9504,37 @@
    "agent_note": "agents: choose the matching prompt if several paths are listed, then follow the prompt with the career-ops checkout as the working folder; never submit, send or post"
   },
   {
+   "name": "peer.export",
+   "command": "careerbrew peer export",
+   "help": "print pending work lesson lines after a privacy scan",
+   "args": [],
+   "ui": false,
+   "terminal_only": "redirect scanned lesson lines to a local transfer file",
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "peer.import",
+   "command": "careerbrew peer import",
+   "help": "add scanned work lessons to the personal checkout",
+   "args": [
+    {
+     "name": "file",
+     "flag": "--file",
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "plain text from peer export",
+     "default": null
+    }
+   ],
+   "ui": false,
+   "terminal_only": "it reads an owner-reviewed file from the personal machine",
+   "confirm": null,
+   "agent_note": null
+  },
+  {
    "name": "peer.status",
    "command": "careerbrew peer status",
    "help": "for each side: its peer's lessons with no verdict, peer source commits since its last review, both sides' numbers, what to do next",
@@ -9911,7 +9964,7 @@
   "jobs levels": "usage: careerbrew jobs levels [-h] [--location LOCATION] [--family FAMILY]\n                              [--token TOKEN] [--no-cache] [--json]\n                              [company ...]\n\npositional arguments:\n  company              company names to fetch; none shows the saved bands\n\noptions:\n  -h, --help           show this help message and exit\n  --location LOCATION  a levels.fyi location slug\n  --family FAMILY      a levels.fyi job family slug\n  --token TOKEN        secret reference to your own levels.fyi sign-in token\n  --no-cache           ask levels.fyi again even within the 7-day cache\n  --json\n",
   "jobs strategy": "usage: careerbrew jobs strategy [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "jobs log": "usage: careerbrew jobs log [-h] [--date DATE]\n                           company {practice,target,dream}\n                           {applied,screen,onsite,offer,rejected,withdrawn}\n\npositional arguments:\n  company\n  {practice,target,dream}\n  {applied,screen,onsite,offer,rejected,withdrawn}\n\noptions:\n  -h, --help            show this help message and exit\n  --date DATE           the day the stage happened, YYYY-MM-DD (default today;\n                        never a future day)\n",
-  "jobs search-start": "usage: careerbrew jobs search-start [-h] [--date DATE]\n                                    [--baseline-hours BASELINE_HOURS]\n                                    [--baseline-weeks BASELINE_WEEKS]\n                                    [--hours-per-week HOURS_PER_WEEK]\n\noptions:\n  -h, --help            show this help message and exit\n  --date DATE           the first day of week 1, YYYY-MM-DD (default today)\n  --baseline-hours BASELINE_HOURS\n                        hours your last search took to an offer (default 234)\n  --baseline-weeks BASELINE_WEEKS\n                        calendar weeks your last search took to an offer\n                        (default 39)\n  --hours-per-week HOURS_PER_WEEK\n                        the planned pace, at most 8 (default 6)\n",
+  "jobs search-start": "usage: careerbrew jobs search-start [-h] [--date DATE]\n                                    [--baseline-hours BASELINE_HOURS]\n                                    [--baseline-weeks BASELINE_WEEKS]\n                                    [--hours-per-week HOURS_PER_WEEK]\n                                    [--baseline-funnel BASELINE_FUNNEL]\n\noptions:\n  -h, --help            show this help message and exit\n  --date DATE           the first day of week 1, YYYY-MM-DD (default today)\n  --baseline-hours BASELINE_HOURS\n                        hours your last search took to an offer (default 234)\n  --baseline-weeks BASELINE_WEEKS\n                        calendar weeks your last search took to an offer\n                        (default 39)\n  --hours-per-week HOURS_PER_WEEK\n                        the planned pace, at most 8 (default 6)\n  --baseline-funnel BASELINE_FUNNEL\n                        last search counts as applied,screen,onsite,offer\n",
   "jobs hours": "usage: careerbrew jobs hours [-h]\n                             [--kind {apply,referral,research,prep,interview,negotiate,other}]\n                             [--date DATE]\n                             hours\n\npositional arguments:\n  hours\n\noptions:\n  -h, --help            show this help message and exit\n  --kind {apply,referral,research,prep,interview,negotiate,other}\n  --date DATE           the day, YYYY-MM-DD (default today)\n",
   "jobs metric": "usage: careerbrew jobs metric [-h] [--json]\n                              {hours-per-offer,weeks-to-offer,hours-total,hours-week,applied-to-screen,screen-to-onsite,onsite-to-offer,drill-score,card-retention,income-per-hour,funnel}\n\npositional arguments:\n  {hours-per-offer,weeks-to-offer,hours-total,hours-week,applied-to-screen,screen-to-onsite,onsite-to-offer,drill-score,card-retention,income-per-hour,funnel}\n\noptions:\n  -h, --help            show this help message and exit\n  --json\n",
   "jobs week": "usage: careerbrew jobs week [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
@@ -9968,7 +10021,7 @@
   "library list": "usage: careerbrew library list [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "library show": "usage: careerbrew library show [-h] id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help  show this help message and exit\n",
   "drill": "usage: careerbrew drill [-h] {next,answer,speak,session,progress,list} ...\n\npositional arguments:\n  {next,answer,speak,session,progress,list}\n    next                show the next item (due reviews first)\n    answer              grade an attempt by rubric criteria met\n    speak               answer by voice (local speech-to-text) or typed text;\n                        graded by the rubric\n    session             interactive drill loop\n    progress            write the progress chart\n    list                list items\n\noptions:\n  -h, --help            show this help message and exit\n",
-  "drill next": "usage: careerbrew drill next [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
+  "drill next": "usage: careerbrew drill next [-h] [--json] [--item ITEM]\n\noptions:\n  -h, --help   show this help message and exit\n  --json\n  --item ITEM  show the lesson and question for this specific item\n",
   "drill answer": "usage: careerbrew drill answer [-h] [--met MET] [--seconds SECONDS] item\n\npositional arguments:\n  item\n\noptions:\n  -h, --help         show this help message and exit\n  --met MET\n  --seconds SECONDS\n",
   "drill speak": "usage: careerbrew drill speak [-h] [--audio AUDIO] [--text TEXT] [--aloud]\n                              [--seconds SECONDS]\n                              item\n\npositional arguments:\n  item\n\noptions:\n  -h, --help         show this help message and exit\n  --audio AUDIO      recorded answer (wav, or any format ffmpeg reads)\n  --text TEXT        typed answer (the fallback when there is no microphone)\n  --aloud            read the question aloud with the system voice\n  --seconds SECONDS\n",
   "drill session": "usage: careerbrew drill session [-h] [--count COUNT]\n\noptions:\n  -h, --help     show this help message and exit\n  --count COUNT\n",
@@ -9977,8 +10030,8 @@
   "work": "usage: careerbrew work [-h]\n                       {collect,project,priority,feed,live,promise,agent,session,claim,team,standup,review-ask,focus,note,promo,gaps,plan,linkedin,proofs,task-set,impact,task,done}\n                       ...\n\npositional arguments:\n  {collect,project,priority,feed,live,promise,agent,session,claim,team,standup,review-ask,focus,note,promo,gaps,plan,linkedin,proofs,task-set,impact,task,done}\n    collect             collect evidence from git, gh, and plugins\n    project             track a project's sources and when each was last read\n    priority            rank your projects: the PM update, the plan, and Next\n                        step follow it\n    feed                one local store for Slack asks, PagerDuty pages,\n                        Outlook mail and meetings: triaged by rule, personal\n                        kept out\n    live                the live feed: pull every source, store, triage, a\n                        verdict per event, then mark the cycle (missing,\n                        invalid or stale required acquisition fails it)\n    promise             promises you made in sent messages (\"I'll look into\n                        it\"), tracked as projects until done\n    agent               background agents' progress, one event per step while\n                        they work; Work's Agent activity shows it live\n    session             project sessions: one long-lived agent session per\n                        project, reused all day, writing through careerbrew\n                        (issue #274)\n    claim               claims: a project session's expiring hold on a shared\n                        thread or draft; other sessions skip a claimed one\n                        (issue #274)\n    team                your team roster: teammates' work-feed events are\n                        worth a look, never noise\n    standup             what you did on each row you report on since the last\n                        standup: one page (out/standup.html) and the Standup\n                        view\n    review-ask          draft a review ask for a PR that names enough people\n                        for its required approvals (never fewer than 2; group\n                        handles do not count), each with what to review\n    focus               the most efficient action now, today, this week,\n                        month, quarter, year, and at this company, with why\n    note                record evidence no tool sees\n    promo               write the promotion doc\n    gaps                what is missing, by priority\n    plan                plan today's work\n    linkedin            public-safe LinkedIn Experience block from your\n                        results\n    proofs              the durable store of judged proofs of your work: save,\n                        import, query, correct, retire, and views for a\n                        promotion case, a monthly update and LinkedIn (US-129)\n    task-set            change a task's impact, urgency, or hours (an accepted\n                        task starts at 3, 3, 1h)\n    impact              a task's impact as work happens: expected at the\n                        start, measured with evidence at delivery (issue #214)\n    task                add a task\n    done                mark a task done with actual hours\n\noptions:\n  -h, --help            show this help message and exit\n",
   "work collect": "usage: careerbrew work collect [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "work project": "usage: careerbrew work project [-h]\n                               {add,set,import,source,check,reference,absorb,memory,rules,rules-set,sync,next,list,archive,gate,quiz,deactivate,activate,unarchive,remove,update,explain,prd,show}\n                               ...\n\npositional arguments:\n  {add,set,import,source,check,reference,absorb,memory,rules,rules-set,sync,next,list,archive,gate,quiz,deactivate,activate,unarchive,remove,update,explain,prd,show}\n    add                 create a project record\n    set                 change a project's title, group, parent, or links (the\n                        value none clears one)\n    import              add or update projects from a sheet: a CSV or JSON\n                        file, or a Google Sheets link\n    source              add a doc, tracker, repo, chat, memory, or URL source,\n                        or remove one\n    check               stamp checked_at now on one source (by ref) or all\n    reference           mark a source reference-only: never read, never stale\n                        (links that open a sign-in page are references\n                        already)\n    absorb              add a link, file, task id, or #channel to a project\n                        and note what it says\n    memory              set the project's memory path (where absorb and\n                        checkup write notes)\n    rules               read a project's standing session rules\n    rules-set           replace or clear a project's standing session rules\n    sync                read each changed project memory file into its project\n                        (links, trackers, status), and write matching work\n                        items there as dated notes (the watcher does it each\n                        cycle)\n    next                link a work task as a next step\n    list                one line per active project: stale sources first;\n                        --json gives an agent each project's sources to watch\n    archive             stop watching a project: off the list and the watcher,\n                        never stale; the record and notes stay (a prep project\n                        only once ready)\n    gate                mark a prep project's gate done: tool (tried it hands-\n                        on), links <ref>... (you read these links), or\n                        questions (your own questions are ready)\n    quiz                store a prep project's quiz result, counts only:\n                        questions asked and missed (misses are re-quizzed)\n    deactivate          pause a project and record why\n    activate            resume an inactive project\n    unarchive           watch an archived project again\n    remove              delete a project's record (needs --yes); its memory\n                        file and tasks stay\n    update              note one project change or approval (the Work view\n                        shows the latest)\n    explain             write a layered, cited explanation outline, or --check\n                        a filled one\n    prd                 write a PRD outline (requirements, decisions,\n                        estimates in dev weeks), or --check a filled one\n    show                sources stalest first, then next steps\n\noptions:\n  -h, --help            show this help message and exit\n",
-  "work project add": "usage: careerbrew work project add [-h] [--memory MEMORY]\n                                   [--stale-after STALE_AFTER] [--title TITLE]\n                                   [--group GROUP] [--parent PARENT]\n                                   [--link LINK [LINK ...]] [--kind KIND]\n                                   [--event-on EVENT_ON]\n                                   name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help            show this help message and exit\n  --memory MEMORY       path to the agent's notes for this project\n  --stale-after STALE_AFTER\n                        7d or 2w (default 7d)\n  --title TITLE         one line: what the project is\n  --group GROUP         a label such as a team, a goal list, or a quarter's\n                        cutline\n  --parent PARENT       the project this one belongs to\n  --link LINK [LINK ...]\n                        a related project (repeat for more)\n  --kind KIND           prep: it prepares you for an event (an interview, a\n                        meeting, a demo, a talk) and is done only after its\n                        readiness gate\n  --event-on EVENT_ON   a prep project's event day, YYYY-MM-DD: that day's\n                        plan starts with its open gates\n",
-  "work project set": "usage: careerbrew work project set [-h] [--title TITLE] [--group GROUP]\n                                   [--parent PARENT] [--link LINK [LINK ...]]\n                                   [--kind KIND] [--event-on EVENT_ON]\n                                   [--unlink UNLINK [UNLINK ...]]\n                                   [--quiet-until QUIET_UNTIL]\n                                   name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help            show this help message and exit\n  --title TITLE         one line: what the project is\n  --group GROUP         a label such as a team, a goal list, or a quarter's\n                        cutline\n  --parent PARENT       the project this one belongs to\n  --link LINK [LINK ...]\n                        a related project (repeat for more)\n  --kind KIND           prep: it prepares you for an event (an interview, a\n                        meeting, a demo, a talk) and is done only after its\n                        readiness gate\n  --event-on EVENT_ON   a prep project's event day, YYYY-MM-DD: that day's\n                        plan starts with its open gates\n  --unlink UNLINK [UNLINK ...]\n                        drop a link\n  --quiet-until QUIET_UNTIL\n                        YYYY-MM-DD or none\n",
+  "work project add": "usage: careerbrew work project add [-h] [--memory MEMORY]\n                                   [--stale-after STALE_AFTER] [--title TITLE]\n                                   [--group GROUP] [--parent PARENT]\n                                   [--link LINK [LINK ...]] [--kind KIND]\n                                   [--event-on EVENT_ON]\n                                   name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help            show this help message and exit\n  --memory MEMORY       path to the agent's notes for this project\n  --stale-after STALE_AFTER\n                        7d or 2w (default 7d)\n  --title TITLE         one line: what the project is\n  --group GROUP         a label such as a team, a goal list, or a quarter's\n                        cutline\n  --parent PARENT       the project this one belongs to\n  --link LINK [LINK ...]\n                        a related project (repeat for more)\n  --kind KIND           prep: it prepares you for an event (an interview, a\n                        meeting, a demo, a talk) and is done only after its\n                        readiness gate\n  --event-on EVENT_ON   prep event in local time, YYYY-MM-DDTHH:MM or YYYY-MM-\n                        DD for prep on the prior workday\n",
+  "work project set": "usage: careerbrew work project set [-h] [--title TITLE] [--group GROUP]\n                                   [--parent PARENT] [--link LINK [LINK ...]]\n                                   [--kind KIND] [--event-on EVENT_ON]\n                                   [--unlink UNLINK [UNLINK ...]]\n                                   [--quiet-until QUIET_UNTIL]\n                                   name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help            show this help message and exit\n  --title TITLE         one line: what the project is\n  --group GROUP         a label such as a team, a goal list, or a quarter's\n                        cutline\n  --parent PARENT       the project this one belongs to\n  --link LINK [LINK ...]\n                        a related project (repeat for more)\n  --kind KIND           prep: it prepares you for an event (an interview, a\n                        meeting, a demo, a talk) and is done only after its\n                        readiness gate\n  --event-on EVENT_ON   prep event in local time, YYYY-MM-DDTHH:MM or YYYY-MM-\n                        DD for prep on the prior workday\n  --unlink UNLINK [UNLINK ...]\n                        drop a link\n  --quiet-until QUIET_UNTIL\n                        YYYY-MM-DD or none\n",
   "work project import": "usage: careerbrew work project import [-h] [--dry-run] source\n\npositional arguments:\n  source      a .csv or .json file with columns name, title, group, parent,\n              links, trackers (recommended: a CSV download); or a Google\n              Sheets link only when the sheet's owner and your company policy\n              allow it\n\noptions:\n  -h, --help  show this help message and exit\n  --dry-run   check every row and show what would change; write nothing\n",
   "work project source": "usage: careerbrew work project source [-h]\n                                      [--undo-remove TOKEN | --remove REF]\n                                      name [kind] [ref]\n\npositional arguments:\n  name\n  kind\n  ref\n\noptions:\n  -h, --help           show this help message and exit\n  --undo-remove TOKEN  restore the last removed source using its undo token\n  --remove REF         remove the exact saved ref and print its undo command\n",
   "work project check": "usage: careerbrew work project check [-h] [--status STATUS] [--since]\n                                     name [ref]\n\npositional arguments:\n  name\n  ref\n\noptions:\n  -h, --help       show this help message and exit\n  --status STATUS  one line: what the source says now\n  --since          stamp nothing: list which sources changed since their last\n                   check, so you read only those\n",
@@ -10196,7 +10249,9 @@
   "ops coverage": "usage: careerbrew ops coverage [-h] [--checkout CHECKOUT] [--write-lock]\n                               [--json]\n\noptions:\n  -h, --help           show this help message and exit\n  --checkout CHECKOUT  a career-ops checkout to read features from (default:\n                       the pinned feature list)\n  --write-lock         write the checkout's features to config/career-ops-\n                       features.txt (when moving the pin)\n  --json\n",
   "ops run": "usage: careerbrew ops run [-h] script ...\n\npositional arguments:\n  script\n  args        arguments passed to the script\n\noptions:\n  -h, --help  show this help message and exit\n",
   "ops mode": "usage: careerbrew ops mode [-h] name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help  show this help message and exit\n",
-  "peer": "usage: careerbrew peer [-h] {status,experiment} ...\n\npositional arguments:\n  {status,experiment}\n    status             for each side: its peer's lessons with no verdict, peer\n                       source commits since its last review, both sides'\n                       numbers, what to do next\n    experiment         trial one process change on a side's own metric:\n                       --start, then --close after 3 days or more for KEEP,\n                       REVERT, or NEUTRAL; no flag lists trials\n\noptions:\n  -h, --help           show this help message and exit\n",
+  "peer": "usage: careerbrew peer [-h] {export,import,status,experiment} ...\n\npositional arguments:\n  {export,import,status,experiment}\n    export              print pending work lesson lines after a privacy scan\n    import              add scanned work lessons to the personal checkout\n    status              for each side: its peer's lessons with no verdict,\n                        peer source commits since its last review, both sides'\n                        numbers, what to do next\n    experiment          trial one process change on a side's own metric:\n                        --start, then --close after 3 days or more for KEEP,\n                        REVERT, or NEUTRAL; no flag lists trials\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "peer export": "usage: careerbrew peer export [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
+  "peer import": "usage: careerbrew peer import [-h] --file FILE\n\noptions:\n  -h, --help   show this help message and exit\n  --file FILE  plain text from peer export\n",
   "peer status": "usage: careerbrew peer status [-h] [--for {indie,work}] [--json]\n\noptions:\n  -h, --help          show this help message and exit\n  --for {indie,work}\n  --json\n",
   "peer experiment": "usage: careerbrew peer experiment [-h] [--side {indie,work}] [--start CHANGE]\n                                  [--metric METRIC] [--lesson LESSON]\n                                  [--close] [--json]\n\noptions:\n  -h, --help           show this help message and exit\n  --side {indie,work}\n  --start CHANGE       one line: the change this side makes\n  --metric METRIC      indie: hours_per_outcome, asks_per_outcome,\n                       outcomes_per_week; work: step_fail_rate,\n                       step_blocked_rate, step_minutes\n  --lesson LESSON      the peer lesson this trial tries, like L-work-1\n  --close\n  --json\n",
   "review": "usage: careerbrew review [-h] [--html]\n\noptions:\n  -h, --help  show this help message and exit\n  --html\n",

@@ -25,8 +25,10 @@
 //!   write (an unknown item, unknown criteria). A graded attempt writes
 //!   FSRS cards: py-fsrs takes a new card's id from the wall clock, fuzzes
 //!   review intervals and computes in f64, so those writes stay in Python.
-//! - `drill.speak`: local audio and typed proposals use rust-23. Speaking
-//!   aloud stays in Python. Never retry a started speech process in Python.
+//! - `drill.speak`: local audio and typed proposals use rust-23; a worked
+//!   lesson asked with no answer prints here and records nothing (#399).
+//!   Speaking aloud stays in Python. Never retry a started speech process in
+//!   Python.
 //! - `drill.session`: only a count of 0 or less, and a closed input (stdin
 //!   is `/dev/null`) while no item has a card or an attempt: the first
 //!   question prints, input ends, and nothing is recorded. Any answer read
@@ -1292,7 +1294,8 @@ fn speech_command(
     Some(voice::whisper_command(&model))
 }
 
-/// The existing teacher owns item lookup. The voice adapter only proposes a grade.
+/// Show a worked lesson, or propose a grade. The existing teacher owns item
+/// lookup. The voice adapter only proposes a grade.
 fn drill_speak(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     let item_id = args.text("item")?;
     // `Path(a.audio) if a.audio else None`: an empty value is no audio.
@@ -1319,6 +1322,17 @@ fn drill_speak(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Op
     // Reading the question aloud runs the system voice: Python owns it.
     if args.flag("aloud") {
         return None;
+    }
+    if text(item, "stage") == Some("worked")
+        && matches!(args.get("audio"), crate::args::Value::Missing)
+        && answer.is_none()
+    {
+        let mut out = print_item(&repo, item_id, item)?;
+        out.push_str(&format!(
+            "Practice the question: careerbrew drill speak {item_id} --text \"<your answer>\"\n"
+        ));
+        tutor_dir(vault)?;
+        return ok(out, 0);
     }
     let mut stdout = format!("Question: {prompt}\n");
     let seconds = args.int("seconds");
