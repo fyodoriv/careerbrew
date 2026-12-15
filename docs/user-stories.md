@@ -162,7 +162,8 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Acceptance criteria**:
   - Given career-ops evaluation reports, when I run `jobs strategy`, then each company sits in exactly one tier and the current phase is marked.
   - Given readiness below the gate, when I ask about dream companies, then the plan keeps me in practice.
-  - Given a company whose loop I already used, when the plan rebuilds, then that company is listed as used this season.
+  - Given a company whose loop I already used (it reached a screen or a later stage), when the plan rebuilds, then that company is listed as used this season.
+  - Given a company that rejected my application before any interview, or one I withdrew from before any interview, when the plan rebuilds, then the company stays in its tier, is not listed as used, and counts as no loop in the pass rates (issue 835).
   - Given suggestions, when I run `jobs strategy`, then the terminal lists each one by report number, suggested tier and Want (the companies stay in `out/strategy.md`), so I can choose without opening a file (issue 839).
   - Given a career-ops report scored after the last `jobs strategy`, when I open Job hunt, then it is among the suggestions I can choose, with no CLI call (the view computes the strategy again in memory and writes nothing). A posting whose newest career-ops liveness verdict is `expired` is never suggested, and a chosen one stays in its tier marked "posting closed".
 - **Metric**: share of dream applications sent with readiness >= 0.8. **Target**: 100%.
