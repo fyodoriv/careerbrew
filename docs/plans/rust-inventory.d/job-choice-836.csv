@@ -1,0 +1,1 @@
+tests/unit/test_issue_836.py,port,rust-27,Port the job choice and strategy output assertions with the job strategy
