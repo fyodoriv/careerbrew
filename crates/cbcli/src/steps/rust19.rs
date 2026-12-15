@@ -16,7 +16,7 @@
 //! words this module checks (the first story); any other YAML write stays
 //! Python, as the vault emitter indents lists differently from
 //! `yaml.safe_dump`.
-use super::rust18::{emit, ok, py_now, py_now_utc, read_map_yaml, same_repo};
+use super::rust18::{emit, ok, py_now, py_now_utc, read_map_yaml, same_repo, zone_name};
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
@@ -160,7 +160,7 @@ fn jobs_log(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     if !STAGES.contains(&stage) || !["practice", "target", "dream"].contains(&tier) {
         return None;
     }
-    let at = careerbrew_career::when::iso_seconds(&py_now_utc(ctx)?);
+    let at = stage_at(args.text("date"), ctx)?;
     let path = io.sub(&["jobs", "applications.jsonl"])?;
     let s = |text: &str| Canon::Str(text.to_owned());
     let row = Canon::Map(vec![
@@ -179,6 +179,33 @@ fn jobs_log(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         &[("status", stage), ("tier", tier)],
     );
     ok(format!("logged {tier} {stage}\n"), 0)
+}
+
+/// `strategy._stage_at`: now, or local noon of a past `YYYY-MM-DD` day,
+/// stored in UTC. A future day, a bad date or another ISO spelling refuses,
+/// so Python prints its error.
+fn stage_at(day: Option<&str>, ctx: &Ctx) -> Option<String> {
+    use careerbrew_career::when;
+    let now = py_now_utc(ctx)?;
+    let Some(day) = day.filter(|day| !day.is_empty()) else {
+        return Some(when::iso_seconds(&now));
+    };
+    let day = when::date(day).ok()?;
+    let today = py_now(ctx)?.date_naive();
+    if day > today {
+        return None;
+    }
+    if day == today {
+        return Some(when::iso_seconds(&now));
+    }
+    let noon = when::attach(
+        day.and_hms_opt(12, 0, 0)?,
+        when::zone(&zone_name(ctx)?).ok()?,
+    );
+    Some(when::iso_seconds(&when::into(
+        &noon,
+        when::zone("UTC").ok()?,
+    )))
 }
 
 // ---------- jobs choose, jobs unchoose ----------
@@ -679,17 +706,68 @@ fn find_company<'a>(cs: &'a [(String, Pairs)], name: &str) -> Option<Option<&'a 
     if let Some((_, c)) = cs.iter().find(|(k, _)| k == key) {
         return Some(Some(c));
     }
-    for (_, c) in cs {
+    let mut exact = None;
+    let mut matched = None;
+    let mut ambiguous = false;
+    let wanted = company_key(key);
+    for (id, c) in cs {
         let folded = match get(c, "name") {
             None => String::new(),
             Some(Canon::Str(name)) => ascii_fold(name)?,
             _ => return None,
         };
-        if folded == key {
-            return Some(Some(c));
+        if folded == key && exact.replace(c).is_some() {
+            return None;
+        }
+        let mut aliases = texts(get(c, "aliases"))?;
+        if aliases.iter().any(|alias| !alias.is_ascii()) {
+            return None;
+        }
+        aliases.push(id.clone());
+        aliases.push(folded);
+        if !wanted.is_empty() && aliases.iter().any(|alias| company_key(alias) == wanted) {
+            ambiguous |= matched.replace(c).is_some();
         }
     }
-    Some(None)
+    if exact.is_none() && ambiguous {
+        return None;
+    }
+    Some(exact.or(matched))
+}
+
+// Match the ASCII subset of interview.find_company. Other names use Python.
+fn company_key(name: &str) -> String {
+    let lower = name.to_ascii_lowercase();
+    let mut key = lower.trim().trim_end_matches('.');
+    while let Some((head, suffix)) = key.rsplit_once([' ', ',']) {
+        let short = head.trim_end_matches([' ', ',', '.']);
+        if short.is_empty()
+            || !matches!(
+                suffix,
+                "inc"
+                    | "incorporated"
+                    | "llc"
+                    | "ltd"
+                    | "limited"
+                    | "corp"
+                    | "corporation"
+                    | "co"
+                    | "company"
+                    | "gmbh"
+                    | "ag"
+                    | "sa"
+                    | "plc"
+                    | "bv"
+                    | "oy"
+                    | "ab"
+                    | "pty"
+            )
+        {
+            break;
+        }
+        key = short;
+    }
+    key.chars().filter(char::is_ascii_alphanumeric).collect()
 }
 
 /// The step ids of a company loop (`[s["step"] for s in c["loop"]]`).
@@ -1206,6 +1284,7 @@ struct Info<'a> {
     presence_local: Option<&'a Canon>,
     ai_policy: Option<&'a Canon>,
     ai_shared: Option<Canon>,
+    checked: Option<&'a Canon>,
 }
 
 /// `{**all_steps.get(step, {}), "id": step, ...}`.
@@ -1265,11 +1344,15 @@ fn render(info: &Info, src: &[(String, Pairs)], with_sources: bool) -> Option<St
     let o = &mut order;
     let mut lines: Vec<String> = vec![format!("# Interview loop: {}", info.company), String::new()];
     if !info.known {
-        lines.push("No sourced loop for this company yet: this is the shared default for the level, built from the steps most sourced companies use (see `careerbrew interview-patterns`). Run the company-research skill to add one.".into());
+        lines.push("No sourced loop for this company yet: this is the shared default for the level, built from the steps most sourced companies use (see `careerbrew interview-patterns`). Run the careerbrew-company-research skill to add one.".into());
         lines.push(String::new());
     } else if !missing_rounds(&info.uncovered).is_empty() {
         let kinds = missing_rounds(&info.uncovered).join(" or ");
         lines.push(format!("Partial loop: the sources name no {kinds} round. Your study plan keeps {kinds} practice from the shared default loop."));
+        lines.push(String::new());
+    }
+    if let Some(checked) = info.checked.filter(|v| truthy(v)) {
+        lines.push(format!("Loop checked: {}", py_text(checked)?));
         lines.push(String::new());
     }
     if let Some(rp) = truthy_map(info.remote_policy)? {
@@ -1333,10 +1416,12 @@ fn render(info: &Info, src: &[(String, Pairs)], with_sources: bool) -> Option<St
             lines.push(format!("They evaluate: {}", parts.join(" ")));
         }
         for t in maps(get(st, "tips"))? {
-            lines.push(format!("- Tip: {}", py_text(get(t, "text")?)?));
+            let c = cite(get(t, "sources"), with_sources, src, o)?;
+            lines.push(format!("- Tip: {}{c}", py_text(get(t, "text")?)?));
         }
         for t in maps(get(st, "traps"))? {
-            lines.push(format!("- Avoid: {}", py_text(get(t, "text")?)?));
+            let c = cite(get(t, "sources"), with_sources, src, o)?;
+            lines.push(format!("- Avoid: {}{c}", py_text(get(t, "text")?)?));
         }
     }
     if let Some(tips) = info.company_tips.filter(|v| truthy(v)) {
@@ -1411,6 +1496,7 @@ fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
                 presence_local: get(c, "local_presence"),
                 ai_policy: get(c, "ai_policy"),
                 ai_shared: None,
+                checked: get(c, "checked"),
             }
         }
         None => {
@@ -1430,6 +1516,7 @@ fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
                 presence_local: None,
                 ai_policy: None,
                 ai_shared: Some(pt.shared),
+                checked: None,
             }
         }
     };
@@ -2002,8 +2089,34 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
             ));
         }
     }
-    // The run history, named after the company as typed.
-    let slug = prep_slug(raw);
+    let mut grouped: Vec<PrepItem> = Vec::new();
+    for item in items {
+        let existing = grouped.iter_mut().find(|other| {
+            if item.auto {
+                other.auto && other.text == item.text
+            } else {
+                other.id == item.id
+            }
+        });
+        if let Some(previous) = existing {
+            previous.weight += item.weight;
+            if matches!(item.step.as_str(), "coding-onsite" | "behavioral") {
+                previous.id = item.id;
+                previous.step = item.step;
+            }
+        } else {
+            grouped.push(item);
+        }
+    }
+    let mut items = grouped;
+    // Refuse before writing so Python can print the full list of valid answers.
+    if answers
+        .iter()
+        .any(|(id, _)| !items.iter().any(|it| !it.auto && it.id == *id))
+    {
+        return None;
+    }
+    let slug = prep_slug(&name);
     if slug == "stale" {
         return None;
     }
@@ -2041,7 +2154,7 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let got: i64 = items.iter().filter(|it| it.done).map(|it| it.weight).sum();
     let score = round3(got as usize, total.max(1) as usize)?;
     let mut gaps: Vec<&PrepItem> = items.iter().filter(|it| !it.done).collect();
-    gaps.sort_by(|a, b| b.weight.cmp(&a.weight).then_with(|| a.id.cmp(&b.id)));
+    gaps.sort_by_key(|item| (item.id != "company:changed", std::cmp::Reverse(item.weight)));
     let mut new_marks = None;
     if answer(&answers, "company:changed") == Some(true) {
         if let Some(at) = marks

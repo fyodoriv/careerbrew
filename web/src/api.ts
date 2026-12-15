@@ -52,6 +52,8 @@ export interface SwitchCompany {
   canada_url: string | null; loop_source: string | null; post_date: string | null; ask_by: string | null; checked: string | null;
   // The table cells keep about 15 words; the card shows the whole text. Older payloads lack them.
   where_remote_cell?: string; when_cell?: string;
+  // Ask-first rows: the ask-by date has passed (issue 831). Older payloads lack it.
+  overdue?: boolean;
 }
 export interface SwitchWeek { week: number; date: string; stage: string; main: string; side: string; check: string; hours: number | null; now: boolean }
 export interface JobSwitch {
@@ -64,7 +66,7 @@ export interface JobSwitch {
   before_start: string; problems: string[];
   // The plan's own checks (bad rows, a week over the weekly hour limit) and its extra lists; older payloads lack them.
   plan_problems?: string[]; ended?: string | null;
-  open_questions?: { question: string; next: string; by: string | null }[];
+  open_questions?: { question: string; next: string; by: string | null; overdue?: boolean }[];
   resources?: { gap: string; resource: string; cost: string; hours: string; link: string | null }[];
   loop_coverage?: { part: string; name: string; weeks: number[] }[];
   learning_rules?: { rule: string; cite: string; source: string | null }[];
@@ -93,7 +95,7 @@ export interface LibraryPage extends LibraryEntry { markdown: string }
 export interface CompanyRow { id: string; name: string; steps: string[]; ai: string; checked: string | null; prep_score: number | null }
 export interface Patterns { companies: number; step_share: Record<string, number>; typical_order: string[]; transitions: [string, string, number][]; ai_policy: Record<string, number>; ai_shared_patterns: { text: string }[] }
 export interface Interviews { companies: CompanyRow[]; patterns: Patterns }
-export interface LoopStep { id: string; name?: string; description?: string; typical_minutes?: string; evaluated?: string[]; tips?: { text: string }[]; traps?: { text: string }[]; company_notes: string }
+export interface LoopStep { id: string; name?: string; description?: string; typical_minutes?: string; evaluated?: string[]; tips?: { text: string; sources?: string[] }[]; traps?: { text: string; sources?: string[] }[]; company_notes: string }
 export interface InterviewDetail { company: string; known: boolean; loop: LoopStep[]; uncovered?: string[]; company_tips: { text: string }[]; values: string[]; ai_policy?: { allowed: string; summary: string; checked: string }; ai_shared?: { text: string }[]; stale?: { reason: string; at: string } | null; source_list: Record<string, { title: string; url: string; checked?: string }> }
 export interface Competency { id: string; name: string; coverage: number; need: number; credit: number; priority: number; how_to_close: string }
 export interface Task { id: string; title: string; impact: number; urgency: number; estimate_h: number; competencies: string[]; due?: string | null; score: number; promo_bonus: number; project?: string | null }
@@ -110,6 +112,9 @@ export interface AgentRun { agent: string; run: string; project: string; status:
 export interface Agents { counts: Record<AgentStatus, number>; quiet_minutes: number; groups: { project: string; running: number; last_at: string; runs: AgentRun[] }[] }
 export interface PriorityRow { name: string; rank: number; match: string[]; open_tasks: number; today: number }
 export interface Work { promo: { ladder?: string; level?: string; overall?: number; competencies: Competency[]; error?: string }; gaps: Competency[]; tasks: Task[]; projects?: ProjectRow[]; watched?: WatchedProject[]; evidence: { id: string; kind: string; title: string; at: string; tags: string[] }[] }
+// Issue #520: the Projects page (`#/work/projects`, `/api/work/projects`): every project once, grouped by status.
+export interface WorkProject { name: string; title: string; group: string; parent: string; status: "active" | "inactive"; status_reason: string; status_since: string; last_update: string | null; sources: number; stale: number; prep?: Prep }
+export interface WorkProjects { projects: WorkProject[] }
 export interface FocusItem extends TaskContext { title: string; why: string; ref?: string | null; project?: string | null }
 export interface Horizon { id: string; label: string; items: FocusItem[]; empty: string }
 export interface StaleSource { project: string; kind: string; ref: string; age_days: number | null; limit: number }
@@ -333,6 +338,7 @@ export const api = {
   interviews: view<Interviews>("/api/interviews"),
   interview: (company: string) => call<InterviewDetail>(`/api/interviews/${encodeURIComponent(company)}`),
   work: view<Work>("/api/work"),
+  workProjects: view<WorkProjects>("/api/work/projects"),
   priority: view<{ projects: PriorityRow[] }>("/api/priority"),
   agents: view<Agents>("/api/agents"),
   focus: view<Focus>("/api/focus"),

@@ -7,8 +7,11 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
-const REFERENCE: &str =
-    include_str!("../../../xtask/tests/fixtures/capture/actions-reference-peer-carry-v20.json");
+#[allow(dead_code)]
+mod catalog {
+    include!("../../../xtask/tests/fixtures/capture/catalog.rs");
+}
+const REFERENCE: &str = catalog::ACTIONS;
 const ROOT_USAGE_HEAD: &str =
     "usage: careerbrew [-h] [--no-watch] [--no-web] [--no-refresh] [--version]\n";
 
@@ -53,7 +56,7 @@ fn actions_json_is_byte_equal_to_the_frozen_v5_reference() {
     assert!(result.stderr.is_empty());
     assert_eq!(text(&result.stdout), REFERENCE);
     let rows = parse(REFERENCE).unwrap();
-    assert_eq!(rows.as_array().unwrap().len(), 273);
+    assert_eq!(rows.as_array().unwrap().len(), catalog::COUNT);
     // Events off: nothing is written.
     assert!(files(home.path()).is_empty());
 }
@@ -89,10 +92,11 @@ fn the_text_listing_ends_with_the_count_line() {
     let result = native(home.path(), &["actions"]);
     assert_eq!(result.status.code(), Some(0));
     let out = text(&result.stdout);
-    assert_eq!(out.lines().count(), 274);
-    assert!(out.ends_with(
-        "\n273 action(s); the web app runs them in Actions; details: careerbrew actions --json\n"
-    ));
+    assert_eq!(out.lines().count(), catalog::COUNT + 1);
+    assert!(out.ends_with(&format!(
+        "\n{} action(s); the web app runs them in Actions; details: careerbrew actions --json\n",
+        catalog::COUNT
+    )));
 }
 
 #[test]
@@ -392,4 +396,21 @@ fn expand_user_matches_posixpath() {
     assert_eq!(expand_user("~", Some("/".to_owned())).as_deref(), Some("/"));
     assert_eq!(expand_user("~other/a", home()), None);
     assert_eq!(expand_user("~/a", None), None);
+}
+
+#[test]
+fn agent_discovery_keeps_operational_commands_and_skips_web_mirrors() {
+    let home = tempfile::tempdir().unwrap();
+    let result = native(home.path(), &["actions", "@agent", "--json"]);
+    assert_eq!(result.status.code(), Some(0));
+    let value = parse(text(&result.stdout)).unwrap();
+    let rows = value.as_array().unwrap();
+    let all = parse(REFERENCE).unwrap();
+    assert_eq!(rows.len() + 20, all.as_array().unwrap().len());
+    let names: Vec<_> = rows
+        .iter()
+        .filter_map(|row| row.get("name")?.as_str())
+        .collect();
+    assert!(names.contains(&"backup.restore"));
+    assert!(!names.contains(&"config.show"));
 }

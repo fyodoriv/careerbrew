@@ -12,6 +12,7 @@
 //!   hours and practice numbers through the tutor modules, which stay
 //!   Python. With no tutor file both clocks are empty and both practice
 //!   numbers are 0.
+//! - plans with owner drill or funnel settings, and the funnel comparison metric;
 //! - every error path (a bad date or number, a cap under the plan's week),
 //!   a corporate machine, and any value Python would read or print in a way
 //!   this module does not copy byte for byte (a non-ISO date Python still
@@ -907,6 +908,47 @@ fn funnel(apps: &[App], since: Option<i64>, before: Option<i64>) -> [i64; 4] {
     out
 }
 
+/// `_first_reached(since)`: per company, the first day on or after `since`
+/// it reached each funnel stage, a later stage counting as reaching the
+/// earlier ones. Issue 830: a week row counts a stage only in that week.
+fn first_reached(apps: &[App], since: i64) -> Vec<[Option<i64>; 4]> {
+    let mut first: Vec<(&str, [Option<i64>; 4])> = Vec::new();
+    for a in apps {
+        let Some(d) = a.day else { continue };
+        let Some(stage) = a.stage.as_deref() else {
+            continue;
+        };
+        if d < since || a.company.is_empty() || !STAGES.contains(&stage) {
+            continue;
+        }
+        let at = match first.iter().position(|(c, _)| *c == a.company) {
+            Some(i) => i,
+            None => {
+                first.push((&a.company, [None; 4]));
+                first.len() - 1
+            }
+        };
+        let upto = FUNNEL.iter().position(|s| *s == stage).unwrap_or(0);
+        for slot in first[at].1.iter_mut().take(upto + 1) {
+            if slot.is_none_or(|old| d < old) {
+                *slot = Some(d);
+            }
+        }
+    }
+    first.into_iter().map(|(_, days)| days).collect()
+}
+
+/// The week row's counts: companies that first reached each stage in [lo, hi).
+fn week_funnel(first: &[[Option<i64>; 4]], lo: i64, hi: i64) -> [i64; 4] {
+    let mut out = [0i64; 4];
+    for days in first {
+        for (i, d) in days.iter().enumerate() {
+            out[i] += i64::from(d.is_some_and(|d| lo <= d && d < hi));
+        }
+    }
+    out
+}
+
 fn funnel_json(f: [i64; 4]) -> J {
     J::map(FUNNEL.iter().zip(f).map(|(k, v)| (*k, J::Int(v))).collect())
 }
@@ -1002,10 +1044,11 @@ fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
     let n_weeks = if span <= 0 { 0 } else { (span + 6) / 7 };
     let mut weeks = Vec::new();
     let mut week_hours = Vec::new();
+    let first = first_reached(&apps, since);
     for i in 0..n_weeks {
         let lo = since + 7 * i;
         let hi = lo + 7;
-        let wf = funnel(&apps, Some(lo), Some(hi));
+        let wf = week_funnel(&first, lo, hi);
         let hours = sum_round(
             rows.iter().filter(|r| lo <= r.0 && r.0 < hi).map(|r| r.1),
             2,
@@ -1396,6 +1439,12 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     switch_blank(ctx)?;
     if io.jobs("preferences-2027.yaml")?.try_exists().ok()? {
         return None;
+    }
+    let preferences = read_map_yaml(&ctx.root.join("settings.yaml"))?;
+    if preferences.contains_key("jobs_weakest_first")
+        || preferences.contains_key("jobs_last_funnel")
+    {
+        return None; // Python allocates the configured practice time before writing the plan.
     }
     let cur = settings(io)?;
     // `start()` runs with `--start`. With no start day set yet the plan is a

@@ -2,10 +2,11 @@
 
 import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from careerbrew import events, store, telemetry
+from careerbrew import config, events, runs, store, telemetry
 from careerbrew.jobs import search, strategy
 
 START = "2026-11-30"
@@ -24,6 +25,44 @@ def test_the_plan_is_13_dated_weeks_under_the_cap_and_3x_faster():
     assert {w["phase"] for w in plan["weeks"]} == {"positioning", "target list", "applications and referrals", "interview loops", "negotiation"}
     assert all(w["outcome"] and all(s["command"].startswith("careerbrew ") for s in w["steps"]) for w in plan["weeks"])
     assert search.plan() == plan, "the plan is saved in the private data folder"
+
+
+@pytest.mark.parametrize("area", config.JOB_DRILL_AREAS)
+def test_first_drill_and_recruiter_practice_fit_every_original_week(area):
+    original = search.build_plan(START)
+    config.set_value("jobs_weakest_first", area)
+    config.set_value("jobs_last_funnel", "40,20,2,1")
+    plan = search.build_plan()
+    for week, old in zip(plan["weeks"], original["weeks"], strict=True):
+        first, stage = week["steps"][:2]
+        assert first["do"].startswith(area + " drill") and first["hours"] > 0
+        assert stage["do"] == "screen-to-onsite: rehearse a recruiter call" and stage["hours"] > 0
+        assert sum(step["hours"] for step in week["steps"]) == old["hours"] == week["hours"]
+    assert runs.search_plan(plan).next[0].label.startswith(area + " drill")
+
+
+@pytest.mark.parametrize(("counts", "stage"), [("20,2,1,1", "applied-to-screen"), ("20,10,8,1", "onsite-to-offer"), ("4,2,1,1", "applied-to-screen"), ("4,0,0,0", "applied-to-screen"), ("0,0,0,0", None), ("4,4,4,4", None)])
+def test_funnel_only_targets_one_measured_loss(counts, stage):
+    config.set_value("jobs_last_funnel", counts)
+    steps = search.build_plan(START)["weeks"][0]["steps"]
+    practices = [step for step in steps if ": rehearse" in step["do"]]
+    assert [step["do"].split(":")[0] for step in practices] == ([stage] if stage else [])
+
+
+@pytest.mark.parametrize(("key", "bad"), [("jobs_weakest_first", "coding,coding"), ("jobs_weakest_first", "unknown"), ("jobs_last_funnel", "1,2,0,0"), ("jobs_last_funnel", "1,0,-1,0"), ("jobs_last_funnel", "1,0")])
+def test_invalid_practice_settings_do_not_change_the_plan(key, bad):
+    with pytest.raises(ValueError):
+        config.set_value(key, bad)
+    assert config.get(key) == []
+
+
+def test_comparison_distinguishes_zero_passes_from_no_entries():
+    search.start(START)
+    config.set_value("jobs_last_funnel", "40,20,2,1")
+    _apps(("sample", "screen", "2026-12-01T10:00:00+00:00"))
+    comparison = search.funnel_comparison()
+    assert comparison["baseline_rates"]["screen-to-onsite"] == 0.1
+    assert comparison["current_rates"] == {"applied-to-screen": 1.0, "screen-to-onsite": 0, "onsite-to-offer": None}
 
 
 def test_hours_add_the_owners_log_and_careerbrews_clocks():
@@ -126,7 +165,7 @@ def test_metric_names_are_the_cli_choices_and_unknown_is_refused():
     from careerbrew import actions
 
     (row,) = [r for r in actions.catalog() if r["name"] == "jobs.metric"]
-    assert next(x["choices"] for x in row["args"] if x["name"] == "name") == list(search.METRICS)
+    assert next(x["choices"] for x in row["args"] if x["name"] == "name") == [*search.METRICS, "funnel"]
     with pytest.raises(search.SearchError):
         search.metric("salary")
 
@@ -273,6 +312,22 @@ def test_income_per_hour_from_the_cli_ends_with_the_number(capsys):
     assert capsys.readouterr().out.strip().splitlines()[-1] == "52.08", "100000 / 1920 h, rounded to cents"
 
 
+@pytest.mark.parametrize(("ratio", "expected"), [(12345.67, "12345.67"), (5_000_000, "5000000.00")])
+def test_income_per_hour_cli_preserves_cents(ratio, expected, capsys):
+    from careerbrew import cli
+
+    _prefs({"current_pay_cad_year": ratio, "current_hours_week": 1, "working_weeks_year": 1})
+    assert cli.main(["jobs", "metric", "income-per-hour"]) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == expected
+
+
+def test_income_per_hour_refuses_invalid_preferences_yaml():
+    store.write_text(search._preferences_path(), "synthetic-marker: [")
+    with pytest.raises(search.SearchError) as err:
+        search.income_per_hour()
+    assert str(err.value) == "income-per-hour: jobs/preferences-2027.yaml is not valid YAML"
+
+
 # ---------- issue 534: the hours and weeks target comes from the saved job-switch plan ----------
 
 
@@ -336,6 +391,39 @@ def center_target_total():
     return center.build(date(2027, 3, 8))["hours"]["target_total"]
 
 
+def test_a_stage_logged_late_counts_in_the_week_it_happened(monkeypatch):
+    """Issue 722: a Thursday screen logged the next Monday stays in its own week, so `few-screens` sees it."""
+    from zoneinfo import ZoneInfo
+
+    from careerbrew import calendar
+
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-12-07T09:00:00+14:00")  # Monday of week 2
+    monkeypatch.setattr(calendar, "local_tz", lambda: ZoneInfo("Pacific/Kiritimati"))  # a far zone: the day must survive UTC
+    search.start(START)
+    strategy.log_application("a", "practice", "applied", "2026-12-01")
+    strategy.log_application("a", "practice", "screen", "2026-12-03")  # 4 days ago
+    strategy.log_application("b", "practice", "applied")  # no date: today
+    got = search.compute(date(2026, 12, 7))
+    assert [(w["applied"], w["screen"]) for w in got["weeks"]] == [(1, 1), (1, 0)]
+    rows = store.read_jsonl(strategy.applications_path())
+    assert rows[1]["at"] == "2026-12-02T22:00:00+00:00", "local noon of the day, stored in UTC"
+    assert rows[2]["at"] == "2026-12-06T19:00:00+00:00", "no date keeps the current stamp"
+
+
+def test_a_stage_logged_with_todays_date_keeps_the_current_stamp(monkeypatch):
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-12-07T09:30:00+00:00")
+    strategy.log_application("a", "practice", "applied", "2026-12-07")
+    assert store.read_jsonl(strategy.applications_path())[0]["at"] == "2026-12-07T09:30:00+00:00"
+
+
+@pytest.mark.parametrize(("day", "why"), [("2026-12-08", "in the future"), ("2026-02-30", "not a date"), ("next week", "not a date")])
+def test_a_future_or_bad_stage_date_is_refused_and_records_nothing(monkeypatch, day, why):
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-12-07T09:00:00+00:00")
+    with pytest.raises(ValueError, match=why):
+        strategy.log_application("a", "practice", "screen", day)
+    assert store.read_jsonl(strategy.applications_path()) == []
+
+
 def test_jobs_plan_uses_the_saved_strategy_schedule(capsys):
     from datetime import timedelta
 
@@ -394,6 +482,22 @@ def test_an_unusable_strategy_leaves_the_clock_and_previous_plan_alone():
         search.build_plan("2027-01-04")
     assert search.plan() == previous
     assert search.settings()["started"] == START
+
+
+def test_catalog_successor_adds_only_the_funnel_choice():
+    # The live catalog is checked against the newest successor (test_merge_train_reference_successor.py).
+    fixtures = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
+    old = json.loads((fixtures / "actions-reference-ops-install-v16.json").read_text())
+    metric = next(action for action in old if action["name"] == "jobs.metric")
+    next(arg for arg in metric["args"] if arg["name"] == "name")["choices"].append("funnel")
+    new = json.loads((fixtures / "actions-reference-job-plan-v17.json").read_text())
+    assert new == old
+    http = json.loads((fixtures / "http-reference-ops-install-v16.json").read_text())
+    for index in (0, 4):
+        row = http[index]
+        row["body"]["actions"] = new
+        row["headers"]["content-length"] = str(len(json.dumps(row["body"]).encode()))
+    assert http == json.loads((fixtures / "http-reference-job-plan-v17.json").read_text())
 
 
 def test_changing_the_baseline_keeps_the_search_start_and_its_hours(capsys):
@@ -460,3 +564,39 @@ def test_the_job_switch_track_logs_only_untimed_work():
     search.start(START)
     store.append_jsonl(search.tutor._attempts_path(), [{"item": "x", "score": 1, "seconds": 1800, "at": "2026-12-01T15:00:00+00:00"}])
     assert search.compute(date(2026, 12, 2))["values"]["hours-total"] == 0.5, "the drill's own clock is the whole total"
+
+
+# ---------- issues 765 and 830: the plan target's start, and the weekly funnel rows ----------
+
+
+def test_the_saved_plans_week_target_counts_from_the_plans_first_week():
+    """Issue 765: the search clock started 3 weeks before a 12-week plan; plan week 11 is not past the target."""
+    search.start("2026-12-14")
+    _switch_plan(12, 5, day="2026-12-20")  # rows start at START, so move them: week 1 is 2027-01-04
+    from careerbrew import paths
+
+    page = paths.data_root() / "out" / "reports" / "job-switch-2026-12-20.json"
+    body = json.loads(page.read_text(encoding="utf-8"))
+    for i, w in enumerate(body["weeks"]):
+        w["date"] = date.fromordinal(date(2027, 1, 4).toordinal() + 7 * i).isoformat()
+    page.write_text(json.dumps(body), encoding="utf-8")
+    got = search.compute(date(2027, 3, 15))  # search week 14, plan week 11
+    line = {x["id"]: x for x in got["lines"]}["past-target"]
+    assert len(got["weeks"]) == 14 and line["tripped"] is False, "plan week 11 of 12: the target is not missed"
+    assert line["from_week"] == 16, "the plan ends on Sunday 2027-03-28, the end of search week 15"
+    assert {x["id"]: x for x in search.compute(date(2027, 3, 29))["lines"]}["past-target"]["tripped"] is True, "the day after the plan's last week"
+
+
+def test_a_week_row_counts_each_stage_in_the_week_a_company_first_reached_it():
+    """Issue 830: applied in week 1, screen in week 3, rejected in week 4 is one application, applied in week 1 only.
+    A tracker keeps one row per application (issue 715): an onsite-only row in week 2 is applied, screen and onsite
+    in week 2. The week rows add up to the search's funnel."""
+    search.start(START)
+    _apps(("a", "applied", "2026-12-01T10:00:00+00:00"), ("a", "screen", "2026-12-15T10:00:00+00:00"), ("a", "rejected", "2026-12-22T10:00:00+00:00"))
+    _apps(("b", "onsite", "2026-12-08T10:00:00+00:00"))
+    got = search.compute(date(2026, 12, 27))
+    assert [w["applied"] for w in got["weeks"]] == [1, 1, 0, 0]
+    assert [w["screen"] for w in got["weeks"]] == [0, 1, 1, 0]
+    assert [w["onsite"] for w in got["weeks"]] == [0, 1, 0, 0]
+    assert got["funnel"] == {"applied": 2, "screen": 2, "onsite": 1, "offer": 0}
+    assert all(sum(w[s] for w in got["weeks"]) == got["funnel"][s] for s in got["funnel"]), "the week rows add up to the funnel"

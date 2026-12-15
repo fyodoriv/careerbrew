@@ -14,7 +14,7 @@ than their count. The model:
 2. Skill gaps come from career-ops's upskill mode (careerbrew-study-plan
    turns them into cards); the strategy keeps an empty `skill_gaps` list.
 3. Gates (pre-registered, checked by `careerbrew review`):
-   - start practice applications when readiness >= 0.5 on the core topics;
+   - start practice applications when readiness >= 0.5 on the target topics;
    - move to target companies after >= 3 practice loops with a pass rate
      >= 0.5 and readiness >= 0.7;
    - apply to dream companies only when readiness >= 0.8 and the target
@@ -30,14 +30,14 @@ import re
 import shlex
 from collections import defaultdict
 from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from .. import calendar, events, paths, store
 from ..tutor import engine as tutor
 from . import career_ops
 
-CORE_TOPICS = ["data structures", "system design", "behavioral"]
+CORE_TOPICS = tutor.CORE_TOPICS
 GATES = {"practice": 0.5, "target": 0.7, "dream": 0.8, "pass_rate": 0.5, "min_practice_loops": 3}
 BASE_P_OFFER = {"practice": 0.35, "target": 0.25, "dream": 0.15}
 STAGES = ["applied", "screen", "onsite", "offer", "rejected", "withdrawn"]
@@ -47,16 +47,37 @@ def applications_path():
     return paths.sub("jobs", "applications.jsonl")
 
 
-def log_application(company: str, tier: str, stage: str) -> None:
+def _stage_at(day: str | None) -> str:
+    """The stage's stamp: now, or local noon of a past `YYYY-MM-DD` day, so the funnel counts it in the week it happened."""
+    now = calendar.now_utc()
+    if not day:
+        return now.isoformat(timespec="seconds")
+    try:
+        when = date.fromisoformat(day)
+    except (TypeError, ValueError):
+        raise ValueError(f"not a date: use YYYY-MM-DD (got {day!r})") from None
+    today = calendar.now().date()
+    if when > today:
+        raise ValueError(f"{day} is in the future: log a stage on the day it happened or later")
+    if when == today:
+        return now.isoformat(timespec="seconds")
+    noon = datetime.combine(when, time(12), tzinfo=calendar.local_tz())
+    return noon.astimezone(UTC).isoformat(timespec="seconds")
+
+
+def log_application(company: str, tier: str, stage: str, day: str | None = None) -> None:
+    """Log one application stage; `day` (YYYY-MM-DD, today or earlier) backdates a stage logged late."""
     if tier not in TIERS:
         raise ValueError(f"tier must be one of {', '.join(TIERS)}")
     if stage not in STAGES:
         raise ValueError(f"stage must be one of {STAGES}")
-    store.append_jsonl(applications_path(), [{"company": company, "tier": tier, "stage": stage, "at": calendar.now_utc().isoformat(timespec="seconds"), "origin": "user"}])
+    at = _stage_at(day)
+    store.append_jsonl(applications_path(), [{"company": company, "tier": tier, "stage": stage, "at": at, "origin": "user"}])
     events.emit("jobs.application", tier=tier, status=stage)
 
 
 COOLDOWN_DAYS = 365  # reapply cooldowns are 6-12 months (rule one-loop-per-season); use the long end
+INTERVIEW_STAGES = ("screen", "onsite", "offer")  # a company uses its loop when it reaches one of these (issue 835)
 
 
 _LEGAL = re.compile(r"[\s,]+(?:inc|incorporated|llc|ltd|limited|corp|corporation|co|company|gmbh|ag|sa|plc|bv|oy|ab|pty)\.?$")
@@ -84,30 +105,56 @@ def application_rows() -> list[dict[str, Any]]:
     return rows
 
 
+def _interviewed(row: dict[str, Any]) -> bool:
+    """True when the row shows an interview: a screen or a later stage. A `rejected` row from the Notion import
+    counts too: its stage map sends a resume rejection to `applied`, so its `rejected` always follows an interview."""
+    return row["stage"] in INTERVIEW_STAGES or (row["stage"] == "rejected" and row.get("origin") == "notion")
+
+
 def used_companies(at: datetime | None = None, rows: list[dict[str, Any]] | None = None) -> set[str]:
-    """Companies (by `company_key`) whose loop is spent: any stage past `applied` within the cooldown."""
+    """Companies (by `company_key`) whose loop is spent: an interview stage, or the rejection or withdrawal that
+    ends an interview loop, within the cooldown. A rejection or withdrawal with no interview stage before it in
+    the same application closes an application, not a loop (issue 835)."""
     at = at or calendar.now_utc()
     since = (at - timedelta(days=COOLDOWN_DAYS)).isoformat()
     out: set[str] = set()
-    for row in application_rows() if rows is None else rows:
+    in_loop: set[str] = set()
+    for row in sorted(application_rows() if rows is None else rows, key=lambda r: str(r.get("at") or "")):
+        key = company_key(row["company"])
+        spends = _interviewed(row) or (row["stage"] != "applied" and key in in_loop)
+        if row["stage"] in INTERVIEW_STAGES:
+            in_loop.add(key)
+        else:
+            in_loop.discard(key)  # `applied` starts a new application; a rejection or withdrawal ends the loop
         when = str(row.get("at") or "")
-        if row["stage"] != "applied" and when and when >= since[: len(when)]:  # no date: never block forever
-            out.add(company_key(row["company"]))
+        if spends and when and when >= since[: len(when)]:  # no date: never block forever
+            out.add(key)
     return out
 
 
+def _sets_tier(row: dict[str, Any], held: dict[str, Any]) -> bool:
+    """True when a newer row sets its company's tier: it has a tier, and a Notion import's `history` row never
+    replaces a tier the owner chose (issue 838). A tracker row with no chosen tier keeps the logged tier."""
+    return bool(row.get("tier")) and (row["tier"] != "history" or held.get("tier") in (None, "", "history"))
+
+
 def pass_rates(rows: list[dict[str, Any]] | None = None) -> dict[str, dict[str, float]]:
-    """Per tier: loops (companies past 'applied') and pass rate (reached onsite or offer)."""
+    """Per tier: loops (companies that reached an interview stage) and pass rate (reached onsite or offer).
+    A company rejected or withdrawn before any interview is no loop (issue 835). Rows count in date order, not
+    file order, so a re-import that writes older rows last never changes the tier (issue 838)."""
     latest: dict[str, dict[str, Any]] = {}
     reached: dict[str, set[str]] = defaultdict(set)
-    for row in application_rows() if rows is None else rows:
+    looped: set[str] = set()
+    for row in sorted(application_rows() if rows is None else rows, key=lambda r: str(r.get("at") or "")):
         key = company_key(row["company"])
-        if row.get("tier") or key not in latest:  # a tracker row with no chosen tier keeps the logged tier
+        if key not in latest or _sets_tier(row, latest[key]):
             latest[key] = row
         reached[key].add(row["stage"])
+        if _interviewed(row):
+            looped.add(key)
     out: dict[str, dict[str, float]] = {}
     for tier in BASE_P_OFFER:
-        comps = [c for c, r in latest.items() if r["tier"] == tier and reached[c] - {"applied"}]
+        comps = [c for c, r in latest.items() if r["tier"] == tier and c in looped]
         passed = [c for c in comps if reached[c] & {"onsite", "offer"}]
         out[tier] = {"loops": len(comps), "pass_rate": round(len(passed) / len(comps), 3) if comps else 0.0}
     return out
@@ -126,12 +173,23 @@ def chosen() -> dict[str, str]:
 
 
 def choose(posting_id: str, tier: str) -> dict[str, str]:
-    """Choose a career-ops report (its number, padding ignored) as a dream, target or practice job."""
+    """Choose a career-ops report (its number, padding ignored) as a dream, target or practice job.
+
+    Refused (ValueError, with the reason) when the pick could never show in a tier or could name another job:
+    a number two reports share (issue 836), a report with no score, or a company spent this season (issue 837).
+    """
     if tier not in TIERS:
         raise ValueError(f"tier must be one of {', '.join(TIERS)}")
     rid = career_ops.report_id(posting_id)
-    if rid not in {r["id"] for r in career_ops.reports()}:
+    found = [r for r in career_ops.reports() if r["id"] == rid]
+    if not found:
         raise KeyError(f"unknown career-ops report {posting_id} (evaluate the job first: `careerbrew ops mode oferta`)")
+    if shared := career_ops.duplicate_reports().get(rid):
+        raise ValueError(f"reports {', '.join(shared)} share number {rid}, so it cannot name one job; give one of them a free number, then choose again")
+    if found[0]["score"] is None:
+        raise ValueError(f"report {rid} has no score yet, so it would never show in a tier; finish its evaluation first (`careerbrew ops mode oferta`)")
+    if company_key(found[0]["company"]) in used_companies():
+        raise ValueError(f"report {rid}: its company used its interview loop this season (a screen or later in the last {COOLDOWN_DAYS} days), so it would never show in a tier")
     data = {**chosen(), rid: tier}
     store.write_json(_chosen_path(), data)
     events.emit("jobs.choose", tier=tier, status="ok")
@@ -214,7 +272,7 @@ def build(save: bool = True) -> dict[str, Any]:
         if pid in by_id and company_key(by_id[pid]["company"]) not in used:
             tiers[tier].append({**by_id[pid], "chosen": True})
     gaps: list[tuple[str, float]] = []
-    ready = tutor.readiness(CORE_TOPICS)
+    ready = tutor.readiness(tutor.target_topics())
     rates = pass_rates(apps)
     for group in (tiers, suggested):
         for tier, rows in group.items():
@@ -235,6 +293,8 @@ def build(save: bool = True) -> dict[str, Any]:
     if stale_ids:
         commands = ", ".join(f"`careerbrew jobs unchoose {shlex.quote(pid)}`" for pid in stale_ids)
         steps.append(f"Saved choices without a scored report: {len(stale_ids)}. To remove them, run {commands}.")
+    for rid, files in career_ops.duplicate_reports().items():
+        steps.append(f"{len(files)} reports share number {rid}: `careerbrew jobs choose {rid}` refuses it until one of them has a free number.")
     plan = {
         "generated_at": calendar.now_utc().isoformat(timespec="seconds"),
         "phase": phase,
@@ -243,7 +303,7 @@ def build(save: bool = True) -> dict[str, Any]:
         "pass_rates": rates,
         "tiers": tiers,
         "suggested": suggested,
-        "chosen": len(picks) - len(stale_ids),
+        "chosen": sum(len(rows) for rows in tiers.values()),  # picks that show in a tier (issue 837)
         "stale": len(stale_ids),
         "skill_gaps": gaps,
         "used_this_season": sorted(used_names),

@@ -63,6 +63,7 @@ def test_openings_are_career_ops_reports_best_score_first():
     report = paths.data_root() / "career-ops" / "reports" / "001-northwind.md"
     with report.open("a", encoding="utf-8") as out:
         out.write('\n## Machine Summary\n\n```yaml\nposting_location: "Halifax, NS"\nadvertised_comp: "80–90k CAD/year"\n```\n')
+    strategy.log_application("Contoso", "practice", "screen")
     strategy.log_application("Contoso", "practice", "rejected")
     got = center.build(TODAY)["openings"]
     assert got["total"] == 2 and got["by_source"] == {"career-ops": 2}
@@ -251,8 +252,8 @@ SWITCH = {
     "companies": [
         {"company": "Fabrikam", "fit": _fit(2, 1), "canada": "region", "role": "Staff Engineer", "canada_url": "https://jobs.example.com/f", "post_date": "2026-11-01"},
         {"company": "Northwind", "fit": _fit(2, 2), "canada": "yes", "role": "Staff Engineer", "canada_url": "javascript:alert(1)"},
-        {"company": "Contoso", "fit": _fit(2, 1), "canada": "yes", "role": "Senior Engineer"},
-        {"company": "Adatum", "fit": _fit(0, 2, 2, 2, 2), "canada": "yes"},
+        {"company": "Contoso", "fit": _fit(2, 1), "canada": "yes", "role": "Senior Engineer", "canada_url": "https://jobs.example.com/c"},
+        {"company": "Adatum", "fit": _fit(0, 2, 2, 2, 2), "canada": "yes", "canada_url": "https://jobs.example.com/a"},
         {"company": "Litware", "fit": _fit(2, 2), "canada": "ask", "ask_by": "2027-03-22"},
         {"company": "Proseware", "fit": _fit(2, 2), "canada": "no", "evidence": "0 of 12 open posts name Canada"},
         {"company": "Broken", "fit": {"pay": 3}, "canada": "yes"},
@@ -280,10 +281,27 @@ def test_the_switch_block_ranks_confirmed_companies_in_code_and_keeps_ask_and_no
     assert [c["company"] for c in got["ask"]] == ["Litware"] and got["ask"][0]["ask_by"] == "2027-03-22"
     assert [c["company"] for c in got["excluded"]] == ["Proseware"]
     assert got["counts"] == {"yes": 3, "region": 1, "ask": 1, "no": 1}
-    assert got["problems"] == ["companies[6]: fit is missing or wrong"], "a bad row is named by place and field, never by value"
+    assert got["problems"] == ["companies[1]: canada_url is missing or not an https link", "companies[6]: fit is missing or wrong"], "a bad row is named by place and field, never by value"
     by = {c["company"]: c for c in got["ranked"]}
     assert by["Fabrikam"]["canada_url"] == "https://jobs.example.com/f" and by["Fabrikam"]["post_date"] == "2026-11-01"
     assert by["Northwind"]["canada_url"] is None, "only https links reach the page"
+
+
+def test_a_company_that_misses_a_must_have_stays_listed_but_ranks_below_the_rest():
+    rows = [
+        {"company": "Underpaid", "fit": _fit(2, 2, 2, 2, 2), "canada": "yes", "canada_url": "https://jobs.example.com/c", "misses": ["pay"]},
+        {"company": "Closed", "fit": _fit(2, 2, 2, 2), "canada": "yes", "canada_url": "https://jobs.example.com/c", "misses": ["post"]},
+        {"company": "Both", "fit": _fit(2, 2, 2, 2, 2), "canada": "yes", "canada_url": "https://jobs.example.com/c", "misses": ["pay", "post"]},
+        {"company": "Plain", "fit": _fit(0, 1), "canada": "region", "canada_url": "https://jobs.example.com/c"},
+        {"company": "Fine", "fit": _fit(1, 1), "canada": "yes", "canada_url": "https://jobs.example.com/c", "misses": []},
+        {"company": "Odd", "fit": _fit(2, 2), "canada": "yes", "canada_url": "https://jobs.example.com/c", "misses": ["salary"]},
+    ]
+    _switch("2026-12-02", {**SWITCH, "companies": rows})
+    got = center.build(TODAY)["switch"]
+    assert [c["company"] for c in got["ranked"]] == ["Odd", "Fine", "Plain", "Closed", "Underpaid", "Both"], "all must-haves first, then no post, then pay under the floor last"
+    assert got["problems"] == ["companies[5]: misses is wrong"], "an unknown miss is named by place and the row still shows"
+    assert {c["company"]: c["misses"] for c in got["ranked"]}["Both"] == ["post", "pay"]
+    assert "ranks last" in got["rule"]
 
 
 def test_the_study_plan_marks_this_week_in_date_order():
@@ -358,6 +376,8 @@ def test_bad_rows_are_named_never_dropped_silently():
         "companies[0]: company is missing or wrong",
         "companies[1]: company is missing or wrong",
         "companies[2]: canada is missing or wrong",
+        "companies[3]: canada_url is missing or not an https link",
+        "companies[4]: canada_url is missing or not an https link",
         "companies: wingtip is listed twice",
     ]
     assert got["plan_problems"] == [
@@ -367,7 +387,9 @@ def test_bad_rows_are_named_never_dropped_silently():
         "phases[0]: not a phase",
         "measures[0]: not a measure",
         "measures[1]: pivot missing",
+        "measures[1]: careerbrew does not know this command or one of its arguments",
         "measures[2]: the pivot has no number",
+        "measures[2]: careerbrew does not know this command or one of its arguments",
         "open_questions[0]: question is missing",
         "resources[0]: gap or resource is missing",
         center.COVERAGE_MISSING,
@@ -389,7 +411,8 @@ def test_a_week_over_the_weekly_hour_limit_is_a_plan_problem(monkeypatch):
 def test_hours_that_are_not_a_finite_number_are_left_out():
     _switch("2026-12-02", '{"version": 1, "weeks": [{"week": 1, "date": "2026-11-30", "hours": NaN}, {"week": 2, "date": "2026-12-07", "hours": Infinity}]}')
     got = center.switch(TODAY, 8.0)
-    assert got is not None and [w["hours"] for w in got["weeks"]] == [None, None] and got["plan_problems"] == [center.COVERAGE_MISSING, center.RULES_MISSING]
+    assert got is not None and [w["hours"] for w in got["weeks"]] == [None, None]
+    assert got["plan_problems"] == ["weeks[0].hours: not a number of hours above 0", "weeks[1].hours: not a number of hours above 0", center.COVERAGE_MISSING, center.RULES_MISSING]
     assert not any("nan" in (a.get("why") or "") for a in center.build(TODAY)["next"])
 
 
@@ -414,11 +437,16 @@ def test_the_used_share_follows_the_saved_plans_target():
     assert (got["total"], got["target_total"], got["used_pct"]) == (5.0, 20.0, 25.0), "the page shows the plan's 20 h target, so the share is of 20 h"
 
 
-def test_a_target_of_zero_hours_shows_no_used_share():
+def test_a_plan_week_of_zero_hours_never_makes_a_target_of_zero_hours():
+    """Issues 826 and 829: a 0 h week is a plan problem, so the share uses the default target, never a share of 0 h."""
     _switch("2026-12-02", {"version": 1, "weeks": [{"week": 1, "date": "2026-12-07", "hours": 0}]})
     _log(5)
-    got = center.build(TODAY)["hours"]
-    assert got["target_total"] == 0.0 and got["used_pct"] is None, "no share of nothing: the page then shows the target alone"
+    got = center.build(TODAY)
+    base = search.compute(TODAY)["baseline"]
+    assert "weeks[0].hours: not a number of hours above 0" in got["switch"]["plan_problems"]
+    assert base["target_source"] == "factor" and base["target_hours"] > 0
+    assert got["hours"]["target_total"] == base["target_hours"]
+    assert got["hours"]["used_pct"] == round(5 / base["target_hours"] * 100, 1)
 
 
 def _plan_on(day: date) -> dict:
@@ -448,7 +476,7 @@ def test_open_questions_and_study_resources_reach_the_page():
         },
     )
     got = center.build(TODAY)["switch"]
-    assert got["open_questions"] == [{"question": "Does Litware hire remote in Canada?", "next": "Ask the recruiter", "by": "2027-03-22"}]
+    assert got["open_questions"] == [{"question": "Does Litware hire remote in Canada?", "next": "Ask the recruiter", "by": "2027-03-22", "overdue": False}]
     assert [r["link"] for r in got["resources"]] == ["https://learn.example.com/design", None] and got["plan_problems"] == []
 
 
@@ -541,8 +569,8 @@ def test_a_newer_companies_only_file_keeps_the_older_plan_and_target_and_says_so
     plan_only = {k: v for k, v in SWITCH.items() if k != "companies"}
     before = center.build(TODAY)["switch"]
     target = search.plan_target(TODAY)
-    assert target == {"hours": 15.0, "weeks": 3.0, "source": "plan"}
-    _switch("2026-12-05", {"version": 1, "companies": [{"company": "Tailspin", "fit": _fit(2, 2), "canada": "yes"}]})
+    assert target == {"hours": 15.0, "weeks": 3.0, "source": "plan", "from": "2026-12-07"}
+    _switch("2026-12-05", {"version": 1, "companies": [{"company": "Tailspin", "fit": _fit(2, 2), "canada": "yes", "canada_url": "https://jobs.example.com/t"}]})
     got = center.build(TODAY)["switch"]
     assert got["date"] == "2026-12-05" and [c["company"] for c in got["ranked"]] == ["Tailspin"], "the newest companies win"
     for key in ("weeks", "phases", "measures", "loop_coverage", "learning_rules", "before_start", "this_week"):
@@ -560,8 +588,61 @@ def test_a_newer_companies_only_file_keeps_the_older_plan_and_target_and_says_so
 
 def test_an_older_file_that_is_broken_or_has_no_plan_lends_nothing():
     _switch("2026-11-01", "{broken")
-    _switch("2026-11-02", {"version": 1, "companies": [{"company": "Old", "fit": _fit(2, 2), "canada": "yes"}]})
-    _switch("2026-12-05", {"version": 1, "companies": [{"company": "Tailspin", "fit": _fit(2, 2), "canada": "yes"}]})
+    _switch("2026-11-02", {"version": 1, "companies": [{"company": "Old", "fit": _fit(2, 2), "canada": "yes", "canada_url": "https://jobs.example.com/o"}]})
+    _switch("2026-12-05", {"version": 1, "companies": [{"company": "Tailspin", "fit": _fit(2, 2), "canada": "yes", "canada_url": "https://jobs.example.com/t"}]})
     got = center.build(TODAY)["switch"]
     assert got["weeks"] == [] and got["plan_problems"] == [] and got["problems"] == []
     assert search.plan_target(TODAY) is None
+
+
+# ---------- issues 825, 829, 831: the late check, week hours, and stale shortlist dates ----------
+
+
+def _weeks(n: int, first: str, hours: object = 5) -> list[dict]:
+    start = date.fromisoformat(first)
+    return [{"week": i + 1, "date": (start + timedelta(days=7 * i)).isoformat(), "stage": "Study", "main": f"main {i + 1}", "hours": hours} for i in range(n)]
+
+
+def test_the_late_check_and_the_plan_step_follow_the_job_switch_plan_not_the_generic_one():
+    """Issue 825: the owner follows the job-switch file's weeks; the generic 13-week plan ends long before them."""
+    _goal("2027-04-05")
+    search.build_plan("2026-11-30")
+    got = center.build(TODAY)["target"]
+    assert got["plan_end"] == "2027-02-28" and got["plan_late_days"] == 0, "with no job-switch file the generic plan counts"
+    assert center._plan_step(TODAY) is not None
+    _switch("2026-12-02", {**SWITCH, "weeks": _weeks(20, "2026-12-07")})  # weeks 1 to 20: Dec 7 to Apr 25
+    got = center.build(TODAY)
+    offer = next(m["date"] for m in got["target"]["milestones"] if m["id"] == "offer")
+    assert got["target"]["plan_end"] == "2027-04-25", "the study plan ends on its last week's Sunday"
+    assert got["target"]["plan_late_days"] == (date(2027, 4, 25) - date.fromisoformat(offer)).days > 0
+    assert center._plan_step(TODAY, got["switch"]) is None and "plan-step" not in [a["id"] for a in got["next"]], "no generic step beside Study week N"
+
+
+@pytest.mark.parametrize(("hours", "problem"), [("5", "not a number of hours above 0"), (-40, "not a number of hours above 0"), (0, "not a number of hours above 0"), (None, "missing")], ids=["text", "negative", "zero", "missing"])
+def test_a_bad_week_hours_value_is_a_named_plan_problem_and_no_target(hours, problem):
+    """Issue 829: a bad week's hours used to drop the plan's target with no problem shown."""
+    weeks = _weeks(20, "2026-12-07")
+    weeks[3]["hours"] = hours
+    if hours is None:
+        del weeks[3]["hours"]
+    _switch("2026-12-02", {**SWITCH, "weeks": weeks})
+    got = center.build(TODAY)["switch"]
+    assert [p for p in got["plan_problems"] if p.startswith("weeks[")] == [f"weeks[3].hours: {problem}"]
+    assert "-40" not in str(got["plan_problems"]), "the value is never echoed"
+    assert got["weeks"][3]["hours"] is None and search.plan_target(TODAY) is None
+
+
+def test_a_stale_shortlist_or_a_passed_date_asks_for_a_re_check():
+    """Issue 831: a 60-day-old file whose ask-by and open-question dates passed gives a re-check action."""
+    old = {**SWITCH, "weeks": _weeks(3, "2026-12-07"), "open_questions": [{"question": "Remote in Canada?", "next": "Ask", "by": "2026-12-01"}, {"question": "Pay?", "next": "Ask", "by": "2027-01-04"}]}
+    old["companies"] = [*SWITCH["companies"][:4], {"company": "Litware", "fit": _fit(2, 2), "canada": "ask", "ask_by": "2026-11-20"}]
+    _switch("2026-10-08", old)
+    built = center.build(TODAY)
+    sw = built["switch"]
+    assert sw["days_old"] == 60 and [c["overdue"] for c in sw["ask"]] == [True] and [q["overdue"] for q in sw["open_questions"]] == [True, False]
+    acts = center.next_actions({**built, "target": {"start": "2027-04-05", "milestones": []}, "hours": {"set": True, "week": 0, "plan": 0}}, TODAY)
+    recheck = next(a for a in acts if a["id"] == "recheck")
+    assert recheck["why"] == "2 ask-by or open-question dates passed; the shortlist is 60 days old"
+    assert recheck["skill"] == "careerbrew-company-shortlist"
+    _switch("2026-12-05", {**SWITCH, "weeks": _weeks(3, "2026-12-07")})  # a fresh file, every date ahead
+    assert "recheck" not in [a["id"] for a in center.build(TODAY)["next"]]

@@ -252,10 +252,12 @@ dependencies = [
 name = "careerbrew-exercises"
 version = "0.1.0"
 dependencies = [
+ "hashlink",
  "libc",
  "regex",
  "serde_json",
  "tempfile",
+ "yaml-rust2",
 ]
 
 [[package]]
@@ -516,11 +518,13 @@ name = "careerbrew-web"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "careerbrew-learn",
  "careerbrew-memory",
  "careerbrew-policy",
  "careerbrew-projects",
  "careerbrew-purevec",
  "careerbrew-reports",
+ "careerbrew-tutor",
  "careerbrew-vault",
  "chrono",
  "chrono-tz",

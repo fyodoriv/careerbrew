@@ -937,14 +937,25 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
 - **Gate:** 100% of pilot CLI contracts agree; 0 action-registry discrepancies;
   the pilot runs with Python unavailable.
 - **Progress:**
-  - The registry exists. `scripts/gen-registry.py` walks the argparse tree
-    (still the source until `rust-26`) and writes one committed file,
+  - To add a web-only action, add its dotted name to `WEB_ACTIONS` in
+    `src/careerbrew/actions.py`. Supply a `WebAction` with a standalone
+    `argparse.ArgumentParser` for the form fields and a handler that takes
+    its parsed namespace, prints output, and returns an integer exit code.
+    Set `confirm` to a description of the effect when confirmation is needed.
+    Run `uv run python scripts/gen-registry.py`. The catalog row contains
+    `route`. POST JSON such as `{"values":{"count":2}}` to that route on the
+    authenticated local web app. Include `"confirm": true` after approval
+    when required. The handler must produce output suitable for agents. In
+    the feature’s Playwright story, POST to the literal route with
+    `await page.request.post(...)` so the action coverage check can find it.
+  - `scripts/gen-registry.py` combines CLI leaves and web-only declarations
+    and writes one committed file,
     `crates/cbcli/registry/registry.json`: `meta` (Python minor version, help
     width, row count), `notes` (the terminal-only, confirm, yes-from-confirm and
     agent-note maps), `rows` (the exact `careerbrew actions --json` rows) and
     `help` (each parser path's `--help` text, rendered at a pinned 80 columns
     on the pinned Python). It also writes `config/native-routes.txt`, one
-    `<action> <python|native>` line per action, all `python` today; a
+    `<action> <python|native>` line per CLI action; a
     regeneration keeps each existing route.
   - `actions.catalog()` reads that file, so `careerbrew actions`, the web app's
     Actions view and `actions.run()` read one list, and the catalog builds no
@@ -1053,6 +1064,29 @@ binary cannot find the repo on its own, so the console script passes it in
 `<repo>/private`, as Python does. `~` and `~/...` expand from `HOME`, as
 Python's `expanduser` does. An empty `CAREERBREW_HOME`, `~user`, or no repo
 value exits 64, so Python runs and keeps its own behavior.
+
+#### Catalog successors
+
+After editing the CLI, regenerate its registry with `uv run python scripts/gen-registry.py`.
+Run `uv run python scripts/catalog-successor.py <name>` with a new lowercase name such as
+`review-help-v17`. Review and commit the two JSON fixtures and `catalog-chain.in`.
+The first entry pins the current action and HTTP files, action count and Python source count.
+When only Python files change, update the first entry's last number to the count from
+`git ls-files 'src/careerbrew/*.py' | wc -l` if it changed. Keep the historical counts.
+Older entries keep their byte pins. Only HTTP cases 0 and 4 receive new response bodies and lengths.
+Add a feature test for the intended action changes.
+
+If another catalog change reaches main first, commit your branch work and run:
+
+```sh
+git fetch origin main
+uv run python scripts/catalog-successor.py --rebase
+```
+
+The command starts a merge from the fetched main and leaves it open for review.
+If feature files conflict, resolve the source edits, regenerate the registry and stage those resolutions.
+Leave the catalog chain conflicted, then rerun the same command. It rebuilds and stages only the branch's
+reference pair and the merged chain. Review the staged changes before committing the merge.
 
 ### rust-04: Port privacy, policy and approval enforcement
 
@@ -3035,6 +3069,65 @@ lock followed by the feed lock. Missing locks, unsupported records and
 stale decisions that may need resolution go to Python. This slice leaves
 promise writes, production routing and retirement decisions unchanged.
 
+#### Native promise add (#291, 2026-12-15)
+
+- **Hypothesis**: The native `work promise add` can write the new promise
+  record itself, as `promises.add` and `projects.add_promise` do. At
+  912014984 it serves only the errors and refuses every valid add (4 of 4
+  valid cases in `step_rust16.rs` refuse).
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust16`
+  on hosted CI. Compare stdout, exit code, event rows, the file list and the
+  saved `work/projects.yaml` with Python, direct and through the console
+  script. Mask only the new random `incarnation_id`.
+- **Success**: All 30 runs match: 9 add forms with existing records, and 7
+  forms in each of 3 more homes (empty, a second add of the same text in one
+  second, a non-UTC zone). Each new identity is a fresh uuid4, and existing
+  records keep theirs.
+- **Pivot**: At 1 mismatch, send that form back to Python and fix the record
+  builder.
+- **Anchor**: [Python `promises.add` and `projects.add_promise` (2026)](../src/careerbrew/work/promises.py#L206-L224).
+
+The native handler serves adds in a plaintext data folder whose
+`work/projects.yaml` is what `safe_dump` writes back. Any due day must be a
+plain `YYYY-MM-DD`. It takes the project-file lock, reads the file again
+under it, then picks the name. Python picks the name from a read before the
+lock. Python's `add_promise` then refuses a name another writer took in
+between. Reading under the lock leaves no such gap. Other due forms
+(`20261123`, a week day), sealed folders and files in another shape still go
+to Python.
+
+#### Sent promise histories (#291, 2026-12-15)
+
+- **Hypothesis**: Replacing the one-bullet fixture writer with a project transaction preserves every prose promise and its receipt across edits and replays. At `b22bfec81` the component covers 0 of the 2 PM outcome fixtures. Its five-case Python baseline over 30 runs on macOS arm64 had CPU p95 825396 µs and peak RSS 81723392 bytes.
+- **Measurement**: Run `heavy-run --exclusive cargo xtask migration baseline --step rust-17`, `heavy-run cargo xtask migration verify --step rust-17`, `heavy-run --exclusive cargo xtask migration measure --step rust-17 --pairs 30` and `cargo xtask migration decide --step rust-17` on the expanded workload. Compare project records after validating random identities and binding observation revisions to the exact saved day. Count replay writes.
+- **Success**: Both fixtures agree with Python for 100% of cases with 0 duplicate records, idle writes or privacy violations. Paired CPU p95 and peak RSS must each stay within 1.10 times Python in both regimes.
+- **Pivot**: At 1 mismatch, unintended write or leak, or either ratio above 1.10, hold activation and revise the transaction.
+- **Anchor**: [Sent promise observations and replay rules (2026)](../src/careerbrew/day/pm_promises.py#L256-L336) and [project sync (2026)](../src/careerbrew/work/projects.py#L817-L862).
+
+The component reads the configured workweek for each invocation. It takes
+the project lock under the sent-day lock and saves only changed records.
+The new differential phase compares ten synthetic histories, including
+an edit and reversal, a manual closure and a skipped workday. This writer
+accepts ASCII prose in a promise-only store. Links, project matching and
+other text stay outside its measured scope. No CLI dispatch changes.
+
+**Additional prediction before the decision and handoff cases.** Both
+actionable states (done and moved) should match Python after acceptance,
+with zero successful replays or accepts after a source edit. Both handoff
+views should agree on every item with zero live text in the restricted
+view. Use the same measurement and hold on any mismatch. Compare the
+decision revision against the saved binding before masking the random
+value. See [acceptance (2026)](../src/careerbrew/work/projects.py#L965-L984)
+and [live handoffs (2026)](../src/careerbrew/day/handoff.py#L123-L130).
+
+The synthetic component now applies confirmed done and moved decisions.
+It holds the sent-day and feed locks while it checks the receipt and
+takes the project lock. It checks the proposal again against the current
+project before saving. The handoff removes manual duplicates by tracked
+link, including closed promises. The restricted view omits live text.
+The CLI still requires the existing owner confirmation. Resolution of
+stale decisions and activation of the full writer remain separate work.
+
 ### rust-18: Port evidence, promotion, standup and work profiles
 
 - **Depends on:** `rust-09`, `rust-11`, `rust-17`.
@@ -3119,8 +3212,8 @@ records. This does not retire Python or change the route list.
   - Port strategy, interview loops and prep gates. Job platform adapters,
     criteria, Want scores and LinkedIn alerts left careerbrew on 2026-12-03:
     career-ops scans, filters and scores jobs now (`docs/career-ops.md`).
-  - `rust-20` first extracts the native gap-queue provider that `jobs.strategy`
-    reads from `tutor.engine`. The rest of the teacher stays for `rust-21`.
+  - `jobs.strategy` reads no skill-gap queue since PR #553 (issue 706), so it
+    needs no `tutor.engine` provider. The teacher stays for `rust-21`.
   - Keep the corporate-role blocks, source terms and public-only research.
 - **Inputs:** `src/careerbrew/jobs/`, `interview.py`, `prep.py`, `research.py`;
   the job-board fixtures (owner map).
@@ -3158,9 +3251,9 @@ records. This does not retire Python or change the route list.
 - **Change:**
   - Port scheduling with a maintained FSRS library checked against the current
     vectors, card grading, public deck checks and Notion import.
-  - Also port the shared `tutor.engine` gap-queue and provider primitives and
-    the mistake-record helpers that `jobs.strategy` and exercise submission
-    need, before their consumers. Leave the teacher orchestration to `rust-21`.
+  - Also port the shared `tutor.engine` provider primitives and the
+    mistake-record helpers that exercise submission needs, before their
+    consumers. Leave the teacher orchestration to `rust-21`.
   - Keep private and public cards apart, learning timestamps, and import idempotence.
 - **Inputs:** `src/careerbrew/tutor/cards.py`, `public.py`, `notion_import.py`,
   `tutor/engine.py` (shared providers), `tutor/mistakes.py` (record helpers);
@@ -3413,6 +3506,40 @@ records. This does not retire Python or change the route list.
   `RuntimeError`, so error classes are not compared. Since an oracle error
   stub refuses verify, any native case error is a mismatch, and no case can
   pass on a matching error class.
+- **Native references, slice 1 (2026-12-14, issue #297):** the 9
+  "arrays and hashing" exercises (001 to 009) get Rust reference solutions
+  and scaling generators in `crates/exercises/src/reference.rs`. The new bin
+  `exercise-reference-runner` speaks the learner-harness protocol, runs only
+  those references (`code` is `reference`, or `wrong-class` for the planted
+  O(n^2) `contains_duplicate`), and starts no other program. The runner core
+  validates each exercise from its real YAML file with this runner as its
+  language: every test, the comparison mode, and the scaling decision at the
+  YAML sizes. Design tests (`ops`) are not ported yet. Component only: the
+  `exercises` gate step and `exercises check` still run Python.
+  - **Hypothesis:** 9/9 native references pass their exercise content check
+    with no Python process, and the planted wrong-class control is rejected
+    on growth while it passes every test.
+  - **Measurement:** `cargo test -p careerbrew-exercises --test references`
+    (hosted `rust-test`).
+  - **Success:** 9/9 validate with no problem; the wrong-class control gets
+    exactly one complexity problem; learner code and unknown functions are
+    refused.
+  - **Pivot:** a reference that cannot pass without changing its YAML file
+    stays on Python, and its exercise moves to a later slice.
+- **Native references, slice 2 (#297, 2026-12-15).** At `b22bfec81`,
+  9 of 151 references run natively and 0 of 9 design exercises can run.
+  This component covers exercises 001–027 and every design exercise.
+  - **Hypothesis**: a new object per operation sequence and typed Rust
+    generators let the native runner validate 35 references without Python.
+  - **Measurement**: `cargo test -p careerbrew-exercises --test references`
+    on hosted CI. Use the original YAML tests, comparison modes and scale
+    sizes. Compare decisions, not raw CPU times.
+  - **Success**: 199/199 functional cases pass, 0 rejections in 10 fresh
+    batches with 8 workers and 2/2 slower controls rejected on growth.
+  - **Pivot**: 1 wrong verdict or sandbox violation blocks rollout.
+    Keep the existing gate and measure the full closure before dispatch.
+  - **Anchor**: Kalibera and Jones (2013), [Rigorous Benchmarking in
+    Reasonable Time](https://doi.org/10.1145/2464157.2464160).
 
 ### rust-23: Port local voice, model routes and judge adapters
 
@@ -4111,6 +4238,39 @@ letter at or above U+0530 whose lowercase form Rust may write another way.
 Parity cases: `crates/cbcli/tests/step_rust28absorb.rs` and
 `crates/cbcli/tests/step_rust28ework.rs`.
 
+**rust-29n projects rest (2026-12-03, #452,
+`crates/cbcli/src/steps/rust29n_import.rs`, `rust29n_absorb.rs`):**
+`work project import` now also reads a file inside the data root (through
+the vault store, sealed or not, with no newline change), any extension
+(only `.json` reads as JSON), universal newlines outside the root, JSON
+floats, big integers and objects (Python's `str()` and `repr()`, objects in
+file order), keys that meet after lowercasing, any ignored column name,
+values PyYAML escapes, and cased letters of the scripts whose case pairs
+were set by Unicode 14.0 (`lower_same`). `work project absorb` strips the
+ref as `research.detect` does and prints its `ReadError` line.
+Import and absorb no longer refuse a home with redaction inputs (the
+example `profile.yaml` that `careerbrew init` writes, a
+`sensitive-terms.txt`, an installed plugin's terms): every printed line goes
+through `privacy.redact` with the terms `machine_facts::sensitive_terms`
+reads, as Python's `say` does. Absorb with a plugin installed reads the
+merged plugin policy; when it allows business reading, the run counts as a
+terminal run. Only a terms source the port cannot read still refuses.
+`machine new-user` with no email prints Python's `ValueError` line, after
+the `--plugin` install. Still Python (exit 64): a Google Sheets link (no
+HTTPS client in the native build), non-ASCII text inside a printed
+`repr`, a lone surrogate; for absorb, bracketed or `%` hosts, `~user`
+paths, saved sources `normalize_sources` would rewrite, and a terminal run
+that reads a source; for `work linkedin`, `--pack`, a `--max` below 0 (the
+shared argv parser refuses a negative value), odd zone, clock or event
+version, and errors before the model step; for `machine new-user`, a git
+URL, two or more plugins, `settings_defaults` past the ladder and level,
+multi-key `connector_defaults`, unusual profile or connectors shapes, and
+a folder in `out/reports`. Parity cases:
+`crates/cbcli/tests/step_rust28ework.rs` and
+`crates/cbcli/tests/step_rust28b_newuser.rs`.
+The sealed import case checks the encryption marker and compares the
+decrypted project records after masking each generated identity.
+
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
 
 **rust-28e2 (`crates/cbcli/src/steps/rust28e2.rs`):** `day.sessions-page` (US-115) routes native, in all three forms: the host session list on stdin, `--save-url` and `--show-url`. It ports `daypage.parse` (every error message), `daypage.build` over `careerbrew_workday`'s session listing and open questions, `runs.day_sessions`, and the run page writer (`report.render`, the summary JSON, `latest.*`, pruning and the `report.write` event). The console script reads a piped stdin before it starts the binary and hands the same bytes to Python on a refusal (`NATIVE_STDIN` in `cli.py`). It refuses (exit 64) a redaction input, a host document Python's `json` could read another way (a surrogate escape, a duplicate key, a raw or odd control character, a malformed number), a non-ASCII unknown key, a session or question value of an unexpected type, and a non-boolean `run_pages`. Parity cases: `crates/cbcli/tests/step_rust28e2.rs`.
@@ -4195,6 +4355,29 @@ git URL, two plugins, no email, an odd manifest, connectors or profile
 shape, and a folder in `out/reports` at the role change still run in
 Python. Tests: `crates/cbcli/tests/step_rust28a_checkup.rs` and
 `crates/cbcli/tests/step_rust28b_newuser.rs` (no Python on the native side).
+
+**rust-29a, redaction and company plugins (2026-12-03, #452).** `checkup`
+(online and `--offline`) and `work collect` now run in Rust in a home with
+a `profile.yaml`, a `sensitive-terms.txt` or installed plugins. The shared
+module `crates/setup/src/redaction.rs` reads `privacy.sensitive_terms()`,
+the plugins' terms (`machine.plugin_terms()`), `plugins.verify()`, a
+plugin's provided files and its business-read policy. Checkup scans the repo
+with the plugin terms, flags a changed plugin, counts a plugin ladder, and
+adds each plugin `checkup` step (skipped without `--allow-exec`). Rust runs
+those steps last, as Python does. It decides every hand-over before the
+first step starts; after that it never hands over, so no plugin command runs
+twice. A step that prints text that is not UTF-8 ends the run as Python's
+`UnicodeDecodeError` does (`error: ...`, one `cli.error` row, exit 2). A
+page write that fails after a step ran ends with `error: ...` and exit 1
+(Python prints a traceback there). `work collect` reads plugin
+`evidence_sources` files after the user's sources, with the plugin's
+origin, and follows the plugins' `agent_may_read_business` policy. Still in
+Python: a plugin evidence source in the online checkup, a plugin step whose
+command is not found, a plugin step to run when stdout is not UTF-8, plugin
+resource folders, a sealed home with no key file, and the plugin wiring of
+`day start` and `absorb`. Tests: `crates/cbcli/tests/step_rust29a.rs` (no
+Python on the native side; sealed homes, a `.DS_Store` beside the plugin
+ladders, the business policy merge, and a step that must run once).
 
 **rust-28a3 (2026-12-01):** `serve` routes native as a hand-over too.
 `server.start_background` records the pid of the `careerbrew serve` process
@@ -4317,6 +4500,32 @@ answered by the Python handler: `/api/work`, `/api/standup`, `/api/review`,
 `/api/focus`, `/api/feed/asks` with feed events, and `/api/indie` with a
 live bet or a goal.
 
+**rust-29e, tutor views (2026-12-03, #452):** the native web front now
+answers seven tutor GET routes and one control itself
+(`crates/web/src/tutor_views.rs`): `/api/mistakes`, `/api/goals`,
+`/api/exercises`, `/api/library`, `/api/library/<page>`, `/api/cards` (the
+queue of 30 and the stats, over the owner's decks and the public deck in
+`knowledge/cards/`) and `/api/teach/improvements`, and
+`POST /api/explanations/<id>/flag`. Output keeps Python's key order and
+float `repr`. The parsed public deck and exercise catalog stay in a
+process-scope cache keyed by path, size and modification time. A shape it
+cannot read the Python way forwards to the Python handler: a map with a key
+twice or a key that is not text, a YAML date, a field of another type, a
+stamp that is not `YYYY-MM-DDTHH:MM:SS[.ffffff]+HH:MM`, an FSRS state the
+`careerbrew_tutor` parser refuses, a hidden or non-file `*.yaml` entry, a
+Notion page file that is not a plain relative name, and an interview goal
+that names a company (its focus reads the company's loop). Still answered
+by the Python handler: `GET /api/teach` (the step timer and the next-step
+seams), `GET /api/drill` (FSRS mastery of every drill item),
+`POST /api/cards/<id>/review` (py-fsrs fuzzes intervals with `random()`),
+`POST /api/teach/complete` (runs learner code) and `POST /api/goals` (it
+re-plans the day). Cases: `mistakes-*`, `goals-*`, `exercises-catalog`,
+`library-*`, `teach-improvements-*`, `cards-*` and `explanations-flag-*` in
+`tests/fixtures/web/rust25-cases.json`, checked with no Python at all in
+`test_tutor_views_answer_like_python_with_no_python_at_all`, with their
+`web.view` and `web.act` rows. `forward-goals` now holds an interview goal
+with a company, so it still reaches the Python handler.
+
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
 `native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
 `crates/cbcli/tests/step_rust28c_policy.rs`). `connect` runs the shared
@@ -4416,6 +4625,17 @@ labels), an agentbrew state file it could read otherwise, and text output
 with a redaction input. `day.start` stays in the narrow row: the plain day
 start (the plan, the shell preflight, the sign-in probe and the morning
 handoff) and `--fix` still run in Python.
+
+**`day.start --update-only` refresh stamp (2026-12-13, #477).** A successful
+refresh writes the encrypted `work/update-success.json` (Unix seconds from the shared calendar clock,
+checkout heads, and agent client roots) under an exclusive lock on the data
+root. Both Python and `rust28b_start.rs` skip fetches and repairs when the
+stamp is under 30 minutes old and every checkout is still clean and at the
+recorded head (`--force` refreshes anyway; `--force` without `--update-only`
+is refused with exit 2). The launcher routes every `--update-only` and
+`--force` call to Python so all callers share one stamp owner. Adding
+`--force` to `day.start` makes `actions-reference-refresh-v21.json` and
+`http-reference-refresh-v21.json` the successor to merge-train-v20 (276 actions).
 
 **rust-28b, `day.start --fix` (2026-12-02, #452).** The GitHub connector
 repair now runs in Rust when it changes nothing
@@ -5661,11 +5881,11 @@ row stays, but it means the **dispatcher**, not the handlers:
   - `xtask/tests/fixtures/capture/` (2): `data_driver.py`, `http_driver.py`
   - `xtask/tests/fixtures/capture/observer/` (1): `sitecustomize.py`
   - `xtask/tests/fixtures/linux-observer/` (4): `child.py`, `export.py`, `parent.py`, `supervisor.py`
-- **rust-27b, developer scripts, hooks and installers** (39 files):
+- **rust-27b, developer scripts, hooks and installers** (40 files):
   - `./` (2): `INSTALL.md`, `lefthook.yml`
   - `hooks/lefthook/pre-push/` (1): `privacy.sh`
   - `hooks/` (2): `pre-commit`, `pre-push`
-  - `scripts/` (34): `api-timing.py`, `batch-gate.sh`, `benchmark-day-start-discovery.py`, `browser-test-receipts.py`, `check-activation-anchors.py`, `check-card-code.py`, `check-deployed-commands.py`, `check-docs.sh`, `check-sources.py`, `check-stories.py`, `check.sh`, `checkup.sh`, `doctor.sh`, `e2e.sh`, `import-research.py`, `input-key.sh`, `install-launcher.sh`, `install.sh`, `leak-check.sh`, `learnings-table.py`, `metrics.sh`, `migrate-history.sh`, `open-prs.sh`, `open-work.sh`, `pm-sent-coverage.py`, `proof.py`, `public-readiness.py`, `public-readiness.sh`, `report-html.sh`, `rust-readiness.sh`, `setup.sh`, `tests_affected.py`, `verify-push-context.py`, `visual-pictures.sh`
+  - `scripts/` (35): `api-timing.py`, `batch-gate.sh`, `benchmark-day-start-discovery.py`, `browser-test-receipts.py`, `check-activation-anchors.py`, `check-card-code.py`, `check-deployed-commands.py`, `check-docs.sh`, `check-sources.py`, `check-stories.py`, `check.sh`, `checkup.sh`, `ci-minutes.py`, `doctor.sh`, `e2e.sh`, `import-research.py`, `input-key.sh`, `install-launcher.sh`, `install.sh`, `leak-check.sh`, `learnings-table.py`, `metrics.sh`, `migrate-history.sh`, `open-prs.sh`, `open-work.sh`, `pm-sent-coverage.py`, `proof.py`, `public-readiness.py`, `public-readiness.sh`, `report-html.sh`, `rust-readiness.sh`, `setup.sh`, `tests_affected.py`, `verify-push-context.py`, `visual-pictures.sh`
 - **rust-27c, e2e stories** (114 files):
   - `tests/e2e/` (110): `fake-judge.py`, `lib.sh`, `live_health_seed.py`, `us-01-setup.sh`, `us-04-strategy.sh`, `us-05-drill.sh`, `us-06-progress-chart.sh`, `us-07-evidence.sh`, `us-08-backup.sh`, `us-09-promo.sh`, `us-10-plan.sh`, `us-100-work-day-truth.sh`, `us-101-live-listening.sh`, `us-102-work-day-start.sh`, `us-103-work-day-watch.sh`, `us-104-question-records.sh`, `us-105-work-day-timing.sh`, `us-106-end-of-day.sh`, `us-107-project-sessions.sh`, `us-11-review.sh`, `us-110-pm-promise-outcomes.sh`, `us-12-plugin.sh`, `us-13-privacy.sh`, `us-14-connectors.sh`, `us-15-machines-sync.sh`, `us-16-linkedin.sh`, `us-17-interview.sh`, `us-18-prep.sh`, `us-21-mail.sh`, `us-22-plugin-new.sh`, `us-23-day-watch.sh`, `us-24-day-next.sh`, `us-25-day-plan.sh`, `us-26-sources.sh`, `us-27-stories-skills.sh`, `us-28-ladder-import.sh`, `us-29-second-person.sh`, `us-30-hot-reload.sh`, `us-31-changes.sh`, `us-32-research.sh`, `us-33-patterns.sh`, `us-34-skill-practice.sh`, `us-35-web-app.sh`, `us-36-plan-ahead.sh`, `us-37-web-api.sh`, `us-38-notion-import.sh`, `us-39-flashcards.sh`, `us-40-corporate-rehearsal.sh`, `us-41-focus-dashboard.sh`, `us-42-connect.sh`, `us-43-data-show.sh`, `us-43-encryption-at-rest.sh`, `us-44-public-study-deck.sh`, `us-45-teacher.sh`, `us-46-exercises.sh`, `us-47-goals.sh`, `us-48-job-choice.sh`, `us-49-mistakes.sh`, `us-50-work-projects.sh`, `us-51-project-research.sh`, `us-52-daily-log.sh`, `us-53-actions-and-slack.sh`, `us-54-metrics-share.sh`, `us-55-second-user.sh`, `us-55-split-plugin-evidence.sh`, `us-56-project-explain.sh`, `us-57-voice-practice.sh`, `us-58-action-feedback.sh`, `us-59-pm-update.sh`, `us-60-project-import.sh`, `us-61-work-feed.sh`, `us-62-notifications.sh`, `us-63-today-open-asks.sh`, `us-64-fast-views.sh`, `us-65-standup-report.sh`, `us-66-llm-evals.sh`, `us-67-run-pages.sh`, `us-68-project-memory-sync.sh`, `us-69-project-push.sh`, `us-70-task-links.sh`, `us-71-web-sign-in.sh`, `us-72-every-control.sh`, `us-73-page-order-and-paging.sh`, `us-74-inbox-for-new-users.sh`, `us-75-visual-stories.sh`, `us-76-comfort-budget.sh`, `us-77-project-watch.sh`, `us-78-team-feed.sh`, `us-79-repo-health.sh`, `us-80-learn-project.sh`, `us-81-outlook-sign-in.sh`, `us-82-active-now.sh`, `us-83-learn-replay-tour.sh`, `us-84-decision-signals.sh`, `us-85-handoff.sh`, `us-86-time-saved.sh`, `us-87-impact.sh`, `us-88-ladder-grade.sh`, `us-89-field-telemetry.sh`, `us-90-review-ask.sh`, `us-91-agent-activity.sh`, `us-93-prep-readiness.sh`, `us-94-work-day.sh`, `us-95-standup-proofs.sh`, `us-96-work-day-stages.sh`, `us-97-live-feed.sh`, `us-98-reply-drafts.sh`, `us-99-promises.sh`, `web-seed-and-serve.sh`, `web_seed.py`
 - **rust-27d, evals** (39 files):

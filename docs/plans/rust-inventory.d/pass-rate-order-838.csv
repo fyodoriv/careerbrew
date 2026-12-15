@@ -1,0 +1,1 @@
+tests/unit/test_issue_838.py,port,rust-27,Port the pass-rate order assertions with the job strategy

@@ -658,7 +658,7 @@ fn drill_answer_matches_python() {
             "answer",
             "arrays-two-pointers-1",
             "--met",
-            "zz,clarify,aa,zz",
+            "zz, clarify, aa,zz",
         ],
         true,
         "drill.answer unknown criteria",
@@ -811,8 +811,20 @@ fn drill_speak_converts_and_discards_audio() {
     let mut home = prepare_setup(&Setup {
         id: "drill-speak-whisper",
         cli: &[],
-        files: &[PLAIN, ("settings.yaml", "stt_model: 'model with spaces'\n")],
+        files: &[
+            PLAIN,
+            ("settings.yaml", "stt_model: '~/model with spaces'\n"),
+        ],
     });
+    std::fs::write(
+        home._dir
+            .path()
+            .join("snap")
+            .join("home")
+            .join("model with spaces"),
+        b"synthetic",
+    )
+    .unwrap();
     common::fake_tools(
         &mut home,
         &[
@@ -823,7 +835,7 @@ printf synthetic > "${10}""#,
             ),
             (
                 "whisper-cli",
-                r#"[ "$1 $2 $3" = "-nt -np -m" ] && [ "$4" = "model with spaces" ] && [ "$5" = "-f" ] && [ "$(cat "$6")" = synthetic ] || exit 3
+                r#"[ "$1 $2 $3" = "-nt -np -m" ] && [ "$4" = "$HOME/model with spaces" ] && [ "$5" = "-f" ] && [ "$(cat "$6")" = synthetic ] || exit 3
 printf '[00:01] The situation was ephemeralcanary\n'"#,
             ),
         ],

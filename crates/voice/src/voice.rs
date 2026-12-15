@@ -163,18 +163,25 @@ pub fn stt_command() -> Result<String> {
     if !command.is_empty() {
         return Ok(command);
     }
-    Ok(whisper_command(&setting("stt_model")?))
+    whisper_command(&setting("stt_model")?)
 }
 
-pub fn whisper_command(model: &str) -> String {
-    if !model.is_empty() && which("whisper-cli").is_some() {
-        let expanded = crate::pure_path(&crate::expand_user(model).to_string_lossy());
-        return format!(
-            "whisper-cli -nt -np -m {} -f {{audio}}",
-            shlex::quote(&expanded)
-        );
+pub fn whisper_command(model: &str) -> Result<String> {
+    if model.is_empty() {
+        return Ok(String::new());
     }
-    String::new()
+    if which("whisper-cli").is_none() {
+        return Err(voice_error("whisper-cli is not on PATH. Install whisper.cpp (brew install whisper-cpp) or fix PATH."));
+    }
+    let path = crate::expand_user(model);
+    if !path.is_file() {
+        return Err(voice_error("stt_model must point to an existing model file. Run `careerbrew config set stt_model <file>`."));
+    }
+    let expanded = crate::pure_path(&path.to_string_lossy());
+    Ok(format!(
+        "whisper-cli -nt -np -m {} -f {{audio}}",
+        shlex::quote(&expanded)
+    ))
 }
 
 struct Ran {

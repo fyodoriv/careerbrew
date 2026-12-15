@@ -23,13 +23,16 @@ It is job-hunt data at `/api/jobs/search`, so the web app refuses it on a corpor
 
 from __future__ import annotations
 
+import argparse
+import functools
 import json
 import math
 import re
+import shlex
 from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from .. import calendar, goals, paths, store
 from . import career_ops, search, strategy
@@ -53,7 +56,8 @@ TIER_ORDER = {"dream": 0, "target": 1, "practice": 2}
 SWITCH_GLOB = "job-switch-*.json"
 SWITCH_NAME = re.compile(r"job-switch-(\d{4}-\d{2}-\d{2})\.json")
 FIT_PARTS = ("pay", "ai", "dev", "world", "remote")  # goal-fit points, 0 to 2 each, out of 10
-CANADA = ("yes", "region", "ask", "no")  # can the owner work remote from their country: named, a region that holds it, unknown, no
+RANKED = ("yes", "region")  # the rows the shortlist ranks; each needs an https proof page
+CANADA = (*RANKED, "ask", "no")  # can the owner work remote from their country: named, a region that holds it, unknown, no
 TEXT_MAX = 600
 
 
@@ -130,13 +134,22 @@ def timeline(start: date | None, s: dict[str, float], today: date) -> list[dict[
     return out
 
 
-def _target(today: date) -> dict[str, Any]:
+def _plan_end(sw: dict[str, Any] | None) -> date | None:
+    """The last day of the plan the owner follows (issue 825): the job-switch file's study plan when it has weeks
+    (its last week's Sunday), else the generic week plan from `jobs plan`."""
+    if sw and sw["weeks"]:
+        last = _day(sw["weeks"][-1]["date"])
+        return last + timedelta(days=6) if last else None
+    plan = search.plan() or {}
+    return _day((plan.get("weeks") or [{}])[-1].get("to")) if plan.get("weeks") else None
+
+
+def _target(today: date, sw: dict[str, Any] | None = None) -> dict[str, Any]:
     s, problems = target_settings()
     goal = target_goal(today)
     start = _day(goal.get("date")) if goal else None
     milestones = timeline(start, s, today)
-    plan = search.plan() or {}
-    plan_end = _day((plan.get("weeks") or [{}])[-1].get("to")) if plan.get("weeks") else None
+    plan_end = _plan_end(sw)
     offer_by = next((_day(m["date"]) for m in milestones if m["id"] == "offer"), None)
     late_days = (plan_end - offer_by).days if plan_end and offer_by else None
     return {
@@ -321,6 +334,9 @@ def _fit(v: Any) -> dict[str, int] | None:
     return out
 
 
+# A company that misses one of the owner's must-haves stays on the list but ranks below every company that meets them all:
+# "post" (no matching post open today), then "pay" (posted pay below the floor) last.
+MISSES = ("post", "pay")
 TEXT_KEYS = ("role", "fit_note", "where_remote", "canada_label", "canada_note", "evidence", "when", "pay", "rounds", "judge", "ai", "prep", "story", "next", "stage", "loop_source_kind")
 
 
@@ -335,7 +351,14 @@ def _company(row: Any, i: int, problems: list[str]) -> dict[str, Any] | None:
     out: dict[str, Any] = {"company": name, "fit": fit, "score": sum(fit.values()), "canada": canada, "pay_known": row.get("pay_known") is True}
     out |= {k: _text(row.get(k)) for k in TEXT_KEYS}
     out["canada_url"], out["loop_source"] = _link(row.get("canada_url")), _link(row.get("loop_source"))
+    if canada in RANKED and out["canada_url"] is None:  # a ranked row needs its proof page (issue 708)
+        problems.append(f"companies[{i}]: canada_url is missing or not an https link")
     out["post_date"], out["ask_by"], out["checked"] = (_iso(_day(row.get(k))) if row.get(k) else None for k in ("post_date", "ask_by", "checked"))
+    misses = row.get("misses", [])
+    if not isinstance(misses, list) or any(m not in MISSES for m in misses):
+        problems.append(f"companies[{i}]: misses is wrong")
+        misses = []
+    out["misses"] = [m for m in MISSES if m in misses]
     for k in CELL_KEYS:  # the table cell keeps about 15 words; the company card shows the whole text
         out[f"{k}_cell"] = _cell(out[k])
     return out
@@ -365,9 +388,13 @@ def _coverage(data: dict[str, Any], weeks: list[dict[str, Any]], problems: list[
     known = {w["week"] for w in weeks}
     out = []
     for key, name in LOOP_PARTS.items():
-        nums = v.get(key)
-        nums = [n for n in nums if _whole(n)] if isinstance(nums, list) else []
-        if not nums:
+        raw = v.get(key)
+        raw = raw if isinstance(raw, list) else []
+        for j, n in enumerate(raw):
+            if not _whole(n):
+                problems.append(f"loop_coverage.{key}: entry {j} is not a whole week number")
+        nums = [n for n in raw if _whole(n)]
+        if not raw:
             problems.append(f"loop_coverage: no week drills {name}")
         for n in nums:
             if n not in known:
@@ -404,8 +431,56 @@ MEASURE_KEYS = ("metric", "baseline", "target", "pivot", "command")
 PHASE_KEYS = ("weeks", "dates", "stage", "do", "check")
 
 
+def _command_problem(command: str) -> str | None:
+    """Why a measure's command cannot run, named without its text; None when careerbrew's own parser accepts it."""
+    try:
+        argv = shlex.split(command)
+    except ValueError:
+        argv = []
+    if len(argv) < 2 or argv[0] != "careerbrew":
+        return "the command is not a careerbrew command"
+    return None if _parses(tuple(argv[1:])) else "careerbrew does not know this command or one of its arguments"
+
+
+class _Refused(Exception):
+    pass
+
+
+def _refuse(*_a: Any, **_k: Any) -> NoReturn:
+    raise _Refused
+
+
+@functools.lru_cache(maxsize=1)
+def _parser() -> Any:
+    """The CLI parser, made silent: an error, --help or exit raises instead of printing or exiting."""
+    from ..cli import build_parser  # late: the CLI imports this module
+
+    root = build_parser()  # once per process: a build costs about 0.2 s of CPU
+    todo = [root]
+    while todo:  # this parser instance only; never the process's stdout or stderr, which the web app may capture
+        p = todo.pop()
+        p.error = p.exit = p.print_help = p.print_usage = _refuse  # type: ignore[method-assign]
+        todo += [sp for a in p._actions if isinstance(a, argparse._SubParsersAction) for sp in a.choices.values()]
+    return root
+
+
+@functools.lru_cache(maxsize=64)
+def _parses(argv: tuple[str, ...]) -> bool:
+    """Whether the CLI parser accepts argv; it only parses, it never runs the command."""
+    try:
+        args = _parser().parse_args(list(argv))
+    except (_Refused, SystemExit):  # an unknown command, a bad choice, or --help
+        return False
+    return getattr(args, "fn", None) is not None  # a group with no action under it is not a command
+
+
 def _whole(v: Any) -> bool:
     return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _hours_ok(v: Any) -> bool:
+    """A week's planned hours: a finite number above 0 (issue 829). Text, zero or a negative value is a plan problem."""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0
 
 
 def _week(row: Any, today: date) -> dict[str, Any] | None:
@@ -421,7 +496,7 @@ def _week(row: Any, today: date) -> dict[str, Any] | None:
         "main": _text(row.get("main")),
         "side": _text(row.get("side")),
         "check": _text(row.get("check")),
-        "hours": hours if isinstance(hours, (int, float)) and not isinstance(hours, bool) and math.isfinite(hours) else None,
+        "hours": hours if _hours_ok(hours) else None,
         "now": now,
     }
 
@@ -512,11 +587,13 @@ def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
             companies.append(c)
     for c in companies:
         out["counts"][c["canada"]] += 1
-    ranked = sorted((c for c in companies if c["canada"] in ("yes", "region")), key=lambda c: (-c["score"], -c["fit"]["pay"], -c["fit"]["ai"], c["company"].lower()))
+    ranked = sorted((c for c in companies if c["canada"] in RANKED), key=lambda c: ("pay" in c["misses"], "post" in c["misses"], -c["score"], -c["fit"]["pay"], -c["fit"]["ai"], c["company"].lower()))
     out["ranked"] = [{**c, "rank": i + 1} for i, c in enumerate(ranked)]
-    out["ask"] = sorted((c for c in companies if c["canada"] == "ask"), key=lambda c: (c["ask_by"] or "9999", c["company"].lower()))
+    out["ask"] = sorted(({**c, "overdue": bool(c["ask_by"] and c["ask_by"] < today.isoformat())} for c in companies if c["canada"] == "ask"), key=lambda c: (c["ask_by"] or "9999", c["company"].lower()))
     out["excluded"] = sorted((c for c in companies if c["canada"] == "no"), key=lambda c: c["company"].lower())
-    out["rule"] = "Goal fit = Pay + AI + Dev (developer tools) + World (helps the world or creativity) + Remote (remote-first), 0 to 2 points each; Pay 0? means pay is not posted. Ties: pay, then AI, then name."
+    out["rule"] = (
+        "Goal fit = Pay + AI + Dev (developer tools) + World (helps the world or creativity) + Remote (remote-first), 0 to 2 points each; Pay 0? means pay is not posted. A company with no matching post today ranks below the rest, and one whose posted pay is under your floor ranks last. Ties: pay, then AI, then name."
+    )
     plan_problems: list[str] = out["plan_problems"]
     weeks = []
     for i, r in enumerate(_list(data, "weeks")):
@@ -527,6 +604,8 @@ def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
             plan_problems.append(f"weeks[{i}]: week {w['week']} is listed twice")
         else:
             weeks.append(w)
+            if w["hours"] is None:  # named by place and field, never by value; the target then stays the default
+                plan_problems.append(f"weeks[{i}].hours: {'missing' if r.get('hours') is None else 'not a number of hours above 0'}")
             if cap is not None and w["hours"] is not None and w["hours"] > cap:
                 plan_problems.append(f"week {w['week']}: {w['hours']:g} h is over your limit of {cap:g} h a week")
     weeks.sort(key=lambda w: w["date"])
@@ -549,17 +628,18 @@ def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
         missing = [k for k in MEASURE_KEYS if not row[k]]
         if missing:
             plan_problems.append(f"measures[{i}]: {', '.join(missing)} missing")
-        elif not re.search(r"\d", row["pivot"]):
+        if row["pivot"] and not re.search(r"\d", row["pivot"]):
             plan_problems.append(f"measures[{i}]: the pivot has no number")
-        elif not row["command"].startswith("careerbrew "):
-            plan_problems.append(f"measures[{i}]: the command is not a careerbrew command")
+        if row["command"] and (why := _command_problem(row["command"])):  # checked apart from the pivot (issue 708)
+            plan_problems.append(f"measures[{i}]: {why}")
         out["measures"].append(row)
     for i, q in enumerate(_list(data, "open_questions")):
         text = _text(q.get("question")) if isinstance(q, dict) else ""
         if not text:
             plan_problems.append(f"open_questions[{i}]: question is missing")
             continue
-        out["open_questions"].append({"question": text, "next": _text(q.get("next")), "by": _iso(_day(q.get("by"))) if q.get("by") else None})
+        by = _iso(_day(q.get("by"))) if q.get("by") else None
+        out["open_questions"].append({"question": text, "next": _text(q.get("next")), "by": by, "overdue": bool(by and by < today.isoformat())})
     for i, r in enumerate(_list(data, "resources")):
         row = {k: _text(r.get(k)) for k in ("gap", "resource", "cost", "hours")} if isinstance(r, dict) else {}
         if not row.get("gap") or not row.get("resource"):
@@ -628,13 +708,28 @@ def _hours(data: dict[str, Any]) -> dict[str, Any]:
 # ---------- the next 3 actions ----------
 
 
-def _plan_step(today: date) -> dict[str, Any] | None:
+def _plan_step(today: date, sw: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    if sw and sw["weeks"]:  # the job-switch study plan is the plan: its week is the step (issue 825)
+        return None
     plan = search.plan() or {}
     for w in plan.get("weeks") or []:
         lo, hi = _day(w.get("from")), _day(w.get("to"))
         if lo and hi and lo <= today <= hi and w.get("steps"):
             return {"week": w.get("week"), "phase": w.get("phase"), **w["steps"][0]}
     return None
+
+
+def _recheck(sw: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Issue 831: a shortlist file STALE_DAYS old or more, or a passed Ask-first or open-question date, asks for a
+    re-check (the shortlist skill re-checks postings and sets re-check dates 7 days out)."""
+    if not sw or sw["date"] is None:
+        return None
+    overdue = sum(1 for c in sw["ask"] if c.get("overdue")) + sum(1 for q in sw["open_questions"] if q.get("overdue"))
+    old = (sw["days_old"] or 0) >= STALE_DAYS
+    if not overdue and not old:
+        return None
+    why = [f"{overdue} ask-by or open-question date{'' if overdue == 1 else 's'} passed" if overdue else "", f"the shortlist is {sw['days_old']} days old" if old else ""]
+    return {"id": "recheck", "do": "Re-check the shortlist: postings, ask-by dates and open questions", "why": "; ".join(x for x in why if x), "command": None, "link": None, "skill": "careerbrew-company-shortlist"}
 
 
 def next_actions(c: dict[str, Any], today: date) -> list[dict[str, Any]]:
@@ -675,6 +770,9 @@ def next_actions(c: dict[str, Any], today: date) -> list[dict[str, Any]]:
         out.append({"id": "study-week", "do": f"Study week {now['week']}: {now['main']}", "why": "; ".join(x for x in why if x), "command": None, "link": None})
     elif sw and sw["starts"] and sw["starts"] > today.isoformat():
         out.append({"id": "study-start", "do": "Get ready: your study plan starts soon", "why": sw["before_start"] or "the study plan below starts on this day", "command": None, "link": None, "date": sw["starts"]})
+    recheck = _recheck(sw)
+    if recheck:
+        out.append(recheck)
     due = next((m for m in t["milestones"] if m["state"] == "next" and m["days"] <= 14 and m["id"] != "start"), None)
     if due:
         out.append({"id": f"milestone-{due['id']}", "do": due["label"], "why": f"due in {due['days']} day(s) on the timeline", "command": None, "link": None, "date": due["date"]})
@@ -717,7 +815,7 @@ def next_actions(c: dict[str, Any], today: date) -> list[dict[str, Any]]:
             out.append({"id": "choose", "do": "Re-plan the season with the jobs you chose", "why": f"{c['picked']} chosen job(s) are not in the strategy yet", "command": "careerbrew jobs strategy", "link": None})
         else:
             out.append({"id": "choose", "do": "Choose your target companies and their tiers", "why": "the ranking shows only suggestions until you choose", "command": None, "link": "#/jobs"})
-    step = _plan_step(today)
+    step = _plan_step(today, sw)
     if step and hours["week"] < hours["plan"]:
         out.append({"id": "plan-step", "do": step["do"], "why": f"week {step['week']} ({step['phase']}): {hours['week']:g} of {hours['plan']:g} planned hours done", "command": step.get("command"), "link": None})
     if news_page is None or (news_page["days_old"] or 0) >= STALE_DAYS:
@@ -733,16 +831,17 @@ def build(today: date | None = None) -> dict[str, Any]:
     latest = _latest_stage(apps)
     plan = strategy.current()
     companies, chosen = _companies(plan, latest)
+    sw = switch(today, data["pace"]["cap"])
     out: dict[str, Any] = {
         "today": today.isoformat(),
-        "target": _target(today),
+        "target": _target(today, sw),
         "companies": companies,
         "companies_chosen": chosen,
         "picked": len(strategy.chosen()),
         "phase": plan.get("phase"),
         "openings": _openings(today, apps),
         "news": news(today),
-        "switch": switch(today, data["pace"]["cap"]),
+        "switch": sw,
         "pipeline": _pipeline(data, latest, today),
         "hours": _hours(data),
     }

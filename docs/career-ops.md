@@ -65,6 +65,37 @@ Code: `career_ops.applications`, `strategy.application_rows`,
 tracker exists, the native `jobs week --json` and `jobs metric` hand off to
 Python (rust-28f).
 
+A company uses its interview loop for the season only when it reached a
+screen or a later stage (issue 835). The rule is the same for the tracker and
+for `jobs log`:
+
+- **Rejected or Discarded before any interview** (a resume rejection, an
+  automatic rejection, a stale application): the application is closed. The
+  company stays in your tiers and in the suggestions, and the pass rates count
+  no loop for it.
+- **Rejected or Discarded after Responded, Assessment, Interview or Offer**:
+  the loop is spent. The company is hidden for 365 days from that last row,
+  and the pass rates count one loop.
+
+careerbrew reads the earlier stage from the status ledger, so set each stage
+through career-ops when it happens. A hand-edited row that goes straight to
+Rejected shows no interview, so it counts as closed, not as a loop. The rule
+reads rows by company, in date order: a rejection ends the newest interview
+stage of that company, unless an `applied` row came between them. One
+exception: the Notion import already sends a resume rejection to `applied`,
+so its `rejected` rows always count as a loop. Code: `strategy.used_companies`,
+`strategy.pass_rates`, `strategy.INTERVIEW_STAGES`. Tests:
+`tests/unit/test_issue_835.py`.
+
+The pass rates read each company's rows in date order, not file order, and
+take its tier from the newest row that sets one. A Notion import row (tier
+`history`) never replaces a tier you chose, so a re-import that writes older
+rows after yours keeps your practice loops (issue 838). The native
+`metrics weekly` follows the same rule. Code: `strategy._sets_tier`,
+`strategy.pass_rates`, `practice_pass_rate` in
+`crates/cbcli/src/steps/rust28e3.rs`. Tests: `tests/unit/test_issue_838.py`,
+`crates/cbcli/tests/step_rust28e3.rs`.
+
 ## Evaluation reports
 
 careerbrew reads the company and the role from each report's first heading,
@@ -243,7 +274,10 @@ career-ops checkout as its working folder (`careerbrew-career-ops` skill).
 
 1. **Choose.** `uv run careerbrew jobs choose <report number> <tier>` (tier:
    `practice`, `target` or `dream`), then `uv run careerbrew jobs strategy`.
-   careerbrew never chooses for you.
+   careerbrew never chooses for you. `jobs choose` refuses a report with no
+   score, a company that used its loop this season, and a number two reports
+   share (it names both files), since none of them would show in a tier
+   (issues 836, 837).
 2. **Tailor.** `uv run careerbrew ops mode pdf` tailors the CV to the report
    and writes the PDF. `uv run careerbrew ops mode cover` drafts a cover letter
    when the form asks for one.

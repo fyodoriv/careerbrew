@@ -281,6 +281,7 @@ def test_collect_reports_literal_token_reason(home, capsys):
 
 def test_strategy_skips_companies_whose_loop_is_used_and_folds_case(job_home):
     strategy.log_application("example shop", "target", "applied")
+    strategy.log_application("example shop", "target", "screen")
     strategy.log_application("example shop", "target", "rejected")
     plan = strategy.build()
     names = [r["company"].lower() for group in (plan["tiers"], plan["suggested"]) for rows in group.values() for r in rows]
