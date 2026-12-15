@@ -10,35 +10,42 @@ remote_policy:
 loop:
 - step: recruiter-screen
   notes: 'Third-party: 30 minutes, plus a second 30-minute recruiter call to prepare for the onsite.'
-  sources: &id001
-  - stripe-stripe-jobs-culture-how-we-operat
-  - stripe-stripe-jobs
+  sources:
   - interviewing-interviewing-io-stripe-inte
 - step: technical-phone-screen
   notes: 'Third-party: 1 hour in your own IDE or CoderPad; not standard LeetCode-style.'
-  sources: *id001
+  sources:
+  - interviewing-interviewing-io-stripe-inte
 - step: coding-onsite
   notes: 'Third-party: 1-hour practical coding focused on decisions and issues that affect client integrations.'
-  sources: *id001
+  sources:
+  - interviewing-interviewing-io-stripe-inte
 - step: coding-onsite
   notes: 'Third-party: ''Bug bash'' / bug squash, 1 hour finding bugs in given code. A methodical approach matters.'
-  sources: *id001
+  sources:
+  - interviewing-interviewing-io-stripe-inte
 - step: coding-onsite
   notes: 'Third-party: ''Integrations'', 1 hour using the Stripe API for merchant scenarios (below Staff). Staff and above present a written one-pager instead.'
-  sources: *id001
+  sources:
+  - interviewing-interviewing-io-stripe-inte
 - step: system-design
   notes: 'Third-party: 1 hour on scalability, reliability, and usability.'
-  sources: *id001
+  sources:
+  - interviewing-interviewing-io-stripe-inte
 - step: behavioral
   notes: 'Third-party: 1 hour with a hiring manager or ''Leveler'', often referencing Stripe''s operating principles.'
-  sources: *id001
+  sources:
+  - interviewing-interviewing-io-stripe-inte
 company_tips:
 - text: AI use in interviews is prohibited (third-party).
-  sources: *id001
+  sources:
+  - interviewing-interviewing-io-stripe-inte
 - text: Practice reading and debugging unfamiliar code and calling real APIs, not only LeetCode.
-  sources: *id001
+  sources:
+  - interviewing-interviewing-io-stripe-inte
 - text: Explain why you chose an approach. Reasoning and trade-offs are scored.
-  sources: *id001
+  sources:
+  - interviewing-interviewing-io-stripe-inte
 values_or_principles:
 - Users first
 - Create with craft and beauty
@@ -54,4 +61,7 @@ ai_policy:
   checked: '2026-10-18'
   sources:
   - greatfrontend-stripe-engineer-team-scree
-sources: *id001
+sources:
+- stripe-stripe-jobs-culture-how-we-operat
+- stripe-stripe-jobs
+- interviewing-interviewing-io-stripe-inte

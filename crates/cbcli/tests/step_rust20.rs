@@ -1623,3 +1623,14 @@ fn cards_grade_refuses_what_python_must_run() {
         "cards.grade terms",
     );
 }
+
+#[test]
+fn cards_grade_uses_configured_day_across_utc_midnight() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "grade-local",
+        cli: SEED,
+        files: &[PLAIN, ("settings.yaml", "timezone: Pacific/Kiritimati\n")],
+    });
+    first_grade_matches(&home, "again");
+}

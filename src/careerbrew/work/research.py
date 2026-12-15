@@ -46,6 +46,8 @@ class ReadError(RuntimeError):
 def github_item(ref: str) -> list[str] | None:
     """The owner/repo/item path for GitHub PR and issue links, else None."""
     u = urllib.parse.urlsplit(ref)
+    if u.path.startswith("/pages/"):
+        return None
     parts = [part for part in u.path.split("/") if part]
     if (u.hostname == "github.com" or (u.hostname or "").startswith("github.")) and len(parts) >= 4 and parts[2] in ("pull", "issues") and parts[3].isdigit():
         return parts[:4]
@@ -63,6 +65,8 @@ def detect(ref: str) -> tuple[str, str]:
         return "tracker", r
     if "://" in r:
         u = urllib.parse.urlsplit(r)
+        if u.path.startswith("/pages/"):
+            return "url", r
         if m := re.search(r"/browse/([A-Z][A-Z0-9]+-\d+)", u.path):
             return "tracker", m.group(1)
         host = u.hostname or ""

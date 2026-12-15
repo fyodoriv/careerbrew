@@ -854,7 +854,7 @@ export function InterviewsView({ company }: { company?: string }) {
           {(info) => info && (
             <div className="split">
               <Section title={`Interview loop: ${info.company}`}>
-                {!info.known && <p className="callout">No sourced loop yet; this is the shared default. Add one with the careerbrew-browser-research skill.</p>}
+                {!info.known && <p className="callout">No sourced loop yet; this is the shared default. Add one with the careerbrew-company-research skill.</p>}
                 {info.known && (info.uncovered ?? []).length > 0 && <p className="callout">Partial loop: the sources do not cover every round. Your study plan keeps the shared default's coding, system design or behavioral practice for the rounds they leave out.</p>}
                 {info.stale && <p className="callout callout-error">Process changed on {keepDates(info.stale.at)} ({info.stale.reason}). Re-read this loop before your interview.</p>}
                 <ol className="stepper">
@@ -1028,7 +1028,7 @@ export function WorkView() {
           </Section>
           <ActiveNow onChange={q.reload} />
           <AgentActivity />
-          <Section title="Projects" block="projects" action={<a className="small" href="#/actions/work.project.import">Import a sheet</a>}>
+          <Section title="Projects" block="projects" action={<span className="buttons"><a className="small" href="#/work/projects">Active &amp; inactive</a> <a className="small" href="#/actions/work.project.import">Import a sheet</a></span>}>
             {d.projects?.length ? (
               <Paged id="projects" rows={d.projects} size={PAGE_SIZE.projects} noun="projects">
               {(rows) => <ol className="rows">{rows.map((p) => (
@@ -1190,7 +1190,7 @@ export function PracticeView() {
     setErr(null);
     try {
       const r = await api.reviewCard(card.id, rating, Math.round((Date.now() - started) / 1000));
-      setNote(r.review.leech ? "That card is a leech: it is suspended until you rewrite it." : `Next review ${friendlyDay(r.review.due.slice(0, 10))}.`);
+      setNote(r.review.leech ? "That card is a leech: it is suspended until you rewrite it." : `Next review ${friendlyDay(localDate(r.review.due))}.`);
       setShown(false);
       setStarted(Date.now());
       setTick((t) => t + 1);
