@@ -397,7 +397,7 @@ Before retiring a job-search path, compare the S16 inventory in
 [agentbrew](https://github.com/fyodoriv/agentbrew/blob/main/revamp/data/job-search-features.txt)
 with `careerbrew jobs --help` and `careerbrew ops --help`. Try each feature
 with synthetic data at the proposed pin. Keep the existing path for any gap.
-A mapped mode alone does not prove that a workflow still works.
+Record each result in the [job-search parity record](job-search-parity.md).
 
 - Story: US-126 in `docs/user-stories.md`; e2e `tests/e2e/us-126-career-ops.sh`.
 - Skill: `skills/careerbrew-career-ops`; eval `evals/cases/034-career-ops.yaml`.
