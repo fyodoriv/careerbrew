@@ -1054,6 +1054,29 @@ binary cannot find the repo on its own, so the console script passes it in
 Python's `expanduser` does. An empty `CAREERBREW_HOME`, `~user`, or no repo
 value exits 64, so Python runs and keeps its own behavior.
 
+#### Catalog successors
+
+After editing the CLI, regenerate its registry with `uv run python scripts/gen-registry.py`.
+Run `uv run python scripts/catalog-successor.py <name>` with a new lowercase name such as
+`review-help-v17`. Review and commit the two JSON fixtures and `catalog-chain.in`.
+The first entry pins the current action and HTTP files, action count and Python source count.
+When only Python files change, update the first entry's last number to the count from
+`git ls-files 'src/careerbrew/*.py' | wc -l` if it changed. Keep the historical counts.
+Older entries keep their byte pins. Only HTTP cases 0 and 4 receive new response bodies and lengths.
+Add a feature test for the intended action changes.
+
+If another catalog change reaches main first, commit your branch work and run:
+
+```sh
+git fetch origin main
+uv run python scripts/catalog-successor.py --rebase
+```
+
+The command starts a merge from the fetched main and leaves it open for review.
+If feature files conflict, resolve the source edits, regenerate the registry and stage those resolutions.
+Leave the catalog chain conflicted, then rerun the same command. It rebuilds and stages only the branch's
+reference pair and the merged chain. Review the staged changes before committing the merge.
+
 ### rust-04: Port privacy, policy and approval enforcement
 
 - **Depends on:** `rust-02`, `rust-03`.
@@ -3413,6 +3436,26 @@ records. This does not retire Python or change the route list.
   `RuntimeError`, so error classes are not compared. Since an oracle error
   stub refuses verify, any native case error is a mismatch, and no case can
   pass on a matching error class.
+- **Native references, slice 1 (2026-12-14, issue #297):** the 9
+  "arrays and hashing" exercises (001 to 009) get Rust reference solutions
+  and scaling generators in `crates/exercises/src/reference.rs`. The new bin
+  `exercise-reference-runner` speaks the learner-harness protocol, runs only
+  those references (`code` is `reference`, or `wrong-class` for the planted
+  O(n^2) `contains_duplicate`), and starts no other program. The runner core
+  validates each exercise from its real YAML file with this runner as its
+  language: every test, the comparison mode, and the scaling decision at the
+  YAML sizes. Design tests (`ops`) are not ported yet. Component only: the
+  `exercises` gate step and `exercises check` still run Python.
+  - **Hypothesis:** 9/9 native references pass their exercise content check
+    with no Python process, and the planted wrong-class control is rejected
+    on growth while it passes every test.
+  - **Measurement:** `cargo test -p careerbrew-exercises --test references`
+    (hosted `rust-test`).
+  - **Success:** 9/9 validate with no problem; the wrong-class control gets
+    exactly one complexity problem; learner code and unknown functions are
+    refused.
+  - **Pivot:** a reference that cannot pass without changing its YAML file
+    stays on Python, and its exercise moves to a later slice.
 
 ### rust-23: Port local voice, model routes and judge adapters
 
