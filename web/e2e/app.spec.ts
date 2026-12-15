@@ -122,6 +122,7 @@ test("Interviews: a company page shows its loop, AI policy, tips, and sources", 
   await expect(page.getByText(/AI tools:/)).toBeVisible();
   await page.getByText("Tips and traps").first().click();
   await expect(page.getByText(/^Tip:/).first()).toBeVisible();
+  await expect(page.getByText(/^Tip:/).first().getByRole("link").first()).toHaveAttribute("href", /^https?:/);
   await page.getByText(/^Sources \(\d+\)/).click();
   await expect(page.getByRole("link", { name: /Datadog/ }).first()).toBeVisible();
 });

@@ -144,3 +144,10 @@ Exercise 052 times the search on fresh balanced trees. Each timed batch uses up
 to two trees so setup fits the CPU budget. The timer excludes disposal of the previous batch. Once the largest search takes at
 least 1 ms of CPU time, its growth must meet the logarithmic limit. Other
 exercises use the default 50 ms floor unless they declare their own.
+
+### Checking the interview guide
+
+Expect one gap per task, one history for common spellings, no saved run on a
+bad confirmation, and a source for every tip and trap. Unknown interview goals
+must identify the shared default. Run `uv run pytest tests/unit/test_interview_prep.py`
+in CI. Revisit matching or grouping on any failure. See #757–#760 and #783.
