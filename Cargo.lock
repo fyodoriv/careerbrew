@@ -170,6 +170,7 @@ dependencies = [
  "careerbrew-vault",
  "chrono",
  "chrono-tz",
+ "regex",
  "serde_json",
 ]
 
