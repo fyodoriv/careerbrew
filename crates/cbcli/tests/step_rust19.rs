@@ -1,6 +1,7 @@
 //! rust-19 native handlers: parity with the Python CLI in synthetic homes
-//! for "jobs.log", "prep.story", "interview", "interview-patterns",
-//! "research.stale", "jobs.interview-gaps" and "prep.check".
+//! for "jobs.log", "jobs.choose", "jobs.unchoose", "prep.story",
+//! "interview", "interview-patterns", "research.stale",
+//! "jobs.interview-gaps" and "prep.check".
 mod common;
 
 use common::*;
