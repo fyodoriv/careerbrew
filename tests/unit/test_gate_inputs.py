@@ -10,6 +10,8 @@ import re
 import subprocess
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 CODE = re.compile(r"\.(py|sh|ts|tsx|js|mjs|cjs|json|ya?ml|toml)$|^hooks/|^lefthook")
 # A walk, search, or copy of a folder: a hit when the line names the repo root, or a story runs it after `cd "$ROOT"`.
@@ -37,10 +39,13 @@ MENTIONS = {
     ("src/careerbrew/indie_dashboard.py", "TASKS.md"): "reads the TASKS.md of each personal project's own repo (US-119), never this repo's",
     ("tests/e2e/us-119-indie-dashboard.sh", "TASKS.md"): "writes a TASKS.md into its own scratch repos; it never reads this repo's",
     ("web/e2e/indie-board.ts", "TASKS.md"): "a synthetic board's source label; no file is read",
+    (".github/workflows/public-readiness.yml", "RECURRING.md"): "the PR path filter selects the docs checks outside the gate cache",
+    (".github/workflows/public-readiness.yml", "docs/learnings"): "the name of the learnings step in CHECK_STEPS",
     (".github/workflows/ci.yml", "docs/learnings"): "the step names `docs learnings` in a CHECK_STEPS list, not the folder",
 }
 # Walks over the whole repo in code that some excluding step runs, each checked by hand.
 WALKS = {
+    "scripts/catalog-successor.py": "counts Python files under src/careerbrew only",
     "tests/e2e/us-01-setup.sh": "copies the repo, then runs scripts/setup.sh and doctor.sh in the copy; those scripts are in this test's grep",
     "tests/e2e/us-26-sources.sh": "copies knowledge/, config/, and scripts/: none holds a left-out path",
     "tests/e2e/us-40-corporate-rehearsal.sh": "bundles the committed main branch (never in any cache key) and reads only its push remote and checkup state",
@@ -200,3 +205,25 @@ def test_the_grep_sees_a_path_built_from_parts_and_unit_tests_a_story_runs():
     assert OTHER_VAR.search('cp -R "$FIX/a" "$SCRATCH/b"') and not OTHER_VAR.search("git ls-files | xargs cat")
     assert CD_ROOT.match('cd "$ROOT"') and not CD_ROOT.match('cd "$ROOT/web"')
     assert {"conftest", "test_server"} <= (_story_run_tests() or set())
+
+
+def test_pre_commit_reports_ignored_xtask_sources(tmp_path):
+    hooks = yaml.safe_load((ROOT / "lefthook.yml").read_text())
+    commands = hooks["pre-commit"]["commands"]
+    assert "xtask-sources" in commands, "pre-commit must detect ignored xtask Rust sources"
+    script = ROOT / commands["xtask-sources"]["run"]
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / ".gitignore").write_bytes((ROOT / ".gitignore").read_bytes())
+    hidden = ["xtask/src/new.rs", "xtask/tests/new [test].rs"]
+    for name in [*hidden, "xtask/src/notes.txt", "xtask/target/generated.rs", "xtask/src/main.rs"]:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+
+    blocked = subprocess.run([script], cwd=tmp_path, capture_output=True, text=True)
+    assert blocked.returncode == 1
+    reported = [line for line in blocked.stderr.splitlines() if line.startswith("!/")]
+    assert reported == ["!/xtask/src/new.rs", r"!/xtask/tests/new \[test\].rs"]
+    with (tmp_path / ".gitignore").open("a") as rules:
+        rules.write("\n" + "\n".join(reported) + "\n")
+    subprocess.run([script], cwd=tmp_path, check=True)

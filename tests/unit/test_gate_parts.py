@@ -33,32 +33,31 @@ def _parts(os_name: str) -> list[dict]:
     return yaml.safe_load(WORKFLOW.read_text())["jobs"][os_name]["strategy"]["matrix"]["part"]
 
 
-def test_ready_pr_has_one_macos_runner_and_drafts_have_none():
-    # Fail closed on an unknown runner, job-level condition, or reusable workflow.
-    count = 0
+def test_pr_jobs_use_linux_only_and_cancel_superseded_runs():
     for path in WORKFLOW.parent.glob("*.y*ml"):
         workflow = yaml.safe_load(path.read_text())
         triggers = workflow[True]  # PyYAML reads the Actions key "on" as True.
         if "pull_request" not in triggers:
             continue
+        assert triggers["pull_request"] == {"branches": ["main"]}
+        assert triggers["push"]["branches"] == ["main"]
         assert workflow["concurrency"]["cancel-in-progress"] is True
+        assert "github.event.pull_request.number" in workflow["concurrency"]["group"]
         for job in workflow["jobs"].values():
             runner = job.get("runs-on")
             if "uses" in job:
-                assert job["uses"] == "./.github/workflows/gate-part.yml"
                 called = yaml.safe_load((ROOT / job["uses"]).read_text())["jobs"]
-                assert list(called) == ["part"]
-                assert called["part"]["runs-on"] == "${{ inputs.os }}" and "strategy" not in called["part"]
-                runner = job["with"]["os"]
-            if runner == "ubuntu-24.04":
-                continue
-            assert runner == "macos-15"
-            if job.get("if") == "github.event_name != 'pull_request'":
-                continue
-            assert job.get("if") == "github.event_name == 'pull_request' && !github.event.pull_request.draft"
-            assert "strategy" not in job
-            count += 1
-    assert count == 1
+                if job["uses"] == "./.github/workflows/public-readiness.yml":
+                    assert list(called) == ["public-readiness"]
+                    runner = called["public-readiness"]["runs-on"]
+                else:
+                    assert job["uses"] == "./.github/workflows/gate-part.yml"
+                    assert list(called) == ["part"]
+                    assert called["part"]["runs-on"] == "${{ inputs.os }}" and "strategy" not in called["part"]
+                    runner = job["with"]["os"]
+            if runner != "ubuntu-24.04":
+                assert runner == "macos-15"
+                assert job.get("if") == "github.event_name != 'pull_request'"
 
 
 def test_both_oses_run_their_parts_through_the_one_part_workflow():
@@ -98,18 +97,37 @@ def test_the_e2e_parts_name_every_shard_once(os_name):
     assert sorted(shards) == [f"{i}/{n}" for i in range(1, n + 1)]
 
 
-def test_each_os_has_one_required_check_name_that_waits_for_all_its_parts():
+def test_each_os_has_one_required_check_name_that_waits_for_all_its_parts(tmp_path):
     jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
-    names = {job.get("name") for job in jobs.values()}
-    # Branch protection on main requires these names (docs/ci.md, "Branch rule on `main`").
-    assert {"gate (ubuntu-24.04)", "gate (macos-15)"} <= names
-    waits = {job["name"]: job["needs"] for job in jobs.values() if job.get("name", "").startswith("gate (")}
-    assert waits == {"gate (ubuntu-24.04)": "linux", "gate (macos-15)": ["macos", "macos-smoke"]}
-    for job in jobs.values():
-        if job.get("name", "").startswith("gate ("):
-            # Report failed parts, but release the branch group when the whole run is cancelled.
-            assert "!cancelled()" in job["if"]
-            assert "= success ]" in job["steps"][-1]["run"]
+    linux, macos = jobs["gate-linux"], jobs["gate-macos"]
+    assert linux["name"] == "local-gate" and linux["needs"] == ["readiness", "linux"]
+    assert "needs.readiness.outputs.docs_only == 'false'" in jobs["linux"]["if"]
+    assert macos["name"] == "gate (macos-15)" and macos["needs"] == "macos"
+    assert "github.event_name != 'pull_request'" in macos["if"]
+    for job in (linux, macos):
+        assert "!cancelled()" in job["if"]
+        assert "= success ]" in job["steps"][-1]["run"]
+    readiness = yaml.safe_load((ROOT / jobs["readiness"]["uses"]).read_text())["jobs"]["public-readiness"]
+    paths = next(step["run"] for step in readiness["steps"] if step.get("id") == "paths")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    base = subprocess.check_output(["git", "mktree"], cwd=tmp_path, input=b"").decode().strip()
+    output = tmp_path / "output"
+    env = dict(os.environ, BASE=base, GITHUB_OUTPUT=str(output), RUNNER_TEMP=str(tmp_path))
+    for filename, expected in [("README.md", "true"), ("docs/nested/guide.md", "true"), ("code\nREADME.md", "false")]:
+        file = tmp_path / filename
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.touch()
+        subprocess.run(["git", "add", filename], cwd=tmp_path, check=True)
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "fixture"], cwd=tmp_path, check=True)
+        subprocess.run(["bash", "-ec", paths], cwd=tmp_path, env=env, check=True)
+        assert output.read_text().splitlines()[-1] == f"docs_only={expected}"
+    script = linux["steps"][-1]["run"]
+    for ready in ("success", "failure", "skipped"):
+        for docs in ("true", "false", ""):
+            for result in ("success", "skipped", "failure", "cancelled"):
+                env = dict(os.environ, EVENT="pull_request", READY=ready, DOCS=docs, RESULT=result)
+                passed = subprocess.run(["bash", "-ec", script], env=env).returncode == 0
+                assert passed == (ready == "success" and (docs, result) in {("true", "skipped"), ("false", "success")})
 
 
 # ---- CHECK_STEPS in a tiny repo with stub step scripts ----

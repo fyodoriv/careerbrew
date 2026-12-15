@@ -1,12 +1,8 @@
-"""Every careerbrew action, three ways: the CLI, agents, and the web app, from one source.
+"""Discover CLI and web-only actions through one generated registry.
 
-The registry is generated from the CLI parser, so a new command is an action the moment it
-exists; nothing has to be listed twice. Agents discover actions with `careerbrew actions --json`
-and run them as CLI commands. The web app lists them (`GET /api/actions`) and runs one with
-`POST /api/actions/<name>` through `run()`, which calls the same CLI handler in-process.
-
-The rows live in a generated file (`REGISTRY`, written by `scripts/gen-registry.py` from the parser
-walk in `catalog_from_parser`), so the CLI, the web app, and the native pilot read one list.
+CLI rows come from the command parser. Web-only rows come from WEB_ACTIONS.
+Agents read either kind with `careerbrew actions --json`. The web app lists them
+at GET /api/actions and runs them through POST /api/actions/<name>.
 
 A few actions need a terminal (a hidden secret prompt, an interactive session, an editor); they
 are listed with that reason and a hint instead of a form. Actions that change or send something
@@ -26,13 +22,18 @@ import argparse
 import contextvars
 import io
 import json
+import re
 import shlex
 import sys
 import threading
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 TERMINAL_ONLY = {
+    "peer.export": "redirect scanned lesson lines to a local transfer file",
+    "peer.import": "it reads an owner-reviewed file from the personal machine",
     "start": "it starts the web app you are already using; run `careerbrew` in a terminal",
     "serve": "it is the web app itself",
     "open": "it opens the web app you are already using; run `careerbrew open` in a terminal",
@@ -49,7 +50,7 @@ TERMINAL_ONLY = {
     "draft.check": "it reads two text files on your machine; the agent that saved the draft runs it",
     "draft.route": "it reads an ask file and a channel directory on your machine; the agent that handles the access ask runs it",
     "draft.judge": "it reads a draft file and a channel directory on your machine; the judge step runs it before the draft is saved",
-    "day.sessions-page": "it reads the host's session list as JSON on stdin; the main /work or /indie agent session runs it",
+    "day.sessions-page": "it reads the host's session list as JSON on stdin; the main /work agent session runs it",
     "day.loop": "`run` keeps going until end of day and a pass can run for many minutes; the /work agent runs it in its own session",
 }
 CONFIRM = {
@@ -65,6 +66,7 @@ CONFIRM = {
     "day.end": "stops careerbrew's loops for the day and writes tomorrow's handoff",
     "day.send": "sends the PM update (Slack, or an email draft)",
     "day.start": "fast-forwards clean checkouts; with --fix, changes Claude GitHub connector authentication to a connection-time helper (no GitHub token is saved)",
+    "plugin.update": "replaces an installed plugin with another signed release",
     "plugin.add": "installs a plugin (with --allow-exec its commands can run on this machine)",
     "data.encrypt": "re-encrypts every data file",
     "sync.export": "writes an encrypted bundle of your data",
@@ -80,7 +82,7 @@ CONFIRM = {
     "day.dismiss-all": "dismisses every suggestion of the group at once; they do not come back",
     "work.session.end": "archives each project session that wrote its handoff and releases its claims (an ended session is not reopened)",
     "indie.decide": "records the owner's decision on a bet: it starts, keeps, pauses, or ends the bet's agent time",
-    "indie.measure": "runs the bet's measure command on this machine (unless you pass a value)",
+    "indie.measure": "records a value or runs the bet's measure command locally. Removing its latest reading requires --remove-last and --yes",
     "day.question.recheck": "runs each open question's recheck command on this machine (a plugin's only with --allow-exec) and closes the ones it finds closed",
 }
 # An argument that passes its words on to another program (argparse.REMAINDER): its values may start with
@@ -88,12 +90,12 @@ CONFIRM = {
 # and one typed string splits like a shell line (`--file u.txt`). Issue #698.
 PASS_THROUGH = {("ops.run", "args")}
 # Actions whose CLI asks for --yes: the confirm above is the owner's yes, so a web run passes it on.
-YES_FROM_CONFIRM = {"day.send", "web.rotate-token", "day.accept-all", "day.dismiss-all", "work.project.remove", "day.start", "work.promise.accept", "work.project.rules-set", "data.decrypt", "indie.decide"}
+YES_FROM_CONFIRM = {"day.send", "web.rotate-token", "day.accept-all", "day.dismiss-all", "work.project.remove", "day.start", "work.promise.accept", "work.project.rules-set", "data.decrypt", "indie.decide", "indie.measure"}
 # What an agent must do differently, shown in `careerbrew actions` (issue #46).
 AGENT_NOTES = {
     "work.proofs.save": "agents: run it after every judge pass (verdict pass), with the proofs in a file, never in the command line",
     "ops.mode": "agents: choose the matching prompt if several paths are listed, then follow the prompt with the career-ops checkout as the working folder; never submit, send or post",
-    "indie.decide": "agents (/indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
+    "indie.decide": "agents (/work indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
     "indie.goal": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type",
     "indie.income": "agents: never ask for the amount in chat and never pass --amount yourself; give the owner the command to type",
     "peer.experiment": "agents: one open trial per side; a kept or declined lesson reaches LESSONS.md by pull request, with the numbers",
@@ -213,6 +215,40 @@ def _arg(a: argparse.Action) -> dict[str, Any] | None:
 REGISTRY = Path(__file__).resolve().parents[2] / "crates" / "cbcli" / "registry" / "registry.json"
 
 
+@dataclass(frozen=True)
+class WebAction:
+    parser: argparse.ArgumentParser
+    handler: Callable[[argparse.Namespace], int]
+    confirm: str | None = None
+
+
+# Module-scoped declarations. Each parser describes only the fields for its own form.
+WEB_ACTIONS: dict[str, WebAction] = {}
+
+
+def registry_rows() -> list[dict[str, Any]]:
+    rows = catalog_from_parser()
+    cli_names = {row["name"] for row in rows}
+    for name, web in WEB_ACTIONS.items():
+        if name in cli_names or not re.fullmatch(r"[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)*", name):
+            raise ValueError(f"invalid or duplicate web action name: {name}")
+        route = f"/api/actions/{name}"
+        rows.append(
+            {
+                "name": name,
+                "command": f"POST {route}",
+                "route": route,
+                "help": web.parser.description or "",
+                "args": [arg for field in web.parser._actions if (arg := _arg(field))],
+                "ui": True,
+                "terminal_only": None,
+                "confirm": web.confirm,
+                "agent_note": 'POST JSON with fields in "values". Include "confirm": true when confirmation is required.',
+            }
+        )
+    return rows
+
+
 def catalog() -> list[dict[str, Any]]:
     """Every action, read from the generated registry (no parser build).
 
@@ -223,7 +259,7 @@ def catalog() -> list[dict[str, Any]]:
     try:
         text = REGISTRY.read_text(encoding="utf-8")
     except FileNotFoundError:
-        return catalog_from_parser()
+        return registry_rows()
     return json.loads(text)["rows"]
 
 
@@ -265,7 +301,7 @@ def _help_of(p: argparse.ArgumentParser, path: tuple[str, ...]) -> str:
 
 
 def argv_for(action: dict[str, Any], values: dict[str, Any]) -> list[str]:
-    argv = action["name"].split(".")
+    argv = [] if "route" in action else action["name"].split(".")
     positional: list[str] = []
     known = {a["name"] for a in action["args"]}
     unknown = set(values) - known
@@ -273,13 +309,15 @@ def argv_for(action: dict[str, Any], values: dict[str, Any]) -> list[str]:
         raise ActionError(f"unknown field(s) {sorted(unknown)} for {action['name']}")
     for a in action["args"]:
         v = values.get(a["name"])
-        if v in (None, "", [], False):
+        if v is None or v is False or v == "" or v == [] or ("route" not in action and v == 0):
             if a["required"]:
                 raise ActionError(f"{a['name']} is required for {action['name']}")
             continue
         if isinstance(v, list) and not a["many"]:
             raise ActionError(f"{a['name']} takes one value")
         items = v if isinstance(v, list) else [v]
+        if "route" in action and any(not isinstance(x, str | int | float | bool) for x in items):
+            raise ActionError(f"{a['name']} must contain scalar values")
         if (action["name"], a["name"]) in PASS_THROUGH:
             try:
                 positional += [w for x in items for w in shlex.split(str(x))]
@@ -308,16 +346,20 @@ def argv_for(action: dict[str, Any], values: dict[str, Any]) -> list[str]:
 
 
 def run(name: str, values: dict[str, Any] | None = None, confirm: bool = False) -> dict[str, Any]:
-    """Run one action as the owner from the web app: the same CLI handler, its printed output, its exit code."""
-    from . import cli
+    """Run a catalog action and return its output and exit code to the web client."""
+    from . import cli, machine
 
     action = next((a for a in catalog() if a["name"] == name), None)
     if action is None:
         raise ActionError(f"unknown action {name} (see `careerbrew actions`)")
     if action["terminal_only"]:
         raise ActionError(f"{name} runs in a terminal only: {action['terminal_only']}")
-    if action["confirm"] and not confirm:
+    confirmed = confirm is True if "route" in action else bool(confirm)
+    if action["confirm"] and not confirmed:
         raise ActionError(f"{name} {action['confirm']}: confirm to run it")
+    web = WEB_ACTIONS.get(name) if "route" in action else None
+    if "route" in action and web is None:
+        raise ActionError(f"missing handler for web action {name}")
     argv = argv_for(action, values or {})
     if name in YES_FROM_CONFIRM:
         cut = argv.index("--") if "--" in argv else len(argv)
@@ -325,13 +367,24 @@ def run(name: str, values: dict[str, Any] | None = None, confirm: bool = False) 
     out = io.StringIO()
     _install_routers()
     _LOCAL.out, _LOCAL.inp = out, io.StringIO("")  # this thread only: output captured, nothing to type
-    token = OWNER_UI.set(True)
+    token = OWNER_UI.set(web is None)
     try:
-        code = cli.main(argv)
+        if web:
+            machine.guard(name.partition(".")[0])
+            code = web.handler(web.parser.parse_args(argv))
+        else:
+            code = cli.main(argv)
+    except machine.RoleError as exc:
+        raise ActionError(str(exc)) from None
     except SystemExit as e:  # argparse errors
         code = int(e.code or 0) if isinstance(e.code, int) else 2
     finally:
         _LOCAL.out = _LOCAL.inp = None
         OWNER_UI.reset(token)
-    shown = ["careerbrew", "data", "set", "[arguments redacted]"] if name == "data.set" else ["careerbrew", *argv]
+    if web:
+        shown = ["POST", action["route"]]
+    elif name == "data.set":
+        shown = ["careerbrew", "data", "set", "[arguments redacted]"]
+    else:
+        shown = ["careerbrew", *argv]
     return {"action": name, "argv": shown, "exit": code, "output": out.getvalue()[-20000:]}

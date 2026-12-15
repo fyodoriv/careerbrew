@@ -1,4 +1,4 @@
-"""The study successor only adds the three `study` actions to the frozen ops-install-v16 reference (US-130)."""
+"""The study successor only adds the three `study` actions to the frozen prep-time-v22 reference (US-130)."""
 
 import hashlib
 import json
@@ -37,16 +37,16 @@ def test_the_older_references_stay_byte_identical():
 
 
 def test_the_successor_only_adds_the_study_actions():
-    old = json.loads((FIXTURES / "actions-reference-ops-install-v16.json").read_text())
-    new = json.loads((FIXTURES / "actions-reference-study-v17.json").read_text())
+    old = json.loads((FIXTURES / "actions-reference-prep-time-v22.json").read_text())
+    new = json.loads((FIXTURES / "actions-reference-study-v23.json").read_text())
     assert [a["name"] for a in new if a["name"] in ADDED] == ADDED
     assert [a for a in new if a["name"] not in ADDED] == old
 
 
 def test_http_successor_changes_only_the_two_catalog_answers():
-    new_actions = json.loads((FIXTURES / "actions-reference-study-v17.json").read_text())
-    old_http = json.loads((FIXTURES / "http-reference-ops-install-v16.json").read_text())
-    new_http = json.loads((FIXTURES / "http-reference-study-v17.json").read_text())
+    new_actions = json.loads((FIXTURES / "actions-reference-study-v23.json").read_text())
+    old_http = json.loads((FIXTURES / "http-reference-prep-time-v22.json").read_text())
+    new_http = json.loads((FIXTURES / "http-reference-study-v23.json").read_text())
     assert len(old_http) == len(new_http)
     for index, (before, after) in enumerate(zip(old_http, new_http)):
         if index in (0, 4):
@@ -58,9 +58,9 @@ def test_http_successor_changes_only_the_two_catalog_answers():
             assert after == before
 
 
-def test_the_live_catalog_equals_the_study_v18_successor(tmp_path, monkeypatch):
+def test_the_live_catalog_equals_the_study_v23_successor(tmp_path, monkeypatch):
     from careerbrew import actions
 
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
     live = json.loads(json.dumps(actions.catalog()))
-    assert live == json.loads((FIXTURES / "actions-reference-study-v18.json").read_text())
+    assert live == json.loads((FIXTURES / "actions-reference-study-v23.json").read_text())

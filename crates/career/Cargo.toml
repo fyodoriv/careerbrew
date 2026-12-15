@@ -6,6 +6,7 @@ license = "MIT"
 publish = false
 
 [dependencies]
+regex = "=1.13.2"
 careerbrew-vault = { path = "../vault" }
 careerbrew-setup = { path = "../setup" }
 careerbrew-policy = { path = "../policy" }

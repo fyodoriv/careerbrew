@@ -128,7 +128,7 @@ pub fn check_source(value: &Value, where_: &str) -> Result<Value> {
     Ok(Value::Object(out))
 }
 
-fn read_sources(data: &Value, where_: &str) -> Result<Vec<Value>> {
+pub fn read_sources(data: &Value, where_: &str) -> Result<Vec<Value>> {
     let Some(rows) = field(data, "sources") else {
         return Ok(Vec::new());
     };

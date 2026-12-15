@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from careerbrew import cli, config, indie, machine, runs
+from careerbrew import cli, config, connectors, indie, machine, runs, store
 from careerbrew.work import projects, sessions
 
 NOW = "2026-11-19T10:00+00:00"
@@ -104,6 +104,54 @@ def test_an_active_bet_gets_a_session_and_its_first_unblocked_task():
     assert top["next"]["id"] == "open-alpha" and top["next"]["priority"] == "P1"
 
 
+def test_red_first_prefers_owned_open_failure_in_current_repo(apps, home, monkeypatch):
+    _git(apps / "alpha", "remote", "add", "origin", "git@github.com:example/alpha.git")
+    indie.scan()
+    _activate("alpha")
+    store.write_yaml(home / "work" / "connectors.yaml", {"connectors": [{"kind": "github", "token": "env:CB_TEST_GITHUB"}]})
+    monkeypatch.setenv("CB_TEST_GITHUB", "synthetic")
+    monkeypatch.setenv("CAREERBREW_HTTP_FIXTURES", str(Path(__file__).resolve().parents[1] / "fixtures" / "http"))
+    read = connectors.http_json
+    queries = []
+
+    def capture(url, headers, body, **kwargs):
+        queries.append(body["variables"]["filter"])
+        return read(url, headers, body, **kwargs)
+
+    monkeypatch.setattr(connectors, "http_json", capture)
+    assert _plan()["bets"][0]["next"]["kind"] == "task"
+    assert not queries
+    config.set_value("indie_red_first", "true")
+    assert _plan()["bets"][0]["next"] == {"kind": "red_pr", "number": 8, "do": "fix failing checks on PR #8"}
+    assert queries == ["repo:example/alpha is:pr is:open author:@me status:failure sort:created-asc"]
+
+    _git(apps / "alpha", "remote", "set-url", "origin", "https://github.com/example/other.git")
+    assert _plan()["bets"][0]["next"]["id"] == "open-alpha"
+    assert "repo:example/other " in queries[-1]
+    monkeypatch.delenv("CB_TEST_GITHUB")
+    assert _plan()["bets"][0]["next"]["id"] == "open-alpha"
+
+
+def test_active_bet_prefers_its_first_open_unblocked_task(apps):
+    indie.scan()
+    _activate("alpha")
+    queue = apps / "alpha" / "TASKS.md"
+    queue.write_text(
+        "## P0\n- [ ] Project work\n  - **ID**: general\n"
+        "- [x] Finished\n  - **ID**: finished\n  - **Bet**: alpha\n"
+        "- [ ] Another bet\n  - **ID**: other\n  - **Bet**: alpha-two\n"
+        "- [ ] Waiting\n  - **ID**: waiting\n  - **Bet**: alpha\n  - **Blocked by**: owner\n"
+        "## P1\n- [ ] First matching task\n  - **Bet**: alpha\n  - **ID**: sample\n"
+        "- [ ] Later matching task\n  - **ID**: later\n  - **Bet**: alpha\n",
+        encoding="utf-8",
+    )
+    action = _plan()["bets"][0]["next"]
+    assert action["id"] == "sample"
+    assert action["priority"] == "P1"
+    queue.write_text(queue.read_text(encoding="utf-8").replace("**Bet**: alpha\n", "**Bet**: beta\n"), encoding="utf-8")
+    assert _plan()["bets"][0]["next"]["id"] == "general"
+
+
 def test_the_plan_carries_the_attention_legend_and_no_name_colors():
     indie.scan()
     _activate("alpha")
@@ -169,6 +217,63 @@ def test_measure_accepts_quoted_and_escaped_literals():
     command = rf"""{sys.executable} -c "import sys; print(len(sys.argv) - 1)" '~/demo' "&&" \| ';' cd"""
     indie.set_bet("alpha", measure=command)
     assert indie.measure("alpha")["value"] == 5
+
+
+def test_sponsors_measure_records_a_zero_reading_and_reports_its_day(apps, tmp_path, monkeypatch, capsys):
+    fixtures = tmp_path / "http" / "api.github.com"
+    fixtures.mkdir(parents=True)
+    reply = fixtures / "graphql.json"
+    reply.write_text(json.dumps({"data": {"viewer": {"sponsorshipsAsMaintainer": {"totalCount": 0}}}}))
+    monkeypatch.setenv("CAREERBREW_HTTP_FIXTURES", str(fixtures.parent))
+    monkeypatch.setenv("PATH", os.pathsep.join([str(tmp_path), str(Path(sys.executable).parent), os.environ["PATH"]]))
+    indie.scan()
+    indie.set_bet("alpha", measure="careerbrew-sponsors-count")
+    assert indie.measure("alpha")["value"] == 0
+    reply.write_text(json.dumps({"errors": [{"message": CANARY}], "data": {"viewer": None}}))
+    with pytest.raises(indie.IndieError, match="no reading recorded"):
+        indie.measure("alpha")
+    assert len(indie.readings("alpha")) == 1
+    capsys.readouterr()
+    assert cli.main(["indie", "bets", "--json"]) == 0
+    by_id = {row["bet"]: row for row in json.loads(capsys.readouterr().out)["bets"]}
+    assert by_id["alpha"]["last_read_day"] == indie.readings("alpha")[0]["at"][:10]
+    assert by_id["beta"]["last_read_day"] is None
+
+
+@pytest.mark.parametrize("count", [None, True, -1, "2"])
+def test_sponsors_helper_refuses_invalid_counts(count, monkeypatch, capsys):
+    monkeypatch.setenv("CAREERBREW_HTTP_FIXTURES", "unused")
+    monkeypatch.setattr(connectors, "http_json", lambda *args, **kwargs: {"data": {"viewer": {"sponsorshipsAsMaintainer": {"totalCount": count}}}})
+    capsys.readouterr()
+    assert indie.sponsors_count_command() == 1
+    assert capsys.readouterr().out == ""
+
+
+def test_sponsors_uses_only_the_signed_in_account_and_requests_only_the_count(tmp_path, monkeypatch, capsys):
+    gh = tmp_path / "gh"
+    gh.write_text("""#!/bin/sh
+[ "$*" = 'api --hostname github.com graphql -f query={ viewer { sponsorshipsAsMaintainer(first: 1, activeOnly: true, includePrivate: true) { totalCount } } }' ] || exit 1
+[ -z "$GH_TOKEN$GITHUB_TOKEN" ] || exit 1
+echo '{"data":{"viewer":{"sponsorshipsAsMaintainer":{"totalCount":17}}}}'
+""")
+    gh.chmod(0o700)
+    monkeypatch.delenv("CAREERBREW_HTTP_FIXTURES", raising=False)
+    monkeypatch.setenv("GH_TOKEN", CANARY)
+    monkeypatch.setenv("GITHUB_TOKEN", CANARY)
+    monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ["PATH"])
+    capsys.readouterr()
+    assert indie.sponsors_count_command() == 0
+    assert capsys.readouterr().out == "17\n"
+    gh.write_text(f"#!/bin/sh\necho {CANARY} >&2\nexit 1\n")
+    assert indie.sponsors_count_command() == 1
+    captured = capsys.readouterr()
+    assert captured.out == "" and CANARY not in captured.err
+
+
+def test_corporate_sponsors_helper_stops_before_github(monkeypatch):
+    monkeypatch.setattr(machine, "role", lambda: "corporate")
+    monkeypatch.setattr(connectors, "github_sponsors_count", lambda: pytest.fail("unexpected GitHub request"))
+    assert indie.sponsors_count_command() == 1
 
 
 def test_a_measure_command_runs_in_the_repo_without_a_shell(apps):
@@ -457,3 +562,57 @@ def test_the_shipped_models_yaml_has_the_default_session_alias():
 
     known = models.session_models()
     assert known[str(config.DEFAULTS["indie_session_model"][0])].startswith("claude-")
+
+
+def test_declared_issue_queue_prefers_the_active_bet(tmp_path, monkeypatch):
+    import json
+    import subprocess
+
+    (tmp_path / "Agentfile.yaml").write_text("task_backend: github-issues\nrepo: example/project\n")
+    rows = [
+        {"number": 1, "body": "- **ID**: general", "labels": [{"name": "priority/P0"}]},
+        {"number": 2, "body": "- **ID**: waiting\n- **Bet**: sample", "labels": [{"name": "blocked"}]},
+        {"number": 3, "body": "- **ID**: sample-task\n- **Bet**: sample", "labels": [{"name": "priority/P1"}]},
+    ]
+
+    def read_issues(args, **kwargs):
+        assert any("repos/example/project/issues?" in arg for arg in args)
+        return subprocess.CompletedProcess(args, 0, json.dumps([rows]), "")
+
+    monkeypatch.setattr(subprocess, "run", read_issues)
+    assert indie.next_action({"path": str(tmp_path)}, "sample")["id"] == "sample-task"
+    assert indie.next_action({"path": str(tmp_path)}, "other")["id"] == "general"
+
+
+def test_first_reading_refuses_early_and_plans_only_due_bets(monkeypatch):
+    indie.scan()
+    indie.set_bet("alpha", first_reading="2026-11-20")
+    _activate("alpha")
+    _activate("beta")
+    with pytest.raises(indie.IndieError, match="2026-11-20"):
+        indie.measure("alpha", 0)
+    assert [r.get("baseline") for r in indie.readings("alpha")] == [True]
+    assert _plan()["measure_bets"] == ["beta"]
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-11-20T12:00+00:00")
+    assert set(_plan()["measure_bets"]) == {"alpha", "beta"}
+    assert indie.measure("alpha", 0)["status"] == "PIVOT"
+
+
+def test_first_reading_undo_preserves_other_bets_and_decision_boundary():
+    indie.scan()
+    _activate("alpha")
+    _activate("beta")
+    indie.measure("alpha", 0)
+    indie.decide("alpha", "persevere")
+    indie.measure("beta", 7)
+    undo = ["indie", "measure", "alpha", "--remove-last"]
+    assert cli.main(undo) == 2
+    assert len(indie.readings("alpha")) == 2
+    assert cli.main([*undo, "--yes"]) == 0
+    assert [r.get("baseline") for r in indie.readings("alpha")] == [True]
+    assert indie.readings("beta")[-1]["value"] == 7
+    indie.measure("alpha", 0)
+    indie.measure("alpha", 0)
+    assert indie.held("alpha", indie.bet("alpha"))
+    assert cli.main([*undo, "--yes"]) == 0
+    assert not indie.held("alpha", indie.bet("alpha"))

@@ -155,7 +155,7 @@ def _check(name, status="completed", conclusion="success", run_id=1):
 
 def _green_runs():
     return [
-        _check("gate (ubuntu-24.04)", run_id=1),
+        _check("local-gate", run_id=1),
         _check("gate (macos-15)", run_id=2),
         _check("public-readiness", run_id=3),
         _check("macos-smoke", conclusion="skipped", run_id=4),

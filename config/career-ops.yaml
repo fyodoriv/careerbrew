@@ -5,7 +5,7 @@
 upstream: https://github.com/career-ops-hq/career-ops.git
 tag: career-ops-v1.41.0
 # The commit may be ahead of the tag when a fix lands before the next release.
-commit: cd3a80d754fe31ccb2866452d59915f3c7e3a0ba
+commit: 1c5d53d727254b30249f61c469dd9456414bb451
 features:
   "lang:ar": {via: mode}
   "lang:at": {via: mode}
