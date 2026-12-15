@@ -3792,6 +3792,16 @@ creating a key. In the same suite, compare the three decrypted output files
 and require all three to stay sealed. Refuse an unreadable encrypted event
 log before any write. A single mismatch keeps sealed pivots on Python.
 
+**Compatibility finding (ea0f67240)**. The first comparison failed for both
+storage modes. Python removes the last letter of each section name. For
+`companies` that gives `companie`, so the CLI prints `noted` and writes no
+prep mark for that entry. Preserve this behavior until the reference changes.
+For the same five differences, require one snapshot write, one prep mark
+from the known page, five private rows and one count event. A repeat run
+must add zero writes. Also compare a company-only change with a report
+present. It must not rebuild strategy or touch prep. Keep the same suite,
+normalization and pivot thresholds.
+
 The existing native `changes` route lives in
 [`rust25.rs`](../crates/cbcli/src/steps/rust25.rs). It keeps the company
 records it hashes and uses the jobs reader to detect evaluation reports.
