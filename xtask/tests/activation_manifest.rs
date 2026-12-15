@@ -818,12 +818,12 @@ fn workday_keeps_seven_runtime_boundaries() {
     assert_eq!(
         new,
         BTreeSet::from([
-            ("day.watch.run_cycle", 332, "fn(day)"),
-            ("day.watch._rebuild", 305, "fn()"),
+            ("day.watch.run_cycle", 346, "fn(day)"),
+            ("day.watch._rebuild", 315, "fn()"),
             ("workday.watch.run_pass", 460, "runner(s[\"cycle\"]"),
             ("workday.gate.run_verify", 62, "subprocess.run(argv"),
-            ("day.watch.start", 495, "subprocess.Popen(cmd"),
-            ("day.watch._reexec", 430, "os.execv(sys.executable, args)"),
+            ("day.watch.start", 521, "subprocess.Popen(cmd"),
+            ("day.watch._reexec", 456, "os.execv(sys.executable, args)"),
             (
                 "workday.start.preflight",
                 253,
@@ -837,13 +837,13 @@ fn workday_keeps_seven_runtime_boundaries() {
     check_anchor(
         &manifest,
         "day.watch._rebuild",
-        299,
+        309,
         "lambda: daylog.save(day)",
     );
     let source = read_source(&manifest.nodes["day.watch.run_cycle"]);
     assert!(source
         .lines()
-        .nth(269)
+        .nth(279)
         .unwrap()
         .contains("\"changes\": _src_changes"));
 }

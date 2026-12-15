@@ -691,6 +691,16 @@
     "many": false,
     "help": "",
     "default": null
+   },
+   {
+    "name": "date",
+    "flag": "--date",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "the day the stage happened, YYYY-MM-DD (default today; never a future day)",
+    "default": null
    }
   ],
   "ui": true,
@@ -827,7 +837,8 @@
      "onsite-to-offer",
      "drill-score",
      "card-retention",
-     "income-per-hour"
+     "income-per-hour",
+     "funnel"
     ],
     "required": true,
     "many": false,
@@ -2746,7 +2757,7 @@
  {
   "name": "work.project.source",
   "command": "careerbrew work project source",
-  "help": "add a source: doc, tracker, repo, chat, memory, or url",
+  "help": "add a doc, tracker, repo, chat, memory, or URL source, or remove one",
   "args": [
    {
     "name": "name",
@@ -2763,7 +2774,7 @@
     "flag": null,
     "kind": "text",
     "choices": null,
-    "required": true,
+    "required": false,
     "many": false,
     "help": "",
     "default": null
@@ -2773,9 +2784,29 @@
     "flag": null,
     "kind": "text",
     "choices": null,
-    "required": true,
+    "required": false,
     "many": false,
     "help": "",
+    "default": null
+   },
+   {
+    "name": "undo_remove",
+    "flag": "--undo-remove",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "restore the last removed source using its undo token",
+    "default": null
+   },
+   {
+    "name": "remove",
+    "flag": "--remove",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "remove the exact saved ref and print its undo command",
     "default": null
    }
   ],
@@ -3067,6 +3098,20 @@
   "help": "one line per active project: stale sources first; --json gives an agent each project's sources to watch",
   "args": [
    {
+    "name": "status",
+    "flag": "--status",
+    "kind": "choice",
+    "choices": [
+     "active",
+     "inactive",
+     "all"
+    ],
+    "required": false,
+    "many": false,
+    "help": "filter projects by status",
+    "default": null
+   },
+   {
     "name": "active",
     "flag": "--active",
     "kind": "flag",
@@ -3224,6 +3269,58 @@
   "terminal_only": null,
   "confirm": null,
   "agent_note": "agents: ask the quiz in chat (format, rubric, questions, logistics), then store only the counts; never write a question or an answer; after misses, re-quiz each miss and store that run"
+ },
+ {
+  "name": "work.project.deactivate",
+  "command": "careerbrew work project deactivate",
+  "help": "pause a project and record why",
+  "args": [
+   {
+    "name": "name",
+    "flag": null,
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "",
+    "default": null
+   },
+   {
+    "name": "reason",
+    "flag": "--reason",
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "why the project is inactive",
+    "default": null
+   }
+  ],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": null,
+  "agent_note": null
+ },
+ {
+  "name": "work.project.activate",
+  "command": "careerbrew work project activate",
+  "help": "resume an inactive project",
+  "args": [
+   {
+    "name": "name",
+    "flag": null,
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "",
+    "default": null
+   }
+  ],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": null,
+  "agent_note": null
  },
  {
   "name": "work.project.unarchive",
@@ -3734,6 +3831,47 @@
   "command": "careerbrew work feed rules",
   "help": "the triage rules in the order they run: yours (work/feed-rules.yaml), then the built-in ones",
   "args": [],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": null,
+  "agent_note": null
+ },
+ {
+  "name": "work.feed.pending",
+  "command": "careerbrew work feed pending",
+  "help": "list events without an agent analysis, oldest first (counts only for restricted output)",
+  "args": [],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": null,
+  "agent_note": null
+ },
+ {
+  "name": "work.feed.analyze",
+  "command": "careerbrew work feed analyze",
+  "help": "store or replace one event's agent analysis",
+  "args": [
+   {
+    "name": "id",
+    "flag": null,
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "",
+    "default": null
+   },
+   {
+    "name": "json",
+    "flag": "--json",
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "object with summary, project and boolean needs_user (- for stdin)",
+    "default": null
+   }
+  ],
   "ui": true,
   "terminal_only": null,
   "confirm": null,
@@ -4473,6 +4611,26 @@
     "required": false,
     "many": false,
     "help": "an http(s) link to the detail",
+    "default": null
+   },
+   {
+    "name": "actual_model",
+    "flag": "--actual-model",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "model ID reported by the started session (pair with --actual-effort)",
+    "default": null
+   },
+   {
+    "name": "actual_effort",
+    "flag": "--actual-effort",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "effort reported by the started session (pair with --actual-model)",
     "default": null
    }
   ],
@@ -7846,6 +8004,16 @@
     "default": null
    },
    {
+    "name": "force",
+    "flag": "--force",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "with --update-only, refresh even after a recent success",
+    "default": null
+   },
+   {
     "name": "update_only",
     "flag": "--update-only",
     "kind": "flag",
@@ -8569,6 +8737,16 @@
     "default": null
    },
    {
+    "name": "first_reading",
+    "flag": "--first-reading",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "first day to measure after the activation baseline, YYYY-MM-DD (empty to clear)",
+    "default": null
+   },
+   {
     "name": "deadline",
     "flag": "--deadline",
     "kind": "text",
@@ -8727,6 +8905,26 @@
     "default": null
    },
    {
+    "name": "remove_last",
+    "flag": "--remove-last",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "remove this bet's latest reading",
+    "default": null
+   },
+   {
+    "name": "yes",
+    "flag": "--yes",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "confirm removal of the latest reading",
+    "default": null
+   },
+   {
     "name": "json",
     "flag": "--json",
     "kind": "flag",
@@ -8739,7 +8937,7 @@
   ],
   "ui": true,
   "terminal_only": null,
-  "confirm": "runs the bet's measure command on this machine (unless you pass a value)",
+  "confirm": "records a value or runs the bet's measure command locally. Removing its latest reading requires --remove-last and --yes",
   "agent_note": null
  },
  {

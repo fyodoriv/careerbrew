@@ -239,6 +239,15 @@ fn plan_matches_python() {
         &["jobs", "plan", "--json", "--start", "nope"],
         "plan bad start",
     );
+    let weighted = home(
+        "rust28f-plan-weighted",
+        &[
+            PLAIN,
+            SETTINGS,
+            ("settings.yaml", "jobs_weakest_first: [coding]"),
+        ],
+    );
+    refused(&weighted, &["jobs", "plan", "--json"], "weighted plan");
     let fresh = home("rust28f-plan-fresh", &[ZONE, PLAIN]);
     // Issue 764: with no start the plan is a preview that writes nothing, in Python.
     refused(

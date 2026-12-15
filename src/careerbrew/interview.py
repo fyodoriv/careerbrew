@@ -166,6 +166,7 @@ def loop_for(company: str, seniority: int = 3) -> dict[str, Any]:
         "values": [],
         "sources": [],
         "ai_shared": patterns()["ai_shared_patterns"],
+        "checked": None,
     }
 
 
@@ -191,6 +192,8 @@ def render(info: dict[str, Any], with_sources: bool = True) -> str:
     elif missing_rounds(info):
         kinds = " or ".join(missing_rounds(info))
         lines += [f"Partial loop: the sources name no {kinds} round. Your study plan keeps {kinds} practice from the shared default loop.", ""]
+    if info.get("checked"):
+        lines += [f"Loop checked: {info['checked']}", ""]
     if info.get("remote_policy"):
         lines.append(f"Remote policy: {info['remote_policy'].get('text', '')}{cite(info['remote_policy'].get('sources', []))}")
     if info.get("local_presence"):

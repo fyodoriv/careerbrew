@@ -52,4 +52,9 @@ event_seen work.project
 tid="$(cb work task "Close the billing epic" --hours 1 | sed -nE 's/^added (t[0-9]+).*/\1/p' | head -1)"
 [ -n "$tid" ] || fail "a task id to link"
 expect "$(cb work project next billing "$tid")" "next step $tid linked to billing" "a task becomes the next step"
+page='https://github.example.com/pages/sample/site/index.html?version=1#top'
+expect "$(cb work project source billing repo "$page")" "url $page" "Pages link keeps its URL"
+out="$(cb work project source billing --remove "$page")"
+expect "$out" "undo: careerbrew work project source" "removal prints an undo command"
+refute "$(cb work project list --json)" "$page" "removed source leaves the watch list"
 echo "ok US-50 work projects"

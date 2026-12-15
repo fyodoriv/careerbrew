@@ -11,6 +11,7 @@ fail() { echo "FAIL  $1 -> fix: $2"; fails=$((fails + 1)); }
 need() { if command -v "$1" >/dev/null 2>&1; then ok "$1 installed"; else fail "$1 missing" "$2"; fi; }
 
 need git "install git"
+if command -v gh >/dev/null 2>&1; then ok "gh installed"; else echo "note  optional GitHub Sponsors measure needs GitHub CLI (gh)"; fi
 if node_requirement="$(python3 src/careerbrew/jobs/node_runtime.py)"; then
   ok "$node_requirement installed"
 else
@@ -63,6 +64,18 @@ sys.exit(0 if valid else 1)
     ok "native Serde derive dependency (locked, offline)"
   else
     fail "native Serde derive dependency unavailable or incompatible" 'restore xtask serde =1.0.229 with derive and Cargo.lock; cargo fetch --locked'
+  fi
+  if [ -f crates/exercises/Cargo.toml ]; then
+    if printf '%s' "$metadata" | "$native_py" -c '
+import json, sys
+packages = json.load(sys.stdin)["packages"]
+deps = [d for p in packages if p["name"] == "careerbrew-exercises" for d in p["dependencies"] if d["name"] == "hashlink"]
+sys.exit(0 if len(deps) == 1 and deps[0]["req"] == "=0.12.2" and deps[0].get("kind") is None and deps[0].get("target") is None else 1)
+' 2>/dev/null; then
+      ok "exercise LRU dependency (locked, offline)"
+    else
+      fail "exercise LRU dependency unavailable or incompatible" 'restore hashlink =0.12.2 in crates/exercises/Cargo.toml and Cargo.lock'
+    fi
   fi
 fi
 

@@ -17,7 +17,7 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
    - **metric**: one number an agent or the owner can read today. Start from today's value.
    - **measure**: the exact command that prints the metric on its last line. Measurement comes before the bet: "owner reads it from <place>" is not a measure. When no command exists yet, name the command to build, and make building it the first task.
    - **success** and **pivot**: two numbers with a date, at most 8 weeks out. Pivot is under success.
-   - **first task**: the first piece of work the bet needs.
+   - **first task**: the first piece of work the bet needs. When recording that task in TASKS.md for a chosen bet, add an indented `- **Bet**: <bet id>` line using the saved bet ID.
    - **traffic** and **first reading**: where the people come from (a form with no stated traffic source reads zero whether or not demand exists), and the date of the first pivot reading, so a metric that starts at zero does not hold the bet in week 1.
    - The measure command must count exactly what the metric text says. A feeder bet names what it feeds and how that link is counted.
 3. **Five judges, fresh context each.** Start five subagents at once. Give each the facts, all candidates, and one role. Each judge returns `PASS` or `FAIL` per candidate with one reason, and the fix that would make a fail pass.
@@ -29,7 +29,7 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 4. **Fix once, then cut.** Revise each failed candidate with the judges' fixes and send the revised set back to all five judges, as the final round for those candidates. A candidate that still fails any judge is cut.
 5. **Second batch for empty slots.** If fewer than five passed, draft new candidates (not the cut ones again) that answer the judges' failure reasons, and send them to five fresh judges once. At most two batches in all.
 6. **Show five.** Rank the candidates that passed all five judges by the Income judge's number, then by time to first reading. Show the top five in one table: kind, hypothesis, metric (today → success / pivot, date), first task, and the Skeptic's reason in one line. If fewer than five passed, show those and say how many were cut and why. Never pad the list with a candidate that failed a judge.
-7. **The owner picks.** Ask once: pick one, edit one, or reject all. Say which you would pick and why in one line. After the owner's answer, save it with `careerbrew indie bet <id> --kind … --hypothesis … --metric … --success … --pivot … [--measure …]`, and run `careerbrew indie decide <id> activate --yes` only after the owner says yes to activation.
+7. **The owner picks.** Ask once: pick one, edit one, or reject all. Say which you would pick and why in one line. After the owner's answer, save it with `careerbrew indie bet <id> --kind … --hypothesis … --metric … --success … --pivot … [--measure …] [--first-reading YYYY-MM-DD]`, and run `careerbrew indie decide <id> activate --yes` only after the owner says yes to activation.
 
 ## Rules
 
