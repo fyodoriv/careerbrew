@@ -178,6 +178,18 @@ appear as one update. The timeout includes API calls and sleeps. Expiry
 exits with status 0. A rate limit prints a notice to stderr and delays the
 next poll by at least five minutes. Other read failures exit with status 1.
 
+## Ignored xtask sources
+
+Before commit, the hook checks for ignored, untracked Rust files under
+`xtask/src` and `xtask/tests`. A hosted checkout cannot see a file Git
+left behind. To run the same check by hand, use
+`scripts/check-xtask-sources.py` from the repository root.
+
+For a new source file, add its printed `!/` line to the root
+`.gitignore`, then stage the rule and the source together. For a new
+subdirectory, follow the existing `xtask/src/bin` pattern: allow the
+directory, ignore its contents, then allow each intended source file.
+
 ## Tests run on hosted CI only
 
 The `hooks/block-local-tests.sh` hook (Claude Code PreToolUse on Bash,

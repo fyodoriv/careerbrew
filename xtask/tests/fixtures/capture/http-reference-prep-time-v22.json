@@ -8162,7 +8162,7 @@
             }
           ],
           "ui": false,
-          "terminal_only": "it reads the host's session list as JSON on stdin; the main /work or /indie agent session runs it",
+          "terminal_only": "it reads the host's session list as JSON on stdin; the main /work agent session runs it",
           "confirm": null,
           "agent_note": null
         },
@@ -8860,7 +8860,7 @@
           "ui": true,
           "terminal_only": null,
           "confirm": "records the owner's decision on a bet: it starts, keeps, pauses, or ends the bet's agent time",
-          "agent_note": "agents (/indie): a bet's state is the owner's call; add --yes only after the owner says so in this session"
+          "agent_note": "agents (/work indie): a bet's state is the owner's call; add --yes only after the owner says so in this session"
         },
         {
           "name": "indie.measure",
@@ -9777,7 +9777,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "179496",
+      "content-length": "179491",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -18019,7 +18019,7 @@
             }
           ],
           "ui": false,
-          "terminal_only": "it reads the host's session list as JSON on stdin; the main /work or /indie agent session runs it",
+          "terminal_only": "it reads the host's session list as JSON on stdin; the main /work agent session runs it",
           "confirm": null,
           "agent_note": null
         },
@@ -18717,7 +18717,7 @@
           "ui": true,
           "terminal_only": null,
           "confirm": "records the owner's decision on a bet: it starts, keeps, pauses, or ends the bet's agent time",
-          "agent_note": "agents (/indie): a bet's state is the owner's call; add --yes only after the owner says so in this session"
+          "agent_note": "agents (/work indie): a bet's state is the owner's call; add --yes only after the owner says so in this session"
         },
         {
           "name": "indie.measure",
@@ -19634,7 +19634,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "179496",
+      "content-length": "179491",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",

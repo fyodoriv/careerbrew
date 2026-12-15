@@ -11,8 +11,6 @@ import hashlib
 import json
 from pathlib import Path
 
-from .test_catalog_successor import current_revision, pair
-
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "xtask/tests/fixtures/capture"
 SIBLINGS = ("job-plan-v17", "project-status-v17", "feed-analysis-v17", "project-sources-v17", "indie-readback-v17", "indie-reading-v17", "jobs-log-date-v18", "session-pr-v20")
@@ -76,16 +74,18 @@ def test_http_successor_changes_only_the_two_catalog_answers():
             assert after == before
 
 
-def test_the_live_catalog_equals_the_current_successor(tmp_path, monkeypatch):
+def test_the_live_catalog_equals_the_latest_successor(tmp_path, monkeypatch):
     from careerbrew import actions
 
+    from .test_catalog_successor import current_revision, pair
+
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
-    reference, _ = pair(ROOT, current_revision())
-    assert json.loads(json.dumps(actions.catalog())) == _load(reference.name)
+    latest, _ = pair(Path(__file__).resolve().parents[2], current_revision())
+    assert json.loads(json.dumps(actions.catalog())) == json.loads(latest.read_bytes())
 
 
 def test_prep_time_changes_only_the_event_hints():
-    before = _load("actions-reference-refresh-v21.json")
+    before = _load("actions-reference-work-indie-v22.json")
     after = _load("actions-reference-prep-time-v22.json")
     changed = []
     for old, new in zip(before, after, strict=True):
