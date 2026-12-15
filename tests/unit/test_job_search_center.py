@@ -513,7 +513,7 @@ def test_a_newer_companies_only_file_keeps_the_older_plan_and_target_and_says_so
     plan_only = {k: v for k, v in SWITCH.items() if k != "companies"}
     before = center.build(TODAY)["switch"]
     target = search.plan_target(TODAY)
-    assert target == {"hours": 15.0, "weeks": 3.0, "source": "plan"}
+    assert target == {"hours": 15.0, "weeks": 3.0, "source": "plan", "from": "2026-12-07"}
     _switch("2026-12-05", {"version": 1, "companies": [{"company": "Tailspin", "fit": _fit(2, 2), "canada": "yes"}]})
     got = center.build(TODAY)["switch"]
     assert got["date"] == "2026-12-05" and [c["company"] for c in got["ranked"]] == ["Tailspin"], "the newest companies win"

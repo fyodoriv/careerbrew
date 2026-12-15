@@ -212,9 +212,11 @@ def hour_rows(since: date | None = None) -> list[dict[str, Any]]:
     return out
 
 
-def funnel(since: date | None = None, before: date | None = None, rows: list[dict[str, Any]] | None = None) -> dict[str, int]:
+def funnel(since: date | None = None, before: date | None = None, rows: list[dict[str, Any]] | None = None, implied: bool = True) -> dict[str, int]:
     """Companies that reached each stage (a later stage counts as reaching the earlier ones), within the window.
-    The rows are `strategy.application_rows()`: the career-ops tracker and `jobs log` (issue 715)."""
+    The rows are `strategy.application_rows()`: the career-ops tracker and `jobs log` (issue 715).
+    `implied=False` counts only the stages logged in the window (issue 830: a week row never counts an
+    earlier week's application again)."""
     reached: dict[str, set[str]] = {}
     for r in strategy.application_rows() if rows is None else rows:
         d = _local_day(str(r.get("at") or ""))
@@ -224,9 +226,9 @@ def funnel(since: date | None = None, before: date | None = None, rows: list[dic
         company = strategy.company_key(str(r.get("company") or ""))
         if not company or stage not in strategy.STAGES:
             continue
-        got = reached.setdefault(company, {"applied"})
+        got = reached.setdefault(company, {"applied"} if implied else set())
         if stage in FUNNEL:
-            got.update(FUNNEL[: FUNNEL.index(stage) + 1])
+            got.update(FUNNEL[: FUNNEL.index(stage) + 1] if implied else (stage,))
     return {s: sum(1 for v in reached.values() if s in v) for s in FUNNEL}
 
 
@@ -265,7 +267,7 @@ def compute(at: date | None = None) -> dict[str, Any]:
     for i in range(max(math.ceil(((today - since).days + 1) / 7), 0)):
         lo = since + timedelta(days=7 * i)
         hi = lo + timedelta(days=7)
-        wf = funnel(lo, hi, rows=apps)
+        wf = funnel(lo, hi, rows=apps, implied=False)
         weeks.append({"week": i + 1, "from": lo.isoformat(), "hours": round(sum(r["hours"] for r in rows if lo <= r["day"] < hi), 2), "applied": wf["applied"], "screen": wf["screen"], "onsite": wf["onsite"], "offer": wf["offer"]})
     values = {
         "hours-per-offer": hours_per_offer,
@@ -280,7 +282,7 @@ def compute(at: date | None = None) -> dict[str, Any]:
     }
     bh, bw = s["baseline_hours"], s["baseline_weeks"]
     target = plan_target(today) or {"hours": round(bh / TARGET_FACTOR, 1), "weeks": round(bw / TARGET_FACTOR, 1), "source": "factor"}
-    lines = _lines(weeks, f, offer_day is not None, s["cap_hours_week"], target, total, bh, bw)
+    lines = _lines(weeks, f, offer_day is not None, s["cap_hours_week"], target, total, bh, bw, _plan_weeks(target, since, today))
     return {
         "started": since.isoformat(),
         "set": s["started"] is not None,
@@ -314,24 +316,36 @@ def plan_target(today: date) -> dict[str, Any] | None:
     weeks = sw.get("weeks") or []
     if not weeks or any(w["hours"] is None for w in weeks) or any(p.startswith("weeks[") for p in sw["plan_problems"]):
         return None
-    return {"hours": round(float(sum(w["hours"] for w in weeks)), 1), "weeks": float(len(weeks)), "source": "plan"}
+    return {"hours": round(float(sum(w["hours"] for w in weeks)), 1), "weeks": float(len(weeks)), "source": "plan", "from": weeks[0]["date"]}
 
 
-def _lines(weeks: list[dict[str, Any]], f: dict[str, int], has_offer: bool, cap: float, target: dict[str, Any], hours: float, base_hours: float, base_weeks: float) -> list[dict[str, Any]]:
+def _plan_weeks(target: dict[str, Any], since: date, today: date) -> tuple[int, int] | None:
+    """Issue 765: a saved plan's week target counts from the plan's first week, not from the search start.
+    Returns (weeks of the plan begun by today, the search week in which the plan's target day falls), or None
+    for the 3x target, which counts from the search start."""
+    first = _day(target["from"]) if target["source"] == "plan" and target.get("from") else None
+    if first is None:
+        return None
+    begun = max(math.ceil(((today - first).days + 1) / 7), 0)
+    end = first + timedelta(days=7 * int(target["weeks"]))
+    return begun, max((end - since).days // 7 + 1, 1)
+
+
+def _lines(weeks: list[dict[str, Any]], f: dict[str, int], has_offer: bool, cap: float, target: dict[str, Any], hours: float, base_hours: float, base_weeks: float, plan_weeks: tuple[int, int] | None = None) -> list[dict[str, Any]]:
     n = len(weeks)
     over = [w["hours"] > cap for w in weeks[:-1]]  # whole weeks only: the current one is still running
     tripped = {
         "over-cap": any(a and b for a, b in zip(over, over[1:], strict=False)),
         "few-screens": n >= 6 and f["applied"] >= 10 and f["screen"] * 5 < f["applied"],
         "no-onsite": n >= 10 and f["onsite"] == 0,
-        "past-target": not has_offer and n > target["weeks"],
+        "past-target": not has_offer and (plan_weeks[0] if plan_weeks else n) > target["weeks"],
         "past-pivot": not has_offer and n > base_weeks / PIVOT_FACTOR,
         "past-target-hours": not has_offer and hours > target["hours"],
         "past-pivot-hours": not has_offer and hours > base_hours / PIVOT_FACTOR,
     }
     rules = {i: (w, rule) for i, w, rule in EARLY_LINES}
     if target["source"] == "plan":  # the saved plan's target replaces the 3x one, in the rule's words too
-        rules["past-target"] = (int(target["weeks"]) + 1, f"past week {target['weeks']:g} with no offer: the saved plan's target is missed")
+        rules["past-target"] = (plan_weeks[1] if plan_weeks else int(target["weeks"]) + 1, f"past week {target['weeks']:g} with no offer: the saved plan's target is missed")
         rules["past-target-hours"] = (1, f"over {target['hours']:g} h with no offer: the saved plan's hours target is missed")
     return [{"id": i, "from_week": rules[i][0], "rule": rules[i][1], "tripped": bool(tripped[i])} for i, _, _ in EARLY_LINES]
 
