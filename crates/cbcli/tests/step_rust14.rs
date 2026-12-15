@@ -657,8 +657,7 @@ const NOTIFY_CHECK: &str = "notify.check";
 
 const STARTED_NO_SOURCES: &str = "{\"cursors\": {}, \"cycles\": 4, \"running\": true, \"started_at\": \"2026-11-20T08:00:00Z\"}\n";
 
-/// One file-adapter source: the feed then has a source, so these stay
-/// with Python.
+/// One file source with no fresh intake.
 const SOURCES_YAML: &str = "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  inbox: /nonexistent/synthetic-inbox.json\n";
 
 #[test]
@@ -683,32 +682,58 @@ fn work_live_start_without_sources_matches_python() {
 }
 
 #[test]
-fn work_live_start_refuses_what_it_cannot_copy() {
+fn configured_start_and_status_match_python() {
     strict("2026-11-20T09:00:00");
     let config = prepare_setup(&Setup {
         id: "start-config",
         cli: &[],
         files: &[("work/live-sources.yaml", SOURCES_YAML)],
     });
-    assert!(!assert_same(
+    assert!(assert_same(
         &config,
         &["work", "live", "start"],
-        false,
+        true,
         &format!("{LIVE_START} config")
     ));
-    let given = prepare_setup(&Setup {
-        id: "start-given",
-        cli: &[],
-        files: &[("synthetic-sources.yaml", SOURCES_YAML)],
-    });
-    let file = given.data.join("synthetic-sources.yaml");
-    let file = file.to_str().unwrap().to_owned();
-    assert!(!assert_same(
-        &given,
-        &["work", "live", "start", "--sources", &file],
-        false,
-        &format!("{LIVE_START} given")
-    ));
+    assert_same(&config, &["work", "live", "status"], true, LIVE_STATUS);
+    assert_refused(
+        &config,
+        &["work", "live", "status", "--json"],
+        "unverified health JSON",
+    );
+    assert_refused(
+        &config,
+        &["work", "live", "start", "--sources", "-"],
+        "stdin remains unread",
+    );
+    for (id, files) in [
+        (
+            "start-given",
+            &[("synthetic-sources.yaml", SOURCES_YAML)][..],
+        ),
+        (
+            "start-plain",
+            &[
+                (".plaintext", ""),
+                (
+                    "synthetic-sources.yaml",
+                    include_str!("../../../tests/fixtures/live/sources.yaml"),
+                ),
+            ][..],
+        ),
+    ] {
+        let given = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        let file = given.data.join("synthetic-sources.yaml");
+        let args = ["work", "live", "start", "--sources", file.to_str().unwrap()];
+        assert_same(&given, &args, true, id);
+        let receipt = observe(&given, &args, &Side::Native);
+        assert_eq!(receipt.code, Some(0));
+        assert!(!receipt.stdout.contains("team-alpha"));
+    }
 }
 
 #[test]
@@ -793,10 +818,6 @@ fn work_live_status_refuses_what_it_cannot_copy() {
     strict("2026-11-20T09:00:00");
     for (id, files) in [
         (
-            "status-config",
-            &[("work/live-sources.yaml", SOURCES_YAML)][..],
-        ),
-        (
             "status-cycles",
             &[("work/live/cycles.jsonl", "{\"n\": 1}\n")][..],
         ),
@@ -843,19 +864,63 @@ fn notify_check_while_off_matches_python() {
 }
 
 #[test]
-fn notify_check_refuses_when_on() {
+fn enabled_idle_check_never_launches_the_notifier() {
     strict("2026-11-20T09:00:00");
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "check-on",
         cli: NOTIFY_ON,
         files: &[],
     });
-    assert!(!assert_same(
-        &home,
-        &["notify", "check"],
-        false,
-        &format!("{NOTIFY_CHECK} on")
-    ));
+    fake_tools(
+        &mut home,
+        &[("alerter", "touch \"$CAREERBREW_HOME/unsolicited\"")],
+    );
+    for args in [&["notify", "check"][..], &["notify", "check", "--wait"][..]] {
+        assert_same(&home, args, true, NOTIFY_CHECK);
+        assert!(!home.data.join("unsolicited").exists());
+    }
+    let busy = prepare_setup(&Setup {
+        id: "check-pending",
+        cli: NOTIFY_ON,
+        files: &[("day/notifications.json", NOTIFICATIONS)],
+    });
+    assert_refused(&busy, &["notify", "check"], "preserve pending queue");
+}
+
+#[test]
+fn recorded_review_counts_people_and_never_prints_the_draft() {
+    strict("2026-11-20T09:00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "review-recorded",
+        cli: &[],
+        files: &[
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: github, token: 'env:CB_T', user: me}]\n",
+            ),
+            ("short.txt", "@ana-dev @example/backend"),
+            ("ready.txt", "@ana-dev @ben-dev"),
+        ],
+    });
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        repo().join("tests/fixtures/http").to_str().unwrap(),
+    );
+    with_env(&mut home, "CB_T", "synthetic-not-a-token");
+    let url = "https://github.com/example/shop/pull/7";
+    let args = ["work", "review-ask", url];
+    assert_same(&home, &args, true, "recorded review");
+    let review = observe(&home, &args, &Side::Native);
+    assert_eq!(review.code, Some(0));
+    assert!(review.stdout.contains("draft hidden"));
+    assert!(!review.stdout.contains("ana-dev"));
+    for (name, code) in [("short.txt", 1), ("ready.txt", 0)] {
+        let file = home.data.join(name);
+        let args = ["work", "review-ask", url, "--check", file.to_str().unwrap()];
+        assert_same(&home, &args, true, "recorded draft check");
+        assert_eq!(observe(&home, &args, &Side::Native).code, Some(code));
+    }
 }
 
 #[test]

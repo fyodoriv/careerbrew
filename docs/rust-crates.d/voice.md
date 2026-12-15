@@ -1,5 +1,5 @@
 # `crates/voice/`
 
 - **Package**: `careerbrew-voice`
-- **What it is**: the rust-23 model routes, route policy, eval judge, labels, agreement and speech-to-text component; synthetic `voice-component` transport and shared migration registration only
-- **Production use**: none: component parity only
+- **What it is**: local speech, rubric proposals, model routes, judge cache and label agreement for rust-23.
+- **Production use**: none: no standalone executable ships. The rebuilt `careerbrew-native` binary links the library for `drill speak`. The `voice-component` binary runs synthetic cases only.
