@@ -1,7 +1,7 @@
 """Learner model and drill engine.
 
 - Items come from knowledge/topics.yaml, plugin `knowledge` files with items,
-  and generated skill-gap items (`add_gap_items`).
+  and generated items (`add_gap_items`: no production caller since PR #553).
 - Each item has an FSRS card (py-fsrs) in `<data root>/tutor/cards.json`.
 - Each attempt records which binary rubric criteria were met. The share met
   maps to an FSRS rating: < 0.5 Again, < 0.7 Hard, < 0.9 Good, else Easy.
@@ -20,7 +20,7 @@ from typing import Any
 
 from fsrs import Card, Rating, Scheduler
 
-from .. import calendar, events, paths, plugins, store
+from .. import calendar, config, events, paths, plugins, store
 
 RATING_NAMES = {Rating.Again: "again", Rating.Hard: "hard", Rating.Good: "good", Rating.Easy: "easy"}
 
@@ -147,7 +147,7 @@ def record(item_id: str, met: list[str], seconds: int | None = None, at: datetim
     rating = score_to_rating(score)
     cs = cards()
     card = cs.get(item_id) or Card()
-    card, _log = Scheduler().review_card(card, rating, review_datetime=at)
+    card, _log = Scheduler(learning_steps=(), relearning_steps=()).review_card(card, rating, review_datetime=at)
     cs[item_id] = card
     _save_cards(cs)
     row = {
@@ -165,7 +165,7 @@ def record(item_id: str, met: list[str], seconds: int | None = None, at: datetim
         "origin": item.get("origin", "base"),
     }
     store.append_jsonl(_attempts_path(), [row])
-    store.append_jsonl(paths.sub("tutor", "readiness.jsonl"), [{"at": row["at"], "readiness": readiness(None, at)}])
+    store.append_jsonl(paths.sub("tutor", "readiness.jsonl"), [{"at": row["at"], "readiness": readiness(target_topics(), at)}])
     events.emit("tutor.attempt", status=RATING_NAMES[rating], score=score)
     return row
 
@@ -201,3 +201,18 @@ def feedback(row: dict[str, Any]) -> list[str]:
     for cid in row["missed"]:
         lines.append(f"Practice: {crit[cid]}")
     return lines
+
+
+CORE_TOPICS = ["data structures", "system design", "behavioral"]
+STAFF_TOPICS = ["staff system design", "staff behavioral", "project deep-dive"]
+
+
+def target_topics() -> list[str]:
+    level = str(config.get("target_level")).lower().replace("-", " ").replace("_", " ").split()
+    if {"staff", "staff+", "principal", "distinguished", "fellow"}.intersection(level):
+        return CORE_TOPICS + STAFF_TOPICS
+    return CORE_TOPICS.copy()
+
+
+def criteria(item: dict[str, Any]) -> list[dict[str, str]]:
+    return [{"id": c["id"], "text": c["text"]} for c in rubrics()[item["rubric"]]["criteria"]]
