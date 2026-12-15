@@ -4386,6 +4386,41 @@
   "agent_note": null
  },
  {
+  "name": "work.session.pr-state",
+  "command": "careerbrew work session pr-state",
+  "help": "record the current PR state for session attention",
+  "args": [
+   {
+    "name": "id",
+    "flag": null,
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "the session's id",
+    "default": null
+   },
+   {
+    "name": "state",
+    "flag": null,
+    "kind": "choice",
+    "choices": [
+     "ready",
+     "merged",
+     "none"
+    ],
+    "required": true,
+    "many": false,
+    "help": "ready for review, merged, or none to clear the previous PR",
+    "default": null
+   }
+  ],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": null,
+  "agent_note": null
+ },
+ {
   "name": "work.session.handoff",
   "command": "careerbrew work session handoff",
   "help": "write the project's end-of-day handoff (one per project; a new one replaces it)",
@@ -8314,16 +8349,6 @@
     "default": null
    },
    {
-    "name": "yes",
-    "flag": "--yes",
-    "kind": "flag",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "the owner confirmed --monthly",
-    "default": null
-   },
-   {
     "name": "json",
     "flag": "--json",
     "kind": "flag",
@@ -8336,7 +8361,7 @@
   ],
   "ui": true,
   "terminal_only": null,
-  "confirm": "changes the income target when you supply a monthly amount",
+  "confirm": null,
   "agent_note": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type"
  },
  {
@@ -8375,16 +8400,6 @@
     "default": null
    },
    {
-    "name": "yes",
-    "flag": "--yes",
-    "kind": "flag",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "the owner confirmed --amount",
-    "default": null
-   },
-   {
     "name": "json",
     "flag": "--json",
     "kind": "flag",
@@ -8397,7 +8412,7 @@
   ],
   "ui": true,
   "terminal_only": null,
-  "confirm": "records income when you supply an amount",
+  "confirm": null,
   "agent_note": "agents: never ask for the amount in chat and never pass --amount yourself; give the owner the command to type"
  },
  {
@@ -8692,16 +8707,6 @@
     "default": null
    },
    {
-    "name": "yes",
-    "flag": "--yes",
-    "kind": "flag",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "the owner confirmed --value",
-    "default": null
-   },
-   {
     "name": "json",
     "flag": "--json",
     "kind": "flag",
@@ -8714,8 +8719,8 @@
   ],
   "ui": true,
   "terminal_only": null,
-  "confirm": "records the reading you supply or runs the stored measure command on this machine",
-  "agent_note": "agents: run the stored measure command freely; pass --value with --yes only for a reading the owner confirmed"
+  "confirm": "runs the bet's measure command on this machine (unless you pass a value)",
+  "agent_note": null
  },
  {
   "name": "indie.review",
