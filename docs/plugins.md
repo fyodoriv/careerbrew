@@ -4,6 +4,13 @@ A plugin layers company content on top of careerbrew without putting it in this 
 
 Plugin source files and their Git checkout are plaintext. `plugin new --dir` refuses protected data-root folders before writing. Choose a folder outside the data root, such as the default `~/careerbrew-plugins/`.
 
+## Install a signed Git release
+
+Install a release with `careerbrew plugin add https://example.com/demo.git@v1 --signer ~/.config/git/allowed_signers`.
+Supply an OpenSSH allowed-signers file or a quoted SSH public key. Obtain it from the plugin publisher through a trusted channel. Use `--allow-exec` only when you trust the plugin's commands.
+
+Careerbrew checks the annotated tag's name and SSH signature before installing files. The private lock records the tag, its Git object ID, the trusted signer input and the signing key's SHA256 fingerprint. `careerbrew plugin list` shows the tag. `careerbrew plugin refresh` verifies it again and refuses a moved tag. Run `careerbrew plugin update demo v2` to select another signed release using the same trust settings.
+
 ## Shape
 
 ```yaml
