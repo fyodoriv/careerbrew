@@ -329,7 +329,7 @@ pub fn build(role: &str, max_bullets: usize, since: Option<&str>) -> Result<Bloc
 /// it gets the intro and returns the text `models.complete` gives (the
 /// intro itself when no model answers).
 pub fn compose(
-    role: &str,
+    role_text: &str,
     max_bullets: usize,
     since: Option<&str>,
     polish: &mut dyn FnMut(&str) -> Result<String>,
@@ -407,7 +407,7 @@ pub fn compose(
     } else {
         focus
     };
-    let lead = role(role, &terms, public_metrics)?;
+    let lead = role(role_text, &terms, public_metrics)?;
     let focus_line = format!("Focused on {focus}.");
     let polished = polish(&focus_line)?;
     let cleaned = clean(&polished, &repos, &terms, public_metrics)?;
