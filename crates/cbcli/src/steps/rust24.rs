@@ -550,6 +550,9 @@ fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if args.flag("active") && args.flag("all") {
         return None;
     }
+    if args.text("status").is_some() && (args.flag("active") || args.flag("all")) {
+        return None;
+    }
     let vault = vault_context()?;
     let store = vault.store();
     let settings = read_map(&store, &ctx.root.join("settings.yaml"))?;
@@ -565,6 +568,9 @@ fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     make_dirs(&ctx.root, &["work"])?;
     if args.flag("json") {
         return said("[]\n".to_owned(), 0);
+    }
+    if args.text("status") == Some("inactive") {
+        return said("no inactive projects\n".to_owned(), 0);
     }
     said(
         "no projects yet: careerbrew work project add <name>\n".to_owned(),
@@ -674,6 +680,9 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 const SOURCE_KINDS: &[&str] = &["doc", "tracker", "repo", "chat", "memory", "url"];
 
 fn project_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if args.text("remove").is_some() || args.text("undo_remove").is_some() {
+        return None;
+    }
     printable_name(args)?;
     let kind = args.text("kind")?;
     args.text("ref")?;

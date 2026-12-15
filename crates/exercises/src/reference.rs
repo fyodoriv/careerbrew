@@ -11,9 +11,10 @@
 //! process CPU time, like the Python harness: input building stays outside
 //! the timed part, and a solution may consume its input.
 //!
-//! Slice 1 covers the "arrays and hashing" pattern (001 to 009). Later
-//! rust-22 PRs add the other patterns; the coverage test in
-//! `tests/references.rs` names what is ported.
+//! Coverage is checked against curriculum patterns and design tests.
+
+mod design;
+mod sequences;
 
 use crate::{compare, py};
 use serde_json::{json, Map, Value};
@@ -50,7 +51,7 @@ pub const WRONG_CLASS_CODE: &str = "wrong-class";
 
 /// Every ported reference, in curriculum order.
 pub fn all() -> Vec<Reference> {
-    vec![
+    let mut references = vec![
         Reference {
             id: "contains-duplicate",
             function: "contains_duplicate",
@@ -138,7 +139,10 @@ pub fn all() -> Vec<Reference> {
             time: Some(|n, k| timed(k, || (1..=n).rev().collect(), longest_consecutive)),
             wrong_class: None,
         },
-    ]
+    ];
+    references.extend(sequences::references());
+    references.extend(design::references());
+    references
 }
 
 // ---------------------------------------------------------------------------
@@ -170,26 +174,25 @@ pub fn run_payload(payload: &Value) -> Value {
         let started = Instant::now();
         let mut row = Map::new();
         row.insert("i".into(), json!(i));
-        if test.get("ops").is_some() {
-            row.insert("ok".into(), json!(false));
-            row.insert(
-                "error".into(),
-                json!("NotImplementedError: design tests are not ported yet"),
-            );
-            row.insert("line".into(), Value::Null);
+        let answer = if let Some(ops) = test.get("ops") {
+            design::run(function, ops, &test["args"])
         } else {
-            let args = test["args"].as_array().cloned().unwrap_or_default();
-            match check(&args) {
-                Ok(got) => {
-                    let ok = compare::same(&got, &test["expected"], mode).unwrap_or(false);
-                    row.insert("ok".into(), json!(ok));
-                    row.insert("got".into(), json!(clip(&repr(&got))));
-                }
-                Err(error) => {
-                    row.insert("ok".into(), json!(false));
-                    row.insert("error".into(), json!(clip(&error)));
-                    row.insert("line".into(), Value::Null);
-                }
+            check(test["args"].as_array().map_or(&[], Vec::as_slice))
+        };
+        match answer {
+            Ok(got) => {
+                let ok = if test.get("ops").is_some() {
+                    py::eq(&got, &test["expected"])
+                } else {
+                    compare::same(&got, &test["expected"], mode).unwrap_or(false)
+                };
+                row.insert("ok".into(), json!(ok));
+                row.insert("got".into(), json!(clip(&repr(&got))));
+            }
+            Err(error) => {
+                row.insert("ok".into(), json!(false));
+                row.insert("error".into(), json!(clip(&error)));
+                row.insert("line".into(), Value::Null);
             }
         }
         let ms = started.elapsed().as_secs_f64() * 1000.0;

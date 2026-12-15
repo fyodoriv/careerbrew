@@ -45,6 +45,7 @@ case "$*" in
 "symbolic-ref --quiet --short HEAD") if [ "$FAKE_MODE" = detached ]; then exit 1; fi; echo main ;;
 "rev-parse --abbrev-ref --symbolic-full-name @{u}") echo origin/main ;;
 "status --porcelain --untracked-files=no") if [ "$FAKE_MODE" = dirty ]; then echo ' M notes.md'; fi ;;
+"status --porcelain=v2 --branch --untracked-files=no") oid=1111111111111111111111111111111111111111; if [ -f "$merged" ]; then oid=2222222222222222222222222222222222222222; fi; printf '# branch.oid %s\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0\n' "$oid"; if [ "$FAKE_MODE" = dirty ]; then echo "1 .M N... 100644 100644 100644 $oid $oid notes.md"; fi ;;
 "fetch --quiet --no-tags") exit 0 ;;
 "rev-list --left-right --count HEAD...@{u}") if [ -f "$merged" ] || [ "$FAKE_MODE" = current ]; then printf '0\t0\n'; else printf '0\t2\n'; fi ;;
 "merge --ff-only --quiet @{u}") : > "$merged" ;;
@@ -146,6 +147,25 @@ fn day_start_update_only_runs_natively() {
         for args in forms {
             assert_same(&h, args, true, id);
         }
+    }
+}
+
+#[test]
+fn day_start_refuses_force_without_update_only() {
+    strict(NOW);
+    let h = start_home(
+        "rust28b-force-no-update",
+        &[ZONE, PLAIN],
+        "current",
+        "0",
+        false,
+    );
+    for args in [
+        &["day", "start", "--force"][..],
+        &["day", "start", "--force", "--json"][..],
+        &["day", "start", "--fix", "--force"][..],
+    ] {
+        assert_same(&h, args, true, "day.start force without update-only");
     }
 }
 

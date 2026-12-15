@@ -95,6 +95,8 @@ work.project.list native
 work.project.archive native
 work.project.gate native
 work.project.quiz native
+work.project.deactivate python
+work.project.activate python
 work.project.unarchive native
 work.project.remove native
 work.project.update native
@@ -111,6 +113,8 @@ work.feed.transcript native
 work.feed.cycle native
 work.feed.mark native
 work.feed.rules native
+work.feed.pending python
+work.feed.analyze python
 work.feed.retriage native
 work.feed.links native
 work.feed.research native
@@ -133,6 +137,7 @@ work.agent.show native
 work.session.open native
 work.session.list native
 work.session.ask native
+work.session.pr-state python
 work.session.handoff native
 work.session.end native
 work.claim.take native

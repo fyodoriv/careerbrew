@@ -19,7 +19,7 @@ def test_update_only_runs_before_building_a_plan(monkeypatch, capsys):
     from careerbrew.workday import plan, self_update
 
     monkeypatch.setattr(plan, "build", lambda: (_ for _ in ()).throw(AssertionError("old plan read")))
-    monkeypatch.setattr(self_update, "run", lambda: {"updated": True, "changed_files": ["commands/work.md"], "refresh": [], "repairs": [], "ok": True})
+    monkeypatch.setattr(self_update, "run", lambda *, force: {"updated": True, "changed_files": ["commands/work.md"], "refresh": [], "repairs": [], "ok": True})
     assert cli.main(["day", "start", "--update-only", "--json"]) == 0
     assert '"updated": true' in capsys.readouterr().out
 
