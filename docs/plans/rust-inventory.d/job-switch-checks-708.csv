@@ -1,1 +1,1 @@
-tests/unit/test_issue_708.py,port,rust-27,job-switch file checks: proof link, week entries, measure commands (issue 708)
+tests/unit/test_issue_708.py,port,rust-27,Port the job-switch file check assertions with the command center
