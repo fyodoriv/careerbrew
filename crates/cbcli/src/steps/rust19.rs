@@ -329,7 +329,7 @@ struct ReportFile {
     text: String,
 }
 
-fn report_ids(ctx: &Ctx) -> Option<Vec<String>> {
+pub(super) fn report_ids(ctx: &Ctx) -> Option<Vec<String>> {
     Some(report_files(ctx)?.into_iter().map(|r| r.id).collect())
 }
 
