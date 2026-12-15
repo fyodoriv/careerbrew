@@ -10,7 +10,33 @@
 
 use std::io::Read;
 
-fn main() {
+fn check() -> Result<(), String> {
+    use careerbrew_exercises::{catalog, runner::Language};
+    let language = Language {
+        program: std::env::current_exe().map_err(|_| "runner unavailable")?,
+        args: vec![],
+    };
+    let rows = catalog::load(std::path::Path::new("knowledge/exercises"))?;
+    let problems = catalog::check_all(&rows, &language)?;
+    for problem in &problems {
+        println!("{problem}")
+    }
+    println!(
+        "exercises: {} checked, {} problem(s)",
+        rows.len(),
+        problems.len()
+    );
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err("exercise validation failed".into())
+    }
+}
+
+fn main() -> Result<(), String> {
+    if std::env::args().nth(1).as_deref() == Some("--check") {
+        return check();
+    }
     let mut input = String::new();
     let payload = match std::io::stdin().read_to_string(&mut input) {
         Ok(_) => serde_json::from_str(&input).unwrap_or(serde_json::Value::Null),
@@ -18,4 +44,5 @@ fn main() {
     };
     let result = careerbrew_exercises::reference::run_payload(&payload);
     println!("{result}");
+    Ok(())
 }

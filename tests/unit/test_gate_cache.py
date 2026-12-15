@@ -234,6 +234,8 @@ def test_a_notes_only_change_keeps_safe_scope_and_reruns_e2e(repo, note):
     # E2E and exercise runtime inputs are not qualified for cross-run reuse.
     repo.env["CHECK_OFFLINE"] = "1"
     (repo.root / "pyproject.toml").write_text("[project]\nname = 'stub'\n")
+    (repo.root / "Cargo.toml").write_text("[workspace]\n")
+    _stub(Path(repo.env["PATH"].split(os.pathsep)[0]) / "cargo")
     path = repo.root / note
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("one\n")
@@ -276,6 +278,8 @@ def test_inherited_shell_startup_keeps_fixture_tools(repo, tmp_path, monkeypatch
 # programs. Each case owns its environment, process groups and retained evidence.
 RUST_PRIMARY = {"G01": ("format", "rust-fmt"), "G02": ("lint", "rust-clippy"), "G03": ("unit", "rust-test")}
 RUST_CARGO_VECTORS = {
+    ("run", "--locked", "--quiet", "--bin", "check-card-code"): "card-code",
+    ("run", "--locked", "--quiet", "--bin", "exercise-reference-runner", "--", "--check"): "exercises",
     ("fmt", "--all", "--check"): "format",
     ("clippy", "--all-targets", "--", "-D", "warnings"): "lint",
     ("clippy", "--workspace", "--all-targets", "--locked", "--offline", "--", "-D", "warnings"): "lint",
@@ -295,8 +299,6 @@ RUST_UV_VECTORS = (
     ("run", "--quiet", "python", "-I", "scripts/gen-registry.py", "--check"),
     ("run", "pytest", "-q", "-n", "0"),
     ("run", "careerbrew", "cards", "public-check"),
-    ("run", "python", "scripts/check-card-code.py"),
-    ("run", "careerbrew", "exercises", "check"),
 )
 
 
@@ -675,10 +677,10 @@ def test_rust_cache_primary(rust_cache_repo, case):
 
 
 def test_exercises_step_rechecks_external_runner(repo):
-    (repo.root / "pyproject.toml").write_text("[project]\nname = 'stub'\n")
+    (repo.root / "Cargo.toml").write_text("[workspace]\n")
     sentinel = repo.root.parent / "exercise-runner-fails"
-    uv = Path(repo.env["PATH"].split(os.pathsep)[0]) / "uv"
-    _stub(uv, f'if [ "$*" = "run careerbrew exercises check" ]; then test ! -e {shlex.quote(str(sentinel))}; fi')
+    cargo = Path(repo.env["PATH"].split(os.pathsep)[0]) / "cargo"
+    _stub(cargo, f'if [ "$*" = "run --locked --quiet --bin exercise-reference-runner -- --check" ]; then test ! -e {shlex.quote(str(sentinel))}; fi')
     first = repo.gate("fast")
     assert first["exercises"] is False
     sentinel.touch()

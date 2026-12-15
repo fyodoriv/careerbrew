@@ -238,6 +238,7 @@ dependencies = [
  "oxc_parser",
  "oxc_semantic",
  "oxc_span",
+ "regex",
  "rlimit",
  "rrule",
  "ruff_python_ast",
@@ -254,7 +255,10 @@ version = "0.1.0"
 dependencies = [
  "hashlink",
  "libc",
+ "num-bigint",
+ "rand_mt",
  "regex",
+ "serde",
  "serde_json",
  "tempfile",
  "yaml-rust2",
@@ -1941,6 +1945,12 @@ dependencies = [
  "num-traits",
  "rand",
 ]
+
+[[package]]
+name = "rand_mt"
+version = "6.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ab79b42e3c44cf58883b476bbcfa5750130c28cb0c6a9bcbc76ad820aed05873"
 
 [[package]]
 name = "rawpointer"
