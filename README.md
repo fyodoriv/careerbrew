@@ -196,6 +196,7 @@ uv run careerbrew config set jobs_weakest_first coding,system-design,behavioral
 uv run careerbrew config set jobs_last_funnel 40,20,2,1  # synthetic counts: applied, screen, onsite, offer
 uv run careerbrew jobs metric funnel --json  # current and baseline counts and pass rates for each stage
 uv run careerbrew jobs plan            # dates and hours from your saved switch strategy; open Command center for each week’s tasks
+uv run careerbrew jobs log Acme target screen --date 2026-12-03   # an application stage; --date keeps a stage logged late in its own week
 uv run careerbrew jobs week            # hours, funnel and practice against your last search, with pivot lines; a saved job-switch plan sets the target
 uv run careerbrew jobs metric hours-per-offer   # one number; the last line is the number (for indie measure)
 uv run careerbrew career gain add --stage screen --tool careerbrew --how "..." --evidence <pointer> --spend-usd 80   # a career gain one of your tools led to

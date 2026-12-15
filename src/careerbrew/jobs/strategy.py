@@ -30,7 +30,7 @@ import re
 import shlex
 from collections import defaultdict
 from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from .. import calendar, events, paths, store
@@ -47,12 +47,32 @@ def applications_path():
     return paths.sub("jobs", "applications.jsonl")
 
 
-def log_application(company: str, tier: str, stage: str) -> None:
+def _stage_at(day: str | None) -> str:
+    """The stage's stamp: now, or local noon of a past `YYYY-MM-DD` day, so the funnel counts it in the week it happened."""
+    now = calendar.now_utc()
+    if not day:
+        return now.isoformat(timespec="seconds")
+    try:
+        when = date.fromisoformat(day)
+    except (TypeError, ValueError):
+        raise ValueError(f"not a date: use YYYY-MM-DD (got {day!r})") from None
+    today = calendar.now().date()
+    if when > today:
+        raise ValueError(f"{day} is in the future: log a stage on the day it happened or later")
+    if when == today:
+        return now.isoformat(timespec="seconds")
+    noon = datetime.combine(when, time(12), tzinfo=calendar.local_tz())
+    return noon.astimezone(UTC).isoformat(timespec="seconds")
+
+
+def log_application(company: str, tier: str, stage: str, day: str | None = None) -> None:
+    """Log one application stage; `day` (YYYY-MM-DD, today or earlier) backdates a stage logged late."""
     if tier not in TIERS:
         raise ValueError(f"tier must be one of {', '.join(TIERS)}")
     if stage not in STAGES:
         raise ValueError(f"stage must be one of {STAGES}")
-    store.append_jsonl(applications_path(), [{"company": company, "tier": tier, "stage": stage, "at": calendar.now_utc().isoformat(timespec="seconds"), "origin": "user"}])
+    at = _stage_at(day)
+    store.append_jsonl(applications_path(), [{"company": company, "tier": tier, "stage": stage, "at": at, "origin": "user"}])
     events.emit("jobs.application", tier=tier, status=stage)
 
 

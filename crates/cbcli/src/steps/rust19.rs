@@ -15,7 +15,7 @@
 //! words this module checks (the first story); any other YAML write stays
 //! Python, as the vault emitter indents lists differently from
 //! `yaml.safe_dump`.
-use super::rust18::{emit, ok, py_now, py_now_utc, read_map_yaml, same_repo};
+use super::rust18::{emit, ok, py_now, py_now_utc, read_map_yaml, same_repo, zone_name};
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
@@ -155,7 +155,7 @@ fn jobs_log(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     if !STAGES.contains(&stage) || !["practice", "target", "dream"].contains(&tier) {
         return None;
     }
-    let at = careerbrew_career::when::iso_seconds(&py_now_utc(ctx)?);
+    let at = stage_at(args.text("date"), ctx)?;
     let path = io.sub(&["jobs", "applications.jsonl"])?;
     let s = |text: &str| Canon::Str(text.to_owned());
     let row = Canon::Map(vec![
@@ -174,6 +174,33 @@ fn jobs_log(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         &[("status", stage), ("tier", tier)],
     );
     ok(format!("logged {tier} {stage}\n"), 0)
+}
+
+/// `strategy._stage_at`: now, or local noon of a past `YYYY-MM-DD` day,
+/// stored in UTC. A future day, a bad date or another ISO spelling refuses,
+/// so Python prints its error.
+fn stage_at(day: Option<&str>, ctx: &Ctx) -> Option<String> {
+    use careerbrew_career::when;
+    let now = py_now_utc(ctx)?;
+    let Some(day) = day.filter(|day| !day.is_empty()) else {
+        return Some(when::iso_seconds(&now));
+    };
+    let day = when::date(day).ok()?;
+    let today = py_now(ctx)?.date_naive();
+    if day > today {
+        return None;
+    }
+    if day == today {
+        return Some(when::iso_seconds(&now));
+    }
+    let noon = when::attach(
+        day.and_hms_opt(12, 0, 0)?,
+        when::zone(&zone_name(ctx)?).ok()?,
+    );
+    Some(when::iso_seconds(&when::into(
+        &noon,
+        when::zone("UTC").ok()?,
+    )))
 }
 
 // ---------- prep story ----------
