@@ -171,7 +171,7 @@ Run every command from the repo root.
 
 ## Rules
 
-1. A change is done when the hosted checks of its pull request are green: `gate (ubuntu-24.04)`, `gate (macos-15)` and `public-readiness` ([`docs/ci.md`](docs/ci.md)). On a pull request, `gate (macos-15)` covers one macOS smoke job only: a change to macOS-specific behavior is done when a manual full run is green too (`gh workflow run ci.yml --ref <branch>`, then `gh run view <run-id>`). Show the `gh pr checks <pr>` output. Tests run on hosted CI only: run lint, format and type checks while you work, push, and read `gh pr checks <pr>`. The `hooks/block-local-tests.sh` hook blocks local test runs (opt-out: `CAREERBREW_ALLOW_LOCAL_TESTS=1` exported before the agent starts).
+1. Require the hosted `local-gate` and all selected PR jobs to pass ([`docs/ci.md`](docs/ci.md)). Show the `gh pr checks <pr>` output. Tests run on hosted CI only: run lint, format and type checks while you work, push, and read `gh pr checks <pr>`. The `hooks/block-local-tests.sh` hook blocks local test runs (opt-out: `CAREERBREW_ALLOW_LOCAL_TESTS=1` exported before the agent starts).
 2. A bug fix starts with a failing test that reproduces it.
 3. Each change updates its docs in the same commit (see `## Docs upkeep`).
 4. Touch only what the task needs. Note other problems as task issues (`## Task Management`).
@@ -189,7 +189,9 @@ Run every command from the repo root.
 
 ## Gotchas
 
-- Draft PRs run Linux only. A ready PR adds only one macOS smoke job (the `xtask` resource-accounting tests), so a green `gate (macos-15)` on a PR does not prove a macOS fix. The full four-part macOS matrix runs on main pushes, nightly and manual runs. Before you merge a change to macOS-specific behavior, run `gh workflow run ci.yml --ref <branch>` and read that run's macOS parts. Use one manual run per branch, after the PR's own checks end: both share one run group, and a newer run cancels the older one ([`docs/ci.md`](docs/ci.md)).
+- PRs use Linux only. The hosted `local-gate` includes public readiness. Markdown-only changes on the docs allowlist run the short checks. Main pushes, nightly and manual runs retain the Darwin resource tests in the full macOS matrix ([`docs/ci.md`](docs/ci.md)).
+
+- CI setup (#911) must expose the warm uv cache at the path returned by `uv --no-config cache dir` with a cleared environment. The offline bootstrap in `xtask/src/capture_data.rs` cannot read the runner’s `UV_CACHE_DIR`. Register new scripts and workflow commands in the [migration inventories](docs/rust-migration.md).
 
 For exercise timing failures, check the sizes used by `_scale_sizes`. With two
 configured endpoints it adds their geometric midpoint, which has almost zero
