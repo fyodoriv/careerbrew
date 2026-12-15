@@ -104,6 +104,7 @@ embedded,tests/e2e/us-103-work-day-watch.sh,"""$ROOT/.venv/bin/python"" -c ""imp
 embedded,tests/e2e/us-103-work-day-watch.sh,"- {step: /repo-watch, scope: repo, cycle: ""sh -c 'echo synthetic-cycle-output; echo x >> $SCRATCH/ran'"", watch: [""file:$SCRATCH/input.txt""]}",rust-27
 embedded,tests/e2e/us-104-question-records.sh,"agent_id=""$(cb day question recheck --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[""agent""][0])')""",rust-27
 embedded,tests/e2e/us-104-question-records.sh,"expect ""$(cb day question add /careerbrew 'x?' --recheck ""sh -c 'open"" 2>&1 || true)"" ""unclosed quote"" ""error case: a recheck a shell could not split""",rust-27
+embedded,tests/e2e/us-107-project-sessions.sh,"cb work session list --json | uv run python -c '",rust-27
 embedded,tests/e2e/us-107-project-sessions.sh,"uv run python - ""$SCRATCH/sent-pm.txt"" ""$heading"" <<'PM_HEADING'",rust-27
 embedded,tests/e2e/us-107-project-sessions.sh,"uv run python - ""$SCRATCH/sent-pm.txt"" <<'PM_PROMISES'",rust-27
 embedded,tests/e2e/us-107-project-sessions.sh,"uv run python - ""$out"" <<'PM_COVERAGE'",rust-27

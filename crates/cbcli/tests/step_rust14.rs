@@ -455,7 +455,8 @@ const OPEN_SESSION: &[&[&str]] = &[
 /// ended session.
 const SESSIONS: &str = r#"{"sessions": [
  {"id": "sess-old", "project": "synth-a", "day": "2026-11-01", "started": "2026-11-01T09:00:00+00:00", "ended": "2026-11-01T17:00:00+00:00", "handoff": "old status", "handoff_link": "", "handoff_id": ""},
- {"id": "sess-done", "project": "synth-b", "day": "2026-11-18", "started": "2026-11-18T09:00:00+00:00", "ended": "2026-11-18T17:00:00+00:00", "handoff": "done status", "handoff_link": "", "handoff_id": ""},
+ {"id": "sess-review", "project": "synth-review", "day": "2026-11-20", "started": "2026-11-20T09:00:00+00:00", "ended": "", "handoff": "ready for review", "pr_state": "ready"},
+ {"pr_state": "merged", "id": "sess-done", "project": "synth-b", "day": "2026-11-18", "started": "2026-11-18T09:00:00+00:00", "ended": "2026-11-18T17:00:00+00:00", "handoff": "done status", "handoff_link": "", "handoff_id": ""},
  {"id": "sess-stale", "project": "synth-c", "day": "2026-11-19", "started": "2026-11-19T09:00:00+00:00", "ended": "", "handoff": "yesterday status", "handoff_link": "", "handoff_id": "", "wrap_requested_at": "2026-11-19T17:00:00+00:00", "handoff_at": "2026-11-19T16:00:00+00:00"},
  {"id": "sess-live", "project": "synth-d", "day": "2026-11-20", "started": "2026-11-20T08:00:00+00:00", "ended": "", "handoff": "", "handoff_link": "", "handoff_id": ""},
  {"id": "sess-fresh", "project": "synth-e", "day": "2026-11-20", "started": "2026-11-20T08:30:00+00:00", "ended": "", "handoff": "fresh status", "handoff_link": "", "handoff_id": "", "wrap_requested_at": "2026-11-20T08:40:00+00:00", "handoff_at": "2026-11-20T08:50:00+00:00"}
