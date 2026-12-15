@@ -2865,7 +2865,7 @@ decision was `activate`. Fetch the four records with
     0 duplicate dispatches in 1,000 lock interleavings.
   - **Pivot:** At 1 difference or unsafe write, keep the affected case on
     Python. A component result does not qualify the full activation closure.
-  - **Anchor:** [Python watch lifecycle (2026)](https://github.com/fyodoriv/careerbrew/blob/7d2f2cbf99b08dab9946fc46ac1d83f75ff9cf0a/src/careerbrew/workday/watch.py#L262-L282).
+  - **Anchor:** [Python watch lifecycle (2026)](../src/careerbrew/workday/watch.py#L262-L282).
 - **Self-rearming loop prediction (#290, 2026-12-14).** At `74bdfa1dd`
   the harness supplies a fake command runner and never enters the wait loop.
   - **Hypothesis:** A bounded subprocess with null streams and a child-only
@@ -2878,7 +2878,7 @@ decision was `activate`. Fetch the four records with
     1 five-second sleep, 0 dispatches after end and 0 child output bytes.
   - **Pivot:** At 1 leaked byte, duplicate pass or mismatch, keep real
     loops on Python and fix the executor before enabling them.
-  - **Anchor:** [Python run and wait loop (2026)](https://github.com/fyodoriv/careerbrew/blob/7d2f2cbf99b08dab9946fc46ac1d83f75ff9cf0a/src/careerbrew/workday/watch.py#L507-L523).
+  - **Anchor:** [Python run and wait loop (2026)](../src/careerbrew/workday/watch.py#L507-L523).
 - **Production coverage (#290, 2026-12-14).** All ten route keys already
   select native handlers on main. This slice extends `day.loop`:
   - `end` takes the session lock before the loop lock. It marks owned loops
