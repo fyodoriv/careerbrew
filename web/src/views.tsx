@@ -872,7 +872,7 @@ export function InterviewsView({ company }: { company?: string }) {
                                   {(t.sources ?? []).map((id) => {
                                     const source = info.source_list[id];
                                     return source && /^https?:\/\//i.test(source.url) && (
-                                      <span key={id}> <a href={source.url} rel="noreferrer noopener" target="_blank">{source.title}</a></span>
+                                      <span key={id}> <a href={source.url} rel="noreferrer noopener" target="_blank" aria-label={source.title} title={source.title}>[{Object.keys(info.source_list).indexOf(id) + 1}]</a></span>
                                     );
                                   })}
                                 </li>
@@ -897,7 +897,7 @@ export function InterviewsView({ company }: { company?: string }) {
                 )}
                 <section className="card" aria-label="Sources">
                   <details><summary>Sources ({Object.keys(info.source_list).length})</summary>
-                    <ul className="list small">{Object.entries(info.source_list).map(([id, s]) => <li key={id}><a href={s.url} rel="noreferrer noopener" target="_blank">{s.title}</a> <span className="muted nowrap">{keepDates(s.checked)}</span></li>)}</ul>
+                    <ul className="list small">{Object.entries(info.source_list).map(([id, s], index) => <li key={id}>[{index + 1}] <a href={s.url} rel="noreferrer noopener" target="_blank">{s.title}</a> <span className="muted nowrap">{keepDates(s.checked)}</span></li>)}</ul>
                   </details>
                 </section>
               </div>

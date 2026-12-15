@@ -294,3 +294,4 @@ For a local comparison, `CAREERBREW_BROWSER_RECEIPT` may name a new private file
 In Interviews, open **Tips and traps** to see the source links beside
 each piece of advice. **Open loop** checks alternate names even when
 the list filter has no matching display name.
+Link numbers match the Sources list. Hover over a number for the source title.
