@@ -345,12 +345,13 @@ fn work_linkedin_with_a_model_that_answers() {
         "{:?}",
         seen.events
     );
+    // `files` holds "path size hash" rows, so the intro is read from the
+    // terminal run: a pipe now gets only the hidden-block note (#788).
+    let tty = observe_tty(&h, &["work", "linkedin", "--show"], &Side::Native);
     assert!(
-        seen.files
-            .iter()
-            .any(|f| f.contains("synthetic billing tools")),
-        "{:?}",
-        seen.files
+        tty.stdout.contains("synthetic billing tools"),
+        "{}",
+        tty.stdout
     );
     assert_same_tty(
         &h,
