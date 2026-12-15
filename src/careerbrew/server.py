@@ -174,12 +174,12 @@ def _drill_voice(body: dict[str, Any]) -> dict[str, Any]:
 
 def drill_view() -> dict[str, Any]:
     """The next drill item for voice practice, its rubric, and whether local speech-to-text is set up."""
-    from .jobs import strategy
     from .tutor import engine, voice
 
-    it = engine.next_item(strategy.CORE_TOPICS)
-    rubric = engine.rubrics().get(it["rubric"], {}) if it else {}
-    return {"item": it, "criteria": [{"id": c["id"], "text": c["text"]} for c in rubric.get("criteria", [])], "stt": bool(voice.stt_command())}
+    it = engine.next_item(engine.target_topics())
+    criteria = engine.criteria(it) if it else []
+    stt = bool(voice.stt_command())
+    return {"item": it, "criteria": criteria, "stt": stt}
 
 
 def goals_view() -> dict[str, Any]:
