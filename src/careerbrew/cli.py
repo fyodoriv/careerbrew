@@ -232,7 +232,7 @@ def cmd_jobs_metric(a: argparse.Namespace) -> int:
     unit, what = search.METRICS[a.name]
     change = data["change_pct"].get(a.name)
     say(f"{a.name}: {what}" + (f"; {change:+.1f}% against the baseline" if change is not None else ""))
-    print(f"{value:g}")
+    print(f"{value:.2f}" if a.name == "income-per-hour" else f"{value:g}")
     return 0
 
 
@@ -2539,7 +2539,7 @@ def cmd_prep_check(a: argparse.Namespace) -> int:
 
     answers = prep.load_answers(a.answers, a.yes)
     ask = input if (prep.interactive() and not a.json and not answers) else None
-    r = prep.run(a.company, answers, ask, a.level)
+    r = prep.run(a.company, answers, ask, a.level, strict=True)
     if a.json:
         say(json.dumps({k: r[k] for k in ("company", "known_loop", "score", "trend", "gaps")}, indent=2))
         return 0
@@ -2933,7 +2933,10 @@ def cmd_actions(a: argparse.Namespace) -> int:
     from . import actions
 
     rows = actions.catalog()
-    if a.name:
+    if a.name == "@agent":
+        mirrors = set(Path(__file__).with_name("agent-web-mirrors.txt").read_text(encoding="utf-8").splitlines())
+        rows = [row for row in rows if row["name"] not in mirrors]
+    elif a.name:
         rows = [r for r in rows if r["name"] == a.name or r["name"].startswith(a.name + ".")]
     if a.json:
         print(json.dumps(rows, indent=1))

@@ -105,7 +105,7 @@ function SwitchCompanies({ s }: { s: JobSwitch }) {
           <h3>Ask first</h3>
           <p className="muted small">Their posts name neither Canada nor a region that holds it. Ask the recruiter; apply only on a yes.</p>
           <ul className="rows">{s.ask.map((c, i) => (
-            <li key={i}><strong>{c.company}</strong>{c.ask_by ? `: ask by ${friendlyDay(c.ask_by)}` : ""}. Goal fit {c.score}/10. {c.canada_note || c.where_remote}{c.evidence && <>. Their post: “{c.evidence}”</>}{c.canada_url && <> <a href={c.canada_url} rel="noreferrer noopener" target="_blank">{c.canada_label || "Job post"}</a></>}</li>
+            <li key={i}><strong>{c.company}</strong>{c.ask_by ? `: ask by ${friendlyDay(c.ask_by)}${c.overdue ? " (passed: re-check)" : ""}` : ""}. Goal fit {c.score}/10. {c.canada_note || c.where_remote}{c.evidence && <>. Their post: “{c.evidence}”</>}{c.canada_url && <> <a href={c.canada_url} rel="noreferrer noopener" target="_blank">{c.canada_label || "Job post"}</a></>}</li>
           ))}</ul>
         </>
       )}
@@ -158,7 +158,7 @@ function StudyPlan({ s, today }: { s: JobSwitch; today: string }) {
         <>
           <h3>Open questions</h3>
           <ul className="rows">{(s.open_questions ?? []).map((q, i) => (
-            <li key={i}><strong>{q.question}</strong>{q.by ? ` By ${friendlyDay(q.by)}.` : ""}{q.next && <div className="muted small">{q.next}</div>}</li>
+            <li key={i}><strong>{q.question}</strong>{q.by ? ` By ${friendlyDay(q.by)}${q.overdue ? " (passed: re-check)" : ""}.` : ""}{q.next && <div className="muted small">{q.next}</div>}</li>
           ))}</ul>
         </>
       )}
