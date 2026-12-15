@@ -3381,6 +3381,18 @@ records. This does not retire Python or change the route list.
   `voice.affirms`). The `voice-answer` case covers all of it on both sides.
   Fewer recorded attempts leave 8 float leaves, not 12 (`FLOAT_LEAVES`).
 
+#### Voice CLI prediction (#298, 2026-12-14)
+
+Baseline at `52790a85a`: `drill.speak` serves errors. The rust-21 CLI tests
+require refusal for a typed answer and for a configured speech engine.
+The 10 component cases above do not exercise production dispatch.
+
+- **Hypothesis**: Reusing the voice adapter in the native CLI will serve typed and local audio proposals with identical output, events and files and no retained transcript.
+- **Measurement**: `heavy-run cargo test --locked -p careerbrew-cli --test step_rust21 drill_speak` and `heavy-run cargo test --locked -p careerbrew-xtask --test rust23` on hosted CI. Run US-57 in the full gate.
+- **Success**: 100% CLI parity on served cases and 10/10 component cases, 0 extra writes and 0 unconfirmed attempts.
+- **Pivot**: 1 mismatch, retained transcript or policy bypass blocks activation. Keep Python for any unqualified path. A CPU or RSS p95 ratio above 1.10 blocks retirement.
+- **Anchor**: [Careerbrew US-57](https://github.com/fyodoriv/careerbrew/blob/52790a85ace5d3feb77c7173fc071be810807bb2/tests/e2e/us-57-voice-practice.sh) (2026), Kalibera and Jones (2013), DOI 10.1145/2464157.2464160.
+
 ### rust-24: Port reports, metrics, checkups and remaining domain helpers
 
 - **Depends on:** `rust-06`, `rust-17`, `rust-18`, `rust-19`, `rust-23`.
