@@ -23,6 +23,15 @@ CASES = {
     "notion-idempotence",
     "notion-validation-and-partial-writes",
     "providers-and-mistakes",
+    "fsrs-fuzz",
+    "public-yaml-order",
+    "notion-missing-stage",
+    "notion-role-guard",
+    "error-hints",
+    "new-per-day-int",
+    "mistakes-timeout-tip",
+    "stats-since-microseconds",
+    "explain-queue-order",
 }
 MARKERS = (b"RUST20CANARYPERSON", b"RUST20CANARYEMPLOYER", b"RUST20CANARYANSWER", b"RUST20CANARYPLUGIN")
 # The autouse home fixture changes HOME between tests. Keep Cargo's real registry

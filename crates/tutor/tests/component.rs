@@ -221,3 +221,48 @@ fn public_company_check_matches_the_python_rule() {
     let message = public::company_hits(&json!({"question": "Why Zentrovia?"}), &samples).join(" ");
     assert!(!message.contains("Zentrovia"), "content-free");
 }
+
+#[test]
+fn review_fuzz_matches_py_fsrs_fuzzed_intervals() {
+    // py-fsrs 6.3 `Scheduler()._get_fuzzed_interval` with `random()` fixed at 0, 0.5 and ~1.
+    for (days, expected) in [
+        (2, [2, 2, 2]),
+        (3, [2, 4, 5]),
+        (8, [6, 8, 11]),
+        (21, [18, 22, 25]),
+        (100, [93, 100, 108]),
+    ] {
+        let got = [0.0, 0.5, 0.999_999_999_9].map(|draw| fsrs::fuzzed_days(days, draw));
+        assert_eq!(got, expected, "{days} days");
+    }
+    let at = Utc
+        .with_ymd_and_hms(2026, 1, 5, 9, 0, 0)
+        .unwrap()
+        .fixed_offset();
+    let review = fsrs::CardState {
+        card_id: 7,
+        phase: fsrs::Phase::Review,
+        step: None,
+        stability: Some(5.0),
+        difficulty: Some(5.0),
+        due: at + chrono::Duration::days(8),
+        last_review: Some(at),
+    };
+    // The fuzz source has process scope; this test sets each source it reads.
+    fsrs::set_fuzz(fsrs::Fuzz::Draw(0.0));
+    assert_eq!(
+        fsrs::fuzz(review.clone(), at).unwrap().due,
+        at + chrono::Duration::days(6)
+    );
+    let mut learning = review.clone();
+    learning.phase = fsrs::Phase::Learning;
+    assert_eq!(fsrs::fuzz(learning, at).unwrap().due, review.due);
+    fsrs::set_fuzz(fsrs::Fuzz::Off);
+    assert_eq!(fsrs::fuzz(review.clone(), at).unwrap().due, review.due);
+    fsrs::set_fuzz(fsrs::Fuzz::Random);
+    let (low, high) = fsrs::fuzz_range(8);
+    for _ in 0..32 {
+        let days = (fsrs::fuzz(review.clone(), at).unwrap().due - at).num_days();
+        assert!((low..=high + 1).contains(&days), "{days}");
+    }
+}

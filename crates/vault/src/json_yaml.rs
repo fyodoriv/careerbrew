@@ -400,7 +400,8 @@ fn json_string(text: &str) -> Result<String, String> {
 pub(crate) type FloatWriter = fn(f64) -> Result<String, String>;
 
 /// Python `json.dumps`'s float spelling, shared by event JSON and digest keys.
-pub(crate) fn python_json_float(value: f64) -> String {
+/// A finite float has the same spelling as Python's `repr`.
+pub fn python_json_float(value: f64) -> String {
     if value.is_nan() {
         return "NaN".into();
     }
