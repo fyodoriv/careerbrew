@@ -9,6 +9,7 @@ agent-skill,skills/careerbrew-best-practices/SKILL.md,"skills/careerbrew-best-pr
 agent-skill,skills/careerbrew-bet-options/SKILL.md,"skills/careerbrew-bet-options/SKILL.md",rust-27
 agent-skill,skills/careerbrew-browser-research/SKILL.md,"skills/careerbrew-browser-research/SKILL.md",rust-27
 agent-skill,skills/careerbrew-card-explainer/SKILL.md,"skills/careerbrew-card-explainer/SKILL.md",rust-27
+agent-skill,skills/careerbrew-card-refresh/SKILL.md,"skills/careerbrew-card-refresh/SKILL.md",rust-27
 agent-skill,skills/careerbrew-career-gains/SKILL.md,"skills/careerbrew-career-gains/SKILL.md",rust-27
 agent-skill,skills/careerbrew-career-ops/SKILL.md,"skills/careerbrew-career-ops/SKILL.md",rust-27
 agent-skill,skills/careerbrew-company-research/SKILL.md,"skills/careerbrew-company-research/SKILL.md",rust-27
@@ -100,6 +101,7 @@ embedded,tests/e2e/us-103-work-day-watch.sh,"""$ROOT/.venv/bin/python"" -c ""imp
 embedded,tests/e2e/us-103-work-day-watch.sh,"- {step: /repo-watch, scope: repo, cycle: ""sh -c 'echo synthetic-cycle-output; echo x >> $SCRATCH/ran'"", watch: [""file:$SCRATCH/input.txt""]}",rust-27
 embedded,tests/e2e/us-104-question-records.sh,"agent_id=""$(cb day question recheck --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[""agent""][0])')""",rust-27
 embedded,tests/e2e/us-104-question-records.sh,"expect ""$(cb day question add /careerbrew 'x?' --recheck ""sh -c 'open"" 2>&1 || true)"" ""unclosed quote"" ""error case: a recheck a shell could not split""",rust-27
+embedded,tests/e2e/us-107-project-sessions.sh,"cb work session list --json | uv run python -c '",rust-27
 embedded,tests/e2e/us-107-project-sessions.sh,"uv run python - ""$SCRATCH/sent-pm.txt"" ""$heading"" <<'PM_HEADING'",rust-27
 embedded,tests/e2e/us-107-project-sessions.sh,"uv run python - ""$SCRATCH/sent-pm.txt"" <<'PM_PROMISES'",rust-27
 embedded,tests/e2e/us-107-project-sessions.sh,"uv run python - ""$out"" <<'PM_COVERAGE'",rust-27
@@ -206,6 +208,14 @@ workflow-run,.github/workflows/public-readiness.yml,"run: scripts/public-readine
 workflow-run,.github/workflows/public-readiness.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: |",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: | #2",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: python3 scripts/release-on-need.py gate --repo ""$REPO"" --event ""$EVENT_NAME"" --event-json ""$EVENT_PATH"" --github-output ""$GITHUB_OUTPUT""",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: python3 scripts/release-on-need.py plan --sha ""$SHA"" --repo ""$REPO"" --notes ""$RUNNER_TEMP/release-notes.md"" --github-output ""$GITHUB_OUTPUT""",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: scripts/public-readiness.sh --released --tree ""$SHA""",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: uv sync --locked",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: |",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: | #2",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: | #3",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: | #4",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npm ci --no-audit --no-fund && npm run build",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium #2",rust-27

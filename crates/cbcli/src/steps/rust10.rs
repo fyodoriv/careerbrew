@@ -1316,7 +1316,7 @@ pub(crate) mod work {
     /// `cmd_work_claim` with no action: the claims that hold now, their
     /// resources hidden (the hidden branch only: a terminal goes to Python).
     pub(super) fn claim_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        if ctx.env.stdout_is_terminal {
+        if ctx.terminal() {
             return None;
         }
         let vault = vault()?;
@@ -1473,7 +1473,7 @@ pub(crate) mod work {
     /// `cmd_work_agent` show with titles and links hidden (a terminal goes
     /// to Python).
     pub(super) fn agent_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        if ctx.env.stdout_is_terminal {
+        if ctx.terminal() {
             return None;
         }
         let vault = vault()?;
@@ -1591,7 +1591,7 @@ pub(crate) mod work {
     /// `cmd_draft_show` where business data is hidden (a terminal goes to
     /// Python, which prints the text).
     pub(super) fn draft_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        if ctx.env.stdout_is_terminal {
+        if ctx.terminal() {
             return None;
         }
         let raw = args.text("target")?;

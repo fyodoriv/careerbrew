@@ -27,6 +27,7 @@ const ALLOWED_STRING_KEYS: &[&str] = &[
     "signin",
     "source",
     "recheck",
+    "tool",
 ];
 
 pub trait Clock {

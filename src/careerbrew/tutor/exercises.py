@@ -67,7 +67,7 @@ PATTERNS = (
     "math and geometry",
     "bit manipulation",
 )
-SCALE_REPEATS = 5  # timing runs per input size; the check uses the fastest (issue #30)
+SCALE_REPEATS = 5  # timing runs per input size; the slope uses the median (#337)
 # Max growth exponent k in time ~ n^k, fitted on log-log over 3+ sizes. Each limit sits halfway to the next
 # class up (O(n) is 1, O(n^2) is 2), so timing noise cannot fail a correct solution, but a wrong class still fails.
 # Timing cannot tell O(n) from O(n log n); the check exists to catch a wrong class such as quadratic code.
@@ -172,7 +172,8 @@ for i, t in enumerate(payload["tests"]):
 scale = []
 if payload.get("scale"):
     exec(payload["scale"]["generator"], ns)
-    import gc
+    import gc, statistics
+    max_batch = payload["scale"].get("max_batch", 50)
     for n in payload["scale"]["sizes"]:
         runs = []; k = 1
         try:
@@ -185,11 +186,12 @@ if payload.get("scale"):
                     for args in batch: target(*args)
                 finally:
                     runs.append((time.process_time() - t0) * 1000 / k); gc.enable()
-                if k == 1 and runs[-1] < 20: k = min(50, int(20 / max(runs[-1], 0.5)) + 1); runs.clear()
+                del args  # Release the loop reference before the next batch is replaced.
+                if k == 1 and max_batch > 1 and runs[-1] < 20: k = min(max_batch, int(20 / max(runs[-1], 0.5)) + 1); runs.clear()
         except Exception as e:
             scale.append({"n": n, "error": type(e).__name__}); break
-        # The minimum is the run least disturbed by other load (timeit's advice), so noise cannot fail a correct solution.
-        scale.append({"n": n, "ms": min(runs), "runs": runs})
+        # One unusually fast small sample can inflate the fitted growth exponent.
+        scale.append({"n": n, "ms": statistics.median(runs), "runs": runs})
 print(json.dumps({"results": results, "scale": scale}))
 """
 
@@ -307,7 +309,7 @@ def _complexity(ex: dict[str, Any], scale: list[dict[str, Any]]) -> dict[str, An
         return None
     slope = growth_slope([(x["n"], x["ms"]) for x in scale])
     limit = COMPLEXITY_SLOPE.get(spec["expected"], 1.5)
-    return {"expected": spec["expected"], "slope": round(slope, 2), "ok": slope <= limit or scale[-1]["ms"] < 50}
+    return {"expected": spec["expected"], "slope": round(slope, 2), "ok": slope <= limit or scale[-1]["ms"] < spec.get("floor_ms", 50)}
 
 
 def growth_slope(points: list[tuple[float, float]]) -> float:
