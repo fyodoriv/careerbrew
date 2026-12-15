@@ -389,7 +389,8 @@ def test_a_week_over_the_weekly_hour_limit_is_a_plan_problem(monkeypatch):
 def test_hours_that_are_not_a_finite_number_are_left_out():
     _switch("2026-12-02", '{"version": 1, "weeks": [{"week": 1, "date": "2026-11-30", "hours": NaN}, {"week": 2, "date": "2026-12-07", "hours": Infinity}]}')
     got = center.switch(TODAY, 8.0)
-    assert got is not None and [w["hours"] for w in got["weeks"]] == [None, None] and got["plan_problems"] == [center.COVERAGE_MISSING, center.RULES_MISSING]
+    assert got is not None and [w["hours"] for w in got["weeks"]] == [None, None]
+    assert got["plan_problems"] == ["weeks[0].hours: not a number of hours above 0", "weeks[1].hours: not a number of hours above 0", center.COVERAGE_MISSING, center.RULES_MISSING]
     assert not any("nan" in (a.get("why") or "") for a in center.build(TODAY)["next"])
 
 
@@ -420,7 +421,7 @@ def test_open_questions_and_study_resources_reach_the_page():
         },
     )
     got = center.build(TODAY)["switch"]
-    assert got["open_questions"] == [{"question": "Does Litware hire remote in Canada?", "next": "Ask the recruiter", "by": "2027-03-22"}]
+    assert got["open_questions"] == [{"question": "Does Litware hire remote in Canada?", "next": "Ask the recruiter", "by": "2027-03-22", "overdue": False}]
     assert [r["link"] for r in got["resources"]] == ["https://learn.example.com/design", None] and got["plan_problems"] == []
 
 
@@ -537,3 +538,56 @@ def test_an_older_file_that_is_broken_or_has_no_plan_lends_nothing():
     got = center.build(TODAY)["switch"]
     assert got["weeks"] == [] and got["plan_problems"] == [] and got["problems"] == []
     assert search.plan_target(TODAY) is None
+
+
+# ---------- issues 825, 829, 831: the late check, week hours, and stale shortlist dates ----------
+
+
+def _weeks(n: int, first: str, hours: object = 5) -> list[dict]:
+    start = date.fromisoformat(first)
+    return [{"week": i + 1, "date": (start + timedelta(days=7 * i)).isoformat(), "stage": "Study", "main": f"main {i + 1}", "hours": hours} for i in range(n)]
+
+
+def test_the_late_check_and_the_plan_step_follow_the_job_switch_plan_not_the_generic_one():
+    """Issue 825: the owner follows the job-switch file's weeks; the generic 13-week plan ends long before them."""
+    _goal("2027-04-05")
+    search.build_plan("2026-11-30")
+    got = center.build(TODAY)["target"]
+    assert got["plan_end"] == "2027-02-28" and got["plan_late_days"] == 0, "with no job-switch file the generic plan counts"
+    assert center._plan_step(TODAY) is not None
+    _switch("2026-12-02", {**SWITCH, "weeks": _weeks(20, "2026-12-07")})  # weeks 1 to 20: Dec 7 to Apr 25
+    got = center.build(TODAY)
+    offer = next(m["date"] for m in got["target"]["milestones"] if m["id"] == "offer")
+    assert got["target"]["plan_end"] == "2027-04-25", "the study plan ends on its last week's Sunday"
+    assert got["target"]["plan_late_days"] == (date(2027, 4, 25) - date.fromisoformat(offer)).days > 0
+    assert center._plan_step(TODAY, got["switch"]) is None and "plan-step" not in [a["id"] for a in got["next"]], "no generic step beside Study week N"
+
+
+@pytest.mark.parametrize(("hours", "problem"), [("5", "not a number of hours above 0"), (-40, "not a number of hours above 0"), (0, "not a number of hours above 0"), (None, "missing")], ids=["text", "negative", "zero", "missing"])
+def test_a_bad_week_hours_value_is_a_named_plan_problem_and_no_target(hours, problem):
+    """Issue 829: a bad week's hours used to drop the plan's target with no problem shown."""
+    weeks = _weeks(20, "2026-12-07")
+    weeks[3]["hours"] = hours
+    if hours is None:
+        del weeks[3]["hours"]
+    _switch("2026-12-02", {**SWITCH, "weeks": weeks})
+    got = center.build(TODAY)["switch"]
+    assert [p for p in got["plan_problems"] if p.startswith("weeks[")] == [f"weeks[3].hours: {problem}"]
+    assert "-40" not in str(got["plan_problems"]), "the value is never echoed"
+    assert got["weeks"][3]["hours"] is None and search.plan_target(TODAY) is None
+
+
+def test_a_stale_shortlist_or_a_passed_date_asks_for_a_re_check():
+    """Issue 831: a 60-day-old file whose ask-by and open-question dates passed gives a re-check action."""
+    old = {**SWITCH, "weeks": _weeks(3, "2026-12-07"), "open_questions": [{"question": "Remote in Canada?", "next": "Ask", "by": "2026-12-01"}, {"question": "Pay?", "next": "Ask", "by": "2027-01-04"}]}
+    old["companies"] = [*SWITCH["companies"][:4], {"company": "Litware", "fit": _fit(2, 2), "canada": "ask", "ask_by": "2026-11-20"}]
+    _switch("2026-10-08", old)
+    built = center.build(TODAY)
+    sw = built["switch"]
+    assert sw["days_old"] == 60 and [c["overdue"] for c in sw["ask"]] == [True] and [q["overdue"] for q in sw["open_questions"]] == [True, False]
+    acts = center.next_actions({**built, "target": {"start": "2027-04-05", "milestones": []}, "hours": {"set": True, "week": 0, "plan": 0}}, TODAY)
+    recheck = next(a for a in acts if a["id"] == "recheck")
+    assert recheck["why"] == "2 ask-by or open-question dates passed; the shortlist is 60 days old"
+    assert recheck["skill"] == "careerbrew-company-shortlist"
+    _switch("2026-12-05", {**SWITCH, "weeks": _weeks(3, "2026-12-07")})  # a fresh file, every date ahead
+    assert "recheck" not in [a["id"] for a in center.build(TODAY)["next"]]

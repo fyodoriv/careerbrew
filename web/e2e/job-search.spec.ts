@@ -185,6 +185,26 @@ test("Command center: open questions and what to study show before the plan has 
   await expect(plan).not.toContainText("0 weeks");
 });
 
+test("Command center: a passed ask-by or open-question date says to re-check, a date ahead does not", async ({ page }) => {
+  await page.route("**/api/jobs/search", async (route) => {
+    const res = await route.fetch();
+    const d = (await res.json()) as Payload;
+    const s = switchData(d.today);
+    d.switch = {
+      ...s,
+      ask: [company("Litware", 0, 8, "ask", { ask_by: day(d.today, -3), overdue: true })],
+      open_questions: [{ question: "Does Litware hire remote in Canada?", next: "Ask the recruiter", by: day(d.today, -3), overdue: true }, { question: "What is the pay band?", next: "Ask", by: day(d.today, 9), overdue: false }],
+    };
+    await route.fulfill({ response: res, json: d });
+  });
+  await page.goto(`/#/search&token=${TOKEN}`);
+  const companies = page.getByRole("region", { name: "Companies to apply to", exact: true });
+  await expect(companies.locator("li", { hasText: "Litware" })).toContainText("(passed: re-check)");
+  const plan = page.getByRole("region", { name: "Study plan", exact: true });
+  await expect(plan.locator("li", { hasText: "Does Litware hire remote" })).toContainText("(passed: re-check)");
+  await expect(plan.locator("li", { hasText: "What is the pay band?" })).not.toContainText("passed");
+});
+
 // A file name with month 13, day 45: never a real day, whatever year the suite runs in.
 const badName = (today: string) => `job-switch-${today.slice(0, 4)}-13-45.json`;
 
