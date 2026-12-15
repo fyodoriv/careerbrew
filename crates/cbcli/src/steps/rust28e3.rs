@@ -45,7 +45,7 @@ pub const STEP: super::Step = super::Step {
     run,
 };
 
-/// `strategy.CORE_TOPICS`.
+/// `tutor.engine.CORE_TOPICS`.
 const CORE_TOPICS: &[&str] = &["data structures", "system design", "behavioral"];
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
@@ -451,6 +451,10 @@ fn measure(r: &Reader, clock: &Clock, repo: &Path) -> Option<Vec<(&'static str, 
     let readiness = if attempts.is_empty() {
         None
     } else {
+        let settings = or_empty_map(r.yaml(&r.path("settings.yaml"))?)?;
+        if get(&settings, "target_level").is_some() || get(&settings, "selected_team").is_some() {
+            return None;
+        }
         let topics: Vec<String> = CORE_TOPICS.iter().map(|t| (*t).to_owned()).collect();
         Some(Num::Float(
             careerbrew_tutor::engine::readiness(root, repo, &[], &[], &topics, at).ok()?,

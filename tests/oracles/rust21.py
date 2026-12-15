@@ -50,7 +50,7 @@ LOOPS = json.loads((FIX / "loops.json").read_text(encoding="utf-8"))
 # Fixed vectors never use random FSRS interval fuzzing (as in rust-20). These
 # replacements have process scope only in this oracle invocation.
 cards.Scheduler = lambda: fsrs.Scheduler(enable_fuzzing=False)
-engine.Scheduler = lambda: fsrs.Scheduler(enable_fuzzing=False)
+engine.Scheduler = lambda **kwargs: fsrs.Scheduler(enable_fuzzing=False, **kwargs)
 exercises.run = lambda ex, code, with_scale=True: json.loads(json.dumps(RUNNER[code]["outcome"]))
 exercises._readability = lambda code: list(RUNNER[code]["style"])
 interview.loop_for = lambda company, seniority=3: {"loop": [{"id": step} for step in LOOPS["loops"].get(company, [])], "uncovered": LOOPS["uncovered"].get(company, [])}

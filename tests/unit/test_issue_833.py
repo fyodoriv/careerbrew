@@ -69,6 +69,6 @@ def test_jobs_choose_finds_a_report_with_a_double_hyphen_heading():
     """The issue's failure scenario: `jobs choose 4 target` said the report did not exist."""
     folder = paths.data_root() / "career-ops" / "reports"
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "004-example-shop.md").write_text(_render(PINNED["modes/nl/vacature.md"], "Example Shop", "Staff Engineer") + "\n", encoding="utf-8")
+    (folder / "004-example-shop.md").write_text(_render(PINNED["modes/nl/vacature.md"], "Example Shop", "Staff Engineer") + "\n\n**Score:** 4.2/5\n", encoding="utf-8")  # scored: issue 837 refuses an unscored pick
     assert [(r["id"], r["company"]) for r in cops.reports()] == [("4", "Example Shop")]
     assert strategy.choose("4", "target") == {"4": "target"}

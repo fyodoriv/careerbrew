@@ -236,3 +236,4 @@ embedded,evals/fixtures/artifact-proof/visual-v3-cases.json,"""html"": ""<!docty
 agent-skill,skills/careerbrew-switch-strategy/SKILL.md,"skills/careerbrew-switch-strategy/SKILL.md",rust-27
 agent-skill,skills/careerbrew-company-shortlist/SKILL.md,"skills/careerbrew-company-shortlist/SKILL.md",rust-27
 agent-skill,skills/careerbrew-study-plan/SKILL.md,"skills/careerbrew-study-plan/SKILL.md",rust-27
+embedded,scripts/catalog-successor.py,"return subprocess.check_output([sys.executable, ""-c"", ""from careerbrew.cli import main; raise SystemExit(main(['actions', '--json']))""], cwd=ROOT, env=env)",rust-26

@@ -253,6 +253,24 @@ pub fn next_state(
     rating: u32,
     at: DateTime<FixedOffset>,
 ) -> Result<CardState> {
+    schedule(old, rating, at, &LEARNING_STEPS, &RELEARNING_STEPS)
+}
+
+pub(crate) fn next_drill_state(
+    old: Option<&CardState>,
+    rating: u32,
+    at: DateTime<FixedOffset>,
+) -> Result<CardState> {
+    schedule(old, rating, at, &[], &[])
+}
+
+fn schedule(
+    old: Option<&CardState>,
+    rating: u32,
+    at: DateTime<FixedOffset>,
+    learning: &[i64],
+    relearning: &[i64],
+) -> Result<CardState> {
     let model =
         FSRS::new(&FSRS6_DEFAULT_PARAMETERS).map_err(|_| TutorError::value("no FSRS model"))?;
     let mut phase = old.map_or(Phase::Learning, |state| state.phase);
@@ -265,9 +283,9 @@ pub fn next_state(
     let wait = match phase {
         Phase::Learning | Phase::Relearning => {
             let steps: &[i64] = if phase == Phase::Learning {
-                &LEARNING_STEPS
+                learning
             } else {
-                &RELEARNING_STEPS
+                relearning
             };
             let current = step.unwrap_or(0);
             let graduates = (current >= steps.len() && rating >= 2)
@@ -293,10 +311,10 @@ pub fn next_state(
                 }
             }
         }
-        Phase::Review if rating == 1 => {
+        Phase::Review if rating == 1 && !relearning.is_empty() => {
             phase = Phase::Relearning;
             step = Some(0);
-            RELEARNING_STEPS[0]
+            relearning[0]
         }
         Phase::Review => review_wait,
     };
