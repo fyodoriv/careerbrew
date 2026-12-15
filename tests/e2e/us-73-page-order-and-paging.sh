@@ -13,8 +13,8 @@ expect "$out" "3 passed" "the order table, the pager, and the hash state"
 # 2. The browser, on its own seeded data root: each of the 18 views starts with its first block and keeps the order;
 #    a long list pages and keeps its page and filter across a reload; a page past the end shows the last page and
 #    typed text never lands in the URL (error case); Closed and Housekeeping fold with their counts; Week keeps its days;
-#    per view with paged lists (7), every list longer than its page shows one page, "Showing", and Next.
+#    per view with paged lists (8), every list longer than its page shows one page, "Showing", and Next.
 out="$(env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS npx playwright test --reporter=line e2e/order-paging.spec.ts 2>&1)" || { echo "$out"; fail "order and paging e2e"; }
-expect "$out" "29 passed" "18 views in order, paging across a reload, the error case, folds with counts, Week's days, 7 views' long lists"
+expect "$out" "31 passed" "18 views in order, paging across a reload, the error case, folds with counts, Week's days, 8 views' long lists"
 for s in order-today order-dashboard paging; do [ -s "$CAREERBREW_E2E_OUT/$s.png" ] || fail "screenshot $s"; done
 echo "ok US-73 page order and paging"

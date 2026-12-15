@@ -7,9 +7,10 @@
 //! steps (`work promise done`, `dropped` and `step`, only in a plaintext
 //! data folder whose `work/projects.yaml` is exactly what PyYAML's
 //! `safe_dump` writes for the value read back), a promise scan that tracks
-//! nothing new (`work promise scan`), and the errors of `work promise add`
-//! (a new promise record holds a random `incarnation_id`, so every add
-//! that would write one goes to Python), and (wave 8) the next-day
+//! nothing new (`work promise scan`), and `work promise add`: its errors,
+//! and (#291) a new record in such a folder when any due day is a plain
+//! `YYYY-MM-DD` (the record gets a fresh random `incarnation_id`, as
+//! Python's does), and (wave 8) the next-day
 //! handoff (`day handoff show`, with text hidden and the live promise
 //! items; `add` and `done` in a plaintext data folder, and their errors;
 //! `done promise-<name>` closes the promise as `work promise done` does),
@@ -1435,6 +1436,9 @@ const PROMISE_STEPS: [&str; 3] = ["research", "draft", "status"];
 /// `projects.UPDATES_KEPT` and `projects.UPDATE_MAX`.
 const UPDATES_KEPT: usize = 20;
 const UPDATE_MAX: usize = 200;
+/// `projects.TITLE_MAX` and `projects.DEFAULT_STALE_DAYS`.
+const TITLE_MAX: usize = 200;
+const DEFAULT_STALE_DAYS: u32 = 7;
 
 fn ckey(name: &str) -> Canon {
     Canon::Str(name.to_owned())
@@ -1900,10 +1904,13 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
     ))
 }
 
-/// `work promise add` where it fails: a due day `date.fromisoformat` is
-/// sure to reject, a link that is not http(s), an empty text or an unknown
-/// parent. Every other add writes a new record (with a random
-/// `incarnation_id`) and goes to Python.
+/// `work promise add`: its errors (a due day `date.fromisoformat` is sure
+/// to reject, a link that is not http(s), an empty text or an unknown
+/// parent), and (#291) the add itself in a plaintext data folder whose
+/// `work/projects.yaml` is what `safe_dump` writes, when any due day is a
+/// plain `YYYY-MM-DD`. The new record holds a fresh random `incarnation_id`,
+/// as `projects.new_record()` makes one. Other due forms (`20261123`, a
+/// week day) go to Python.
 fn promise_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // The error lines echo what the caller typed; `say` redacts them.
     if ctx.redact_inputs_present() {
@@ -1913,6 +1920,7 @@ fn promise_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let due = args.text("due").unwrap_or("");
     let link = args.text("link").unwrap_or("");
     let parent = args.text("parent").unwrap_or("");
+    let mut due_day = "";
     if !due.is_empty() {
         // Python 3.12 reads only 7, 8 or 10 characters, each a digit, `-`
         // or the week mark `W`; of the rest, only a `YYYY-MM-DD` that is no
@@ -1923,14 +1931,19 @@ fn promise_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 .chars()
                 .any(|c| !(c.is_ascii_digit() || matches!(c, '-' | 'W' | 'w')))
             || (day_form(day) && !real_day(day));
-        if !invalid {
+        if invalid {
+            let shown = simple_repr(due)?;
+            return Some(fail(
+                &format!("the due day looks like 2026-11-03, not {shown}"),
+                "US-99",
+            ));
+        }
+        // `date.fromisoformat(due.strip()).isoformat()` is the same text
+        // for a plain real day; other accepted forms go to Python.
+        if !real_day(day) {
             return None;
         }
-        let shown = simple_repr(due)?;
-        return Some(fail(
-            &format!("the due day looks like 2026-11-03, not {shown}"),
-            "US-99",
-        ));
+        due_day = day;
     }
     if !link.is_empty() && !(link.starts_with("https://") || link.starts_with("http://")) {
         return Some(fail("a promise's link is an http(s) link", "US-99"));
@@ -1962,10 +1975,120 @@ fn promise_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "unknown project {parent} (fix: `careerbrew work project add {parent}`; have: {have})"
         )
     } else {
-        return None;
+        return promise_add_record(args, ctx, title, due_day, &context, &path);
     };
     projects_lock(&path)?;
     Some(fail(&problem, "US-99"))
+}
+
+/// `" ".join(text.split())`.
+fn py_words(text: &str) -> String {
+    text.split(py_space)
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `promises.add` once its checks pass: picks the name, then
+/// `projects.add_promise` under the project-file lock. The file is read
+/// again under the lock, so a writer that saved in between is kept, and
+/// every refusal comes before the write. `due` is the checked day or "".
+/// The caller has pinned the clock (`pin_clock`).
+fn promise_add_record(
+    args: &Parsed,
+    ctx: &Ctx,
+    title: &str,
+    due: &str,
+    context: &careerbrew_vault::transfer::Context,
+    path: &Path,
+) -> Option<Outcome> {
+    let link = args.text("link").unwrap_or("");
+    let parent = args.text("parent").unwrap_or("");
+    let to = args.text("to").unwrap_or("");
+    // `made_at` (local, with its offset) and `created_at` (UTC) read the
+    // same pinned instant.
+    let made_at = local_stamp();
+    let created_at = utc_stamp();
+    let _lock = projects_lock(path)?;
+    let projects = projects_load(&context.store(), path)?;
+    // `name_for(f"manual:{made_at}:{title}:{n}")`, the first name not taken.
+    let mut n = 0u32;
+    let name = loop {
+        let digest = careerbrew_day::sha256_hex(&format!("manual:{made_at}:{title}:{n}"));
+        let name = format!("promise-{}", &digest[..8]);
+        if pget(&projects, &name).ok()?.is_none() {
+            break name;
+        }
+        n += 1;
+    };
+    let words = py_words(title);
+    // Errors Python raises inside `add_promise`: the caller's error path
+    // above prints them; here they would mean the file changed under us.
+    if words.is_empty() || (!parent.is_empty() && pget(&projects, parent).ok()?.is_none()) {
+        return None;
+    }
+    // `label(title[:TITLE_MAX], "a promise", TITLE_MAX)`: one line already.
+    let title: String = words.chars().take(TITLE_MAX).collect();
+    let title = title.trim_matches(py_space).to_owned();
+    let to: String = py_words(to).chars().take(80).collect();
+    let id = careerbrew_projects::projects::new_record()["incarnation_id"]
+        .as_str()?
+        .to_owned();
+    if id.len() != 32
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    {
+        return None;
+    }
+    // The tagged form `Canon::from_json` reads (`{"t": "int", "v": "7"}`).
+    let stale = Canon::from_json(&serde_json::json!({
+        "t": "int",
+        "v": DEFAULT_STALE_DAYS.to_string(),
+    }))
+    .ok()?;
+    let mut sources = Vec::new();
+    if !link.is_empty() {
+        sources.push(Canon::Map(vec![
+            (ckey("kind"), ckey("url")),
+            (ckey("ref"), Canon::Str(link.to_owned())),
+            (ckey("checked_at"), Canon::Null),
+            (ckey("status"), ckey("")),
+            (ckey("reference"), Canon::Bool(true)),
+        ]));
+    }
+    let mut record = vec![
+        (ckey("incarnation_id"), Canon::Str(id)),
+        (ckey("created_at"), Canon::Str(created_at)),
+        (ckey("memory"), ckey("")),
+        (ckey("stale_after_days"), stale),
+        (ckey("sources"), Canon::List(sources)),
+        (ckey("tasks"), Canon::List(Vec::new())),
+        (ckey("kind"), ckey("promise")),
+        (ckey("title"), Canon::Str(title)),
+        (
+            ckey("promise"),
+            Canon::Map(vec![
+                (ckey("event"), ckey("")),
+                (ckey("to"), Canon::Str(to)),
+                (ckey("due"), Canon::Str(due.to_owned())),
+                (ckey("made_at"), Canon::Str(made_at)),
+                (ckey("steps"), Canon::Map(Vec::new())),
+            ]),
+        ),
+    ];
+    if !parent.is_empty() {
+        pset(&mut record, "parent", Canon::Str(parent.to_owned()));
+    }
+    let mut every = projects;
+    every.push((Canon::Str(name.clone()), Canon::Map(record)));
+    let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(ckey("projects"), Canon::Map(every))]))?;
+    context.store().write_text(path, &text).ok()?;
+    promise_event(ctx, "add");
+    Some(out(
+        format!("promise {name} tracked; close it with: careerbrew work promise done {name}\n"),
+        0,
+    ))
 }
 
 // ---------- the day inbox (wave 7) ----------

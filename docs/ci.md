@@ -121,6 +121,11 @@ contributor runs.
 Both the gate parts and public-readiness retry a failed gitleaks download up to
 five times, waiting five seconds between attempts. This includes HTTP 618 errors.
 
+The gate and visual-picture jobs give each Chromium install ten minutes and
+retry once. On Linux, a timed-out install can leave apt updating package lists.
+Before the retry, the job waits up to two minutes for apt to release its lock.
+If apt still holds it, the wait step fails. The macOS retry starts immediately.
+
 The uv step pins the exact Python version, because the frozen HTTP reference
 of the Rust capture tests holds it in a `Server` header
 (`tests/unit/test_hosted_ci.py` keeps the two equal). The uv cache is off, so

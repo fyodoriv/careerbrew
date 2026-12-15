@@ -274,8 +274,11 @@ def _reason(t: dict[str, Any], gp: dict[str, float]) -> str:
 
 
 def log_suggestion(nxt: dict[str, Any]) -> None:
-    if nxt.get("kind") == "task":
-        store.append_jsonl(paths.sub("day", "suggestions.jsonl"), [{"at": calendar.now().isoformat(timespec="minutes"), "task": nxt["task"]}])
+    if nxt.get("kind") in ("task", "gate"):
+        row = {"at": calendar.now().isoformat(timespec="minutes"), "task": nxt["task"]}
+        if nxt["kind"] == "gate":
+            row["kind"] = "gate"
+        store.append_jsonl(paths.sub("day", "suggestions.jsonl"), [row])
 
 
 def _feed_next(now: datetime, window: int) -> dict[str, Any] | None:

@@ -63,6 +63,7 @@ def test_openings_are_career_ops_reports_best_score_first():
     report = paths.data_root() / "career-ops" / "reports" / "001-northwind.md"
     with report.open("a", encoding="utf-8") as out:
         out.write('\n## Machine Summary\n\n```yaml\nposting_location: "Halifax, NS"\nadvertised_comp: "80–90k CAD/year"\n```\n')
+    strategy.log_application("Contoso", "practice", "screen")
     strategy.log_application("Contoso", "practice", "rejected")
     got = center.build(TODAY)["openings"]
     assert got["total"] == 2 and got["by_source"] == {"career-ops": 2}
@@ -284,6 +285,23 @@ def test_the_switch_block_ranks_confirmed_companies_in_code_and_keeps_ask_and_no
     by = {c["company"]: c for c in got["ranked"]}
     assert by["Fabrikam"]["canada_url"] == "https://jobs.example.com/f" and by["Fabrikam"]["post_date"] == "2026-11-01"
     assert by["Northwind"]["canada_url"] is None, "only https links reach the page"
+
+
+def test_a_company_that_misses_a_must_have_stays_listed_but_ranks_below_the_rest():
+    rows = [
+        {"company": "Underpaid", "fit": _fit(2, 2, 2, 2, 2), "canada": "yes", "misses": ["pay"]},
+        {"company": "Closed", "fit": _fit(2, 2, 2, 2), "canada": "yes", "misses": ["post"]},
+        {"company": "Both", "fit": _fit(2, 2, 2, 2, 2), "canada": "yes", "misses": ["pay", "post"]},
+        {"company": "Plain", "fit": _fit(0, 1), "canada": "region"},
+        {"company": "Fine", "fit": _fit(1, 1), "canada": "yes", "misses": []},
+        {"company": "Odd", "fit": _fit(2, 2), "canada": "yes", "misses": ["salary"]},
+    ]
+    _switch("2026-12-02", {**SWITCH, "companies": rows})
+    got = center.build(TODAY)["switch"]
+    assert [c["company"] for c in got["ranked"]] == ["Odd", "Fine", "Plain", "Closed", "Underpaid", "Both"], "all must-haves first, then no post, then pay under the floor last"
+    assert got["problems"] == ["companies[5]: misses is wrong"], "an unknown miss is named by place and the row still shows"
+    assert {c["company"]: c["misses"] for c in got["ranked"]}["Both"] == ["post", "pay"]
+    assert "ranks last" in got["rule"]
 
 
 def test_the_study_plan_marks_this_week_in_date_order():
@@ -541,7 +559,7 @@ def test_a_newer_companies_only_file_keeps_the_older_plan_and_target_and_says_so
     plan_only = {k: v for k, v in SWITCH.items() if k != "companies"}
     before = center.build(TODAY)["switch"]
     target = search.plan_target(TODAY)
-    assert target == {"hours": 15.0, "weeks": 3.0, "source": "plan"}
+    assert target == {"hours": 15.0, "weeks": 3.0, "source": "plan", "from": "2026-12-07"}
     _switch("2026-12-05", {"version": 1, "companies": [{"company": "Tailspin", "fit": _fit(2, 2), "canada": "yes"}]})
     got = center.build(TODAY)["switch"]
     assert got["date"] == "2026-12-05" and [c["company"] for c in got["ranked"]] == ["Tailspin"], "the newest companies win"

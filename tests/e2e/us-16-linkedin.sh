@@ -32,6 +32,7 @@ out="$(cb work linkedin --show)"
 expect "$out" "may be internal names: zebra-oncall" "suspect words listed when the policy allows agents to read business data"
 expect "$out" "• " "block printed when the policy allows it"
 cb plugin remove allow >/dev/null
+cb work linkedin --show >/dev/null
 block="$(cat "$CAREERBREW_HOME/out/linkedin.md")"
 [ "${#block}" -le 2001 ] || fail "block exceeds LinkedIn's 2000-char limit"
 # error case: policy forbids public metrics

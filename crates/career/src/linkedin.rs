@@ -355,7 +355,7 @@ pub fn compose(
     // keeps its `(score, 0, at)` shape for the rust-18 oracle, so ties sort
     // on the score part only).
     let mut sorted = items.clone();
-    sorted.sort_by(|a, b| crate::text_of(b.get("at")).cmp(&crate::text_of(a.get("at"))));
+    sorted.sort_by_key(|a| std::cmp::Reverse(crate::text_of(a.get("at"))));
     sorted.sort_by_key(|item| {
         let (score, zero, _) = rank(item);
         (score, zero)

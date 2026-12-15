@@ -17,6 +17,7 @@ const CASE_IDS: &[&str] = &[
     "handoff-records",
     "pm-sent-receipts",
     "pm-lessons",
+    "promise-histories",
 ];
 const PRIVATE_MARKERS: &[&str] = &["SYNTHCANARY", "private-name"];
 
@@ -477,7 +478,7 @@ pub fn record(
         "schema": verify::SCHEMA, "step": step.id, "source_revision": baseline::revision(root)?, "source_tree_dirty": baseline::dirty(root)?,
         "sources_sha256": hash, "evidence_sources_sha256": evidence.0, "fixtures_sha256": evidence.1,
         "test_candidate": candidate_override.is_some(), "test_oracle": false, "candidate_sha256": candidate_sha256, "test_scope": Value::Null,
-        "python_denied": "env", "contracts": ["cli", "difflib-sequence-matcher", "results-records", "handoff-records", "sent-pm-receipts", "sent-day-lock-order", "pm-lessons", "typed-promise-seam", "write-operations", "privacy"],
+        "python_denied": "env", "contracts": ["cli", "difflib-sequence-matcher", "results-records", "handoff-records", "sent-pm-receipts", "sent-day-lock-order", "pm-lessons", "typed-promise-seam", "promise-histories", "write-operations", "privacy"],
         "case_count": cases.len(), "passed_count": cases.len() - failed.len(), "failed_cases": failed,
         "passed": failed.is_empty() && violations.total() == 0, "checks": checks, "violations": violations.to_json(),
         "unobserved_violations": verify::UNOBSERVED, "missing_contracts": ["http", "data", "role"],

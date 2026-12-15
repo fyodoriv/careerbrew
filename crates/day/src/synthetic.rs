@@ -1,12 +1,11 @@
 //! Synthetic rust-17 differential workload over native component functions.
 //! It mirrors `tests/oracles/rust17.py` step for step, so writes match.
 
-use crate::promises::{bullets, LockOnlyPromises, PromiseRecorder};
+use crate::promises::ProsePromises;
 use crate::{
     difflib, field, handoff, pm_learn, reset_write_count, results, text, write_count, Result,
 };
 use careerbrew_projects::projects;
-use careerbrew_vault::canon::Canon;
 use chrono::NaiveDate;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -18,9 +17,10 @@ pub const CASES: &[&str] = &[
     "handoff-records",
     "pm-sent-receipts",
     "pm-lessons",
+    "promise-histories",
 ];
 const CANARY: &str = "SYNTHCANARY-rust17-private";
-const PROMISES: LockOnlyPromises = LockOnlyPromises;
+const PROMISES: ProsePromises = ProsePromises;
 
 struct Workspace {
     base: PathBuf,
@@ -343,42 +343,6 @@ fn history_view(root: &Path) -> Result<Value> {
         .collect::<Vec<_>>()))
 }
 
-/// First manual, plain-text promise in an empty synthetic project store.
-/// The fixture supplies its next workday. Other promise workflows use their
-/// own provider and are outside this comparison.
-struct FirstManualPromise<'a> {
-    next_workday: &'a str,
-}
-
-impl PromiseRecorder for FirstManualPromise<'_> {
-    fn record(&self, root: &Path, day: &str, text: &str, revision: &str) -> Result<()> {
-        let titles = bullets(text);
-        let [title] = titles.as_slice() else {
-            return Err(crate::value_error("expected one Tomorrow bullet"));
-        };
-        let key = crate::casefold(title);
-        let name = careerbrew_projects::promises::name_for(&format!("pm-update:{day}:{key}"));
-        let digest = careerbrew_vault::helpers::digest(&[Canon::Bool(false), Canon::Str(key)])?;
-        projects::with_lock(root, || {
-            let mut records = projects::load(root)?;
-            if records != json!({}) || !revision.is_empty() || title.contains("://") {
-                return Err(careerbrew_projects::ProjectError::value(
-                    "expected first manual prose promise",
-                ));
-            }
-            let mut row = projects::new_record();
-            row["kind"] = json!("promise");
-            row["title"] = json!(title);
-            row["promise"] = json!({"source": "pm-update", "pm_day": day, "identity_digest": digest,
-                "event": format!("pm-update:{day}:{name}"), "due": self.next_workday, "weight": 100,
-                "to": "", "made_at": format!("{day}T00:00:00"), "steps": {}});
-            records[name] = row;
-            projects::save(root, &records)
-        })?;
-        Ok(())
-    }
-}
-
 fn pm_sent_receipts(base: &Path) -> Result<Value> {
     let ws = Workspace::new(base, "pm-sent-receipts")?;
     let root = &ws.root;
@@ -517,9 +481,7 @@ fn pm_sent_receipts(base: &Path) -> Result<Value> {
         "2026-11-02",
         "Tomorrow\n- Review the checklist",
         None,
-        &FirstManualPromise {
-            next_workday: "2026-11-03",
-        },
+        &PROMISES,
     )?;
     let mut promise_records = projects::load(root)?;
     for row in promise_records
@@ -671,6 +633,155 @@ fn pm_lessons(base: &Path) -> Result<Value> {
     }))
 }
 
+fn promise_histories(base: &Path) -> Result<Value> {
+    let histories: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/pm-promise-outcomes/histories.json"
+    ))?;
+    let skipped: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/pm-promise-outcomes/skipped-workday.json"
+    ))?;
+    let mut report = json!({});
+    for case in [
+        "O01",
+        "O02",
+        "O03",
+        "O04",
+        "O05",
+        "edit",
+        "gap",
+        "ambiguous",
+        "unrelated",
+        "no-receipt",
+    ] {
+        let ws = Workspace::new(base, case)?;
+        let root = &ws.root;
+        let gap = matches!(case, "gap" | "ambiguous" | "unrelated" | "no-receipt");
+        let data = if gap { &skipped } else { &histories };
+        let get = |key: &str| data[key].as_str().expect("fixture text");
+        let receipt = |key: &str| pm_learn::Receipt {
+            channel: data[key]["channel"].as_str().expect("fixture channel"),
+            ts: data[key]["ts"].as_str().expect("fixture timestamp"),
+        };
+        at(get(if gap { "first_clock" } else { "clock" }));
+        pm_learn::save_sent(
+            root,
+            get("first_day"),
+            get(if gap { "first_sent" } else { "first" }),
+            Some(&receipt("first_receipt")),
+            &PROMISES,
+        )?;
+        let original = projects::load(root)?
+            .as_object()
+            .unwrap()
+            .keys()
+            .next()
+            .unwrap()
+            .clone();
+        if case == "ambiguous" {
+            pm_learn::save_sent(root, get("older_day"), get("older_sent"), None, &PROMISES)?;
+        }
+        if case == "O05" {
+            projects::close_promise(
+                root,
+                &original,
+                data[case]["manual_close"].as_str().unwrap(),
+            )?;
+        }
+        let sent = if gap {
+            at(get("next_clock"));
+            get(if case == "unrelated" {
+                "unrelated_sent"
+            } else {
+                "repeated_sent"
+            })
+        } else {
+            data[case]["sent"]
+                .as_str()
+                .unwrap_or_else(|| data["O01"]["sent"].as_str().unwrap())
+        };
+        let day = get("next_day");
+        let next = receipt("next_receipt");
+        let save = |body: &str| {
+            pm_learn::save_sent(
+                root,
+                day,
+                body,
+                (case != "no-receipt").then_some(&next),
+                &PROMISES,
+            )
+        };
+        save(sent)?;
+        let mut before = projects::load(root)?;
+        let proposal = crate::promises::proposal_id(&original, &before[&original]["promise"])?;
+        if case == "edit" {
+            save(data["O02"]["sent"].as_str().unwrap())?;
+            let removed = projects::load(root)?;
+            save(sent)?;
+            let restored = projects::load(root)?;
+            for (name, row) in restored.as_object().unwrap() {
+                if name != &original && removed[name]["promise"]["pm_removed"] != true
+                    || row["incarnation_id"] != before[name]["incarnation_id"]
+                {
+                    return Err(crate::value_error("edited identity changed"));
+                }
+            }
+            before = restored;
+        }
+        let count = write_count(&ws.base);
+        save(sent)?;
+        let mut rows = projects::load(root)?;
+        if before != rows {
+            return Err(crate::value_error("replay changed projects"));
+        }
+        let replay_writes = write_count(&ws.base) - count;
+        let mut decisions = Vec::new();
+        if matches!(case, "O01" | "O02" | "gap" | "edit") {
+            for _ in 0..2 {
+                decisions.push(match crate::promises::accept(root, &proposal) {
+                    Ok(()) => "accepted".to_owned(),
+                    Err(error) if error.class == "ProjectError" => error.message,
+                    Err(error) => return Err(error),
+                });
+            }
+            rows = projects::load(root)?;
+        }
+        let revision = pm_learn::with_sent_lock(root, day, || {
+            let lock = careerbrew_feed::feed::feed_dir(root).join(".lock");
+            careerbrew_vault::lock::with_exact_lock(&lock, || {
+                pm_learn::outcome_revision_locked(root, day)
+            })?
+        })?;
+        let mut ids = BTreeSet::new();
+        for row in rows.as_object_mut().unwrap().values_mut() {
+            let id = row["incarnation_id"].as_str().unwrap();
+            let valid = id.len() == 32
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                && id.as_bytes()[12] == b'4'
+                && b"89ab".contains(&id.as_bytes()[16])
+                && ids.insert(id.to_owned());
+            row["incarnation_id"] = json!(valid);
+            for key in ["pm_observation", "pm_decision"] {
+                if let Some(binding) = row["promise"].get_mut(key) {
+                    binding["revision"] =
+                        json!(!revision.is_empty() && binding["revision"] == revision);
+                }
+            }
+        }
+        report[case] = json!({
+            "rows": rows,
+            "original": original,
+            "replay_writes": replay_writes,
+            "sealed": sealed(&projects::projects_path(root))?,
+            "decisions": decisions,
+            "live": handoff::with_promises(root, &[], true)?,
+            "restricted": handoff::with_promises(root, &[], false)?,
+        });
+    }
+    Ok(report)
+}
+
 pub fn run(case: &str, base: &Path) -> Result<Value> {
     match case {
         "difflib-vectors" => difflib_vectors(base),
@@ -678,6 +789,7 @@ pub fn run(case: &str, base: &Path) -> Result<Value> {
         "handoff-records" => handoff_records(base),
         "pm-sent-receipts" => pm_sent_receipts(base),
         "pm-lessons" => pm_lessons(base),
+        "promise-histories" => promise_histories(base),
         _ => Err(crate::value_error("unknown rust-17 case")),
     }
 }
