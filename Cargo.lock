@@ -170,6 +170,7 @@ dependencies = [
  "careerbrew-vault",
  "chrono",
  "chrono-tz",
+ "regex",
  "serde_json",
 ]
 
@@ -440,6 +441,7 @@ dependencies = [
 name = "careerbrew-teacher"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-exercises",
  "careerbrew-policy",
  "careerbrew-projects",
  "careerbrew-setup",
@@ -551,6 +553,7 @@ dependencies = [
 name = "careerbrew-workexec"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-live",
  "careerbrew-projects",
  "careerbrew-sessions",
  "careerbrew-setup",

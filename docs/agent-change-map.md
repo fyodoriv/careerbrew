@@ -3,14 +3,14 @@
 | I want to… | Change | Update this doc too |
 |---|---|---|
 | Add or change a CLI command, an argument, its help, or an action note (`TERMINAL_ONLY`, `CONFIRM`, `AGENT_NOTES`) | `src/careerbrew/cli.py` or `actions.py`, then `uv run python scripts/gen-registry.py` to rewrite `crates/cbcli/registry/registry.json` and `config/native-routes.txt` (`tests/unit/test_action_registry.py`; a changed `actions --json` also needs a successor reference pair, see [registry notes](agent-gotchas.md#gotchas) for 2026-11-15) | `docs/rust-migration.md` (rust-03) if the registry shape changes |
-| Fix a live native route | Change its handler in `crates/cbcli/src/steps/` and its parity cases in `crates/cbcli/tests/`. New actions stay on Python. | [Rust port freeze](rust-migration.md#port-freeze-547) |
+| Fix a live native route | Change its handler in `crates/cbcli/src/steps/` and its parity cases in `crates/cbcli/tests/`. A new action starts on Python; a port PR moves it to native. | [Rust ports resumed](rust-migration.md#ports-resumed-2026-12-14) |
 | Add a feature | the code, a story in `docs/user-stories.md`, and its tests in `tests/e2e/` | `README.md` if users see it |
 | Add a career workflow (a report, an update, a standup) | a CLI action, a skill in `skills/`, or a command in `commands/` here; never agentbrew config (see [ownership](../AGENTS.md#what-careerbrew-owns)) | `README.md` if users see it |
 | Add a log event or metric | the code | `docs/observability.md` event or metric table |
 | Add a dependency | the manifest, plus a check in `scripts/doctor.sh` | `README.md` if setup changes |
 | Record a decision that is hard to undo | a new `docs/decisions/NNNN-*.md` | none |
 | Plan a change bigger than one PR | `docs/plans/YYYY-MM-DD-<topic>.md` | none |
-| Review a Rust migration backlog item | Route porting is frozen. Use the historical step notes for live-route fixes. Retirement requires equal output, state and privacy with less than 10% p95 regression. | [Rust port freeze](rust-migration.md#port-freeze-547) |
+| Port a route or review a Rust migration backlog item | Route ports are live again (2026-12-14): follow the build order and activation steps. Add each new native route to `tests/fixtures/frozen-native-routes.txt`. Retirement requires equal output, state and privacy with less than 10% p95 regression. | [Rust ports resumed](rust-migration.md#ports-resumed-2026-12-14) |
 | Record what a shipped change taught us | the pull request body, under Predicted / Observed / Lesson (no new file in the learnings folder: the public tree leaves it out) | none |
 | Add or close a task | a GitHub issue: `gh issue create --label tasks.md --label priority/P2` with the template body (see `## Task Management`); close it with `Closes #N` in the PR body | none |
 | Add an assistant feature | `skills/<feature>/SKILL.md` and a case in `evals/cases/` | `README.md` |

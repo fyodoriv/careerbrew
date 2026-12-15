@@ -22,7 +22,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import __version__, backup, connectors, events, machine, paths, plugins, privacy, review, secrets, store, sync, vault
+from . import __version__, backup, config, connectors, events, machine, paths, plugins, privacy, review, secrets, store, sync, vault
 from .charts import Report
 from .jobs import strategy
 from .tutor import engine as tutor
@@ -800,7 +800,7 @@ def cmd_work_note(a: argparse.Namespace) -> int:
 
 
 def _assessment(a: argparse.Namespace) -> dict[str, Any]:
-    settings = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
+    settings = config.workflow_settings()
     ladder = a.ladder or settings.get("ladder", "generic-swe")
     level = a.level or settings.get("target_level", "senior")
     return promo.assess(ladder, level)
@@ -2041,8 +2041,14 @@ def cmd_backup_restore(a: argparse.Namespace) -> int:
 
 
 def cmd_plugin_add(a: argparse.Namespace) -> int:
-    e = plugins.add(a.source, allow_exec=a.allow_exec)
+    e = plugins.add(a.source, allow_exec=a.allow_exec, signer=a.signer)
     say(f"added plugin {e['name']} {e['version']} ({e['origin']}), exec_allowed={e['exec_allowed']}")
+    return 0
+
+
+def cmd_plugin_update(a: argparse.Namespace) -> int:
+    entry = plugins.update(a.name, a.tag)
+    say(f"updated plugin {entry['name']} to {entry['tag']}")
     return 0
 
 
@@ -2064,7 +2070,8 @@ def cmd_plugin_list(_a: argparse.Namespace) -> int:
         say("no plugins installed")
     for p in ps:
         provides = ",".join(sorted((p["manifest"].get("provides") or {}).keys()))
-        say(f"{p['name']:<16} {p['version']:<8} provides={provides} exec={p['exec_allowed']}")
+        tag = f" tag={p['tag']}" if "tag" in p else ""
+        say(f"{p['name']:<16} {p['version']:<8} provides={provides} exec={p['exec_allowed']}{tag}")
     pol = plugins.effective_policy()
     say(f"effective policy: {json.dumps(pol)}")
     return 0
@@ -3016,6 +3023,14 @@ def cmd_telemetry(a: argparse.Namespace) -> int:
     say(f"endpoint: {st['endpoint']}  install id: {st['install_id']} (random)")
     say(f"pending: {st['pending']} event(s); last send: {st['last_send_day'] or 'never'}")
     say("see exactly what would be sent: careerbrew telemetry send --dry-run")
+    return 0
+
+
+def cmd_settings_team(a: argparse.Namespace) -> int:
+    from . import team_settings
+
+    team_settings.select(a.name)
+    say("Team settings selected.")
     return 0
 
 
@@ -4643,6 +4658,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--no-web", dest="no_web", action="store_true")
     sp.add_argument("--no-refresh", dest="no_refresh", action="store_true")
     add(sub, "checklist", cmd_checklist, "getting started: the first steps for a new user, each done or with the command that does it")
+    team = sub.add_parser("settings", help="settings from installed plugins").add_subparsers(dest="action", required=True)
+    choose = team.add_parser("team", help="select a team from an installed plugin")
+    choose.add_argument("name")
+    choose.set_defaults(fn=cmd_settings_team, story_cmd="settings")
     cf = sub.add_parser("config", help="settings with defaults: show, set, unset (people and agents)").add_subparsers(dest="action")
     cf.add_parser("show", help="every setting, its value, and where it comes from")
     sp = cf.add_parser("set", help="validate and save a setting")
@@ -5222,6 +5241,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add(pl, "add", cmd_plugin_add, "install a plugin from a folder or git URL")
     sp.add_argument("source")
     sp.add_argument("--allow-exec", action="store_true")
+    sp.add_argument("--signer", help="SSH public key or allowed-signers file for a source ending in @<tag>")
+    sp = add(pl, "update", cmd_plugin_update, "install another signed release of a pinned plugin")
+    sp.add_argument("name")
+    sp.add_argument("tag")
     sp = add(pl, "remove", cmd_plugin_remove, "uninstall a plugin")
     sp.add_argument("name")
     sp.add_argument("--purge-data", action="store_true")

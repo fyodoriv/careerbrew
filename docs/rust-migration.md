@@ -1,15 +1,18 @@
 # Rust migration plan
 
-## Port freeze (#547)
+## Ports resumed (2026-12-14)
 
-Keep shipping the native binary and fix bugs in its live routes. Implement new
-actions in Python. The build order and activation instructions below are
-historical. Do not start or resume a route port from the migration backlog.
+The owner ended the port freeze from #547 on 2026-12-14 (issue #887). Route
+ports resume, in parallel with the rest of the revamp plan, so milestone M11
+(careerbrew fully native, stories S15 and S16) can finish. The build order and
+activation instructions below are live again.
 
-The registry gate's companion unit test compares native action names with
-`tests/fixtures/frozen-native-routes.txt`. The freeze starts with 254 routes
-after PR #553 changed nine of the 263 counted in the issue. Remove names from
-the fixture only in the PR that provides retirement evidence.
+A port PR switches its action's line in `config/native-routes.txt` to `native`
+and adds the name to `tests/fixtures/frozen-native-routes.txt`. The registry
+gate's companion unit test (`tests/unit/test_action_registry.py`) accepts a new
+native route. It still fails when a name in the fixture leaves the native set.
+Remove a name from the fixture only in the PR that provides retirement
+evidence.
 
 Before retiring a live slice, compare native dispatch with
 `CAREERBREW_NATIVE=off` on the same synthetic cases. Record equal output
@@ -18,20 +21,25 @@ Measure paired runs on the same machine and workload. Retire the slice only
 when Python's p95 is less than 1.10 times the native p95 and all parity checks
 pass. Keep the native slice when evidence is missing.
 
-**Hypothesis.** Freezing new ports cuts weekly Rust-path commits by 80–100%.
-Issue #547 recorded 98 commits in 90 days, or 7.62 per week.
+**Freeze measurement: not measured.** The freeze predicted an 80–100% cut in
+weekly Rust-path commits (baseline: 7.62 per week, issue #547). It planned four
+weekly counts. The freeze ended before the four-week window completed, so its
+hypothesis is "not measured", not "confirmed".
 
-**Measurement.** Run the following on updated main each week for four weeks.
-Record the count in the upkeep report for each consecutive seven-day window.
+**Hypothesis (resume).** With the freeze lifted, port PRs can merge again and
+the tracked Python file count starts to fall. **Measurement.** Run the
+following on updated main each week:
 
 ```sh
+git ls-files '*.py' | wc -l
 git rev-list --count --since='7 days ago' HEAD -- crates/ xtask/ Cargo.toml Cargo.lock config/native-routes.txt
 ```
 
-**Success.** At most six commits over four weeks (at least an 80% reduction
-from the 30.49 expected at the prior rate). **Pivot.** At 16 or more commits
-(under 50% reduction), identify what drove the work and review it with the owner.
-**Anchor.** Revamp plan Phase 0, lever L4, projected-cut table, careerbrew row (issue #547).
+**Success.** No port PR fails on the native-route test, and the Python count
+is below 553 within two weeks. **Pivot.** At more than 15 Rust-path commits per
+week with no drop in the Python count for two weeks, stop and ask the owner.
+**Anchor.** Issue #547 (baseline 7.62 Rust-path commits per week); revamp plan
+M11; issue #887.
 
 ## Contents
 
@@ -1781,6 +1789,15 @@ the crate until the rust-05 and rust-07 closure is native, so
 - **Outputs:** native live policy, the third provider of the approval closure.
 - **Gate:** 100% of readiness, manifest and repair cases agree; 0 secret
   disclosures, silent repairs or unmanaged configuration writes.
+
+**Local plugin refresh prediction (#287, 2026-12-14)**
+
+- **Hypothesis**: Reusing the checked local installer lets Rust refresh one installed local plugin without Python. At revision `7d2f2cbf99b08dab9946fc46ac1d83f75ff9cf0a`, the handler refuses every installed plugin. All eleven setup actions already have native routes.
+- **Measurement**: `heavy-run cargo test --locked -p careerbrew-cli --test step_rust07` compares the native binary and console with Python on synthetic homes, including a changed local source, permission retention, private terms and refusal controls. Use the shared pinned clock, file digests and normalized event times. Run `heavy-run cargo xtask migration verify --step rust-07 --python "$PWD/.venv/bin/python" --out "$PWD/.metrics/verify-287.json"` for the nine setup groups.
+- **Success**: 100% output, exit, state and event agreement, 9/9 setup groups and 0 disclosures or writes on refusal.
+- **Pivot**: Any mismatch, 1 unsafe write or 1 disclosure keeps that case on Python. A paired CPU or RSS p95 ratio above 1.10 blocks wider activation.
+- **Anchor**: [Python refresh contract, 2026](../src/careerbrew/plugins.py#L481-L496) and Kalibera and Jones (2013), [Rigorous Benchmarking in Reasonable Time](https://doi.org/10.1145/2464157.2464160).
+
 - **Component slice (native adapters, no production dispatch):**
   - `crates/setup/` holds manifest validation, strictest policy merge, plugin
     install/refresh/verify/remove, command-source ownership, machine role and
@@ -2826,6 +2843,19 @@ decision was `activate`. Fetch the four records with
   1.10. `decide` returned component-only `activate`; all five same-head planted
   controls returned `keep-python`. Production routes, shipped crates and
   activation remain unchanged.
+- **Repeated asks (2026-12-14, #289):** the native `work session ask`
+  (`crates/cbcli/src/steps/rust15.rs`) now also serves a question id that a
+  carried day already holds, following `questions.save`. An open record
+  updates in place in its own day's file and keeps its first `createdAt`;
+  it writes nothing when no field changes, and it adds no `workday.question`
+  row. A closed record of today with the same text is returned unchanged,
+  with no write. A closed record of an earlier day opens again today.
+  Python still runs a command or PR recheck, a quiet project, a sealed data
+  folder, and a day with two records of one id. Parity cases:
+  `work_session_ask_saves_a_repeated_question_like_python` in
+  `crates/cbcli/tests/step_rust15.rs`. Hypothesis: every repeated-ask case
+  matches Python (stdout, exit code, data-root files and event rows) with
+  0 refusals; any difference keeps the case on Python.
 
 ### rust-16: Port work-day execution, scheduling and watch loops
 
@@ -2842,6 +2872,52 @@ decision was `activate`. Fetch the four records with
 - **Gate:** 100% of execution and state-transition cases agree; 0 duplicate
   dispatches, false success claims or lost wrap-up requests in 1,000 interleavings.
   Activation needs the `rust-16` + `rust-17` + `rust-24` closure.
+- **Loop lifecycle prediction (#290, 2026-12-14).** At `7d2f2cbf9` the native
+  CLI refuses all three requests below. The executor can mark a live feed
+  or watcher stopped before it reports that it cannot stop the service.
+  - **Hypothesis:** Complete shutdown under the existing session and loop
+    locks, check catch-up deadlines and return immediately on a busy pass
+    lock. Rust can serve all three cases without a second dispatch.
+  - **Measurement:** Run `cargo test --locked -p careerbrew-cli --test step_rust16 day_loop`
+    and `cargo test --locked -p careerbrew-workexec` in the hosted gate.
+    Compare synthetic output, exit, file digests and events with Python.
+  - **Success:** 3/3 paths served, 100% agreement, 0 lost loop records,
+    0 duplicate dispatches in 1,000 lock interleavings.
+  - **Pivot:** At 1 difference or unsafe write, keep the affected case on
+    Python. A component result does not qualify the full activation closure.
+  - **Anchor:** [Python watch lifecycle (2026)](../src/careerbrew/workday/watch.py#L262-L282).
+- **Self-rearming loop prediction (#290, 2026-12-14).** At `74bdfa1dd`
+  the harness supplies a fake command runner and never enters the wait loop.
+  - **Hypothesis:** A bounded subprocess with null streams and a child-only
+    watch marker will match Python for successful and failing cycles.
+    Rechecking shutdown every five seconds will prevent a pass after end.
+  - **Measurement:** Add real synthetic commands and a supplied sleep to
+    `loop-pass`. Run the hosted `migration-measure.yml` for `rust-16` and
+    compare the complete records in `tests/unit/test_rust16_component.py`.
+  - **Success:** 100% command and sleep receipts agree, 1 completed pass,
+    1 five-second sleep, 0 dispatches after end and 0 child output bytes.
+  - **Pivot:** At 1 leaked byte, duplicate pass or mismatch, keep real
+    loops on Python and fix the executor before enabling them.
+  - **Anchor:** [Python run and wait loop (2026)](../src/careerbrew/workday/watch.py#L507-L523).
+- **Production coverage (#290, 2026-12-14).** All ten route keys already
+  select native handlers on main. This slice extends `day.loop`:
+  - `end` takes the session lock before the loop lock. It marks owned loops
+    stopped and lists remaining loops and unlisted project sessions. It
+    stops the live feed through the rust-14 writer and updates an idle
+    day watcher under its state lock. A watcher with a PID or a held
+    watcher lock stays on Python before the loop records change.
+  - A busy `pass` emits the skip event. A current `catch-up` reads the
+    loop and wrap-up deadlines without claiming a pass. Exactly five
+    minutes late still counts as current.
+  - The executor runs the startup verification command and supplies a
+    self-rearming loop. Cycle children alone inherit the skip marker.
+    Both runners discard standard streams, wait with a timeout and reap
+    their child. The synthetic loop ends during its first five-second
+    wait. The next pass sees the end marker before loading inputs.
+  - Python retains production dispatch of due passes, `run`, review
+    inventory and clock-driven handoff and day-log writes. The activation closure
+    still requires rust-17 and rust-24. See the later rust-28 and rust-29
+    entries for the native startup and plan cases.
 - **Component pre-registration (2026-11-27):** source base
   `94d34d2f257d25530c789978fd8ce85dcef2f1b1` (stacked on the rust-15 branch,
   draft PR 233). The new `careerbrew-workexec` crate reuses the rust-15
@@ -2926,6 +3002,22 @@ decision was `activate`. Fetch the four records with
   2026-11-27). Production routes, native routes, shipped crates and activation
   are unchanged.
 
+#### Receipt-backed promise reads (#291, 2026-12-14)
+
+- **Hypothesis**: Checking the committed sent receipt under the day and feed locks lets Rust serve both promise outcomes and stats for current observations. At b1c19f36d both handlers refuse these records (0/2 in step_rust17.rs).
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust17` on hosted CI. Compare output, exit code, files and events against Python for current, stale, edited and owner-entered records.
+- **Success**: 2/2 handlers serve the supported cases with 100% parity, 0 stale proposals and 0 extra writes.
+- **Pivot**: At 1 mismatch or 1 stale proposal, keep the affected input on Python and revise the receipt reader.
+- **Anchor**: [Python sent-day binding and revision check (2026)](../src/careerbrew/day/pm_learn.py#L151-L165).
+
+The existing native `work promise outcomes` and `work promise stats`
+handlers can read current observations and accepted decisions. They check
+the exact receipt, retained message and saved text against the binding.
+Each invocation reads a revision once per source day, under the sent-day
+lock followed by the feed lock. Missing locks, unsupported records and
+stale decisions that may need resolution go to Python. This slice leaves
+promise writes, production routing and retirement decisions unchanged.
+
 ### rust-18: Port evidence, promotion, standup and work profiles
 
 - **Depends on:** `rust-09`, `rust-11`, `rust-17`.
@@ -2966,6 +3058,41 @@ decision was `activate`. Fetch the four records with
   2026-11-27). The standup report (`standup.py`, its proof gates, talking
   points, page and `tests/fixtures/standup/`), the evidence collectors, ladder
   import, the CLI handlers and their test-file assertions are later slices.
+
+#### Standup reports on saved work (#292, 2026-12-14)
+
+- **Hypothesis:** On base `b1c19f36d6979319d2ced9f337d9b255492357c5`,
+  the native command only builds empty reports. Reading saved evidence,
+  feed events and current notes in Rust will let it report real updates
+  without changing the proof gate or exposing titles to agents.
+- **Measurement:** Run `cargo test --locked -p careerbrew-cli --test step_rust18`
+  on hosted CI. Compare the Python and native commands in synthetic homes
+  with the same pinned clock, including the proof and extra action from
+  `tests/fixtures/standup/`, mixed verdicts, duplicate work, personal work
+  and HTML metacharacters. Use the existing CLI harness normalization only.
+- **Success:** 100% agreement on output, exit status and resulting files,
+  including page bytes. Zero leaked titles, unsafe markup or unproved rows
+  in gated reports. Keep the existing resource limit of 1.10 times Python
+  CPU p95 and peak RSS in paired measurements.
+- **Pivot:** One mismatch, privacy failure or ratio over 1.10 blocks the
+  affected case. Keep Python for inputs without a safe native comparison.
+- **Anchor:** [US-95](user-stories.md#us-95-my-standup-carries-only-real-updates-each-backed-by-a-check-made-right-before-it)
+  and Kalibera and Jones (2013), [Rigorous benchmarking in reasonable time](https://doi.org/10.1145/2464157.2464160).
+
+**Input transaction prediction (#292).** From `32c9367a7`, serving JSON
+files for rows, talk, extra and proof in the same invocation should match
+Python on 100% of the new `step_rust18` fresh-input cases. Compare the
+same observations as above, including the saved records and event order.
+One disagreement or one write on refusal keeps that input on Python.
+Anchor: the US-65 and US-95 input contracts (2026).
+
+The existing native route now rebuilds standup pages from saved rows,
+evidence, feed events and current notes. It checks every proof on each
+build. The page keeps the Python styles. The CLI sends counts and failure
+reasons to agents, with no row titles or quotes. JSON files for rows, talking points, extra actions and proof checks are
+validated before saving either record. Python still handles stdin, non-JSON
+input, terminal output, expired-note cleanup, offset changes and unsupported
+records. This does not retire Python or change the route list.
 
 ### rust-19: Port job search, interview prep and public research
 
@@ -3084,6 +3211,22 @@ decision was `activate`. Fetch the four records with
   ratio is below 1.10. `decide` returned component-only `activate`; all four
   same-head planted controls returned `keep-python`. Production routes, shipped
   crates and activation remain unchanged.
+- **Notion import write path (2026-12-14, issue 294):** `import.notion`
+  without `--check` now runs native in a plaintext data folder
+  (`crates/cbcli/src/steps/rust20_import.rs`). It writes the same Library
+  pages and index, jobs board, application log, `notion` deck, profile
+  skills, story bank, work evidence and leak terms as
+  `notion_import.run`, prints the same three lines and logs the same
+  `notion.import` row. It works out every write first and refuses before
+  the first one. Python still runs it for an encrypted folder (each sealed
+  write differs, and the bundle seal is a write), for a date form other
+  than `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM[:SS[.fff|.ffffff]]` with an
+  optional `Z` or `±HH:MM`, for a field of a type Python would print or
+  strip differently, for a hidden or non-file `*.md` entry in the Library
+  folder, and for a printed line that an old or new leak term would
+  redact. Parity: `import_notion_matches_python` in
+  `crates/cbcli/tests/step_rust20.rs` (a fresh import, a rich bundle over
+  existing stores, both imported twice, and five refusal controls).
 
 ### rust-21: Port teacher, goals, practice and mistake tracking
 
@@ -3146,6 +3289,32 @@ decision was `activate`. Fetch the four records with
   that the teacher agrees with Python over those fixtures, not that the real
   rust-19 and rust-22 components agree. That stays open until the seams are
   reconciled with those steps.
+- **Read-only CLI prediction (#296, 2026-12-14).** At base `b1c19f36d`,
+  the native handler refuses all nonempty feedback and mistake logs.
+  **Hypothesis.** Reuse the teacher rules and preserve deck order to serve
+  real study histories without changing the next step or its proposals.
+  **Measurement.** Compare Python and native output, exit and state in
+  `cargo test -p careerbrew-cli --test step_rust21` on CI. Run
+  `gh workflow run migration-measure.yml -f steps="rust-20 rust-21"`
+  on the branch for component parity and paired measurements.
+  **Success.** All new supported cases run natively with exact agreement,
+  zero unexpected writes and no local-day errors. Require 7/7 teacher
+  vectors and CPU and peak RSS p95 at most 1.10 times Python.
+  **Pivot.** One discrepancy or either ratio above 1.10 blocks rollout
+  of the affected capability. Retain Python for incomplete dependencies.
+  **Anchor.** [Kalibera and Jones, 2013](https://doi.org/10.1145/2464157.2464160).
+- **Read-only CLI scope (#296).** `teach next` can show a recent repeat
+  before the local budget check and a first lesson or confirmed exercise
+  before any attempts or card reviews. `teach improvements` uses the
+  component rules for validated study histories without private decks or
+  review state. Both keep the existing role and redaction checks.
+  The tutor loads decks once in insertion order for validation, keeping
+  sorted ids for scheduling. The component now queues later goals and
+  includes uncovered interview rounds in study choices. Python and Rust
+  grade independently from the same execution and readability results.
+  Learner code execution, company lookup and persistent day re-planning
+  still need end-to-end verification before switching those writes.
+  The CLI still hands timed JSON, graded drills and owner goal writes to Python.
 
 ### rust-22: Port exercise execution and complexity checks
 
@@ -3552,14 +3721,14 @@ decision was `activate`. Fetch the four records with
     | rust-04 | 8 | 0 | `approvals.*`, `privacy.scan`, `draft.route`, `draft.judge`: the policy crate has decisions, not handlers |
     | rust-05 | 2 | 0 | `data.edit`, `secret.set`: handlers exist; they need a terminal and an editor, so the parity harness does not cover them yet |
     | rust-06 | 7 | 2 | `backup.create`, `backup.restore`, `pair.join`, `sync.export`, `sync.import`: writers; handlers exist, parity cases not written |
-    | rust-07 | 11 | 4 | `init`, `plugin.add`, `plugin.remove`, `plugin.refresh`, `machine.set`, `machine.split-plugin-evidence`, `pair.init`: writers; handlers exist, parity cases not written |
+    | rust-07 | 11 | 11 | All have parity cases. Unsupported inputs still use Python. See the [refresh boundary](plugins.md) and `crates/cbcli/tests/step_rust07.rs`. |
     | rust-08 | 1 | 0 | `connect`: network and secrets |
     | rust-09 | 6 | 0 | `work.priority.*`, `work.task-set`, `work.impact`, `work.done`: component only, no CLI adapter |
     | rust-10 | 9 | 0 | `work.agent.*`, `work.claim.*`, `draft.fit`, `draft.replace`, `draft.show`, `draft.check`: component only |
     | rust-12 | 14 | 0 | `learn.*`: component only |
     | rust-13 | 15 | 0 | `work.feed.*`, `work.team.*`: component only |
     | rust-14 | 10 | 0 | `work.live.*`, `work.review-ask`, `notify.*`: component only |
-    | rust-15 | 5 | 0 | `work.session.*`: domain not merged |
+    | rust-15 | 5 | 5 | none: `work session ask` still hands a command recheck, a quiet project and a sealed folder to Python (#289) |
     | rust-16 | 10 | 0 | `day.check`, `day.start`, `day.history`, `day.end`, `day.wrap`, `day.question.*`, `day.loop`: not merged |
     | rust-17 | 26 | 0 | `work.promise.*`, `work.task`, most `day.*`: not merged |
     | rust-18 | 9 | 0 | `work.standup`, `work.note`, `work.gaps`, `work.plan`, `work.linkedin`, `ladder.*`, `day.pm-grade`: not merged |
@@ -5370,7 +5539,7 @@ row stays, but it means the **dispatcher**, not the handlers:
 - CLI handlers it ports out of `cli.py` (9): `cmd_day_pm_grade`, `cmd_ladder_import`, `cmd_ladder_levels`, `cmd_ladder_list`, `cmd_work_gaps`, `cmd_work_linkedin`, `cmd_work_note`, `cmd_work_plan`, `cmd_work_standup`
 - Assertions it ports (24 test files, the files themselves are listed under `rust-27`): `us-10-plan.sh`, `us-23-day-watch.sh`, `us-28-ladder-import.sh`, `us-30-hot-reload.sh`, `us-95-standup-proofs.sh`, `test_connectors_machines.py`, `test_focus.py`, `test_hot_reload.py`, `test_issue_200.py`, `test_issue_214.py`, `test_issue_214_why.py`, `test_issue_216.py`, `test_issue_307.py`, `test_issue_315.py`, `test_issue_331.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_52.py`, `test_issue_72.py`, `test_issue_73.py`, `test_linkedin.py`, `test_pm_sent_reconciliation.py`, `test_promo_matching.py`, `test_split_plugin_evidence.py`
 
-- Native crate it adds (`port` in the inventory): `crates/career/` (`lib.rs`, `py.rs`, `when.rs`, `evidence.rs`, `promo.rs`, `ladder_grade.rs`, `linkedin.rs`, `synthetic.rs` and `bin/career-component.rs`), plus `tests/oracles/rust18.py`, `tests/unit/test_rust18_component.py`, `xtask/src/rust18.rs` and `xtask/tests/rust18.rs`. `standup.py` and `tests/fixtures/standup/` are not ported yet.
+- Native crate it adds (`port` in the inventory): `crates/career/` (`lib.rs`, `py.rs`, `when.rs`, `evidence.rs`, `promo.rs`, `ladder_grade.rs`, `linkedin.rs`, `standup.rs`, `synthetic.rs` and `bin/career-component.rs`), plus `tests/oracles/rust18.py`, `tests/unit/test_rust18_component.py`, `xtask/src/rust18.rs` and `xtask/tests/rust18.rs`. The standup CLI parity cases use both files in `tests/fixtures/standup/`.
 
 #### rust-19: Port job search, interview prep and public research (5 files)
 

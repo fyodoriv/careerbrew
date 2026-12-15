@@ -96,6 +96,11 @@ def test_work_day_execution_matches_python_byte_for_byte(candidate, tmp_path):
         assert all(call[0] != "acme run" for call in passes["calls"])
         assert passes["skipped"] == {"reason": "previous cycle running", "status": "skipped"}
 
+        loop = passes["loop_run"]
+        assert loop["passes"] == n(1) and loop["sleeps"] == [n(5)]
+        assert loop["last"]["results"] == {"/marker": "ok", "/error": "failed"}
+        assert loop["ended"] and loop["verify"] == [False, "exit 7"]
+
         wrap = case(report, "wrap-control")
         assert wrap["errors"] == ["ValueError"] * 6
         assert wrap["after_end"] == "ValueError" and wrap["ended_phase"] == "ended"

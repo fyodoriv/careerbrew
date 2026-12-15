@@ -64,6 +64,7 @@ CONFIRM = {
     "day.end": "stops careerbrew's loops for the day and writes tomorrow's handoff",
     "day.send": "sends the PM update (Slack, or an email draft)",
     "day.start": "fast-forwards clean checkouts; with --fix, changes Claude GitHub connector authentication to a connection-time helper (no GitHub token is saved)",
+    "plugin.update": "replaces an installed plugin with another signed release",
     "plugin.add": "installs a plugin (with --allow-exec its commands can run on this machine)",
     "data.encrypt": "re-encrypts every data file",
     "sync.export": "writes an encrypted bundle of your data",
