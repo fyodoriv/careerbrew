@@ -994,7 +994,7 @@ fn teach_next(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Opt
 // Private copies of `rust20.rs`'s item and rubric readers: step modules may
 // not share code outside their own file.
 
-/// `jobs.strategy.CORE_TOPICS`.
+/// `tutor.engine.CORE_TOPICS`.
 const CORE_TOPICS: &[&str] = &["data structures", "system design", "behavioral"];
 
 /// A repo file Python reads with a plain YAML load (no vault).
@@ -1229,6 +1229,7 @@ fn drill_answer(
     };
     let met: Vec<String> = met_arg
         .split(',')
+        .map(str::trim)
         .filter(|m| !m.is_empty())
         .map(str::to_owned)
         .collect();
@@ -1466,6 +1467,13 @@ fn drill_session(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> 
     }
     let repo = repo()?;
     let items = drill_items(&repo, vault)?;
+    let settings = vault
+        .store()
+        .read_yaml(&vault.root.join("settings.yaml"), Canon::Null, false)
+        .ok()?;
+    if get(&settings, "target_level").is_some() || get(&settings, "selected_team").is_some() {
+        return None;
+    }
     // No card: every mastery is 0, so the next item is the new focus item
     // with the smallest id (or any item when none is in focus).
     let in_focus = |item: &Canon| text(item, "topic").is_some_and(|t| CORE_TOPICS.contains(&t));
