@@ -2921,7 +2921,7 @@ decision was `activate`. Fetch the four records with
 - **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust17` on hosted CI. Compare output, exit code, files and events against Python for current, stale, edited and owner-entered records.
 - **Success**: 2/2 handlers serve the supported cases with 100% parity, 0 stale proposals and 0 extra writes.
 - **Pivot**: At 1 mismatch or 1 stale proposal, keep the affected input on Python and revise the receipt reader.
-- **Anchor**: [Python sent-day binding and revision check (2026)](https://github.com/fyodoriv/careerbrew/blob/b1c19f36d6979319d2ced9f337d9b255492357c5/src/careerbrew/day/pm_learn.py#L151-L165).
+- **Anchor**: [Python sent-day binding and revision check (2026)](../src/careerbrew/day/pm_learn.py#L151-L165).
 
 The existing native `work promise outcomes` and `work promise stats`
 handlers can read current observations and accepted decisions. They check
