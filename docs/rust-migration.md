@@ -2642,6 +2642,34 @@ both callers. The CLI preserves Python field order in its JSON output.
   exact source and each returned `keep-python` with `verify-check-failed` and
   `verify-violation`. The candidate and production boundary are unchanged.
 
+#### Configured live CLI cases (#288, 2026-12-14)
+
+- **Hypothesis**: Reduce Python fallbacks for live work. Can the CLI serve configured live start and status, review asks with recorded responses, and enabled notification checks with no candidates? At 7d2f2cbf99b08dab9946fc46ac1d83f75ff9cf0a the handlers refuse all four cases. The prior 12/12 synthetic component result measures no production dispatch.
+- **Measurement**: `heavy-run cargo test --locked -p careerbrew-cli --test step_rust14 --test step_rust09` and `heavy-run cargo test --locked -p careerbrew-live`. Compare synthetic homes, live and GitHub fixtures, fake notifier first on PATH, fixed clock, exact streams and exit, normalized event timing and encrypted file sizes. Use the rust-14 paired protocol for resource decisions.
+- **Success**: All 4 cases run natively with 100% parity and 0 unsolicited sends, content leaks or duplicate writes. CPU and tree RSS p95 must each stay at or below 1.10 times baseline for rollout.
+- **Pivot**: Keep Python for any path with 1 mismatch, unverified external effect or ratio above 1.10. Split at the last verified native dependency.
+- **Anchor**: Careerbrew #288 (2026), Kalibera and Jones (2013), Rigorous Benchmarking in Reasonable Time, DOI 10.1145/2464157.2464160.
+
+Run the synthetic component from the repository root. Plugin validation
+reads the version from `pyproject.toml` in the child working directory.
+The source file uses the CLI's PyYAML-compatible writer. Check both the
+sealed size and the plaintext bytes in synthetic homes. A list indented
+two extra spaces can change the encrypted size even with matching output.
+
+The ten action names already route to the native binary. The CLI can start
+a file-configured feed, resume with saved cursors, show text status before
+the first receipt, and check an enabled, empty notification queue. It
+rechecks the queue under the notification lock and never launches a
+notifier on that path. Recorded GitHub responses support reviewer selection
+and checks against a draft file. Piped output hides people and pull targets.
+
+Use `CAREERBREW_NATIVE=off` for a Python comparison. A real GitHub request,
+active intake with downstream writes, a nonempty notification queue and
+plugin policy still use Python. The synthetic providers alone cannot
+authorize live delivery. The component tests exercise cycle locks, cursor
+retention, draft-only follow-ups, review deduplication, approval counts,
+roster precedence and fake notification delivery.
+
 #### Review follow-up for rust-15 through rust-18 (#348)
 
 - **Hypothesis:** Comparing both session projections, sent-Tomorrow writes,
@@ -3106,6 +3134,22 @@ records. This does not retire Python or change the route list.
   and the oracle went with them. The native CLI routes in
   `crates/cbcli/src/steps/rust19.rs` stay. Still to port: strategy, interview
   loops, the prep checklist and runs, research and the CLI handlers.
+- **Chosen jobs (2026-12-14, issue 293):** `jobs.choose` and `jobs.unchoose`
+  run native (`jobs_choose` and `jobs_unchoose` in
+  `crates/cbcli/src/steps/rust19.rs`). They write the same
+  `jobs/chosen.json`, print the same lines and log the same `jobs.choose`
+  row as `strategy.choose` and `strategy.unchoose`; an unknown report prints
+  the same message and exits 1. The report ids come from
+  `career-ops/reports/*.md` with the same heading rule as
+  `career_ops.parse_report` (`_HEADS`, first 40 lines). Python still runs
+  them on a corporate machine, for a report number that is not printable
+  ASCII or holds a quote or a backslash, for a report file name outside
+  ASCII or with a `.MD` case variant, for a `*.md` entry that is not a
+  plain file, is not UTF-8, or holds another line break, control character
+  or whitespace than a space or a tab, and for a `chosen.json` that is not
+  a mapping or repeats a key. Parity: `jobs_choose_matches_python` and
+  `jobs_unchoose_matches_python` in `crates/cbcli/tests/step_rust19.rs`.
+  Left on Python in rust-19: `jobs.strategy` and `jobs.levels`.
 
 ### rust-20: Port flashcards, FSRS and Notion import
 
@@ -3436,6 +3480,39 @@ records. This does not retire Python or change the route list.
   `voice.affirms`). The `voice-answer` case covers all of it on both sides.
   Fewer recorded attempts leave 8 float leaves, not 12 (`FLOAT_LEAVES`).
 
+#### Voice CLI prediction (#298, 2026-12-14)
+
+Baseline at `52790a85a`: `drill.speak` serves errors. The rust-21 CLI tests
+require refusal for a typed answer and for a configured speech engine.
+The 10 component cases above do not exercise production dispatch.
+
+- **Hypothesis**: Reusing the voice adapter in the native CLI will serve typed and local audio proposals with identical output, events and files and no retained transcript.
+- **Measurement**: `heavy-run cargo test --locked -p careerbrew-cli --test step_rust21 drill_speak` and `heavy-run cargo test --locked -p careerbrew-xtask --test rust23` on hosted CI. Run US-57 in the full gate.
+- **Success**: 100% CLI parity on served cases and 10/10 component cases, 0 extra writes and 0 unconfirmed attempts.
+- **Pivot**: 1 mismatch, retained transcript or policy bypass blocks activation. Keep Python for any unqualified path. A CPU or RSS p95 ratio above 1.10 blocks retirement.
+- **Anchor**: [Careerbrew US-57](../tests/e2e/us-57-voice-practice.sh) (2026), Kalibera and Jones (2013), DOI 10.1145/2464157.2464160.
+
+#### Voice CLI coverage (#298)
+
+The existing native `drill.speak` route now handles typed answers and
+local audio through the rust-21 teacher and rust-23 voice adapter.
+The teacher resolves the item, rubric and settings before starting a child.
+The voice adapter uses the configured command or local whisper-cli and
+converts non-WAV input with ffmpeg when available. The transcript lives
+only for this invocation. The CLI emits one `tutor.voice` event with the
+source, word count and score. It never confirms the proposed grade.
+
+The `step_rust21` tests compare the binary and console script with Python
+on the same synthetic inputs, including files and event rows. The component
+oracle also checks session model aliases. Judge tests cover cache keys,
+token budgets and the existing trust threshold of 85% on at least 20 labels.
+
+Corporate roles, redaction inputs, `--aloud` and unsupported settings stay
+on Python. After speech starts, an unexpected engine error ends the command
+with a generic error to avoid replaying the audio. Use
+`CAREERBREW_ROUTE_DRILL_SPEAK=python` for rollback. The transport and
+malformed-output gaps in #299 remain separate. No Python route is retired.
+
 ### rust-24: Port reports, metrics, checkups and remaining domain helpers
 
 - **Depends on:** `rust-06`, `rust-17`, `rust-18`, `rust-19`, `rust-23`.
@@ -3490,6 +3567,36 @@ records. This does not retire Python or change the route list.
   verify side runs with a cleared environment in its own fresh home and
   trace file, so two steps' traces never mix; the name tells a reader
   nothing about which step wrote a trace.
+
+#### Checklist facts from the shared web view (#300, 2026-12-14)
+
+- **Hypothesis**: The native `checklist` command can print the done marks
+  from the native `/api/checklist` view (rust-29d) instead of keeping its own
+  readers. At 52790a85a it serves only a data folder with none of the files
+  its steps read, so 0 of the 5 file-based marks (work tool, watcher, task,
+  goal, inbox) are read natively.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test
+  step_rust24 checklist` on hosted CI. Compare stdout, exit code, files and
+  events with Python for a fresh folder, a goal file, every step done, a
+  partly done folder, and two shapes left to Python.
+- **Success**: 5/5 file-based marks are read natively with 100% parity in
+  every served case; the two left-to-Python shapes refuse (exit 64) with no
+  output and no event.
+- **Pivot**: At 1 mismatch, keep that file's shape on Python (the old
+  "no file exists" rule) and fix the shared view first, since the web app
+  reads the same code.
+- **Anchor**: [the rust-29d `/api/checklist` view and its parity cases
+  (2026)](../crates/web/src/work_views.rs) at 52790a85a;
+  Munafò et al. 2017, doi:10.1038/s41562-016-0021 (pre-registration).
+
+The CLI handler in `crates/cbcli/src/steps/rust24.rs` calls
+`careerbrew_web::work_views::get(.., "/api/checklist")` and prints its
+answer as `cmd_checklist` does. It keeps the rust-24 clock and redaction
+checks. It adds no reader of its own, so the web view and the CLI cannot
+drift apart. A shape the view leaves to Python (a plugin, a YAML date in a
+goal, a task in the old one-`link` form, a file the vault cannot read)
+refuses before any write. Production routes are unchanged:
+`checklist` was already routed native.
 
 ### rust-25: Replace the HTTP server behind the unchanged UI
 

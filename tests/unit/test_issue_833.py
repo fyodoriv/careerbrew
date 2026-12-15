@@ -9,7 +9,7 @@ from careerbrew import paths
 from careerbrew.jobs import career_ops as cops
 from careerbrew.jobs import strategy
 
-# Every report heading line in the career-ops pin (`config/career-ops.yaml`, commit cd3a80d7), copied
+# Every report heading line in the career-ops pin (`config/career-ops.yaml`, commit 1c5d53d7; the same at cd3a80d7), copied
 # verbatim with its file. The regional sets (at, in, sg) follow `modes/oferta.md`.
 PINNED = {
     "modes/oferta.md": "# Evaluation: {Company} — {Role}",

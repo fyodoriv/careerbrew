@@ -9,6 +9,9 @@ cb init >/dev/null
 #    a read that writes nothing, and the corporate refusal.
 out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_job_search_center.py 2>&1)" || { echo "$out"; fail "command center tests"; }
 expect "$out" " passed" "timeline, openings by source, news, follow-ups, next 3 actions, read-only, corporate refusal"
+# 1b. Issue #721: the ranking follows reports scored after the saved strategy, and closed postings are marked.
+out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_issue_721.py 2>&1)" || { echo "$out"; fail "fresh strategy and closed postings"; }
+expect "$out" " passed" "a new report is suggested with no CLI call; a closed posting is marked, goes last and is never suggested"
 # 2. The CLI feeds the page: a job-search goal is the target the timeline plans back from.
 expect "$(cb goals set "Staff engineer, remote" --kind job-search --date 2027-04-05)" "Staff engineer, remote" "a job-search goal sets the target"
 # 3. The web app on the shared seed: every block shows, the openings name their source, nothing is written.

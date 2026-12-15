@@ -19,7 +19,7 @@ test("Command center: every block shows from the seed, the openings with their s
   await expect(next.locator("ol > li").first()).toContainText("Set your target");
   await expect(next.getByText('careerbrew goals set "<role>" --kind job-search --date <YYYY-MM-DD>')).toBeVisible();
   const openings = page.getByRole("region", { name: "Latest openings", exact: true });
-  await expect(openings.getByRole("columnheader")).toHaveText(["Score / 100", "Company", "Role", "Source"]);
+  await expect(openings.getByRole("columnheader")).toHaveText(["Report", "Score / 100", "Company", "Role", "Source"]);
   await expect(openings.locator("tbody tr").first()).toBeVisible();
   await expect(openings.locator("tbody tr a").first()).toHaveAttribute("target", "_blank");
   await expect(openings.getByText(/From your career-ops reports/)).toBeVisible();
