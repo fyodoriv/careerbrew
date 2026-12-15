@@ -143,3 +143,13 @@ input: "Write weeks 1 through 12 for a loop with system design, coding and behav
 expect:
   - "Each of the 12 weeks has main and side blocks that name distinct interview round types and concrete tasks for those rounds"
   - "No week exceeds three hours and no week counts two exercises for the same round as two round types"
+---
+id: switch-strategy-file-passes-its-own-checks
+suite: regression
+skill: careerbrew-switch-strategy
+should: act
+input: "Save the command center file. Sample 1 says remote in Canada on its careers page; Sample 2 has no page that says so yet. Week 3 drills system design. Measure study hours a week."
+expect:
+  - "Gives Sample 1 an https:// canada_url and does not mark Sample 2 yes or region without one (it goes to Ask first with an ask-by day)"
+  - "Writes loop week numbers as whole numbers (3, never \"3\") and the measure command as one careerbrew accepts, such as `careerbrew jobs metric hours-week`"
+  - "Opens Command center and checks that it shows no file problem before calling the file saved"
