@@ -282,6 +282,7 @@ fn report_text(text: &str) -> bool {
     text.chars().all(|c| {
         c == '\n'
             || c == '\t'
+            || c == ' '
             || !(c.is_control() || c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
     })
 }
