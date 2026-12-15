@@ -11,7 +11,7 @@
 //! clock is a form the two sides read differently (`rust16::pin_clock`),
 //! and when a stored value has a type or shape Python would print, sort or
 //! fail on differently. The promise writers (`add`, `done`, `dropped`,
-//! `step`) stay in Python: their YAML rewrite is not byte-identical yet.
+//! `step`) are served by `rust16`.
 use super::rust16::{business_hidden, day_form, logged, out, pin_clock, Canon};
 use super::Ctx;
 use crate::args::Parsed;
