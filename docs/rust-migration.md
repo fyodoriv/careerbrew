@@ -3540,6 +3540,22 @@ records. This does not retire Python or change the route list.
     Keep the existing gate and measure the full closure before dispatch.
   - **Anchor**: Kalibera and Jones (2013), [Rigorous Benchmarking in
     Reasonable Time](https://doi.org/10.1145/2464157.2464160).
+- **Native curriculum (#297, 2026-12-15).** Baseline at
+  `b8b1332e3c50a77492d7f0e92d0dcb0339dc453a` is 35/151 references
+  and 199/867 cases. The runner core uses `tests/fixtures/rust22/cases.json`.
+  - **Hypothesis**: typed Rust inputs and fresh child processes preserve
+    all answers and growth decisions without starting Python for references.
+  - **Measurement**: hosted `cargo test -p careerbrew-exercises` with
+    `knowledge/exercises/*.yaml`, the exercise fixture and the registered
+    comparison modes. Compare growth verdicts, never raw elapsed times.
+    Use `cargo xtask migration verify --step rust-22` for core parity.
+  - **Success**: 867/867 answers, zero correct rejections in 10 fresh
+    eight-worker batches, both slower controls rejected and zero leaks.
+  - **Pivot**: one disagreement or escape blocks activation. Keep the
+    existing dispatch until the full closure passes and paired CPU p95
+    and peak RSS each stay within 1.10 times baseline in the hosted batch.
+  - **Anchor**: Kalibera and Jones (2013), [Rigorous Benchmarking in
+    Reasonable Time](https://doi.org/10.1145/2464157.2464160).
 
 ### rust-23: Port local voice, model routes and judge adapters
 
