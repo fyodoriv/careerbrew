@@ -190,3 +190,41 @@ def test_check_sources_reads_the_batch_folder_unless_told_not_to(tmp_path, monke
     assert module.main() == 1
     out = capsys.readouterr().out
     assert "6 companies" in out and "company bad loop 1: no sources" in out and "company bad examplecity_presence: no sources" in out
+
+
+def test_unique_gaps_and_shared_history(monkeypatch):
+    company = {"name": "Orbit Test", "aliases": ["OT"], "complete": True, "loop": [{"step": s} for s in ("online-assessment", "coding-onsite", "coding-onsite", "behavioral", "hiring-manager")]}
+    monkeypatch.setattr(interview, "companies", lambda: {"orbit-test": company})
+    first = prep.run("Orbit Test", {"logistics": True})
+    assert len(first["items"]) == len({i["id"] for i in first["items"]})
+    assert [i["id"] for i in first["gaps"] if i["auto"]] == ["coding-onsite:readiness", "behavioral:readiness", "behavioral:stories"]
+    for name in ("Orbit Test Inc", "Orbit Test, Inc.", "orbit.test LLC", "OT"):
+        assert interview.find_company(name) == company
+    second = prep.run("OT")
+    assert second["trend"] == [first["score"]] * 2
+
+
+def test_ambiguous_alias_does_not_guess(monkeypatch):
+    monkeypatch.setattr(interview, "companies", lambda: {"one": {"name": "Test Inc"}, "two": {"name": "Test LLC"}})
+    with pytest.raises(ValueError, match="one.*two"):
+        interview.find_company("Test Ltd")
+
+
+def test_bad_yes_does_not_write_history(capsys):
+    assert cli.main(["prep", "check", "UnknownCo", "--yes", "logistic,behavioral:readiness"]) != 0
+    out = capsys.readouterr().out
+    assert all(key in out for key in ("logistic,", "behavioral:readiness", "logistics"))
+    assert not prep.history_path("UnknownCo").exists()
+
+
+def test_default_goal_and_cited_advice(monkeypatch):
+    from careerbrew import goals, server
+
+    assert "shared default" in goals.focus({"kind": "interview", "company": "UnknownCo"})["why"]
+    advice = {"text": "Explain choices", "sources": ["ref"]}
+    info = {"company": "UnknownCo", "known": False, "loop": [{"id": "coding-onsite", "tips": [advice], "traps": [advice]}]}
+    monkeypatch.setattr(interview, "loop_for", lambda company: info)
+    monkeypatch.setattr(interview, "sources", lambda: {"ref": {"url": "https://example.com/guide", "title": "Guide"}})
+    assert interview.render(info).count("Explain choices [1]") == 2
+    assert "[1]" not in interview.render(info, with_sources=False)
+    assert server.interview_detail("UnknownCo")["source_list"]["ref"]["title"] == "Guide"

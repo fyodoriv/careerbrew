@@ -23,3 +23,7 @@ copyrighted works. Personal notes go in `private/`, not here.
 | `exercises/*.yaml` | 150 roadmap exercises followed by handbook practice; the roadmap follows the classic pattern order (arrays and hashing to bit manipulation), each with an original statement, tests with edge-case notes, a scaling check, tiered hints, a lesson, and a reference solution | written for careerbrew (own words; the problem list follows the public NeetCode 150 roadmap order, with LeetCode slugs for sync: each file's `leetcode:` field names its source problem, `https://leetcode.com/problems/<slug>/`); every reference solution is checked by `careerbrew exercises check`, and each exercise was solved independently from its statement |
 | `teaching.yaml` | how the teacher behaves (one step, retrieval first, spacing, hints, mistakes, tone, owner decides) and the signals it watches | written for careerbrew; rules cite `sources.yaml` ids |
 | `ladders/generic-swe.yaml` | generic engineering ladder | written for careerbrew, shaped after public frameworks listed on [progression.fyi](https://progression.fyi) |
+
+Company research can include `aliases`, a list of alternative names.
+Lookup prefers an exact ID or name, then compares names without punctuation,
+spacing and common legal suffixes. If matches collide, use the company ID.

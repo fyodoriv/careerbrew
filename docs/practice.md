@@ -145,6 +145,21 @@ to two trees so setup fits the CPU budget. The timer excludes disposal of the pr
 least 1 ms of CPU time, its growth must meet the logarithmic limit. Other
 exercises use the default 50 ms floor unless they declare their own.
 
+### Checking the interview guide
+
+Expect one gap per task, one history for common spellings, no saved run on a
+bad confirmation, and a source for every tip and trap. Unknown interview goals
+must identify the shared default. Run `uv run pytest tests/unit/test_interview_prep.py`
+in CI. Revisit matching or grouping on any failure. See #757–#760 and #783.
+
+The check asks once per step and shows one readiness gap per topic.
+Repeated rounds still count toward the score. Equal weights follow loop order.
+A changed process comes first. Confirm only manual IDs from the checklist.
+The CLI lists valid IDs on error and leaves history unchanged. The check
+saves new results under the researched name, including runs started by alias.
+Older files saved under other spellings stay in place. Goals label an
+unresearched target as a shared default loop.
+
 ### Drill grading checks
 
 We expect one review per confirmed voice grade, at least a day before a good

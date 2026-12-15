@@ -290,3 +290,8 @@ to Claude for setup, restart, or refresh. Technical repair commands stay in the
 health API for agents; the notice asks for no file path.
 
 For a local comparison, `CAREERBREW_BROWSER_RECEIPT` may name a new private file. It holds test and project identifiers, so keep it local. The file records the identity comparison only; keep the story exit status as separate evidence. A failed write does not publish a partial receipt. Build the current web app before running US-72 directly.
+
+In Interviews, open **Tips and traps** to see the source links beside
+each piece of advice. **Open loop** checks alternate names even when
+the list filter has no matching display name.
+Link numbers follow the order of the Sources list. Hover over a number for the source title.

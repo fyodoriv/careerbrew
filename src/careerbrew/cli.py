@@ -2532,7 +2532,7 @@ def cmd_prep_check(a: argparse.Namespace) -> int:
 
     answers = prep.load_answers(a.answers, a.yes)
     ask = input if (prep.interactive() and not a.json and not answers) else None
-    r = prep.run(a.company, answers, ask, a.level)
+    r = prep.run(a.company, answers, ask, a.level, strict=True)
     if a.json:
         say(json.dumps({k: r[k] for k in ("company", "known_loop", "score", "trend", "gaps")}, indent=2))
         return 0
