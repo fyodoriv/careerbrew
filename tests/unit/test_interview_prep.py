@@ -237,6 +237,7 @@ def test_import_refuses_unsourced_steps_and_tips_before_writing(tmp_path, monkey
     module = _load_script("import-research.py")
     root = _research_root(tmp_path, with_batch=False)
     monkeypatch.setattr(module, "ROOT", root)
+    module.main()
     for company in (
         {"name": "Batch Co", "loop": [{"step": "behavioral"}], "sources": [{"title": "Careers", "url": "https://careers.example.com/"}]},
         {
