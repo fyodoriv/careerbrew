@@ -19,7 +19,7 @@ Record: `<data root>/work/projects.yaml` (encrypted at rest like every data file
       status_since: YYYY-MM-DD # when the project entered its current status (unset status: archived_at or created_at)
       updates: [{at: ISO UTC, kind, text}]  # the last UPDATES_KEPT changes an agent saw, newest last (issue #172)
       kind: prep               # optional: it prepares the owner for an event; done only after its readiness gate (issue #276)
-      event_on: YYYY-MM-DD     # a prep project's event day: that day's plan starts with its open gates
+      event_on: YYYY-MM-DD     # optional local start time, e.g. 2026-11-03T09:00
       gates: {tool: ISO UTC, questions: ISO UTC, links: {ref: ISO UTC}}  # when the owner marked each gate (each link) done
       quizzes: [{at: ISO UTC, asked, missed}]     # content-free quiz results, newest last (QUIZZES_KEPT)
       promise: {event, to, due, made_at, steps, closed}  # kind promise: a promise the owner made (issue #268, promises.py)
@@ -328,7 +328,11 @@ def _set_prep(p: dict[str, Any], kind: str | None, event_on: str | None) -> None
     if event_on is not None:
         if event_on != CLEAR:
             try:
-                event_on = date.fromisoformat(event_on.strip()).isoformat()
+                day, sep, start = event_on.strip().partition("T")
+                event_on_day = date.fromisoformat(day).isoformat()
+                if sep and not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", start):
+                    raise ValueError
+                event_on = event_on_day + sep + start
             except ValueError:
                 raise ProjectError(f"the event day looks like 2026-11-03, not {event_on!r}") from None
         _put(p, "event_on", "" if event_on == CLEAR else event_on)
@@ -1210,15 +1214,18 @@ def quiz(name: str, asked: int, missed: int) -> dict[str, Any]:
 
 
 def gate_blocks(day: date, until: date | None = None) -> list[dict[str, Any]]:
-    """The open gates of each active prep project whose event is on `day` up to `until` (default: the day after):
-    those days' plans start with them (issue #276), so an early event still gets its gates the workday before.
+    """Open gates from `day` through `until` (default tomorrow).
+    The preceding workday always qualifies. The event day needs a known local start time.
     The reason names no ref."""
     out = []
     last = until or day + timedelta(days=1)
     for name, p in sorted(_load().items()):
         try:
-            on = date.fromisoformat(p.get("event_on") or "")
+            event_day, _, start = (p.get("event_on") or "").partition("T")
+            on = date.fromisoformat(event_day)
         except ValueError:
+            continue
+        if on == day and not start:
             continue
         when = "today" if on == day else "tomorrow" if on == day + timedelta(days=1) else f"on {on:%a %b} {on.day}"
         if p.get("archived_at") or not day <= on <= last or not (r := readiness(name, p)):
@@ -1226,5 +1233,8 @@ def gate_blocks(day: date, until: date | None = None) -> list[dict[str, Any]]:
         for g in r["gates"]:
             if not g["done"]:
                 reason = f"the event is {when} and this gate is open (see: careerbrew work project show {name})"
-                out.append({"id": f"gate:{name}:{g['gate']}", "title": f"Prep gate: {g['text']}", "minutes": GATE_MINUTES, "gate": True, "project": name, "reason": reason})
+                block = {"id": f"gate:{name}:{g['gate']}", "title": f"Prep gate: {g['text']}", "minutes": GATE_MINUTES, "gate": True, "project": name, "reason": reason}
+                if on == day:
+                    block["before"] = start
+                out.append(block)
     return out

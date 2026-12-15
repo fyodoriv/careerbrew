@@ -399,7 +399,7 @@ def test_next_step_open_feed_before_guard_priority(home, monkeypatch):
             if kind in ("meeting", "prepare"):
                 store.write_yaml(root / "day" / "calendars.yaml", {"calendars": [{"kind": "ics", "path": str(FIXTURES / "calendar/work.ics")}]})
             elif kind == "gate":
-                projects.add("demo", kind="prep", event_on="2026-11-03")
+                projects.add("demo", kind="prep", event_on="2026-11-03T16:00")
             elif kind == "task":
                 priorities.add("Synthetic fitting task", 3, 3, 0.5, [])
             elif kind == "log":

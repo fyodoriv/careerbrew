@@ -148,7 +148,7 @@ def test_a_cancelled_event_can_still_be_archived_with_force(clock):
 
 def test_the_event_day_plan_starts_with_the_open_gates_and_other_days_do_not(clock):
     goals.set_upcoming({"kind": "learn", "title": "Learn hashing", "topics": ["arrays and hashing"], "date": "2026-11-20", "minutes_per_day": 60})
-    projects.add("demo", kind="prep", event_on="2026-11-03")
+    projects.add("demo", kind="prep", event_on="2026-11-03T16:00")
     projects.gate("demo", "tool")
     plan = planner.build(date(2026, 11, 3), persist=False)
     tasks = [s["task"] for s in plan["schedule"]]
@@ -174,14 +174,14 @@ def test_a_monday_event_gets_its_gates_on_the_workday_before(clock):
 
 def test_the_next_step_skips_a_gate_that_does_not_fit_before_the_next_meeting(clock, monkeypatch):
     clock("2026-11-03T09:00+00:00")
-    projects.add("demo", kind="prep", event_on="2026-11-03")
+    projects.add("demo", kind="prep", event_on="2026-11-03T16:00")
     monkeypatch.setattr(projects, "GATE_MINUTES", 10_000)
     assert planner.next_step()["kind"] != "gate", "a gate longer than the free time is not the next step"
 
 
 def test_the_next_step_is_an_open_gate_before_any_task(clock):
     clock("2026-11-03T09:00+00:00")
-    projects.add("demo", kind="prep", event_on="2026-11-03")
+    projects.add("demo", kind="prep", event_on="2026-11-03T16:00")
     nxt = planner.next_step()
     assert (nxt["kind"], nxt["task"]) == ("gate", "gate:demo:tool"), nxt
     projects.gate("demo", "tool")
@@ -195,7 +195,7 @@ def test_an_archived_or_ready_prep_project_adds_no_gate_blocks(clock):
 
 
 def test_gate_blocks_stay_out_of_the_pm_update(clock):
-    projects.add("demo", kind="prep", event_on="2026-11-03")
+    projects.add("demo", kind="prep", event_on="2026-11-03T16:00")
     assert any(s["task"].startswith("gate:") for s in planner.plan_week(date(2026, 11, 2), 2)[1]["schedule"]), "tomorrow's plan holds the gates"
     d = log.build(date(2026, 11, 2))
     assert "Prep gate" not in json.dumps([d["planned"], d["details"]["planned"]]), "the day log's plan for tomorrow leaves them out"
