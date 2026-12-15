@@ -3069,6 +3069,33 @@ lock followed by the feed lock. Missing locks, unsupported records and
 stale decisions that may need resolution go to Python. This slice leaves
 promise writes, production routing and retirement decisions unchanged.
 
+#### Native promise add (#291, 2026-12-15)
+
+- **Hypothesis**: The native `work promise add` can write the new promise
+  record itself, as `promises.add` and `projects.add_promise` do. At
+  912014984 it serves only the errors and refuses every valid add (4 of 4
+  valid cases in `step_rust16.rs` refuse).
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust16`
+  on hosted CI. Compare stdout, exit code, event rows, the file list and the
+  saved `work/projects.yaml` with Python, direct and through the console
+  script. Mask only the new random `incarnation_id`.
+- **Success**: All 30 runs match: 9 add forms with existing records, and 7
+  forms in each of 3 more homes (empty, a second add of the same text in one
+  second, a non-UTC zone). Each new identity is a fresh uuid4, and existing
+  records keep theirs.
+- **Pivot**: At 1 mismatch, send that form back to Python and fix the record
+  builder.
+- **Anchor**: [Python `promises.add` and `projects.add_promise` (2026)](../src/careerbrew/work/promises.py#L206-L224).
+
+The native handler serves adds in a plaintext data folder whose
+`work/projects.yaml` is what `safe_dump` writes back. Any due day must be a
+plain `YYYY-MM-DD`. It takes the project-file lock, reads the file again
+under it, then picks the name. Python picks the name from a read before the
+lock. Python's `add_promise` then refuses a name another writer took in
+between. Reading under the lock leaves no such gap. Other due forms
+(`20261123`, a week day), sealed folders and files in another shape still go
+to Python.
+
 ### rust-18: Port evidence, promotion, standup and work profiles
 
 - **Depends on:** `rust-09`, `rust-11`, `rust-17`.
