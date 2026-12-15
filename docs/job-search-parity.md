@@ -61,6 +61,6 @@ heavy-run bats --filter '^S16 ' revamp/tests/stories.bats
 ```
 
 S16 checks the tracked record against
-[the inventory](https://github.com/fyodoriv/agentbrew/blob/main/revamp/data/job-search-features.txt).
+`revamp/data/job-search-features.txt` in agentbrew.
 It does not run the trials. Refresh the evidence when the pin or commands
 change. Mark any gap as a failed row and keep that path until it passes.

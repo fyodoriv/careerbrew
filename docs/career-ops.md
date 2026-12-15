@@ -393,8 +393,8 @@ company sites when you run scan or liveness; it never submits an application.
 
 ## Proof
 
-Before retiring a job-search path, compare the S16 inventory in
-[agentbrew](https://github.com/fyodoriv/agentbrew/blob/main/revamp/data/job-search-features.txt)
+Before retiring a job-search path, compare agentbrew’s S16 inventory
+(`revamp/data/job-search-features.txt`)
 with `careerbrew jobs --help` and `careerbrew ops --help`. Try each feature
 with synthetic data at the proposed pin. Keep the existing path for any gap.
 Record each result in the [job-search parity record](job-search-parity.md).
