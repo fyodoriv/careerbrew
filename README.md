@@ -194,13 +194,15 @@ uv run careerbrew ops run scan        # any career-ops script; `ops mode de` lis
 uv run careerbrew config set jobs_scan_daily true   # the day watcher runs the scan once a day; `ops status` shows the last run
 uv run careerbrew jobs strategy        # the season plan from your career-ops reports -> private/out/strategy.md
 uv run careerbrew jobs choose 001 target   # you choose a career-ops report for a tier; careerbrew never chooses
+uv run careerbrew jobs search-start    # start today, or use --date YYYY-MM-DD for an earlier start; a start already set stays without --date
 # Optional, starter plan only: move 45 min of weekly card time to the first skill and 15 min to the lowest-converting stage.
 uv run careerbrew config set jobs_weakest_first coding,system-design,behavioral
 uv run careerbrew config set jobs_last_funnel 40,20,2,1  # synthetic counts: applied, screen, onsite, offer
 uv run careerbrew jobs metric funnel --json  # current and baseline counts and pass rates for each stage
-uv run careerbrew jobs plan            # dates and hours from your saved switch strategy; before a start it is a preview that saves nothing; open Command center for each week’s tasks
+uv run careerbrew jobs plan            # dates and hours from your saved switch strategy (or a 13-week starter plan with 1.5 h for interviews in weeks 6 to 10); before a start it is a preview that saves nothing; open Command center for each week’s tasks
 uv run careerbrew jobs log Acme target screen --date 2026-12-03   # an application stage; --date keeps a stage logged late in its own week
-uv run careerbrew jobs week            # hours, funnel and practice against your last search, with pivot lines; a saved job-switch plan sets the target
+uv run careerbrew jobs week            # compare nine metrics with their baselines, targets and pivot lines
+uv run careerbrew jobs week --json     # comparisons by metric, plus the lines that crossed
 uv run careerbrew jobs metric hours-per-offer   # one number; the last line is the number (for indie measure)
 uv run careerbrew career gain add --stage screen --tool careerbrew --how "..." --evidence <pointer> --spend-usd 80   # a career gain one of your tools led to
 uv run careerbrew career gain judge    # 3 blind judges: would it have happened in the same time without the tool?
@@ -244,7 +246,8 @@ uv run careerbrew work project list [--status active|inactive|all] [--all] [--js
 uv run careerbrew work project deactivate <name> --reason "<why>"   # pause a project and block new or reused session opens (activate <name> resumes it; also on the Projects page: careerbrew open, then #/work/projects)
 uv run careerbrew work project update <name> <company|project|team|other> "one line"   # note a change you saw; the Work view's Watch list shows the latest
 uv run careerbrew work project archive <name>   # pause a project and block new or reused session opens (record and notes stay; `unarchive` enables opens again); `remove <name> --yes` deletes the record, never the memory file
-uv run careerbrew work project add <name> --kind prep --event-on 2026-11-03   # prep for an event (an interview, a meeting, a demo, a talk): done only after 4 gates pass; the event's day (and the workday before) starts with the open ones, and the Work view shows them
+uv run careerbrew work project add <name> --kind prep --event-on 2026-11-03T09:00   # local time. Prep on the prior workday or finish by 09:00.
+uv run careerbrew work project set <name> --event-on 2026-11-03   # With a date only, plan prep on the prior workday. Work shows all four gates.
 uv run careerbrew work project gate <name> tool|questions [--undo]   # you tried the tool hands-on, or your own questions are ready; `gate <name> links <ref>...` marks each source link you read yourself
 uv run careerbrew work project quiz <name> --asked 10 --missed 2   # an agent's quiz result, counts only; misses keep the gate open until a re-quiz of each comes back clean; `archive` waits for all 4 gates (`--force` when the event was cancelled)
 uv run careerbrew work project explain <name> [--short|--deep] [--check <file>]   # a layered, cited explanation; ships only when the checker passes; --deep adds a cited "How it runs" section after you run the project (skill: project-explainer)

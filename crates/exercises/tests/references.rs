@@ -6,11 +6,11 @@
 //! language: every YAML test, the comparison mode and the scaling decision
 //! at the YAML sizes. The planted wrong-class control must be rejected.
 
+use careerbrew_exercises::catalog;
 use careerbrew_exercises::{decide, reference, runner};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use yaml_rust2::{Yaml, YamlLoader};
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -23,42 +23,51 @@ fn language() -> runner::Language {
     }
 }
 
-/// `yaml.safe_load` for the plain YAML the exercise files hold.
-fn json(yaml: &Yaml) -> Value {
-    match yaml {
-        Yaml::Null | Yaml::BadValue => Value::Null,
-        Yaml::Boolean(v) => Value::Bool(*v),
-        Yaml::Integer(v) => Value::from(*v),
-        Yaml::Real(text) => serde_json::from_str(text).expect("a YAML float"),
-        Yaml::String(text) => Value::String(text.clone()),
-        Yaml::Array(items) => Value::Array(items.iter().map(json).collect()),
-        Yaml::Hash(items) => {
-            let mut out = Map::new();
-            for (key, value) in items {
-                let key = key.as_str().expect("a text key").to_owned();
-                out.insert(key, json(value));
-            }
-            Value::Object(out)
-        }
-        other => panic!("unexpected YAML node {other:?}"),
-    }
+fn catalog() -> Vec<Value> {
+    catalog::load(&root().join("knowledge/exercises")).unwrap()
 }
 
-fn catalog() -> Vec<Value> {
-    let dir = root().join("knowledge/exercises");
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "yaml"))
-        .collect();
-    files.sort();
-    files
-        .iter()
-        .map(|path| {
-            let text = std::fs::read_to_string(path).unwrap();
-            json(&YamlLoader::load_from_str(&text).unwrap()[0])
-        })
-        .collect()
+#[test]
+fn curriculum_and_fixture_have_native_witnesses() {
+    let rows = catalog();
+    let refs = reference::all();
+    assert_eq!(rows.len(), 151);
+    assert_eq!(refs.len(), rows.len());
+    assert_eq!(
+        refs.iter()
+            .map(|r| r.function)
+            .collect::<BTreeSet<_>>()
+            .len(),
+        rows.len()
+    );
+    assert_eq!(
+        rows.iter()
+            .map(|r| r["tests"].as_array().unwrap().len())
+            .sum::<usize>(),
+        867
+    );
+    let mut fixture =
+        catalog::read(&root().join("tests/fixtures/exercises/001-contains-duplicate.yaml"))
+            .unwrap();
+    fixture["solution"] = reference::REFERENCE_CODE.into();
+    assert_answers(
+        &fixture,
+        &runner::run(&language(), &fixture, reference::REFERENCE_CODE, false).unwrap(),
+    );
+}
+
+#[test]
+fn rejects_duplicates_and_unregistered_functions() {
+    let mut ex = exercise("contains-duplicate");
+    ex["function"] = "two_sum".into();
+    let problems = catalog::check_all(&[ex.clone(), ex], &language()).unwrap();
+    for message in [
+        "duplicate id",
+        "duplicate order 1",
+        "no native reference for function",
+    ] {
+        assert!(problems.contains(&format!("contains-duplicate: {message}")));
+    }
 }
 
 fn exercise(id: &str) -> Value {
@@ -190,8 +199,15 @@ fn assert_answers(ex: &Value, out: &Value) {
 #[test]
 fn wrong_classes_pass_every_test_and_fail_only_on_measured_growth() {
     // Keep debug builds within the CPU budget. Require enough work to clear
-    // the same 50 ms floor in release builds too.
-    for (id, sizes) in [("contains-duplicate", [3000, 30000]), ("3sum", [120, 1100])] {
+    // the exercise floor in release builds too.
+    for (id, sizes) in [
+        ("contains-duplicate", [3000, 30000]),
+        ("3sum", [120, 1100]),
+        (
+            "lowest-common-ancestor-of-a-binary-search-tree",
+            [30000, 500000],
+        ),
+    ] {
         let mut ex = exercise(id);
         ex["scale"]["sizes"] = serde_json::json!(sizes);
         let out = runner::run(&language(), &ex, reference::WRONG_CLASS_CODE, true).unwrap();
@@ -201,16 +217,12 @@ fn wrong_classes_pass_every_test_and_fail_only_on_measured_growth() {
         for row in scale {
             let runs = row["runs"].as_array().unwrap();
             assert_eq!(runs.len(), decide::SCALE_REPEATS as usize);
-            let min = runs
-                .iter()
-                .map(|v| v.as_f64().unwrap())
-                .fold(f64::INFINITY, f64::min);
-            assert_eq!(row["ms"].as_f64(), Some(min));
+            let mut ordered: Vec<_> = runs.iter().map(|v| v.as_f64().unwrap()).collect();
+            ordered.sort_by(f64::total_cmp);
+            assert_eq!(row["ms"].as_f64(), Some(ordered[ordered.len() / 2]));
         }
-        assert!(
-            scale[2]["ms"].as_f64().unwrap() >= decide::SMALL_MS,
-            "{id}: {scale:?}"
-        );
+        let floor = ex["scale"]["floor_ms"].as_f64().unwrap_or(decide::SMALL_MS);
+        assert!(scale[2]["ms"].as_f64().unwrap() >= floor, "{id}: {scale:?}");
         let cx = decide::complexity(ex.get("scale"), scale).unwrap();
         assert_eq!(cx["ok"], false, "{id}: {cx} {scale:?}");
         assert!(
@@ -276,6 +288,12 @@ fn learner_code_and_unknown_functions_are_refused() {
 fn the_reference_runner_starts_no_other_program() {
     for file in [
         "src/reference.rs",
+        "src/reference/structures.rs",
+        "src/reference/trees.rs",
+        "src/reference/search.rs",
+        "src/reference/graphs.rs",
+        "src/reference/greedy.rs",
+        "src/reference/dynamic.rs",
         "src/reference/design.rs",
         "src/reference/sequences.rs",
         "src/bin/exercise-reference-runner.rs",
@@ -294,5 +312,50 @@ fn repr_matches_python_for_the_got_field() {
     assert_eq!(
         reference::repr(&value),
         "[True, None, 1, 2.5, \"it's\", {'a': [1]}]"
+    );
+}
+
+#[test]
+fn explicit_python_practice_reports_answers_errors_and_readability() {
+    let practice = runner::PythonPractice {
+        interpreter: root().join(".venv/bin/python"),
+    };
+    let ex = exercise("binary-search");
+    let code="def search(nums, target):\n    import sys\n    return nums.index(target) if target in nums else -1\n";
+    let result = practice.run(&ex, code).unwrap();
+    assert_answers(&ex, &result);
+    let grade = practice.grade(&ex, code, &result);
+    assert_eq!(grade["correct"], true);
+    assert!(grade["style"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|c| c == "F401"));
+    let invalid = practice.run(&ex, "def search(:").unwrap();
+    assert_eq!(invalid["line"], 1);
+    assert_eq!(
+        practice.grade(&ex, "def search(:", &invalid)["correct"],
+        false
+    );
+    let thrown = practice
+        .run(&ex, "def search(*args):\n    raise ValueError('example')")
+        .unwrap();
+    assert_eq!(thrown["results"][0]["line"], 2);
+    assert_eq!(thrown["results"][0]["error"], "ValueError: example");
+}
+
+#[test]
+fn a_full_tree_walk_exceeds_the_lookup_budget_only_with_the_bst_floor() {
+    let ex = exercise("lowest-common-ancestor-of-a-binary-search-tree");
+    let walk =
+        serde_json::json!([{"n":10000,"ms":1.09},{"n":31623,"ms":3.46},{"n":100000,"ms":11.08}]);
+    let rows = walk.as_array().unwrap();
+    assert_eq!(
+        decide::complexity(ex.get("scale"), rows).unwrap()["ok"],
+        false
+    );
+    assert_eq!(
+        decide::complexity(Some(&serde_json::json!({"expected":"O(log n)"})), rows).unwrap()["ok"],
+        true
     );
 }

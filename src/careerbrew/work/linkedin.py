@@ -144,6 +144,22 @@ def _rank(item: dict[str, Any]) -> tuple[int, int, str]:
     return (-(score + 3 * bool(item.get("impact")) + 2 * has_number), 0, item.get("at", ""))
 
 
+def _ranked(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Best score first; equal scores keep the newest evidence first (the date sort runs first because sort is stable).
+
+    `_rank` keeps its `(score, 0, at)` shape for the rust-18 oracle, so ties sort on its score part only.
+    """
+    return sorted(sorted(items, key=lambda e: str(e.get("at") or ""), reverse=True), key=lambda e: _rank(e)[:2])
+
+
+def _role(text: str, terms: list[str], metrics: bool) -> str:
+    """The role line keeps the owner's words: scrubbed as public text, never put in past tense."""
+    clean = privacy.scrub_public(text.strip(), terms) if text.strip() else ""
+    if clean and not metrics:
+        clean = _no_numbers(clean)
+    return re.sub(r"\s+", " ", clean).strip(" .-:")
+
+
 def build(role: str = "", max_bullets: int = 6, since: str | None = None) -> dict[str, Any]:
     terms = privacy.sensitive_terms()
     metrics = public_metrics()
@@ -151,7 +167,7 @@ def build(role: str = "", max_bullets: int = 6, since: str | None = None) -> dic
     repos = {e.get("repo", "").split("/")[-1] for e in items if e.get("repo")}
     picked: list[str] = []
     seen: set[str] = set()
-    for it in sorted(items, key=_rank):
+    for it in _ranked(items):
         if it.get("kind") in ("slack", "zoom"):
             continue  # signals, not results
         base = it.get("title", "")
@@ -170,17 +186,15 @@ def build(role: str = "", max_bullets: int = 6, since: str | None = None) -> dic
             break
     tags = sorted({t for e in items for t in e.get("tags", [])}, key=lambda t: -TAG_RANK.get(t, 0))
     focus = ", ".join(t for t in tags[:3]) or "delivery"
-    intro = f"{role.strip() + '. ' if role.strip() else ''}Focused on {focus}."
-
-    def fallback() -> str:
-        return intro
-
+    lead = _role(role, terms, metrics)
+    focus_line = f"Focused on {focus}."
     polished, route = models.complete(
-        "Rewrite as one plain sentence for a LinkedIn Experience section. No names, no codenames, no numbers that are not given: " + intro,
+        "Rewrite as one plain sentence for a LinkedIn Experience section. No names, no codenames, no numbers that are not given: " + focus_line,
         privacy.BUSINESS,
-        fallback,
+        lambda: focus_line,
     )
-    intro = _clean(polished, repos, terms, metrics) or intro
+    focus_line = _clean(polished, repos, terms, metrics) or focus_line
+    intro = f"{lead + '. ' if lead else ''}{focus_line}"
     text = intro + "\n\n" + "\n".join(f"• {b}" for b in picked)
     while len(text) > LIMIT and picked:
         picked.pop()

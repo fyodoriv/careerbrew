@@ -188,6 +188,10 @@ Each platform draws fonts its own way, so there is one set of pictures, `*-linux
 
 Why not draw them in Playwright's Docker image on a Mac (`mcr.microsoft.com/playwright:v1.59.1-noble`)? On an Apple silicon Mac that image runs an arm64 Chromium, and the gate compares with `maxDiffPixels: 0` against an x86-64 runner: no run has shown that the two draw the same pixels. The runner itself draws them in about 3 to 5 minutes, with no step on your machine. (Darwin pictures were kept until 2026-12-02, issue #494; no hosted job ever compared them.)
 
+The project add and set forms show `YYYY-MM-DD[THH:MM]` for the event.
+The bracketed time is optional. Enter a local time without the brackets.
+A date alone schedules preparation on the prior workday.
+
 ### Linux pictures: update them on purpose with the hosted drawing run
 
 A runner uploads no artifact, so the pictures come back through the run's log.

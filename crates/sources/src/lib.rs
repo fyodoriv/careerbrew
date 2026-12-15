@@ -9,6 +9,7 @@ pub mod calendar;
 pub mod cli;
 pub mod connectors;
 pub mod http;
+pub mod leetcode;
 pub mod mail;
 pub mod net;
 pub mod synthetic;

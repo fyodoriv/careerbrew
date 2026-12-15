@@ -337,3 +337,13 @@ pub fn submit(
         "solution": if correct { field(&exercise, "solution").cloned().unwrap_or(Value::Null) } else { Value::Null },
     }))
 }
+
+/// Use the isolated Python child only for explicit Python practice.
+impl Runner for careerbrew_exercises::runner::PythonPractice {
+    fn run(&self, exercise: &Value, code: &str) -> Result<Value> {
+        self.run(exercise, code).map_err(|e| err("RuntimeError", e))
+    }
+    fn grade(&self, exercise: &Value, code: &str, outcome: &Value) -> Result<Value> {
+        Ok(self.grade(exercise, code, outcome))
+    }
+}

@@ -32,6 +32,8 @@ from pathlib import Path
 from typing import Any
 
 TERMINAL_ONLY = {
+    "peer.export": "redirect scanned lesson lines to a local transfer file",
+    "peer.import": "it reads an owner-reviewed file from the personal machine",
     "start": "it starts the web app you are already using; run `careerbrew` in a terminal",
     "serve": "it is the web app itself",
     "open": "it opens the web app you are already using; run `careerbrew open` in a terminal",
@@ -48,7 +50,7 @@ TERMINAL_ONLY = {
     "draft.check": "it reads two text files on your machine; the agent that saved the draft runs it",
     "draft.route": "it reads an ask file and a channel directory on your machine; the agent that handles the access ask runs it",
     "draft.judge": "it reads a draft file and a channel directory on your machine; the judge step runs it before the draft is saved",
-    "day.sessions-page": "it reads the host's session list as JSON on stdin; the main /work or /indie agent session runs it",
+    "day.sessions-page": "it reads the host's session list as JSON on stdin; the main /work agent session runs it",
     "day.loop": "`run` keeps going until end of day and a pass can run for many minutes; the /work agent runs it in its own session",
 }
 CONFIRM = {
@@ -93,7 +95,7 @@ YES_FROM_CONFIRM = {"day.send", "web.rotate-token", "day.accept-all", "day.dismi
 AGENT_NOTES = {
     "work.proofs.save": "agents: run it after every judge pass (verdict pass), with the proofs in a file, never in the command line",
     "ops.mode": "agents: choose the matching prompt if several paths are listed, then follow the prompt with the career-ops checkout as the working folder; never submit, send or post",
-    "indie.decide": "agents (/indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
+    "indie.decide": "agents (/work indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
     "indie.goal": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type",
     "indie.income": "agents: never ask for the amount in chat and never pass --amount yourself; give the owner the command to type",
     "peer.experiment": "agents: one open trial per side; a kept or declined lesson reaches LESSONS.md by pull request, with the numbers",

@@ -2587,6 +2587,10 @@ fn add_error(
         kind_now = if kind == "none" { "" } else { kind };
     }
     if !event_on.is_empty() && event_on != "none" {
+        // Python validates a local time and owns the successful write.
+        if event_on.contains('T') {
+            return None;
+        }
         match iso_day(event_on.trim_matches(' ')) {
             Day::Invalid => {
                 return Some(format!(

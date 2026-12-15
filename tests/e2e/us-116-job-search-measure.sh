@@ -14,8 +14,13 @@ expect "$(cb jobs plan --json)" '"preview": true' "a plan read before the start 
 expect "$(cb jobs week --json)" '"set": false' "a plan read leaves the search start unset"
 
 # 2. The plan: 13 dated weeks, at most 8 h each, saved to private data, with a % change against the baseline.
-cb jobs search-start --date 2026-11-30 --baseline-hours 234 --baseline-weeks 39 >/dev/null
+cb jobs search-start --date 2026-11-30 --baseline-hours 234 --baseline-weeks 39 --baseline-funnel 40,10,4,1 >/dev/null
+if cb jobs search-start --date 2026-12-22 >/dev/null 2>&1; then
+    fail "a future start must exit nonzero"
+fi
 plan="$(cb jobs plan --json)"
+expect "$plan" 'careerbrew jobs hours <hours> --kind interview' "the plan budgets interview attendance"
+expect "$(cb drill speak sd-staff-feed-1-worked)" "Lesson: Worked example" "week one opens the design lesson"
 expect "$plan" '"week": 13' "the plan has 13 weeks"
 expect "$plan" '"from": "2026-11-30"' "week 1 starts on the start day"
 refute "$plan" '"week": 14' "the plan stops at 13 weeks (3x the baseline)"
@@ -67,6 +72,8 @@ week="$(cb jobs week)"
 expect "$week" "job-search-week: ok" "the weekly page is a run page"
 expect "$week" "of the baseline's weeks used" "the page shows the share of the baseline used"
 report="$(cb report latest)"
+expect "$(cb jobs week --json)" '"comparisons":' "the weekly JSON includes each metric comparison"
+expect "$(cb jobs metric applied-to-screen --json)" '"baseline": 0.25' "the prior search screened 10 of 40 applications"
 expect "$report" "Funnel: 2 applied, 1 screen, 0 onsite, 0 offer" "the funnel counts companies"
 refute "$week$report$plan$json" "CANARY-EMPLOYER-3X" "privacy: a company name never prints"
 refute "$(cat "$CAREERBREW_HOME/logs/events.jsonl")" "CANARY-EMPLOYER-3X" "privacy: a company name never reaches the event log"
