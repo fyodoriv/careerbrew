@@ -4386,6 +4386,41 @@
   "agent_note": null
  },
  {
+  "name": "work.session.pr-state",
+  "command": "careerbrew work session pr-state",
+  "help": "record the current PR state for session attention",
+  "args": [
+   {
+    "name": "id",
+    "flag": null,
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "the session's id",
+    "default": null
+   },
+   {
+    "name": "state",
+    "flag": null,
+    "kind": "choice",
+    "choices": [
+     "ready",
+     "merged",
+     "none"
+    ],
+    "required": true,
+    "many": false,
+    "help": "ready for review, merged, or none to clear the previous PR",
+    "default": null
+   }
+  ],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": null,
+  "agent_note": null
+ },
+ {
   "name": "work.session.handoff",
   "command": "careerbrew work session handoff",
   "help": "write the project's end-of-day handoff (one per project; a new one replaces it)",
@@ -7956,7 +7991,7 @@
    }
   ],
   "ui": false,
-  "terminal_only": "it reads the host's session list as JSON on stdin; the main /work agent session runs it",
+  "terminal_only": "it reads the host's session list as JSON on stdin; the main /work or /indie agent session runs it",
   "confirm": null,
   "agent_note": null
  },
@@ -8644,7 +8679,7 @@
   "ui": true,
   "terminal_only": null,
   "confirm": "records the owner's decision on a bet: it starts, keeps, pauses, or ends the bet's agent time",
-  "agent_note": "agents (/work indie): a bet's state is the owner's call; add --yes only after the owner says so in this session"
+  "agent_note": "agents (/indie): a bet's state is the owner's call; add --yes only after the owner says so in this session"
  },
  {
   "name": "indie.measure",
