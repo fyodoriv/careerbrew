@@ -3314,8 +3314,8 @@ records. This does not retire Python or change the route list.
 - **FSRS fuzz limit (2026-11-27):** the oracle turns off py-fsrs interval
   fuzzing (`Scheduler(enable_fuzzing=False)`), and the Rust port has no fuzz.
   Production Python fuzzes review intervals of 3 days or more. So the exact due
-  times hold only against the unfuzzed scheduler. Task `rust-followup-20`
-  ports the fuzz and compares fuzzed due times by range.
+  times hold only against the unfuzzed scheduler. Issue 295 ported the fuzz
+  and added the `fsrs-fuzz` case (see "Final-review gaps closed" below).
 - **Evidence limits:** HTTP, DATA and generic role contracts are explicitly
   scoped out of this component record; the domain's corporate-role refusal is
   covered. Python denial is environment-based. Cold differs only by missing
@@ -3353,6 +3353,51 @@ records. This does not retire Python or change the route list.
   redact. Parity: `import_notion_matches_python` in
   `crates/cbcli/tests/step_rust20.rs` (a fresh import, a rich bundle over
   existing stores, both imported twice, and five refusal controls).
+- **Final-review gaps closed (2026-12-15, issue 295):** the PR 232 review
+  listed 11 gaps the eight cases could not see. The differential now runs
+  17 cases: the eight domain cases and one case for each of gaps 1 to 9.
+  Each new case fails on the old Rust code and passes after its fix.
+  1. `fsrs-fuzz`: the tutor crate ports py-fsrs interval fuzzing
+     (`fsrs::fuzz`, `fuzz_range`, `fuzzed_days`). `cards::review` and
+     `engine::record` fuzz a Review interval of 3 days or more, like
+     `Scheduler()`. The fuzz source has process scope (`fsrs::FUZZ`): only
+     the synthetic transport sets it, as the oracle replaces `Scheduler`.
+     The case compares three fixed draws exactly, and 32 real random draws
+     by range (every interval inside the fixed-draw bounds, and more than
+     one interval seen). The random workspace is removed after reading.
+  2. `public-yaml-order`: `public::publish` writes deck files through the
+     shared PyYAML emitter (`crates/cbcli/src/pyyaml.rs`, now with a
+     `width`) at width 100, keys in Python's insertion order. The harness
+     compares every `public/*.yaml` file byte for byte, and the case
+     reports the file text.
+  3. `notion-missing-stage`: a job with no stage is listed as `None`.
+  4. `notion-role-guard`: the refusal names the `jobs` group.
+  5. `error-hints`: the suspended-card hint, the `drill list` hint and
+     Python's list repr of unknown criteria. The case compares the message
+     text, not only the error class.
+  6. `new-per-day-int`: `cards_new_per_day` follows Python's `int()` (a
+     float is truncated, a bool counts as 0 or 1, a string may hold spaces
+     and `_`).
+  7. `mistakes-timeout-tip`: a timeout with no error text says `time
+     limit`, and an empty pitfall tip takes the default.
+  8. `stats-since-microseconds`: the 30-day and 7-day bounds keep
+     microseconds.
+  9. `explain-queue-order`: `explain_queue` walks cards in deck-file order.
+  10. The baseline sources now bind `pyproject.toml`, `uv.lock`, the shared
+      PyYAML emitter, and every library module of `learn`, `depvec`,
+      `projects` and `policy`.
+  11. **Evidence limit:** `write_counts` still sees one write per path in a
+      phase. A phase is observed as a before/after snapshot, so a second
+      write of the same path inside one phase leaves no trace. Seeing it
+      needs a write log in both engines (the Python store and the Rust vault
+      store), which would add a test seam to the shared vault crate. The
+      phase write count, the extra/missing/duplicate controls and the event
+      row counts still hold.
+  Other limit: a public card loaded with a key outside the eight that
+  `publish` builds keeps that key after the eight, in sorted order. Python
+  keeps its file order there.
+  The rust-20 records above predate these cases and are stale; they rerun
+  in the batched hosted measurement job.
 
 ### rust-21: Port teacher, goals, practice and mistake tracking
 
