@@ -212,11 +212,9 @@ def hour_rows(since: date | None = None) -> list[dict[str, Any]]:
     return out
 
 
-def funnel(since: date | None = None, before: date | None = None, rows: list[dict[str, Any]] | None = None, implied: bool = True) -> dict[str, int]:
+def funnel(since: date | None = None, before: date | None = None, rows: list[dict[str, Any]] | None = None) -> dict[str, int]:
     """Companies that reached each stage (a later stage counts as reaching the earlier ones), within the window.
-    The rows are `strategy.application_rows()`: the career-ops tracker and `jobs log` (issue 715).
-    `implied=False` counts only the stages logged in the window (issue 830: a week row never counts an
-    earlier week's application again)."""
+    The rows are `strategy.application_rows()`: the career-ops tracker and `jobs log` (issue 715)."""
     reached: dict[str, set[str]] = {}
     for r in strategy.application_rows() if rows is None else rows:
         d = _local_day(str(r.get("at") or ""))
@@ -226,10 +224,28 @@ def funnel(since: date | None = None, before: date | None = None, rows: list[dic
         company = strategy.company_key(str(r.get("company") or ""))
         if not company or stage not in strategy.STAGES:
             continue
-        got = reached.setdefault(company, {"applied"} if implied else set())
+        got = reached.setdefault(company, {"applied"})
         if stage in FUNNEL:
-            got.update(FUNNEL[: FUNNEL.index(stage) + 1] if implied else (stage,))
+            got.update(FUNNEL[: FUNNEL.index(stage) + 1])
     return {s: sum(1 for v in reached.values() if s in v) for s in FUNNEL}
+
+
+def _first_reached(since: date, rows: list[dict[str, Any]]) -> list[dict[str, date]]:
+    """Per company, the first day since `since` it reached each funnel stage, a later stage counting as reaching
+    the earlier ones (as in `funnel`). Issue 830: a week row counts a stage only in the week a company first
+    reached it, so one application is applied in one week, and the week rows add up to the search's funnel."""
+    first: dict[str, dict[str, date]] = {}
+    for r in rows:
+        d = _local_day(str(r.get("at") or ""))
+        stage = r.get("stage")
+        company = strategy.company_key(str(r.get("company") or ""))
+        if d is None or d < since or not company or stage not in strategy.STAGES:
+            continue
+        got = first.setdefault(company, {})
+        for s in FUNNEL[: FUNNEL.index(stage) + 1] if stage in FUNNEL else ("applied",):
+            if s not in got or d < got[s]:
+                got[s] = d
+    return list(first.values())
 
 
 def _first_offer_day(since: date, rows: list[dict[str, Any]]) -> date | None:
@@ -264,10 +280,11 @@ def compute(at: date | None = None) -> dict[str, Any]:
     drill = round(sum(float(a.get("score") or 0) for a in recent) / len(recent), 3) if recent else 0.0
     ret = cards.stats().get("retention_30d")
     weeks = []
+    first = _first_reached(since, apps)
     for i in range(max(math.ceil(((today - since).days + 1) / 7), 0)):
         lo = since + timedelta(days=7 * i)
         hi = lo + timedelta(days=7)
-        wf = funnel(lo, hi, rows=apps, implied=False)
+        wf = {st: sum(1 for c in first if st in c and lo <= c[st] < hi) for st in FUNNEL}
         weeks.append({"week": i + 1, "from": lo.isoformat(), "hours": round(sum(r["hours"] for r in rows if lo <= r["day"] < hi), 2), "applied": wf["applied"], "screen": wf["screen"], "onsite": wf["onsite"], "offer": wf["offer"]})
     values = {
         "hours-per-offer": hours_per_offer,

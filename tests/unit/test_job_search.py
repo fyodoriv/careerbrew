@@ -417,11 +417,16 @@ def test_the_saved_plans_week_target_counts_from_the_plans_first_week():
     assert {x["id"]: x for x in search.compute(date(2027, 3, 29))["lines"]}["past-target"]["tripped"] is True, "the day after the plan's last week"
 
 
-def test_a_week_row_counts_only_the_stages_logged_that_week():
-    """Issue 830: applied in week 1, screen in week 3, rejected in week 4 is one application, counted in week 1 only."""
+def test_a_week_row_counts_each_stage_in_the_week_a_company_first_reached_it():
+    """Issue 830: applied in week 1, screen in week 3, rejected in week 4 is one application, applied in week 1 only.
+    A tracker keeps one row per application (issue 715): an onsite-only row in week 2 is applied, screen and onsite
+    in week 2. The week rows add up to the search's funnel."""
     search.start(START)
     _apps(("a", "applied", "2026-12-01T10:00:00+00:00"), ("a", "screen", "2026-12-15T10:00:00+00:00"), ("a", "rejected", "2026-12-22T10:00:00+00:00"))
+    _apps(("b", "onsite", "2026-12-08T10:00:00+00:00"))
     got = search.compute(date(2026, 12, 27))
-    assert [w["applied"] for w in got["weeks"]] == [1, 0, 0, 0]
-    assert [w["screen"] for w in got["weeks"]] == [0, 0, 1, 0]
-    assert got["funnel"] == {"applied": 1, "screen": 1, "onsite": 0, "offer": 0}, "the whole search still counts the implied stages"
+    assert [w["applied"] for w in got["weeks"]] == [1, 1, 0, 0]
+    assert [w["screen"] for w in got["weeks"]] == [0, 1, 1, 0]
+    assert [w["onsite"] for w in got["weeks"]] == [0, 1, 0, 0]
+    assert got["funnel"] == {"applied": 2, "screen": 2, "onsite": 1, "offer": 0}
+    assert all(sum(w[s] for w in got["weeks"]) == got["funnel"][s] for s in got["funnel"]), "the week rows add up to the funnel"

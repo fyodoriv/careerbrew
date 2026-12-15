@@ -868,10 +868,8 @@ fn tracker_blank(ctx: &Ctx) -> Option<()> {
     Some(())
 }
 
-/// `funnel(since, before, implied)`: companies that reached each stage.
-/// With `implied` false only the stages logged in the window count (issue
-/// 830: a week row never counts an earlier week's application again).
-fn funnel(apps: &[App], since: Option<i64>, before: Option<i64>, implied: bool) -> [i64; 4] {
+/// `funnel(since, before)`: companies that reached each stage.
+fn funnel(apps: &[App], since: Option<i64>, before: Option<i64>) -> [i64; 4] {
     let mut reached: Vec<(&str, [bool; 4])> = Vec::new();
     for a in apps {
         let Some(d) = a.day else { continue };
@@ -887,17 +885,13 @@ fn funnel(apps: &[App], since: Option<i64>, before: Option<i64>, implied: bool) 
         let at = match reached.iter().position(|(c, _)| *c == a.company) {
             Some(i) => i,
             None => {
-                reached.push((&a.company, [implied, false, false, false]));
+                reached.push((&a.company, [true, false, false, false]));
                 reached.len() - 1
             }
         };
         if let Some(i) = FUNNEL.iter().position(|s| *s == stage) {
-            if implied {
-                for flag in reached[at].1.iter_mut().take(i + 1) {
-                    *flag = true;
-                }
-            } else {
-                reached[at].1[i] = true;
+            for flag in reached[at].1.iter_mut().take(i + 1) {
+                *flag = true;
             }
         }
     }
@@ -905,6 +899,47 @@ fn funnel(apps: &[App], since: Option<i64>, before: Option<i64>, implied: bool) 
     for (_, flags) in &reached {
         for (i, f) in flags.iter().enumerate() {
             out[i] += i64::from(*f);
+        }
+    }
+    out
+}
+
+/// `_first_reached(since)`: per company, the first day on or after `since`
+/// it reached each funnel stage, a later stage counting as reaching the
+/// earlier ones. Issue 830: a week row counts a stage only in that week.
+fn first_reached(apps: &[App], since: i64) -> Vec<[Option<i64>; 4]> {
+    let mut first: Vec<(&str, [Option<i64>; 4])> = Vec::new();
+    for a in apps {
+        let Some(d) = a.day else { continue };
+        let Some(stage) = a.stage.as_deref() else {
+            continue;
+        };
+        if d < since || a.company.is_empty() || !STAGES.contains(&stage) {
+            continue;
+        }
+        let at = match first.iter().position(|(c, _)| *c == a.company) {
+            Some(i) => i,
+            None => {
+                first.push((&a.company, [None; 4]));
+                first.len() - 1
+            }
+        };
+        let upto = FUNNEL.iter().position(|s| *s == stage).unwrap_or(0);
+        for slot in first[at].1.iter_mut().take(upto + 1) {
+            if slot.is_none_or(|old| d < old) {
+                *slot = Some(d);
+            }
+        }
+    }
+    first.into_iter().map(|(_, days)| days).collect()
+}
+
+/// The week row's counts: companies that first reached each stage in [lo, hi).
+fn week_funnel(first: &[[Option<i64>; 4]], lo: i64, hi: i64) -> [i64; 4] {
+    let mut out = [0i64; 4];
+    for days in first {
+        for (i, d) in days.iter().enumerate() {
+            out[i] += i64::from(d.is_some_and(|d| lo <= d && d < hi));
         }
     }
     out
@@ -984,7 +1019,7 @@ fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
     let total = sum_round(rows.iter().map(|r| r.1), 2);
     let week = sum_round(rows.iter().filter(|r| r.0 > today - 7).map(|r| r.1), 2);
     let apps = applications(ctx, io)?;
-    let f = funnel(&apps, Some(since), None, true);
+    let f = funnel(&apps, Some(since), None);
     let offer_day = apps
         .iter()
         .filter(|a| a.stage.as_deref() == Some("offer"))
@@ -1005,10 +1040,11 @@ fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
     let n_weeks = if span <= 0 { 0 } else { (span + 6) / 7 };
     let mut weeks = Vec::new();
     let mut week_hours = Vec::new();
+    let first = first_reached(&apps, since);
     for i in 0..n_weeks {
         let lo = since + 7 * i;
         let hi = lo + 7;
-        let wf = funnel(&apps, Some(lo), Some(hi), false);
+        let wf = week_funnel(&first, lo, hi);
         let hours = sum_round(
             rows.iter().filter(|r| lo <= r.0 && r.0 < hi).map(|r| r.1),
             2,
@@ -1104,7 +1140,7 @@ fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
         ("funnel", funnel_json(f)),
         (
             "baseline_funnel",
-            funnel_json(funnel(&apps, None, Some(since), true)),
+            funnel_json(funnel(&apps, None, Some(since))),
         ),
         ("values", values),
         (
