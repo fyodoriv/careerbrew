@@ -1,5 +1,7 @@
 # Learn a project
 
+Compare the attention needed for a [cited explanation](feature-inventory.md#project-explain) and [deeper codebase study](feature-inventory.md#learn) in the [ranked feature guide](features.md).
+
 `careerbrew learn` keeps what you study about a project, what you get right, and what is
 due next, so the knowledge lasts past one chat. The `careerbrew-learn-project` skill teaches; this
 command keeps the state. Agents start it with `/work learn <repo or topic>`.

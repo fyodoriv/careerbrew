@@ -1,6 +1,5 @@
 //! Native CLI handlers owned by `rust-21` (see `steps/mod.rs`): the
-//! teacher's written feedback, its improvement list when there is nothing to
-//! propose, and the goal guard for callers without a terminal.
+//! teacher's feedback, proposals, lesson selection and the goal guard.
 //!
 //! Each handler refuses (Python then runs the command) on a redaction input,
 //! a corporate machine role, a pinned clock it cannot read, or any input
@@ -13,11 +12,11 @@
 //! or parse differently. Python reads no machine role for `goals`.
 //!
 //! Served only in part, with the reason:
-//! - `teach.next`: only the text form, and only for three steps: an
-//!   approval an agent waits on, no upcoming goal, and today's study time
-//!   used up (with no mistake log). `--json` stays in Python: its `started`
-//!   field is the wall clock. Every other step source (cards, lessons,
-//!   exercises, retries, card checks, resumes) and an interview goal with a
+//! - `teach.next`: only the text form, and only for these steps: an
+//!   approval an agent waits on, no upcoming goal, a recent repeat mistake, and
+//!   today's study time used up or the first curriculum lesson or exercise. `--json` stays in Python: its `started`
+//!   field is the wall clock. Other step sources (cards, retries,
+//!   card checks, resumes) and an interview goal with a
 //!   company (rust-19 loops) stay in Python too.
 //! - `goals.add-long-term` and `goals.set`: only the refusal for a caller
 //!   with no terminal (agents). The owner's own write replans the day
@@ -26,23 +25,24 @@
 //!   write (an unknown item, unknown criteria). A graded attempt writes
 //!   FSRS cards: py-fsrs takes a new card's id from the wall clock, fuzzes
 //!   review intervals and computes in f64, so those writes stay in Python.
-//! - `drill.speak`: only an unknown item, a missing answer, and audio with
-//!   no speech-to-text engine set. Speaking aloud, transcribing and grading
-//!   (a proposal since #770: it records nothing) stay in Python.
+//! - `drill.speak`: local audio and typed proposals use rust-23. Speaking
+//!   aloud stays in Python. Never retry a started speech process in Python.
 //! - `drill.session`: only a count of 0 or less, and a closed input (stdin
 //!   is `/dev/null`) while no item has a card or an attempt: the first
 //!   question prints, input ends, and nothing is recorded. Any answer read
 //!   from stdin stays in Python.
-//! - `teach.improvements`: only when no step, attempt, mistake, feedback or
-//!   card file exists, so the list is empty and the output is its footer.
-//!   Every proposal rule stays in Python.
+//! - `teach.improvements`: recorded steps, attempts, mistakes and feedback.
+//!   Custom decks and card scheduling data need the full Python stats reader.
 //!
 //! The small value helpers here are private copies of the ones in
 //! `rust20.rs`: step modules may not share code outside their own file.
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
+use careerbrew_teacher::teacher;
 use careerbrew_vault::canon::Canon;
+use careerbrew_voice::voice;
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 /// The route keys this module serves. Each one must be routed `native` in
@@ -69,9 +69,12 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serve(name, args, ctx)))
-        .ok()
-        .flatten()
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serve(name, args, ctx))) {
+        Ok(result) => result,
+        // A child may already have processed the audio. Do not replay it.
+        Err(_) if name == "drill.speak" => ok("error: voice practice failed\n".into(), 1),
+        Err(_) => None,
+    }
 }
 
 fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -225,41 +228,111 @@ fn repo() -> Option<PathBuf> {
     }
 }
 
-/// `teach improvements` with nothing to propose: every source it reads is
-/// missing, so only the footer prints.
+/// Read through the vault without creating a key on a refusal.
+fn history(vault: &careerbrew_vault::transfer::Context, path: &str) -> Option<Vec<Value>> {
+    vault
+        .store()
+        .read_jsonl(&vault.root.join(path), false)
+        .ok()?
+        .iter()
+        .map(|row| plain_map(row).then(|| careerbrew_setup::value::from_canon(row)))
+        .collect()
+}
+
+fn mistakes(vault: &careerbrew_vault::transfer::Context) -> Option<Vec<Value>> {
+    let rows = history(vault, "tutor/mistakes.jsonl")?;
+    for row in &rows {
+        if row["repeat"].as_bool()? {
+            row["kind"].as_str()?;
+            row["pattern"].as_str()?;
+        }
+    }
+    Some(rows)
+}
+
 fn improvements(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     let sources = [
-        "teach/steps.jsonl",
-        "teach/feedback.jsonl",
-        "tutor/exercise-attempts.jsonl",
-        "tutor/mistakes.jsonl",
-        "tutor/card-meta.json",
         "tutor/card-state.json",
         "tutor/card-reviews.jsonl",
         "tutor/decks",
         "tutor/private-explanations.yaml",
-        "settings.yaml",
     ];
     if sources
         .iter()
-        .any(|file| vault.root.join(file).symlink_metadata().is_ok())
+        .any(|file| vault.root.join(file).try_exists().unwrap_or(true))
+        || std::env::var_os("CAREERBREW_PUBLIC_CARDS").is_some_and(|dir| !dir.is_empty())
     {
         return None;
     }
-    // `cards.stats()` reads the committed public deck; another deck folder
-    // goes to Python, which owns its error cases.
-    if std::env::var_os("CAREERBREW_PUBLIC_CARDS").is_some_and(|dir| !dir.is_empty()) {
+    let repo = repo()?;
+    zone_valid(vault)?;
+    let _ = careerbrew_tutor::now();
+    let steps = history(vault, "teach/steps.jsonl")?;
+    for row in &steps {
+        row["kind"].as_str()?;
+        row["outcome"].as_str()?;
+        row["ref"].as_str()?;
+        u32::try_from(row["seconds"].as_i64()?).ok()?;
+    }
+    let attempts = history(vault, "tutor/exercise-attempts.jsonl")?;
+    for row in &attempts {
+        row["exercise"].as_str()?;
+        row["correct"].as_bool()?;
+    }
+    let mistakes = mistakes(vault)?;
+    let written = history(vault, "teach/feedback.jsonl")?;
+    for row in &written {
+        row["text"].as_str()?;
+    }
+    let meta = vault
+        .store()
+        .read_json(&vault.root.join("tutor/card-meta.json"), Canon::Null, false)
+        .ok()?;
+    let mut suspended = std::collections::BTreeSet::new();
+    if meta != Canon::Null {
+        if !plain_map(&meta) {
+            return None;
+        }
+        if let Some(value) = get(&meta, "suspended") {
+            let Canon::List(ids) = value else {
+                return None;
+            };
+            for id in ids {
+                let Canon::Str(id) = id else {
+                    return None;
+                };
+                suspended.insert(id.clone());
+            }
+        }
+    }
+    if !suspended.is_empty() {
+        let public = careerbrew_tutor::public::load(&repo.join("knowledge/cards")).ok()?;
+        suspended.retain(|id| {
+            public
+                .iter()
+                .any(|card| card["id"].as_str() == Some(id.as_str()))
+        });
+    }
+    let suspended = suspended.into_iter().collect::<Vec<_>>();
+    let items = teacher::proposals(&steps, &attempts, &mistakes, &suspended, &written);
+    let mut output = String::new();
+    for item in &items {
+        output.push_str(&format!(
+            "[{}] {}\n",
+            item["signal"].as_str()?,
+            item["proposal"].as_str()?
+        ));
+    }
+    if !printable(&output) {
         return None;
     }
-    // `cards.stats()` parses the pinned clock first; a bad pin panics here.
-    let _ = careerbrew_tutor::now();
-    let rules = std::fs::read(repo()?.join("knowledge/teaching.yaml")).ok()?;
-    let rules = String::from_utf8(rules).ok()?;
+    let rules = std::fs::read_to_string(repo.join("knowledge/teaching.yaml")).ok()?;
     let version = &careerbrew_tutor::digest(&rules)[..8];
-    ok(
-        format!("0 improvement(s) proposed \u{b7} teaching rules {version}\n"),
-        0,
-    )
+    output.push_str(&format!(
+        "{} improvement(s) proposed · teaching rules {version}\n",
+        items.len()
+    ));
+    ok(output, 0)
 }
 
 /// `_owner_terminal()` for a caller with no terminal: the fixed refusal.
@@ -761,6 +834,88 @@ fn next_text(title: &str, why: &str) -> Option<Outcome> {
     ok(format!("next: {title}\nwhy: {why}\n"), 0)
 }
 
+/// Before the first attempt there are no solved exercises, retries or due
+/// reviews. New cards rank below lessons and exercises. Never execute code.
+fn first_curriculum_step(
+    vault: &careerbrew_vault::transfer::Context,
+    goal: &Goal,
+) -> Option<Outcome> {
+    use careerbrew_teacher::seams;
+    if goal.kind == "promotion"
+        || std::env::var_os("CAREERBREW_EXERCISES").is_some()
+        || std::env::var_os("CAREERBREW_PUBLIC_CARDS").is_some()
+    {
+        return None;
+    }
+    for path in [
+        "tutor/card-state.json",
+        "tutor/card-reviews.jsonl",
+        "tutor/card-meta.json",
+        "tutor/decks",
+        "tutor/private-explanations.yaml",
+        "tutor/exercise-attempts.jsonl",
+        "tutor/synced-solved.json",
+        "tutor/mistakes.jsonl",
+        "teach/drafts.json",
+        "teach/feedback.jsonl",
+    ] {
+        if vault.root.join(path).try_exists().ok()? {
+            return None;
+        }
+    }
+    let topics = match get(&goal.raw, "topics") {
+        Some(Canon::List(values)) => values
+            .iter()
+            .map(|item| match item {
+                Canon::Str(topic) => Some(topic.clone()),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?,
+        _ => Vec::new(),
+    };
+    let patterns = topics
+        .into_iter()
+        .filter(|topic| seams::PATTERNS.contains(&topic.as_str()))
+        .collect::<Vec<_>>();
+    if goal.kind == "learn" && patterns.is_empty() {
+        return None;
+    }
+    let state = vault
+        .store()
+        .read_json(
+            &vault.root.join("teach/state.json"),
+            Canon::Map(Vec::new()),
+            false,
+        )
+        .ok()?;
+    if !plain_map(&state) || get(&state, "retry_later").is_some_and(|v| !falsy(v)) {
+        return None;
+    }
+    let catalog = seams::catalog(&repo()?.join("knowledge/exercises")).ok()?;
+    let ex = seams::preferred(&catalog, &patterns)?;
+    let pattern = ex["pattern"].as_str()?;
+    let known = match get(&state, "confirmed_patterns") {
+        None => false,
+        Some(Canon::List(items)) => items
+            .iter()
+            .any(|v| matches!(v, Canon::Str(s) if s == pattern)),
+        _ => return None,
+    };
+    if known {
+        let title = ex["title"].as_str()?;
+        let why = focus_why(goal)?;
+        let difficulty = ex["difficulty"].as_str()?;
+        return next_text(
+            title,
+            &format!("Next in the curriculum for {why}: {pattern}, {difficulty}."),
+        );
+    }
+    next_text(
+        &format!("Lesson: {pattern}"),
+        &format!("You are about to start {pattern} exercises; learn the idea first."),
+    )
+}
+
 /// `careerbrew teach next` (text form), for the steps this serves.
 fn teach_next(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     // `started` is the wall clock: two runs never print the same JSON.
@@ -788,16 +943,42 @@ fn teach_next(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Opt
             "Lessons and exercises follow your upcoming goal, and none is set yet.",
         );
     };
-    // A mistake log (the repeat check, `summary`'s repeat rate) stays in Python.
-    if vault
-        .root
-        .join("tutor/mistakes.jsonl")
-        .symlink_metadata()
-        .is_ok()
-    {
-        return None;
+    let rows = mistakes(vault)?;
+    if rows.iter().rev().take(5).any(|row| row["repeat"] == true) {
+        let state = vault
+            .store()
+            .read_json(&vault.root.join("teach/state.json"), Canon::Null, false)
+            .ok()?;
+        let alarm = match &state {
+            Canon::Null => "",
+            row if plain_map(row) => match get(row, "last_alarm") {
+                None => "",
+                Some(Canon::Str(at)) => at,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        for row in rows
+            .iter()
+            .rev()
+            .take(5)
+            .filter(|row| row["repeat"] == true)
+        {
+            row["at"].as_str()?;
+        }
+        if let Some(rep) = teacher::recent_repeat(&rows, alarm) {
+            let step = teacher::mistake_step(rep);
+            let title = step["title"].as_str()?;
+            if !printable(title) {
+                return None;
+            }
+            return next_text(title, step["why"].as_str()?);
+        }
     }
-    if today_minutes(vault)? < budget || !printable(&goal.title) {
+    if today_minutes(vault)? < budget {
+        return first_curriculum_step(vault, &goal);
+    }
+    if !printable(&goal.title) {
         return None;
     }
     next_text(
@@ -811,7 +992,7 @@ fn teach_next(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Opt
 // Private copies of `rust20.rs`'s item and rubric readers: step modules may
 // not share code outside their own file.
 
-/// `jobs.strategy.CORE_TOPICS`.
+/// `tutor.engine.CORE_TOPICS`.
 const CORE_TOPICS: &[&str] = &["data structures", "system design", "behavioral"];
 
 /// A repo file Python reads with a plain YAML load (no vault).
@@ -1046,6 +1227,7 @@ fn drill_answer(
     };
     let met: Vec<String> = met_arg
         .split(',')
+        .map(str::trim)
         .filter(|m| !m.is_empty())
         .map(str::to_owned)
         .collect();
@@ -1084,31 +1266,31 @@ fn drill_answer(
     cli_error(ctx, vault, "drill.answer", "valueerror", &message)
 }
 
-/// `voice.stt_command()` is empty: no `stt_command` and no `stt_model`
-/// setting (with a model, `whisper-cli` on PATH decides; Python owns it).
-fn no_stt(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
+/// Resolve settings without creating a key or running a child on refusal.
+fn speech_command(vault: &careerbrew_vault::transfer::Context) -> Option<String> {
     let settings = vault
         .store()
         .read_yaml(&vault.root.join("settings.yaml"), Canon::Null, false)
         .ok()?;
     if falsy(&settings) {
-        return Some(());
+        return Some(String::new());
     }
     if !plain_map(&settings) {
         return None;
     }
-    for key in ["stt_command", "stt_model"] {
-        match get(&settings, key) {
-            None => {}
-            Some(Canon::Str(value)) if value.is_empty() => {}
-            Some(_) => return None,
-        }
+    let command = optional_text(&settings, "stt_command")?.unwrap_or_default();
+    if !command.is_empty() {
+        let argv = careerbrew_voice::shlex::split(&command).ok()?;
+        return (!argv.is_empty() && !command.contains('\0')).then_some(command);
     }
-    Some(())
+    let model = optional_text(&settings, "stt_model")?.unwrap_or_default();
+    if model.starts_with('~') && model != "~" && !model.starts_with("~/") {
+        return None;
+    }
+    Some(voice::whisper_command(&model))
 }
 
-/// `careerbrew drill speak`, for the cases that print an error and record
-/// nothing: an unknown item, audio with no engine, no answer.
+/// The existing teacher owns item lookup. The voice adapter only proposes a grade.
 fn drill_speak(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     let item_id = args.text("item")?;
     // `Path(a.audio) if a.audio else None`: an empty value is no audio.
@@ -1136,24 +1318,82 @@ fn drill_speak(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Op
     if args.flag("aloud") {
         return None;
     }
-    let error = if let Some(audio) = audio {
-        // `Path.expanduser` can raise on `~user`: Python owns that case.
-        if audio.starts_with('~') {
+    let mut stdout = format!("Question: {prompt}\n");
+    let seconds = args.int("seconds");
+    let engine = if let Some(path) = audio {
+        if path.starts_with('~') || path.starts_with("//") {
             return None;
         }
-        no_stt(vault)?;
-        "no local speech-to-text engine: install whisper.cpp and run `careerbrew config set stt_model <path to ggml model>`, or type your answer with --text"
+        Some((careerbrew_voice::pure_path(path), speech_command(vault)?))
     } else {
-        // `text and text.strip()`: only ASCII space reads the same way on
-        // both sides; any other answer is graded and recorded in Python.
-        let blank = answer.is_none_or(|a| a.chars().all(|ch| " \t\n\r\x0b\x0c".contains(ch)));
-        if !blank {
-            return None;
-        }
-        "give an answer: --audio <file> or --text <answer>"
+        None
     };
+    let rubric_id = text(item, "rubric")?;
+    let rubrics = drill_rubrics(&repo)?;
+    let (_, rubric) = rubrics.iter().find(|(id, _)| id == rubric_id)?;
+    let rows = rows_of(rubric, "criteria")?;
+    if rows.is_empty() {
+        return None;
+    }
+    for row in &rows {
+        text(row, "id")?;
+        text(row, "text")?;
+        if let Some(cues) = get(row, "cues") {
+            if !matches!(cues, Canon::List(list) if list.iter().all(|v| matches!(v, Canon::Str(_))))
+            {
+                return None;
+            }
+        }
+    }
+    let all: Vec<_> = rows
+        .iter()
+        .map(careerbrew_setup::value::from_canon)
+        .collect();
     tutor_dir(vault)?;
-    ok(format!("Question: {prompt}\nerror: {error}\n"), 1)
+    // From here a failure must be terminal. Exit 64 would run the engine twice.
+    let (said, source) = if let Some((path, cmd)) = engine {
+        match voice::transcribe_with(Path::new(&path), &cmd) {
+            Ok(said) => (said, "audio"),
+            Err(error) => {
+                let message = if error.class == "VoiceError" {
+                    &error.message
+                } else {
+                    "local speech-to-text failed"
+                };
+                return ok(format!("{stdout}error: {message}\n"), 1);
+            }
+        }
+    } else if let Some(typed) = answer.filter(|t| !careerbrew_policy::text::strip(t).is_empty()) {
+        (typed.to_owned(), "typed")
+    } else {
+        return ok(
+            format!("{stdout}error: give an answer: --audio <file> or --text <answer>\n"),
+            1,
+        );
+    };
+    let (out, fields) = voice::proposal(&all, item_id, said, source, seconds);
+    let fields = Canon::Map(
+        fields
+            .into_iter()
+            .map(|(k, v)| (Canon::Str(k.into()), v))
+            .collect(),
+    );
+    if careerbrew_vault::events::emit(
+        &vault.root,
+        std::env::var("CAREERBREW_EVENTS").ok().as_deref(),
+        "tutor.voice",
+        &fields,
+        &NowClock,
+    )
+    .is_err()
+    {
+        return ok(format!("{stdout}error: could not write voice event\n"), 1);
+    }
+    voice::print_proposal(&out, item_id, seconds, |line| {
+        stdout.push_str(line);
+        stdout.push('\n');
+    });
+    ok(stdout, 0)
 }
 
 /// True when stdin is `/dev/null`, so Python's `input()` reads end of file
@@ -1213,6 +1453,13 @@ fn drill_session(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> 
     }
     let repo = repo()?;
     let items = drill_items(&repo, vault)?;
+    let settings = vault
+        .store()
+        .read_yaml(&vault.root.join("settings.yaml"), Canon::Null, false)
+        .ok()?;
+    if get(&settings, "target_level").is_some() || get(&settings, "selected_team").is_some() {
+        return None;
+    }
     // No card: every mastery is 0, so the next item is the new focus item
     // with the smallest id (or any item when none is in focus).
     let in_focus = |item: &Canon| text(item, "topic").is_some_and(|t| CORE_TOPICS.contains(&t));

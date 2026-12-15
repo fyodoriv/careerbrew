@@ -1,5 +1,7 @@
 # Practice: flashcards for interview knowledge
 
+Compare flashcards, drills, coding exercises and interview prep checks in the [ranked feature guide](features.md).
+
 careerbrew has two ways to practise:
 
 - **Drill** (`careerbrew drill`): open questions graded with binary rubrics, for coding, system design and behavioural answers.
@@ -69,7 +71,7 @@ One week covers all three parts of the staff+ loop. Mix them across the week; do
 
 - Days 1 to 3 need an item of one part. `drill next` and `drill session` cannot pick one: they give due reviews first, then a new item in your weakest topic.
 - Find the day's ids with `careerbrew drill list` (the first column).
-- `drill speak` prints the question, then proposes a grade for your answer. Use `--text "<answer>"` when you have no microphone.
+- `drill speak` prints the question, then proposes a grade for your answer. Use `--text "<answer>"` when you have no microphone. If you pass both `--audio` and `--text`, the audio takes priority. The native CLI uses the same local speech settings and discards the temporary audio after each answer.
 - The proposal is a keyword match: a cue you negate ("no edge case") does not count, and a hyphen matches a space. It still misses some paraphrases, so nothing is recorded until you check it: run the `drill answer` line it prints, with the criteria you really met. In the web app, tick them and press **Record grade**.
 - To grade yourself, run `careerbrew drill answer <id> --met <criterion,ids>` instead.
 
@@ -81,10 +83,21 @@ Every card can have a full explanation: the idea in plain words, how it works, a
 
 The deck keeps improving: the `card-explainer` skill writes cards with `prompts/card-explainer.md`, `careerbrew cards publish` checks each card against the bar and for personal data, and `careerbrew cards explain-queue` brings cards back when the prompt improves, a card fails the bar, or learners keep grading it "again", or you report a problem with it ("Report a problem with this explanation" under every explanation in Practice and Library; reports stay in `private/`).
 
+### Refresh every card
+
+The `careerbrew-card-refresh` skill keeps the whole deck small and current: public and private cards alike. It checks each card against `prompts/card-rules.md` (five hard rules a script checks, and judgment rules with a source each: Wozniak's twenty rules, Matuschak, the Tech Interview Handbook, staff-engineer guides), then keeps, rewrites, merges, deletes, or adds cards.
+
+- `uv run python scripts/card-refresh.py check` is the dry run: per deck, how many cards need review and why (reason codes only), ending with `rules <hash>: N change(s) needed`.
+- `apply <plan> --dry-run --keep` validates a plan and prints counts per action; `apply <plan>` writes it.
+- A rewrite or a merge target keeps its id, so its review history stays. A merged or deleted card stops being scheduled.
+- A private card that a public card already answers is deleted, so you practise the refreshed public card. Your own stories stay private, shortened to a cue.
+- Decisions on private cards are saved encrypted in `tutor/card-refresh.json`. After a Notion import, `reapply` puts them back.
+- Changing `prompts/card-rules.md` sends every card back for review; the hosted checks fail until the public deck is reviewed again.
+
 ### Company names in public cards
 
 - `cards publish` refuses a card whose question asks why one company, when that company is not a sample in `knowledge/companies/`. The forms it checks: "Why do you want to join X?", "Why did you apply to X?", "Why are you interested in X?", and a whole question "Why X?".
-- It also refuses a question that names a company from your application log, spelled as you logged it ("Linear" blocks "Linear", not "linear search"). This check runs only on your machine and prints no name.
+- It also refuses a question that names a company from your application log, spelled as you logged it ("Linear" blocks "Linear", not "linear search"). This check runs only on your machine and prints no name. If the application log is unreadable, publish warns once and continues with the other checks. A missing log is normal on a new installation.
 - Ask such a card as "Why this company?" instead.
 - `cards public-check` (a gate step, native and Python alike) checks only the first rule, so it gives the same answer on every machine.
 - Known limit: a whole question "Why Redux?" also counts as a company question; ask it as "Why use Redux?".
@@ -110,6 +123,7 @@ Cards are personal-only: a corporate-role machine refuses them, like the rest of
 ## Coding exercise checks
 
 `careerbrew exercises check` validates reference solutions and their scaling.
+The growth estimate uses the median of five CPU timings at each input size.
 A failed scaling run now names the observed failure: wall timeout, signal exit,
 nonzero exit, malformed result, scale execution error, or numeric growth rejection.
 The diagnostic includes the test/scale stage, observed exit code or signal, and
@@ -121,3 +135,33 @@ These diagnostics do not change scaling thresholds, timing, or verdicts. They
 exclude child output and exception text. Existing learner error fields stay
 available. The check validates every exercise on each run. Old saved passes are not
 reused because validation and runtime inputs are not fully bound.
+
+For `last-stone-weight`, the grader fits CPU time across five sizes from 1,000
+to 100,000 stones. The wider range reduces the effect of a single slow timing
+on the fitted slope. The limit for an O(n log n) solution is 1.6.
+
+Exercise 052 times the search on fresh balanced trees. Each timed batch uses up
+to two trees so setup fits the CPU budget. The timer excludes disposal of the previous batch. Once the largest search takes at
+least 1 ms of CPU time, its growth must meet the logarithmic limit. Other
+exercises use the default 50 ms floor unless they declare their own.
+
+### Drill grading checks
+
+We expect one review per confirmed voice grade, at least a day before a good
+drill repeats, and the same readiness in progress and history. The JSON rubric
+must support grading with spaced IDs. Run `uv run pytest tests/unit/test_drill_focus.py`
+in CI. Revisit the scheduler or topic selection on any failure.
+See the staff loop above and issues #771, #772, #774 and #775.
+
+Set `target_level` to `staff` or `principal` to include staff design,
+staff behavioral and project deep-dive in the drill rotation, progress
+and job-search gates. New history points use the target at grading time.
+Drills skip short learning steps. Flashcards keep them.
+`drill next --json` lists criterion IDs and text. Check a voice proposal
+before using `drill answer` once, for example with `--met "clarify, approach"`.
+The native tutor also skips short steps when grading a spoken answer.
+A hard first drill waits at least a day, even when a hard flashcard
+would return in minutes.
+
+The tutor comparison uses a named synthetic plugin. Its lock entry needs
+the plugin name so the settings lookup can resolve the target level.

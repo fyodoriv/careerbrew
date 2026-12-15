@@ -1,5 +1,7 @@
 # Install careerbrew with your AI agent
 
+Choose a workflow in the [ranked feature guide](docs/features.md). The [feature inventory](docs/feature-inventory.md) lists the setup each one needs.
+
 This playbook works in Claude Code, ChatGPT.app Work/Codex, or the Codex CLI.
 A person starts it with the prompt at the top of
 [README.md](README.md), or with one sentence:
@@ -139,7 +141,7 @@ follows) and the task issues (open work: `gh issue list --label tasks.md --state
 
 ### 4c. Optional artifact-source developer tools
 
-The app still uses Node 20+. The optional source-preflight fixture needs Node
+Setup and doctor use the Node range of the pinned career-ops engine (22.13+ on 22.x, or 23.4+). The optional source-preflight fixture needs Node
 24.15+ below 25 and npm 12.2.1. Its three parsers and lock live only in
 `evals/fixtures/artifact-proof/source-preflight-v3-tools`; do not install them
 in `web/` or reuse a shared modules folder. After the reviewed installation,

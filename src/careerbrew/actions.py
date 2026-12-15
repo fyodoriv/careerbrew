@@ -1,12 +1,8 @@
-"""Every careerbrew action, three ways: the CLI, agents, and the web app, from one source.
+"""Discover CLI and web-only actions through one generated registry.
 
-The registry is generated from the CLI parser, so a new command is an action the moment it
-exists; nothing has to be listed twice. Agents discover actions with `careerbrew actions --json`
-and run them as CLI commands. The web app lists them (`GET /api/actions`) and runs one with
-`POST /api/actions/<name>` through `run()`, which calls the same CLI handler in-process.
-
-The rows live in a generated file (`REGISTRY`, written by `scripts/gen-registry.py` from the parser
-walk in `catalog_from_parser`), so the CLI, the web app, and the native pilot read one list.
+CLI rows come from the command parser. Web-only rows come from WEB_ACTIONS.
+Agents read either kind with `careerbrew actions --json`. The web app lists them
+at GET /api/actions and runs them through POST /api/actions/<name>.
 
 A few actions need a terminal (a hidden secret prompt, an interactive session, an editor); they
 are listed with that reason and a hint instead of a form. Actions that change or send something
@@ -26,8 +22,12 @@ import argparse
 import contextvars
 import io
 import json
+import re
+import shlex
 import sys
 import threading
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +64,7 @@ CONFIRM = {
     "day.end": "stops careerbrew's loops for the day and writes tomorrow's handoff",
     "day.send": "sends the PM update (Slack, or an email draft)",
     "day.start": "fast-forwards clean checkouts; with --fix, changes Claude GitHub connector authentication to a connection-time helper (no GitHub token is saved)",
+    "plugin.update": "replaces an installed plugin with another signed release",
     "plugin.add": "installs a plugin (with --allow-exec its commands can run on this machine)",
     "data.encrypt": "re-encrypts every data file",
     "sync.export": "writes an encrypted bundle of your data",
@@ -79,11 +80,15 @@ CONFIRM = {
     "day.dismiss-all": "dismisses every suggestion of the group at once; they do not come back",
     "work.session.end": "archives each project session that wrote its handoff and releases its claims (an ended session is not reopened)",
     "indie.decide": "records the owner's decision on a bet: it starts, keeps, pauses, or ends the bet's agent time",
-    "indie.measure": "runs the bet's measure command on this machine (unless you pass a value)",
+    "indie.measure": "records a value or runs the bet's measure command locally. Removing its latest reading requires --remove-last and --yes",
     "day.question.recheck": "runs each open question's recheck command on this machine (a plugin's only with --allow-exec) and closes the ones it finds closed",
 }
+# An argument that passes its words on to another program (argparse.REMAINDER): its values may start with
+# "-", since they are that program's own flags and always follow the "--" that ends careerbrew's options,
+# and one typed string splits like a shell line (`--file u.txt`). Issue #698.
+PASS_THROUGH = {("ops.run", "args")}
 # Actions whose CLI asks for --yes: the confirm above is the owner's yes, so a web run passes it on.
-YES_FROM_CONFIRM = {"day.send", "web.rotate-token", "day.accept-all", "day.dismiss-all", "work.project.remove", "day.start", "work.promise.accept", "work.project.rules-set", "data.decrypt", "indie.decide"}
+YES_FROM_CONFIRM = {"day.send", "web.rotate-token", "day.accept-all", "day.dismiss-all", "work.project.remove", "day.start", "work.promise.accept", "work.project.rules-set", "data.decrypt", "indie.decide", "indie.measure"}
 # What an agent must do differently, shown in `careerbrew actions` (issue #46).
 AGENT_NOTES = {
     "work.proofs.save": "agents: run it after every judge pass (verdict pass), with the proofs in a file, never in the command line",
@@ -195,8 +200,8 @@ def _arg(a: argparse.Action) -> dict[str, Any] | None:
         "flag": flag,
         "kind": kind,
         "choices": [str(c) for c in a.choices] if a.choices else None,
-        "required": (not a.option_strings and a.nargs not in ("?", "*")) or bool(a.required),
-        "many": a.nargs in ("*", "+") or isinstance(a, argparse._AppendAction),
+        "required": (not a.option_strings and a.nargs not in ("?", "*", argparse.REMAINDER)) or bool(a.required),
+        "many": a.nargs in ("*", "+", argparse.REMAINDER) or isinstance(a, argparse._AppendAction),
         "help": a.help or "",
         "default": None if a.default in (None, argparse.SUPPRESS, False) else a.default,
     }
@@ -206,6 +211,40 @@ def _arg(a: argparse.Action) -> dict[str, Any] | None:
 # below, and tests/unit/test_action_registry.py fails when it drifts. `careerbrew actions`, the web
 # app's Actions view, and the native pilot binary all read this one file.
 REGISTRY = Path(__file__).resolve().parents[2] / "crates" / "cbcli" / "registry" / "registry.json"
+
+
+@dataclass(frozen=True)
+class WebAction:
+    parser: argparse.ArgumentParser
+    handler: Callable[[argparse.Namespace], int]
+    confirm: str | None = None
+
+
+# Module-scoped declarations. Each parser describes only the fields for its own form.
+WEB_ACTIONS: dict[str, WebAction] = {}
+
+
+def registry_rows() -> list[dict[str, Any]]:
+    rows = catalog_from_parser()
+    cli_names = {row["name"] for row in rows}
+    for name, web in WEB_ACTIONS.items():
+        if name in cli_names or not re.fullmatch(r"[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)*", name):
+            raise ValueError(f"invalid or duplicate web action name: {name}")
+        route = f"/api/actions/{name}"
+        rows.append(
+            {
+                "name": name,
+                "command": f"POST {route}",
+                "route": route,
+                "help": web.parser.description or "",
+                "args": [arg for field in web.parser._actions if (arg := _arg(field))],
+                "ui": True,
+                "terminal_only": None,
+                "confirm": web.confirm,
+                "agent_note": 'POST JSON with fields in "values". Include "confirm": true when confirmation is required.',
+            }
+        )
+    return rows
 
 
 def catalog() -> list[dict[str, Any]]:
@@ -218,7 +257,7 @@ def catalog() -> list[dict[str, Any]]:
     try:
         text = REGISTRY.read_text(encoding="utf-8")
     except FileNotFoundError:
-        return catalog_from_parser()
+        return registry_rows()
     return json.loads(text)["rows"]
 
 
@@ -260,7 +299,7 @@ def _help_of(p: argparse.ArgumentParser, path: tuple[str, ...]) -> str:
 
 
 def argv_for(action: dict[str, Any], values: dict[str, Any]) -> list[str]:
-    argv = action["name"].split(".")
+    argv = [] if "route" in action else action["name"].split(".")
     positional: list[str] = []
     known = {a["name"] for a in action["args"]}
     unknown = set(values) - known
@@ -268,13 +307,21 @@ def argv_for(action: dict[str, Any], values: dict[str, Any]) -> list[str]:
         raise ActionError(f"unknown field(s) {sorted(unknown)} for {action['name']}")
     for a in action["args"]:
         v = values.get(a["name"])
-        if v in (None, "", [], False):
+        if v is None or v is False or v == "" or v == [] or ("route" not in action and v == 0):
             if a["required"]:
                 raise ActionError(f"{a['name']} is required for {action['name']}")
             continue
         if isinstance(v, list) and not a["many"]:
             raise ActionError(f"{a['name']} takes one value")
         items = v if isinstance(v, list) else [v]
+        if "route" in action and any(not isinstance(x, str | int | float | bool) for x in items):
+            raise ActionError(f"{a['name']} must contain scalar values")
+        if (action["name"], a["name"]) in PASS_THROUGH:
+            try:
+                positional += [w for x in items for w in shlex.split(str(x))]
+            except ValueError as e:
+                raise ActionError(f"{a['name']}: {e}") from None
+            continue
         if a["choices"] and any(str(x) not in a["choices"] for x in items):
             raise ActionError(f"{a['name']} must be one of {a['choices']}")
         if a["kind"] in ("int", "number"):
@@ -297,16 +344,20 @@ def argv_for(action: dict[str, Any], values: dict[str, Any]) -> list[str]:
 
 
 def run(name: str, values: dict[str, Any] | None = None, confirm: bool = False) -> dict[str, Any]:
-    """Run one action as the owner from the web app: the same CLI handler, its printed output, its exit code."""
-    from . import cli
+    """Run a catalog action and return its output and exit code to the web client."""
+    from . import cli, machine
 
     action = next((a for a in catalog() if a["name"] == name), None)
     if action is None:
         raise ActionError(f"unknown action {name} (see `careerbrew actions`)")
     if action["terminal_only"]:
         raise ActionError(f"{name} runs in a terminal only: {action['terminal_only']}")
-    if action["confirm"] and not confirm:
+    confirmed = confirm is True if "route" in action else bool(confirm)
+    if action["confirm"] and not confirmed:
         raise ActionError(f"{name} {action['confirm']}: confirm to run it")
+    web = WEB_ACTIONS.get(name) if "route" in action else None
+    if "route" in action and web is None:
+        raise ActionError(f"missing handler for web action {name}")
     argv = argv_for(action, values or {})
     if name in YES_FROM_CONFIRM:
         cut = argv.index("--") if "--" in argv else len(argv)
@@ -314,13 +365,24 @@ def run(name: str, values: dict[str, Any] | None = None, confirm: bool = False) 
     out = io.StringIO()
     _install_routers()
     _LOCAL.out, _LOCAL.inp = out, io.StringIO("")  # this thread only: output captured, nothing to type
-    token = OWNER_UI.set(True)
+    token = OWNER_UI.set(web is None)
     try:
-        code = cli.main(argv)
+        if web:
+            machine.guard(name.partition(".")[0])
+            code = web.handler(web.parser.parse_args(argv))
+        else:
+            code = cli.main(argv)
+    except machine.RoleError as exc:
+        raise ActionError(str(exc)) from None
     except SystemExit as e:  # argparse errors
         code = int(e.code or 0) if isinstance(e.code, int) else 2
     finally:
         _LOCAL.out = _LOCAL.inp = None
         OWNER_UI.reset(token)
-    shown = ["careerbrew", "data", "set", "[arguments redacted]"] if name == "data.set" else ["careerbrew", *argv]
+    if web:
+        shown = ["POST", action["route"]]
+    elif name == "data.set":
+        shown = ["careerbrew", "data", "set", "[arguments redacted]"]
+    else:
+        shown = ["careerbrew", *argv]
     return {"action": name, "argv": shown, "exit": code, "output": out.getvalue()[-20000:]}

@@ -14,6 +14,7 @@ import shutil
 import signal
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -25,6 +26,8 @@ SOURCE_PATHS = ("scripts/setup.sh", "scripts/telemetry-install.sh", "hooks/pre-c
 TOOL_NAMES = ("bash", "sh", "env", "dirname", "mkdir", "chmod", "cp", "git")
 CASE_IDS = ("U01", "U02", "U03", "U04", "U05", "U06", "U07", "U08")
 OWNER_SELECTOR = "CAREERBREW_TEST_DIAGNOSTIC_OWNER"
+# How long a reaped leader's group may answer EPERM before the record fails.
+GROUP_SETTLE_SECONDS = 5.0
 
 
 def _sha(raw: bytes) -> str:
@@ -215,11 +218,21 @@ class PortableHooks:
         stem = self.evidence / f"{len(self.commands) + 1:02}-{label}"
 
         def alive() -> bool:
-            try:
-                os.killpg(child.pid, 0)
-                return True
-            except ProcessLookupError:
-                return False
+            # macOS answers EPERM for a group whose only members are zombies,
+            # such as a grandchild that launchd has not reaped yet. After the
+            # leader is reaped, wait for a definite answer; a lasting EPERM
+            # still raises and fails the record.
+            until = time.monotonic() + GROUP_SETTLE_SECONDS
+            while True:
+                try:
+                    os.killpg(child.pid, 0)
+                    return True
+                except ProcessLookupError:
+                    return False
+                except PermissionError:
+                    if child.returncode is None or time.monotonic() >= until:
+                        raise
+                    time.sleep(0.02)
 
         try:
             streams.append(stem.with_suffix(".stdout").open("xb"))
@@ -391,3 +404,81 @@ def test_portable_hook_contract(case, portable_hooks):
         assert "Ready. Next: scripts/check.sh" not in result.stdout
     if case in {"U06", "U07"}:
         assert not (fixture.bin / "lefthook").exists()
+
+
+# A leader that leaves one exited grandchild in its group: the middle process
+# moves to its own session and holds the zombie unreaped for half a second.
+ZOMBIE_MEMBER = """import os, time
+r, w = os.pipe()
+if os.fork() == 0:
+    if os.fork() == 0:
+        os._exit(0)
+    time.sleep(0.2)
+    os.setsid()
+    os.write(w, b"x")
+    time.sleep(0.5)
+    os._exit(0)
+os.read(r, 1)
+"""
+
+
+def _counting_killpg(monkeypatch) -> list[str]:
+    seen, real = [], os.killpg
+
+    def killpg(pgid, kind):
+        try:
+            real(pgid, kind)
+        except OSError as error:
+            seen.append(type(error).__name__)
+            raise
+        seen.append("ok")
+
+    monkeypatch.setattr(os, "killpg", killpg)
+    return seen
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS answers EPERM for a zombie-only group; Linux counts a zombie as alive")
+@pytest.mark.parametrize("case", ["U08"])
+def test_a_zombie_left_in_a_reaped_leaders_group_settles_on_macos(case, portable_hooks, monkeypatch):
+    fixture = portable_hooks
+    code = fixture.root / "zombie-member.py"
+    code.write_text(ZOMBIE_MEMBER)
+    fixture.script(fixture.bin / "git", f"exec {shlex.quote(sys.executable)} -I {shlex.quote(str(code))}\n")
+    seen = _counting_killpg(monkeypatch)
+    result = fixture.execute("init", [str(fixture.bin / "git"), "init", "-q", "--initial-branch=main"])
+    record = fixture.commands[-1]
+    assert result.returncode == 0
+    assert "PermissionError" in seen, "the zombie window was not observed"
+    assert seen[-1] == "ProcessLookupError"
+    assert record["errors"] == [] and record["leader_reaped"] and record["group_absent"]
+
+
+@pytest.mark.parametrize("case", ["U08"])
+def test_a_short_group_eperm_after_a_reaped_leader_settles(case, portable_hooks, monkeypatch):
+    fixture = portable_hooks
+    answers = [PermissionError(), PermissionError(), ProcessLookupError(), ProcessLookupError()]
+
+    def killpg(_pgid, _kind):
+        raise answers.pop(0)
+
+    monkeypatch.setattr(os, "killpg", killpg)
+    fixture.execute("effective", [str(fixture.bin / "git"), "config", "--get", "core.hooksPath"])
+    record = fixture.commands[-1]
+    assert answers == []
+    assert record["errors"] == [] and record["leader_reaped"] and record["group_absent"]
+
+
+@pytest.mark.parametrize("case", ["U08"])
+def test_a_lasting_group_eperm_after_a_reaped_leader_still_blocks(case, portable_hooks, monkeypatch):
+    fixture = portable_hooks
+    monkeypatch.setattr(sys.modules[__name__], "GROUP_SETTLE_SECONDS", 0.2)
+
+    def killpg(_pgid, _kind):
+        raise PermissionError
+
+    monkeypatch.setattr(os, "killpg", killpg)
+    with pytest.raises(RuntimeError, match="lifecycle/evidence failed"):
+        fixture.execute("effective", [str(fixture.bin / "git"), "config", "--get", "core.hooksPath"])
+    record = fixture.commands[-1]
+    assert record["leader_reaped"] and record["group_absent"] is None
+    assert record["errors"] == ["group-cleanup:PermissionError", "group-absence:PermissionError"]

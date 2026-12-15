@@ -24,7 +24,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
-from .. import calendar, events, goals, paths, store
+from .. import calendar, config, events, goals, paths, store
 from ..work import feed, priorities, projects, promo
 from . import results
 
@@ -44,8 +44,8 @@ class Block:
 
 
 def settings() -> dict[str, Any]:
-    s = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
-    return {"work_start": s.get("work_start", "09:00"), "work_end": s.get("work_end", "17:30"), **s}
+    s = config.workflow_settings()
+    return {"work_start": "09:00", "work_end": "17:30", **s}
 
 
 def _at(day: date, hhmm: str) -> datetime:
@@ -96,7 +96,7 @@ def calibration(t: dict[str, Any] | None = None, rows: list[dict[str, Any]] | No
 
 
 def _gap_priorities() -> dict[str, float]:
-    s = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
+    s = config.workflow_settings()
     try:
         asm = promo.assess(s.get("ladder", "generic-swe"), s.get("target_level", "senior"))
     except promo.LadderError:
@@ -274,8 +274,11 @@ def _reason(t: dict[str, Any], gp: dict[str, float]) -> str:
 
 
 def log_suggestion(nxt: dict[str, Any]) -> None:
-    if nxt.get("kind") == "task":
-        store.append_jsonl(paths.sub("day", "suggestions.jsonl"), [{"at": calendar.now().isoformat(timespec="minutes"), "task": nxt["task"]}])
+    if nxt.get("kind") in ("task", "gate"):
+        row = {"at": calendar.now().isoformat(timespec="minutes"), "task": nxt["task"]}
+        if nxt["kind"] == "gate":
+            row["kind"] = "gate"
+        store.append_jsonl(paths.sub("day", "suggestions.jsonl"), [row])
 
 
 def _feed_next(now: datetime, window: int) -> dict[str, Any] | None:

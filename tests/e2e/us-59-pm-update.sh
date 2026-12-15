@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # e2e: weight: 70  (usual seconds on a hosted runner; scripts/e2e.sh E2E_SHARD)
+# e2e: serial: Chromium crashed during geometry startup while other stories ran (#545).
 # US-59: the PM update has one line per project in priority order, naming its work (issue #214); the plan and Next step follow the same priority;
 # the web app copies it in one click from the top of Today and Dashboard.
 source "$(dirname "$0")/lib.sh"
-browser_story  # own port and output folder: browser stories run in parallel
+browser_story  # Allocate this invocation's port and output folder.
 export CAREERBREW_NOW="2026-10-16T16:00" CAREERBREW_NOTIFY=off
 cb init >/dev/null
 commits() { # commits <repo dir> <count>: commits by me@example.com on the pinned day

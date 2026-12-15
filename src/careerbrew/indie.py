@@ -10,6 +10,7 @@ never an income amount, never a hypothesis (the owner reads those with `careerbr
 
 from __future__ import annotations
 
+import fcntl
 import json
 import math
 import os
@@ -17,11 +18,12 @@ import random
 import re
 import shlex
 import subprocess
+import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import calendar, config, events, paths, store
+from . import calendar, config, connectors, events, paths, store
 
 STORY = "US-112"
 KINDS = ("product", "sponsors", "audience", "consulting", "enabler")
@@ -172,9 +174,42 @@ def bet(ident: str) -> dict[str, Any]:
     return b
 
 
+def income_bet_lines(ident: str, b: dict[str, Any]) -> dict[str, float | None] | None:
+    """Recognize the careerbrew bet's hourly ratio without executing its command."""
+    if ident != "careerbrew" or not isinstance(b.get("measure"), str):
+        return None
+    try:
+        args = shlex.split(b["measure"])
+    except ValueError:
+        return None
+    if len(args) >= 2 and Path(args[0]).name == "uv" and args[1] == "run":
+        args = args[2:]
+    if len(args) != 4 or Path(args[0]).name != "careerbrew" or args[1:] != ["jobs", "metric", "income-per-hour"]:
+        return None
+
+    def line(key: str) -> float | None:
+        value = b.get(key)
+        return value if (type(value) is float or type(value) is int) and math.isfinite(value) else None
+
+    return {"target": line("success"), "pivot": line("pivot")}
+
+
 def ready(b: dict[str, Any]) -> list[str]:
     """What a bet still lacks before it may be activated. The measure command comes first (owner, 2026-11-29): no bet without a stable way to read it."""
     return [f for f in ("kind", "hypothesis", "metric") if not b.get(f)] + [f for f in ("success", "pivot") if b.get(f) is None] + ([] if b.get("measure") else ["measure"])
+
+
+def _check_measure_syntax(command: str, argv: list[str]) -> None:
+    """Report unsupported shell syntax without echoing the owner's command."""
+    if argv and argv[0] == "cd":
+        raise IndieError("the measure command runs with no shell: remove cd and run the executable directly in the bet's repo")
+    # Mask literal text before looking for operators, including ones joined to a word.
+    unquoted = re.sub(r"""(?:\\.|'[^']*'|"(?:\\.|[^"\\])*")""", "x", command)
+    if re.search(r"(?<!\S)~", unquoted):
+        raise IndieError("the measure command runs with no shell: replace ~ with an absolute or repo-relative path")
+    operator = re.search(r"&&|\||;", unquoted)
+    if operator:
+        raise IndieError(f"the measure command runs with no shell: put the {operator[0]} operation in an executable script")
 
 
 def set_bet(ident: str, **fields: Any) -> dict[str, Any]:
@@ -191,6 +226,11 @@ def set_bet(ident: str, **fields: Any) -> dict[str, Any]:
             v = " ".join(str(v).split())
             if len(v) > 400:
                 raise IndieError(f"keep the {k} under 400 characters")
+        if k == "first_reading" and v:
+            try:
+                v = date.fromisoformat(v).isoformat()
+            except ValueError:
+                raise IndieError("--first-reading is a date like 2027-03-31") from None
         if k == "deadline" and v:
             try:
                 date.fromisoformat(v)
@@ -202,9 +242,11 @@ def set_bet(ident: str, **fields: Any) -> dict[str, Any]:
     for k in ("measure", "users_command", "mrr_command"):
         if b.get(k):
             try:
-                shlex.split(b[k])
+                argv = shlex.split(b[k])
             except ValueError:
                 raise IndieError(f"the {k.replace('_', ' ')} has an unbalanced quote") from None
+            if k == "measure" and fields.get(k) is not None:
+                _check_measure_syntax(b[k], argv)
     all_bets[ident] = b
     _save(all_bets)
     return b
@@ -225,13 +267,30 @@ def decide(ident: str, decision: str) -> dict[str, Any]:
             except IndieError as e:
                 raise IndieError(f"bet {ident} cannot be active yet: its baseline reading failed: {e}") from None
     all_bets = dict(bets())
-    all_bets[ident] = {**b, "state": DECISIONS[decision], "decided_at": _stamp(), "decided_readings": len(readings(ident))}
+    all_bets[ident] = {**b, "state": DECISIONS[decision], "decided_at": _stamp(), "decided_readings": max((r["position"] for r in readings(ident)), default=0)}
     _save(all_bets)
     events.emit("indie.decide", active=int(DECISIONS[decision] == "active"), bets=len(all_bets))
     return all_bets[ident]
 
 
 # ---------- the bet's own metric ----------
+def sponsors_count_command() -> int:
+    """Numeric input for a sponsors bet's measure command."""
+    from . import connectors, machine
+
+    try:
+        machine.guard("indie")
+        count = connectors.github_sponsors_count()
+    except machine.RoleError:
+        print("Sponsors measurement requires a personal machine.", file=sys.stderr)
+        return 1
+    except (OSError, ValueError, connectors.ConnectorError):
+        print("Sponsors count unavailable. Check gh auth status for github.com.", file=sys.stderr)
+        return 1
+    print(count)
+    return 0
+
+
 def status(value: float | None, b: dict[str, Any]) -> str:
     if value is None or b.get("success") is None or b.get("pivot") is None:
         return "no-data"
@@ -242,13 +301,43 @@ def status(value: float | None, b: dict[str, Any]) -> str:
 
 
 def readings(ident: str = "") -> list[dict[str, Any]]:
-    return [r for r in store.read_jsonl(_file("measures.jsonl")) if not ident or r.get("bet") == ident]
+    positions: dict[str, int] = {}
+    out = []
+    for row in store.read_jsonl(_file("measures.jsonl")):
+        name = row["bet"]
+        if ident and name != ident:
+            continue
+        positions[name] = positions.get(name, 0) + 1
+        if not row.get("removed"):
+            out.append({**row, "position": positions[name]})
+    return out
+
+
+def remove_last_reading(ident: str) -> None:
+    bet(ident)
+    path = _file("measures.jsonl")
+    with path.with_name(f".{path.name}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        rows = store.read_jsonl(path)
+        for index in reversed(range(len(rows))):
+            if rows[index].get("bet") == ident and not rows[index].get("removed"):
+                # Preserve the position used by the owner's last decision. Erase the reading itself.
+                rows[index] = {"bet": ident, "removed": True}
+                store.write_jsonl(path, rows)
+                return
+    raise IndieError(f"bet {ident} has no reading to remove")
+
+
+def reading_due(b: dict[str, Any], day: date) -> bool:
+    return not b.get("first_reading") or day.isoformat() >= b["first_reading"]
 
 
 def measure(ident: str, value: float | None = None, baseline: bool = False) -> dict[str, Any]:
     """Record one reading of the bet's metric: the given value, or the last line its `measure` command prints (run in the repo, no shell).
     A `baseline` reading is the one `decide activate` takes before the bet starts."""
     b = bet(ident)
+    if not baseline and not reading_due(b, calendar.now().date()):
+        raise IndieError(f"bet {ident}: first reading is due {b['first_reading']}")
     if value is None:
         if not b.get("measure"):
             raise IndieError(f"bet {ident} has no measure command: pass --value, or set one with careerbrew indie bet {ident} --measure '<command>'")
@@ -273,7 +362,8 @@ def measure(ident: str, value: float | None = None, baseline: bool = False) -> d
 
 def held(ident: str, b: dict[str, Any], rows: list[dict[str, Any]] | None = None) -> bool:
     """Two PIVOT readings in a row since the owner's last decision: the bet gets no session until the owner decides."""
-    mine = [r for r in (rows if rows is not None else readings()) if r.get("bet") == ident][int(b.get("decided_readings") or 0) :]
+    boundary = int(b.get("decided_readings") or 0)
+    mine = [r for r in (rows if rows is not None else readings()) if r.get("bet") == ident and r["position"] > boundary]
     return len(mine) >= 2 and all(r["status"] == "PIVOT" for r in mine[-2:])
 
 
@@ -329,6 +419,7 @@ def review(weeks: int = 4, at: datetime | None = None) -> dict[str, Any]:
     use_adapter = bool(config.get("indie_agent_time_command"))
     cum = {i: [_adapter_hours(i, 7 * k) for k in range(weeks + 1)] for i in active} if use_adapter else {}
     out_weeks = []
+    weeks_with_day_rows = set()
     for k in range(weeks - 1, -1, -1):
         start, end = at - timedelta(days=7 * (k + 1)), at - timedelta(days=7 * k)
         n = sum(1 for ts in times.values() for t in ts if start < t <= end)
@@ -340,7 +431,10 @@ def review(weeks: int = 4, at: datetime | None = None) -> dict[str, Any]:
         else:
             hours = round(sum(r["hours"] for r in mine), 2) if mine else None
         asks = sum(r.get("asks", 0) for r in mine)
-        out_weeks.append({"week_ending": end.date().isoformat(), "outcomes": n, "agent_hours": hours, "asks": asks, "hours_per_outcome": _ratio(hours, n), "asks_per_outcome": _ratio(float(asks), n) if mine else None})
+        week_ending = end.date().isoformat()
+        if mine:
+            weeks_with_day_rows.add(week_ending)
+        out_weeks.append({"week_ending": week_ending, "outcomes": n, "agent_hours": hours, "asks": asks, "hours_per_outcome": _ratio(hours, n), "asks_per_outcome": _ratio(float(asks), n) if mine else None})
     rows = readings()
     per_bet = []
     for i, b in sorted(active.items()):
@@ -353,15 +447,18 @@ def review(weeks: int = 4, at: datetime | None = None) -> dict[str, Any]:
         vals = [r[key] for r in rows_ if r[key] is not None]
         return round(sum(vals) / len(vals), 2) if vals else None
 
-    def cost(rows_: list[dict[str, Any]], key: str, per: str) -> float | None:
+    def cost(rows_: list[dict[str, Any]], key: str) -> float | None:
         """Total cost over total outcomes for the weeks that have the cost: a week with hours and no outcome still counts."""
-        have = [r for r in rows_ if r[key] is not None and r[per] is not None]
+        if key == "asks":
+            have = [r for r in rows_ if r["week_ending"] in weeks_with_day_rows]
+        else:
+            have = [r for r in rows_ if r[key] is not None]
         return _ratio(float(sum(r[key] for r in have)), sum(r["outcomes"] for r in have)) if have else None
 
     trend = {
         "outcomes": {"earlier": mean(old, "outcomes"), "recent": mean(new, "outcomes")},
-        "hours_per_outcome": {"earlier": cost(old, "agent_hours", "agent_hours"), "recent": cost(new, "agent_hours", "agent_hours")},
-        "asks_per_outcome": {"earlier": cost(old, "asks", "agent_hours"), "recent": cost(new, "asks", "agent_hours")},
+        "hours_per_outcome": {"earlier": cost(old, "agent_hours"), "recent": cost(new, "agent_hours")},
+        "asks_per_outcome": {"earlier": cost(old, "asks"), "recent": cost(new, "asks")},
     }
     events.emit("indie.review", weeks=weeks, outcomes=sum(w["outcomes"] for w in out_weeks), bets=len(active))
     return {"weeks": out_weeks, "bets": per_bet, "trend": trend, "goal": progress(at), "hours_source": "adapter" if use_adapter else "sessions"}
@@ -374,27 +471,77 @@ def ucb(outcomes: float, hours: float, plays: int, total_plays: int, explore: fl
     return y / (y + 1) + explore * math.sqrt(math.log(total_plays + 1) / plays)
 
 
-def next_action(b: dict[str, Any]) -> dict[str, Any]:
-    """The first open, unblocked task in the repo's TASKS.md (id and priority only), or what to do when there is none."""
+def _issue_action(repo: str, ident: str) -> dict[str, Any]:
+    unavailable = {"kind": "plan", "do": "check the GitHub task queue for this bet"}
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+        return unavailable
+    try:
+        result = subprocess.run(
+            ["gh", "api", "--hostname", "github.com", "--paginate", "--slurp", f"repos/{repo}/issues?state=open&labels=tasks.md&per_page=100"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        )
+        pages = json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return unavailable
+    choices = []
+    for page in pages:
+        for issue in page:
+            labels = {label["name"] for label in issue["labels"]}
+            body = issue["body"] or ""
+            if "pull_request" in issue or "blocked" in labels or re.search(r"^- \*\*Blocked(?: by)?\*\*:", body, re.M):
+                continue
+            task = re.search(r"^- \*\*ID\*\*: ([a-zA-Z0-9_-]+)\s*$", body, re.M)
+            tag = re.search(r"^- \*\*Bet\*\*: (\S+)\s*$", body, re.M)
+            priority = next((f"P{i}" for i in range(4) if f"priority/P{i}" in labels), "")
+            number = issue["number"]
+            choices.append((not (tag and tag[1] == ident), priority or "Z", number, task[1] if task else str(number)))
+    if not choices:
+        return {"kind": "plan", "do": "no open unblocked issue: add the next task for this bet, or pause the bet"}
+    _, priority, number, task_id = min(choices)
+    return {"kind": "task", "id": task_id, "priority": "" if priority == "Z" else priority, "do": f"deliver task {task_id} in issue #{number}"}
+
+
+def next_action(b: dict[str, Any], ident: str) -> dict[str, Any]:
+    """Pick an owned red PR when enabled, then the first unblocked task tagged for the bet, then the first unblocked project task."""
+    if config.get("indie_red_first") is True:
+        origin = git_out(b["path"], "remote", "get-url", "origin")
+        if number := connectors.github_red_pr(origin):
+            return {"kind": "red_pr", "number": number, "do": f"fix failing checks on PR #{number}"}
+    from .indie_dashboard import slug, task_backend
+
+    backend = task_backend(Path(b["path"]))
+    if backend["backend"] == "github-issues":
+        repo = backend["repo"] or "/".join(slug(b.get("origin", "")) or ())
+        return _issue_action(repo, ident)
     path = Path(b["path"]) / "TASKS.md"
     try:
         lines = path.read_text(encoding="utf-8").splitlines()  # a repo's own tracked task list, not a careerbrew data record
     except OSError:
         return {"kind": "plan", "do": "no TASKS.md: add the first task for this bet, with its hypothesis and measurement"}
+    fallback = None
     priority, task = "", None
     for n, line in enumerate([*lines, "- [ ] end"], 1):
         if m := _PRIORITY.match(line):
             priority = m.group(1)
-        if _TASK.match(line):
+        if line.startswith("- ") or line.startswith("#"):
             if task and not task["blocked"]:
-                return {"kind": "task", "id": task["id"], "priority": task["priority"], "line": task["line"], "do": f"deliver task {task['id'] or 'at line ' + str(task['line'])} in TASKS.md"}
-            task = {"id": "", "priority": priority, "line": n, "blocked": False}
+                action = {"kind": "task", "id": task["id"], "priority": task["priority"], "line": task["line"], "do": f"deliver task {task['id'] or 'at line ' + str(task['line'])} in TASKS.md"}
+                if task["bet"] == ident:
+                    return action
+                if fallback is None:
+                    fallback = action
+            task = {"id": "", "priority": priority, "line": n, "blocked": False, "bet": None} if _TASK.match(line) else None
         elif task and line.startswith("  "):
             if m := re.match(r"\s+- \*\*ID\*\*: (\S+)", line):
                 task["id"] = m.group(1)
+            if m := re.fullmatch(r"\s+- \*\*Bet\*\*:\s+(\S+)\s*", line):
+                task["bet"] = m.group(1)
             if re.match(r"\s+- \*\*Blocked( by)?\*\*:", line):
                 task["blocked"] = True
-    return {"kind": "plan", "do": "no open unblocked task: add the next task for this bet, or pause the bet"}
+    return fallback or {"kind": "plan", "do": "no open unblocked task: add the next task for this bet, or pause the bet"}
 
 
 def rank(at: datetime | None = None) -> list[dict[str, Any]]:
@@ -422,7 +569,10 @@ def rank(at: datetime | None = None) -> list[dict[str, Any]]:
                 "order": 1,
                 "recent": len(outcome_times(b, at - timedelta(days=28))),
                 "reason": "it has no measure command yet: measurement comes first",
-                "next": {"kind": "measure", "do": f"build a command that prints the metric on its last line, then careerbrew indie bet {ident} --measure '<command>' and careerbrew indie measure {ident}"},
+                "next": {
+                    "kind": "measure",
+                    "do": f"build a command that prints the metric on its last line, then careerbrew indie bet {ident} --measure '<command>'" + (f" and careerbrew indie measure {ident}" if reading_due(b, at.date()) else ""),
+                },
             }
         elif b["state"] == "active" and (lack := ready(b)):
             row |= {"order": 3, "reason": f"it lacks {', '.join(lack)}: it gets no agent time", "next": {"kind": "question", "do": f"owner: complete the bet (careerbrew indie bet {ident} ...)"}}
@@ -440,7 +590,7 @@ def rank(at: datetime | None = None) -> list[dict[str, Any]]:
                 row["reason"] = f"{got} outcome(s) in {round(hours, 1)} agent-hour(s) over {len(mine)} session(s)"
             else:
                 row["reason"] = f"not tried yet ({recent} outcome(s) in the last 28 days)"
-            row |= {"order": 1, "recent": recent, "next": next_action(b)}
+            row |= {"order": 1, "recent": recent, "next": next_action(b, ident)}
         scored.append(row)
     scored.sort(key=lambda r: (r["order"], r["score"] is not None, -(r["score"] or 0.0), -r.get("recent", 0), r["bet"]))
     slots = enablers = 0
@@ -461,7 +611,7 @@ def rank(at: datetime | None = None) -> list[dict[str, Any]]:
 def _contract() -> str:
     from .work import sessions
 
-    return "You are the session for one bet. Work only in its repo and deliver its next action. " + sessions.SHARED_CONTRACT + "An outcome is a merged feat, fix or perf change; a plan is not an outcome."
+    return sessions.SHARED_CONTRACT + "You are the session for one bet. Work only in its repo and deliver its next action. An outcome is a merged feat, fix or perf change; a plan is not an outcome."
 
 
 CONTRACT = _contract()
@@ -502,6 +652,7 @@ def plan(at: datetime | None = None) -> dict[str, Any]:
     at = at or calendar.now()
     found = scan()
     ranked = rank(at)
+    measure_bets = sorted(i for i, b in bets().items() if b.get("measure") and reading_due(b, at.date()))
     with_next = sum(1 for r in ranked if r["next"]["kind"] != "none")
     with_task = sum(1 for r in ranked if r["next"]["kind"] == "task")
     out = {
@@ -509,6 +660,7 @@ def plan(at: datetime | None = None) -> dict[str, Any]:
         "goal": progress(at),
         "cap": int(config.get("work_session_cap")),
         "bets": ranked,
+        "measure_bets": measure_bets,
         "sessions": [r["bet"] for r in ranked if r["slot"]],
         "attention": sessions.ATTENTION,
         "questions": [r["bet"] for r in ranked if r["next"]["kind"] in ("question", "decide")],
@@ -520,7 +672,7 @@ def plan(at: datetime | None = None) -> dict[str, Any]:
             "careerbrew peer status --for indie --json: review what /work learned before you start",
             "ask the owner every item in `questions` in one batched ask; a bet with no hypothesis gets no agent time",
             "for each bet in `sessions`: start its agent session with `session_start` (model and effort), careerbrew work session open <bet> --id <id>, title the agent session with its `attention` emoji and the bet (re-title on each state change), then deliver its `next` action in its repo",
-            "careerbrew indie measure <bet> for each bet with a measure command",
+            *(["careerbrew indie measure <bet> for each bet in measure_bets"] if measure_bets else []),
             "careerbrew indie end: record hours and asks, then read careerbrew indie review --json",
         ],
     }

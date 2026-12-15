@@ -83,6 +83,14 @@ def test_both_contracts_hold_the_shared_rules():
     assert rust and rust.group(1).replace('\\"', '"') == sessions.CONTRACT  # the work contract keeps matching its Rust copy
 
 
+def test_project_brief_template_opens_with_a_measurable_goal():
+    for contract in (workday_plan.build()["sessions"], indie.plan()["contract"]):
+        goal = contract.splitlines()[0]
+        assert goal.startswith("/goal ")
+        assert "<item>" in goal and "<end state>" in goal and "<check>" in goal
+        assert "Tried:" in contract and "Blocked because:" in contract
+
+
 def test_both_plans_show_the_same_attention_legend_and_no_name_colors(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "may_show_business", lambda: True)  # an owner terminal; restricted output is tested below
     projects.add("alpha")
@@ -120,6 +128,33 @@ def test_a_session_goes_soon_working_now_then_done(session):
     assert sessions.title(session()) == "⚪ alpha"
 
 
+@pytest.mark.parametrize(
+    ("pr_state", "has_handoff", "emoji"),
+    [
+        ("ready", True, "🟡"),
+        ("merged", True, "⚪"),
+        ("merged", False, "🟡"),
+    ],
+)
+def test_pr_attention_with_no_work_in_flight(session, pr_state, has_handoff, emoji):
+    if has_handoff:
+        sessions.write_handoff("sess-a", "Synthetic handoff")
+    assert cli.main(["work", "session", "pr-state", "sess-a", pr_state]) == 0
+    assert session()["pr_state"] == pr_state
+    assert sessions.title(session()) == f"{emoji} alpha"
+
+
+def test_pr_review_respects_active_work_and_can_be_cleared(session):
+    sessions.write_handoff("sess-a", "Synthetic handoff")
+    sessions.record_pr_state("sess-a", "ready")
+    sessions.take("pr:example/app#2", "sess-a")
+    assert session()["attention"] == "working"
+    sessions.ask("sess-a", "Synthetic question?")
+    assert session()["attention"] == "now"
+    sessions.record_pr_state("sess-a", "none")
+    assert "pr_state" not in session()
+
+
 def test_a_running_agent_event_is_working(session):
     from careerbrew.work import agents
 
@@ -151,3 +186,11 @@ def test_the_public_row_keeps_the_attention_and_no_name(session, monkeypatch, ca
 def test_every_state_has_one_emoji_and_meaning():
     assert list(sessions.ATTENTION) == ["now", "soon", "working", "done"]
     assert len({v["emoji"] for v in sessions.ATTENTION.values()}) == 4 and all(v["means"] for v in sessions.ATTENTION.values())
+
+
+def test_session_pr_catalog_only_adds_pr_state():
+    fixtures = ROOT / "xtask/tests/fixtures/capture"
+    previous = json.loads((fixtures / "actions-reference-signed-releases-v19.json").read_text())
+    current = json.loads((fixtures / "actions-reference-session-pr-v20.json").read_text())
+    assert [a for a in current if a["name"] != "work.session.pr-state"] == previous
+    assert sum(a["name"] == "work.session.pr-state" for a in current) == 1

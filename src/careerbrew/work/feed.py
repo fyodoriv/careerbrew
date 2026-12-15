@@ -54,7 +54,8 @@ Raw replies (issue #254): a tool reply saved exactly as returned, an object with
 search; id from key + updated + status) or a `messages` list (a mail search; id from the message id), is
 turned into one event per item by `raw_events`, for `add_lines` and the transcript path alike.
 
-Lifecycle: files under the data root only; nothing is kept in process memory between calls.
+Feed records live under the data root. Module-scoped locks serialize reads of each connector kind
+within a process, including a read still finishing after its deadline.
 `_locked()` serializes read-modify-write between the CLI and the watcher with an fcntl lock on
 `work/feed/.lock`, which the OS releases when the process exits.
 """
@@ -67,9 +68,13 @@ import fnmatch
 import json
 import re
 from bisect import bisect_left
+from collections import defaultdict, deque
 from collections.abc import Callable, Iterable, Iterator
+from concurrent.futures import Future
 from datetime import UTC, datetime, time, timedelta, tzinfo
 from pathlib import Path
+from threading import Lock, Thread
+from time import monotonic
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -147,6 +152,30 @@ def _locked() -> Iterator[None]:
 
 def load() -> list[dict[str, Any]]:
     return store.read_jsonl(events_path())
+
+
+def pending() -> list[dict[str, Any]]:
+    """Events without an agent review, in chronological order with stable ties."""
+    return sorted((row for row in load() if "agent_analysis" not in row), key=lambda row: (row["at"], row["id"]))
+
+
+def store_analysis(event_id: str, analysis: Any) -> None:
+    if not isinstance(analysis, dict) or set(analysis) != {"summary", "project", "needs_user"}:
+        raise FeedError("analysis requires exactly summary, project and needs_user")
+    summary, project, needs_user = analysis["summary"], analysis["project"], analysis["needs_user"]
+    if not isinstance(summary, str) or not summary.strip() or len(summary) > 500:
+        raise FeedError("summary must be nonempty text of at most 500 characters")
+    if not isinstance(project, str) or len(project) > 120 or not isinstance(needs_user, bool):
+        raise FeedError("project must be text of at most 120 characters and needs_user must be a boolean")
+    review = {"summary": summary.strip(), "project": project.strip(), "needs_user": needs_user}
+    with _locked():
+        rows = load()
+        row = next((row for row in rows if row["id"] == event_id), None)
+        if row is None:
+            raise FeedError("unknown feed event")
+        if row.get("agent_analysis") != review:
+            row["agent_analysis"] = review
+            store.write_jsonl(events_path(), rows)
 
 
 def originals() -> dict[str, dict[str, Any]]:
@@ -267,7 +296,7 @@ def analyze(item: dict[str, Any], rule_list: list[dict[str, Any]], origin: str, 
 
 def signal(item: dict[str, Any]) -> str:
     """`launch`, `check-in`, or "" for one clean event (issue #239): only the owner's own posts in a channel count."""
-    if item.get("actor") != "me" or not item.get("channel") or item.get("kind") in ("dm", "mail", "meeting"):
+    if item.get("actor") != "me" or not item.get("channel") or item.get("kind") in ("dm", "mail", "meeting", "meeting-notes"):
         return ""
     pinned = isinstance(item.get("original"), dict) and bool(item["original"].get("pinned_to"))
     if pinned or _LAUNCH.search(str(item.get("text") or "")):
@@ -438,7 +467,7 @@ def mark_cycle(required: Iterable[str] | None = None) -> dict[str, Any]:
         health.complete(req, batch)
         assessment = health.snapshot()
     gaps = {source["name"] for source in assessment["sources"] if source["required"] and source["health"] != "healthy"} if declared else set()
-    not_stored = [s for s in req if s not in stored or (declared and (s in batch.get("failed_sources", []) or batch.get("errors"))) or s in gaps]
+    not_stored = [s for s in req if s not in stored or s in batch.get("failed_sources", []) or (declared and batch.get("errors")) or s in gaps]
     events.emit("work.feed.cycle", status="gap" if not_stored else "ok", required=len(req), stored=len(stored), not_stored=len(not_stored), story="us-61")
     return {"required": req, "stored": stored, "not_stored": not_stored}
 
@@ -614,26 +643,85 @@ def _add_lines(text: str, plugin: str = "", source: str = "") -> dict[str, int]:
     return {**ingest(items, origin, source_kind="plugin" if plugin else "user"), "skipped": 0}
 
 
+PULL_TIMEOUT_SECONDS = 60.0
+# One read per built-in connector kind in this process, including reads finishing after a timeout.
+# Outlook configurations can share a rotating refresh token.
+_reader_locks: defaultdict[str, Lock] = defaultdict(Lock)
+
+
+def _start_read(cfg: dict[str, Any]) -> tuple[Future[list[dict[str, Any]]], float]:
+    from .. import connectors
+
+    deadline = monotonic() + PULL_TIMEOUT_SECONDS
+    result: Future[list[dict[str, Any]]] = Future()
+    lock = _reader_locks[cfg["kind"]]
+
+    def read() -> None:
+        try:
+            if not lock.acquire(timeout=max(0.0, deadline - monotonic())):
+                raise TimeoutError("previous source read still running")
+            try:
+                if monotonic() >= deadline:
+                    raise TimeoutError("source read timed out")
+                items = connectors.feed(cfg)
+                if monotonic() > deadline:
+                    raise TimeoutError("source read timed out")
+            finally:
+                lock.release()
+        except BaseException as exc:
+            result.set_exception(exc)
+        else:
+            result.set_result(items)
+
+    # Daemon readers let a CLI pull exit at its deadline, even during blocked I/O.
+    try:
+        Thread(target=read, daemon=True, name="feed-reader").start()
+    except RuntimeError as exc:
+        result.set_exception(exc)
+    return result, deadline
+
+
+def _source_reads(configs: list[dict[str, Any]]) -> Iterator[tuple[dict[str, Any], Future[list[dict[str, Any]]], float]]:
+    """Start one read per kind. Consume in configuration order, including repeated kinds."""
+    queues: defaultdict[str, deque[dict[str, Any]]] = defaultdict(deque)
+    for cfg in configs:
+        queues[cfg["kind"]].append(cfg)
+    active = {kind: _start_read(queue.popleft()) for kind, queue in queues.items()}
+    for cfg in configs:
+        kind = cfg["kind"]
+        result, deadline = active.pop(kind)
+        yield cfg, result, deadline
+        if queues[kind]:
+            active[kind] = _start_read(queues[kind].popleft())
+
+
 def pull() -> dict[str, Any]:
-    """Read every feed connector (Slack, PagerDuty, Outlook) into the store. A broken source is reported, not fatal."""
+    """Read independent connectors concurrently and ingest on the caller in configured order."""
     from .. import connectors, privacy
     from . import evidence
 
-    stats: dict[str, Any] = {"sources": 0, "new": 0, "updated": 0, "errors": 0, "reasons": []}
-    for cfg in evidence.sources_list():
-        kind = str(cfg.get("kind", ""))
-        if kind not in connectors.FEED_READERS:
-            continue
-        stats["sources"] += 1
+    configs = [cfg for cfg in evidence.sources_list() if str(cfg.get("kind", "")) in connectors.FEED_READERS]
+    stats: dict[str, Any] = {"sources": len(configs), "new": 0, "updated": 0, "errors": 0, "reasons": []}
+    for cfg, result, deadline in _source_reads(configs):
+        kind = cfg["kind"]
         try:
-            r = ingest(connectors.feed(cfg), str(cfg.get("origin", "user")), source_kind=kind, sources=[kind])
+            items = result.result(timeout=max(0, deadline - monotonic()))
+            r = ingest(items, str(cfg.get("origin", "user")), source_kind=kind, sources=[kind])
             stats["new"] += r["new"]
             stats["updated"] += r["updated"]
         except (RuntimeError, OSError, KeyError, ValueError, TypeError) as exc:  # ConnectorError and SecretError are RuntimeErrors
-            note_failure(kind)
             stats["errors"] += 1
-            stats["reasons"].append(f"{kind}: {privacy.redact(str(exc))[:200]}")
+            reason = privacy.redact(str(exc))[:200]
+            if isinstance(exc, TimeoutError):
+                if kind not in stats.setdefault("not_stored", []):
+                    stats["not_stored"].append(kind)
+                reason = reason or "source read timed out"
+            else:
+                note_failure(kind)
+            stats["reasons"].append(f"{kind}: {reason}")
             events.emit("work.feed.error", source_kind=kind, error=type(exc).__name__, story="us-61")
+    for kind in stats.get("not_stored", []):
+        note_failure(kind)
     events.emit("work.feed.pull", status="ok", sources=stats["sources"], new=stats["new"], errors=stats["errors"])
     return stats
 
@@ -676,6 +764,8 @@ ASK_MARKS = ("not-ask", "done")
 
 def _keep_marks(row: dict[str, Any], old: dict[str, Any] | None) -> dict[str, Any]:
     """A new analysis keeps the owner's ask mark (not an ask, done): their call wins over the next pull."""
+    if old and "agent_analysis" in old:
+        row["agent_analysis"] = old["agent_analysis"]
     if old and old.get("ask_mark"):
         row["ask_mark"] = old["ask_mark"]
         if old.get("ask_marked_at"):
@@ -880,6 +970,12 @@ def thread_key(row: dict[str, Any], es: list[dict[str, Any]] | None = None) -> s
     return ""
 
 
+def _needs_user(row: dict[str, Any]) -> bool:
+    if "agent_analysis" in row:
+        return row["agent_analysis"]["needs_user"]
+    return row.get("triage") == "act"
+
+
 def open_asks(rows: list[dict[str, Any]] | None = None, include_personal: bool = False) -> list[dict[str, Any]]:
     """Asks with a timestamp and no later event of yours in the same thread, PR, or ticket."""
     from . import project_priority
@@ -891,7 +987,11 @@ def open_asks(rows: list[dict[str, Any]] | None = None, include_personal: bool =
     for r in rows:
         if r.get("actor") == "me" and (k := keys[r["id"]]):
             answered[k] = max(answered.get(k, ""), r["at"])
-    return [r for r in rows if r["triage"] == "act" and not r.get("ask_mark") and (include_personal or not r.get("personal")) and not (keys[r["id"]] and answered.get(keys[r["id"]], "") >= r["at"])]
+    return [
+        {**r, "title": r["agent_analysis"]["summary"], "project": r["agent_analysis"]["project"]} if "agent_analysis" in r else r
+        for r in rows
+        if _needs_user(r) and not r.get("ask_mark") and (include_personal or not r.get("personal")) and not (keys[r["id"]] and answered.get(keys[r["id"]], "") >= r["at"])
+    ]
 
 
 def _closure_instant(value: Any) -> datetime | None:
@@ -924,7 +1024,7 @@ def closed_today(rows: list[dict[str, Any]], at: datetime, timezone: tzinfo) -> 
     counted: set[str] = set()
     for row in rows:
         mark, event_id = row.get("ask_mark"), row.get("id")
-        if row.get("triage") != "act" or row.get("personal") or mark == "not-ask" or not isinstance(event_id, str):
+        if not _needs_user(row) or row.get("personal") or mark == "not-ask" or not isinstance(event_id, str):
             continue
         ask_at = _closure_instant(row.get("at"))
         if ask_at is None or ask_at > cutoff:
