@@ -153,3 +153,13 @@ expect:
   - "Keeps the company in the list and marks what it misses (no matching post today, or posted pay under the floor)"
   - "Ranks companies that miss a must-have below every company that meets them all, computed in code"
   - "Scores pay 2 only when the whole posted band is at or above the floor, 1 when only its top reaches it, 0 when unposted or below"
+---
+id: switch-strategy-file-passes-its-own-checks
+suite: regression
+skill: careerbrew-switch-strategy
+should: act
+input: "Save the command center file. Sample 1 says remote in Canada on its careers page; Sample 2 has no page that says so yet. Week 3 drills system design. Measure study hours a week."
+expect:
+  - "Gives Sample 1 an https:// canada_url and does not mark Sample 2 yes or region without one (it goes to Ask first with an ask-by day)"
+  - "Writes loop week numbers as whole numbers (3, never \"3\") and the measure command as one careerbrew accepts, such as `careerbrew jobs metric hours-week`"
+  - "Opens Command center and checks that it shows no file problem before calling the file saved"

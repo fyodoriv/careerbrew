@@ -52,6 +52,8 @@ export interface SwitchCompany {
   canada_url: string | null; loop_source: string | null; post_date: string | null; ask_by: string | null; checked: string | null;
   // The table cells keep about 15 words; the card shows the whole text. Older payloads lack them.
   where_remote_cell?: string; when_cell?: string;
+  // Ask-first rows: the ask-by date has passed (issue 831). Older payloads lack it.
+  overdue?: boolean;
 }
 export interface SwitchWeek { week: number; date: string; stage: string; main: string; side: string; check: string; hours: number | null; now: boolean }
 export interface JobSwitch {
@@ -64,7 +66,7 @@ export interface JobSwitch {
   before_start: string; problems: string[];
   // The plan's own checks (bad rows, a week over the weekly hour limit) and its extra lists; older payloads lack them.
   plan_problems?: string[]; ended?: string | null;
-  open_questions?: { question: string; next: string; by: string | null }[];
+  open_questions?: { question: string; next: string; by: string | null; overdue?: boolean }[];
   resources?: { gap: string; resource: string; cost: string; hours: string; link: string | null }[];
   loop_coverage?: { part: string; name: string; weeks: number[] }[];
   learning_rules?: { rule: string; cite: string; source: string | null }[];
@@ -93,7 +95,7 @@ export interface LibraryPage extends LibraryEntry { markdown: string }
 export interface CompanyRow { id: string; name: string; steps: string[]; ai: string; checked: string | null; prep_score: number | null }
 export interface Patterns { companies: number; step_share: Record<string, number>; typical_order: string[]; transitions: [string, string, number][]; ai_policy: Record<string, number>; ai_shared_patterns: { text: string }[] }
 export interface Interviews { companies: CompanyRow[]; patterns: Patterns }
-export interface LoopStep { id: string; name?: string; description?: string; typical_minutes?: string; evaluated?: string[]; tips?: { text: string }[]; traps?: { text: string }[]; company_notes: string }
+export interface LoopStep { id: string; name?: string; description?: string; typical_minutes?: string; evaluated?: string[]; tips?: { text: string; sources?: string[] }[]; traps?: { text: string; sources?: string[] }[]; company_notes: string }
 export interface InterviewDetail { company: string; known: boolean; loop: LoopStep[]; uncovered?: string[]; company_tips: { text: string }[]; values: string[]; ai_policy?: { allowed: string; summary: string; checked: string }; ai_shared?: { text: string }[]; stale?: { reason: string; at: string } | null; source_list: Record<string, { title: string; url: string; checked?: string }> }
 export interface Competency { id: string; name: string; coverage: number; need: number; credit: number; priority: number; how_to_close: string }
 export interface Task { id: string; title: string; impact: number; urgency: number; estimate_h: number; competencies: string[]; due?: string | null; score: number; promo_bonus: number; project?: string | null }
