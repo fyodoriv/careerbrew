@@ -415,11 +415,16 @@ def test_the_used_share_follows_the_saved_plans_target():
     assert (got["total"], got["target_total"], got["used_pct"]) == (5.0, 20.0, 25.0), "the page shows the plan's 20 h target, so the share is of 20 h"
 
 
-def test_a_target_of_zero_hours_shows_no_used_share():
+def test_a_plan_week_of_zero_hours_never_makes_a_target_of_zero_hours():
+    """Issues 826 and 829: a 0 h week is a plan problem, so the share uses the default target, never a share of 0 h."""
     _switch("2026-12-02", {"version": 1, "weeks": [{"week": 1, "date": "2026-12-07", "hours": 0}]})
     _log(5)
-    got = center.build(TODAY)["hours"]
-    assert got["target_total"] == 0.0 and got["used_pct"] is None, "no share of nothing: the page then shows the target alone"
+    got = center.build(TODAY)
+    base = search.compute(TODAY)["baseline"]
+    assert "weeks[0].hours: not a number of hours above 0" in got["switch"]["plan_problems"]
+    assert base["target_source"] == "factor" and base["target_hours"] > 0
+    assert got["hours"]["target_total"] == base["target_hours"]
+    assert got["hours"]["used_pct"] == round(5 / base["target_hours"] * 100, 1)
 
 
 def _plan_on(day: date) -> dict:
