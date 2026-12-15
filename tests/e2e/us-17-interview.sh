@@ -23,3 +23,4 @@ expect "$(cb interview "Tiny Unknown Startup" --level 1 --show)" "Recruiter scre
 seed_jobs
 expect "$(cb jobs interview-gaps)" "research next:" "pipeline companies without a loop are listed"
 echo "ok US-17 interview"
+expect "$(cb interview "Tiny Unknown Startup" --show)" "careerbrew-company-research skill" "the loop builder can fill the missing steps"

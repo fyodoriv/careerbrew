@@ -156,6 +156,18 @@ test("Practice: recall, reveal, grade with keys, and the next card appears", asy
   await expect(page.getByRole("group", { name: "Reviewed today" })).toContainText("2");
 });
 
+test.describe("Practice in Pacific time", () => {
+  test.use({ timezoneId: "America/Los_Angeles" });
+  test("renders a UTC review on its local day", async ({ page }) => {
+    await page.route("**/api/cards/*/review", (route) =>
+      route.fulfill({ json: { review: { due: "2026-12-15T01:31:00Z", leech: false } } }));
+    await page.getByRole("link", { name: "Practice", exact: true }).click();
+    await page.getByRole("button", { name: "Show answer (Space)" }).click();
+    await page.getByRole("button", { name: "1 Again" }).click();
+    await expect(page.getByRole("status")).toContainText("Next review Mon Dec 14");
+  });
+});
+
 test("Library: pages are grouped, filterable, and open", async ({ page }) => {
   await page.getByRole("link", { name: "Library", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Job search plan" })).toBeVisible();
@@ -511,7 +523,7 @@ test("Interviews: practice by voice records an answer, transcribes it locally, a
 test("cross-host help names the published skill and supported transcript hosts", async ({ page }) => {
   await page.route("**/api/interviews/Synthetic", (route) => route.fulfill({ json: { company: "Synthetic", known: false, loop: [], values: [], source_list: {} } }));
   await page.goto("/#/interviews/Synthetic");
-  await expect(page.getByText(/Add one with the careerbrew-browser-research skill/)).toBeVisible();
+  await expect(page.getByText(/Add one with the careerbrew-company-research skill/)).toBeVisible();
   await page.route("**/api/library", (route) => route.fulfill({ json: { pages: [] } }));
   await page.getByRole("link", { name: "Library", exact: true }).click();
   await expect(page.getByText("Nothing imported yet. Ask your agent to run the careerbrew-notion-import skill.")).toBeVisible();

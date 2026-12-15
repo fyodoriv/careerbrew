@@ -165,3 +165,12 @@ would return in minutes.
 
 The tutor comparison uses a named synthetic plugin. Its lock entry needs
 the plugin name so the settings lookup can resolve the target level.
+
+### Daily practice regression checks
+
+Prediction for #761, #773, #777 and #778. The guide should direct users to the
+loop builder. Review days should match the local calendar. Quitting should
+discard the unfinished question. Voice setup should identify the missing part.
+Run `scripts/check.sh` on hosted CI. Expect zero wrong days or setup hints,
+zero attempts from quits and one shared skill name. Revisit the prompt and
+display logic if any case fails. See US-05, US-17 and US-39.

@@ -51,3 +51,12 @@ def test_chart_html_is_self_contained_with_tables():
     html = rep.html()
     assert "<svg" in html and "Table view" in html and "prefers-color-scheme:dark" in html
     assert "http://" not in html and "https://" not in html and "<script" not in html
+
+
+def test_review_day_uses_configured_zone_and_preserves_utc():
+    from careerbrew import config
+
+    config.set_value("timezone", "America/Los_Angeles")
+    row = tutor.record("arrays-two-pointers-1", [], at=datetime(2026, 12, 15, 1, 30, tzinfo=UTC))
+    assert row["due"].startswith("2026-12-15")
+    assert "next review 2026-12-14" in tutor.feedback(row)[0]
