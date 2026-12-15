@@ -6,11 +6,11 @@
 //! language: every YAML test, the comparison mode and the scaling decision
 //! at the YAML sizes. The planted wrong-class control must be rejected.
 
+use careerbrew_exercises::catalog;
 use careerbrew_exercises::{decide, reference, runner};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use yaml_rust2::{Yaml, YamlLoader};
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -23,42 +23,51 @@ fn language() -> runner::Language {
     }
 }
 
-/// `yaml.safe_load` for the plain YAML the exercise files hold.
-fn json(yaml: &Yaml) -> Value {
-    match yaml {
-        Yaml::Null | Yaml::BadValue => Value::Null,
-        Yaml::Boolean(v) => Value::Bool(*v),
-        Yaml::Integer(v) => Value::from(*v),
-        Yaml::Real(text) => serde_json::from_str(text).expect("a YAML float"),
-        Yaml::String(text) => Value::String(text.clone()),
-        Yaml::Array(items) => Value::Array(items.iter().map(json).collect()),
-        Yaml::Hash(items) => {
-            let mut out = Map::new();
-            for (key, value) in items {
-                let key = key.as_str().expect("a text key").to_owned();
-                out.insert(key, json(value));
-            }
-            Value::Object(out)
-        }
-        other => panic!("unexpected YAML node {other:?}"),
-    }
+fn catalog() -> Vec<Value> {
+    catalog::load(&root().join("knowledge/exercises")).unwrap()
 }
 
-fn catalog() -> Vec<Value> {
-    let dir = root().join("knowledge/exercises");
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "yaml"))
-        .collect();
-    files.sort();
-    files
-        .iter()
-        .map(|path| {
-            let text = std::fs::read_to_string(path).unwrap();
-            json(&YamlLoader::load_from_str(&text).unwrap()[0])
-        })
-        .collect()
+#[test]
+fn curriculum_and_fixture_have_native_witnesses() {
+    let rows = catalog();
+    let refs = reference::all();
+    assert_eq!(rows.len(), 151);
+    assert_eq!(refs.len(), rows.len());
+    assert_eq!(
+        refs.iter()
+            .map(|r| r.function)
+            .collect::<BTreeSet<_>>()
+            .len(),
+        rows.len()
+    );
+    assert_eq!(
+        rows.iter()
+            .map(|r| r["tests"].as_array().unwrap().len())
+            .sum::<usize>(),
+        867
+    );
+    let mut fixture =
+        catalog::read(&root().join("tests/fixtures/exercises/001-contains-duplicate.yaml"))
+            .unwrap();
+    fixture["solution"] = reference::REFERENCE_CODE.into();
+    assert_answers(
+        &fixture,
+        &runner::run(&language(), &fixture, reference::REFERENCE_CODE, false).unwrap(),
+    );
+}
+
+#[test]
+fn rejects_duplicates_and_unregistered_functions() {
+    let mut ex = exercise("contains-duplicate");
+    ex["function"] = "two_sum".into();
+    let problems = catalog::check_all(&[ex.clone(), ex], &language()).unwrap();
+    for message in [
+        "duplicate id",
+        "duplicate order 1",
+        "no native reference for function",
+    ] {
+        assert!(problems.contains(&format!("contains-duplicate: {message}")));
+    }
 }
 
 fn exercise(id: &str) -> Value {
@@ -276,6 +285,12 @@ fn learner_code_and_unknown_functions_are_refused() {
 fn the_reference_runner_starts_no_other_program() {
     for file in [
         "src/reference.rs",
+        "src/reference/structures.rs",
+        "src/reference/trees.rs",
+        "src/reference/search.rs",
+        "src/reference/graphs.rs",
+        "src/reference/greedy.rs",
+        "src/reference/dynamic.rs",
         "src/reference/design.rs",
         "src/reference/sequences.rs",
         "src/bin/exercise-reference-runner.rs",

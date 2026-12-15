@@ -4,6 +4,7 @@
 //! No production route selects it yet. `reference` holds the native
 //! reference solutions and scaling generators of the ported exercises.
 
+pub mod catalog;
 pub mod compare;
 pub mod decide;
 pub mod plant;

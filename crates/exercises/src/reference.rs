@@ -13,8 +13,38 @@
 //!
 //! Coverage is checked against curriculum patterns and design tests.
 
+// Decode the argument tuple once per functional case. The generator returns
+// the same type directly so the timed region never includes JSON conversion.
+macro_rules! case {
+    ($id:literal, $solve:ident $(, |$n:ident| $make:expr)?) => {
+        super::Reference {
+            id: $id, function: stringify!($solve),
+            check: |args| {
+                let input = serde_json::from_value(serde_json::Value::Array(args.to_vec()))
+                    .map_err(|err| err.to_string())?;
+                serde_json::to_value($solve(input)).map_err(|err| err.to_string())
+            },
+            time: case!(@time $solve $(,$n,$make)?),
+            wrong_class: None,
+        }
+    };
+    (@time $solve:ident) => {None};
+    (@time $solve:ident,$n:ident,$make:expr) => {
+        Some(|size,k| {
+            let $n = size as usize;
+            super::timed(k, || $make, $solve)
+        })
+    };
+}
+
 mod design;
+mod dynamic;
+mod graphs;
+mod greedy;
+mod search;
 mod sequences;
+mod structures;
+mod trees;
 
 use crate::{compare, py};
 use serde_json::{json, Map, Value};
@@ -142,6 +172,12 @@ pub fn all() -> Vec<Reference> {
     ];
     references.extend(sequences::references());
     references.extend(design::references());
+    references.extend(structures::references());
+    references.extend(trees::references());
+    references.extend(search::references());
+    references.extend(graphs::references());
+    references.extend(dynamic::references());
+    references.extend(greedy::references());
     references
 }
 

@@ -6,13 +6,14 @@ license = "MIT"
 publish = false
 
 [dependencies]
+rand_mt = { version = "=6.1.0", default-features = false }
+serde = { version = "=1.0.229", features = ["derive"] }
+num-bigint = "=0.5.1"
 hashlink = "=0.12.2"
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }
 libc = "=0.2.191"
 tempfile = "=3.23.0"
 regex = "=1.13.2"
-
-[dev-dependencies]
 yaml-rust2 = { version = "=0.13.0", default-features = false }
 
 [[bin]]
