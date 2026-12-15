@@ -255,7 +255,7 @@ def interview_detail(company: str) -> dict[str, Any]:
     src = interview.sources()
     ids = {i for s in info["loop"] for i in s.get("company_sources", []) + s.get("sources", [])} | set(info.get("sources", []))
     ids |= {i for p in info.get("ai_shared", []) for i in p.get("sources", [])}
-    # By title, then id: `ids` is a set, whose order changed with every server start (US-75 visual review).
+    ids.update(i for s in info["loop"] for kind in ("tips", "traps") for advice in s.get(kind, []) for i in advice.get("sources", []))
     info["source_list"] = {k: src[k] for k in sorted((i for i in ids if i in src), key=lambda i: (str(src[i].get("title", "")).casefold(), i))}
     info["stale"] = prep.stale_mark(info["company"])
     return info

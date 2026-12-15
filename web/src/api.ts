@@ -93,7 +93,7 @@ export interface LibraryPage extends LibraryEntry { markdown: string }
 export interface CompanyRow { id: string; name: string; steps: string[]; ai: string; checked: string | null; prep_score: number | null }
 export interface Patterns { companies: number; step_share: Record<string, number>; typical_order: string[]; transitions: [string, string, number][]; ai_policy: Record<string, number>; ai_shared_patterns: { text: string }[] }
 export interface Interviews { companies: CompanyRow[]; patterns: Patterns }
-export interface LoopStep { id: string; name?: string; description?: string; typical_minutes?: string; evaluated?: string[]; tips?: { text: string }[]; traps?: { text: string }[]; company_notes: string }
+export interface LoopStep { id: string; name?: string; description?: string; typical_minutes?: string; evaluated?: string[]; tips?: { text: string; sources?: string[] }[]; traps?: { text: string; sources?: string[] }[]; company_notes: string }
 export interface InterviewDetail { company: string; known: boolean; loop: LoopStep[]; uncovered?: string[]; company_tips: { text: string }[]; values: string[]; ai_policy?: { allowed: string; summary: string; checked: string }; ai_shared?: { text: string }[]; stale?: { reason: string; at: string } | null; source_list: Record<string, { title: string; url: string; checked?: string }> }
 export interface Competency { id: string; name: string; coverage: number; need: number; credit: number; priority: number; how_to_close: string }
 export interface Task { id: string; title: string; impact: number; urgency: number; estimate_h: number; competencies: string[]; due?: string | null; score: number; promo_bonus: number; project?: string | null }
