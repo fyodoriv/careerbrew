@@ -1778,6 +1778,15 @@ the crate until the rust-05 and rust-07 closure is native, so
 - **Outputs:** native live policy, the third provider of the approval closure.
 - **Gate:** 100% of readiness, manifest and repair cases agree; 0 secret
   disclosures, silent repairs or unmanaged configuration writes.
+
+**Local plugin refresh prediction (#287, 2026-12-14)**
+
+- **Hypothesis**: Reusing the checked local installer lets Rust refresh one installed local plugin without Python. At revision `7d2f2cbf99b08dab9946fc46ac1d83f75ff9cf0a`, the handler refuses every installed plugin. All eleven setup actions already have native routes.
+- **Measurement**: `heavy-run cargo test --locked -p careerbrew-cli --test step_rust07` compares the native binary and console with Python on synthetic homes, including a changed local source, permission retention, private terms and refusal controls. Use the shared pinned clock, file digests and normalized event times. Run `heavy-run cargo xtask migration verify --step rust-07 --python "$PWD/.venv/bin/python" --out "$PWD/.metrics/verify-287.json"` for the nine setup groups.
+- **Success**: 100% output, exit, state and event agreement, 9/9 setup groups and 0 disclosures or writes on refusal.
+- **Pivot**: Any mismatch, 1 unsafe write or 1 disclosure keeps that case on Python. A paired CPU or RSS p95 ratio above 1.10 blocks wider activation.
+- **Anchor**: [Python refresh contract, 2026](../src/careerbrew/plugins.py#L481-L496) and Kalibera and Jones (2013), [Rigorous Benchmarking in Reasonable Time](https://doi.org/10.1145/2464157.2464160).
+
 - **Component slice (native adapters, no production dispatch):**
   - `crates/setup/` holds manifest validation, strictest policy merge, plugin
     install/refresh/verify/remove, command-source ownership, machine role and
@@ -2852,6 +2861,52 @@ decision was `activate`. Fetch the four records with
 - **Gate:** 100% of execution and state-transition cases agree; 0 duplicate
   dispatches, false success claims or lost wrap-up requests in 1,000 interleavings.
   Activation needs the `rust-16` + `rust-17` + `rust-24` closure.
+- **Loop lifecycle prediction (#290, 2026-12-14).** At `7d2f2cbf9` the native
+  CLI refuses all three requests below. The executor can mark a live feed
+  or watcher stopped before it reports that it cannot stop the service.
+  - **Hypothesis:** Complete shutdown under the existing session and loop
+    locks, check catch-up deadlines and return immediately on a busy pass
+    lock. Rust can serve all three cases without a second dispatch.
+  - **Measurement:** Run `cargo test --locked -p careerbrew-cli --test step_rust16 day_loop`
+    and `cargo test --locked -p careerbrew-workexec` in the hosted gate.
+    Compare synthetic output, exit, file digests and events with Python.
+  - **Success:** 3/3 paths served, 100% agreement, 0 lost loop records,
+    0 duplicate dispatches in 1,000 lock interleavings.
+  - **Pivot:** At 1 difference or unsafe write, keep the affected case on
+    Python. A component result does not qualify the full activation closure.
+  - **Anchor:** [Python watch lifecycle (2026)](../src/careerbrew/workday/watch.py#L262-L282).
+- **Self-rearming loop prediction (#290, 2026-12-14).** At `74bdfa1dd`
+  the harness supplies a fake command runner and never enters the wait loop.
+  - **Hypothesis:** A bounded subprocess with null streams and a child-only
+    watch marker will match Python for successful and failing cycles.
+    Rechecking shutdown every five seconds will prevent a pass after end.
+  - **Measurement:** Add real synthetic commands and a supplied sleep to
+    `loop-pass`. Run the hosted `migration-measure.yml` for `rust-16` and
+    compare the complete records in `tests/unit/test_rust16_component.py`.
+  - **Success:** 100% command and sleep receipts agree, 1 completed pass,
+    1 five-second sleep, 0 dispatches after end and 0 child output bytes.
+  - **Pivot:** At 1 leaked byte, duplicate pass or mismatch, keep real
+    loops on Python and fix the executor before enabling them.
+  - **Anchor:** [Python run and wait loop (2026)](../src/careerbrew/workday/watch.py#L507-L523).
+- **Production coverage (#290, 2026-12-14).** All ten route keys already
+  select native handlers on main. This slice extends `day.loop`:
+  - `end` takes the session lock before the loop lock. It marks owned loops
+    stopped and lists remaining loops and unlisted project sessions. It
+    stops the live feed through the rust-14 writer and updates an idle
+    day watcher under its state lock. A watcher with a PID or a held
+    watcher lock stays on Python before the loop records change.
+  - A busy `pass` emits the skip event. A current `catch-up` reads the
+    loop and wrap-up deadlines without claiming a pass. Exactly five
+    minutes late still counts as current.
+  - The executor runs the startup verification command and supplies a
+    self-rearming loop. Cycle children alone inherit the skip marker.
+    Both runners discard standard streams, wait with a timeout and reap
+    their child. The synthetic loop ends during its first five-second
+    wait. The next pass sees the end marker before loading inputs.
+  - Python retains production dispatch of due passes, `run`, review
+    inventory and clock-driven handoff and day-log writes. The activation closure
+    still requires rust-17 and rust-24. See the later rust-28 and rust-29
+    entries for the native startup and plan cases.
 - **Component pre-registration (2026-11-27):** source base
   `94d34d2f257d25530c789978fd8ce85dcef2f1b1` (stacked on the rust-15 branch,
   draft PR 233). The new `careerbrew-workexec` crate reuses the rust-15
@@ -3655,7 +3710,7 @@ records. This does not retire Python or change the route list.
     | rust-04 | 8 | 0 | `approvals.*`, `privacy.scan`, `draft.route`, `draft.judge`: the policy crate has decisions, not handlers |
     | rust-05 | 2 | 0 | `data.edit`, `secret.set`: handlers exist; they need a terminal and an editor, so the parity harness does not cover them yet |
     | rust-06 | 7 | 2 | `backup.create`, `backup.restore`, `pair.join`, `sync.export`, `sync.import`: writers; handlers exist, parity cases not written |
-    | rust-07 | 11 | 4 | `init`, `plugin.add`, `plugin.remove`, `plugin.refresh`, `machine.set`, `machine.split-plugin-evidence`, `pair.init`: writers; handlers exist, parity cases not written |
+    | rust-07 | 11 | 11 | All have parity cases. Unsupported inputs still use Python. See the [refresh boundary](plugins.md) and `crates/cbcli/tests/step_rust07.rs`. |
     | rust-08 | 1 | 0 | `connect`: network and secrets |
     | rust-09 | 6 | 0 | `work.priority.*`, `work.task-set`, `work.impact`, `work.done`: component only, no CLI adapter |
     | rust-10 | 9 | 0 | `work.agent.*`, `work.claim.*`, `draft.fit`, `draft.replace`, `draft.show`, `draft.check`: component only |

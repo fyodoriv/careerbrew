@@ -1,6 +1,6 @@
 //! Parity cases for the `rust-16` native handlers: "day.wrap",
-//! "day.question.list", "day.question.close", "day.loop" (status, add and
-//! stop), "day.history", "work.promise.done", "work.promise.dropped",
+//! "day.question.list", "day.question.close", "day.loop",
+//! "day.history", "work.promise.done", "work.promise.dropped",
 //! "work.promise.step", "work.promise.scan" (nothing new) and
 //! "work.promise.add" (its errors), and the day inbox: "day.accept",
 //! "day.dismiss", "day.answer", "day.reopen", "day.suggest",
@@ -423,6 +423,143 @@ fn day_loop_matches_python() {
 }
 
 #[test]
+fn day_loop_shutdown_matches_python() {
+    strict(NOW);
+    let services = Setup {
+        id: "services",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/loops.json",
+                r#"{"loops":[
+                {"kind":"watch","id":"day-loop","day":"2026-11-20","started":"2026-11-20T08:30","step":"","stopped":""},
+                {"kind":"live-feed","id":"live-feed","day":"2026-11-20","started":"2026-11-20T08:31","step":"","stopped":""},
+                {"kind":"day-watcher","id":"day-watcher","day":"2026-11-20","started":"2026-11-20T08:32","step":"","stopped":""},
+                {"kind":"monitor","id":"other","day":"2026-11-20","started":"2026-11-20T08:33","step":"/check","stopped":""}
+            ]}"#,
+            ),
+            (
+                "work/live/state.json",
+                r#"{"running":true,"cycles":7,"cursors":{"chat":"cursor"}}"#,
+            ),
+            ("day/watch.json", r#"{"state":"on","reloads":4}"#),
+            (
+                "work/sessions.json",
+                r#"{"claims":[],"sessions":[{"id":"agent1","project":"demo","day":"2026-11-20","started":"2026-11-20T08:00:00+00:00","ended":""}]}"#,
+            ),
+        ],
+    };
+    for setup in [&PLAIN, &LOOPS, &services] {
+        let home = prepare_setup(setup);
+        for args in [
+            &["day", "loop", "end"][..],
+            &["day", "loop", "end", "--json"],
+        ] {
+            assert_same(&home, args, true, "day.loop");
+        }
+    }
+}
+
+#[test]
+fn day_loop_active_watcher_refuses_before_marking_stopped() {
+    strict(NOW);
+    const ACTIVE: &str = r#"{"loops":[{"kind":"day-watcher","id":"day-watcher","day":"2026-11-20","started":"2026-11-20T08:30","step":"","stopped":""}]}"#;
+    let home = prepare_setup(&Setup {
+        id: "active",
+        cli: &[],
+        files: &[(".plaintext", ""), ("day/loops.json", ACTIVE)],
+    });
+    let holder = std::fs::File::create(home.data.join("day/watch.lock")).unwrap();
+    holder.lock().unwrap();
+    let got = observe_current(&home, &["day", "loop", "end"], &Side::Native);
+    assert_eq!(got.code, Some(64));
+    assert!(got.events.is_empty() && got.stdout.is_empty());
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("day/loops.json")).unwrap(),
+        ACTIVE
+    );
+    assert!(!home.data.join("day/watch.json").exists());
+}
+
+#[test]
+fn day_loop_catch_up_checks_the_five_minute_boundary() {
+    strict(NOW);
+    let boundary = Setup {
+        id: "boundary",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/loops.json", r#"{"next_at":"2026-11-20T08:55"}"#),
+        ],
+    };
+    let ended = Setup {
+        id: "ended",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/loops.json",
+                r#"{"next_at":"2026-11-20T08:00","ended":"2026-11-20T08:50"}"#,
+            ),
+        ],
+    };
+    let held = Setup {
+        id: "held",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"wrap_control":{"at":"08:00","hold":true}}"#,
+            ),
+        ],
+    };
+    for setup in [&PLAIN, &LOOPS, &boundary, &ended, &held] {
+        let home = prepare_setup(setup);
+        for args in [
+            &["day", "loop", "catch-up"][..],
+            &["day", "loop", "catch-up", "--json"],
+        ] {
+            assert_same(&home, args, true, "day.loop");
+        }
+    }
+    let late = prepare_setup(&Setup {
+        id: "late",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/loops.json", r#"{"next_at":"2026-11-20T08:54:59"}"#),
+        ],
+    });
+    assert_refused(&late, &["day", "loop", "catch-up"], "day.loop");
+    assert!(!late.data.join("day/.loops.json.lock").exists());
+}
+
+#[test]
+fn day_loop_busy_pass_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&PLAIN);
+    for args in [
+        &["day", "loop", "pass"][..],
+        &["day", "loop", "pass", "--json"],
+    ] {
+        let busy = |side| {
+            restore(&home);
+            let _holder = careerbrew_workexec::watch::try_pass_lock(&home.data)
+                .unwrap()
+                .unwrap();
+            observe_current(&home, args, &side)
+        };
+        let expected = busy(Side::Python);
+        assert_eq!(expected.code, Some(0));
+        assert!(expected.stdout.contains("skipped"));
+        assert_eq!(busy(Side::Native), expected);
+        assert_eq!(busy(Side::Console), expected);
+    }
+}
+
+#[test]
 fn day_loop_refuses_what_it_cannot_match() {
     strict(NOW);
     let home = prepare_setup(&PLAIN);
@@ -437,9 +574,6 @@ fn day_loop_refuses_what_it_cannot_match() {
             got.stdout.is_empty() && got.events.is_empty(),
             "day.loop: {args:?}"
         );
-    }
-    for action in ["end", "catch-up"] {
-        refuses(&home, &["day", "loop", action], "day.loop");
     }
     // An id or step whose Python repr this handler does not spell.
     refuses(
