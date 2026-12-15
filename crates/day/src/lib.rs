@@ -6,6 +6,7 @@
 //! Sent-Tomorrow promise writes go through the typed `PromiseRecorder` seam.
 
 pub mod difflib;
+pub mod done_elsewhere;
 pub mod handoff;
 pub mod pm_checks;
 pub mod pm_learn;
