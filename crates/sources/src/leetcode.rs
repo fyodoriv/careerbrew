@@ -6,9 +6,10 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 const URL: &str = "https://leetcode.com/graphql";
-const RECENT:&str="query recentAc($username: String!, $limit: Int!) { recentAcSubmissionList(username: $username, limit: $limit) { titleSlug } }";
-const SOLVED:&str="query solved($skip: Int!) { questionList(categorySlug: \"\", limit: 500, skip: $skip, filters: {status: AC}) { totalNum data { titleSlug } } }";
-const PROFILE:&str="query($u:String!){matchedUser(username:$u){submitStatsGlobal{acSubmissionNum{difficulty count}}}}";
+const USER_AGENT: &str = "careerbrew/0.2 (personal study sync)";
+const RECENT: &str = "query recentAc($username: String!, $limit: Int!) { recentAcSubmissionList(username: $username, limit: $limit) { titleSlug } }";
+const SOLVED: &str = "query solved($skip: Int!) { questionList(categorySlug: \"\", limit: 500, skip: $skip, filters: {status: AC}) { totalNum data { titleSlug } } }";
+const PROFILE: &str = "query($u:String!){matchedUser(username:$u){submitStatsGlobal{acSubmissionNum{difficulty count}}}}";
 
 pub struct Profile {
     pub slugs: Vec<String>,
@@ -39,10 +40,7 @@ fn collect(
     }
     let public = [
         ("Referer", "https://leetcode.com".into()),
-        (
-            "User-Agent",
-            "careerbrew/0.2 (personal study sync; github.com/fyodoriv)".into(),
-        ),
+        ("User-Agent", USER_AGENT.into()),
     ];
     let recent = fetch(
         &public,
@@ -53,7 +51,7 @@ fn collect(
         let mut cookie = format!("LEETCODE_SESSION={session}");
         let mut headers = vec![
             ("Referer", "https://leetcode.com/problemset/".into()),
-            ("User-Agent", "careerbrew/0.2 (personal study sync)".into()),
+            ("User-Agent", USER_AGENT.into()),
         ];
         if !csrf.is_empty() {
             cookie.push_str(&format!("; csrftoken={csrf}"));
@@ -120,16 +118,25 @@ mod tests {
     fn public_and_authenticated_pages_stay_separate() {
         for session in ["", "synthetic"] {
             let mut calls = 0;
-            let profile=collect("sample",session,"placeholder",|headers,body|{
-let private=body["query"]==SOLVED;
-assert_eq!(headers.iter().any(|(name,_)|*name=="Cookie"),private);
-assert_eq!(headers.iter().any(|(name,_)|*name=="x-csrftoken"),private);
-calls+=1;
-if private{
-assert_eq!(body["variables"]["skip"],(calls-2)*500);
-Ok(json!({"data":{"questionList":{"totalNum":501,"data":[{"titleSlug":"second"}]}}}))
-}else{Ok(json!({"data":{"recentAcSubmissionList":[{"titleSlug":"first"},{"titleSlug":"first"}]}}))}
-}).unwrap();
+            let profile = collect("sample", session, "placeholder", |headers, body| {
+                let private = body["query"] == SOLVED;
+                let has = |key| headers.iter().any(|(name, _)| *name == key);
+                assert_eq!(has("Cookie"), private);
+                assert_eq!(has("x-csrftoken"), private);
+                assert!(headers.iter().any(|(name, value)| {
+                    *name == "User-Agent" && value == "careerbrew/0.2 (personal study sync)"
+                }));
+                calls += 1;
+                if private {
+                    assert_eq!(body["variables"]["skip"], (calls - 2) * 500);
+                    let page = json!({"totalNum":501, "data":[{"titleSlug":"second"}]});
+                    Ok(json!({"data":{"questionList":page}}))
+                } else {
+                    let first = json!({"titleSlug":"first"});
+                    Ok(json!({"data":{"recentAcSubmissionList":[first,first]}}))
+                }
+            })
+            .unwrap();
             if session.is_empty() {
                 assert_eq!(calls, 1);
                 assert_eq!(profile.slugs, ["first"])
@@ -143,7 +150,11 @@ Ok(json!({"data":{"questionList":{"totalNum":501,"data":[{"titleSlug":"second"}]
     fn validate_before_network_and_keep_unreachable_distinct_from_empty() {
         assert!(collect("bad name", "", "", |_, _| panic!()).is_err());
         assert!(collect("sample", "", "", |_, _| Err(SourceError::http(503))).is_err());
-        let profile=collect("sample","","",|_,_|Ok(json!({"data":{"matchedUser":{"submitStatsGlobal":{"acSubmissionNum":[{"difficulty":"All","count":7}]}}}}))).unwrap();
+        let profile = collect("sample", "", "", |_, _| {
+            let stats = json!({"acSubmissionNum":[{"difficulty":"All","count":7}]});
+            Ok(json!({"data":{"matchedUser":{"submitStatsGlobal":stats}}}))
+        })
+        .unwrap();
         assert_eq!(profile.total, Some(7));
         assert!(profile.slugs.is_empty());
     }

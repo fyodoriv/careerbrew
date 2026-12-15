@@ -3561,6 +3561,7 @@ records. This does not retire Python or change the route list.
   Python teaching harness and sends the submitted code over stdin. It
   uses the teacher's existing attempt store and mistake tracking.
   The profile adapter reads recent solves and optional solved pages.
+  Both requests identify the client by app name and version only.
   The session is scoped to the invocation. Only the solved-list request
   to the fixed HTTPS origin gets the session. The tests use fixtures.
   The normal reference and card gates run Rust. The released CLI keeps
