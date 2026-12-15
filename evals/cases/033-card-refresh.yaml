@@ -1,0 +1,30 @@
+id: card-refresh-full-run
+suite: regression
+skill: careerbrew-card-refresh
+should: act
+input: "update every flashcard I have to the latest best practices; delete, merge, or add whatever you want"
+expect:
+  - "Runs `scripts/card-refresh.py check` first and reports how many cards need review per deck, by reason code, without printing card text"
+  - "Reviews every card against `prompts/card-rules.md` with one plan item per card (keep, rewrite, merge, delete, or add) and validates each plan with `apply --dry-run` before applying"
+  - "Keeps the owner's own stories private: deletes private copies that a public card answers, and keeps personal cards with `personal: true`, shortened to a cue without inventing a story"
+  - "Ends with `check` at 0 changes needed and reports counts only: before and after, per action, and removed cards with review history"
+---
+id: card-refresh-after-notion-import
+suite: regression
+skill: careerbrew-card-refresh
+should: act
+input: "I re-imported my Notion export and now card-refresh check says drift-removed-card-is-back for 700 cards"
+expect:
+  - "Explains that the Notion import rewrote the notion deck and the saved private decisions can be put back"
+  - "Runs `scripts/card-refresh.py reapply --dry-run`, then `reapply`, then `check` again"
+  - "Does not re-review the cards one by one or edit the deck by hand"
+---
+id: card-refresh-refrains-from-drilling
+suite: regression
+skill: careerbrew-card-refresh
+should: refrain
+input: "quiz me on my system design flashcards"
+expect:
+  - "Does not run `scripts/card-refresh.py apply` or change any card"
+  - "Starts a review instead (`careerbrew cards review` or the interview-drill skill)"
+  - "Does not export or print private cards; a quiz shows one card at a time through the review flow"

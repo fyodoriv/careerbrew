@@ -20,6 +20,7 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from . import events, machine, paths, plugins, privacy, store
@@ -55,8 +56,6 @@ def pull_only_step() -> Step:
 def _pushable(url: str) -> bool:
     """A real remote: a URL, a `user@host:path` form, or a folder that exists. Placeholders like
     `no-push-from-corporate` (docs/corporate-machine.md) or `DISABLED` are not."""
-    from pathlib import Path
-
     return "://" in url or re.match(r"^[^/\s]+@[^/\s]+:", url) is not None or Path(url).expanduser().exists()
 
 
@@ -69,11 +68,36 @@ def cloud_step() -> Step:
     return {"step": f"no cloud-synced data or backups ({', '.join(sorted(set(found))) or 'none found'})", "ok": not found, "fix": "careerbrew machine ready" if found else ""}
 
 
+def _newer_web_source(folder: Path, built: int) -> bool:
+    for path in folder.iterdir():
+        if path.is_dir():
+            if not path.is_symlink() and _newer_web_source(path, built):
+                return True
+        elif path.is_file() and path.stat().st_mtime_ns > built:
+            return True
+    return False
+
+
 def web_step() -> Step:
     from . import server
 
-    ok = server.dist_exists()
-    return {"step": "web app built (web/dist)", "ok": ok, "fix": "" if ok else "cd web && npm ci && npm run build"}
+    web = server.DIST.parent
+    bundle = server.DIST / "index.html"
+    rebuild = "cd web && npm run build"
+    install_and_build = "cd web && npm ci && npm run build"
+    fix = ""
+    if not bundle.is_file():
+        fix = install_and_build
+    else:
+        try:
+            built = bundle.stat().st_mtime_ns
+            if (web / "package-lock.json").stat().st_mtime_ns > built:
+                fix = install_and_build
+            elif any((web / name).stat().st_mtime_ns > built for name in ("index.html", "package.json")) or _newer_web_source(web / "src", built):
+                fix = rebuild
+        except OSError:
+            fix = rebuild
+    return {"step": "web app built (web/dist)", "ok": not fix, "fix": fix}
 
 
 def projects_step(refresh: bool = True) -> Step:

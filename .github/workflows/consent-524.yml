@@ -1,0 +1,59 @@
+name: Consent mutation evidence
+on:
+  push:
+    branches: ["*/sprint-524"]
+permissions:
+  contents: read
+jobs:
+  consent:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      CAREERBREW_POSTHOG_KEY: ""
+      OLLAMA_NO_CLOUD: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+          python-version: "3.12.16"
+      - run: uv sync --locked
+      - name: Load the configured model on the runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --retry 3 -fsSL -o ollama.tar.zst https://github.com/ollama/ollama/releases/download/v0.40.22/ollama-linux-amd64.tar.zst
+          echo '6145ff43ff5238ad5ff4ddec271f45ab87e6f068dd6be8c288b95417e78c4bc2  ollama.tar.zst' | sha256sum -c -
+          tar --zstd -xf ollama.tar.zst
+          bin/ollama serve > server.log 2>&1 &
+          trap 'kill "$!"' EXIT
+          timeout 60 bash -c 'until bin/ollama list >/dev/null 2>&1; do sleep 2; done'
+          cd "$GITHUB_WORKSPACE"
+          model=$(uv run python -c 'from careerbrew.judge import Judge; print(Judge.from_config().judge_route.model)')
+          timeout 900 "$RUNNER_TEMP/bin/ollama" pull "$model" > "$RUNNER_TEMP/pull.log" 2>&1
+          EVALS_LLM=1 CAREERBREW_HOME="$RUNNER_TEMP/synthetic" uv run python -u - <<'PY'
+          import os, runpy, tempfile
+          from pathlib import Path
+          from careerbrew import judge
+          cases = runpy.run_path("evals/run.py")["load_cases"]()
+          [case] = [c for c in cases if c["id"] == "careerbrew-telemetry-consent"]
+          path = Path("commands/careerbrew.md")
+          original = path.read_text()
+          mutant = "".join(s for s in original.splitlines(True) if not s.startswith("Usage counts:"))
+          assert original.count("Usage counts:") == 1 and mutant != original
+          try:
+              for n in range(3):
+                  for side, text in [("current", original), ("mutant", mutant)]:
+                      path.write_text(text)
+                      with tempfile.TemporaryDirectory() as cache:
+                          j = judge.Judge.from_config(cache=Path(cache))
+                          assert j.answer_route.provider == j.judge_route.provider == "ollama"
+                          verdicts = j.grade(case, j.answer(case))
+                          assert len(verdicts) == 4 and j.calls == 5
+                          print(n+1, side, judge.case_verdict(verdicts), [v.verdict for v in verdicts])
+          finally:
+              path.write_text(original)
+          PY
