@@ -26,6 +26,7 @@ import argparse
 import contextvars
 import io
 import json
+import shlex
 import sys
 import threading
 from pathlib import Path
@@ -84,6 +85,10 @@ CONFIRM = {
     "indie.measure": "runs the bet's measure command on this machine (unless you pass a value)",
     "day.question.recheck": "runs each open question's recheck command on this machine (a plugin's only with --allow-exec) and closes the ones it finds closed",
 }
+# An argument that passes its words on to another program (argparse.REMAINDER): its values may start with
+# "-", since they are that program's own flags and always follow the "--" that ends careerbrew's options,
+# and one typed string splits like a shell line (`--file u.txt`). Issue #698.
+PASS_THROUGH = {("ops.run", "args")}
 # Actions whose CLI asks for --yes: the confirm above is the owner's yes, so a web run passes it on.
 YES_FROM_CONFIRM = {"day.send", "web.rotate-token", "day.accept-all", "day.dismiss-all", "work.project.remove", "day.start", "work.promise.accept", "work.project.rules-set", "data.decrypt", "indie.decide"}
 # What an agent must do differently, shown in `careerbrew actions` (issue #46).
@@ -197,8 +202,8 @@ def _arg(a: argparse.Action) -> dict[str, Any] | None:
         "flag": flag,
         "kind": kind,
         "choices": [str(c) for c in a.choices] if a.choices else None,
-        "required": (not a.option_strings and a.nargs not in ("?", "*")) or bool(a.required),
-        "many": a.nargs in ("*", "+") or isinstance(a, argparse._AppendAction),
+        "required": (not a.option_strings and a.nargs not in ("?", "*", argparse.REMAINDER)) or bool(a.required),
+        "many": a.nargs in ("*", "+", argparse.REMAINDER) or isinstance(a, argparse._AppendAction),
         "help": a.help or "",
         "default": None if a.default in (None, argparse.SUPPRESS, False) else a.default,
     }
@@ -277,6 +282,12 @@ def argv_for(action: dict[str, Any], values: dict[str, Any]) -> list[str]:
         if isinstance(v, list) and not a["many"]:
             raise ActionError(f"{a['name']} takes one value")
         items = v if isinstance(v, list) else [v]
+        if (action["name"], a["name"]) in PASS_THROUGH:
+            try:
+                positional += [w for x in items for w in shlex.split(str(x))]
+            except ValueError as e:
+                raise ActionError(f"{a['name']}: {e}") from None
+            continue
         if a["choices"] and any(str(x) not in a["choices"] for x in items):
             raise ActionError(f"{a['name']} must be one of {a['choices']}")
         if a["kind"] in ("int", "number"):

@@ -81,6 +81,28 @@ def test_every_action_has_its_help_and_a_route_line():
     assert reg["notes"]["agent_notes"] == actions.AGENT_NOTES
 
 
+def _left_native(routes_text: str, kept_text: str) -> set[str]:
+    """Kept native names whose route is no longer native (retirement needs evidence)."""
+    routes = _gen().read_routes(routes_text)
+    native = {name for name, route in routes.items() if route == "native"}
+    return set(kept_text.splitlines()) - native
+
+
+def test_no_native_route_leaves_without_retirement_evidence():
+    gen = _gen()
+    kept = (ROOT / "tests/fixtures/frozen-native-routes.txt").read_text(encoding="utf-8")
+    left = _left_native(gen.ROUTES.read_text(encoding="utf-8"), kept)
+    assert not left, f"{sorted(left)} left the native set: remove a name from the fixture only with retirement evidence (docs/rust-migration.md, Ports resumed)"
+
+
+def test_a_new_native_route_passes_and_a_dropped_one_fails():
+    header = _gen().ROUTES_HEADER
+    kept = "actions\ninit\n"
+    assert _left_native(header + "actions native\ninit native\nnew.port native\n", kept) == set(), "a port adds a native route"
+    assert _left_native(header + "actions native\ninit python\n", kept) == {"init"}, "a route moved back to Python"
+    assert _left_native(header + "actions native\n", kept) == {"init"}, "a route removed from the file"
+
+
 def test_the_help_was_rendered_by_the_pinned_python_at_80_columns():
     meta = _committed()["meta"]
     pinned = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
