@@ -542,6 +542,12 @@ fn drill_next_matches_python() {
     assert_same(&empty, &["drill", "next"], true, "drill.next empty");
     assert_same(
         &empty,
+        &["drill", "next", "--item", "sd-staff-feed-1-worked"],
+        true,
+        "week one staff worked example",
+    );
+    assert_same(
+        &empty,
         &["drill", "next", "--json"],
         true,
         "drill.next empty json",

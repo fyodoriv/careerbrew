@@ -201,7 +201,8 @@ uv run careerbrew config set jobs_last_funnel 40,20,2,1  # synthetic counts: app
 uv run careerbrew jobs metric funnel --json  # current and baseline counts and pass rates for each stage
 uv run careerbrew jobs plan            # dates and hours from your saved switch strategy (or a 13-week starter plan with 1.5 h for interviews in weeks 6 to 10); before a start it is a preview that saves nothing; open Command center for each week’s tasks
 uv run careerbrew jobs log Acme target screen --date 2026-12-03   # an application stage; --date keeps a stage logged late in its own week
-uv run careerbrew jobs week            # hours, funnel and practice against your last search, with pivot lines; a saved job-switch plan sets the target
+uv run careerbrew jobs week            # compare nine metrics with their baselines, targets and pivot lines
+uv run careerbrew jobs week --json     # comparisons by metric, plus the lines that crossed
 uv run careerbrew jobs metric hours-per-offer   # one number; the last line is the number (for indie measure)
 uv run careerbrew career gain add --stage screen --tool careerbrew --how "..." --evidence <pointer> --spend-usd 80   # a career gain one of your tools led to
 uv run careerbrew career gain judge    # 3 blind judges: would it have happened in the same time without the tool?

@@ -186,7 +186,7 @@ def cmd_jobs_search_start(a: argparse.Namespace) -> int:
     from .jobs import search
 
     kept = a.date is None and search.settings()["started"] is not None
-    s = search.start(a.date, a.baseline_hours, a.baseline_weeks, a.hours_per_week)
+    s = search.start(a.date, a.baseline_hours, a.baseline_weeks, a.hours_per_week, a.baseline_funnel)
     head = f"search start kept {s['started']} (move it with --date)" if kept else f"search started {s['started']}"
     say(f"{head}: baseline {s['baseline_hours']:g} h over {s['baseline_weeks']:g} weeks; plan {s['hours_per_week']:g} h a week (cap {s['cap_hours_week']:g})")
     return 0
@@ -224,10 +224,12 @@ def cmd_jobs_metric(a: argparse.Namespace) -> int:
         return 0
     value, data = search.metric(a.name)
     if a.json:
-        result = {"metric": a.name, "value": value, "unit": search.METRICS[a.name][0], "baseline": data["baseline"], "change_pct": data["change_pct"].get(a.name), "started": data["started"]}
+        out = {"metric": a.name, "value": value, "unit": search.METRICS[a.name][0], "baseline": data["baseline"], "change_pct": data["change_pct"].get(a.name), "started": data["started"]}
+        if "comparisons" in data:
+            out["comparison"] = data["comparisons"][a.name]
         if a.name == "income-per-hour":
-            result.update(target=data["target"], pivot=data["pivot"])
-        print(json.dumps(result, sort_keys=True))
+            out.update(target=data["target"], pivot=data["pivot"])
+        print(json.dumps(out, sort_keys=True))
         return 0
     unit, what = search.METRICS[a.name]
     change = data["change_pct"].get(a.name)
@@ -257,8 +259,8 @@ def cmd_jobs_week(a: argparse.Namespace) -> int:
         print(json.dumps(data, indent=1, sort_keys=True, default=str))
         return 0
     step = run_say()
-    for name, value in data["values"].items():
-        step(f"{name:<18} {value:g}")
+    for name in data["values"]:
+        step(search.comparison_text(name, data))
     report.finish(runs.search_week(data), say)
     return 0
 
@@ -292,9 +294,16 @@ def _print_item(it: dict[str, Any]) -> None:
 
 
 def cmd_drill_next(a: argparse.Namespace) -> int:
-    plan = store.read_json(paths.sub("jobs", "strategy.json"), {}) or {}
-    focus = tutor.target_topics() + [s for s, _ in plan.get("skill_gaps", [])]
-    it = tutor.next_item(focus)
+    if a.item:
+        item = tutor.items().get(a.item)
+        if item is None:
+            say("unknown item (see `careerbrew drill list`)")
+            return 1
+        it = {**item, "mode": "learn"}
+    else:
+        plan = store.read_json(paths.sub("jobs", "strategy.json"), {}) or {}
+        focus = tutor.target_topics() + [s for s, _ in plan.get("skill_gaps", [])]
+        it = tutor.next_item(focus)
     if it is None:
         say("nothing due and no new items. Come back when reviews are due.")
         return 0
@@ -4767,6 +4776,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--baseline-hours", dest="baseline_hours", default=None, help="hours your last search took to an offer (default 234)")
     sp.add_argument("--baseline-weeks", dest="baseline_weeks", default=None, help="calendar weeks your last search took to an offer (default 39)")
     sp.add_argument("--hours-per-week", dest="hours_per_week", default=None, help="the planned pace, at most 8 (default 6)")
+    sp.add_argument("--baseline-funnel", help="last search counts as applied,screen,onsite,offer")
     sp = add(jobs, "hours", cmd_jobs_hours, "log job-search hours careerbrew did not time (cards and drills time themselves)")
     sp.add_argument("hours")
     sp.add_argument("--kind", default="other", choices=["apply", "referral", "research", "prep", "interview", "negotiate", "other"])
@@ -4919,7 +4929,9 @@ def build_parser() -> argparse.ArgumentParser:
     add(lb, "list", cmd_library_list, "list library pages")
     add(lb, "show", cmd_library_show, "print one page").add_argument("id")
     drill = sub.add_parser("drill", help="interview tutor").add_subparsers(dest="sub", required=True)
-    add(drill, "next", cmd_drill_next, "show the next item (due reviews first)").add_argument("--json", action="store_true")
+    sp = add(drill, "next", cmd_drill_next, "show the next item (due reviews first)")
+    sp.add_argument("--json", action="store_true")
+    sp.add_argument("--item", help="show the lesson and question for this specific item")
     sp = add(drill, "answer", cmd_drill_answer, "grade an attempt by rubric criteria met")
     sp.add_argument("item")
     sp.add_argument("--met", default="")
