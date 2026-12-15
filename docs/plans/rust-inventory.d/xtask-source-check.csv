@@ -1,0 +1,1 @@
+scripts/check-xtask-sources.py,port,rust-27,Preserve pre-commit detection of ignored xtask Rust sources and exact allowlist suggestions

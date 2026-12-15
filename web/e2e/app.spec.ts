@@ -122,6 +122,7 @@ test("Interviews: a company page shows its loop, AI policy, tips, and sources", 
   await expect(page.getByText(/AI tools:/)).toBeVisible();
   await page.getByText("Tips and traps").first().click();
   await expect(page.getByText(/^Tip:/).first()).toBeVisible();
+  await expect(page.getByText(/^Tip:/).first().getByRole("link").first()).toHaveAttribute("href", /^https?:/);
   await page.getByText(/^Sources \(\d+\)/).click();
   await expect(page.getByRole("link", { name: /Datadog/ }).first()).toBeVisible();
 });
@@ -154,6 +155,21 @@ test("Practice: recall, reveal, grade with keys, and the next card appears", asy
   await page.getByRole("button", { name: "Show answer (Space)" }).click();
   await page.getByRole("button", { name: "1 Again" }).click();
   await expect(page.getByRole("group", { name: "Reviewed today" })).toContainText("2");
+});
+
+test("Practice renders a UTC review on its Pacific day", async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, timezoneId: "America/Los_Angeles" });
+  try {
+    await page.goto(`/#token=${TOKEN}`);
+    await page.route("**/api/cards/*/review", (route) =>
+      route.fulfill({ json: { review: { due: `${addDays(TODAY, 1)}T01:31:00Z`, leech: false } } }));
+    await page.getByRole("link", { name: "Practice", exact: true }).click();
+    await page.getByRole("button", { name: "Show answer (Space)" }).click();
+    await page.getByRole("button", { name: "1 Again" }).click();
+    await expect(page.getByRole("status")).toContainText(`Next review ${shortDay(TODAY)}`);
+  } finally {
+    await page.close();
+  }
 });
 
 test("Library: pages are grouped, filterable, and open", async ({ page }) => {
@@ -511,7 +527,7 @@ test("Interviews: practice by voice records an answer, transcribes it locally, a
 test("cross-host help names the published skill and supported transcript hosts", async ({ page }) => {
   await page.route("**/api/interviews/Synthetic", (route) => route.fulfill({ json: { company: "Synthetic", known: false, loop: [], values: [], source_list: {} } }));
   await page.goto("/#/interviews/Synthetic");
-  await expect(page.getByText(/Add one with the careerbrew-browser-research skill/)).toBeVisible();
+  await expect(page.getByText(/Add one with the careerbrew-company-research skill/)).toBeVisible();
   await page.route("**/api/library", (route) => route.fulfill({ json: { pages: [] } }));
   await page.getByRole("link", { name: "Library", exact: true }).click();
   await expect(page.getByText("Nothing imported yet. Ask your agent to run the careerbrew-notion-import skill.")).toBeVisible();

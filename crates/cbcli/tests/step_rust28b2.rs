@@ -439,7 +439,7 @@ fn indie_home(id: &'static str, settings: &'static str) -> Home {
         std::fs::create_dir_all(root.join("apps/.hidden/.git")).unwrap();
         std::fs::write(
             root.join("apps/alpha/TASKS.md"),
-            "# Tasks\n\n## P0\n\n- [ ] blocked one\n  - **ID**: a-1\n  - **Blocked by**: a-0\n\n## P1\n\n- [ ] open one\n  - **ID**: a-2\n",
+            "# Tasks\n\n## P0\n\n- [ ] blocked one\n  - **ID**: a-1\n  - **Blocked by**: a-0\n\n## P1\n\n- [ ] open one\n  - **ID**: a-2\n- [ ] tagged one\n  - **ID**: a-3\n  - **Bet**: alpha\n",
         )
         .unwrap();
         std::fs::write(root.join("apps/tools/TASKS.md"), "- [ ] no id\n").unwrap();
@@ -1203,7 +1203,8 @@ fn work_collect_reads_command_sources_and_connectors() {
     no_python(&mut h);
     assert_same(&h, &["work", "collect"], true, "connectors file");
 
-    // A real connector needs HTTPS and a secret store: still Python's.
+    // A connector source runs natively since rust-29b (`step_rust29b.rs`):
+    // a Jira source with no token is Python's `KeyError`.
     let h = home(
         "rust28p-collect-jira",
         &[
@@ -1215,8 +1216,7 @@ fn work_collect_reads_command_sources_and_connectors() {
             ),
         ],
     );
-    let seen = observe(&h, &["work", "collect"], &Side::Native);
-    assert_eq!(seen.code, Some(64), "a connector source: {seen:?}");
+    assert_same(&h, &["work", "collect"], true, "a connector source");
 }
 
 /// rust-28p (#452): odd `gh` answers handled as Python handles them: line

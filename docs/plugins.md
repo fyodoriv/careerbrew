@@ -4,6 +4,13 @@ A plugin layers company content on top of careerbrew without putting it in this 
 
 Plugin source files and their Git checkout are plaintext. `plugin new --dir` refuses protected data-root folders before writing. Choose a folder outside the data root, such as the default `~/careerbrew-plugins/`.
 
+## Install a signed Git release
+
+Install a release with `careerbrew plugin add https://example.com/demo.git@v1 --signer ~/.config/git/allowed_signers`.
+Supply an OpenSSH allowed-signers file or a quoted SSH public key. Obtain it from the plugin publisher through a trusted channel. Use `--allow-exec` only when you trust the plugin's commands.
+
+Careerbrew checks the annotated tag's name and SSH signature before installing files. The private lock records the tag, its Git object ID, the trusted signer input and the signing key's SHA256 fingerprint. `careerbrew plugin list` shows the tag. `careerbrew plugin refresh` verifies it again and refuses a moved tag. Run `careerbrew plugin update demo v2` to select another signed release using the same trust settings.
+
 ## Shape
 
 ```yaml
@@ -43,6 +50,21 @@ policy:
   public_metrics: true             # false: every digit and number word is removed from the LinkedIn block and the proof pack; `plugin new` writes false on a corporate machine
   metrics_share: false             # forbid the opt-in weekly metrics file on this machine
 ```
+
+## Team settings file
+
+A plugin author can declare `team_settings: teams.yaml` in the manifest. The path must point to a regular file inside the plugin. Each team name maps to setting names and their proposed defaults.
+
+```yaml
+team-a:
+  work_start: "08:30"
+team-b:
+  work_start: "10:00"
+```
+
+Run `careerbrew settings team team-a` to select a unique team from the installed plugins. For supported workflow settings, core defaults apply first, followed by plugin defaults, the selected team, and personal overrides. Use `careerbrew config unset work_start` to return to the inherited value. A rejected selection preserves the previous team. If several plugins supply defaults, a base plugin applies before its extensions. Unrelated plugins apply in name order.
+
+Supported schedule keys are `work_start`, `work_end`, `work_days`, `work_wrap_minutes`, `standup_time`, `standup_days`, `standup_minutes`, `standup_tz`, and `standup_window`. Teams can also set `standup_me`, `standup_proof_minutes`, `ladder`, `target_level`, `project_priority`, `feed_ask_overdue_hours`, `notify_min_priority`, and `pm_report_title`. Other keys remain owner-controlled. For team-aware plugins these defaults are read at use time. An existing saved value keeps precedence. This includes ladder and level values written during initial setup or by an older plugin. Use `careerbrew config unset ladder` and `careerbrew config unset target_level` to inherit those values.
 
 ## Guarantees
 
@@ -156,6 +178,8 @@ agentbrew allows one team at a time and trusts its Agentfile. careerbrew allows 
 ## Work steps
 
 The owner can order a deployed command without giving a plugin access to a host command. For an empty setting, set `work_steps` to a JSON array, for example `careerbrew config set work_steps '[{"step":"/example-check","scope":["example-work"],"after":["/example-prep"]}]'`. `config set` replaces the whole list: read `careerbrew config` first and retain existing entries when adding or updating one. Comma-separated names still work. Plugin steps must be shipped under that plugin's `provides`; they never fall back to host commands. Every long-running step needs a `scope` or `uses` entry when it shares the plan with another long-running step.
+
+With a plugin installed, `careerbrew day check` checks the deployed work command and compares Agentfile steps with the plan. It checks home-relative paths in plugin instructions and step fields. A failed check holds new dispatch and still processes running-step timeouts. It exits nonzero on failure. The owner's terminal shows the missing names and paths. Restricted output shows counts and repair instructions. Move omitted Agentfile steps into the manifest's `work_steps` and refresh the plugin.
 
 A plugin adds `/work` steps under `work_steps:` (issue #257). A step is a name, or a mapping with `step:` and the fields below (issue #258). `careerbrew day run --json` shows `stages` as an earliest-start view. The runner uses `careerbrew day check --json` after each completion to start its `ready` steps without waiting for unrelated stage peers (issue #308). Each step's `ready_when` lists effective `after` dependencies, `scope_free`, `resources_free`, `runs_alone`, and `signin_required`; `why` explains safety waits. A dependency releases on done or blocked, never failed. The ready list is one safe batch: mark its steps running before the next dispatch check.
 
@@ -300,7 +324,11 @@ careerbrew work standup --talk talk.json --extra extra.json --proof proof.json
 
 Project priority is a core setting, not plugin content: a plugin skill ranks projects with `careerbrew work priority set <project> --rank <n> --match <glob>` (stored as `project_priority`), never with its own priority file. The PM update, the plan, and Next step read only that setting.
 
-After you edit a local plugin folder, run `careerbrew plugin refresh` to reinstall it. The folder path stays in the private lock. To set up a corporate laptop from scratch, follow [corporate-machine.md](corporate-machine.md).
+After you edit a local plugin folder, run `careerbrew plugin refresh` to reinstall it. The folder path stays in the private lock.
+
+The native refresh handles one local plugin when its installed copy matches the lock. It keeps the first install time and the previous execution permission. It reads the new plugin’s sensitive terms before printing the result. Git sources, dependencies, team settings, agent commands and edited installations use the existing Python refresh.
+
+To set up a corporate laptop from scratch, follow [corporate-machine.md](corporate-machine.md).
 
 A worked synthetic example lives in `tests/fixtures/plugin-acme/`.
 

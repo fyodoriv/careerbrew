@@ -13,10 +13,13 @@ Record: `<data root>/work/projects.yaml` (encrypted at rest like every data file
       parent: <name>           # the project this one belongs to
       links: [<name>]          # related projects
       proposed: [{kind, ref, title, parent, via}]  # sources research or the memory file found; the inbox asks (issue #147)
-      archived_at: ISO UTC     # set by `work project archive`: not watched, never stale (issue #172)
+      archived_at: ISO UTC     # set by `work project archive` or `deactivate`: not watched, never stale (issue #172)
+      status: active | inactive  # written on a status change (unset: active); inactive refuses session opens (issue #520)
+      status_reason: one line  # why the project is inactive ("archived" for `archive`); business data
+      status_since: YYYY-MM-DD # when the project entered its current status (unset status: archived_at or created_at)
       updates: [{at: ISO UTC, kind, text}]  # the last UPDATES_KEPT changes an agent saw, newest last (issue #172)
       kind: prep               # optional: it prepares the owner for an event; done only after its readiness gate (issue #276)
-      event_on: YYYY-MM-DD     # a prep project's event day: that day's plan starts with its open gates
+      event_on: YYYY-MM-DD     # optional local start time, e.g. 2026-11-03T09:00
       gates: {tool: ISO UTC, questions: ISO UTC, links: {ref: ISO UTC}}  # when the owner marked each gate (each link) done
       quizzes: [{at: ISO UTC, asked, missed}]     # content-free quiz results, newest last (QUIZZES_KEPT)
       promise: {event, to, due, made_at, steps, closed}  # kind promise: a promise the owner made (issue #268, promises.py)
@@ -228,6 +231,24 @@ def label(value: str, what: str, limit: int) -> str:
     return value
 
 
+def status_fields(p: dict[str, Any], *, business: bool = False) -> dict[str, str]:
+    """Project status for current and legacy records. A free-text reason requires business access."""
+    archived = str(p.get("archived_at") or "")[:10]
+    status = "inactive" if archived else str(p.get("status") or "active")
+    reason = str(p.get("status_reason") or ("archived" if archived else ""))
+    since = str(p.get("status_since") or (archived or str(p.get("created_at") or ""))[:10])[:10]
+    return {"status": status, "status_reason": reason if business or reason == "archived" else "", "status_since": since}
+
+
+def overlaps_inactive(name: str, parent: str) -> bool:
+    words = {w for w in name.split("-") if w}
+    parent = "" if parent == CLEAR else parent.strip()
+    return any(
+        record.get("kind") != "promise" and status_fields(record)["status"] == "inactive" and (bool(words.intersection(w for w in existing.split("-") if w)) or bool(parent and parent in (existing, record.get("parent"))))
+        for existing, record in _load().items()
+    )
+
+
 def new_record(stale_after: str | int = DEFAULT_STALE_DAYS) -> dict[str, Any]:
     return {"incarnation_id": uuid.uuid4().hex, "created_at": _now().isoformat(timespec="seconds"), "memory": "", "stale_after_days": parse_days(stale_after), "sources": [], "tasks": []}
 
@@ -307,7 +328,11 @@ def _set_prep(p: dict[str, Any], kind: str | None, event_on: str | None) -> None
     if event_on is not None:
         if event_on != CLEAR:
             try:
-                event_on = date.fromisoformat(event_on.strip()).isoformat()
+                day, sep, start = event_on.strip().partition("T")
+                event_on_day = date.fromisoformat(day).isoformat()
+                if sep and not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", start):
+                    raise ValueError
+                event_on = event_on_day + sep + start
             except ValueError:
                 raise ProjectError(f"the event day looks like 2026-11-03, not {event_on!r}") from None
         _put(p, "event_on", "" if event_on == CLEAR else event_on)
@@ -466,6 +491,8 @@ def normalize_sources() -> None:
 def add_source(name: str, kind: str, ref: str) -> dict[str, Any]:
     if kind not in KINDS:
         raise ProjectError(f"unknown source kind {kind}; use one of {', '.join(KINDS)}")
+    if kind == "repo" and "://" in ref and urllib.parse.urlsplit(ref.strip()).path.startswith("/pages/"):
+        kind = "url"
     ref = _source_ref(kind, ref)
     normalize_sources()
     projects = _load()
@@ -477,6 +504,41 @@ def add_source(name: str, kind: str, ref: str) -> dict[str, Any]:
     _save(projects)
     events.emit("work.project", status="ok", action="source")
     return p
+
+
+@_writes
+def remove_source(name: str, ref: str, kind: str | None = None) -> str:
+    """Keep one undo record per project until restored or replaced by another removal."""
+    projects = _load()
+    project = _get(projects, name)
+    sources = project["sources"]
+    matches = [s for s in sources if s["ref"] == ref and (kind is None or kind == s["kind"])]
+    if not matches:
+        raise ProjectError("no matching source; see work project show for the exact saved ref")
+    if len(matches) != 1:
+        raise ProjectError("multiple sources share this ref; use work project source <name> <kind> --remove <ref>")
+    source = matches[0]
+    token = uuid.uuid4().hex
+    project["removed_source"] = {"token": token, "index": sources.index(source), "source": source}
+    sources.remove(source)
+    _save(projects)
+    return token
+
+
+@_writes
+def restore_source(name: str, token: str) -> None:
+    projects = _load()
+    project = _get(projects, name)
+    saved = project.get("removed_source")
+    if not saved or saved["token"] != token:
+        raise ProjectError("this removal is no longer available to undo")
+    source = saved["source"]
+    sources = project["sources"]
+    if any(s["kind"] == source["kind"] and s["ref"] == source["ref"] for s in sources):
+        raise ProjectError("this source has already been added again")
+    sources.insert(saved["index"], source)
+    del project["removed_source"]
+    _save(projects)
 
 
 @_writes
@@ -620,7 +682,7 @@ def show(name: str) -> dict[str, Any]:
     return {"name": name, "memory": p.get("memory", ""), "stale_after_days": limit, "sources": rows, "proposed": p.get("proposed", []), "tasks": [open_ids[t] for t in p["tasks"] if t in open_ids], "prep": readiness(name, p), **related}
 
 
-def list_rows() -> list[dict[str, Any]]:
+def list_rows(*, business: bool = False) -> list[dict[str, Any]]:
     now = _now()
     local_day = calendar.now().date()
     out = []
@@ -640,6 +702,7 @@ def list_rows() -> list[dict[str, Any]]:
                 "parent": p.get("parent", ""),
                 "links": list(p.get("links") or []),
                 "archived": bool(p.get("archived_at")),
+                **status_fields(p, business=business),
                 "quiet_until": p.get("quiet_until", ""),
                 "quiet": _quiet_record(p, local_day),
                 "prep": readiness(name, p),
@@ -738,17 +801,30 @@ def stale_sources() -> list[dict[str, Any]]:
 
 
 @_writes
-def archive(name: str, on: bool = True, force: bool = False) -> None:
+def archive(name: str, on: bool = True, force: bool = False, *, reason: str = "archived", project_only: bool = False) -> None:
     """Archive a project: it leaves the watch list, the watcher's memory sync, and the stale sources. `on=False` watches it again.
 
     A prep project is done only when its readiness gate passes (issue #276): archiving one with open gates is refused,
     unless `force` (the event was cancelled)."""
     projects = _load()
-    r = readiness(name, _get(projects, name))
+    record = _get(projects, name)
+    if project_only and record.get("kind") == "promise":
+        raise ProjectError("use the promise commands to change a commitment")
+    if on:
+        reason = reason.strip()
+        if not reason or len(reason) > 500 or len(reason.splitlines()) != 1:
+            raise ProjectError("give a one-line reason of 1 to 500 characters")
+    r = readiness(name, record)
     if on and r and not r["ready"] and not force:
         todo = [g for g in r["gates"] if not g["done"]]
         raise ProjectError(f"{name} is not ready: {len(todo)} of {len(GATES)} gate(s) open ({', '.join(g['gate'] for g in todo)}); fix: {todo[0]['fix']} (the event was cancelled? archive it with --force)")
-    _put(_get(projects, name), "archived_at", _now().isoformat(timespec="seconds") if on else "")
+    stamp = _now().isoformat(timespec="seconds")
+    previous = status_fields(record)
+    _put(record, "archived_at", record.get("archived_at") or stamp if on else "")
+    if record.get("kind") != "promise":
+        status = "inactive" if on else "active"
+        since = previous["status_since"] if previous["status"] == status else ""
+        record.update(status=status, status_reason=reason if on else "", status_since=since or stamp[:10])
     if projects[name].get("kind") == "promise":  # archived is closed (done, unless it said how); opened again is open
         pr = projects[name].setdefault("promise", {})
         if on:
@@ -1038,6 +1114,7 @@ def watch_list(active: bool = False, business: bool = False) -> list[dict[str, A
                 "group": p.get("group", ""),
                 "parent": p.get("parent", ""),
                 "archived": bool(p.get("archived_at")),
+                **status_fields(p, business=business),
                 "quiet_until": p.get("quiet_until", ""),
                 "quiet": _quiet_record(p, local_day),
                 "stale_after_days": limit,
@@ -1137,15 +1214,18 @@ def quiz(name: str, asked: int, missed: int) -> dict[str, Any]:
 
 
 def gate_blocks(day: date, until: date | None = None) -> list[dict[str, Any]]:
-    """The open gates of each active prep project whose event is on `day` up to `until` (default: the day after):
-    those days' plans start with them (issue #276), so an early event still gets its gates the workday before.
+    """Open gates from `day` through `until` (default tomorrow).
+    The preceding workday always qualifies. The event day needs a known local start time.
     The reason names no ref."""
     out = []
     last = until or day + timedelta(days=1)
     for name, p in sorted(_load().items()):
         try:
-            on = date.fromisoformat(p.get("event_on") or "")
+            event_day, _, start = (p.get("event_on") or "").partition("T")
+            on = date.fromisoformat(event_day)
         except ValueError:
+            continue
+        if on == day and not start:
             continue
         when = "today" if on == day else "tomorrow" if on == day + timedelta(days=1) else f"on {on:%a %b} {on.day}"
         if p.get("archived_at") or not day <= on <= last or not (r := readiness(name, p)):
@@ -1153,5 +1233,8 @@ def gate_blocks(day: date, until: date | None = None) -> list[dict[str, Any]]:
         for g in r["gates"]:
             if not g["done"]:
                 reason = f"the event is {when} and this gate is open (see: careerbrew work project show {name})"
-                out.append({"id": f"gate:{name}:{g['gate']}", "title": f"Prep gate: {g['text']}", "minutes": GATE_MINUTES, "gate": True, "project": name, "reason": reason})
+                block = {"id": f"gate:{name}:{g['gate']}", "title": f"Prep gate: {g['text']}", "minutes": GATE_MINUTES, "gate": True, "project": name, "reason": reason}
+                if on == day:
+                    block["before"] = start
+                out.append(block)
     return out
