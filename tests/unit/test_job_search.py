@@ -394,3 +394,34 @@ def test_an_unusable_strategy_leaves_the_clock_and_previous_plan_alone():
         search.build_plan("2027-01-04")
     assert search.plan() == previous
     assert search.settings()["started"] == START
+
+
+# ---------- issues 765 and 830: the plan target's start, and the weekly funnel rows ----------
+
+
+def test_the_saved_plans_week_target_counts_from_the_plans_first_week():
+    """Issue 765: the search clock started 3 weeks before a 12-week plan; plan week 11 is not past the target."""
+    search.start("2026-12-14")
+    _switch_plan(12, 5, day="2026-12-20")  # rows start at START, so move them: week 1 is 2027-01-04
+    from careerbrew import paths
+
+    page = paths.data_root() / "out" / "reports" / "job-switch-2026-12-20.json"
+    body = json.loads(page.read_text(encoding="utf-8"))
+    for i, w in enumerate(body["weeks"]):
+        w["date"] = date.fromordinal(date(2027, 1, 4).toordinal() + 7 * i).isoformat()
+    page.write_text(json.dumps(body), encoding="utf-8")
+    got = search.compute(date(2027, 3, 15))  # search week 14, plan week 11
+    line = {x["id"]: x for x in got["lines"]}["past-target"]
+    assert len(got["weeks"]) == 14 and line["tripped"] is False, "plan week 11 of 12: the target is not missed"
+    assert line["from_week"] == 16, "the plan ends on Sunday 2027-03-28, the end of search week 15"
+    assert {x["id"]: x for x in search.compute(date(2027, 3, 29))["lines"]}["past-target"]["tripped"] is True, "the day after the plan's last week"
+
+
+def test_a_week_row_counts_only_the_stages_logged_that_week():
+    """Issue 830: applied in week 1, screen in week 3, rejected in week 4 is one application, counted in week 1 only."""
+    search.start(START)
+    _apps(("a", "applied", "2026-12-01T10:00:00+00:00"), ("a", "screen", "2026-12-15T10:00:00+00:00"), ("a", "rejected", "2026-12-22T10:00:00+00:00"))
+    got = search.compute(date(2026, 12, 27))
+    assert [w["applied"] for w in got["weeks"]] == [1, 0, 0, 0]
+    assert [w["screen"] for w in got["weeks"]] == [0, 0, 1, 0]
+    assert got["funnel"] == {"applied": 1, "screen": 1, "onsite": 0, "offer": 0}, "the whole search still counts the implied stages"
