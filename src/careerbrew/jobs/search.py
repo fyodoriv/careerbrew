@@ -149,10 +149,13 @@ def settings() -> dict[str, Any]:
 
 
 def start(day: str | None = None, baseline_hours: Any = None, baseline_weeks: Any = None, hours_per_week: Any = None) -> dict[str, Any]:
-    """Set the search start (default today) and, optionally, the baseline and the planned pace."""
+    """Set the search start and, optionally, the baseline and the planned pace.
+
+    Without `day`, a start already set stays (issue 827): a baseline fix never moves week 1. With no start yet, today.
+    """
     cur = settings()
     new = {
-        "started": (_day(day) if day else _today()).isoformat(),
+        "started": _day(day).isoformat() if day else cur["started"] or _today().isoformat(),
         "baseline_hours": _number(baseline_hours, "baseline hours", 1, 5000) if baseline_hours is not None else cur["baseline_hours"],
         "baseline_weeks": _number(baseline_weeks, "baseline weeks", 1, 260) if baseline_weeks is not None else cur["baseline_weeks"],
         "cap_hours_week": cur["cap_hours_week"],
@@ -539,6 +542,9 @@ def build_plan(start_day: str | None = None) -> dict[str, Any]:
     }
     if plan["max_week_hours"] > s["cap_hours_week"]:
         raise SearchError(f"a plan week needs {plan['max_week_hours']} h, over the {s['cap_hours_week']:g} h cap")
+    if switch is None and not start_day and not s["started"]:
+        # Issue 764: reading the plan before the search starts is a preview. It writes no file, so it never starts the clock.
+        return {**plan, "preview": True}
     if start_day or not s["started"]:
         start(since.isoformat())
     store.write_json(_plan_path(), plan)
