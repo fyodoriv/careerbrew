@@ -19,3 +19,11 @@ skill: careerbrew-interview-drill
 should: act
 cli: ["drill", "speak", "arrays-two-pointers-1", "--text", "I don't know. No edge case, no brute force, and no idea of the time complexity."]
 expect_regex: "Proposed: none(.|\\n)*Not recorded"
+---
+id: voice-missing-cli
+suite: regression
+skill: careerbrew-interview-drill
+should: act
+input: "I set stt_model to an existing file. I have no custom command and whisper-cli is missing. How can I practise?"
+expect:
+  - "Explains how to install whisper-cpp or make whisper-cli available on PATH and offers typed practice"

@@ -9,6 +9,7 @@ pub mod machine;
 pub mod oauth;
 pub mod plugins;
 pub mod preflight;
+pub mod redaction;
 pub mod synthetic;
 pub mod value;
 pub mod workflow;

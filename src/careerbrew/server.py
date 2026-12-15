@@ -120,8 +120,9 @@ def job_search() -> dict[str, Any]:
 def jobs() -> dict[str, Any]:
     """The season strategy (tiers from career-ops reports, docs/career-ops.md) and the Notion jobs board."""
     from . import notion_import
+    from .jobs import strategy
 
-    plan = store.read_json(paths.sub("jobs", "strategy.json"), {}) or {}
+    plan = strategy.current()
     board = [{k: j.get(k) for k in ("id", "company", "role", "stage", "want", "salary", "location", "remote", "url", "reason_no", "last_their_contact", "created")} for j in notion_import.jobs_board()]
     return {"strategy": plan, "board": board}
 
@@ -173,12 +174,12 @@ def _drill_voice(body: dict[str, Any]) -> dict[str, Any]:
 
 def drill_view() -> dict[str, Any]:
     """The next drill item for voice practice, its rubric, and whether local speech-to-text is set up."""
-    from .jobs import strategy
     from .tutor import engine, voice
 
-    it = engine.next_item(strategy.CORE_TOPICS)
-    rubric = engine.rubrics().get(it["rubric"], {}) if it else {}
-    return {"item": it, "criteria": [{"id": c["id"], "text": c["text"]} for c in rubric.get("criteria", [])], "stt": bool(voice.stt_command())}
+    it = engine.next_item(engine.target_topics())
+    criteria = engine.criteria(it) if it else []
+    stt = voice.available()
+    return {"item": it, "criteria": criteria, "stt": stt}
 
 
 def goals_view() -> dict[str, Any]:
@@ -254,7 +255,7 @@ def interview_detail(company: str) -> dict[str, Any]:
     src = interview.sources()
     ids = {i for s in info["loop"] for i in s.get("company_sources", []) + s.get("sources", [])} | set(info.get("sources", []))
     ids |= {i for p in info.get("ai_shared", []) for i in p.get("sources", [])}
-    # By title, then id: `ids` is a set, whose order changed with every server start (US-75 visual review).
+    ids.update(i for s in info["loop"] for kind in ("tips", "traps") for advice in s.get(kind, []) for i in advice.get("sources", []))
     info["source_list"] = {k: src[k] for k in sorted((i for i in ids if i in src), key=lambda i: (str(src[i].get("title", "")).casefold(), i))}
     info["stale"] = prep.stale_mark(info["company"])
     return info
@@ -292,7 +293,7 @@ def _ranked_first(rows: list[dict[str, Any]], rank: dict[str, int]) -> list[dict
 def work() -> dict[str, Any]:
     from .work import evidence, priorities, project_priority, projects, promo
 
-    s = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
+    s = config.workflow_settings()
     try:
         asm = promo.assess(s.get("ladder", "generic-swe"), s.get("target_level", "senior"))
         gaps = promo.gaps(asm)
@@ -314,6 +315,31 @@ def work() -> dict[str, Any]:
         "watched": projects.watch_list(active=True, business=True),
         "evidence": [{k: e.get(k) for k in ("id", "kind", "title", "at", "tags", "origin")} for e in ev],
     }
+
+
+def work_projects() -> dict[str, Any]:
+    """Every project once, grouped by status (issue #520): Active and Inactive, with why and since when for inactive ones."""
+    from .work import projects
+
+    rows = []
+    for row in projects.watch_list(active=False, business=True):
+        latest = row.get("latest_update") or {}
+        rows.append(
+            {
+                "name": row["name"],
+                "title": row.get("title", ""),
+                "group": row.get("group", ""),
+                "parent": row.get("parent", ""),
+                "status": row["status"],
+                "status_reason": row["status_reason"],
+                "status_since": row["status_since"],
+                "last_update": latest.get("at") or row.get("last_checked_at"),
+                "sources": len(row["sources"]),
+                "stale": row["stale"],
+                **({"prep": row["prep"]} if row.get("prep") else {}),
+            }
+        )
+    return {"projects": rows}
 
 
 def priority_view() -> dict[str, Any]:
@@ -608,6 +634,7 @@ CACHED_VIEWS = {
     "/api/week": "minute",
     "/api/daylog": "minute",
     "/api/work": "day",
+    "/api/work/projects": "day",
     "/api/priority": "minute",
     "/api/agents": "minute",
     "/api/jobs": "day",
@@ -815,6 +842,7 @@ def view(url: SplitResult, cache: ResponseCache | None = None) -> Any:
         "/api/jobs/search": job_search,
         "/api/interviews": interviews,
         "/api/work": work,
+        "/api/work/projects": work_projects,
         "/api/priority": priority_view,
         "/api/agents": agents_view,
         "/api/focus": focus,
@@ -1272,7 +1300,7 @@ def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(values, dict):
             raise ApiError(HTTPStatus.BAD_REQUEST, "send {values: {...}, confirm: true|false}")
         try:
-            return actions.run(unquote(path.split("/api/actions/", 1)[1]), values, confirm=bool(body.get("confirm")))
+            return actions.run(unquote(path.split("/api/actions/", 1)[1]), values, confirm=body.get("confirm", False))
         except actions.ActionError as exc:
             raise ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from None
     if path == "/api/timing":

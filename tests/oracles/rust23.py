@@ -275,7 +275,8 @@ def _routes_config(base: Path) -> dict[str, Any]:
     os.environ["RUST23_ACCOUNT"] = "acct-7"
     synth = [_route(r) for r in models.routes()]
     os.environ.pop("RUST23_ACCOUNT")
-    ws.models_yaml("judge: {route: local}\n")
+    ws.models_yaml("session_models: {' first ': ' synth-one ', ' ': ignored, empty: ' ', invalid: 7, 12: ignored}\n")
+    aliases = models.session_models()
     no_routes = [_route(r) for r in models.routes()]
     missing = ws.config / "models.yaml"
     missing.unlink()
@@ -285,7 +286,7 @@ def _routes_config(base: Path) -> dict[str, Any]:
     hosts = {}
     for url in ("http://LOCALHOST:1/v1", "http://127.0.0.1/v1", "http://[::1]/v1", "http://user@localhost:9/", "localhost:11434/v1", "", "http://localhost.example.invalid/v1", "https://127.0.0.2/v1"):
         hosts[url] = models._on_this_machine(models.Route("h", "p", "m", True, base_url=url))
-    return {"real_unset": real_unset, "real_set": real_set, "synthetic": synth, "no_routes": no_routes, "missing_file": missing_file, "nameless": nameless, "hosts": hosts}
+    return {"aliases": aliases, "real_unset": real_unset, "real_set": real_set, "synthetic": synth, "no_routes": no_routes, "missing_file": missing_file, "nameless": nameless, "hosts": hosts}
 
 
 def _allowed_names(sensitivity: str) -> Any:
@@ -677,8 +678,11 @@ def _voice_transcribe(base: Path) -> dict[str, Any]:
     out["no-engine-cmd"] = voice.stt_command()
     out["no-engine"] = _outcome(lambda: voice.transcribe(audio))
     _settings(ws, {"stt_model": "~/models/ggml base.bin"})
-    out["model-without-whisper"] = voice.stt_command()
+    out["model-without-whisper"] = _outcome(lambda: voice.transcribe(audio))
     ws.script("whisper-cli", f'/bin/echo "$@" > "{log}"\n/bin/echo "[00:00.000 --> 00:01.000]  whisper says hi"\n')
+    out["missing-model"] = _outcome(lambda: voice.transcribe(audio))
+    (ws.base / "home/models").mkdir(parents=True, exist_ok=True)
+    (ws.base / "home/models/ggml base.bin").write_bytes(b"synthetic")
     out["model-with-whisper"] = voice.stt_command()
     out["whisper-run"] = _outcome(lambda: voice.transcribe(audio))
     out["whisper-args"] = log.read_text(encoding="utf-8").replace(str(ws.base), "<ws>")

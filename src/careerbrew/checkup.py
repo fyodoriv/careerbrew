@@ -23,7 +23,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import events, machine, paths, plugins, privacy, store
+from . import config, events, machine, paths, plugins, privacy, store
 
 Step = dict[str, Any]
 
@@ -158,7 +158,7 @@ def collect_step() -> Step:
 def coverage_step() -> Step:
     from .work import promo
 
-    settings = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
+    settings = config.workflow_settings()
     try:
         asm = promo.assess(settings.get("ladder", "generic-swe"), settings.get("target_level", "senior"))
     except promo.LadderError as e:
