@@ -10,40 +10,51 @@ remote_policy:
 loop:
 - step: online-assessment
   notes: May include the Google Hiring Assessment (work-style) and a role-related coding exercise (official).
-  sources: &id001
+  sources:
   - google-google-careers-our-hiring-process
-  - google-google-careers-interview-tips
-  - interviewing-interviewing-io-google-inte
 - step: recruiter-screen
   notes: One or two short recruiter conversations that assess key skills and preferences such as location (official).
-  sources: *id001
+  sources:
+  - google-google-careers-our-hiring-process
 - step: take-home
   notes: Some roles ask for small project work before interviews, such as a case study or code sample (official).
-  sources: *id001
+  sources:
+  - google-google-careers-our-hiring-process
 - step: technical-phone-screen
   notes: 'Third-party: data structures and algorithms in a Google Doc, with syntactically correct code expected. A second screen may follow.'
-  sources: *id001
+  sources:
+  - interviewing-interviewing-io-google-inte
 - step: coding-onsite
   notes: 'A panel of structured interviews with clear rubrics, over video or in person. Third-party: usually 4-6 rounds, mostly coding.'
-  sources: *id001
+  sources:
+  - google-google-careers-our-hiring-process
+  - interviewing-interviewing-io-google-inte
 - step: system-design
   notes: 'Third-party: more system design and domain questions for experienced candidates.'
-  sources: *id001
+  sources:
+  - interviewing-interviewing-io-google-inte
 - step: behavioral
   notes: 'Official tips ask you to prepare leadership and past-experience examples. Third-party: behavioral rounds are optional.'
-  sources: *id001
+  sources:
+  - google-google-careers-interview-tips
+  - interviewing-interviewing-io-google-inte
 - step: team-match
   notes: 'Third-party: a hiring committee reviews your packet, then team matching; both you and the manager must opt in.'
-  sources: *id001
+  sources:
+  - interviewing-interviewing-io-google-inte
 company_tips:
 - text: AI tools are not permitted during Google interviews (official).
-  sources: *id001
+  sources:
+  - google-google-careers-interview-tips
 - text: Build a library of examples by cross-referencing your resume with the job description (official).
-  sources: *id001
+  sources:
+  - google-google-careers-interview-tips
 - text: Practice coding in a plain doc with no IDE (third-party).
-  sources: *id001
+  sources:
+  - interviewing-interviewing-io-google-inte
 - text: If you are not selected, Google typically asks you to wait at least a year before reapplying for the same type of role (official).
-  sources: *id001
+  sources:
+  - google-google-careers-our-hiring-process
 values_or_principles: []
 ai_policy:
   allowed: partial
@@ -53,4 +64,7 @@ ai_policy:
   checked: '2026-10-18'
   sources:
   - finance-yahoo-finance-business-insider-g
-sources: *id001
+sources:
+- google-google-careers-our-hiring-process
+- google-google-careers-interview-tips
+- interviewing-interviewing-io-google-inte

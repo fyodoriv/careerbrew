@@ -53,6 +53,27 @@ def _list(v: str) -> list[str]:
     return [x.strip() for x in v.split(",") if x.strip()]
 
 
+JOB_DRILL_AREAS = ("coding", "system-design", "behavioral")
+JOB_FUNNEL = ("applied", "screen", "onsite", "offer")
+
+
+def _weakest_first(raw: str) -> list[str]:
+    areas = _list(raw)
+    if any(area not in JOB_DRILL_AREAS for area in areas) or len(set(areas)) != len(areas):
+        raise ValueError("rank coding, system-design or behavioral once each, weakest first")
+    return areas
+
+
+def _last_funnel(raw: str) -> list[int]:
+    counts = raw.split(",")
+    if len(counts) != len(JOB_FUNNEL) or not all(re.fullmatch(r"[0-9]{1,9}", count.strip()) for count in counts):
+        raise ValueError("give four counts of up to nine digits: applied, screen, onsite, offer")
+    values = [int(count) for count in counts]
+    if values != sorted(values, reverse=True):
+        raise ValueError("each stage count must be at most the previous count")
+    return values
+
+
 def _email(v: str) -> str:
     if v and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", v):
         raise ValueError("use an email address, or empty")
@@ -191,6 +212,8 @@ SESSION_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 # key: (default, parser, help)
 DEFAULTS: dict[str, tuple[Any, Any, str]] = {
+    "jobs_weakest_first": ([], _weakest_first, "drill areas in priority order: coding, system-design, behavioral (comma-separated)"),
+    "jobs_last_funnel": ([], _last_funnel, "last search counts in order: applied, screen, onsite, offer (comma-separated)"),
     "ladder": ("generic-swe", _text, "promotion ladder id (a company plugin sets its own)"),
     "target_level": ("senior", _text, "the level you are working toward, a level of the ladder"),
     "work_start": ("09:00", _hhmm, "work day start, local time"),
@@ -253,6 +276,7 @@ DEFAULTS: dict[str, tuple[Any, Any, str]] = {
     "work_session_cap": (3, _int(1, 10), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
     "indie_roots": ("~/apps", lambda v: v, "folders that hold your own repos, comma-separated; `careerbrew indie scan` looks two levels deep (US-112)"),
     "indie_repos": ("", lambda v: v, "the repos that are your bets, comma-separated folder names (empty: every repo under indie_roots)"),
+    "indie_red_first": (False, _bool, "prefer an owned GitHub pull request with failing checks over the next indie task"),
     "indie_agent_time_command": ("", lambda v: v, "a command that prints JSON with `toolMs` for one repo; {project} is the bet and {days} the window (empty: hours come from the day's sessions)"),
     "indie_session_model": ("opus", _session_model, "the model each /indie bet session starts on: an alias from session_models in config/models.yaml (opus, sonnet, haiku, fable)"),
     "indie_session_effort": ("low", _choice(*SESSION_EFFORTS), "the reasoning effort each /indie bet session starts with: low, medium, high, xhigh, or max"),
