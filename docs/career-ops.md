@@ -191,14 +191,14 @@ Run these steps on the personal machine:
    files, and while the inbox holds postings its next action is "Evaluate N new
    postings", not another scan (the scan skips postings it has already seen).
    A scan that says `portals.yml not found` means step 5 did not finish.
-8. Start the search clock. Job-search prep starts in January 2027 (owner
-   answer). Set week 1 and the baseline:
+8. Start the search clock on the first day of prep or later. For a search
+   that began on 2027-01-04, set week 1 and the baseline:
    `uv run careerbrew jobs search-start --date 2027-01-04 --baseline-hours <h> --baseline-weeks <w>`.
    The baseline is your last search: the hours and calendar weeks it took to
    an offer. Without the two flags, careerbrew uses 234 h and 39 weeks. These
    defaults are an estimate of the owner's last search until the owner
    confirms them.
-9. Write the dated week plan: `uv run careerbrew jobs plan --start 2027-01-04`.
+9. Write the dated week plan with `uv run careerbrew jobs plan` (it uses the start from step 8).
 
 career-ops never submits an application. You send each one yourself: the
 next section shows how.
