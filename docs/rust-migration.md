@@ -4488,7 +4488,7 @@ start (the plan, the shell preflight, the sign-in probe and the morning
 handoff) and `--fix` still run in Python.
 
 **`day.start --update-only` refresh stamp (2026-12-13, #477).** A successful
-refresh writes the encrypted `work/update-success.json` (wall-clock time,
+refresh writes the encrypted `work/update-success.json` (Unix seconds from the shared calendar clock,
 checkout heads, and agent client roots) under an exclusive lock on the data
 root. Both Python and `rust28b_start.rs` skip fetches and repairs when the
 stamp is under 30 minutes old and every checkout is still clean and at the

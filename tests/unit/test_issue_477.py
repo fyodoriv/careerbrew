@@ -39,14 +39,13 @@ def test_recent_success_skips_fetch_and_repairs(refresh_calls):
 
 
 def test_skips_do_not_extend_the_window(refresh_calls, monkeypatch):
-    clock = [1000]
-    monkeypatch.setattr(self_update, "time", lambda: clock[0])
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-11-20T09:00:00+00:00")
     assert self_update.run()["ok"]
     refresh_calls.clear()
-    clock[0] += 1799
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-11-20T09:29:59+00:00")
     assert self_update.run()["skipped_minutes_ago"] == 29
     assert not refresh_calls
-    clock[0] += 1
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-11-20T09:30:00+00:00")
     assert self_update.run()["ok"]
     assert refresh_calls == ["fetch", "uv", "bash", "uv"]
 

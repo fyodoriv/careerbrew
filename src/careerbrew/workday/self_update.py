@@ -11,10 +11,9 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
-from time import time
 from typing import Any
 
-from .. import paths, store, vault
+from .. import calendar, paths, store, vault
 from ..agent_workflows import primary_agent_roots
 from . import start
 
@@ -66,7 +65,7 @@ def _recent_success(stamp: Path, own: str, clients: dict[str, str], found: list[
     if not isinstance(saved, dict) or saved.get("root") != own or saved.get("clients") != clients:
         return None
     at = saved.get("at")
-    now = time()
+    now = calendar.now_utc().timestamp()
     if type(at) is not int or not now - FRESH_SECONDS < at <= now:
         return None
     if saved.get("heads") and launcher_ready() and _clean_heads(found) == saved["heads"]:
@@ -140,5 +139,5 @@ def _run(stamp: Path, force: bool) -> dict[str, Any]:
     if out["ok"] and discovery_ok and all(r.get("after") for r in refresh):
         heads = _clean_heads(found)
         if heads and all(any(row.startswith("# branch.oid " + r["after"]) for row in heads[c["top"]].splitlines()) for c, r in zip(found, refresh, strict=True)):
-            store.write_json(stamp, {"at": int(time()), "root": own, "heads": heads, "clients": clients})
+            store.write_json(stamp, {"at": int(calendar.now_utc().timestamp()), "root": own, "heads": heads, "clients": clients})
     return out

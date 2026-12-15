@@ -17,7 +17,7 @@ use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 /// `start.NOT_TOUCHED`.
 pub(crate) const NOT_TOUCHED: &[&str] = &[
@@ -410,15 +410,12 @@ fn canon_pairs(value: Option<&Canon>) -> Option<Vec<(String, String)>> {
     Some(sorted_map(&out))
 }
 
-fn now_seconds() -> Option<i64> {
-    i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs()).ok()
-}
-
 /// `self_update._recent_success`: the age in whole minutes when the stamp
 /// matches this checkout set, the agent clients and the current clean heads.
 fn recent_success(
     store: &careerbrew_vault::store::Store<'_>,
     stamp: &Path,
+    now: i64,
     own: &str,
     clients: &[(String, String)],
     found: &[(String, Vec<String>)],
@@ -433,7 +430,6 @@ fn recent_success(
         return None;
     };
     let at: i64 = at.to_string().parse().ok()?;
-    let now = now_seconds()?;
     if !(now - FRESH_SECONDS < at && at <= now) {
         return None;
     }
@@ -448,6 +444,7 @@ fn recent_success(
 fn write_stamp(
     store: &careerbrew_vault::store::Store<'_>,
     stamp: &Path,
+    now: i64,
     own: &str,
     clients: &[(String, String)],
     found: &[(String, Vec<String>)],
@@ -469,9 +466,6 @@ fn write_stamp(
     {
         return true;
     }
-    let Some(now) = now_seconds() else {
-        return false;
-    };
     let map = |pairs: &[(String, String)]| {
         Canon::Map(
             sorted_map(pairs)
@@ -575,8 +569,9 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root_lock = File::open(&ctx.root).ok()?;
     root_lock.lock().ok()?;
     let stamp = ctx.root.join("work").join("update-success.json");
+    let now = || careerbrew_teacher::now_local(&ctx.root).timestamp();
     if !force {
-        if let Some(age) = recent_success(&store, &stamp, &own, &clients, &found) {
+        if let Some(age) = recent_success(&store, &stamp, now(), &own, &clients, &found) {
             let stdout = if json {
                 format!("{{\"ok\": true, \"updated\": false, \"changed_files\": [], \"refresh\": [], \"repairs\": [], \"skipped_minutes_ago\": {age}}}\n")
             } else {
@@ -663,7 +658,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
-    if ok && !write_stamp(&store, &stamp, &own, &clients, &found, &refresh) {
+    if ok && !write_stamp(&store, &stamp, now(), &own, &clients, &found, &refresh) {
         return None;
     }
 
