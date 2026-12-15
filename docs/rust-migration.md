@@ -3483,6 +3483,20 @@ records. This does not retire Python or change the route list.
     refused.
   - **Pivot:** a reference that cannot pass without changing its YAML file
     stays on Python, and its exercise moves to a later slice.
+- **Native references, slice 2 (#297, 2026-12-15).** At `b22bfec81`,
+  9 of 151 references run natively and 0 of 9 design exercises can run.
+  This component covers exercises 001–027 and every design exercise.
+  - **Hypothesis**: a new object per operation sequence and typed Rust
+    generators let the native runner validate 35 references without Python.
+  - **Measurement**: `cargo test -p careerbrew-exercises --test references`
+    on hosted CI. Use the original YAML tests, comparison modes and scale
+    sizes. Compare decisions, not raw CPU times.
+  - **Success**: 199/199 functional cases pass, 0 rejections in 10 fresh
+    batches with 8 workers and 2/2 slower controls rejected on growth.
+  - **Pivot**: 1 wrong verdict or sandbox violation blocks rollout.
+    Keep the existing gate and measure the full closure before dispatch.
+  - **Anchor**: Kalibera and Jones (2013), [Rigorous Benchmarking in
+    Reasonable Time](https://doi.org/10.1145/2464157.2464160).
 
 ### rust-23: Port local voice, model routes and judge adapters
 
