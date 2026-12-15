@@ -25,9 +25,8 @@
 //!   write (an unknown item, unknown criteria). A graded attempt writes
 //!   FSRS cards: py-fsrs takes a new card's id from the wall clock, fuzzes
 //!   review intervals and computes in f64, so those writes stay in Python.
-//! - `drill.speak`: only an unknown item, a missing answer, and audio with
-//!   no speech-to-text engine set. Speaking aloud, transcribing and grading
-//!   (a proposal since #770: it records nothing) stay in Python.
+//! - `drill.speak`: local audio and typed proposals use rust-23. Speaking
+//!   aloud stays in Python. Never retry a started speech process in Python.
 //! - `drill.session`: only a count of 0 or less, and a closed input (stdin
 //!   is `/dev/null`) while no item has a card or an attempt: the first
 //!   question prints, input ends, and nothing is recorded. Any answer read
@@ -42,6 +41,7 @@ use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_teacher::teacher;
 use careerbrew_vault::canon::Canon;
+use careerbrew_voice::voice;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -69,9 +69,12 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serve(name, args, ctx)))
-        .ok()
-        .flatten()
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serve(name, args, ctx))) {
+        Ok(result) => result,
+        // A child may already have processed the audio. Do not replay it.
+        Err(_) if name == "drill.speak" => ok("error: voice practice failed\n".into(), 1),
+        Err(_) => None,
+    }
 }
 
 fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -1262,31 +1265,31 @@ fn drill_answer(
     cli_error(ctx, vault, "drill.answer", "valueerror", &message)
 }
 
-/// `voice.stt_command()` is empty: no `stt_command` and no `stt_model`
-/// setting (with a model, `whisper-cli` on PATH decides; Python owns it).
-fn no_stt(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
+/// Resolve settings without creating a key or running a child on refusal.
+fn speech_command(vault: &careerbrew_vault::transfer::Context) -> Option<String> {
     let settings = vault
         .store()
         .read_yaml(&vault.root.join("settings.yaml"), Canon::Null, false)
         .ok()?;
     if falsy(&settings) {
-        return Some(());
+        return Some(String::new());
     }
     if !plain_map(&settings) {
         return None;
     }
-    for key in ["stt_command", "stt_model"] {
-        match get(&settings, key) {
-            None => {}
-            Some(Canon::Str(value)) if value.is_empty() => {}
-            Some(_) => return None,
-        }
+    let command = optional_text(&settings, "stt_command")?.unwrap_or_default();
+    if !command.is_empty() {
+        let argv = careerbrew_voice::shlex::split(&command).ok()?;
+        return (!argv.is_empty() && !command.contains('\0')).then_some(command);
     }
-    Some(())
+    let model = optional_text(&settings, "stt_model")?.unwrap_or_default();
+    if model.starts_with('~') && model != "~" && !model.starts_with("~/") {
+        return None;
+    }
+    Some(voice::whisper_command(&model))
 }
 
-/// `careerbrew drill speak`, for the cases that print an error and record
-/// nothing: an unknown item, audio with no engine, no answer.
+/// The existing teacher owns item lookup. The voice adapter only proposes a grade.
 fn drill_speak(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     let item_id = args.text("item")?;
     // `Path(a.audio) if a.audio else None`: an empty value is no audio.
@@ -1314,24 +1317,82 @@ fn drill_speak(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Op
     if args.flag("aloud") {
         return None;
     }
-    let error = if let Some(audio) = audio {
-        // `Path.expanduser` can raise on `~user`: Python owns that case.
-        if audio.starts_with('~') {
+    let mut stdout = format!("Question: {prompt}\n");
+    let seconds = args.int("seconds");
+    let engine = if let Some(path) = audio {
+        if path.starts_with('~') || path.starts_with("//") {
             return None;
         }
-        no_stt(vault)?;
-        "no local speech-to-text engine: install whisper.cpp and run `careerbrew config set stt_model <path to ggml model>`, or type your answer with --text"
+        Some((careerbrew_voice::pure_path(path), speech_command(vault)?))
     } else {
-        // `text and text.strip()`: only ASCII space reads the same way on
-        // both sides; any other answer is graded and recorded in Python.
-        let blank = answer.is_none_or(|a| a.chars().all(|ch| " \t\n\r\x0b\x0c".contains(ch)));
-        if !blank {
-            return None;
-        }
-        "give an answer: --audio <file> or --text <answer>"
+        None
     };
+    let rubric_id = text(item, "rubric")?;
+    let rubrics = drill_rubrics(&repo)?;
+    let (_, rubric) = rubrics.iter().find(|(id, _)| id == rubric_id)?;
+    let rows = rows_of(rubric, "criteria")?;
+    if rows.is_empty() {
+        return None;
+    }
+    for row in &rows {
+        text(row, "id")?;
+        text(row, "text")?;
+        if let Some(cues) = get(row, "cues") {
+            if !matches!(cues, Canon::List(list) if list.iter().all(|v| matches!(v, Canon::Str(_))))
+            {
+                return None;
+            }
+        }
+    }
+    let all: Vec<_> = rows
+        .iter()
+        .map(careerbrew_setup::value::from_canon)
+        .collect();
     tutor_dir(vault)?;
-    ok(format!("Question: {prompt}\nerror: {error}\n"), 1)
+    // From here a failure must be terminal. Exit 64 would run the engine twice.
+    let (said, source) = if let Some((path, cmd)) = engine {
+        match voice::transcribe_with(Path::new(&path), &cmd) {
+            Ok(said) => (said, "audio"),
+            Err(error) => {
+                let message = if error.class == "VoiceError" {
+                    &error.message
+                } else {
+                    "local speech-to-text failed"
+                };
+                return ok(format!("{stdout}error: {message}\n"), 1);
+            }
+        }
+    } else if let Some(typed) = answer.filter(|t| !careerbrew_policy::text::strip(t).is_empty()) {
+        (typed.to_owned(), "typed")
+    } else {
+        return ok(
+            format!("{stdout}error: give an answer: --audio <file> or --text <answer>\n"),
+            1,
+        );
+    };
+    let (out, fields) = voice::proposal(&all, item_id, said, source, seconds);
+    let fields = Canon::Map(
+        fields
+            .into_iter()
+            .map(|(k, v)| (Canon::Str(k.into()), v))
+            .collect(),
+    );
+    if careerbrew_vault::events::emit(
+        &vault.root,
+        std::env::var("CAREERBREW_EVENTS").ok().as_deref(),
+        "tutor.voice",
+        &fields,
+        &NowClock,
+    )
+    .is_err()
+    {
+        return ok(format!("{stdout}error: could not write voice event\n"), 1);
+    }
+    voice::print_proposal(&out, item_id, seconds, |line| {
+        stdout.push_str(line);
+        stdout.push('\n');
+    });
+    ok(stdout, 0)
 }
 
 /// True when stdin is `/dev/null`, so Python's `input()` reads end of file
