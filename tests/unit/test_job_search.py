@@ -466,8 +466,9 @@ def test_invalid_aggregate_funnel_leaves_the_saved_search_intact(bad):
     search.start(START, baseline_funnel="4,2,1,0")
     assert search.start(baseline_funnel="4,2,1,0")["started"] == START
     original = search.settings()
+    # A past date, so #563's future-start refusal does not answer first.
     with pytest.raises(search.SearchError, match="baseline funnel"):
-        search.start("2027-01-01", baseline_funnel=bad)
+        search.start("2026-12-01", baseline_funnel=bad)
     assert search.settings() == original
     assert search.start(START)["baseline_funnel"] == original["baseline_funnel"]
 
