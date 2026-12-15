@@ -144,3 +144,24 @@ Exercise 052 times the search on fresh balanced trees. Each timed batch uses up
 to two trees so setup fits the CPU budget. The timer excludes disposal of the previous batch. Once the largest search takes at
 least 1 ms of CPU time, its growth must meet the logarithmic limit. Other
 exercises use the default 50 ms floor unless they declare their own.
+
+### Drill grading checks
+
+We expect one review per confirmed voice grade, at least a day before a good
+drill repeats, and the same readiness in progress and history. The JSON rubric
+must support grading with spaced IDs. Run `uv run pytest tests/unit/test_drill_focus.py`
+in CI. Revisit the scheduler or topic selection on any failure.
+See the staff loop above and issues #771, #772, #774 and #775.
+
+Set `target_level` to `staff` or `principal` to include staff design,
+staff behavioral and project deep-dive in the drill rotation, progress
+and job-search gates. New history points use the target at grading time.
+Drills skip short learning steps. Flashcards keep them.
+`drill next --json` lists criterion IDs and text. Check a voice proposal
+before using `drill answer` once, for example with `--met "clarify, approach"`.
+The native tutor also skips short steps when grading a spoken answer.
+A hard first drill waits at least a day, even when a hard flashcard
+would return in minutes.
+
+The tutor comparison uses a named synthetic plugin. Its lock entry needs
+the plugin name so the settings lookup can resolve the target level.

@@ -658,7 +658,7 @@ fn drill_answer_matches_python() {
             "answer",
             "arrays-two-pointers-1",
             "--met",
-            "zz,clarify,aa,zz",
+            "zz, clarify, aa,zz",
         ],
         true,
         "drill.answer unknown criteria",

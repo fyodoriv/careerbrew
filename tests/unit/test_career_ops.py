@@ -608,7 +608,7 @@ def test_each_reachable_mode_opens_its_prompts(tmp_path, monkeypatch):
 
 
 def test_ops_action_metadata_matches_the_frozen_successor():
-    # The live catalog is checked against the newest successor (test_ops_run_args_reference_successor.py).
+    # The live catalog is checked against the newest successor (test_action_registry.py).
     fixtures = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
     current = json.loads((fixtures / "actions-reference-ops-install-v16.json").read_text())
     previous = json.loads((fixtures / "actions-reference-proof-store-v15.json").read_text())
