@@ -2,10 +2,9 @@
 //! results-of-the-day count (`day results`) and the promise list (`work
 //! promise list`).
 //!
-//! Wave 8 adds the paths that read no sent-day text: `day pm-sent` with no
-//! draft shown, `work promise outcomes` and `stats` when no record holds a
-//! sent-day observation or decision to check, and `work promise accept`
-//! without `--yes`.
+//! Promise outcomes and stats read committed observations under the
+//! sent-day and feed locks. Python handles stale decision resolutions,
+//! acceptance with --yes, and learning from a shown PM draft.
 //!
 //! All only read. They refuse (exit 64, Python runs it) when Python could
 //! show business text or redact (see `rust16::business_hidden`), when the
@@ -582,22 +581,36 @@ fn safe_day(value: Option<&Canon>) -> Option<String> {
     })
 }
 
-/// One `decision-needs-review` row whose decision day is not a safe day,
-/// so Python reads no sent text and offers no resolutions.
-struct Review {
+struct PromiseOutcome {
     promise: String,
+    id: String,
+    state: String,
+    due: String,
+    review: Option<Review>,
+}
+
+struct Review {
     prior_state: &'static str,
     current_state: String,
     prior_due: String,
     current_due: String,
 }
 
-/// `pm_promises.outcomes()` when it reads no sent-day text: every truthy
-/// decision has no safe day, and every observation either has no safe day
-/// or sits on an archived record. Anything else refuses: Python would take
-/// the sent-day and feed locks (creating lock files) and compare receipt
-/// revisions.
-fn outcomes_of(every: &[(String, Canon)]) -> Option<Vec<Review>> {
+/// One invocation shares one committed revision per source day. Never
+/// reuse a revision after the command returns, even in the same process.
+fn outcomes_of(root: &std::path::Path, every: &[(String, Canon)]) -> Option<Vec<PromiseOutcome>> {
+    use std::collections::btree_map::Entry;
+    let mut revisions = std::collections::BTreeMap::<String, String>::new();
+    let mut current = |day: &str| -> Option<String> {
+        let slot = revisions.entry(day.to_owned());
+        Some(match slot {
+            Entry::Occupied(entry) => entry.get().clone(),
+            Entry::Vacant(entry) => {
+                let revision = careerbrew_day::pm_learn::outcome_revision(root, day).ok()?;
+                entry.insert(revision).clone()
+            }
+        })
+    };
     let mut rows = Vec::new();
     for (name, row) in every {
         let Canon::Map(row) = row else {
@@ -610,10 +623,14 @@ fn outcomes_of(every: &[(String, Canon)]) -> Option<Vec<Review>> {
         let observed = map_or_empty(pget("pm_observation"))?;
         let decision = map_or_empty(pget("pm_decision"))?;
         let dget = |key: &str| lookup(decision, key).ok().flatten();
-        if !decision.is_empty() {
-            if !safe_day(dget("day"))?.is_empty() {
+        let decision_day = safe_day(dget("day"))?;
+        if !decision_day.is_empty() {
+            let revision = stored_text(dget("revision"))?;
+            if revision.is_empty() || current(&decision_day)? != revision {
+                // Python may offer keep, reopen or drop with a second promise.
                 return None;
             }
+        } else if !decision.is_empty() {
             let state = dget("state");
             let prior_state = if is_str(state, "done") {
                 "done"
@@ -630,24 +647,58 @@ fn outcomes_of(every: &[(String, Canon)]) -> Option<Vec<Review>> {
             } else {
                 "open".to_owned()
             };
-            rows.push(Review {
+            rows.push(PromiseOutcome {
                 promise: name.clone(),
-                prior_state,
-                current_state,
-                prior_due: if prior_state == "moved" {
-                    safe_day(dget("due"))?
-                } else {
-                    String::new()
-                },
-                current_due: safe_day(pget("due"))?,
+                id: String::new(),
+                state: "decision-needs-review".into(),
+                due: String::new(),
+                review: Some(Review {
+                    prior_state,
+                    current_state,
+                    prior_due: if prior_state == "moved" {
+                        safe_day(dget("due"))?
+                    } else {
+                        String::new()
+                    },
+                    current_due: safe_day(pget("due"))?,
+                }),
             });
             continue;
         }
         let oget = |key: &str| lookup(observed, key).ok().flatten();
-        if safe_day(oget("day"))?.is_empty() || truthy(get("archived_at"))? {
+        let day = safe_day(oget("day"))?;
+        if day.is_empty() || truthy(get("archived_at"))? {
             continue;
         }
-        return None;
+        let Some(Canon::Str(expected)) = oget("revision") else {
+            return None;
+        };
+        let revision = current(&day)?;
+        if revision.is_empty() || revision != *expected || is_str(dget("revision"), &revision) {
+            continue;
+        }
+        let (Some(Canon::Str(state)), Some(Canon::Str(due))) = (oget("state"), oget("due")) else {
+            return None;
+        };
+        let id = match state.as_str() {
+            "done" | "moved" => {
+                let digest = careerbrew_vault::helpers::digest(&[
+                    Canon::Str(name.clone()),
+                    get("promise")?.clone(),
+                ])
+                .ok()?;
+                format!("pm-outcome-{digest}")
+            }
+            "ambiguous" | "not-mentioned" => String::new(),
+            _ => return None,
+        };
+        rows.push(PromiseOutcome {
+            promise: name.clone(),
+            id,
+            state: state.clone(),
+            due: due.clone(),
+            review: None,
+        });
     }
     rows.sort_by(|a, b| a.promise.cmp(&b.promise));
     Some(rows)
@@ -658,7 +709,7 @@ fn outcomes_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let every = records(ctx.root.as_path())?;
-    let rows = outcomes_of(&every)?;
+    let rows = outcomes_of(&ctx.root, &every)?;
     let mut s = String::new();
     if args.flag("json") {
         s.push_str("{\"outcomes\": [");
@@ -666,9 +717,19 @@ fn outcomes_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             if i > 0 {
                 s.push_str(", ");
             }
-            s.push_str("{\"id\": \"\", \"promise\": ");
+            s.push_str("{\"id\": ");
+            crate::render::py_string(&r.id, &mut s);
+            s.push_str(", \"promise\": ");
             crate::render::py_string(&r.promise, &mut s);
-            s.push_str(", \"state\": \"decision-needs-review\", \"due\": \"\", \"prior_state\": ");
+            s.push_str(", \"state\": ");
+            crate::render::py_string(&r.state, &mut s);
+            s.push_str(", \"due\": ");
+            crate::render::py_string(&r.due, &mut s);
+            let Some(r) = &r.review else {
+                s.push('}');
+                continue;
+            };
+            s.push_str(", \"prior_state\": ");
             crate::render::py_string(r.prior_state, &mut s);
             s.push_str(", \"current_state\": ");
             crate::render::py_string(&r.current_state, &mut s);
@@ -683,7 +744,13 @@ fn outcomes_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     s.push_str(&format!("PM promise outcomes: {}\n", rows.len()));
     for r in &rows {
-        s.push_str(&format!("  {} decision-needs-review\n", r.promise));
+        s.push_str(&format!("  {} {}", r.promise, r.state));
+        if !r.id.is_empty() {
+            s.push(' ');
+            s.push_str(&r.id);
+        }
+        s.push('\n');
+        let Some(r) = &r.review else { continue };
         let due = |d: &str| {
             if d.is_empty() {
                 String::new()
@@ -795,10 +862,12 @@ fn stats_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let today = ordinal_of(&careerbrew_workday::today().to_string())?;
     let start = today - (days - 1);
     let every = records(root)?;
-    let invalid: Vec<String> = outcomes_of(&every)?
-        .into_iter()
-        .map(|r| r.promise)
+    let outcomes = outcomes_of(root, &every)?;
+    let states: std::collections::BTreeMap<_, _> = outcomes
+        .iter()
+        .map(|r| (&r.promise, r.state.as_str()))
         .collect();
+    let mut not_mentioned = 0;
     let (mut made, mut on_time, mut late, mut moved, mut dropped) = (0u64, 0u64, 0u64, 0u64, 0u64);
     let mut durations: Vec<i64> = Vec::new();
     for (name, row) in &every {
@@ -818,7 +887,11 @@ fn stats_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if !(start <= made_day && made_day <= today) || truthy(pget("pm_removed"))? {
             continue;
         }
-        let is_invalid = invalid.contains(name);
+        let state = states.get(name).copied();
+        let is_invalid = state == Some("decision-needs-review");
+        if state == Some("not-mentioned") {
+            not_mentioned += 1;
+        }
         made += 1;
         if truthy(pget("pm_moved"))? && !is_invalid {
             moved += 1;
@@ -828,10 +901,11 @@ fn stats_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             dropped += 1;
         }
         if is_str(pget("closed"), "done") && archived && !is_invalid {
-            // A truthy decision makes the record invalid (`outcomes_of`),
-            // so the decision branch never runs here.
+            let decision = map_or_empty(pget("pm_decision"))?;
             let kept = if truthy(pget("manual_kept_day"))? {
                 plain_day(stored_text(pget("manual_kept_day"))?)?
+            } else if is_str(lookup(decision, "state").ok()?, "done") {
+                plain_day(stored_text(lookup(decision, "day").ok()?)?)?
             } else {
                 stamp_day(stored_text(get("archived_at"))?, root)?
             };
@@ -871,7 +945,7 @@ fn stats_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ("kept_late", late),
         ("moved", moved),
         ("dropped", dropped),
-        ("not_mentioned", 0),
+        ("not_mentioned", not_mentioned),
     ];
     let mut s = String::new();
     if args.flag("json") {
