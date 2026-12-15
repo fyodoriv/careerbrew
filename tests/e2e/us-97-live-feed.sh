@@ -66,6 +66,10 @@ expect "$(cb work live status --json)" '"status": "healthy"' "status includes cu
 # 6. The feed holds the events (analysis without text); the PM rule lets only your own evidence through.
 show="$(cb work feed show)"
 expect "$show" "4 event(s)" "every fresh event reached the feed"
+expect "$(cb work feed pending)" "4 pending event(s)" "all events await review"
+review_id="$(data_cat work/feed/events.jsonl | "$ROOT/.venv/bin/python" -c 'import json, sys; print(json.loads(next(sys.stdin))["id"])')"
+expect "$(cb work feed analyze "$review_id" --json '{"summary":"Fixture reviewed","project":"","needs_user":false}')" "analysis stored" "the review is saved"
+expect "$(cb work feed pending)" "3 pending event(s)" "reviewing one event removes it from the queue"
 refute "$(data_cat work/feed/events.jsonl)" "LIVEZEBRA" "the analysis keeps no message text"
 refute "$(data_cat work/live/cycles.jsonl)" "LIVEZEBRA" "nor the cycle record"
 grep -q "LIVEZEBRA" "$CAREERBREW_HOME/logs/events.jsonl" && fail "event log holds content"

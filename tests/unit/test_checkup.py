@@ -1,5 +1,9 @@
 """`careerbrew checkup` (issue #8) and the venv architecture check (issue #4)."""
 
+import os
+
+import pytest
+
 from careerbrew import checkup
 from careerbrew.cli import main
 
@@ -74,9 +78,34 @@ def test_pull_only_accepts_the_runbook_value(home, monkeypatch):
         assert checkup.pull_only_step()["ok"] is ok, url
 
 
-def test_web_step_flags_a_missing_build(monkeypatch):
+def test_web_step_flags_a_missing_build(monkeypatch, tmp_path):
     from careerbrew import server
 
-    monkeypatch.setattr(server, "dist_exists", lambda: False)
+    monkeypatch.setattr(server, "DIST", tmp_path / "dist")
     row = checkup.web_step()
     assert not row["ok"] and "npm run build" in row["fix"]
+
+
+@pytest.mark.parametrize("changed", ["src/views/app.tsx", "index.html", "package.json", "package-lock.json"])
+def test_web_step_rejects_stale_build_until_rebuilt(monkeypatch, tmp_path, changed):
+    from careerbrew import server
+
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    monkeypatch.setattr(server, "DIST", dist)
+    bundle = dist / "index.html"
+    bundle.touch()
+    os.utime(bundle, (20, 20))
+    for name in ("src/views/app.tsx", "index.html", "package.json", "package-lock.json"):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+        stamp = 30 if name == changed else 10
+        os.utime(path, (stamp, stamp))
+
+    stale = checkup.web_step()
+    assert not stale["ok"]
+    assert stale["fix"] == ("cd web && npm ci && npm run build" if changed == "package-lock.json" else "cd web && npm run build")
+    os.utime(bundle, (30, 30))
+    fresh = checkup.web_step()
+    assert fresh["ok"] and not fresh["fix"]

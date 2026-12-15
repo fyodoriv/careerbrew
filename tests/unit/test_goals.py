@@ -1,10 +1,21 @@
 import pytest
 
-from careerbrew import goals, machine
+from careerbrew import cli, goals, machine
 
 
 def _today_tasks(plan):
     return [s["task"] for s in plan["schedule"]]
+
+
+def test_cli_saves_past_goal(home, monkeypatch, capsys):
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-11-02T09:00")
+    monkeypatch.setenv("CAREERBREW_TEST_OWNER", "1")
+
+    assert cli.main(["goals", "set", "Old", "--kind", "job-search", "--date", "2026-11-01"]) == 0
+    assert "no upcoming goal" in capsys.readouterr().out
+    saved = goals.load()
+    assert [(g["title"], g["date"]) for g in saved["queue"]] == [("Old", "2026-11-01")]
+    assert saved["upcoming"] is None
 
 
 def test_setting_the_upcoming_goal_replans_today_with_study_first(home, monkeypatch):

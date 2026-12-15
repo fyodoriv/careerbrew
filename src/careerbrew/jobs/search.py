@@ -31,7 +31,7 @@ from typing import Any
 
 import yaml
 
-from .. import calendar, events, paths, store
+from .. import calendar, config, events, indie, paths, store
 from ..tutor import cards
 from ..tutor import engine as tutor
 from . import strategy
@@ -43,7 +43,7 @@ PIVOT_FACTOR = 2.0  # pivot: worse than 2x better
 HOURS_PER_WEEK = 6.0  # the planned pace
 CAP_HOURS_WEEK = 8.0  # never plan more than this
 KINDS = ("apply", "referral", "research", "prep", "interview", "negotiate", "other")
-FUNNEL = ("applied", "screen", "onsite", "offer")
+FUNNEL = config.JOB_FUNNEL
 # Leading pivot lines, pre-registered (US-116): (id, week from which it counts, the rule in plain words).
 EARLY_LINES = (
     ("over-cap", 1, f"two weeks in a row over {CAP_HOURS_WEEK:g} h: cut scope, do not add hours"),
@@ -149,10 +149,13 @@ def settings() -> dict[str, Any]:
 
 
 def start(day: str | None = None, baseline_hours: Any = None, baseline_weeks: Any = None, hours_per_week: Any = None) -> dict[str, Any]:
-    """Set the search start (default today) and, optionally, the baseline and the planned pace."""
+    """Set the search start and, optionally, the baseline and the planned pace.
+
+    Without `day`, a start already set stays (issue 827): a baseline fix never moves week 1. With no start yet, today.
+    """
     cur = settings()
     new = {
-        "started": (_day(day) if day else _today()).isoformat(),
+        "started": _day(day).isoformat() if day else cur["started"] or _today().isoformat(),
         "baseline_hours": _number(baseline_hours, "baseline hours", 1, 5000) if baseline_hours is not None else cur["baseline_hours"],
         "baseline_weeks": _number(baseline_weeks, "baseline weeks", 1, 260) if baseline_weeks is not None else cur["baseline_weeks"],
         "cap_hours_week": cur["cap_hours_week"],
@@ -230,6 +233,24 @@ def funnel(since: date | None = None, before: date | None = None, rows: list[dic
     return {s: sum(1 for v in reached.values() if s in v) for s in FUNNEL}
 
 
+def _first_reached(since: date, rows: list[dict[str, Any]]) -> list[dict[str, date]]:
+    """Per company, the first day since `since` it reached each funnel stage, a later stage counting as reaching
+    the earlier ones (as in `funnel`). Issue 830: a week row counts a stage only in the week a company first
+    reached it, so one application is applied in one week, and the week rows add up to the search's funnel."""
+    first: dict[str, dict[str, date]] = {}
+    for r in rows:
+        d = _local_day(str(r.get("at") or ""))
+        stage = r.get("stage")
+        company = strategy.company_key(str(r.get("company") or ""))
+        if d is None or d < since or not company or stage not in strategy.STAGES:
+            continue
+        got = first.setdefault(company, {})
+        for s in FUNNEL[: FUNNEL.index(stage) + 1] if stage in FUNNEL else ("applied",):
+            if s not in got or d < got[s]:
+                got[s] = d
+    return list(first.values())
+
+
 def _first_offer_day(since: date, rows: list[dict[str, Any]]) -> date | None:
     days = [d for r in rows if r.get("stage") == "offer" and (d := _local_day(str(r.get("at") or ""))) and d >= since]
     return min(days) if days else None
@@ -262,10 +283,11 @@ def compute(at: date | None = None) -> dict[str, Any]:
     drill = round(sum(float(a.get("score") or 0) for a in recent) / len(recent), 3) if recent else 0.0
     ret = cards.stats().get("retention_30d")
     weeks = []
+    first = _first_reached(since, apps)
     for i in range(max(math.ceil(((today - since).days + 1) / 7), 0)):
         lo = since + timedelta(days=7 * i)
         hi = lo + timedelta(days=7)
-        wf = funnel(lo, hi, rows=apps)
+        wf = {st: sum(1 for c in first if st in c and lo <= c[st] < hi) for st in FUNNEL}
         weeks.append({"week": i + 1, "from": lo.isoformat(), "hours": round(sum(r["hours"] for r in rows if lo <= r["day"] < hi), 2), "applied": wf["applied"], "screen": wf["screen"], "onsite": wf["onsite"], "offer": wf["offer"]})
     values = {
         "hours-per-offer": hours_per_offer,
@@ -280,7 +302,7 @@ def compute(at: date | None = None) -> dict[str, Any]:
     }
     bh, bw = s["baseline_hours"], s["baseline_weeks"]
     target = plan_target(today) or {"hours": round(bh / TARGET_FACTOR, 1), "weeks": round(bw / TARGET_FACTOR, 1), "source": "factor"}
-    lines = _lines(weeks, f, offer_day is not None, s["cap_hours_week"], target, total, bh, bw)
+    lines = _lines(weeks, f, offer_day is not None, s["cap_hours_week"], target, total, bh, bw, _plan_weeks(target, since, today))
     return {
         "started": since.isoformat(),
         "set": s["started"] is not None,
@@ -314,24 +336,36 @@ def plan_target(today: date) -> dict[str, Any] | None:
     weeks = sw.get("weeks") or []
     if not weeks or any(w["hours"] is None for w in weeks) or any(p.startswith("weeks[") for p in sw["plan_problems"]):
         return None
-    return {"hours": round(float(sum(w["hours"] for w in weeks)), 1), "weeks": float(len(weeks)), "source": "plan"}
+    return {"hours": round(float(sum(w["hours"] for w in weeks)), 1), "weeks": float(len(weeks)), "source": "plan", "from": weeks[0]["date"]}
 
 
-def _lines(weeks: list[dict[str, Any]], f: dict[str, int], has_offer: bool, cap: float, target: dict[str, Any], hours: float, base_hours: float, base_weeks: float) -> list[dict[str, Any]]:
+def _plan_weeks(target: dict[str, Any], since: date, today: date) -> tuple[int, int] | None:
+    """Issue 765: a saved plan's week target counts from the plan's first week, not from the search start.
+    Returns (weeks of the plan begun by today, the search week in which the plan's target day falls), or None
+    for the 3x target, which counts from the search start."""
+    first = _day(target["from"]) if target["source"] == "plan" and target.get("from") else None
+    if first is None:
+        return None
+    begun = max(math.ceil(((today - first).days + 1) / 7), 0)
+    end = first + timedelta(days=7 * int(target["weeks"]))
+    return begun, max((end - since).days // 7 + 1, 1)
+
+
+def _lines(weeks: list[dict[str, Any]], f: dict[str, int], has_offer: bool, cap: float, target: dict[str, Any], hours: float, base_hours: float, base_weeks: float, plan_weeks: tuple[int, int] | None = None) -> list[dict[str, Any]]:
     n = len(weeks)
     over = [w["hours"] > cap for w in weeks[:-1]]  # whole weeks only: the current one is still running
     tripped = {
         "over-cap": any(a and b for a, b in zip(over, over[1:], strict=False)),
         "few-screens": n >= 6 and f["applied"] >= 10 and f["screen"] * 5 < f["applied"],
         "no-onsite": n >= 10 and f["onsite"] == 0,
-        "past-target": not has_offer and n > target["weeks"],
+        "past-target": not has_offer and (plan_weeks[0] if plan_weeks else n) > target["weeks"],
         "past-pivot": not has_offer and n > base_weeks / PIVOT_FACTOR,
         "past-target-hours": not has_offer and hours > target["hours"],
         "past-pivot-hours": not has_offer and hours > base_hours / PIVOT_FACTOR,
     }
     rules = {i: (w, rule) for i, w, rule in EARLY_LINES}
     if target["source"] == "plan":  # the saved plan's target replaces the 3x one, in the rule's words too
-        rules["past-target"] = (int(target["weeks"]) + 1, f"past week {target['weeks']:g} with no offer: the saved plan's target is missed")
+        rules["past-target"] = (plan_weeks[1] if plan_weeks else int(target["weeks"]) + 1, f"past week {target['weeks']:g} with no offer: the saved plan's target is missed")
         rules["past-target-hours"] = (1, f"over {target['hours']:g} h with no offer: the saved plan's hours target is missed")
     return [{"id": i, "from_week": rules[i][0], "rule": rules[i][1], "tripped": bool(tripped[i])} for i, _, _ in EARLY_LINES]
 
@@ -393,7 +427,17 @@ def metric(name: str, at: date | None = None) -> tuple[float, dict[str, Any]]:
     if name not in METRICS:
         raise SearchError(f"metric must be one of {', '.join(METRICS)}")
     if name == "income-per-hour":
-        return income_per_hour()
+        value, data = income_per_hour()
+        b = indie.bets().get("careerbrew", {})
+        data.update(target=None, pivot=None)
+        if lines := indie.income_bet_lines("careerbrew", b):
+            data.update(lines)
+            baseline = next((row for row in reversed(indie.readings("careerbrew")) if row.get("baseline")), None)
+            if baseline is not None:
+                data.update(baseline=baseline["value"], started=baseline["at"][:10])
+                if baseline["value"]:
+                    data["change_pct"][name] = _pct(value, baseline["value"])
+        return value, data
     data = compute(at)
     return float(data["values"][name]), data
 
@@ -461,16 +505,61 @@ PHASES: list[tuple[range, str, str, list[tuple[float, str, str]]]] = [
 ]
 
 
+def _saved_funnel() -> dict[str, int]:
+    counts = config.get("jobs_last_funnel")
+    if counts == []:
+        return {}
+    if not isinstance(counts, list) or len(counts) != len(FUNNEL) or not all(type(n) is int and 0 <= n <= 999_999_999 for n in counts) or counts != sorted(counts, reverse=True):
+        raise SearchError("jobs_last_funnel needs four non-increasing stage counts")
+    return dict(zip(FUNNEL, counts, strict=True))
+
+
+def stage_rates(counts: dict[str, int]) -> dict[str, float | None]:
+    return {f"{a}-to-{b}": counts[b] / counts[a] if counts[a] else None for a, b in zip(FUNNEL, FUNNEL[1:], strict=False)}
+
+
+def _lowest_stage(counts: dict[str, int]) -> str | None:
+    rates = [(rate, stage) for stage, rate in stage_rates(counts).items() if rate is not None and rate < 1]
+    return min(rates, key=lambda item: item[0])[1] if rates else None
+
+
+def funnel_comparison() -> dict[str, Any]:
+    since = _started()
+    baseline = _saved_funnel() or funnel(before=since)
+    current = funnel(since)
+    return {"focus_stage": _lowest_stage(baseline), "baseline": baseline, "current": current, "baseline_rates": stage_rates(baseline), "current_rates": stage_rates(current)}
+
+
+def _practice_blocks() -> list[tuple[float, str, str]]:
+    areas = config.get("jobs_weakest_first")
+    if not isinstance(areas, list) or any(area not in config.JOB_DRILL_AREAS for area in areas) or len(set(areas)) != len(areas):
+        raise SearchError("jobs_weakest_first needs distinct drill areas")
+    blocks = []
+    if areas:
+        command = "careerbrew exercises list" if areas[0] == "coding" else "careerbrew ops mode interview/practice"
+        blocks.append((0.75, f"{areas[0]} drill: practice your weakest area", command))
+    saved = _saved_funnel()
+    stage = _lowest_stage(saved) if saved else None
+    if stage:
+        task = {"applied-to-screen": "rehearse a targeted application pitch", "screen-to-onsite": "rehearse a recruiter call", "onsite-to-offer": "rehearse an onsite interview"}[stage]
+        blocks.append((0.25, f"{stage}: {task}", "careerbrew ops mode interview/practice"))
+    return blocks
+
+
 # Free-text stage names can contain private notes. Only these labels may reach the CLI.
 STRATEGY_STAGES = {"study", "foundations", "prep", "warm-up", "applications", "top pick", "stretch", "interview loops", "negotiation"}
 
 
-def _starter_weeks(since: date) -> list[dict[str, Any]]:
+def _starter_weeks(since: date, practice: list[tuple[float, str, str]]) -> list[dict[str, Any]]:
     weeks = []
     for phase_weeks, phase, outcome, steps in PHASES:
+        blocks = steps + DAILY
+        if practice:
+            card_hours = DAILY[0][0] - sum(hours for hours, _, _ in practice)
+            cards_step = (card_hours, f"cards: {card_hours * 60:g} min of spaced retrieval across the week (mixed topics)", DAILY[0][2])
+            blocks = practice + steps + [cards_step, *DAILY[1:]]
+        hours = round(sum(h for h, _, _ in blocks), 2)
         for n in phase_weeks:
-            blocks = steps + DAILY
-            hours = round(sum(h for h, _, _ in blocks), 2)
             lo = since + timedelta(days=7 * (n - 1))
             weeks.append(
                 {
@@ -490,6 +579,7 @@ def build_plan(start_day: str | None = None) -> dict[str, Any]:
     """Use the dated switch strategy when present. Its free text stays in Command center."""
     from . import center
 
+    practice = _practice_blocks()
     s = settings()
     switch = center.switch(_today())
     if switch is not None:
@@ -516,7 +606,7 @@ def build_plan(start_day: str | None = None) -> dict[str, Any]:
             raise SearchError("use the private strategy page; run careerbrew-switch-strategy to save its dated weeks for Command center")
         first_day = start_day or s["started"]
         since = _day(first_day) if first_day else _today()
-        weeks = _starter_weeks(since)
+        weeks = _starter_weeks(since, practice)
     total = round(sum(w["hours"] for w in weeks), 1)
     plan = {
         "started": since.isoformat(),
@@ -529,6 +619,9 @@ def build_plan(start_day: str | None = None) -> dict[str, Any]:
     }
     if plan["max_week_hours"] > s["cap_hours_week"]:
         raise SearchError(f"a plan week needs {plan['max_week_hours']} h, over the {s['cap_hours_week']:g} h cap")
+    if switch is None and not start_day and not s["started"]:
+        # Issue 764: reading the plan before the search starts is a preview. It writes no file, so it never starts the clock.
+        return {**plan, "preview": True}
     if start_day or not s["started"]:
         start(since.isoformat())
     store.write_json(_plan_path(), plan)

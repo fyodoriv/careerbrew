@@ -788,7 +788,7 @@ export function JobsView() {
                       <li key={r.company + r.title} className="tile">
                         <div className="row-head"><strong>{r.url ? <a href={r.url} rel="noreferrer noopener" target="_blank">{r.company}</a> : r.company}</strong>{r.posting_id && <button type="button" className="small" disabled={act.busy} onClick={() => pick(() => api.unchooseJob(r.posting_id!))}>Remove</button>}</div>
                         <div>{r.title}</div>
-                        <div className="muted small">Score {score(r.want)} · EV {r.ev}</div>
+                        <div className="muted small">Score {score(r.want)} · EV {r.ev}{r.expired ? " · posting closed" : ""}</div>
                       </li>
                     ))}</ul>
                   ) : <Empty>None chosen. Pick from the suggestions below.</Empty>}
@@ -1028,7 +1028,7 @@ export function WorkView() {
           </Section>
           <ActiveNow onChange={q.reload} />
           <AgentActivity />
-          <Section title="Projects" block="projects" action={<a className="small" href="#/actions/work.project.import">Import a sheet</a>}>
+          <Section title="Projects" block="projects" action={<span className="buttons"><a className="small" href="#/work/projects">Active &amp; inactive</a> <a className="small" href="#/actions/work.project.import">Import a sheet</a></span>}>
             {d.projects?.length ? (
               <Paged id="projects" rows={d.projects} size={PAGE_SIZE.projects} noun="projects">
               {(rows) => <ol className="rows">{rows.map((p) => (

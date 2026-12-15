@@ -10,9 +10,7 @@ use std::time::Duration;
 
 pub const SENSITIVITIES: [&str; 3] = ["public", "personal", "business"];
 
-/// The config folder override. Lifecycle: component-invocation scope, set only
-/// by the synthetic workload (like the oracle's `paths.config_dir` patch) and
-/// never read by a production route.
+/// Process-scoped config override for the synthetic workload or one CLI run.
 static CONFIG_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 pub fn set_config_dir(path: Option<PathBuf>) {
@@ -178,6 +176,36 @@ pub fn expandvars(text: &str) -> String {
         }
     }
     out
+}
+
+/// Keep YAML key types until validation so numeric aliases never become names.
+pub fn session_models() -> Result<std::collections::BTreeMap<String, String>> {
+    use careerbrew_policy::text::strip;
+    let cfg = careerbrew_tutor::context()?.store().read_yaml(
+        &config_dir().join("models.yaml"),
+        Canon::Null,
+        false,
+    )?;
+    let mut models = std::collections::BTreeMap::new();
+    if let Canon::Map(entries) = cfg {
+        for (key, value) in entries {
+            if !matches!(key, Canon::Str(name) if name == "session_models") {
+                continue;
+            }
+            models.clear();
+            if let Canon::Map(aliases) = value {
+                for (alias, model) in aliases {
+                    if let (Canon::Str(alias), Canon::Str(model)) = (alias, model) {
+                        let (alias, model) = (strip(&alias), strip(&model));
+                        if !alias.is_empty() && !model.is_empty() {
+                            models.insert(alias.to_owned(), model.to_owned());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(models)
 }
 
 pub fn routes() -> Result<Vec<Route>> {

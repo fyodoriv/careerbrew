@@ -1,6 +1,7 @@
 //! rust-19 native handlers: parity with the Python CLI in synthetic homes
-//! for "jobs.log", "prep.story", "interview", "interview-patterns",
-//! "research.stale", "jobs.interview-gaps" and "prep.check".
+//! for "jobs.log", "jobs.choose", "jobs.unchoose", "prep.story",
+//! "interview", "interview-patterns", "research.stale",
+//! "jobs.interview-gaps" and "prep.check".
 mod common;
 
 use common::*;
@@ -57,6 +58,77 @@ fn jobs_log_matches_python() {
         &home,
         &["jobs", "log", "Synthetic Co", "practice", "lunch"],
         "jobs.log bad stage",
+    );
+    // Issue 722: a stage logged late keeps the day it happened (local noon, in UTC).
+    same(
+        &home,
+        &[
+            "jobs",
+            "log",
+            "Synthetic Co",
+            "practice",
+            "screen",
+            "--date",
+            "2026-11-16",
+        ],
+        "jobs.log past date",
+    );
+    let zoned = prepare_setup(&Setup {
+        id: "log-zoned",
+        cli: &[&["config", "set", "timezone", "Pacific/Kiritimati"]],
+        files: &[],
+    });
+    same(
+        &zoned,
+        &[
+            "jobs",
+            "log",
+            "Synthetic Co",
+            "practice",
+            "screen",
+            "--date",
+            "2026-11-16",
+        ],
+        "jobs.log past date in a far zone",
+    );
+    same(
+        &home,
+        &[
+            "jobs",
+            "log",
+            "Synthetic Co",
+            "practice",
+            "onsite",
+            "--date",
+            "2026-11-20",
+        ],
+        "jobs.log today's date",
+    );
+    refused(
+        &home,
+        &[
+            "jobs",
+            "log",
+            "Synthetic Co",
+            "practice",
+            "offer",
+            "--date",
+            "2026-11-21",
+        ],
+        "jobs.log future date",
+    );
+    refused(
+        &home,
+        &[
+            "jobs",
+            "log",
+            "Synthetic Co",
+            "practice",
+            "offer",
+            "--date",
+            "2026-02-30",
+        ],
+        "jobs.log bad date",
     );
     refused(
         &corporate("log-corporate"),
@@ -490,4 +562,158 @@ fn the_prep_comparison_detects_a_planted_difference() {
     assert_eq!(a.code, Some(0));
     assert_ne!(a, b);
     assert!(a.stdout.starts_with("prep for Stripe: "));
+}
+
+/// Synthetic career-ops reports: two with a company heading (the second
+/// with the ` -- ` separator of the fr template), one without, and a file
+/// with no report number.
+const REPORTS: &[(&str, &str)] = &[
+    (
+        "career-ops/reports/007-synthetic-co.md",
+        "# Evaluation: Synthetic Co — Staff Engineer\n\n**Score:** 4.2/5\n**URL:** https://jobs.example.com/7\n",
+    ),
+    (
+        "career-ops/reports/012-example-org.md",
+        "# Évaluation : Example Org -- Platform Lead\n\n**Score:** 3.5/5\n",
+    ),
+    ("career-ops/reports/013-blank.md", "No heading here.\n"),
+    ("career-ops/reports/notes.md", "# Notes — not a report\n"),
+];
+
+#[test]
+fn jobs_choose_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "choose",
+        cli: &[],
+        files: REPORTS,
+    });
+    same(&home, &["jobs", "choose", "7", "dream"], "choose first");
+    same(
+        &home,
+        &["jobs", "choose", "0012", "target"],
+        "choose padded",
+    );
+    same(
+        &home,
+        &["jobs", "choose", "13", "dream"],
+        "choose no heading",
+    );
+    same(
+        &home,
+        &["jobs", "choose", "99", "practice"],
+        "choose unknown",
+    );
+    same(
+        &home,
+        &["jobs", "choose", "#", "practice"],
+        "choose empty id",
+    );
+    let none = prepare_setup(&Setup {
+        id: "choose-none",
+        cli: &[],
+        files: &[],
+    });
+    same(
+        &none,
+        &["jobs", "choose", "7", "dream"],
+        "choose no reports",
+    );
+    let picked = prepare_setup(&Setup {
+        id: "choose-picked",
+        cli: &[
+            &["jobs", "choose", "12", "practice"],
+            &["jobs", "choose", "7", "target"],
+        ],
+        files: REPORTS,
+    });
+    same(&picked, &["jobs", "choose", "012", "dream"], "choose again");
+    let encrypted = prepare_setup(&Setup {
+        id: "choose-encrypted",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: REPORTS,
+    });
+    same(
+        &encrypted,
+        &["jobs", "choose", "7", "dream"],
+        "choose encrypted",
+    );
+    refused(&home, &["jobs", "choose", "7'", "dream"], "choose quote");
+    let crlf = prepare_setup(&Setup {
+        id: "choose-crlf",
+        cli: &[],
+        files: &[(
+            "career-ops/reports/007-synthetic-co.md",
+            "# Synthetic Co — Staff Engineer\r\n",
+        )],
+    });
+    refused(
+        &crlf,
+        &["jobs", "choose", "7", "dream"],
+        "choose crlf report",
+    );
+    refused(
+        &corporate("choose-corporate"),
+        &["jobs", "choose", "7", "dream"],
+        "choose corporate",
+    );
+}
+
+#[test]
+fn jobs_unchoose_matches_python() {
+    strict(NOW);
+    let picked = prepare_setup(&Setup {
+        id: "unchoose",
+        cli: &[
+            &["jobs", "choose", "12", "practice"],
+            &["jobs", "choose", "7", "target"],
+        ],
+        files: REPORTS,
+    });
+    same(&picked, &["jobs", "unchoose", "007"], "unchoose padded");
+    same(&picked, &["jobs", "unchoose", "5"], "unchoose absent");
+    let empty = prepare_setup(&Setup {
+        id: "unchoose-empty",
+        cli: &[],
+        files: &[],
+    });
+    same(
+        &empty,
+        &["jobs", "unchoose", "7"],
+        "unchoose nothing chosen",
+    );
+    let falsy = prepare_setup(&Setup {
+        id: "unchoose-falsy",
+        cli: &[],
+        files: &[("jobs/chosen.json", "[]")],
+    });
+    same(&falsy, &["jobs", "unchoose", "7"], "unchoose empty list");
+    let odd = prepare_setup(&Setup {
+        id: "unchoose-odd",
+        cli: &[],
+        files: &[("jobs/chosen.json", "[\"7\"]")],
+    });
+    refused(&odd, &["jobs", "unchoose", "7"], "unchoose list file");
+    refused(
+        &corporate("unchoose-corporate"),
+        &["jobs", "unchoose", "7"],
+        "unchoose corporate",
+    );
+}
+
+/// Negative control: choosing two different tiers writes different files,
+/// so the comparison sees a planted difference.
+#[test]
+fn the_choose_comparison_detects_a_planted_difference() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "choose-control",
+        cli: &[],
+        files: REPORTS,
+    });
+    let a = observe(&home, &["jobs", "choose", "7", "dream"], &Side::Native);
+    let b = observe(&home, &["jobs", "choose", "7", "target"], &Side::Python);
+    assert_eq!(a.code, Some(0));
+    assert_ne!(a, b);
+    assert!(a.stdout.starts_with("chosen: 7 as dream (1 job(s) chosen)"));
 }
