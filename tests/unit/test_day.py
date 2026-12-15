@@ -112,8 +112,8 @@ def test_watch_once_appends_today_evidence_and_is_cheap(home, pytestconfig):
     assert (record["pid"], record["ppid"], record["pressure_mib"], record["denied"]) == (child.pid, os.getpid(), pressure, [])
     first, second = record["cycles"]
     assert first["added"] == 1 and first["cpu_ms"] < 500
-    # Linux counts shared library pages in the peak size; the same cycle read 131 MB on a hosted Linux runner.
-    assert first["rss_mb"] < (120 if sys.platform == "darwin" else 160)
+    # Linux counts shared library pages in the peak size; hosted ubuntu-24.04 runners read 131 MB in 2024 and 160-161 MB on 2026-12-14 (#893).
+    assert first["rss_mb"] < (120 if sys.platform == "darwin" else 192)
     assert second["added"] == 0
     assert record["cursors"] == {"evidence": True, "calendar": True}
 
@@ -399,7 +399,7 @@ def test_next_step_open_feed_before_guard_priority(home, monkeypatch):
             if kind in ("meeting", "prepare"):
                 store.write_yaml(root / "day" / "calendars.yaml", {"calendars": [{"kind": "ics", "path": str(FIXTURES / "calendar/work.ics")}]})
             elif kind == "gate":
-                projects.add("demo", kind="prep", event_on="2026-11-03")
+                projects.add("demo", kind="prep", event_on="2026-11-03T16:00")
             elif kind == "task":
                 priorities.add("Synthetic fitting task", 3, 3, 0.5, [])
             elif kind == "log":

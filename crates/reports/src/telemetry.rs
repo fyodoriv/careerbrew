@@ -99,6 +99,7 @@ pub fn string_ok(key: &str, value: &str) -> Option<String> {
         "source" => keep(has(ASK_SOURCES, value)),
         "recheck" => keep(has(RECHECKS, value)),
         "from_version" => keep(py_match(version_re(), value)),
+        "tool" => keep(has(LINKEDIN_TOOLS, value)),
         _ => planted().then(|| value.to_owned()),
     }
 }

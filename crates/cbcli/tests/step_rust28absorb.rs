@@ -145,7 +145,7 @@ fn work_project_absorb_writes_a_sealed_folder() {
 }
 
 #[test]
-fn work_project_absorb_beside_a_link_and_refuses_a_plugin() {
+fn work_project_absorb_beside_a_link_and_with_a_plugin() {
     strict(NOW);
     let h = prepare_setup(&Setup {
         id: "rust28absorb-url",
@@ -173,16 +173,35 @@ fn work_project_absorb_beside_a_link_and_refuses_a_plugin() {
         cli: &[&["work", "project", "add", "alpha"]],
         files: &[ZONE, PLAIN, ("plugins.lock.json", "{\"plugins\": {}}\n")],
     });
-    assert_refused(
-        &h,
-        &["work", "project", "absorb", "alpha", "ABC-2"],
-        "absorb with a plugin lock",
-    );
-    assert_refused(
-        &h,
-        &["work", "project", "absorb", "alpha", "example/repo"],
-        "absorb a repo",
-    );
+    // rust-29n: a plugin lock no longer refuses; its merged policy decides
+    // whether Python would read (here it would not).
+    for reference in ["ABC-2", "example/repo"] {
+        assert_same(
+            &h,
+            &["work", "project", "absorb", "alpha", reference],
+            true,
+            "absorb with a plugin lock",
+        );
+    }
+    // A real plugin (its policy keeps business reading off, and its terms
+    // redact the printed lines), with no Python to fall back on.
+    let mut h = prepare_setup(&Setup {
+        id: "rust29n-absorb-plugin-acme",
+        cli: &[
+            &["plugin", "add", "tests/fixtures/plugin-acme"],
+            &["work", "project", "add", "alpha"],
+        ],
+        files: &[ZONE, PLAIN],
+    });
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    for reference in ["ABC-2", "PROJECTZEBRA-12", "example/repo", "t1234"] {
+        assert_same(
+            &h,
+            &["work", "project", "absorb", "alpha", reference],
+            true,
+            "absorb with an installed plugin",
+        );
+    }
 }
 
 #[test]
@@ -253,6 +272,13 @@ fn work_project_absorb_links_files_and_repos_natively() {
             "work",
             "project",
             "absorb",
+            "alpha",
+            "https://github.example.com/pages/demo/issues/42/report.html?q=1#section",
+        ],
+        &[
+            "work",
+            "project",
+            "absorb",
             "https://github.com/example/beta/pull/12/files",
         ],
         &[
@@ -306,17 +332,38 @@ fn work_project_absorb_links_files_and_repos_natively() {
         &["work", "project", "absorb", "example/beta"],
         &["work", "project", "absorb", "alpha", "ABC-2"],
         &["work", "project", "absorb", "nope", "https://example.com/x"],
+        // rust-29n: a ref `detect` cannot tell prints its `ReadError` line.
+        &["work", "project", "absorb", "alpha", "no-such-file-here"],
     ] {
         assert_same(&h, args, true, "absorb link");
     }
     assert_refused(
         &h,
-        &["work", "project", "absorb", "alpha", "no-such-file-here"],
-        "absorb an unknown ref",
-    );
-    assert_refused(
-        &h,
         &["work", "project", "absorb", "alpha", "https://[::1]/x"],
         "absorb a bracketed host",
+    );
+}
+
+/// #697: on a terminal the console script captures the binary's output, so
+/// the binary must read `CAREERBREW_NATIVE_STDOUT_TTY`. A tracker key is
+/// read on a terminal (here: no connector, so Python notes the error), never
+/// stored as "ref only"; a task id is still served natively.
+#[test]
+fn work_project_absorb_on_a_terminal_through_the_console_script() {
+    strict(NOW);
+    let h = saved_home("rust28absorb-tty");
+    let read = ["work", "project", "absorb", "ABC-7"];
+    assert_refused_tty(&h, &read, "absorb a tracker key on a terminal");
+    assert_console_tty(&h, &read, "absorb a tracker key on a terminal");
+    let want = observe_tty(&h, &read, &Side::Python);
+    assert!(
+        !want.stdout.contains("reading business data is off"),
+        "{}",
+        want.stdout
+    );
+    assert_same_tty(
+        &h,
+        &["work", "project", "absorb", "alpha", "t001"],
+        "absorb a task on a terminal",
     );
 }

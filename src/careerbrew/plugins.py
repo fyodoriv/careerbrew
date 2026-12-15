@@ -218,6 +218,27 @@ def validate_manifest(data: Any, root: Path) -> dict[str, Any]:
     return validate_manifest_data(data, manifest_facts(data, root), __version__, step_error)
 
 
+def read_team_settings(root: Path, rel: Any) -> dict[str, dict[str, Any]] | None:
+    if not isinstance(rel, str) or not rel or "\0" in rel or Path(rel).is_absolute() or ".." in Path(rel).parts:
+        return None
+    file = root / rel
+    try:
+        if not file.resolve().is_relative_to(root.resolve()) or not file.is_file():
+            return None
+        with file.open(encoding="utf-8") as stream:
+            teams = yaml.safe_load(stream)
+    except (OSError, UnicodeError, yaml.YAMLError):
+        return None
+    if not isinstance(teams, dict):
+        return None
+    for name, defaults in teams.items():
+        if not isinstance(name, str) or not name.strip() or not isinstance(defaults, dict):
+            return None
+        if any(not isinstance(key, str) or not key.strip() for key in defaults):
+            return None
+    return teams
+
+
 def manifest_facts(data: Any, root: Path) -> dict[str, Any]:
     """The filesystem facts `validate_manifest_data` needs, keyed by the manifest's own strings."""
     real = root.resolve()
@@ -246,6 +267,8 @@ def manifest_facts(data: Any, root: Path) -> dict[str, Any]:
         for rel in live.values():
             target = (root / str(rel)).resolve()
             facts["live"][str(rel)] = {"inside": target.is_relative_to(real), "is_file": target.is_file()}
+    if "team_settings" in data:
+        facts["team_settings_valid"] = not facts["symlinks"] and read_team_settings(root, data["team_settings"]) is not None
     terms = data.get("sensitive_terms")
     if isinstance(terms, str) and terms and not Path(terms).is_absolute() and ".." not in Path(terms).parts:
         facts["terms_inside"] = (root / terms).resolve().is_relative_to(real)
@@ -300,6 +323,8 @@ def validate_manifest_data(data: Any, facts: dict[str, Any], version: str, step_
         fact = facts["live"][str(rel)]
         if Path(str(rel)).is_absolute() or not fact["inside"] or not fact["is_file"]:
             raise PluginError(f"live.{key} must be a file inside the plugin folder: {rel}")
+    if "team_settings" in data and not facts.get("team_settings_valid"):
+        raise PluginError("team_settings must name a YAML file inside the plugin that maps team names to settings mappings")
     err = step_error(data.get("work_steps"), f"plugin:{name}")
     if err is not None:
         raise PluginError(f"{err} (fix: list names like /standup under `work_steps:`)")
@@ -316,10 +341,70 @@ def _fetch(source: str, dest: Path) -> None:
         raise PluginError(f"could not clone plugin source (fix: check the URL and your git access): {res.stderr.strip()[:200]}")
 
 
-def add(source: str, allow_exec: bool = False) -> dict[str, Any]:
-    staging = plugins_dir() / ".staging"
-    shutil.rmtree(staging, ignore_errors=True)
-    _fetch(source, staging)
+def _fetch_release(source: str, tag: str, signer: str, dest: Path, scratch: Path) -> dict[str, str]:
+    """Fetch one tag, verify its signed name and check out exactly that object."""
+    failure = "release verification failed (fix: supply an SSH-signed tag and its trusted public key or allowed-signers file)"
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", tag):
+        raise PluginError(failure)
+    key = re.fullmatch(r"((?:ssh-|ecdsa-|sk-)[^\s]+ [A-Za-z0-9+/]+=*)(?: [^\r\n]*)?", signer)
+    if key:
+        signer_path = scratch / "allowed_signers"
+        signer_path.write_text("release " + key[1] + "\n")
+        signer = key[1]
+    else:
+        signer_path = Path(signer).expanduser().resolve()
+        if not signer_path.is_file():
+            raise PluginError(failure)
+        signer = str(signer_path)
+
+    def git(*args: str) -> subprocess.CompletedProcess[bytes]:
+        result = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args], cwd=dest, capture_output=True, env={**os.environ, "LC_ALL": "C", "GIT_NO_REPLACE_OBJECTS": "1"})
+        if result.returncode:
+            raise PluginError(failure)
+        return result
+
+    dest.mkdir()
+    ref = f"refs/tags/{tag}"
+    git("check-ref-format", ref)
+    git("init", "--quiet")
+    git("-c", "protocol.allow=never", "-c", "protocol.file.allow=always", "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always", "fetch", "--depth=1", "--no-tags", "--", source, f"{ref}:{ref}")
+    fields = git("for-each-ref", "--format=%(objecttype)%00%(tag)%00%(objectname)", ref).stdout.rstrip().split(b"\0")
+    if len(fields) != 3 or fields[:2] != [b"tag", tag.encode()]:
+        raise PluginError(failure)
+    oid = fields[2].decode("ascii")
+    verified = git("-c", f"gpg.ssh.allowedSignersFile={signer_path}", "-c", "gpg.openpgp.program=false", "-c", "gpg.x509.program=false", "-c", "gpg.ssh.program=ssh-keygen", "verify-tag", oid)
+    fingerprint = re.search(rb'^Good "git" signature for [^\r\n]+ with [^\s]+ key (SHA256:[A-Za-z0-9+/]+)$', verified.stderr, re.MULTILINE)
+    if not fingerprint:
+        raise PluginError(failure)
+    git("checkout", "--detach", oid + "^{commit}")
+    shutil.rmtree(dest / ".git")
+    return {"tag": tag, "tag_oid": oid, "signer": signer, "signer_fingerprint": fingerprint[1].decode("ascii")}
+
+
+def add(source: str, allow_exec: bool = False, *, signer: str | None = None) -> dict[str, Any]:
+    if signer is None:
+        return _install(source, allow_exec)
+    url, separator, tag = source.rpartition("@")
+    if not separator or not url:
+        raise PluginError("missing release tag (fix: use <git-url>@<tag> with --signer)")
+    return _install(url, allow_exec, tag=tag, signer=signer)
+
+
+def _install(source: str, allow_exec: bool, *, tag: str = "", signer: str | None = None, expected_name: str | None = None, expected_oid: str | None = None) -> dict[str, Any]:
+    with tempfile.TemporaryDirectory(dir=plugins_dir()) as temporary:
+        scratch = Path(temporary)
+        staging = scratch / "plugin"
+        release = {}
+        if signer is None:
+            _fetch(source, staging)
+        else:
+            release = _fetch_release(source, tag, signer, staging, scratch)
+            if expected_oid and release["tag_oid"] != expected_oid:
+                raise PluginError("installed release tag moved (fix: choose a new signed tag with plugin update)")
+        return _install_staged(source, allow_exec, staging, release, expected_name)
+
+
+def _install_staged(source: str, allow_exec: bool, staging: Path, release: dict[str, str], expected_name: str | None) -> dict[str, Any]:
     manifest_path = staging / MANIFEST
     if not manifest_path.exists():
         shutil.rmtree(staging, ignore_errors=True)
@@ -330,6 +415,8 @@ def add(source: str, allow_exec: bool = False) -> dict[str, Any]:
         shutil.rmtree(staging, ignore_errors=True)
         raise
     name = manifest["name"]
+    if expected_name and name != expected_name:
+        raise PluginError("release names a different plugin (fix: select a tag of the installed plugin)")
     lock = _lock()
     base = manifest.get("extends")
     if base and base not in lock["plugins"]:
@@ -348,7 +435,7 @@ def add(source: str, allow_exec: bool = False) -> dict[str, Any]:
     dest.chmod(0o700)
     commands = _install_commands(name, manifest, dest, lock)
     defaults = manifest.get("settings_defaults") or {}
-    if defaults:
+    if defaults and "team_settings" not in manifest:
         settings_path = paths.data_root() / "settings.yaml"
         settings = store.read_yaml(settings_path, {}) or {}
         # Values the user has not chosen themselves: the generic ones, or the base plugin's own defaults.
@@ -368,9 +455,10 @@ def add(source: str, allow_exec: bool = False) -> dict[str, Any]:
     lock["plugins"][name] = {
         "name": name,
         "version": str(manifest["version"]),
-        "source": source if not Path(source).expanduser().is_dir() else "local-folder",
+        **release,
+        "source": source if release or not Path(source).expanduser().is_dir() else "local-folder",
         # The folder stays in the private lock only, so `plugin refresh` can reinstall without printing it.
-        "local_path": str(Path(source).expanduser().resolve()) if Path(source).expanduser().is_dir() else None,
+        "local_path": str(Path(source).expanduser().resolve()) if not release and Path(source).expanduser().is_dir() else None,
         "tree_sha256": tree_hash(dest),
         "installed_at": now_iso,
         # kept across `plugin refresh`, so setup time (US-22) is measured from the first install
@@ -454,6 +542,13 @@ def purge_origin(origin: str) -> int:
     return n
 
 
+def update(name: str, tag: str) -> dict[str, Any]:
+    entry = _lock()["plugins"].get(name)
+    if not entry or "tag" not in entry:
+        raise PluginError("plugin has no signed release (fix: install it with --signer first)")
+    return _install(entry["source"], bool(entry.get("exec_allowed")), tag=tag, signer=entry["signer"], expected_name=name, expected_oid=entry["tag_oid"] if tag == entry["tag"] else None)
+
+
 def refresh() -> list[str]:
     """Reinstall every plugin from where it came from (after editing it). Base plugins go first."""
     lock = _lock()["plugins"]
@@ -465,7 +560,10 @@ def refresh() -> list[str]:
             raise PluginError(f"plugin {name} was installed before refresh existed (fix: `careerbrew plugin add <its folder>` once)")
         if e.get("local_path") and not Path(src).is_dir():
             raise PluginError(f"plugin {name}: its source folder was moved or deleted (fix: `careerbrew plugin add <its new folder>`); the installed copy is unchanged")
-        add(src, allow_exec=bool(e.get("exec_allowed")))
+        if "tag" in e:
+            _install(src, bool(e.get("exec_allowed")), tag=e["tag"], signer=e["signer"], expected_name=name, expected_oid=e["tag_oid"])
+        else:
+            add(src, allow_exec=bool(e.get("exec_allowed")))
     if not order:
         _sync_command_sources(_lock())
     return order

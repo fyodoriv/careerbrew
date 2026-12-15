@@ -14,7 +14,7 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
     `CAREER_OPS_ROOT` is set, so every mode and script an agent runs writes
     there, even in a fresh shell. `careerbrew ops mode` rewrites a missing or
     stale marker, and `careerbrew ops run` also sets `CAREER_OPS_ROOT`.
-  - It refuses a checkout at any other commit, needs Node 22.13 or newer, and
+  - It refuses a checkout at any other commit, needs Node 22.13+ on 22.x or Node 23.4+, and
     turns off career-ops's community asks (`data/.community-asks/off`).
 - `careerbrew ops status` and `careerbrew ops status --json` exit 0 when the
   pinned checkout is installed and Node is at least 22.13. They exit 1 when
@@ -22,6 +22,10 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
 - **Runs every feature** of that release:
   - an npm script: `careerbrew ops run <script> [-- args]` (scan, tracker, liveness, pdf, doctor, …);
     from the web Actions view (`ops.run`), the script's output shows in the run's output once it ends;
+    there, `args` takes the script's own arguments, `--` ones included
+    (`--file u.txt`). A web run stops the script after 15 minutes, and refuses
+    `serve:dashboard`, `ui` and `capture:server`, which serve a page until you
+    stop them: run those in a terminal.
   - an agent mode: `careerbrew ops mode <name>` prints the prompt file an agent follows (oferta, deep, apply, interview-prep, patterns, calibrate, …).
 - **Adds extras on top**, named `extra:` in the manifest: rank results in the
   job-switch plan, put the pipeline next to the plan's measures, turn upskill
@@ -61,6 +65,37 @@ Code: `career_ops.applications`, `strategy.application_rows`,
 tracker exists, the native `jobs week --json` and `jobs metric` hand off to
 Python (rust-28f).
 
+A company uses its interview loop for the season only when it reached a
+screen or a later stage (issue 835). The rule is the same for the tracker and
+for `jobs log`:
+
+- **Rejected or Discarded before any interview** (a resume rejection, an
+  automatic rejection, a stale application): the application is closed. The
+  company stays in your tiers and in the suggestions, and the pass rates count
+  no loop for it.
+- **Rejected or Discarded after Responded, Assessment, Interview or Offer**:
+  the loop is spent. The company is hidden for 365 days from that last row,
+  and the pass rates count one loop.
+
+careerbrew reads the earlier stage from the status ledger, so set each stage
+through career-ops when it happens. A hand-edited row that goes straight to
+Rejected shows no interview, so it counts as closed, not as a loop. The rule
+reads rows by company, in date order: a rejection ends the newest interview
+stage of that company, unless an `applied` row came between them. One
+exception: the Notion import already sends a resume rejection to `applied`,
+so its `rejected` rows always count as a loop. Code: `strategy.used_companies`,
+`strategy.pass_rates`, `strategy.INTERVIEW_STAGES`. Tests:
+`tests/unit/test_issue_835.py`.
+
+The pass rates read each company's rows in date order, not file order, and
+take its tier from the newest row that sets one. A Notion import row (tier
+`history`) never replaces a tier you chose, so a re-import that writes older
+rows after yours keeps your practice loops (issue 838). The native
+`metrics weekly` follows the same rule. Code: `strategy._sets_tier`,
+`strategy.pass_rates`, `practice_pass_rate` in
+`crates/cbcli/src/steps/rust28e3.rs`. Tests: `tests/unit/test_issue_838.py`,
+`crates/cbcli/tests/step_rust28e3.rs`.
+
 ## Evaluation reports
 
 careerbrew reads the company and the role from each report's first heading,
@@ -70,6 +105,15 @@ such as `# Evaluation: {Company} — {Role}`. Some language templates write
 hyphen inside a role stays in the role. A report with no company is left
 out of `jobs strategy` and `jobs choose`. Code: `career_ops.parse_report`.
 Tests: `tests/unit/test_issue_833.py` (every heading in the pin).
+
+A score is read as career-ops wrote it, in any of its languages: `4.2/5` and
+`4,2/5` (the nl, de and fr spelling) are both 4.2. A report or tracker score
+with no `N/5` reads as no score. The strategy's Want is the score times 20
+(issue 832). The score must start the value and lie from 0 to 5: `6/5`,
+`-1/5`, `4.2/50` and `pending, compare with 3/5` read as no score, so the job
+is not ranked (issue 834). Full-width digits read as ASCII, as in career-ops.
+Code: `career_ops._score`. Tests: `tests/unit/test_career_ops.py`,
+`tests/unit/test_issue_834.py`.
 
 ## First install and language prompts
 
@@ -102,7 +146,12 @@ and upstream's own lint and test scripts.
 
 ## Start a search (runbook)
 
-Run these once, on the personal machine, before the first scan.
+Run `scripts/doctor.sh` before the first scan. It checks the Node version.
+On a personal machine it also reports whether PDF intake has `pdftotext`
+and whether the installed career-ops checkout matches the pin. These two
+checks are advisory. Follow the fix on each line, then run doctor again.
+
+Run these steps on the personal machine:
 
 1. Install the pinned engine and check it:
    `uv run careerbrew ops install`, then `uv run careerbrew ops run doctor`.
@@ -131,18 +180,52 @@ Run these once, on the personal machine, before the first scan.
    - `location.authorized_in`: the countries where you may work without a visa;
    - `location.needs_sponsorship`: `true` only if you need a visa outside them;
    - `compensation.location_flexibility`: `"Remote only, any time zone overlap"`;
-   - `compensation.minimum`: your walk-away number (careerbrew's pay check reads it too).
+   - `compensation.minimum`: your walk-away number. The agent compares each
+     offer with it during the `oferta` mode; careerbrew runs no code check on it.
 7. Run a first scan with `uv run careerbrew ops run scan`, then score the
-   results with the `oferta` mode. careerbrew ranks them in the job-switch plan.
+   whole inbox with the `pipeline` mode (`uv run careerbrew ops mode pipeline`);
+   use the `oferta` mode for one posting at a time. A scan writes no report:
+   it adds each new posting to the inbox `data/pipeline.md` and every posting
+   it saw to `data/scan-history.tsv`. careerbrew ranks the reports in the
+   job-switch plan. The Command center dates the last scan from those two
+   files, and while the inbox holds postings its next action is "Evaluate N new
+   postings", not another scan (the scan skips postings it has already seen).
    A scan that says `portals.yml not found` means step 5 did not finish.
-8. Start the search clock. Job-search prep starts in January 2027 (owner
-   answer). Set week 1 and the baseline:
+8. Start the search clock on the first day of prep or later. For a search
+   that began on 2027-01-04, set week 1 and the baseline:
    `uv run careerbrew jobs search-start --date 2027-01-04 --baseline-hours <h> --baseline-weeks <w>`.
    The baseline is your last search: the hours and calendar weeks it took to
    an offer. Without the two flags, careerbrew uses 234 h and 39 weeks. These
    defaults are an estimate of the owner's last search until the owner
-   confirms them.
-9. Write the dated week plan: `uv run careerbrew jobs plan --start 2027-01-04`.
+   confirms them. Add `--baseline-funnel 40,10,4,1` to the same command to
+   enter aggregate counts from the last search (applied, screened, onsite,
+   offer). Replace the example with your counts. Each stage can equal or
+   fall below the previous one. You can add these counts later by running
+   `jobs search-start --baseline-funnel 40,10,4,1` without a date. It keeps
+   your start day. Without this entry, careerbrew uses
+   application stages recorded before week 1.
+9. Write the dated week plan with `uv run careerbrew jobs plan` (it uses the start from step 8).
+
+Run `careerbrew jobs week` to compare all nine weekly measures. The JSON
+field `comparisons` gives the baseline, target, pivot and line id for each.
+The first three cost measures use the saved plan or the hours and weeks
+factors. Weekly hours use the prior search's hours per week, your planned
+pace and the weekly cap. The percentage comparison starts on day seven.
+Two consecutive completed weeks over the cap trigger the pace warning.
+
+Starting in week six, the report checks the following ratios. These are
+review thresholds for this plan. Funnel baselines come from the previous
+search. Practice baselines use the 14 days (drills) or 30 days (cards)
+before the start. A missing baseline displays as unknown. A ratio needs
+at least one current observation to cross its line.
+
+| Measure | Target | Pivot below |
+|---|---:|---:|
+| Applied to screen (at least 10 applications) | 25% | 20% |
+| Screen to onsite | 50% | 25% |
+| Onsite to offer | 50% | 25% |
+| Mean drill score | 70% | 30% |
+| Card retention | 80% | 60% |
 
 career-ops never submits an application. You send each one yourself: the
 next section shows how.
@@ -193,9 +276,22 @@ Measure (issue #644): 7 days in a row with an `ok` run, and a median lag
 of 1 day or less. Pivot: if 2 of 7 runs fail, run the scan at `/work`
 start instead.
 
-Not done here: career-ops does not re-filter postings already in
-`data/pipeline.md` after you add a `block` rule. careerbrew never writes
-career-ops files, so that belongs upstream (a follow-up task).
+### Re-filter the inbox after a filter change
+
+A posting saved to the inbox `data/pipeline.md` stays pending when you
+later change `title_filter` or `location_filter` in `portals.yml`, or add a
+company to `data/blacklist.md`. career-ops's `reconcile --refilter` (since
+the pin `1c5d53d7`, upstream PR 9104, issue 649) replays the current
+filters over every pending posting:
+
+1. `uv run careerbrew ops run reconcile --refilter --dry-run` lists the
+   postings it would drop and writes nothing.
+2. `uv run careerbrew ops run reconcile --refilter` drops them and logs each
+   one to `data/discard.log`. A second run with the same rules changes
+   nothing.
+
+careerbrew never writes career-ops files itself; this runs career-ops's own
+script.
 
 ## Apply and track (runbook)
 
@@ -205,7 +301,10 @@ career-ops checkout as its working folder (`careerbrew-career-ops` skill).
 
 1. **Choose.** `uv run careerbrew jobs choose <report number> <tier>` (tier:
    `practice`, `target` or `dream`), then `uv run careerbrew jobs strategy`.
-   careerbrew never chooses for you.
+   careerbrew never chooses for you. `jobs choose` refuses a report with no
+   score, a company that used its loop this season, and a number two reports
+   share (it names both files), since none of them would show in a tier
+   (issues 836, 837).
 2. **Tailor.** `uv run careerbrew ops mode pdf` tailors the CV to the report
    and writes the PDF. `uv run careerbrew ops mode cover` drafts a cover letter
    when the form asks for one.
@@ -262,6 +361,26 @@ uv run careerbrew ops run liveness --no-fallback --no-record --file <data root>/
   Lever hides confidential postings from its public API, so the browser check
   decides it.
 
+## What the web views read
+
+- Job hunt (its suggestions and Choose buttons) and the Command center
+  (Target companies) read the season strategy as the reports stand now.
+  When a report or the liveness record is newer than the saved
+  `jobs/strategy.json`, the view computes the strategy again in memory and
+  writes nothing. So a report scored today is choosable today, with no
+  `careerbrew jobs strategy` run. That run, or a choice, still saves the plan.
+- Latest openings shows each report's number, the one `careerbrew jobs choose`
+  takes.
+- careerbrew reads career-ops's own liveness record,
+  `data/liveness-checks.tsv` (`url`, `checked_at`, `result`). A posting whose
+  newest verdict is `expired` is marked "posting closed", goes last in Latest
+  openings, and is never suggested. A posting you chose stays in its tier,
+  marked. Only a liveness run without `--no-record` writes that record.
+- URLs match after the generic part of career-ops's URL key (https, lowercase
+  host, no fragment, no tracking parameters, sorted query, no trailing slash).
+  A URL only a per-board rewrite would match stays unmarked, so a posting never
+  loses its rank by mistake.
+
 ## Keep it integrated
 
 - `.github/workflows/career-ops-drift.yml` runs every Monday. It reads the
@@ -274,7 +393,8 @@ uv run careerbrew ops run liveness --no-fallback --no-record --file <data root>/
   4. Set `tag` and `commit` to the new release.
 - The pin may be a commit ahead of its tag, when an upstream fix lands before
   the next release (2026-12-09: `cd3a80d7`, PR #6557, the US-only location fix
-  on top of `career-ops-v1.41.0`). `careerbrew ops install` fetches the exact
+  on top of `career-ops-v1.41.0`; 2026-12-14: `1c5d53d7`, PR 9104,
+  `reconcile --refilter`, with the same 161 features). `careerbrew ops install` fetches the exact
   commit, so clone with `git fetch --depth 1 origin <commit>` in that case.
 - Never write a careerbrew copy of a career-ops feature. Report a gap upstream
   (`report-upstream` skill) or mark it `skip` with a why.
@@ -299,6 +419,12 @@ career-ops itself calls job boards and
 company sites when you run scan or liveness; it never submits an application.
 
 ## Proof
+
+Before retiring a job-search path, compare agentbrew’s S16 inventory
+(`revamp/data/job-search-features.txt`)
+with `careerbrew jobs --help` and `careerbrew ops --help`. Try each feature
+with synthetic data at the proposed pin. Keep the existing path for any gap.
+Record each result in the [job-search parity record](job-search-parity.md).
 
 - Story: US-126 in `docs/user-stories.md`; e2e `tests/e2e/us-126-career-ops.sh`.
 - Skill: `skills/careerbrew-career-ops`; eval `evals/cases/034-career-ops.yaml`.

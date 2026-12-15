@@ -1,10 +1,8 @@
-//! Component-only model routes, the eval judge adapter and local voice (rust-23).
+//! Model routes, the eval judge adapter and local voice (rust-23).
 //!
-//! No production route selects this crate. Model calls go through the typed
-//! [`models::Transport`] seam; the only network client speaks plain HTTP to a
-//! caller-named URL and is exercised against a local fixture server. Practice
-//! records go through the [`voice::Practice`] seam, whose default backs onto
-//! the rust-20 tutor engine until rust-21 lands the native teacher.
+//! The native CLI uses the local voice adapter for grade proposals. Only
+//! explicit confirmation records an attempt. Synthetic cases exercise the
+//! model and judge transports without contacting an external service.
 
 pub mod http;
 pub mod judge;

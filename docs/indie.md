@@ -1,5 +1,7 @@
 # Independent mode (`/work indie`)
 
+Compare the [Indie dashboard](feature-inventory.md#indie-dashboard) for quick portfolio triage with the [independent day](feature-inventory.md#indie-run) for running and measuring bets. The [ranked feature guide](features.md) covers both.
+
 The indie track is what `/work` runs on a personal machine (US-124); `/work indie` runs it alone. It runs your own projects as income bets, so agent time goes where it pays back. The goal it serves: replace a salary with income from your own software.
 
 ## Start
@@ -36,6 +38,23 @@ careerbrew indie decide <id> activate --yes
 
 A bet with no hypothesis gets no agent time: it becomes a question for you. Only you decide (`activate`, `persevere`, `pause`, `pivot`, `kill`); an agent's call with no `--yes` is refused. Measurement comes before the bet: `activate` needs a `--measure "<command>"` that prints the metric on its last line (run in the repo, no shell), and it runs that command once. Its first reading is the baseline: it is recorded, and it never counts toward a pivot hold. If the command does not exist yet, building it is the bet's first task. An active bet with no measure command keeps its session, and its next action is to build that command. Add `--lower-is-better` when a lower number is better.
 
+When the careerbrew bet uses `careerbrew jobs metric income-per-hour` as its measure, run `careerbrew jobs metric income-per-hour --json` to compare the current ratio with the latest activation baseline. The target and pivot come from the bet's saved success and pivot lines. Before activation, the baseline, start date and percentage change are null.
+
+### Measure a GitHub Sponsors bet
+
+Use this source when the metric is the number of active sponsorships received by your personal GitHub account. It counts across the account. Choose it for a bet only if that account-wide count measures the bet.
+
+On a personal machine, check that `gh auth status --hostname github.com` shows the account you want to measure. The helper uses that login and ignores token overrides from jobs. You need no new key. In the web app, use **Actions** to set the bet’s measure command to `careerbrew-sponsors-count` and run **indie measure**. Or use the CLI with your bet ID.
+
+```bash
+careerbrew indie bet <id> --measure careerbrew-sponsors-count
+careerbrew indie measure <id>
+```
+
+The helper prints one integer, including private sponsorships in the total. Zero is valid. GitHub errors and missing access record no reading. Activation takes a baseline. Later measurements read the current account again. To stop, replace the measure command.
+
+To check weekly coverage, run `careerbrew indie bets --json`. Among rows with `state` equal to `active`, count those with a `last_read_day` in the past seven days and divide by the number of active rows. A bet with no dated reading has `last_read_day: null`.
+
 ### Enabler bets: confirmed career gains (US-120)
 
 Since 2026-11-30, careerbrew, agentbrew, dotfiles and tasks-md chase no income. Each is an `enabler` bet with one goal: career gains (a reply, a screen, a passed round, an offer, staff-level evidence) that blind judges confirm the tool caused, by 2027-08-01. Lines: careerbrew success 3, pivot 1; the other three success 2, pivot 1. Work hours and the $100-a-month tool budget stay the same; a gain that needed more of either does not count.
@@ -50,10 +69,11 @@ The evidence pointer is a public PR or commit URL, an event id (`event:<name>@<t
 
 ## The day
 
-1. `careerbrew indie run --json` ranks the active bets and names who gets a session (at most `work_session_cap`, and at most one `enabler`). Each bet's next action is the first unblocked task in its repo's `TASKS.md`.
-2. Each ranked bet gets one project session (`careerbrew work session open <bet>`), which delivers that task in full. Each session starts on the model and effort in the plan's `session_start` (default: `opus`, which is `claude-opus-5-5`, at `low` effort). Change them with `careerbrew config set indie_session_model sonnet` (an alias from `session_models` in `config/models.yaml`) and `careerbrew config set indie_session_effort medium` (low, medium, high, xhigh, or max). If a saved value is no longer valid (an alias removed from `config/models.yaml`, or a hand-edited `settings.yaml`), the plan uses the default and says why in `session_start.warning`. The agent passes `model_id` and `effort` to the session start. A host may ignore a model or effort above the one `/work indie` itself runs on, so start `/work indie` on that model or higher. In Claude Code desktop, `start_session` applies `model` and `effort` only to a fresh start, never to a fork. Each id in `session_models` says on its line when a host last confirmed it. An alias that is blank, null or not text is left out, and a padded alias such as `" sonnet "` reads as `sonnet`.
+1. `careerbrew indie run --json` ranks the active bets and names who gets a session (at most `work_session_cap`, and at most one `enabler`). In the repo's `TASKS.md`, add an indented `- **Bet**: <bet id>` line under a task to link it to the bet. The plan picks the first open, unblocked task with that exact bet ID, even when a higher-priority project task comes first. If none matches, it picks the first open, unblocked project task. For a GitHub issue queue, add the same field to the issue body. The planner reads open issues labeled `tasks.md`, skips blocked issues, and orders ties by priority then issue number. To fix failing checks first, configure a personal GitHub connector with `careerbrew connect github` and run `careerbrew config set indie_red_first true`. The planner checks the current github.com origin for open PRs authored by the token owner. It checks up to ten failing search results, oldest first, and returns the first PR number whose latest commit still has red checks. If the read fails or finds none, the task queue supplies the next action.
+2. Open each bet brief with a filled-in `/goal` line naming each item, its end state and check. On reuse, the child loads run-goal if the native hook is inactive. The main session checks each open item’s `Tried:` list and `Blocked because:` reason before accepting a stop. Each ranked bet gets one project session (`careerbrew work session open <bet>`), which delivers that task in full. Each session starts on the model and effort in the plan's `session_start` (default: `opus`, which is `claude-opus-5-5`, at `low` effort). Change them with `careerbrew config set indie_session_model sonnet` (an alias from `session_models` in `config/models.yaml`) and `careerbrew config set indie_session_effort medium` (low, medium, high, xhigh, or max). If a saved value is no longer valid (an alias removed from `config/models.yaml`, or a hand-edited `settings.yaml`), the plan uses the default and says why in `session_start.warning`. The agent passes `model_id` and `effort` to the session start. A host may ignore a model or effort above the one `/work indie` itself runs on, so start `/work indie` on that model or higher. In Claude Code desktop, `start_session` applies `model` and `effort` only to a fresh start, never to a fork. Each id in `session_models` says on its line when a host last confirmed it. An alias that is blank, null or not text is left out, and a padded alias such as `" sonnet "` reads as `sonnet`.
+   At handoff, record the host read-back with `careerbrew work session handoff <id> "<status>" --actual-model <reported-id> --actual-effort <reported-effort>`. If either value is unavailable, omit both flags. Read the pair in `.sessions[].session_start_actual` from `careerbrew work session list --all --json`. Restricted output hides model IDs outside the configured session catalog.
    Each session's title is an emoji and its name, for example `🟢 alpha`. The emoji says how much the session needs you: 🔴 an open ask (or blocked on your answer, approval, purchase or sign-in), 🟡 idle with open work or a PR ready for your review, 🟢 working or waiting only on watched CI, ⚪ handed off with nothing newer in flight (a merged PR alone is not done). careerbrew works it out from what it records (asks, handoff, claims, agent events) in `sessions.attention`, shown as `attention` in `careerbrew work session list --json`; `/work` uses the same function. Each session re-titles itself when its state changes.
-3. `careerbrew indie measure <bet>` reads the metric: `KEEP`, `WATCH`, or `PIVOT`. Two `PIVOT` readings in a row hold the bet until you decide.
+3. `careerbrew indie measure <bet>` reads the metric: `KEEP`, `WATCH`, or `PIVOT`. Two `PIVOT` readings in a row hold the bet until you decide. Use `careerbrew indie bet <bet> --first-reading YYYY-MM-DD` to delay regular readings until that local date. Activation still records its baseline. Pass an empty date to clear the schedule. To undo a mistake, use `careerbrew indie measure <bet> --remove-last --yes`. This removes only that bet’s latest reading and updates its hold. `careerbrew indie bets --json` reports the count of early non-baseline readings in `early_readings`.
 4. `careerbrew indie end` records the day's agent-hours and asks per bet.
 5. `careerbrew indie review` shows each week: outcomes, agent-hours per outcome, and asks per outcome.
 
@@ -61,8 +81,9 @@ What an agent sees: ids, states, counts, and `KEEP` / `WATCH` / `PIVOT`. A bet's
 
 Limits to know:
 
-- A week's trend is its total agent-hours (and asks) over its total outcomes. A week with a failed agent-time read shows no hours, never a lower number.
+- The asks trend divides total asks by total outcomes for weeks with at least one day record. A recorded week with zero asks counts. The hours trend divides total hours by total outcomes for weeks with measured hours, including weeks with only adapter hours. A failed agent-time read leaves the week’s hours unknown.
 - An outcome counts for the week its commit landed, even when no hours were recorded for that bet. Record hours every day (`careerbrew indie end`) or the cost per outcome reads too low.
+- Give `--measure` one executable and its arguments, such as `--measure './bin/tool --metric'`. The command starts in the bet’s repo. Saving rejects a leading `cd`, unquoted home paths such as `~/bin/tool`, and unquoted `&&`, `|`, or `;`. For a multi-step measurement, save the path to an executable script.
 - A measure command that exits with an error records no reading.
 - careerbrew's own bet reads its metric with `careerbrew telemetry users --days 28`: distinct public installs active in the last 28 days, from PostHog (issue #365). Save it with `careerbrew indie bet careerbrew --measure 'careerbrew telemetry users --days 28'` after you set the read key once: `careerbrew secret set posthog_personal_key` (a PostHog personal API key with scope `query:read`). Corporate use never reaches PostHog, so this number never includes it.
 
@@ -89,13 +110,15 @@ You type both. Every command prints only a percentage of the target, so an agent
 
 ## the indie and work-day tracks of `/work` improve each other
 
-The two tracks of `/work` have two personalities. The indie track is the founder: bold, it counts outcomes per agent-hour. The work-day track is the operator: careful, it counts failed and blocked steps. Each keeps numbered lessons in its skill's `LESSONS.md`.
+Both tracks use the same command file, `commands/work.md`, when checking for peer changes. The indie track is the founder: bold, it counts outcomes per agent-hour. The work-day track is the operator: careful, it counts failed and blocked steps. Each keeps numbered lessons in its skill's `LESSONS.md`.
 
 - `careerbrew peer status --for indie` lists the work-day lessons that the indie track has no verdict on, and the work-day source commits since its last review. `--for work` does the reverse.
 - `careerbrew peer experiment --side indie --start "<change>" --metric hours_per_outcome --lesson L-work-4` starts a trial. One trial per side at a time.
 - After 3 days or more, `careerbrew peer experiment --side indie --close` compares the metric with its 14-day baseline: `KEEP` or `REVERT` needs a 10% move, less is `NEUTRAL`, no number is `NO-DATA`. It prints the line to add to `LESSONS.md`.
 
-Lessons hold process rules only. A corporate machine never pushes, so a `/work` lesson learned there reaches the repo when you add its line from a personal machine.
+On the corporate machine, run `careerbrew peer export > lessons.txt`. The command scans the pending work lesson lines before printing any of them. Open trials and trials without a lesson produce no lines. Review the file for business details and carry only approved process rules to the personal machine.
+
+On the personal machine, run `careerbrew peer import --file lessons.txt`. It scans the file again and adds missing lines to `skills/careerbrew-work-day/LESSONS.md`. New work lessons get the next local number. Repeating the import skips existing lines. Review the diff and submit it by pull request.
 
 ## See every project at once
 

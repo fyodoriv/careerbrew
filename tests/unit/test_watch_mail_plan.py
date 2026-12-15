@@ -1,10 +1,13 @@
 import re
+from datetime import UTC, datetime
 
 import yaml
 
-from careerbrew import machine
+from careerbrew import machine, mail, review, store
 from careerbrew.cli import main
 from careerbrew.day import results, watch
+from careerbrew.jobs import strategy
+from careerbrew.work import projects
 
 from .conftest import CANARIES, FIXTURES
 
@@ -55,3 +58,105 @@ def test_interview_gaps_lists_pipeline_companies_without_loops(job_home, capsys)
     assert main(["jobs", "interview-gaps"]) == 0
     out = capsys.readouterr().out
     assert "pipeline companies have a sourced interview loop" in out and "research next:" in out
+
+
+def test_manual_and_watcher_scans_share_one_inbox_row(home, monkeypatch):
+    _mail(home, monkeypatch)
+    monkeypatch.setattr(watch, "notify", lambda text: None)
+    for _ in range(3):
+        assert main(["mail", "scan"]) == 0
+    watch.run_cycle()
+    assert len(store.read_jsonl(home / "jobs" / "inbox.jsonl")) == 1
+
+
+def test_followup_counts_each_legacy_message_once(home):
+    now = datetime(2026, 11, 2, 10, tzinfo=UTC)
+    store.append_jsonl(strategy.applications_path(), [{"at": now.isoformat()}])
+    inbox = home / "jobs" / "inbox.jsonl"
+    hit = {"id": "a", "received": now.isoformat()}
+    store.append_jsonl(inbox, [hit, {"id": "b", "received": "2026-10-01T10:00:00Z"}])
+    assert review.story_metrics(now)["interview_followup"] == 0.5
+    store.append_jsonl(inbox, [hit] * 9)
+    assert review.story_metrics(now)["interview_followup"] == 0.5
+
+
+def _mail_clock(home, monkeypatch):
+    _mail(home, monkeypatch)
+
+    class Clock(datetime):
+        instant = "2026-10-30T17:05"
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromisoformat(cls.instant)
+
+    monkeypatch.setattr(watch, "datetime", Clock)
+    monkeypatch.setattr(watch, "SOURCES", {"mail": watch._src_mail})
+    monkeypatch.setattr(results, "today", lambda: Clock.now().date())
+    return Clock
+
+
+def test_mail_window_reaches_last_good_check_across_failed_retry(home, monkeypatch):
+    clock = _mail_clock(home, monkeypatch)
+    calls = []
+
+    def fetch(days):
+        calls.append(days)
+        return [], ["account unavailable"] if len(calls) == 2 else []
+
+    monkeypatch.setattr(mail, "fetch", fetch)
+    monkeypatch.setattr(watch, "notify", lambda text: None)
+    watch.run_cycle()
+    clock.instant = "2026-11-02T09:00"
+    watch.run_cycle()
+    clock.instant = "2026-11-02T09:16"
+    watch.run_cycle()
+    clock.instant = "2026-12-01T09:00"
+    watch.run_cycle()
+    assert calls == [1, 3, 3, 14]
+
+
+def test_yesterdays_interview_is_not_new_again(home, monkeypatch):
+    clock = _mail_clock(home, monkeypatch)
+    sent = []
+    monkeypatch.setattr(watch, "notify", sent.append)
+    msg = mail.Message("id", "sender@example.com", "Interview invite", "2026-10-30T17:00:00Z", "test")
+    monkeypatch.setattr(mail, "fetch", lambda days: ([msg], []))
+    watch.run_cycle()
+    assert results.summary() == {"mail-interview": 1}
+    clock.instant = "2026-10-31T09:00"
+    watch.run_cycle()
+    assert len([t for t in sent if "new interview" in t]) == 1
+    assert results.summary() == {}
+
+
+def test_watcher_suggests_tomorrows_prep_gate_once(home, monkeypatch):
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-11-02T09:00+00:00")
+    projects.add("demo", kind="prep", event_on="2026-11-03")
+    sent = []
+    monkeypatch.setattr(watch, "notify", sent.append)
+    watch._maybe_suggest()
+    watch._maybe_suggest()
+    rows = store.read_jsonl(home / "day" / "suggestions.jsonl")
+    assert [(r["kind"], r["task"]) for r in rows] == [("gate", "gate:demo:tool")]
+    assert len(sent) == 1 and "demo" not in sent[0]
+    assert review.story_metrics(datetime.now(UTC))["suggestion_follow_rate"] is None
+
+
+def test_partial_check_keeps_mail_without_advancing_last_good(home, monkeypatch):
+    clock = _mail_clock(home, monkeypatch)
+    sent = []
+    monkeypatch.setattr(watch, "notify", sent.append)
+    msg = mail.Message("partial", "sender@example.com", "Interview invite", "2026-10-31T10:00:00Z", "test")
+    replies = iter([([], []), ([msg], ["other account failed"]), ([msg], [])])
+    monkeypatch.setattr(mail, "fetch", lambda days: next(replies))
+    watch.run_cycle()
+    clock.instant = "2026-11-02T09:00"
+    watch.run_cycle()
+    assert results.summary() == {"mail-interview": 1}
+    cursor = store.read_json(watch.cursors_path())["mail"]
+    assert not cursor["ok"] and cursor["last_good"].startswith("2026-10-30")
+    clock.instant = "2026-11-02T09:16"
+    watch.run_cycle()
+    assert store.read_json(watch.cursors_path())["mail"]["ok"]
+    assert len([t for t in sent if "new interview" in t]) == 1

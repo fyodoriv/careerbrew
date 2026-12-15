@@ -16,13 +16,14 @@ import io
 import json
 import os
 import re
+import shlex
 import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import __version__, backup, connectors, events, machine, paths, plugins, privacy, review, secrets, store, sync, vault
+from . import __version__, backup, config, connectors, events, machine, paths, plugins, privacy, review, secrets, store, sync, vault
 from .charts import Report
 from .jobs import strategy
 from .tutor import engine as tutor
@@ -162,13 +163,20 @@ def cmd_jobs_strategy(a: argparse.Namespace) -> int:
     for s in plan["steps"]:
         say(f"- {s}")
     say("tiers: " + ", ".join(f"{t}={len(v)}" for t, v in plan["tiers"].items()))
-    say(f"gaps: {', '.join(s for s, _ in plan['skill_gaps']) or 'none'} (added as drill items)")
+    suggested = plan.get("suggested") or {}
+    if any(suggested.values()):  # report numbers and Want only: company names stay in strategy.md (issue 839)
+        say("suggestions (choose with `careerbrew jobs choose <report number> <tier>`):")
+        for tier in strategy.TIERS:
+            rows = suggested.get(tier) or []
+            more = f", +{len(rows) - 5} more" if len(rows) > 5 else ""
+            if rows:
+                say(f"  {tier}: " + ", ".join(f"{r['posting_id']} (Want {r['want']})" for r in rows[:5]) + more)
     say(f"full plan: {paths.sub('out', 'strategy.md')}")
     return 0
 
 
 def cmd_jobs_log(a: argparse.Namespace) -> int:
-    strategy.log_application(a.company, a.tier, a.stage)
+    strategy.log_application(a.company, a.tier, a.stage, a.date)
     say(f"logged {a.tier} {a.stage}")
     return 0
 
@@ -177,8 +185,10 @@ def cmd_jobs_search_start(a: argparse.Namespace) -> int:
     """Start the job-search clock (US-116): week 1 begins on this day; the baseline is your last search."""
     from .jobs import search
 
-    s = search.start(a.date, a.baseline_hours, a.baseline_weeks, a.hours_per_week)
-    say(f"search started {s['started']}: baseline {s['baseline_hours']:g} h over {s['baseline_weeks']:g} weeks; plan {s['hours_per_week']:g} h a week (cap {s['cap_hours_week']:g})")
+    kept = a.date is None and search.settings()["started"] is not None
+    s = search.start(a.date, a.baseline_hours, a.baseline_weeks, a.hours_per_week, a.baseline_funnel)
+    head = f"search start kept {s['started']} (move it with --date)" if kept else f"search started {s['started']}"
+    say(f"{head}: baseline {s['baseline_hours']:g} h over {s['baseline_weeks']:g} weeks; plan {s['hours_per_week']:g} h a week (cap {s['cap_hours_week']:g})")
     return 0
 
 
@@ -188,6 +198,10 @@ def cmd_jobs_hours(a: argparse.Namespace) -> int:
 
     row = search.log_hours(a.hours, a.kind, a.date)
     say(f"logged {row['hours']:g} h {row['kind']} on {row['day']}")
+    started = search.settings()["started"]
+    if started and row["day"] < started:
+        # Issue 767: the row is kept, but no total counts it until the start moves back.
+        say(f"note: {row['day']} is before the search start {started}, so no total counts it; to count it: careerbrew jobs search-start --date {row['day']}")
     return 0
 
 
@@ -195,14 +209,32 @@ def cmd_jobs_metric(a: argparse.Namespace) -> int:
     """One job-search number (US-116), content-free; the last line is the number alone."""
     from .jobs import search
 
+    if a.name == "funnel":
+        comparison = search.funnel_comparison()
+        if a.json:
+            print(json.dumps(comparison, sort_keys=True))
+        else:
+            stage = comparison["focus_stage"]
+            rate = comparison["current_rates"].get(stage)
+            if rate is None:
+                say("no measured pass rate for the previous funnel's weakest stage")
+                return 1
+            say(f"{stage}: current pass rate")
+            print(f"{rate:g}")
+        return 0
     value, data = search.metric(a.name)
     if a.json:
-        print(json.dumps({"metric": a.name, "value": value, "unit": search.METRICS[a.name][0], "baseline": data["baseline"], "change_pct": data["change_pct"].get(a.name), "started": data["started"]}, sort_keys=True))
+        out = {"metric": a.name, "value": value, "unit": search.METRICS[a.name][0], "baseline": data["baseline"], "change_pct": data["change_pct"].get(a.name), "started": data["started"]}
+        if "comparisons" in data:
+            out["comparison"] = data["comparisons"][a.name]
+        if a.name == "income-per-hour":
+            out.update(target=data["target"], pivot=data["pivot"])
+        print(json.dumps(out, sort_keys=True))
         return 0
     unit, what = search.METRICS[a.name]
     change = data["change_pct"].get(a.name)
     say(f"{a.name}: {what}" + (f"; {change:+.1f}% against the baseline" if change is not None else ""))
-    print(f"{value:g}")
+    print(f"{value:.2f}" if a.name == "income-per-hour" else f"{value:g}")
     return 0
 
 
@@ -227,8 +259,8 @@ def cmd_jobs_week(a: argparse.Namespace) -> int:
         print(json.dumps(data, indent=1, sort_keys=True, default=str))
         return 0
     step = run_say()
-    for name, value in data["values"].items():
-        step(f"{name:<18} {value:g}")
+    for name in data["values"]:
+        step(search.comparison_text(name, data))
     report.finish(runs.search_week(data), say)
     return 0
 
@@ -242,6 +274,8 @@ def cmd_jobs_plan(a: argparse.Namespace) -> int:
     if a.json:
         print(json.dumps(plan, indent=1, sort_keys=True))
         return 0
+    if plan.get("preview"):
+        say("preview: the search has no start yet, so nothing was saved; save it with careerbrew jobs plan --start YYYY-MM-DD")
     step = run_say()
     for w in plan["weeks"]:
         step(f"week {w['week']:>2} {w['from']}  {w['phase']:<26} {w['hours']:>4g} h  {w['outcome']}")
@@ -260,14 +294,21 @@ def _print_item(it: dict[str, Any]) -> None:
 
 
 def cmd_drill_next(a: argparse.Namespace) -> int:
-    plan = store.read_json(paths.sub("jobs", "strategy.json"), {}) or {}
-    focus = strategy.CORE_TOPICS + [s for s, _ in plan.get("skill_gaps", [])]
-    it = tutor.next_item(focus)
+    if a.item:
+        item = tutor.items().get(a.item)
+        if item is None:
+            say("unknown item (see `careerbrew drill list`)")
+            return 1
+        it = {**item, "mode": "learn"}
+    else:
+        plan = store.read_json(paths.sub("jobs", "strategy.json"), {}) or {}
+        focus = tutor.target_topics() + [s for s, _ in plan.get("skill_gaps", [])]
+        it = tutor.next_item(focus)
     if it is None:
         say("nothing due and no new items. Come back when reviews are due.")
         return 0
     if a.json:
-        say(json.dumps(it, indent=2))
+        say(json.dumps({**it, "criteria": tutor.criteria(it)}, indent=2))
     else:
         _print_item(it)
         say(f"grade with: careerbrew drill answer {it['id']} --met <criterion,ids>")
@@ -275,7 +316,7 @@ def cmd_drill_next(a: argparse.Namespace) -> int:
 
 
 def cmd_drill_answer(a: argparse.Namespace) -> int:
-    met = [m for m in (a.met or "").split(",") if m]
+    met = [m.strip() for m in (a.met or "").split(",") if m.strip()]
     row = tutor.record(a.item, met, seconds=a.seconds)
     for line in tutor.feedback(row):
         say(line)
@@ -296,6 +337,10 @@ def cmd_drill_speak(a: argparse.Namespace) -> int:
     if item is None:
         say(f"unknown item {a.item} (see `careerbrew drill list`)")
         return 1
+    if item.get("stage") == "worked" and a.audio is None and a.text is None and not a.aloud:
+        _print_item({**item, "mode": "learn"})
+        say(f'Practice the question: careerbrew drill speak {a.item} --text "<your answer>"')
+        return 0
     say(f"Question: {item['prompt']}")
     if a.aloud and shutil.which("say"):
         subprocess.run(["say", item["prompt"]], check=False, timeout=120)  # macOS speech, on this machine
@@ -316,25 +361,32 @@ def cmd_drill_speak(a: argparse.Namespace) -> int:
 
 def cmd_drill_session(a: argparse.Namespace) -> int:
     """Interactive loop for a human at the terminal: question, answer, self-grade per criterion."""
+
+    def prompt(text: str) -> str:
+        reply = input(text).strip().lower()
+        if reply == "q":
+            raise StopIteration
+        return reply
+
     done = 0
     while done < a.count:
-        it = tutor.next_item(strategy.CORE_TOPICS)
+        it = tutor.next_item(tutor.target_topics())
         if it is None:
             break
         _print_item(it)
         met = []
         try:
-            input("Answer out loud or on paper, then press Enter to grade... ")
+            prompt("Answer out loud or on paper, then press Enter to grade... ")
             for c in tutor.rubrics()[it["rubric"]]["criteria"]:
-                if input(f"  {c['text']}? [y/N] ").strip().lower().startswith("y"):
+                if prompt(f"  {c['text']}? [y/N] ").startswith("y"):
                     met.append(c["id"])
         except EOFError:  # input ended mid-question: stop, record nothing half-graded
             say("")
             break
-        except KeyboardInterrupt:  # Ctrl-C: the same stop, with the usual exit code
+        except (StopIteration, KeyboardInterrupt) as stop:
             say("")
             say(f"session stopped: {done} item(s)")
-            return 130
+            return 130 if isinstance(stop, KeyboardInterrupt) else 0
         for line in tutor.feedback(tutor.record(it["id"], met, graded_by="self")):
             say(line)
         done += 1
@@ -375,7 +427,7 @@ def cmd_cards_review(a: argparse.Namespace) -> int:
         if grade == "q":
             break
         row = cards.review(c["id"], keys[grade])
-        say(f"next review {row['due'][:10]}" + ("; leech: suspended until you rewrite it (careerbrew cards unsuspend)" if row["leech"] else ""))
+        say(f"next review {tutor.review_day(row['due'])}" + ("; leech: suspended until you rewrite it (careerbrew cards unsuspend)" if row["leech"] else ""))
         done += 1
     s = cards.stats()
     say(f"session done: {done} card(s); due now {s['due_now']}, reviewed today {s['reviewed_today']}")
@@ -399,7 +451,7 @@ def cmd_cards_grade(a: argparse.Namespace) -> int:
     from .tutor import cards
 
     row = cards.review(a.id, a.rating)
-    say(f"{a.id}: {a.rating}; next review {row['due'][:10]}" + (" (leech: suspended)" if row["leech"] else ""))
+    say(f"{a.id}: {a.rating}; next review {tutor.review_day(row['due'])}" + (" (leech: suspended)" if row["leech"] else ""))
     return 0
 
 
@@ -554,12 +606,15 @@ def cmd_goals_set(a: argparse.Namespace) -> int:
     if not _owner_terminal():
         return 1
     try:
-        r = goals.set_upcoming({"kind": a.kind, "title": a.title, "date": a.date, "company": a.company, "topics": [t.strip() for t in a.topics.split(",") if t.strip()], "minutes_per_day": a.minutes})
+        r = goals.set_or_queue({"kind": a.kind, "title": a.title, "date": a.date, "company": a.company, "topics": [t.strip() for t in a.topics.split(",") if t.strip()], "minutes_per_day": a.minutes})
     except goals.GoalError as e:
         say(str(e))
         return 1
-    blocks = [s for s in r["plan"]["schedule"] if s.get("goal")]
-    say(f"upcoming goal set: {r['upcoming']['title']}. Today re-planned: {len(blocks)} study block(s) first.")
+    if r["upcoming"] is None:
+        say("Goal saved. There is no upcoming goal.")
+        return 0
+    # issue #828: a later goal queues behind a nearer one, and a replaced goal is named
+    say(goals.set_or_queue_line(r, a.title))
     return 0
 
 
@@ -723,7 +778,7 @@ def cmd_drill_progress(_a: argparse.Namespace) -> int:
     m = tutor.mastery()
     atts = tutor.attempts()
     due = sum(1 for c in tutor.cards().values() if c.due <= tutor.now())
-    rep.kpis([("readiness (core)", f"{tutor.readiness(strategy.CORE_TOPICS):.0%}"), ("attempts", str(len(atts))), ("due now", str(due))])
+    rep.kpis([("readiness (target)", f"{tutor.readiness(tutor.target_topics()):.0%}"), ("attempts", str(len(atts))), ("due now", str(due))])
     rep.bars("Mastery by topic", sorted(m.items(), key=lambda kv: -kv[1]))
     rep.line("Rubric score per attempt", [(x["at"][:16].replace("T", " "), x["score"]) for x in atts])
     hist = store.read_jsonl(paths.sub("tutor", "readiness.jsonl"))
@@ -735,7 +790,7 @@ def cmd_drill_progress(_a: argparse.Namespace) -> int:
     rep.bars("Most-missed rubric criteria (count)", sorted(missed.items(), key=lambda kv: -kv[1])[:8], max_value=max(missed.values(), default=1), fmt="{:.0f}")
     out = paths.sub("out", "progress.html")
     out.write_text(rep.html(), encoding="utf-8")
-    say(f"readiness {tutor.readiness(strategy.CORE_TOPICS):.0%} over {len(atts)} attempt(s); chart: {out}")
+    say(f"readiness {tutor.readiness(tutor.target_topics()):.0%} over {len(atts)} attempt(s); chart: {out}")
     return 0
 
 
@@ -781,7 +836,7 @@ def cmd_work_note(a: argparse.Namespace) -> int:
 
 
 def _assessment(a: argparse.Namespace) -> dict[str, Any]:
-    settings = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
+    settings = config.workflow_settings()
     ladder = a.ladder or settings.get("ladder", "generic-swe")
     level = a.level or settings.get("target_level", "senior")
     return promo.assess(ladder, level)
@@ -943,8 +998,12 @@ def cmd_work_session(a: argparse.Namespace) -> int:
             q = sessions.ask(a.id, a.text, a.option, a.pick or "", a.recheck or "")
             say(f"question {q['id']} saved for {q['step']} ({questions.kind(q['recheck'])} recheck); the main session asks it in the one batched ask (careerbrew day question recheck)")
             return 0
+        if a.action == "pr-state":
+            sessions.record_pr_state(a.id, a.state)
+            say(f"session PR state recorded: {a.state}")
+            return 0
         if a.action == "handoff":
-            s = sessions.write_handoff(a.id, a.text, a.link or "")
+            s = sessions.write_handoff(a.id, a.text, a.link or "", actual_model=a.actual_model, actual_effort=a.actual_effort)
             say(f"handoff written for session {s['id']} (Project sessions in careerbrew day handoff show); end it: careerbrew work session end {s['id']}")
             return 0
         if a.action == "end":
@@ -1055,6 +1114,21 @@ def cmd_work_feed(a: argparse.Namespace) -> int:
             for s in r["not_stored"]:
                 say(f"not stored  {s}: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)")
         return 1 if r["not_stored"] else 0
+    if a.action == "pending":
+        pending = feed.pending()
+        if may_show_business():
+            say(json.dumps([{k: row[k] for k in ("id", "at", "source", "title")} for row in pending]))
+        else:
+            say(f"{len(pending)} pending event(s)")
+        return 0
+    if a.action == "analyze":
+        try:
+            analysis = json.loads(sys.stdin.read() if a.json == "-" else a.json)
+        except json.JSONDecodeError:
+            raise feed.FeedError("analysis must be a valid JSON object") from None
+        feed.store_analysis(a.id, analysis)
+        say("analysis stored")
+        return 0
     if a.action == "mark" and a.value in (*feed.ASK_MARKS, "ask"):
         row = feed.mark_ask(a.id, a.value)
         say(
@@ -1346,7 +1420,7 @@ def _say_prep(name: str, r: dict[str, Any], intro: bool = False) -> None:
     """A prep project's readiness gate (issue #276): one line per gate, the open ones with the command that closes them."""
     if intro:
         say(f"{name} is a prep project: it is done only when these {r['total']} gates pass")
-    when = f", event on {r['event_on']}" + ("" if r["ready"] else " (that day's plan starts with the open gates)") if r["event_on"] else ""
+    when = f", event on {r['event_on']}" + ("" if r["ready"] else " (plan open gates the workday before, or before a known start time)") if r["event_on"] else ""
     say(f"{name}: {'READY' if r['ready'] else 'not ready'}: {r['done']} of {r['total']} gates pass{when}")
     for g in r["gates"]:
         note = f" ({g['note']})" if g["note"] else ""
@@ -1357,6 +1431,8 @@ def cmd_work_project(a: argparse.Namespace) -> int:
     from .work import projects
 
     if a.action == "add":
+        if projects.overlaps_inactive(a.name, a.parent or ""):
+            say("warning: the name or parent overlaps an inactive project. Use --parent for related work, or resume the original with careerbrew work project activate <name>.")
         projects.add(a.name, a.memory or "", a.stale_after, a.title or "", a.group or "", a.parent or "", a.link, a.kind or "", a.event_on or "")
         say(f"project {a.name} added (stale after {projects.parse_days(a.stale_after)}d)")
         if a.kind == "prep":
@@ -1376,8 +1452,24 @@ def cmd_work_project(a: argparse.Namespace) -> int:
             say(f"  ignored columns: {', '.join(r['ignored'])} (import reads {', '.join(project_import.COLUMNS)})")
         say("nothing written: run it again without --dry-run to save" if r["dry_run"] else "see them: careerbrew work project list, or the Work view")
     elif a.action == "source":
-        projects.add_source(a.name, a.kind, a.ref)
-        say(f"source added to {a.name}: {a.kind} {a.ref}")
+        if a.remove is not None:
+            if a.ref is not None:
+                raise projects.ProjectError("give only the saved ref after --remove")
+            token = projects.remove_source(a.name, a.remove, a.kind)
+            undo = shlex.join(["careerbrew", "work", "project", "source", "--undo-remove", token, "--", a.name])
+            say(f"source removed from {a.name}")
+            say(f"undo: {undo}")
+        elif a.undo_remove is not None:
+            if a.kind is not None or a.ref is not None:
+                raise projects.ProjectError("give only the project name and --undo-remove token to undo removal")
+            projects.restore_source(a.name, a.undo_remove)
+            say(f"source restored to {a.name}")
+        else:
+            if a.kind is None or a.ref is None:
+                raise projects.ProjectError("give <kind> <ref> to add a source, or --remove <ref> to remove one")
+            project = projects.add_source(a.name, a.kind, a.ref)
+            source = project["sources"][-1]
+            say(f"source added to {a.name}: {source['kind']} {a.ref}")
     elif a.action == "check" and a.since:
         from .work import research
 
@@ -1479,18 +1571,26 @@ def cmd_work_project(a: argparse.Namespace) -> int:
         say(f"wrote {out}: fill it from the sources, then: careerbrew work project prd {a.name} --check {out}")
         events.emit("work.prd", status="ok", problems=-1)
     elif a.action == "list" and a.json:
-        say(json.dumps(projects.watch_list(active=not a.all, business=may_show_business()), indent=2))
+        scope = a.status or ("all" if a.all else "active")
+        rows = projects.watch_list(active=scope == "active", business=may_show_business())
+        say(json.dumps([row for row in rows if scope == "all" or row["status"] == scope], indent=2))
     elif a.action == "list":
-        rows = [r for r in projects.list_rows() if a.all or not r["archived"]]
+        scope = a.status or ("all" if a.all else "active")
+        all_rows = projects.list_rows(business=may_show_business())
+        rows = [r for r in all_rows if scope == "all" or r["status"] == scope]
         for r in rows:
             related = "".join(f"  {k} {v}" for k, v in (("group", r["group"]), ("parent", r["parent"]), ("links", ",".join(r["links"]))) if v)
             refs = f"  references {r['references']}" if r["references"] else ""
             done = "  archived" if r["archived"] else ""
+            detail = "  ".join(str(v) for v in (r["status"], r["status_since"], r["status_reason"]) if v)
             prep = f"  prep ready {r['prep']['done']}/{r['prep']['total']}" if r["prep"] else ""
             quiet = f"  quiet until {r['quiet_until']}" if r["quiet"] else ""
-            say(f"{r['name']:<24} sources {r['sources']}  stale {r['stale']}{refs}  oldest check {r['oldest_checked_at'] or 'never'}{related}{prep}{done}{quiet}")
+            say(f"{r['name']:<24} sources {r['sources']}  stale {r['stale']}{refs}  oldest check {r['oldest_checked_at'] or 'never'}{related}{prep}{done}{quiet}  {detail}")
         if not rows:
-            archived = not a.all and any(r["archived"] for r in projects.list_rows())
+            if scope == "inactive":
+                say("no inactive projects")
+                return 0
+            archived = scope == "active" and any(r["archived"] for r in all_rows)
             say("no active projects: careerbrew work project add <name>, or see the archived ones: careerbrew work project list --all" if archived else "no projects yet: careerbrew work project add <name>")
     elif a.action == "gate":
         _say_prep(a.name, projects.gate(a.name, a.gate, undo=a.undo, refs=a.refs))
@@ -1501,6 +1601,10 @@ def cmd_work_project(a: argparse.Namespace) -> int:
         if q["missed"]:
             say(f"re-quiz the {q['missed']} miss(es), then store it: careerbrew work project quiz {a.name} --asked {q['missed']} --missed <n>")
         _say_prep(a.name, r)
+    elif a.action in ("activate", "deactivate"):
+        inactive = a.action == "deactivate"
+        projects.archive(a.name, on=inactive, reason=a.reason if inactive else "", project_only=True)
+        say(f"{a.name} is now {'inactive' if inactive else 'active'}")
     elif a.action == "archive":
         projects.archive(a.name, force=a.force)
         say(f"{a.name} archived: off the watch list, never stale; its record and notes stay (undo: careerbrew work project unarchive {a.name})")
@@ -1654,15 +1758,21 @@ def cmd_work_linkedin(a: argparse.Namespace) -> int:
     if a.pack:
         return _proof_pack(a)
     r = linkedin.build(role=a.role or "", max_bullets=a.max, since=a.since)
+    show = may_show_business()
     say(f"LinkedIn block: {r['bullets']} bullet(s), {r['chars']}/{linkedin.LIMIT} chars, public metrics {'kept' if r['public_metrics'] else 'removed by policy'}")
     say(f"file: {r['path']}  (careerbrew never posts; paste it into LinkedIn > Experience yourself)")
     if r["suspects"]:
-        say("review before posting, these may be internal names: " + ", ".join(r["suspects"]))
+        if show:
+            say("review before posting, these may be internal names: " + ", ".join(r["suspects"]))
+        else:
+            say(f"review before posting: {len(r['suspects'])} suspect word(s) may be internal names (run in your own terminal or the web app to see them)")
         say(f"  add any that are internal to {paths.data_root() / 'sensitive-terms.txt'} and rerun")
     if a.show:
-        # Public-safe text (it passed the leak check), so it may print even to an agent.
-        say("")
-        say(r["text"])
+        if show:
+            say("")
+            say(r["text"])
+        else:
+            say("block hidden: stdout is not a terminal and no plugin policy allows agents to read business data (run it in your own terminal or open it in the web app)")
     return 0
 
 
@@ -1993,8 +2103,14 @@ def cmd_backup_restore(a: argparse.Namespace) -> int:
 
 
 def cmd_plugin_add(a: argparse.Namespace) -> int:
-    e = plugins.add(a.source, allow_exec=a.allow_exec)
+    e = plugins.add(a.source, allow_exec=a.allow_exec, signer=a.signer)
     say(f"added plugin {e['name']} {e['version']} ({e['origin']}), exec_allowed={e['exec_allowed']}")
+    return 0
+
+
+def cmd_plugin_update(a: argparse.Namespace) -> int:
+    entry = plugins.update(a.name, a.tag)
+    say(f"updated plugin {entry['name']} to {entry['tag']}")
     return 0
 
 
@@ -2016,7 +2132,8 @@ def cmd_plugin_list(_a: argparse.Namespace) -> int:
         say("no plugins installed")
     for p in ps:
         provides = ",".join(sorted((p["manifest"].get("provides") or {}).keys()))
-        say(f"{p['name']:<16} {p['version']:<8} provides={provides} exec={p['exec_allowed']}")
+        tag = f" tag={p['tag']}" if "tag" in p else ""
+        say(f"{p['name']:<16} {p['version']:<8} provides={provides} exec={p['exec_allowed']}{tag}")
     pol = plugins.effective_policy()
     say(f"effective policy: {json.dumps(pol)}")
     return 0
@@ -2441,7 +2558,7 @@ def cmd_prep_check(a: argparse.Namespace) -> int:
 
     answers = prep.load_answers(a.answers, a.yes)
     ask = input if (prep.interactive() and not a.json and not answers) else None
-    r = prep.run(a.company, answers, ask, a.level)
+    r = prep.run(a.company, answers, ask, a.level, strict=True)
     if a.json:
         say(json.dumps({k: r[k] for k in ("company", "known_loop", "score", "trend", "gaps")}, indent=2))
         return 0
@@ -2470,7 +2587,7 @@ def cmd_mail_scan(a: argparse.Namespace) -> int:
     if machine.role() == "corporate":
         say("corporate machine: job-hunt mail is not processed here")
     elif groups["interview"]:
-        store.append_jsonl(paths.sub("jobs", "inbox.jsonl"), [{"id": m.id, "sender_domain": m.sender.split("@")[-1], "subject": m.subject, "received": m.received} for m in groups["interview"]])
+        mail.save_interviews(groups["interview"])
         say(f"{len(groups['interview'])} interview or recruiter email(s): update stages with careerbrew jobs log <company> <tier> <stage>")
     for err in errors:
         say(f"  account error {err}")
@@ -2835,7 +2952,10 @@ def cmd_actions(a: argparse.Namespace) -> int:
     from . import actions
 
     rows = actions.catalog()
-    if a.name:
+    if a.name == "@agent":
+        mirrors = set(Path(__file__).with_name("agent-web-mirrors.txt").read_text(encoding="utf-8").splitlines())
+        rows = [row for row in rows if row["name"] not in mirrors]
+    elif a.name:
         rows = [r for r in rows if r["name"] == a.name or r["name"].startswith(a.name + ".")]
     if a.json:
         print(json.dumps(rows, indent=1))
@@ -2968,6 +3088,14 @@ def cmd_telemetry(a: argparse.Namespace) -> int:
     say(f"endpoint: {st['endpoint']}  install id: {st['install_id']} (random)")
     say(f"pending: {st['pending']} event(s); last send: {st['last_send_day'] or 'never'}")
     say("see exactly what would be sent: careerbrew telemetry send --dry-run")
+    return 0
+
+
+def cmd_settings_team(a: argparse.Namespace) -> int:
+    from . import team_settings
+
+    team_settings.select(a.name)
+    say("Team settings selected.")
     return 0
 
 
@@ -3380,27 +3508,32 @@ def _error_classes() -> tuple[str, ...]:
 
 def cmd_day_check(a: argparse.Namespace) -> int:
     """The next pass (#259): a running step past its timeout is set back for one retry, then marked failed."""
-    from .workday import gate
+    from .workday import gate, workflow_check
     from .workday import plan as workday_plan
     from .workday.steps import StepError
 
     try:
         plan = workday_plan.build()
         declared = plan["steps"]
+        findings = workflow_check.plugin_preflight(declared, show=may_show_business())
         got = gate.check(declared)
         from .workday import stages as workday_stages
         from .workday import status as workday_status
 
-        got["ready"] = workday_stages.ready(declared, workday_status.rows([s["step"] for s in declared]))
+        got["ready"] = [] if findings else workday_stages.ready(declared, workday_status.rows([s["step"] for s in declared]))
     except StepError as e:
         return _workday_fail(str(e), "US-100")
     wrap_up = plan.get("wrap_up", {})
     held = wrap_up.get("phase") == "held"
+    if findings:
+        got["preflight"] = findings
     if a.json:
         if held:
             got["wrap_up"] = wrap_up
         print(json.dumps(got))
-        return 0
+        return int(bool(findings))
+    for finding in findings:
+        say(finding)
     limits = {s["step"]: s["timeout"] for s in declared}
     for step in got["retry"]:
         say(f"  {step} timed out after {limits[step]} min: retry {gate.MAX_ATTEMPTS} of {gate.MAX_ATTEMPTS} (run {step} again)")
@@ -3410,7 +3543,7 @@ def cmd_day_check(a: argparse.Namespace) -> int:
         say("automatic day end is paused. Resume with careerbrew day wrap --at HH:MM.")
     say("ready: " + (", ".join(got["ready"]) or "none"))
     say(f"work day check: {got['checked']} running, {len(got['retry'])} to retry, {len(got['failed'])} failed after a timeout")
-    return 0
+    return int(bool(findings))
 
 
 def cmd_day_start(a: argparse.Namespace) -> int:
@@ -3419,19 +3552,23 @@ def cmd_day_start(a: argparse.Namespace) -> int:
     from .workday import start as workday_start
     from .workday.steps import StepError
 
+    if a.force and not a.update_only:
+        return _workday_fail("--force requires --update-only", "US-102")
     if getattr(a, "fix", False) and getattr(a, "update_only", False):
         return _workday_fail("run source updates and connector repair separately", "US-102")
     if getattr(a, "update_only", False):
         from .workday import self_update
 
         try:
-            got = self_update.run()
+            got = self_update.run(force=a.force)
         except StepError as e:
             return _workday_fail(str(e), "US-102")
-        if not may_show_business():
+        if "skipped_minutes_ago" not in got and not may_show_business():
             got = workday_start.redact(got, workday_start.labels([]))
         if a.json:
             print(json.dumps(got))
+        elif "skipped_minutes_ago" in got:
+            say(f"refresh: skipped, passed {got['skipped_minutes_ago']} min ago")
         else:
             say(f"updated: {'yes' if got['updated'] else 'no'}")
             for name in got["changed_files"]:
@@ -4181,7 +4318,7 @@ def cmd_learn_tour_export(a: argparse.Namespace) -> int:
 
 # ---------- independent mode (US-112) and peer improvement (US-113) ----------
 def cmd_indie(a: argparse.Namespace) -> int:
-    """`/indie`: the owner's own repos as income bets. Prints ids, counts and percentages; never an amount, never a hypothesis off the owner's terminal."""
+    """`/work indie`: the owner's own repos as income bets. Prints ids, counts and percentages; never an amount, never a hypothesis off the owner's terminal."""
     from . import indie, report, runs
 
     try:
@@ -4225,10 +4362,10 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
         return 0
     if sub == "bets":
         rows = indie.readings()
-        out = [
-            {"bet": i, "state": b["state"], "kind": b.get("kind", ""), "lacks": indie.ready(b), "held": indie.held(i, b, rows), "metric_status": ([r["status"] for r in rows if r["bet"] == i] or ["no-data"])[-1]}
-            for i, b in sorted(indie.bets().items())
-        ]
+        latest = {row["bet"]: row for row in rows}
+        out = []
+        for ident, b in sorted(indie.bets().items()):
+            out.append(indie.bet_row(ident, b, rows, latest.get(ident, {})))
         if a.json:
             print(json.dumps({"bets": out}))
             return 0
@@ -4237,7 +4374,7 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
         say(f"bets: {len(out)}, {sum(r['state'] == 'active' for r in out)} active, {sum(r['state'] == 'proposed' for r in out)} waiting for a hypothesis")
         return 0
     if sub == "bet":
-        fields = {k: getattr(a, k) for k in ("kind", "hypothesis", "metric", "success", "pivot", "measure", "deadline", "goal", "users_command", "mrr_command", "mrr_stripe")}
+        fields = {k: getattr(a, k) for k in ("kind", "hypothesis", "metric", "success", "pivot", "measure", "first_reading", "deadline", "goal", "users_command", "mrr_command", "mrr_stripe")}
         if a.lower_is_better:
             fields["higher_is_better"] = False
         b = indie.set_bet(a.id, **fields) if any(v is not None for v in fields.values()) else indie.bet(a.id)
@@ -4257,6 +4394,7 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
             "higher_is_better": b.get("higher_is_better", True),
             "has_measure": bool(b.get("measure")),
             "deadline": b.get("deadline", ""),
+            "first_reading": b.get("first_reading", ""),
             "has_goal": bool(b.get("goal")),
             "has_users_source": bool(b.get("users_command")),
             "has_mrr_source": bool(b.get("mrr_command") or b.get("mrr_stripe")),
@@ -4271,6 +4409,8 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
                 + (f", lacks {', '.join(out['lacks'])}" if out["lacks"] else ", ready")
                 + (f"\n  hypothesis: {b.get('hypothesis', '')}\n  metric: {b.get('metric', '')} (success {b.get('success')}, pivot {b.get('pivot')})" if show else "")
             )
+            if not show and (lines := indie.income_bet_lines(a.id, b)):
+                say(f"  success: {lines['target']}, pivot: {lines['pivot']}")
         return 0
     if sub == "decide":
         if not a.yes:
@@ -4286,6 +4426,15 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
         say(f"bet {a.id}: {b['state']}")
         return 0
     if sub == "measure":
+        if a.remove_last:
+            if not a.yes:
+                raise indie.IndieError("add --yes to remove the latest reading")
+            indie.remove_last_reading(a.id)
+            if a.json:
+                print(json.dumps({"bet": a.id, "removed": True}))
+            else:
+                say(f"bet {a.id}: removed latest reading")
+            return 0
         r = indie.measure(a.id, a.value)
         if a.json:
             print(json.dumps(r if may_show_business() else {k: v for k, v in r.items() if k != "value"}))
@@ -4436,7 +4585,7 @@ def _ops(a: argparse.Namespace, cops: Any) -> int:
             say(f"career-ops {st['tag']} ({st['commit'][:12]}): {'installed' if st['installed'] else 'not installed'}{'' if not st['installed'] or st['head_matches'] else ', NOT at the pinned commit'}")
             say(f"  code: {st['home']}")
             say(f"  data: {st['data_root']}{'' if not st['installed'] or st['data_marker'] else ' (the checkout does not point here yet: run careerbrew ops install)'}")
-            say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else ' (needs 22.13 or newer)'}")
+            say(f"  node: {st['node'] or 'missing'}{'' if st['node_ok'] else f' (needs {cops.REQUIREMENT})'}")
             if "daily_scan" in st:
                 _ops_daily_scan(st["daily_scan"])
             if not st["installed"]:
@@ -4480,10 +4629,17 @@ def _ops_daily_scan(ds: dict[str, Any]) -> None:
 
 
 def cmd_peer(a: argparse.Namespace) -> int:
-    """How `/indie` and `/work` improve each other: what a side has not reviewed of its peer, and one trial at a time."""
+    """How the indie and work-day tracks of `/work` improve each other: what a side has not reviewed of its peer, and one trial at a time."""
     from . import peers
 
     try:
+        if a.sub == "export":
+            for line in peers.export_lessons():
+                print(line)
+            return 0
+        if a.sub == "import":
+            say(f"imported {peers.import_lessons(Path(a.file))} lesson line(s)")
+            return 0
         if a.sub == "status":
             rows = [peers.status(s) for s in ([a.side] if a.side else ["indie", "work"])]
             if a.json:
@@ -4525,7 +4681,13 @@ def cmd_peer(a: argparse.Namespace) -> int:
             say(f"  {e['id']:<12} {e['metric']:<20} {e['verdict'] or 'open':<8} {e['change']}")
         say(f"trials: {len(rows)}, {sum(not e['closed'] for e in rows)} open, {sum(e['verdict'] == 'KEEP' for e in rows)} kept")
         return 0
+    except (OSError, UnicodeError):
+        print("could not read or write the lesson file (breaks US-113)", file=sys.stderr)
+        return 2
     except peers.PeerError as e:
+        if a.sub in ("export", "import"):
+            print(str(e), file=sys.stderr)
+            return 2
         say(f"error: {e} (breaks {peers.STORY})")
         return 2
 
@@ -4576,6 +4738,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--no-web", dest="no_web", action="store_true")
     sp.add_argument("--no-refresh", dest="no_refresh", action="store_true")
     add(sub, "checklist", cmd_checklist, "getting started: the first steps for a new user, each done or with the command that does it")
+    team = sub.add_parser("settings", help="settings from installed plugins").add_subparsers(dest="action", required=True)
+    choose = team.add_parser("team", help="select a team from an installed plugin")
+    choose.add_argument("name")
+    choose.set_defaults(fn=cmd_settings_team, story_cmd="settings")
     cf = sub.add_parser("config", help="settings with defaults: show, set, unset (people and agents)").add_subparsers(dest="action")
     cf.add_parser("show", help="every setting, its value, and where it comes from")
     sp = cf.add_parser("set", help="validate and save a setting")
@@ -4610,17 +4776,19 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("company")
     sp.add_argument("tier", choices=["practice", "target", "dream"])
     sp.add_argument("stage", choices=strategy.STAGES)
+    sp.add_argument("--date", default=None, help="the day the stage happened, YYYY-MM-DD (default today; never a future day)")
     sp = add(jobs, "search-start", cmd_jobs_search_start, "start the job-search clock (week 1) and set the baseline: your last search's hours and weeks to an offer")
     sp.add_argument("--date", default=None, help="the first day of week 1, YYYY-MM-DD (default today)")
     sp.add_argument("--baseline-hours", dest="baseline_hours", default=None, help="hours your last search took to an offer (default 234)")
     sp.add_argument("--baseline-weeks", dest="baseline_weeks", default=None, help="calendar weeks your last search took to an offer (default 39)")
     sp.add_argument("--hours-per-week", dest="hours_per_week", default=None, help="the planned pace, at most 8 (default 6)")
+    sp.add_argument("--baseline-funnel", help="last search counts as applied,screen,onsite,offer")
     sp = add(jobs, "hours", cmd_jobs_hours, "log job-search hours careerbrew did not time (cards and drills time themselves)")
     sp.add_argument("hours")
     sp.add_argument("--kind", default="other", choices=["apply", "referral", "research", "prep", "interview", "negotiate", "other"])
     sp.add_argument("--date", default=None, help="the day, YYYY-MM-DD (default today)")
     sp = add(jobs, "metric", cmd_jobs_metric, "print one job-search number against your last search; the last line is the number (for indie measure)")
-    sp.add_argument("name", choices=["hours-per-offer", "weeks-to-offer", "hours-total", "hours-week", "applied-to-screen", "screen-to-onsite", "onsite-to-offer", "drill-score", "card-retention", "income-per-hour"])
+    sp.add_argument("name", choices=["hours-per-offer", "weeks-to-offer", "hours-total", "hours-week", "applied-to-screen", "screen-to-onsite", "onsite-to-offer", "drill-score", "card-retention", "income-per-hour", "funnel"])
     sp.add_argument("--json", action="store_true")
     add(jobs, "week", cmd_jobs_week, "the weekly job-search page: hours, funnel and practice against your last search, with pivot lines").add_argument("--json", action="store_true")
     sp = add(jobs, "plan", cmd_jobs_plan, "write the dated week-by-week job-search plan (13 weeks, at most 8 h a week) to your private data")
@@ -4767,7 +4935,9 @@ def build_parser() -> argparse.ArgumentParser:
     add(lb, "list", cmd_library_list, "list library pages")
     add(lb, "show", cmd_library_show, "print one page").add_argument("id")
     drill = sub.add_parser("drill", help="interview tutor").add_subparsers(dest="sub", required=True)
-    add(drill, "next", cmd_drill_next, "show the next item (due reviews first)").add_argument("--json", action="store_true")
+    sp = add(drill, "next", cmd_drill_next, "show the next item (due reviews first)")
+    sp.add_argument("--json", action="store_true")
+    sp.add_argument("--item", help="show the lesson and question for this specific item")
     sp = add(drill, "answer", cmd_drill_answer, "grade an attempt by rubric criteria met")
     sp.add_argument("item")
     sp.add_argument("--met", default="")
@@ -4797,16 +4967,19 @@ def build_parser() -> argparse.ArgumentParser:
         target.add_argument("--parent", help="the project this one belongs to")
         target.add_argument("--link", action="extend", nargs="+", help="a related project (repeat for more)")
         target.add_argument("--kind", help="prep: it prepares you for an event (an interview, a meeting, a demo, a talk) and is done only after its readiness gate")
-        target.add_argument("--event-on", dest="event_on", help="a prep project's event day, YYYY-MM-DD: that day's plan starts with its open gates")
+        target.add_argument("--event-on", dest="event_on", help="prep event in local time, YYYY-MM-DDTHH:MM or YYYY-MM-DD for prep on the prior workday")
     edit.add_argument("--unlink", action="extend", nargs="+", help="drop a link")
     edit.add_argument("--quiet-until", help="YYYY-MM-DD or none")
     sp = pj.add_parser("import", help="add or update projects from a sheet: a CSV or JSON file, or a Google Sheets link")
     sp.add_argument("source", help="a .csv or .json file with columns name, title, group, parent, links, trackers (recommended: a CSV download); or a Google Sheets link only when the sheet's owner and your company policy allow it")
     sp.add_argument("--dry-run", dest="dry_run", action="store_true", help="check every row and show what would change; write nothing")
-    sp = pj.add_parser("source", help="add a source: doc, tracker, repo, chat, memory, or url")
+    sp = pj.add_parser("source", help="add a doc, tracker, repo, chat, memory, or URL source, or remove one")
     sp.add_argument("name")
-    sp.add_argument("kind")
-    sp.add_argument("ref")
+    sp.add_argument("kind", nargs="?")
+    sp.add_argument("ref", nargs="?")
+    removal = sp.add_mutually_exclusive_group()
+    removal.add_argument("--undo-remove", metavar="TOKEN", help="restore the last removed source using its undo token")
+    removal.add_argument("--remove", metavar="REF", help="remove the exact saved ref and print its undo command")
     sp = pj.add_parser("check", help="stamp checked_at now on one source (by ref) or all")
     sp.add_argument("name")
     sp.add_argument("ref", nargs="?")
@@ -4837,6 +5010,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("task")
     sp = pj.add_parser("list", help="one line per active project: stale sources first; --json gives an agent each project's sources to watch")
     scope = sp.add_mutually_exclusive_group()
+    scope.add_argument("--status", choices=("active", "inactive", "all"), help="filter projects by status")
     scope.add_argument("--active", action="store_true", help="only the active projects (the default)")
     scope.add_argument("--all", action="store_true", help="archived projects too")
     sp.add_argument("--json", action="store_true", help="each project with its sources, last check, and latest update, as JSON")
@@ -4852,6 +5026,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("name")
     sp.add_argument("--asked", type=int, required=True, help="how many questions the quiz asked")
     sp.add_argument("--missed", type=int, required=True, help="how many of them were missed")
+    sp = pj.add_parser("deactivate", help="pause a project and record why")
+    sp.add_argument("name")
+    sp.add_argument("--reason", required=True, help="why the project is inactive")
+    pj.add_parser("activate", help="resume an inactive project").add_argument("name")
     pj.add_parser("unarchive", help="watch an archived project again").add_argument("name")
     sp = pj.add_parser("remove", help="delete a project's record (needs --yes); its memory file and tasks stay")
     sp.add_argument("name")
@@ -4906,6 +5084,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("id")
     sp.add_argument("value", choices=("personal", "work", "not-ask", "done", "ask"), help="personal or work; for an ask: not-ask (it never asked you), done (handled elsewhere), or ask (open again)")
     fd.add_parser("rules", help="the triage rules in the order they run: yours (work/feed-rules.yaml), then the built-in ones")
+    fd.add_parser("pending", help="list events without an agent analysis, oldest first (counts only for restricted output)")
+    sp = fd.add_parser("analyze", help="store or replace one event's agent analysis")
+    sp.add_argument("id")
+    sp.add_argument("--json", required=True, help="object with summary, project and boolean needs_user (- for stdin)")
     fd.add_parser("retriage", help="run the rules again over every event whose original is still kept (after a rules or team change)")
     sp = fd.add_parser("links", help="kept events with links, and the links not researched yet (--pending: only those)")
     sp.add_argument("--pending", action="store_true")
@@ -4981,10 +5163,17 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--option", action="append", default=[], help="one answer the user can pick (repeat it, at most 6)")
     sp.add_argument("--pick", help="your pick: one of the --option values")
     sp.add_argument("--recheck", help="a command (exit 0 means still open) or an http(s):// link an agent checks")
+    from .work.sessions import PR_STATES
+
+    sp = ss.add_parser("pr-state", help="record the current PR state for session attention")
+    sp.add_argument("id", help="the session's id")
+    sp.add_argument("state", choices=PR_STATES, help="ready for review, merged, or none to clear the previous PR")
     sp = ss.add_parser("handoff", help="write the project's end-of-day handoff (one per project; a new one replaces it)")
     sp.add_argument("id", help="the session's id (or its project)")
     sp.add_argument("text", help="one line: where the project stands and the next step")
     sp.add_argument("--link", help="an http(s) link to the detail")
+    sp.add_argument("--actual-model", help="model ID reported by the started session (pair with --actual-effort)")
+    sp.add_argument("--actual-effort", help="effort reported by the started session (pair with --actual-model)")
     sp = ss.add_parser("end", help="archive a session that wrote its handoff and release its claims (exit 1 while one has no handoff)")
     sp.add_argument("id", nargs="?", default="", help="the session's id (or its project)")
     sp.add_argument("--all", action="store_true", help="every open session (end of day)")
@@ -5146,6 +5335,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add(pl, "add", cmd_plugin_add, "install a plugin from a folder or git URL")
     sp.add_argument("source")
     sp.add_argument("--allow-exec", action="store_true")
+    sp.add_argument("--signer", help="SSH public key or allowed-signers file for a source ending in @<tag>")
+    sp = add(pl, "update", cmd_plugin_update, "install another signed release of a pinned plugin")
+    sp.add_argument("name")
+    sp.add_argument("tag")
     sp = add(pl, "remove", cmd_plugin_remove, "uninstall a plugin")
     sp.add_argument("name")
     sp.add_argument("--purge-data", action="store_true")
@@ -5321,6 +5514,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sp = add(dy, "start", cmd_day_start, "start the /work day once, before the first step: fast-forward every checkout the steps read (never a reset), check the shell, and probe sign-in")
     sp.add_argument("--json", action="store_true", help="each checkout's refresh, the shell checks, and the sign-in result, for an agent")
+    sp.add_argument("--force", action="store_true", help="with --update-only, refresh even after a recent success")
     sp.add_argument("--update-only", action="store_true", help="first refresh source checkouts, dependencies, launcher, plugins and configured agent commands; read no old plan")
 
     sp.add_argument("--fix", action="store_true", help="repair only an empty launchd GITHUB_TOKEN connector in Claude settings; requires explicit owner approval with --yes; does not start the day")
@@ -5397,6 +5591,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--pivot", type=float, help="under this twice in a row, the bet is held until you decide")
     sp.add_argument("--lower-is-better", dest="lower_is_better", action="store_true")
     sp.add_argument("--measure", help="a command that prints the metric's value on its last line (run in the repo, no shell)")
+    sp.add_argument("--first-reading", help="first day to measure after the activation baseline, YYYY-MM-DD (empty to clear)")
     sp.add_argument("--deadline", help="the date the bet must show its result by, YYYY-MM-DD")
     sp.add_argument("--goal", help="the project's strategic next goal, one line (else the dashboard reads VISION.md)")
     sp.add_argument("--users", type=float, help="the project's user count, typed by you (a --users-command reading wins)")
@@ -5411,7 +5606,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--yes", action="store_true", help="the owner said so")
     sp = add(ind, "measure", cmd_indie, "record one reading of a bet's metric (its measure command, or --value): KEEP, WATCH, or PIVOT")
     sp.add_argument("id")
-    sp.add_argument("--value", type=float)
+    mode = sp.add_mutually_exclusive_group()
+    mode.add_argument("--value", type=float)
+    mode.add_argument("--remove-last", action="store_true", help="remove this bet's latest reading")
+    sp.add_argument("--yes", action="store_true", help="confirm removal of the latest reading")
     sp.add_argument("--json", action="store_true")
     sp = add(ind, "review", cmd_indie, "per week: outcomes, agent-hours, hours per outcome, asks per outcome; each bet's status (numbers only)")
     sp.add_argument("--weeks", type=int, default=4, choices=range(1, 27), metavar="1..26")
@@ -5424,7 +5622,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--hours", action="append", metavar="BET=HOURS", help="override the clock for one bet (repeat)")
     sp.add_argument("--json", action="store_true")
 
-    cr = sub.add_parser("career", help="career gains your tools caused, confirmed by 3 blind judges; the measure of the /indie enabler bets (US-120)").add_subparsers(dest="sub", required=True)
+    cr = sub.add_parser("career", help="career gains your tools caused, confirmed by 3 blind judges; the measure of enabler bets in /work indie (US-120)").add_subparsers(dest="sub", required=True)
     gn = cr.add_parser("gain", help="add a career gain or judge it").add_subparsers(dest="action", required=True)
     sp = add(gn, "add", cmd_career, "record a career gain one of your tools led to (reply, screen, passed round, offer, staff evidence) with one evidence pointer")
     sp.add_argument("--stage", required=True, choices=["reply", "screen", "round-passed", "offer", "staff-evidence"])
@@ -5458,7 +5656,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add(op, "mode", cmd_ops, "print the prompt path for a career-ops mode or list the prompts for a language")
     sp.add_argument("name")
 
-    pe = sub.add_parser("peer", help="how /indie and /work improve each other: unreviewed peer lessons and source changes, one trial at a time (US-113)").add_subparsers(dest="sub", required=True)
+    pe = sub.add_parser("peer", help="how the indie and work-day tracks of /work improve each other: unreviewed peer lessons and source changes, one trial at a time (US-113)").add_subparsers(dest="sub", required=True)
+    add(pe, "export", cmd_peer, "print pending work lesson lines after a privacy scan")
+    add(pe, "import", cmd_peer, "add scanned work lessons to the personal checkout").add_argument("--file", required=True, help="plain text from peer export")
     sp = add(pe, "status", cmd_peer, "for each side: its peer's lessons with no verdict, peer source commits since its last review, both sides' numbers, what to do next")
     sp.add_argument("--for", dest="side", choices=["indie", "work"])
     sp.add_argument("--json", action="store_true")
@@ -5507,6 +5707,10 @@ REPO_CHECKS = {"cards.public-check"}
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Match the shell launcher's checkout lookup before action dispatch reads user settings.
+    if argv is None and sys.argv[1:] == ["where"]:
+        print(paths.REPO_ROOT)
+        return 0
     if argv is None and (native_rc := _native_route(sys.argv[1:])) is not None:  # only the console script; actions.run passes argv
         return native_rc
     parser = build_parser()
@@ -5607,6 +5811,8 @@ def _native_route(argv: list[str]) -> int | None:
     routes = _native_routes()
     if (name := _native_action(rest, routes)) is None:
         return None
+    if name == "day.start" and ("--update-only" in rest or "--force" in rest):
+        return None  # All launcher invocations share the Python refresh stamp and lock.
     override = os.environ.get("CAREERBREW_ROUTE_" + re.sub(r"[^A-Z0-9]", "_", name.upper()), "").strip().lower()
     if (override if override in ("native", "python") else routes[name]) != "native":
         return None

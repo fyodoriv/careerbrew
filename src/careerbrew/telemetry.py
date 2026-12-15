@@ -57,7 +57,7 @@ import uuid
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from . import __version__, calendar, config, connectors, events, paths, plugins, secrets, store
+from . import __version__, calendar, config, connectors, events, linkedin_mcp, paths, plugins, secrets, store
 
 DEFAULT_HOST = "https://eu.i.posthog.com"
 KEYCHAIN_SERVICE = "posthog_key"  # the Keychain entry name, not a value
@@ -103,8 +103,11 @@ STATUSES = frozenset(
     """ok error fail failed refused new done pass open kept held gap ended added written wrap-up waiting upcoming text
     stopped snoozed skipped sent reused renewed reloaded released pending on off not_cleared mismatch long_term keys hidden
     flagged expired dry_run claimed changed moved running blocked again hard good easy dream target practice
-    missing_secret busy audio typed none emoji ack stop reply applied screen onsite offer rejected withdrawn""".split()
+    missing_secret busy audio typed none emoji ack stop reply applied screen onsite offer rejected withdrawn allowed login
+    status""".split()
 )
+# A LinkedIn MCP tool (`tool` on `linkedin.tool`): the pinned release's read and blocked tools; any other name never leaves.
+LINKEDIN_TOOLS = linkedin_mcp.ALLOWED_TOOLS | linkedin_mcp.BLOCKED_TOOLS
 SOURCE_KINDS = frozenset(
     """agent plugin notify slack email calendar mail github gitlab jira linear notion confluence gmail outlook google
     pm-sent pm-receipt review readiness feed chat tickets docs hn greenhouse lever ashby linkedin rss""".split()
@@ -114,7 +117,7 @@ TIERS = frozenset({"personal", "corporate", "dream", "target", "practice"})
 VIEW_ROUTES = frozenset(
     """today focus feed.asks week daylog daylog.day work priority agents jobs jobs.search interviews interviews.company overview inbox
     checklist standup actions review setup cards library library.page teach drill goals mistakes exercises reports
-    reports.page promises indie""".split()
+    reports.page promises indie work.projects""".split()
 )
 # A data-changing web control, by route name (`server._act_route`): the id in its path (an ask, a promise) never leaves.
 WEB_ACTS = frozenset(
@@ -418,6 +421,8 @@ def _string_ok(k: str, v: str) -> str | None:
         return v if v in RECHECKS else None
     if k == "from_version":
         return v if _VERSION.match(v) else None
+    if k == "tool":
+        return v if v in LINKEDIN_TOOLS else None
     return None
 
 

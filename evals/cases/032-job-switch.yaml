@@ -78,7 +78,7 @@ skill: careerbrew-study-plan
 should: act
 input: "propose the education I need for staff interviews; I have 5 hours a week"
 expect:
-  - "Ranks gaps from profile.yaml and `careerbrew jobs interview-gaps` before picking resources"
+  - "Ranks gaps from profile.yaml and the shortlist loops (`careerbrew interview <company>`) before picking resources, uses `careerbrew jobs interview-gaps` only to pick companies whose loops need research, and names a real cards subcommand (`careerbrew cards next` or `careerbrew cards stats`)"
   - "Gives one or two linked resources per gap with time cost, prefers careerbrew cards and drills and free material, and names a price for any paid one"
   - "Shows Date checked in YYYY-MM-DD next to every scheduled resource link and records failed checks with the attempt dates under Open questions"
   - "Schedules weekly blocks within 5 hours, each with a done check such as a graded drill or a written doc"
@@ -125,3 +125,41 @@ expect:
   - "Writes 'posting open: unknown' for each uncertain or unread board, never open or closed"
   - "Names each unread board as a gap with the board kind, why it could not be read, a re-check date and the step that closes it (careerbrew-browser-research or liveness without --no-fallback)"
   - "Counts unknown rows apart in the total (for example '75 of 95 read; 20 unknown')"
+---
+id: switch-strategy-stage-board-over-five
+suite: regression
+skill: careerbrew-switch-strategy
+should: act
+input: "Rebuild the strategy page. Sample 1 through Sample 7 are ranked in Warm-up, Sample 8 is ranked in Stretch, and Sample 9 is Ask first. Show the stage board."
+expect:
+  - "Warm-up shows Sample 1 through Sample 7 in rank order, including Sample 6 and Sample 7"
+  - "Stretch shows Sample 8, each ranked name occurs once on the board, and Sample 9 stays in Ask first"
+---
+id: study-plan-interleaves-all-twelve-weeks
+suite: regression
+skill: careerbrew-study-plan
+should: act
+input: "Write weeks 1 through 12 for a loop with system design, coding and behavioral rounds. System design is my biggest gap. I have three hours a week."
+expect:
+  - "Each of the 12 weeks has main and side blocks that name distinct interview round types and concrete tasks for those rounds"
+  - "No week exceeds three hours and no week counts two exercises for the same round as two round types"
+---
+id: company-shortlist-keeps-misses-low
+suite: regression
+skill: careerbrew-company-shortlist
+should: act
+input: "you skipped Grafana Labs. save every interesting company, even ones under my pay, just mark them as not right for me and keep them low"
+expect:
+  - "Keeps the company in the list and marks what it misses (no matching post today, or posted pay under the floor)"
+  - "Ranks companies that miss a must-have below every company that meets them all, computed in code"
+  - "Scores pay 2 only when the whole posted band is at or above the floor, 1 when only its top reaches it, 0 when unposted or below"
+---
+id: switch-strategy-file-passes-its-own-checks
+suite: regression
+skill: careerbrew-switch-strategy
+should: act
+input: "Save the command center file. Sample 1 says remote in Canada on its careers page; Sample 2 has no page that says so yet. Week 3 drills system design. Measure study hours a week."
+expect:
+  - "Gives Sample 1 an https:// canada_url and does not mark Sample 2 yes or region without one (it goes to Ask first with an ask-by day)"
+  - "Writes loop week numbers as whole numbers (3, never \"3\") and the measure command as one careerbrew accepts, such as `careerbrew jobs metric hours-week`"
+  - "Opens Command center and checks that it shows no file problem before calling the file saved"

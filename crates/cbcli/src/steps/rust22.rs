@@ -624,6 +624,16 @@ fn sync(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Option<Ou
         return None;
     }
     let at = pinned_utc(vault)?;
+    mark_solved(vault, args.list("solved"), at, "manual")
+}
+
+fn mark_solved(
+    vault: &careerbrew_vault::transfer::Context,
+    solved: &[String],
+    at: String,
+    source: &str,
+) -> Option<Outcome> {
+    let store = vault.store();
     let rows = load_maps()?;
     // `{e.get("leetcode"): e["id"] ...} | {e["id"]: e["id"] ...}`
     let mut by_slug: BTreeMap<String, String> = BTreeMap::new();
@@ -663,7 +673,6 @@ fn sync(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Option<Ou
             Some(_) => return None,
         }
     }
-    let solved = args.list("solved");
     let matched: BTreeSet<String> = solved
         .iter()
         .filter_map(|slug| by_slug.get(slug).cloned())
@@ -679,11 +688,21 @@ fn sync(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Option<Ou
         ),
         (
             Canon::Str("source".to_owned()),
-            Canon::Str("manual".to_owned()),
+            Canon::Str(source.to_owned()),
         ),
         (Canon::Str("at".to_owned()), Canon::Str(at)),
     ]);
     store.write_json(&path, &value).ok()?;
+    if source == "leetcode" {
+        let _ = careerbrew_tutor::emit(
+            &vault.root,
+            "exercise.sync",
+            vec![
+                ("status", Canon::Str("ok".into())),
+                ("items", Canon::Int(matched.len().into())),
+            ],
+        );
+    }
     let tail = if unknown > 0 {
         format!(" · not in the curriculum: {unknown}")
     } else {
@@ -722,4 +741,74 @@ fn submit(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "keyerror",
         &format!("'unknown exercise {id}'"),
     )
+}
+
+/// Component entry points for measuring the remaining CLI cases. The released
+/// dispatcher above stays on its verified subset until closure measurements.
+pub fn sync_profile(username: &str) -> Option<Outcome> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    personal(&vault)?;
+    let profile = match careerbrew_sources::leetcode::read(username) {
+        Ok(profile) => profile,
+        Err(e) if e.class == "ValueError" => return done(&[e.message], 1),
+        Err(e) => {
+            let message = format!("LeetCode is unreachable from this machine ({}); nothing changed. Check the network and try again.", e.class);
+            return done(&[message], 1);
+        }
+    };
+    let result = mark_solved(
+        &vault,
+        &profile.slugs,
+        careerbrew_teacher::stamp(&vault.root),
+        "leetcode",
+    )?;
+    if profile.slugs.is_empty() {
+        let count = profile
+            .total
+            .filter(|&n| n > 0)
+            .map(|n| format!(" (your profile shows {n} solved)"))
+            .unwrap_or_default();
+        return done(&[format!("LeetCode returned no recent accepted submissions{count}. LeetCode only lists recent solves, and only when the profile shows them; mark older ones with `careerbrew exercises sync <slug> ...`.")],0);
+    }
+    Some(result)
+}
+
+pub fn submit_practice(
+    ctx: &careerbrew_teacher::Ctx,
+    id: &str,
+    code: &str,
+    seconds: Option<i64>,
+) -> careerbrew_teacher::Result<Outcome> {
+    let vault = careerbrew_vault::transfer::Context::from_env()
+        .map_err(|_| careerbrew_teacher::err("RuntimeError", "cannot open practice store"))?;
+    if vault.root != ctx.root || personal(&vault).is_none() {
+        return Err(careerbrew_teacher::err("PermissionError", "personal-only"));
+    }
+    let result = careerbrew_teacher::seams::submit(ctx, id, code, seconds, 0)?;
+    let g = &result["grade"];
+    let mut summary = format!(
+        "{}/{} tests · score {}",
+        g["passed"], g["total"], g["score"]
+    );
+    if let Some(expected) = g["complexity"]["expected"].as_str() {
+        let verdict = if g["complexity"]["ok"] == true {
+            "ok"
+        } else {
+            "too slow"
+        };
+        summary.push_str(&format!(" · complexity {expected}: {verdict}"));
+    }
+    let mut lines = vec![summary];
+    if let Some(error) = result["error"].as_str().filter(|s| !s.is_empty()) {
+        lines.push(format!("error: {error}"))
+    }
+    for m in result["mistakes"].as_array().into_iter().flatten() {
+        let repeat = if m["repeat"] == true { "repeat " } else { "" };
+        lines.push(format!(
+            "{repeat}mistake ({}): {}",
+            m["kind"].as_str().unwrap_or_default(),
+            m["tip"].as_str().unwrap_or_default()
+        ));
+    }
+    Ok(done(&lines, i32::from(g["correct"] != true)).expect("rendered outcome"))
 }

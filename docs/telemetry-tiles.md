@@ -123,7 +123,7 @@ ORDER BY sent_week
 
 ## Job funnel per week
 
-- **Question**: how many applications reach each stage each week?
+- **Question**: how many applications reach each stage each week? For an individual comparison, run `careerbrew jobs metric funnel --json` locally. A null rate means no applications entered that stage.
 - **Reads**: `jobs.application` (`status`: `applied`, `screen`, `onsite`, `offer`, `rejected`, or `withdrawn`; `tier`).
 - **Empty until**: an install that said yes logs an application with `careerbrew jobs log`.
 
@@ -140,6 +140,8 @@ ORDER BY week, stage
 The `search.plan` event counts scheduled weeks and budgeted hours. This tile uses recorded work.
 
 - **Question**: is careerbrew making a job search cheaper? Hours logged and shown per install against offers, by week (US-116).
+The weekly `lines` count includes crossed funnel and practice lines. Individual baselines and thresholds stay local.
+
 - **Reads**: `search.hours` (`hours`), `search.week` (`hours`, `offers`, `applied`, `screen`, `onsite`, `lines`).
 - **Empty until**: an install that said yes logs job-search hours with `careerbrew jobs hours` or opens `careerbrew jobs week`.
 
@@ -312,6 +314,22 @@ FROM events
 WHERE event = 'cli.run' AND properties.command IN USER_COMMANDS AND timestamp > now() - INTERVAL 26 WEEK
 GROUP BY week, via
 ORDER BY week, runs DESC
+```
+
+## LinkedIn proxy tool calls per week
+
+- **Question**: do installs use the read-only LinkedIn proxy (US-128), which tools do agents call, and how often does it refuse a call?
+- **Reads**: `linkedin.tool` (`tool`, a name from `telemetry.LINKEDIN_TOOLS`, empty for a name off the pinned lists; `status` `allowed` or `refused`). Never a tool's arguments or results: the event carries neither.
+- **Decision**: a refused count that does not fall is the issue #554 pivot signal; an allowed tool nobody calls is a candidate to drop from the allowlist.
+- **Empty until**: an install that said yes lets an agent call a LinkedIn tool through `careerbrew-linkedin`.
+
+```sql
+SELECT toStartOfWeek(timestamp, 1) AS week, properties.tool AS tool, properties.status AS verdict,
+       count(DISTINCT distinct_id) AS installs, count() AS calls
+FROM events
+WHERE event = 'linkedin.tool' AND timestamp > now() - INTERVAL 26 WEEK
+GROUP BY week, tool, verdict
+ORDER BY week, calls DESC
 ```
 
 ## Tech tiles: command timings

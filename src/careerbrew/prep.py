@@ -139,7 +139,20 @@ def checklist(company: str, seniority: int = 3) -> dict[str, Any]:
                     "action": "Check levels.fyi and your country's public wage data for the role in your city; write your walk-away number.",
                 }
             )
-    return {"company": info["company"], "known_loop": info["known"], "items": items}
+    # Repeated rounds keep their share of the score but need only one answer.
+    unique: dict[str, dict[str, Any]] = {}
+    for item in items:
+        key = item["id"]
+        if item["auto"]:
+            key = "stories" if key.endswith(":stories") else interview.STEP_TOPICS[item["step"]]
+        previous = unique.get(key)
+        if previous is None:
+            unique[key] = item
+        else:
+            previous["weight"] += item["weight"]
+            if item["step"] in ("coding-onsite", "behavioral"):
+                previous.update(id=item["id"], step=item["step"])
+    return {"company": info["company"], "known_loop": info["known"], "items": list(unique.values())}
 
 
 def history_path(company: str) -> Path:
@@ -147,8 +160,14 @@ def history_path(company: str) -> Path:
     return paths.sub("prep", f"{slug}.json")
 
 
-def run(company: str, answers: dict[str, bool] | None = None, ask: Callable[[str], str] | None = None, seniority: int = 3) -> dict[str, Any]:
+def run(company: str, answers: dict[str, bool] | None = None, ask: Callable[[str], str] | None = None, seniority: int = 3, *, strict: bool = False) -> dict[str, Any]:
     cl = checklist(company, seniority)
+    company = cl["company"]
+    valid = [it["id"] for it in cl["items"] if not it["auto"]]
+    # A replayed answer map can include a change already acknowledged.
+    invalid = sorted(set(answers or {}) - set(valid) - (set() if strict else {"company:changed"}))
+    if invalid:
+        raise ValueError(f"Unknown or automatic answers {', '.join(invalid)}, valid answers are {', '.join(valid)}")
     hist = store.read_json(history_path(company), {"runs": []}) or {"runs": []}
     last = hist["runs"][-1]["answers"] if hist["runs"] else {}
     answers = dict(answers or {})
@@ -167,7 +186,7 @@ def run(company: str, answers: dict[str, bool] | None = None, ask: Callable[[str
         answers[it["id"]] = it["done"]
     total = sum(it["weight"] for it in cl["items"]) or 1
     score = round(sum(it["weight"] for it in cl["items"] if it["done"]) / total, 3)
-    gaps = sorted((it for it in cl["items"] if not it["done"]), key=lambda it: (-it["weight"], it["id"]))
+    gaps = sorted((it for it in cl["items"] if not it["done"]), key=lambda it: (it["id"] != "company:changed", -it["weight"]))
     if answers.get("company:changed"):
         marks = store.read_json(_stale_path(), {}) or {}
         if marks.pop(cl["company"].casefold(), None) is not None:
