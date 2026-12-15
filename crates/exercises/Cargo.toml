@@ -11,6 +11,9 @@ libc = "=0.2.191"
 tempfile = "=3.23.0"
 regex = "=1.13.2"
 
+[dev-dependencies]
+yaml-rust2 = { version = "=0.13.0", default-features = false }
+
 [[bin]]
 name = "exercises-component"
 path = "src/bin/exercises-component.rs"
@@ -18,3 +21,7 @@ path = "src/bin/exercises-component.rs"
 [[bin]]
 name = "exercise-fixture-runner"
 path = "src/bin/exercise-fixture-runner.rs"
+
+[[bin]]
+name = "exercise-reference-runner"
+path = "src/bin/exercise-reference-runner.rs"
