@@ -7,7 +7,7 @@ records (`sessions.listing()`, by id): careerbrew's `attention` wins, a host `ru
 working unless an ask is open, and a host-only session is working when running, else soon.
 
 Every host string is business text: it reaches the run page's tables only (`report.Table`), never the summary JSON
-or an event. The page's artifact URL (an /indie main session publishes the page and updates one URL all day) is
+or an event. The page's artifact URL (the /work indie main session publishes the page and updates one URL all day) is
 kept per day in `<data root>/day/sessions-page-<day>.json`, encrypted like every data record.
 """
 
