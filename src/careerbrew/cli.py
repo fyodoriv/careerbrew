@@ -1657,15 +1657,21 @@ def cmd_work_linkedin(a: argparse.Namespace) -> int:
     if a.pack:
         return _proof_pack(a)
     r = linkedin.build(role=a.role or "", max_bullets=a.max, since=a.since)
+    show = may_show_business()
     say(f"LinkedIn block: {r['bullets']} bullet(s), {r['chars']}/{linkedin.LIMIT} chars, public metrics {'kept' if r['public_metrics'] else 'removed by policy'}")
     say(f"file: {r['path']}  (careerbrew never posts; paste it into LinkedIn > Experience yourself)")
     if r["suspects"]:
-        say("review before posting, these may be internal names: " + ", ".join(r["suspects"]))
+        if show:
+            say("review before posting, these may be internal names: " + ", ".join(r["suspects"]))
+        else:
+            say(f"review before posting: {len(r['suspects'])} suspect word(s) may be internal names (run in your own terminal or the web app to see them)")
         say(f"  add any that are internal to {paths.data_root() / 'sensitive-terms.txt'} and rerun")
     if a.show:
-        # Public-safe text (it passed the leak check), so it may print even to an agent.
-        say("")
-        say(r["text"])
+        if show:
+            say("")
+            say(r["text"])
+        else:
+            say("block hidden: stdout is not a terminal and no plugin policy allows agents to read business data (run it in your own terminal or open it in the web app)")
     return 0
 
 

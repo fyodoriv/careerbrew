@@ -84,11 +84,24 @@ def test_final_leak_check_blocks(home, monkeypatch):
         linkedin.build()
 
 
-def test_cli_show_prints_public_text(home, capsys):
+def test_cli_show_prints_public_text(home, capsys, monkeypatch):
+    from careerbrew import actions
+
     _seed(home)
     assert main(["work", "linkedin", "--show"]) == 0
     out = capsys.readouterr().out
+    assert "never posts" in out and "block hidden" in out and "•" not in out
+    monkeypatch.setattr(plugins, "effective_policy", lambda: {"agent_may_read_business": True})
+    assert main(["work", "linkedin", "--show"]) == 0
+    out = capsys.readouterr().out
     assert "never posts" in out and "•" in out and CANARIES[1] not in out
+    monkeypatch.setattr(plugins, "effective_policy", lambda: {"agent_may_read_business": False})
+    token = actions.OWNER_UI.set(True)
+    try:
+        assert main(["work", "linkedin", "--show"]) == 0
+        assert "•" in capsys.readouterr().out
+    finally:
+        actions.OWNER_UI.reset(token)
 
 
 def test_bullets_read_as_past_tense_results(home):
@@ -167,3 +180,75 @@ def test_a_rewrite_seals_the_appended_terms_and_other_sealed_files_keep_their_re
     with other.open("ab") as f:
         f.write(b"tail\n")
     assert store.read_text(other) == "kept\n"
+
+
+# Issue #788: an unlisted codename is not in sensitive-terms.txt yet, so only the business gate keeps it off an agent's pipe.
+def test_show_and_suspects_stay_off_an_agents_pipe(home, capsys, monkeypatch):
+    from careerbrew import actions
+
+    home.mkdir(parents=True, exist_ok=True)
+    evidence.note("Led the ZorblaxGateway migration", ["impact"], impact="cut pages 40%")
+    assert main(["work", "linkedin", "--show"]) == 0
+    out = capsys.readouterr().out
+    assert "1 bullet(s)" in out and "1 suspect word(s)" in out
+    assert "own terminal" in out and "web app" in out
+    assert "ZorblaxGateway" not in out and "40%" not in out and "•" not in out
+    saved = (home / "out" / "linkedin.md").read_text()
+    assert "ZorblaxGateway" in saved and "40%" in saved, "the block on disk is unchanged"
+
+    monkeypatch.setattr(plugins, "effective_policy", lambda: {"agent_may_read_business": True})
+    assert main(["work", "linkedin", "--show"]) == 0
+    out = capsys.readouterr().out
+    assert "may be internal names: ZorblaxGateway" in out and "• Led the ZorblaxGateway migration: cut pages 40%." in out
+
+    monkeypatch.setattr(plugins, "effective_policy", lambda: {"agent_may_read_business": False})
+    token = actions.OWNER_UI.set(True)
+    try:
+        assert main(["work", "linkedin", "--show"]) == 0
+        out = capsys.readouterr().out
+        assert "ZorblaxGateway" in out and "40%" in out, "the owner's web app still shows the block"
+    finally:
+        actions.OWNER_UI.reset(token)
+
+
+# Issue #789: equal-score rows used to sort by date ascending, so a 6-bullet block dropped this year's work.
+def test_equal_scores_keep_the_newest_results(home):
+    from careerbrew.work import proofs
+
+    home.mkdir(parents=True, exist_ok=True)
+    words = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel"]
+    store.append_jsonl(
+        evidence.evidence_path(),
+        [{"id": f"n{i}", "kind": "note", "title": f"Shipped the {word} rollout", "at": f"{2019 + i}-06-01", "tags": ["impact"], "origin": "user"} for i, word in enumerate(words)],
+    )
+    text = linkedin.build(max_bullets=6)["text"]
+    assert "hotel" in text and "golf" in text, "2026 and 2025 win the tie"
+    assert "alpha" not in text and "bravo" not in text, "2019 and 2020 are left out"
+    pack = proofs.build(max_rows=6)
+    assert [r["at"][:4] for r in pack["rows"][:2]] == ["2026", "2025"]
+
+
+# Issue #790: the role line is scrubbed, never rewritten into past tense by _clean or the model.
+@pytest.mark.parametrize("role", ["Lead Engineer, Platform", "Support Engineer", "Design Lead, Payments"])
+def test_role_keeps_its_words(home, monkeypatch, capsys, role):
+    home.mkdir(parents=True, exist_ok=True)
+    evidence.note("Cut build time 30%", ["impact"])
+    monkeypatch.setattr(linkedin.models, "complete", lambda prompt, kind, fallback: ("Delivered platform outcomes.", "fake"))
+    assert main(["work", "linkedin", "--role", role, "--show"]) == 0
+    capsys.readouterr()
+    intro = (home / "out" / "linkedin.md").read_text().splitlines()[0]
+    assert intro.startswith(f"{role}. "), intro
+    assert not intro.startswith(("Led ", "Supported ", "Designed "))
+
+
+def test_role_is_still_scrubbed(home, acme_plugin):
+    home.mkdir(parents=True, exist_ok=True)
+    evidence.note("Cut build time 30%", ["impact"])
+    (home / "sensitive-terms.txt").write_text("Zorblax\n")
+    intro = linkedin.build(role="Lead Engineer, Zorblax Payments")["text"].splitlines()[0]
+    assert "Zorblax" not in intro and intro.startswith("Lead Engineer,")
+    m = acme_plugin / "careerbrew-plugin.yaml"
+    m.write_text(m.read_text().replace("  allowed_routes: [local]", "  allowed_routes: [local]\n  public_metrics: false"))
+    plugins.add(str(acme_plugin))
+    intro = linkedin.build(role="Lead Engineer, 3rd Platform")["text"].splitlines()[0]
+    assert not re.search(r"\d", intro) and intro.startswith("Lead Engineer")
