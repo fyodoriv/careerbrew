@@ -17,6 +17,7 @@ agent-skill,skills/careerbrew-corporate-plugin/SKILL.md,"skills/careerbrew-corpo
 agent-skill,skills/careerbrew-corporate-setup/SKILL.md,"skills/careerbrew-corporate-setup/SKILL.md",rust-27
 agent-skill,skills/careerbrew-day-planner/SKILL.md,"skills/careerbrew-day-planner/SKILL.md",rust-27
 agent-skill,skills/careerbrew-day-watch/SKILL.md,"skills/careerbrew-day-watch/SKILL.md",rust-27
+agent-skill,skills/careerbrew-decision-round/SKILL.md,"skills/careerbrew-decision-round/SKILL.md",rust-27
 agent-skill,skills/careerbrew-inbox-triage/SKILL.md,"skills/careerbrew-inbox-triage/SKILL.md",rust-27
 agent-skill,skills/careerbrew-indie/SKILL.md,"skills/careerbrew-indie/SKILL.md",rust-27
 agent-skill,skills/careerbrew-interview-coach/SKILL.md,"skills/careerbrew-interview-coach/SKILL.md",rust-27
@@ -176,6 +177,7 @@ git-hook,hooks/pre-push,"hooks/pre-push",rust-27
 lefthook-run,lefthook.yml,"run: command -v gitleaks >/dev/null 2>&1 || { echo ""gitleaks missing (fix - brew install gitleaks)""; exit 1; }; gitleaks git --no-banner --redact -l warn --log-opts=-20",rust-27
 lefthook-run,lefthook.yml,"run: command -v gitleaks >/dev/null 2>&1 || { echo ""gitleaks missing (fix - brew install gitleaks)""; exit 1; }; gitleaks git --staged --no-banner --redact -l warn",rust-27
 lefthook-run,lefthook.yml,"run: scripts/check-docs.sh",rust-27
+lefthook-run,lefthook.yml,"run: scripts/check-xtask-sources.py",rust-27
 lefthook-run,lefthook.yml,"run: scripts/leak-check.sh --staged",rust-27
 npm-script,web/package.json,"build",rust-27
 npm-script,web/package.json,"dev",rust-27

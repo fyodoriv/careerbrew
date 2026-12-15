@@ -175,6 +175,10 @@ def main() -> None:
         current_checked["date"] = checked_by_company.get(cid, base_checked)
         ids = [sid(x) for x in c.get("sources", [])]
         out = {"id": cid, "name": c["name"], "careers_url": c.get("careers_url", ""), "checked": current_checked["date"]}
+        if c.get("aliases"):
+            if not isinstance(c["aliases"], list) or not all(isinstance(alias, str) and alias.strip() for alias in c["aliases"]):
+                raise SystemExit(f"invalid aliases for {cid}")
+            out["aliases"] = c["aliases"]
         tp = c.get("local_presence") or next((v for k, v in c.items() if k.endswith("_presence")), None)  # batch research files name this key after a place
         if tp:
             out["local_presence"] = {"value": tp.get("value"), "note": tp.get("note", ""), "sources": [sid(x) for x in tp.get("sources", [])]}

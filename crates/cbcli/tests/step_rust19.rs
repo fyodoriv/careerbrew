@@ -459,6 +459,17 @@ fn prep_check_matches_python() {
         &["prep", "check", "Acme Co!", "--level", "5", "--json"],
         "prep.check unknown senior",
     );
+    refused(
+        &home,
+        &[
+            "prep",
+            "check",
+            "UnknownCo",
+            "--yes",
+            "logistic,behavioral:readiness",
+        ],
+        "invalid answers need the Python diagnostic",
+    );
     let answers = home.data.join("answers.json");
     same(
         &home,
