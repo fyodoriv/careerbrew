@@ -159,3 +159,6 @@ and job-search gates. New history points use the target at grading time.
 Drills skip short learning steps. Flashcards keep them.
 `drill next --json` lists criterion IDs and text. Check a voice proposal
 before using `drill answer` once, for example with `--met "clarify, approach"`.
+The native tutor also skips short steps when grading a spoken answer.
+A hard first drill waits at least a day, even when a hard flashcard
+would return in minutes.

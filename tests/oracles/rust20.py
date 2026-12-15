@@ -44,7 +44,7 @@ EXPLANATION = "\n\n".join(f"{section}\n" + " ".join(["word"] * 40) for section i
 # Fixed differential vectors never use random interval fuzzing. Production code is
 # unchanged; this replacement has process scope only in the oracle invocation.
 cards.Scheduler = lambda: fsrs.Scheduler(enable_fuzzing=False)
-engine.Scheduler = lambda: fsrs.Scheduler(enable_fuzzing=False)
+engine.Scheduler = lambda **kwargs: fsrs.Scheduler(enable_fuzzing=False, **kwargs)
 
 
 def _typed(value: Any) -> Any:
