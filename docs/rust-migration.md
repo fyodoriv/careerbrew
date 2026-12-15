@@ -3069,6 +3069,14 @@ lock followed by the feed lock. Missing locks, unsupported records and
 stale decisions that may need resolution go to Python. This slice leaves
 promise writes, production routing and retirement decisions unchanged.
 
+#### Stored cycle, plan and log records (#929, 2026-12-15)
+
+- **Hypothesis**: Reusing the focus planner and day results reader lets native commands report a populated day without printing business text. At 7a036b661 the handlers refuse current log generation, planning around stored tasks and cycle status with results.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust16 --test step_rust18 --test step_rust23 --test step_rust28c`. Compare output, status, files and event rows with Python directly and via console dispatch.
+- **Success**: 100% parity on supported records, 0 private titles in restricted output and 0 fallbacks after writes.
+- **Pivot**: At 1 mismatch, privacy leak or duplicate event, keep the affected path on Python.
+- **Anchor**: [Python daily commands (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b661/src/careerbrew/cli.py#L2631-L2748).
+
 #### Native promise add (#291, 2026-12-15)
 
 - **Hypothesis**: The native `work promise add` can write the new promise
