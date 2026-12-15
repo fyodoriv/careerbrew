@@ -63,6 +63,7 @@ def test_openings_are_career_ops_reports_best_score_first():
     report = paths.data_root() / "career-ops" / "reports" / "001-northwind.md"
     with report.open("a", encoding="utf-8") as out:
         out.write('\n## Machine Summary\n\n```yaml\nposting_location: "Halifax, NS"\nadvertised_comp: "80–90k CAD/year"\n```\n')
+    strategy.log_application("Contoso", "practice", "screen")
     strategy.log_application("Contoso", "practice", "rejected")
     got = center.build(TODAY)["openings"]
     assert got["total"] == 2 and got["by_source"] == {"career-ops": 2}

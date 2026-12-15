@@ -1,9 +1,9 @@
 """The merge-train successor joins the train's sibling successors of the action catalog into one frozen catalog.
 
-Main froze signed-releases-v19. Seven pull requests on the train each froze their own successor from an older
-base: job-plan (the funnel metric choice, #403), project-status (project activate and deactivate, #520),
+Main froze signed-releases-v19, then session-pr-v20 (work session pr-state, #601). Seven pull requests on the
+train each froze their own successor from an older base: job-plan (the funnel metric choice, #403), project-status (project activate and deactivate, #520),
 feed-analysis (work feed pending and analyze, #425), project-sources (#424), indie-readback (#385),
-indie-reading (#353) and jobs-log-date (#722). v20 is the live catalog with all of them; every action it
+indie-reading (#353) and jobs-log-date (#722). merge-train-v20 is the live catalog with all of them and main's session-pr-v20; every action it
 changes or adds comes from one sibling, and the HTTP pair changes only its two catalog answers.
 """
 
@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "xtask/tests/fixtures/capture"
-SIBLINGS = ("job-plan-v17", "project-status-v17", "feed-analysis-v17", "project-sources-v17", "indie-readback-v17", "indie-reading-v17", "jobs-log-date-v18")
+SIBLINGS = ("job-plan-v17", "project-status-v17", "feed-analysis-v17", "project-sources-v17", "indie-readback-v17", "indie-reading-v17", "jobs-log-date-v18", "session-pr-v20")
 PINS = {
     "actions-reference-signed-releases-v19.json": "3e264f95d7a63d7bf117d1bb1de106496ec058386ef212af82401e76a03dfd8e",
     "http-reference-signed-releases-v19.json": "65205cf624472ac69ea36b5fa1465b2409c15185d926feea0d0fa1762e333a8a",
@@ -30,6 +30,7 @@ CHANGED = {
     "work.session.handoff": "indie-readback-v17",
     "indie.bet": "indie-reading-v17",
     "indie.measure": "indie-reading-v17",
+    "work.session.pr-state": "session-pr-v20",
 }
 
 

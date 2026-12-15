@@ -4527,6 +4527,41 @@
           "agent_note": null
         },
         {
+          "name": "work.session.pr-state",
+          "command": "careerbrew work session pr-state",
+          "help": "record the current PR state for session attention",
+          "args": [
+            {
+              "name": "id",
+              "flag": null,
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "the session's id",
+              "default": null
+            },
+            {
+              "name": "state",
+              "flag": null,
+              "kind": "choice",
+              "choices": [
+                "ready",
+                "merged",
+                "none"
+              ],
+              "required": true,
+              "many": false,
+              "help": "ready for review, merged, or none to clear the previous PR",
+              "default": null
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": null
+        },
+        {
           "name": "work.session.handoff",
           "command": "careerbrew work session handoff",
           "help": "write the project's end-of-day handoff (one per project; a new one replaces it)",
@@ -9732,7 +9767,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "178722",
+      "content-length": "179299",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -14339,6 +14374,41 @@
           "agent_note": null
         },
         {
+          "name": "work.session.pr-state",
+          "command": "careerbrew work session pr-state",
+          "help": "record the current PR state for session attention",
+          "args": [
+            {
+              "name": "id",
+              "flag": null,
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "the session's id",
+              "default": null
+            },
+            {
+              "name": "state",
+              "flag": null,
+              "kind": "choice",
+              "choices": [
+                "ready",
+                "merged",
+                "none"
+              ],
+              "required": true,
+              "many": false,
+              "help": "ready for review, merged, or none to clear the previous PR",
+              "default": null
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": null
+        },
+        {
           "name": "work.session.handoff",
           "command": "careerbrew work session handoff",
           "help": "write the project's end-of-day handoff (one per project; a new one replaces it)",
@@ -19544,7 +19614,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "178722",
+      "content-length": "179299",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
