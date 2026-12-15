@@ -1420,7 +1420,7 @@ def _say_prep(name: str, r: dict[str, Any], intro: bool = False) -> None:
     """A prep project's readiness gate (issue #276): one line per gate, the open ones with the command that closes them."""
     if intro:
         say(f"{name} is a prep project: it is done only when these {r['total']} gates pass")
-    when = f", event on {r['event_on']}" + ("" if r["ready"] else " (that day's plan starts with the open gates)") if r["event_on"] else ""
+    when = f", event on {r['event_on']}" + ("" if r["ready"] else " (plan open gates the workday before, or before a known start time)") if r["event_on"] else ""
     say(f"{name}: {'READY' if r['ready'] else 'not ready'}: {r['done']} of {r['total']} gates pass{when}")
     for g in r["gates"]:
         note = f" ({g['note']})" if g["note"] else ""
@@ -4967,7 +4967,7 @@ def build_parser() -> argparse.ArgumentParser:
         target.add_argument("--parent", help="the project this one belongs to")
         target.add_argument("--link", action="extend", nargs="+", help="a related project (repeat for more)")
         target.add_argument("--kind", help="prep: it prepares you for an event (an interview, a meeting, a demo, a talk) and is done only after its readiness gate")
-        target.add_argument("--event-on", dest="event_on", help="a prep project's event day, YYYY-MM-DD: that day's plan starts with its open gates")
+        target.add_argument("--event-on", dest="event_on", help="prep event in local time, YYYY-MM-DDTHH:MM or YYYY-MM-DD for prep on the prior workday")
     edit.add_argument("--unlink", action="extend", nargs="+", help="drop a link")
     edit.add_argument("--quiet-until", help="YYYY-MM-DD or none")
     sp = pj.add_parser("import", help="add or update projects from a sheet: a CSV or JSON file, or a Google Sheets link")

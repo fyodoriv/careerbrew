@@ -234,7 +234,7 @@ pub fn add(root: &Path, name: &str, options: AddOptions) -> Result<Value> {
             )));
         }
         if !options.event_on.is_empty() {
-            crate::date(&options.event_on)
+            event_start(&options.event_on)
                 .map_err(|_| ProjectError::project("the event day looks like 2026-11-03"))?;
             if options.kind != "prep" {
                 return Err(ProjectError::project(
@@ -908,12 +908,27 @@ pub fn archive(root: &Path, name: &str, on: bool, force: bool) -> Result<()> {
     })
 }
 
+fn event_start(value: &str) -> Result<(NaiveDate, Option<&str>)> {
+    let Some((day, start)) = value.split_once('T') else {
+        return Ok((crate::date(value)?, None));
+    };
+    if start.len() != 5 || chrono::NaiveTime::parse_from_str(start, "%H:%M").is_err() {
+        return Err(ProjectError::project("invalid event time"));
+    }
+    Ok((crate::date(day)?, Some(start)))
+}
+
 pub fn gate_blocks(root: &Path, day: NaiveDate) -> Result<Vec<Value>> {
     let every = load(root)?;
     let mut out = Vec::new();
     for (name, project) in every.as_object().into_iter().flat_map(|rows| rows.iter()) {
-        let on = NaiveDate::parse_from_str(&text(field(project, "event_on")), "%Y-%m-%d");
-        let Ok(on) = on else { continue };
+        let event = text(field(project, "event_on"));
+        let Ok((on, start)) = event_start(&event) else {
+            continue;
+        };
+        if on == day && start.is_none() {
+            continue;
+        }
         if !text(field(project, "archived_at")).is_empty()
             || !(day <= on && on <= day.succ_opt().unwrap_or(day))
         {
@@ -930,14 +945,18 @@ pub fn gate_blocks(root: &Path, day: NaiveDate) -> Result<Vec<Value>> {
             .filter(|gate| !truthy(field(gate, "done")))
         {
             let when = if on == day { "today" } else { "tomorrow" };
-            out.push(json!({
+            let mut block = json!({
                 "id": format!("gate:{name}:{}", text(field(gate, "gate"))),
                 "title": format!("Prep gate: {}", text(field(gate, "text"))),
                 "minutes": 15,
                 "gate": true,
                 "project": name,
                 "reason": format!("the event is {when} and this gate is open (see: careerbrew work project show {name})")
-            }));
+            });
+            if on == day {
+                block["before"] = json!(start);
+            }
+            out.push(block);
         }
     }
     Ok(out)

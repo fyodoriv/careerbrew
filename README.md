@@ -246,7 +246,8 @@ uv run careerbrew work project list [--status active|inactive|all] [--all] [--js
 uv run careerbrew work project deactivate <name> --reason "<why>"   # pause a project and block new or reused session opens (activate <name> resumes it; also on the Projects page: careerbrew open, then #/work/projects)
 uv run careerbrew work project update <name> <company|project|team|other> "one line"   # note a change you saw; the Work view's Watch list shows the latest
 uv run careerbrew work project archive <name>   # pause a project and block new or reused session opens (record and notes stay; `unarchive` enables opens again); `remove <name> --yes` deletes the record, never the memory file
-uv run careerbrew work project add <name> --kind prep --event-on 2026-11-03   # prep for an event (an interview, a meeting, a demo, a talk): done only after 4 gates pass; the event's day (and the workday before) starts with the open ones, and the Work view shows them
+uv run careerbrew work project add <name> --kind prep --event-on 2026-11-03T09:00   # local time. Prep on the prior workday or finish by 09:00.
+uv run careerbrew work project set <name> --event-on 2026-11-03   # With a date only, plan prep on the prior workday. Work shows all four gates.
 uv run careerbrew work project gate <name> tool|questions [--undo]   # you tried the tool hands-on, or your own questions are ready; `gate <name> links <ref>...` marks each source link you read yourself
 uv run careerbrew work project quiz <name> --asked 10 --missed 2   # an agent's quiz result, counts only; misses keep the gate open until a re-quiz of each comes back clean; `archive` waits for all 4 gates (`--force` when the event was cancelled)
 uv run careerbrew work project explain <name> [--short|--deep] [--check <file>]   # a layered, cited explanation; ships only when the checker passes; --deep adds a cited "How it runs" section after you run the project (skill: project-explainer)

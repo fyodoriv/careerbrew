@@ -219,7 +219,7 @@ def _readiness_gates(base: Path) -> dict[str, Any]:
         archive_refused = str(exc)
     else:
         archive_refused = "accepted"
-    blocks_before = projects.gate_blocks(date(2026, 11, 3))
+    blocks_before = projects.gate_blocks(date(2026, 11, 2))
     projects.gate("demo", "links", refs=["pack.md"])
     ready = projects.show("demo")["prep"]
     projects.archive("demo")
@@ -232,7 +232,7 @@ def _readiness_gates(base: Path) -> dict[str, Any]:
         "ready": {"done": ready["done"], "ready": ready["ready"], "quizzes": ready["quizzes"], "quiz": ready["quiz"]},
         "blocks_before": [{key: row[key] for key in ("id", "minutes", "gate", "project", "reason")} for row in blocks_before],
         "archived": projects.list_rows()[0]["archived"],
-        "blocks_after": projects.gate_blocks(date(2026, 11, 3)),
+        "blocks_after": projects.gate_blocks(date(2026, 11, 2)),
         "bad_counts": [_error(lambda asked=asked, missed=missed: projects.quiz("demo", asked, missed)) for asked, missed in ((0, 0), (3, 4), (5, -1), (501, 0))],
     }
 

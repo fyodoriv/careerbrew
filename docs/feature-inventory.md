@@ -181,7 +181,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Work · Rank 15.** `careerbrew work project next`, `careerbrew work project gate`, `careerbrew work project sync`. [Workflow guide](integrations.md).
 
-**Setup (3/5)** — A tracked project, source links and any memory file or gate.
+**Setup (3/5)** — A tracked project, source links and any memory file or gate. Include the event's local start time for same-day prep.
 
 - **Actions** — `work.project.reference`, `work.project.absorb`, `work.project.memory`, `work.project.rules`, `work.project.rules-set`, `work.project.sync`, `work.project.next`, `work.project.gate`, `work.project.quiz`, `work.project.update`
 - **Stories** — `US-51`, `US-68`, `US-69`, `US-93`
