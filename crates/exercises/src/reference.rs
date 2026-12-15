@@ -13,8 +13,38 @@
 //!
 //! Coverage is checked against curriculum patterns and design tests.
 
+// Decode the argument tuple once per functional case. The generator returns
+// the same type directly so the timed region never includes JSON conversion.
+macro_rules! case {
+    ($id:literal, $solve:ident $(, |$n:ident| $make:expr)?) => {
+        super::Reference {
+            id: $id, function: stringify!($solve),
+            check: |args| {
+                let input = serde_json::from_value(serde_json::Value::Array(args.to_vec()))
+                    .map_err(|err| err.to_string())?;
+                serde_json::to_value($solve(input)).map_err(|err| err.to_string())
+            },
+            time: case!(@time $solve $(,$n,$make)?),
+            wrong_class: None,
+        }
+    };
+    (@time $solve:ident) => {None};
+    (@time $solve:ident,$n:ident,$make:expr) => {
+        Some(|size,k| {
+            let $n = size as usize;
+            super::timed(k, || $make, $solve)
+        })
+    };
+}
+
 mod design;
+mod dynamic;
+mod graphs;
+mod greedy;
+mod search;
 mod sequences;
+mod structures;
+mod trees;
 
 use crate::{compare, py};
 use serde_json::{json, Map, Value};
@@ -142,6 +172,12 @@ pub fn all() -> Vec<Reference> {
     ];
     references.extend(sequences::references());
     references.extend(design::references());
+    references.extend(structures::references());
+    references.extend(trees::references());
+    references.extend(search::references());
+    references.extend(graphs::references());
+    references.extend(dynamic::references());
+    references.extend(greedy::references());
     references
 }
 
@@ -222,9 +258,12 @@ pub fn run_payload(payload: &Value) -> Value {
                     runs.clear();
                 }
             }
-            let best = runs.iter().copied().fold(f64::INFINITY, f64::min);
+            let mut ordered = runs.clone();
+            ordered.sort_by(f64::total_cmp);
+            let mid = ordered.len() / 2;
+            let median = (ordered[(ordered.len() - 1) / 2] + ordered[mid]) / 2.0;
             let runs: Vec<Value> = runs.into_iter().map(py::float_value).collect();
-            scale.push(json!({"n": n, "ms": py::float_value(best), "runs": runs}));
+            scale.push(json!({"n": n, "ms": py::float_value(median), "runs": runs}));
         }
     }
     json!({"results": results, "scale": scale})

@@ -369,10 +369,20 @@ Three versioned data files hold the partial manifest. Each has a revision and
 coverage header in its first row. `cargo test -p careerbrew-xtask --test activation_manifest`
 checks them. The fast gate step `activation-anchors` runs
 `uv run python scripts/check-activation-anchors.py` before the Rust build: in
-under a second it checks every node definition line and every cross, local,
-unresolved and data anchor against its pinned source line, and names the table,
-`path:line` and new location of any row a Python edit shifted
-(`tests/unit/test_activation_anchors.py`).
+under a second it finds the declaration of every node and checks every cross,
+local, unresolved and data anchor at its pinned offset from that declaration,
+and names the table, `path:line` and new offset of any row a Python edit
+shifted (`tests/unit/test_activation_anchors.py`).
+
+The tables pin no file line (format `activation-manifest-v2`, issue #934). A
+node row names a function that its file declares exactly once: at the left
+margin, or inside its class for a method. Each anchor holds an offset from that
+declaration line: `-1` is the decorator right above it, `0` the `def` line, `3`
+the third line below it. So an edit elsewhere in the file changes no row, and
+two pull requests conflict on a table only when both change the same function
+above the same anchor. Before, every row pinned a file line: each pull request
+that added a line to `cli.py` rewrote the three `cli.main` rows, and 19 of 34
+open pull requests conflicted with `main` on the manifest (2026-12-15).
 
 | File | Rows cover | Controls |
 | --- | --- | --- |
@@ -382,11 +392,13 @@ unresolved and data anchor against its pinned source line, and names the table,
 
 What the manifest records and checks:
 
-- A **node** row: function, proposed native owner, source file and definition line.
-- An **edge** row: caller, callee, call line and source expression.
+- A **node** row: function, proposed native owner and source file. It pins no
+  line: the checks find the one declaration.
+- An **edge** row: caller, callee, offset of the call from the caller's
+  declaration, and source expression.
 - An **unresolved** row: caller, source anchor and reason. It stays out of the
   cycle calculation until its target is known.
-- A **data** row: artifact, access, caller, line and expression (for example the
+- A **data** row: artifact, access, caller, offset and expression (for example the
   strategy snapshot producer and its two readers). It adds no reverse call.
 - Each symbol has one valid owner. A duplicate node, repeated call site,
   undeclared endpoint or invalid owner is refused.
@@ -3540,6 +3552,45 @@ records. This does not retire Python or change the route list.
     Keep the existing gate and measure the full closure before dispatch.
   - **Anchor**: Kalibera and Jones (2013), [Rigorous Benchmarking in
     Reasonable Time](https://doi.org/10.1145/2464157.2464160).
+- **Native curriculum (#297, 2026-12-15).** Baseline at
+  `b8b1332e3c50a77492d7f0e92d0dcb0339dc453a` is 35/151 references
+  and 199/867 cases. The runner core uses `tests/fixtures/rust22/cases.json`.
+  - **Hypothesis**: typed Rust inputs and fresh child processes preserve
+    all answers and growth decisions without starting Python for references.
+  - **Measurement**: hosted `cargo test -p careerbrew-exercises` with
+    `knowledge/exercises/*.yaml`, the exercise fixture and the registered
+    comparison modes. Compare growth verdicts, never raw elapsed times.
+    Use `cargo xtask migration verify --step rust-22` for core parity.
+  - **Success**: 867/867 answers, zero correct rejections in 10 fresh
+    eight-worker batches, both slower controls rejected and zero leaks.
+  - **Pivot**: one disagreement or escape blocks activation. Keep the
+    existing dispatch until the full closure passes and paired CPU p95
+    and peak RSS each stay within 1.10 times baseline in the hosted batch.
+  - **Anchor**: Kalibera and Jones (2013), [Rigorous Benchmarking in
+    Reasonable Time](https://doi.org/10.1145/2464157.2464160).
+- **Practice and sync components (#297).** The isolated Python practice
+  adapter starts only for an explicit Python exercise. It shares the
+  Python teaching harness and sends the submitted code over stdin. It
+  uses the teacher's existing attempt store and mistake tracking.
+  The profile adapter reads recent solves and optional solved pages.
+  Both requests identify the client by app name and version only.
+  The session is scoped to the invocation. Only the solved-list request
+  to the fixed HTTPS origin gets the session. The tests use fixtures.
+  The normal reference and card gates run Rust. The released CLI keeps
+  its previous dispatch until the full activation measurement.
+  - **Measurement**: hosted `cargo test -p careerbrew-cli --test exercise_practice`
+    and the source crate's profile tests. The core comparison includes
+    the same recorded tree walk with and without the exercise cutoff.
+  - **Success**: three submissions, exactly three attempt records, one
+    repeated mistake, one sync event and zero credentials in public requests.
+    The tree walk must fail at 1 ms and pass at the default 50 ms cutoff.
+  - **Pivot**: any difference keeps the affected CLI case on the old route.
+- **Timing parity (#297).** The recorded tree walk exposed a missing
+  per-exercise floor. Core parity went from 5/6 to 6/6 with the 1 ms
+  tree cutoff and the 50 ms default. Use the median of five fresh samples.
+  Time the lookup on a borrowed tree so node destruction cannot turn
+  a logarithmic lookup into a linear one. A full walk joins the quadratic
+  and cubic negative controls.
 
 ### rust-23: Port local voice, model routes and judge adapters
 
@@ -3724,6 +3775,57 @@ drift apart. A shape the view leaves to Python (a plugin, a YAML date in a
 goal, a task in the old one-`link` form, a file the vault cannot read)
 refuses before any write. Production routes are unchanged:
 `checklist` was already routed native.
+
+#### Company and page pivots (#908, 2026-12-15)
+
+- **Hypothesis**: At 7a036b661 the native `changes` command hands every
+  difference to Python. With no evaluation reports to rebuild, it can
+  mark interview prep stale and log company and page changes itself.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust25 changes`.
+  Use the existing pinned clock and synthetic Python snapshot. Add, change
+  and remove companies, drop tracked pages with and without a known company,
+  and preserve an existing prep mark and log. Compare direct native and
+  routed runs to Python for exit, stdout, files and events with only the
+  shared test harness normalization. Check refusal with reports, a ladder
+  change or invalid marks before writes. Use the hosted rust-24 batch for
+  the component resource check (30 pairs).
+- **Success**: 100% agreement, zero extra writes or public fields. Component
+  CPU p95 and peak RSS must each stay at or below 1.10 times Python.
+- **Pivot**: Keep a case on Python on one discrepancy, one privacy violation
+  or either ratio above 1.10. The component benchmark alone does not prove
+  the CLI path's speed.
+- **Anchor**: [Python check and pivot (2026)](../src/careerbrew/changes.py)
+  and [prep marks](../src/careerbrew/prep.py) at 7a036b661.
+  Munafò et al. 2017, doi:10.1038/s41562-016-0021.
+
+**Encrypted folder extension (same base and thresholds)**. Predict that
+an existing encrypted snapshot supports the same five differences without
+creating a key. In the same suite, compare the three decrypted output files
+and require all three to stay sealed. Refuse an unreadable encrypted event
+log before any write. A single mismatch keeps sealed pivots on Python.
+
+**Compatibility finding (ea0f67240)**. The first comparison failed for both
+storage modes. Python removes the last letter of each section name. For
+`companies` that gives `companie`, so the CLI prints `noted` and writes no
+prep mark for that entry. Preserve this behavior until the reference changes.
+For the same five differences, require one snapshot write, one prep mark
+from the known page, five private rows and one count event. A repeat run
+must add zero writes. Also compare a company-only change with a report
+present. It must not rebuild strategy or touch prep. Keep the same suite,
+normalization and pivot thresholds.
+
+The existing native `changes` route lives in
+[`rust25.rs`](../crates/cbcli/src/steps/rust25.rs). It keeps the company
+records it hashes and uses the jobs reader to detect evaluation reports.
+In a plaintext or encrypted folder, it records company changes and marks
+prep stale for companies citing a removed page when no reports need a
+strategy rebuild. The private log holds the action text. The
+`changes.pivot` event carries only the count.
+
+Fetching pages, installed plugins, ladder or plugin changes, strategy
+rebuilds and first-time key setup still require Python. The handler checks these
+before replacing the snapshot. After writing starts, an I/O error stops the
+command so a second implementation cannot replay a partial update.
 
 ### rust-25: Replace the HTTP server behind the unchanged UI
 
@@ -3969,7 +4071,7 @@ refuses before any write. Production routes are unchanged:
     Python: `jobs week` and `jobs plan` without `--json` (they end with a
     run page), any folder with a `tutor/` file (card and drill clocks), any
     folder with a saved job-switch plan (`out/reports/job-switch-*.json`: its
-    weeks set the target, issue 534), every error path, and a date Python
+    weeks set the target, issue 534), an explicit or saved aggregate baseline funnel (issue 398), every error path, and a date Python
     reads in a compact or week form.
   - rust-28g: `telemetry.users`, `indie.dashboard`, `career.gain.add`,
     `career.gain.judge` and `career.gains` route native (`steps/rust28g.rs`).
@@ -4922,7 +5024,7 @@ refresh the map in the **same** pull request:
 
 | When this changes | Do this | Then run |
 | --- | --- | --- |
-| a Python source file that the activation tables name | refresh the pinned line cells (definition and call lines, and duplicated expected-line data) in the three [activation tables](#the-activation-manifest-today) | `uv run python scripts/check-activation-anchors.py`, then `cargo test -p careerbrew-xtask --test activation_manifest` |
+| a function that the activation tables name: a line is added or removed inside it above an anchor, or it is renamed, moved to another file or declared twice. An edit anywhere else in the file needs no refresh | set the offset cells of its rows in the three [activation tables](#the-activation-manifest-today) to the values the check prints, and the same offset in `xtask/tests/activation_manifest.rs` when the row is a deferred boundary | `uv run python scripts/check-activation-anchors.py`, then `cargo test -p careerbrew-xtask --test activation_manifest` |
 | a tracked source file is added (any executable mode, or a Python, shell, JavaScript, TypeScript or Rust extension) | add its row to a fragment in [`plans/rust-inventory.d/`](plans/rust-inventory.d/README.md) (`<name>.csv`, one per step, same columns, no header; the main [code inventory](plans/2026-11-01-rust-code-inventory.csv) stays as is, so parallel step PRs do not conflict): path, disposition (`port`, `keep-ui` or `keep-native`), task, reason; the task is empty for `keep-ui`, `rust-00` for `keep-native`, or the two-digit migration step for `port`; then add it to the [owner map](#every-module-has-an-owner-step) | `cargo xtask migration inventory --check` |
 | a reviewed interpreter call site in source moves | update its row in the [embedded anchors](plans/2026-11-04-rust-embedded-anchors.csv) | `cargo xtask migration inventory --embedded-check` |
 | an embedded code site (an interpreter with `-c` or `-e` in shell or argument-array form, an interpreter heredoc, an inline `<script>`) or a generated entry point (a pyproject script or entry point, a `package.json` script or bin, an Agentfile command, skill or hook, a git hook, a lefthook or workflow `run`) is added, changed or removed | add, change or remove its row in the [embedded sites](plans/2026-11-17-rust-embedded-sites.csv): kind, path, key (the trimmed line or the name; a repeated identical line in one file gets ` #2`, ` #3`), owner task. `--sites-list` prints every discovered site as a manifest row, with its current task or an empty task for a new site | `cargo xtask migration inventory --check` |
@@ -5088,7 +5190,7 @@ draft pull request are not on the public repository.
 | Action contract capture | 7 integration controls | `cargo test -p careerbrew-xtask --test capture_actions` |
 | HTTP contract capture | 13 control groups; 21 request cases in each of two fresh processes | `cargo test -p careerbrew-xtask --test capture_http` |
 | Data contract capture | 10 corpus cases in each of two fresh trials; 13 control groups | `cargo test -p careerbrew-xtask --test capture_data` |
-| Activation manifest | three partial slices; 20 of 20 controls; zero multi-function cycles; 386 source anchors checked in the fast gate (`scripts/check-activation-anchors.py`, with planted-shift controls in `tests/unit/test_activation_anchors.py`) | `uv run python scripts/check-activation-anchors.py`; `cargo test -p careerbrew-xtask --test activation_manifest` |
+| Activation manifest | three partial slices; 20 of 20 controls; zero multi-function cycles; 387 source anchors checked in the fast gate (`scripts/check-activation-anchors.py`, with planted-shift controls in `tests/unit/test_activation_anchors.py`) | `uv run python scripts/check-activation-anchors.py`; `cargo test -p careerbrew-xtask --test activation_manifest` |
 | Baseline record | 1 positive control (3 test-flag runs of `rust-03` write a valid record, no local path, no overwrite with the bytes unchanged); 5 refusals (unknown step, planted oracle that exits 7, empty `CAREERBREW_HOME`, 29 runs without the test flag, relative `--out`) | `cargo test -p careerbrew-xtask --test baseline` |
 | Paired measure record | 1 paired positive control (3 test-flag pairs of a `--test-candidate` script against the `rust-03` oracle write cold and warm regimes, and `orders` logs the executed order of every pair, no local path, no overwrite); 1 end-to-end control (`decide` reads a real 1-pair measure record and a real 1-run baseline record and keeps Python for `too-few-unique-pairs` and `baseline-below-protocol-minimum`, not `regime-missing`); 12 refusals (unknown step, candidate that exits 7, relative `--test-candidate`, relative `--python`, 29 pairs without the test flag, 0 pairs, relative `--out`, an existing `--out` before any run, empty `CAREERBREW_HOME`, test candidate without the test flag, old `--runs` flag, candidate change during the runs); 3 in-crate input-binding controls on a scratch copy of the inputs (a `measure.rs` or `trial_plan.rs` change, a fixture change, a candidate change) | `cargo test -p careerbrew-xtask --test measure`; `cargo test -p careerbrew-xtask --bin careerbrew-xtask measure::controls` |
 | Differential verify | 1 positive control (a test candidate that runs the oracle for the CLI and HTTP contracts passes all 47 `rust-03` cases under `--test-scope full` with all seven violation counts 0, no local path, no overwrite with the bytes unchanged); 5 planted defects (a different stdout fails and names `actions-json`; the same stdout with exit 3 fails; a wrong HTTP body that also prints the canary fails `http:ping` with contract, authorization and privacy counts; an extra entry in the synthetic home gives `side_effect` 1; a missing entry gives `missing_writes` 1); 2 refusals (unknown step, relative `--out`); in-crate, an unbuilt registered `rust-03` candidate is refused | `cargo test -p careerbrew-xtask --test verify` |
@@ -5535,7 +5637,7 @@ changes the code they describe updates them in the same pull request.
 | File | Read by | What it holds |
 | --- | --- | --- |
 | [code inventory](plans/2026-11-01-rust-code-inventory.csv) and its [fragments](plans/rust-inventory.d/README.md) | `xtask/src/inventory.rs` | path, disposition, owner task and reason for each executable file |
-| [activation manifest](plans/2026-11-04-rust-activation-manifest.tsv) | `xtask/tests/activation_manifest.rs`, `scripts/check-activation-anchors.py` | config, vault, approvals and role call graph rows; one file, not fragments: its rows pin source line numbers and are refreshed in place when code moves, so a fragment would not stop the conflict |
+| [activation manifest](plans/2026-11-04-rust-activation-manifest.tsv) | `xtask/tests/activation_manifest.rs`, `scripts/check-activation-anchors.py` | config, vault, approvals and role call graph rows; each anchor is an offset from the declaration of its function, so only an edit inside that function changes a row and parallel pull requests do not conflict (issue #934) |
 | [activation providers](plans/2026-11-04-rust-activation-providers.tsv) | `xtask/tests/activation_manifest.rs`, `scripts/check-activation-anchors.py` | changes, strategy, tutor and teacher call graph rows |
 | [activation workday](plans/2026-11-04-rust-activation-workday.tsv) | `xtask/tests/activation_manifest.rs`, `scripts/check-activation-anchors.py` | work-day start, end, clock and watcher call graph rows |
 | [embedded anchors](plans/2026-11-04-rust-embedded-anchors.csv) | `xtask/src/inventory.rs` | each embedded script, with its owner task and source anchor |

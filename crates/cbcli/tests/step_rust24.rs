@@ -1349,6 +1349,20 @@ fn work_project_add_refuses_what_it_cannot_prove() {
         ],
         "work.project.add prep success",
     );
+    refused(
+        &home,
+        &[
+            "work",
+            "project",
+            "add",
+            "gamma",
+            "--kind",
+            "prep",
+            "--event-on",
+            "2026-12-01T09:00",
+        ],
+        "work.project.add timed prep",
+    );
     // Several words after one `--link` are left to argparse.
     refused(
         &home,

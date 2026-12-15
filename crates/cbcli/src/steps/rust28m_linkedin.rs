@@ -142,14 +142,27 @@ pub(super) fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ),
         &terms,
     ));
+    // Plugins already handed off to Python above, and the web app runs in
+    // process, so here `may_show_business()` is `ctx.terminal()`.
+    let show = ctx.terminal();
     if !block.suspects.is_empty() {
-        stdout.push_str(&say(
-            &format!(
-                "review before posting, these may be internal names: {}",
-                block.suspects.join(", ")
-            ),
-            &terms,
-        ));
+        if show {
+            stdout.push_str(&say(
+                &format!(
+                    "review before posting, these may be internal names: {}",
+                    block.suspects.join(", ")
+                ),
+                &terms,
+            ));
+        } else {
+            stdout.push_str(&say(
+                &format!(
+                    "review before posting: {} suspect word(s) may be internal names (run in your own terminal or the web app to see them)",
+                    block.suspects.len()
+                ),
+                &terms,
+            ));
+        }
         stdout.push_str(&say(
             &format!(
                 "  add any that are internal to {} and rerun",
@@ -159,8 +172,15 @@ pub(super) fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ));
     }
     if args.flag("show") {
-        stdout.push_str(&say("", &terms));
-        stdout.push_str(&say(&block.text, &terms));
+        if show {
+            stdout.push_str(&say("", &terms));
+            stdout.push_str(&say(&block.text, &terms));
+        } else {
+            stdout.push_str(&say(
+                "block hidden: stdout is not a terminal and no plugin policy allows agents to read business data (run it in your own terminal or open it in the web app)",
+                &terms,
+            ));
+        }
     }
     Some(Outcome {
         stdout,

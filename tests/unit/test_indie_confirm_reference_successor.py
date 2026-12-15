@@ -12,7 +12,7 @@ def _load(name):
 
 
 def test_indie_confirm_successor_only_gates_the_three_owner_number_writes():
-    old = _load("actions-reference-work-indie-v22.json")
+    old = _load("actions-reference-prep-time-v22.json")
     new = _load("actions-reference-indie-confirm-v24.json")
     assert [a["name"] for a in new] == [a["name"] for a in old]
     changed = {n["name"] for o, n in zip(old, new, strict=True) if o != n}

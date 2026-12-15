@@ -319,7 +319,7 @@ fn report_text(text: &str) -> bool {
 /// where Python would crash (a `*.md` entry that is no plain file, or a
 /// read error) or might read the file another way (not UTF-8, another line
 /// break or whitespace, a name outside ASCII or a `.MD` case variant).
-fn report_ids(ctx: &Ctx) -> Option<Vec<String>> {
+pub(super) fn report_ids(ctx: &Ctx) -> Option<Vec<String>> {
     let folder = ctx.root.join("career-ops").join("reports");
     let Ok(entries) = std::fs::read_dir(&folder) else {
         // A missing folder globs nothing; another error stays Python.

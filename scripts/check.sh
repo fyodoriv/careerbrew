@@ -194,10 +194,10 @@ if [ -f pyproject.toml ]; then
   # The generated action registry matches the CLI parser (rust-03); it renders help on the pinned Python, a runtime input, so it never caches.
   step registry uv run --quiet python -I scripts/gen-registry.py --check
   step public-cards env -u CAREERBREW_PUBLIC_CARDS uv run careerbrew cards public-check
-  step card-code uv run python scripts/check-card-code.py
-  step exercises env -u CAREERBREW_EXERCISES uv run careerbrew exercises check
 fi
 if [ -f Cargo.toml ]; then
+  step card-code cargo run --locked --quiet --bin check-card-code
+  step exercises cargo run --locked --quiet --bin exercise-reference-runner -- --check
   step rust-fmt cargo fmt --all --check
   step rust-clippy cargo clippy --all-targets -- -D warnings
   # Integration tests call binaries from sibling packages. Build those in each split checkout.

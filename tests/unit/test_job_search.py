@@ -117,7 +117,19 @@ def test_pivot_lines_cross_on_their_preregistered_rules():
     search.log_hours(9, "apply", "2026-12-08")
     _apps(*[(f"c{i}", "applied", "2026-12-02T10:00:00+00:00") for i in range(10)])
     lines = {x["id"]: x["tripped"] for x in search.compute(date(2027, 4, 20))["lines"]}
-    assert lines == {"over-cap": True, "few-screens": True, "no-onsite": True, "past-target": True, "past-pivot": True, "past-target-hours": False, "past-pivot-hours": False}
+    assert lines == {
+        "over-cap": True,
+        "few-screens": True,
+        "no-onsite": True,
+        "past-target": True,
+        "past-pivot": True,
+        "past-target-hours": False,
+        "past-pivot-hours": False,
+        "low-screen-to-onsite": False,
+        "low-onsite-to-offer": False,
+        "low-drill-score": False,
+        "low-card-retention": False,
+    }
     early = {x["id"]: x["tripped"] for x in search.compute(date(2026, 12, 9))["lines"]}
     assert early["over-cap"] is False, "the running week is not a whole week yet"
     assert not any(early.values())
@@ -391,6 +403,85 @@ def center_target_total():
     return center.build(date(2027, 3, 8))["hours"]["target_total"]
 
 
+def test_weekly_hours_wait_for_seven_search_days():
+    search.start(START)
+    search.log_hours(6, "prep", START)
+    assert search.compute(date(2026, 12, 1))["change_pct"]["hours-week"] is None
+    assert search.compute(date(2026, 12, 6))["change_pct"]["hours-week"] == 0.0
+
+
+def test_week_one_command_serves_the_staff_worked_example(capsys):
+    import shlex
+
+    from careerbrew import cli
+
+    steps = search.build_plan(START)["weeks"][0]["steps"]
+    command = next(s["command"] for s in steps if "worked example" in s["do"])
+    assert cli.main(shlex.split(command)[1:]) == 0
+    output = capsys.readouterr().out
+    assert "sd-staff-feed-1-worked" in output and "Lesson: Worked example" in output
+
+
+@pytest.mark.parametrize(
+    ("name", "expected_line"),
+    [
+        ("hours-total", "past-pivot-hours"),
+        ("hours-per-offer", "past-pivot-hours"),
+        ("weeks-to-offer", "past-pivot"),
+        ("hours-week", "over-cap"),
+        ("applied-to-screen", "few-screens"),
+        ("screen-to-onsite", "low-screen-to-onsite"),
+        ("onsite-to-offer", "low-onsite-to-offer"),
+        ("drill-score", "low-drill-score"),
+        ("card-retention", "low-card-retention"),
+    ],
+)
+def test_week_six_reports_each_comparison_and_its_crossed_line(name, expected_line, monkeypatch, capsys):
+    from careerbrew import cli
+
+    monkeypatch.setenv("CAREERBREW_NOW", "2027-01-08T12:00:00+00:00")
+    assert cli.main(["jobs", "search-start", "--date", START, "--baseline-hours", "24", "--baseline-weeks", "10", "--baseline-funnel", "40,20,8,2"]) == 0
+    capsys.readouterr()
+    for day in ("2026-12-01", "2026-12-08", "2027-01-08"):
+        search.log_hours(9, "prep", day)
+    _apps(*[(f"c{i}", "onsite" if i == 0 else "screen" if i < 5 else "applied", "2026-12-10T12:00:00Z") for i in range(30)])
+    card = search.cards.add("Synthetic question", "Synthetic answer", ["practice"])["id"]
+    for day, score, rating in [("2026-11-28", 0.75, "good"), ("2027-01-07", 0.0, "again")]:
+        store.append_jsonl(search.tutor._attempts_path(), [{"at": f"{day}T12:00:00Z", "score": score}])
+        store.append_jsonl(search.cards._reviews_path(), [{"at": f"{day}T12:00:00Z", "card": card, "rating": rating}])
+    assert cli.main(["jobs", "week", "--json"]) == 0
+    got = json.loads(capsys.readouterr().out)
+    assert len(got["weeks"]) == 6 and set(got["comparisons"]) == set(got["values"])
+    comparison = got["comparisons"][name]
+    assert comparison["line"] == expected_line
+    assert expected_line in {row["id"] for row in got["lines"] if row["tripped"]}
+    assert all(isinstance(comparison[field], int | float) for field in ("baseline", "target", "pivot"))
+    baselines = {"applied-to-screen": 0.5, "screen-to-onsite": 0.4, "onsite-to-offer": 0.25, "drill-score": 0.75, "card-retention": 1.0}
+    if name in baselines:
+        assert comparison["baseline"] == baselines[name]
+
+
+@pytest.mark.parametrize("bad", ["2,3,1,0", "3,2,1,-1", "3,2", "4,x,1,0", ""])
+def test_invalid_aggregate_funnel_leaves_the_saved_search_intact(bad):
+    search.start(START, baseline_funnel="4,2,1,0")
+    assert search.start(baseline_funnel="4,2,1,0")["started"] == START
+    original = search.settings()
+    # A past date, so #563's future-start refusal does not answer first.
+    with pytest.raises(search.SearchError, match="baseline funnel"):
+        search.start("2026-12-01", baseline_funnel=bad)
+    assert search.settings() == original
+    assert search.start(START)["baseline_funnel"] == original["baseline_funnel"]
+
+
+def test_missing_ratio_observations_never_trip_a_line():
+    search.start(START, baseline_funnel="0,0,0,0")
+    got = search.compute(date(2027, 1, 8))
+    crossed = {line["id"] for line in got["lines"] if line["tripped"]}
+    for name in search.RATIO_LIMITS:
+        assert got["comparisons"][name]["baseline"] is None
+        assert got["comparisons"][name]["line"] not in crossed
+
+
 def test_a_stage_logged_late_counts_in_the_week_it_happened(monkeypatch):
     """Issue 722: a Thursday screen logged the next Monday stays in its own week, so `few-screens` sees it."""
     from zoneinfo import ZoneInfo
@@ -482,6 +573,50 @@ def test_an_unusable_strategy_leaves_the_clock_and_previous_plan_alone():
         search.build_plan("2027-01-04")
     assert search.plan() == previous
     assert search.settings()["started"] == START
+
+
+def test_future_start_cannot_replace_the_current_search(monkeypatch):
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-12-02T02:00:00+00:00")
+    saved = search.start("2026-12-01")
+    with pytest.raises(search.SearchError, match="future"):
+        search.start("2026-12-02")
+    assert search.settings() == saved
+
+
+def test_every_interview_week_budgets_attendance():
+    weeks = search.build_plan(START)["weeks"]
+    for week in weeks[5:10]:
+        [attendance] = [step for step in week["steps"] if "--kind interview" in step["command"]]
+        assert attendance["hours"] >= 1
+        assert week["hours"] == sum(step["hours"] for step in week["steps"])
+
+
+def test_first_design_step_opens_the_worked_lesson(capsys):
+    from careerbrew import cli
+
+    [step] = [s for s in search.build_plan(START)["weeks"][0]["steps"] if "system design" in s["do"]]
+    assert cli.main(step["command"].split()[1:]) == 0
+    output = capsys.readouterr().out
+    assert "sd-staff-feed-1-worked" in output and "Lesson: Worked example" in output
+    assert search.tutor.attempts() == []
+
+
+def test_report_stops_at_the_end_of_the_requested_local_day():
+    search.start(START)
+    _apps(("a", "screen", "2026-12-03T03:59:00+00:00"), ("a", "offer", "2026-12-03T04:00:00+00:00"))
+    snapshot = search.compute(date(2026, 12, 2))
+    assert snapshot["funnel"] == {"applied": 1, "screen": 1, "onsite": 0, "offer": 0}
+    assert snapshot["weeks"][-1]["offer"] == 0 and snapshot["status"] == "on-track"
+    assert snapshot["change_pct"]["weeks-to-offer"] is None
+    assert search.compute(date(2026, 12, 3))["offers"] == 1
+
+
+def test_hour_log_read_bounds_and_an_untimed_card_review():
+    search.start(START)
+    store.append_jsonl(search._hours_path(), [{"day": START, "hours": h} for h in (0.01, 0.05, 16, 17, True)])
+    store.append_jsonl(search.cards._reviews_path(), [{"at": START, "card": "synthetic"}, {"at": "2026-12-01T12:00:00Z", "seconds": 600}])
+    rows = search.hour_rows(date.fromisoformat(START), date.fromisoformat(START))
+    assert [(row["source"], row["hours"]) for row in rows] == [("log", 0.05), ("log", 16.0)]
 
 
 def test_catalog_successor_adds_only_the_funnel_choice():

@@ -755,6 +755,16 @@
               "many": false,
               "help": "the planned pace, at most 8 (default 6)",
               "default": null
+            },
+            {
+              "name": "baseline_funnel",
+              "flag": "--baseline-funnel",
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "last search counts as applied,screen,onsite,offer",
+              "default": null
             }
           ],
           "ui": true,
@@ -2344,6 +2354,16 @@
               "many": false,
               "help": "",
               "default": null
+            },
+            {
+              "name": "item",
+              "flag": "--item",
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "show the lesson and question for this specific item",
+              "default": null
             }
           ],
           "ui": true,
@@ -2596,7 +2616,7 @@
               "choices": null,
               "required": false,
               "many": false,
-              "help": "a prep project's event day, YYYY-MM-DD: that day's plan starts with its open gates",
+              "help": "prep event in local time, YYYY-MM-DDTHH:MM or YYYY-MM-DD for prep on the prior workday",
               "default": null
             }
           ],
@@ -2677,7 +2697,7 @@
               "choices": null,
               "required": false,
               "many": false,
-              "help": "a prep project's event day, YYYY-MM-DD: that day's plan starts with its open gates",
+              "help": "prep event in local time, YYYY-MM-DDTHH:MM or YYYY-MM-DD for prep on the prior workday",
               "default": null
             },
             {
@@ -9399,6 +9419,37 @@
           "agent_note": "agents: choose the matching prompt if several paths are listed, then follow the prompt with the career-ops checkout as the working folder; never submit, send or post"
         },
         {
+          "name": "peer.export",
+          "command": "careerbrew peer export",
+          "help": "print pending work lesson lines after a privacy scan",
+          "args": [],
+          "ui": false,
+          "terminal_only": "redirect scanned lesson lines to a local transfer file",
+          "confirm": null,
+          "agent_note": null
+        },
+        {
+          "name": "peer.import",
+          "command": "careerbrew peer import",
+          "help": "add scanned work lessons to the personal checkout",
+          "args": [
+            {
+              "name": "file",
+              "flag": "--file",
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "plain text from peer export",
+              "default": null
+            }
+          ],
+          "ui": false,
+          "terminal_only": "it reads an owner-reviewed file from the personal machine",
+          "confirm": null,
+          "agent_note": null
+        },
+        {
           "name": "peer.status",
           "command": "careerbrew peer status",
           "help": "for each side: its peer's lessons with no verdict, peer source commits since its last review, both sides' numbers, what to do next",
@@ -9797,7 +9848,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "180030",
+      "content-length": "181106",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -10632,6 +10683,16 @@
               "many": false,
               "help": "the planned pace, at most 8 (default 6)",
               "default": null
+            },
+            {
+              "name": "baseline_funnel",
+              "flag": "--baseline-funnel",
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "last search counts as applied,screen,onsite,offer",
+              "default": null
             }
           ],
           "ui": true,
@@ -12221,6 +12282,16 @@
               "many": false,
               "help": "",
               "default": null
+            },
+            {
+              "name": "item",
+              "flag": "--item",
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "show the lesson and question for this specific item",
+              "default": null
             }
           ],
           "ui": true,
@@ -12473,7 +12544,7 @@
               "choices": null,
               "required": false,
               "many": false,
-              "help": "a prep project's event day, YYYY-MM-DD: that day's plan starts with its open gates",
+              "help": "prep event in local time, YYYY-MM-DDTHH:MM or YYYY-MM-DD for prep on the prior workday",
               "default": null
             }
           ],
@@ -12554,7 +12625,7 @@
               "choices": null,
               "required": false,
               "many": false,
-              "help": "a prep project's event day, YYYY-MM-DD: that day's plan starts with its open gates",
+              "help": "prep event in local time, YYYY-MM-DDTHH:MM or YYYY-MM-DD for prep on the prior workday",
               "default": null
             },
             {
@@ -19276,6 +19347,37 @@
           "agent_note": "agents: choose the matching prompt if several paths are listed, then follow the prompt with the career-ops checkout as the working folder; never submit, send or post"
         },
         {
+          "name": "peer.export",
+          "command": "careerbrew peer export",
+          "help": "print pending work lesson lines after a privacy scan",
+          "args": [],
+          "ui": false,
+          "terminal_only": "redirect scanned lesson lines to a local transfer file",
+          "confirm": null,
+          "agent_note": null
+        },
+        {
+          "name": "peer.import",
+          "command": "careerbrew peer import",
+          "help": "add scanned work lessons to the personal checkout",
+          "args": [
+            {
+              "name": "file",
+              "flag": "--file",
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "plain text from peer export",
+              "default": null
+            }
+          ],
+          "ui": false,
+          "terminal_only": "it reads an owner-reviewed file from the personal machine",
+          "confirm": null,
+          "agent_note": null
+        },
+        {
           "name": "peer.status",
           "command": "careerbrew peer status",
           "help": "for each side: its peer's lessons with no verdict, peer source commits since its last review, both sides' numbers, what to do next",
@@ -19674,7 +19776,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "180030",
+      "content-length": "181106",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",

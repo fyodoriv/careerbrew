@@ -18,3 +18,13 @@ crates/exercises/src/bin/exercise-reference-runner.rs,port,rust-22,Native refere
 crates/exercises/tests/references.rs,keep-native,rust-00,rust-22 native references pass the real exercise content check and reject the wrong-class control
 crates/exercises/src/reference/design.rs,port,rust-22,Native operation sequences with one instance per design test
 crates/exercises/src/reference/sequences.rs,port,rust-22,Two pointers sliding windows and stacks with typed generators and cubic control
+crates/exercises/src/reference/structures.rs,port,rust-22,Binary search and list and heap references with typed generators
+crates/exercises/src/reference/trees.rs,port,rust-22,Level order input and tree references with typed generators
+crates/exercises/src/reference/search.rs,port,rust-22,Trie search and backtracking references with typed generators
+crates/exercises/src/reference/graphs.rs,port,rust-22,Graph and grid references with typed generators
+crates/exercises/src/reference/dynamic.rs,port,rust-22,Dynamic programming references with typed generators
+crates/exercises/src/reference/greedy.rs,port,rust-22,Greedy and interval and numeric references with typed generators
+crates/exercises/src/catalog.rs,port,rust-22,Native curriculum loader and check_all gate
+crates/depvec/src/bin/check-card-code.rs,port,rust-22,Native card fences and parser checks for the repository gate
+crates/sources/src/leetcode.rs,port,rust-22,Study sync requests and bounded profile pagination
+crates/cbcli/tests/exercise_practice.rs,keep-native,rust-00,Explicit Python practice and offline profile sync with a synthetic home

@@ -82,3 +82,16 @@ def test_the_live_catalog_equals_the_latest_successor(tmp_path, monkeypatch):
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
     latest, _ = pair(Path(__file__).resolve().parents[2], current_revision())
     assert json.loads(json.dumps(actions.catalog())) == json.loads(latest.read_bytes())
+
+
+def test_prep_time_changes_only_the_event_hints():
+    before = _load("actions-reference-peer-carry-v20.json")
+    after = _load("actions-reference-prep-time-v22.json")
+    changed = []
+    for old, new in zip(before, after, strict=True):
+        if old != new:
+            changed.append(new["name"])
+            for args in (old["args"], new["args"]):
+                next(arg for arg in args if arg["name"] == "event_on").pop("help")
+            assert old == new
+    assert sorted(changed) == ["work.project.add", "work.project.set"]

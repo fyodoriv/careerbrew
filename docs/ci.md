@@ -23,6 +23,23 @@ Use `gh workflow run ci.yml --ref <branch>` to investigate Darwin behavior.
 A new PR push cancels the previous run for that PR number. Changing draft
 status does not repeat checks. Manual runs cannot cancel PR checks.
 
+## Native exercise and card checks
+
+Run `cargo run --locked --quiet --bin exercise-reference-runner -- --check`
+from the repository root to validate the public curriculum. The command
+returns an error if it cannot read the catalog or any check fails. The gate reads
+the YAML tests, comparison modes and scale sizes. Each reference runs in a
+fresh child with CPU, memory and wall limits. Add a Rust reference and a
+typed generator for each new scaled exercise. The Python examples remain
+available for practice. The gate does not evaluate their source strings.
+
+Run `cargo run --locked --quiet --bin check-card-code` to parse fenced
+examples. Ruff parses Python and Oxc parses JavaScript and TypeScript,
+including multi-file examples. A script can redeclare a function. The
+Python card checker also rejects duplicate parameters and misplaced
+returns, breaks and continues. It does not run the Python compiler.
+
+
 ## Local gate queue
 
 When installed, `heavy-run` takes one slot per direct invocation of
@@ -436,7 +453,7 @@ Limits of this measurement:
 - The ubuntu uv + npm and Playwright warm rows leave out run 43992355392: its
   e2e-2 part failed at gitleaks and skipped those steps, so its sums were partial.
 - The ubuntu Rust warm row leaves out run 43992362019: its native gate failed
-  early at the Python `exercises` step, not at a Rust step.
+  early at the then-Python `exercises` step, not at a Rust step.
 - Some other warm runs failed on steps that were not timed. Their timed steps count.
 - Whether each warm restore was a hit or a miss was not recorded.
 - The arms were not interleaved: all warm runs started first, the cold runs

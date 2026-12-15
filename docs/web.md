@@ -188,14 +188,20 @@ Each platform draws fonts its own way, so there is one set of pictures, `*-linux
 
 Why not draw them in Playwright's Docker image on a Mac (`mcr.microsoft.com/playwright:v1.59.1-noble`)? On an Apple silicon Mac that image runs an arm64 Chromium, and the gate compares with `maxDiffPixels: 0` against an x86-64 runner: no run has shown that the two draw the same pixels. The runner itself draws them in about 3 to 5 minutes, with no step on your machine. (Darwin pictures were kept until 2026-12-02, issue #494; no hosted job ever compared them.)
 
+The project add and set forms show `YYYY-MM-DD[THH:MM]` for the event.
+The bracketed time is optional. Enter a local time without the brackets.
+A date alone schedules preparation on the prior workday.
+
 ### Linux pictures: update them on purpose with the hosted drawing run
 
 A runner uploads no artifact, so the pictures come back through the run's log.
 
 1. Push the branch. Start the drawing run: `gh workflow run visual-pictures.yml --ref <branch>` (about 3 to 5 minutes). It redraws the pictures that differ or are missing, compares every screen again in a fresh run, and prints each new or changed picture as base64 with its SHA-256. Add `-f update=all` after a layout change (see the faint-edge trap in `AGENTS.md`), or `-f update=none` to compare only. Add `-f grep="US-117"` (a Playwright test name pattern) to draw only the tests of the changed screens.
-2. Find the run: `gh run list --workflow visual-pictures.yml --limit 3`. When it is green, run `scripts/visual-pictures.sh fetch <run-id>`. It checks each picture's path and SHA-256, writes the files, and updates their rows in `docs/proof/public-readiness-binaries.tsv`. A cut or changed log writes nothing.
+2. Find the run: `gh run list --workflow visual-pictures.yml --limit 3`. When it is green, run `scripts/visual-pictures.sh fetch <run-id>`. It checks each picture's path and SHA-256, writes the files, and writes the row file of each picture in `docs/proof/public-readiness-binaries.d/` (`<picture path>.tsv`: one file per picture, so two branches that draw different pictures change different files). A cut or changed log writes nothing.
 3. Open every picture it wrote (`git status web/visual/__screenshots__`) and read it for wrong content: wrong dates or times, repeated or reordered rows, empty blocks that should have data, text cut off at an edge, a date split over two lines. A picture is approved when you have read it.
-4. Commit the pictures and the inventory file with the change, and push. The drawing run already compared every screen twice (a drawing run, then a fresh one), so a picture that differs between runs fails it: that points to a wall-clock read (use `calendar.now()`; `tests/unit/test_clock_reads.py` catches a new one in Python), a list built from a set (sort it), or a value to pin in `helpers.ts`. A plain run never writes a picture (`updateSnapshots: "none"`): a missing or different one fails and names its file.
+4. Commit the pictures and their row files with the change, and push. The drawing run already compared every screen twice (a drawing run, then a fresh one), so a picture that differs between runs fails it: that points to a wall-clock read (use `calendar.now()`; `tests/unit/test_clock_reads.py` catches a new one in Python), a list built from a set (sort it), or a value to pin in `helpers.ts`. A plain run never writes a picture (`updateSnapshots: "none"`): a missing or different one fails and names its file.
+
+After a merge of `main` into your branch, run `scripts/visual-pictures.sh rows`: it writes the row of every Linux picture in the checkout from the picture's bytes and removes the row of a picture that is gone. When both sides drew the same picture, keep either side first, then start the drawing run again. If the merge kept `docs/proof/public-readiness-binaries.tsv` (the single inventory file of before 2026-12-15), delete it: nothing reads it, and the `S7` check counts it.
 
 The gate fails with all Linux pictures at once when the runner image gets another font or Playwright another Chromium. The drawing run prints what it drew with (`visual-environment` lines); compare them with the lines in [`docs/ci.md`](ci.md), then redraw with `-f update=all`.
 
