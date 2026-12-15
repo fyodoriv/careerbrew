@@ -348,6 +348,13 @@ def cmd_drill_speak(a: argparse.Namespace) -> int:
 
 def cmd_drill_session(a: argparse.Namespace) -> int:
     """Interactive loop for a human at the terminal: question, answer, self-grade per criterion."""
+
+    def prompt(text: str) -> str:
+        reply = input(text).strip().lower()
+        if reply == "q":
+            raise StopIteration
+        return reply
+
     done = 0
     while done < a.count:
         it = tutor.next_item(tutor.target_topics())
@@ -356,17 +363,17 @@ def cmd_drill_session(a: argparse.Namespace) -> int:
         _print_item(it)
         met = []
         try:
-            input("Answer out loud or on paper, then press Enter to grade... ")
+            prompt("Answer out loud or on paper, then press Enter to grade... ")
             for c in tutor.rubrics()[it["rubric"]]["criteria"]:
-                if input(f"  {c['text']}? [y/N] ").strip().lower().startswith("y"):
+                if prompt(f"  {c['text']}? [y/N] ").startswith("y"):
                     met.append(c["id"])
         except EOFError:  # input ended mid-question: stop, record nothing half-graded
             say("")
             break
-        except KeyboardInterrupt:  # Ctrl-C: the same stop, with the usual exit code
+        except (StopIteration, KeyboardInterrupt) as stop:
             say("")
             say(f"session stopped: {done} item(s)")
-            return 130
+            return 130 if isinstance(stop, KeyboardInterrupt) else 0
         for line in tutor.feedback(tutor.record(it["id"], met, graded_by="self")):
             say(line)
         done += 1
@@ -407,7 +414,7 @@ def cmd_cards_review(a: argparse.Namespace) -> int:
         if grade == "q":
             break
         row = cards.review(c["id"], keys[grade])
-        say(f"next review {row['due'][:10]}" + ("; leech: suspended until you rewrite it (careerbrew cards unsuspend)" if row["leech"] else ""))
+        say(f"next review {tutor.review_day(row['due'])}" + ("; leech: suspended until you rewrite it (careerbrew cards unsuspend)" if row["leech"] else ""))
         done += 1
     s = cards.stats()
     say(f"session done: {done} card(s); due now {s['due_now']}, reviewed today {s['reviewed_today']}")
@@ -431,7 +438,7 @@ def cmd_cards_grade(a: argparse.Namespace) -> int:
     from .tutor import cards
 
     row = cards.review(a.id, a.rating)
-    say(f"{a.id}: {a.rating}; next review {row['due'][:10]}" + (" (leech: suspended)" if row["leech"] else ""))
+    say(f"{a.id}: {a.rating}; next review {tutor.review_day(row['due'])}" + (" (leech: suspended)" if row["leech"] else ""))
     return 0
 
 

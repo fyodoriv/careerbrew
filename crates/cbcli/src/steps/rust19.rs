@@ -1293,7 +1293,7 @@ fn render(info: &Info, src: &[(String, Pairs)], with_sources: bool) -> Option<St
     let o = &mut order;
     let mut lines: Vec<String> = vec![format!("# Interview loop: {}", info.company), String::new()];
     if !info.known {
-        lines.push("No sourced loop for this company yet: this is the shared default for the level, built from the steps most sourced companies use (see `careerbrew interview-patterns`). Run the company-research skill to add one.".into());
+        lines.push("No sourced loop for this company yet: this is the shared default for the level, built from the steps most sourced companies use (see `careerbrew interview-patterns`). Run the careerbrew-company-research skill to add one.".into());
         lines.push(String::new());
     } else if !missing_rounds(&info.uncovered).is_empty() {
         let kinds = missing_rounds(&info.uncovered).join(" or ");
