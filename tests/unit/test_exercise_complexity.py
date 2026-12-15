@@ -1,7 +1,9 @@
-"""Issue #30: the complexity check fits growth over 3+ sizes from the fastest of several runs.
+"""Issue #30: the complexity check fits growth over 3+ sizes from the median of several runs.
 
 Gate flake 2026-10-22: each run is timed in CPU time, so time spent waiting for a CPU on a busy machine is not growth.
 """
+
+from statistics import median
 
 import pytest
 
@@ -21,13 +23,39 @@ def test_noisy_linear_timings_pass_and_quadratic_fails():
     assert not exercises._complexity(ex, quadratic)["ok"]
 
 
+def test_one_fast_small_sample_does_not_reject_quadratic_growth():
+    # Charge synthetic CPU seconds per call. At n=2 one of five calls costs half as much.
+    # Minima imply n^3, while the typical times at n=2, 3 and 4 follow n^2.
+    generator = """
+import time
+elapsed = 0.0
+calls = 0
+time.process_time = lambda: elapsed
+
+def make(n):
+    return [n]
+"""
+    solution = """
+def square(n):
+    global calls, elapsed
+    calls += 1
+    elapsed += n * n / (128 if calls == 1 else 64)
+    return n * n
+"""
+    ex = {"function": "square", "tests": [], "scale": {"expected": "O(n^2)", "sizes": [2, 3, 4], "generator": generator}}
+    scale = exercises.run(ex, solution)["scale"]
+    cx = exercises._complexity(ex, scale)
+    assert cx["ok"], cx
+    assert cx["slope"] == 2.0
+
+
 def test_two_sizes_become_three_and_each_size_runs_several_times(monkeypatch):
     monkeypatch.delenv("CAREERBREW_EXERCISES", raising=False)  # the real deck, not the fixtures
     assert exercises._scale_sizes([20000, 200000]) == [20000, 63246, 200000]
     ex = exercises.get("copy-list-with-random-pointer")  # the exercise from issue #30
     out = exercises.run(ex, ex["solution"])
     assert len(out["scale"]) == 3, out["scale"]  # a failure shows the child's reason (task exercises-slope-noise)
-    assert all(len(s["runs"]) == exercises.SCALE_REPEATS and s["ms"] == min(s["runs"]) for s in out["scale"])
+    assert all(len(s["runs"]) == exercises.SCALE_REPEATS and s["ms"] == median(s["runs"]) for s in out["scale"])
 
 
 # A busy machine, made deterministic: a run longer than one time slice waits for a CPU twice as long as it
@@ -124,21 +152,40 @@ def test_a_coarse_cpu_clock_cannot_fail_a_correct_solution(monkeypatch):
     assert cx["ok"] and cx["slope"] <= exercises.COMPLEXITY_SLOPE["O(n^2)"], f"clock steps counted as growth: {cx}"
 
 
-def test_a_sublinear_tree_exercise_builds_each_scaling_tree_once(monkeypatch):
-    # Task exercises-scale-cpu-margin-hosted: a microsecond call repeats up to 50 times per timing run, and building
-    # 50 fresh 100,000-node trees each time took 35 to 43 s of CPU, near SCALE_CPU_SECONDS on a hosted runner.
+BST_WALK = """
+def walk(node):
+    if node:
+        walk(node.left)
+        walk(node.right)
+
+seen = set()
+def lca_bst(root, p, q):
+    if not memoize or root.left not in seen:
+        walk(root)
+        if memoize:
+            seen.add(root.left)
+    return reference(root, p, q)
+"""
+
+
+@pytest.mark.parametrize("memoize", [False, True])
+def test_bst_grader_rejects_a_full_walk(monkeypatch, memoize):
     monkeypatch.delenv("CAREERBREW_EXERCISES", raising=False)
     ex = exercises.get("lowest-common-ancestor-of-a-binary-search-tree")
-    assert ex is not None
+    code = ex["solution"].replace("def lca_bst(", "def reference(") + f"\nmemoize = {memoize}\n" + BST_WALK
+    problems = exercises.validate({**ex, "solution": code})
+    assert len(problems) == 1 and "misses its own complexity" in problems[0], problems
 
-    class TreeNode:
-        def __init__(self, val=0, left=None, right=None):
-            self.val, self.left, self.right = val, left, right
 
-    ns: dict = {"TreeNode": TreeNode}
-    exec(ex["scale"]["generator"], ns)
-    a, b = ns["make"](1000)[0], ns["make"](1000)[0]
-    assert a.left is b.left, "the tree below the root is built once per size"
-    # Review of the fix: one shared root let a solution save its answer on the root (or by id(root)) after one
-    # O(n) walk, so every timed call cost O(1) and passed O(log n). Each call needs its own root object.
-    assert a is not b, "each call must get a new root, or a per-root cache fools the timing check"
+def test_bst_reference_passes_within_cpu_budget(monkeypatch):
+    monkeypatch.delenv("CAREERBREW_EXERCISES", raising=False)
+    monkeypatch.setattr(exercises, "SCALE_CPU_SECONDS", 30)
+    assert exercises.validate(exercises.get("lowest-common-ancestor-of-a-binary-search-tree")) == []
+
+
+def test_bst_floor_rejects_the_recorded_walk_and_preserves_the_default(monkeypatch):
+    monkeypatch.delenv("CAREERBREW_EXERCISES", raising=False)
+    ex = exercises.get("lowest-common-ancestor-of-a-binary-search-tree")
+    walk = [{"n": 10000, "ms": 1.09}, {"n": 31623, "ms": 3.46}, {"n": 100000, "ms": 11.08}]
+    assert not exercises._complexity(ex, walk)["ok"]
+    assert exercises._complexity({"scale": {"expected": "O(log n)"}}, walk)["ok"]

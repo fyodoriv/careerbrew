@@ -36,7 +36,9 @@ use crate::Outcome;
 use careerbrew_setup::serde_json::json;
 use careerbrew_setup::value;
 use careerbrew_vault::canon::Canon;
+use std::fs;
 use std::path::Path;
+use std::time::SystemTime;
 
 const TITLE: &str = "careerbrew checkup";
 const AGAIN_OFFLINE: &str = "careerbrew checkup --offline";
@@ -123,6 +125,43 @@ fn row(label: &str, ok: bool, fix: &str) -> CheckRow {
         label: label.to_owned(),
         fix: fix.to_owned(),
     }
+}
+
+fn newer_source(dir: &Path, built: SystemTime) -> std::io::Result<bool> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            if newer_source(&entry.path(), built)? {
+                return Ok(true);
+            }
+        } else if entry.path().is_file() && fs::metadata(entry.path())?.modified()? > built {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn web_row(web: &Path) -> Option<CheckRow> {
+    let label = "web app built (web/dist)";
+    let install = "cd web && npm ci && npm run build";
+    let build = "cd web && npm run build";
+    let bundle = web.join("dist/index.html");
+    if !bundle.is_file() {
+        return Some(row(label, false, install));
+    }
+    let built = fs::metadata(bundle).ok()?.modified().ok()?;
+    let newer = |name| Some(fs::metadata(web.join(name)).ok()?.modified().ok()? > built);
+    let fix = if newer("package-lock.json")? {
+        install
+    } else if newer("index.html")?
+        || newer("package.json")?
+        || newer_source(&web.join("src"), built).ok()?
+    {
+        build
+    } else {
+        ""
+    };
+    Some(row(label, fix.is_empty(), fix))
 }
 
 /// `f"{x:.0f}"` without a tie, where Python's and Rust's rounding could
@@ -258,7 +297,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         stored_ids_ok(&store, &ctx.root.join("work").join("evidence.jsonl"))?;
     }
-    let web = repo.join("web").join("dist").join("index.html").exists();
+    let web = web_row(&repo.join("web"))?;
     let scan = careerbrew_setup::leak_check::scan_repo(&repo, false, &[]);
     if !scan.findings.is_empty() {
         return None;
@@ -295,15 +334,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "",
         ),
         arch,
-        row(
-            "web app built (web/dist)",
-            web,
-            if web {
-                ""
-            } else {
-                "cd web && npm ci && npm run build"
-            },
-        ),
+        web,
         row("plugin files unchanged (0 changed)", true, ""),
         row(
             "corporate readiness (personal role: not required)",
@@ -380,4 +411,44 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         terms: &[],
     };
     finish_checks(ctx, &checks, &rows, pages, &kept, &root_text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    #[test]
+    fn stale_web_inputs_fail_until_rebuilt() {
+        let dir = tempfile::tempdir().unwrap();
+        let web = dir.path();
+        fs::create_dir_all(web.join("src/views")).unwrap();
+        fs::create_dir(web.join("dist")).unwrap();
+        let inputs = [
+            "index.html",
+            "package.json",
+            "src/views/app.tsx",
+            "package-lock.json",
+        ];
+        let stamp = |name: &str, seconds| {
+            fs::File::create(web.join(name))
+                .unwrap()
+                .set_modified(UNIX_EPOCH + Duration::from_secs(seconds))
+                .unwrap();
+        };
+        for input in inputs {
+            stamp(input, 10);
+        }
+        for input in inputs {
+            stamp("dist/index.html", 20);
+            stamp(input, 30);
+            let stale = web_row(web).unwrap();
+            assert!(!stale.ok, "{input}");
+            assert_eq!(stale.fix.contains("npm ci"), input == "package-lock.json");
+            assert!(stale.fix.ends_with("npm run build"));
+            stamp("dist/index.html", 30);
+            assert!(web_row(web).unwrap().ok, "{input}");
+            stamp(input, 10);
+        }
+    }
 }

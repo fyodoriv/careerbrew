@@ -28,6 +28,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -51,6 +52,11 @@ MIN_NODE = (22, 13)
 # Upstream keeps shared context in `modes/_*.md`, but `_onboarding.md` is the first-run mode
 # that writes `portals.yml` and `config/profile.yml` (issue #713). It is routed as `onboarding`.
 PRIVATE_MODES = {"onboarding": "_onboarding.md"}
+# A web Actions run holds a server thread until the script ends (issue #698). These scripts serve a page
+# until stopped, so a web run refuses them; any other script is stopped, with its whole process group,
+# after WEB_SECONDS. A run in a terminal has neither limit.
+WEB_REFUSED = frozenset({"serve:dashboard", "ui", "capture:server"})
+WEB_SECONDS = 900
 
 
 class CareerOpsError(RuntimeError):
@@ -230,9 +236,32 @@ def run(script: str, args: list[str], runner: Callable[..., Any] = subprocess.ru
         return runner(cmd, cwd=h, env=env(), check=False).returncode
     # Captured output (the web Actions view): the child gets a pipe, and its text goes through
     # Python's stdout, or it would land in the server's terminal (issue #718).
-    r = runner(cmd, cwd=h, env=env(), check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    if script in WEB_REFUSED:
+        raise CareerOpsError(f"`{script}` serves a page until you stop it, so the web app does not run it; run `careerbrew ops run {script}` in a terminal")
+    piped = _run_in_group if runner is subprocess.run else runner
+    try:
+        r = piped(cmd, cwd=h, env=env(), check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=WEB_SECONDS)
+    except subprocess.TimeoutExpired as e:
+        sys.stdout.write(e.output if isinstance(e.output, str) else (e.output or b"").decode(errors="replace"))
+        sys.stdout.write(f"\nstopped `{script}` after {WEB_SECONDS} s; run `careerbrew ops run {script}` in a terminal for a longer run\n")
+        return 124
     sys.stdout.write(r.stdout or "")
     return r.returncode
+
+
+def _run_in_group(cmd: list[str], *, timeout: float, check: bool = False, **kw: Any) -> subprocess.CompletedProcess[str]:
+    """subprocess.run for a web run: on timeout, stop the child and every process it started, not only npm."""
+    with subprocess.Popen(cmd, start_new_session=True, **kw) as p:  # its own process group, owned by this call
+        try:
+            out, _ = p.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):  # the group is gone, or only the leader is left to stop
+                p.kill()
+            out, _ = p.communicate()
+            raise subprocess.TimeoutExpired(cmd, timeout, output=out) from None
+    return subprocess.CompletedProcess(cmd, p.returncode, out)
 
 
 def _has_descriptor(stream: Any) -> bool:
@@ -279,7 +308,10 @@ def mode_file(name: str) -> Path:
 # ---------- readers of career-ops data (reports, tracker, calibrate) ----------
 # careerbrew reads career-ops files; it never writes them (career-ops's own scripts do).
 
-_HEAD = re.compile(r"^#\s+(?:[^:\n—–]*:\s*)?(.+?)\s+[—–]\s+(.+?)\s*$")
+# `# Evaluation: {Company} — {Role}`. The fr, nl, it, id, ja, ko, pl, da, nb and hi templates write ` -- `
+# (issue #833). Like career-ops's own reader (`add-entry.mjs`), a spaced dash of one or two characters splits.
+# The kinds are tried in this order, so `Acme — Staff Engineer - Platform` keeps the role's own hyphen.
+_HEADS = tuple(re.compile(rf"^#\s+(?:[^:\n—–]*:\s*)?(.+?)\s+{sep}\s+(.+?)\s*$") for sep in ("[—–]", "--", "-"))
 _FIELD = re.compile(r"^\*\*(Date|URL|Score|Decision):\*\*\s*(.+?)\s*$")
 # A dot or a comma is the decimal mark: career-ops writes `4,2/5` in its nl, de and fr modes (issue 832).
 # The score starts the value, so `pending — compare with 3/5` and `-1/5` are no score, and `4.2/50` is
@@ -302,6 +334,11 @@ def report_id(value: str) -> str:
     return str(int(v)) if v.isdigit() else v
 
 
+def _heading(line: str) -> re.Match[str] | None:
+    """Pure: the company and role of a report's `#` heading, by the first separator kind it holds."""
+    return next((m for pattern in _HEADS if (m := pattern.match(line))), None)
+
+
 def parse_report(name: str, text: str) -> dict[str, Any] | None:
     """Pure: one `reports/{###}-*.md` evaluation report, or None when it has no number or no company."""
     num = re.match(r"^(\d+)-", name)
@@ -309,7 +346,7 @@ def parse_report(name: str, text: str) -> dict[str, Any] | None:
         return None
     row: dict[str, Any] = {"id": report_id(num.group(1)), "company": "", "role": "", "score": None, "url": "", "date": "", "decision": ""}
     for line in text.splitlines()[:40]:
-        if not row["company"] and (h := _HEAD.match(line)):
+        if not row["company"] and (h := _heading(line)):
             row["company"], row["role"] = h.group(1).strip(), h.group(2).strip()
         elif f := _FIELD.match(line):
             key, value = f.group(1).lower(), f.group(2)
@@ -336,6 +373,29 @@ def reports(root: Path | None = None) -> list[dict[str, Any]]:
     folder = (root or data_root()) / "reports"
     out = [r for f in sorted(folder.glob("*.md")) if (r := parse_report(f.name, f.read_text(encoding="utf-8", errors="replace")))]
     return sorted(out, key=lambda r: int(r["id"]) if r["id"].isdigit() else 0)
+
+
+# A scan writes no report: it appends new postings to the inbox `data/pipeline.md` and every posting it saw to
+# `data/scan-history.tsv` (upstream scan.mjs PIPELINE_PATH and SCAN_HISTORY_PATH). The `pipeline` mode then
+# evaluates each `- [ ]` inbox line and checks it off; a struck-out `- [ ] ~~...~~` line is an expired posting.
+SCAN_FILES = ("scan-history.tsv", "pipeline.md")
+_PENDING = re.compile(r"^- \[ \]\s+(?!~~)")
+
+
+def pending_postings(text: str) -> int:
+    """Pure: the inbox lines the `pipeline` mode has yet to evaluate (modes/pipeline.md: `- [ ] ` lines)."""
+    return sum(1 for line in text.splitlines() if _PENDING.match(line))
+
+
+def scan_state(root: Path | None = None) -> dict[str, Any]:
+    """When career-ops last scanned (the newest mtime of its scan files, or None) and the inbox postings left to evaluate."""
+    folder = (root or data_root()) / "data"
+    files = [f for name in SCAN_FILES if (f := folder / name).is_file()]
+    inbox = folder / "pipeline.md"
+    return {
+        "mtime": max((f.stat().st_mtime for f in files), default=None),
+        "pending": pending_postings(inbox.read_text(encoding="utf-8", errors="replace")) if inbox.is_file() else 0,
+    }
 
 
 _TRACKER_FIELDS = {"#": "num", "num": "num", "date": "date", "company": "company", "role": "role", "score": "score", "status": "status", "report": "report", "notes": "notes"}

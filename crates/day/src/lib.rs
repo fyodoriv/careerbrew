@@ -1,9 +1,8 @@
-//! Component-only day records and sent-PM learning (rust-17, part 1).
+//! Day records and sent-PM learning (rust-17, part 1).
 //!
-//! No production route selects this crate. Mutable state has data-root
-//! lifecycle: every record lives in a file under the invocation's data root
-//! and nothing is cached in process memory between calls. Lock order matches
-//! Python: the canonical sent-day lock, then the PM history or project lock.
+//! Each record lives in a file under the invocation's data root.
+//! No record stays in memory between calls. Lock order matches
+//! Python: the canonical sent-day lock, then the feed, PM history or project lock.
 //! Sent-Tomorrow promise writes go through the typed `PromiseRecorder` seam.
 
 pub mod difflib;

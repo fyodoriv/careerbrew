@@ -108,17 +108,15 @@ def _origin(url: str) -> tuple[str, str, int]:
 
 
 class _PolicyRedirect(urllib.request.HTTPRedirectHandler):
-    """Check each redirect target like the first address: the host policy, then the caller's own check.
+    """Apply the caller's destination policy to each redirect.
 
     Also refuse a move from HTTPS to plain HTTP, and a move to another origin for a request that carries a token."""
 
-    def __init__(self, also: Callable[[str], None] | None = None):
-        self.also = also
+    def __init__(self, check_target: Callable[[str], None] = check_host):
+        self.check_target = check_target
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
-        check_host(newurl)
-        if self.also:
-            self.also(newurl)
+        self.check_target(newurl)
         old, new = _origin(req.full_url), _origin(newurl)
         if old[0] == "https" and new[0] != "https":
             raise ConnectorError(f"redirect from HTTPS to plain HTTP refused ({new[1]})")
@@ -127,9 +125,20 @@ class _PolicyRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def open_with_redirect_policy(req: urllib.request.Request, timeout: float, check_target: Callable[[str], None]) -> Any:
+    """Apply the destination check, credential-origin check and downgrade check before each hop."""
+    return urllib.request.build_opener(_PolicyRedirect(check_target)).open(req, timeout=timeout)
+
+
 def open_url(req: urllib.request.Request, timeout: float, also: Callable[[str], None] | None = None) -> Any:
     """Open a request whose first host the caller checked. A redirect to a host outside the policy, to plain HTTP from HTTPS, or to another origin with a token raises ConnectorError."""
-    return urllib.request.build_opener(_PolicyRedirect(also)).open(req, timeout=timeout)  # noqa: S310 (policy-checked hosts)
+
+    def check_target(url: str) -> None:
+        check_host(url)
+        if also:
+            also(url)
+
+    return open_with_redirect_policy(req, timeout, check_target)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):

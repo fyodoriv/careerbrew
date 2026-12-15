@@ -5,13 +5,14 @@ node	changes.companies_for_source	rust-24	src/careerbrew/changes.py	85
 node	changes.current	rust-24	src/careerbrew/changes.py	28
 node	changes.pivot	rust-24	src/careerbrew/changes.py	100
 node	changes.snapshot_path	rust-24	src/careerbrew/changes.py	56
+node	config.workflow_settings	rust-05	src/careerbrew/config.py	345
 node	day.planner.build	rust-17	src/careerbrew/day/planner.py	122
 node	interview.companies	rust-19	src/careerbrew/interview.py	50
 node	interview.sources	rust-19	src/careerbrew/interview.py	34
 node	jobs.strategy.applications_path	rust-19	src/careerbrew/jobs/strategy.py	46
 node	jobs.strategy.build	rust-19	src/careerbrew/jobs/strategy.py	153
 node	jobs.strategy.log_application	rust-19	src/careerbrew/jobs/strategy.py	50
-node	plugins.resources	rust-07	src/careerbrew/plugins.py	509
+node	plugins.resources	rust-07	src/careerbrew/plugins.py	607
 node	plugins.tree_hash	rust-07	src/careerbrew/plugins.py	194
 node	prep.mark_stale	rust-19	src/careerbrew/prep.py	100
 node	research.page	rust-19	src/careerbrew/research.py	34
@@ -31,15 +32,15 @@ node	tutor.engine.items	rust-20	src/careerbrew/tutor/engine.py	45
 node	tutor.engine.mastery	rust-20	src/careerbrew/tutor/engine.py	173
 node	tutor.engine.now	rust-20	src/careerbrew/tutor/engine.py	28
 node	tutor.engine.readiness	rust-20	src/careerbrew/tutor/engine.py	191
-node	tutor.exercises._child	rust-22	src/careerbrew/tutor/exercises.py	249
-node	tutor.exercises.attempts	rust-22	src/careerbrew/tutor/exercises.py	363
-node	tutor.exercises.get	rust-22	src/careerbrew/tutor/exercises.py	220
-node	tutor.exercises.grade	rust-22	src/careerbrew/tutor/exercises.py	343
-node	tutor.exercises.load	rust-22	src/careerbrew/tutor/exercises.py	215
-node	tutor.exercises.next_exercise	rust-22	src/careerbrew/tutor/exercises.py	414
-node	tutor.exercises.run	rust-22	src/careerbrew/tutor/exercises.py	236
-node	tutor.exercises.status	rust-22	src/careerbrew/tutor/exercises.py	397
-node	tutor.exercises.submit	rust-22	src/careerbrew/tutor/exercises.py	368
+node	tutor.exercises._child	rust-22	src/careerbrew/tutor/exercises.py	251
+node	tutor.exercises.attempts	rust-22	src/careerbrew/tutor/exercises.py	365
+node	tutor.exercises.get	rust-22	src/careerbrew/tutor/exercises.py	222
+node	tutor.exercises.grade	rust-22	src/careerbrew/tutor/exercises.py	345
+node	tutor.exercises.load	rust-22	src/careerbrew/tutor/exercises.py	217
+node	tutor.exercises.next_exercise	rust-22	src/careerbrew/tutor/exercises.py	416
+node	tutor.exercises.run	rust-22	src/careerbrew/tutor/exercises.py	238
+node	tutor.exercises.status	rust-22	src/careerbrew/tutor/exercises.py	399
+node	tutor.exercises.submit	rust-22	src/careerbrew/tutor/exercises.py	370
 node	tutor.mistakes.from_exercise	rust-20	src/careerbrew/tutor/mistakes.py	58
 node	work.promo.assess	rust-18	src/careerbrew/work/promo.py	83
 node	work.promo.gaps	rust-18	src/careerbrew/work/promo.py	154
@@ -58,7 +59,7 @@ cross	changes.check	store.append_jsonl	80	store.append_jsonl(
 cross	changes.check	calendar.now_utc	80	calendar.now_utc()
 cross	changes.check	events.emit	81	events.emit(
 cross	changes.companies_for_source	interview.companies	89	interview.companies()
-cross	changes.pivot	store.read_yaml	108	store.read_yaml(
+cross	changes.pivot	config.workflow_settings	108	config.workflow_settings()
 cross	changes.pivot	work.promo.assess	110	promo.assess(
 cross	changes.pivot	work.promo.write_doc	111	promo.write_doc(
 cross	changes.pivot	work.promo.gaps	112	promo.gaps(
@@ -92,7 +93,7 @@ cross	teacher.complete	tutor.exercises.attempts	277	exercises.attempts(
 cross	teacher.complete	tutor.exercises.get	287	exercises.get(
 cross	teacher.complete	jobs.strategy.log_application	312	strategy.log_application(
 cross	teacher.improvements	tutor.exercises.attempts	356	exercises.attempts()
-cross	tutor.exercises.submit	tutor.mistakes.from_exercise	390	mistakes.from_exercise(
+cross	tutor.exercises.submit	tutor.mistakes.from_exercise	392	mistakes.from_exercise(
 local	changes.current	changes._h	34	_h(
 local	changes.current	changes._h	38	_h(
 local	changes.check	changes.current	61	current(fetch)
@@ -112,19 +113,19 @@ local	teacher.next_step	teacher._retry_due	141	_retry_due()
 local	teacher.next_step	teacher._sent_jobs	187	_sent_jobs()
 local	teacher.complete	teacher.next_step	295	next_step()
 local	teacher.complete	teacher.next_step	319	next_step()
-local	tutor.exercises.submit	tutor.exercises.get	372	get(ex_id)
-local	tutor.exercises.submit	tutor.exercises.run	373	run(ex, code)
-local	tutor.exercises.submit	tutor.exercises.grade	374	grade(
-local	tutor.exercises.submit	tutor.exercises.attempts	375	attempts(ex_id)
-local	tutor.exercises.run	tutor.exercises._child	238	_child(
-local	tutor.exercises.run	tutor.exercises._child	241	_child(
-local	tutor.exercises.next_exercise	tutor.exercises.status	417	status()
-local	tutor.exercises.next_exercise	tutor.exercises.load	418	load()
-local	tutor.exercises.status	tutor.exercises.attempts	401	attempts()
-local	tutor.exercises.get	tutor.exercises.load	221	load()
+local	tutor.exercises.submit	tutor.exercises.get	374	get(ex_id)
+local	tutor.exercises.submit	tutor.exercises.run	375	run(ex, code)
+local	tutor.exercises.submit	tutor.exercises.grade	376	grade(
+local	tutor.exercises.submit	tutor.exercises.attempts	377	attempts(ex_id)
+local	tutor.exercises.run	tutor.exercises._child	240	_child(
+local	tutor.exercises.run	tutor.exercises._child	243	_child(
+local	tutor.exercises.next_exercise	tutor.exercises.status	419	status()
+local	tutor.exercises.next_exercise	tutor.exercises.load	420	load()
+local	tutor.exercises.status	tutor.exercises.attempts	403	attempts()
+local	tutor.exercises.get	tutor.exercises.load	223	load()
 unresolved	research.page	37	connectors.http_get(url)	network depends on fetch, pipeline and source URL
 unresolved	tutor.engine.mastery	184	sched.get_card_retrievability(	provider call depends on stored card and scored attempt
-unresolved	tutor.exercises._child	270	[sys.executable, "-I", "-c", HARNESS]	embedded learner interpreter runs in a child process
+unresolved	tutor.exercises._child	272	[sys.executable, "-I", "-c", HARNESS]	embedded learner interpreter runs in a child process
 data	strategy-snapshot	write	jobs.strategy.build	217	paths.sub("jobs", "strategy.json")
 data	strategy-snapshot	read	changes.current	40	paths.sub("jobs", "strategy.json")
 data	strategy-snapshot	read	teacher.next_step	184	paths.sub("jobs", "strategy.json")

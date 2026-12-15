@@ -155,7 +155,7 @@ def candidates(day: date | None = None) -> list[dict[str, Any]]:
     gs = goals.load()
     current = gs.get("upcoming")
     passed = [g for g in gs.get("queue", []) if g.get("date") and g["date"] < day.isoformat()]
-    settings = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
+    settings = config.workflow_settings()
     try:
         gaps = promo.gaps(promo.assess(settings.get("ladder", "generic-swe"), settings.get("target_level", "senior")))
     except promo.LadderError:
@@ -215,7 +215,7 @@ def candidates(day: date | None = None) -> list[dict[str, Any]]:
 
 def _competency_ids() -> set[str]:
     """The competency ids of the owner's ladder: what a competency question takes as its answer."""
-    settings = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
+    settings = config.workflow_settings()
     return {c["id"] for c in promo.ladders().get(settings.get("ladder", "generic-swe"), {}).get("competencies", [])}
 
 
