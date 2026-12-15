@@ -162,7 +162,14 @@ def cmd_jobs_strategy(a: argparse.Namespace) -> int:
     for s in plan["steps"]:
         say(f"- {s}")
     say("tiers: " + ", ".join(f"{t}={len(v)}" for t, v in plan["tiers"].items()))
-    say(f"gaps: {', '.join(s for s, _ in plan['skill_gaps']) or 'none'} (added as drill items)")
+    suggested = plan.get("suggested") or {}
+    if any(suggested.values()):  # report numbers and Want only: company names stay in strategy.md (issue 839)
+        say("suggestions (choose with `careerbrew jobs choose <report number> <tier>`):")
+        for tier in strategy.TIERS:
+            rows = suggested.get(tier) or []
+            more = f", +{len(rows) - 5} more" if len(rows) > 5 else ""
+            if rows:
+                say(f"  {tier}: " + ", ".join(f"{r['posting_id']} (Want {r['want']})" for r in rows[:5]) + more)
     say(f"full plan: {paths.sub('out', 'strategy.md')}")
     return 0
 
