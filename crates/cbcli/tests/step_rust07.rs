@@ -568,6 +568,7 @@ fn plugin_refresh_replaces_the_copy_and_keeps_first_install_and_permission() {
     ).unwrap();
     std::fs::write(source.join("terms.txt"), "synth-plugin\n").unwrap();
     std::fs::remove_file(source.join(".hidden")).unwrap();
+    std::fs::set_permissions(source.join("notes"), std::fs::Permissions::from_mode(0o750)).unwrap();
     let args = ["plugin", "refresh"];
     assert!(assert_same(&home, &args, true, "plugin.refresh"));
     let result = observe(&home, &args, &Side::Native);
@@ -576,6 +577,16 @@ fn plugin_refresh_replaces_the_copy_and_keeps_first_install_and_permission() {
     assert!(!result.stdout.contains(&src(&home)));
     let installed = home.data.join("plugins/synth-plugin");
     assert!(!installed.join(".hidden").exists());
+    assert_eq!(
+        installed
+            .join("notes")
+            .metadata()
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o750
+    );
     assert_eq!(
         installed.metadata().unwrap().permissions().mode() & 0o777,
         0o700
@@ -642,7 +653,8 @@ fn plugin_refresh_refuses_before_writes() {
             _ => unreachable!(),
         }
         let mut before = Vec::new();
-        walk(&home.data, &home.data, &mut before);
+        let baseline = snap.join("data");
+        walk(&baseline, &baseline, &mut before);
         before.sort();
         let result = observe(&home, &["plugin", "refresh"], &Side::Native);
         assert_eq!(result.code, Some(64), "{case}");

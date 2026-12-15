@@ -240,12 +240,16 @@ impl Prepared {
     /// `privacy.sensitive_terms()` once this plugin is installed: the data
     /// root's and the profile's terms, then the plugin's terms file.
     pub(super) fn terms_after(&self, ctx: &Ctx) -> Option<Vec<String>> {
+        self.terms_at(ctx, &self.source)
+    }
+
+    fn terms_at(&self, ctx: &Ctx, root: &Path) -> Option<Vec<String>> {
         let mut terms = super::machine_facts::sensitive_terms(ctx, &[])?;
         match self.manifest.get("sensitive_terms") {
             None | Some(Value::Null) => {}
             Some(Value::String(rel)) if rel.is_empty() => {}
             Some(Value::String(rel)) => {
-                let path = self.source.join(rel);
+                let path = root.join(rel);
                 if path.exists() {
                     let text = std::fs::read_to_string(path).ok()?;
                     terms.extend(super::machine_facts::term_lines(&text, 3)?);
@@ -288,6 +292,15 @@ impl Prepared {
             {
                 let _ = std::fs::remove_dir_all(&staging);
                 return None;
+            }
+            // Like copytree, apply directory modes after copying children.
+            for (relative, is_dir) in self.entries.iter().rev() {
+                if *is_dir {
+                    let mode = std::fs::symlink_metadata(self.source.join(relative))
+                        .ok()?
+                        .permissions();
+                    std::fs::set_permissions(staging.join(relative), mode).ok()?;
+                }
             }
             std::fs::remove_dir_all(&dest).ok()?;
         }
@@ -364,16 +377,22 @@ pub(super) fn serve_refresh(
     first: &str,
 ) -> Option<Outcome> {
     let prepared = prepare_source(ctx, store, source, allow_exec, Some((name, first)))?;
-    let mut terms = prepared.terms_after(ctx)?;
-    terms.sort_by_key(|term| std::cmp::Reverse(term.chars().count()));
-    let line = format!("refreshed 1 plugin(s): {name}");
-    let text = super::unowned::printable(careerbrew_policy::outputs::redact(&line, &terms) + "\n")?;
-    // Never ask the console to retry a partially applied refresh.
-    if prepared.apply(ctx).is_none() {
-        return super::unowned::ok(
+    prepared.terms_after(ctx)?;
+    // Once writes begin, neither an IO error nor a redaction error can
+    // return exit 64. The console would replay the refresh in Python.
+    let finish = || {
+        prepared.apply(ctx)?;
+        let installed = ctx.root.join("plugins").join(name);
+        let mut terms = prepared.terms_at(ctx, &installed)?;
+        terms.sort_by_key(|term| std::cmp::Reverse(term.chars().count()));
+        let line = format!("refreshed 1 plugin(s): {name}");
+        super::unowned::printable(careerbrew_policy::outputs::redact(&line, &terms) + "\n")
+    };
+    match finish() {
+        Some(text) => super::unowned::ok(text, 0),
+        None => super::unowned::ok(
             "plugin refresh failed; check the installed copy before retrying\n".into(),
             1,
-        );
+        ),
     }
-    super::unowned::ok(text, 0)
 }
