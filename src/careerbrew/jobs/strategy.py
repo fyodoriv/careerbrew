@@ -14,7 +14,7 @@ than their count. The model:
 2. Skill gaps come from career-ops's upskill mode (careerbrew-study-plan
    turns them into cards); the strategy keeps an empty `skill_gaps` list.
 3. Gates (pre-registered, checked by `careerbrew review`):
-   - start practice applications when readiness >= 0.5 on the core topics;
+   - start practice applications when readiness >= 0.5 on the target topics;
    - move to target companies after >= 3 practice loops with a pass rate
      >= 0.5 and readiness >= 0.7;
    - apply to dream companies only when readiness >= 0.8 and the target
@@ -37,7 +37,7 @@ from .. import calendar, events, paths, store
 from ..tutor import engine as tutor
 from . import career_ops
 
-CORE_TOPICS = ["data structures", "system design", "behavioral"]
+CORE_TOPICS = tutor.CORE_TOPICS
 GATES = {"practice": 0.5, "target": 0.7, "dream": 0.8, "pass_rate": 0.5, "min_practice_loops": 3}
 BASE_P_OFFER = {"practice": 0.35, "target": 0.25, "dream": 0.15}
 STAGES = ["applied", "screen", "onsite", "offer", "rejected", "withdrawn"]
@@ -126,12 +126,23 @@ def chosen() -> dict[str, str]:
 
 
 def choose(posting_id: str, tier: str) -> dict[str, str]:
-    """Choose a career-ops report (its number, padding ignored) as a dream, target or practice job."""
+    """Choose a career-ops report (its number, padding ignored) as a dream, target or practice job.
+
+    Refused (ValueError, with the reason) when the pick could never show in a tier or could name another job:
+    a number two reports share (issue 836), a report with no score, or a company spent this season (issue 837).
+    """
     if tier not in TIERS:
         raise ValueError(f"tier must be one of {', '.join(TIERS)}")
     rid = career_ops.report_id(posting_id)
-    if rid not in {r["id"] for r in career_ops.reports()}:
+    found = [r for r in career_ops.reports() if r["id"] == rid]
+    if not found:
         raise KeyError(f"unknown career-ops report {posting_id} (evaluate the job first: `careerbrew ops mode oferta`)")
+    if shared := career_ops.duplicate_reports().get(rid):
+        raise ValueError(f"reports {', '.join(shared)} share number {rid}, so it cannot name one job; give one of them a free number, then choose again")
+    if found[0]["score"] is None:
+        raise ValueError(f"report {rid} has no score yet, so it would never show in a tier; finish its evaluation first (`careerbrew ops mode oferta`)")
+    if company_key(found[0]["company"]) in used_companies():
+        raise ValueError(f"report {rid}: its company used its interview loop this season (a screen or later in the last {COOLDOWN_DAYS} days), so it would never show in a tier")
     data = {**chosen(), rid: tier}
     store.write_json(_chosen_path(), data)
     events.emit("jobs.choose", tier=tier, status="ok")
@@ -146,11 +157,44 @@ def unchoose(posting_id: str) -> dict[str, str]:
 
 
 def report_rows() -> list[dict[str, Any]]:
-    """Scored career-ops reports as strategy rows; `posting_id` is the report number."""
-    return [{"company": r["company"], "posting_id": r["id"], "title": r["role"], "want": round(r["score"] * 20.0, 1), "skills": [], "url": r["url"]} for r in career_ops.reports() if r["score"] is not None]
+    """Scored career-ops reports as strategy rows; `posting_id` is the report number.
+
+    `expired` is true when career-ops's newest liveness verdict for the posting URL is expired.
+    """
+    checks = career_ops.liveness()
+    return [
+        {"company": r["company"], "posting_id": r["id"], "title": r["role"], "want": round(r["score"] * 20.0, 1), "skills": [], "url": r["url"], "expired": career_ops.expired(r["url"], checks)}
+        for r in career_ops.reports()
+        if r["score"] is not None
+    ]
 
 
-def build() -> dict[str, Any]:
+def _inputs_newer_than(saved: float) -> bool:
+    """True when a career-ops report, the reports folder (a report removed) or the liveness record changed after `saved`."""
+    root = career_ops.data_root()
+    folder = root / "reports"
+    files = [folder, *folder.glob("*.md")] if folder.is_dir() else []
+    files.append(career_ops.liveness_path(root))
+    return any(f.stat().st_mtime > saved for f in files if f.exists())
+
+
+def current() -> dict[str, Any]:
+    """The season strategy as the reports stand now, for readers (the web views); writes nothing.
+
+    The saved `jobs/strategy.json` when no report or liveness verdict is newer; otherwise the strategy
+    computed again in memory, so a report scored today is choosable today without `jobs strategy`.
+    With no saved strategy and no report, an empty dict.
+    """
+    f = paths.sub("jobs", "strategy.json")
+    saved = f.stat().st_mtime if f.is_file() else None
+    if saved is not None and not _inputs_newer_than(saved):
+        return store.read_json(f, {}) or {}
+    if saved is None and not any((career_ops.data_root() / "reports").glob("*.md")):
+        return {}
+    return build(save=False)
+
+
+def build(save: bool = True) -> dict[str, Any]:
     apps = application_rows()
     used = used_companies(rows=apps)
     best: dict[str, dict[str, Any]] = {}
@@ -161,6 +205,8 @@ def build() -> dict[str, Any]:
         key = company_key(row["company"])
         if key in used:
             used_names.add(row["company"])
+            continue
+        if row["expired"]:  # a closed posting is never suggested; a chosen one stays, marked
             continue
         if key not in best or row["want"] > best[key]["want"]:
             best[key] = row
@@ -179,7 +225,7 @@ def build() -> dict[str, Any]:
         if pid in by_id and company_key(by_id[pid]["company"]) not in used:
             tiers[tier].append({**by_id[pid], "chosen": True})
     gaps: list[tuple[str, float]] = []
-    ready = tutor.readiness(CORE_TOPICS)
+    ready = tutor.readiness(tutor.target_topics())
     rates = pass_rates(apps)
     for group in (tiers, suggested):
         for tier, rows in group.items():
@@ -200,6 +246,8 @@ def build() -> dict[str, Any]:
     if stale_ids:
         commands = ", ".join(f"`careerbrew jobs unchoose {shlex.quote(pid)}`" for pid in stale_ids)
         steps.append(f"Saved choices without a scored report: {len(stale_ids)}. To remove them, run {commands}.")
+    for rid, files in career_ops.duplicate_reports().items():
+        steps.append(f"{len(files)} reports share number {rid}: `careerbrew jobs choose {rid}` refuses it until one of them has a free number.")
     plan = {
         "generated_at": calendar.now_utc().isoformat(timespec="seconds"),
         "phase": phase,
@@ -208,15 +256,16 @@ def build() -> dict[str, Any]:
         "pass_rates": rates,
         "tiers": tiers,
         "suggested": suggested,
-        "chosen": len(picks) - len(stale_ids),
+        "chosen": sum(len(rows) for rows in tiers.values()),  # picks that show in a tier (issue 837)
         "stale": len(stale_ids),
         "skill_gaps": gaps,
         "used_this_season": sorted(used_names),
         "steps": steps,
     }
-    store.write_json(paths.sub("jobs", "strategy.json"), plan)
-    paths.sub("out", "strategy.md").write_text(render(plan), encoding="utf-8")
-    events.emit("jobs.strategy", tier=phase, status="ok")
+    if save:
+        store.write_json(paths.sub("jobs", "strategy.json"), plan)
+        paths.sub("out", "strategy.md").write_text(render(plan), encoding="utf-8")
+        events.emit("jobs.strategy", tier=phase, status="ok")
     return plan
 
 
@@ -250,7 +299,8 @@ def render(plan: dict[str, Any]) -> str:
     for tier in ("dream", "target", "practice"):
         lines += ["", f"## {tier.title()} companies (your choice)", "", "| Company | Role | Score x 20 | P(offer) | EV |", "|---|---|---|---|---|"]
         for r in sorted(plan["tiers"][tier], key=lambda r: -r["ev"]):
-            lines.append(f"| {r['company']} | {r['title']} | {r['want']} | {r['p_offer']:.0%} | {r['ev']} |")
+            closed = " (posting closed)" if r.get("expired") else ""
+            lines.append(f"| {r['company']}{closed} | {r['title']} | {r['want']} | {r['p_offer']:.0%} | {r['ev']} |")
         if not plan["tiers"][tier]:
             lines.append("| none chosen | | | | |")
     lines += ["", "## Suggestions (not chosen: choose with `careerbrew jobs choose <report number> <tier>`)", "", "| Suggested tier | Company | Role | Report | Score x 20 |", "|---|---|---|---|---|"]

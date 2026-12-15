@@ -9,11 +9,16 @@ expect "$(cb jobs choose 99 dream || true)" "unknown career-ops report" "an unkn
 out="$(cb jobs strategy)"
 expect "$out" "phase: learn" "starts in learn phase with no drills"
 expect "$out" "NOW → Learn" "current step is marked"
-expect "$out" "gaps: " "skill gaps listed"
+expect "$out" "  target: 2 (Want 76.0)" "each suggestion shows the report number to choose (issue 839)"
+refute "$out" "added as drill items" "no skill-gap claim (issue 706)"
 plan="$CAREERBREW_HOME/out/strategy.md"
 [ -f "$plan" ] || fail "strategy.md written"
 expect "$(cat "$plan")" "## Dream companies" "plan has tiers"
 expect "$(cat "$plan")" "| Example Shop |" "the chosen company is in the plan"
 dups="$(cb jobs strategy --json | python3 -c 'import json,sys; t=json.load(sys.stdin)["tiers"]; c=[r["company"] for v in t.values() for r in v]; print(len(c)-len(set(c)))')"
 [ "$dups" = 0 ] || fail "a company appears in two tiers"
+# Issue #721: Job hunt reads the reports as they stand now, so a report scored after the last `jobs strategy` is
+# choosable from the web, and a posting career-ops's liveness check found closed is never suggested.
+out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_issue_721.py 2>&1)" || { echo "$out"; fail "fresh strategy and closed postings"; }
+expect "$out" " passed" "a new report is suggested with no CLI call; a closed posting is never suggested"
 echo "ok US-04 strategy"
