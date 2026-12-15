@@ -282,14 +282,18 @@ def mode_file(name: str) -> Path:
 _HEAD = re.compile(r"^#\s+(?:[^:\n—–]*:\s*)?(.+?)\s+[—–]\s+(.+?)\s*$")
 _FIELD = re.compile(r"^\*\*(Date|URL|Score|Decision):\*\*\s*(.+?)\s*$")
 # A dot or a comma is the decimal mark: career-ops writes `4,2/5` in its nl, de and fr modes (issue 832).
-# The number must not follow a digit or a mark, so `4,2/5` never reads as `2/5`.
-_SCORE = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)?)\s*/\s*5(?!\d)")
+# The score starts the value, so `pending — compare with 3/5` and `-1/5` are no score, and `4.2/50` is
+# not out of 5 (issue 834). Full-width digits and marks read as ASCII, as career-ops's `parseScore` does.
+_SCORE = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*/\s*5(?![.,]?\d)")
+_FULLWIDTH = str.maketrans({**{chr(0xFF10 + i): str(i) for i in range(10)}, "\uff0e": ".", "\uff0c": ","})
 
 
 def _score(value: object) -> float | None:
-    """Pure: the score out of 5 in a report line or tracker cell, or None when it has none."""
-    s = _SCORE.search(str(value))
-    return float(s.group(1).replace(",", ".")) if s else None
+    """Pure: the score out of 5 in a report line or tracker cell, or None when it has none.
+    Only 0 to 5 counts: career-ops reads any other value as no score (issue 834)."""
+    s = _SCORE.match(str(value).translate(_FULLWIDTH).replace("**", ""))
+    score = float(s.group(1).replace(",", ".")) if s else None
+    return score if score is not None and 0 <= score <= 5 else None
 
 
 def report_id(value: str) -> str:
