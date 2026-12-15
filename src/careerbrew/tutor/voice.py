@@ -52,9 +52,21 @@ def stt_command() -> str:
     if cmd:
         return cmd
     model = str(config.get("stt_model") or "")
-    if model and shutil.which("whisper-cli"):
-        return f"whisper-cli -nt -np -m {shlex.quote(str(Path(model).expanduser()))} -f {{audio}}"
-    return ""
+    if not model:
+        return ""
+    if not shutil.which("whisper-cli"):
+        raise VoiceError("whisper-cli is not on PATH. Install whisper.cpp (brew install whisper-cpp) or fix PATH.")
+    path = Path(model).expanduser()
+    if not path.is_file():
+        raise VoiceError("stt_model must point to an existing model file. Run `careerbrew config set stt_model <file>`.")
+    return f"whisper-cli -nt -np -m {shlex.quote(str(path))} -f {{audio}}"
+
+
+def available() -> bool:
+    try:
+        return bool(stt_command())
+    except VoiceError:
+        return False
 
 
 def _to_wav(src: Path, tmp: Path) -> Path:

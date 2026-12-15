@@ -188,7 +188,10 @@ def render(info: dict[str, Any], with_sources: bool = True) -> str:
 
     lines = [f"# Interview loop: {info['company']}", ""]
     if not info["known"]:
-        lines += ["No sourced loop for this company yet: this is the shared default for the level, built from the steps most sourced companies use (see `careerbrew interview-patterns`). Run the company-research skill to add one.", ""]
+        lines += [
+            "No sourced loop for this company yet: this is the shared default for the level, built from the steps most sourced companies use (see `careerbrew interview-patterns`). Run the careerbrew-company-research skill to add one.",
+            "",
+        ]
     elif missing_rounds(info):
         kinds = " or ".join(missing_rounds(info))
         lines += [f"Partial loop: the sources name no {kinds} round. Your study plan keeps {kinds} practice from the shared default loop.", ""]

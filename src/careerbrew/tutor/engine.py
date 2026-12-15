@@ -194,10 +194,14 @@ def readiness(topics: list[str] | None, at: datetime | None = None) -> float:
     return round(sum(m[t] for t in keys) / len(keys), 3) if keys else 0.0
 
 
+def review_day(due: str) -> str:
+    return datetime.fromisoformat(due).astimezone(calendar.local_tz()).date().isoformat()
+
+
 def feedback(row: dict[str, Any]) -> list[str]:
     item = items()[row["item"]]
     crit = {c["id"]: c["text"] for c in rubrics()[item["rubric"]]["criteria"]}
-    lines = [f"Score {row['score']:.0%} -> {row['rating']}; next review {row['due'][:10]}."]
+    lines = [f"Score {row['score']:.0%} -> {row['rating']}; next review {review_day(row['due'])}."]
     for cid in row["missed"]:
         lines.append(f"Practice: {crit[cid]}")
     return lines

@@ -2749,6 +2749,9 @@ fn cards_grade(args: &Parsed, files: &Files) -> Option<Outcome> {
         + i64::from(lapse);
     let threshold = base.map_or(LEECH_LAPSES, |base| base + LEECH_LAPSES / 2);
     let leech = lapse && lapses >= threshold;
+    let due_day = chrono::DateTime::from_timestamp_micros(next.due)?
+        .with_timezone(&careerbrew_tutor::local_zone(&files.root))
+        .date_naive();
     let store = files.vault.store();
     std::fs::create_dir_all(files.root.join("tutor")).ok()?;
     store
@@ -2782,7 +2785,7 @@ fn cards_grade(args: &Parsed, files: &Files) -> Option<Outcome> {
         ),
         (Canon::Str("first".into()), Canon::Bool(first)),
         (Canon::Str("at".into()), Canon::Str(at_stamp)),
-        (Canon::Str("due".into()), Canon::Str(due_stamp.clone())),
+        (Canon::Str("due".into()), Canon::Str(due_stamp)),
         (Canon::Str("seconds".into()), Canon::Null),
         (Canon::Str("lapse".into()), Canon::Bool(lapse)),
         (Canon::Str("lapses".into()), Canon::Int(lapses.into())),
@@ -2794,10 +2797,7 @@ fn cards_grade(args: &Parsed, files: &Files) -> Option<Outcome> {
     emit(&files.root, "cards.review", rating_name);
     let suffix = if leech { " (leech: suspended)" } else { "" };
     ok(
-        format!(
-            "{id}: {rating_name}; next review {}{suffix}\n",
-            &due_stamp[..10]
-        ),
+        format!("{id}: {rating_name}; next review {due_day}{suffix}\n"),
         0,
     )
 }
