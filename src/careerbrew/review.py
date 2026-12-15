@@ -88,7 +88,9 @@ def story_metrics(at: datetime) -> dict[str, float | None]:
             scores.append(runs[-1]["score"])
     out["prep_score"] = round(sum(scores) / len(scores), 3) if scores else None
     # US-21: share of interview emails followed by a logged application stage within 2 days
-    inbox = store.read_jsonl(paths.sub("jobs", "inbox.jsonl"))
+    # Older scans appended duplicates. Preserve separate rows without message ids.
+    rows = store.read_jsonl(paths.sub("jobs", "inbox.jsonl"))
+    inbox = {row.get("id") or i: row for i, row in enumerate(rows)}.values()
     apps = [d for r in store.read_jsonl(strategy.applications_path()) if (d := _iso(r["at"]))]
     if inbox:
         followed = sum(1 for m in inbox if (d := _iso(m.get("received", ""))) and any(d <= a <= d + timedelta(days=2) for a in apps))
@@ -117,7 +119,7 @@ def story_metrics(at: datetime) -> dict[str, float | None]:
         d = _iso(value)
         return d.astimezone(tz).date().isoformat() if d else ""
 
-    sugg = [s for s in store.read_jsonl(paths.sub("day", "suggestions.jsonl")) if "plugin" not in s]  # plugin rows share the file (#186)
+    sugg = [s for s in store.read_jsonl(paths.sub("day", "suggestions.jsonl")) if "plugin" not in s and s.get("kind") != "gate"]  # only task suggestions
     # Compare local calendar days: suggestions are stamped in local time, task completion in UTC.
     done = {t["id"]: local_day(str(t.get("done_at", ""))) for t in priorities.load() if t.get("status") == "done"}
     if sugg:

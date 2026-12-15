@@ -141,3 +141,22 @@ def test_watcher_suggests_tomorrows_prep_gate_once(home, monkeypatch):
     assert [(r["kind"], r["task"]) for r in rows] == [("gate", "gate:demo:tool")]
     assert len(sent) == 1 and "demo" not in sent[0]
     assert review.story_metrics(datetime.now(UTC))["suggestion_follow_rate"] is None
+
+
+def test_partial_check_keeps_mail_without_advancing_last_good(home, monkeypatch):
+    clock = _mail_clock(home, monkeypatch)
+    sent = []
+    monkeypatch.setattr(watch, "notify", sent.append)
+    msg = mail.Message("partial", "sender@example.com", "Interview invite", "2026-10-31T10:00:00Z", "test")
+    replies = iter([([], []), ([msg], ["other account failed"]), ([msg], [])])
+    monkeypatch.setattr(mail, "fetch", lambda days: next(replies))
+    watch.run_cycle()
+    clock.instant = "2026-11-02T09:00"
+    watch.run_cycle()
+    assert results.summary() == {"mail-interview": 1}
+    cursor = store.read_json(watch.cursors_path())["mail"]
+    assert not cursor["ok"] and cursor["last_good"].startswith("2026-10-30")
+    clock.instant = "2026-11-02T09:16"
+    watch.run_cycle()
+    assert store.read_json(watch.cursors_path())["mail"]["ok"]
+    assert len([t for t in sent if "new interview" in t]) == 1

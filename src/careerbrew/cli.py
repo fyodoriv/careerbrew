@@ -2488,7 +2488,7 @@ def cmd_mail_scan(a: argparse.Namespace) -> int:
     if machine.role() == "corporate":
         say("corporate machine: job-hunt mail is not processed here")
     elif groups["interview"]:
-        store.append_jsonl(paths.sub("jobs", "inbox.jsonl"), [{"id": m.id, "sender_domain": m.sender.split("@")[-1], "subject": m.subject, "received": m.received} for m in groups["interview"]])
+        mail.save_interviews(groups["interview"])
         say(f"{len(groups['interview'])} interview or recruiter email(s): update stages with careerbrew jobs log <company> <tier> <stage>")
     for err in errors:
         say(f"  account error {err}")

@@ -64,7 +64,8 @@ const APPLICATIONS: (&str, &str) = (
 const INBOX: (&str, &str) = (
     "jobs/inbox.jsonl",
     concat!(
-        "{\"received\": \"2026-11-04T09:00:00+00:00\", \"subject\": \"Interview\"}\n",
+        "{\"id\": \"m1\", \"received\": \"2025-01-01T09:00:00+00:00\"}\n",
+        "{\"id\": \"m1\", \"received\": \"2026-11-04T09:00:00+00:00\", \"subject\": \"Interview\"}\n",
         "{\"received\": \"2026-11-15T09:00:00\", \"subject\": \"Interview 2\"}\n",
     ),
 );
@@ -106,6 +107,7 @@ const SUGGESTIONS: (&str, &str) = (
     "day/suggestions.jsonl",
     concat!(
         "{\"task\": \"t1\", \"at\": \"2026-11-18T09:00:00\"}\n",
+        "{\"kind\": \"gate\", \"task\": \"gate:demo:tool\", \"at\": \"2026-11-18T09:00:00\"}\n",
         "{\"task\": \"t2\", \"at\": \"2026-11-18T09:00:00\"}\n",
         "{\"plugin\": \"x\", \"task\": \"t3\", \"at\": \"2026-11-17T09:00:00\"}\n",
     ),

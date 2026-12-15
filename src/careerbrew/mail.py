@@ -175,3 +175,10 @@ def classify(msgs: list[Message]) -> dict[str, list[Message]]:
         else:
             out["other"].append(m)
     return out
+
+
+def save_interviews(messages: list[Message]) -> None:
+    """Manual scans and the watcher share one inbox per data root."""
+    if messages:
+        rows = [{"id": m.id, "sender_domain": m.sender.split("@")[-1], "subject": m.subject, "received": m.received} for m in messages]
+        store.upsert_jsonl(paths.sub("jobs", "inbox.jsonl"), rows, ("sender_domain", "subject", "received"))
