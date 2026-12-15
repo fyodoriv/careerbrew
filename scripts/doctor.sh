@@ -11,6 +11,7 @@ fail() { echo "FAIL  $1 -> fix: $2"; fails=$((fails + 1)); }
 need() { if command -v "$1" >/dev/null 2>&1; then ok "$1 installed"; else fail "$1 missing" "$2"; fi; }
 
 need git "install git"
+if command -v gh >/dev/null 2>&1; then ok "gh installed"; else echo "note  optional GitHub Sponsors measure needs GitHub CLI (gh)"; fi
 if node_requirement="$(python3 src/careerbrew/jobs/node_runtime.py)"; then
   ok "$node_requirement installed"
 else
