@@ -196,6 +196,7 @@ workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with
 workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with-deps chromium #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/check.sh",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/visual-pictures.sh failures",rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: sudo timeout 120s python3 -I scripts/wait-for-apt.py",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: |",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #3",rust-27
@@ -224,6 +225,7 @@ workflow-run,.github/workflows/visual-pictures.yml,"run: npm ci --no-audit --no-
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium #2",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: scripts/visual-pictures.sh draw ""$UPDATE"" ""$GREP""",rust-27
+workflow-run,.github/workflows/visual-pictures.yml,"run: sudo timeout 120s python3 -I scripts/wait-for-apt.py",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: uv sync --locked",rust-27
 embedded,evals/fixtures/artifact-proof/projector-v2-cases.json,"""<!doctype html><html><body><script>document.documentElement.dataset.artifactRan='yes'</script><p>Text</p></body></html>"",",rust-27
 embedded,evals/fixtures/artifact-proof/projector-v2-cases.json,"""environment_probe_html"": ""<!doctype html><html><body><script>document.documentElement.dataset.artifactRan='yes'</script><img src=\""https://projection.invalid/resource.png\""></body></html>"",",rust-27
