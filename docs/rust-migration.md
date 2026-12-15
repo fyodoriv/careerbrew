@@ -3786,6 +3786,12 @@ refuses before any write. Production routes are unchanged:
   and [prep marks](../src/careerbrew/prep.py) at 7a036b661.
   Munafò et al. 2017, doi:10.1038/s41562-016-0021.
 
+**Encrypted folder extension (same base and thresholds)**. Predict that
+an existing encrypted snapshot supports the same five differences without
+creating a key. In the same suite, compare the three decrypted output files
+and require all three to stay sealed. Refuse an unreadable encrypted event
+log before any write. A single mismatch keeps sealed pivots on Python.
+
 ### rust-25: Replace the HTTP server behind the unchanged UI
 
 - **Depends on:** `rust-03`, `rust-04`, `rust-14`, `rust-16`, `rust-17`,
