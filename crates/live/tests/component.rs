@@ -49,6 +49,7 @@ fn review_sessions_use_one_digest_per_request() {
 fn workload(case: &str) -> serde_json::Value {
     let home = tempfile::tempdir().unwrap();
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_live-component"))
+        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", home.path())
