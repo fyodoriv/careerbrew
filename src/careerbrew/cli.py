@@ -264,13 +264,13 @@ def _print_item(it: dict[str, Any]) -> None:
 
 def cmd_drill_next(a: argparse.Namespace) -> int:
     plan = store.read_json(paths.sub("jobs", "strategy.json"), {}) or {}
-    focus = strategy.CORE_TOPICS + [s for s, _ in plan.get("skill_gaps", [])]
+    focus = tutor.target_topics() + [s for s, _ in plan.get("skill_gaps", [])]
     it = tutor.next_item(focus)
     if it is None:
         say("nothing due and no new items. Come back when reviews are due.")
         return 0
     if a.json:
-        say(json.dumps(it, indent=2))
+        say(json.dumps({**it, "criteria": tutor.criteria(it)}, indent=2))
     else:
         _print_item(it)
         say(f"grade with: careerbrew drill answer {it['id']} --met <criterion,ids>")
@@ -278,7 +278,7 @@ def cmd_drill_next(a: argparse.Namespace) -> int:
 
 
 def cmd_drill_answer(a: argparse.Namespace) -> int:
-    met = [m for m in (a.met or "").split(",") if m]
+    met = [m.strip() for m in (a.met or "").split(",") if m.strip()]
     row = tutor.record(a.item, met, seconds=a.seconds)
     for line in tutor.feedback(row):
         say(line)
@@ -321,7 +321,7 @@ def cmd_drill_session(a: argparse.Namespace) -> int:
     """Interactive loop for a human at the terminal: question, answer, self-grade per criterion."""
     done = 0
     while done < a.count:
-        it = tutor.next_item(strategy.CORE_TOPICS)
+        it = tutor.next_item(tutor.target_topics())
         if it is None:
             break
         _print_item(it)
@@ -726,7 +726,7 @@ def cmd_drill_progress(_a: argparse.Namespace) -> int:
     m = tutor.mastery()
     atts = tutor.attempts()
     due = sum(1 for c in tutor.cards().values() if c.due <= tutor.now())
-    rep.kpis([("readiness (core)", f"{tutor.readiness(strategy.CORE_TOPICS):.0%}"), ("attempts", str(len(atts))), ("due now", str(due))])
+    rep.kpis([("readiness (target)", f"{tutor.readiness(tutor.target_topics()):.0%}"), ("attempts", str(len(atts))), ("due now", str(due))])
     rep.bars("Mastery by topic", sorted(m.items(), key=lambda kv: -kv[1]))
     rep.line("Rubric score per attempt", [(x["at"][:16].replace("T", " "), x["score"]) for x in atts])
     hist = store.read_jsonl(paths.sub("tutor", "readiness.jsonl"))
@@ -738,7 +738,7 @@ def cmd_drill_progress(_a: argparse.Namespace) -> int:
     rep.bars("Most-missed rubric criteria (count)", sorted(missed.items(), key=lambda kv: -kv[1])[:8], max_value=max(missed.values(), default=1), fmt="{:.0f}")
     out = paths.sub("out", "progress.html")
     out.write_text(rep.html(), encoding="utf-8")
-    say(f"readiness {tutor.readiness(strategy.CORE_TOPICS):.0%} over {len(atts)} attempt(s); chart: {out}")
+    say(f"readiness {tutor.readiness(tutor.target_topics()):.0%} over {len(atts)} attempt(s); chart: {out}")
     return 0
 
 

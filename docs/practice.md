@@ -152,3 +152,10 @@ drill repeats, and the same readiness in progress and history. The JSON rubric
 must support grading with spaced IDs. Run `uv run pytest tests/unit/test_drill_focus.py`
 in CI. Revisit the scheduler or topic selection on any failure.
 See the staff loop above and issues #771, #772, #774 and #775.
+
+Set `target_level` to `staff` or `principal` to include staff design,
+staff behavioral and project deep-dive in the drill rotation, progress
+and job-search gates. New history points use the target at grading time.
+Drills skip short learning steps. Flashcards keep them.
+`drill next --json` lists criterion IDs and text. Check a voice proposal
+before using `drill answer` once, for example with `--met "clarify, approach"`.

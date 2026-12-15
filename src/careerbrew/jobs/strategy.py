@@ -14,7 +14,7 @@ than their count. The model:
 2. Skill gaps come from career-ops's upskill mode (careerbrew-study-plan
    turns them into cards); the strategy keeps an empty `skill_gaps` list.
 3. Gates (pre-registered, checked by `careerbrew review`):
-   - start practice applications when readiness >= 0.5 on the core topics;
+   - start practice applications when readiness >= 0.5 on the target topics;
    - move to target companies after >= 3 practice loops with a pass rate
      >= 0.5 and readiness >= 0.7;
    - apply to dream companies only when readiness >= 0.8 and the target
@@ -37,7 +37,6 @@ from .. import calendar, events, paths, store
 from ..tutor import engine as tutor
 from . import career_ops
 
-CORE_TOPICS = ["data structures", "system design", "behavioral"]
 GATES = {"practice": 0.5, "target": 0.7, "dream": 0.8, "pass_rate": 0.5, "min_practice_loops": 3}
 BASE_P_OFFER = {"practice": 0.35, "target": 0.25, "dream": 0.15}
 STAGES = ["applied", "screen", "onsite", "offer", "rejected", "withdrawn"]
@@ -179,7 +178,7 @@ def build() -> dict[str, Any]:
         if pid in by_id and company_key(by_id[pid]["company"]) not in used:
             tiers[tier].append({**by_id[pid], "chosen": True})
     gaps: list[tuple[str, float]] = []
-    ready = tutor.readiness(CORE_TOPICS)
+    ready = tutor.readiness(tutor.target_topics())
     rates = pass_rates(apps)
     for group in (tiers, suggested):
         for tier, rows in group.items():
