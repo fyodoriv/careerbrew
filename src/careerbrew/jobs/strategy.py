@@ -173,11 +173,44 @@ def unchoose(posting_id: str) -> dict[str, str]:
 
 
 def report_rows() -> list[dict[str, Any]]:
-    """Scored career-ops reports as strategy rows; `posting_id` is the report number."""
-    return [{"company": r["company"], "posting_id": r["id"], "title": r["role"], "want": round(r["score"] * 20.0, 1), "skills": [], "url": r["url"]} for r in career_ops.reports() if r["score"] is not None]
+    """Scored career-ops reports as strategy rows; `posting_id` is the report number.
+
+    `expired` is true when career-ops's newest liveness verdict for the posting URL is expired.
+    """
+    checks = career_ops.liveness()
+    return [
+        {"company": r["company"], "posting_id": r["id"], "title": r["role"], "want": round(r["score"] * 20.0, 1), "skills": [], "url": r["url"], "expired": career_ops.expired(r["url"], checks)}
+        for r in career_ops.reports()
+        if r["score"] is not None
+    ]
 
 
-def build() -> dict[str, Any]:
+def _inputs_newer_than(saved: float) -> bool:
+    """True when a career-ops report, the reports folder (a report removed) or the liveness record changed after `saved`."""
+    root = career_ops.data_root()
+    folder = root / "reports"
+    files = [folder, *folder.glob("*.md")] if folder.is_dir() else []
+    files.append(career_ops.liveness_path(root))
+    return any(f.stat().st_mtime > saved for f in files if f.exists())
+
+
+def current() -> dict[str, Any]:
+    """The season strategy as the reports stand now, for readers (the web views); writes nothing.
+
+    The saved `jobs/strategy.json` when no report or liveness verdict is newer; otherwise the strategy
+    computed again in memory, so a report scored today is choosable today without `jobs strategy`.
+    With no saved strategy and no report, an empty dict.
+    """
+    f = paths.sub("jobs", "strategy.json")
+    saved = f.stat().st_mtime if f.is_file() else None
+    if saved is not None and not _inputs_newer_than(saved):
+        return store.read_json(f, {}) or {}
+    if saved is None and not any((career_ops.data_root() / "reports").glob("*.md")):
+        return {}
+    return build(save=False)
+
+
+def build(save: bool = True) -> dict[str, Any]:
     apps = application_rows()
     used = used_companies(rows=apps)
     best: dict[str, dict[str, Any]] = {}
@@ -188,6 +221,8 @@ def build() -> dict[str, Any]:
         key = company_key(row["company"])
         if key in used:
             used_names.add(row["company"])
+            continue
+        if row["expired"]:  # a closed posting is never suggested; a chosen one stays, marked
             continue
         if key not in best or row["want"] > best[key]["want"]:
             best[key] = row
@@ -241,9 +276,10 @@ def build() -> dict[str, Any]:
         "used_this_season": sorted(used_names),
         "steps": steps,
     }
-    store.write_json(paths.sub("jobs", "strategy.json"), plan)
-    paths.sub("out", "strategy.md").write_text(render(plan), encoding="utf-8")
-    events.emit("jobs.strategy", tier=phase, status="ok")
+    if save:
+        store.write_json(paths.sub("jobs", "strategy.json"), plan)
+        paths.sub("out", "strategy.md").write_text(render(plan), encoding="utf-8")
+        events.emit("jobs.strategy", tier=phase, status="ok")
     return plan
 
 
@@ -277,7 +313,8 @@ def render(plan: dict[str, Any]) -> str:
     for tier in ("dream", "target", "practice"):
         lines += ["", f"## {tier.title()} companies (your choice)", "", "| Company | Role | Score x 20 | P(offer) | EV |", "|---|---|---|---|---|"]
         for r in sorted(plan["tiers"][tier], key=lambda r: -r["ev"]):
-            lines.append(f"| {r['company']} | {r['title']} | {r['want']} | {r['p_offer']:.0%} | {r['ev']} |")
+            closed = " (posting closed)" if r.get("expired") else ""
+            lines.append(f"| {r['company']}{closed} | {r['title']} | {r['want']} | {r['p_offer']:.0%} | {r['ev']} |")
         if not plan["tiers"][tier]:
             lines.append("| none chosen | | | | |")
     lines += ["", "## Suggestions (not chosen: choose with `careerbrew jobs choose <report number> <tier>`)", "", "| Suggested tier | Company | Role | Report | Score x 20 |", "|---|---|---|---|---|"]

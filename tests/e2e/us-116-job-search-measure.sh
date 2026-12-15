@@ -9,6 +9,10 @@ cb init >/dev/null
 out="$(cb jobs metric hours-per-offer)"
 expect "$(tail -n1 <<<"$out")" "0" "no data: the last line is 0"
 
+# 1b. Reading the plan before the start is a preview: it saves nothing and never starts the clock (issue 764).
+expect "$(cb jobs plan --json)" '"preview": true' "a plan read before the start is a preview"
+expect "$(cb jobs week --json)" '"set": false' "a plan read leaves the search start unset"
+
 # 2. The plan: 13 dated weeks, at most 8 h each, saved to private data, with a % change against the baseline.
 cb jobs search-start --date 2026-11-30 --baseline-hours 234 --baseline-weeks 39 >/dev/null
 plan="$(cb jobs plan --json)"
@@ -32,6 +36,12 @@ expect "$(tail -n1 <<<"$(cb jobs metric hours-total)")" "4" "hours: 2 + 1.5 logg
 expect "$(cb jobs hours 99 2>&1 || true)" "between 0.05 and 16" "error case: hours out of range"
 expect "$(cb jobs hours 1 --date 2026-13-01 2>&1 || true)" "not a date" "error case: a bad date"
 expect "$(tail -n1 <<<"$(cb jobs metric hours-total)")" "4" "a refused entry records nothing"
+# An hour before the start says no total counts it and how to move the start (issue 767).
+expect "$(cb jobs hours 1 --kind prep --date 2026-11-20)" "careerbrew jobs search-start --date 2026-11-20" "an hour before the start names the fix"
+expect "$(tail -n1 <<<"$(cb jobs metric hours-total)")" "4" "an hour before the start does not count"
+# A baseline fix alone keeps week 1 and every hour (issue 827).
+expect "$(cb jobs search-start --baseline-hours 234)" "search start kept 2026-11-30" "a baseline change keeps the start"
+expect "$(tail -n1 <<<"$(cb jobs metric hours-total)")" "4" "a baseline change keeps the hours"
 
 # 4. The funnel: a later stage counts the earlier ones; the metric's last line is a ratio.
 cb jobs log CANARY-EMPLOYER-3X practice applied >/dev/null

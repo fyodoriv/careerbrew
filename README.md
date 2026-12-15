@@ -190,7 +190,7 @@ uv run careerbrew ops run scan        # any career-ops script; `ops mode de` lis
 uv run careerbrew config set jobs_scan_daily true   # the day watcher runs the scan once a day; `ops status` shows the last run
 uv run careerbrew jobs strategy        # the season plan from your career-ops reports -> private/out/strategy.md
 uv run careerbrew jobs choose 001 target   # you choose a career-ops report for a tier; careerbrew never chooses
-uv run careerbrew jobs plan            # dates and hours from your saved switch strategy; open Command center for each week’s tasks
+uv run careerbrew jobs plan            # dates and hours from your saved switch strategy; before a start it is a preview that saves nothing; open Command center for each week’s tasks
 uv run careerbrew jobs week            # hours, funnel and practice against your last search, with pivot lines; a saved job-switch plan sets the target
 uv run careerbrew jobs metric hours-per-offer   # one number; the last line is the number (for indie measure)
 uv run careerbrew career gain add --stage screen --tool careerbrew --how "..." --evidence <pointer> --spend-usd 80   # a career gain one of your tools led to
@@ -250,7 +250,7 @@ uv run careerbrew work proofs view promo   # judged proofs by role (also `monthl
 uv run careerbrew work linkedin --pack --role "Staff Engineer"  # private proof pack page: accomplishments, public proof links, a suggested headline, about text and bullets (public facts only; plugins add rows with `provides.proofs`)
 # job boards, filters, scores and LinkedIn: career-ops (`ops run scan`, `ops mode oferta`); pay bands: `jobs levels` below
 uv run careerbrew jobs levels Stripe   # levels.fyi pay by level for career-ops's offer modes (your own sign-in: `careerbrew secret set levels-fyi`)
-uv run careerbrew mail scan            # interview and recruiter emails (Outlook, Fastmail, Proton)
+uv run careerbrew mail scan            # interview and recruiter emails in the inbox (Outlook, Fastmail, Proton)
 uv run careerbrew interview Stripe --show    # every step of the loop, tips, traps, sources
 uv run careerbrew prep check Stripe    # interactive readiness check with gaps
 uv run careerbrew prep story "<title>" --competencies a,b --situation "..." --action "..." --result "..."   # fill in your story and its competencies

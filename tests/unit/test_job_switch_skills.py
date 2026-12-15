@@ -55,3 +55,44 @@ def test_job_switch_skill_keeps_provenance_rules(skill, rules):
 @pytest.mark.parametrize("sibling", ["careerbrew-job-hunt", "careerbrew-company-research"])
 def test_sibling_skills_route_to_the_job_switch_skills(sibling):
     assert "careerbrew-switch-strategy" in (SKILLS / sibling / "SKILL.md").read_text()
+
+
+# Issue #738: every command the study-plan skill names must parse, and skill gaps come from profile.yaml and the loops.
+def test_study_plan_commands_parse_and_match_their_claims():
+    import re
+    import shlex
+
+    from careerbrew import cli
+
+    text = (SKILLS / "careerbrew-study-plan" / "SKILL.md").read_text(encoding="utf-8").split("<!-- careerbrew:dual-host-shared-memory -->", 1)[0]
+    commands = [shlex.split(m.group(1))[1:] for m in re.finditer(r"`(careerbrew [^`]+)`", text)]
+    assert commands, "the skill names CLI commands"
+    parser = cli.build_parser()
+    for argv in commands:
+        filled = [{"<h>": "1.5", "<name>": "hours-week"}.get(arg, arg) for arg in argv]
+        try:
+            parsed = parser.parse_args(filled)
+        except SystemExit as exc:
+            raise AssertionError(f"skill names a command that does not parse: careerbrew {' '.join(argv)}") from exc
+        assert parsed.fn is not None, argv
+        if argv[:2] == ["jobs", "interview-gaps"]:
+            assert "without a sourced" in text or "lack a sourced" in text, "interview-gaps finds companies to research, not skill gaps"
+
+    frontmatter = text.split("---", 2)[1]
+    step1 = next(line for line in text.splitlines() if line.startswith("1. **Find the gaps.**"))
+    for gap_source in (frontmatter, step1):
+        assert "profile.yaml" in gap_source and "careerbrew interview" in gap_source
+        assert "interview-gaps" not in gap_source or "research" in gap_source
+
+
+def test_study_plan_evals_expect_profile_and_loop_gaps():
+    import json
+
+    import yaml
+
+    root = SKILLS.parent
+    case = next(c for c in yaml.safe_load_all((root / "evals" / "cases" / "032-job-switch.yaml").read_text(encoding="utf-8")) if c and c.get("id") == "study-plan-fits-hours")
+    mirror = next(e for e in json.loads((SKILLS / "careerbrew-study-plan" / "evals" / "evals.json").read_text(encoding="utf-8"))["evals"] if e["name"] == "study-plan-fits-hours")
+    expected = " ".join([*case["expect"], mirror["expected_output"], *mirror["expectations"]])
+    assert "shortlist" in expected and "profile.yaml" in expected
+    assert "profile.yaml and `careerbrew jobs interview-gaps`" not in expected
