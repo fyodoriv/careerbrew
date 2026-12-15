@@ -1,0 +1,2 @@
+scripts/check-activation-anchors.py,port,rust-27,Gate step activation-anchors: fails fast on stale Rust activation table line anchors after Python edits (#378)
+tests/unit/test_activation_anchors.py,port,rust-27,Synthetic cross-module and unresolved planted-shift controls for scripts/check-activation-anchors.py (#378)

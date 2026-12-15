@@ -205,7 +205,7 @@ ORDER BY kind, ended_as
 - **Question**: how fast do installs move to a new careerbrew version: what share of each week's active installs runs each version?
 - **Decision**: when 90% or more of active installs run version N or later, drop the shims for data formats older than N. A release still under half of active installs two weeks after it ships means `day start --update-only` should nudge harder.
 - **Reads**: `cli.run` (`app_version`, stamped when the line was logged, not when it was sent; `command` from the fixed list). `careerbrew.upgrade` (`from_version`) also leaves, for a from-to view.
-- **Empty until**: the first install that said yes runs a listed command. Every row is one version until a release moves it (`scripts/release.sh`, AGENTS.md Delivery step 6).
+- **Empty until**: the first install that said yes runs a listed command. Every row is one version until a release moves it (`scripts/release.sh` moves `pyproject.toml`; `.github/workflows/release-on-need.yml` tags it; AGENTS.md Delivery step 6).
 
 ```sql
 SELECT week, version, installs, round(installs / sum(installs) OVER (PARTITION BY week), 3) AS share
@@ -223,7 +223,7 @@ ORDER BY week, installs DESC
 - **Question**: of the `/work` steps a day ends with, what share did `/work` finish alone, and did a new careerbrew version raise or lower it?
 - **Decision**: a version whose done share drops, whose stuck steps rise, or whose steps waiting on the owner rise, is a regression to read before the next change to `/work`.
 - **Reads**: `workday.end` with `action` `end` (`steps_done`, `steps_blocked`, `steps_failed`, `steps_running`, `steps_waiting`, `needs_you`, `app_version`; counts only, from `workday.end.step_outcomes`). A step still `running` at day end hung or crashed: the `stuck` column.
-- **Empty until**: an install that said yes ends a work day (`careerbrew day end`, or the clock). Every row is one version until a release moves it (`scripts/release.sh`, AGENTS.md Delivery step 6).
+- **Empty until**: an install that said yes ends a work day (`careerbrew day end`, or the clock). Every row is one version until a release moves it (`scripts/release.sh` moves `pyproject.toml`; `.github/workflows/release-on-need.yml` tags it; AGENTS.md Delivery step 6).
 
 ```sql
 SELECT properties.app_version AS version, count(DISTINCT distinct_id) AS installs, count() AS work_days,
@@ -312,6 +312,22 @@ FROM events
 WHERE event = 'cli.run' AND properties.command IN USER_COMMANDS AND timestamp > now() - INTERVAL 26 WEEK
 GROUP BY week, via
 ORDER BY week, runs DESC
+```
+
+## LinkedIn proxy tool calls per week
+
+- **Question**: do installs use the read-only LinkedIn proxy (US-128), which tools do agents call, and how often does it refuse a call?
+- **Reads**: `linkedin.tool` (`tool`, a name from `telemetry.LINKEDIN_TOOLS`, empty for a name off the pinned lists; `status` `allowed` or `refused`). Never a tool's arguments or results: the event carries neither.
+- **Decision**: a refused count that does not fall is the issue #554 pivot signal; an allowed tool nobody calls is a candidate to drop from the allowlist.
+- **Empty until**: an install that said yes lets an agent call a LinkedIn tool through `careerbrew-linkedin`.
+
+```sql
+SELECT toStartOfWeek(timestamp, 1) AS week, properties.tool AS tool, properties.status AS verdict,
+       count(DISTINCT distinct_id) AS installs, count() AS calls
+FROM events
+WHERE event = 'linkedin.tool' AND timestamp > now() - INTERVAL 26 WEEK
+GROUP BY week, tool, verdict
+ORDER BY week, calls DESC
 ```
 
 ## Tech tiles: command timings

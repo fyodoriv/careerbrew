@@ -799,8 +799,7 @@
                 "onsite-to-offer",
                 "drill-score",
                 "card-retention",
-                "income-per-hour",
-                "funnel"
+                "income-per-hour"
               ],
               "required": true,
               "many": false,
@@ -9052,8 +9051,8 @@
               "flag": null,
               "kind": "text",
               "choices": null,
-              "required": true,
-              "many": false,
+              "required": false,
+              "many": true,
               "help": "arguments passed to the script",
               "default": null
             }
@@ -9483,7 +9482,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "174211",
+      "content-length": "174201",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -10362,8 +10361,7 @@
                 "onsite-to-offer",
                 "drill-score",
                 "card-retention",
-                "income-per-hour",
-                "funnel"
+                "income-per-hour"
               ],
               "required": true,
               "many": false,
@@ -18615,8 +18613,8 @@
               "flag": null,
               "kind": "text",
               "choices": null,
-              "required": true,
-              "many": false,
+              "required": false,
+              "many": true,
               "help": "arguments passed to the script",
               "default": null
             }
@@ -19046,7 +19044,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "174211",
+      "content-length": "174201",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
