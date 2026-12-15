@@ -8,3 +8,4 @@ command -v gitleaks >/dev/null 2>&1 || { echo "gitleaks missing (fix: brew insta
 gitleaks git --staged --no-banner --redact -l warn
 scripts/leak-check.sh --staged
 scripts/check-docs.sh
+scripts/check-xtask-sources.py

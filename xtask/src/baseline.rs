@@ -110,6 +110,7 @@ pub const STEPS: &[Step] = &[
             "crates/cbcli/src/main.rs",
             "crates/cbcli/src/registry.rs",
             "crates/cbcli/src/render.rs",
+            "src/careerbrew/agent-web-mirrors.txt",
             "crates/cbcli/src/help.rs",
             "crates/cbcli/src/events.rs",
             "crates/cbcli/registry/registry.json",
