@@ -72,3 +72,13 @@ def test_http_successor_changes_only_the_two_catalog_answers():
             assert after == expected
         else:
             assert after == before
+
+
+def test_the_live_catalog_equals_the_latest_successor(tmp_path, monkeypatch):
+    from careerbrew import actions
+
+    from .test_catalog_successor import current_revision, pair
+
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
+    latest, _ = pair(Path(__file__).resolve().parents[2], current_revision())
+    assert json.loads(json.dumps(actions.catalog())) == json.loads(latest.read_bytes())

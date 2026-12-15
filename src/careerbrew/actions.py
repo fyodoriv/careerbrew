@@ -48,7 +48,7 @@ TERMINAL_ONLY = {
     "draft.check": "it reads two text files on your machine; the agent that saved the draft runs it",
     "draft.route": "it reads an ask file and a channel directory on your machine; the agent that handles the access ask runs it",
     "draft.judge": "it reads a draft file and a channel directory on your machine; the judge step runs it before the draft is saved",
-    "day.sessions-page": "it reads the host's session list as JSON on stdin; the main /work or /indie agent session runs it",
+    "day.sessions-page": "it reads the host's session list as JSON on stdin; the main /work agent session runs it",
     "day.loop": "`run` keeps going until end of day and a pass can run for many minutes; the /work agent runs it in its own session",
 }
 CONFIRM = {
@@ -109,7 +109,7 @@ YES_FROM_CONFIRM = {
 AGENT_NOTES = {
     "work.proofs.save": "agents: run it after every judge pass (verdict pass), with the proofs in a file, never in the command line",
     "ops.mode": "agents: choose the matching prompt if several paths are listed, then follow the prompt with the career-ops checkout as the working folder; never submit, send or post",
-    "indie.decide": "agents (/indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
+    "indie.decide": "agents (/work indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
     "indie.measure": "agents: run the stored measure command freely; pass --value with --yes only for a reading the owner confirmed",
     "indie.goal": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type",
     "indie.income": "agents: never ask for the amount in chat and never pass --amount yourself; give the owner the command to type",

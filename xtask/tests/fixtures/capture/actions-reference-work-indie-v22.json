@@ -8159,7 +8159,7 @@
    }
   ],
   "ui": false,
-  "terminal_only": "it reads the host's session list as JSON on stdin; the main /work or /indie agent session runs it",
+  "terminal_only": "it reads the host's session list as JSON on stdin; the main /work agent session runs it",
   "confirm": null,
   "agent_note": null
  },
@@ -8517,16 +8517,6 @@
     "default": null
    },
    {
-    "name": "yes",
-    "flag": "--yes",
-    "kind": "flag",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "the owner confirmed --monthly",
-    "default": null
-   },
-   {
     "name": "json",
     "flag": "--json",
     "kind": "flag",
@@ -8539,7 +8529,7 @@
   ],
   "ui": true,
   "terminal_only": null,
-  "confirm": "changes the income target when you supply a monthly amount",
+  "confirm": null,
   "agent_note": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type"
  },
  {
@@ -8578,16 +8568,6 @@
     "default": null
    },
    {
-    "name": "yes",
-    "flag": "--yes",
-    "kind": "flag",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "the owner confirmed --amount",
-    "default": null
-   },
-   {
     "name": "json",
     "flag": "--json",
     "kind": "flag",
@@ -8600,7 +8580,7 @@
   ],
   "ui": true,
   "terminal_only": null,
-  "confirm": "records income when you supply an amount",
+  "confirm": null,
   "agent_note": "agents: never ask for the amount in chat and never pass --amount yourself; give the owner the command to type"
  },
  {
@@ -8877,7 +8857,7 @@
   "ui": true,
   "terminal_only": null,
   "confirm": "records the owner's decision on a bet: it starts, keeps, pauses, or ends the bet's agent time",
-  "agent_note": "agents (/indie): a bet's state is the owner's call; add --yes only after the owner says so in this session"
+  "agent_note": "agents (/work indie): a bet's state is the owner's call; add --yes only after the owner says so in this session"
  },
  {
   "name": "indie.measure",
@@ -8921,7 +8901,7 @@
     "choices": null,
     "required": false,
     "many": false,
-    "help": "confirm a typed reading or removal of the latest reading",
+    "help": "confirm removal of the latest reading",
     "default": null
    },
    {
@@ -8937,8 +8917,8 @@
   ],
   "ui": true,
   "terminal_only": null,
-  "confirm": "records the reading you supply or runs the stored measure command on this machine; with --remove-last, removes the latest reading",
-  "agent_note": "agents: run the stored measure command freely; pass --value with --yes only for a reading the owner confirmed"
+  "confirm": "records a value or runs the bet's measure command locally. Removing its latest reading requires --remove-last and --yes",
+  "agent_note": null
  },
  {
   "name": "indie.review",
