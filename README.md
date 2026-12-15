@@ -267,7 +267,7 @@ uv run careerbrew day plan             # today's time-blocked plan from your cal
 uv run careerbrew day next             # what to work on right now, and why
 uv run careerbrew day handoff show     # what yesterday's session left for this morning; verify each item live
 uv run careerbrew work promise list    # promises you made in sent messages ("I'll look into the timeout"), tracked as projects with their link, who you made them to, a due day, and the next step; they show on Dashboard's Commitments and in the handoff until `work promise done <name>`
-uv run careerbrew day watch on         # light background watcher (pause / resume / off)
+uv run careerbrew day watch on         # catch up on up to 14 days of mail and suggest open prep gates
 uv run careerbrew plugin new "Acme Corp" --connect jira,github   # a new job in one command
 uv run careerbrew review --html        # KEEP / WATCH / PIVOT on every outcome metric
 uv run careerbrew report latest [--run review] [--json]   # the newest run page as text: done, blockers, next commands (--json for agents); `report list` shows every kept page

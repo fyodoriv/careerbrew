@@ -249,10 +249,14 @@ Meetings you led (issue #239): a meeting you organized (Graph `isOrganizer`; for
 
 The watcher reads evidence sources (git, gh, plugin connectors), calendars, and mail. Calendars and mail run at most every 15 minutes. On a personal machine, interview emails go into today's results; on a corporate machine no job-hunt mail is kept. It runs only inside work hours (`work_start`/`work_end` in settings.yaml), backs off from 5 to 30 minutes when nothing changes, runs at nice 10, and logs CPU and memory per cycle.
 
+Manual scans and the watcher share one inbox row per message id. The follow-up rate counts each id once, even in older files. A message already recorded by a scan or a previous day does not create a new result or alert.
+
+The first watcher check reads one day. Later checks round the time since the last successful check up to whole days, up to 14. If one account fails, the watcher keeps mail from the others and retries the missing interval after the usual 15-minute delay. For longer breaks use `careerbrew mail scan --days N`. Each read still covers at most the newest 100 messages per Outlook or Fastmail account and 200 per IMAP account.
+
 Notifications (redacted; `CAREERBREW_NOTIFY=off` silences them):
 - once each morning: "Today's plan is ready: N task(s) around M meeting(s)";
 - a new interview email (count only, no subject);
-- a changed next-task suggestion;
+- a changed next-task suggestion, including an open prep gate that fits before the next meeting. The gate alert omits the project title. Gate suggestions stay out of the task completion rate.
 - opt-in (`careerbrew config set notify_events true`): important new events from the work feed and the inbox, with what happened, why it matters, and the next step. See [Notifications](#notifications-about-important-new-events).
 
 ### Notifications about important new events

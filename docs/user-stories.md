@@ -249,6 +249,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** a candidate, **I want** careerbrew to read mail metadata from my accounts, **so that** interview and recruiter emails never slip.
 - **Acceptance criteria**:
   - Given Outlook (Graph), Fastmail (JMAP), and Proton (Bridge IMAP) accounts, when I run `mail scan`, then messages are classified as LinkedIn alerts, applications, interview emails, or other, from metadata only.
+  - Repeated scans keep one row per interview message id and count it once in the follow-up rate.
   - Given an account that cannot connect, when I scan, then the error is reported and the other accounts still work.
   - Given a corporate-role machine, when I scan, then personal accounts are skipped and job mail is not processed.
 - **Metric**: `interview_followup` in `careerbrew review` (interview emails followed by a logged stage within 2 days). **Target**: >= 90%.
@@ -383,6 +384,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Acceptance criteria**:
   - Given `day watch on`, when work happens, then new evidence, finished meetings, and interview emails are appended to today's list, once each, and mail and calendars are read at most every 15 minutes.
   - Given `day watch pause`, when work happens, then nothing is appended until `day watch resume`, which continues from the last checkpoint.
+  - After a break the watcher checks up to 14 days of mail and skips known messages. An open prep gate that fits the next free window triggers a suggestion when the next step changes.
   - Given a killed watcher, when it starts again, then it resumes without duplicates; each cycle stays under 500 ms CPU and 120 MB memory.
   - Given results with UTC, explicit-offset, or local timestamps, when I run `day results --show`, then the times use my configured time zone and rows follow chronological order; malformed or missing times stay listed with a blank time (issue #334).
 - **Metric**: `watcher_cpu_ms` in `careerbrew review` (p95 CPU per cycle, last 50 cycles). **Target**: < 500.
