@@ -657,7 +657,7 @@ def next_actions(c: dict[str, Any], today: date) -> list[dict[str, Any]]:
             }
         )
     if not hours["set"]:
-        out.append({"id": "start", "do": "Start the search clock and the week plan", "why": "hours, the funnel, and the pivot lines count from the start day", "command": "careerbrew jobs plan", "link": None})
+        out.append({"id": "start", "do": "Start the search clock and the week plan", "why": "hours, the funnel, and the pivot lines count from the start day", "command": "careerbrew jobs plan --start <YYYY-MM-DD>", "link": None})
     for line in pipe["lines"][:1]:
         out.append({"id": f"line-{line['id']}", "do": "Review the approach: a pivot line is crossed", "why": line["rule"], "command": "careerbrew jobs week", "link": None})
     sw = c.get("switch")
