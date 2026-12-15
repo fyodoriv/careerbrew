@@ -5713,6 +5713,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if argv is None and (native_rc := _native_route(sys.argv[1:])) is not None:  # only the console script; actions.run passes argv
         return native_rc
+    if (sys.argv[1:] if argv is None else argv)[:2] == ["jobs", "search"]:
+        print("Find openings: careerbrew ops run scan\nStart tracking: careerbrew jobs search-start (sets week 1)", file=sys.stderr)
+        return 2
     parser = build_parser()
     args, unknown = parser.parse_known_args(argv)
     if unknown:

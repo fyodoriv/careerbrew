@@ -190,11 +190,11 @@ uv run careerbrew init                 # create private/ files from profile/exam
 uv run careerbrew data edit profile.yaml   # open the profile in an editor
 uv run careerbrew data set profile.yaml --name "<your name>" --employer "<your employer>"  # replace the placeholders; no editor
 uv run careerbrew ops install         # career-ops, npm packages and Chromium download (a few minutes)
-uv run careerbrew ops run scan        # any career-ops script; `ops mode de` lists German prompts
+uv run careerbrew ops run scan        # find openings without starting the search clock. `ops mode de` lists German prompts
 uv run careerbrew config set jobs_scan_daily true   # the day watcher runs the scan once a day; `ops status` shows the last run
 uv run careerbrew jobs strategy        # the season plan from your career-ops reports -> private/out/strategy.md
 uv run careerbrew jobs choose 001 target   # you choose a career-ops report for a tier; careerbrew never chooses
-uv run careerbrew jobs search-start    # start today, or use --date YYYY-MM-DD for an earlier start; a start already set stays without --date
+uv run careerbrew jobs search-start    # start tracking today, or use --date YYYY-MM-DD for an earlier start. Omit --date to keep a saved start.
 # Optional, starter plan only: move 45 min of weekly card time to the first skill and 15 min to the lowest-converting stage.
 uv run careerbrew config set jobs_weakest_first coding,system-design,behavioral
 uv run careerbrew config set jobs_last_funnel 40,20,2,1  # synthetic counts: applied, screen, onsite, offer
