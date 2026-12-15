@@ -3051,7 +3051,7 @@ promise writes, production routing and retirement decisions unchanged.
   records keep theirs.
 - **Pivot**: At 1 mismatch, send that form back to Python and fix the record
   builder.
-- **Anchor**: [Python `promises.add` and `projects.add_promise` (2026)](https://github.com/fyodoriv/careerbrew/blob/912014984/src/careerbrew/work/promises.py#L206-L224).
+- **Anchor**: [Python `promises.add` and `projects.add_promise` (2026)](../src/careerbrew/work/promises.py#L206-L224).
 
 The native handler serves adds in a plaintext data folder whose
 `work/projects.yaml` is what `safe_dump` writes back. Any due day must be a
