@@ -5827,7 +5827,9 @@ def _native_route(argv: list[str]) -> int | None:
     child_env = {**os.environ, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
     # Its output is captured below, so it cannot see a terminal itself (`may_show_business`, rust-28p).
     child_env["CAREERBREW_NATIVE_STDOUT_TTY"] = "1" if sys.stdout.isatty() else "0"
-    if name in NATIVE_HANDOFF:  # it hands the process to Python (rust-28a): shared streams, so output stays live
+    # A confirmed promise checks both real terminal streams in the child.
+    confirm_promise = name == "work.promise.accept" and "--yes" in rest and sys.stdin is not None and sys.stdin.isatty() and sys.stdout.isatty()
+    if name in NATIVE_HANDOFF or confirm_promise:
         child_env |= {"CAREERBREW_NATIVE_HANDOFF": "1", "CAREERBREW_NATIVE_PYTHON": sys.executable}
         if name in NATIVE_EXEC:
             # No way back after exec, so only the argv the binary always hands over: `serve [--port N]`.

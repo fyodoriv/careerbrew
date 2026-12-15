@@ -115,7 +115,7 @@ fn sent_text_calls_the_promise_seam_inside_the_sent_day_lock() {
 }
 
 #[test]
-fn sent_prose_reuses_the_identity_and_refuses_links_before_project_writes() {
+fn sent_promises_fold_unicode_and_preserve_distinct_url_targets() {
     let _guard = ENV_LOCK.lock().unwrap();
     let scratch = tempfile::tempdir().unwrap();
     let root = setup(scratch.path());
@@ -126,9 +126,19 @@ fn sent_prose_reuses_the_identity_and_refuses_links_before_project_writes() {
     let before = careerbrew_projects::projects::load(&root).unwrap();
     assert_eq!(before.as_object().unwrap().len(), 1);
     save("Tomorrow\n- SHIP the export with tests").unwrap();
-    let error = save("Tomorrow\n- Other\n- https://example.com/Case").unwrap_err();
-    assert_eq!(error.class, "PromiseSeamUnsupported");
     assert_eq!(careerbrew_projects::projects::load(&root).unwrap(), before);
+    save("Tomorrow\n- Straße https://EXAMPLE.com/Case?\n- STRASSE https://example.com/Case?\n- Straße https://example.com/case?\n- Straße https://example.com/Case").unwrap();
+    let rows = careerbrew_projects::projects::load(&root).unwrap();
+    let open = rows
+        .as_object()
+        .unwrap()
+        .values()
+        .filter(|r| r.get("archived_at").is_none())
+        .collect::<Vec<_>>();
+    assert_eq!(open.len(), 3);
+    assert!(open
+        .iter()
+        .all(|row| row["sources"][0]["reference"] == true));
 }
 
 #[test]

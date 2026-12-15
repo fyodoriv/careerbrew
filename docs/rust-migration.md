@@ -3160,6 +3160,27 @@ stale decisions and activation of the full writer remain separate work.
 - **Pivot**: At 1 discrepancy keep the affected input on Python.
 - **Anchor**: [Python sent draft handler (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b661/src/careerbrew/cli.py#L1898-L1911).
 
+The sent-day writer folds prose separately from each link. It keeps the
+URL path, query, fragment, user info and zone case. A project link must
+match an active source or a ranked project. Repository matches use the
+configured provider origin. A name in the remaining prose can identify
+a project when the links and ranking give no match. A tie leaves the
+promise without a parent.
+
+A correction binds the choice to the receipt revision, original project,
+matching projects and possible replacement. The writer checks the project
+snapshot again under the project lock before it saves the resolution.
+The synthetic histories exercise keep, reopen, drop and a moved decision.
+
+The CLI passes the actual terminal streams through for a confirmed
+`work promise accept`. Both streams must be terminals. A display flag
+alone cannot authorize a decision. The plaintext adapter checks the
+receipt and rechecks the projects under lock. The sent draft handler
+saves a shown draft and learns from it under the same sent-day lock.
+A changed set of promises emits one count. A replay emits no promise
+event. Confirmed corrections use the same receipt-bound writer. Python
+retains unsupported stores. Keep all 25 assertion sources until their native coverage passes.
+
 ### rust-18: Port evidence, promotion, standup and work profiles
 
 - **Depends on:** `rust-09`, `rust-11`, `rust-17`.
