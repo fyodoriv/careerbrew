@@ -120,7 +120,7 @@ fn plain_day(day: &str) -> bool {
 
 /// One saved session as Python's `_load` accepts it and the crate reads it
 /// the same way.
-fn session_ok(session: &Canon) -> bool {
+pub(super) fn session_ok(session: &Canon) -> bool {
     if !matches!(session, Canon::Map(_))
         || ["id", "project", "day", "started", "ended"]
             .iter()
@@ -137,7 +137,7 @@ fn session_ok(session: &Canon) -> bool {
 
 /// One saved claim as Python's `_load` accepts it; an aware `until`, so
 /// `_prune` compares it the same way.
-fn claim_ok(claim: &Canon) -> bool {
+pub(super) fn claim_ok(claim: &Canon) -> bool {
     matches!(claim, Canon::Map(_))
         && ["resource", "session", "until"]
             .iter()
