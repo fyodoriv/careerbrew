@@ -304,13 +304,16 @@ __pycache__/
 !/xtask/tests/fixtures/capture/actions-reference-indie-dashboard-v11.json
 !/xtask/tests/fixtures/capture/actions-reference-career-gains-v12.json
 !/xtask/tests/fixtures/capture/actions-reference-career-ops-v13.json
+!/xtask/tests/fixtures/capture/catalog-chain.in
+!/xtask/tests/fixtures/capture/catalog.rs
+!/xtask/tests/fixtures/capture/actions-reference-*.json
+!/xtask/tests/fixtures/capture/http-reference-*.json
 !/xtask/tests/fixtures/capture/actions-reference-career-ops-trim-v14.json
 !/xtask/tests/fixtures/capture/actions-reference-signed-releases-v15.json
 !/xtask/tests/fixtures/capture/actions-reference-proof-store-v15.json
 !/xtask/tests/fixtures/capture/actions-reference-ops-install-v16.json
 !/xtask/tests/fixtures/capture/actions-reference-ops-run-args-v17.json
 !/xtask/tests/fixtures/capture/actions-reference-signed-releases-v19.json
-!/xtask/tests/fixtures/capture/actions-reference-session-pr-v20.json
 !/xtask/tests/fixtures/capture/observer/
 /xtask/tests/fixtures/capture/observer/*
 !/xtask/tests/fixtures/capture/observer/sitecustomize.py
@@ -343,7 +346,6 @@ __pycache__/
 !/xtask/tests/fixtures/capture/http-reference-ops-install-v16.json
 !/xtask/tests/fixtures/capture/http-reference-ops-run-args-v17.json
 !/xtask/tests/fixtures/capture/http-reference-signed-releases-v19.json
-!/xtask/tests/fixtures/capture/http-reference-session-pr-v20.json
 
 !/xtask/tests/capture_data.rs
 !/xtask/tests/capture_data_cli.rs

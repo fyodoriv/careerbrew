@@ -186,3 +186,11 @@ def test_the_public_row_keeps_the_attention_and_no_name(session, monkeypatch, ca
 def test_every_state_has_one_emoji_and_meaning():
     assert list(sessions.ATTENTION) == ["now", "soon", "working", "done"]
     assert len({v["emoji"] for v in sessions.ATTENTION.values()}) == 4 and all(v["means"] for v in sessions.ATTENTION.values())
+
+
+def test_session_pr_catalog_only_adds_pr_state():
+    fixtures = ROOT / "xtask/tests/fixtures/capture"
+    previous = json.loads((fixtures / "actions-reference-signed-releases-v19.json").read_text())
+    current = json.loads((fixtures / "actions-reference-session-pr-v20.json").read_text())
+    assert [a for a in current if a["name"] != "work.session.pr-state"] == previous
+    assert sum(a["name"] == "work.session.pr-state" for a in current) == 1
