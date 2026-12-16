@@ -3,8 +3,6 @@ evals/fixtures/artifact-proof/capture-visual-v3-admission.mjs,port,rust-27,Close
 evals/fixtures/artifact-proof/capture-visual-v3-source.test.mjs,port,rust-27,Closed thirteen-group pure admission regressions; no browser qualification
 evals/fixtures/artifact-proof/source-preflight-v3.mjs,port,rust-27,Pure maintained-parser source graph and injected decision ports; no native controller
 evals/fixtures/artifact-proof/source-preflight-v3.test.mjs,port,rust-27,Fixed source qualification and bounded semantic receipts; no actor or browser
-scripts/check-artifact-preflight.py,port,rust-27,Optional developer-tool manifest readiness; no parser import
-tests/unit/test_artifact_preflight_doctor.py,port,rust-27,Synthetic optional-tool readiness controls; default app setup preserved
 evals/fixtures/artifact-proof/project-visible-v22-checks.mjs,port,rust-27,Fixed synthetic V2.2 selector and native-text checks; no server or agent orchestration
 evals/fixtures/artifact-proof/project-visible-v21-checks.mjs,port,rust-27,Fixed synthetic V2.1 projection checks and receipts; non-UI maintenance with no server or agent orchestration
 evals/fixtures/artifact-proof/project-visible-v2.mjs,port,rust-27,Owner-side static HTML reader projection and registered self-tests; maintenance tooling not a UI exception or production backend
