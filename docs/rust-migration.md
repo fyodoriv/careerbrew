@@ -3398,6 +3398,13 @@ records. This does not retire Python or change the route list.
 - **Pivot**: Keep cases on Python after 1 discrepancy or either ratio above 1.10.
 - **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
 
+Native `work proofs list` and the monthly and promo views show the
+public fields on a pipe. Owner output and the LinkedIn scan stay on
+Python. The native writer locks the records file, appends corrections
+and retirement reasons to history, and skips unchanged records.
+Unsupported field formats, redaction inputs, save and import still use
+Python.
+
 ### rust-20: Port flashcards, FSRS and Notion import
 
 - **Depends on:** `rust-01`, `rust-05`, `rust-08`.
