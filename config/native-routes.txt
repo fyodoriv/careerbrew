@@ -14,7 +14,7 @@ telemetry.record-install native
 actions native
 start native
 checklist native
-settings.team python
+settings.team native
 config.show native
 config.set native
 config.unset native
@@ -178,7 +178,7 @@ backup.create native
 backup.verify native
 backup.restore native
 plugin.add native
-plugin.update python
+plugin.update native
 plugin.remove native
 plugin.list native
 plugin.refresh native

@@ -1921,6 +1921,11 @@ the crate until the rust-05 and rust-07 closure is native, so
 - **Pivot**: Hand back a case with one discrepancy, any signing or policy uncertainty or a ratio above 1.10.
 - **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
 
+Team selection checks the installed manifests and supported scalar defaults,
+then writes only the selected team under the settings lock. Unknown defaults
+and custom redaction rules use Python. The native update check rejects unsigned
+installs. Python still verifies signatures and installs signed releases.
+
 ### rust-08: Port HTTP sources, calendar and mail
 
 - **Depends on:** `rust-04`, `rust-05`, `rust-07`.

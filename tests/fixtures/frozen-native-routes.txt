@@ -152,6 +152,7 @@ plugin.list
 plugin.new
 plugin.refresh
 plugin.remove
+plugin.update
 plugin.verify
 prep.check
 prep.story
@@ -164,6 +165,7 @@ research.stale
 review
 secret.set
 serve
+settings.team
 signals
 start
 sync.export
