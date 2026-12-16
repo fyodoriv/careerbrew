@@ -42,6 +42,7 @@ MENTIONS = {
     (".github/workflows/public-readiness.yml", "RECURRING.md"): "the PR path filter selects the docs checks outside the gate cache",
     (".github/workflows/public-readiness.yml", "docs/learnings"): "the name of the learnings step in CHECK_STEPS",
     (".github/workflows/ci.yml", "docs/learnings"): "the step names `docs learnings` in a CHECK_STEPS list, not the folder",
+    (".github/workflows/macos-nightly.yml", "docs/learnings"): "the step names `docs learnings` in a CHECK_STEPS list, not the folder",
 }
 # Walks over the whole repo in code that some excluding step runs, each checked by hand.
 WALKS = {

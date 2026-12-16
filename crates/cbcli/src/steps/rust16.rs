@@ -624,7 +624,7 @@ use super::rust14::{get, list};
 /// components' serde round trip, and `canon_json` spells it as Python
 /// does: text keys that never repeat, integers within i64, finite floats,
 /// and no YAML dates.
-fn plain_canon(value: &Canon) -> bool {
+pub(super) fn plain_canon(value: &Canon) -> bool {
     match value {
         Canon::Null | Canon::Bool(_) | Canon::Str(_) => true,
         Canon::Int(n) => n.to_string().parse::<i64>().is_ok(),
@@ -1443,7 +1443,7 @@ const UPDATE_MAX: usize = 200;
 const TITLE_MAX: usize = 200;
 const DEFAULT_STALE_DAYS: u32 = 7;
 
-fn ckey(name: &str) -> Canon {
+pub(super) fn ckey(name: &str) -> Canon {
     Canon::Str(name.to_owned())
 }
 
@@ -1466,7 +1466,7 @@ fn pget<'a>(pairs: &'a [(Canon, Canon)], key: &str) -> Result<Option<&'a Canon>,
 }
 
 /// `d[key] = value`: an existing key keeps its place, a new one goes last.
-fn pset(pairs: &mut Vec<(Canon, Canon)>, key: &str, value: Canon) {
+pub(super) fn pset(pairs: &mut Vec<(Canon, Canon)>, key: &str, value: Canon) {
     match pairs
         .iter_mut()
         .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
@@ -1521,7 +1521,7 @@ fn odd_projects_yaml(text: &str) -> bool {
 /// folder; None (refuse) for an encrypted folder, a file that is not
 /// exactly `safe_dump` of what it parses to, or any shape Python would read
 /// differently or fail on.
-fn projects_load(
+pub(super) fn projects_load(
     store: &careerbrew_vault::store::Store,
     path: &Path,
 ) -> Option<Vec<(Canon, Canon)>> {
@@ -1594,7 +1594,7 @@ fn promise_record(
 }
 
 /// `projects._now().isoformat(timespec="seconds")`: the instant in UTC.
-fn utc_stamp() -> String {
+pub(super) fn utc_stamp() -> String {
     let now = careerbrew_workday::now();
     format!("{}+00:00", now.naive_utc().format("%Y-%m-%dT%H:%M:%S"))
 }
@@ -2965,25 +2965,23 @@ fn handoff_add(args: &Parsed, ctx: &Ctx, section: &str) -> Option<Outcome> {
     let day = careerbrew_workday::today().to_string();
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
-    // An encrypted write differs on every run.
-    if store.encryption_enabled() {
-        return None;
-    }
     let path = handoff_path(root, &day);
     let id = item_text(&new, "id").to_owned();
     // Read and check first, so a refusal never follows the lock file.
     if handoff_load(&store, &path)?.iter().any(has_float) {
         return None;
     }
-    careerbrew_vault::lock::with_lock(&path, || -> Option<()> {
+    let saved = careerbrew_vault::lock::with_lock(&path, || -> Option<()> {
         let mut items: Vec<Canon> = handoff_load(&store, &path)?
             .into_iter()
             .filter(|i| item_text(i, "id") != id)
             .collect();
         items.push(new);
         handoff_save(&store, &path, &day, items)
-    })
-    .ok()??;
+    });
+    if !matches!(saved, Ok(Some(()))) {
+        return handoff_fail("could not save the handoff");
+    }
     Some(out(
         format!("handoff: added {id} to {section} for tomorrow\n"),
         0,
@@ -3003,7 +3001,7 @@ fn handoff_done(ctx: &Ctx, id: &str) -> Option<Outcome> {
     let items = handoff_load(&store, &path)?;
     let found = items.iter().any(|i| item_text(i, "id") == id);
     // Dropping an item rewrites the file: refuse what would differ.
-    if found && (store.encryption_enabled() || items.iter().any(has_float)) {
+    if found && items.iter().any(has_float) {
         return None;
     }
     if !found && id.starts_with("promise-") {
@@ -3021,8 +3019,10 @@ fn handoff_done(ctx: &Ctx, id: &str) -> Option<Outcome> {
         }
         handoff_save(&store, &path, &day, kept)?;
         Some(true)
-    })
-    .ok()??;
+    });
+    let Ok(Some(dropped)) = dropped else {
+        return handoff_fail("could not update the handoff");
+    };
     if !dropped {
         return handoff_fail(&format!(
             "no handoff item {id} today (see: careerbrew day handoff show --today)"
@@ -3061,13 +3061,20 @@ fn handoff_promise_done(
         Err(Some(_)) => None,
         Err(None) => return None,
     };
-    careerbrew_vault::lock::with_lock(path, || handoff_load(store, path)).ok()??;
+    if !matches!(
+        careerbrew_vault::lock::with_lock(path, || handoff_load(store, path)),
+        Ok(Some(_))
+    ) {
+        return handoff_fail("could not check the handoff");
+    }
     let Some(projects) = projects else {
         return handoff_fail(&format!(
             "no promise {name} (see: careerbrew work promise list)"
         ));
     };
-    promise_save(&files, projects)?;
+    if promise_save(&files, projects).is_none() {
+        return handoff_fail("could not close the promise");
+    }
     promise_event(ctx, "done");
     Some(out(format!("handoff: promise {name} done\n"), 0))
 }
@@ -3387,6 +3394,9 @@ fn stored_plan(store: &careerbrew_vault::store::Store, path: &Path) -> Option<bo
 /// first when there is none): the only answers `next_step` gives in a
 /// home `planner_home` allows.
 fn day_next(ctx: &Ctx) -> Option<Outcome> {
+    if ctx.root.join("work/tasks.yaml").exists() {
+        return super::rust28c::task_next(ctx);
+    }
     let plan = plan_ctx(ctx)?;
     let rel = format!("day/plan-{}.json", plan.today);
     let root = ctx.root.as_path();
@@ -3419,6 +3429,48 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
 /// empty plan and prints its one line. `cli.main` logs this command with
 /// `saves=day_plan`, so the `cli.run` row is written here.
 fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Outcome> {
+    if ctx.root.join("work/tasks.yaml").exists() && args.text("date").is_none() {
+        let (day, record, n) = super::rust28c::task_plan(ctx)?;
+        let data = careerbrew_setup::value::from_canon(&record);
+        let mut line = format!(
+            "plan for {day}: 0 meeting(s), {} free min, {} focus min, estimates x{}\n",
+            data["free_minutes"], data["focus_minutes"], data["calibration"]
+        );
+        for item in data["schedule"].as_array()? {
+            let start = item["start"].as_str()?.get(11..16)?;
+            let end = item["end"].as_str()?.get(11..16)?;
+            let task = item["task"].as_str()?;
+            let carry = if item["carry_over"] == true {
+                " [carry-over]"
+            } else {
+                ""
+            };
+            let reason = item["reason"].as_str()?;
+            line.push_str(&format!("  {start}-{end}  {task}  (title hidden; run in your terminal){carry}  ({reason})\n"));
+        }
+        let unplaced = data["unplaced"]
+            .as_array()?
+            .iter()
+            .map(|v| v.as_str())
+            .collect::<Option<Vec<_>>>()?;
+        if !unplaced.is_empty() {
+            line.push_str(&format!("  not today (no room): {}\n", unplaced.join(", ")));
+        }
+        let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+        let path = ctx.root.join(format!("day/plan-{day}.json"));
+        if context
+            .store()
+            .write_json_if_changed(&path, &record)
+            .is_err()
+        {
+            return Some(out(
+                "error: could not save the plan (breaks US-24)\n".into(),
+                1,
+            ));
+        }
+        super::rust28c::plan_event(ctx, n);
+        return Some(plan_output(ctx, started, line));
+    }
     let plan = plan_ctx(ctx)?;
     if !plan.run_pages_off {
         return None;
@@ -3451,6 +3503,17 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         .write_text_if_changed(&path, &text)
         .ok()?;
     plan_event(ctx, DAY_PLAN_EVENT, "");
+    Some(plan_output(
+        ctx,
+        started,
+        format!(
+            "plan for {day}: 0 meeting(s), {free} free min, {} focus min, estimates x1.0\n",
+            focus(free)
+        ),
+    ))
+}
+
+fn plan_output(ctx: &Ctx, started: std::time::Instant, line: String) -> Outcome {
     let ms = started.elapsed().as_millis() as u64;
     let mut head = String::from("{\"command\": \"day.plan\", \"event\": \"cli.run\", \"ms\": ");
     head.push_str(&ms.to_string());
@@ -3458,14 +3521,8 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     let mut tail = String::from(", \"via\": ");
     crate::render::py_string(ctx.env.caps.via, &mut tail);
     plan_event(ctx, &head, &tail);
-    Some(Outcome {
+    Outcome {
         emit_event: false,
-        ..out(
-            format!(
-                "plan for {day}: 0 meeting(s), {free} free min, {} focus min, estimates x1.0\n",
-                focus(free)
-            ),
-            0,
-        )
-    })
+        ..out(line, 0)
+    }
 }

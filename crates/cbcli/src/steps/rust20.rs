@@ -27,17 +27,17 @@
 //!   encrypted folder seals every store it writes and the bundle, so Python
 //!   runs it there.
 //! - `cards.stats` is served here, not through the domain crate's `stats`:
-//!   Python orders tied topics by first card in deck-file order and keeps
-//!   microseconds in its 30-day bound (gaps 8 and 9), so this module counts
-//!   in Python's order itself.
+//!   Python orders tied topics by first card in deck-file order, while the
+//!   domain crate sorts topics, so this module counts in Python's order
+//!   itself.
 //! - `drill.next` is served only while no item has a card or an attempt
 //!   (no `tutor/cards.json` or `tutor/attempts.jsonl`): then every mastery
 //!   is 0 and no FSRS state is read. Any other state goes to Python.
 //! - `drill.answer`: it writes FSRS cards through py-fsrs's scheduler, and
 //!   `drill.speak` runs speech tools; no parity cases in this step yet.
 //! - `cards.explain-queue` is served here, not through the domain crate's
-//!   `explain_queue`: that one keeps cards in id order and JSON keys sorted,
-//!   while Python keeps deck-file order and insertion key order. A prompt
+//!   `explain_queue`: that one keeps JSON keys sorted, while Python keeps
+//!   insertion key order. A prompt
 //!   file with a carriage return (Python's universal newlines) refuses.
 use super::Ctx;
 use crate::args::Parsed;

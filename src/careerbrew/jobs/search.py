@@ -687,7 +687,11 @@ def build_plan(start_day: str | None = None) -> dict[str, Any]:
         ]
     else:
         if _preferences_path().exists():
-            raise SearchError("use the private strategy page; run careerbrew-switch-strategy to save its dated weeks for Command center")
+            raise SearchError(
+                f"{'/'.join(PREFERENCES_FILE)} disables the starter plan even when empty. "
+                "No strategy with dated weeks was found. Ask your agent to use careerbrew-switch-strategy "
+                "to save dated weeks with hours, then rerun careerbrew jobs plan."
+            )
         first_day = start_day or s["started"]
         since = _day(first_day) if first_day else _today()
         weeks = _starter_weeks(since, practice)

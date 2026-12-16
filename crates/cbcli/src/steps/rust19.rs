@@ -1,5 +1,5 @@
 //! Native CLI handlers owned by `rust-19` (see `steps/mod.rs`): the
-//! application log, the chosen jobs (`jobs choose`, `jobs unchoose`), the
+//! season strategy, application log, the chosen jobs (`jobs choose`, `jobs unchoose`), the
 //! first story of the prep bank, the prep check, and
 //! the interview knowledge readers (`interview`, `interview-patterns`,
 //! `research stale`, `jobs interview-gaps`).
@@ -23,10 +23,14 @@ use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use std::path::{Path, PathBuf};
 
+#[path = "rust19_strategy.rs"]
+mod strategy;
+
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust19.rs`.
 pub const COMMANDS: &[&str] = &[
+    "jobs.strategy",
     "jobs.log",
     "jobs.choose",
     "jobs.unchoose",
@@ -53,6 +57,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let io = Io { ctx: &store_ctx };
     match name {
+        "jobs.strategy" if same_repo() => strategy::run(args, ctx, &io),
         "jobs.log" => jobs_log(args, ctx, &io),
         "jobs.choose" => jobs_choose(args, ctx, &io),
         "jobs.unchoose" => jobs_unchoose(args, &io),
@@ -246,11 +251,10 @@ fn ws(c: char) -> bool {
     c == ' ' || c == '\t'
 }
 
-/// The company of one `_HEADS` pattern on one line, in the order Python's
+/// The company and role of one `_HEADS` pattern on one line, in the order Python's
 /// backtracking finds it: `^#\s+(?:[^:\n—–]*:\s*)?(.+?)\s+SEP\s+(.+?)\s*$`.
-/// None when the pattern does not match; `Some("")` when its company is
-/// only spaces.
-fn head_company(line: &[char], sep: &[&[char]]) -> Option<String> {
+/// A match can have an empty company after stripping whitespace.
+fn head_company(line: &[char], sep: &[&[char]]) -> Option<(String, String)> {
     if line.first() != Some(&'#') {
         return None;
     }
@@ -287,7 +291,11 @@ fn head_company(line: &[char], sep: &[&[char]]) -> Option<String> {
                         && line.len() > end + 1
                     {
                         let company: String = line[p..q].iter().collect();
-                        return Some(company.trim_matches(ws).to_owned());
+                        let role: String = line[end..].iter().collect();
+                        return Some((
+                            company.trim_matches(ws).to_owned(),
+                            role.trim_matches(ws).to_owned(),
+                        ));
                     }
                 }
             }
@@ -296,8 +304,8 @@ fn head_company(line: &[char], sep: &[&[char]]) -> Option<String> {
     None
 }
 
-/// `_heading(line).group(1).strip()`: the first `_HEADS` kind that matches.
-fn heading_company(line: &[char]) -> Option<String> {
+/// `_heading(line) groups, stripped`: the first `_HEADS` kind that matches.
+fn heading(line: &[char]) -> Option<(String, String)> {
     let kinds: [&[&[char]]; 3] = [&[&['—'], &['–']], &[&['-', '-']], &[&['-']]];
     kinds.iter().find_map(|sep| head_company(line, sep))
 }
@@ -314,20 +322,32 @@ fn report_text(text: &str) -> bool {
     })
 }
 
-/// The ids of `career_ops.reports()`: every `reports/*.md` file named
+struct ReportFile {
+    id: String,
+    company: String,
+    title: String,
+    text: String,
+}
+
+pub(super) fn report_ids(ctx: &Ctx) -> Option<Vec<String>> {
+    Some(report_files(ctx)?.into_iter().map(|r| r.id).collect())
+}
+
+/// The inputs of `career_ops.reports()`: every `reports/*.md` file named
 /// `{digits}-…` whose first 40 lines hold a heading with a company. None
 /// where Python would crash (a `*.md` entry that is no plain file, or a
 /// read error) or might read the file another way (not UTF-8, another line
 /// break or whitespace, a name outside ASCII or a `.MD` case variant).
-pub(super) fn report_ids(ctx: &Ctx) -> Option<Vec<String>> {
+fn report_files(ctx: &Ctx) -> Option<Vec<ReportFile>> {
     let folder = ctx.root.join("career-ops").join("reports");
     let Ok(entries) = std::fs::read_dir(&folder) else {
         // A missing folder globs nothing; another error stays Python.
         return (!folder.exists() && !folder.is_symlink()).then(Vec::new);
     };
-    let mut ids = Vec::new();
+    let mut files = Vec::new();
+    let mut entries = entries.collect::<Result<Vec<_>, _>>().ok()?;
+    entries.sort_by_key(|entry| entry.file_name());
     for entry in entries {
-        let entry = entry.ok()?;
         let name = entry.file_name().into_string().ok()?;
         if !name.is_ascii() || name.chars().any(char::is_control) {
             return None;
@@ -350,15 +370,20 @@ pub(super) fn report_ids(ctx: &Ctx) -> Option<Vec<String>> {
             continue;
         }
         let id = digits_id(&digits)??;
-        let found = text.lines().take(40).any(|line| {
+        let found = text.lines().take(40).find_map(|line| {
             let chars: Vec<char> = line.chars().collect();
-            heading_company(&chars).is_some_and(|company| !company.is_empty())
+            heading(&chars).filter(|(company, _)| !company.is_empty())
         });
-        if found {
-            ids.push(id);
+        if let Some((company, title)) = found {
+            files.push(ReportFile {
+                id,
+                company,
+                title,
+                text: text.lines().take(40).collect::<Vec<_>>().join("\n"),
+            });
         }
     }
-    Some(ids)
+    Some(files)
 }
 
 /// `strategy.chosen()`: `store.read_json(path, {}) or {}`, as pairs.
@@ -2282,7 +2307,7 @@ mod tests {
         ];
         for (line, want) in cases {
             let chars: Vec<char> = line.chars().collect();
-            assert_eq!(heading_company(&chars).as_deref(), *want, "{line:?}");
+            assert_eq!(heading(&chars).map(|h| h.0).as_deref(), *want, "{line:?}");
         }
     }
 

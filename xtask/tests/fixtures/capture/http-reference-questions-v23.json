@@ -7992,6 +7992,27 @@
           "agent_note": "agents (/work): run before each stage and on each watch pass; run a step it set back for a retry again"
         },
         {
+          "name": "day.active",
+          "command": "careerbrew day active",
+          "help": "exit 0 while today's work day is active, or 1 before start, after expiry or after end",
+          "args": [
+            {
+              "name": "window_hours",
+              "flag": "--window-hours",
+              "kind": "int",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "whole hours from today's latest day start (default 14)",
+              "default": 14
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": null
+        },
+        {
           "name": "day.start",
           "command": "careerbrew day start",
           "help": "start the /work day once, before the first step: fast-forward every checkout the steps read (never a reset), check the shell, and probe sign-in",
@@ -9900,7 +9921,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "182042",
+      "content-length": "182480",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -17972,6 +17993,27 @@
           "agent_note": "agents (/work): run before each stage and on each watch pass; run a step it set back for a retry again"
         },
         {
+          "name": "day.active",
+          "command": "careerbrew day active",
+          "help": "exit 0 while today's work day is active, or 1 before start, after expiry or after end",
+          "args": [
+            {
+              "name": "window_hours",
+              "flag": "--window-hours",
+              "kind": "int",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "whole hours from today's latest day start (default 14)",
+              "default": 14
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": null
+        },
+        {
           "name": "day.start",
           "command": "careerbrew day start",
           "help": "start the /work day once, before the first step: fast-forward every checkout the steps read (never a reset), check the shell, and probe sign-in",
@@ -19880,7 +19922,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "182042",
+      "content-length": "182480",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",

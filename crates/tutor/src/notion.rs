@@ -247,9 +247,20 @@ fn write_library(root: &Path, entries: &[Value]) -> Result<()> {
     write_json(root, "library/notion/index.json", &Value::Array(index))
 }
 
+/// Python `str(job.get("stage"))`: a missing or null stage is `"None"`.
+fn stage_text(value: Option<&Value>) -> String {
+    match value {
+        None | Some(Value::Null) => "None".into(),
+        Some(Value::Bool(true)) => "True".into(),
+        Some(Value::Bool(false)) => "False".into(),
+        other => text(other),
+    }
+}
+
+/// `machine.guard("jobs")`: a Notion import holds job-hunt history.
 fn role_guard() -> Result<()> {
     let role = careerbrew_setup::machine::role()?;
-    if let Some(message) = careerbrew_setup::machine::guard_decision("import", &role) {
+    if let Some(message) = careerbrew_setup::machine::guard_decision("jobs", &role) {
         return Err(TutorError::new("RoleError", message));
     }
     Ok(())
@@ -337,14 +348,14 @@ pub fn run(root: &Path, folder: &Path, repo_root: &Path, stop_before_deck: bool)
         .collect::<Vec<_>>();
     let unmapped = board
         .iter()
-        .map(|job| text(field(job, "stage")))
+        .map(|job| stage_text(field(job, "stage")))
         .filter(|stage| !known_stage(stage))
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect::<Vec<_>>();
     let mut add = Vec::new();
     for job in &board {
-        let stage = text(field(job, "stage"));
+        let stage = stage_text(field(job, "stage"));
         if let Some(mapped) = stage_map(&stage) {
             let at = ["last_their_contact", "last_my_contact", "created"]
                 .iter()

@@ -3546,6 +3546,14 @@ def cmd_day_check(a: argparse.Namespace) -> int:
     return int(bool(findings))
 
 
+def cmd_day_active(a: argparse.Namespace) -> int:
+    from .workday import status
+
+    if a.window_hours < 1:
+        raise ValueError("--window-hours must be a positive whole number")
+    return 0 if status.active(a.window_hours) else 1
+
+
 def cmd_day_start(a: argparse.Namespace) -> int:
     """The start of the work day (#260): fast-forward the checkouts, check the shell, probe sign-in, once, before stage 1."""
     from .workday import plan as workday_plan
@@ -5524,6 +5532,8 @@ def build_parser() -> argparse.ArgumentParser:
     add(dy, "check", cmd_day_check, "the next /work pass: a running step past its timeout goes back for one retry, then is marked failed").add_argument(
         "--json", action="store_true", help="the steps it set back for a retry or marked failed, for an agent"
     )
+    sp = add(dy, "active", cmd_day_active, "exit 0 while today's work day is active, or 1 before start, after expiry or after end")
+    sp.add_argument("--window-hours", type=int, default=14, metavar="N", help="whole hours from today's latest day start (default 14)")
     sp = add(dy, "start", cmd_day_start, "start the /work day once, before the first step: fast-forward every checkout the steps read (never a reset), check the shell, and probe sign-in")
     sp.add_argument("--json", action="store_true", help="each checkout's refresh, the shell checks, and the sign-in result, for an agent")
     sp.add_argument("--force", action="store_true", help="with --update-only, refresh even after a recent success")
@@ -5733,6 +5743,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if argv is None and (native_rc := _native_route(sys.argv[1:])) is not None:  # only the console script; actions.run passes argv
         return native_rc
+    if (sys.argv[1:] if argv is None else argv)[:2] == ["jobs", "search"]:
+        print("Find openings: careerbrew ops run scan\nStart tracking: careerbrew jobs search-start (sets week 1)", file=sys.stderr)
+        return 2
     parser = build_parser()
     args, unknown = parser.parse_known_args(argv)
     if unknown:
@@ -5847,7 +5860,9 @@ def _native_route(argv: list[str]) -> int | None:
     child_env = {**os.environ, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
     # Its output is captured below, so it cannot see a terminal itself (`may_show_business`, rust-28p).
     child_env["CAREERBREW_NATIVE_STDOUT_TTY"] = "1" if sys.stdout.isatty() else "0"
-    if name in NATIVE_HANDOFF:  # it hands the process to Python (rust-28a): shared streams, so output stays live
+    # A confirmed promise checks both real terminal streams in the child.
+    confirm_promise = name == "work.promise.accept" and "--yes" in rest and sys.stdin is not None and sys.stdin.isatty() and sys.stdout.isatty()
+    if name in NATIVE_HANDOFF or confirm_promise:
         child_env |= {"CAREERBREW_NATIVE_HANDOFF": "1", "CAREERBREW_NATIVE_PYTHON": sys.executable}
         if name in NATIVE_EXEC:
             # No way back after exec, so only the argv the binary always hands over: `serve [--port N]`.

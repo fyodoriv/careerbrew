@@ -106,6 +106,7 @@ jobs.log
 jobs.metric
 jobs.plan
 jobs.search-start
+jobs.strategy
 jobs.unchoose
 jobs.week
 ladder.import

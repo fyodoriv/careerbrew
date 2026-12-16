@@ -1044,3 +1044,91 @@ fn another_level_gives_another_ladder_error() {
     );
     assert_ne!(got.stdout, want.stdout);
 }
+
+#[test]
+fn task_proposals_survive_refresh_and_only_strong_evidence_expires_them() {
+    strict(NOW);
+    let home = plain(
+        "proposed",
+        &[&["work", "task", "Review sample/demo#7", "--why", "requested"]],
+    );
+    assert_same(&home, &["day", "inbox"], true, "refresh proposed task");
+    let home = prepare_setup(&Setup {
+        id: "merged",
+        files: &[
+            PLAIN,
+            (
+                "work/evidence.jsonl",
+                r#"{"kind":"pr","id":"pr:sample/demo#7","at":"2026-11-19T09:00:00+00:00","title":"Synthetic change","tags":[],"state":"merged"}
+"#,
+            ),
+        ],
+        cli: &[
+            &["work", "task", "Land sample/demo#7", "--why", "ready"],
+            &["work", "task", "Review sample/demo#7", "--why", "requested"],
+            &[
+                "work",
+                "task",
+                "Merge another change",
+                "--why",
+                "like sample/demo#7",
+            ],
+        ],
+    });
+    assert_same(&home, &["day", "inbox"], true, "merged and maybe done");
+    let got = observe(&home, &["day", "inbox"], &Side::Native);
+    assert!(got.stdout.contains("done elsewhere: 1"));
+    assert!(got.stdout.contains("agent-task t002") && got.stdout.contains("agent-task t003"));
+    assert!(!got.stdout.contains("sample/demo"));
+}
+
+#[test]
+fn failed_inbox_write_does_not_replay_the_task() {
+    use std::os::unix::fs::PermissionsExt;
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "no-inbox-write",
+        files: &[PLAIN, ("day/inbox.lock", "")],
+        cli: &[],
+    });
+    let day = home.data.join("day");
+    let original = day.metadata().unwrap().permissions();
+    std::fs::set_permissions(&day, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let mut cmd = python(&home, &["work", "task", "One task", "--why", "test"]);
+    let result = cmd.env("CAREERBREW_NATIVE_BIN", BIN).output().unwrap();
+    std::fs::set_permissions(&day, original).unwrap();
+    let tasks = std::fs::read_to_string(home.data.join("work/tasks.yaml")).unwrap();
+    assert_eq!(tasks.matches("title: One task").count(), 1);
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    let log = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
+    assert!(!log.contains("cli.native_unsupported"));
+}
+
+#[test]
+fn latest_check_for_the_same_pull_request_wins() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "last-ci",
+        files: &[
+            PLAIN,
+            (
+                "work/feed/events.jsonl",
+                concat!(
+                    r#"{"id":"a","at":"2026-11-21T10:00:00+00:00","title":"sample/demo#4","source":"github","kind":"ci","status":"green"}"#,
+                    "\n",
+                    r#"{"id":"b","at":"2026-11-21T11:00:00+00:00","title":"sample/demo#4","source":"github","kind":"ci","status":"failed"}"#,
+                    "\n",
+                    r#"{"id":"c","at":"2026-11-21T12:00:00+00:00","title":"sample/demo#5","source":"github","kind":"ci","status":"success"}"#,
+                    "\n"
+                ),
+            ),
+        ],
+        cli: &[
+            &["work", "task", "Fix CI sample/demo#4", "--why", "flaky"],
+            &["work", "task", "Fix CI sample/demo#5", "--why", "broken"],
+        ],
+    });
+    assert_same(&home, &["day", "inbox"], true, "only latest green counts");
+    let got = observe(&home, &["day", "inbox"], &Side::Native);
+    assert!(got.stdout.contains("done elsewhere: 1") && got.stdout.contains("agent-task t001"));
+}

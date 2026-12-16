@@ -71,8 +71,9 @@ fn rust_23_verify_and_write_controls_share_identity() {
     assert!(run.status.success(), "{run:?}");
     let record: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&verified).unwrap()).unwrap();
-    assert_eq!(record["case_count"], 10);
-    assert_eq!(record["passed_count"], 10);
+    // 10 component cases, and one more per #299 parity gap.
+    assert_eq!(record["case_count"], 16);
+    assert_eq!(record["passed_count"], 16);
     assert_eq!(record["float_leaves"], 8);
     assert_eq!(record["violations"]["contract"], 0);
     assert_eq!(record["violations"]["privacy"], 0);
