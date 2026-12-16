@@ -14,7 +14,9 @@
 //!
 //! The rules of `crate::routed` hold here too: a refusal must come before
 //! any write, and a handler must not print anything Python would redact
-//! unless it applies the same redaction (`Ctx::redact_inputs_present`).
+//! unless it applies the same redaction. A module that redacts reads the
+//! terms first (`Ctx::say_terms`) and passes its outcome to `said`. A module
+//! that does not redact yet refuses on `Ctx::redact_inputs_present`.
 use crate::args::Parsed;
 use crate::registry::{Json, Registry};
 use crate::{Env, Outcome, REDACT_INPUTS};
@@ -76,6 +78,14 @@ impl Ctx<'_> {
             })
     }
 
+    /// The terms Python's `say` redacts (`privacy.sensitive_terms()`), for a
+    /// handler that redacts what it prints (`said`). Read them before any
+    /// write: None means that a source could read differently from Python,
+    /// and Python must run the whole command.
+    pub fn say_terms(&self) -> Option<Vec<String>> {
+        crate::say_terms(&self.root)
+    }
+
     /// True when Python's `privacy.redact` would read an input file.
     pub fn redact_inputs_present(&self) -> bool {
         REDACT_INPUTS
@@ -107,6 +117,39 @@ fn terminal(flag: Option<&str>, own: bool) -> bool {
         Some("0") => false,
         _ => own,
     }
+}
+
+/// How a handler's stdout maps to Python's `say` calls
+/// (`print(privacy.redact(text))`).
+pub enum Said {
+    /// The whole stdout is one `say` text, line breaks included.
+    One,
+    /// Each line is one `say` text.
+    Lines,
+    /// The `say` texts are not known. `said` then refuses when the result
+    /// could depend on them (`crate::say`). Only for a handler that writes
+    /// no record, so that this refusal follows no write.
+    Unknown,
+}
+
+/// A handler's outcome with its stdout redacted as Python's `say` does.
+/// None refuses (`Said::Unknown` only).
+pub fn said(mut out: Outcome, terms: &[String], how: Said) -> Option<Outcome> {
+    if terms.is_empty() {
+        return Some(out);
+    }
+    out.stdout = match how {
+        Said::One => {
+            let red = |text: &str| careerbrew_policy::outputs::redact(text, terms);
+            match out.stdout.strip_suffix('\n') {
+                Some(text) => format!("{}\n", red(text)),
+                None => red(&out.stdout),
+            }
+        }
+        Said::Lines => crate::say_lines(&out.stdout, terms),
+        Said::Unknown => crate::say(out.stdout, terms)?,
+    };
+    Some(out)
 }
 
 /// One step's handlers.
@@ -167,6 +210,52 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     let step = STEPS.iter().find(|step| step.commands.contains(&name))?;
     let ctx = Ctx { env, root, reg };
     Some((step.run)(name, &parsed, &ctx).unwrap_or_else(|| refuse(name)))
+}
+
+#[cfg(test)]
+mod said_tests {
+    use super::{said, Said};
+    use crate::Outcome;
+
+    fn printed(stdout: &str) -> Outcome {
+        Outcome {
+            stdout: stdout.to_owned(),
+            stderr: String::new(),
+            code: 0,
+            emit_event: true,
+        }
+    }
+
+    fn stdout(text: &str, how: Said) -> Option<String> {
+        said(printed(text), &["alpha".to_owned()], how).map(|out| out.stdout)
+    }
+
+    /// A term of five characters also matches with a line break between
+    /// its letters, so the three forms give three results for one text.
+    /// The expected texts are what Python's `privacy.redact` returns.
+    #[test]
+    fn said_redacts_as_the_say_calls_would() {
+        let text = "al\npha\nalpha here\n";
+        assert_eq!(
+            stdout(text, Said::One).as_deref(),
+            Some("[REDACTED]\n[REDACTED] here\n")
+        );
+        assert_eq!(
+            stdout(text, Said::Lines).as_deref(),
+            Some("al\npha\n[REDACTED] here\n")
+        );
+        assert_eq!(stdout(text, Said::Unknown), None);
+        // One line: the three forms agree.
+        for how in [Said::One, Said::Lines, Said::Unknown] {
+            assert_eq!(
+                stdout("alpha here\n", how).as_deref(),
+                Some("[REDACTED] here\n")
+            );
+        }
+        // No term: the outcome is returned as it is.
+        let same = said(printed(text), &[], Said::Unknown).unwrap();
+        assert_eq!(same, printed(text));
+    }
 }
 
 #[cfg(test)]

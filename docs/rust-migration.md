@@ -4732,9 +4732,9 @@ numbers go to Python before any lesson is written or printed.
 
 #### Native redaction for the listing and the routed commands (#302, 2026-12-16)
 
-- **Hypothesis**: `actions` (text) and the six routed commands print the same bytes as Python in a home with a redaction input (`sensitive-terms.txt`, `profile.yaml`, `plugins.lock.json`). Before this change each of the seven refused there (exit 64), and Python ran the command.
-- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test parity --test cli` and `heavy-run cargo test -p careerbrew-cli --lib say`. The parity test compares stdout, exit code, data-root files and event rows with Python (`CAREERBREW_NATIVE=off`) in each home. Source d789234ac.
-- **Success**: In the five homes with a readable redaction input, the parity test requires native service in 26 of 26 cases (five readers in four homes, all six commands in the home with a backup), with 100% agreement. 0 of 7 commands refuse only because an input file exists.
+- **Hypothesis**: `actions` (text), the six routed commands, the two telemetry commands (`rust02.rs`) and the seven learn commands (`rust12.rs`) print the same bytes as Python in a home with a redaction input (`sensitive-terms.txt`, `profile.yaml`, `plugins.lock.json`). Before this change each of the 16 refused there (exit 64), and Python ran the command.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test parity --test cli --test step_rust02 --test step_rust12` and `heavy-run cargo test -p careerbrew-cli --lib said`. Each test compares stdout, exit code, data-root files and event rows with Python (`CAREERBREW_NATIVE=off`). Source d789234ac.
+- **Success**: In the five parity homes with a readable redaction input, native service is required in 26 of 26 cases (five readers in four homes, all six commands in the home with a backup), with 100% agreement. The step tests require native service with a redacted line for 2 of 2 telemetry commands and 4 of 4 learn cases. 0 of 16 commands refuse only because an input file exists.
 - **Pivot**: At one discrepancy that one fix round does not close, that command keeps its refusal for that input.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.hpl.hp.com/hpjournal/98aug/aug98a4.pdf).
 
@@ -4753,12 +4753,22 @@ root's `sensitive-terms.txt`, the profile (name, employer, email and the
   covers a term that matches across a line break, and a line that Python would
   normalize as part of a redacted text.
 
+- Step modules: a module reads the terms first (`Ctx::say_terms`), so a
+  refusal comes before any write. It then passes its outcome to
+  `steps::said` with the form of its `say` calls: `Said::One` (the whole
+  output is one `say` text, as an error line or a note is), `Said::Lines`
+  (one `say` per line) or `Said::Unknown` (the guarded form above; only for a
+  handler that writes no record). `rust02.rs` and `rust12.rs` are the first
+  two modules.
+
 These cases still go to Python (exit 64): a profile that is not a map, a
 `sensitive` value of another type, a terms file with a line break that
 `str.splitlines` reads another way, a plugin lock or manifest that the setup
-crate refuses, and a data root that `CAREERBREW_HOME` does not name. The step
-modules keep their own refusal (`Ctx::redact_inputs_present`) until each one is
-ported the same way.
+crate refuses, and a data root that `CAREERBREW_HOME` does not name. Each
+other step module keeps its own refusal (`Ctx::redact_inputs_present`, 53
+calls in 32 files) until it is ported the same way: each one needs a check
+of where Python calls `say`, and of what else it reads from the profile or
+the plugins.
 
 ### rust-28: Retire the old implementation and verify fresh-machine releases
 
