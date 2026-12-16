@@ -104,6 +104,8 @@ Run `cargo xtask migration inventory --check` before pushing. Use
 For exercise timing failures, check the sizes used by `_scale_sizes`. With two
 configured endpoints it adds their geometric midpoint, which has almost zero
 weight in the log-log slope. Issue #431 widens the range for the heap exercise.
+A quadratic control for a timing test must scan the list each round. A control that
+only shifts memory (`list.pop(0)`) measured slope 1.59 on hosted Linux and flaked (#900).
 
 The synthetic storage signal fixture may read back SA_NOCLDWAIT along with
 SIG_IGN on macOS. Verify the requested ignored handler and fail closed on either
