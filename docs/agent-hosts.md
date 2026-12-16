@@ -10,6 +10,8 @@ Find each repo-owned command and skill by workflow in the [feature inventory](fe
 Run `careerbrew where` to locate workflow sources from any working directory.
 Both the shell launcher and the checkout’s virtual-environment executable print
 the absolute checkout path on one line.
+The executable answers `where` and `--version` before it loads the command
+modules (`src/careerbrew/console.py`), so both stay fast right after a `git pull`.
 
 Work steps resolve the owning checkout's declared command files and skill
 directories before host mirrors. The lookup keeps exact-file selection and
