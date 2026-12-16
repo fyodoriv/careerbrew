@@ -816,3 +816,13 @@ The check reads manifests and probes tool versions without importing packages.
 `cargo run --locked -p careerbrew-xtask --bin wait-for-apt` waits on the
 Linux apt lists lock. Bound the binary with the existing 120-second timeout
 when integrating it. The doctor and hosted workflows still use the scripts.
+
+### Native release tree checks (#303)
+
+- **Hypothesis**: Rust can report the same binary inventory, secret scan, project link and dangling link findings as the public readiness script. The metric is agreement on the four machine results, with no automatic approval of the manual binary review.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test release_tree` compares status, counts and notes with S7, S11, S13 and S21 on synthetic Git commits. Include changed hashes, unknown provenance, malformed rows, embedded metadata, broken compression, scan errors, symlinks and excluded files.
+- **Success**: 100% agreement on the registered cases and 0 lost negative controls, exposed scanner output or automatic signatures.
+- **Pivot**: 1 mismatch, disclosure or missed defect blocks the switch. Keep the hosted script and revise the checker.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline d758b421251fce030087cd76cc736e8ba22d3cf0 uses `scripts/public-readiness.py`. Compare only the four machine results. A clean inventory stays unsigned. The hosted migration batch measures CPU and RSS.
