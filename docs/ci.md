@@ -394,6 +394,17 @@ them for many steps at once.
   edit. `tests/unit/test_migration_records.py` checks that the list equals the
   steps with a candidate in `xtask/src/baseline.rs`.
 
+### Native migration records (#303)
+
+- **Hypothesis**: Rust can select the same jobs, keep failures visible and import only validated measurement records. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test migration_records` on the current registry, disposable output directories, synthetic artifacts and stubbed GitHub and Cargo processes checking command order, summaries and rejection behavior.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/migration-records.sh` and `tests/unit/test_migration_records.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Read a failed run
 
 1. Find the run: `gh pr checks <pr>` or `gh run list --workflow ci.yml --limit 5`.
