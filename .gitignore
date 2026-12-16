@@ -220,6 +220,7 @@ __pycache__/
 !/xtask/src/inventory.rs
 !/xtask/src/toolchain_identity.rs
 !/xtask/src/trial_plan.rs
+!/xtask/src/story_batches.rs
 !/xtask/src/capture_actions.rs
 !/xtask/src/leak_check.rs
 !/xtask/src/input_key.rs
@@ -242,6 +243,7 @@ __pycache__/
 !/xtask/tests/rust07.rs
 !/xtask/tests/rust08.rs
 !/xtask/tests/rust09.rs
+!/xtask/tests/story_batches.rs
 !/xtask/tests/rust10.rs
 !/xtask/tests/rust11.rs
 !/xtask/tests/rust12.rs

@@ -74,3 +74,11 @@ The share of goal capabilities with a passing e2e test. Measured by `scripts/met
 
 Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `scripts/e2e.sh` and `scripts/metrics.sh capability-coverage`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
+
+From the checkout root, `heavy-run cargo xtask e2e` schedules story
+files with `E2E_JOBS` and `E2E_SHARD`. Browser stories run first and
+serial stories run alone at the end. Only a complete, unsharded run
+with a stable input key writes the results file.
+`heavy-run cargo xtask capability-coverage` runs each distinct story
+again and reports one result per capability. Both commands still run
+the existing story files through Bash while the stories migrate.

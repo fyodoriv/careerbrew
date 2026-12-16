@@ -38,6 +38,7 @@ mod rust23;
 mod rust24;
 mod rust25;
 mod sites;
+mod story_batches;
 mod toolchain_identity;
 mod trial_plan;
 mod vecdriver;
@@ -83,6 +84,9 @@ fn exec_check_command(trace: &std::ffi::OsStr, root: &std::ffi::OsStr) -> ExitCo
 
 fn main() -> ExitCode {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
+    if args == ["e2e"] || args == ["capability-coverage"] {
+        return story_batches::command(args[0] == "e2e");
+    }
     if args == ["migration", "self-test"] {
         let passed = baseline_verdict::controls::run()
             + trial_plan::controls::run()
@@ -376,6 +380,7 @@ fn main() -> ExitCode {
     }
     eprintln!("usage: cargo xtask migration self-test");
     eprintln!("       cargo xtask check-docs [--repo <dir>]");
+    eprintln!("       cargo xtask e2e | capability-coverage");
     eprintln!("       cargo xtask input-key [--repo <dir>] [--] [pathspec...]");
     eprintln!("       cargo xtask leak-check [--staged] [--repo <dir>] --terms-file <file>");
     eprintln!("       cargo xtask learnings-table [--repo <dir>] [--check]");
