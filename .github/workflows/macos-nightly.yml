@@ -2,7 +2,7 @@ name: macOS nightly
 
 # The hosted macOS coverage. CI is Linux only (issue #880): no pull request,
 # push or merge-group run waits for one of the account's few macOS runners.
-# This workflow runs the full four-part gate on macos-15 once a night and on
+# This workflow runs the full five-part gate on macos-15 once a night and on
 # demand; its native part includes the Darwin resource-accounting tests
 # (xtask/tests/resources.rs). It is never a required check. The owner's local
 # gate on the Mac is the other macOS coverage. Read docs/ci.md before you
@@ -37,6 +37,10 @@ jobs:
             steps: docs activation-anchors learnings leaks sources handbook stories secrets tasks merges format lint types unit registry public-cards card-code web-types web-lint web-unit web-build
           - name: native
             steps: exercises rust-fmt rust-clippy rust-test rust-inventory rust-policy-io
+            rust_group: xtask-new-user
+          - name: native-2
+            steps: rust-test
+            rust_group: workspace-rest
           - name: e2e-1
             steps: e2e
             shard: 1/2
@@ -46,6 +50,7 @@ jobs:
     uses: ./.github/workflows/gate-part.yml
     with:
       os: macos-15
+      rust_group: ${{ matrix.part.rust_group || '' }}
       steps: ${{ matrix.part.steps }}
       shard: ${{ matrix.part.shard || '' }}
       gitleaks_asset: darwin_arm64

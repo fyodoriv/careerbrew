@@ -111,6 +111,21 @@ Private plugin skills remain work-step resources, not globally published `$skill
 catalogue entries. Published repository skills use `careerbrew-*` names and
 `skillDirectories` for direct discovery on both primary hosts.
 
+### Native deployment diagnostics (#303)
+
+Run `cargo run -p careerbrew-xtask --bin deployment-doctor -- command STATE MANIFEST SOURCE` with the state YAML, deployment manifest JSON and one source command. It checks copies and native prompt and skill wrappers without changing the files. The full doctor still selects the owning checkout, checks branch drift and compares skill directories.
+
+Use `runtime STATE` after `--` to check configured CLI status. Each status probe has a two-second deadline. It reports only the status category and the fix. It skips authentication checks for optional or opted-out clients.
+
+- **Hypothesis**: A Rust doctor can identify command drift and classify local CLI status without leaking account output or modifying deployed files. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test deployment_doctor` on synthetic homes, manifests and agent commands covering edited, missing and stale copies, prompt transforms, explicit invocation, opt-out, login failures and unknown responses.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check-deployed-commands.py`, `src/careerbrew/agent_workflows.py` and `tests/unit/test_deployed_commands.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Feed and connector adapters
 
 Feed transcript ingestion normalizes supported Claude and native call/result rows
@@ -198,3 +213,16 @@ presence proves source resolution, not successful private service authorization.
 Load `careerbrew-best-practices` before a skill's first step. Keep its host
 contract before `## Iterate`, which remains the final section. The evaluator
 checks the published skill name and preserves that section-order rule.
+
+### Shared repository controls (#303)
+
+The hosted `repo_controls` integration test checks the installation instructions, setup health output, command permissions and order, ownership statements, merge markers and Linux browser workflow. It tests the health assertion with up to 300,000 synthetic lines. It does not install anything or run a browser.
+
+- **Hypothesis**: Native tests will preserve the installer, ownership, agent command, merge marker, setup health and hosted workflow checks. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test repo_controls` on tracked files and planted broken markers, failed health output and missing instructions, covering the clauses and order in the seven Python test modules.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `tests/unit/test_{install_prompt,ownership_docs,checkup_command,grind_command,no_conflict_markers,setup_story_health_check,hosted_ci}.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
