@@ -13,6 +13,7 @@ mod input_key;
 mod inventory;
 mod learnings_table;
 mod measure;
+mod metrics;
 mod noise_floor;
 mod normalize;
 mod observer_probe;
@@ -114,6 +115,9 @@ fn main() -> ExitCode {
     }
     if args.first().is_some_and(|a| a == "learnings-table") {
         return learnings_table_command(&args[1..]);
+    }
+    if args == ["metrics"] || args == ["proof", "render"] || args == ["proof", "check"] {
+        return metrics::command(&args);
     }
     if args.first().is_some_and(|a| a == "leak-check") {
         return leak_check_command(&args[1..]);
@@ -386,6 +390,7 @@ fn main() -> ExitCode {
         }
     }
     eprintln!("usage: cargo xtask migration self-test");
+    eprintln!("       cargo xtask metrics | proof check | proof render");
     eprintln!("       cargo xtask check-docs [--repo <dir>]");
     eprintln!("       cargo xtask e2e | capability-coverage");
     eprintln!("       cargo xtask input-key [--repo <dir>] [--] [pathspec...]");
