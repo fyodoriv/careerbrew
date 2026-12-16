@@ -5,6 +5,14 @@ source "$(dirname "$0")/lib.sh"
 export CAREERBREW_NOW="2026-12-21T10:00+00:00"
 cb init >/dev/null
 
+# An ambiguous search request points to both commands without starting the clock.
+rc=0
+hint="$(cb jobs search 2>&1)" || rc=$?
+[[ "$rc" == 2 ]] || fail "jobs search must exit 2 (got $rc)"
+expect "$hint" "Find openings: careerbrew ops run scan" "search points to the scan"
+expect "$hint" "Start tracking: careerbrew jobs search-start" "search explains the tracking command"
+expect "$(cb jobs week --json)" '"set": false' "search guidance leaves the clock unset"
+
 # 1. Before the start: a metric still prints a number on its last line.
 out="$(cb jobs metric hours-per-offer)"
 expect "$(tail -n1 <<<"$out")" "0" "no data: the last line is 0"

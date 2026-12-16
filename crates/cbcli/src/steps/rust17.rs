@@ -146,6 +146,19 @@ fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         None => careerbrew_workday::today().to_string(),
     };
+    let (count, summary) = summary(root, &day)?;
+    let mut stdout = format!(
+        "results of {day}: {} item(s): {}\n",
+        count,
+        if summary.is_empty() { "none" } else { &summary }
+    );
+    if args.flag("show") {
+        stdout.push_str("titles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n");
+    }
+    Some(out(stdout, 0))
+}
+
+pub(super) fn summary(root: &std::path::Path, day: &str) -> Option<(usize, String)> {
     let context = store_of()?;
     let store = context.store();
     let path = root.join(format!("day/{day}.jsonl"));
@@ -177,15 +190,7 @@ fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .map(|(k, n)| format!("{k}={n}"))
         .collect::<Vec<_>>()
         .join(", ");
-    let mut stdout = format!(
-        "results of {day}: {} item(s): {}\n",
-        rows.len(),
-        if summary.is_empty() { "none" } else { &summary }
-    );
-    if args.flag("show") {
-        stdout.push_str("titles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n");
-    }
-    Some(out(stdout, 0))
+    Some((rows.len(), summary))
 }
 
 // ---------- work promise list ----------

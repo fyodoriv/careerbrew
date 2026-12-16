@@ -24,6 +24,12 @@ CASES = [
     "agreement-run",
     "voice-transcribe",
     "voice-answer",
+    "judge-repr",
+    "json-nonfinite",
+    "http-replies",
+    "https-transport",
+    "voice-decode",
+    "drill-aloud",
 ]
 MARKERS = (b"RUST23CANARYTERM", b"rust23-synthetic-token")
 # The autouse home fixture changes HOME between tests. Keep Cargo's real registry

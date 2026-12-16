@@ -191,6 +191,8 @@ Run these steps on the personal machine:
    files, and while the inbox holds postings its next action is "Evaluate N new
    postings", not another scan (the scan skips postings it has already seen).
    A scan that says `portals.yml not found` means step 5 did not finish.
+   If you type `careerbrew jobs search`, the CLI shows the scan command and
+   the tracking command from step 8. It exits with code 2 without running either.
 8. Start the search clock on the first day of prep or later. For a search
    that began on 2027-01-04, set week 1 and the baseline:
    `uv run careerbrew jobs search-start --date 2027-01-04 --baseline-hours <h> --baseline-weeks <w>`.

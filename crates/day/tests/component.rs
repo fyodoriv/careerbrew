@@ -181,3 +181,108 @@ fn the_handoff_deduplicates_only_promises_and_respects_closure() {
         vec![other]
     );
 }
+
+mod watch {
+    use super::{setup, ENV_LOCK};
+    use careerbrew_day::{
+        results, value_error,
+        watch::{run_cycle, state, Batch, Providers},
+        Result,
+    };
+    use careerbrew_feed::{read_json, write_json};
+    use chrono::{NaiveDate, NaiveDateTime};
+    use serde_json::{json, Value};
+
+    const STATE: &str = "day/watch.json";
+    const CURSORS: &str = "day/cursors.json";
+
+    struct Fake {
+        now: NaiveDateTime,
+        calls: Vec<String>,
+        days: Vec<i64>,
+        finishes: Vec<(bool, usize)>,
+    }
+    impl Providers for Fake {
+        fn wall_time(&self) -> NaiveDateTime {
+            self.now
+        }
+        fn collect(&mut self, name: &str, _: NaiveDate, days: i64) -> Result<Batch> {
+            self.calls.push(name.into());
+            if name == "changes" {
+                return Err(value_error("synthetic failure"));
+            }
+            if name != "mail" {
+                return Ok(Batch::default());
+            }
+            self.days.push(days);
+            Ok(Batch {
+                rows: vec![
+                    json!({"id":"mail:demo","kind":"mail-interview","at":"2026-11-20T09:00:00","title":"synthetic"}),
+                ],
+                incomplete_mail: self.days.len() == 1,
+            })
+        }
+        fn finish(&mut self, _: NaiveDate, rebuild: bool, mail: usize) -> Result<()> {
+            self.finishes.push((rebuild, mail));
+            Ok(())
+        }
+        fn usage(&self) -> (i64, f64) {
+            (12, 11.5)
+        }
+    }
+
+    #[test]
+    fn partial_mail_retry_throttle_pause_and_history() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let _guard = ENV_LOCK.lock().unwrap();
+        let root = &setup(temp.path());
+        let mut fake = Fake {
+            now: "2026-11-20T09:00:00".parse().unwrap(),
+            calls: vec![],
+            days: vec![],
+            finishes: vec![],
+        };
+        let day = fake.now.date();
+        write_json(
+            root,
+            STATE,
+            &json!({"state":"on","cpu_history":vec![0;50],"pid":123}),
+        )?;
+        write_json(
+            root,
+            CURSORS,
+            &json!({"mail":{"at":"2026-11-18T09:00:00","ok":true}}),
+        )?;
+        std::fs::write(root.join(format!("day/log-{day}.md")), "kept")?;
+        assert_eq!(run_cycle(root, day, &mut fake)?["added"], 1);
+        let cursors = read_json(root, CURSORS, Value::Null)?;
+        assert_eq!(cursors["mail"]["last_good"], "2026-11-18T09:00:00");
+        assert_eq!(cursors["mail"]["error"], "RuntimeError");
+        assert_eq!(cursors["changes"]["error"], "ValueError");
+        assert_eq!(
+            fake.calls,
+            ["feed", "evidence", "memory", "calendar", "mail", "changes"]
+        );
+        fake.calls.clear();
+        assert_eq!(run_cycle(root, day, &mut fake)?["added"], 0);
+        assert_eq!(fake.calls, ["evidence", "memory"]);
+        fake.now += chrono::Duration::seconds(900);
+        assert_eq!(run_cycle(root, day, &mut fake)?["added"], 0);
+        assert_eq!(fake.days, [3, 3]);
+        assert_eq!(fake.finishes, [(true, 1), (false, 0), (false, 0)]);
+        assert_eq!(results::load(root, day)?.len(), 1);
+        assert_eq!(
+            read_json(root, CURSORS, Value::Null)?["mail"]["last_good"],
+            "2026-11-20T09:15:00"
+        );
+        let mut saved = state(root)?;
+        assert_eq!(saved["cpu_history"].as_array().unwrap().len(), 50);
+        assert_eq!(saved["pid"], 123);
+        saved["state"] = json!("paused");
+        write_json(root, STATE, &saved)?;
+        fake.calls.clear();
+        run_cycle(root, day, &mut fake)?;
+        assert!(fake.calls.is_empty());
+        Ok(())
+    }
+}
