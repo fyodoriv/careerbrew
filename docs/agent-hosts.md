@@ -201,6 +201,8 @@ checks the published skill name and preserves that section-order rule.
 
 ### Shared repository controls (#303)
 
+The hosted `repo_controls` integration test checks the installation instructions, setup health output, command permissions and order, ownership statements, merge markers and Linux browser workflow. It tests the health assertion with up to 300,000 synthetic lines. It does not install anything or run a browser.
+
 - **Hypothesis**: Native tests will preserve the installer, ownership, agent command, merge marker, setup health and hosted workflow checks. The metric is agreement with the current scripts.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test repo_controls` on tracked files and planted broken markers, failed health output and missing instructions, covering the clauses and order in the seven Python test modules.
 - **Success**: 100% agreement and 0 lost negative controls.
