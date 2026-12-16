@@ -78,7 +78,7 @@ fn companies(extra: bool) -> io::Result<Vec<std::path::PathBuf>> {
     Ok(files)
 }
 
-fn main() -> io::Result<ExitCode> {
+pub fn check() -> io::Result<ExitCode> {
     let mut errors = Vec::new();
     let extra = env::var("CAREERBREW_EXTRA_KNOWLEDGE").as_deref() != Ok("0");
     let mut sources = rows(&mut errors, "knowledge/sources.yaml", "sources")?;

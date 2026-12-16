@@ -48,6 +48,31 @@ test("US-61 US-65 US-97 both views expire without data writes and refresh after 
   }
 });
 
+test("US-61 US-65 a failed feed-health read shows its error and Retry on Today and Standup (#855)", async ({ page }) => {
+  let fail = true;
+  await page.route("**/api/feed/health", async (route) => {
+    if (route.request().method() === "GET" && fail) {
+      return route.fulfill({ status: 500, json: { error: "synthetic feed health failure" } });
+    }
+    return route.fallback();
+  });
+  await page.goto(`/#token=${TOKEN}`);
+  for (const view of ["today", "standup"]) {
+    await page.goto(`/#/${view}`);
+    const notice = page.getByRole("region", { name: "Work source health" });
+    const alert = notice.getByRole("alert");
+    await expect(alert).toContainText("Could not check work source health: synthetic feed health failure");
+    await expect(alert).toContainText("Fix:");
+    await expect(notice).not.toContainText("freshness is unknown");
+    await expect(notice).not.toContainText("Ask Claude");
+    fail = false;
+    await alert.getByRole("button", { name: "Retry" }).click();
+    await expect(notice.getByRole("alert")).toHaveCount(0);
+    await expect(notice).toContainText("Set up my Careerbrew work feed.");
+    fail = true;
+  }
+});
+
 for (const width of [390, 1280]) for (const colorScheme of ["light", "dark"] as const) {
   test(`US-61 US-65 source notice comfort ${width} ${colorScheme}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

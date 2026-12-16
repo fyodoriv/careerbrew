@@ -650,13 +650,7 @@ pub fn complete(ctx: &Ctx, step: &Value, result: &Value) -> Result<Value> {
             let card = &step["card"];
             let id = text(field(card, "id"));
             if decision == "fix" && truthy(field(result, "answer")) {
-                careerbrew_tutor::cards::add(
-                    &ctx.root,
-                    &text(field(card, "question")),
-                    &text(field(result, "answer")),
-                    &careerbrew_tutor::strings(field(card, "tags")),
-                    &text(field(card, "deck")),
-                )?;
+                careerbrew_tutor::cards::update(&ctx.root, &id, &text(field(result, "answer")))?;
             }
             set_union(&mut s, "validated_cards", id.clone());
             message = match decision.as_str() {

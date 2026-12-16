@@ -7,6 +7,7 @@ pub mod acts;
 pub mod cases;
 pub mod day_views;
 pub mod http;
+pub mod jobs_views;
 pub mod json;
 pub mod mime;
 pub mod pyjson;

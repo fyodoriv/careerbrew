@@ -59,9 +59,10 @@ function Field({ arg, value, set }: { arg: ActionArg; value: unknown; set: (v: u
   }
   if (arg.many) return <ManyField arg={arg} label={label} value={value} set={set} />;
   const event = arg.name === "event_on";
+  const numeric = arg.kind === "int" || arg.kind === "number";
   return (
     <label className="field">{label}
-      <input aria-label={arg.name} title={event ? arg.help : undefined} type={arg.kind === "int" || arg.kind === "number" ? "number" : "text"} value={String(value ?? "")} placeholder={event ? "YYYY-MM-DD[THH:MM]" : arg.help}
+      <input aria-label={arg.name} title={event ? arg.help : undefined} type={numeric ? "number" : "text"} step={arg.kind === "number" ? "any" : numeric ? 1 : undefined} inputMode={arg.kind === "number" ? "decimal" : undefined} value={String(value ?? "")} placeholder={event ? "YYYY-MM-DD[THH:MM]" : arg.help}
         onChange={(e) => set(e.target.value)} />
     </label>
   );
@@ -117,6 +118,8 @@ function Runner({ action }: { action: Action }) {
     if (busy || (action.confirm && !confirm)) return;
     if (action.confirm) setConfirm(false);
     setBusy(true);
+    setResult(null);
+    setError(null);
     try {
       const lists = new Set(action.args.filter((a) => a.many).map((a) => a.name));
       const sent = Object.fromEntries(Object.entries(values).map(([k, v]) => [
@@ -124,7 +127,6 @@ function Runner({ action }: { action: Action }) {
         lists.has(k) ? (Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : splitItems(String(v ?? ""))) : v,
       ]));
       setResult(await api.runAction(action.name, sent, confirm));
-      setError(null);
     } catch (e) {
       setError(explain(e));
     } finally {
@@ -141,7 +143,8 @@ function Runner({ action }: { action: Action }) {
       {error && <p className="error" role="alert">{withCode(error)}</p>}
       {result && (
         <div aria-label="Result">
-          <p className="muted small">exit {result.exit} · <code>{result.argv.join(" ")}</code></p>
+          {result.exit !== 0 && <p className="error" role="alert">Failed: exit {result.exit}</p>}
+          <p className="muted small">{result.exit === 0 && "exit 0 · "}<code>{result.argv.join(" ")}</code></p>
           <pre className="page">{result.output || "(no output)"}</pre>
         </div>
       )}

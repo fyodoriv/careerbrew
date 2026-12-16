@@ -717,20 +717,23 @@ WARM_VIEWS = (*WARM_WRITERS, *WARM_READERS)
 WARM_POLL_SECONDS = 2.0
 
 
-def warm(cache: ResponseCache) -> tuple[str, int]:
+def warm(cache: ResponseCache, failed: list[str] | None = None) -> tuple[str, int]:
     """Build each warm view that `cache` does not hold for the current inputs.
 
     Returns the data version the views were built on and how many it rebuilt. A view that fails is left
-    out; its next request shows the error. With `web_cache_seconds` 0 the cache is off, so it does nothing.
+    out (and appended to `failed` when a list is given); its next request answers 500. With `web_cache_seconds`
+    0 the cache is off, so it does nothing.
     """
     if _cache_seconds() <= 0:
         return files_version(), 0
     rebuilt = 0
+    failed_views: set[str] = set()
 
     def one(view: str) -> int:
         try:
             return int(respond(cache, urlsplit(view))[1] == "miss")
-        except Exception:  # noqa: BLE001 (a broken view must not stop the others; its request shows the error)
+        except Exception:  # noqa: BLE001 (a broken view must not stop the others; its request answers 500, issue #840)
+            failed_views.add(view)
             return 0
 
     for _ in range(3):  # until a writer's rebuild writes nothing more
@@ -739,6 +742,8 @@ def warm(cache: ResponseCache) -> tuple[str, int]:
         if files_version() == version:
             break
     rebuilt += sum(one(v) for v in WARM_READERS)
+    if failed is not None:
+        failed.extend(sorted(failed_views))
     return version, rebuilt
 
 
@@ -776,12 +781,13 @@ class Warmer:
     def once(self) -> None:
         t0 = monotonic()
         self.cache.warming = True
+        failed: list[str] = []
         try:
-            version, rebuilt = warm(self.cache)
+            version, rebuilt = warm(self.cache, failed)
         finally:
             self.cache.warming = False
         self.cache.warmed_version = version
-        events.emit("web.warm", status="ok", views=len(WARM_VIEWS), rebuilt=rebuilt, ms=int((monotonic() - t0) * 1000))
+        events.emit("web.warm", status="fail" if failed else "ok", views=len(WARM_VIEWS), rebuilt=rebuilt, failed=len(failed), ms=int((monotonic() - t0) * 1000))
 
 
 def _cache_seconds() -> int:
@@ -1111,6 +1117,7 @@ class Handler(BaseHTTPRequestHandler):
     def _session(self, method: str, path: str) -> None:
         """`/api/session`: POST sets the sign-in cookie for a tab with the token, GET gives a tab the token from it;
         POST `/api/session/open` opens a signed-in tab in the default browser (the sign-in page's button)."""
+        t0 = monotonic()
         action = {("POST", "/api/session"): "set", ("GET", "/api/session"): "restore", ("POST", "/api/session/open"): "open"}.get((method, path))
         if action is None:
             return self._json(HTTPStatus.NOT_FOUND, {"error": "no such endpoint"})
@@ -1130,6 +1137,12 @@ class Handler(BaseHTTPRequestHandler):
         except ApiError as exc:
             events.emit("web.session", route=action, status="refused", code=exc.status, cookie=bool(self._cookie_token()))
             return self._json(exc.status, {"error": str(exc)})
+        except BAD_INPUT:
+            raise  # a malformed sign-in body is a 400 from do_GET/do_POST, with no web.session row
+        except Exception as exc:  # noqa: BLE001 (a broken token file or browser launch answers 500, never drops the socket; issue #840)
+            events.emit("web.api", status="error", route="session", error=type(exc).__name__, ms=int((monotonic() - t0) * 1000))
+            _log_view_error(action, exc, kind="session")
+            return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"server error: {exc}"[:300]})
         events.emit("web.session", route=action, status="ok", cookie=bool(self._cookie_token()))  # cookie: the request carried one
         self._json(status, body, extra)
 
@@ -1160,7 +1173,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         url = urlsplit(self.path)
         if url.path.startswith("/api/session"):
-            return self._session("GET", url.path)
+            try:
+                return self._session("GET", url.path)
+            except BAD_INPUT as exc:
+                return self._json(HTTPStatus.BAD_REQUEST, {"error": f"bad request: {exc}"[:300]})
         if not url.path.startswith("/api/"):
             return self._static(url.path)
         t0 = monotonic()
@@ -1175,9 +1191,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, body, cache=cache)
         except ApiError as exc:
             self._json(exc.status, {"error": str(exc)})
-        except BAD_INPUT as exc:
+        except Exception as exc:  # noqa: BLE001 (a broken data file or bug answers 500, never drops the socket; issues #841, #840)
             # A read takes no input but its query, and a view raises ApiError(400) for a bad query on purpose.
-            # Anything else here is a broken data file or a bug: a server error, logged (issue #841).
             events.emit("web.api", status="error", route=_route(url.path), error=type(exc).__name__, ms=int((monotonic() - t0) * 1000))
             _log_view_error(_route(url.path), exc)
             self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"server error: {exc}"[:300]})
@@ -1189,7 +1204,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._session("POST", url.path)
             except BAD_INPUT as exc:
                 return self._json(HTTPStatus.BAD_REQUEST, {"error": f"bad request: {exc}"[:300]})
-        t0, act, guarded = monotonic(), "error", False
+        # The reply goes out last, after web.act: a client that reads the event log once it has the reply sees the event (issue #1054).
+        t0, act, guarded, reply = monotonic(), "error", False, None
         try:
             self._guard(url.path)
             guarded = True  # a request the guard refuses (no token, a foreign page) is not the owner's click
@@ -1205,17 +1221,25 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 if url.path not in KEEPS_CACHE:
                     self.cache.clear()  # the owner acted: every view rebuilds on its next read, even one that runs before this reply arrives
+            reply = (HTTPStatus.OK, _encode(result))
             act = "ok"
-            self._json(HTTPStatus.OK, result)
         except ApiError as exc:
             act = "refused"
-            self._json(exc.status, {"error": str(exc)})
+            reply = (exc.status, _encode({"error": str(exc)}))
         except BAD_INPUT as exc:
             act = "refused"
-            self._json(HTTPStatus.BAD_REQUEST, {"error": f"bad request: {exc}"[:300]})
+            reply = (HTTPStatus.BAD_REQUEST, _encode({"error": f"bad request: {exc}"[:300]}))
+        except Exception as exc:  # noqa: BLE001 (a broken data file or bug answers 500, never drops the socket; issue #840)
+            act = "error"
+            route = _act_route(url.path)
+            events.emit("web.api", status="error", route=route, error=type(exc).__name__, ms=int((monotonic() - t0) * 1000))
+            _log_view_error(route, exc, kind="post")
+            reply = (HTTPStatus.INTERNAL_SERVER_ERROR, _encode({"error": f"server error: {exc}"[:300]}))
         finally:
             if guarded and _act_route(url.path) in telemetry.WEB_ACTS:  # a known control; never the timing beacon
                 events.emit("web.act", route=_act_route(url.path), status=act, ms=int((monotonic() - t0) * 1000))
+            if reply is not None:
+                self._send(*reply)
 
     def _static(self, path: str) -> None:
         rel = "index.html" if path in ("", "/") else path.lstrip("/")
@@ -1227,8 +1251,8 @@ class Handler(BaseHTTPRequestHandler):
         self._send(HTTPStatus.OK, f.read_bytes(), mimetypes.guess_type(str(f))[0] or "application/octet-stream")
 
 
-def _log_view_error(route: str, exc: BaseException) -> None:
-    """One stderr line and the code frames for a GET view that failed (issue #841).
+def _log_view_error(route: str, exc: BaseException, kind: str = "view") -> None:
+    """One stderr line and the code frames for a request that failed (issues #841, #840).
 
     Only the error class and code locations: the message can quote a data file, so it stays out of the log.
     """
@@ -1236,7 +1260,7 @@ def _log_view_error(route: str, exc: BaseException) -> None:
     import traceback
 
     frames = "".join(traceback.format_tb(exc.__traceback__))
-    print(f"careerbrew serve: view {route} failed: {type(exc).__name__}\n{frames}", end="", file=sys.stderr, flush=True)
+    print(f"careerbrew serve: {kind} {route} failed: {type(exc).__name__}\n{frames}", end="", file=sys.stderr, flush=True)
 
 
 def _act_route(path: str) -> str:

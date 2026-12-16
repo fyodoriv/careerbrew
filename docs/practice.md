@@ -42,6 +42,14 @@ For an unknown interview loop, ask the agent to run
 check that the model file exists and `whisper-cli` is on PATH. A custom
 `stt_command` takes precedence.
 
+### Explaining a lesson back in Teach me
+
+A lesson asks you to explain the pattern in your own words before **I understand it**. careerbrew keeps that text: it is saved encrypted in `teach/explanations.jsonl` with the lesson's pattern and the time, and the teacher's reply says "Your explanation is saved." Nothing grades it yet; it stays for you, or a later judge check, to read back. **Not yet** saves no text.
+
+### Checking your own cards in Teach me
+
+Teach me checks each card in your `mine` and `notion` decks once against its explanation before you memorise it. **Save my fix** updates the card in place by its id, so no second card is created and its review schedule stays. For a Notion card, the fix is also saved encrypted in `tutor/card-overrides.json` and reapplied when you re-import Notion; editing that card's answer in Notion replaces the local fix.
+
 ## Staff+ interview drills
 
 The drill bank (`knowledge/topics.yaml`, run with `careerbrew drill next` or `careerbrew drill session`) covers the staff+ loop. Each round has a binary rubric in `knowledge/rubrics/`.
@@ -147,6 +155,10 @@ reused because validation and runtime inputs are not fully bound.
 For `last-stone-weight`, the grader fits CPU time across five sizes from 1,000
 to 100,000 stones. The wider range reduces the effect of a single slow timing
 on the fitted slope. The limit for an O(n log n) solution is 1.6.
+A quadratic solution whose extra work is only list shifts (`list.pop(0)`, then
+`bisect.insort`) can still pass on a fast machine. Its shifts copy memory so fast
+that a hosted Linux runner measured a slope of 1.59 (#900). A quadratic that scans
+the list each round fails at the CPU limit.
 
 For `longest-consecutive-sequence`, the grader uses five sizes from 2,000
 to 200,000 numbers. This gives a slow final sample less weight in the fit.

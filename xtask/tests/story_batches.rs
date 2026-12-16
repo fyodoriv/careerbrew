@@ -12,6 +12,10 @@ struct ResultSet {
 }
 
 fn run(native: bool, share: &str, variant: &str, jobs: &str) -> ResultSet {
+    batch(native, share, variant, jobs, false)
+}
+
+fn batch(native: bool, share: &str, variant: &str, jobs: &str, gate: bool) -> ResultSet {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     for folder in ["scripts", "docs", "tests/e2e"] {
@@ -20,6 +24,7 @@ fn run(native: bool, share: &str, variant: &str, jobs: &str) -> ResultSet {
     for script in [
         "scripts/input-key.sh",
         "scripts/e2e.sh",
+        "scripts/check.sh",
         "scripts/metrics.sh",
     ] {
         fs::copy(
@@ -39,6 +44,11 @@ fn run(native: bool, share: &str, variant: &str, jobs: &str) -> ResultSet {
             ("03-c","# e2e: weight: 30 slow\n# npx playwright\nbrowser_story() { :; }\necho c >>runs\ntest -z \"$E2E_SHARD\"\n"),
             ("04-d","echo d >>runs\n")
         ] {
+            let body = if gate {
+                format!("test -z \"$CHECK_STEPS$RUST_TEST_GROUP$E2E_SHARD\" || exit 44\n{body}")
+            } else {
+                body.to_owned()
+            };
             fs::write(root.join(format!("tests/e2e/us-{name}.sh")),body).unwrap();
         }
     }
@@ -68,7 +78,15 @@ fn run(native: bool, share: &str, variant: &str, jobs: &str) -> ResultSet {
     } else {
         Command::new("bash")
     };
-    if coverage {
+    if gate {
+        cmd.arg(if native {
+            "gate-steps"
+        } else {
+            "scripts/check.sh"
+        })
+        .env("CHECK_STEPS", "e2e")
+        .env("RUST_TEST_GROUP", "xtask");
+    } else if coverage {
         if !native {
             cmd.arg("scripts/metrics.sh");
         }
@@ -91,6 +109,13 @@ fn run(native: bool, share: &str, variant: &str, jobs: &str) -> ResultSet {
         .env("LC_ALL", "C")
         .output()
         .unwrap();
+    if gate {
+        let events = fs::read_to_string(root.join(".metrics/events.jsonl")).unwrap();
+        let event: Value = serde_json::from_str(&events).unwrap();
+        assert_eq!(event["name"], "e2e");
+        assert_eq!(event["ok"], out.status.success());
+        assert!(event.get("cached").is_none());
+    }
     let mut lines: Vec<_> = String::from_utf8(out.stdout)
         .unwrap()
         .lines()
@@ -153,5 +178,32 @@ fn weighted_shares() {
         let result = run(true, share, "ok", "1");
         assert!(result.receipt.is_none());
         assert_eq!(result, run(false, share, "ok", "1"), "{share}");
+    }
+}
+
+#[test]
+fn gate_runs_only_selected_shares_and_preserves_failures() {
+    for (share, variant) in [
+        ("", "ok"),
+        ("", "fail"),
+        ("", "drift"),
+        ("", "empty"),
+        ("", "browser"),
+        ("1/2", "ok"),
+        ("2/2", "ok"),
+        ("5/5", "ok"),
+        ("2/1", "ok"),
+    ] {
+        let actual = batch(true, share, variant, "1", true);
+        let expected = batch(false, share, variant, "1", true);
+        assert_eq!(actual, expected, "{share} {variant}");
+        if variant == "ok" && share != "2/1" {
+            assert_eq!(actual.code, Some(0));
+        } else if variant == "fail" {
+            assert_eq!(actual.code, Some(1));
+            assert!(String::from_utf8(actual.err)
+                .unwrap()
+                .contains("story exit status: 42"));
+        }
     }
 }

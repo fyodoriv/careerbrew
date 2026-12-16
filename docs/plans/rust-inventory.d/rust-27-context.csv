@@ -1,2 +1,5 @@
-xtask/src/bin/verify-push-context.rs,keep-native,rust-00,Native push context and history validation
+xtask/src/push_context.rs,keep-native,rust-00,Native push context and history validation
 xtask/tests/push_context.rs,keep-native,rust-00,Synthetic pre-push controls
+xtask/src/bin/verify-push-context/main.rs,keep-native,rust-00,Standalone push validator with script scan
+xtask/src/hook_checks.rs,keep-native,rust-00,Native Git hook checks
+xtask/tests/hook_checks.rs,keep-native,rust-00,Synthetic Git hook comparisons

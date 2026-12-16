@@ -1,3 +1,5 @@
+#[path = "support/repository_gate.rs"]
+mod repository_gate;
 use std::{fs, path::Path, process::Command};
 
 fn root() -> &'static Path {
@@ -21,6 +23,9 @@ fn compare(repo: &Path, extra: bool, ok: bool) {
     let reference = run(false);
     assert_eq!(reference.status.success(), ok, "{reference:?}");
     assert_eq!(run(true), reference);
+    if repo != root() {
+        repository_gate::compare(repo, "sources", extra, &reference);
+    }
 }
 
 #[test]
@@ -68,4 +73,53 @@ fn optional_knowledge_and_negative_controls() {
         "steps:\n  screen:\n    tips: [{sources: [unknown]}]\n    traps: [{}]\n",
     );
     compare(repo, false, false);
+}
+
+#[test]
+fn gate_rechecks_ignored_knowledge_when_selection_or_content_changes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path();
+    let git = |args: &[&str]| {
+        assert!(Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .status()
+            .unwrap()
+            .success());
+    };
+    git(&["init", "-q"]);
+    fs::create_dir_all(repo.join("knowledge/interview")).unwrap();
+    fs::create_dir_all(repo.join("config")).unwrap();
+    let extra = ["knowledge", "sources-extra.yaml"].join("/");
+    fs::write(repo.join(".gitignore"), format!(".metrics/\n{extra}\n")).unwrap();
+    fs::write(repo.join("knowledge/sources.yaml"), "sources: {}").unwrap();
+    fs::write(repo.join("knowledge/interview/steps.yaml"), "steps: {}").unwrap();
+    fs::write(repo.join("knowledge/strategy.yaml"), "rules: []").unwrap();
+    fs::write(repo.join("config/goals.yaml"), "metrics: {}").unwrap();
+    git(&["add", "knowledge", "config", ".gitignore"]);
+    let run = |extra: &str| {
+        Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
+            .args(["gate-steps", "fast"])
+            .current_dir(repo)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("CAREERBREW_EXTRA_KNOWLEDGE", extra)
+            .env("CHECK_STEPS", "sources")
+            .output()
+            .unwrap()
+    };
+    let invalid = "sources:\n  broken: {checked: yesterday}\n";
+    fs::write(repo.join(&extra), invalid).unwrap();
+    let first = run("0");
+    assert!(first.status.success(), "{first:?}");
+    assert!(String::from_utf8(run("0").stdout)
+        .unwrap()
+        .contains("sources cached"));
+    let bad = run("1");
+    assert!(!bad.status.success());
+    assert!(String::from_utf8(bad.stdout).unwrap().contains("broken"));
+    fs::write(repo.join(&extra), "sources: {}").unwrap();
+    assert!(run("1").status.success());
+    fs::write(repo.join(&extra), invalid).unwrap();
+    assert!(!run("1").status.success());
 }

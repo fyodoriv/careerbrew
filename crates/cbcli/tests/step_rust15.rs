@@ -1498,3 +1498,228 @@ fn route302_day_active() {
         }
     }
 }
+
+// ---------- #302: day question check-text and stamp ----------
+
+const CHECK_TEXT: &str = "day.question.check-text";
+const STAMP: &str = "day.question.stamp";
+
+/// `questions.qid("/careerbrew", "pick a reviewer")`, the ask `ASKED` saves.
+const ASKED_ID: &str = "q-28edfbea";
+
+const STAMPED: &[&[&str]] = &[
+    ASKED[0],
+    &[
+        "day",
+        "question",
+        "stamp",
+        ASKED_ID,
+        "--evidence",
+        "https://example.com/evidence/1",
+    ],
+];
+
+const CLOSED: &[&[&str]] = &[ASKED[0], &["day", "question", "close", ASKED_ID]];
+
+/// One saved link question, stamped at `$checked`, in today's day file.
+macro_rules! stamped_day {
+    ($checked:literal) => {
+        &[
+            (".plaintext", ""),
+            (
+                "day/work-2026-11-20.json",
+                concat!(
+                    "{\"day\": \"2026-11-20\", \"handled\": {}, \"rows\": [], \"questions\": [",
+                    "{\"id\": \"q-synth001\", \"step\": \"/careerbrew\", ",
+                    "\"text\": \"pick a reviewer for the synthetic draft\", \"options\": [], ",
+                    "\"pick\": \"\", \"createdAt\": \"2026-11-20T08:00:00+00:00\", ",
+                    "\"recheck\": \"https://example.com/questions/synthetic\", ",
+                    "\"source\": \"agent\", \"closed\": \"\", \"closedAt\": \"\", ",
+                    "\"checkedAt\": \"",
+                    $checked,
+                    "\", \"evidence\": \"https://example.com/evidence/1\"}]}"
+                ),
+            ),
+        ]
+    };
+}
+
+/// A saved question with no recheck: a live stamp needs an HTTPS one.
+const NO_RECHECK: &[(&str, &str)] = &[
+    (".plaintext", ""),
+    (
+        "day/work-2026-11-20.json",
+        "{\"day\": \"2026-11-20\", \"handled\": {}, \"rows\": [], \"questions\": [{\"id\": \"q-plain001\", \"step\": \"/careerbrew\", \"text\": \"pick a base branch\", \"options\": [], \"pick\": \"\", \"createdAt\": \"2026-11-20T08:00:00+00:00\", \"recheck\": \"\", \"source\": \"agent\", \"closed\": \"\", \"closedAt\": \"\"}]}",
+    ),
+];
+
+fn stamp<'a>(id: &'a str, evidence: &'a str) -> [&'a str; 6] {
+    ["day", "question", "stamp", id, "--evidence", evidence]
+}
+
+fn check_text(text: &str) -> [&str; 4] {
+    ["day", "question", "check-text", text]
+}
+
+#[test]
+fn route302_question_stamp() {
+    strict(NOW);
+    let asked = prepare_setup(&Setup {
+        id: "stamp-asked",
+        cli: ASKED,
+        files: PLAIN,
+    });
+    for (label, evidence) in [
+        ("stamped", "https://example.com/evidence/1"),
+        ("plain http", "http://example.com/evidence/1"),
+        ("no host", "https://"),
+        ("port only", "https://user@:443/evidence"),
+        ("space", "https://example.com/a b"),
+    ] {
+        assert_same(
+            &asked,
+            &stamp(ASKED_ID, evidence),
+            true,
+            &format!("{STAMP} {label}"),
+        );
+    }
+    assert_same(
+        &asked,
+        &stamp("q-00000000", "https://example.com/evidence/1"),
+        true,
+        "no matching question",
+    );
+    // `urlsplit` raises on a bracketed host: Python prints its own error.
+    assert!(!assert_same(
+        &asked,
+        &stamp(ASKED_ID, "https://[::1/evidence"),
+        false,
+        "bracket"
+    ));
+    let restamped = prepare_setup(&Setup {
+        id: "stamp-again",
+        cli: STAMPED,
+        files: PLAIN,
+    });
+    assert_same(
+        &restamped,
+        &stamp(ASKED_ID, "https://example.com/evidence/1"),
+        true,
+        "same stamp writes nothing",
+    );
+    assert_same(
+        &restamped,
+        &stamp(ASKED_ID, "https://example.com/evidence/2"),
+        true,
+        "new evidence",
+    );
+    let closed = prepare_setup(&Setup {
+        id: "stamp-closed",
+        cli: CLOSED,
+        files: PLAIN,
+    });
+    assert_same(
+        &closed,
+        &stamp(ASKED_ID, "https://example.com/evidence/1"),
+        true,
+        "closed",
+    );
+    let plain = prepare_setup(&Setup {
+        id: "stamp-no-recheck",
+        cli: &[],
+        files: NO_RECHECK,
+    });
+    assert_same(
+        &plain,
+        &stamp("q-plain001", "https://example.com/evidence/1"),
+        true,
+        "no recheck",
+    );
+}
+
+#[test]
+fn route302_question_check_text() {
+    strict(NOW);
+    let asked = prepare_setup(&Setup {
+        id: "check-text-asked",
+        cli: ASKED,
+        files: PLAIN,
+    });
+    let long = "a ".repeat(120);
+    for (label, text) in [
+        ("unstamped", "pick a reviewer"),
+        ("unrecorded", "an unrecorded question"),
+        ("empty", "   "),
+        ("too long", long.as_str()),
+    ] {
+        assert_same(&asked, &check_text(text), true, label);
+    }
+    let stamped = prepare_setup(&Setup {
+        id: "check-text-stamped",
+        cli: STAMPED,
+        files: PLAIN,
+    });
+    for (label, text) in [
+        ("fresh", "pick a reviewer"),
+        ("case and spaces", "  Pick   A reviewer "),
+        ("other ask", "merge the synthetic branch"),
+    ] {
+        assert_same(
+            &stamped,
+            &check_text(text),
+            true,
+            &format!("{CHECK_TEXT} {label}"),
+        );
+    }
+    // A quote, a `#N` ref, a ticket key, a link or non-ASCII text leaves
+    // the match to Python.
+    for text in [
+        "pick 'a' reviewer",
+        "pick a reviewer for #12",
+        "pick a reviewer for AB-12",
+        "pick https://example.com/x",
+        "pick a reviewer\u{e9}",
+    ] {
+        assert!(!assert_same(&stamped, &check_text(text), false, text));
+    }
+    let closed = prepare_setup(&Setup {
+        id: "check-text-closed",
+        cli: CLOSED,
+        files: PLAIN,
+    });
+    assert_same(
+        &closed,
+        &check_text("pick a reviewer"),
+        true,
+        "closed today",
+    );
+    for (label, files) in [
+        ("boundary", stamped_day!("2026-11-20T08:45:00+00:00")),
+        ("stale", stamped_day!("2026-11-20T08:44:59+00:00")),
+        ("micros", stamped_day!("2026-11-20T08:59:00.500000+00:00")),
+        ("future", stamped_day!("2026-11-20T09:00:01+00:00")),
+        ("empty stamp", stamped_day!("")),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "check-text-day",
+            cli: &[],
+            files,
+        });
+        let text = "pick a reviewer for the synthetic draft";
+        assert_same(&home, &check_text(text), true, label);
+        // Seven of eight words shared: the same ask.
+        let close = "please pick a reviewer for the synthetic draft";
+        assert_same(&home, &check_text(close), true, label);
+    }
+    let no_recheck = prepare_setup(&Setup {
+        id: "check-text-no-recheck",
+        cli: &[],
+        files: NO_RECHECK,
+    });
+    assert_same(
+        &no_recheck,
+        &check_text("pick a base branch"),
+        true,
+        "no recheck",
+    );
+}

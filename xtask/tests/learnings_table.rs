@@ -265,3 +265,13 @@ fn a_planted_script_change_is_caught() {
         "the differential accepted a planted defect"
     );
 }
+
+#[test]
+fn unicode_decimal_dates_fail_as_dates_not_as_slugs() {
+    let dir = repo();
+    learning(dir.path(), "２０２６-01-01-title.md", GOOD);
+    learning(dir.path(), "2026-٠١-01-title.md", GOOD);
+    let out = same(dir.path());
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(text(&out).matches("is not a date").count(), 2);
+}
