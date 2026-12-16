@@ -7,7 +7,12 @@ on hosted runners, and a pull request merges when those checks are green
 ([`docs/ci.md`](docs/ci.md)). You do not need a full local gate.
 To work on the move to Rust, read [`docs/rust-migration.md`](docs/rust-migration.md) first.
 
-### Native open work report (#303)
+## Native open work report (#303)
+
+Run `cargo run -p careerbrew-xtask --bin open-work` at the root to
+list local changes, branches and open PRs. It fetches origin and leaves
+branches intact. A likely match still appears for review. A matching
+`archive/<branch>` tag hides a tip until the branch changes.
 
 - **Hypothesis**: The Rust report will preserve unfinished branches and PRs while recognizing archived tips, patch-equivalent changes and likely landed work. The metric is agreement with the current scripts.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test open_work` on temporary Git histories and a fake GitHub CLI comparing exact output and status for uncommitted, archived, landed, reverted and unpushed changes plus open drafts.

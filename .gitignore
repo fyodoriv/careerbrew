@@ -201,6 +201,7 @@ __pycache__/
 !/xtask/src/rust07.rs
 !/xtask/src/rust08.rs
 !/xtask/src/rust09.rs
+!/xtask/src/bin/open-work.rs
 !/xtask/src/rust10.rs
 !/xtask/src/rust11.rs
 !/xtask/src/rust12.rs
@@ -243,6 +244,7 @@ __pycache__/
 !/xtask/tests/rust08.rs
 !/xtask/tests/rust09.rs
 !/xtask/tests/rust10.rs
+!/xtask/tests/open_work.rs
 !/xtask/tests/rust11.rs
 !/xtask/tests/rust12.rs
 !/xtask/tests/rust25.rs
