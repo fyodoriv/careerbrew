@@ -121,3 +121,8 @@ you corrected. `retire` marks a stale proof: it stays in the store, and the list
 
 Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `src/careerbrew/work/claim_audit.py`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
+
+The Rust integration test reads only the three pinned files in
+`tests/fixtures/claims/`. It compares all 84 derived attempts, four
+preservation records and the unsupported surface against the Python oracle.
+Planted observations test integrity only. They never establish a baseline.
