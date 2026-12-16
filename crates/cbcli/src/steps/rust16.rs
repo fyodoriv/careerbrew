@@ -19,18 +19,20 @@
 //! goal, evidence, feed or result file (see `planner_home`).
 //!
 //! Each handler calls the `careerbrew_workexec` / `careerbrew_workday`
-//! component and prints what `cli.py` prints. It refuses (exit 64, Python
-//! runs it) before any write when:
+//! component and prints what `cli.py` prints, with each `say` text redacted
+//! as Python does it (`Said`). It refuses (exit 64, Python runs it) before
+//! any write when:
 //! - Python's `may_show_business()` could be true where the output depends
-//!   on it (stdout is a terminal, or a plugin lock exists), or
-//!   `privacy.redact` would read an input,
+//!   on it (stdout is a terminal), or a plugin lock exists,
+//! - the redaction terms cannot be read, or a reader's `say` texts are not
+//!   known and redact differently as one piece,
 //! - the clock or time zone is a form the components would read
 //!   differently from `calendar.now()` (see `pin_clock`),
 //! - a stored value has a type Python would treat differently, or
 //! - a component returns an error Python does not print as `error: ...`.
 //!
 //! The helpers marked `pub(crate)` are shared with `rust17`.
-use super::Ctx;
+use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
 use std::path::Path;
@@ -70,41 +72,83 @@ pub const STEP: super::Step = super::Step {
 };
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
+///
+/// Each `say` text is redacted as Python does it. The terms are read first,
+/// so that this refusal comes before any write.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
+    // `may_show_business()` and `plugins.installed()` read a plugin lock.
+    if ctx.plugins_present() {
+        return None;
+    }
+    let terms = ctx.say_terms()?;
+    let json = args.flag("json");
+    // One `say` text: a note after a write, or an `error:` line.
+    let one = |outcome: Outcome| super::said(outcome, &terms, Said::One);
     match name {
-        "day.wrap" => wrap(args, ctx),
-        "day.question.list" => logged("day.question", question_list(args, ctx)?, ctx, started),
-        "day.question.close" => logged("day.question", question_close(args, ctx)?, ctx, started),
-        "day.loop" => day_loop(args, ctx),
-        "day.history" => history(args, ctx),
+        "day.wrap" => printed(wrap(args, ctx)?, &terms, json, Said::One),
+        "day.question.list" => logged(
+            "day.question",
+            printed(question_list(args, ctx)?, &terms, json, Said::Unknown)?,
+            ctx,
+            started,
+        ),
+        "day.question.close" => logged(
+            "day.question",
+            one(question_close(args, ctx)?)?,
+            ctx,
+            started,
+        ),
+        "day.loop" => day_loop(args, ctx, &terms),
+        // Its two empty lock files are the ones Python makes, so a refusal
+        // after them changes nothing.
+        "day.history" => printed(history(args, ctx)?, &terms, json, Said::Unknown),
         "work.promise.done" => logged(
             "work.promise",
-            promise_close(args, ctx, "done")?,
+            one(promise_close(args, ctx, "done")?)?,
             ctx,
             started,
         ),
         "work.promise.dropped" => logged(
             "work.promise",
-            promise_close(args, ctx, "dropped")?,
+            one(promise_close(args, ctx, "dropped")?)?,
             ctx,
             started,
         ),
-        "work.promise.step" => logged("work.promise", promise_step(args, ctx)?, ctx, started),
-        "work.promise.scan" => logged("work.promise", promise_scan(ctx)?, ctx, started),
-        "work.promise.add" => logged("work.promise", promise_add(args, ctx)?, ctx, started),
-        "day.accept" => inbox_accept(args, ctx),
-        "day.dismiss" => inbox_dismiss(args, ctx),
-        "day.answer" => inbox_answer(args, ctx),
-        "day.reopen" => inbox_reopen(args, ctx),
-        "day.suggest" => inbox_suggest(args, ctx),
-        "day.suggestions" => inbox_suggestions(args, ctx),
-        "day.accept-all" | "day.dismiss-all" => inbox_group(args, ctx),
-        "day.handoff" => handoff(args, ctx),
-        "day.next" => day_next(ctx),
-        "day.plan" => day_plan(args, ctx, started),
+        "work.promise.step" => logged("work.promise", one(promise_step(args, ctx)?)?, ctx, started),
+        "work.promise.scan" => logged("work.promise", one(promise_scan(ctx)?)?, ctx, started),
+        "work.promise.add" => logged("work.promise", one(promise_add(args, ctx)?)?, ctx, started),
+        "day.accept" => one(inbox_accept(args, ctx)?),
+        "day.dismiss" => one(inbox_dismiss(args, ctx)?),
+        "day.answer" => one(inbox_answer(args, ctx)?),
+        "day.reopen" => one(inbox_reopen(args, ctx)?),
+        "day.suggest" => one(inbox_suggest(args, ctx)?),
+        "day.suggestions" => super::said(inbox_suggestions(args, ctx)?, &terms, Said::Unknown),
+        "day.accept-all" | "day.dismiss-all" => one(inbox_group(args, ctx)?),
+        "day.handoff" => handoff(args, ctx, &terms),
+        // Each step line is one `say` text.
+        "day.next" => super::said(day_next(ctx)?, &terms, Said::Lines),
+        "day.plan" => super::said(day_plan(args, ctx, started)?, &terms, Said::Lines),
         _ => None,
     }
+}
+
+/// An outcome as Python prints it: an `error:` line (exit 2) is one `say`
+/// text, a `--json` text is a plain `print`, and any other text has the
+/// form `how`.
+pub(crate) fn printed(
+    outcome: Outcome,
+    terms: &[String],
+    json: bool,
+    how: Said,
+) -> Option<Outcome> {
+    if outcome.code == 2 {
+        return super::said(outcome, terms, Said::One);
+    }
+    if json {
+        return Some(outcome);
+    }
+    super::said(outcome, terms, how)
 }
 
 /// Appends the `cli.run` row under Python's command name and turns off the
@@ -399,10 +443,6 @@ fn wrap(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if at.is_some() && hold {
         return None;
     }
-    // The lines hold no business text, but `say` redacts them.
-    if ctx.redact_inputs_present() {
-        return None;
-    }
     let root = ctx.root.as_path();
     let settings = pin_clock(root)?;
     check_wrap_clock(root, &settings, at.is_some() || hold)?;
@@ -557,7 +597,7 @@ fn public_json(q: &Value, out: &mut String) -> Option<()> {
 }
 
 fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.flag("all") || !business_hidden(ctx) {
+    if args.flag("all") || ctx.terminal() {
         return None;
     }
     let root = ctx.root.as_path();
@@ -598,7 +638,7 @@ fn question_close(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if args.flag("already_done") {
         return None;
     }
-    if !business_hidden(ctx) {
+    if ctx.terminal() {
         return None;
     }
     let ident = args.text("id")?;
@@ -802,21 +842,20 @@ fn loop_line(lp: &Canon) -> String {
     )
 }
 
-fn day_loop(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() {
-        return None;
-    }
+fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let settings = pin_clock(root)?;
-    match args.text("action")? {
-        "status" => loop_status(args, root),
-        "add" => loop_add(args, root),
-        "stop" => loop_stop(args, root),
-        "end" => loop_end(args, root, &settings),
-        "pass" => busy_pass(args, root),
-        "catch-up" => current_catchup(args, root, &settings),
-        _ => None,
-    }
+    let (outcome, how) = match args.text("action")? {
+        "status" => (loop_status(args, root)?, Said::Unknown),
+        "add" => (loop_add(args, root)?, Said::One),
+        "stop" => (loop_stop(args, root)?, Said::One),
+        // Redacted inside: it prints more than one text after its write.
+        "end" => return loop_end(args, root, &settings, terms),
+        "pass" => (busy_pass(args, root)?, Said::One),
+        "catch-up" => (current_catchup(args, root, &settings)?, Said::One),
+        _ => return None,
+    };
+    printed(outcome, terms, args.flag("json"), how)
 }
 
 fn busy_pass(args: &Parsed, root: &Path) -> Option<Outcome> {
@@ -856,7 +895,7 @@ fn current_catchup(args: &Parsed, root: &Path, settings: &Value) -> Option<Outco
     Some(out(format!("{line}\n"), 0))
 }
 
-fn loop_end(args: &Parsed, root: &Path, settings: &Value) -> Option<Outcome> {
+fn loop_end(args: &Parsed, root: &Path, settings: &Value, terms: &[String]) -> Option<Outcome> {
     use careerbrew_sessions::sessions;
     use careerbrew_workexec::watch;
     if let Some(days) = settings.get("agent_keep_days") {
@@ -882,7 +921,10 @@ fn loop_end(args: &Parsed, root: &Path, settings: &Value) -> Option<Outcome> {
     let result = match watch::end_loops_checked(root, validate) {
         Ok(value) => value,
         Err(e) if matches!(e.class, "NotPorted" | "SessionError") => return None,
-        Err(_) => return Some(fail("could not finish loop shutdown", "US-103")),
+        Err(_) => {
+            let failed = fail("could not finish loop shutdown", "US-103");
+            return super::said(failed, terms, Said::One);
+        }
     };
     let stopped = result["stopped"].as_array().expect("stopped loops");
     let running = result["running"].as_array().expect("running loops");
@@ -910,7 +952,7 @@ fn loop_end(args: &Parsed, root: &Path, settings: &Value) -> Option<Outcome> {
     } else {
         for lp in stopped {
             let line = loop_line(&careerbrew_setup::value::to_canon(lp));
-            stdout.push_str(&format!("  stopped {line}\n"));
+            stdout.push_str(&super::say_text(&format!("  stopped {line}"), terms));
         }
         for lp in running {
             let line = loop_line(&careerbrew_setup::value::to_canon(lp));
@@ -920,13 +962,15 @@ fn loop_end(args: &Parsed, root: &Path, settings: &Value) -> Option<Outcome> {
             } else {
                 format!("stop it with its own tool, then careerbrew day loop stop --id {id}")
             };
-            stdout.push_str(&format!("  still running {line}: {fix}\n"));
+            let text = format!("  still running {line}: {fix}");
+            stdout.push_str(&super::say_text(&text, terms));
         }
-        stdout.push_str(&format!(
-            "end of day: {} stopped, {} loop(s) running\n",
+        let text = format!(
+            "end of day: {} stopped, {} loop(s) running",
             stopped.len(),
             running.len()
-        ));
+        );
+        stdout.push_str(&super::say_text(&text, terms));
     }
     Some(out(stdout, i32::from(!running.is_empty())))
 }
@@ -1132,7 +1176,8 @@ fn loop_stop(args: &Parsed, root: &Path) -> Option<Outcome> {
 
 /// True when every data-root file is one `day history` may meet here.
 /// With nothing else, Python's `plan.build()` declares only careerbrew's
-/// own step, raises nothing, and writes only two empty lock files.
+/// own step, raises nothing, and writes only two empty lock files. Python
+/// reads the profile and the terms file only to redact (`say`).
 fn history_home_ok(root: &Path, dir: &Path) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
@@ -1151,6 +1196,8 @@ fn history_home_ok(root: &Path, dir: &Path) -> Option<()> {
                 ".plaintext"
                     | "machine.yaml"
                     | "settings.yaml"
+                    | "profile.yaml"
+                    | "sensitive-terms.txt"
                     | "day/work-history.json"
                     | "day/.work-history.json.lock"
                     | "work/feed/.lock"
@@ -1217,7 +1264,7 @@ fn entry_seconds(entry: &Canon) -> Result<Option<i64>, ()> {
 type DayRow<'a> = (&'a str, usize, [i64; 3], i64);
 
 fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !business_hidden(ctx) {
+    if ctx.terminal() {
         return None;
     }
     let n_days = match args.get("days") {
@@ -1652,8 +1699,7 @@ struct PromiseFiles {
 }
 
 fn promise_files(ctx: &Ctx) -> Option<PromiseFiles> {
-    // The lines name the promise the caller typed; `say` redacts them.
-    if !business_hidden(ctx) {
+    if ctx.terminal() {
         return None;
     }
     let root = ctx.root.as_path();
@@ -1866,10 +1912,6 @@ fn promise_candidate(row: &Value) -> bool {
 /// could become a new promise would write a record with a random id, so
 /// that run goes to Python.
 fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
-    // The line holds only counts, but `say` redacts it.
-    if ctx.redact_inputs_present() {
-        return None;
-    }
     let root = ctx.root.as_path();
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
@@ -1915,10 +1957,6 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
 /// as `projects.new_record()` makes one. Other due forms (`20261123`, a
 /// week day) go to Python.
 fn promise_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // The error lines echo what the caller typed; `say` redacts them.
-    if ctx.redact_inputs_present() {
-        return None;
-    }
     let title = args.text("text")?;
     let due = args.text("due").unwrap_or("");
     let link = args.text("link").unwrap_or("");
@@ -2234,10 +2272,6 @@ fn inbox_decide(
     decide: impl FnOnce(&[Canon]) -> Option<Decided>,
 ) -> Option<Outcome> {
     let started = std::time::Instant::now();
-    // Every line echoes the id the caller typed; `say` redacts it.
-    if ctx.redact_inputs_present() {
-        return None;
-    }
     let root = ctx.root.as_path();
     pin_clock(root)?;
     let context = inbox_vault()?;
@@ -2370,9 +2404,6 @@ fn inbox_answer(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let id = args.text("id")?.to_owned();
     if fold(args.text("text")?).is_empty() {
         // Raised before the lock: no lock file.
-        if ctx.redact_inputs_present() {
-            return None;
-        }
         pin_clock(&ctx.root)?;
         return Some(super::rust14::cli_error(
             ctx,
@@ -2438,11 +2469,8 @@ fn inbox_reopen(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `day suggest` with no plugin installed (no `plugins.lock.json`, which
-/// `redact_inputs_present` also checks): Python raises before any write.
+/// `run` refuses): Python raises before any write.
 fn inbox_suggest(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() {
-        return None;
-    }
     let plugin = args.text("plugin")?;
     pin_clock(&ctx.root)?;
     Some(super::rust14::cli_error(
@@ -2481,9 +2509,6 @@ fn any_decision(root: &Path, items: &[Canon]) -> bool {
 /// `day suggestions [--plugin P]` when no stored decision (and no reset
 /// file) exists, so every plugin's weight is 1.0.
 fn inbox_suggestions(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() {
-        return None;
-    }
     let root = ctx.root.as_path();
     pin_clock(root)?;
     let context = inbox_vault()?;
@@ -2577,9 +2602,6 @@ fn inbox_suggestions(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// `day accept-all` / `dismiss-all <group>` when no proposal is open, so
 /// `inbox.view()` has no group: "no open group", exit 1, nothing written.
 fn inbox_group(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() {
-        return None;
-    }
     let group = args.text("group")?;
     let root = ctx.root.as_path();
     pin_clock(root)?;
@@ -2878,18 +2900,23 @@ fn with_live_promises(items: Vec<Canon>, promises: &[LivePromise]) -> Vec<Canon>
     out
 }
 
-fn handoff(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // Every line goes through `say` (redaction), and `show` hides text
-    // only when `may_show_business()` is false.
-    if !business_hidden(ctx) {
+fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    // `show` hides text only when `may_show_business()` is false.
+    if ctx.terminal() {
         return None;
     }
     let action = args.text("action")?;
     let section = args.text("section").unwrap_or("");
     match action {
-        "add" => handoff_add(args, ctx, section),
-        "done" => handoff_done(ctx, section),
-        "show" => handoff_show(args, ctx),
+        "add" => super::said(handoff_add(args, ctx, section)?, terms, Said::One),
+        "done" => super::said(handoff_done(ctx, section)?, terms, Said::One),
+        // A reader: its lines are redacted in the guarded form.
+        "show" => printed(
+            handoff_show(args, ctx)?,
+            terms,
+            args.flag("json"),
+            Said::Unknown,
+        ),
         _ => None,
     }
 }
@@ -3174,7 +3201,8 @@ fn handoff_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// outlook connector in `work/sources.yaml` or `work/connectors.yaml`, a
 /// plugin), no task, project, goal, evidence or metric, and no plan of the
 /// day before, so it places nothing and its calibration is 1.0; and
-/// `next_step` finds no meeting, stale source, result or open ask.
+/// `next_step` finds no meeting, stale source, result or open ask. Python
+/// reads the profile and the terms file only to redact (`say`).
 fn planner_home(root: &Path, dir: &Path, plan: &str) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
@@ -3190,6 +3218,8 @@ fn planner_home(root: &Path, dir: &Path, plan: &str) -> Option<()> {
         let known = rel.starts_with("logs/")
             || rel == ".plaintext"
             || rel == "settings.yaml"
+            || rel == "profile.yaml"
+            || rel == "sensitive-terms.txt"
             || rel == plan;
         if !known {
             return None;
@@ -3225,10 +3255,6 @@ fn hhmm_seconds(text: &str) -> i64 {
 /// clock pin that `pin_clock` accepts, a plaintext data
 /// folder, and only settings the planner reads the same way.
 fn plan_ctx(ctx: &Ctx) -> Option<PlanCtx> {
-    // `say` redacts every line; `may_show_business` reads a plugin lock.
-    if ctx.redact_inputs_present() {
-        return None;
-    }
     let root = ctx.root.as_path();
     // An aware pin keeps its own offset, which `_at` does not use.
     if let Ok(pin) = std::env::var("CAREERBREW_NOW") {

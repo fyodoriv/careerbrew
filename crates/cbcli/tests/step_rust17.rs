@@ -142,7 +142,9 @@ const PROMISE_DATE: Setup = Setup {
 const REDACTION: Setup = Setup {
     id: "redaction-input",
     cli: &[],
-    files: &[("profile.yaml", "name: Synthetic Person\n")],
+    // A profile that is not a map stops Python's `say`: the native side
+    // must refuse, and the console script then gives Python's result.
+    files: &[("profile.yaml", "- one\n- two\n")],
 };
 
 fn refuses(home: &Home, args: &[&str], label: &str) {
@@ -1456,4 +1458,63 @@ fn a_different_learn_home_gives_a_different_observation() {
     assert_eq!(got.code, Some(0));
     assert_ne!(got.stdout, want.stdout);
     assert_ne!(got.files, want.files);
+}
+
+/// Terms these commands print.
+const SAY_HOME: Setup = Setup {
+    id: "say-terms",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        (
+            "sensitive-terms.txt",
+            "wrap up\npromise\nhandoff\nloop\nquestions\nresults\nplan for\nsynthetic\nnothing fits\nhistory\nsuggestion\ngroup\ntour\nalpha\nno open\ndraft\nstaged\ntitles hidden\nrecorded\n",
+        ),
+    ],
+};
+
+/// Every command prints through `say`: with terms to redact, the native
+/// lines are Python's lines. A `--json` text printed with `print` stays as
+/// it is.
+#[test]
+fn lines_are_redacted_as_say_does() {
+    strict(NOW);
+    let home = prepare_setup(&SAY_HOME);
+    let native = |args: &[&str]| observe(&home, args, &Side::Native).stdout;
+    let cases: [(&[&str], &str); 7] = [
+        (
+            &["day", "results"],
+            "[REDACTED] of 2026-11-20: 0 item(s): none\n",
+        ),
+        (
+            &["day", "results", "--show"],
+            "[REDACTED] of 2026-11-20: 0 item(s): none\n[REDACTED]: stdout is not a terminal and no plugin policy allows agents to read business data\n",
+        ),
+        (&["work", "promise", "list"], "[REDACTED]s: none open\n"),
+        (
+            &["work", "promise", "outcomes"],
+            "PM [REDACTED] outcomes: 0\n",
+        ),
+        (
+            &["work", "promise", "accept", "pm-synthetic"],
+            "PM [REDACTED] acceptance needs owner confirmation\n",
+        ),
+        // The `error:` line of `cli.main` is one `say` text too.
+        (
+            &["learn", "replay", "check", "alpha", "7"],
+            "error: 'no replay task #7 in [REDACTED]; start it with `careerbrew learn replay start [REDACTED] 7`'\n",
+        ),
+        // Two `say` texts after the write: each one is redacted inside.
+        (
+            LEARN_START,
+            "[REDACTED]: 1 source(s) [REDACTED]; changed: file:readme; unchanged: 0\nnext: write notes (careerbrew learn note [REDACTED] <section>/<note>.md --set FILE), then careerbrew learn concepts [REDACTED] FILE\n",
+        ),
+    ];
+    for (args, line) in cases {
+        assert!(assert_same(&home, args, true, "say-terms"), "{args:?}");
+        assert_eq!(native(args), line, "{args:?}");
+    }
+    let json = ["work", "promise", "list", "--json"];
+    assert!(assert_same(&home, &json, true, "say-terms json"));
+    assert!(!native(&json).contains("[REDACTED]"));
 }
