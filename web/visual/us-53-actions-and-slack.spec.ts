@@ -35,6 +35,15 @@ test("US-53: project quiet form", async ({ page }) => {
   await shot(page.locator("main .split"), "project-quiet-form");
 });
 
+test("US-53: a list field with one input per item", async ({ page }) => {
+  await open(page, "actions/day.question.add");
+  const form = page.getByRole("form", { name: "Run day.question.add" });
+  await form.getByRole("button", { name: "Add option" }).click();
+  await form.getByLabel("option 1", { exact: true }).fill("Ship today");
+  await form.getByLabel("option 2", { exact: true }).fill("Wait, then review");
+  await shot(region(page, "day.question.add"), "question-options-form");
+});
+
 test("US-53: the PM update with Send to Slack", async ({ page }) => {
   await patch<{ pm: object }>(page, "**/api/daylog", (d) => ({ ...d, pm: { ...d.pm, to: "#team-updates", via: "slack" } }));
   await open(page, "today");

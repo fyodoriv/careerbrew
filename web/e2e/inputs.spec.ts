@@ -762,6 +762,50 @@ test("Actions: generated fields of every kind reach the command: text, list, num
   expect((await action(page, "approvals.list", {})).output).toMatch(new RegExp(`${id}.*rejected`));
 });
 
+test("Actions: list fields keep typed text until Run, and per-item rows send literal values (#843)", async ({ page }) => {
+  await go(page, "Actions");
+  const pick = async (name: string) => {
+    await page.getByLabel("Filter actions").fill(name);
+    await page.getByRole("button", { name, exact: true }).click();
+    return page.getByRole("form", { name: `Run ${name}` });
+  };
+  const run = async (form: ReturnType<Page["getByRole"]>) => {
+    await form.getByRole("button", { name: "Run" }).click();
+    const result = form.getByLabel("Result");
+    await expect(result).toContainText("exit 0");
+    return { argv: await result.locator("code").innerText(), output: await result.locator("pre").innerText() };
+  };
+  const linksOf = async (title: string) =>
+    (await get<{ tasks: { title: string; links: { label: string; url: string }[] }[] }>(page, "/api/work")).tasks.find((t) => t.title === title)?.links;
+
+  // Key-by-key typing keeps spaces and the trailing comma until Run splits the list.
+  let form = await pick("work.task");
+  await form.getByLabel("title", { exact: true }).fill("Typed list links");
+  await form.getByLabel("hours", { exact: true }).fill("1");
+  await form.getByLabel("link", { exact: true }).pressSequentially("Ship today, Wait");
+  await expect(form.getByLabel("link", { exact: true })).toHaveValue("Ship today, Wait");
+  let r = await run(form);
+  expect(r.argv).toBe("careerbrew work task --hours=1 --link=Ship today --link=Wait -- Typed list links");
+  expect((await linksOf("Typed list links"))?.map((l) => l.url)).toEqual(["Ship today", "Wait"]);
+
+  // One input per item sends a comma inside an item literally, and rows can be added and removed.
+  await pick("config.set");
+  form = await pick("work.task");
+  await form.getByLabel("title", { exact: true }).fill("Row list links");
+  await form.getByLabel("hours", { exact: true }).fill("1");
+  await form.getByRole("button", { name: "Add link" }).click();
+  await form.getByLabel("link 1", { exact: true }).pressSequentially("Spec, v2=https://example.com/spec");
+  await form.getByLabel("link 2", { exact: true }).fill("https://example.com/checkout");
+  await form.getByRole("button", { name: "Add link" }).click();
+  await form.getByLabel("link 3", { exact: true }).fill("https://example.com/dropped");
+  await form.getByRole("button", { name: "Remove link 3" }).click();
+  await expect(form.getByLabel("link 3", { exact: true })).toHaveCount(0);
+  r = await run(form);
+  expect(r.argv).toBe("careerbrew work task --hours=1 --link=Spec, v2=https://example.com/spec --link=https://example.com/checkout -- Row list links");
+  expect((await linksOf("Row list links"))?.map((l) => l.url)).toEqual(["https://example.com/spec", "https://example.com/checkout"]);
+  expect((await linksOf("Row list links"))?.[0].label).toBe("Spec, v2");
+});
+
 test("Today: impact notes follow the saved PM lines and reset with the draft", async ({ page }, info) => {
   const { day, draft } = await freshDraft(page);
   const original = (await get<{ pm: { why: { label: string }[] } }>(page, "/api/daylog")).pm.why.map((row) => row.label);
