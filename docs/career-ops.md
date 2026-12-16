@@ -125,6 +125,8 @@ Code: `career_ops._score`. Tests: `tests/unit/test_career_ops.py`,
 
 Install Git and Node (which includes npm) before running `careerbrew ops install`.
 Allow a few minutes to download career-ops, its npm packages and Chromium.
+In the web Actions view, open the `ops.install` result to see Git and npm
+output. If a step fails, look just above its exit code for the cause.
 
 To find a prompt in a supported language, run `careerbrew ops mode <code>`.
 For example, `careerbrew ops mode de` lists German prompt paths, including

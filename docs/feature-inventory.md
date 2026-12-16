@@ -107,7 +107,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Job search · Rank 5.** Job hunt, `careerbrew ops run scan`, `careerbrew jobs levels`, `careerbrew jobs choose`. [Workflow guide](career-ops.md).
 
-**Setup (2/5)** — Personal role, career-ops setup and any required source sign-ins.
+**Setup (2/5)** — Personal role, career-ops setup and any required source sign-ins. The `ops.install` result shows Git and npm diagnostics.
 
 - **Actions** — `jobs.choose`, `jobs.unchoose`, `jobs.levels`, `ops.coverage`, `ops.install`, `ops.mode`, `ops.run`, `ops.status`
 - **Web views** — `jobs`
