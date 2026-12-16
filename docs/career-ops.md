@@ -403,8 +403,11 @@ uv run careerbrew ops run liveness --no-fallback --no-record --file <data root>/
 - The pin may be a commit ahead of its tag, when an upstream fix lands before
   the next release (2026-12-09: `cd3a80d7`, PR #6557, the US-only location fix
   on top of `career-ops-v1.41.0`; 2026-12-14: `1c5d53d7`, PR 9104,
-  `reconcile --refilter`, with the same 161 features). `careerbrew ops install` fetches the exact
-  commit, so clone with `git fetch --depth 1 origin <commit>` in that case.
+  `reconcile --refilter`). The tag alone has 159 features. The pinned commit
+  has 161, including `attach-pdf` and `plan-ics`. Checking the tag alone
+  reports both scripts as stale (#925). To reproduce the installed version,
+  run `git fetch --depth 1 origin <commit>` and `git checkout --detach FETCH_HEAD`
+  in the clone before you refresh the lock.
 - Never write a careerbrew copy of a career-ops feature. Report a gap upstream
   (`report-upstream` skill) or mark it `skip` with a why.
 
