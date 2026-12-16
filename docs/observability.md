@@ -267,3 +267,19 @@ Each week (`RECURRING.md`), run `scripts/metrics.sh`. If a step got slower or
 the gate is over its budget, file a task to make it faster.
 
 - **Gate budget**: `scripts/check.sh` finishes in under 120 seconds on this machine.
+
+### Native timing and proof reports (#303)
+
+- **Hypothesis**: Rust can reproduce the timing table and README proof block while preserving all text outside the markers. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test proof_report` on synthetic step logs with empty, failed, cached, tied and slow runs, the committed proof data, synthetic field totals, missing fields and marker drift (exact output, exit status and README bytes).
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/metrics.sh` and `scripts/proof.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
+From the repo root run `cargo xtask metrics` to summarize step timings.
+`cargo xtask proof check` verifies the required metric fields and the
+README proof block. `cargo xtask proof render` updates that block using
+the existing proof JSON. Neither command collects fresh measurements.

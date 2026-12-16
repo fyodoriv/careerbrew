@@ -148,6 +148,7 @@ fn parse_pinned(value: &str, zone: chrono_tz::Tz) -> Result<DateTime<FixedOffset
     }
     let naive = chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%.f")
         .or_else(|_| chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%d %H:%M:%S%.f"))
+        .or_else(|_| chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M"))
         .map_err(|_| TutorError::value("invalid CAREERBREW_NOW"))?;
     let local = zone
         .from_local_datetime(&naive)

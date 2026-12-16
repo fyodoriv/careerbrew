@@ -1,0 +1,2 @@
+xtask/src/bin/stage-launcher.rs,keep-native,rust-00,Stage minimal POSIX bootstrap for where and exec of the supplied CLI
+xtask/tests/stage_launcher.rs,keep-native,rust-00,Launcher parity in synthetic checkouts

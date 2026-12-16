@@ -16,7 +16,7 @@ on:
         type: string
         required: true
       rust_group:
-        description: Linux Rust package group (empty runs the full workspace)
+        description: Rust test group (empty runs the full workspace)
         type: string
         default: ""
       shard:

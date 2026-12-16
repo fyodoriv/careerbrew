@@ -81,6 +81,8 @@ use std::path::{Path, PathBuf};
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust24.rs`.
 pub const COMMANDS: &[&str] = &[
+    "work.project.deactivate",
+    "work.project.activate",
     "time.baseline",
     "checklist",
     "work.project.list",
@@ -127,6 +129,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     match name {
+        "work.project.deactivate" => project_status(args, ctx, true),
+        "work.project.activate" => project_status(args, ctx, false),
         "time.baseline" => time_baseline(args, ctx),
         "checklist" => checklist(ctx),
         "work.project.list" => project_list(args, ctx),
@@ -769,6 +773,14 @@ enum Change {
 /// refusal leaves the folder alone), then take the lock, decide again from
 /// the records read under it, and save only when both agree.
 fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<Outcome> {
+    project_write_checked(ctx, false, plan)
+}
+
+fn project_write_checked(
+    ctx: &Ctx,
+    sealed_supported: bool,
+    plan: impl Fn(&Store) -> Option<Change>,
+) -> Option<Outcome> {
     let vault = vault_context()?;
     let store = vault.store();
     if !(ctx.root.join("work").is_dir() || absent(&ctx.root.join("work"))) {
@@ -777,8 +789,8 @@ fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<O
     let first = plan(&store)?;
     match &first {
         Change::Error(message) if !printable(message) => return None,
-        // A sealed write differs on every run; leave it to Python.
-        Change::Save { .. } if store.encryption_enabled() => return None,
+        // Require a sealed-home parity case before enabling sealed writes.
+        Change::Save { .. } if !sealed_supported && store.encryption_enabled() => return None,
         _ => {}
     }
     let file = ctx.root.join("work").join("projects.yaml");
@@ -801,6 +813,87 @@ fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<O
             said(out, 0)
         }
     }
+}
+
+/// The project-only forms of projects.archive. Prep readiness stays in Python.
+fn project_status(args: &Parsed, ctx: &Ctx, inactive: bool) -> Option<Outcome> {
+    let name = printable_name(args)?;
+    let reason = if inactive {
+        args.text("reason")?.trim()
+    } else {
+        ""
+    };
+    if reason.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
+        return None;
+    }
+    super::rust16::pin_clock(&ctx.root)?;
+    let stamp = careerbrew_teacher::now_local(&ctx.root)
+        .to_utc()
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+    project_write_checked(ctx, true, |store| {
+        let mut every = load_projects(store, &ctx.root)?;
+        if let Some(message) = unknown_text(&every, name)? {
+            return Some(Change::Error(message));
+        }
+        let record = record_mut(&mut every, name)?;
+        match shown_text(record, "kind")?.as_str() {
+            "promise" => {
+                return Some(Change::Error(
+                    "use the promise commands to change a commitment".into(),
+                ))
+            }
+            "prep" => return None,
+            _ => {}
+        }
+        if inactive
+            && (reason.is_empty()
+                || reason.chars().count() > 500
+                || reason.contains(['\n', '\r', '\x0b', '\x0c', '\u{85}', '\u{2028}', '\u{2029}']))
+        {
+            return Some(Change::Error(
+                "give a one-line reason of 1 to 500 characters".into(),
+            ));
+        }
+        // Older records only have archived_at and created_at. A repeated
+        // request keeps the original date, even if the reason changed.
+        let archived = shown_text(record, "archived_at")?;
+        let previous = if archived.is_empty() {
+            state_text(record, "status", "active")?
+        } else {
+            "inactive".into()
+        };
+        let (status, action) = if inactive {
+            ("inactive", "archive")
+        } else {
+            ("active", "unarchive")
+        };
+        let mut since = String::new();
+        if previous == status {
+            let fallback = if archived.is_empty() {
+                shown_text(record, "created_at")?
+            } else {
+                archived.clone()
+            };
+            since = state_text(record, "status_since", &fallback)?;
+        }
+        if since.is_empty() {
+            since = stamp.clone();
+        }
+        since.truncate(10);
+        if !inactive {
+            pop(record, "archived_at");
+        } else if archived.is_empty() {
+            put(record, "archived_at", Canon::Str(stamp.clone()));
+        }
+        put(record, "status", Canon::Str(status.into()));
+        put(record, "status_reason", Canon::Str(reason.into()));
+        put(record, "status_since", Canon::Str(since));
+        Some(Change::Save {
+            yaml: save_yaml(&every)?,
+            out: format!("{name} is now {status}\n"),
+            event: Some(vec![("action", quoted(action)), ("status", quoted("ok"))]),
+        })
+    })
 }
 
 /// `store.write_yaml(path(), {"projects": projects})`.
@@ -1319,7 +1412,7 @@ fn explain_scaffold(ctx: &Ctx, name: &str, short: bool, deep: bool) -> Option<Ou
         }
     }
     task_ids(&store, &ctx.root)?;
-    // A sealed write differs on every run; leave it to Python.
+    // Require a sealed-home parity case before enabling sealed writes.
     if store.encryption_enabled() {
         return None;
     }
@@ -1443,7 +1536,7 @@ fn time_baseline(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         SetPlan::Raised(..) => return None,
         SetPlan::Write(..) => {}
     }
-    // A sealed write differs on every run; leave it to Python.
+    // Require a sealed-home parity case before enabling sealed writes.
     if store.encryption_enabled() {
         return None;
     }

@@ -293,7 +293,10 @@ impl From<(u16, Vec<u8>)> for Reply {
     }
 }
 
+type Responder = Box<dyn Fn(&Seen) -> Reply + Send>;
+
 struct Shared {
+    responder: Option<Responder>,
     replies: Vec<Reply>,
     seen: Vec<Seen>,
     stop: bool,
@@ -358,17 +361,22 @@ fn serve_one<S: Read + Write>(stream: &mut S, port: u16, shared: &Arc<Mutex<Shar
     let path = request_line.next().unwrap_or("").to_owned();
     let reply = {
         let mut state = shared.lock().expect("fixture lock");
-        state.seen.push(Seen {
+        let request = Seen {
             method,
             path,
             authorization: header("authorization"),
             content_type: header("content-type"),
             body: serde_json::from_slice(&body).ok(),
-        });
-        if state.replies.is_empty() {
-            Reply::Json(500, b"{}".to_vec())
+        };
+        if let Some(reply) = &state.responder {
+            reply(&request)
         } else {
-            state.replies.remove(0)
+            state.seen.push(request);
+            if state.replies.is_empty() {
+                Reply::Json(500, b"{}".to_vec())
+            } else {
+                state.replies.remove(0)
+            }
         }
     };
     let bytes = match reply {
@@ -411,7 +419,7 @@ fn server_config(certificate: &Path, key: &Path) -> std::io::Result<Arc<rustls::
 
 impl Fixture {
     pub fn start<R: Into<Reply>>(replies: Vec<R>) -> std::io::Result<Self> {
-        Self::launch(replies, None)
+        Self::launch(replies, None, None)
     }
 
     /// The same server behind TLS with a PEM certificate and key.
@@ -420,16 +428,23 @@ impl Fixture {
         certificate: &Path,
         key: &Path,
     ) -> std::io::Result<Self> {
-        Self::launch(replies, Some(server_config(certificate, key)?))
+        Self::launch(replies, Some(server_config(certificate, key)?), None)
+    }
+
+    /// Answer requests on demand without retaining prompts or credentials.
+    pub fn respond(handler: impl Fn(&Seen) -> Reply + Send + 'static) -> std::io::Result<Self> {
+        Self::launch(Vec::<Reply>::new(), None, Some(Box::new(handler)))
     }
 
     fn launch<R: Into<Reply>>(
         replies: Vec<R>,
         tls: Option<Arc<rustls::ServerConfig>>,
+        responder: Option<Responder>,
     ) -> std::io::Result<Self> {
         let listener = TcpListener::bind(("127.0.0.1", 0))?;
         let port = listener.local_addr()?.port();
         let shared = Arc::new(Mutex::new(Shared {
+            responder,
             replies: replies.into_iter().map(Into::into).collect(),
             seen: Vec::new(),
             stop: false,
