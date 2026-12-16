@@ -2032,7 +2032,7 @@ installs. Python still verifies signatures and installs signed releases.
   promises, lost owner edits, or false ticket matches on `UTF-8` or `ISO-8601`.
 - **Component pre-registration (2026-11-23):** source revision
   `6c40ef57b8a0d84c3f3ccc4f6a86f180314b224e`; Python oracle
-  `tests/oracles/rust09.py`; native assertion `tests/unit/test_rust09_component.py`;
+  `tests/oracles/rust09.py`; native assertion `xtask/tests/component_parity.rs`;
   fixtures `tests/fixtures/projects/cutline.json` and `team-goals.csv`. The six
   cases are `project-lifecycle`, `readiness-gates`, `priorities-tickets`,
   `promise-lifecycle`, `lock-and-team` and `cli-handlers`. They cover the four
@@ -2176,7 +2176,7 @@ installs. Python still verifies signatures and installs signed releases.
   stale claims or conflicting target saves in 1,000 interleaved operations.
 - **Component pre-registration (2026-11-23):** source revision
   `bd890013004e533d2c3b769a117b96ca3fec8f5e`; Python oracle
-  `tests/oracles/rust10.py`; native assertion `tests/unit/test_rust10_component.py`.
+  `tests/oracles/rust10.py`; native assertion `xtask/tests/component_parity.rs`.
   The six cases are `session-lifecycle`, `claims-and-drafts`, `agent-activity`,
   `reply-fit`, `prior-selection` and `cli-handlers`. They cover scope/claim checks,
   full-scope delivery instructions, activity restart/quiet/expiry, clear-save-
@@ -2401,7 +2401,7 @@ installs. Python still verifies signatures and installs signed releases.
   0 new data exits; 0 repeated computation for unchanged inputs.
 - **Component pre-registration (2026-11-24):** Python oracle
   `tests/oracles/rust12.py`; native assertion
-  `tests/unit/test_rust12_component.py`. Six fixed synthetic cases cover source
+  `xtask/tests/component_parity.rs`. Six fixed synthetic cases cover source
   staging, concept validation, learning/scheduling, replay, tours and
   explainer/PRD CLI handlers. Exact typed results and semantic write maps are
   compared per phase. Only owned paths, generated keys, sealed-record bytes,
@@ -3947,6 +3947,30 @@ Corporate roles, redaction inputs and unsupported settings stay on Python.
 unexpected engine error ends the command with a generic error to avoid
 replaying the audio. Use `CAREERBREW_ROUTE_DRILL_SPEAK=python` for rollback.
 No Python route is retired.
+
+#### Component parity checks in Rust (#302, 2026-12-16)
+
+Ten component tests in `tests/unit` compared a Python oracle with a Rust
+component binary and checked values in the shared report. The Rust test
+`xtask/tests/component_parity.rs` now owns them for steps `rust-06` to
+`rust-13`, `rust-15` and `rust-18`. Its data file
+`xtask/tests/fixtures/component-parity.json` holds 686 value checks, one row
+per original assertion, plus the environment and the leak markers of each step.
+The Python oracles stay: the parity run still needs them until `rust-28`.
+
+- **Hypothesis**: The Rust test keeps every assertion of the ten modules, so
+  deleting them loses no check. Tracked Python files fall from 614 to 604.
+- **Measurement**: `git ls-files '*.py' | wc -l`; the hosted `cargo test` run
+  of `component_parity` (11 tests); the count of assert statements per module
+  against the rows made from them; each row checked on the real oracle output
+  before the push.
+- **Success**: 11 of 11 tests pass on hosted CI; 635 of 635 assert statements
+  have a row or a harness step; 686 of 686 rows hold on the oracle output; the
+  count is 604.
+- **Pivot**: 1 assertion without a row, or 1 row that fails on the oracle
+  output, keeps its Python module in the tree.
+- **Anchor**: McKeeman (1998),
+  [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 #### Parity gaps outside the component cases (#299, 2026-12-15)
 
@@ -6444,7 +6468,7 @@ The table records the original assignments. The lists below track retirements.
 - `tests/fixtures/plugin-acme/ladders/` (1): `acme-eng.yaml`
 - CLI handlers it ports out of `cli.py` (11): `cmd_connectors_list`, `cmd_init`, `cmd_machine_set`, `cmd_machine_show`, `cmd_machine_split_plugin_evidence`, `cmd_pair_init`, `cmd_plugin_add`, `cmd_plugin_list`, `cmd_plugin_refresh`, `cmd_plugin_remove`, `cmd_plugin_verify`
 - Assertions it ports (9 test files, the files themselves are listed under `rust-27`): `test_data_show.py`, `test_gate_corporate.py`, `test_issue_183.py`, `test_issue_422.py`, `test_issue_423_metadata_temp.py`, `test_mcp_fix.py`, `test_plugin_commands.py`, `test_second_user.py`, `test_vault_plugins.py`
-- Native crate it adds (`keep-native` in the inventory): `crates/setup/` (`plugins.rs`, `machine.rs`, `oauth.rs`, `preflight.rs`, `cli.rs`, `synthetic.rs`, `value.rs`, `lib.rs` and `bin/setup-component.rs`), plus `tests/oracles/rust07.py`, `tests/unit/test_rust07_component.py`, `xtask/src/rust07.rs` and `xtask/tests/rust07.rs`.
+- Native crate it adds (`keep-native` in the inventory): `crates/setup/` (`plugins.rs`, `machine.rs`, `oauth.rs`, `preflight.rs`, `cli.rs`, `synthetic.rs`, `value.rs`, `lib.rs` and `bin/setup-component.rs`), plus `tests/oracles/rust07.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust07.rs` and `xtask/tests/rust07.rs`.
 
 #### rust-08: Port HTTP sources, calendar and mail (52 files)
 
@@ -6467,7 +6491,7 @@ The table records the original assignments. The lists below track retirements.
 - `tests/fixtures/http/www.googleapis.com/` (3): `drive_v3_files.json`, `drive_v3_files_doc-prd-1.json`, `drive_v3_files_doc-prd-1_comments.json`
 - CLI handlers it ports out of `cli.py` (1): `cmd_connect`
 - Assertions it ports (5 test files, the files themselves are listed under `rust-27`): `us-42-connect.sh`, `test_connect_wizard.py`, `test_issue_199.py`, `test_jira_connector.py`, `test_outlook_connector.py`
-- Native crate it adds (`keep-native` in the inventory): `crates/sources/` (`http.rs`, `connectors.rs`, `calendar.rs`, `mail.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/sources-component.rs`), plus `tests/oracles/rust08.py`, `tests/unit/test_rust08_component.py`, `xtask/src/rust08.rs` and `xtask/tests/rust08.rs`.
+- Native crate it adds (`keep-native` in the inventory): `crates/sources/` (`http.rs`, `connectors.rs`, `calendar.rs`, `mail.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/sources-component.rs`), plus `tests/oracles/rust08.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust08.rs` and `xtask/tests/rust08.rs`.
 
 #### rust-09: Port projects, priorities and promises (9 files)
 
@@ -6475,20 +6499,20 @@ The table records the original assignments. The lists below track retirements.
 - `tests/fixtures/projects/` (2): `cutline.json`, `team-goals.csv`
 - CLI handlers it ports out of `cli.py` (4): `cmd_work_done`, `cmd_work_impact`, `cmd_work_priority`, `cmd_work_task_set`
 - Assertions it ports (2 test files, the files themselves are listed under `rust-27`): `test_issue_230.py`, `test_issue_429.py`
-- Native crate it adds (`keep-native` in the inventory): `crates/projects/` (`projects.rs`, `priorities.rs`, `project_priority.rs`, `promises.rs`, `focus.rs`, `team.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/projects-component.rs`), plus `tests/oracles/rust09.py`, `tests/unit/test_rust09_component.py`, `xtask/src/rust09.rs` and `xtask/tests/rust09.rs`.
+- Native crate it adds (`keep-native` in the inventory): `crates/projects/` (`projects.rs`, `priorities.rs`, `project_priority.rs`, `promises.rs`, `focus.rs`, `team.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/projects-component.rs`), plus `tests/oracles/rust09.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust09.rs` and `xtask/tests/rust09.rs`.
 
 #### rust-10: Port sessions, claims, agents and reply drafts (4 files)
 
 - `src/careerbrew/work/` (4): `agents.py`, `drafts.py`, `prior_selection.py`, `sessions.py`
 - CLI handlers it ports out of `cli.py` (6): `cmd_draft_check`, `cmd_draft_fit`, `cmd_draft_replace`, `cmd_draft_show`, `cmd_work_agent`, `cmd_work_claim`
 - Assertions it ports (5 test files, the files themselves are listed under `rust-27`): `us-91-agent-activity.sh`, `us-98-reply-drafts.sh`, `test_issue_357_session_claim.py`, `test_issue_401.py`, `test_prior_session_selection.py`
-- Native crate it adds (`keep-native` in the inventory): `crates/sessions/` (`sessions.rs`, `agents.rs`, `drafts.rs`, `prior_selection.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/sessions-component.rs`), plus `tests/oracles/rust10.py`, `tests/unit/test_rust10_component.py`, `xtask/src/rust10.rs` and `xtask/tests/rust10.rs`.
+- Native crate it adds (`keep-native` in the inventory): `crates/sessions/` (`sessions.rs`, `agents.rs`, `drafts.rs`, `prior_selection.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/sessions-component.rs`), plus `tests/oracles/rust10.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust10.rs` and `xtask/tests/rust10.rs`.
 
 #### rust-11: Port project imports, exact source links and memory sync (3 files)
 
 - `src/careerbrew/work/` (3): `memory_sync.py`, `project_import.py`, `research.py`
 - Assertions it ports (6 test files, the files themselves are listed under `rust-27`): `test_issue_184.py`, `test_issue_309.py`, `test_memory_sync.py`, `test_project_import.py`, `test_project_research.py`, `test_project_since.py`
-- Native crate it adds (`keep-native` in the inventory): `crates/memory/` (`research.rs`, `project_import.rs`, `memory_sync.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/memory-component.rs`), plus `tests/oracles/rust11.py`, `tests/unit/test_rust11_component.py`, `xtask/src/rust11.rs` and `xtask/tests/rust11.rs`.
+- Native crate it adds (`keep-native` in the inventory): `crates/memory/` (`research.rs`, `project_import.rs`, `memory_sync.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/memory-component.rs`), plus `tests/oracles/rust11.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust11.rs` and `xtask/tests/rust11.rs`.
 
 #### rust-12: Port project learning, replay, tours and explainers (6 files)
 
@@ -6496,7 +6520,7 @@ The table records the original assignments. The lists below track retirements.
 - `src/careerbrew/work/` (2): `explain.py`, `prd.py`
 - CLI handlers it ports out of `cli.py` (14): `cmd_learn_answer`, `cmd_learn_concepts`, `cmd_learn_list`, `cmd_learn_next`, `cmd_learn_note`, `cmd_learn_replay_check`, `cmd_learn_replay_list`, `cmd_learn_replay_measure`, `cmd_learn_replay_start`, `cmd_learn_start`, `cmd_learn_status`, `cmd_learn_tour_add`, `cmd_learn_tour_approve`, `cmd_learn_tour_export`
 - Assertions it ports (5 test files, the files themselves are listed under `rust-27`): `us-80-learn-project.sh`, `us-83-learn-replay-tour.sh`, `test_issue_223.py`, `test_learn_replay_tour.py`, `test_project_explain.py`
-- Native crate it adds (`keep-native` in the inventory): `crates/learn/` (`project.rs`, `cards.rs`, `replay.rs`, `tour.rs`, `explain.rs`, `prd.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/learn-component.rs`), plus `crates/learn/tests/component.rs`, `tests/oracles/rust12.py`, `tests/unit/test_rust12_component.py`, `xtask/src/rust12.rs` and `xtask/tests/rust12.rs`.
+- Native crate it adds (`keep-native` in the inventory): `crates/learn/` (`project.rs`, `cards.rs`, `replay.rs`, `tour.rs`, `explain.rs`, `prd.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/learn-component.rs`), plus `crates/learn/tests/component.rs`, `tests/oracles/rust12.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust12.rs` and `xtask/tests/rust12.rs`.
 
 #### rust-13: Port feed ingestion and transcript normalization (23 files)
 
@@ -6512,7 +6536,7 @@ The table records the original assignments. The lists below track retirements.
 - `tests/fixtures/transcripts/feed-cycle/tool-results/` (1): `big.txt`
 - CLI handlers it ports out of `cli.py` (2): `cmd_work_feed`, `cmd_work_team`
 - Assertions it ports (7 test files, the files themselves are listed under `rust-27`): `us-63-today-open-asks.sh`, `us-78-team-feed.sh`, `test_issue_180.py`, `test_issue_228.py`, `test_issue_234.py`, `test_issue_316.py`, `test_issue_374_legacy_feed.py`
-- Native crate it adds (`keep-native` in the inventory): `crates/feed/` (`feed.rs`, `sources.rs`, `transcript.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/feed-component.rs`), plus `crates/feed/tests/component.rs`, `tests/oracles/rust13.py`, `tests/unit/test_rust13_component.py`, `xtask/src/rust13.rs` and `xtask/tests/rust13.rs`.
+- Native crate it adds (`keep-native` in the inventory): `crates/feed/` (`feed.rs`, `sources.rs`, `transcript.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/feed-component.rs`), plus `crates/feed/tests/component.rs`, `tests/oracles/rust13.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust13.rs` and `xtask/tests/rust13.rs`.
 
 #### rust-14: Port live listening, review asks and notifications (11 files)
 
@@ -6529,7 +6553,7 @@ The table records the original assignments. The lists below track retirements.
 - CLI handlers it ports out of `cli.py` (1): `cmd_work_session`
 - Assertions it ports (2 test files, the files themselves are listed under `rust-27`): `test_issue_311.py`, `test_issue_355_owner_steps.py`
 
-- Native crate it adds (`port` in the inventory): `crates/workday/` (`lib.rs`, `status.rs`, `questions.rs`, `steps.rs`, `stages.rs`, `work_session.rs`, `synthetic.rs` and `bin/workday-component.rs`), plus `crates/workday/tests/component.rs`, `tests/oracles/rust15.py`, `tests/unit/test_rust15_component.py`, `xtask/src/rust15.rs` and `xtask/tests/rust15.rs`. The canonical Agentfile adapter is `crates/setup/src/workflow.rs`.
+- Native crate it adds (`port` in the inventory): `crates/workday/` (`lib.rs`, `status.rs`, `questions.rs`, `steps.rs`, `stages.rs`, `work_session.rs`, `synthetic.rs` and `bin/workday-component.rs`), plus `crates/workday/tests/component.rs`, `tests/oracles/rust15.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust15.rs` and `xtask/tests/rust15.rs`. The canonical Agentfile adapter is `crates/setup/src/workflow.rs`.
 
 #### rust-16: Port work-day execution, scheduling and watch loops (7 files)
 
@@ -6551,7 +6575,7 @@ The table records the original assignments. The lists below track retirements.
 - CLI handlers it ports out of `cli.py` (9): `cmd_day_pm_grade`, `cmd_ladder_import`, `cmd_ladder_levels`, `cmd_ladder_list`, `cmd_work_gaps`, `cmd_work_linkedin`, `cmd_work_note`, `cmd_work_plan`, `cmd_work_standup`
 - Assertions it ports (24 test files, the files themselves are listed under `rust-27`): `us-10-plan.sh`, `us-23-day-watch.sh`, `us-28-ladder-import.sh`, `us-30-hot-reload.sh`, `us-95-standup-proofs.sh`, `test_connectors_machines.py`, `test_focus.py`, `test_hot_reload.py`, `test_issue_200.py`, `test_issue_214.py`, `test_issue_214_why.py`, `test_issue_216.py`, `test_issue_307.py`, `test_issue_315.py`, `test_issue_331.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_52.py`, `test_issue_72.py`, `test_issue_73.py`, `test_linkedin.py`, `test_pm_sent_reconciliation.py`, `test_promo_matching.py`, `test_split_plugin_evidence.py`
 
-- Native crate it adds (`port` in the inventory): `crates/career/` (`lib.rs`, `py.rs`, `when.rs`, `evidence.rs`, `promo.rs`, `ladder_grade.rs`, `linkedin.rs`, `standup.rs`, `synthetic.rs` and `bin/career-component.rs`), plus `tests/oracles/rust18.py`, `tests/unit/test_rust18_component.py`, `xtask/src/rust18.rs` and `xtask/tests/rust18.rs`. The standup CLI parity cases use both files in `tests/fixtures/standup/`.
+- Native crate it adds (`port` in the inventory): `crates/career/` (`lib.rs`, `py.rs`, `when.rs`, `evidence.rs`, `promo.rs`, `ladder_grade.rs`, `linkedin.rs`, `standup.rs`, `synthetic.rs` and `bin/career-component.rs`), plus `tests/oracles/rust18.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust18.rs` and `xtask/tests/rust18.rs`. The standup CLI parity cases use both files in `tests/fixtures/standup/`.
 
 #### rust-19: Port job search, interview prep and public research (5 files)
 
