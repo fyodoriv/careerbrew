@@ -18,6 +18,22 @@ def _cli_leaves() -> set[str]:
     return {".".join(p) for p, _ in actions._leaves(build_parser()) if p}
 
 
+def test_long_action_output_marks_the_gap_and_keeps_both_ends(monkeypatch):
+    head, tail = "α" * 10_000, "🔚" * 10_000
+
+    def fail(argv):
+        print(head + middle + tail, end="")
+        return 1
+
+    monkeypatch.setattr("careerbrew.cli.main", fail)
+    middle = ""
+    assert actions.run("config.show")["output"] == head + tail
+    middle = "abc"
+    result = actions.run("config.show")
+    assert result["exit"] == 1
+    assert result["output"] == head + "\n… 3 characters omitted …\n" + tail
+
+
 def test_every_cli_command_is_an_action_with_a_ui_path_or_a_reason():
     cat = {a["name"]: a for a in actions.catalog()}
     leaves = _cli_leaves()

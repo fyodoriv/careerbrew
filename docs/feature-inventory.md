@@ -247,7 +247,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 <a name="surfaces"></a>
 ### Browser controls and shared action catalog
 
-**Foundation · Rank 22.** Actions, `careerbrew actions --json`. [Workflow guide](web.md).
+**Foundation · Rank 22.** Actions, `careerbrew actions --json`. The Actions view flags failed runs and marks gaps in long output. [Workflow guide](web.md).
 
 **Setup (2/5)** — A running local web app or compatible agent host.
 

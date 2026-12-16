@@ -31,6 +31,7 @@ describe("Actions view", () => {
     fireEvent.change(screen.getByLabelText("value"), { target: { value: "18:00" } });
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
     expect(await screen.findByText("work_end = 18:00 (saved to settings.yaml)")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(JSON.parse(posts[0].body)).toEqual({ values: { key: "work_end", value: "18:00" }, confirm: false });
     fireEvent.click(screen.getByRole("button", { name: "machine.set" }));
     expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
@@ -38,6 +39,18 @@ describe("Actions view", () => {
     expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "secret.set" }));
     expect(screen.getByText(/Terminal only/)).toHaveTextContent("careerbrew secret set");
+  });
+
+  it("announces a nonzero exit and keeps the diagnostic visible (#853)", async () => {
+    const failed = { action: "config.set", argv: ["careerbrew", "config", "set"], exit: 1, output: "Invalid setting" };
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) =>
+      Promise.resolve(new Response(JSON.stringify(init?.method === "POST" ? failed : catalog)))));
+    render(<ActionsView name="config.set" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run" }));
+    expect(await screen.findByText("Invalid setting")).toBeInTheDocument();
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Failed: exit 1");
+    expect(alert).toHaveClass("error");
   });
 
   it("clears the confirm tick after each run, so a second send needs a new tick (#845)", async () => {
@@ -66,6 +79,7 @@ describe("Actions view", () => {
     fireEvent.click(screen.getByLabelText(/I understand/));
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
     expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText("role = personal")).toBeNull();
     expect(posts).toHaveLength(2);
     expect(screen.getByLabelText(/I understand/)).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
