@@ -4498,7 +4498,7 @@ with redaction inputs or unsupported YAML.
     refuses with exit 64 and Python prints its own error. Native `report list`
     accepts a negative integer for `--top` and counts back from the end
     of the list, as Python does. Three-word keys
-    (`work.priority.set`) route natively too (`cli._native_action`). The
+    (`work.priority.set`) route natively too (`console._native_action`). The
     crate links every domain crate up front, so a step pull request edits
     only its own module, its test file, its inventory fragment and its
     route lines. No list names the modules (#350): `crates/cbcli/build.rs`
@@ -4590,6 +4590,51 @@ non-ASCII text; a match with a command, sign-in or review recheck; a
 stamp link with a bracket, a control character or non-ASCII text; and a
 `checkedAt` in any form other than the one careerbrew writes. The default
 entry point stays unchanged.
+
+#### Native route before the CLI import (#302)
+
+- **Hypothesis**: When the console script (or `python -m careerbrew`) hands
+  a routed command to `careerbrew-native`, it no longer imports
+  `careerbrew.cli`. Imported `careerbrew` modules drop from 35 to 5 or fewer,
+  and the warm median start-to-exit time drops by at least 30%. Exit code,
+  stdout, files and events stay the same.
+- **Measurement**: with a stub binary that prints one line
+  (`CAREERBREW_NATIVE_BIN`), run `careerbrew actions` under `heavy-run`:
+  count `careerbrew` modules in `python -X importtime -m careerbrew actions`,
+  and take the median of 15 runs. The existing parity suites
+  (`crates/cbcli/tests/parity.rs`, `step_*.rs`) run `python -m careerbrew`,
+  so they check the new path against Python on every served case.
+  `tests/unit/test_native_route.py` checks that a served command never
+  imports `cli`, that a refusal (exit 64) tries the binary once and then
+  runs Python, and that `python -m careerbrew` routes. Source d4458ae4e.
+- **Success**: `careerbrew.cli` not imported; 5 or fewer `careerbrew`
+  modules; median at most 0.70 times the baseline; every parity and unit
+  test green.
+- **Pivot**: A median gain under 10%, or one parity difference, reverts
+  the move.
+- **Anchor**: Kalibera and Jones (2013), "Rigorous benchmarking in
+  reasonable time", https://doi.org/10.1145/2464157.2464160.
+
+The route prelude (`_native_routes`, `_native_action`, `_native_route` and
+the `NATIVE_*` constants) moved from `cli.py` to `console.py`. `console.main`
+answers `--version` and `where`, then tries the binary, and only then imports
+`cli` and runs `cli.main(argv)`. An argv makes `cli.main` skip its own
+prelude, so a refusal tries the binary once. `python -m careerbrew` runs
+`console.main` too; `python -m careerbrew.cli` keeps the prelude in
+`cli.main`. Outside a web run the events name the run `agent` or `cli` from
+the env (`console._ran_via`); `cli.main` passes `cli.ran_via`. A served
+command now loads only `careerbrew`, `careerbrew.console`, `careerbrew.paths`
+and `careerbrew.events`. The default entry point is still the Python console
+script.
+
+Observed on a 15-run warm median (stub binary, `careerbrew actions`):
+
+| Measure | Before | After | Change |
+| --- | --- | --- | --- |
+| `careerbrew` modules imported | 35 | 4 | -89% |
+| `careerbrew.cli` imported | yes | no | |
+| Median time, run 1 | 139 ms | 66 ms | -53% |
+| Median time, run 2 (paired: `-m careerbrew.cli` vs `-m careerbrew`) | 174 ms | 114 ms | -34% |
 
 ### rust-27: Port developer tools, test harnesses, installers and release checks
 
@@ -4913,7 +4958,7 @@ server on a free port, uses a fake browser, and stops the server on drop.
 binary reads the parsed arguments, rebuilds the argv, and `exec`s the
 checkout's Python (`CAREERBREW_NATIVE_PYTHON`, else `.venv/bin/python` in
 `CAREERBREW_NATIVE_REPO`) with `CAREERBREW_NATIVE=off`. The console script
-runs these routes with shared streams (`cli.NATIVE_HANDOFF`,
+runs these routes with shared streams (`console.NATIVE_HANDOFF`,
 `CAREERBREW_NATIVE_HANDOFF=1`), so the watcher and the checkup steps print
 live, and the exit code is Python's. Python still does the work: the bodies
 of `start` and `checkup` are not ported yet. A missing Python refuses (exit
@@ -5010,7 +5055,7 @@ ran the binary as a child of the console script, so the listener was a
 grandchild (console script, native binary, then Python), the tracked pid and
 the listener differed, and US-37, US-71 and US-72 failed on hosted CI
 ("untracked server on the port"). Now the console script `exec`s the binary
-in place for `serve` (`cli.NATIVE_EXEC`), and the binary `exec`s Python in
+in place for `serve` (`console.NATIVE_EXEC`), and the binary `exec`s Python in
 turn, so one pid runs the whole chain and listens. There is no way back
 after `exec`, so the console script hands over only `serve` and
 `serve --port <digits>`; any other argv (`--port=N`, help, extra flags) runs
@@ -5521,8 +5566,10 @@ plugin, a `--max` below 0, and an error before the model step.
 
 **What still needs Python, even for native commands:**
 
-1. The launcher. `careerbrew` is a Python console script; `cli._native_route`
-   reads the route table and starts the native binary.
+1. The launcher. `careerbrew` is a Python console script;
+   `console._native_route` reads the route table and starts the native
+   binary before `careerbrew.cli` loads (see "Native route before the CLI
+   import" under rust-26).
 2. The fallbacks. A native command exits 64 on a case it does not serve
    (`cli.native_unsupported`), and Python then runs it.
 3. The web server. The native web front forwards every route except the host

@@ -90,14 +90,14 @@ def test_update_only_prints_skip_age_and_accepts_force(refresh_calls, capsys):
 
 
 def test_launcher_uses_one_stamp_owner_even_with_native_enabled(monkeypatch):
-    from careerbrew import cli
+    from careerbrew import console, events
 
     monkeypatch.setenv("CAREERBREW_NATIVE", "on")
     monkeypatch.setenv("CAREERBREW_ROUTE_DAY_START", "native")
-    monkeypatch.setattr(cli, "_native_routes", lambda: {"day.start": "native"})
-    monkeypatch.setattr(cli, "NATIVE_BIN", paths.REPO_ROOT / "missing-binary")
-    monkeypatch.setattr(cli.events, "emit", lambda *args, **kwargs: pytest.fail("unexpected native dispatch"))
-    assert cli._native_route(["day", "start", "--update-only", "--json"]) is None
+    monkeypatch.setattr(console, "_native_routes", lambda: {"day.start": "native"})
+    monkeypatch.setattr(console, "NATIVE_BIN", paths.REPO_ROOT / "missing-binary")
+    monkeypatch.setattr(events, "emit", lambda *args, **kwargs: pytest.fail("unexpected native dispatch"))
+    assert console._native_route(["day", "start", "--update-only", "--json"]) is None
 
 
 def test_refresh_successor_adds_only_force():
