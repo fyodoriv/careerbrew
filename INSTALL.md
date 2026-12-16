@@ -236,3 +236,22 @@ build the observer or start Docker. Fetch the lockfile dependencies with
 `cargo fetch --locked` if the offline cache is missing. The fixed Linux/arm64
 observer protocol remains
 a separate capability check. It does not qualify CPU/RSS measurements.
+
+### Native launcher staging (#303)
+
+- **Hypothesis**: An explicit candidate executable can preserve checkout discovery and argument forwarding while leaving foreign files and linked worktrees alone. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test stage_launcher` on synthetic checkouts comparing installer messages, where, argument boundaries, reruns, linked worktrees and foreign launchers with a fake uv and CLI.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/install-launcher.sh`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
+For migration tests only, run
+`cargo run -p careerbrew-xtask --bin stage-launcher -- CHECKOUT BIN_DIR CLI`
+with an isolated absolute bin directory and the absolute path to a candidate
+executable. This stages a minimal POSIX launcher. It handles `where` and
+forwards other arguments to the candidate. It skips linked worktrees by
+default and preserves unrelated files and symlinks. Keep using the normal
+installation steps above until the native CLI passes its gates.

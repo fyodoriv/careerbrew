@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/peertransfer.rs,keep-native,rust-00,Native peer transfer with policy checks
+crates/cbcli/tests/step_peertransfer.rs,keep-native,rust-00,Peer transfer parity and refusal cases in synthetic checkouts

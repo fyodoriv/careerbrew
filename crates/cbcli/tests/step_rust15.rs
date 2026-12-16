@@ -1264,3 +1264,77 @@ fn the_ended_day_comparison_detects_a_planted_difference() {
     assert_eq!(two.code, Some(0));
     assert_ne!(one.stdout, two.stdout);
 }
+
+#[test]
+fn route302_session_pr_state() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "session-pr",
+        cli: OPEN,
+        files: &[(".plaintext", "")],
+    });
+    for (id, state) in [
+        ("sess-1", "ready"),
+        ("synth-proj", "merged"),
+        ("sess-1", "none"),
+    ] {
+        assert_same(
+            &home,
+            &["work", "session", "pr-state", id, state],
+            true,
+            "work.session.pr-state",
+        );
+    }
+    const READY: &[&[&str]] = &[
+        OPEN[0],
+        OPEN[1],
+        &["work", "session", "pr-state", "sess-1", "ready"],
+    ];
+    let ready = prepare_setup(&Setup {
+        id: "session-pr-clear",
+        cli: READY,
+        files: &[],
+    });
+    assert_same(
+        &ready,
+        &["work", "session", "pr-state", "sess-1", "none"],
+        true,
+        "clear",
+    );
+    assert!(!assert_same(
+        &ready,
+        &["work", "session", "pr-state", "bad", "ready"],
+        false,
+        "missing"
+    ));
+}
+
+#[test]
+fn route302_day_active() {
+    strict(NOW);
+    const DAY: &str = "day/work-2026-11-20.json";
+    const CASES: &[&[(&str, &str)]] = &[
+        &[(DAY, r#"{}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-20T08:00:00+00:00"}}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-20T04:30:00-04:00"}}"#)],
+        &[(
+            DAY,
+            r#"{"start":{"at":"2026-11-20T08:59:59+00:00"},"end":null}"#,
+        )],
+        &[(DAY, r#"{"start":{"at":"2026-11-20T09:01:00+00:00"}}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-19T23:00:00+00:00"}}"#)],
+    ];
+    for files in CASES {
+        let home = prepare_setup(&Setup {
+            id: "active",
+            cli: &[],
+            files,
+        });
+        for args in [
+            &["day", "active"][..],
+            &["day", "active", "--window-hours", "1"],
+        ] {
+            assert_same(&home, args, true, "day.active");
+        }
+    }
+}

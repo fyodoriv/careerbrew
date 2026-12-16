@@ -38,6 +38,8 @@ use std::path::{Path, PathBuf};
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust07.rs`.
 pub const COMMANDS: &[&str] = &[
+    "plugin.update",
+    "settings.team",
     "init",
     "machine.set",
     "plugin.refresh",
@@ -56,6 +58,8 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
+        "plugin.update" => check_release(ctx, args.text("name")?),
+        "settings.team" => select_team(ctx, args.text("name")?),
         "init" => init(ctx),
         "machine.set" => machine_set(args.text("role")?, args, ctx),
         "plugin.refresh" => plugin_refresh(ctx),
@@ -1149,4 +1153,137 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         code: 0,
         emit_event: true,
     })
+}
+
+fn plugin_error(ctx: &Ctx, command: &str, class: &str, message: &str) -> Outcome {
+    super::rust04::error_row(ctx, command, class);
+    Outcome {
+        stdout: format!("error: {message}\n"),
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
+    }
+}
+
+/// Both commands print through the redactor. Only handle manifests with
+/// no sensitive terms, after rechecking each installed plugin.
+fn checked_plugins(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<Vec<careerbrew_setup::plugins::Installed>> {
+    use careerbrew_setup::plugins;
+    if vault.root != ctx.root
+        || !absent(&ctx.root.join("profile.yaml"))?
+        || !absent(&ctx.root.join("sensitive-terms.txt"))?
+    {
+        return None;
+    }
+    let lock = plugins::lock(vault).ok()?;
+    for (key, entry) in lock["plugins"].as_object()? {
+        if !plugin_name(key) || !entry.is_object() {
+            return None;
+        }
+    }
+    let installed = plugins::installed().ok()?;
+    for p in &installed {
+        if p.manifest.get("sensitive_terms").is_some() || p.entry["name"].as_str() != Some(&p.name)
+        {
+            return None;
+        }
+    }
+    Some(installed)
+}
+
+fn check_release(ctx: &Ctx, name: &str) -> Option<Outcome> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let installed = checked_plugins(ctx, &vault)?;
+    if installed
+        .iter()
+        .any(|p| p.name == name && p.entry.get("tag").is_some())
+    {
+        // Python verifies the release signature and the pinned object id.
+        return None;
+    }
+    Some(plugin_error(
+        ctx,
+        "plugin.update",
+        "pluginerror",
+        "plugin has no signed release (fix: install it with --signer first)",
+    ))
+}
+
+fn supported_defaults(values: &serde_json::Value) -> Option<()> {
+    for (key, raw) in values.as_object()? {
+        let text = match raw {
+            serde_json::Value::String(s) => s.clone(),
+            v if v.is_i64() => v.to_string(),
+            _ => return None,
+        };
+        if !matches!(
+            key.as_str(),
+            "work_start"
+                | "work_end"
+                | "work_wrap_minutes"
+                | "target_level"
+                | "ladder"
+                | "feed_ask_overdue_hours"
+        ) || !super::rust05::valid_default(key, &text)
+        {
+            return None;
+        }
+    }
+    Some(())
+}
+
+fn select_team(ctx: &Ctx, name: &str) -> Option<Outcome> {
+    let started = std::time::Instant::now();
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let settings = ctx.root.join("settings.yaml");
+    careerbrew_vault::lock::with_lock(&settings, || {
+        let mut matches = 0;
+        for p in checked_plugins(ctx, &vault)? {
+            let Some(relative) = p.manifest.get("team_settings") else {
+                continue;
+            };
+            if let Some(defaults) = p.manifest.get("settings_defaults") {
+                supported_defaults(defaults)?;
+            }
+            let file = p.root.join(relative.as_str()?).canonicalize().ok()?;
+            if !file.starts_with(p.root.canonicalize().ok()?) {
+                return None;
+            }
+            let teams =
+                careerbrew_setup::value::yaml_read(&std::fs::read_to_string(file).ok()?).ok()?;
+            if let Some(values) = teams.as_object()?.get(name) {
+                supported_defaults(values)?;
+                matches += 1;
+            }
+        }
+        if matches != 1 {
+            let message = concat!(
+                "team name must match exactly one installed plugin ",
+                "(fix: choose a unique team from the plugin's team settings file)"
+            );
+            return Some(plugin_error(ctx, "settings", "valueerror", message));
+        }
+        let store = vault.store();
+        let mut fields = super::rust24::read_map(&store, &settings)?;
+        super::rust24::put(&mut fields, "selected_team", Canon::Str(name.into()));
+        let yaml = crate::pyyaml::safe_dump(&Canon::Map(fields))?;
+        if store.write_text(&settings, &yaml).is_err() {
+            return Some(plugin_error(
+                ctx,
+                "settings",
+                "oserror",
+                "could not save the selected team",
+            ));
+        }
+        Some(super::rust14::written(
+            ctx,
+            "settings",
+            started,
+            "Team settings selected.\n".into(),
+        ))
+    })
+    .ok()?
 }
