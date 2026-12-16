@@ -190,6 +190,28 @@ def test_the_warm_event_is_content_free(srv, home, monkeypatch):
     assert warm and set(warm[0]) <= {"ts", "v", "event", "status", "views", "rebuilt", "failed", "ms"}
 
 
+def test_840_the_warmer_marks_web_warm_fail_when_a_view_raises(srv, monkeypatch):
+    """Issue #840: a warm view that raises makes web.warm status=fail with a failed count, not status=ok."""
+    from careerbrew import events
+
+    monkeypatch.setenv("CAREERBREW_EVENTS", "on")
+    real_view = server.view
+    canary = "CANARY-840"
+
+    def flaky_view(url, cache=None):
+        if url.path == "/api/work":
+            raise OSError(f"synthetic disk error {canary}")
+        return real_view(url, cache)
+
+    monkeypatch.setattr(server, "view", flaky_view)
+    server.Warmer(cache_of(srv)).once()
+    rows = [json.loads(line) for line in events.log_path().read_text(encoding="utf-8").splitlines()]
+    warm = [r for r in rows if r["event"] == "web.warm"]
+    assert len(warm) == 1 and warm[0]["status"] == "fail" and warm[0]["failed"] == 1
+    assert canary not in json.dumps(warm[0])
+    assert get(srv, "/api/work")[0] == 500, "the view's own request still answers 500"
+
+
 def wait_warm(s, timeout=60.0):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:

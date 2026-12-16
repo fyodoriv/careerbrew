@@ -135,6 +135,7 @@ embedded,tests/e2e/us-43-data-show.sh,"snapshot() { ""$ROOT/.venv/bin/python"" -
 embedded,tests/e2e/us-43-encryption-at-rest.sh,"""$ROOT/.venv/bin/python"" -c ""from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"" > ""$SCRATCH/wrong.key""",rust-27
 embedded,tests/e2e/us-44-public-study-deck.sh,"""$ROOT/.venv/bin/python"" - ""$FIX/public-cards/out.yaml"" ""$SCRATCH/private.yaml"" ""$(printf '%s' ""$json"" | ""$ROOT/.venv/bin/python"" -c 'import json,sys; print(next(i[""source_id""] for i in json.load(sys.stdin) if ""ship"" in i[""question""]))')"" <<'PY'",rust-27
 embedded,tests/e2e/us-44-public-study-deck.sh,"printf -- '- source_id: %s\n  skip: true\n  reason: personal\n' ""$(printf '%s' ""$json"" | ""$ROOT/.venv/bin/python"" -c 'import json,sys; print(next(i[""source_id""] for i in json.load(sys.stdin) if ""ship"" in i[""question""]))')"" >> ""$SCRATCH/out.yaml""",rust-27
+embedded,tests/e2e/us-45-teacher.sh,"""$ROOT/.venv/bin/python"" - <<'PY'",rust-27
 embedded,tests/e2e/us-48-job-choice.sh,"python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert not any(d[""tiers""].values()) and any(d[""suggested""].values())' ""$out"" || fail ""nothing is chosen until the owner chooses""",rust-27
 embedded,tests/e2e/us-51-project-research.sh,"notes=""$(""$ROOT/.venv/bin/python"" -c 'from careerbrew import paths, store; print(store.read_text(paths.data_root() / ""work"" / ""billing-notes.md""))')""",rust-27
 embedded,tests/e2e/us-55-second-user.sh,"""$PY"" - ""$plug"" <<'PY'",rust-27

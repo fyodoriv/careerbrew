@@ -34,6 +34,12 @@
 //!
 //! rust-28 adds the text of `day run` (`day_run`, routed from `rust28b2`)
 //! over the same plan, with each step's source checkout commit.
+//!
+//! #302 adds `day question check-text` and `day question stamp` for link
+//! rechecks in a plain-text plan home on a UTC clock. An ask with a link,
+//! a ticket key, a `#N` ref, a quote or non-ASCII text, a matched command,
+//! sign-in or review recheck, and a stamp link `urlsplit` could read
+//! differently stay with Python.
 use super::rust14::{
     cli_error, event_version_ok, get, inputs_ok, int, iso, list, printable, read_json, read_yaml,
     string, written,
@@ -59,6 +65,8 @@ pub const COMMANDS: &[&str] = &[
     "day.update",
     "day.question.add",
     "day.question.recheck",
+    "day.question.check-text",
+    "day.question.stamp",
     "day.render",
     "day.end",
 ];
@@ -86,6 +94,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.update" => day_update(args, ctx),
         "day.question.add" => question_add(args, ctx),
         "day.question.recheck" => question_recheck(args, ctx),
+        "day.question.check-text" => question_check_text(args, ctx),
+        "day.question.stamp" => question_stamp(args, ctx),
         "day.render" => day_render(ctx),
         "day.end" => day_end(args, ctx),
         _ => None,
@@ -965,7 +975,7 @@ fn row_ok(row: &Value) -> bool {
         })
 }
 
-fn question_ok(question: &Value, started: bool) -> bool {
+fn question_ok(question: &Value, opts: Opts) -> bool {
     let Some(map) = question.as_object() else {
         return false;
     };
@@ -973,7 +983,7 @@ fn question_ok(question: &Value, started: bool) -> bool {
     map.get("id")
         .and_then(Value::as_str)
         .is_some_and(|id| !id.is_empty())
-        && (started
+        && (opts.started
             || matches!(
                 careerbrew_workday::questions::kind(recheck).as_str(),
                 "none" | "url"
@@ -984,6 +994,8 @@ fn question_ok(question: &Value, started: bool) -> bool {
             "options" | "steps" => value
                 .as_array()
                 .is_some_and(|items| items.iter().all(Value::is_string)),
+            // `questions.stamp`'s live check.
+            "checkedAt" | "evidence" => opts.stamped && value.is_string(),
             _ => false,
         })
 }
@@ -1010,7 +1022,7 @@ fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
             .is_some_and(|items| items.values().all(Value::is_string)),
         "questions" => value
             .as_array()
-            .is_some_and(|items| items.iter().all(|q| question_ok(q, opts.started))),
+            .is_some_and(|items| items.iter().all(|q| question_ok(q, opts))),
         "start" => value
             .as_object()
             .is_some_and(|start| start.is_empty() || (opts.started && start_ok(start))),
@@ -1112,6 +1124,8 @@ pub(super) struct Opts {
     /// sign-in did not fail (`start.late` then moves no step), the folder
     /// may be sealed, and it may hold the files `start_file_ok` names.
     pub(super) started: bool,
+    /// Questions may hold `questions.stamp`'s `checkedAt` and `evidence`.
+    pub(super) stamped: bool,
 }
 
 /// `plan`, with the extra records `opts` names.
@@ -1702,11 +1716,18 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// `day_file_shape_ok` accepts (with `day end`'s records): the files
 /// `questions.open_records` reads.
 fn carried_days_ok(root: &Path) -> Option<()> {
-    let opts = Opts {
-        ended: true,
-        pages_off: false,
-        ..Opts::default()
-    };
+    carried_days_with(
+        root,
+        Opts {
+            ended: true,
+            pages_off: false,
+            ..Opts::default()
+        },
+    )
+}
+
+/// `carried_days_ok` with the records `opts` names.
+fn carried_days_with(root: &Path, opts: Opts) -> Option<()> {
     let mut at = careerbrew_workday::today();
     for n in 0..=CARRY_DAYS {
         let rel = format!("day/work-{at}.json");
@@ -2073,4 +2094,272 @@ fn day_active(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     Some(out(String::new(), i32::from(!active)))
+}
+
+// ---------- #302: day question check-text and stamp ----------
+
+/// `questions.STAMP_MINUTES`: how long a live check stays fresh.
+const STAMP_MINUTES: i64 = 15;
+
+/// The home both commands read: plain text, the plan home, a UTC clock,
+/// and carried day files whose questions may hold a live stamp.
+fn stamp_home_ok(ctx: &Ctx) -> Option<()> {
+    let root = ctx.root.as_path();
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if context.store().encryption_enabled() || !root.join(".plaintext").is_file() || !utc_clock() {
+        return None;
+    }
+    plan_home_ok(root, root)?;
+    pin_clock(root)?;
+    carried_days_with(
+        root,
+        Opts {
+            ended: true,
+            stamped: true,
+            ..Opts::default()
+        },
+    )
+}
+
+/// `datetime.isoformat()`: microseconds only when they are not zero.
+fn py_isoformat(at: chrono::DateTime<chrono::FixedOffset>) -> String {
+    use chrono::Timelike;
+    let micros = at.nanosecond() % 1_000_000_000 / 1_000;
+    let mut text = at.format("%Y-%m-%dT%H:%M:%S").to_string();
+    if micros != 0 {
+        text.push_str(&format!(".{micros:06}"));
+    }
+    text.push_str(&at.format("%:z").to_string());
+    text
+}
+
+/// The clock `questions._now()` reads, at Python's microsecond resolution.
+fn py_now() -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    use chrono::Timelike;
+    let now = careerbrew_workday::now();
+    now.with_nanosecond(now.nanosecond() / 1_000 * 1_000)
+}
+
+/// A `checkedAt` in the form `py_isoformat` writes, as
+/// `datetime.fromisoformat` reads it. None for any other form.
+fn live_stamp(text: &str) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    let head = text.get(..19)?;
+    let mut tail = text.get(19..)?;
+    if let Some(rest) = tail.strip_prefix('.') {
+        let digits = rest.get(..6)?;
+        if !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        tail = rest.get(6..)?;
+    }
+    if !aware_stamp(&format!("{head}{tail}")) {
+        return None;
+    }
+    chrono::DateTime::parse_from_rfc3339(text).ok()
+}
+
+/// `questions.stamp`'s link test. Some(false) is "evidence must be an HTTPS
+/// link"; None leaves a link `urlsplit` could read differently (non-ASCII,
+/// a control character, a bracket) to Python.
+fn evidence_ok(evidence: &str) -> Option<bool> {
+    let Some(rest) = evidence.strip_prefix("https://") else {
+        return Some(false);
+    };
+    if !evidence.is_ascii() || evidence.contains(['[', ']']) {
+        return None;
+    }
+    // `str.isspace` on ASCII: `\t` to `\r`, `\x1c` to `\x1f` and the space.
+    let space = |c: char| matches!(c, '\t'..='\r' | '\x1c'..='\x1f' | ' ');
+    if evidence.len() > careerbrew_workday::questions::MAX_RECHECK || evidence.chars().any(space) {
+        return Some(false);
+    }
+    if evidence.chars().any(|c| c.is_ascii_control()) {
+        return None;
+    }
+    // `urlsplit(evidence).hostname`: the netloc ends at `/`, `?` or `#`;
+    // the host follows the last `@` and ends at the first `:`.
+    let netloc = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = netloc.rsplit('@').next().unwrap_or("");
+    Some(!host.split(':').next().unwrap_or("").is_empty())
+}
+
+fn record_id(q: &Value) -> &str {
+    q.get("id").and_then(Value::as_str).unwrap_or("")
+}
+
+/// `questions._find`: the newest carried day that holds a record `ident`.
+fn newest_day(
+    root: &Path,
+    ident: &str,
+    today: chrono::NaiveDate,
+) -> Option<Option<chrono::NaiveDate>> {
+    let mut day = today;
+    for n in 0..=CARRY_DAYS {
+        let saved = careerbrew_workday::questions::records(root, day).ok()?;
+        if saved.iter().any(|q| record_id(q) == ident) {
+            return Some(Some(day));
+        }
+        if n < CARRY_DAYS {
+            day = day.pred_opt()?;
+        }
+    }
+    Some(None)
+}
+
+/// `day question stamp`: record that an agent checked an open question's
+/// HTTPS link live. The day file is rewritten under its lock only when the
+/// stamp changes it, as `questions._change` does.
+fn question_stamp(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let ident = args.text("id")?;
+    let evidence = args.text("evidence")?;
+    stamp_home_ok(ctx)?;
+    if !evidence_ok(evidence)? {
+        return Some(workday_fail("evidence must be an HTTPS link", "US-104"));
+    }
+    let root = ctx.root.as_path();
+    let Some(day) = newest_day(root, ident, careerbrew_workday::today())? else {
+        return Some(workday_fail("no matching question", "US-104"));
+    };
+    let at = py_isoformat(py_now()?);
+    let rel = format!("day/work-{day}.json");
+    let stamped = careerbrew_vault::lock::with_lock(&root.join(&rel), || -> Option<bool> {
+        let mut have = careerbrew_workday::questions::records(root, day).ok()?;
+        let before = have.clone();
+        let Some(q) = have.iter_mut().find(|q| {
+            record_id(q) == ident
+                && q.get("closed")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .is_empty()
+                && q.get("recheck")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .starts_with("https://")
+        }) else {
+            return Some(false);
+        };
+        q["checkedAt"] = Value::from(at.as_str());
+        q["evidence"] = Value::from(evidence);
+        if have != before {
+            let empty = Value::Object(Default::default());
+            let data = careerbrew_workday::read_json(root, &rel, empty).ok()?;
+            let mut document = serde_json::Map::new();
+            document.insert("rows".into(), Value::Array(Vec::new()));
+            document.insert("handled".into(), Value::Object(Default::default()));
+            for (key, value) in data.as_object()? {
+                document.insert(key.clone(), value.clone());
+            }
+            document.insert("day".into(), Value::from(day.to_string()));
+            document.insert("questions".into(), Value::Array(have));
+            careerbrew_workday::write_json(root, &rel, &Value::Object(document)).ok()?;
+        }
+        Some(true)
+    })
+    .ok()??;
+    if !stamped {
+        return Some(workday_fail(
+            "a live stamp needs an open question with an HTTPS recheck",
+            "US-104",
+        ));
+    }
+    Some(out("live check recorded\n".to_owned(), 0))
+}
+
+/// `re.findall(r"\w+", text)` as a set, for ASCII text.
+fn ascii_words(text: &str) -> std::collections::BTreeSet<&str> {
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .filter(|word| !word.is_empty())
+        .collect()
+}
+
+/// `questions._same_ask` for a proposed ask with no refs and no quotes,
+/// both texts ASCII and case-folded.
+fn same_plain_ask(left: &str, right: &str) -> bool {
+    if left == right {
+        return true;
+    }
+    let (a, b) = (ascii_words(left), ascii_words(right));
+    let shared = a.intersection(&b).count();
+    let union = a.union(&b).count();
+    shared >= 3 && shared as f64 >= 0.8 * union as f64
+}
+
+/// `day question check-text`: the one open question a proposed ask
+/// matches, when its link was checked live in the last 15 minutes.
+fn question_check_text(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let raw = args.text("text")?;
+    // ASCII only (`casefold` and `\w` then agree), and no ref or quote
+    // `_ask_refs` and `_same_ask` read: a link, `#N`, a key like `AB-1`.
+    let refs = raw.contains("://")
+        || raw.contains(['#', '"', '\''])
+        || raw
+            .as_bytes()
+            .windows(2)
+            .any(|pair| pair[0] == b'-' && pair[1].is_ascii_digit());
+    if !raw.is_ascii() || odd_space(raw) || refs {
+        return None;
+    }
+    stamp_home_ok(ctx)?;
+    let fail = |message: &str| Some(workday_fail(message, "US-104"));
+    let text = one_line(raw);
+    if text.len() > MAX_QUESTION {
+        return fail(&format!(
+            "keep the question short: {} characters, at most {MAX_QUESTION}",
+            text.len()
+        ));
+    }
+    let root = ctx.root.as_path();
+    let today = careerbrew_workday::today();
+    // `questions.listed(include_closed=True)`: one record per id, the newest.
+    let mut listed: Vec<(chrono::NaiveDate, Value)> = Vec::new();
+    for n in (0..=CARRY_DAYS).rev() {
+        let day = today.checked_sub_signed(chrono::Duration::days(n))?;
+        for q in careerbrew_workday::questions::records(root, day).ok()? {
+            listed.retain(|(_, old)| record_id(old) != record_id(&q));
+            listed.push((day, q));
+        }
+    }
+    let left = text.to_ascii_lowercase();
+    let today_text = today.to_string();
+    let mut matches = Vec::new();
+    for (day, q) in &listed {
+        let field = |key: &str| q.get(key).and_then(Value::as_str).unwrap_or("");
+        let shown = if field("closedAt").is_empty() {
+            day.to_string()
+        } else {
+            field("closedAt").chars().take(10).collect()
+        };
+        if !(field("closed").is_empty() || shown == today_text) || field("text").is_empty() {
+            continue;
+        }
+        if !field("text").is_ascii() {
+            return None;
+        }
+        if same_plain_ask(&left, &field("text").to_ascii_lowercase()) {
+            matches.push(q);
+        }
+    }
+    let [q] = matches.as_slice() else {
+        return fail("ask needs exactly one matching question");
+    };
+    let field = |key: &str| q.get(key).and_then(Value::as_str).unwrap_or("");
+    if !field("closed").is_empty() {
+        return fail("matching question already closed");
+    }
+    if field("recheck").is_empty() {
+        return fail("matching question needs a recheck");
+    }
+    // `check_one` runs a command, sign-in or review recheck: Python's.
+    if careerbrew_workday::questions::kind(field("recheck")) != "url" {
+        return None;
+    }
+    if field("evidence").is_empty() || field("checkedAt").is_empty() {
+        return fail("question needs a fresh live stamp");
+    }
+    let elapsed = py_now()?.signed_duration_since(live_stamp(field("checkedAt"))?);
+    if elapsed < chrono::Duration::zero() || elapsed > chrono::Duration::minutes(STAMP_MINUTES) {
+        return fail("question needs a fresh live stamp");
+    }
+    // No recheck ran, so `_find` still returns this record unchanged.
+    Some(out(format!("question {} is still open\n", field("id")), 0))
 }

@@ -123,11 +123,37 @@ fn upstream(args: &[String]) -> io::Result<u8> {
     Ok(0)
 }
 
+// The gate harness keeps tool state outside the checkout so changing it
+// cannot invalidate a cache entry just by changing the Git input key.
+fn gate_tool(tool: &str, args: &[String]) -> io::Result<u8> {
+    let call = format!("{tool} {}", args.join(" "));
+    log("FAKE_GATE_LOG", &call)?;
+    if env::var_os("CHECK_STEPS").is_some() || env::var_os("RUST_TEST_GROUP").is_some() {
+        return Ok(44);
+    }
+    if call == "cargo xtask migration inventory --check"
+        && Command::new("git")
+            .args(["ls-files", "--error-unmatch", "unassigned.rs"])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()?
+            .success()
+    {
+        return Ok(1);
+    }
+    let bad = fs::read_to_string(
+        env::var_os("FAKE_GATE_FAILURE")
+            .ok_or_else(|| io::Error::other("missing failure control"))?,
+    )?;
+    Ok(if call == bad { 17 } else { 0 })
+}
+
 fn main() -> io::Result<ExitCode> {
     let mut argv = env::args();
     let exe = argv.next().unwrap();
     let args = argv.collect::<Vec<_>>();
     let code = match Path::new(&exe).file_name().and_then(|s| s.to_str()) {
+        Some(tool @ ("cargo" | "uv" | "npm" | "pnpm")) => gate_tool(tool, &args)?,
         Some("agentbrew") if args != ["sync", "--only", "commands"] => 2,
         Some("agentbrew") if !Path::new("Agentfile.yaml").is_file() => 3,
         Some("agentbrew") => 0,

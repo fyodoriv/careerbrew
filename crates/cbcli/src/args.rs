@@ -173,7 +173,8 @@ pub fn parse(reg: &Registry, name: &str, rest: &[String]) -> Option<Parsed> {
         return None;
     }
     let inner_optional = inner.clone().any(|s| !s.required);
-    let mut seen_flag = false;
+    let trailing_list = positionals.last().is_some_and(|s| s.many);
+    let mut positionals_closed = false;
     let mut words: Vec<&str> = Vec::new();
     let mut given: Vec<&str> = Vec::new();
     let mut i = 0;
@@ -184,7 +185,10 @@ pub fn parse(reg: &Registry, name: &str, rest: &[String]) -> Option<Parsed> {
                 return None;
             }
             let spec = specs.iter().find(|s| s.flag == Some(arg))?;
-            seen_flag = true;
+            // Once argparse reaches a trailing list, it cannot resume it
+            // after an option, even if the list took zero words.
+            positionals_closed |= inner_optional
+                || (trailing_list && !words.is_empty() && words.len() >= inner.len());
             given.push(spec.name);
             if spec.kind == "flag" {
                 values.insert(spec.name.to_owned(), Value::Flag(true));
@@ -198,6 +202,11 @@ pub fn parse(reg: &Registry, name: &str, rest: &[String]) -> Option<Parsed> {
             }
             let value = value_of(spec, word)?;
             if spec.many {
+                // An extend option with nargs="+" consumes the next word
+                // too. The registry cannot distinguish it from append.
+                if rest.get(i + 2).is_some_and(|next| !next.starts_with('-')) {
+                    return None;
+                }
                 let Value::Text(text) = value else {
                     return None;
                 };
@@ -210,7 +219,7 @@ pub fn parse(reg: &Registry, name: &str, rest: &[String]) -> Option<Parsed> {
             }
             i += 2;
         } else {
-            if inner_optional && seen_flag {
+            if positionals_closed {
                 return None;
             }
             words.push(arg);
@@ -268,6 +277,25 @@ mod tests {
         assert_eq!(got.text("project"), Some("acme"));
         assert_eq!(got.int("rank"), Some(2));
         assert_eq!(got.list("match"), ["*/acme", "PROJ-*"]);
+    }
+
+    #[test]
+    fn options_can_precede_unconsumed_positionals() {
+        let r = reg();
+        let got = parse(&r, "exercises.sync", &words("--leetcode user a b")).unwrap();
+        assert_eq!(got.list("solved"), ["a", "b"]);
+        let got = parse(&r, "work.priority.set", &words("--match x* --rank 2 acme")).unwrap();
+        assert_eq!(got.text("project"), Some("acme"));
+        assert_eq!(got.list("match"), ["x*"]);
+    }
+
+    #[test]
+    fn a_trailing_list_closes_after_the_last_required_word() {
+        let r = reg();
+        let name = "work.project.gate";
+        let got = parse(&r, name, &words("acme --undo links ref")).unwrap();
+        assert_eq!(got.list("refs"), ["ref"]);
+        assert_eq!(parse(&r, name, &words("acme links --undo ref")), None);
     }
 
     #[test]

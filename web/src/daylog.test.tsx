@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate } from "./daylog";
+import { DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate, SettingsEditor } from "./daylog";
 import { useDayLog } from "./useDayLog";
 import { clearCache } from "./cache";
 
@@ -305,6 +305,76 @@ describe("the suggestions inbox explains itself (issue #147)", () => {
     expect(within(g).getByRole("button", { name: "Yes, dismiss all" })).toBeInTheDocument();
   });
 
+  // Issue #848: a group reply with failed members keeps the group open and names every failure, like the CLI.
+  it("Accept all keeps the group open and names each failed member and the rows added since in an alert", async () => {
+    const remaining = ["SYN-12", "SYN-13", "SYN-14"].map((id) => row(id, { group: group.id }));
+    const partial = {
+      ...view,
+      inbox: remaining,
+      groups: [{ ...group, ids: ["SYN-12", "SYN-13", "SYN-14"] }],
+      result: {
+        decided: 1,
+        failed: [
+          { id: "SYN-12", error: "unknown project syn-onboarding" },
+          { id: "SYN-13", error: "feed analysis changed; refresh suggestions before accepting" },
+        ],
+        left: 1,
+      },
+    };
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => Promise.resolve(new Response(JSON.stringify(init?.method === "POST" ? partial : inboxView), { status: 200 }))));
+    render(<DayLogPanel />);
+    const g = (await suggests()).querySelector('li[data-group="grp-0123456789"]') as HTMLElement;
+    fireEvent.click(within(g).getByRole("button", { name: "Accept all" }));
+    fireEvent.click(within(g).getByRole("button", { name: "Yes, accept all" }));
+    const alert = await within(g).findByRole("alert");
+    expect(alert).toHaveTextContent("1 accepted, 2 failed (still open), 1 added since (still open)");
+    expect(alert).toHaveTextContent("SYN-12: unknown project syn-onboarding");
+    expect(alert).toHaveTextContent("SYN-13: feed analysis changed; refresh suggestions before accepting");
+    expect(within(g).queryByRole("group", { name: "Confirm Accept all" })).toBeNull();
+    expect(within(g).getByRole("button", { name: "Accept all" })).toBeInTheDocument();
+    fireEvent.click(within(g).getByRole("button", { name: "Review each" }));
+    expect(g.querySelectorAll('li[data-inbox="source"]')).toHaveLength(3);
+  });
+
+  it("Dismiss all shows the count and the first three errors when more than three rows fail", async () => {
+    const failed = ["SYN-11", "SYN-12", "SYN-13"].map((id) => ({ id, error: `unknown project ${id}` }));
+    const partial = {
+      ...view,
+      inbox: [row("SYN-11", { group: group.id }), row("SYN-12", { group: group.id }), row("SYN-13", { group: group.id }), lone],
+      groups: [group],
+      result: { decided: 0, failed, left: 0 },
+    };
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => Promise.resolve(new Response(JSON.stringify(init?.method === "POST" ? partial : inboxView), { status: 200 }))));
+    render(<DayLogPanel />);
+    const g = (await suggests()).querySelector('li[data-group="grp-0123456789"]') as HTMLElement;
+    fireEvent.click(within(g).getByRole("button", { name: "Dismiss all" }));
+    fireEvent.click(within(g).getByRole("button", { name: "Yes, dismiss all" }));
+    const alert = await within(g).findByRole("alert");
+    expect(alert).toHaveTextContent("0 dismissed, 3 failed (still open)");
+    expect(alert).not.toHaveTextContent("added since");
+    for (const f of failed) expect(alert).toHaveTextContent(`${f.id}: ${f.error}`);
+  });
+
+  it("caps a long failure list at the count and the first three errors", async () => {
+    const failed = ["SYN-11", "SYN-12", "SYN-13", "SYN-14"].map((id) => ({ id, error: `unknown project ${id}` }));
+    const partial = {
+      ...view,
+      inbox: ["SYN-11", "SYN-12", "SYN-13", "SYN-14"].map((id) => row(id, { group: group.id })),
+      groups: [{ ...group, count: 4, ids: ["SYN-11", "SYN-12", "SYN-13", "SYN-14"] }],
+      result: { decided: 0, failed, left: 0 },
+    };
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => Promise.resolve(new Response(JSON.stringify(init?.method === "POST" ? partial : inboxView), { status: 200 }))));
+    render(<DayLogPanel />);
+    const g = (await suggests()).querySelector('li[data-group="grp-0123456789"]') as HTMLElement;
+    fireEvent.click(within(g).getByRole("button", { name: "Accept all" }));
+    fireEvent.click(within(g).getByRole("button", { name: "Yes, accept all" }));
+    const alert = await within(g).findByRole("alert");
+    expect(alert).toHaveTextContent("4 failed (still open)");
+    for (const f of failed.slice(0, 3)) expect(alert).toHaveTextContent(`${f.id}: ${f.error}`);
+    expect(alert).not.toHaveTextContent("SYN-14");
+    expect(alert).toHaveTextContent("and 1 more");
+  });
+
   it("lists the suggestions done elsewhere, folded, with the signal and Bring back", async () => {
     const posts: { url: string; body: string }[] = [];
     serve(posts);
@@ -493,5 +563,29 @@ describe("Slack setup for the PM update (issue #375)", () => {
     expect(button).toBeEnabled();
     expect(screen.queryByRole("button", { name: /Sent to/ })).toBeNull();
     expect(posts).toHaveLength(1);
+  });
+});
+
+describe("Settings list values (#860)", () => {
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); clearCache(); });
+
+  it("shows a work_steps list with a mapping as JSON and pre-fills valid JSON", async () => {
+    clearCache();
+    const steps = ["standup", { step: "triage", cycle: 30 }];
+    const settings = [
+      { key: "work_steps", value: steps, source: "config", default: [], help: "your own /work steps" },
+      { key: "work_days", value: ["mon", "tue"], source: "default", default: ["mon", "tue"], help: "work weekdays" },
+    ];
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify({ settings }), { status: 200 }))));
+    render(<SettingsEditor />);
+    const row = (await screen.findByText("work_steps")).closest("tr")!;
+    const shown = row.querySelectorAll("td")[1].textContent ?? "";
+    expect(shown).not.toContain("[object Object]");
+    expect(JSON.parse(shown)).toEqual(steps);
+    const plain = screen.getByText("work_days").closest("tr")!;
+    expect(plain.querySelectorAll("td")[1]).toHaveTextContent(/^mon,tue$/);
+    fireEvent.click(within(row).getByRole("button", { name: "Change" }));
+    const input = screen.getByLabelText("New value for work_steps") as HTMLInputElement;
+    expect(JSON.parse(input.value)).toEqual(steps);
   });
 });

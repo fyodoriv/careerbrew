@@ -4339,8 +4339,8 @@ with redaction inputs or unsupported YAML.
   the unknown-action answer (issue #676). It runs
   `config.show`, `config.set`, `config.unset` and `approvals.list` in the
   native CLI (`careerbrew-native` next to the front, or
-  `CAREERBREW_NATIVE_BIN`), with `--yes` from the confirm, the output kept
-  to its last 20,000 characters, and `CAREERBREW_NATIVE_VIA=ui` so the
+  `CAREERBREW_NATIVE_BIN`), with `--yes` from the confirm, the first and last
+  10,000 characters and a count of any omitted characters for long output, and `CAREERBREW_NATIVE_VIA=ui` so the
   child's `cli.run` row says via `ui`. Every other action forwards after its
   checks: most read `OWNER_UI` or `may_show_business`, some log `saves`, and
   `start`, `checkup` and `serve` hand over. A value whose Python `str()` or
@@ -4495,10 +4495,13 @@ with redaction inputs or unsupported YAML.
     against Python). Arguments arrive parsed by `crates/cbcli/src/args.rs`
     from the registry spec: exact `--flag` names, plain decimals and listed
     choices only, so an abbreviation, a `--flag=value` or a bad value
-    refuses with exit 64 and Python prints its own error. Native `report list`
+    refuses with exit 64 and Python prints its own error. Python also handles
+    an extra word after a multi-value option and a positional list split by
+    an option (#850). Put the project before `--match` and keep exercise
+    slugs together to stay on the native path. Native `report list`
     accepts a negative integer for `--top` and counts back from the end
     of the list, as Python does. Three-word keys
-    (`work.priority.set`) route natively too (`cli._native_action`). The
+    (`work.priority.set`) route natively too (`console._native_action`). The
     crate links every domain crate up front, so a step pull request edits
     only its own module, its test file, its inventory fragment and its
     route lines. No list names the modules (#350): `crates/cbcli/build.rs`
@@ -4573,6 +4576,69 @@ and `day active` (local day, elapsed hours). Redaction inputs, reviews from
 stdin, invalid reviews, missing sessions and unsupported timestamp formats
 still go to Python. The default entry point stays unchanged.
 
+#### Question text checks and live stamps (#302)
+
+- **Hypothesis**: Native `day question check-text` and `day question stamp` keep both CLI contracts on synthetic homes. With them, no route in `config/native-routes.txt` stays `python`.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust15 route302_question` on a pinned clock. Compare stdout, status, files and normalized events against Python with native dispatch off. Cover a fresh, stale, future, boundary and missing stamp, a word-overlap match, a closed match, a missing recheck, bad links and refused refs. Source d758b4212.
+- **Success**: 2/2 actions served, 100% agreement, zero extra writes. 0 of 281 routes left on `python`. Hosted paired CPU p95 and peak RSS each at most 1.10 times Python before final activation.
+- **Pivot**: At one discrepancy or either ratio above 1.10, leave that case on Python.
+- **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
+
+The console tries both commands natively in a plain-text plan home on a
+UTC clock, with link rechecks only. `stamp` writes `checkedAt` and
+`evidence` under the day file's lock, and only when they change.
+`check-text` matches by equal text or shared words. These cases still go
+to Python: an ask with a quote, a link, a `#N` ref, a ticket key or
+non-ASCII text; a match with a command, sign-in or review recheck; a
+stamp link with a bracket, a control character or non-ASCII text; and a
+`checkedAt` in any form other than the one careerbrew writes. The default
+entry point stays unchanged.
+
+#### Native route before the CLI import (#302)
+
+- **Hypothesis**: When the console script (or `python -m careerbrew`) hands
+  a routed command to `careerbrew-native`, it no longer imports
+  `careerbrew.cli`. Imported `careerbrew` modules drop from 35 to 5 or fewer,
+  and the warm median start-to-exit time drops by at least 30%. Exit code,
+  stdout, files and events stay the same.
+- **Measurement**: with a stub binary that prints one line
+  (`CAREERBREW_NATIVE_BIN`), run `careerbrew actions` under `heavy-run`:
+  count `careerbrew` modules in `python -X importtime -m careerbrew actions`,
+  and take the median of 15 runs. The existing parity suites
+  (`crates/cbcli/tests/parity.rs`, `step_*.rs`) run `python -m careerbrew`,
+  so they check the new path against Python on every served case.
+  `tests/unit/test_native_route.py` checks that a served command never
+  imports `cli`, that a refusal (exit 64) tries the binary once and then
+  runs Python, and that `python -m careerbrew` routes. Source d4458ae4e.
+- **Success**: `careerbrew.cli` not imported; 5 or fewer `careerbrew`
+  modules; median at most 0.70 times the baseline; every parity and unit
+  test green.
+- **Pivot**: A median gain under 10%, or one parity difference, reverts
+  the move.
+- **Anchor**: Kalibera and Jones (2013), "Rigorous benchmarking in
+  reasonable time", https://doi.org/10.1145/2464157.2464160.
+
+The route prelude (`_native_routes`, `_native_action`, `_native_route` and
+the `NATIVE_*` constants) moved from `cli.py` to `console.py`. `console.main`
+answers `--version` and `where`, then tries the binary, and only then imports
+`cli` and runs `cli.main(argv)`. An argv makes `cli.main` skip its own
+prelude, so a refusal tries the binary once. `python -m careerbrew` runs
+`console.main` too; `python -m careerbrew.cli` keeps the prelude in
+`cli.main`. Outside a web run the events name the run `agent` or `cli` from
+the env (`console._ran_via`); `cli.main` passes `cli.ran_via`. A served
+command now loads only `careerbrew`, `careerbrew.console`, `careerbrew.paths`
+and `careerbrew.events`. The default entry point is still the Python console
+script.
+
+Observed on a 15-run warm median (stub binary, `careerbrew actions`):
+
+| Measure | Before | After | Change |
+| --- | --- | --- | --- |
+| `careerbrew` modules imported | 35 | 4 | -89% |
+| `careerbrew.cli` imported | yes | no | |
+| Median time, run 1 | 139 ms | 66 ms | -53% |
+| Median time, run 2 (paired: `-m careerbrew.cli` vs `-m careerbrew`) | 174 ms | 114 ms | -34% |
+
 ### rust-27: Port developer tools, test harnesses, installers and release checks
 
 - **Depends on:** `rust-00` to start. Each sub-step names what it waits for.
@@ -4616,8 +4682,9 @@ still go to Python. The default entry point stays unchanged.
   `CAREERBREW_XTASK_BIN` passes the same check.
   `scripts/leak-check.sh` stays on Python: the native scan reads a
   plaintext terms file, and the terms live in encrypted data (rust-04,
-  rust-05, rust-07). `cargo xtask learnings-table` is ported but not yet
-  behind the `learnings` gate step.
+  rust-05, rust-07). As of 2026-12-16 the opt-in `cargo xtask gate-steps`
+  runs `activation-anchors` and `learnings` in Rust. The hosted workflow
+  still uses the scripts. See [the parity checks](ci.md#native-activation-and-learnings-checks-303).
 - **Inputs:** `scripts/`, `hooks/`, `evals/run.py`, `evals/run.sh`,
   `tests/unit/`, `tests/e2e/`, `lefthook.yml`, `INSTALL.md`, the hosted CI
   workflows.
@@ -4880,7 +4947,7 @@ decrypted project records after masking each generated identity.
 
 **rust-28e2 (`crates/cbcli/src/steps/rust28e2.rs`):** `day.sessions-page` (US-115) routes native, in all three forms: the host session list on stdin, `--save-url` and `--show-url`. It ports `daypage.parse` (every error message), `daypage.build` over `careerbrew_workday`'s session listing and open questions, `runs.day_sessions`, and the run page writer (`report.render`, the summary JSON, `latest.*`, pruning and the `report.write` event). The console script reads a piped stdin before it starts the binary and hands the same bytes to Python on a refusal (`NATIVE_STDIN` in `cli.py`). It refuses (exit 64) a redaction input, a host document Python's `json` could read another way (a surrogate escape, a duplicate key, a raw or odd control character, a malformed number), a non-ASCII unknown key, a session or question value of an unexpected type, and a non-boolean `run_pages`. Parity cases: `crates/cbcli/tests/step_rust28e2.rs`.
 
-**rust-28e3 (`crates/cbcli/src/steps/rust28e3.rs`):** `metrics.weekly` routes native, with and without `--dry-run`, in a plaintext or a sealed data folder. It ports `metrics_share.collect` and `review.run`: the career-ops review metric (`score_separation` is null without career-ops data and delegates to Python when that data exists), tutor attempts, cards and card reviews (`careerbrew_tutor` readiness), applications, inbox, promotion and estimate metrics, evidence, tasks, day plans, suggestions, watcher CPU history and prep runs; the sealed `review.jsonl` row; the `review.run` and `metrics.weekly` events; the random machine id on a first run; and the written weekly file, collected twice as Python's `write()` does. A check pass reads every input before any write, so a refusal leaves nothing behind. It refuses (exit 64) an installed plugin, a corporate machine role, a strategy with dream or target companies (`interview.find_company`), `tutor/gap-items.yaml`, a stamp outside the plain ISO forms, a naive stamp Python compares with an aware clock, a bool or non-finite number, a missing key Python indexes, a YAML date in a task, a `metrics-share.json` with no id, a non-bool `metrics_share` or `higher_is_better`, a sensitive term that matches the closing note, a clock in a daylight-saving gap, and an output folder in the data root or not a plain absolute path. Parity cases: `crates/cbcli/tests/step_rust28e3.rs` (sealed rows are compared after decryption). With it every `rust-28e` route is native.
+**rust-28e3 (`crates/cbcli/src/steps/rust28e3.rs`):** `metrics.weekly` routes native, with and without `--dry-run`, in a plaintext or a sealed data folder. It ports `metrics_share.collect` and `review.run`: the career-ops review metric (`score_separation` is null without career-ops data and delegates to Python when that data exists), tutor attempts, cards and card reviews (`careerbrew_tutor` readiness), applications, inbox, promotion and estimate metrics, evidence, tasks, day plans, suggestions, watcher CPU history and prep runs; the sealed `review.jsonl` row; the `review.run` and `metrics.weekly` events; the random machine id on a first run; and the written weekly file, collected twice as Python's `write()` does. A check pass reads every input before any write, so a refusal leaves nothing behind. It refuses (exit 64) an installed plugin, a corporate machine role, a strategy with dream or target companies (`interview.find_company`), `tutor/gap-items.yaml`, a stamp outside the plain ISO forms, a naive stamp Python compares with an aware clock, a bool or non-finite number, a missing key Python indexes, a YAML date in a task, a non-ASCII company name in `jobs/applications.jsonl` (rows join by `strategy.company_key`, issue 875), a `metrics-share.json` with no id, a non-bool `metrics_share` or `higher_is_better`, a sensitive term that matches the closing note, a clock in a daylight-saving gap, and an output folder in the data root or not a plain absolute path. Parity cases: `crates/cbcli/tests/step_rust28e3.rs` (sealed rows are compared after decryption). With it every `rust-28e` route is native.
 
 **rust-28a (2026-11-30):** `open` and `notify.open` route native
 (229 of 252). They serve the common case natively: the tracked web app already
@@ -4894,7 +4961,7 @@ server on a free port, uses a fake browser, and stops the server on drop.
 binary reads the parsed arguments, rebuilds the argv, and `exec`s the
 checkout's Python (`CAREERBREW_NATIVE_PYTHON`, else `.venv/bin/python` in
 `CAREERBREW_NATIVE_REPO`) with `CAREERBREW_NATIVE=off`. The console script
-runs these routes with shared streams (`cli.NATIVE_HANDOFF`,
+runs these routes with shared streams (`console.NATIVE_HANDOFF`,
 `CAREERBREW_NATIVE_HANDOFF=1`), so the watcher and the checkup steps print
 live, and the exit code is Python's. Python still does the work: the bodies
 of `start` and `checkup` are not ported yet. A missing Python refuses (exit
@@ -4991,7 +5058,7 @@ ran the binary as a child of the console script, so the listener was a
 grandchild (console script, native binary, then Python), the tracked pid and
 the listener differed, and US-37, US-71 and US-72 failed on hosted CI
 ("untracked server on the port"). Now the console script `exec`s the binary
-in place for `serve` (`cli.NATIVE_EXEC`), and the binary `exec`s Python in
+in place for `serve` (`console.NATIVE_EXEC`), and the binary `exec`s Python in
 turn, so one pid runs the whole chain and listens. There is no way back
 after `exec`, so the console script hands over only `serve` and
 `serve --port <digits>`; any other argv (`--port=N`, help, extra flags) runs
@@ -5035,6 +5102,28 @@ yet: `/api/ping` (the warmer state), `/api/overview`, `/api/today`,
 `/api/exercises`, `/api/indie`, the stored-data shapes of `/api/agents`,
 `/api/feed/health` and `/api/notifications` listed above, and every POST
 route.
+
+**rust-29i, job-hunt GET views (2026-12-03, #452):** `GET /api/jobs`,
+`GET /api/interviews` and `GET /api/interviews/<company>` answer natively
+(`crates/web/src/jobs_views.rs`). The jobs view ports `server.jobs`: the
+saved strategy and the imported Notion board. It
+sends `X-Careerbrew-Cache: miss` like Python's rebuilt cached view. The two
+interview views port `server.interviews` and `server.interview_detail` over
+the checkout's `knowledge/` (`interview.patterns`, `default_loop`,
+`loop_for`, the cited sources by title, the prep score and the stale mark);
+an empty company name is Python's 400. Each refuses (forwards to Python) an
+installed plugin, a map with a key twice or a key that is not text, a field
+of an unexpected type, a number past 64 bits, a time stamp, a company name
+Python would fold another way, or an unreadable file. A sourced interview
+loop lists uncovered rounds unless its research marks it complete. An unknown
+company returns the default loop with a null `checked` field. Still in Python:
+`GET /api/jobs/search` (`center.build` reads the job-search measure, the
+job news page and the switch plan), and `POST /api/jobs/choose` and
+`/api/jobs/unchoose` (both rebuild the strategy, whose readiness is FSRS
+retrievability over the tutor cards and which adds tutor gap items). Cases:
+`jobs-*` and `interview*` in `tests/fixtures/web/rust25-cases.json`, checked
+with no Python at all in
+`test_job_hunt_views_answer_like_python_with_no_python_at_all`.
 
 **rust-29c, serve day views (2026-12-03, #452):** `crates/web/src/day_views.rs`
 answers two more GET routes without Python. `/api/overview` reads the
@@ -5358,6 +5447,38 @@ person types (`careerbrew` with no flags, a terminal stdout, a home with
 goals, projects, a feed or evidence) still runs in Python, so `start` is
 not delivered yet: the next step is to port `watch.run_cycle` and the
 terminal lines (`say`, the inbox, stale sources, the telemetry question).
+
+**rust-29f, the start's refresh (2026-12-03, #452).** A plain
+`careerbrew start` (with or without `--no-watch` and `--no-web`) now runs
+its refresh in Rust (`steps/rust29f_refresh.rs`, cases in
+`crates/cbcli/tests/step_rust29f.rs`), in the homes rust-28j serves. In
+such a home every source has nothing to read: each source that runs takes
+its locks and emits its row, `changes` records its baseline, and
+`day/cursors.json` is checkpointed after each one; the wall-clock throttle
+(`MIN_GAP_S`) and a stored pause are read as Python reads them. A successful
+mail check stores its start time in `mail.last_good`. When
+today's log is missing, the rebuild runs: `work.project`, the inbox merge
+with the goal proposal for the top promotion gap, the day log, the
+sent-update locks, and the inbox notice (`last_inbox`, and the `osascript`
+pop-up unless `CAREERBREW_NOTIFY=off`). Then `notify.check` (off by
+default), `day.cycle` with this process's CPU time and peak RSS, and the
+cycle stats in `day/watch.json`. The page adds the refresh step and lists
+an open goal proposal; `--no-refresh` now counts a stored one too. The
+inbox merge runs again under `day/inbox.lock` on the items stored then, as
+`inbox._merge` does, so a watcher that rebuilds at the same time loses
+nothing; the CPU history is appended inside the locked state update. The
+parity cases mask only the wall-clock and usage values (a masked number
+keeps its integer or float form), and cover a start after the gap with
+aged cursors and an inbox notice through a fake `osascript`. The fake saves
+its arguments in the test home so the data scan sees only app files. This serves
+only fresh homes, so `start` is still not delivered: the usual run of a
+real home still runs in Python. Python still runs: a terminal stdout (the
+step lines, the inbox list, stale sources, the telemetry question); the
+watcher loop child; and every used home: a task list (its competency
+questions and agent-task proposals), a feed, evidence, projects (the
+research refresh and source proposals), goals, plugins or connectors, a
+stored open question or a proposal of another kind, a sent update, a
+changed snapshot (the pivot), and a cursor in another form.
 The parity cases run the native side with a Python that runs only the
 watcher and server children, so a hand-over of the start fails them.
 
@@ -5448,8 +5569,10 @@ plugin, a `--max` below 0, and an error before the model step.
 
 **What still needs Python, even for native commands:**
 
-1. The launcher. `careerbrew` is a Python console script; `cli._native_route`
-   reads the route table and starts the native binary.
+1. The launcher. `careerbrew` is a Python console script;
+   `console._native_route` reads the route table and starts the native
+   binary before `careerbrew.cli` loads (see "Native route before the CLI
+   import" under rust-26).
 2. The fallbacks. A native command exits 64 on a case it does not serve
    (`cli.native_unsupported`), and Python then runs it.
 3. The web server. The native web front forwards every route except the host
@@ -5602,7 +5725,7 @@ The tool has no `--help`. A wrong argument prints the usage and exits 2.
 | `cargo xtask input-key [--repo <dir>] [--] [pathspec...]` | rust-27 slice 2 (`xtask/src/input_key.rs`): the native port of `scripts/input-key.sh`, the gate step cache key. The same steps: refuse a folder outside a checkout, drop the variables `git rev-parse --local-env-vars` names, copy the index with its mtime, record modified and untracked non-ignored files with `update-index --info-only`, then print the first 16 hex characters of a SHA-1 over `git ls-files -s` (with pathspecs: the pathspecs one per line first, then the matching files). Exit 0 with the key, 1 with no output on any git error, 2 on usage. `--repo` replaces the script's own checkout. Gaps where the script's old code runs instead: the script's last pipeline can print a key and exit nonzero when the final `ls-files` fails, while the native command prints nothing; a pathspec starting with `--repo` or `--` must follow a `--`; a leading `--` is a separator natively, while the script hashes it as a pathspec line and passes it to git (`scripts/check.sh` never passes one; pinned by `a_leading_double_dash_is_a_separator_only_natively`). The default repo is the build checkout (`CARGO_MANIFEST_DIR/..`), so a copied binary needs `--repo`. Tests: `xtask/tests/input_key.rs`. Since 2026-11-27 `scripts/input-key.sh` runs it with `--repo` when `target/debug/careerbrew-xtask` is current (newer than `xtask/src`, `xtask/Cargo.toml`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `crates/{vault,setup,policy}` and, since 2026-12-12, the script itself), except for a leading `--`, which runs the script's old code; `CAREERBREW_NATIVE_TOOLS=0` forces the old code, and `CAREERBREW_XTASK_BIN` names another binary, which must pass the same check (issue #349). Parity and selection: `xtask/tests/native_dispatch.rs`. |
 | `cargo xtask check-docs [--repo <dir>]` | rust-27b slice 3 (`xtask/src/check_docs.rs`): the native port of `scripts/check-docs.sh`, the docs drift check. The same three checks and the same lines: each `docs/*.md` but `README.md` has a `(<name>)` link in `docs/README.md`; each `tests/e2e/us-*` path that `docs/user-stories.md` names exists; each regular file `tests/e2e/us-*` is named there and names its own story id. Exit 0 with `check-docs: docs match the code`, 1 on drift, 2 on usage. It reads files only. The script's `grep` patterns use the platform's POSIX basic regular expression engine, including `[`, `*`, `^`, `$` and backslash; names sort bytewise, like the script under `LC_ALL=C`. Missing-index and malformed-BRE grep diagnostics go to stderr. Tests compare exact stdout, stderr and exit status in synthetic repos, including unclosed `[` and a trailing backslash. The script stays the gate entry point; since 2026-11-27 it runs the native command with `--repo` when the built binary is current (the same rule as `input-key`). No production activation changes. The default repo is the build checkout, so a copied binary needs `--repo`. Tests: `xtask/tests/check_docs.rs`, `xtask/tests/native_dispatch.rs`. |
 | `cargo xtask browser-test-receipts <discovery.json> <execution.json>` | rust-27b slice 4 (`xtask/src/browser_test_receipts.rs`): the native component port of `scripts/browser-test-receipts.py`. It requires identical nonempty unique `(spec id, projectId)` sets (10,000 identities and 256 Python code points maximum), expected passed execution with exactly one passed result at retry 0, and the Python script's exact stdout, stderr and exit 0/1 behavior. A linear lexical adapter leaves valid surrogate pairs and literal non-BMP text to maintained serde_json, reversibly tags lone surrogates and sentinel literals, and rejects container nesting above 900 before parsing. Serde's `unbounded_depth` parser and recursive `Value` drop run on a 64 MiB worker stack; only flat identities cross the join. Identities compare and sort as Python code-point sequences. `CAREERBREW_BROWSER_RECEIPT` writes sorted version-1 identities with CPython `ensure_ascii` escaping (including lone surrogates and surrogate pairs) through a mode-0600 temporary file and atomic no-clobber hard link; existing files and symlinks stay untouched and temporary files are removed. Differential and filesystem controls include accepted depths 128/200/800 on both engines, native fail-closed refusal at 2,000 with hosted CPython acceptance, native-only hostile-input refusal at 20,000, native total-depth 900 acceptance and 901 refusal with CPython accepting both boundary inputs, lone and paired surrogates, literal non-BMP, sentinel/collision near-misses, sorting and exact receipt bytes: `xtask/tests/browser_test_receipts.rs`. US-72 calls `scripts/browser-test-receipts.sh` since 2026-11-27: it runs the native command when the built binary is current (the same rule as `input-key`) and the Python script otherwise; no product activation changes. |
-| `cargo xtask learnings-table [--repo <dir>] [--check]` | rust-27b slice 5 (`xtask/src/learnings_table.rs`): the native port of `scripts/learnings-table.py` without `--split`. The table mode prints every `docs/learnings/<date>-<slug>.md` file as one Markdown table, newest first, with skipped files on stderr; `--check` prints each format problem, the stray `docs/learnings.md` rows and a summary line, and exits 1 on a problem. It keeps Python's `splitlines` breaks, `strip` whitespace (U+001C to U+001F too), the name pattern's `$` before one final newline, the bare-pipe escape, `[:60]` in code points and the date-then-name sort. Known gaps, so the gate step still runs Python: non-ASCII decimal digits in a name's date give a name problem natively and a date problem in Python; a file that is not UTF-8, a non-UTF-8 name, or a folder with a learning's name prints one short stderr line natively where Python prints a traceback (stdout and exit code agree, pinned by a test). Differential controls over synthetic repos, with a planted script change that must fail: `xtask/tests/learnings_table.rs`. |
+| `cargo xtask learnings-table [--repo <dir>] [--check]` | rust-27b slice 5 (`xtask/src/learnings_table.rs`): the native port of `scripts/learnings-table.py` without `--split`. The table mode prints every `docs/learnings/<date>-<slug>.md` file as one Markdown table, newest first, with skipped files on stderr; `--check` prints each format problem, the stray `docs/learnings.md` rows and a summary line, and exits 1 on a problem. It keeps Python's `splitlines` breaks, `strip` whitespace (U+001C to U+001F too), the name pattern's `$` before one final newline, the bare-pipe escape, `[:60]` in code points and the date-then-name sort. Both checkers report non-ASCII decimal digits in dates as date errors. A file that is not UTF-8, a non-UTF-8 name, or a folder with a learning's name prints one short stderr line natively where Python prints a traceback (stdout and exit code agree, pinned by a test). Differential controls over synthetic repos, with a planted script change that must fail: `xtask/tests/learnings_table.rs`. |
 | `cargo xtask migration self-test` | runs the 8 paired-verdict controls, the 6 trial-planner controls, the 3 planted slow-path decide controls and the 7 vector-step controls (5 compare, a planted home write, the step registry), all on synthetic data |
 | `cargo xtask migration inventory --check` | checks that every tracked direct code path in the staged Git index has exactly one row in the [code inventory](plans/2026-11-01-rust-code-inventory.csv) plus every staged fragment in [`plans/rust-inventory.d/`](plans/rust-inventory.d/README.md) (sorted by name, no header; a path in two files is refused), then runs the `--sites-check` below |
 | `cargo xtask migration inventory --sites-check` | discovers embedded code and generated entry points in the staged Git index and checks each against the [embedded sites](plans/2026-11-17-rust-embedded-sites.csv); an unassigned site, a row whose site is gone, a repeated row or a bad task is refused |

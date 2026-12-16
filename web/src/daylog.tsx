@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, hhmm, localStamp, pmCopyPayload, webUrl } from "./api";
-import type { DayLogView, InboxGroup, InboxItem, InboxView, PmCutCandidate, RowDetail } from "./api";
+import type { DayLogView, InboxGroup, InboxGroupResult, InboxItem, InboxView, PmCutCandidate, RowDetail } from "./api";
 import { About } from "./about";
 import { useAct } from "./act";
 import { ActStatus } from "./act-status";
@@ -12,7 +12,7 @@ import { slug } from "./paging";
 import { useData } from "./useData";
 import type { Loadable } from "./useData";
 import { friendlyDay, longDay, shortDay } from "./dates";
-import { keepDates } from "./text";
+import { keepDates, withCode } from "./text";
 import { CopyResult } from "./copy";
 import { useCopy } from "./useCopy";
 import { timeDone, useOpened } from "./timing";
@@ -273,15 +273,31 @@ function Item({ item, onDone }: { item: InboxItem; onDone: (v: DayLogView) => vo
 
 // Issue #147: alike suggestions (the children of one tracker, one agent's tasks for one reason) as one row. Accept all
 // and Dismiss all are hard to undo, so each asks first; Review each shows every row with its own buttons.
+// Issue #848: rows that failed stay open; the group names each failure (the first three past three) and rows added since.
+function GroupFailures({ result, action }: { result: InboxGroupResult; action: "accept" | "dismiss" }) {
+  const shown = result.failed.slice(0, 3);
+  const more = result.failed.length - shown.length;
+  return (
+    <div className="callout callout-error group-failures" role="alert">
+      <p>{result.decided} {action}ed, {result.failed.length} failed (still open){result.left > 0 ? `, ${result.left} added since (still open)` : ""}</p>
+      <ul>{shown.map((f) => <li key={f.id}><code>{f.id}</code>: {withCode(f.error)}</li>)}</ul>
+      {more > 0 && <p>and {more} more</p>}
+    </div>
+  );
+}
+
 function GroupRow({ g, members, onDone }: { g: InboxGroup; members: InboxItem[]; onDone: (v: DayLogView) => void }) {
   const [open, setOpen] = useState(false);
   const [ask, setAsk] = useState<"accept" | "dismiss" | null>(null);
+  const [outcome, setOutcome] = useState<{ action: "accept" | "dismiss"; result: InboxGroupResult } | null>(null);
   const a = useAct();
   const decide = async (action: "accept" | "dismiss") => {
     if (action === "accept") timeDone("inbox", "accept");
+    setOutcome(null);
     const v = await a.run(() => api.inboxGroup(g.id, action, g.ids));  // the rows the confirm counted, not ones added since
     if (v) {
       setAsk(null);
+      if (v.result?.failed?.length) setOutcome({ action, result: v.result });
       onDone(v);
     }
   };
@@ -310,6 +326,7 @@ function GroupRow({ g, members, onDone }: { g: InboxGroup; members: InboxItem[];
         </div>
       )}
       <ActStatus act={a} label={ask === "dismiss" ? "Dismissing…" : "Accepting…"} />
+      {outcome && <GroupFailures result={outcome.result} action={outcome.action} />}
       {open && (
         <Paged id={`review-${g.id}`} rows={members} size={PAGE_SIZE.suggestions} noun={`rows in ${g.label}`}>
           {(shown) => <ul className="rows group-rows">{shown.map((i) => <Item key={i.id} item={i} onDone={onDone} />)}</ul>}
@@ -519,6 +536,12 @@ function settingGroups<T extends { key: string }>(rows: readonly T[]): [string, 
   return [...out].filter(([, items]) => items.length);
 }
 
+// A list that holds a mapping (a `work_steps` step with scheduling fields) shows as JSON, so it reads and saves as typed (#860); plain lists stay comma-separated.
+function settingText(value: unknown): string {
+  if (!Array.isArray(value)) return String(value);
+  return value.some((v) => typeof v === "object" && v !== null) ? JSON.stringify(value) : value.join(",");
+}
+
 export function SettingsEditor() {
   const q = useData(api.config);
   const [rows, setRows] = useState<DayLogSettings | null>(null);
@@ -547,11 +570,11 @@ export function SettingsEditor() {
             <td><code>{s.key}</code><div className="muted small">{s.help}</div></td>
             <td>{edit?.key === s.key
               ? <input aria-label={`New value for ${s.key}`} value={edit.value} onChange={(e) => setEdit({ key: s.key, value: e.target.value })} onKeyDown={(e) => e.key === "Enter" && save()} />
-              : String(Array.isArray(s.value) ? s.value.join(",") : s.value)}</td>
+              : settingText(s.value)}</td>
             <td className="muted small">{s.source}</td>
             <td>{edit?.key === s.key
               ? <button type="button" disabled={act.busy} onClick={save}>Save</button>
-              : <button type="button" className="secondary" onClick={() => setEdit({ key: s.key, value: String(Array.isArray(s.value) ? s.value.join(",") : s.value ?? "") })}>Change</button>}</td>
+              : <button type="button" className="secondary" onClick={() => setEdit({ key: s.key, value: settingText(s.value ?? "") })}>Change</button>}</td>
           </tr>
         ))}</tbody>
       </DataTable>

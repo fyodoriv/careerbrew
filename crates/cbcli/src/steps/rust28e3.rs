@@ -19,11 +19,13 @@
 //! - a value Python reads another way, or where Python raises: a stamp
 //!   that is not one of the plain ISO forms below, a naive stamp Python
 //!   compares with an aware one, a bool or non-finite number, a row that
-//!   is not a map, a missing key Python indexes, a YAML date;
+//!   is not a map, a missing key Python indexes, a YAML date, a non-ASCII
+//!   company name (`strategy.company_key` casefolds it);
 //! - `metrics-share.json` exists without a machine id, or a setting
 //!   (`metrics_share`, `higher_is_better`) is not a bool;
 //! - the clock lands in a daylight-saving gap, or the output folder is in
 //!   the data root, or is not a plain absolute path.
+use super::rust28f::company_key;
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
@@ -585,7 +587,8 @@ fn sets_tier(tier: &str, held: &str) -> bool {
 
 /// `strategy.pass_rates()["practice"]`, None when no loop. A company
 /// rejected or withdrawn before any interview is no loop (issue 835). Rows
-/// count in date order, not file order (issue 838).
+/// count in date order, not file order (issue 838), and join by
+/// `company_key`, so `Acme` and `acme Inc.` are one company (issue 875).
 fn practice_pass_rate(rows: &[Pairs]) -> Option<Option<Num>> {
     let mut dated: Vec<(&str, &Pairs)> = Vec::new();
     for row in rows {
@@ -599,7 +602,13 @@ fn practice_pass_rate(rows: &[Pairs]) -> Option<Option<Num>> {
     dated.sort_by(|a, b| a.0.cmp(b.0)); // stable, like Python's `sorted`
     let mut latest: Vec<(String, String, Vec<String>, bool)> = Vec::new();
     for (_, row) in dated {
-        let company = str_of(row, "company")?.to_owned();
+        // `strategy.company_key` joins every spelling of a company (issue
+        // 875); Python casefolds a non-ASCII name, so that run is refused.
+        let company = str_of(row, "company")?;
+        if !company.is_ascii() {
+            return None;
+        }
+        let company = company_key(company);
         let stage = str_of(row, "stage")?.to_owned();
         let tier = str_of(row, "tier")?.to_owned();
         let looped = interviewed(row, &stage);

@@ -241,6 +241,29 @@ describe("views", () => {
     await waitFor(() => expect(within(region).queryByRole("button", { name: "Put back: billing" })).toBeNull());
   });
 
+  it("Today shows Active now's error and Retry when the ranking fails to load, and hides it again once an empty ranking loads (issue #854)", async () => {
+    let fail = true;
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      const u = String(url);
+      if (u.includes("/api/priority")) {
+        return Promise.resolve(fail
+          ? new Response(JSON.stringify({ error: "synthetic priority failure" }), { status: 500 })
+          : new Response(JSON.stringify({ projects: [] }), { status: 200 }));
+      }
+      const body = u.includes("/api/inbox") ? { inbox: [] } : u.includes("/api/daylog") ? EMPTY_LOG : u.includes("/api/feed/asks") ? NO_ASKS : TODAY;
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+    }));
+    const { container } = render(<TodayView />);
+    const page = within(container);
+    const region = await page.findByRole("region", { name: "Active now" });
+    expect(await within(region).findByRole("alert")).toHaveTextContent("Could not load your ranked projects: synthetic priority failure. Fix:");
+    const retry = within(region).getByRole("button", { name: "Retry" });
+
+    fail = false;
+    fireEvent.click(retry);
+    await waitFor(() => expect(page.queryByRole("region", { name: "Active now" })).toBeNull());
+  });
+
   it("Today says how to start the work feed when it is empty", async () => {
     mockApi(TODAY);
     render(<TodayView />);

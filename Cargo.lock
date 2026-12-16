@@ -594,6 +594,8 @@ dependencies = [
  "careerbrew-setup",
  "careerbrew-vault",
  "chrono",
+ "crc32fast",
+ "flate2",
  "libc",
  "regex",
  "serde",

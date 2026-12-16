@@ -25,7 +25,7 @@ use std::process::{Command, Stdio};
 /// The registry Python's `actions.catalog()` reads.
 const REGISTRY: &str = include_str!("../../cbcli/registry/registry.json");
 
-/// `out.getvalue()[-20000:]`.
+/// Keep the same number of characters as Python’s actions.run.
 const OUTPUT_KEEP: usize = 20_000;
 
 /// The native CLI's "hand this to Python" exit code.
@@ -410,11 +410,7 @@ fn run_native(name: &str, argv: Argv) -> Option<Answer> {
     }
     let mut output = String::from_utf8_lossy(&done.stdout).into_owned();
     output.push_str(&String::from_utf8_lossy(&done.stderr));
-    let count = output.chars().count();
-    let output = output
-        .chars()
-        .skip(count.saturating_sub(OUTPUT_KEEP))
-        .collect::<String>();
+    let output = display_output(output);
     let mut shown = vec![json::s("careerbrew")];
     if name == "data.set" {
         shown.extend(["data", "set", "[arguments redacted]"].map(json::s));
@@ -429,9 +425,38 @@ fn run_native(name: &str, argv: Argv) -> Option<Answer> {
     ])))
 }
 
+fn display_output(output: String) -> String {
+    let count = output.chars().count();
+    if count <= OUTPUT_KEEP {
+        return output;
+    }
+    let half = OUTPUT_KEEP / 2;
+    let omitted = count - OUTPUT_KEEP;
+    let unit = if omitted == 1 {
+        "character"
+    } else {
+        "characters"
+    };
+    let head: String = output.chars().take(half).collect();
+    let tail: String = output.chars().skip(count - half).collect();
+    format!("{head}\n… {omitted} {unit} omitted …\n{tail}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_action_output_marks_the_gap_and_keeps_both_ends() {
+        let head = "α".repeat(10_000);
+        let tail = "🔚".repeat(10_000);
+        let exact = format!("{head}{tail}");
+        assert_eq!(display_output(exact.clone()), exact);
+        assert_eq!(
+            display_output(format!("{head}abc{tail}")),
+            format!("{head}\n… 3 characters omitted …\n{tail}")
+        );
+    }
 
     #[test]
     fn number_texts_follow_python() {

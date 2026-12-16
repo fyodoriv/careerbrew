@@ -466,11 +466,7 @@ function OpenAsks() {
   const act = useAct();
   const [marked, setMarked] = useState<{ ask: FeedAsk; value: Mark } | null>(null);
   const mark = async (ask: FeedAsk, value: Mark) => {
-    const r = await act.run(async () => {
-      const out = await api.runAction("work.feed.mark", { id: ask.id, value });
-      if (out.exit !== 0) throw new Error(out.output.trim().replace(/^error: /, "") || `work feed mark stopped with exit ${out.exit}`);
-      return out;
-    });
+    const r = await act.run(() => api.runActionOrThrow("work.feed.mark", { id: ask.id, value }));
     if (r) {
       setMarked(MARKED[value] ? { ask, value } : null);
       q.reload();
@@ -533,7 +529,7 @@ function OpenAsks() {
 // prints. Move up, Move down, and Remove run the same `work priority set` and `remove` actions as the CLI; Put back
 // sets a removed project again at its old rank with its old patterns, offered only while a fresh answer shows the
 // ranking the Remove left (a change from the CLI, another tab, or the other view drops it). `onChange` lets a view reload what the rank sorts.
-// `hideEmpty` (Today) shows nothing until a project is ranked, so a new user's Today opens on what needs them.
+// `hideEmpty` (Today) shows nothing until a project is ranked, so a new user's Today opens on what needs them; a failed load still shows its error and Retry.
 export function ActiveNow({ onChange, hideEmpty }: { onChange?: () => void; hideEmpty?: boolean }) {
   const q = useData(api.priority, [], { live: true });
   const act = useAct();
@@ -555,11 +551,7 @@ export function ActiveNow({ onChange, hideEmpty }: { onChange?: () => void; hide
     else if (!same && (removed.armed || sig(q.data.projects ?? []) !== removed.before)) setRemovedState(null);
   }, [q.data, q.cached, removed]);
   const run = async (name: "work.priority.set" | "work.priority.remove", values: Record<string, unknown>) => {
-    const r = await act.run(async () => {
-      const out = await api.runAction(name, values);
-      if (out.exit !== 0) throw new Error(out.output.trim().replace(/^error: /, "") || `${name.split(".").join(" ")} stopped with exit ${out.exit}`);
-      return out;
-    });
+    const r = await act.run(() => api.runActionOrThrow(name, values));
     if (r) {
       q.reload();
       onChange?.();
@@ -570,7 +562,7 @@ export function ActiveNow({ onChange, hideEmpty }: { onChange?: () => void; hide
   const remove = async (p: PriorityRow) => { if (await run("work.priority.remove", { project: p.name })) setRemoved(p); };
   const putBack = async (p: PriorityRow) => { if (await run("work.priority.set", { project: p.name, rank: p.rank, match: p.match })) setRemoved(null); };
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-  if (hideEmpty && !q.data?.projects?.length && !removed && !act.busy) return null; // also while loading: no skeleton that may vanish
+  if (hideEmpty && !q.error && !q.data?.projects?.length && !removed && !act.busy) return null; // also while loading: no skeleton that may vanish
   return (
     <Section title="Active now" block="active-now" action={<a className="small" href="#/actions/work.priority.set">Rank a project</a>}>
       <State q={q} label="your ranked projects">
@@ -611,7 +603,7 @@ export function TodayView() {
   return (
     <div className="stack">
       <PmCopyBar />
-      <FeedHealthNotice data={health.data} />
+      <FeedHealthNotice data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
       <ActiveNow onChange={q.reload} hideEmpty />
       <PmUpdate log={day.log} />
       <Section title="Next step" className="hero" block="next-step">

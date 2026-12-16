@@ -346,6 +346,37 @@ def test_read_only_views_answer_like_python_with_no_python_at_all(candidate: Pat
     assert json.loads(actual["report-page-missing-run"])["body"]["error"].startswith("no run page nothing (run ")
 
 
+JOB_VIEWS = ("jobs-empty", "jobs-postings", "interviews-list", "interview-known", "interview-by-name", "interview-unknown", "interview-blank")
+
+
+def test_job_hunt_views_answer_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """rust-29i: the Job hunt strategy and board and the interview loops answer natively with no Python handler and no Python on hand."""
+    env = synthetic_env(tmp_path)
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    for case in JOB_VIEWS:
+        assert expected[case] == actual[case], case
+    status = {case: json.loads(actual[case])["status"] for case in JOB_VIEWS}
+    assert status == {**dict.fromkeys(JOB_VIEWS, 200), "interview-blank": 400}
+    jobs = json.loads(actual["jobs-postings"])
+    assert ["x-careerbrew-cache", "miss"] in jobs["headers"]
+    body = jobs["body"]
+    assert set(body) == {"strategy", "board"}
+    assert body["strategy"] == {"tier": "stretch", "chosen": ["p1"], "score": 0.5, "built": "2026-11-20"}
+    assert body["board"][1] == dict.fromkeys(("id", "company", "role", "stage", "want", "salary", "location", "remote", "url", "reason_no", "last_their_contact", "created")) | {"id": "b2", "company": "Example Data"}
+    assert json.loads(actual["jobs-empty"])["body"] == {"strategy": {}, "board": []}
+    listing = json.loads(actual["interviews-list"])["body"]
+    assert {c["id"]: c["prep_score"] for c in listing["companies"]}["stripe"] == 0.8
+    known = json.loads(actual["interview-known"])["body"]
+    assert isinstance(known["uncovered"], list)
+    assert (known["company"], known["known"], known["stale"]) == ("Stripe", True, {"reason": "synthetic", "at": "2026-11-19"})
+    assert json.loads(actual["interview-by-name"])["body"]["company"] == "GitLab"
+    unknown = json.loads(actual["interview-unknown"])["body"]
+    assert unknown["checked"] is None
+    assert (unknown["company"], unknown["known"], unknown["stale"], unknown["loop"][-1]["id"]) == ("Example Co", False, None, "offer-negotiation")
+    assert json.loads(actual["interview-blank"])["body"] == {"error": "bad request: name a company, e.g. careerbrew interview Stripe"}
+
+
 # rust-29d: the Work and Dashboard views the native front answers itself (crates/web/src/work_views.rs).
 WORK_VIEWS = {
     "priority-empty": 200,
@@ -469,6 +500,9 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
             ("actions-catalog", "actions"),
             ("reports-empty", "reports"),
             ("report-page-latest", "reports.page"),
+            ("jobs-empty", "jobs"),
+            ("interviews-list", "interviews"),
+            ("interview-known", "interviews.company"),
             ("overview-fresh", "overview"),
             ("daylog-day-kept", "daylog.day"),
             ("mistakes-empty", "mistakes"),

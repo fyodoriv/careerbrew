@@ -1,5 +1,4 @@
 //! Offline handbook audit. Only public source files can provide evidence.
-#[path = "handbook/manifest.rs"]
 mod manifest;
 use regex::RegexBuilder;
 use serde_json::Value;
@@ -271,9 +270,8 @@ fn check(gaps: bool) -> Result<bool, String> {
     Ok(fail.is_empty())
 }
 
-fn main() -> ExitCode {
-    let args: Vec<_> = std::env::args().skip(1).collect();
-    let result = match args.as_slice() {
+pub fn command(args: &[String]) -> ExitCode {
+    let result = match args {
         [] => check(false),
         [g] if g == "--gaps" => check(true),
         [m] if m == "manifest" => manifest::render().map(|text| {

@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { About } from "./about";
 import { api, localStamp } from "./api";
 import type { Goal, Goals, Rating, Step, SubmitResult, Teach } from "./api";
-import { useAct } from "./act";
+import { explain, useAct } from "./act";
 import { ActStatus } from "./act-status";
 import { useData } from "./useData";
 import { friendlyDay } from "./dates";
-import { keepDates } from "./text";
+import { keepDates, withCode } from "./text";
 import { DataTable, Empty, Markdown, ReportProblem, Section, Stat, State } from "./views";
 
 // ---------- teacher mode: one step at a time ----------
@@ -40,17 +40,42 @@ function CodeEditor({ value, onChange }: { value: string; onChange: (v: string) 
 }
 
 // Code typed for an exercise survives failed attempts, reloads, and restarts: it is saved to the
-// encrypted data folder (teach/drafts.json) through the API, never in browser storage.
+// encrypted data folder (teach/drafts.json) through the API, never in browser storage. A failed save
+// shows "Not saved" by the editor until a later save succeeds (issue #857).
 const drafts = new Map<string, string>();
 const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const saveErrors = new Map<string, string>();
+const saveListeners = new Map<string, (error: string | null) => void>();
 function saveDraft(id: string, code: string) {
   clearTimeout(saveTimers.get(id));
-  saveTimers.set(id, setTimeout(() => { api.teachDraft(id, code).catch(() => undefined); }, 500));
+  saveTimers.set(id, setTimeout(() => {
+    api.teachDraft(id, code).then(
+      () => {
+        if (drafts.get(id) !== code) return;
+        saveErrors.delete(id);
+        saveListeners.get(id)?.(null);
+      },
+      (e: unknown) => {
+        if (drafts.get(id) !== code) return;
+        const reason = explain(e);
+        saveErrors.set(id, reason);
+        saveListeners.get(id)?.(reason);
+      },
+    );
+  }, 500));
 }
 
 function ExerciseStep({ step, onDone }: { step: Step; onDone: (r: Record<string, unknown>) => Promise<void> }) {
   const ex = step.exercise!;
   const [code, setCodeState] = useState(() => drafts.get(ex.id) ?? ex.starter);
+  const [saveError, setSaveError] = useState<string | null>(() => saveErrors.get(ex.id) ?? null);
+  useEffect(() => {
+    const onSave = (error: string | null) => setSaveError(error);
+    saveListeners.set(ex.id, onSave);
+    const current = saveErrors.get(ex.id) ?? null;
+    setSaveError((prev) => (prev === current ? prev : current));
+    return () => { if (saveListeners.get(ex.id) === onSave) saveListeners.delete(ex.id); };
+  }, [ex.id]);
   const setCode = (v: string) => { drafts.set(ex.id, v); setCodeState(v); saveDraft(ex.id, v); };
   const [busy, setBusy] = useState(false);
   return (
@@ -72,6 +97,7 @@ function ExerciseStep({ step, onDone }: { step: Step; onDone: (r: Record<string,
       )}
       {ex.hints.length > 0 && <div className="callout"><strong>Hints unlocked</strong><ol className="list small">{ex.hints.map((h) => <li key={h}>{h}</li>)}</ol></div>}
       <CodeEditor value={code} onChange={setCode} />
+      {saveError && <p className="error" role="alert">Not saved: {withCode(saveError)}</p>}
       <div className="buttons">
         <button className="primary" disabled={busy} onClick={() => { setBusy(true); void onDone({ code }).finally(() => setBusy(false)); }}>{busy ? "Running…" : "Run and submit"}</button>
         <span className="muted small">Runs locally with time and memory limits. Graded on correctness, then complexity, then readability.</span>

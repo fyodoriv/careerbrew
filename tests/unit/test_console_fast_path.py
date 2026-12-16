@@ -1,7 +1,8 @@
 """Issue #938: the console script answers `--version` and `where` before it imports the whole CLI.
 
 `careerbrew.cli` imports every command module, which costs seconds right after a `git pull`. The two quick answers
-must not load it, must print what they printed before, and every other argv must still reach `cli.main`.
+must not load it, must print what they printed before, and every other argv must still reach `cli.main` (after the
+native route, rust-26).
 """
 
 from __future__ import annotations
@@ -59,6 +60,7 @@ def test_every_other_argv_runs_the_full_cli(argv, monkeypatch):
         seen.append(sys.argv[1:])
         return 7
 
+    monkeypatch.setenv("CAREERBREW_NATIVE", "off")  # a routed argv (`actions`) tries the binary first (test_native_route.py)
     monkeypatch.setattr(sys, "argv", ["careerbrew", *argv])
     monkeypatch.setattr(cli, "main", fake_main)
     assert console.main() == 7

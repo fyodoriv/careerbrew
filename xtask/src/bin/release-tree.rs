@@ -1,4 +1,9 @@
 //! Select, inspect and export the public files from a commit without checking it out.
+#[path = "release-tree/audit.rs"]
+mod audit;
+#[path = "release-tree/media.rs"]
+mod media;
+
 use regex::Regex;
 use sha2::{Digest, Sha256};
 use std::{
@@ -326,11 +331,18 @@ impl Tree {
 }
 
 fn binary(path: &str, data: &[u8]) -> bool {
+    data.contains(&0)
+        || data.starts_with(b"\xff\xfe")
+        || data.starts_with(b"\xfe\xff")
+        || media::named(path)
+        || opaque_media(path, data)
+}
+
+fn opaque_media(path: &str, data: &[u8]) -> bool {
     const NAMES: &[&str] = &[
-        "png", "wav", "jpg", "jpeg", "gif", "webp", "pdf", "ico", "bmp", "tif", "tiff", "heic",
-        "avif", "mp3", "mp4", "m4a", "mov", "ogg", "webm", "flac", "woff", "woff2", "ttf", "otf",
-        "eot", "zip", "gz", "tgz", "bz2", "xz", "7z", "tar", "jar", "whl", "dmg", "docx", "xlsx",
-        "pptx",
+        "jpg", "jpeg", "gif", "webp", "pdf", "ico", "bmp", "tif", "tiff", "heic", "avif", "mp3",
+        "mp4", "m4a", "mov", "ogg", "webm", "flac", "woff", "woff2", "ttf", "otf", "eot", "zip",
+        "gz", "tgz", "bz2", "xz", "7z", "tar", "jar", "whl", "dmg", "docx", "xlsx", "pptx",
     ];
     const MAGIC: &[&[u8]] = &[
         b"\xff\xd8\xff",
@@ -347,13 +359,9 @@ fn binary(path: &str, data: &[u8]) -> bool {
         b"ID3",
         b"OggS",
         b"fLaC",
-        b"\xff\xfe",
-        b"\xfe\xff",
     ];
-    data.contains(&0)
-        || path
-            .rsplit_once('.')
-            .is_some_and(|(_, ext)| NAMES.contains(&ext.to_ascii_lowercase().as_str()))
+    path.rsplit_once('.')
+        .is_some_and(|(_, ext)| NAMES.contains(&ext.to_ascii_lowercase().as_str()))
         || MAGIC.iter().any(|magic| data.starts_with(magic))
         || (data.starts_with(b"RIFF") && data.get(8..12) != Some(b"WAVE"))
 }
@@ -383,7 +391,8 @@ fn normalize(here: &str, link: &str, escapes: &Regex) -> String {
     }
     parts.join("/")
 }
-fn dangling(tree: &Tree) -> Result<()> {
+fn dangling(tree: &Tree) -> Result<BTreeMap<&str, usize>> {
+    let mut counts = BTreeMap::new();
     let prefixes = tree
         .drop
         .iter()
@@ -432,13 +441,14 @@ fn dangling(tree: &Tree) -> Result<()> {
             }
         }
         if !found.is_empty() {
-            println!("{}\t{path}", found.len())
+            counts.insert(path.as_str(), found.len());
         }
     }
-    Ok(())
+    Ok(counts)
 }
 
-fn run() -> Result<()> {
+fn run() -> Result<ExitCode> {
+    let mut audit = false;
     let mut args = env::args().skip(1);
     let mut reference = "HEAD".to_string();
     let (mut released, mut hash, mut id, mut links, mut binaries) =
@@ -453,6 +463,7 @@ fn run() -> Result<()> {
                     .ok_or_else(|| error("argument --tree: expected one argument"))?
             }
             "--released" => released = true,
+            "--audit" => audit = true,
             "--tree-hash" => hash = true,
             "--release-tree-id" => id = true,
             "--list-dangling" => links = true,
@@ -469,15 +480,24 @@ fn run() -> Result<()> {
             _ => return Err(error("unknown option")),
         }
     }
-    if !(hash || id || links || binaries || target.is_some()) {
+    let other = hash || id || links || binaries || target.is_some();
+    if audit && other {
+        return Err(error("use --audit on its own with --tree or --released"));
+    }
+    if !audit && !other {
         return Err(error("select a release tree action"));
     }
     let mut tree = Tree::select(&reference, released)?;
-    if links || binaries || target.is_some() {
+    if audit || links || binaries || target.is_some() {
         load_blobs(&mut tree.files)?
     }
+    if audit {
+        return audit::run(&tree);
+    }
     if links {
-        dangling(&tree)?
+        for (path, count) in dangling(&tree)? {
+            println!("{count}\t{path}");
+        }
     }
     if binaries {
         for (name, file) in &tree.files {
@@ -495,11 +515,11 @@ fn run() -> Result<()> {
     if let Some(path) = target {
         tree.export(Path::new(&path))?
     }
-    Ok(())
+    Ok(ExitCode::SUCCESS)
 }
 fn main() -> ExitCode {
     match run() {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(status) => status,
         Err(e) => {
             eprintln!("public-readiness: {e}");
             ExitCode::from(2)
