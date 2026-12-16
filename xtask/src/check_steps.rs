@@ -40,6 +40,16 @@ fn run(program: &str, args: &[&str]) -> bool {
         .is_ok_and(|s| s.success())
 }
 
+fn check_result(result: io::Result<ExitCode>) -> bool {
+    match result {
+        Ok(code) => code == ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Error: {error:?}");
+            false
+        }
+    }
+}
+
 fn env_is_one(key: &str) -> bool {
     env::var(key).as_deref() == Ok("1")
 }
@@ -65,6 +75,10 @@ impl Gate {
             "format" | "lint" | "types" | "registry" | "unit" | "exercises" | "web-types"
             | "e2e" | "merges" | "leaks" | "rust-fmt" | "rust-clippy" | "rust-test"
             | "rust-inventory" => None,
+            // Optional knowledge may be ignored by Git. Never reuse a pass
+            // for it. Base citations also change age at local midnight.
+            "sources" if env::var("CAREERBREW_EXTRA_KNOWLEDGE").as_deref() != Ok("0") => None,
+            "sources" => Some(format!("{all}-base-{}", chrono::Local::now().date_naive())),
             "secrets" => Some(format!("{all}-{}", text("git", &["rev-parse", "HEAD"])?)),
             _ if inputs(name).is_empty() => Some(all.clone()),
             _ => self
@@ -136,13 +150,15 @@ impl Gate {
             ],
         )?;
         self.cmd("leaks", "scripts/leak-check.sh", &[])?;
-        for (name, path) in [
-            ("sources", "scripts/check-sources.py"),
-            ("handbook", "scripts/check-handbook-coverage.py"),
-            ("stories", "scripts/check-stories.py"),
-        ] {
-            self.cmd(name, "uv", &["run", "--quiet", "python", path])?;
-        }
+        self.step("sources", || {
+            check_result(careerbrew_xtask::sources::check())
+        })?;
+        self.step("handbook", || {
+            careerbrew_xtask::handbook::command(&[]) == ExitCode::SUCCESS
+        })?;
+        self.step("stories", || {
+            check_result(careerbrew_xtask::stories::check())
+        })?;
         if env::split_paths(&env::var_os("PATH").unwrap_or_default())
             .any(|d| d.join("gitleaks").is_file())
             && text("git", &["rev-parse", "-q", "--verify", "HEAD"]).is_some()
@@ -246,11 +262,9 @@ impl Gate {
                 "cargo",
                 &["xtask", "migration", "inventory", "--check"],
             )?;
-            self.cmd(
-                "rust-policy-io",
-                "uv",
-                &["run", "--quiet", "python", "-I", "scripts/policy-no-io.py"],
-            )?;
+            self.step("rust-policy-io", || {
+                crate::repository_checks::policy(&[]) == ExitCode::SUCCESS
+            })?;
         }
         if Path::new("web/package.json").is_file() {
             for (name, target) in [

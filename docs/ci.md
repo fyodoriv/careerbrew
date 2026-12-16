@@ -119,6 +119,15 @@ Resource measurements wait for the hosted migration batch.
 
 ### Native repository checks in the gate runner (#303)
 
+Run `CHECK_STEPS=sources,handbook,stories,rust-policy-io cargo xtask gate-steps fast`
+from the checkout. The gate and the standalone commands share the same
+Rust checks. The first failure stops the remaining steps. The hosted shell
+gate keeps its existing commands.
+
+When `CAREERBREW_EXTRA_KNOWLEDGE=0`, a base source pass is valid for the
+same tree and local date. Otherwise the checker reads optional sources
+on every invocation because Git may ignore those files.
+
 - **Hypothesis**: Reusing four Rust checkers in the opt-in gate will remove all four Python launches for sources, handbook, stories and policy checks. Selecting extra knowledge will surface broken citations even after a clean base run.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test gate_steps --test check_sources --test handbook --test check_stories --test repository_checks` compares diagnostics and exit status on synthetic and repository inputs. Check selected steps, events, invalidation and early failure with Python absent from the runner path.
 - **Success**: 100% agreement for registered cases, 0 Python launches and 0 missed invalid inputs.

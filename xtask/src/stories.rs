@@ -1,6 +1,5 @@
 //! Story requirements, workflow contracts and Linux visual evidence.
-#[path = "../workflows.rs"]
-mod workflows;
+use crate::workflows;
 use regex::Regex;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -187,7 +186,7 @@ fn pictures(
     Ok(true)
 }
 
-fn main() -> io::Result<ExitCode> {
+pub fn check() -> io::Result<ExitCode> {
     let root = std::env::current_dir()?.canonicalize()?;
     let text = fs::read_to_string("docs/user-stories.md")?;
     let goals = careerbrew_setup::value::yaml_read(&fs::read_to_string("config/goals.yaml")?)

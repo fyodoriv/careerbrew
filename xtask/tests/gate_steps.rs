@@ -134,6 +134,31 @@ fn compare(root: &Path, steps: &str, args: &[&str], fail: &str, ok: bool) -> Vec
 }
 
 #[test]
+fn native_policy_check_rejects_io_and_invalidates_a_cached_pass() {
+    let dir = fixture();
+    let root = dir.path();
+    let policy = root.join("crates/policy");
+    fs::create_dir_all(policy.join("src")).unwrap();
+    fs::write(policy.join("Cargo.toml"), "[dependencies]\n").unwrap();
+    let src = policy.join("src/lib.rs");
+    fs::write(&src, "// std::fs\n").unwrap();
+    let run = || invoke(root, true, "rust-policy-io,web-unit", &["fast"], "");
+    let (first, rows) = run();
+    assert!(first.status.success(), "{first:?}");
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["name"], "rust-policy-io");
+    assert_eq!(run().1[0]["cached"], true);
+    fs::write(src, "use std::fs;\n").unwrap();
+    let (bad, rows) = run();
+    assert!(!bad.status.success());
+    assert!(String::from_utf8(bad.stdout)
+        .unwrap()
+        .contains("policy/src/lib.rs:1: std::fs"));
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["ok"], false);
+}
+
+#[test]
 fn selected_steps_cache_and_invalidation() {
     let dir = fixture();
     let root = dir.path();
