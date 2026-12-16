@@ -112,3 +112,8 @@ verifier during migration.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 The baseline at d758b421251fce030087cd76cc736e8ba22d3cf0 includes the Python root, secret range and context tests.
+
+The [opt-in hook commands](privacy.md#native-hook-checks-303) share this
+validator. Their tests run a local Git dry run against an empty temporary
+remote. They verify the remote stays empty and check the complete ranges
+with a synthetic gitleaks rule. No public remote or live key is needed.
