@@ -99,6 +99,58 @@ fn pair_join_replaces_an_existing_key() {
     ));
 }
 
+/// Both commands print through `say`: with terms to redact, the native
+/// lines are Python's lines.
+#[test]
+fn pair_lines_are_redacted_as_say_does() {
+    strict(NOW);
+    const TERMS: (&str, &str) = (
+        "sensitive-terms.txt",
+        "paired\npassword manager\nexport level\n",
+    );
+    let personal = prepare_setup(&Setup {
+        id: "pair-terms",
+        cli: &[],
+        files: &[TERMS],
+    });
+    assert!(assert_same(
+        &personal,
+        &["pair", "join", KEY],
+        true,
+        "pair.join"
+    ));
+    let joined = observe(&personal, &["pair", "join", KEY], &Side::Native);
+    assert_eq!(joined.stdout, "[REDACTED]\n");
+    assert_eq!(std::fs::read_to_string(pair_key(&personal)).unwrap(), KEY);
+    assert!(assert_same(&personal, &["pair", "init"], true, "pair.init"));
+    let made = observe(&personal, &["pair", "init"], &Side::Native);
+    assert!(
+        made.stdout.ends_with(
+            " (not printed: stdout is not a terminal). Copy it to your [REDACTED] yourself.\n"
+        ),
+        "{}",
+        made.stdout
+    );
+    let corporate = prepare_setup(&Setup {
+        id: "pair-terms-corporate",
+        cli: &[&["machine", "set", "corporate"]],
+        files: &[TERMS],
+    });
+    assert!(assert_same(
+        &corporate,
+        &["pair", "init"],
+        true,
+        "pair.init"
+    ));
+    let made = observe(&corporate, &["pair", "init"], &Side::Native);
+    assert!(
+        made.stdout.starts_with("[REDACTED]: none. careerbrew "),
+        "{}",
+        made.stdout
+    );
+    assert_eq!(made.stdout.lines().count(), 2);
+}
+
 /// Every case where Python prints `error:` or reads stdin refuses natively,
 /// and the console script then prints Python's result.
 #[test]
@@ -118,19 +170,18 @@ fn pair_commands_refuse_what_python_must_run() {
     ));
     // No key: Python reads stdin.
     assert!(!assert_same(&home, &["pair", "join"], false, "pair.join"));
-    // Redaction inputs present: the output goes to Python.
-    let terms = prepare_setup(&Setup {
-        id: "pair-terms",
+    // A profile that is not a map stops Python's `say`: the run goes to
+    // Python before any key is written.
+    let odd = prepare_setup(&Setup {
+        id: "pair-odd-profile",
         cli: &[],
-        files: &[("sensitive-terms.txt", "synthetic-codename\n")],
+        files: &[("profile.yaml", "- one\n- two\n")],
     });
-    assert!(!assert_same(&terms, &["pair", "init"], false, "pair.init"));
-    assert!(!assert_same(
-        &terms,
-        &["pair", "join", KEY],
-        false,
-        "pair.join"
-    ));
+    for args in [&["pair", "init"][..], &["pair", "join", KEY]] {
+        let native = observe(&odd, args, &Side::Native);
+        assert_eq!(native.code, Some(64), "{args:?} must refuse");
+        assert!(!pair_key(&odd).exists(), "{args:?} wrote before refusing");
+    }
     // A machine file Python cannot read.
     let bad = prepare_setup(&Setup {
         id: "pair-bad-machine",

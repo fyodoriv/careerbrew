@@ -4732,9 +4732,9 @@ numbers go to Python before any lesson is written or printed.
 
 #### Native redaction for the listing and the routed commands (#302, 2026-12-16)
 
-- **Hypothesis**: `actions` (text), the six routed commands, the two telemetry commands (`rust02.rs`) and the seven learn commands (`rust12.rs`) print the same bytes as Python in a home with a redaction input (`sensitive-terms.txt`, `profile.yaml`, `plugins.lock.json`). Before this change each of the 16 refused there (exit 64), and Python ran the command.
-- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test parity --test cli --test step_rust02 --test step_rust12` and `heavy-run cargo test -p careerbrew-cli --lib said`. Each test compares stdout, exit code, data-root files and event rows with Python (`CAREERBREW_NATIVE=off`). Source d789234ac.
-- **Success**: In the five parity homes with a readable redaction input, native service is required in 26 of 26 cases (five readers in four homes, all six commands in the home with a backup), with 100% agreement. The step tests require native service with a redacted line for 2 of 2 telemetry commands and 4 of 4 learn cases. 0 of 16 commands refuse only because an input file exists.
+- **Hypothesis**: `actions` (text), the six routed commands, the two telemetry commands (`rust02.rs`), the seven learn commands (`rust12.rs`), the eight settings and approval commands (`rust05.rs`) and the two pairing commands (`rust08.rs`) print the same bytes as Python in a home with a redaction input (`sensitive-terms.txt`, `profile.yaml`, `plugins.lock.json`). Before this change each of the 26 refused there (exit 64), and Python ran the command.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test parity --test cli --test step_rust02 --test step_rust05 --test step_rust08 --test step_rust12` and `heavy-run cargo test -p careerbrew-cli --lib said`. Each test compares stdout, exit code, data-root files and event rows with Python (`CAREERBREW_NATIVE=off`). Source d789234ac.
+- **Success**: In the five parity homes with a readable redaction input, native service is required in 26 of 26 cases (five readers in four homes, all six commands in the home with a backup), with 100% agreement. The step tests require native service with a redacted line for 2 of 2 telemetry commands, 4 of 4 learn cases, 11 of 11 settings and approval cases and 3 of 3 pairing cases. 0 of 26 commands refuse only because an input file exists.
 - **Pivot**: At one discrepancy that one fix round does not close, that command keeps its refusal for that input.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.hpl.hp.com/hpjournal/98aug/aug98a4.pdf).
 
@@ -4758,15 +4758,20 @@ root's `sensitive-terms.txt`, the profile (name, employer, email and the
   `steps::said` with the form of its `say` calls: `Said::One` (the whole
   output is one `say` text, as an error line or a note is), `Said::Lines`
   (one `say` per line) or `Said::Unknown` (the guarded form above; only for a
-  handler that writes no record). `rust02.rs` and `rust12.rs` are the first
-  two modules.
+  handler that writes no record). `rust02.rs`, `rust05.rs`, `rust08.rs` and
+  `rust12.rs` are the first four modules.
+- A handler that writes its own event row, or that prints more than one
+  `say` text after a write, redacts inside: `config show` redacts each row
+  before its event row, and `pair init` redacts each of its two texts.
+- `approvals list` and `approvals guidance` use the guarded form. A title or
+  a note with a line break and a term to redact goes to Python.
 
 These cases still go to Python (exit 64): a profile that is not a map, a
 `sensitive` value of another type, a terms file with a line break that
 `str.splitlines` reads another way, a plugin lock or manifest that the setup
 crate refuses, and a data root that `CAREERBREW_HOME` does not name. Each
-other step module keeps its own refusal (`Ctx::redact_inputs_present`, 53
-calls in 32 files) until it is ported the same way: each one needs a check
+other step module keeps its own refusal (`Ctx::redact_inputs_present`, 51
+calls in 30 files) until it is ported the same way: each one needs a check
 of where Python calls `say`, and of what else it reads from the profile or
 the plugins.
 
