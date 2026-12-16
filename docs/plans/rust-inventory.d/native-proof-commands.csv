@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/rust19proofs.rs,keep-native,rust-00,Native public proof queries and locked history changes for rust-19
+crates/cbcli/tests/step_rust19proofs.rs,keep-native,rust-00,Synthetic proof CLI parity and private field controls

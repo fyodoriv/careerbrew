@@ -247,6 +247,10 @@ work.promise.scan
 work.promise.stats
 work.promise.step
 work.promo
+work.proofs.correct
+work.proofs.list
+work.proofs.retire
+work.proofs.view
 work.review-ask
 work.session.ask
 work.session.end
