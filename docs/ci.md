@@ -117,6 +117,16 @@ It records the same step events. The workflow still uses `scripts/check.sh`.
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check.sh`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
 
+### Native repository checks in the gate runner (#303)
+
+- **Hypothesis**: Reusing four Rust checkers in the opt-in gate will remove all four Python launches for sources, handbook, stories and policy checks. Selecting extra knowledge will surface broken citations even after a clean base run.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test gate_steps --test check_sources --test handbook --test check_stories --test repository_checks` compares diagnostics and exit status on synthetic and repository inputs. Check selected steps, events, invalidation and early failure with Python absent from the runner path.
+- **Success**: 100% agreement for registered cases, 0 Python launches and 0 missed invalid inputs.
+- **Pivot**: 1 differing result or stale pass blocks rollout. Retain the hosted scripts and revise the gate integration.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline d758b421251fce030087cd76cc736e8ba22d3cf0 uses four calls through `uv` in `xtask/src/check_steps.rs`. Compare output bytes before the gate summary. Compare event names and outcomes without timing fields. Resource measurements wait for the hosted batch.
+
 ## Parallel parts
 
 Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).
