@@ -128,3 +128,89 @@ describe("Teach me keeps typed text across the cached-to-fresh swap", () => {
     expect(screen.getByRole("button", { name: "I understand it" })).toBeEnabled();
   });
 });
+
+// Issue #857 (teach-draft-save-silent): a rejected teachDraft save must say "Not saved: <reason>" next to the
+// editor, keep the typed code, and clear once a later keystroke saves.
+describe("Teach me exercise draft saves (issue #857)", () => {
+  const exerciseTeach = (id: string): Teach => ({
+    step: {
+      kind: "exercise", title: "Contains duplicate", why: "next in the curriculum", started: "2026-10-19T09:00:00+00:00", pattern: "arrays",
+      exercise: {
+        id, order: 1, pattern: "arrays", difficulty: "easy", title: "Contains duplicate",
+        statement: "Return True if any value repeats.", signature: "def contains_duplicate(nums):", lesson: "",
+        starter: "def contains_duplicate(nums):\n    pass\n", hints: [], tests: [],
+      },
+    },
+    summary: { steps: 0, minutes: 0, by_kind: {}, mistake_repeat_rate: null },
+    rules_version: "1",
+  });
+
+  function draftServer(teach: Teach, onDraft: (body: { id: string; code: string }, call: number) => Promise<Response> | Response) {
+    const drafts: { id: string; code: string }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const path = String(url);
+      if (path.endsWith("/api/tab-key")) return json({ key: null });
+      if (path.endsWith("/api/teach/draft") && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as { id: string; code: string };
+        drafts.push(body);
+        return onDraft(body, drafts.length);
+      }
+      if (path.endsWith("/api/teach")) return json(teach);
+      if (path.endsWith("/api/goals")) return json(goals([goal("Practice")]));
+      if (path.endsWith("/api/teach/improvements")) return json({ improvements: [] });
+      throw new Error(`unexpected fetch: ${path}`);
+    }));
+    return drafts;
+  }
+
+  it("shows Not saved with the fix when a save fails, keeps the code, and clears after the next keystroke saves", async () => {
+    const id = "draft-save-retry-857";
+    const drafts = draftServer(exerciseTeach(id), (_body, call) => call === 1
+      ? new Response(JSON.stringify({ error: "synthetic broken drafts file" }), { status: 500 })
+      : json({ saved: true }));
+    render(<TeachView />);
+    const editor = await screen.findByLabelText("Your solution");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    fireEvent.change(editor, { target: { value: "def contains_duplicate(nums):\n    return len(set(nums)) < len(nums)\n" } });
+    const alert = await screen.findByRole("alert", {}, { timeout: 3000 });
+    expect(alert).toHaveTextContent("Not saved:");
+    expect(alert).toHaveTextContent("synthetic broken drafts file");
+    expect(alert).toHaveTextContent("Fix:");
+    expect(editor).toHaveValue("def contains_duplicate(nums):\n    return len(set(nums)) < len(nums)\n");
+
+    fireEvent.change(editor, { target: { value: "def contains_duplicate(nums):\n    return len(set(nums)) != len(nums)\n" } });
+    await waitFor(() => expect(drafts).toHaveLength(2), { timeout: 3000 });
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(drafts[1].code).toContain("!= len(nums)");
+  });
+
+  it("names the sign-in fix when a save fails with 401 after a restart", async () => {
+    draftServer(exerciseTeach("draft-save-401-857"), () => new Response(JSON.stringify({ error: "sign in required" }), { status: 401 }));
+    render(<TeachView />);
+    const editor = await screen.findByLabelText("Your solution");
+    fireEvent.change(editor, { target: { value: "def contains_duplicate(nums):\n    return True\n" } });
+    const alert = await screen.findByRole("alert", {}, { timeout: 3000 });
+    expect(alert).toHaveTextContent("Not saved:");
+    expect(alert).toHaveTextContent("sign in required");
+    expect(alert).toHaveTextContent("uv run careerbrew open");
+    expect(editor).toHaveValue("def contains_duplicate(nums):\n    return True\n");
+  });
+
+  it("ignores a failed save that a newer keystroke already replaced", async () => {
+    let rejectFirst: (reason?: unknown) => void = () => {};
+    const drafts = draftServer(exerciseTeach("draft-save-stale-857"), (_body, call) => call === 1
+      ? new Promise<Response>((_resolve, reject) => { rejectFirst = reject; })
+      : json({ saved: true }));
+    render(<TeachView />);
+    const editor = await screen.findByLabelText("Your solution");
+    fireEvent.change(editor, { target: { value: "def contains_duplicate(nums):\n    seen = set()\n" } });
+    await waitFor(() => expect(drafts).toHaveLength(1), { timeout: 3000 });
+
+    fireEvent.change(editor, { target: { value: "def contains_duplicate(nums):\n    return False\n" } });
+    await waitFor(() => expect(drafts).toHaveLength(2), { timeout: 3000 });
+    rejectFirst(new TypeError("Failed to fetch"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
