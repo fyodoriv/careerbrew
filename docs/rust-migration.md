@@ -4263,6 +4263,21 @@ case, restore the encrypted-folder refusal before the snapshot write in
   [`promo.assess`](../src/careerbrew/work/promo.py) at 4a8efac57.
   Munafò et al. 2017, doi:10.1038/s41562-016-0021.
 
+The handler keeps the levels of each ladder it hashes. For a ladder
+change it reads the saved `ladder` and `target_level` (defaults
+`generic-swe` and `senior`) and builds the error text as `promo.assess`
+does: `unknown ladder <id>; have [...]` or `level <level> not in [...]`.
+Each ladder row then records `ladder needs attention: <error>`. Ladder
+rows come first, before company and page rows, as in `changes.check`.
+The private log holds the text. The `changes.pivot` event carries only
+the count.
+
+A ladder change with a case Python can assess still returns to Python
+before any write. Python then writes the promotion document and rebuilds
+the plan. Settings that are not text, a saved team that is not text and
+names outside printable ASCII also return to Python. To roll back this
+case, restore the `same_section` check for `ladders` in `changes`.
+
 #### Project activation and deactivation (#302)
 
 - **Hypothesis**: Native project activation and deactivation preserve the status history and emit the same archive events as Python.
