@@ -193,6 +193,7 @@ __pycache__/
 /xtask/src/*
 !/xtask/src/bin/
 /xtask/src/bin/*
+!/xtask/src/bin/release-checks.rs
 !/xtask/src/bin/store_supervisor_fixture.rs
 !/xtask/src/bin/resource_fixture.rs
 !/xtask/src/bin/check-artifact-preflight.rs
@@ -237,6 +238,7 @@ __pycache__/
 !/xtask/tests/resources.rs
 !/xtask/tests/baseline.rs
 !/xtask/tests/decide.rs
+!/xtask/tests/release_checks.rs
 !/xtask/tests/measure.rs
 !/xtask/tests/verify.rs
 !/xtask/tests/rust05.rs

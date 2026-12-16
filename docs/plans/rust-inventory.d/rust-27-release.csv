@@ -1,0 +1,2 @@
+xtask/src/bin/release-checks.rs,keep-native,rust-00,Offline release gates and subject-only notes
+xtask/tests/release_checks.rs,keep-native,rust-00,Release policy differential controls
