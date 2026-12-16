@@ -29,7 +29,7 @@ def run_list() -> list[str]:
 
 
 def test_each_run_action_is_native_and_needs_no_owner_ui_or_saves() -> None:
-    from careerbrew import actions, cli, time_saved
+    from careerbrew import actions, cli, console, time_saved
 
     names = run_list()
     assert names, "an empty RUN list serves no run"
@@ -38,7 +38,7 @@ def test_each_run_action_is_native_and_needs_no_owner_ui_or_saves() -> None:
         assert f"{name} native" in ROUTES, name
         assert name in catalog and not catalog[name]["terminal_only"], name
         assert name not in time_saved.COMMAND_ACTION, f"{name}: Python's cli.run row carries `saves`"
-        assert name.split(".")[0] not in cli.NATIVE_HANDOFF, name
+        assert name.split(".")[0] not in console.NATIVE_HANDOFF, name
     # The handlers these actions reach never look at the web app's owner flag.
     handler = cli.cmd_config.__code__.co_names + cli.cmd_approvals_list.__code__.co_names
     for word in ("may_show_business", "_owner_ui", "OWNER_UI"):
