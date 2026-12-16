@@ -24,7 +24,7 @@ import yaml
 from . import config, events, paths, plugins, store
 
 ROLES = ("personal", "corporate")
-PERSONAL_ONLY = ("jobs", "drill", "interview", "interview-patterns", "prep", "cards", "library", "import", "indie")
+PERSONAL_ONLY = ("jobs", "drill", "interview", "interview-patterns", "prep", "cards", "library", "import", "indie", "study")
 
 
 class RoleError(PermissionError):

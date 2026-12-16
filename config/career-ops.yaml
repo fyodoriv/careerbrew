@@ -54,7 +54,7 @@ features:
   "mode:interview-redflag": {via: mode}
   "mode:interview/debrief": {via: mode}
   "mode:interview/plan": {via: mode}
-  "mode:interview/practice": {via: mode, extra: "careerbrew adds spaced-repetition cards, coding drills and the study coach (drill, cards, US-125)"}
+  "mode:interview/practice": {via: mode, extra: "careerbrew adds spaced-repetition cards, coding drills and the study coach (drill, cards, US-130)"}
   "mode:latex": {via: mode}
   "mode:latex-tex": {via: mode}
   "mode:master-profile": {via: mode}

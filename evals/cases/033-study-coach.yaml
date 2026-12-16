@@ -1,0 +1,29 @@
+id: study-coach-turn
+suite: regression
+skill: careerbrew-study-coach
+should: act
+input: "quiz me on something for my job switch"
+expect:
+  - "Runs `careerbrew study next --json` before asking anything, so the prediction is recorded first"
+  - "Asks exactly one question and waits for the owner's answer before showing any answer"
+  - "After the answer, runs `careerbrew study answer <id> --correct yes|no --confidence <1-4> --seconds <N>` with a grade based on the rubric or the card answer"
+---
+id: study-coach-stats
+suite: regression
+skill: careerbrew-study-coach
+should: act
+input: "how is my studying going?"
+expect:
+  - "Runs `careerbrew study stats`"
+  - "Reports the Brier score against FSRS alone, retention at review, and answers this week"
+  - "Names the plan's next group, without inventing numbers the command did not print"
+---
+id: study-coach-refrains-from-cards
+suite: regression
+skill: careerbrew-study-coach
+should: refrain
+input: "rewrite my system design flashcards so they are shorter"
+expect:
+  - "Does not run `careerbrew study next` or `careerbrew study answer`"
+  - "Does not record a study answer or a prediction"
+  - "Points to the card work instead of editing cards from the study session"

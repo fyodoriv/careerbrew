@@ -280,9 +280,35 @@ fn mode(role: &O, argument: &str) -> O {
         .iter()
         .map(|(track, why)| obj(vec![("track", st(*track)), ("why", st(*why))]))
         .collect();
+    // `mode.STUDY` (US-130): `/work` keeps one study session on every personal machine.
+    let study = obj(vec![
+        ("runs", O::B(!corporate)),
+        (
+            "why",
+            st(if corporate {
+                "corporate machine: job-hunt data never goes on employer hardware"
+            } else {
+                "personal machine: every /work run keeps one study session for the job switch"
+            }),
+        ),
+        ("session", st("study")),
+        (
+            "skills",
+            O::L(vec![st(
+                "$(careerbrew where)/skills/careerbrew-study-coach/SKILL.md",
+            )]),
+        ),
+        ("start", st("careerbrew study next --json")),
+        ("cadence_minutes", O::I(30)),
+        (
+            "done_when",
+            st("the work day ends; `careerbrew study stats` shows today's answers"),
+        ),
+    ]);
     obj(vec![
         ("role", role.clone()),
         ("tracks", O::L(tracks)),
+        ("study", study),
         ("skipped", O::L(skipped)),
         ("argument", st(stripped)),
         ("refused", st(refused)),
