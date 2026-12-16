@@ -200,7 +200,12 @@ uv run careerbrew jobs search-start    # start tracking today, or use --date YYY
 uv run careerbrew config set jobs_weakest_first coding,system-design,behavioral
 uv run careerbrew config set jobs_last_funnel 40,20,2,1  # synthetic counts: applied, screen, onsite, offer
 uv run careerbrew jobs metric funnel --json  # current and baseline counts and pass rates for each stage
-uv run careerbrew jobs plan            # dates and hours from your saved switch strategy (or a 13-week starter plan with 1.5 h for interviews in weeks 6 to 10); before a start it is a preview that saves nothing; open Command center for each week’s tasks
+# A saved switch strategy sets the dates and hours. Open Command center for weekly tasks.
+# With no strategy and no jobs/preferences-2027.yaml, you get a 13-week starter plan
+# (1.5 h for interviews in weeks 6 to 10). Before search-start, it only previews the plan.
+# If the file exists, even with just {} or income settings, keep it. Ask your agent to
+# use careerbrew-switch-strategy to save dated weeks with hours, then retry the command.
+uv run careerbrew jobs plan
 uv run careerbrew jobs log Acme target screen --date 2026-12-03   # an application stage; --date keeps a stage logged late in its own week
 uv run careerbrew jobs week            # compare nine metrics with their baselines, targets and pivot lines
 uv run careerbrew jobs week --json     # comparisons by metric, plus the lines that crossed
