@@ -817,13 +817,6 @@ fn changes_refuses_what_python_must_run() {
             "changes found a change",
         ),
         (
-            "changes-sealed-first",
-            &[],
-            &[],
-            &["changes"],
-            "changes sealed first run",
-        ),
-        (
             "changes-bad-ladder",
             &[],
             &[PLAIN, BAD_LADDER],
@@ -848,6 +841,68 @@ fn changes_refuses_what_python_must_run() {
     for (id, cli, files, args, label) in cases {
         refuses(&Setup { id, cli, files }, args, label);
     }
+}
+
+/// A sealed goal written first: the key exists before `changes` runs.
+const SEALED_GOAL: &[&[&str]] = &[&["indie", "goal", "--monthly", "1000", "--by", "2027-06-30"]];
+
+/// The decrypted snapshot and the key file mode after one run of `side`.
+fn sealed_baseline(home: &common::Home, side: Side) -> (Vec<u8>, u32) {
+    use std::os::unix::fs::PermissionsExt;
+    let seen = observe(home, &["changes"], &side);
+    assert_eq!(seen.code, Some(0));
+    let key = std::fs::read_to_string(&home.key).unwrap();
+    let mode = std::fs::metadata(&home.key).unwrap().permissions().mode() & 0o777;
+    let raw = std::fs::read(home.data.join("changes/snapshot.json")).unwrap();
+    assert!(raw.starts_with(careerbrew_vault::MAGIC));
+    (
+        careerbrew_vault::open(Some(key.trim()), &raw).unwrap(),
+        mode,
+    )
+}
+
+#[test]
+fn changes_sealed_baseline_matches_python() {
+    strict(NOW);
+    // Route key: "changes". No key yet, then a key from an earlier write.
+    for (id, cli) in [
+        ("changes-sealed-first", &[] as &[&[&str]]),
+        ("changes-sealed-keyed", SEALED_GOAL),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli,
+            files: &[],
+        });
+        assert_eq!(std::path::Path::new(&home.key).exists(), !cli.is_empty());
+        assert_same(&home, &["changes"], true, id);
+        let python = sealed_baseline(&home, Side::Python);
+        assert_eq!(python.1, 0o600);
+        assert_eq!(sealed_baseline(&home, Side::Native), python);
+    }
+}
+
+/// A lost key with sealed data: the native run refuses before any write.
+#[test]
+fn changes_sealed_baseline_refuses_without_the_key() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "changes-sealed-lost-key",
+        cli: SEALED_GOAL,
+        files: &[],
+    });
+    let snap = home._dir.path().join("snap");
+    std::fs::remove_file(snap.join("home/backup.key")).unwrap();
+    let data = snap.join("data");
+    let mut before = Vec::new();
+    common::walk(&data, &data, &mut before);
+    before.sort();
+    let native = observe(&home, &["changes"], &Side::Native);
+    assert_eq!(native.code, Some(64));
+    assert!(native.stdout.is_empty() && native.events.is_empty());
+    assert_eq!(native.files, before);
+    assert!(!std::path::Path::new(&home.key).exists());
+    assert_same(&home, &["changes"], false, "changes sealed lost key");
 }
 
 /// Negative control: a ladder added after the baseline is a change, so the
@@ -918,38 +973,49 @@ fn changes_company_and_page_pivots_match_python() {
             ("changes/events.jsonl", "{\"kind\": \"earlier\"}\n"),
         ],
     ] {
-        let mut home = pivot_home(true, files);
+        let home = pivot_home(true, files);
         assert_same(&home, &["changes"], true, "company and page pivots");
-        let trace = home._dir.path().join("writes");
-        common::with_env(
-            &mut home,
-            "CAREERBREW_RUST13_WRITE_TRACE",
-            trace.to_str().unwrap(),
-        );
-        let first = observe(&home, &["changes"], &Side::Native);
-        assert_eq!(first.code, Some(0));
-        assert!(first.stdout.contains("prep marked stale for Amazon;"));
-        assert!(first.stdout.contains("prep marked stale for no company;"));
-        let again = common::observe_current(&home, &["changes"], &Side::Native);
-        assert_eq!(again.code, Some(0));
-        assert!(again.stdout.starts_with("no changes"));
-        assert_eq!(first.files, again.files);
-        // The one known page marks prep once. Company entries only log.
-        let writes = std::fs::read_to_string(trace).unwrap();
-        let paths: Vec<_> = writes
-            .lines()
-            .map(|line| {
-                std::path::Path::new(line)
-                    .strip_prefix(&home.data)
-                    .unwrap()
-                    .to_str()
-                    .unwrap()
-            })
-            .collect();
-        assert_eq!(paths, ["changes/snapshot.json", "prep/stale.json"]);
+        check_pivot_writes(home, &["changes/snapshot.json", "prep/stale.json"], 0);
+    }
+}
+
+fn check_pivot_writes(mut home: common::Home, expected: &[&str], strategies: usize) {
+    let trace = home._dir.path().join("writes");
+    common::with_env(
+        &mut home,
+        "CAREERBREW_RUST13_WRITE_TRACE",
+        trace.to_str().unwrap(),
+    );
+    let first = observe(&home, &["changes"], &Side::Native);
+    assert_eq!(first.code, Some(0));
+    assert!(first.stdout.contains("prep marked stale for Amazon;"));
+    assert!(first.stdout.contains("prep marked stale for no company;"));
+    let again = common::observe_current(&home, &["changes"], &Side::Native);
+    assert_eq!(again.code, Some(0));
+    assert!(again.stdout.starts_with("no changes"));
+    assert_eq!(first.files, again.files);
+    let writes = std::fs::read_to_string(trace).unwrap();
+    let paths: Vec<_> = writes
+        .lines()
+        .map(|line| {
+            std::path::Path::new(line)
+                .strip_prefix(&home.data)
+                .unwrap()
+                .to_str()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(paths, expected);
+    for run in [first, again] {
         assert_eq!(
-            again
-                .events
+            run.events
+                .iter()
+                .filter(|e| e.contains("jobs.strategy"))
+                .count(),
+            strategies
+        );
+        assert_eq!(
+            run.events
                 .iter()
                 .filter(|e| e.contains("changes.pivot"))
                 .count(),
@@ -960,7 +1026,7 @@ fn changes_company_and_page_pivots_match_python() {
 
 const REPORT: (&str, &str) = (
     "career-ops/reports/007-synthetic-co.md",
-    "# Evaluation: Synthetic Co — Staff Engineer\n",
+    "# Evaluation: Synthetic Co — Staff Engineer\n**Score:** 4/5\n",
 );
 
 #[test]
@@ -972,10 +1038,40 @@ fn changes_company_only_matches_python_with_reports() {
 }
 
 #[test]
+fn changes_rebuilds_strategy_for_each_removed_page() {
+    strict(NOW);
+    let home = pivot_home(
+        true,
+        &[
+            PLAIN,
+            REPORT,
+            ("jobs/chosen.json", r#"{"7":"target"}"#),
+            ("jobs/strategy.json", "{}"),
+            ("out/strategy.md", "old"),
+        ],
+    );
+    assert_same(&home, &["changes"], true, "page pivots with a chosen job");
+    assert!(std::fs::read_to_string(home.data.join("out/strategy.md"))
+        .unwrap()
+        .contains("Synthetic Co"));
+    check_pivot_writes(
+        home,
+        &[
+            "changes/snapshot.json",
+            "jobs/strategy.json",
+            "prep/stale.json",
+            "jobs/strategy.json",
+        ],
+        2,
+    );
+}
+
+#[test]
 fn changes_pivot_refuses_before_updating_snapshot() {
     strict(NOW);
     for files in [
-        &[PLAIN, REPORT] as &[(&str, &str)],
+        &[PLAIN, REPORT, ("jobs/chosen.json", r#"{"7":"invalid"}"#)] as &[(&str, &str)],
+        &[PLAIN, REPORT, CORPORATE],
         &[PLAIN, ("prep/stale.json", "[1]")],
         &[],
     ] {
@@ -997,22 +1093,30 @@ fn changes_pivot_refuses_before_updating_snapshot() {
 #[test]
 fn changes_sealed_pivot_preserves_encryption_and_content() {
     strict(NOW);
-    let home = pivot_home(true, &[]);
-    assert_same(&home, &["changes"], true, "sealed changes");
-    let key = std::fs::read_to_string(&home.key).unwrap();
-    let read = |side| {
-        let seen = observe(&home, &["changes"], &side);
-        assert_eq!(seen.code, Some(0));
-        [
-            "changes/snapshot.json",
-            "prep/stale.json",
-            "changes/events.jsonl",
-        ]
-        .map(|rel| {
-            let raw = std::fs::read(home.data.join(rel)).unwrap();
-            assert!(raw.starts_with(careerbrew_vault::MAGIC));
-            careerbrew_vault::open(Some(key.trim()), &raw).unwrap()
-        })
-    };
-    assert_eq!(read(Side::Python), read(Side::Native));
+    for files in [&[] as &[(&str, &str)], &[REPORT]] {
+        let home = pivot_home(true, files);
+        assert_same(&home, &["changes"], true, "sealed changes");
+        let key = std::fs::read_to_string(&home.key).unwrap();
+        let read = |side| {
+            let seen = observe(&home, &["changes"], &side);
+            assert_eq!(seen.code, Some(0));
+            let mut paths = vec![
+                "changes/snapshot.json",
+                "prep/stale.json",
+                "changes/events.jsonl",
+            ];
+            if !files.is_empty() {
+                paths.push("jobs/strategy.json");
+            }
+            paths
+                .into_iter()
+                .map(|rel| {
+                    let raw = std::fs::read(home.data.join(rel)).unwrap();
+                    assert!(raw.starts_with(careerbrew_vault::MAGIC));
+                    careerbrew_vault::open(Some(key.trim()), &raw).unwrap()
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(read(Side::Python), read(Side::Native));
+    }
 }

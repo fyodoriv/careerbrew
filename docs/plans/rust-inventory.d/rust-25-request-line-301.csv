@@ -1,0 +1,2 @@
+crates/web/src/pyjson.rs,port,rust-25,Python json.loads(bytes) for the sign-in body: encodings and error text
+tests/fixtures/web/pyjson-truth.txt,keep-native,rust-00,Python 3.12 truth table for the native sign-in body decoder

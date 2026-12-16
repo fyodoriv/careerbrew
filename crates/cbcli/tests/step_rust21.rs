@@ -771,14 +771,36 @@ fn drill_speak_matches_python() {
             "drill.speak guard",
         );
     }
-    refuses(
-        &Setup {
-            id: "drill-speak-aloud",
-            cli: &[],
-            files: &[PLAIN],
-        },
-        &["drill", "speak", "arrays-two-pointers-1", "--aloud"],
-        "drill.speak aloud",
+    // `--aloud` is served here (#299): the question line, then `say` when
+    // it is on PATH, then the answer. A worked lesson asked aloud skips
+    // the lesson view, as in Python. A silent fake `say` keeps macOS
+    // runners quiet and puts `say` on PATH on Linux.
+    let mut aloud = prepare_setup(&Setup {
+        id: "drill-speak-aloud",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    common::fake_tools(&mut aloud, &[("say", "exit 0")]);
+    for item in ["arrays-two-pointers-1", "sd-staff-feed-1-worked"] {
+        assert_same(
+            &aloud,
+            &["drill", "speak", item, "--aloud"],
+            true,
+            "drill.speak aloud",
+        );
+    }
+    assert_same(
+        &aloud,
+        &[
+            "drill",
+            "speak",
+            "arrays-two-pointers-1",
+            "--aloud",
+            "--text",
+            "Clarify edge cases first.",
+        ],
+        true,
+        "drill.speak aloud typed proposal",
     );
     let engine = prepare_setup(&Setup {
         id: "drill-speak-engine",

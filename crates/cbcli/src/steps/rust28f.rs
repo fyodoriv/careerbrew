@@ -794,7 +794,7 @@ const LEGAL: &[&str] = &[
 
 /// `strategy.company_key` for an ASCII name: lowercased, spaces folded, a
 /// trailing legal form dropped ("Acme Inc." is "acme").
-fn company_key(name: &str) -> String {
+pub(super) fn company_key(name: &str) -> String {
     let mut key = name
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -827,14 +827,19 @@ fn drop_legal(key: &str) -> &str {
     key
 }
 
+/// Career-ops prefers the tracker under data/ over the legacy path.
+pub(super) fn tracker_paths(ctx: &Ctx) -> [PathBuf; 2] {
+    let dir = ctx.root.join("career-ops");
+    [
+        dir.join("data/applications.md"),
+        dir.join("applications.md"),
+    ]
+}
+
 /// A folder with a career-ops tracker: its rows join the funnel through
 /// `career_ops.applications`, which stays Python.
 fn tracker_blank(ctx: &Ctx) -> Option<()> {
-    let dir = ctx.root.join("career-ops");
-    for file in [
-        dir.join("data").join("applications.md"),
-        dir.join("applications.md"),
-    ] {
+    for file in tracker_paths(ctx) {
         if file.exists() {
             return None;
         }

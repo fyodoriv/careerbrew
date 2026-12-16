@@ -525,6 +525,7 @@ impl Refresh {
         let mut cursors = self.cursors.clone();
         let results_lock = root.join(format!("day/.{}.jsonl.lock", self.day));
         for name in &self.runs {
+            let mail_started = (*name == "mail").then(wall_now);
             match *name {
                 "feed" => emit_fields(
                     root,
@@ -564,14 +565,15 @@ impl Refresh {
             }
             touch(&results_lock).ok_or("refresh")?;
             let stamp = wall_now().format("%Y-%m-%dT%H:%M:%S").to_string();
-            super::set_pair(
-                &mut cursors,
-                name,
-                Canon::Map(vec![
-                    (key("at"), Canon::Str(stamp)),
-                    (key("ok"), Canon::Bool(true)),
-                ]),
-            );
+            let mut cursor = vec![
+                (key("at"), Canon::Str(stamp)),
+                (key("ok"), Canon::Bool(true)),
+            ];
+            if let Some(started) = mail_started {
+                let last_good = started.format("%Y-%m-%dT%H:%M:%S").to_string();
+                cursor.push((key("last_good"), Canon::Str(last_good)));
+            }
+            super::set_pair(&mut cursors, name, Canon::Map(cursor));
             store
                 .write_json(&root.join("day/cursors.json"), &Canon::Map(cursors.clone()))
                 .map_err(|_| "refresh")?;

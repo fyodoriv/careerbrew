@@ -47,7 +47,8 @@ pub fn record(
         "pattern": pattern,
         "kind": kind,
         "detail": chars(detail, 300),
-        "tip": custom_tip.unwrap_or_else(|| tip(kind)),
+        // `tip or TIPS[kind]`: an empty custom tip takes the default too.
+        "tip": custom_tip.filter(|custom| !custom.is_empty()).unwrap_or_else(|| tip(kind)),
         "repeat": !seen.is_empty(),
     });
     crate::append_jsonl(root, path(), std::slice::from_ref(&row))?;
@@ -90,7 +91,9 @@ pub fn from_exercise(
             &source,
             &pattern,
             "timeout",
-            &text(field(outcome, "error")),
+            // `outcome.get("error", "time limit")`: only a missing key takes the default.
+            &field(outcome, "error")
+                .map_or_else(|| "time limit".to_owned(), |error| text(Some(error))),
             custom("timeout"),
         )?);
     } else if crate::truthy(field(outcome, "error")) {

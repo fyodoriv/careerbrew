@@ -1,0 +1,2 @@
+crates/career/tests/claim_audit.rs,keep-native,rust-00,Native claim audit and corruption controls
+crates/career/tests/support/claims.rs,keep-native,rust-00,Synthetic claim ledger and proposition oracle

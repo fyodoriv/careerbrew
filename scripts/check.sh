@@ -202,19 +202,21 @@ if [ -f Cargo.toml ]; then
   step rust-clippy cargo clippy --all-targets -- -D warnings
   # Integration tests call binaries from sibling packages. Build those in each split checkout.
   rust_tests() {
-    case "${RUST_TEST_GROUP:-}" in
+    case "$1" in
       "") cargo test --all ;;
+      # Combine the two smaller groups to fit the five macOS runner slots.
+      xtask-new-user) rust_tests xtask && rust_tests new-user ;;
       xtask) cargo build --workspace --bins && cargo test -p careerbrew-xtask ;;
       new-user | workspace-rest)
         local filter=(new_user)
-        if [ "$RUST_TEST_GROUP" = workspace-rest ]; then filter=(--skip "${filter[@]}"); fi
+        if [ "$1" = workspace-rest ]; then filter=(--skip "${filter[@]}"); fi
         cargo build -p careerbrew-xtask --bins &&
           cargo test --workspace --exclude careerbrew-xtask -- "${filter[@]}"
         ;;
       *) echo "Unknown RUST_TEST_GROUP" >&2; return 1 ;;
     esac
   }
-  step rust-test rust_tests
+  step rust-test rust_tests "${RUST_TEST_GROUP:-}"
   step rust-inventory cargo xtask migration inventory --check
   # The policy crate's library does no IO (rust-04d; docs/rust-migration.md, rust-04 "Ownership split").
   step rust-policy-io uv run --quiet python -I scripts/policy-no-io.py

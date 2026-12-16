@@ -951,3 +951,95 @@ fn plugin_add_negative_controls() {
     assert_ne!(without.stdout, with.stdout);
     assert_ne!(without.files, with.files);
 }
+
+#[test]
+fn route302_team_selection_and_unsigned_update() {
+    strict(NOW);
+    const LOCK: (&str, &str) = (
+        "plugins.lock.json",
+        r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+    );
+    const MANIFEST:(&str,&str)=("plugins/example-plugin/careerbrew-plugin.yaml","name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {work_start: '08:00'}\n");
+    const TEAMS: (&str, &str) = (
+        "plugins/example-plugin/teams.yaml",
+        "team-a: {work_start: '07:30'}\nteam-b: {target_level: staff}\nbad: {work_start: wrong}\n",
+    );
+    let plain = prepare_setup(&Setup {
+        id: "team",
+        cli: &[],
+        files: &[
+            LOCK,
+            MANIFEST,
+            TEAMS,
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "work_start: '09:00'\nselected_team: team-a\n",
+            ),
+        ],
+    });
+    let sealed = prepare_setup(&Setup {
+        id: "sealed-team",
+        cli: &[],
+        files: &[LOCK, MANIFEST, TEAMS],
+    });
+    let empty = prepare_setup(&Setup {
+        id: "absent",
+        cli: &[],
+        files: &[],
+    });
+    for home in [&plain, &sealed] {
+        for team in ["team-a", "team-b", "missing"] {
+            assert_same(home, &["settings", "team", team], true, "settings.team");
+        }
+        assert!(!assert_same(
+            home,
+            &["settings", "team", "bad"],
+            false,
+            "invalid"
+        ));
+    }
+    for home in [&plain, &sealed, &empty] {
+        assert_same(
+            home,
+            &["plugin", "update", "example-plugin", "v2"],
+            true,
+            "plugin.update",
+        );
+    }
+    let signed = prepare_setup(&Setup {
+        id: "signed",
+        cli: &[],
+        files: &[
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin","tag":"v1"}}}"#,
+            ),
+            MANIFEST,
+            TEAMS,
+        ],
+    });
+    assert_refused(
+        &signed,
+        &["plugin", "update", "example-plugin", "v2"],
+        "requires signature verification",
+    );
+    let two = prepare_setup(&Setup {
+        id: "ambiguous",
+        cli: &[],
+        files: &[
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin"},"other":{"name":"other"}}}"#,
+            ),
+            MANIFEST,
+            TEAMS,
+            (
+                "plugins/other/careerbrew-plugin.yaml",
+                "name: other\nversion: '1'\nteam_settings: teams.yaml\n",
+            ),
+            ("plugins/other/teams.yaml", "team-a: {}\n"),
+        ],
+    });
+    assert_same(&two, &["settings", "team", "team-a"], true, "ambiguous");
+}

@@ -17,8 +17,11 @@ feeds the plan-accuracy metric in `careerbrew review`.
 
 from __future__ import annotations
 
+import fcntl
 import math
-from collections.abc import Iterable
+import re
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from datetime import date, datetime
 from typing import Any
 from urllib.parse import urlsplit
@@ -138,6 +141,27 @@ def save(tasks: list[dict[str, Any]]) -> None:
     store.write_yaml(tasks_path(), {"tasks": tasks})
 
 
+@contextmanager
+def edit_tasks() -> Iterator[list[dict[str, Any]]]:
+    """Serialize the whole update with native writers. The data file itself is replaced on save."""
+    path = tasks_path()
+    with path.with_name(f".{path.name}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        tasks = load()
+        yield tasks
+        save(tasks)
+
+
+@contextmanager
+def _edit_task(task_id: str) -> Iterator[dict[str, Any]]:
+    with edit_tasks() as tasks:
+        for task in tasks:
+            if task["id"] == task_id:
+                yield task
+                return
+        raise KeyError(f"unknown task {task_id} (see `careerbrew work plan`)")
+
+
 SOURCES = ("user", "agent", "proposal")
 
 
@@ -153,26 +177,26 @@ def add(title: str, impact: int, urgency: int, estimate_h: float, competencies: 
         except ValueError:
             raise ValueError(f"due must be a date like 2026-10-21, not {due!r}") from None
     estimate_h = hours(estimate_h)
-    tasks = load()
-    tid = f"t{len(tasks) + 1:03d}"
     if source != "user" and not why.strip():
         raise ValueError("an agent-added task needs --why (what made you add it)")
-    t = {
-        "id": tid,
-        "title": title,
-        "impact": impact,
-        "urgency": urgency,
-        "estimate_h": estimate_h,
-        "competencies": competencies,
-        "due": due,
-        "status": "open" if source in ("user", "proposal") else "proposed",
-        "source": source,
-        "added_at": _clock().isoformat(timespec="seconds"),
-        "why": why.strip()[:300],
-        "links": [x for x in (parse_link(v) for v in links) if x["url"]][:MAX_LINKS],
-    }
-    tasks.append(t)
-    save(tasks)
+    with edit_tasks() as tasks:
+        numbers = (int(m[1]) for task in tasks if (m := re.fullmatch(r"t([0-9]+)", str(task.get("id")))))
+        tid = f"t{max(numbers, default=0) + 1:03d}"
+        t = {
+            "id": tid,
+            "title": title,
+            "impact": impact,
+            "urgency": urgency,
+            "estimate_h": estimate_h,
+            "competencies": competencies,
+            "due": due,
+            "status": "open" if source in ("user", "proposal") else "proposed",
+            "source": source,
+            "added_at": _clock().isoformat(timespec="seconds"),
+            "why": why.strip()[:300],
+            "links": [x for x in (parse_link(v) for v in links) if x["url"]][:MAX_LINKS],
+        }
+        tasks.append(t)
     # Counts only (issue #143): how many links a task got, and how many the web app can show as links.
     events.emit("work.task", status=t["status"], source_kind=source, links=len(t["links"]), web_links=sum(is_web(x["url"]) for x in t["links"]), story="us-70")
     return t
@@ -231,19 +255,15 @@ def regrade(task_id: str, impact: int | None = None, urgency: int | None = None,
     for name, v in (("impact", impact), ("urgency", urgency)):
         if v is not None and not 1 <= int(v) <= 5:
             raise ValueError(f"{name} is 1 to 5")
-    tasks = load()
-    for t in tasks:
-        if t["id"] == task_id:
-            if impact is not None:
-                t["impact"] = int(impact)
-            if urgency is not None:
-                t["urgency"] = int(urgency)
-            if estimate_h is not None:
-                t["estimate_h"] = hours(estimate_h)
-            save(tasks)
-            events.emit("work.task", status="ok", action="regrade")
-            return t
-    raise KeyError(f"unknown task {task_id} (see `careerbrew work plan`)")
+    with _edit_task(task_id) as t:
+        if impact is not None:
+            t["impact"] = int(impact)
+        if urgency is not None:
+            t["urgency"] = int(urgency)
+        if estimate_h is not None:
+            t["estimate_h"] = hours(estimate_h)
+    events.emit("work.task", status="ok", action="regrade")
+    return t
 
 
 def record_impact(
@@ -260,10 +280,7 @@ def record_impact(
     links_in = [str(x).strip() for x in evidence_links if str(x).strip()]
     if not (expected or who or metric or result or links_in):
         raise ValueError("nothing to record: pass --expect, --who, --metric, --result, or --evidence")
-    tasks = load()
-    for t in tasks:
-        if t["id"] != task_id:
-            continue
+    with _edit_task(task_id) as t:
         if expected or who or metric:
             plan = dict(t.get("expected_impact") or {})
             for key, value in (("hypothesis", expected), ("who", who), ("metric", metric)):
@@ -277,14 +294,12 @@ def record_impact(
             got["evidence"] = list(dict.fromkeys([*got.get("evidence", []), *links_in]))[:MAX_LINKS]
             got["at"] = _clock().isoformat(timespec="seconds")
             t["measured_impact"] = got
-        save(tasks)
-        if result:
-            from . import evidence
+    if result:
+        from . import evidence
 
-            evidence.note(t["title"], list(t.get("competencies") or []), impact=t["measured_impact"]["result"], links=t["measured_impact"]["evidence"])
-        events.emit("work.task", status="ok", action="impact")
-        return t
-    raise KeyError(f"unknown task {task_id} (see `careerbrew work plan`)")
+        evidence.note(t["title"], list(t.get("competencies") or []), impact=t["measured_impact"]["result"], links=t["measured_impact"]["evidence"])
+    events.emit("work.task", status="ok", action="impact")
+    return t
 
 
 def measured_on(day: date) -> list[dict[str, Any]]:
@@ -292,19 +307,19 @@ def measured_on(day: date) -> list[dict[str, Any]]:
     return [t for t in load() if str((t.get("measured_impact") or {}).get("at", ""))[:10] == day.isoformat() and (t.get("measured_impact") or {}).get("result")]
 
 
-def done(task_id: str, actual_h: float) -> dict[str, Any]:
-    actual_h = hours(actual_h)
-    tasks = load()
-    for t in tasks:
-        if t["id"] == task_id:
-            if t.get("status") == "done":
-                raise ValueError(f"task {task_id} is already done")
-            t["status"] = "done"
-            t["actual_h"] = actual_h
-            t["done_at"] = _clock().isoformat(timespec="seconds")
-            save(tasks)
-            ratio = min(MAX_RATIO, actual_h / max(0.25, estimate(t)))
-            # task and source let calibration learn per project and per source (issue #185)
-            store.append_jsonl(paths.sub("metrics.jsonl"), [{"metric": "estimate_ratio", "value": round(ratio, 3), "at": t["done_at"], "task": task_id, "source": str(t.get("source") or "user")}])
-            return t
-    raise KeyError(f"unknown task {task_id} (see `careerbrew work plan`)")
+def done(task_id: str, actual_h: float | None) -> dict[str, Any]:
+    """An inbox completion uses the estimate from the same locked task."""
+    if actual_h is not None:
+        actual_h = hours(actual_h)
+    with _edit_task(task_id) as t:
+        if t.get("status") == "done":
+            raise ValueError(f"task {task_id} is already done")
+        if actual_h is None:
+            actual_h = hours(estimate(t))
+        t["status"] = "done"
+        t["actual_h"] = actual_h
+        t["done_at"] = _clock().isoformat(timespec="seconds")
+    ratio = min(MAX_RATIO, actual_h / max(0.25, estimate(t)))
+    # task and source let calibration learn per project and per source (issue #185)
+    store.append_jsonl(paths.sub("metrics.jsonl"), [{"metric": "estimate_ratio", "value": round(ratio, 3), "at": t["done_at"], "task": task_id, "source": str(t.get("source") or "user")}])
+    return t

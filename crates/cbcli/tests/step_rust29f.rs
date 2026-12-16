@@ -2,7 +2,7 @@
 //! `watch.run_cycle`): parity with the Python CLI in synthetic homes.
 //!
 //! The refresh stamps its cursors and stats with the wall clock and the
-//! process's CPU time, so those values are masked on both sides: each `at`,
+//! process's CPU time, so those values are masked on both sides: each `at`, `last_good`,
 //! `cpu_ms`, `rss_mb` and `cpu_history` in `day/watch.json` and
 //! `day/cursors.json` (a sealed copy is compared by name only), and
 //! `cpu_ms` and `rss_mb` in the `day.cycle` row. A masked number keeps its
@@ -56,6 +56,14 @@ fn mask_json(value: &mut serde_json::Value) {
             for (name, item) in map.iter_mut() {
                 match name.as_str() {
                     "at" => *item = serde_json::Value::String("<at>".into()),
+                    "last_good" => {
+                        chrono::NaiveDateTime::parse_from_str(
+                            item.as_str().unwrap(),
+                            "%Y-%m-%dT%H:%M:%S",
+                        )
+                        .unwrap();
+                        *item = serde_json::Value::String("<last_good>".into());
+                    }
                     "cpu_ms" | "rss_mb" => mask_number(item),
                     "cpu_history" => {
                         if let serde_json::Value::Array(list) = item {

@@ -1618,6 +1618,20 @@ fn day_log(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         out.push('\n');
         out
+    } else if args.text("date").is_none() {
+        let (mut line, saved) = super::rust28c::log_today(ctx)?;
+        if !saved {
+            return Some(Outcome {
+                stdout: "error: could not save today's log (breaks US-59)\n".into(),
+                stderr: String::new(),
+                code: 1,
+                emit_event: true,
+            });
+        }
+        if args.flag("show") {
+            line.push_str("log text hidden: stdout is not a terminal and no plugin policy allows agents to read business data (open it in the web app)\n");
+        }
+        line
     } else {
         let date = args.text("date")?;
         iso_day(date)?;
@@ -1636,8 +1650,10 @@ fn day_log(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             String::new()
         }
     };
-    // The last refusal is above: `paths.sub` makes the folder from here on.
-    std::fs::create_dir_all(&dir).ok()?;
+    // A new log already created the folder. Never refuse after saving it.
+    if args.flag("list") || args.text("date").is_some() {
+        std::fs::create_dir_all(&dir).ok()?;
+    }
     let quote = |text: &str| {
         let mut out = String::new();
         crate::render::py_string(text, &mut out);
