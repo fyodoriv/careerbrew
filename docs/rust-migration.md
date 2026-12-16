@@ -4450,10 +4450,6 @@ with redaction inputs or unsupported YAML.
     lines, line ends included), sent before its `headers`. A forwarded
     request carries only the headers Python would read; a folded value is
     sent folded again.
-  - Still differs from Python: a body shorter than its `Content-Length`,
-    SIGKILL cleanup of the Python handler, and `Content-Length` whitespace
-    (`token::py_int` trims Rust whitespace, which leaves out `\x1c` to
-    `\x1f`, which Python's `int()` strips).
 - **POST body framing (rust-25, 2026-12-16, #1015):** pre-registered on
   `4a8efac57e679b5c95eb39dbde0bed0923caf484`. The front drops the reply
   when `read_exact` reaches EOF early. Python parses the bytes it has.
@@ -4470,6 +4466,18 @@ with redaction inputs or unsupported YAML.
   - **Anchor**: CPython 3.12 BufferedReader.read (2023),
     https://docs.python.org/3.12/library/io.html#io.BufferedReader.read and Kalibera and
     Jones (2013), doi:10.1145/2464157.2464160.
+  - The Rust server now reads up to the allowed length. On clean EOF it
+    parses the bytes received, including an empty body. On a read error it
+    stops. When forwarding a short body it closes only the write half of
+    the connection so Python can finish reading and send the reply.
+  - The fixture uses `"eof": true` to end the client's writes before reading
+    the reply. Four native short bodies differed before the fix. The fifth
+    exercises the Python fallback. The four controls confirm that Python
+    3.12's `int()` rejects `\x1c` through `\x1f` around a number, even though
+    `str.strip()` removes them. Keep rejecting these lengths.
+  - Python remains the default. To roll back, set `web_server` to `python`
+    and restart. Issue #1073 tracks the remaining capabilities, including
+    cleanup of the Python handler after SIGKILL.
 
 ### rust-26: Complete native CLI coverage and default entry point
 

@@ -125,13 +125,19 @@ def request_bytes(case: dict[str, Any], port: int, token: str) -> bytes:
     return (head + "\r\n").encode("latin-1") + body
 
 
-def send_raw(port: int, data: bytes) -> bytes:
+def send_raw(port: int, data: bytes, *, eof: bool = False) -> bytes:
     with socket.create_connection(("127.0.0.1", port), timeout=30) as s:
         s.sendall(data)
+        if eof:
+            s.shutdown(socket.SHUT_WR)
         chunks = []
         while chunk := s.recv(65536):
             chunks.append(chunk)
     return b"".join(chunks)
+
+
+def send_case(case: dict[str, Any], port: int, token: str) -> bytes:
+    return send_raw(port, request_bytes(case, port, token), eof=case.get("eof", False))
 
 
 def normalize(case_id: str, raw: bytes, port: int) -> dict[str, Any]:
@@ -224,7 +230,7 @@ def run_all() -> str:
             apply_setup(root, case.get("setup"))
             offset, opened_at = log_size(root), browser_log_size(root)
             try:
-                raw = send_raw(port, request_bytes(case, port, token))
+                raw = send_case(case, port, token)
                 files = take_after(root, case)
             finally:
                 clear_setup(root, case.get("setup"))
@@ -277,7 +283,7 @@ def _ask_both(case: dict[str, Any], token: str, py_port: int, rs_port: int) -> d
     tries = RACY_TRIES if is_racy(case) else 1
     answers: dict[str, Any] = {}
     for attempt in range(tries):
-        answers = {name: normalize(case["id"], send_raw(port, request_bytes(case, port, token)), port) for name, port in (("python", py_port), ("native", rs_port))}
+        answers = {name: normalize(case["id"], send_case(case, port, token), port) for name, port in (("python", py_port), ("native", rs_port))}
         if answers["python"] == answers["native"] or attempt == tries - 1:
             break
         time.sleep(0.2)
@@ -290,7 +296,7 @@ def _ask_each(root: Path, case: dict[str, Any], token: str, py_port: int, rs_por
     for name, port in (("python", py_port), ("native", rs_port)):
         apply_setup(root, case.get("setup"))
         try:
-            answer = normalize(case["id"], send_raw(port, request_bytes(case, port, token)), port)
+            answer = normalize(case["id"], send_case(case, port, token), port)
             answer["files"] = take_after(root, case)
         finally:
             clear_setup(root, case.get("setup"))
