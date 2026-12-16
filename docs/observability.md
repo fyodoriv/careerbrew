@@ -254,6 +254,17 @@ repository key. It prints the number of distinct stories run
 (`tests/unit/test_e2e_results.py`). Other saved-result consumers still report
 their recorded run and are not qualified as fresh by this rule.
 
+### Native repository monitoring (#303)
+
+- **Hypothesis**: Rust can report the same upstream changes and checkup verdicts without starting a local gate or reading real user data. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test repo_monitor --bin watch-upstream` on synthetic paginated responses, a virtual deadline and scratch checkouts with stub commands comparing text, page handoff and exit codes.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/checkup.sh`, `scripts/watch-upstream.py` and `tests/unit/test_watch_upstream.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Speed review
 
 Each week (`RECURRING.md`), run `scripts/metrics.sh`. If a step got slower or
