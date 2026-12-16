@@ -472,6 +472,8 @@ __pycache__/
 !/xtask/tests/fixtures/linux-observer-replay-v7/trace.10
 !/xtask/tests/fixtures/linux-observer-replay-v7/trace.11
 !/xtask/tests/fixtures/linux-observer-replay-v7/status.json
+!/xtask/src/job_records.rs
+!/xtask/tests/migration_records.rs
 !/xtask/tests/fixtures/linux-observer-replay-v7/manifest.json
 !/xtask/src/bin/deployment-doctor.rs
 !/xtask/tests/deployment_doctor.rs
