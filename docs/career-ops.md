@@ -96,6 +96,12 @@ rows after yours keeps your practice loops (issue 838). The native
 `crates/cbcli/src/steps/rust28e3.rs`. Tests: `tests/unit/test_issue_838.py`,
 `crates/cbcli/tests/step_rust28e3.rs`.
 
+The native `metrics weekly` also joins rows by `company_key`, so `Acme` and
+`acme` are one loop on both sides (issue 875). It refuses a non-ASCII company
+name, and Python serves that run. Code: `practice_pass_rate` in
+`crates/cbcli/src/steps/rust28e3.rs` with `company_key` from
+`crates/cbcli/src/steps/rust28f.rs`. Test: `crates/cbcli/tests/step_rust28e3.rs`.
+
 ## Evaluation reports
 
 careerbrew reads the company and the role from each report's first heading,
