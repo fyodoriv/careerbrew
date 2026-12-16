@@ -19,6 +19,16 @@ const CASE_IDS: &[&str] = &[
     "notion-idempotence",
     "notion-validation-and-partial-writes",
     "providers-and-mistakes",
+    // One case per gap from the PR 232 review (issue 295).
+    "fsrs-fuzz",
+    "public-yaml-order",
+    "notion-missing-stage",
+    "notion-role-guard",
+    "error-hints",
+    "new-per-day-int",
+    "mistakes-timeout-tip",
+    "stats-since-microseconds",
+    "explain-queue-order",
 ];
 const PRIVATE_MARKERS: &[&str] = &[
     "RUST20CANARYPERSON",
@@ -197,7 +207,11 @@ fn semantic_content(
         (bytes.to_vec(), "")
     };
     let bytes = owned.as_slice();
-    let content = if relative.ends_with(".yaml") || relative.ends_with(".yml") {
+    let content = if public_deck(relative) {
+        // A parsed compare hides key order and line folding, which a
+        // committed public deck file must keep (issue 295, gap 2).
+        format!("raw:{}", capture_actions::digest(bytes))
+    } else if relative.ends_with(".yaml") || relative.ends_with(".yml") {
         std::str::from_utf8(bytes)
             .ok()
             .and_then(|text| careerbrew_vault::json_yaml::yaml_read(text).ok())
@@ -234,6 +248,17 @@ fn semantic_content(
         capture_actions::digest(bytes)
     };
     Ok(format!("{prefix}{content}"))
+}
+
+/// A public deck file: `<workspace>/public/<topic>.yaml`.
+fn public_deck(relative: &str) -> bool {
+    let path = Path::new(relative);
+    path.extension()
+        .is_some_and(|extension| extension == "yaml")
+        && path
+            .parent()
+            .and_then(Path::file_name)
+            .is_some_and(|name| name == "public")
 }
 
 fn observed_files(root: &Path, folder: &Path) -> Result<Trace, String> {
@@ -787,6 +812,22 @@ mod tests {
         let left = semantic_content("data/card-state.json", &left, scratch.path(), &mut 0).unwrap();
         let right =
             semantic_content("data/card-state.json", &right, scratch.path(), &mut 0).unwrap();
+        assert!(write_matches(&left, &right), "left={left} right={right}");
+    }
+
+    #[test]
+    fn public_deck_files_compare_byte_for_byte() {
+        let scratch = tempfile::tempdir().unwrap();
+        let sorted = b"cards:\n- answer: A\n  id: kb-1\n";
+        let inserted = b"cards:\n- id: kb-1\n  answer: A\n";
+        let deck = "rust20-workload/public/public/computer-science.yaml";
+        let left = semantic_content(deck, sorted, scratch.path(), &mut 0).unwrap();
+        let right = semantic_content(deck, inserted, scratch.path(), &mut 0).unwrap();
+        assert!(left.starts_with("raw:"), "{left}");
+        assert!(!write_matches(&left, &right));
+        let other = "rust20-workload/public/data/tutor/decks/test.yaml";
+        let left = semantic_content(other, sorted, scratch.path(), &mut 0).unwrap();
+        let right = semantic_content(other, inserted, scratch.path(), &mut 0).unwrap();
         assert!(write_matches(&left, &right), "left={left} right={right}");
     }
 

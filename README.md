@@ -37,7 +37,7 @@ See the [ranked feature guide](docs/features.md) for what to use first, what eac
 - **One main command (`/work`):** `careerbrew day run --json` prints `mode`, the tracks `/work` runs on this machine, in order, each with why, its skills and its done line. `corporate-setup` runs while a corporate machine has no working company plugin; `work-day` runs the plugin's steps; `job-switch` teaches one study block while a job-search or interview goal is ahead (or after `careerbrew jobs search-start`); `indie` runs your own repos as income bets; `learn` runs when you ask; `plan` (`/work plan <plan>`, personal machines) starts one Orca worker per agent host on a plan's ready tasks and merges only their green PRs (US-127). Skipped tracks say why. `/work indie`, `/work setup`, `/work learn <topic>` or `/work job` runs one track alone. It replaced `/indie`, `/careerbrew-corporate` and `/careerbrew-learn` (US-124).
 - **Job search command center:** one private page with your target and its timeline, ranked target companies, the latest matching openings by source, this week's job news, your pipeline with pass rates, hours against your plan, and the next 3 actions.
 - **Job-switch strategy:** ask Claude "plan my job switch". It asks about your track, pay floor, where you may work, start date and hours, checks the track against the code you shipped this year, and recommends one strategy with a dated plan. The shortlist includes short quotes for pay and remote claims, plus a source log for each company. The strategy page groups every ranked company by stage. Each study week pairs two interview round types within your hours. The study plan shows when each resource was checked (skills `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`).
-- **LinkedIn, read only:** On a corporate machine the server connects with zero tools. On your personal machine, ask Claude "search LinkedIn for remote staff roles". The `careerbrew-linkedin` MCP server runs a pinned [linkedin-mcp-server](https://github.com/stickerdaniel/linkedin-mcp-server) in a browser profile of its own; you sign in there once with `uv run python -m careerbrew.linkedin_mcp login`. It only reads (jobs, companies, people, your conversations): sending, connecting, applying and saving are refused, and no cookie is copied from your normal browser (skill `careerbrew-linkedin-search`, [decision 0011](docs/decisions/0011-linkedin-read-only-browser.md)).
+- **LinkedIn, read only:** On a corporate machine the server connects with zero tools. On your personal machine, ask Claude "search LinkedIn for remote staff roles". The `careerbrew-linkedin` MCP server runs a pinned [linkedin-mcp-server](https://github.com/stickerdaniel/linkedin-mcp-server) in a browser profile of its own; you sign in there once with `uv run python -m careerbrew.linkedin_mcp login`. It can search for jobs, companies and people. It can also read saved jobs and your own profile. It cannot read your LinkedIn inbox or conversations. Opening a message can mark it as read and send a read receipt. For a reply draft, paste the message into chat and send the reply yourself on LinkedIn. The server cannot send messages, connect, apply or save jobs. It never copies cookies from your normal browser (skill `careerbrew-linkedin-search`, [decision 0011](docs/decisions/0011-linkedin-read-only-browser.md)).
 - **Job hunt:** career-ops scans job boards and scores each job; careerbrew turns the scores into tiers (dream, target, practice) and a season strategy. The strategy counts choices that match scored reports. For each unmatched choice, it shows the command to remove it. In Practice, the resume checklist points you to `careerbrew ops mode pdf` for the chosen report. Press **I sent it** to log the application in its chosen tier.
 - **Interview prep:** spaced-repetition flashcards with public explanations, graded coding exercises, voice drills transcribed locally, readiness charts, and a teacher that plans each day toward your next goal.
 - **Promotion:** evidence from git, GitHub, and plugins; ladder matching; a promotion doc and chart; gaps by priority; each PM update graded against your next ladder level (`careerbrew day pm-grade`, for you only), and the same ladder grading ranks your plan; a public-safe LinkedIn block.
@@ -51,6 +51,7 @@ See the [ranked feature guide](docs/features.md) for what to use first, what eac
 - **Standup:** a report since the previous standup day, with short speaking bullets and evidence per row. The window is one context line below the title, with Copy beside it. Rows with no update are hidden; with live proofs, a row shows only when a fresh check backs it.
 - **Learning by doing:** `careerbrew learn` keeps a project's sources, concepts, and retests across days.
 - **Decisions that teach it:** what you dismiss sinks, questions you skip stop, and `careerbrew signals` says what changed.
+- **Scheduled plugin steps:** Use `careerbrew day active` to check whether today's work day is still open and within 14 hours of its latest start. [Plugin cycle commands](docs/plugins.md) can choose a shorter or longer window.
 - **GitHub connector repair:** after your explicit approval, `careerbrew day start --fix --yes` replaces an empty launchd header with connection-time authentication; [reconnect and verify it](docs/integrations.md#repair-an-empty-github-header-in-claude).
 - **Action catalog:** `careerbrew` starts the app. The Actions view and `careerbrew actions --json` list CLI commands and web-only actions. Agents can run a web-only action through its listed POST route.
 - **Notifications:** opt-in pop-ups for important events, with quiet hours and a daily cap.
@@ -190,16 +191,21 @@ uv run careerbrew init                 # create private/ files from profile/exam
 uv run careerbrew data edit profile.yaml   # open the profile in an editor
 uv run careerbrew data set profile.yaml --name "<your name>" --employer "<your employer>"  # replace the placeholders; no editor
 uv run careerbrew ops install         # career-ops, npm packages and Chromium download (a few minutes)
-uv run careerbrew ops run scan        # any career-ops script; `ops mode de` lists German prompts
+uv run careerbrew ops run scan        # find openings without starting the search clock. `ops mode de` lists German prompts
 uv run careerbrew config set jobs_scan_daily true   # the day watcher runs the scan once a day; `ops status` shows the last run
 uv run careerbrew jobs strategy        # the season plan from your career-ops reports -> private/out/strategy.md
 uv run careerbrew jobs choose 001 target   # you choose a career-ops report for a tier; careerbrew never chooses
-uv run careerbrew jobs search-start    # start today, or use --date YYYY-MM-DD for an earlier start; a start already set stays without --date
+uv run careerbrew jobs search-start    # start tracking today, or use --date YYYY-MM-DD for an earlier start. Omit --date to keep a saved start.
 # Optional, starter plan only: move 45 min of weekly card time to the first skill and 15 min to the lowest-converting stage.
 uv run careerbrew config set jobs_weakest_first coding,system-design,behavioral
 uv run careerbrew config set jobs_last_funnel 40,20,2,1  # synthetic counts: applied, screen, onsite, offer
 uv run careerbrew jobs metric funnel --json  # current and baseline counts and pass rates for each stage
-uv run careerbrew jobs plan            # dates and hours from your saved switch strategy (or a 13-week starter plan with 1.5 h for interviews in weeks 6 to 10); before a start it is a preview that saves nothing; open Command center for each week’s tasks
+# A saved switch strategy sets the dates and hours. Open Command center for weekly tasks.
+# With no strategy and no jobs/preferences-2027.yaml, you get a 13-week starter plan
+# (1.5 h for interviews in weeks 6 to 10). Before search-start, it only previews the plan.
+# If the file exists, even with just {} or income settings, keep it. Ask your agent to
+# use careerbrew-switch-strategy to save dated weeks with hours, then retry the command.
+uv run careerbrew jobs plan
 uv run careerbrew jobs log Acme target screen --date 2026-12-03   # an application stage; --date keeps a stage logged late in its own week
 uv run careerbrew jobs week            # compare nine metrics with their baselines, targets and pivot lines
 uv run careerbrew jobs week --json     # comparisons by metric, plus the lines that crossed
@@ -368,7 +374,7 @@ To move the version in `pyproject.toml` (which `careerbrew --version` and teleme
 
 The docs map is [docs/README.md](docs/README.md). Agents start at [AGENTS.md](AGENTS.md). Privacy rules: [docs/privacy.md](docs/privacy.md).
 
-Tests run on hosted CI only ([docs/ci.md](docs/ci.md)).
+Tests run on hosted CI only ([docs/ci.md](docs/ci.md)). CI is Linux only; macOS coverage is the local gate and the nightly job.
 
 To let an agent work on careerbrew itself, run `/careerbrew-grind` in Claude Code. It runs the checkup, finishes open PRs and branches, and ships every open issue you filed and every unblocked task, one PR each. Issues by other people wait until you say yes.
 

@@ -11,6 +11,12 @@ pub mod notion;
 pub mod public;
 pub mod synthetic;
 
+/// The PyYAML `safe_dump` emitter, shared by path with `careerbrew-cli`
+/// and `careerbrew-web` (public deck files only use it here).
+#[allow(dead_code)]
+#[path = "../../cbcli/src/pyyaml.rs"]
+pub(crate) mod pyyaml;
+
 use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, FixedOffset, SecondsFormat, TimeZone, Utc};
 use serde_json::Value;
@@ -142,6 +148,7 @@ fn parse_pinned(value: &str, zone: chrono_tz::Tz) -> Result<DateTime<FixedOffset
     }
     let naive = chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%.f")
         .or_else(|_| chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%d %H:%M:%S%.f"))
+        .or_else(|_| chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M"))
         .map_err(|_| TutorError::value("invalid CAREERBREW_NOW"))?;
     let local = zone
         .from_local_datetime(&naive)

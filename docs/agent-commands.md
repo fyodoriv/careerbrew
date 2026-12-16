@@ -53,3 +53,36 @@ Run every command from the repo root.
 | Work the whole queue, then keep watching it (agents) | `/careerbrew-grind`: checkup and its HTML page, open work, every open issue by the owner and unblocked task, a batch report, then the agentbrew `watch-issues` skill (polls every 5 minutes) |
 | Web app (TypeScript) | `uv run careerbrew serve`; dev: `cd web && npm run dev`; checks: `npm run typecheck && npm run lint && npm test && npx playwright test` |
 | Visual tests (approved pictures of each story's screens) | hosted only: the Linux gate compares the `*-linux.png` pictures, the only approved set (`npm run visual` stops on a Mac). After a change on purpose: `gh workflow run visual-pictures.yml --ref <branch>`, then `scripts/visual-pictures.sh fetch <run-id>`, then open every changed picture ([`docs/web.md`](web.md), "Linux pictures"). After a merge of `main`: `scripts/visual-pictures.sh rows` makes the picture rows of the S7 inventory match the pictures |
+
+### Native eval case and label checks (#303)
+
+- **Hypothesis**: Rust can load the same cases and reproduce the owner-side judge commands without accepting duplicate keys, unsafe tags or stale labels The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-voice --test eval_cases` on the committed case stream and synthetic multi-document, merge, duplicate-key, invalid-tag, unknown case, unanswered label and empty agreement controls (exact parsed values, command output and exits).
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `evals/run.py` and `src/careerbrew/judge.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
+The same test also compares deterministic orchestration on isolated skills,
+act and refrain cases, setup and CLI output, bad output patterns and a
+blocked override of each synthetic safety variable. Keep only 100% agreement
+on the registered output and exits. A single missed refusal blocks activation.
+The CLI binary must cover all cases before the default runner can switch.
+
+Build the component with `cargo build --locked -p careerbrew-voice --bin eval-cases`.
+Run `target/debug/eval-cases --list` to read the public cases or
+`target/debug/eval-cases --cli target/debug/careerbrew-native` to check
+skills and run each CLI case with its own scratch data. A handoff fails the
+case. The component accepts the same `show`, `label` and `agreement`
+commands as the eval script. Only the owner supplies real labels.
+Keep the script as the default until the native CLI covers every case.
+
+US-66 clock control. The label flow currently panics once because the native
+clock requires seconds while the story pins a local minute.
+- **Hypothesis**: accepting the story's minute precision removes this panic and preserves the label date.
+- **Measurement**: `heavy-run cargo test -p careerbrew-voice --test eval_cases shown_answer_label_and_cached_agreement`.
+- **Success**: 0 panics, identical label and agreement output, and exactly 3 requests on each side including the repeated agreement.
+- **Pivot**: 1 panic, date mismatch or additional request blocks rollout.
+- **Anchor**: [US-66 clock fixture](../tests/e2e/us-66-llm-evals.sh) (2026).

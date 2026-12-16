@@ -733,6 +733,11 @@ fn day_log_matches_python() {
         cli: &[],
         files: &[ZONE, PLAIN],
     });
+    same(
+        &empty,
+        &["day", "log", "--show"],
+        "current log without private text",
+    );
     same(&empty, &["day", "log", "--list"], "day.log --list empty");
     let kept = prepare_setup(&Setup {
         id: "daylog-kept",

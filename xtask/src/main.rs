@@ -6,16 +6,20 @@ mod capture_actions;
 mod capture_data;
 mod capture_http;
 mod check_docs;
+mod check_steps;
 mod decide;
 mod depvec;
 mod exec_map;
+mod hosted_status;
 mod input_key;
 mod inventory;
 mod learnings_table;
 mod measure;
+mod metrics;
 mod noise_floor;
 mod normalize;
 mod observer_probe;
+mod repository_checks;
 mod resources;
 mod rust05;
 mod rust06;
@@ -38,6 +42,7 @@ mod rust23;
 mod rust24;
 mod rust25;
 mod sites;
+mod story_batches;
 mod toolchain_identity;
 mod trial_plan;
 mod vecdriver;
@@ -83,6 +88,9 @@ fn exec_check_command(trace: &std::ffi::OsStr, root: &std::ffi::OsStr) -> ExitCo
 
 fn main() -> ExitCode {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
+    if args == ["e2e"] || args == ["capability-coverage"] {
+        return story_batches::command(args[0] == "e2e");
+    }
     if args == ["migration", "self-test"] {
         let passed = baseline_verdict::controls::run()
             + trial_plan::controls::run()
@@ -95,14 +103,32 @@ fn main() -> ExitCode {
     if args.first().is_some_and(|a| a == "browser-test-receipts") {
         return browser_test_receipts::command(&args[1..]);
     }
+    if args == ["check-xtask-sources"] {
+        return repository_checks::ignored();
+    }
+    if args.first().is_some_and(|a| a == "policy-no-io") {
+        return repository_checks::policy(&args[1..]);
+    }
     if args.first().is_some_and(|a| a == "check-docs") {
         return check_docs_command(&args[1..]);
+    }
+    if args == ["hosted-gate"] {
+        return hosted_status::gate();
+    }
+    if args == ["open-prs"] {
+        return hosted_status::prs();
     }
     if args.first().is_some_and(|a| a == "input-key") {
         return input_key_command(&args[1..]);
     }
+    if args.first().is_some_and(|a| a == "gate-steps") {
+        return check_steps::command(&args[1..]);
+    }
     if args.first().is_some_and(|a| a == "learnings-table") {
         return learnings_table_command(&args[1..]);
+    }
+    if args == ["metrics"] || args == ["proof", "render"] || args == ["proof", "check"] {
+        return metrics::command(&args);
     }
     if args.first().is_some_and(|a| a == "leak-check") {
         return leak_check_command(&args[1..]);
@@ -375,13 +401,18 @@ fn main() -> ExitCode {
         }
     }
     eprintln!("usage: cargo xtask migration self-test");
+    eprintln!("       cargo xtask metrics | proof check | proof render");
     eprintln!("       cargo xtask check-docs [--repo <dir>]");
+    eprintln!("       cargo xtask e2e | capability-coverage");
     eprintln!("       cargo xtask input-key [--repo <dir>] [--] [pathspec...]");
-    eprintln!("       cargo xtask leak-check [--staged] [--repo <dir>] --terms-file <file>");
+    eprintln!("       cargo xtask leak-check [--staged] [--repo <dir>] (--terms-file <file> | --configured)");
     eprintln!("       cargo xtask learnings-table [--repo <dir>] [--check]");
     eprintln!("       cargo xtask migration inventory --check");
+    eprintln!("       cargo xtask hosted-gate | open-prs");
     eprintln!("       cargo xtask migration inventory --embedded-check");
+    eprintln!("       cargo xtask check-xtask-sources | policy-no-io [<crate-dir>]");
     eprintln!("       cargo xtask migration inventory --sites-check");
+    eprintln!("       cargo xtask gate-steps [fast|full|inputs STEP ...]");
     eprintln!("       cargo xtask migration inventory --sites-list");
     eprintln!("       cargo xtask migration inventory --exec-check <trace-file> --root <dir>");
     eprintln!("       cargo xtask migration baseline --step <id> --python <absolute-path> --out <new-file> [--runs <n>] [--test-allow-few-runs]");
@@ -482,7 +513,20 @@ fn input_key_command(rest: &[std::ffi::OsString]) -> ExitCode {
     }
 }
 
-/// `leak-check [--staged] [--repo <dir>] --terms-file <file>`: exit 0 clean,
+// Refuse a missing key before any encrypted store reads.
+fn configured_terms() -> Option<Vec<String>> {
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if !context.root.is_absolute()
+        || !context.root.is_dir()
+        || context.store().encryption_enabled() && !context.key_file.is_file()
+    {
+        return None;
+    }
+    let plugins = careerbrew_setup::redaction::installed()?;
+    careerbrew_setup::redaction::sensitive_terms(&context.root, &plugins)
+}
+
+/// `leak-check [--staged] [--repo <dir>] (--terms-file <file> | --configured)`: exit 0 clean,
 /// 1 on a finding, 2 on a usage or terms-file error.
 fn leak_check_command(rest: &[std::ffi::OsString]) -> ExitCode {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -497,10 +541,14 @@ fn leak_check_command(rest: &[std::ffi::OsString]) -> ExitCode {
         return ExitCode::from(2);
     };
     let Some(args) = leak_check::parse(&rest, root) else {
-        eprintln!("usage: cargo xtask leak-check [--staged] [--repo <dir>] --terms-file <file>");
+        eprintln!("usage: cargo xtask leak-check [--staged] [--repo <dir>] (--terms-file <file> | --configured)");
         return ExitCode::from(2);
     };
-    let terms = match leak_check::read_terms(&args.terms_file) {
+    let source = match args.terms_file {
+        Some(file) => leak_check::read_terms(&file),
+        None => configured_terms().ok_or("cannot read configured terms"),
+    };
+    let terms = match source {
         Ok(terms) => terms,
         Err(reason) => {
             eprintln!("leak-check: {reason}");
