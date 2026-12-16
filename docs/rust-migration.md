@@ -3390,6 +3390,14 @@ records. This does not retire Python or change the route list.
   - **Anchor**: [Python strategy at the baseline](../src/careerbrew/jobs/strategy.py#L244),
     2026. Munafò et al. (2017), doi:10.1038/s41562-016-0021.
 
+#### Proof queries and history (#302)
+
+- **Hypothesis**: Native proof lists, grouped views, corrections and retirement preserve the public projection and history.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust19proofs` against Python at 1c3718c4439ca235220f204453b908fc38e5e3c6. Use strict synthetic homes, a fixed clock, normalized events and byte comparisons of output and plaintext files. Exercise retired and judged records, filters, invalid edits and redaction.
+- **Success**: 4/4 actions served, 100% agreement, zero exposed claims, extra writes or lost history. Hosted CPU p95 and peak RSS each at most 1.10 times Python before final activation.
+- **Pivot**: Keep cases on Python after 1 discrepancy or either ratio above 1.10.
+- **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
+
 ### rust-20: Port flashcards, FSRS and Notion import
 
 - **Depends on:** `rust-01`, `rust-05`, `rust-08`.
