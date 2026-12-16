@@ -39,4 +39,35 @@ describe("Actions view", () => {
     fireEvent.click(screen.getByRole("button", { name: "secret.set" }));
     expect(screen.getByText(/Terminal only/)).toHaveTextContent("careerbrew secret set");
   });
+
+  it("clears the confirm tick after each run, so a second send needs a new tick (#845)", async () => {
+    const posts: string[] = [];
+    let fail = false;
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return Promise.resolve(new Response(JSON.stringify(catalog), { status: 200 }));
+      posts.push(String(init.body));
+      if (fail) return Promise.resolve(new Response(JSON.stringify({ error: "role not saved" }), { status: 500 }));
+      return Promise.resolve(new Response(JSON.stringify({ action: "machine.set", argv: ["careerbrew", "machine", "set", "personal", "--yes"], exit: 0, output: "role = personal" }), { status: 200 }));
+    }));
+    render(<ActionsView />);
+    fireEvent.click(await screen.findByRole("button", { name: "machine.set" }));
+    fireEvent.change(screen.getByLabelText("role"), { target: { value: "personal" } });
+    fireEvent.click(screen.getByLabelText(/I understand/));
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(await screen.findByText("role = personal")).toBeInTheDocument();
+    expect(JSON.parse(posts[0]).confirm).toBe(true);
+    expect(screen.getByLabelText(/I understand/)).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
+    // Enter in a field submits the form even when Run is disabled: it must not send again.
+    fireEvent.submit(screen.getByRole("form", { name: "Run machine.set" }));
+    expect(posts).toHaveLength(1);
+    // A failed run clears the tick too.
+    fail = true;
+    fireEvent.click(screen.getByLabelText(/I understand/));
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(posts).toHaveLength(2);
+    expect(screen.getByLabelText(/I understand/)).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
+  });
 });

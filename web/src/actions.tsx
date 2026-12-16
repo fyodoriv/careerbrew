@@ -78,6 +78,10 @@ function Runner({ action }: { action: Action }) {
     return <p className="callout">Terminal only: {action.terminal_only}. Run <code>{action.command}</code> in your terminal.</p>;
   }
   const run = async () => {
+    // Each run of a hard-to-undo action needs its own fresh tick, as the CLI's --yes does per call (#845).
+    // Enter in a field submits the form even when Run is disabled, so check here too.
+    if (busy || (action.confirm && !confirm)) return;
+    if (action.confirm) setConfirm(false);
     setBusy(true);
     try {
       setResult(await api.runAction(action.name, values, confirm));
