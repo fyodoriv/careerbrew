@@ -283,6 +283,7 @@ __pycache__/
 !/xtask/tests/activation_manifest.rs
 !/xtask/tests/proof_report.rs
 !/xtask/tests/capture_actions.rs
+!/xtask/tests/catalog_successors.rs
 !/xtask/tests/i01_fixture.rs
 !/xtask/tests/resources.rs
 !/xtask/tests/baseline.rs
