@@ -359,7 +359,7 @@ tree leaves that folder out, so `public-readiness` fails that pull request.
 
 ### Wait for a change in an upstream repository
 
-Run `scripts/watch-upstream.py OWNER/REPO --timeout 1800 --interval 60`
+Run `cargo run -p careerbrew-xtask --bin watch-upstream -- OWNER/REPO --timeout 1800 --interval 60`
 with an authenticated GitHub CLI. Both options take seconds. The first poll
 sets a silent baseline. After that, the helper prints one line per observed
 change to the default branch head or the update time of an open or closed
@@ -997,7 +997,7 @@ The next steps, with their measured sizes, are in issue #1040.
 ## PR runner time experiment (#911)
 
 - **Hypothesis**: Faster PR feedback. How much runner time does each push use? Removing duplicate setup and routing prose changes separately should cut median job-minutes per push by 30%.
-- **Measurement**: `python3 scripts/ci-minutes.py --before 2026-12-15T03:39:50Z` and `python3 scripts/ci-minutes.py --after MERGE_TIME` over 20 completed PR pushes per window. Include cancellations.
+- **Measurement**: `cargo run -p careerbrew-xtask --bin ci-plan -- minutes --before 2026-12-15T03:39:50Z` and `cargo run -p careerbrew-xtask --bin ci-plan -- minutes --after MERGE_TIME` over 20 completed PR pushes per window. Include cancellations.
 - **Success**: At least 30% below the 97.175 job-minute baseline with all tests retained.
 - **Pivot**: Below 10% savings, report the expensive jobs and stop. Reject any loss of test coverage.
 - **Anchor**: GitHub Actions (2026), `gh run view 49446322845 --json jobs`, job start and end times.
@@ -1034,7 +1034,13 @@ at the repo root to check the optional isolated parser installation.
 The check reads manifests and probes tool versions without importing packages.
 `cargo run --locked -p careerbrew-xtask --bin wait-for-apt` waits on the
 Linux apt lists lock. Bound the binary with the existing 120-second timeout
-when integrating it. The doctor and hosted workflows still use the scripts.
+when integrating it. The hosted workflows still use `scripts/wait-for-apt.py`.
+Since issue #452, `CAREERBREW_CHECK_ARTIFACT_PREFLIGHT=1 scripts/doctor.sh`
+runs the native checker, and `scripts/check-artifact-preflight.py`,
+`scripts/ci-minutes.py` and `scripts/watch-upstream.py` are deleted. Their
+parity tests compare the native tools with the Python output recorded in
+`xtask/tests/fixtures/oracle/` (`install_checks`, `ci_planning` and
+`repo_monitor`).
 
 ### Native activation and learnings checks (#303)
 

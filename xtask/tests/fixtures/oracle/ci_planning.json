@@ -1,0 +1,22 @@
+{
+  "complete_windows_include_cancellations_but_skip_empty_jobs#0": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "abcdef123456 CI=2 jobs/3.000 min\nabcdef123456 CI=2 jobs/3.000 min Docs=2 jobs/3.000 min\n2 pushes, medians including cancellations\nCI: 2 jobs, 3.000 job-minutes\nDocs: 1 jobs, 1.500 job-minutes\nTotal: 4.500 job-minutes\n"
+  },
+  "complete_windows_include_cancellations_but_skip_empty_jobs#1": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "abcdef123456 CI=2 jobs/3.000 min Docs=2 jobs/3.000 min\nabcdef123456 CI=2 jobs/3.000 min\n2 pushes, medians including cancellations\nCI: 2 jobs, 3.000 job-minutes\nDocs: 1 jobs, 1.500 job-minutes\nTotal: 4.500 job-minutes\n"
+  },
+  "complete_windows_include_cancellations_but_skip_empty_jobs#2": {
+    "code": 1,
+    "stderr": "Need 2 complete pushes. Wait for this window to finish.\n",
+    "stdout": ""
+  },
+  "complete_windows_include_cancellations_but_skip_empty_jobs#3": {
+    "code": 1,
+    "stderr": "The start of the after window may be truncated. Narrow the query before comparing.\n",
+    "stdout": ""
+  }
+}
