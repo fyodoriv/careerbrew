@@ -955,6 +955,24 @@ fn work_task_refuses_what_it_cannot_repeat() {
 }
 
 #[test]
+fn work_task_keeps_sparse_ids_unique() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "task-sparse",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("work/tasks.yaml", "tasks:\n- id: t1000\n- id: t003\n"),
+        ],
+    });
+    let args = ["work", "task", "Next", "--why", "review"];
+    assert_same(&home, &args, true, "work.task sparse IDs");
+    assert!(observe(&home, &args, &Side::Native)
+        .stdout
+        .contains("t1001"));
+}
+
+#[test]
 fn a_second_task_gets_another_id() {
     strict(NOW);
     let none = plain("task-control-none", &[]);
