@@ -59,4 +59,6 @@ def test_catalog_adds_only_the_active_check():
     new = json.loads((fixtures / "actions-reference-day-active-v23.json").read_text())
     assert [a for a in new if a["name"] != "day.active"] == old
     assert len(new) == len(old) + 1
-    assert json.loads(json.dumps(actions.catalog())) == new
+    # Pin only this row: a later catalog successor may change other actions.
+    live = {a["name"]: a for a in json.loads(json.dumps(actions.catalog()))}
+    assert live["day.active"] == next(a for a in new if a["name"] == "day.active")

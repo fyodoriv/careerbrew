@@ -62,6 +62,11 @@ test("Actions: GitHub repair honors confirmation and preserves configuration", a
     expect(settings.mcpServers.fixture.headersHelper).toEqual(expect.any(String));
     expect(first).not.toContain(REPAIR_CANARY);
     expect(existsSync(fixture.ghCalls)).toBe(false);
+    // Each run clears the tick, so a repeat run needs its own confirmation (#845).
+    await expect(confirmation).not.toBeChecked();
+    await expect(run).toBeDisabled();
+    expect(posts).toHaveLength(beforePosts + 1);
+    await confirmation.check();
     await run.click();
     await expect(result).toContainText('"changed": 0');
     expect(posts).toHaveLength(beforePosts + 2);

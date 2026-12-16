@@ -103,6 +103,30 @@ describe("daily log panel", () => {
     expect(calls.some((c) => c.endsWith("/api/inbox/goal-1/accept"))).toBe(true);
   });
 
+  it("shows a newer live answer after an Accept, not the Accept's reply until the view unmounts (issue #847)", async () => {
+    clearCache();
+    const accepted = { ...view, pm: { ...view.pm, body: "After the accept" }, inbox: view.inbox.filter((i) => i.id !== "goal-1") };
+    const newer = {
+      ...accepted,
+      pm: { ...view.pm, body: "Newer work from the watcher" },
+      inbox: [...accepted.inbox, { id: "impact-2", type: "question", kind: "impact", text: "What was the impact of: report cache?", status: "open" }],
+    };
+    let server: typeof view = view;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === "POST") server = accepted;
+      const out = String(url).endsWith("/api/inbox") ? { inbox: server.inbox } : server;
+      return Promise.resolve(new Response(JSON.stringify(out), { status: 200 }));
+    }));
+    render(<DayLogPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "Approve goal" }));
+    await waitFor(() => expect(screen.getByLabelText("PM update")).toHaveValue("After the accept"));
+    server = newer;
+    act(() => { window.dispatchEvent(new Event("careerbrew:changed")); });
+    await waitFor(() => expect(screen.getByLabelText("PM update")).toHaveValue("Newer work from the watcher"));
+    expect(screen.getByText("What was the impact of: report cache?")).toBeInTheDocument();
+    clearCache();
+  });
+
   it("sends the edited update to Slack by default", async () => {
     const posts: { url: string; body: string }[] = [];
     const slackView = { ...view, pm: { ...view.pm, via: "slack", to: "#billing-pm", slack_configured: true } };

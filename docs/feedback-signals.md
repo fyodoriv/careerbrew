@@ -17,6 +17,7 @@ Only decisions from the last 90 days count, so an old run of dismissals fades. O
 | "Drop it" when checking a card you wrote | `teach/state.json` (`dropped_cards`) and the card's suspended flag | The card leaves review for good; `careerbrew cards unsuspend <id>` brings it back |
 | See the reference solution after three failed tries | `teach/state.json` (`retry_later`) | The exercise comes back in Teach me 3 days after the last try, until you solve it |
 | Rate a Teach me step 2 or lower (twice in 30 days, one step kind) | `teach/feedback.jsonl` | Low-rated card steps move after exercises: Teach me offers the next exercise before due cards |
+| Add a task from the web app, CLI or inbox | `work/tasks.yaml` | Each writer waits for the previous update to finish. The next ID follows the highest numbered task, even when there are gaps. |
 | `careerbrew work task-set <id> --impact --urgency --hours` | `work/tasks.yaml` | An accepted task starts at impact 3, urgency 3, 1 hour; your grade replaces it, and the ranks and the plan use it |
 | Finish a task (`work done <id> <hours>`) | `metrics.jsonl` (`estimate_ratio` with the task and its source) | The plan stretches each task's estimate by its project's own ratio once 3 of its tasks are done, else its source's (yours, an agent's, a proposal's), else everyone's median |
 | Snooze a notification | `day/notifications.json` (`snoozes`) | 3 snoozes of one kind (a DM, a mention, a suggestion kind) in 14 days lower that kind's priority by one |

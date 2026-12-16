@@ -1857,7 +1857,6 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if std::fs::symlink_metadata(&tasks_path).is_ok_and(|m| !m.is_file()) {
         return None;
     }
-    let mut tasks = task_list(&store, &tasks_path)?;
     let why = why.trim_matches(' ');
     if why.is_empty() {
         make_dirs(root, &["work"])?;
@@ -1875,7 +1874,23 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let settings = work::read_map_yaml(&store, &root.join("settings.yaml"))?;
     let added_at = careerbrew_career::when::iso_seconds(&work::clock(&settings)?.at);
-    let tid = format!("t{:03}", tasks.len() + 1);
+    let inbox = root.join("day/inbox.json");
+    let lock = root.join("day/inbox.lock");
+    if !plain_or_absent(&lock) {
+        return None;
+    }
+    inbox_items(&store, &inbox)?;
+    // Inbox decisions also take the inbox lock first, then the task lock.
+    let _inbox_lock = careerbrew_vault::lock::acquire_exact(&lock).ok()?;
+    let _task_lock = careerbrew_projects::priorities::lock_tasks(root).ok()?;
+    let mut tasks = task_list(&store, &tasks_path)?;
+    let tid =
+        careerbrew_projects::priorities::next_id(tasks.iter().filter_map(|task| match work::get(
+            task, "id",
+        ) {
+            Some(Canon::Str(id)) => Some(id.as_str()),
+            _ => None,
+        }))?;
     let why: String = why.chars().take(300).collect();
     let link_list: Vec<Canon> = links
         .iter()
@@ -1910,18 +1925,9 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Canon::List(tasks.into_iter().map(Canon::Map).collect()),
     )]))?;
     let (iid, item) = agent_task_item(&tid, title, &why)?;
-    let inbox = root.join("day/inbox.json");
-    let lock = root.join("day/inbox.lock");
-    if !plain_or_absent(&lock) {
-        return None;
-    }
-    inbox_items(&store, &inbox)?;
     let web_links = links.iter().filter(|l| l.2).count();
-    make_dirs(root, &["work"])?;
-    make_dirs(root, &["day"])?;
-    // After opening the lock, every error is final. Retrying in Python
-    // could append the task a second time after an inbox write failure.
-    let result = careerbrew_vault::lock::with_exact_lock(&lock, || -> Option<&'static str> {
+    // Never retry in Python after writing the task, even if the inbox write fails.
+    let result = (|| -> Option<&'static str> {
         let (_, stored) = inbox_items(&store, &inbox)?;
         let created = careerbrew_career::when::iso_seconds(&work::clock(&settings)?.at);
         let (items, status) = offer(&stored, &item, &iid, created)?;
@@ -1946,8 +1952,8 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             store.write_text(&inbox, &body).ok()?;
         }
         Some(status)
-    });
-    let Ok(Some(status)) = result else {
+    })();
+    let Some(status) = result else {
         return done_code(
             "error: could not save the task and inbox (breaks US-70)\n".into(),
             1,

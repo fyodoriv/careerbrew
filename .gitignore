@@ -220,16 +220,21 @@ __pycache__/
 !/xtask/src/resources.rs
 !/xtask/src/bin/offline-doctor.rs
 !/xtask/src/rust05.rs
+!/xtask/src/bin/verify-push-context.rs
 !/xtask/src/rust06.rs
 !/xtask/src/check_steps.rs
 !/xtask/src/rust07.rs
+!/xtask/src/bin/synthetic-fixture.rs
 !/xtask/src/rust08.rs
 !/xtask/src/metrics.rs
 !/xtask/src/rust09.rs
+!/xtask/src/bin/open-work.rs
 !/xtask/src/rust10.rs
 !/xtask/src/hosted_status.rs
 !/xtask/src/rust11.rs
+!/xtask/src/bin/check-stories.rs
 !/xtask/src/rust12.rs
+!/xtask/src/workflows.rs
 !/xtask/src/rust25.rs
 !/xtask/src/sites.rs
 !/xtask/src/sites_tests.rs
@@ -243,8 +248,11 @@ __pycache__/
 !/xtask/src/repository_checks.rs
 !/xtask/src/baseline_verdict.rs
 !/xtask/src/decide.rs
+!/xtask/src/bin/ci-plan.rs
 !/xtask/src/main.rs
+!/xtask/src/bin/manual-release.rs
 !/xtask/src/measure.rs
+!/xtask/src/ci_minutes.rs
 !/xtask/src/inventory.rs
 !/xtask/src/toolchain_identity.rs
 !/xtask/src/trial_plan.rs
@@ -256,6 +264,9 @@ __pycache__/
 !/xtask/src/browser_test_receipts.rs
 !/xtask/src/learnings_table.rs
 !/xtask/src/exec_map.rs
+!/xtask/src/bin/handbook.rs
+!/xtask/src/bin/handbook/
+!/xtask/src/bin/handbook/manifest.rs
 !/xtask/tests/
 /xtask/tests/*
 !/xtask/tests/activation_manifest.rs
@@ -264,10 +275,13 @@ __pycache__/
 !/xtask/tests/i01_fixture.rs
 !/xtask/tests/resources.rs
 !/xtask/tests/baseline.rs
+!/xtask/tests/synthetic_fixtures.rs
 !/xtask/tests/decide.rs
 !/xtask/tests/release_checks.rs
 !/xtask/tests/measure.rs
+!/xtask/tests/ci_planning.rs
 !/xtask/tests/verify.rs
+!/xtask/tests/push_context.rs
 !/xtask/tests/rust05.rs
 !/xtask/tests/stage_launcher.rs
 !/xtask/tests/rust06.rs
@@ -278,10 +292,13 @@ __pycache__/
 !/xtask/tests/rust09.rs
 !/xtask/tests/story_batches.rs
 !/xtask/tests/rust10.rs
+!/xtask/tests/open_work.rs
 !/xtask/tests/rust11.rs
 !/xtask/tests/hosted_status.rs
 !/xtask/tests/rust12.rs
+!/xtask/tests/check_stories.rs
 !/xtask/tests/rust25.rs
+!/xtask/tests/manual_release.rs
 !/xtask/tests/depvec.rs
 !/xtask/tests/check_sources.rs
 !/xtask/tests/vecdriver.rs
@@ -301,6 +318,7 @@ __pycache__/
 !/xtask/tests/fixtures/fake-docker.sh
 !/xtask/tests/fixtures/depvec/
 /xtask/tests/fixtures/depvec/*
+!/xtask/tests/handbook.rs
 !/xtask/tests/fixtures/depvec/driver.py
 !/xtask/tests/fixtures/depvec/json-yaml.json
 !/xtask/tests/fixtures/depvec/calendar.json
@@ -421,6 +439,7 @@ __pycache__/
 !/xtask/tests/support/
 /xtask/tests/support/*
 !/xtask/tests/support/actions_controls.rs
+!/xtask/tests/support/synthetic_home.rs
 !/xtask/tests/support/http_controls.rs
 !/xtask/tests/support/owner_controls.rs
 !/xtask/tests/support/store_supervisor.rs
@@ -446,10 +465,15 @@ __pycache__/
 !/xtask/tests/fixtures/linux-observer/Dockerfile
 !/xtask/tests/fixtures/linux-observer/parent.py
 !/xtask/tests/fixtures/linux-observer/child.py
+!/xtask/src/bin/release-tree.rs
+!/xtask/tests/release_tree.rs
 !/xtask/tests/fixtures/linux-observer/supervisor.py
 
 !/xtask/src/observer_probe/transport.rs
 !/xtask/tests/observer_transport.rs
+!/xtask/src/bin/repo-checkup.rs
+!/xtask/src/bin/watch-upstream.rs
+!/xtask/tests/repo_monitor.rs
 !/xtask/tests/fixtures/linux-observer/export.py
 
 !/xtask/tests/fixtures/linux-observer-replay-v7/
@@ -457,9 +481,14 @@ __pycache__/
 !/xtask/tests/fixtures/linux-observer-replay-v7/trace.10
 !/xtask/tests/fixtures/linux-observer-replay-v7/trace.11
 !/xtask/tests/fixtures/linux-observer-replay-v7/status.json
+!/xtask/src/job_records.rs
+!/xtask/tests/migration_records.rs
 !/xtask/tests/fixtures/linux-observer-replay-v7/manifest.json
+!/xtask/src/bin/deployment-doctor.rs
+!/xtask/tests/deployment_doctor.rs
 !/xtask/tests/fixtures/linux-observer-replay-v7/README.md
 !/xtask/tests/wait4_accounting.rs
+!/xtask/tests/repo_controls.rs
 
 !/xtask/tests/fixtures/capture/actions-reference-team-settings-v18.json
 !/xtask/tests/fixtures/capture/http-reference-team-settings-v18.json
