@@ -410,6 +410,33 @@ fn indie_run_with_no_repos_and_a_word_for_the_session_cap() {
     assert_refused(&h, &["indie", "run", "--json"], "indie.run default cap");
 }
 
+/// `indie` is personal-only (#849): on a corporate machine the native binary
+/// hands over, Python refuses with exit 2, and no side writes `indie/`.
+#[test]
+fn indie_run_refuses_on_a_corporate_machine() {
+    strict(NOW);
+    let h = home(
+        "rust28b2-indie-corporate",
+        &[INDIE_SETTINGS, PLAIN, ("machine.yaml", "role: corporate\n")],
+    );
+    for args in [&["indie", "run"][..], &["indie", "run", "--json"]] {
+        assert!(
+            !assert_same(&h, args, false, "indie.run corporate"),
+            "{args:?}: served natively on a corporate machine"
+        );
+        assert_eq!(observe(&h, args, &Side::Python).code, Some(2), "{args:?}");
+        for side in [Side::Native, Side::Python, Side::Console] {
+            let seen = observe(&h, args, &side);
+            assert!(
+                !seen.files.iter().any(|file| file.starts_with("indie")),
+                "{args:?}: wrote {:?}",
+                seen.files
+            );
+            assert!(!h.data.join("indie").exists(), "{args:?}: made indie/");
+        }
+    }
+}
+
 /// A fake git for the indie day: each repo's origin is its folder name, and
 /// every `--first-parent` log prints two outcomes and one upkeep commit.
 const INDIE_GIT: &str = "case \"$3\" in\nremote) echo \"https://example.com/$(basename \"$2\").git\" ;;\nlog) printf '%s\\t%s\\n' 2026-11-19T10:00:00+00:00 'feat: ship it' 2026-11-18T08:00:00+00:00 'docs: notes' 2026-11-17T08:00:00+00:00 'fix(core)!: bug' ;;\n*) exit 1 ;;\nesac";

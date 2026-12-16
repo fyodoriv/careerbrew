@@ -251,6 +251,8 @@ def interviews() -> dict[str, Any]:
 def interview_detail(company: str) -> dict[str, Any]:
     from . import interview, prep
 
+    if not company.strip():  # the path names no company: the caller's mistake, not a broken file (issue #841)
+        raise ApiError(HTTPStatus.BAD_REQUEST, "bad request: name a company, e.g. careerbrew interview Stripe")
     info = interview.loop_for(company)
     src = interview.sources()
     ids = {i for s in info["loop"] for i in s.get("company_sources", []) + s.get("sources", [])} | set(info.get("sources", []))
@@ -834,6 +836,14 @@ def respond(cache: ResponseCache, url: SplitResult) -> tuple[bytes, str | None]:
         return body, "miss"
 
 
+def _query_int(raw: str) -> int:
+    """A whole-number query value; anything else is the caller's mistake, a 400 (issue #841)."""
+    try:
+        return int(raw)
+    except ValueError as exc:
+        raise ApiError(HTTPStatus.BAD_REQUEST, f"bad request: {exc}"[:300]) from None
+
+
 def view(url: SplitResult, cache: ResponseCache | None = None) -> Any:
     """The data of one GET view, built fresh."""
     q = parse_qs(url.query)
@@ -875,9 +885,9 @@ def view(url: SplitResult, cache: ResponseCache | None = None) -> Any:
         "/api/indie": indie_view,
     }
     if url.path == "/api/week":
-        return week(int(q.get("days", ["7"])[0]))
+        return week(_query_int(q.get("days", ["7"])[0]))
     if url.path == "/api/feed/asks" and (count := q.get("limit", [""])[0]).isdigit():
-        return feed_asks(int(count))
+        return feed_asks(_query_int(count))
     if url.path.startswith("/api/focus/"):
         return focus_block(unquote(url.path.split("/api/focus/", 1)[1]), cache)
     if url.path.startswith("/api/library/"):
@@ -1166,7 +1176,11 @@ class Handler(BaseHTTPRequestHandler):
         except ApiError as exc:
             self._json(exc.status, {"error": str(exc)})
         except BAD_INPUT as exc:
-            self._json(HTTPStatus.BAD_REQUEST, {"error": f"bad request: {exc}"[:300]})
+            # A read takes no input but its query, and a view raises ApiError(400) for a bad query on purpose.
+            # Anything else here is a broken data file or a bug: a server error, logged (issue #841).
+            events.emit("web.api", status="error", route=_route(url.path), error=type(exc).__name__, ms=int((monotonic() - t0) * 1000))
+            _log_view_error(_route(url.path), exc)
+            self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"server error: {exc}"[:300]})
 
     def do_POST(self) -> None:  # noqa: N802
         url = urlsplit(self.path)
@@ -1211,6 +1225,18 @@ class Handler(BaseHTTPRequestHandler):
         if not f.exists():
             return self._send(HTTPStatus.NOT_FOUND, b"web app not built: cd web && npm ci && npm run build", "text/plain")
         self._send(HTTPStatus.OK, f.read_bytes(), mimetypes.guess_type(str(f))[0] or "application/octet-stream")
+
+
+def _log_view_error(route: str, exc: BaseException) -> None:
+    """One stderr line and the code frames for a GET view that failed (issue #841).
+
+    Only the error class and code locations: the message can quote a data file, so it stays out of the log.
+    """
+    import sys
+    import traceback
+
+    frames = "".join(traceback.format_tb(exc.__traceback__))
+    print(f"careerbrew serve: view {route} failed: {type(exc).__name__}\n{frames}", end="", file=sys.stderr, flush=True)
 
 
 def _act_route(path: str) -> str:

@@ -74,7 +74,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// `machine.guard(group)` passes: the role reads as personal. A truthy
 /// `machine.yaml` that is not a mapping crashes `machine.info()` in Python.
-fn personal(ctx: &Ctx) -> bool {
+/// Shared with `rust28b2` (`indie run`).
+pub(super) fn personal(ctx: &Ctx) -> bool {
     read_map_yaml(&ctx.root.join("machine.yaml")).is_some()
         && careerbrew_setup::machine::role().is_ok_and(|role| role != "corporate")
 }
