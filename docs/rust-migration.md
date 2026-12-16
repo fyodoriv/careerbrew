@@ -1567,8 +1567,8 @@ the crate until the rust-05 and rust-07 closure is native, so
     storage JSON retain their existing behavior.
   - `tests/oracles/rust05.py` now exercises these providers beside the existing
     receipts. The `receipt-events` case still contains only the original
-    request and decision rows. `tests/unit/test_rust05g_component.py` checks
-    exact Python/Rust reports, sealed settings, rewrite and disabled-event
+    request and decision rows. The `rust05` entry of
+    `xtask/tests/component_parity.rs` checks exact Python/Rust reports, sealed settings, rewrite and disabled-event
     identity, sorted output, identifier boundaries, exact float bytes and
     privacy. All rust-05f cases and the ten DATA
     cases remain in the same verifier and measurement workload.
@@ -1619,8 +1619,8 @@ the crate until the rust-05 and rust-07 closure is native, so
     scoped observed-files walker records a retained symlink as the digest of
     its `read_link` target bytes without following it, including a dangling-
     link control. Shared capture and source-tree scans remain strict.
-  - `tests/oracles/rust05.py` and
-    `tests/unit/test_rust05h_component.py` compare the complete stateful
+  - `tests/oracles/rust05.py` and the `rust05` entry of
+    `xtask/tests/component_parity.rs` compare the complete stateful
     Python/Rust reports, including retained settings, events, receipts,
     storage, no-op identities and all ten DATA cases. New source files are in
     `docs/plans/rust-inventory.d/rust-05h.csv`; the rust-05 baseline and
@@ -1671,8 +1671,8 @@ the crate until the rust-05 and rust-07 closure is native, so
     mediation points only; a direct call that bypasses all injected boundaries
     remains outside the proof. No business value or operation error text enters
     the report.
-  - `tests/oracles/rust05.py` and
-    `tests/unit/test_rust05i_component.py` compare 19 bulk cases plus the
+  - `tests/oracles/rust05.py` and the `rust05` entry of
+    `xtask/tests/component_parity.rs` compare 19 bulk cases plus the
     denied-host case, including semantic state digests, modes, key presence,
     marker state, failure ordering and mutation-free refusals. Raw Fernet
     bundle output is normalized as a semantic bundle marker rather than
@@ -4004,6 +4004,44 @@ already runs both with `cargo test --workspace --exclude careerbrew-xtask`.
   have a row, a harness step or a Rust unit test, and the other 2 are the
   `cargo test` starters above; 282 of 282 rows hold on the output of both
   engines; the 4 plants change their answers; the count is 598.
+- **Pivot**: 1 assertion without a row, or 1 row that fails on either engine,
+  keeps its Python module in the tree.
+- **Anchor**: McKeeman (1998),
+  [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+#### Component parity checks in Rust, third batch (#302, 2026-12-16)
+
+`xtask/tests/component_parity.rs` now also owns five more component tests:
+`rust-05g`, `rust-05h` and `rust-05i` (one shared `rust05` entry, plus
+`rust05-bulk-faults` for the Rust-only fault run), `rust-17` and `rust-21`.
+The data file gains 800 value checks and these harness options:
+
+- `?field=text` in a pointer picks the first list item whose field holds that
+  text (the state row of one file, for example).
+- `rows` lets a check read the whole case row, not only its result.
+- `subset` asks only that the listed cases exist; `id_counts` fixes how many
+  case ids start with a prefix.
+- `tree_markers` scans every plain file that a run left. No file outside the
+  sealed ones and the key file may hold one of the listed values.
+- `engines` and `args` run one engine with other arguments (`--bulk-faults`).
+- `refusals` fixes the exit code and the output for arguments that the
+  component must refuse (`--case nope` exits 2 with no output).
+- A plant may compare with the answer from the full Python run
+  (`python-all`), as the `rust-21` UTC-day plant does.
+
+The checks of `rust-17` name record ids from the real output. The ids come
+from the fixed clock, so they are the same on every run.
+
+- **Hypothesis**: The Rust test keeps every assertion of the five modules, so
+  deleting them loses no check. Tracked Python files fall from 598 to 593.
+- **Measurement**: `git ls-files '*.py' | wc -l`; the hosted `cargo test` run
+  of `component_parity` (25 tests); the count of assert statements per module
+  against the rows and harness steps made from them; each row checked on the
+  real output of both engines before the push; two generator runs compared.
+- **Success**: 25 of 25 tests pass on hosted CI; 245 of 245 assert statements
+  have a row, a harness step or a Rust unit test; 800 of 800 rows hold on the
+  output of both engines (the fault run has one engine); the plant changes
+  its answer; two generator runs give the same data file; the count is 593.
 - **Pivot**: 1 assertion without a row, or 1 row that fails on either engine,
   keeps its Python module in the tree.
 - **Anchor**: McKeeman (1998),

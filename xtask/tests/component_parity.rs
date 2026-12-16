@@ -5,6 +5,7 @@
 //! out of the output, and one row per value check: `[case, pointer, op, want]`.
 //! A pointer is a JSON pointer. A `*` segment matches every array item or
 //! every object value (in key order). A negative index counts from the end.
+//! A `?field=text` segment picks the first array item whose field holds that text.
 use regex::Regex;
 use serde_json::{Map, Value};
 use std::{
@@ -47,6 +48,12 @@ fn resolve(value: &Value, pointer: &str) -> Option<(Vec<Value>, bool)> {
                     None if wild => next.push(Value::Null),
                     None => return None,
                 },
+                Value::Array(list) if segment.starts_with('?') => {
+                    let (field, wanted) = segment[1..].split_once('=')?;
+                    let holds =
+                        |item: &&Value| item.get(field).and_then(Value::as_str) == Some(wanted);
+                    next.push(list.iter().find(holds)?.clone());
+                }
                 Value::Array(list) => {
                     let index: i64 = segment.parse().ok()?;
                     let index = if index < 0 {
@@ -123,6 +130,24 @@ fn holds(got: &Value, op: &str, want: &Value, case: &Value) -> Option<bool> {
             *got == Value::Array(paths?)
         }
         "same" => *got == one(case, want.as_str()?)?,
+        // The list at the other pointer, with one field taken out of each item.
+        "same_minus_key" => {
+            let (other, key) = (one(case, want[0].as_str()?)?, want[1].as_str()?);
+            let trimmed: Option<Vec<Value>> = other
+                .as_array()?
+                .iter()
+                .map(|item| {
+                    let mut fields = item.as_object()?.clone();
+                    fields.remove(key);
+                    Some(Value::Object(fields))
+                })
+                .collect();
+            *got == Value::Array(trimmed?)
+        }
+        "tally" => {
+            let hits = got.as_array()?.iter().filter(|item| **item == want[0]);
+            Some(hits.count() as u64) == want[1].as_u64()
+        }
         "same_plus" => {
             let other = one(case, want[0].as_str()?)?;
             match (got.as_str(), other.as_str()) {
@@ -329,6 +354,23 @@ fn written(home: &Path) -> (BTreeMap<String, String>, Vec<String>) {
     (tree, operations)
 }
 
+/// Every plain file under `dir`. A symlink is not followed and not listed.
+fn plain_files(dir: &Path, found: &mut Vec<PathBuf>) {
+    // A folder that cannot be listed is skipped, as the retired Python scan did.
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries {
+        let path = entry.unwrap().path();
+        let kind = fs::symlink_metadata(&path).unwrap().file_type();
+        if kind.is_dir() {
+            plain_files(&path, found);
+        } else if kind.is_file() {
+            found.push(path);
+        }
+    }
+}
+
 fn holds_bytes(haystack: &[u8], needle: &[u8]) -> bool {
     haystack
         .windows(needle.len())
@@ -447,16 +489,14 @@ impl Step<'_> {
             .collect()
     }
 
-    /// Runs one engine in its own synthetic folder. Returns its output after the
-    /// exit code and marker checks.
-    fn launch(
+    /// The command line of one engine, with its own synthetic folder and environment.
+    fn command(
         &self,
         engine: &str,
         home: &Path,
         args: &[&str],
         plant: Option<&Map<String, Value>>,
-    ) -> Vec<u8> {
-        let step = self.name;
+    ) -> Command {
         fs::create_dir_all(home.join("data")).unwrap();
         for name in self.names("dirs") {
             fs::create_dir(home.join(name)).unwrap();
@@ -495,6 +535,19 @@ impl Step<'_> {
                 .replace("<bins>", self.bins.to_str().unwrap());
             command.env(key, value);
         }
+        command
+    }
+
+    /// Runs one engine. Returns its output after the exit code and marker checks.
+    fn launch(
+        &self,
+        engine: &str,
+        home: &Path,
+        args: &[&str],
+        plant: Option<&Map<String, Value>>,
+    ) -> Vec<u8> {
+        let step = self.name;
+        let mut command = self.command(engine, home, args, plant);
         let mut logs = home.as_os_str().to_owned();
         logs.push("-output");
         let logs = PathBuf::from(logs);
@@ -512,7 +565,57 @@ impl Step<'_> {
                 holds_bytes(&stdout, marker.as_bytes()) || holds_bytes(&stderr, marker.as_bytes());
             assert!(!leaked, "{step} {engine}: the output holds {marker}");
         }
+        // No file that the run left in plain text may hold one of these values.
+        let mut left = Vec::new();
+        if self.spec.get("tree_markers").is_some() {
+            plain_files(home, &mut left);
+        }
+        for path in left {
+            let raw = fs::read(&path).unwrap();
+            if path.file_name().is_some_and(|name| name == "backup.key")
+                || raw.starts_with(b"CBV1\n")
+            {
+                continue;
+            }
+            for marker in self.names("tree_markers") {
+                assert!(
+                    !holds_bytes(&raw, marker.as_bytes()),
+                    "{step} {engine}: {} holds {marker}",
+                    path.display()
+                );
+            }
+        }
         stdout
+    }
+
+    /// Runs with arguments the component must refuse: the exit code and the output are fixed.
+    fn refusals(&self, scratch: &Path) {
+        let rows = self.spec.get("refusals").and_then(Value::as_array);
+        for (index, row) in rows.into_iter().flatten().enumerate() {
+            let home = scratch.join(format!("refusal-{index}"));
+            let args: Vec<&str> = row["args"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|arg| arg.as_str().unwrap())
+                .collect();
+            let mut command = self.command("rust", &home, &args, None);
+            let logs = scratch.join(format!("refusal-{index}-output"));
+            fs::create_dir(&logs).unwrap();
+            let (code, stdout, _) = run(&mut command, 60, &logs);
+            let name = self.name;
+            assert_eq!(
+                code.map(i64::from),
+                row["code"].as_i64(),
+                "{name}: {args:?}"
+            );
+            let stdout = String::from_utf8(stdout).ok();
+            assert_eq!(
+                stdout.as_deref(),
+                row["stdout"].as_str(),
+                "{name}: {args:?}"
+            );
+        }
     }
 }
 
@@ -553,9 +656,17 @@ fn parity(step: &str) {
         .tempdir()
         .unwrap();
     let (mut answers, mut reports, mut trees) = (Vec::new(), Vec::new(), Vec::new());
-    for engine in ["python", "rust"] {
+    let engines = match entry.names("engines") {
+        only if !only.is_empty() => only,
+        _ => vec!["python", "rust"],
+    };
+    let args = match entry.names("args") {
+        given if !given.is_empty() => given,
+        _ => vec!["--all"],
+    };
+    for engine in engines.iter().copied() {
         let home = scratch.path().join(engine);
-        let stdout = entry.launch(engine, &home, &["--all"], None);
+        let stdout = entry.launch(engine, &home, &args, None);
         // Byte-level parity stays; only this run's own folder is hidden.
         let resolved = home.canonicalize().unwrap();
         let owned = |text: &str| {
@@ -579,7 +690,22 @@ fn parity(step: &str) {
         } else if spec.get("unique").is_none_or(|v| v.as_bool().unwrap()) {
             assert_eq!(ids.len(), seen.len(), "{step} {engine}: a case id repeats");
         }
-        assert_eq!(seen, wanted, "{step} {engine}");
+        if entry.flag("subset") {
+            let missing: Vec<&&str> = wanted.difference(&seen).collect();
+            assert!(missing.is_empty(), "{step} {engine}: no case {missing:?}");
+        } else {
+            assert_eq!(seen, wanted, "{step} {engine}");
+        }
+        let counts = spec.get("id_counts").and_then(Value::as_array);
+        for pair in counts.into_iter().flatten() {
+            let prefix = pair[0].as_str().unwrap();
+            let count = ids.iter().filter(|id| id.starts_with(prefix)).count();
+            assert_eq!(
+                Some(count as u64),
+                pair[1].as_u64(),
+                "{step} {engine}: case ids that start with {prefix}"
+            );
+        }
         if entry.flag("no_error") {
             for row in cases {
                 assert!(
@@ -604,7 +730,13 @@ fn parity(step: &str) {
                 row[1].as_str().unwrap(),
                 row[2].as_str().unwrap(),
             );
-            let result = &cases.iter().find(|item| item["id"] == case).unwrap()["result"];
+            let found = cases.iter().find(|item| item["id"] == case).unwrap();
+            // `rows`: a check reads the whole case row, not only its result.
+            let result = if entry.flag("rows") {
+                found
+            } else {
+                &found["result"]
+            };
             if !check(result, pointer, op, &row[3]) {
                 let got = one(result, pointer).map_or("missing".to_string(), |v| v.to_string());
                 failed.push(format!(
@@ -631,6 +763,10 @@ fn parity(step: &str) {
             trees.push(written(&home));
         }
         reports.push(report);
+    }
+    entry.refusals(scratch.path());
+    if engines.len() == 1 {
+        return;
     }
     if let Some(limits) = spec.get("floats") {
         // The engines use different float widths: compare each float leaf by value.
@@ -672,7 +808,14 @@ fn parity(step: &str) {
             let rows = report["cases"].as_array().unwrap();
             rows.iter().find(|row| row["id"] == case).unwrap()["result"].clone()
         };
-        let honest = answer(plant["honest"].as_str().unwrap(), "honest", None);
+        let honest = match plant["honest"].as_str().unwrap() {
+            // The answer the Python oracle gave in the full run above.
+            "python-all" => {
+                let rows = reports[0]["cases"].as_array().unwrap();
+                rows.iter().find(|row| row["id"] == case).unwrap()["result"].clone()
+            }
+            engine => answer(engine, "honest", None),
+        };
         let planted = answer("rust", "planted", plant["env"].as_object());
         assert_ne!(
             honest, planted,
@@ -800,23 +943,37 @@ fn an_error_is_found_the_way_python_finds_it() {
     assert!(!mentions_error(&serde_json::json!(null)));
 }
 
-/// Issue #349: only the synthetic driver reads the plant; shipped crate code never does.
+/// Issue #349: only the synthetic driver reads a plant; shipped crate code never does.
 #[test]
-fn only_the_synthetic_driver_reads_the_rust_24_plant() {
+fn only_the_synthetic_drivers_read_the_plants() {
     let mut paths = Vec::new();
     files(&root().join("crates"), &mut paths);
-    let mut readers: Vec<&str> = paths
-        .iter()
-        .filter(|path| path.extension().is_some_and(|kind| kind == "rs"))
-        .filter(|path| {
-            fs::read_to_string(path)
-                .unwrap()
-                .contains("CAREERBREW_RUST24_PLANT")
-        })
-        .map(|path| path.strip_prefix(root()).unwrap().to_str().unwrap())
-        .collect();
-    readers.sort_unstable();
-    assert_eq!(readers, ["crates/reports/src/synthetic.rs"]);
+    paths.retain(|path| path.extension().is_some_and(|kind| kind == "rs"));
+    for (plant, driver) in [
+        (
+            "CAREERBREW_RUST21_PLANT_UTC",
+            "crates/teacher/src/synthetic.rs",
+        ),
+        ("CAREERBREW_RUST24_PLANT", "crates/reports/src/synthetic.rs"),
+    ] {
+        let mut readers: Vec<&str> = paths
+            .iter()
+            .filter(|path| fs::read_to_string(path).unwrap().contains(plant))
+            .map(|path| path.strip_prefix(root()).unwrap().to_str().unwrap())
+            .collect();
+        readers.sort_unstable();
+        assert_eq!(readers, [driver], "{plant}");
+    }
+}
+
+#[test]
+fn rust_05_settings_events_helpers_and_bulk_vault_match_python() {
+    parity("rust05");
+}
+
+#[test]
+fn rust_05_bulk_boundary_faults_stop_cleanly_and_retry() {
+    parity("rust05-bulk-faults");
 }
 
 #[test]
@@ -875,6 +1032,11 @@ fn rust_16_work_day_execution_matches_python_and_shows_plants() {
 }
 
 #[test]
+fn rust_17_day_records_handoff_sent_pm_and_lessons_match_python() {
+    parity("rust17");
+}
+
+#[test]
 fn rust_18_evidence_promotion_and_ladder_match_python() {
     parity("rust18");
 }
@@ -882,6 +1044,11 @@ fn rust_18_evidence_promotion_and_ladder_match_python() {
 #[test]
 fn rust_20_tutor_notion_and_providers_match_python() {
     parity("rust20");
+}
+
+#[test]
+fn rust_21_goals_teacher_flow_and_the_utc_day_plant_match_python() {
+    parity("rust21");
 }
 
 #[test]
