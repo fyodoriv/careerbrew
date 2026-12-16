@@ -312,3 +312,11 @@ Link numbers follow the order of the Sources list. Hover over a number for the s
 
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/visual-pictures.sh`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
+
+The candidate `cargo run -p careerbrew-web --bin visual-pictures --`
+accepts `print`, `fetch`, `failures`, `rows` and `draw`. Run `draw` on
+the hosted Linux runner only. The comparison run decides the result.
+The importer validates the drawing run and all picture paths, hashes
+and PNG signatures before writing. It refuses links at output paths.
+Review the pictures before committing them. The workflow stays on the
+existing script during migration.
