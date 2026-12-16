@@ -1913,6 +1913,19 @@ the crate until the rust-05 and rust-07 closure is native, so
     account and storage routes remain unchanged; activation still needs the
     complete native closure, fresh acceptance records and rollback evidence.
 
+#### Team selection and release checks (#302)
+
+- **Hypothesis**: Native team selection preserves user overrides and rejects ambiguous or invalid choices. A plugin without a signed release cannot be updated.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust07 route302` against Python at 1c3718c4439ca235220f204453b908fc38e5e3c6 using synthetic plugins, fixed clock, exact stdout, status, file state and normalized events.
+- **Success**: 2/2 commands serve the registered cases with 100% agreement and zero unwanted writes. Hosted CPU p95 and peak RSS each at most 1.10 times Python before final activation.
+- **Pivot**: Hand back a case with one discrepancy, any signing or policy uncertainty or a ratio above 1.10.
+- **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
+
+Team selection checks the installed manifests and supported scalar defaults,
+then writes only the selected team under the settings lock. Unknown defaults
+and custom redaction rules use Python. The native update check rejects unsigned
+installs. Python still verifies signatures and installs signed releases.
+
 ### rust-08: Port HTTP sources, calendar and mail
 
 - **Depends on:** `rust-04`, `rust-05`, `rust-07`.
