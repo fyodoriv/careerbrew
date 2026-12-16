@@ -153,6 +153,8 @@ ops.status
 pair.init
 pair.join
 peer.experiment
+peer.export
+peer.import
 peer.status
 plugin.add
 plugin.list
