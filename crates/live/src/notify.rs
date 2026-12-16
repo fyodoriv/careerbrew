@@ -2288,10 +2288,7 @@ pub fn task_record(
     status: &str,
     links: &[String],
 ) -> Result<Value> {
-    let mut tasks = careerbrew_projects::priorities::load(root)?;
-    let id = format!("t{:03}", tasks.len() + 1);
     let task = json!({
-        "id": id,
         "title": title,
         "impact": 3,
         "urgency": 3,
@@ -2304,9 +2301,7 @@ pub fn task_record(
         "why": why,
         "links": careerbrew_projects::priorities::links(&json!({"links": links})),
     });
-    tasks.push(task.clone());
-    careerbrew_projects::priorities::save(root, &tasks)?;
-    Ok(task)
+    Ok(careerbrew_projects::priorities::insert_task(root, task)?)
 }
 
 fn proposal_task(
@@ -2320,9 +2315,10 @@ fn proposal_task(
 }
 
 fn set_task_status(root: &Path, task_id: &str, status: &str) -> Result<()> {
+    let _lock = careerbrew_projects::priorities::lock_tasks(root)?;
     let mut tasks = careerbrew_projects::priorities::load(root)?;
     for task in &mut tasks {
-        if text(field(task, "id")) == task_id {
+        if text(field(task, "id")) == task_id && text(field(task, "status")) == "proposed" {
             task["status"] = json!(status);
         }
     }
@@ -2363,12 +2359,7 @@ fn inbox_decide(root: &Path, item_id: &str, action: &str, goal_ui: bool) -> Resu
                 }
                 "task-done" => {
                     let task_id = text(field(&data, "task"));
-                    let current = careerbrew_projects::priorities::load(root)?
-                        .into_iter()
-                        .find(|task| text(field(task, "id")) == task_id)
-                        .unwrap_or_else(|| json!({}));
-                    let estimate = careerbrew_projects::priorities::estimate(&current);
-                    careerbrew_projects::priorities::done(root, &task_id, json!(estimate))?;
+                    careerbrew_projects::priorities::done_at_estimate(root, &task_id)?;
                 }
                 "new-task" => {
                     proposal_task(

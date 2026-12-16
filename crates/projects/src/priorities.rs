@@ -156,30 +156,37 @@ pub fn add(
     if let Some(due) = due {
         crate::date(due)?;
     }
-    let _lock = lock_tasks(root)?;
-    let mut tasks = load(root)?;
-    let id = next_id(tasks.iter().filter_map(|task| task["id"].as_str()))
-        .ok_or_else(|| ProjectError::value("task ID too large"))?;
     let links = links_in
         .iter()
         .map(|value| parse_link(value))
         .filter(|link| !text(field(link, "url")).is_empty())
         .take(8)
         .collect::<Vec<_>>();
-    let task = json!({
-        "id": id,
-        "title": title,
-        "impact": impact,
-        "urgency": urgency,
-        "estimate_h": estimate_h,
-        "competencies": [],
-        "due": due,
-        "status": "open",
-        "source": "user",
-        "added_at": now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
-        "why": "",
-        "links": links,
-    });
+    insert_task(
+        root,
+        json!({
+            "title": title,
+            "impact": impact,
+            "urgency": urgency,
+            "estimate_h": estimate_h,
+            "competencies": [],
+            "due": due,
+            "status": "open",
+            "source": "user",
+            "added_at": now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
+            "why": "",
+            "links": links,
+        }),
+    )
+}
+
+/// Assign the ID and save in one transaction for direct and inbox additions.
+pub fn insert_task(root: &Path, mut task: Value) -> Result<Value> {
+    let _lock = lock_tasks(root)?;
+    let mut tasks = load(root)?;
+    let id = next_id(tasks.iter().filter_map(|task| task["id"].as_str()))
+        .ok_or_else(|| ProjectError::value("task ID too large"))?;
+    task["id"] = json!(id);
     tasks.push(task.clone());
     save(root, &tasks)?;
     Ok(task)
@@ -456,7 +463,15 @@ pub fn record_impact(root: &Path, id: &str, input: ImpactInput<'_>) -> Result<Va
 }
 
 pub fn done(root: &Path, id: &str, actual_h: Value) -> Result<Value> {
-    let actual_h = hours(&actual_h)?;
+    finish(root, id, Some(hours(&actual_h)?))
+}
+
+/// An inbox completion must use the estimate it reads under the task lock.
+pub fn done_at_estimate(root: &Path, id: &str) -> Result<Value> {
+    finish(root, id, None)
+}
+
+fn finish(root: &Path, id: &str, actual_h: Option<f64>) -> Result<Value> {
     let _lock = lock_tasks(root)?;
     let mut tasks = load(root)?;
     for task in &mut tasks {
@@ -466,6 +481,10 @@ pub fn done(root: &Path, id: &str, actual_h: Value) -> Result<Value> {
         if text(field(task, "status")) == "done" {
             return Err(ProjectError::value("task is already done"));
         }
+        let actual_h = match actual_h {
+            Some(hours) => hours,
+            None => hours(&json!(estimate(task)))?,
+        };
         task["status"] = json!("done");
         task["actual_h"] = json!(actual_h);
         task["done_at"] = json!(stamp());

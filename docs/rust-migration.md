@@ -3177,7 +3177,8 @@ suggestions and feeds with owner decisions stay on Python. After a task write st
 an error ends the command so a second handler cannot append the same task again.
 
 Python and Rust writers hold `work/.tasks.yaml.lock` from the task read
-through the save (#810). They allocate IDs above the highest numeric
+through the save (#810). This includes tasks added or accepted from
+notifications. Writers allocate IDs above the highest numeric
 `t` suffix. When both locks are needed, take the inbox lock first.
 A late inbox decision cannot reopen a completed task.
 
