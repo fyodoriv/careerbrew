@@ -459,6 +459,29 @@ Other actions are `--tree-hash`, `--release-tree-id`, `--list-binaries` and `--w
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/public-readiness.sh` and `tests/unit/test_public_readiness.py`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
 
+### Native release tree checks (#303)
+
+- **Hypothesis**: Rust can report the same binary inventory, secret scan, project link and dangling link findings as the public readiness script. The metric is agreement on the four machine results, with no automatic approval of the manual binary review.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test release_tree` compares status, counts and notes with S7, S11, S13 and S21 on synthetic Git commits. Include changed hashes, unknown provenance, malformed rows, embedded metadata, broken compression, scan errors, symlinks and excluded files.
+- **Success**: 100% agreement on the registered cases and 0 lost negative controls, exposed scanner output or automatic signatures.
+- **Pivot**: 1 mismatch, disclosure or missed defect blocks the switch. Keep the hosted script and revise the checker.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline d758b421251fce030087cd76cc736e8ba22d3cf0 uses `scripts/public-readiness.py`. Compare only the four machine results. A clean inventory stays unsigned. The hosted migration batch measures CPU and RSS.
+
+Run `cargo run --locked -p careerbrew-xtask --bin release-tree -- --released --audit`
+from a release checkout. Add `--tree <commit>` to check another commit.
+Omit `--released` for a source commit with files to exclude.
+
+The JSON maps each check to its status, count and note. S7 checks
+binary provenance, hashes and PNG or WAV contents. S11 runs gitleaks
+against the selected blobs in a temporary folder. It scans a symlink's
+text without following the link. S13 counts files that mention project
+issue or pull request links. S21 counts files with references to omitted
+paths. Exit 1 means a finding or a failed check. Exit 2 means the request
+or tree could not be read. Exit 0 covers only these machine checks.
+Manual review stays unsigned, and the hosted gate still runs the script.
+
 ## What the hosted gate cannot check
 
 One check stays local.
