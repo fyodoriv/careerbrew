@@ -252,6 +252,22 @@ Only the first one is green. A green run for an older commit never counts.
 `CHECKUP_LOCAL_GATE=1 scripts/checkup.sh` runs the full gate on this machine
 instead.
 
+### Native hosted status and open PR checks (#303)
+
+Run `cargo xtask hosted-gate` from the repo root to check both push
+workflows on the current tip. Use `HOSTED_GATE_BRANCH` for another branch.
+Run `cargo xtask open-prs` to list the next action on each PR. It exits
+0 for an empty list, 1 for unfinished work and 2 if the lookup fails.
+
+- **Hypothesis**: Native status checks will only pass both workflows on the exact branch tip and will preserve each open PR action. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test hosted_status` on synthetic GitHub responses for failed, missing, pending, cancelled, skipped and successful runs, drafts, conflicts and lookup errors.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/hosted-gate.sh` and `scripts/open-prs.sh`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Automatic releases
 
 [`.github/workflows/release-on-need.yml`](../.github/workflows/release-on-need.yml)
