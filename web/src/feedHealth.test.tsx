@@ -1,6 +1,6 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import type { FeedHealth } from "./api";
 import { FeedHealthNotice, SourceAge } from "./feedHealth";
 import { useFeedHealth } from "./useFeedHealth";
@@ -17,8 +17,52 @@ afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
 function LiveNotice() {
   const q = useFeedHealth();
-  return <FeedHealthNotice data={q.data} />;
+  return <FeedHealthNotice data={q.data} loading={q.loading} error={q.error} onRetry={q.reload} />;
 }
+
+it("855-1 initial load says it is checking, not unknown, and asks for no repair", async () => {
+  let answer!: (value: FeedHealth) => void;
+  vi.spyOn(api, "feedHealth").mockImplementation(() => new Promise<FeedHealth>((resolve) => { answer = resolve; }));
+  render(<LiveNotice />);
+  const region = screen.getByRole("region", { name: "Work source health" });
+  expect(region).toHaveTextContent("Checking work source freshness…");
+  expect(region).not.toHaveTextContent("freshness is unknown");
+  expect(region).not.toHaveTextContent("Ask Claude");
+  await act(async () => { answer(current); });
+  expect(region).toHaveTextContent("Work sources are current.");
+});
+
+it("855-2 a failed health check shows the explained error and Retry, never the unknown text", async () => {
+  let answer!: (value: FeedHealth) => void;
+  const fetch = vi.spyOn(api, "feedHealth")
+    .mockRejectedValueOnce(new ApiError(500, "synthetic health endpoint broke"))
+    .mockImplementationOnce(() => new Promise<FeedHealth>((resolve) => { answer = resolve; }));
+  render(<LiveNotice />);
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("synthetic health endpoint broke");
+  expect(alert).toHaveTextContent("Fix:");
+  const region = screen.getByRole("region", { name: "Work source health" });
+  expect(region).not.toHaveTextContent("freshness is unknown");
+  expect(region).not.toHaveTextContent("Ask Claude");
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(region).toHaveTextContent("Checking work source freshness…");
+  await act(async () => { answer(current); });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(region).toHaveTextContent("Work sources are current.");
+});
+
+it("855-3 error, loading and unknown each render a distinct message", () => {
+  const { rerender } = render(<FeedHealthNotice data={null} loading />);
+  const checking = screen.getByRole("region").textContent;
+  rerender(<FeedHealthNotice data={null} error="synthetic failure. Fix: retry." onRetry={() => {}} />);
+  const failed = screen.getByRole("region").textContent;
+  rerender(<FeedHealthNotice data={null} />);
+  const unknown = screen.getByRole("region").textContent;
+  expect(new Set([checking, failed, unknown]).size).toBe(3);
+  expect(failed).toContain("synthetic failure");
+  expect(unknown).toContain("Work source freshness is unknown.");
+});
 
 it.each([
   ["missing", "Work sources are not set up."], ["stopped", "Work source refresh is stopped."],
@@ -72,14 +116,19 @@ it("406-17 hidden views pause and recheck immediately on visibility return", asy
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it("406-17 a failed refresh becomes unknown and retries without a write", async () => {
+it("855-4 a failed refresh keeps the last answer, names the refresh error, and recovers without a write", async () => {
   vi.useFakeTimers();
   const fetch = vi.spyOn(api, "feedHealth").mockResolvedValueOnce(current).mockRejectedValueOnce(new Error("synthetic unavailable")).mockResolvedValue({ ...current, status: "stale", next_expiry: null });
   render(<LiveNotice />);
   await act(async () => { await Promise.resolve(); });
   await act(async () => { await vi.advanceTimersByTimeAsync(12000); });
-  expect(screen.getByRole("region")).toHaveTextContent("freshness is unknown");
+  const region = screen.getByRole("region", { name: "Work source health" });
+  expect(region).toHaveTextContent("Work sources are current.");
+  expect(region).not.toHaveTextContent("freshness is unknown");
+  expect(screen.getByRole("alert")).toHaveTextContent("synthetic unavailable");
+  expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
   expect(fetch).toHaveBeenCalledTimes(3);
-  expect(screen.getByRole("region")).toHaveTextContent("need a fresh pull");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(region).toHaveTextContent("need a fresh pull");
 });

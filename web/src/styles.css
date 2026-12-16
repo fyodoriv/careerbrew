@@ -164,6 +164,7 @@ summary:hover { color: var(--text); }
 .feed-health { margin-block: var(--space-3); }
 .feed-health code { overflow-wrap: anywhere; white-space: normal; }
 .feed-health p + p, .feed-health ul { margin-top: var(--space-2); }
+.feed-health .block-error:last-child { margin-bottom: 0; }
 .source-age { display: block; }
 .note { padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--sunken); font-size: var(--fs-sm); }
 .skeleton { height: 160px; border-radius: var(--radius); border: 1px solid var(--line); background: linear-gradient(90deg, var(--card) 0%, var(--sunken) 50%, var(--card) 100%) 0 0 / 200% 100%; animation: shimmer 1.2s linear infinite; }

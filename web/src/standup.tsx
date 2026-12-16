@@ -118,7 +118,7 @@ export function StandupView() {
       <div className="standup-heading"><h1>Standup</h1><button type="button" className="primary" disabled={!text} onClick={copyStandup}>Copy standup</button></div>
       {q.data && <ReportWindow data={q.data} />}
     </header>
-    <FeedHealthNotice data={health.data} />
+    <FeedHealthNotice data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
     <State q={q} label="the standup report">
       {(d) => (
         <div className="stack">
