@@ -4080,6 +4080,11 @@ command so a second implementation cannot replay a partial update.
 - **Pivot**: Keep any case with one mismatch or a ratio above 1.10 on Python.
 - **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
 
+Both routes use the same project lock and YAML writer. A repeated
+deactivation preserves the original pause date. Commitments require the
+promise commands. Python still checks prep readiness and handles records
+with redaction inputs or unsupported YAML.
+
 ### rust-25: Replace the HTTP server behind the unchanged UI
 
 - **Depends on:** `rust-03`, `rust-04`, `rust-14`, `rust-16`, `rust-17`,
