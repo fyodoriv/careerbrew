@@ -3390,6 +3390,14 @@ records. This does not retire Python or change the route list.
   - **Anchor**: [Python strategy at the baseline](../src/careerbrew/jobs/strategy.py#L244),
     2026. Munafò et al. (2017), doi:10.1038/s41562-016-0021.
 
+#### Cached pay bands and career-ops commands (#302)
+
+- **Hypothesis**: Native cached pay bands and career-ops checks preserve the job-search guard, command output and checkout boundaries.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust19ops` against Python at 1c3718c4439ca235220f204453b908fc38e5e3c6 with synthetic checkouts, fake tools, fixed time and strict output, exit, file and event comparisons. Exercise a corporate home, a missing checkout, an installed mode, a skipped script, a pin mismatch and a cached band.
+- **Success**: 6/6 actions serve the registered cases with 100% agreement, zero unexpected network calls or writes. Hosted CPU p95 and peak RSS each at most 1.10 times Python before final activation.
+- **Pivot**: Leave any case with one mismatch or either ratio above 1.10 on Python.
+- **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
+
 ### rust-20: Port flashcards, FSRS and Notion import
 
 - **Depends on:** `rust-01`, `rust-05`, `rust-08`.
