@@ -1653,6 +1653,9 @@ struct Pivot<'a> {
     names: Vec<&'a str>,
 }
 
+/// One snapshot section: its key, its row kind and the ids hashed now.
+type Section<'a> = (&'static str, &'static str, &'a [(String, String)]);
+
 /// Sections follow `changes.check`: ladders, companies, then pages. In each,
 /// new and changed entries follow knowledge order, then removals follow
 /// snapshot order.
@@ -1664,7 +1667,7 @@ fn pivots<'a>(
     let mut out = Vec::new();
     // changes.check uses kind[:-1]. "companie" falls through to "noted".
     const COMPANY: &str = "companie";
-    let sections: [(&str, &'static str, &'a [(String, String)]); 3] = [
+    let sections: [Section<'a>; 3] = [
         ("ladders", "ladder", &ladders.hashes),
         ("companies", COMPANY, &companies.hashes),
         // Without `--fetch` no page is read now.
