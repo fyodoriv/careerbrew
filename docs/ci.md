@@ -117,6 +117,46 @@ It records the same step events. The workflow still uses `scripts/check.sh`.
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check.sh`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
 
+### Native docs, privacy and eval gate steps (#303)
+
+- **Hypothesis**: The opt-in runner can check docs, configured terms and eval cases without script dispatch. The metric is matching decisions and step events with no stale passes after external inputs change.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test gate_steps --test hook_checks --test leak_check --test check_docs` compares isolated Git repositories, stdout, stderr, exit status and step events except timestamps and durations. Test eval dispatch with synthetic Cargo artifacts, failed builds, missing tools and changed external state. Compare actual deterministic eval verdicts on synthetic data with the existing runner.
+- **Success**: 100% agreement on supported cases, 0 lost negative controls and 0 stale privacy or eval passes.
+- **Pivot**: 1 missed defect, stale pass, hidden failure or unsupported native case blocks rollout. Keep the hosted gate in place.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline 326da8b3b uses script commands in the opt-in runner. The hosted migration batch measures CPU and RSS.
+
+The first comparison found that CLI coverage still depends on the actual
+arguments. The reference passed 67 CLI cases. The native runner completed
+45 and reported 23 failures, including unsupported invocations. Keep
+`CHECK_EVALS=1` on the current script unless the caller selects the probe.
+
+- **Hypothesis**: A separate `native-evals` step can expose missing CLI coverage without changing the default eval runner. Neither eval path can reuse a previous success when external inputs change.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test gate_steps` compares command selection, current-build artifacts, failure propagation and old cache entries on isolated fixtures. Run the probe with synthetic labels to confirm it reports the outstanding CLI failures.
+- **Success**: 0 hidden failures, 0 stale passes and 0 native builds on the reference path.
+- **Pivot**: 1 hidden failure or unintended dispatch blocks the probe. Keep both production entry points unchanged.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Run selected steps at the worktree root. The `docs` and `leaks` steps use
+the same Rust checks as the [opt-in Git hooks](privacy.md#native-hook-checks-303).
+For `leaks`, select an existing absolute `CAREERBREW_HOME` and supply the
+existing key when encrypted. This step always checks current terms.
+
+With `CHECK_EVALS=1`, select `evals` for the reference script. To test the
+native CLI alone, run this probe from the repository root.
+
+```bash
+CHECK_EVALS=1 CHECK_STEPS=native-evals EVALS_LLM=0 cargo xtask gate-steps fast
+```
+
+The probe builds the locked CLI and eval runner. It runs only the binaries
+reported by that build and needs no web dependencies. Failed builds,
+missing binaries and CLI handoffs fail the step. Expect a failure while
+the native CLI lacks coverage for specific arguments. Both eval steps
+ignore old cache entries because labels and judge settings can change
+outside the checkout. The hosted workflow still uses the reference gate.
+
 ### Native repository checks in the gate runner (#303)
 
 Run `CHECK_STEPS=sources,handbook,stories,rust-policy-io cargo xtask gate-steps fast`
