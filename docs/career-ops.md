@@ -206,7 +206,14 @@ Run these steps on the personal machine:
    `jobs search-start --baseline-funnel 40,10,4,1` without a date. It keeps
    your start day. Without this entry, careerbrew uses
    application stages recorded before week 1.
-9. Write the dated week plan with `uv run careerbrew jobs plan` (it uses the start from step 8).
+9. Run `uv run careerbrew jobs plan`. A saved switch strategy supplies the
+   dates and hours. Without a strategy or a `jobs/preferences-2027.yaml`
+   file, the 13-week starter plan uses the start from step 8.
+
+   Even `{}` or income settings alone in that file disable the starter plan.
+   Keep the file. If you have no strategy page yet, ask your agent to
+   use `careerbrew-switch-strategy` to create a strategy and save dated
+   weeks with hours. Then rerun `uv run careerbrew jobs plan`.
 
 Run `careerbrew jobs week` to compare all nine weekly measures. The JSON
 field `comparisons` gives the baseline, target, pivot and line id for each.
