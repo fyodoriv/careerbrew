@@ -249,6 +249,8 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Foundation · Rank 22.** Actions, `careerbrew actions --json`. [Workflow guide](web.md).
 
+The Actions view shows the command’s exit code and any error message it gives when it stops.
+
 **Setup (2/5)** — A running local web app or compatible agent host.
 
 - **Actions** — `actions`
