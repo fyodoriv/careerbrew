@@ -66,6 +66,8 @@ jobs:
     needs: plan
     strategy:
       fail-fast: false
+      # With macOS jobs, at most 2 of the account's 5 macOS slots (issue #1030).
+      max-parallel: ${{ inputs.macos && 2 || 256 }}
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120

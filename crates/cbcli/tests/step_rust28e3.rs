@@ -368,6 +368,14 @@ fn metrics_weekly_refuses_what_it_cannot_prove() {
         ),
         // A machine id file with no id: Python rewrites it.
         ("weekly-no-id", ("metrics-share.json", "{}\n")),
+        // A non-ASCII company name: `company_key` casefolds it (issue 875).
+        (
+            "weekly-non-ascii",
+            (
+                "jobs/applications.jsonl",
+                "{\"company\": \"Stra\\u00dfe\", \"tier\": \"practice\", \"stage\": \"screen\", \"at\": \"2026-11-05T10:00:00+00:00\", \"origin\": \"user\"}\n",
+            ),
+        ),
         // A sensitive term that matches the closing note.
         ("weekly-term", ("sensitive-terms.txt", "nothing\n")),
     ];
@@ -391,6 +399,32 @@ fn metrics_weekly_refuses_what_it_cannot_prove() {
             assert_same(&home, &["metrics", "weekly"], false, id);
         }
     }
+}
+
+/// Issue 875: `Acme` and `acme` are one company, as in
+/// `strategy.company_key`. One loop that reached onsite, so the practice
+/// pass rate is 1.0 on both sides (the raw name gave 2 loops and 0.5).
+const SPELLINGS: (&str, &str) = (
+    "jobs/applications.jsonl",
+    concat!(
+        "{\"company\": \"Acme\", \"tier\": \"practice\", \"stage\": \"onsite\", \"at\": \"2026-11-12T10:00:00+00:00\", \"origin\": \"user\"}\n",
+        "{\"company\": \"acme\", \"tier\": \"practice\", \"stage\": \"screen\", \"at\": \"2026-11-05T10:00:00+00:00\", \"origin\": \"user\"}\n",
+    ),
+);
+
+#[test]
+fn two_spellings_of_a_company_are_one_loop() {
+    strict(NOW);
+    let home = bare_home("weekly-spellings", &[SETTINGS, PLAIN, ID, SPELLINGS]);
+    same(
+        &home,
+        &["metrics", "weekly"],
+        "metrics.weekly two spellings",
+    );
+    let native = observe(&home, &["metrics", "weekly"], &Side::Native);
+    assert_eq!(native.code, Some(0));
+    let row = plain_text(&home, "review.jsonl");
+    assert!(row.contains("\"practice_pass_rate\": 1.0"), "{row}");
 }
 
 /// Negative control: an empty and a populated home differ in what is

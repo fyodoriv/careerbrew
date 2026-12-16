@@ -193,11 +193,13 @@ missing qualifier can change the number several times over.
 | LLM judge agreement with the owner's labels (US-66) | >= 85% on >= 20 labels | < 70%: switch to code graders per criterion | `evals/run.sh agreement` |
 
 The US-23 CLI smoke test checks the 120 MB goal. The isolated watcher unit
-test measures peak RSS including shared library pages. Hosted Linux runners
-reported 160.1–161.1 MB (#893).
-That test requires less than 192 MB on Linux, 120 MB on macOS and 160 MB
-elsewhere. If Linux reaches 192 MB, profile imports and shared pages before
-raising the limit.
+test requires less than 120 MB on Linux and macOS and 160 MB elsewhere.
+On Linux, `rss_mb` is `VmHWM` from `/proc/self/status`, not `ru_maxrss`:
+exec copies the parent's peak into `ru_maxrss`, so a watcher started by a
+large process reported that process's peak (#892). The hosted 160.1–162.3 MB
+readings (#893) were pytest's peak; the watcher's own peak was 44.3 MB.
+If Linux reaches 120 MB, profile imports and shared pages before raising the
+limit.
 
 Compare the main metrics with the closest competitor in `docs/VISION.md` → Prior art.
 

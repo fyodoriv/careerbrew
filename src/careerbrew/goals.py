@@ -67,6 +67,14 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.casefold()).strip("-")[:40] or "goal"
 
 
+def _free_id(title: str, taken: set[str]) -> str:
+    """The title's slug, with `-2`, `-3`, ... when an id is taken (a renamed goal keeps its old id, issue #859)."""
+    base, n = _slug(title), 1
+    while (gid := base if n == 1 else f"{base}-{n}") in taken:
+        n += 1
+    return gid
+
+
 def _date(value: Any, field: str) -> str | None:
     if value in (None, ""):
         return None
@@ -117,11 +125,25 @@ def _clean(goal: dict[str, Any]) -> dict[str, Any]:
 
 
 def set_queue(queue: list[dict[str, Any]]) -> dict[str, Any]:
-    """Replace every upcoming goal at once (add, edit, remove, reorder) and re-plan."""
+    """Replace every upcoming goal at once (add, edit, remove, reorder) and re-plan.
+
+    Titles must differ. An edited goal keeps its id, even after a rename; a goal sent
+    without an id gets its title's slug, with `-2`, `-3`, ... when that id is taken.
+    """
     clean = [_clean(g) for g in queue]
-    ids = [g["id"] for g in clean]
-    if len(ids) != len(set(ids)):
+    titles = [g["title"].casefold() for g in clean]
+    if len(titles) != len(set(titles)):
         raise GoalError("two upcoming goals have the same title; make them different")
+    taken: set[str] = set()
+    fresh = []  # an edited goal keeps its id, even after a rename; a new goal gets a free one (issue #859)
+    for given, g in zip(queue, clean, strict=True):
+        if given.get("id") and g["id"] not in taken:
+            taken.add(g["id"])
+        else:
+            fresh.append(g)
+    for g in fresh:
+        g["id"] = _free_id(g["title"], taken)
+        taken.add(g["id"])
     from . import machine
 
     if machine.role() == "corporate" and any(g["kind"] in JOB_HUNT_KINDS for g in clean):
@@ -157,6 +179,8 @@ def set_or_queue(goal: dict[str, Any]) -> dict[str, Any]:
     data = load()
     current = data["upcoming"]
     new = _clean({**goal, "id": None})
+    same = next((g for g in data["queue"] if g["title"].casefold() == new["title"].casefold()), None)
+    new["id"] = same["id"] if same else _free_id(new["title"], {g["id"] for g in data["queue"]})
     others = [g for g in data["queue"] if g["id"] != new["id"]]
     if current and current["id"] != new["id"] and current.get("date") and (not new["date"] or current["date"] < new["date"]):
         return {**set_queue([*others, new]), "kept": current, "replaced": None}
