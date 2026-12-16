@@ -1,5 +1,5 @@
 //! Vector set `code-parse`: does a teaching example parse? The Python side
-//! is `scripts/check-card-code.py`'s check: `compile(code, id, "exec")` for
+//! is the retired `scripts/check-card-code.py` check: `compile(code, id, "exec")` for
 //! Python and esbuild's transform for JavaScript and TypeScript. Here
 //! `ruff_python_parser` (target Python 3.12, the pinned version) and
 //! `oxc_parser` with `oxc_semantic`'s syntax checks answer the same
@@ -39,7 +39,7 @@ fn python(code: &str) -> Result<Value, String> {
 }
 
 fn javascript(loader: &str, code: &str) -> Result<Value, String> {
-    // The loaders `check-card-code.py` passes to esbuild, as ES modules.
+    // The loaders the retired `check-card-code.py` passed to esbuild, as ES modules.
     let source_type = match loader {
         "js" => SourceType::mjs(),
         "jsx" => SourceType::jsx(),
