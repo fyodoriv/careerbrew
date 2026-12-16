@@ -64,3 +64,9 @@ Run every command from the repo root.
 
 Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `evals/run.py` and `src/careerbrew/judge.py`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
+
+The same test also compares deterministic orchestration on isolated skills,
+act and refrain cases, setup and CLI output, bad output patterns and a
+blocked override of each synthetic safety variable. Keep only 100% agreement
+on the registered output and exits. A single missed refusal blocks activation.
+The CLI binary must cover all cases before the default runner can switch.
