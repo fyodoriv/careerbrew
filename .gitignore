@@ -419,6 +419,8 @@ __pycache__/
 !/xtask/tests/fixtures/linux-observer-replay-v7/trace.11
 !/xtask/tests/fixtures/linux-observer-replay-v7/status.json
 !/xtask/tests/fixtures/linux-observer-replay-v7/manifest.json
+!/xtask/src/bin/deployment-doctor.rs
+!/xtask/tests/deployment_doctor.rs
 !/xtask/tests/fixtures/linux-observer-replay-v7/README.md
 !/xtask/tests/wait4_accounting.rs
 

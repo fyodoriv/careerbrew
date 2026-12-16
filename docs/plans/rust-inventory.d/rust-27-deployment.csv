@@ -1,0 +1,2 @@
+xtask/src/bin/deployment-doctor.rs,keep-native,rust-00,Inspect deployed copies and summarize bounded CLI status
+xtask/tests/deployment_doctor.rs,keep-native,rust-00,Compare synthetic agent diagnostics and private output controls

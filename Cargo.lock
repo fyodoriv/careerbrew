@@ -593,6 +593,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "unicode-normalization",
+ "wait-timeout",
 ]
 
 [[package]]
