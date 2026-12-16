@@ -102,7 +102,7 @@ support contract.
 
 | Claim | Source of truth | Status |
 | --- | --- | --- |
-| The app entry point is Python 3.12 or later | `pyproject.toml`, `src/careerbrew/cli.py` (the `careerbrew` console script) | fact |
+| The app entry point is Python 3.12 or later | `pyproject.toml`, `src/careerbrew/console.py` (the `careerbrew` console script; it loads `src/careerbrew/cli.py` for every argv but `--version` and `where`) | fact |
 | The runtime uses cryptography, FSRS, YAML and calendar recurrence libraries | `pyproject.toml` | fact |
 | The UI is React and TypeScript, with browser tests | `web/package.json`, `web/src/`, `web/e2e/`, `web/visual/` | fact; the built UI calls the local HTTP server |
 | File transactions use advisory locks and encrypted storage | `src/careerbrew/store.py`, `src/careerbrew/vault.py` | fact; the key is kept apart from the data root |
