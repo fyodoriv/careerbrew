@@ -35,6 +35,36 @@ test("Indie: Refresh reads every repo again and shows the fresh answer", async (
   await expect(summary(page).getByRole("alert")).toHaveCount(0);
 });
 
+test("Indie: a failed Refresh shows the command's error and keeps the current board", async ({ page }) => {
+  const board = indieBoard(NOW.slice(0, 10));
+  let reads = 0;
+  await page.route("**/api/indie", (route) => {
+    reads += 1;
+    return route.fulfill({ contentType: "application/json", body: JSON.stringify(board) });
+  });
+  await page.route("**/api/actions/indie.dashboard", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        action: "indie.dashboard",
+        argv: ["careerbrew", "indie", "dashboard", "--refresh"],
+        exit: 2,
+        output: "error: DashboardError: synthetic refresh failure\n",
+      }),
+    }),
+  );
+  await page.goto(`/#/indie&token=${TOKEN}`);
+  await expect(summary(page).locator("tbody tr")).toHaveCount(3);
+  const before = reads;
+  await summary(page).getByRole("button", { name: "Refresh" }).click();
+  const alert = summary(page).getByRole("alert");
+  await expect(alert).toContainText("DashboardError: synthetic refresh failure");
+  await expect(alert).toContainText("Fix:");
+  await expect(summary(page).getByRole("button", { name: "Refresh" })).toBeEnabled();
+  await expect(summary(page).locator("tbody tr")).toHaveCount(3);
+  expect(reads).toBe(before);
+});
+
 test("Indie: every project at once, the ones that need you first, each fact with its source or why it is unknown", async ({ page }) => {
   const board = indieBoard(NOW.slice(0, 10));
   await page.route("**/api/indie", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(board) }));
