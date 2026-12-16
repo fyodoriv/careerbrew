@@ -433,7 +433,6 @@ tests/unit/test_batch_gate.py,port,rust-27,Port each assertion/helper with its d
 tests/unit/test_cards.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_check_stories.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_checkup.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_checkup_command.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_checkup_html.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_claim_audit.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_clock_reads.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -463,7 +462,6 @@ tests/unit/test_gate_inputs.py,port,rust-27,Port each assertion/helper with its 
 tests/unit/test_gate_parts.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_goals.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_grader_findings.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_grind_command.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_hosted_ci.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_hosted_gate.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_block_local_tests_hook.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -495,7 +493,6 @@ tests/unit/test_issue_210.py,port,rust-27,Port each assertion/helper with its do
 tests/unit/test_issue_214.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_214_why.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_216.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_221.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_223.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_226.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_227.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -584,7 +581,6 @@ tests/unit/test_notion_import.py,port,rust-27,Port each assertion/helper with it
 tests/unit/test_open_prs.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_open_work.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_outlook_connector.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_ownership_docs.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_pinned_clock.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_playwright_server.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_plugin_commands.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -841,7 +837,6 @@ tests/unit/test_issue_423_keys.py,port,rust-27,Port key placement boundary contr
 tests/unit/test_issue_423_bundles.py,port,rust-27,Port backup and sync bundle placement controls with encrypted storage
 tests/unit/test_issue_423_missing_key.py,port,rust-27,Port missing backup key refusal controls with encrypted storage
 tests/unit/test_issue_355_owner_steps.py,port,rust-27,Port owner work-step settings and source boundary controls
-tests/unit/test_setup_story_health_check.py,port,rust-27,Port setup story health assertion controls with test harness
 tests/unit/test_issue_423_eval_output.py,port,rust-27,Port eval data-root boundary and environment restoration controls
 tests/unit/test_issue_423_eval_inputs.py,port,rust-27,Port eval source input boundary controls
 tests/unit/test_issue_412.py,port,rust-27,Port non-interactive encrypted profile update controls

@@ -3,10 +3,12 @@ use regex::Regex;
 use std::{
     collections::BTreeSet,
     fs,
-    io::Write,
+    io::{Read, Seek, Write},
     path::Path,
-    process::{Command, Stdio},
+    process::{Command, Output},
+    time::Duration,
 };
+use wait_timeout::ChildExt;
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
@@ -498,29 +500,113 @@ fn setup_health_line_survives_pipefail() {
             input += "doctor: all checks passed\n";
         }
         input += "synthetic line\n".repeat(200_000).as_str();
-        let mut cmd = Command::new("bash")
-            .args([
-                "-o",
-                "pipefail",
-                "-c",
-                &format!("out=$(cat)\n{}", assertions[0]),
-            ])
-            .env_remove("BASH_ENV")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        cmd.stdin
-            .take()
-            .unwrap()
-            .write_all(input.as_bytes())
-            .unwrap();
-        let result = cmd.wait_with_output().unwrap();
+        // A file keeps the timeout effective even if the child never reads stdin.
+        let mut source = tempfile::tempfile().unwrap();
+        source.write_all(input.as_bytes()).unwrap();
+        source.rewind().unwrap();
+        let mut cmd = Command::new("bash");
+        cmd.args([
+            "-o",
+            "pipefail",
+            "-c",
+            &format!("out=$(cat)\n{}", assertions[0]),
+        ])
+        .env_remove("BASH_ENV")
+        .stdin(source);
+        let result = bounded(&mut cmd, 10);
         assert_eq!(result.status.success(), start.is_some());
         if start.is_none() {
             assert!(String::from_utf8(result.stdout)
                 .unwrap()
                 .contains("FAIL: setup did not end healthy"))
         }
+    }
+}
+
+fn bounded(cmd: &mut Command, seconds: u64) -> Output {
+    // A failing health assertion prints the entire input. Waiting on a
+    // child with an undrained stdout pipe would deadlock on that case.
+    let mut stdout = tempfile::tempfile().unwrap();
+    let mut stderr = tempfile::tempfile().unwrap();
+    let mut child = cmd
+        .stdout(stdout.try_clone().unwrap())
+        .stderr(stderr.try_clone().unwrap())
+        .spawn()
+        .unwrap();
+    let Some(status) = child.wait_timeout(Duration::from_secs(seconds)).unwrap() else {
+        child.kill().unwrap();
+        child.wait().unwrap();
+        panic!("{cmd:?} timed out after {seconds}s");
+    };
+    let read = |file: &mut fs::File| {
+        file.rewind().unwrap();
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes).unwrap();
+        bytes
+    };
+    Output {
+        status,
+        stdout: read(&mut stdout),
+        stderr: read(&mut stderr),
+    }
+}
+
+#[test]
+fn fresh_worktree_names_setup_until_web_dependencies_exist() {
+    for native in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("repo");
+        fs::create_dir_all(repo.join("scripts")).unwrap();
+        fs::create_dir(repo.join("web")).unwrap();
+        fs::copy(
+            root().join("scripts/check.sh"),
+            repo.join("scripts/check.sh"),
+        )
+        .unwrap();
+        fs::write(repo.join("web/package.json"), "{}").unwrap();
+        let isolated = |program: &str| {
+            let mut cmd = Command::new(program);
+            cmd.current_dir(&repo)
+                .env_clear()
+                .env("HOME", tmp.path())
+                .env("PATH", "/usr/bin:/bin")
+                .env("GIT_CONFIG_NOSYSTEM", "1");
+            cmd
+        };
+        assert!(isolated("git")
+            .args(["init", "-q"])
+            .status()
+            .unwrap()
+            .success());
+        let run = || {
+            let mut cmd = if native {
+                let mut cmd = isolated(env!("CARGO_BIN_EXE_careerbrew-xtask"));
+                cmd.arg("gate-steps");
+                cmd
+            } else {
+                let mut cmd = isolated("bash");
+                cmd.arg("scripts/check.sh");
+                cmd
+            };
+            // Only the offline task-file check should run after the preflight.
+            bounded(
+                cmd.arg("fast")
+                    .env("CHECK_STEPS", "tasks")
+                    .env("NO_CACHE", "1"),
+                60,
+            )
+        };
+        let missing = run();
+        assert_eq!(missing.status.code(), Some(1), "{missing:?}");
+        assert!(
+            String::from_utf8_lossy(&missing.stderr)
+                .contains("web/node_modules is missing -> fix: scripts/setup.sh"),
+            "{missing:?}"
+        );
+        fs::create_dir(repo.join("web/node_modules")).unwrap();
+        let ready = run();
+        assert!(ready.status.success(), "{ready:?}");
+        assert!(!String::from_utf8_lossy(&ready.stderr).contains("web/node_modules is missing"));
+        assert!(String::from_utf8_lossy(&ready.stdout).contains("steps tasks passed"));
     }
 }
