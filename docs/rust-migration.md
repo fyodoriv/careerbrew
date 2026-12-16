@@ -4285,6 +4285,47 @@ with redaction inputs or unsupported YAML.
   date `date.fromisoformat` refuses, and `str()` of an int, bool or null
   text field. The output joins stdout then stderr; the native steps run
   here print on one stream only.
+- **Request line and sign-in body (rust-25, 2026-12-15, issue #301):**
+  pre-registered before the code. The front reads the request line as
+  Python's `BaseHTTPRequestHandler.parse_request` does (Python 3.12): words
+  split on Python whitespace, the version check, a blank line closed with no
+  answer, an HTTP/0.9 `GET` answered with the body only, `//` paths reduced to
+  one `/`, and the `send_error` pages for a bad version or syntax (400), a
+  long line (414), a long header line or more than 99 headers (431) and
+  HTTP/2 or later (505). Those pages carry the status line and headers only
+  when Python had read a version by then. `POST /api/session/open` reads its
+  body as `json.loads(bytes)` does: the same encodings (UTF-8 with or without
+  a BOM, UTF-16 and UTF-32, lone surrogates passed), the same accepted
+  values (`NaN` and `Infinity` too) and the same `JSONDecodeError` and
+  `UnicodeDecodeError` text.
+  - Hypothesis: every new synthetic case (malformed request lines, HTTP/0.9,
+    header limits and 60 or more session bodies) gets the same answer from
+    the front as from the Python server, with 0 extra event rows.
+  - Measurement: `cargo test --locked -p careerbrew-web` (the Python truth
+    table for the body decoder and the request-line rules) and
+    `tests/unit/test_rust25_component.py` on hosted Linux (the fixture cases
+    through both servers).
+  - Success: 0 differing cases; the native and forwarded case counts rise by
+    the new cases; no existing case changes.
+  - Pivot: if a request-line or body case still differs after two fixes,
+    forward that shape to the Python handler where it can (not
+    `/api/session*`, which must stay native) and record the gap here.
+  - Anchor: Python 3.12 `http.server.BaseHTTPRequestHandler.parse_request`
+    and `json.decoder` (https://github.com/python/cpython/blob/3.12/Lib/http/server.py),
+    Munafò et al. 2017, doi:10.1038/s41562-016-0021.
+  - Code: `crates/web/src/http.rs` (`parse_request_line`, `Refusal`),
+    `crates/web/src/pyjson.rs` and its Python 3.12 truth table
+    `tests/fixtures/web/pyjson-truth.txt` (142 bodies). The fixture gains 38
+    native cases and 1 forwarded case: a case may set `request_line` (a raw
+    latin-1 line) and `body_hex` (raw body bytes). An answer with no status
+    line is compared as text, and each case line now also holds the sign-in
+    links the browser stub opened (`opened`, port and token replaced), so a
+    wrong view choice differs too.
+  - Still differs from Python: a header line that is not a header (Python's
+    email parser stops there and reads no later header), a folded header
+    line, and a body shorter than its `Content-Length` (Python answers from
+    the short body). The front does not yet stop the Python handler when it
+    is killed with SIGKILL.
 
 ### rust-26: Complete native CLI coverage and default entry point
 
