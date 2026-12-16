@@ -4760,6 +4760,13 @@ Observed: 28 of 28 tests pass. The planted change fails
   replacement; 0 lost negative controls; clean install, doctor, fast, full and
   eval gates pass without Python.
 
+#### Story runner tests (#303, 2026-12-16)
+
+The [scheduling and result controls](ci.md#story-scheduling-and-result-tests-303-2026-12-16)
+in `xtask/tests/story_batches.rs` replace `test_e2e_runner.py` and
+`test_e2e_results.py` from the original rust-27a list. Keep the actual
+story scripts and the capability report as comparison targets.
+
 #### Push hook tests (#303, 2026-12-16)
 
 The [push safety controls](migrate-to-public-history.md#push-safety-test-retirement-303-2026-12-16)

@@ -1091,3 +1091,9 @@ Python output recorded in `xtask/tests/fixtures/oracle/*.json`
   The native scheduler takes child status directly from each worker.
 - **Pivot**. Keep any module with one or more lost controls.
 - **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Each scenario owns its temporary repository, run log and external
+failure marker until teardown. Shared inputs stay outside the checkout
+so a failing story can change outcome without changing the repository
+key. The base moved to `4a8efac57` before retirement, so the two
+deletions take the count from 539 to 537.
