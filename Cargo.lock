@@ -592,6 +592,7 @@ dependencies = [
  "careerbrew-policy",
  "careerbrew-setup",
  "careerbrew-vault",
+ "chrono",
  "libc",
  "regex",
  "serde",
