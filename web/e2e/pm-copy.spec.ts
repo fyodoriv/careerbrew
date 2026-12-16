@@ -44,6 +44,9 @@ async function open(page: Page, view: "Today" | "Dashboard") {
 async function show(page: Page, view: "Today" | "Dashboard") {
   await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: view, exact: true }).click();
   await expect(page.getByRole("heading", { level: 2, name: longDay(TODAY) })).toBeVisible();
+  for (const block of view === "Today" ? ["copy-update", "pm-update"] : ["copy-update"]) {
+    await expect(page.locator(`[data-block="${block}"]`)).toHaveAttribute("data-daylog-fresh", "true");
+  }
 }
 
 const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
