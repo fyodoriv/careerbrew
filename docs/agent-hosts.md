@@ -228,3 +228,17 @@ The hosted `repo_controls` integration test checks the installation instructions
 
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `tests/unit/test_{install_prompt,ownership_docs,checkup_command,grind_command,no_conflict_markers,setup_story_health_check,hosted_ci}.py`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
+
+#### Python control tests retired (#302, 2026-12-16)
+
+`repo_controls` is now the only owner of ten checks. This change deletes `tests/unit/test_{ownership_docs,checkup_command,grind_command,setup_story_health_check,agent_guide,careerbrew_command,metrics_report,block_local_tests_hook,e2e_us52_pipes,open_prs}.py`.
+
+- The first four already had a full Rust twin in the component above.
+- The other six are ported in the same change: the agent guide and `/careerbrew` size budgets, the telemetry consent lines, the speed report maximum, the hook fixture run, the daily-log selections with a 100,000-line inbox, and the open pull request list with a fake `gh`.
+- Three modules stay. `test_install_prompt.py` is a pinned source of the #327 safety test. `test_hosted_ci.py` and `test_no_conflict_markers.py` change in an open pull request, and two gitleaks cache checks in `test_hosted_ci.py` have no Rust twin yet.
+
+- **Hypothesis**: Deleting these ten modules loses no assertion, because each one has a Rust owner in `xtask/tests/repo_controls.rs`. Tracked Python files fall from 614 to 604 (-10, -1.6%).
+- **Measurement**: the hosted `cargo test` run of `repo_controls` (12 tests), and `git ls-files '*.py' | wc -l` before and after. Negative control, run by hand on the script: an early-exit reader in a daily-log selection exits 141 where the test expects 0.
+- **Success**: 12 of 12 tests pass on hosted CI, each ported assertion has one Rust line, and the count is 604.
+- **Pivot**: 1 assertion with no Rust owner keeps its Python module in the tree.
+- **Anchor**: DeMillo, Lipton and Sayward (1978), [Hints on Test Data Selection: Help for the Practicing Programmer](https://doi.org/10.1109/C-M.1978.218136).

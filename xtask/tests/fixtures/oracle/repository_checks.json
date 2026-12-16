@@ -1,0 +1,17 @@
+{
+  "actual_policy_and_synthetic_violations#0": {
+    "code": 2,
+    "stderr": "policy-no-io: the policy crate is missing\n",
+    "stdout": ""
+  },
+  "actual_policy_and_synthetic_violations#1": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "policy-no-io: 0 finding(s)\n"
+  },
+  "actual_policy_and_synthetic_violations#2": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "policy/src/other.rs:2: std::fs\npolicy/src/other.rs:3: std::{...} import of fs, env, process, net, io, os, time or thread\npolicy/src/other.rs:4: std::fs\npolicy/src/other.rs:5: std::env\npolicy/src/other.rs:6: std::process\npolicy/src/other.rs:7: std::net\npolicy/src/other.rs:8: std::time\npolicy/src/other.rs:8: SystemTime\npolicy/src/other.rs:8: Instant\npolicy/src/other.rs:9: RNG\npolicy/src/other.rs:10: std::io\npolicy/src/other.rs:10: std::os\npolicy/src/other.rs:10: std::thread\npolicy/src/other.rs:11: unsafe\npolicy/src/other.rs:11: print macro\npolicy/src/other.rs:12: env! or option_env! macro\npolicy/src/other.rs:12: include! macro\npolicy/Cargo.toml: dependencies rand is not on the pure list\npolicy/Cargo.toml: build-dependencies other is not on the pure list\npolicy/build.rs: a build script runs code at build time\npolicy-no-io: 20 finding(s)\n"
+  }
+}

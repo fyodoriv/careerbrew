@@ -1,4 +1,6 @@
 #![cfg(unix)]
+#[path = "support/oracle.rs"]
+mod oracle;
 use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
 fn root() -> &'static Path {
@@ -124,8 +126,11 @@ fn upstream_failures_and_rate_limits() {
             assert!(out.stdout.is_empty());
             (out, args)
         };
-        let reference = run(Command::new(root().join(".venv/bin/python"))
-            .arg(root().join("scripts/watch-upstream.py")));
+        // What the retired scripts/watch-upstream.py printed and passed to gh.
+        let reference = (
+            oracle::expected("repo_monitor", dir),
+            String::from_utf8(oracle::expected("repo_monitor", dir).stdout).unwrap(),
+        );
         assert_eq!(
             run(&mut Command::new(env!("CARGO_BIN_EXE_watch-upstream"))),
             reference
