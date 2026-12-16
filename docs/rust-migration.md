@@ -4329,6 +4329,20 @@ command so a second implementation cannot replay a partial update.
     a dashboard with any project or goal file and `--json`, a judge round
     (model calls), a valid gain write, and any non-ASCII value.
 
+#### Feed review, session PR state and day activity (#302)
+
+- **Hypothesis**: Native feed review, session PR state and work day activity preserve all four CLI contracts on synthetic homes.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust13 --test step_rust15 route302` on a pinned clock. Compare stdout, status, files and normalized events against Python with native dispatch off. Cover hidden and terminal output, valid and invalid review data, session changes and activity window edges. Use the existing strict harness normalization. Source 1c3718c4439ca235220f204453b908fc38e5e3c6.
+- **Success**: 4/4 actions served, 100% agreement, zero extra writes or leaks. Hosted paired CPU p95 and peak RSS each at most 1.10 times Python before final activation.
+- **Pivot**: At one discrepancy or either ratio above 1.10 leave that case on Python.
+- **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
+
+The console tries native `work feed pending` (a count outside a terminal),
+`work feed analyze` (inline JSON), `work session pr-state` (open sessions)
+and `day active` (local day, elapsed hours). Redaction inputs, reviews from
+stdin, invalid reviews, missing sessions and unsupported timestamp formats
+still go to Python. The default entry point stays unchanged.
+
 ### rust-27: Port developer tools, test harnesses, installers and release checks
 
 - **Depends on:** `rust-00` to start. Each sub-step names what it waits for.
