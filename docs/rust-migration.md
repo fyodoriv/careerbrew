@@ -4573,6 +4573,24 @@ and `day active` (local day, elapsed hours). Redaction inputs, reviews from
 stdin, invalid reviews, missing sessions and unsupported timestamp formats
 still go to Python. The default entry point stays unchanged.
 
+#### Question text checks and live stamps (#302)
+
+- **Hypothesis**: Native `day question check-text` and `day question stamp` keep both CLI contracts on synthetic homes. With them, no route in `config/native-routes.txt` stays `python`.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust15 route302_question` on a pinned clock. Compare stdout, status, files and normalized events against Python with native dispatch off. Cover a fresh, stale, future, boundary and missing stamp, a word-overlap match, a closed match, a missing recheck, bad links and refused refs. Source d758b4212.
+- **Success**: 2/2 actions served, 100% agreement, zero extra writes. 0 of 281 routes left on `python`. Hosted paired CPU p95 and peak RSS each at most 1.10 times Python before final activation.
+- **Pivot**: At one discrepancy or either ratio above 1.10, leave that case on Python.
+- **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
+
+The console tries both commands natively in a plain-text plan home on a
+UTC clock, with link rechecks only. `stamp` writes `checkedAt` and
+`evidence` under the day file's lock, and only when they change.
+`check-text` matches by equal text or shared words. These cases still go
+to Python: an ask with a quote, a link, a `#N` ref, a ticket key or
+non-ASCII text; a match with a command, sign-in or review recheck; a
+stamp link with a bracket, a control character or non-ASCII text; and a
+`checkedAt` in any form other than the one careerbrew writes. The default
+entry point stays unchanged.
+
 ### rust-27: Port developer tools, test harnesses, installers and release checks
 
 - **Depends on:** `rust-00` to start. Each sub-step names what it waits for.
