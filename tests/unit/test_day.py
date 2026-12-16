@@ -82,18 +82,19 @@ def test_results_append_is_idempotent(home):
 
 
 def _watch_rss_within_budget(platform: str, rss_mb: float) -> bool:
-    # Hosted Linux peaks include shared library pages and reached 161.1 MB (#893).
-    return rss_mb < {"darwin": 120, "linux": 192}.get(platform, 160)
+    # Linux reads VmHWM, the child's own peak: 44.3 MB in a Linux container (#892).
+    # The 160.1-162.3 MB hosted readings (#893) were pytest's peak, copied in by exec.
+    return rss_mb < {"darwin": 120, "linux": 120}.get(platform, 160)
 
 
 @pytest.mark.parametrize(
     "platform,rss_mb,expected",
     [
-        ("linux", 160.1, True),
-        ("linux", 161.0, True),
-        ("linux", 161.1, True),
-        ("linux", 191.9, True),
-        ("linux", 192, False),
+        ("linux", 44.3, True),
+        ("linux", 119.9, True),
+        ("linux", 120, False),
+        ("linux", 160.1, False),
+        ("linux", 191.9, False),
         ("darwin", 119.9, True),
         ("darwin", 120, False),
         ("freebsd14", 159.9, True),
@@ -102,6 +103,20 @@ def _watch_rss_within_budget(platform: str, rss_mb: float) -> bool:
 )
 def test_watch_rss_budget(platform, rss_mb, expected):
     assert _watch_rss_within_budget(platform, rss_mb) is expected
+
+
+def test_watch_peak_rss_ignores_the_parent_peak(home):
+    # Linux exec copies the parent's peak into ru_maxrss, so the watch child read pytest's peak (#892).
+    child = "import resource\nfrom careerbrew.day import watch\nprint(watch._peak_rss_mb(resource.getrusage(resource.RUSAGE_SELF)))"
+    parent = (
+        "import subprocess, sys\n"
+        "ballast = bytearray(256 * 1024 * 1024)\n"
+        "for offset in range(0, len(ballast), 4096):\n"
+        "    ballast[offset] = 1\n"
+        "print(subprocess.run([sys.executable, '-c', sys.argv[1]], capture_output=True, text=True, check=True).stdout)\n"
+    )
+    out = subprocess.run([sys.executable, "-c", parent, child], capture_output=True, text=True, check=True, timeout=60).stdout
+    assert float(out) < 200, f"the child reported {out.strip()} MB, its 256 MiB parent's peak"
 
 
 def test_watch_once_appends_today_evidence_and_is_cheap(home, pytestconfig):

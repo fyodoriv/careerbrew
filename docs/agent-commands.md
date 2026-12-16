@@ -86,3 +86,17 @@ clock requires seconds while the story pins a local minute.
 - **Success**: 0 panics, identical label and agreement output, and exactly 3 requests on each side including the repeated agreement.
 - **Pivot**: 1 panic, date mismatch or additional request blocks rollout.
 - **Anchor**: [US-66 clock fixture](../tests/e2e/us-66-llm-evals.sh) (2026).
+
+### Native eval output anchors (#303)
+
+- **Hypothesis**: Python accepts a dollar anchor just before a final newline. Rust currently rejects the empty project list because the CLI prints `[]` with one newline. Matching this boundary removes one false failure without hiding extra data.
+- **Measurement**: `heavy-run cargo test --locked -p careerbrew-voice --test eval_cases` compares both runners with one newline, extra text, a repeated newline and an escaped dollar. Repeat the synthetic native CLI probe.
+- **Success**: 0 mismatches on anchor cases. The probe loses exactly 1 false failure, leaving the same 22 unsupported invocations.
+- **Pivot**: 1 accepted extra line, changed handoff count or diagnostic mismatch blocks rollout.
+- **Anchor**: [Python 3.12 regular expression syntax](https://docs.python.org/3.12/library/re.html#regular-expression-syntax) (2023).
+
+CLI evals accept one final newline at the end of an anchored match.
+The runner checks the complete output first. A blank line or more text
+after an exact match still fails. Use the
+[native eval probe](ci.md#native-docs-privacy-and-eval-gate-steps-303)
+to check which invocations still require the reference implementation.

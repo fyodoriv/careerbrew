@@ -18,6 +18,22 @@ def _cli_leaves() -> set[str]:
     return {".".join(p) for p, _ in actions._leaves(build_parser()) if p}
 
 
+def test_long_action_output_marks_the_gap_and_keeps_both_ends(monkeypatch):
+    head, tail = "α" * 10_000, "🔚" * 10_000
+
+    def fail(argv):
+        print(head + middle + tail, end="")
+        return 1
+
+    monkeypatch.setattr("careerbrew.cli.main", fail)
+    middle = ""
+    assert actions.run("config.show")["output"] == head + tail
+    middle = "abc"
+    result = actions.run("config.show")
+    assert result["exit"] == 1
+    assert result["output"] == head + "\n… 3 characters omitted …\n" + tail
+
+
 def test_every_cli_command_is_an_action_with_a_ui_path_or_a_reason():
     cat = {a["name"]: a for a in actions.catalog()}
     leaves = _cli_leaves()
@@ -105,6 +121,20 @@ def test_every_argument_free_action_runs_from_the_web_app(name, home, monkeypatc
     monkeypatch.setattr(watch, "start", lambda interval=None: {"state": "on"})
     r = actions.run(name, {})
     assert isinstance(r["exit"], int) and "Traceback" not in r["output"], (name, r["output"][-500:])
+
+
+def test_852_action_shows_the_slot_error(home):
+    result = actions.run("work.project.prd", {"name": "demo", "slot": "0"})
+    assert result["exit"] == 2
+    assert result["output"] == "error: --slot is the plan slot in dev weeks, more than 0 and at most 520 (got 0)\n"
+
+
+def test_852_argparse_keeps_its_own_error_output(home):
+    result = actions.run("work.project.list", {"active": True, "all": True})
+    assert result["exit"] == 2
+    assert result["output"].count("usage:") == 1
+    assert "error:" in result["output"]
+    assert "2" not in result["output"].splitlines()
 
 
 def test_840_an_escaped_action_exception_keeps_captured_output_and_exits_nonzero(home, monkeypatch, capsys):

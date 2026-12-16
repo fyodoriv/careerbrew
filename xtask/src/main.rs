@@ -11,6 +11,7 @@ mod check_steps;
 mod decide;
 mod depvec;
 mod exec_map;
+mod hook_checks;
 mod hosted_status;
 mod input_key;
 mod inventory;
@@ -21,6 +22,7 @@ mod metrics;
 mod noise_floor;
 mod normalize;
 mod observer_probe;
+mod push_context;
 mod repository_checks;
 mod resources;
 mod rust05;
@@ -119,6 +121,9 @@ fn main() -> ExitCode {
     }
     if args.first().is_some_and(|a| a == "check-docs") {
         return check_docs_command(&args[1..]);
+    }
+    if args.first().is_some_and(|a| a == "hook") {
+        return hook_checks::command(&args[1..]);
     }
     if args == ["hosted-gate"] {
         return hosted_status::gate();
@@ -422,6 +427,7 @@ fn main() -> ExitCode {
     eprintln!("       cargo xtask migration inventory --check");
     eprintln!("       cargo xtask hosted-gate | open-prs");
     eprintln!("       cargo xtask migration inventory --embedded-check");
+    eprintln!("       cargo xtask hook pre-commit | pre-push");
     eprintln!("       cargo xtask check-xtask-sources | policy-no-io [<crate-dir>]");
     eprintln!("       cargo xtask migration inventory --sites-check");
     eprintln!("       cargo xtask gate-steps [fast|full|inputs STEP ...]");

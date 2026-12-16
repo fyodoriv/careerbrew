@@ -324,6 +324,20 @@ def _rebuild(day) -> None:
         notify(f"careerbrew has {counts['proposals']} proposal(s) and {counts['questions']} question(s) for you. Open: careerbrew")
 
 
+def _peak_rss_mb(usage: resource.struct_rusage) -> float:
+    """This process's peak RSS in MB.
+
+    On Linux, exec copies the old address space's peak into ``ru_maxrss``, so a
+    child reports its parent's peak (#892). ``VmHWM`` counts only this image.
+    """
+    if sys.platform == "linux":
+        with contextlib.suppress(OSError, ValueError, IndexError):
+            for line in Path("/proc/self/status").read_text(encoding="ascii").splitlines():
+                if line.startswith("VmHWM:"):
+                    return round(int(line.split()[1]) / 1024, 1)
+    return round(usage.ru_maxrss / (1024 * 1024 if sys.platform == "darwin" else 1024), 1)
+
+
 def run_cycle() -> dict[str, Any]:
     """One pass over every source with per-source checkpoints. Safe to kill at any point."""
     before = resource.getrusage(resource.RUSAGE_SELF)
@@ -372,7 +386,7 @@ def run_cycle() -> dict[str, Any]:
     _daily_scan()
     after = resource.getrusage(resource.RUSAGE_SELF)
     cpu_ms = int(((after.ru_utime - before.ru_utime) + (after.ru_stime - before.ru_stime)) * 1000)
-    rss_mb = round(after.ru_maxrss / (1024 * 1024 if sys.platform == "darwin" else 1024), 1)
+    rss_mb = _peak_rss_mb(after)
     if new_mail:
         notify(f"{new_mail} new interview email(s). Log each stage with: careerbrew jobs log <company> <tier> <stage>")
     events.emit("day.cycle", added=added, cpu_ms=cpu_ms, rss_mb=rss_mb)
