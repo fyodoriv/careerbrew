@@ -111,6 +111,17 @@ Private plugin skills remain work-step resources, not globally published `$skill
 catalogue entries. Published repository skills use `careerbrew-*` names and
 `skillDirectories` for direct discovery on both primary hosts.
 
+### Native deployment diagnostics (#303)
+
+- **Hypothesis**: A Rust doctor can identify command drift and classify local CLI status without leaking account output or modifying deployed files. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test deployment_doctor` on synthetic homes, manifests and agent commands covering edited, missing and stale copies, prompt transforms, explicit invocation, opt-out, login failures and unknown responses.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check-deployed-commands.py`, `src/careerbrew/agent_workflows.py` and `tests/unit/test_deployed_commands.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Feed and connector adapters
 
 Feed transcript ingestion normalizes supported Claude and native call/result rows
