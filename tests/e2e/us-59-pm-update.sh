@@ -152,7 +152,7 @@ PY
 #    selected to copy by hand when the browser refuses the clipboard. It runs on its own seeded data root.
 cd "$ROOT/web"
 out="$(env -u CAREERBREW_HOME -u CAREERBREW_NOW UV_OFFLINE=1 UV_NO_SYNC=1 UV_PYTHON_DOWNLOADS=never npm_config_offline=true npx --no-install --offline playwright test --reporter=line e2e/pm-copy.spec.ts 2>&1)" || { echo "$out"; fail "Copy update e2e"; }
-expect "$out" "13 passed" "Copy update: six existing cases and seven rich link and fallback cases"
+expect "$out" "14 passed" "Copy update: six existing cases, the fresh-blocks wait (issue #864), and seven rich link and fallback cases"
 [ -s "$CAREERBREW_E2E_OUT/copy-update.png" ] || fail "screenshot of Copy update"
 # 8. The real editor clears a learned cut flag before saving (issue #373).
 # Keep the six Copy cases and their output unchanged. The second invocation

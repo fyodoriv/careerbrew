@@ -25,12 +25,11 @@ fi
 if [ -d web/node_modules/@axe-core/playwright ]; then ok "browser test deps installed (axe-core)"; else echo "note  browser test deps missing -> fix: cd web && npm ci (npx playwright test needs them)"; fi
 # Optional artifact source-preflight tooling.
 if [ "${CAREERBREW_CHECK_ARTIFACT_PREFLIGHT:-0}" = 1 ]; then
-  artifact_py=python3
-  [ -x .venv/bin/python ] && artifact_py=.venv/bin/python
-  if command -v "$artifact_py" >/dev/null 2>&1; then
-    "$artifact_py" scripts/check-artifact-preflight.py || fails=$((fails + 1))
+  # The native checker (rust-27b, #452) reads the manifests without importing a parser.
+  if command -v cargo >/dev/null 2>&1; then
+    cargo run --quiet --locked --offline -p careerbrew-xtask --bin check-artifact-preflight || fails=$((fails + 1))
   else
-    fail "artifact preflight metadata checker unavailable" "install Python 3 (developer tooling only)"
+    fail "artifact preflight metadata checker unavailable" "install Rust with scripts/setup.sh (developer tooling only)"
   fi
 fi
 # End optional artifact source-preflight tooling.
