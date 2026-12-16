@@ -1,5 +1,4 @@
 tests/oracles/rust21.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-21 differential gate
-tests/unit/test_rust21_component.py,keep-native,rust-00,rust-21 native component byte parity local-day and planted UTC-day assertions
 tests/fixtures/rust21/runner.json,port,rust-21,Synthetic exercise results and readability findings for independent rust-22 grading
 tests/fixtures/rust21/loops.json,port,rust-21,Synthetic interview rounds and uncovered steps for the rust-19 seam
 tests/fixtures/rust21/exercises/syn-001.yaml,port,rust-21,Synthetic arrays and hashing exercise with pitfalls hints and tests
