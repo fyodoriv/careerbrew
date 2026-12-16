@@ -138,6 +138,11 @@ Baseline d758b421251fce030087cd76cc736e8ba22d3cf0 uses four calls through `uv` i
 
 #### Story scheduling through the opt-in gate (#303)
 
+`CHECK_STEPS=e2e cargo xtask gate-steps` schedules the batch in Rust.
+It runs the existing story files and uses the same shard, job and serial
+rules as `cargo xtask e2e`. Each invocation runs the selected stories again.
+The gate keeps its selection variables out of the child environment.
+
 - **Hypothesis**: The Rust gate can schedule every selected story through its native runner without a shell dispatcher. The metric is agreement with the script on selection, status, logs and receipts.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test gate_steps --test story_batches` compares synthetic batches, weighted shards, failures and invalid requests against the scripts at d758b421251fce030087cd76cc736e8ba22d3cf0. Ignore elapsed seconds and parallel completion order only. Verify selection variables do not reach children.
 - **Success**: 100% agreement, 0 reused story passes and 0 leaked selection variables.

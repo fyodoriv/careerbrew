@@ -287,7 +287,9 @@ impl Gate {
             }
         }
         if !fast {
-            self.cmd("e2e", "scripts/e2e.sh", &[])?;
+            self.step("e2e", || {
+                crate::story_batches::command(true) == ExitCode::SUCCESS
+            })?;
         }
         if env_is_one("CHECK_EVALS") {
             if !Path::new("evals/run.sh").is_file() {

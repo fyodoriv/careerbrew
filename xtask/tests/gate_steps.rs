@@ -134,6 +134,30 @@ fn compare(root: &Path, steps: &str, args: &[&str], fail: &str, ok: bool) -> Vec
 }
 
 #[test]
+fn no_shell_dispatcher_or_reused_story_pass() {
+    let dir = fixture();
+    let root = dir.path();
+    fs::remove_file(root.join("scripts/e2e.sh")).unwrap();
+    fs::create_dir_all(root.join("tests/e2e")).unwrap();
+    fs::write(
+        root.join("tests/e2e/us-01-example.sh"),
+        "test -z \"$CHECK_STEPS$RUST_TEST_GROUP\" || exit 44\necho run >> .metrics/runs\n",
+    )
+    .unwrap();
+    let run = || invoke(root, true, "e2e", &[], "");
+    for _ in 0..2 {
+        let (out, rows) = run();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].get("cached").is_none());
+    }
+    assert_eq!(
+        fs::read_to_string(root.join(".metrics/runs")).unwrap(),
+        "run\nrun\n"
+    );
+}
+
+#[test]
 fn native_policy_check_rejects_io_and_invalidates_a_cached_pass() {
     let dir = fixture();
     let root = dir.path();

@@ -134,6 +134,8 @@ fn one(story: &Story, logs: &Path) -> io::Result<i32> {
     let status = Command::new("bash")
         .arg(&story.file)
         .env_remove("E2E_SHARD")
+        .env_remove("CHECK_STEPS")
+        .env_remove("RUST_TEST_GROUP")
         .env("E2E_LOGS", logs)
         .stdout(log.try_clone()?)
         .stderr(log)
