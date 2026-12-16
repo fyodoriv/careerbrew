@@ -151,6 +151,12 @@ The gate keeps its selection variables out of the child environment.
 
 #### External tool cache controls (#303)
 
+The native gate runs external format, lint, type, unit, Rust and story
+checks again even when an old pass matches the Git key. In a mixed project
+it runs the JavaScript type check before probing Pyright. Child tools do
+not inherit `CHECK_STEPS` or `RUST_TEST_GROUP`. The combined
+`xtask-new-user` group stops before the new-user tests if xtask fails.
+
 - **Hypothesis**: A passing cache entry cannot hide a new failure in an external checker. A JavaScript type check cannot mask a Python type error under the same step name.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test gate_steps --test synthetic_fixtures` runs the native and shell gates in temporary repositories. Seed old keys, change an external tool or runtime, stage an unassigned file and check ordering, exit status, failure diagnostics and cache file times.
 - **Success**: 0 stale passes and 100% agreement on the registered selected steps.

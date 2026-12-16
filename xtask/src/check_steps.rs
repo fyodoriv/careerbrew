@@ -25,7 +25,12 @@ fn inputs(name: &str) -> &'static [&'static str] {
 }
 
 fn text(tool: &str, args: &[&str]) -> Option<String> {
-    let out = Command::new(tool).args(args).output().ok()?;
+    let out = Command::new(tool)
+        .args(args)
+        .env_remove("CHECK_STEPS")
+        .env_remove("RUST_TEST_GROUP")
+        .output()
+        .ok()?;
     out.status
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).trim_end().to_owned())
@@ -314,7 +319,12 @@ impl Gate {
 }
 
 fn rust_tests() -> bool {
-    match env::var("RUST_TEST_GROUP").unwrap_or_default().as_str() {
+    rust_group(&env::var("RUST_TEST_GROUP").unwrap_or_default())
+}
+
+fn rust_group(group: &str) -> bool {
+    match group {
+        "xtask-new-user" => rust_group("xtask") && rust_group("new-user"),
         "" => run("cargo", &["test", "--all"]),
         "xtask" => {
             run("cargo", &["build", "--workspace", "--bins"])
