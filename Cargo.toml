@@ -6,3 +6,13 @@ resolver = "2"
 # The exercise integration tests measure real growth in fresh child processes.
 [profile.test.package.careerbrew-exercises]
 opt-level = 2
+
+# The parity tests run the native privacy scan (crates/setup) from a dev build.
+# Unoptimized, one scan of the checkout took minutes on a hosted runner (#1028;
+# docs/ci.md, "Runner minutes per PR"). Debug assertions and overflow checks stay on.
+[profile.dev.package.careerbrew-setup]
+opt-level = 2
+# Every dependency from the registry (not a workspace member): hashing, Unicode
+# normalization and JSON are slow without optimization.
+[profile.dev.package."*"]
+opt-level = 2
