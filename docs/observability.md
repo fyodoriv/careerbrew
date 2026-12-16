@@ -194,7 +194,7 @@ missing qualifier can change the number several times over.
 
 The US-23 CLI smoke test checks the 120 MB goal. The isolated watcher unit
 test measures peak RSS including shared library pages. Hosted Linux runners
-reported 160.1–161.1 MB in [#893](https://github.com/fyodoriv/careerbrew/issues/893).
+reported 160.1–161.1 MB (#893).
 That test requires less than 192 MB on Linux, 120 MB on macOS and 160 MB
 elsewhere. If Linux reaches 192 MB, profile imports and shared pages before
 raising the limit.
