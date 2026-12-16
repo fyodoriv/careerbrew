@@ -271,9 +271,14 @@
       "why": "a generated number or whole-number field"
     },
     {
-      "match": "^Actions: textbox [a-z0-9_]+$",
+      "match": "^Actions: textbox [a-z0-9_]+( [0-9]+)?$",
       "test": "inputs.spec.ts › Actions: generated fields of every kind reach the command: text, list, number, whole number, flag, choice, confirm",
-      "why": "a generated text or comma-separated list field"
+      "why": "a generated text or comma-separated list field, or one input per list item"
+    },
+    {
+      "match": "^Actions: button (Add|Remove) [a-z0-9_]+( [0-9]+)?$",
+      "test": "inputs.spec.ts › Actions: list fields keep typed text until Run, and per-item rows send literal values (#843)",
+      "why": "switches a list field to one input per item, and adds or removes an item row"
     },
     {
       "match": "^Today: button (Move up|Move down|Remove from ranking|Put back): .+$",

@@ -208,6 +208,11 @@ button.primary:disabled { background: var(--disabled-fill); color: var(--muted);
 .quick-add .error { flex-basis: 100%; }
 .field { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); color: var(--muted); }
 .field input[type="number"] { width: 76px; }
+.field.many-field { flex-wrap: wrap; }
+.many-field > input, .many-row input { flex: 1; min-width: 0; }
+.many-field legend { padding: 0; font-size: var(--fs-sm); color: var(--muted); }
+.many-row { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.many-field > button { margin-top: var(--space-2); }
 /* a checklist the person ticks (the voice grade proposal, #770): no bullets, the box beside its text */
 .checks { list-style: none; margin: 0; padding: 0; }
 .checks .field { color: var(--text); }
