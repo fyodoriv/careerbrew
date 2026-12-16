@@ -4063,12 +4063,11 @@ The existing native `changes` route lives in
 [`rust25.rs`](../crates/cbcli/src/steps/rust25.rs). It keeps the company
 records it hashes and uses the jobs reader to detect evaluation reports.
 In a plaintext or encrypted folder, it records company changes and marks
-prep stale for companies citing a removed page when no reports need a
-strategy rebuild. The private log holds the action text. The
-`changes.pivot` event carries only the count.
+prep stale for companies citing a removed page. The private log holds the
+action text. The `changes.pivot` event carries only the count.
 
-Fetching pages, installed plugins, ladder or plugin changes, strategy
-rebuilds and first-time key setup still require Python. The handler checks these
+Fetching pages, installed plugins, ladder or plugin changes and first-time
+key setup still require Python. The handler checks these
 before replacing the snapshot. After writing starts, an I/O error stops the
 command so a second implementation cannot replay a partial update.
 
@@ -4092,6 +4091,15 @@ command so a second implementation cannot replay a partial update.
 - **Anchor**: [Python pivot (2026)](../src/careerbrew/changes.py) and
   [strategy builder](../src/careerbrew/jobs/strategy.py) at 1c3718c44.
   Kalibera and Jones 2013, doi:10.1145/2464157.2464160.
+
+When a page disappears and evaluation reports exist, `changes` prepares
+the plan with the [native jobs builder](../crates/cbcli/src/steps/rust19_strategy.rs)
+before writing the snapshot. Each removed page saves the plan and emits
+`jobs.strategy` before its prep marks, even if no company cites that page.
+The command prints only pivot lines. Company changes alone skip the build.
+Unsupported strategy inputs and corporate runs with reports and removed
+pages return to Python before writes. To roll back this case, restore the
+refusal for page removals with reports in `apply_pivots`.
 
 ### rust-25: Replace the HTTP server behind the unchanged UI
 
