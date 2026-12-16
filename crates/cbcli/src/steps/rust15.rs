@@ -646,11 +646,10 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let qid = careerbrew_workday::questions::qid(&step, &text);
     // `save` -> `_find`: a record with this id in a carried day takes
     // another branch; it stays with Python.
+    // `save_ask` matches under `projects.locked()` and takes the day lock
+    // only in `save`, so a repeated ask leaves no day lock file behind.
     let _projects = lock_beside(root, "work", "projects.yaml")?;
-    let name = format!("work-{today}.json");
-    let _day = lock_beside(root, "day", &name)?;
     let base = day_number(&today)?;
-    let mut data = Canon::Map(Vec::new());
     for n in 0..=CARRY_DAYS {
         let d = day_text(base - n)?;
         let rel = format!("day/work-{d}.json");
@@ -668,10 +667,15 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         {
             return None;
         }
-        if n == 0 {
-            data = file;
-        }
     }
+    let name = format!("work-{today}.json");
+    let _day = lock_beside(root, "day", &name)?;
+    let rel = format!("day/{name}");
+    let data = if root.join(&rel).exists() {
+        read_json(root, &rel)?
+    } else {
+        Canon::Map(Vec::new())
+    };
     let Canon::Map(mut pairs) = data else {
         return None;
     };
