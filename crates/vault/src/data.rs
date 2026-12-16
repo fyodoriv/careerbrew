@@ -82,7 +82,8 @@ fn digest_text(text: &str) -> Value {
     json!({"kind": "str", "encoding": "sha256", "utf8_bytes": text.len().to_string(), "sha256": sha(text.as_bytes())})
 }
 
-fn ascii_json(value: &Value) -> String {
+/// Python json.dumps with ASCII escapes and compact separators.
+pub fn ascii_json(value: &Value) -> String {
     let text = value.to_string();
     let mut out = String::new();
     for ch in text.chars() {

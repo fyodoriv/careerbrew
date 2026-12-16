@@ -3146,6 +3146,23 @@ between. Reading under the lock leaves no such gap. Other due forms
 (`20261123`, a week day), sealed folders and files in another shape still go
 to Python.
 
+#### Populated inbox and task writes (#929, 2026-12-15)
+
+- **Hypothesis**: Reusing task suggestions during regeneration and matching evidence to the requested action lets Rust refresh a populated inbox. The handler at 7a036b661 refuses every home with a task file.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust13` on synthetic task, evidence and inbox stores. Compare output, saved files, events and exit code with Python directly and through console dispatch. Force an inbox write failure after the task save.
+- **Success**: 100% agreement on supported inputs, 0 duplicate tasks and 0 automatic closures on weak evidence.
+- **Pivot**: At 1 mismatch, duplicate or mistaken closure, keep the unverified input on Python and revise the merge.
+- **Anchor**: [Python inbox merge (2026)](../src/careerbrew/day/inbox.py#L385-L420) and [completion evidence (2026)](../src/careerbrew/day/done_elsewhere.py#L159-L200).
+
+The plaintext inbox refresh reuses the proposal built by `work task`.
+It checks pull request references in a task title, links and reason.
+A matching merge can expire a request to merge. A reference only in the
+reason can suggest completion. It cannot expire the request. The owner
+can reopen an item and keep it. A review by the owner counts only after
+the request. Only the latest CI run for a reference counts. Grouped
+suggestions and feeds with owner decisions stay on Python. An error after opening the inbox lock ends
+the command so a second handler cannot append the same task again.
+
 #### Sent promise histories (#291, 2026-12-15)
 
 - **Hypothesis**: Replacing the one-bullet fixture writer with a project transaction preserves every prose promise and its receipt across edits and replays. At `b22bfec81` the component covers 0 of the 2 PM outcome fixtures. Its five-case Python baseline over 30 runs on macOS arm64 had CPU p95 825396 µs and peak RSS 81723392 bytes.
@@ -3177,6 +3194,60 @@ project before saving. The handoff removes manual duplicates by tracked
 link, including closed promises. The restricted view omits live text.
 The CLI still requires the existing owner confirmation. Resolution of
 stale decisions and activation of the full writer remain separate work.
+
+#### Sent promise identities and parents (#929, 2026-12-15)
+
+- **Hypothesis**: Folding prose separately from URL targets and matching only unambiguous active parents lets Rust reproduce Python's linked and Unicode promises. At 7a036b661 the writer refuses all three inputs (links, Unicode and ordinary parent projects).
+- **Measurement**: Run `heavy-run cargo xtask migration verify --step rust-17` on synthetic histories and `scripts/migration-records.sh run rust-17 30 "$out"` on the same revision. Compare project rows, live and restricted handoffs, replay writes and privacy controls.
+- **Success**: 100% agreement for all three inputs, 0 wrong parents, duplicates, idle writes or leaks, and cold and warm CPU p95 and peak RSS ratios at most 1.10.
+- **Pivot**: At 1 mismatch, extra write or leak, or any ratio above 1.10, retain Python for the transaction and revise the adapter.
+- **Anchor**: [Python PM identity and project rules (2026)](../src/careerbrew/day/pm_promises.py#L57-L228) and Kalibera and Jones (2013), doi:10.1145/2464157.2464160.
+
+#### Corrected PM decisions (#929, 2026-12-15)
+
+- **Hypothesis**: Binding a correction to the current receipt, all matching projects and a possible replacement will let the native writer apply 3 of 3 choices once, up from 0 at 7a036b661.
+- **Measurement**: Run `heavy-run cargo xtask migration verify --step rust-17` against corrected done and moved histories. Compare history, status, due date, replacement projects, replay and write counts. Validate prior revision identity before normalizing it.
+- **Success**: 100% parity for keep, reopen and drop, 0 repeated writes or stale accepts, and CPU p95 and peak RSS ratios at most 1.10 over 30 pairs.
+- **Pivot**: At 1 disagreement, duplicate or leak, or a ratio above 1.10, hold activation and correct the transaction.
+- **Anchor**: [Python PM decision resolution (2026)](../src/careerbrew/work/projects.py#L958-L1039).
+
+#### Terminal confirmation for PM outcomes (#929, 2026-12-15)
+
+- **Hypothesis**: Sharing the real terminal for confirmed promise decisions lets the native adapter require both terminal streams and an explicit yes. At 7a036b661 it refuses every confirmed call.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust17`. Compare status, stdout, events and saved files with Python, direct and via console dispatch, in a synthetic terminal and with pipes.
+- **Success**: Both dispatch paths match Python for 100% of tested requests with 0 unconfirmed writes and 0 fallbacks after mutation.
+- **Pivot**: At 1 mismatch, retain Python dispatch for the affected transaction until corrected.
+- **Anchor**: [Python owner confirmation (2026)](../src/careerbrew/cli.py#L3272-L3278).
+
+#### Shown PM drafts and events (#929, 2026-12-15)
+
+- **Hypothesis**: The component can learn a manually recorded draft and emit the same content-free counts as Python. At 7a036b661 native dispatch serves 0 shown drafts.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust17` with direct and console dispatch. Compare output, records, history and event fields after masking the random project identity and validating its shape.
+- **Success**: 100% agreement for shown drafts and replays, 0 private event values and 0 duplicate promise events.
+- **Pivot**: At 1 discrepancy keep the affected input on Python.
+- **Anchor**: [Python sent draft handler (2026)](../src/careerbrew/cli.py#L1898-L1911).
+
+The sent-day writer folds prose separately from each link. It keeps the
+URL path, query, fragment, user info and zone case. A project link must
+match an active source or a ranked project. Repository matches use the
+configured provider origin. A name in the remaining prose can identify
+a project when the links and ranking give no match. A tie leaves the
+promise without a parent.
+
+A correction binds the choice to the receipt revision, original project,
+matching projects and possible replacement. The writer checks the project
+snapshot again under the project lock before it saves the resolution.
+The synthetic histories exercise keep, reopen, drop and a moved decision.
+
+The CLI passes the actual terminal streams through for a confirmed
+`work promise accept`. Both streams must be terminals. A display flag
+alone cannot authorize a decision. The plaintext adapter checks the
+receipt and rechecks the projects under lock. The sent draft handler
+saves a shown draft and learns from it under the same sent-day lock.
+A changed set of promises emits one count. The CLI uses its PyYAML serializer under the project lock so
+the next read can validate the saved form. A replay emits no promise
+event. Confirmed corrections use the same receipt-bound writer. Python
+retains unsupported stores. Keep all 25 assertion sources until their native coverage passes.
 
 ### rust-18: Port evidence, promotion, standup and work profiles
 
@@ -5254,7 +5325,7 @@ that adds a crate edits no shared table (#350). Read them all at once with
 - No crate ships: `scripts/rust-shipped-crates.txt` is empty. A crate whose
   "Production use" stops being "none" must be on that list, and setup must
   rebuild it after a pull (`tests/unit/test_rust_shipped_crates.py`).
-- The workspace pins Rust `1.100.0` (`rust-toolchain.toml`, minimal profile with
+- The workspace pins Rust `1.100.1` (`rust-toolchain.toml`, minimal profile with
   `clippy` and `rustfmt`).
 - `.cargo/config.toml` defines `cargo xtask` as
   `run --locked --offline --package careerbrew-xtask --`.

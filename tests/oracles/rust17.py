@@ -438,14 +438,18 @@ def promise_histories(base: Path) -> dict[str, Any]:
     histories = json.loads((fixtures / "histories.json").read_text())
     skipped = json.loads((fixtures / "skipped-workday.json").read_text())
     report = {}
-    for case in ("O01", "O02", "O03", "O04", "O05", "edit", "gap", "ambiguous", "unrelated", "no-receipt"):
+    for case in ("O01", "O02", "O03", "O04", "O05", "edit", "gap", "ambiguous", "unrelated", "no-receipt", "linked", "keep", "reopen", "drop", "keep-moved"):
         ws = Workspace(base, case)
         gap = case in {"gap", "ambiguous", "unrelated", "no-receipt"}
         data = skipped if gap else histories
         at(data["first_clock" if gap else "clock"])
         first = data["first_sent" if gap else "first"]
+        parents = data.get(case, {}).get("parents", {})
+        if parents:
+            projects._save({name: {**projects.new_record(), "sources": sources} for name, sources in parents.items()})
+            first = data[case]["first"]
         pm_learn.save_sent(data["first_day"], first, receipt=data["first_receipt"])
-        (original,) = projects.records()
+        (original,) = projects.records().keys() - parents.keys()
         if case == "ambiguous":
             pm_learn.save_sent(data["older_day"], data["older_sent"])
         if case == "O05":
@@ -455,6 +459,8 @@ def promise_histories(base: Path) -> dict[str, Any]:
             sent = data["unrelated_sent" if case == "unrelated" else "repeated_sent"]
         else:
             sent = data.get(case, {}).get("sent", data["O01"]["sent"])
+        if case == "keep-moved":
+            sent = data["O02"]["sent"]
         day = data["next_day"]
         receipt = None if case == "no-receipt" else data["next_receipt"]
         pm_learn.save_sent(day, sent, receipt=receipt)
@@ -481,6 +487,28 @@ def promise_histories(base: Path) -> dict[str, Any]:
                 except projects.ProjectError as exc:
                     decisions.append(str(exc))
             rows = projects.records()
+        if case in {"keep", "reopen", "drop", "keep-moved"}:
+            pm_promises.accept(proposal)
+            prior = before[original]["promise"]["pm_observation"]["revision"]
+            corrected = data["O01" if case == "keep-moved" else "O02"]["sent"]
+            pm_learn.save_sent(day, corrected, receipt=receipt)
+            warning = next(row for row in pm_promises.outcomes() if row["promise"] == original)
+            choice = case.removesuffix("-moved")
+            option = next(row for row in warning["resolutions"] if row["choice"] == choice)
+            pm_promises.accept(option["id"])
+            decisions.append(choice)
+            count = trace_count(ws.base)
+            try:
+                pm_promises.accept(option["id"])
+                raise AssertionError("resolution replay accepted")
+            except projects.ProjectError as exc:
+                decisions.append(str(exc))
+            assert trace_count(ws.base) == count
+            rows = projects.records()
+            (history,) = rows[original]["promise"]["pm_decision_history"]
+            assert history["revision"] == prior
+            history["revision"] = True
+            sent = corrected
         with pm_learn._sent_lock(day), feed._locked():
             revision = pm_learn._outcome_revision(day, sent)
         ids = set()
@@ -489,7 +517,7 @@ def promise_histories(base: Path) -> dict[str, Any]:
             row["incarnation_id"] = bool(re.fullmatch(r"[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}", ident) and ident not in ids)
             ids.add(ident)
             for key in ("pm_observation", "pm_decision"):
-                if binding := row["promise"].get(key):
+                if binding := row.get("promise", {}).get(key):
                     binding["revision"] = bool(revision and binding["revision"] == revision)
         report[case] = {
             "rows": rows,
