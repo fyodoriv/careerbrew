@@ -58,7 +58,7 @@ describe("Actions view", () => {
     expect(JSON.parse(posts[0]).confirm).toBe(true);
     expect(screen.getByLabelText(/I understand/)).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
-    // Enter in a field submits the form even when Run is disabled: it must not send again.
+    // A submit that skips the disabled Run button must not send again.
     fireEvent.submit(screen.getByRole("form", { name: "Run machine.set" }));
     expect(posts).toHaveLength(1);
     // A failed run clears the tick too.
