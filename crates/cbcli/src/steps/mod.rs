@@ -86,6 +86,13 @@ impl Ctx<'_> {
         crate::say_terms(&self.root)
     }
 
+    /// True when a plugin lock exists. A module whose Python side reads
+    /// plugin resources or plugin policy keeps this refusal after it
+    /// redacts natively.
+    pub fn plugins_present(&self) -> bool {
+        self.root.join("plugins.lock.json").exists()
+    }
+
     /// True when Python's `privacy.redact` would read an input file.
     pub fn redact_inputs_present(&self) -> bool {
         REDACT_INPUTS
@@ -150,6 +157,16 @@ pub fn said(mut out: Outcome, terms: &[String], how: Said) -> Option<Outcome> {
         Said::Unknown => crate::say(out.stdout, terms)?,
     };
     Some(out)
+}
+
+/// One `say` text as Python prints it: redacted, then a line break. For a
+/// handler that prints more than one text after a write, where a refusal
+/// would write twice.
+pub fn say_text(text: &str, terms: &[String]) -> String {
+    if terms.is_empty() {
+        return format!("{text}\n");
+    }
+    format!("{}\n", careerbrew_policy::outputs::redact(text, terms))
 }
 
 /// One step's handlers.
