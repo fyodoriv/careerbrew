@@ -1,5 +1,4 @@
 tests/oracles/rust24.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-24 differential gate
-tests/unit/test_rust24_component.py,keep-native,rust-00,rust-24 native reports metrics and export assertions
 tests/fixtures/rust24/cases.json,keep-native,rust-00,Shared synthetic rust-24 inputs for both engines
 crates/reports/Cargo.toml,keep-native,rust-00,Component-only reports crate manifest
 crates/reports/src/lib.rs,port,rust-24,Component-only clock settings number formatting and typed output helpers

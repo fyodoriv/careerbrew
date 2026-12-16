@@ -5,10 +5,12 @@
 //! out of the output, and one row per value check: `[case, pointer, op, want]`.
 //! A pointer is a JSON pointer. A `*` segment matches every array item or
 //! every object value (in key order). A negative index counts from the end.
+use regex::Regex;
 use serde_json::{Map, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
+    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     time::Duration,
@@ -190,6 +192,11 @@ fn holds(got: &Value, op: &str, want: &Value, case: &Value) -> Option<bool> {
             let wanted: Option<Vec<&str>> = want.as_array()?.iter().map(Value::as_str).collect();
             Some(names) == wanted
         }
+        "distinct_min" => {
+            let unique: BTreeSet<String> = got.as_array()?.iter().map(Value::to_string).collect();
+            want.as_u64()
+                .is_some_and(|least| unique.len() as u64 >= least)
+        }
         "any_starts" => got.as_array().is_some_and(|list| {
             list.iter().any(|item| {
                 item.as_str()
@@ -328,110 +335,266 @@ fn holds_bytes(haystack: &[u8], needle: &[u8]) -> bool {
         .any(|window| window == needle)
 }
 
-fn parity(step: &str) {
-    let all: Value = serde_json::from_str(SPEC).unwrap();
-    let spec = &all[step];
-    assert!(spec.is_object(), "no entry for {step}");
-    let text = |key: &str| spec[key].as_str().unwrap().to_string();
-    let flag = |key: &str, default: bool| spec.get(key).map_or(default, |v| v.as_bool().unwrap());
-    let names = |key: &str| -> Vec<&str> {
-        spec[key]
-            .as_array()
-            .unwrap()
-            .iter()
+/// Python's `"error" in result`, which the retired tests used.
+fn mentions_error(result: &Value) -> bool {
+    match result {
+        Value::Object(map) => map.contains_key("error"),
+        Value::Array(list) => list.iter().any(|item| item == "error"),
+        Value::String(text) => text.contains("error"),
+        _ => false,
+    }
+}
+
+/// Hides the two fields that hold an id made new on each run. Every other field stays.
+fn mask_ids(text: &str) -> String {
+    let field = Regex::new(r#"("(?:incarnation_id|launch_claim)":\s*")[^"]*(")"#).unwrap();
+    field
+        .replace_all(text, "${1}<generated-id>${2}")
+        .into_owned()
+}
+
+/// The text of a `{"float": text}` leaf. An object with any other field is not a leaf.
+fn float_leaf(value: &Value) -> Option<&Value> {
+    let fields = value.as_object()?;
+    if fields.len() == 1 {
+        fields.get("float")
+    } else {
+        None
+    }
+}
+
+fn count_floats(value: &Value) -> usize {
+    match value {
+        _ if float_leaf(value).is_some() => 1,
+        Value::Object(map) => map.values().map(count_floats).sum(),
+        Value::Array(list) => list.iter().map(count_floats).sum(),
+        _ => 0,
+    }
+}
+
+/// Typed equality of two reports. Only two float leaves may differ, and only within
+/// `limits` (absolute, relative). `floats` collects the path of each compared leaf.
+fn same(
+    actual: &Value,
+    expected: &Value,
+    path: &str,
+    limits: (f64, f64),
+    floats: &mut Vec<String>,
+) -> Result<(), String> {
+    if let Some(right) = float_leaf(expected) {
+        let number = |value: &Value| {
+            let parsed: Option<f64> = value.as_str()?.parse().ok();
+            parsed.filter(|number| number.is_finite())
+        };
+        let left = float_leaf(actual).ok_or_else(|| format!("{path}: not a float"))?;
+        let (Some(left), Some(right)) = (number(left), number(right)) else {
+            return Err(format!("{path}: not a finite float"));
+        };
+        let allowed = (limits.1 * left.abs().max(right.abs())).max(limits.0);
+        if (left - right).abs() > allowed {
+            return Err(format!("{path}: {left} is not close to {right}"));
+        }
+        floats.push(path.to_string());
+        return Ok(());
+    }
+    match (actual, expected) {
+        (Value::Object(left), Value::Object(right)) => {
+            let names = |map: &Map<String, Value>| map.keys().cloned().collect::<BTreeSet<_>>();
+            if names(left) != names(right) {
+                return Err(format!("{path}: the field names differ"));
+            }
+            for (key, want) in right {
+                same(&left[key], want, &format!("{path}.{key}"), limits, floats)?;
+            }
+            Ok(())
+        }
+        (Value::Array(left), Value::Array(right)) => {
+            if left.len() != right.len() {
+                return Err(format!("{path}: the lengths differ"));
+            }
+            for (index, (got, want)) in left.iter().zip(right).enumerate() {
+                same(got, want, &format!("{path}[{index}]"), limits, floats)?;
+            }
+            Ok(())
+        }
+        _ if actual == expected => Ok(()),
+        _ => Err(format!("{path}: {actual} is not {expected}")),
+    }
+}
+
+/// One entry of the fixture, with the paths its runs need.
+struct Step<'a> {
+    name: &'a str,
+    spec: &'a Value,
+    bins: PathBuf,
+    python: PathBuf,
+}
+
+impl Step<'_> {
+    fn text(&self, key: &str) -> String {
+        self.spec[key].as_str().unwrap().to_string()
+    }
+
+    fn flag(&self, key: &str) -> bool {
+        self.spec.get(key).is_some_and(|v| v.as_bool().unwrap())
+    }
+
+    fn names(&self, key: &str) -> Vec<&str> {
+        let list = self.spec.get(key).and_then(Value::as_array);
+        list.into_iter()
+            .flatten()
             .map(|v| v.as_str().unwrap())
             .collect()
-    };
-
-    let mut build = Command::new("cargo");
-    build.args(["build", "--locked"]);
-    if flag("offline", false) {
-        build.arg("--offline");
     }
-    let built = build
-        .args(["-p", &text("package"), "--bin", &text("bin")])
-        .current_dir(root())
-        .output()
-        .unwrap();
-    assert!(
-        built.status.success(),
-        "{step}: {}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-    let candidate = root().join("target/debug").join(text("bin"));
-    let python = root().join(".venv/bin/python");
-    let wanted: BTreeSet<&str> = names("cases").into_iter().collect();
 
-    // No leading dot in the folder name: the checks were recorded under a plain name.
-    let scratch = tempfile::Builder::new()
-        .prefix("component-parity-")
-        .tempdir()
-        .unwrap();
-    let (mut answers, mut trees) = (Vec::new(), Vec::new());
-    for engine in ["python", "rust"] {
-        let home = scratch.path().join(engine);
+    /// Runs one engine in its own synthetic folder. Returns its output after the
+    /// exit code and marker checks.
+    fn launch(
+        &self,
+        engine: &str,
+        home: &Path,
+        args: &[&str],
+        plant: Option<&Map<String, Value>>,
+    ) -> Vec<u8> {
+        let step = self.name;
         fs::create_dir_all(home.join("data")).unwrap();
-        if flag("make_home", false) {
-            fs::create_dir(home.join("home")).unwrap();
+        for name in self.names("dirs") {
+            fs::create_dir(home.join(name)).unwrap();
+        }
+        if self.flag("private_data") {
+            fs::set_permissions(home.join("data"), fs::Permissions::from_mode(0o700)).unwrap();
         }
         let mut command = if engine == "python" {
-            let mut oracle = Command::new(&python);
-            oracle.args(["-I", "-B"]).arg(root().join(text("oracle")));
+            let mut oracle = Command::new(&self.python);
+            oracle
+                .args(["-I", "-B"])
+                .arg(root().join(self.text("oracle")));
             oracle
         } else {
-            Command::new(&candidate)
+            Command::new(self.bins.join(self.text("bin")))
         };
         command
-            .arg("--all")
+            .args(args)
             .current_dir(root())
             .env_clear()
             .env("HOME", home.join("home"))
-            .env("CAREERBREW_HOME", home.join("data"))
-            .env("TZ", "UTC")
-            .env("PATH", std::env::var_os("PATH").unwrap_or_default());
-        for (key, value) in spec["env"].as_object().unwrap() {
+            .env("CAREERBREW_HOME", home.join("data"));
+        if !self.flag("bare") {
+            command
+                .env("TZ", "UTC")
+                .env("PATH", std::env::var_os("PATH").unwrap_or_default());
+        }
+        let fields = self.spec["env"].as_object().unwrap().iter();
+        for (key, value) in fields.chain(plant.into_iter().flatten()) {
             let value = value
                 .as_str()
                 .unwrap()
                 .replace("<root>", home.to_str().unwrap())
-                .replace("<python>", python.to_str().unwrap())
-                .replace("<repo>", root().to_str().unwrap());
+                .replace("<python>", self.python.to_str().unwrap())
+                .replace("<repo>", root().to_str().unwrap())
+                .replace("<bins>", self.bins.to_str().unwrap());
             command.env(key, value);
         }
-        let logs = scratch.path().join(format!("{engine}-output"));
+        let mut logs = home.as_os_str().to_owned();
+        logs.push("-output");
+        let logs = PathBuf::from(logs);
         fs::create_dir(&logs).unwrap();
-        let (code, stdout, stderr) = run(&mut command, spec["timeout"].as_u64().unwrap(), &logs);
+        let seconds = self.spec["timeout"].as_u64().unwrap();
+        let (code, stdout, stderr) = run(&mut command, seconds, &logs);
         assert_eq!(
             code,
             Some(0),
             "{step} {engine}: {}",
             String::from_utf8_lossy(&stderr)
         );
-        for marker in names("markers") {
+        for marker in self.names("markers") {
             let leaked =
                 holds_bytes(&stdout, marker.as_bytes()) || holds_bytes(&stderr, marker.as_bytes());
             assert!(!leaked, "{step} {engine}: the output holds {marker}");
         }
+        stdout
+    }
+}
 
-        let report: Value = serde_json::from_slice(&stdout).unwrap();
+fn parity(step: &str) {
+    let all: Value = serde_json::from_str(SPEC).unwrap();
+    let spec = &all[step];
+    assert!(spec.is_object(), "no entry for {step}");
+    let entry = Step {
+        name: step,
+        spec,
+        bins: root().join("target/debug"),
+        python: root().join(".venv/bin/python"),
+    };
+
+    let mut build = Command::new("cargo");
+    build.args(["build", "--locked"]);
+    if entry.flag("offline") {
+        build.arg("--offline");
+    }
+    build.args(["-p", &entry.text("package")]);
+    if entry.flag("bins") {
+        build.arg("--bins");
+    } else {
+        build.args(["--bin", &entry.text("bin")]);
+    }
+    let built = build.current_dir(root()).output().unwrap();
+    assert!(
+        built.status.success(),
+        "{step}: {}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let listed = entry.names("cases");
+    let wanted: BTreeSet<&str> = listed.iter().copied().collect();
+
+    // No leading dot in the folder name: the checks were recorded under a plain name.
+    let scratch = tempfile::Builder::new()
+        .prefix("component-parity-")
+        .tempdir()
+        .unwrap();
+    let (mut answers, mut reports, mut trees) = (Vec::new(), Vec::new(), Vec::new());
+    for engine in ["python", "rust"] {
+        let home = scratch.path().join(engine);
+        let stdout = entry.launch(engine, &home, &["--all"], None);
+        // Byte-level parity stays; only this run's own folder is hidden.
+        let resolved = home.canonicalize().unwrap();
+        let owned = |text: &str| {
+            text.replace(resolved.to_str().unwrap(), "<owned>")
+                .replace(home.to_str().unwrap(), "<owned>")
+        };
+        let mut answer = String::from_utf8(stdout).unwrap();
+        if entry.flag("parse_normalized") {
+            answer = owned(&answer);
+        }
+
+        let report: Value = serde_json::from_str(&answer).unwrap();
         let cases = report["cases"].as_array().unwrap();
         let ids: Vec<&str> = cases
             .iter()
             .map(|row| row["id"].as_str().unwrap())
             .collect();
         let seen: BTreeSet<&str> = ids.iter().copied().collect();
-        if flag("unique", true) {
+        if entry.flag("ordered") {
+            assert_eq!(ids, listed, "{step} {engine}");
+        } else if spec.get("unique").is_none_or(|v| v.as_bool().unwrap()) {
             assert_eq!(ids.len(), seen.len(), "{step} {engine}: a case id repeats");
         }
         assert_eq!(seen, wanted, "{step} {engine}");
-        if flag("no_error", false) {
+        if entry.flag("no_error") {
             for row in cases {
                 assert!(
-                    row["result"].get("error").is_none(),
+                    !mentions_error(&row["result"]),
                     "{step} {engine}: {} reports an error",
                     row["id"]
                 );
             }
+        }
+        if let Some(count) = spec.get("float_count") {
+            assert_eq!(
+                Some(count_floats(&report) as u64),
+                count.as_u64(),
+                "{step} {engine}: float leaves"
+            );
         }
 
         let mut failed = Vec::new();
@@ -457,27 +620,73 @@ fn parity(step: &str) {
             failed.join("\n")
         );
 
-        let mut answer = String::from_utf8(stdout).unwrap();
-        if flag("normalize", false) {
-            // Keep byte-level parity, excluding only this run's own folder.
-            let resolved = home.canonicalize().unwrap();
-            answer = answer
-                .replace(home.to_str().unwrap(), "<owned>")
-                .replace(resolved.to_str().unwrap(), "<owned>");
+        if entry.flag("normalize") {
+            answer = owned(&answer);
+        }
+        if entry.flag("mask_ids") {
+            answer = mask_ids(&answer);
         }
         answers.push(answer);
-        if flag("trees", false) {
+        if entry.flag("trees") {
             trees.push(written(&home));
         }
+        reports.push(report);
     }
-    assert!(
-        answers[0] == answers[1],
-        "{step}: the Python and Rust reports differ"
-    );
-    if flag("trees", false) {
+    if let Some(limits) = spec.get("floats") {
+        // The engines use different float widths: compare each float leaf by value.
+        let limit = |key: &str| limits[key].as_f64().unwrap();
+        let mut floats = Vec::new();
+        let compared = same(
+            &reports[1],
+            &reports[0],
+            "report",
+            (limit("abs"), limit("rel")),
+            &mut floats,
+        );
+        assert_eq!(compared, Ok(()), "{step}: the reports differ");
+        assert!(
+            floats.len() as f64 >= limit("min"),
+            "{step}: only {} float leaves were compared",
+            floats.len()
+        );
+    } else {
+        assert!(
+            answers[0] == answers[1],
+            "{step}: the Python and Rust reports differ"
+        );
+    }
+    if entry.flag("trees") {
         assert_eq!(trees[0].0, trees[1].0, "{step}: the files left differ");
         assert_eq!(trees[0].1, trees[1].1, "{step}: the write logs differ");
         assert!(!trees[0].1.is_empty(), "{step}: no write was logged");
+    }
+
+    // A planted defect in the Rust component must change the answer of its case.
+    let plants = spec.get("plants").and_then(Value::as_array);
+    for (index, plant) in plants.into_iter().flatten().enumerate() {
+        let case = plant["case"].as_str().unwrap();
+        let answer = |engine: &str, kind: &str, env: Option<&Map<String, Value>>| {
+            let home = scratch.path().join(format!("plant-{index}-{kind}"));
+            let stdout = entry.launch(engine, &home, &["--case", case], env);
+            let report: Value = serde_json::from_slice(&stdout).unwrap();
+            let rows = report["cases"].as_array().unwrap();
+            rows.iter().find(|row| row["id"] == case).unwrap()["result"].clone()
+        };
+        let honest = answer(plant["honest"].as_str().unwrap(), "honest", None);
+        let planted = answer("rust", "planted", plant["env"].as_object());
+        assert_ne!(
+            honest, planted,
+            "{step}: the plant {} changes nothing in {case}",
+            plant["env"]
+        );
+        for row in plant["checks"].as_array().unwrap() {
+            let (pointer, op) = (row[0].as_str().unwrap(), row[1].as_str().unwrap());
+            assert!(
+                check(&planted, pointer, op, &row[2]),
+                "{step}: planted {case} {pointer} {op} {}",
+                row[2]
+            );
+        }
     }
 }
 
@@ -510,6 +719,104 @@ fn the_check_engine_agrees_with_its_recorded_verdicts() {
         passes >= 25 && fails >= 25,
         "{passes} passes, {fails} fails"
     );
+}
+
+#[test]
+fn only_generated_identity_fields_are_masked() {
+    let (task, generated, long_hash) = ("a".repeat(32), "b".repeat(32), "c".repeat(64));
+    let answer = mask_ids(&format!(
+        r#"{{"task":"{task}","incarnation_id":"{generated}","launch_claim": "{generated}","hash":"{long_hash}"}}"#
+    ));
+    assert!(answer.contains(&task) && answer.contains(&long_hash));
+    assert!(!answer.contains(&generated));
+    assert!(answer.contains(r#""incarnation_id":"<generated-id>""#));
+    assert!(answer.contains(r#""launch_claim": "<generated-id>""#));
+}
+
+#[test]
+fn the_float_compare_allows_only_close_float_leaves() {
+    let limits = (0.00001, 0.000001);
+    let compare = |actual: Value, expected: Value| {
+        let mut floats = Vec::new();
+        same(&actual, &expected, "report", limits, &mut floats).map(|()| floats)
+    };
+    let leaf = |text: &str| serde_json::json!({"float": text});
+    assert_eq!(
+        compare(
+            serde_json::json!({"a": [leaf("0.1000001"), "x"], "b": leaf("2500000.5")}),
+            serde_json::json!({"a": [leaf("0.1"), "x"], "b": leaf("2500001.5")}),
+        ),
+        Ok(vec!["report.a[0]".to_string(), "report.b".to_string()])
+    );
+    assert!(compare(leaf("0.10002"), leaf("0.1")).is_err());
+    assert!(compare(leaf("2500000.5"), leaf("2500010.5")).is_err());
+    assert!(compare(leaf("nan"), leaf("nan")).is_err());
+    assert!(compare(leaf("inf"), leaf("inf")).is_err());
+    // A float wrapper with an extra field is not a float.
+    assert!(compare(
+        serde_json::json!({"float": "1.0", "extra": true}),
+        leaf("1.0")
+    )
+    .is_err());
+    assert!(compare(serde_json::json!("1.0"), leaf("1.0")).is_err());
+    // Outside a float leaf the compare is typed and exact.
+    assert!(compare(serde_json::json!({"n": 1}), serde_json::json!({"n": 1.0})).is_err());
+    assert!(compare(serde_json::json!({"n": true}), serde_json::json!({"n": 1})).is_err());
+    assert!(compare(
+        serde_json::json!({"n": 1, "m": 2}),
+        serde_json::json!({"n": 1})
+    )
+    .is_err());
+    assert!(compare(serde_json::json!(["a"]), serde_json::json!(["a", "b"])).is_err());
+    assert_eq!(
+        compare(
+            serde_json::json!({"int": "1"}),
+            serde_json::json!({"int": "1"})
+        ),
+        Ok(Vec::new())
+    );
+    assert!(compare(
+        serde_json::json!({"int": "1"}),
+        serde_json::json!({"int": "2"})
+    )
+    .is_err());
+
+    let report =
+        serde_json::json!({"a": [leaf("1"), {"float": "1", "extra": 1}], "b": {"c": leaf("2")}});
+    assert_eq!(count_floats(&report), 2);
+}
+
+#[test]
+fn an_error_is_found_the_way_python_finds_it() {
+    assert!(mentions_error(&serde_json::json!({"error": "x"})));
+    assert!(mentions_error(&serde_json::json!(["ok", "error"])));
+    assert!(mentions_error(&serde_json::json!("an error text")));
+    assert!(!mentions_error(
+        &serde_json::json!({"errors": [], "inner": {"error": 1}})
+    ));
+    assert!(!mentions_error(
+        &serde_json::json!([{"error": 1}, "errors"])
+    ));
+    assert!(!mentions_error(&serde_json::json!(null)));
+}
+
+/// Issue #349: only the synthetic driver reads the plant; shipped crate code never does.
+#[test]
+fn only_the_synthetic_driver_reads_the_rust_24_plant() {
+    let mut paths = Vec::new();
+    files(&root().join("crates"), &mut paths);
+    let mut readers: Vec<&str> = paths
+        .iter()
+        .filter(|path| path.extension().is_some_and(|kind| kind == "rs"))
+        .filter(|path| {
+            fs::read_to_string(path)
+                .unwrap()
+                .contains("CAREERBREW_RUST24_PLANT")
+        })
+        .map(|path| path.strip_prefix(root()).unwrap().to_str().unwrap())
+        .collect();
+    readers.sort_unstable();
+    assert_eq!(readers, ["crates/reports/src/synthetic.rs"]);
 }
 
 #[test]
@@ -553,11 +860,41 @@ fn rust_13_feed_and_transcripts_match_python() {
 }
 
 #[test]
+fn rust_14_live_health_review_and_notifications_match_python() {
+    parity("rust14");
+}
+
+#[test]
 fn rust_15_workday_records_and_stages_match_python() {
     parity("rust15");
 }
 
 #[test]
+fn rust_16_work_day_execution_matches_python_and_shows_plants() {
+    parity("rust16");
+}
+
+#[test]
 fn rust_18_evidence_promotion_and_ladder_match_python() {
     parity("rust18");
+}
+
+#[test]
+fn rust_20_tutor_notion_and_providers_match_python() {
+    parity("rust20");
+}
+
+#[test]
+fn rust_22_exercise_runner_matches_python_and_shows_the_wrong_class_plant() {
+    parity("rust22");
+}
+
+#[test]
+fn rust_23_routes_judge_and_voice_match_python() {
+    parity("rust23");
+}
+
+#[test]
+fn rust_24_reports_metrics_and_exports_match_python() {
+    parity("rust24");
 }

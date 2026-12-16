@@ -2969,7 +2969,8 @@ decision was `activate`. Fetch the four records with
     Rechecking shutdown every five seconds will prevent a pass after end.
   - **Measurement:** Add real synthetic commands and a supplied sleep to
     `loop-pass`. Run the hosted `migration-measure.yml` for `rust-16` and
-    compare the complete records in `tests/unit/test_rust16_component.py`.
+    compare the complete records in the `rust16` entry of
+    `xtask/tests/component_parity.rs`.
   - **Success:** 100% command and sleep receipts agree, 1 completed pass,
     1 five-second sleep, 0 dispatches after end and 0 child output bytes.
   - **Pivot:** At 1 leaked byte, duplicate pass or mismatch, keep real
@@ -3970,6 +3971,41 @@ The Python oracles stay: the parity run still needs them until `rust-28`.
   count is 604.
 - **Pivot**: 1 assertion without a row, or 1 row that fails on the oracle
   output, keeps its Python module in the tree.
+- **Anchor**: McKeeman (1998),
+  [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+#### Component parity checks in Rust, second batch (#302, 2026-12-16)
+
+`xtask/tests/component_parity.rs` now also owns the component tests of steps
+`rust-14`, `rust-16`, `rust-20`, `rust-22`, `rust-23` and `rust-24`. The data
+file gains 282 value checks and these harness options:
+
+- `mask_ids` hides the two id fields that `rust-14` makes new on each run.
+- `floats` compares the `rust-20` reports leaf by leaf. Only float leaves may
+  differ, by at most 0.00001 absolute or 0.000001 relative, and at least 8
+  leaves must be compared.
+- `float_count` fixes the number of float leaves in the `rust-23` report (8).
+- `ordered` fixes the case order (`rust-22`, `rust-23`).
+- `plants` runs one case again with a planted defect in the Rust component.
+  The answer must differ from the honest one (3 plants in `rust-16`, 1 in
+  `rust-22`).
+
+Two retired tests only started `cargo test` for the tutor component test and
+the voice crate. No row replaces them: the hosted `workspace-rest` part
+already runs both with `cargo test --workspace --exclude careerbrew-xtask`.
+
+- **Hypothesis**: The Rust test keeps every assertion of the six modules, so
+  deleting them loses no check. Tracked Python files fall from 604 to 598.
+- **Measurement**: `git ls-files '*.py' | wc -l`; the hosted `cargo test` run
+  of `component_parity` (21 tests); the count of assert statements per module
+  against the rows and harness steps made from them; each row checked on the
+  real output of both engines before the push.
+- **Success**: 21 of 21 tests pass on hosted CI; 226 of 228 assert statements
+  have a row, a harness step or a Rust unit test, and the other 2 are the
+  `cargo test` starters above; 282 of 282 rows hold on the output of both
+  engines; the 4 plants change their answers; the count is 598.
+- **Pivot**: 1 assertion without a row, or 1 row that fails on either engine,
+  keeps its Python module in the tree.
 - **Anchor**: McKeeman (1998),
   [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 

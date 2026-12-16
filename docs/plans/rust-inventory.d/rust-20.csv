@@ -1,5 +1,4 @@
 tests/oracles/rust20.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-20 differential gate
-tests/unit/test_rust20_component.py,keep-native,rust-00,rust-20 native component and exact numeric differential assertions
 tests/fixtures/rust20-notion-bundle/manifest.json,port,rust-20,Synthetic Notion manifest for idempotence and partial-write controls
 tests/fixtures/rust20-notion-bundle/pages.json,port,rust-20,Synthetic Notion career pages fixture
 tests/fixtures/rust20-notion-bundle/jobs.json,port,rust-20,Synthetic Notion jobs and application stages fixture
