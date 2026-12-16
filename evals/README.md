@@ -70,3 +70,9 @@ own call). Code: `src/careerbrew/judge.py`.
 
 Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `tests/e2e/fake-judge.py`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
+
+From the repo root run `cargo run --locked -p careerbrew-voice --bin fake-judge -- <port-file> <request-log>`
+with fresh scratch paths. The process publishes its loopback port after binding.
+Use synthetic prompts only. Stop the process after the story. The log contains
+the request path, answer or judge kind, and model name. US-66 keeps the current
+fixture until the story runner switches.
