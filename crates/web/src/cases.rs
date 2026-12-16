@@ -155,6 +155,9 @@ pub fn request_bytes(case: &Value, port: u16, token: &str) -> Vec<u8> {
             text(case, "path")
         ),
     };
+    // `raw_headers`: raw header lines (latin-1, line ends included) sent
+    // first, so a case can send a folded or malformed header.
+    head.push_str(&fill(text(case, "raw_headers")));
     let mut has_length = false;
     for pair in case["headers"].as_array().into_iter().flatten() {
         let name = pair[0].as_str().unwrap_or("");
