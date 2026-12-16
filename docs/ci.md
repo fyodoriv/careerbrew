@@ -73,6 +73,24 @@ set uses the same slot. Help and `scripts/check.sh inputs`
 run outside the queue. Without `heavy-run`, both scripts run directly.
 The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
 
+### Isolated native test fixtures (#303)
+
+Use `xtask/tests/support/synthetic_home.rs` in Rust integration tests.
+Each `Home::new()` owns a temporary directory. Its `command` starts
+with an empty environment and adds synthetic paths and test tools.
+Optional helpers copy the example plugin and career reports.
+The test binary answers as agentbrew, a ticket source, a speech engine,
+a notifier or the recorded MCP peer through links inside that home.
+
+- **Hypothesis**: A shared Rust child environment can isolate CLI tests and preserve the behavior of the synthetic deployment, speech, ticket, notifier and MCP helpers. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test synthetic_fixtures` on isolated child homes and synthetic commands comparing bytes, statuses, logs and JSON values after normalizing process IDs, including negative calls and peer crashes.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `tests/unit/conftest.py` and `tests/fixtures/`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## What runs
 
 | Check | Runner | Commands |
@@ -336,6 +354,25 @@ Permissions: workflow-level `actions: read`, `checks: read`, `contents: read`;
 only the `release` job gets `contents: write` so it can push the tag and create
 the release with `GITHUB_TOKEN`. No repository secret is used.
 
+### Offline manual release preview (#303)
+
+Run `cargo run -p careerbrew-xtask --bin manual-release -- <x.y.z>`
+on a clean release branch. It prints the proposed contents of
+`pyproject.toml`, `uv.lock` and `CHANGELOG.md` as a JSON object.
+The preview checks that the existing version fields agree and refuses
+new entries naming a private data path. It writes
+no files and creates no commits or tags. Use the existing release
+workflow for publication.
+
+- **Hypothesis**: A Rust preview can reject invalid manual versions and reproduce the proposed version files and changelog without committing, tagging or publishing. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test manual_release` on temporary histories with invalid versions, main, dirty branches, tagged and untagged changes comparing diagnostics and projected file contents against the script in an isolated checkout.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/release.sh` and `tests/unit/test_version.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Safety rules
 
 Keep every rule when you change a workflow.
@@ -458,6 +495,21 @@ them for many steps at once.
   (`scripts/migration-records.sh steps`), so a new step joins with no workflow
   edit. `tests/unit/test_migration_records.py` checks that the list equals the
   steps with a candidate in `xtask/src/baseline.rs`.
+
+### Native migration records (#303)
+
+From the repository root, `cargo xtask migration records steps` lists registered candidates. Use `matrix "rust-14 rust-15" false` after `records` for a Linux job matrix. The runner command `run <step> <pairs> <absolute-new-directory>` still needs the Python reference.
+
+Use `fetch <run-id>` for a manual measurement run from this repository or `fetch --dir <folder>` for downloaded artifacts. It checks artifact names, file types, schemas and step ids before replacing that artifact’s records in `.metrics/migration/`. A partial artifact removes stale records for its own step and platform.
+
+- **Hypothesis**: Rust can select the same jobs, keep failures visible and import only validated measurement records. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test migration_records` on the current registry, disposable output directories, synthetic artifacts and stubbed GitHub and Cargo processes checking command order, summaries and rejection behavior.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/migration-records.sh` and `tests/unit/test_migration_records.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
 
 ## Read a failed run
 

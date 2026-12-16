@@ -13,6 +13,7 @@ mod exec_map;
 mod hosted_status;
 mod input_key;
 mod inventory;
+mod job_records;
 mod learnings_table;
 mod measure;
 mod metrics;
@@ -211,6 +212,9 @@ fn main() -> ExitCode {
                 }
             };
         }
+    }
+    if args.len() >= 2 && args[0] == "migration" && args[1] == "records" {
+        return job_records::command(&args[2..]);
     }
     if args.len() >= 2 && args[0] == "migration" && args[1] == "baseline" {
         return baseline_command(&args[2..]);
