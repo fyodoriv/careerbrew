@@ -170,8 +170,10 @@ dependencies = [
  "careerbrew-vault",
  "chrono",
  "chrono-tz",
+ "percent-encoding",
  "regex",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -420,6 +422,8 @@ name = "careerbrew-setup"
 version = "0.1.0"
 dependencies = [
  "careerbrew-vault",
+ "crc32fast",
+ "flate2",
  "glob",
  "libc",
  "serde_json",
@@ -585,14 +589,18 @@ dependencies = [
 name = "careerbrew-xtask"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-policy",
  "careerbrew-setup",
  "careerbrew-vault",
  "libc",
+ "regex",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
+ "toml",
  "unicode-normalization",
+ "wait-timeout",
 ]
 
 [[package]]
