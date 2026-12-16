@@ -228,3 +228,18 @@ The hosted `repo_controls` integration test checks the installation instructions
 
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `tests/unit/test_{install_prompt,ownership_docs,checkup_command,grind_command,no_conflict_markers,setup_story_health_check,hosted_ci}.py`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
+
+### Setup and command test retirement (#303, 2026-12-16)
+
+- **Hypothesis**. The Rust suite can replace five test modules at `b9ad611b0`
+  and reduce tracked Python files from 614 to 609.
+- **Measurement**. Run `heavy-run cargo test -p careerbrew-xtask --test repo_controls -- ownership_and_plugin_source checkup_filing grind_ownership setup_health fresh_worktree`
+  and `git ls-files '*.py' | wc -l`. Use the tracked instructions, the
+  large and missing health lines, and disposable web projects with and
+  without dependencies. Compare every clause, ordering rule, exit predicate,
+  timeout and diagnostic from the source tests without normalizing output.
+- **Success**. Preserve 100% of the 44 parameterized cases and reject all
+  missing health lines and missing dependencies.
+- **Pivot**. Keep each Python module with one or more unmatched cases.
+- **Anchor**. [Munafò et al., 2017](https://doi.org/10.1038/s41562-016-0021)
+  on registering tests before measuring outcomes.
