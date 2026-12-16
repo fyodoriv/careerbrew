@@ -16,6 +16,7 @@ mod measure;
 mod noise_floor;
 mod normalize;
 mod observer_probe;
+mod repository_checks;
 mod resources;
 mod rust05;
 mod rust06;
@@ -98,6 +99,12 @@ fn main() -> ExitCode {
     }
     if args.first().is_some_and(|a| a == "browser-test-receipts") {
         return browser_test_receipts::command(&args[1..]);
+    }
+    if args == ["check-xtask-sources"] {
+        return repository_checks::ignored();
+    }
+    if args.first().is_some_and(|a| a == "policy-no-io") {
+        return repository_checks::policy(&args[1..]);
     }
     if args.first().is_some_and(|a| a == "check-docs") {
         return check_docs_command(&args[1..]);
@@ -386,6 +393,7 @@ fn main() -> ExitCode {
     eprintln!("       cargo xtask learnings-table [--repo <dir>] [--check]");
     eprintln!("       cargo xtask migration inventory --check");
     eprintln!("       cargo xtask migration inventory --embedded-check");
+    eprintln!("       cargo xtask check-xtask-sources | policy-no-io [<crate-dir>]");
     eprintln!("       cargo xtask migration inventory --sites-check");
     eprintln!("       cargo xtask migration inventory --sites-list");
     eprintln!("       cargo xtask migration inventory --exec-check <trace-file> --root <dir>");
