@@ -132,3 +132,11 @@ with a synthetic gitleaks rule. No public remote or live key is needed.
 - **Pivot**. One missing rejection, leaked marker or lost case keeps the
   corresponding Python test module.
 - **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+`xtask/tests/push_context.rs` checks the reference and native verifiers.
+`xtask/tests/hook_checks.rs` exercises the wrapper, the installed hook
+when Lefthook is available, and Gitleaks with both stock and synthetic
+rules. Each test owns its checkout, local remote and scan logs until
+the temporary directory drops. No network remote is used. The installed
+hook still calls the Python verifier. The base advanced to `d789234ac`,
+so removing the three test modules takes 584 Python files to 581.

@@ -4693,6 +4693,14 @@ Observed on a 15-run warm median (stub binary, `careerbrew actions`):
   replacement; 0 lost negative controls; clean install, doctor, fast, full and
   eval gates pass without Python.
 
+#### Push hook tests (#303, 2026-12-16)
+
+The [push safety controls](migrate-to-public-history.md#push-safety-test-retirement-303-2026-12-16)
+now run in Rust. Three entries in the historical rust-27a list below
+(`test_pre_push_root_guard.py`, `test_pre_push_secret_range.py` and
+`test_push_context.py`) retired. The live inventory tracks the two
+existing native integration suites.
+
 #### Gate cache controls (#303, 2026-12-16)
 
 - **Hypothesis**. Rust can cover all ten external runner and Git identity
