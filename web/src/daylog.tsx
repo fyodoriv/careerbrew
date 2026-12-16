@@ -536,6 +536,12 @@ function settingGroups<T extends { key: string }>(rows: readonly T[]): [string, 
   return [...out].filter(([, items]) => items.length);
 }
 
+// A list that holds a mapping (a `work_steps` step with scheduling fields) shows as JSON, so it reads and saves as typed (#860); plain lists stay comma-separated.
+function settingText(value: unknown): string {
+  if (!Array.isArray(value)) return String(value);
+  return value.some((v) => typeof v === "object" && v !== null) ? JSON.stringify(value) : value.join(",");
+}
+
 export function SettingsEditor() {
   const q = useData(api.config);
   const [rows, setRows] = useState<DayLogSettings | null>(null);
@@ -564,11 +570,11 @@ export function SettingsEditor() {
             <td><code>{s.key}</code><div className="muted small">{s.help}</div></td>
             <td>{edit?.key === s.key
               ? <input aria-label={`New value for ${s.key}`} value={edit.value} onChange={(e) => setEdit({ key: s.key, value: e.target.value })} onKeyDown={(e) => e.key === "Enter" && save()} />
-              : String(Array.isArray(s.value) ? s.value.join(",") : s.value)}</td>
+              : settingText(s.value)}</td>
             <td className="muted small">{s.source}</td>
             <td>{edit?.key === s.key
               ? <button type="button" disabled={act.busy} onClick={save}>Save</button>
-              : <button type="button" className="secondary" onClick={() => setEdit({ key: s.key, value: String(Array.isArray(s.value) ? s.value.join(",") : s.value ?? "") })}>Change</button>}</td>
+              : <button type="button" className="secondary" onClick={() => setEdit({ key: s.key, value: settingText(s.value ?? "") })}>Change</button>}</td>
           </tr>
         ))}</tbody>
       </DataTable>
