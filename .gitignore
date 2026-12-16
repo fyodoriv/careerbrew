@@ -195,6 +195,8 @@ __pycache__/
 /xtask/src/bin/*
 !/xtask/src/bin/store_supervisor_fixture.rs
 !/xtask/src/bin/resource_fixture.rs
+!/xtask/src/bin/check-artifact-preflight.rs
+!/xtask/src/bin/wait-for-apt.rs
 !/xtask/src/resources.rs
 !/xtask/src/rust05.rs
 !/xtask/src/rust06.rs
@@ -256,6 +258,7 @@ __pycache__/
 !/xtask/tests/check_docs.rs
 !/xtask/tests/browser_test_receipts.rs
 !/xtask/tests/learnings_table.rs
+!/xtask/tests/install_checks.rs
 !/xtask/tests/native_dispatch.rs
 !/xtask/tests/fixtures/
 /xtask/tests/fixtures/*

@@ -651,3 +651,10 @@ Linux parts remain. The old macOS smoke and its summary no longer run.
 
 Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `scripts/wait-for-apt.py` and `scripts/check-artifact-preflight.py`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
+
+Run `cargo run --locked -p careerbrew-xtask --bin check-artifact-preflight`
+at the repo root to check the optional isolated parser installation.
+The check reads manifests and probes tool versions without importing packages.
+`cargo run --locked -p careerbrew-xtask --bin wait-for-apt` waits on the
+Linux apt lists lock. Bound the binary with the existing 120-second timeout
+when integrating it. The doctor and hosted workflows still use the scripts.
