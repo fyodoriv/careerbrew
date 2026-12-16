@@ -22,7 +22,7 @@ runner (issue #880, owner decision 2026-12-13): the account has 5 macOS slots
 for all its repos, a macOS minute counts 10 times, and on 2026-12-13 about 300
 runs queued for hours behind them.
 [`macos-nightly.yml`](../.github/workflows/macos-nightly.yml) runs the full
-four-part macOS matrix, including Darwin resource accounting, at 04:23 UTC and
+five-part macOS matrix, including Darwin resource accounting, at 04:23 UTC and
 on demand. Its summary, `nightly (macos-15)`, is never a required check. For a
 change to macOS-specific behavior, run it on the branch before the merge:
 `gh workflow run macos-nightly.yml --ref <branch>`.
@@ -62,30 +62,30 @@ The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
 | Check | Runner | Commands |
 |---|---|---|
 | `local-gate` | `ubuntu-24.04` | checks the selected Linux jobs and PR readiness |
-| `nightly (macos-15)` | `ubuntu-24.04` | in `macos-nightly.yml` only: aggregates the four macOS parts; never required |
+| `nightly (macos-15)` | `ubuntu-24.04` | in `macos-nightly.yml` only: aggregates the five macOS parts; never required |
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
 | `release-on-need` | `ubuntu-24.04` | after a green `CI` or `public-readiness` run on `main` (or manual dispatch): tags `vX.Y.Z` and publishes a GitHub Release when a `feat`/`fix`/`perf`/breaking commit landed since the last `v*` tag (see "Automatic releases") |
 
 ## Parallel parts
 
-Full macOS runs use the following four parallel parts
-([`gate-part.yml`](../.github/workflows/gate-part.yml), called by `ci.yml`).
-Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
-`CHECK_STEPS`, the list of gate steps it runs:
+Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).
+Each part runs `scripts/setup.sh`, then `scripts/check.sh` with `CHECK_STEPS`.
+The nightly macOS gate uses five parts to fit the account's five macOS slots.
 
-| Part | `CHECK_STEPS` | Usual time (macOS) |
+| Part | Steps | Rust tests |
 |---|---|---|
-| `checks` | `docs`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | about 10 min |
-| `native` | `exercises` and the five Rust steps | about 10 min |
-| `e2e-1` | `e2e` with `E2E_SHARD=1/2` | about 13 min |
-| `e2e-2` | `e2e` with `E2E_SHARD=2/2` | about 9 min |
+| `checks` | `docs`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
+| `native` | `exercises` and the five Rust steps | macOS runs `xtask` and `new-user`. Linux runs `workspace-rest`. |
+| `native-2` (macOS only) | `rust-test` | `workspace-rest` |
+| `xtask` and `new-user` (Linux only) | `rust-test` | One group per job |
+| `e2e-1` and `e2e-2` | `e2e` with `E2E_SHARD=1/2` and `2/2` respectively | None |
 
-Linux splits the native part across three jobs. One runs the xtask package.
-The other two run the remaining workspace packages with complementary Rust
-test-name filters. One selects `new_user`, and the other skips that same string.
-Those setup tests took 12m 03s in run `48985509022`. Every group builds the
-companion binaries its integration tests call. The local full gate runs
-`cargo test --all`.
+Both systems run the same three Rust groups. The `xtask` group runs the
+`careerbrew-xtask` package, including Darwin resource tests on macOS.
+The other two exclude that package. The `new-user` group selects tests whose
+names contain `new_user`. The `workspace-rest` group skips that same string.
+Each group builds the companion binaries its integration tests call.
+Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
 
 - `web-types` runs `npm run typecheck` in `web/`. It checks the app, Vite config,
   and Playwright specs and helpers in `e2e/`, `visual/`, and `issue373/`.

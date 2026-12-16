@@ -150,15 +150,14 @@ def test_the_parts_run_every_gate_step_exactly_once(os_name):
     expected = [s for s in steps if s != "evals"]
     seen: list[str] = []
     parts = _parts(os_name)
-    groups = [part.get("rust_group") for part in parts if "rust-test" in part["steps"].split()]
-    assert groups == (["workspace-rest", "new-user", "xtask"] if os_name == "linux" else [None])
     for part in parts:
         names = part["steps"].split()
         if "e2e" in names:
             assert names == ["e2e"], "an e2e part runs only e2e, or its other steps would run once per shard"
             continue  # e2e runs in every e2e shard; the shards split its story files
-        if part.get("rust_group") in {"new-user", "xtask"}:
-            names.remove("rust-test")
+        # The Rust selection test checks the extra parts, which run only rust-test.
+        if names == ["rust-test"] and part["name"] != "native":
+            continue
         seen += names
     seen += ["e2e"]
     assert sorted(seen) == sorted(set(seen)), "a step runs in two parts"
@@ -226,6 +225,29 @@ def _check(root: Path, steps: str, *args: str) -> subprocess.CompletedProcess[st
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k != "CHECK_EVALS"}
     env.update({"CHECK_STEPS": steps, "NO_CACHE": "1", "CHECK_OFFLINE": "1", "PATH": "/usr/bin:/bin"})
     return subprocess.run(["bash", "scripts/check.sh", *args], cwd=root, env=env, capture_output=True, text=True, timeout=60, check=False)
+
+
+@pytest.mark.parametrize("os_name", ["linux", "macos"])
+def test_parallel_rust_parts_run_each_cargo_selection_once(tmp_path, os_name):
+    path, job = PART_JOBS[os_name]
+    inputs = yaml.safe_load(path.read_text())["jobs"][job]["with"]
+    assert inputs["rust_group"] == "${{ matrix.part.rust_group || '' }}"
+    root = _check_repo(tmp_path)
+    (root / "Cargo.toml").touch()
+    cargo = root / "cargo"
+    cargo.write_text('#!/bin/sh\n[ "$1" != test ] || echo "$*" >> ran\n')
+    cargo.chmod(0o755)
+    env = dict(os.environ, PATH=f"{root}:/usr/bin:/bin", CHECK_STEPS="rust-test", CHECK_EVALS="0")
+    parts = [part for part in _parts(os_name) if "rust-test" in part["steps"].split()]
+    assert len(parts) == (3 if os_name == "linux" else 2)
+    for part in parts:
+        env["RUST_TEST_GROUP"] = part["rust_group"]
+        subprocess.run(["bash", "scripts/check.sh"], cwd=root, env=env, check=True, timeout=60)
+    assert sorted((root / "ran").read_text().splitlines()) == [
+        "test --workspace --exclude careerbrew-xtask -- --skip new_user",
+        "test --workspace --exclude careerbrew-xtask -- new_user",
+        "test -p careerbrew-xtask",
+    ]
 
 
 def test_check_steps_runs_only_the_named_steps(tmp_path):
