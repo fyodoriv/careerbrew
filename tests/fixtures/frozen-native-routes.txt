@@ -242,6 +242,8 @@ work.promise.scan
 work.promise.stats
 work.promise.step
 work.promo
+work.proofs.import
+work.proofs.save
 work.review-ask
 work.session.ask
 work.session.end

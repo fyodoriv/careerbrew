@@ -155,8 +155,8 @@ work.promo native
 work.gaps native
 work.plan native
 work.linkedin native
-work.proofs.save python
-work.proofs.import python
+work.proofs.save native
+work.proofs.import native
 work.proofs.list python
 work.proofs.view python
 work.proofs.correct python
