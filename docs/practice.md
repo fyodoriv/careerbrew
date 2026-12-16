@@ -197,3 +197,14 @@ discard the unfinished question. Voice setup should identify the missing part.
 Run `scripts/check.sh` on hosted CI. Expect zero wrong days or setup hints,
 zero attempts from quits and one shared skill name. Revisit the prompt and
 display logic if any case fails. See US-05, US-17 and US-39.
+
+### Native source checks (#303)
+
+- **Hypothesis**: The Rust source checker will preserve missing citation errors, company loop validation and date warnings in source order. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test check_sources` on public base knowledge and synthetic fixtures including optional data, stale dates, missing files, unknown references and incomplete interview steps.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check-sources.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
