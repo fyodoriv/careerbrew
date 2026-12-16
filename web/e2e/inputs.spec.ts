@@ -680,6 +680,8 @@ test("Actions: generated fields of every kind reach the command: text, list, num
 
   // whole number and flag
   let form = await pick("cards.next");
+  await expect(form.getByLabel("count", { exact: true })).toHaveAttribute("step", "1");
+  await expect(form.getByLabel("count", { exact: true })).not.toHaveAttribute("inputmode", "decimal");
   await form.getByLabel("count", { exact: true }).fill("2");
   await form.getByLabel("json", { exact: true }).check();
   let r = await run(form);
@@ -697,6 +699,8 @@ test("Actions: generated fields of every kind reach the command: text, list, num
 
   // number and choice
   form = await pick("work.task");
+  await expect(form.getByLabel("hours", { exact: true })).toHaveAttribute("step", "any");
+  await expect(form.getByLabel("hours", { exact: true })).toHaveAttribute("inputmode", "decimal");
   await form.getByLabel("title", { exact: true }).fill("Size the e2e work");
   await form.getByLabel("hours", { exact: true }).fill("2.5");
   await form.getByLabel("source", { exact: true }).selectOption("agent");

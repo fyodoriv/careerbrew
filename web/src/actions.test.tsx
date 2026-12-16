@@ -70,4 +70,48 @@ describe("Actions view", () => {
     expect(screen.getByLabelText(/I understand/)).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
   });
+
+  it("accepts decimals such as 1.5 in number fields while int fields still refuse them (#844)", async () => {
+    const numberCatalog = {
+      actions: [
+        { name: "work.done", command: "careerbrew work done", help: "mark a task done with actual hours", ui: true, terminal_only: null, confirm: null,
+          args: [{ name: "id", flag: null, kind: "text", choices: null, required: true, many: false, help: "", default: null }, { name: "hours", flag: null, kind: "number", choices: null, required: true, many: false, help: "", default: null }] },
+        { name: "cards.next", command: "careerbrew cards next", help: "show due cards", ui: true, terminal_only: null, confirm: null,
+          args: [{ name: "count", flag: "--count", kind: "int", choices: null, required: false, many: false, help: "", default: null }] },
+      ],
+    };
+    const posts: { url: string; body: string }[] = [];
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === "POST") posts.push({ url: String(url), body: String(init.body) });
+      const out = init?.method === "POST" ? { action: "work.done", argv: ["careerbrew", "work", "done", "task-1", "1.5"], exit: 0, output: "logged 1.5h" } : numberCatalog;
+      return Promise.resolve(new Response(JSON.stringify(out), { status: 200 }));
+    }));
+    render(<ActionsView />);
+    fireEvent.click(await screen.findByRole("button", { name: "work.done" }));
+    const form = screen.getByRole("form", { name: "Run work.done" });
+    const hours = screen.getByLabelText("hours") as HTMLInputElement;
+    expect(hours).toHaveAttribute("type", "number");
+    expect(hours).toHaveAttribute("step", "any");
+    expect(hours).toHaveAttribute("inputmode", "decimal");
+    fireEvent.change(screen.getByLabelText("id"), { target: { value: "task-1" } });
+    fireEvent.change(hours, { target: { value: "1.5" } });
+    expect(hours.validity.stepMismatch).toBe(false);
+    expect(form.checkValidity()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(await screen.findByText("logged 1.5h")).toBeInTheDocument();
+    expect(posts).toHaveLength(1);
+    expect(posts[0].url).toBe("/api/actions/work.done");
+    expect(JSON.parse(posts[0].body)).toEqual({ values: { id: "task-1", hours: "1.5" }, confirm: false });
+
+    fireEvent.click(screen.getByRole("button", { name: "cards.next" }));
+    const intForm = screen.getByRole("form", { name: "Run cards.next" });
+    const count = screen.getByLabelText("count") as HTMLInputElement;
+    expect(count).toHaveAttribute("type", "number");
+    expect(count).toHaveAttribute("step", "1");
+    expect(count).not.toHaveAttribute("inputmode", "decimal");
+    count.value = "1.5";
+    expect(count.validity.stepMismatch).toBe(true);
+    expect(count.checkValidity()).toBe(false);
+    expect(intForm.checkValidity()).toBe(false);
+  });
 });
