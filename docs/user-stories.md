@@ -813,6 +813,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a different goal, when I save it, then the old goal's blocks are gone.
   - Given several upcoming goals, when I change any of them, then the nearest goal still ahead drives the schedule, and the next takes over when its date passes.
   - Given a dated current goal, when I (or the switch-strategy skill) set a goal dated after it, then the new goal joins the queue behind it and the output names the goal that stays current; a goal dated before it replaces it, and the output names the goal it replaced (issue #828).
+  - Given a goal I renamed, when I add a new goal with its old title, then both goals save: the renamed goal keeps its id and the new one gets a free id such as `learn-graphs-2`. Only two goals with the same title are refused (issue #859, test: `test_issue_859.py`).
 - **Metric**: `goal_replan_seconds`. **Target**: < 1 s.
 - **Skill**: `skills/careerbrew-teacher`
 - **Web views**: Goals

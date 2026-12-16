@@ -112,6 +112,90 @@ def test_the_nightly_macos_workflow_never_runs_on_a_pull_request_or_push():
     assert workflow["concurrency"]["cancel-in-progress"] is True
 
 
+# The account's repos share 5 macOS slots (issue #1030). Each repo starts its
+# scheduled macOS runs in its own UTC hour: agentbrew 05, careerbrew 07, dotfiles 09.
+MACOS_START_HOUR = 7
+MACOS_MAX_SLOTS = 2
+
+
+def macos_jobs(workflow: dict) -> list[str]:
+    """Jobs that may take a macOS slot: a named macOS runner, or a runner from a matrix built at run time."""
+    found = []
+    for name, job in workflow["jobs"].items():
+        named = _strings({k: v for k, v in job.items() if k in ("runs-on", "strategy", "with")})
+        dynamic = isinstance(job.get("strategy", {}).get("matrix"), str) and "matrix." in str(job.get("runs-on", ""))
+        if dynamic or any("macos" in s.lower() for s in named):
+            found.append(name)
+    return found
+
+
+def macos_slot_problems(workflow: dict) -> list[str]:
+    """Why a workflow with a macOS job could crowd the 5 shared slots; empty when it cannot."""
+    jobs = macos_jobs(workflow)
+    if not jobs:
+        return []
+    problems = []
+    concurrency = workflow.get("concurrency") or {}
+    group = str(concurrency.get("group", ""))
+    if concurrency.get("cancel-in-progress") is not True or "github.ref" not in group or "run_id" in group:
+        problems.append("concurrency: a newer run of the same ref must cancel the older one")
+    on = workflow.get(True, workflow.get("on")) or {}
+    for entry in (on.get("schedule") or []) if isinstance(on, dict) else []:
+        minute, hour = entry["cron"].split()[:2]
+        if hour != str(MACOS_START_HOUR) or not minute.isdigit() or int(minute) % 2 == 0:
+            problems.append(f"schedule {entry['cron']!r}: start at an odd minute of {MACOS_START_HOUR:02d}:xx UTC")
+    for name in jobs:
+        strategy = workflow["jobs"][name].get("strategy")
+        if strategy is None:
+            continue
+        limit = strategy.get("max-parallel")
+        bounded = (isinstance(limit, int) and limit <= MACOS_MAX_SLOTS) or bool(isinstance(limit, str) and re.fullmatch(rf"\$\{{\{{ inputs\.\w+ && {MACOS_MAX_SLOTS} \|\| \d+ \}}\}}", limit))
+        if not bounded:
+            problems.append(f"{name}: max-parallel must keep one run at {MACOS_MAX_SLOTS} macOS slots or fewer")
+    return problems
+
+
+def test_every_macos_workflow_stays_inside_its_share_of_the_slots():
+    seen = []
+    for path in sorted(WORKFLOW.parent.glob("*.y*ml")):
+        workflow = yaml.safe_load(path.read_text())
+        if macos_jobs(workflow):
+            seen.append(path.name)
+        assert macos_slot_problems(workflow) == [], path.name
+    assert {"macos-nightly.yml", "noise-floor.yml", "migration-measure.yml"} <= set(seen)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "on: workflow_dispatch\njobs:\n  a:\n    runs-on: macos-15\n",
+        "on: workflow_dispatch\nconcurrency:\n  group: x-${{ github.run_id }}\n  cancel-in-progress: true\njobs:\n  a:\n    runs-on: macos-15\n",
+        "on: workflow_dispatch\nconcurrency:\n  group: x-${{ github.ref }}-${{ github.run_id }}\n  cancel-in-progress: true\njobs:\n  a:\n    runs-on: macos-15\n",
+        "on:\n  schedule:\n    - cron: '0 7 * * *'\nconcurrency:\n  group: x-${{ github.ref }}\n  cancel-in-progress: true\njobs:\n  a:\n    runs-on: macos-15\n",
+        "on:\n  schedule:\n    - cron: '23 4 * * *'\nconcurrency:\n  group: x-${{ github.ref }}\n  cancel-in-progress: true\njobs:\n  a:\n    runs-on: macos-15\n",
+        "on: workflow_dispatch\nconcurrency:\n  group: x-${{ github.ref }}\n  cancel-in-progress: true\njobs:\n  a:\n    strategy:\n      matrix:\n        os: [macos-15]\n    runs-on: ${{ matrix.os }}\n",
+        "on: workflow_dispatch\nconcurrency:\n  group: x-${{ github.ref }}\n  cancel-in-progress: true\njobs:\n  a:\n    strategy:\n      max-parallel: 3\n      matrix: ${{ fromJSON(needs.p.outputs.m) }}\n    runs-on: ${{ matrix.os }}\n",
+    ],
+)
+def test_the_slot_check_catches_each_way_to_crowd_the_macos_slots(text):
+    assert len(macos_slot_problems(yaml.safe_load(text))) == 1
+
+
+def test_the_slot_check_accepts_a_bounded_run_and_ignores_linux():
+    bounded = (
+        "on:\n  schedule:\n    - cron: '23 7 * * *'\n  workflow_dispatch:\nconcurrency:\n  group: x-${{ github.ref }}\n  cancel-in-progress: true\n"
+        "jobs:\n  a:\n    strategy:\n      max-parallel: ${{ inputs.macos && 2 || 256 }}\n      matrix:\n        os: [ubuntu-24.04, macos-15]\n    runs-on: ${{ matrix.os }}\n"
+    )
+    linux = "on:\n  schedule:\n    - cron: '0 4 * * *'\njobs:\n  a:\n    runs-on: ubuntu-24.04\n"
+    assert macos_slot_problems(yaml.safe_load(bounded)) == []
+    assert macos_slot_problems(yaml.safe_load(linux)) == []
+
+
+def test_a_release_run_queues_and_is_never_cancelled_halfway():
+    release = yaml.safe_load((WORKFLOW.parent / "release-on-need.yml").read_text())
+    assert release["concurrency"]["cancel-in-progress"] is False
+
+
 def test_pr_jobs_use_linux_only_and_cancel_superseded_runs():
     for path in WORKFLOW.parent.glob("*.y*ml"):
         workflow = yaml.safe_load(path.read_text())

@@ -36,6 +36,8 @@ jobs:
     name: measure (${{ matrix.os }})
     strategy:
       fail-fast: false
+      # At most 2 of the account's 5 macOS slots (issue #1030).
+      max-parallel: 2
       matrix:
         os: [ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.os }}

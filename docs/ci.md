@@ -22,13 +22,37 @@ runner (issue #880, owner decision 2026-12-13): the account has 5 macOS slots
 for all its repos, a macOS minute counts 10 times, and on 2026-12-13 about 300
 runs queued for hours behind them.
 [`macos-nightly.yml`](../.github/workflows/macos-nightly.yml) runs the full
-five-part macOS matrix, including Darwin resource accounting, at 04:23 UTC and
+five-part macOS matrix, including Darwin resource accounting, at 07:23 UTC and
 on demand. Its summary, `nightly (macos-15)`, is never a required check. For a
 change to macOS-specific behavior, run it on the branch before the merge:
 `gh workflow run macos-nightly.yml --ref <branch>`.
 `tests/unit/test_gate_parts.py` fails when a workflow with a `pull_request`,
 `push` or `merge_group` trigger names a macOS runner anywhere: `runs-on`, a
 matrix, the `with` inputs of a called workflow, or a remote reusable workflow.
+
+**Stay inside the shared macOS slots.** GitHub Free runs at most 5 macOS jobs
+at once for the whole account (GitHub Support, 2026-12-16; [job concurrency
+limits](https://docs.github.com/en/actions/reference/limits#job-concurrency-limits-for-github-hosted-runners)).
+agentbrew, dotfiles and careerbrew share them, and the owner pays for no
+larger runners (issue #1030). So every workflow with a macOS job
+(`macos-nightly.yml`, `noise-floor.yml`, `migration-measure.yml`) follows
+three rules:
+
+- A newer run of the same ref cancels the older one: the concurrency group is
+  keyed by `github.ref` with `cancel-in-progress: true`. A release job never
+  cancels halfway: `release-on-need.yml` queues (`cancel-in-progress: false`).
+- One run takes at most 2 of the 5 slots: the matrix sets `max-parallel: 2`.
+  `migration-measure.yml` sets 2 only when its `macos` input is on, so a
+  Linux-only run keeps its full width.
+- A scheduled macOS run starts in the repo's own UTC hour at an odd minute:
+  agentbrew 05:xx, careerbrew 07:xx, dotfiles 09:xx.
+
+`test_every_macos_workflow_stays_inside_its_share_of_the_slots` in
+`tests/unit/test_gate_parts.py` checks all three. It also counts a job whose
+runner comes from a matrix built at run time. The nightly with 2 slots takes
+about 90 minutes instead of 75; it is never a required check. Every macOS
+job left tests macOS behavior: the nightly is the hosted copy of the owner's
+macOS gate, and the two measurement workflows record per-OS numbers.
 A new PR push cancels the previous run for that PR number. Changing draft
 status does not repeat checks. Manual runs cannot cancel PR checks.
 
@@ -498,6 +522,29 @@ Other actions are `--tree-hash`, `--release-tree-id`, `--list-binaries` and `--w
 
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/public-readiness.sh` and `tests/unit/test_public_readiness.py`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
+
+### Native release tree checks (#303)
+
+- **Hypothesis**: Rust can report the same binary inventory, secret scan, project link and dangling link findings as the public readiness script. The metric is agreement on the four machine results, with no automatic approval of the manual binary review.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test release_tree` compares status, counts and notes with S7, S11, S13 and S21 on synthetic Git commits. Include changed hashes, unknown provenance, malformed rows, embedded metadata, broken compression, scan errors, symlinks and excluded files.
+- **Success**: 100% agreement on the registered cases and 0 lost negative controls, exposed scanner output or automatic signatures.
+- **Pivot**: 1 mismatch, disclosure or missed defect blocks the switch. Keep the hosted script and revise the checker.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline d758b421251fce030087cd76cc736e8ba22d3cf0 uses `scripts/public-readiness.py`. Compare only the four machine results. A clean inventory stays unsigned. The hosted migration batch measures CPU and RSS.
+
+Run `cargo run --locked -p careerbrew-xtask --bin release-tree -- --released --audit`
+from a release checkout. Add `--tree <commit>` to check another commit.
+Omit `--released` for a source commit with files to exclude.
+
+The JSON maps each check to its status, count and note. S7 checks
+binary provenance, hashes and PNG or WAV contents. S11 runs gitleaks
+against the selected blobs in a temporary folder. It scans a symlink's
+text without following the link. S13 counts files that mention project
+issue or pull request links. S21 counts files with references to omitted
+paths. Exit 1 means a finding or a failed check. Exit 2 means the request
+or tree could not be read. Exit 0 covers only these machine checks.
+Manual review stays unsigned, and the hosted gate still runs the script.
 
 ## What the hosted gate cannot check
 

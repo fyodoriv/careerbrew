@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate } from "./daylog";
+import { DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate, SettingsEditor } from "./daylog";
 import { useDayLog } from "./useDayLog";
 import { clearCache } from "./cache";
 
@@ -563,5 +563,29 @@ describe("Slack setup for the PM update (issue #375)", () => {
     expect(button).toBeEnabled();
     expect(screen.queryByRole("button", { name: /Sent to/ })).toBeNull();
     expect(posts).toHaveLength(1);
+  });
+});
+
+describe("Settings list values (#860)", () => {
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); clearCache(); });
+
+  it("shows a work_steps list with a mapping as JSON and pre-fills valid JSON", async () => {
+    clearCache();
+    const steps = ["standup", { step: "triage", cycle: 30 }];
+    const settings = [
+      { key: "work_steps", value: steps, source: "config", default: [], help: "your own /work steps" },
+      { key: "work_days", value: ["mon", "tue"], source: "default", default: ["mon", "tue"], help: "work weekdays" },
+    ];
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify({ settings }), { status: 200 }))));
+    render(<SettingsEditor />);
+    const row = (await screen.findByText("work_steps")).closest("tr")!;
+    const shown = row.querySelectorAll("td")[1].textContent ?? "";
+    expect(shown).not.toContain("[object Object]");
+    expect(JSON.parse(shown)).toEqual(steps);
+    const plain = screen.getByText("work_days").closest("tr")!;
+    expect(plain.querySelectorAll("td")[1]).toHaveTextContent(/^mon,tue$/);
+    fireEvent.click(within(row).getByRole("button", { name: "Change" }));
+    const input = screen.getByLabelText("New value for work_steps") as HTMLInputElement;
+    expect(JSON.parse(input.value)).toEqual(steps);
   });
 });
