@@ -214,9 +214,11 @@ work.priority.remove
 work.priority.set
 work.priority.show
 work.project.absorb
+work.project.activate
 work.project.add
 work.project.archive
 work.project.check
+work.project.deactivate
 work.project.explain
 work.project.gate
 work.project.import
