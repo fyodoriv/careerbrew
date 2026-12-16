@@ -176,3 +176,26 @@ describe("sign-in across restarts (issue #141)", () => {
     }
   });
 });
+
+describe("live refresh that stops answering (issue #842)", () => {
+  it("shows one page notice after three failed polls and clears it on the next success", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let down = true;
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      if (String(url).endsWith("/api/changes")) {
+        return down ? Promise.reject(new Error("offline")) : Promise.resolve(new Response(JSON.stringify({ version: "a" }), { status: 200 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify({ error: "synthetic" }), { status: 500 }));
+    }));
+    window.location.hash = "#/today";
+    render(<App />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
+    expect(screen.queryByText(/Live refresh stopped/)).toBeNull();  // two failures: maybe a restart
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(await screen.findByText("Live refresh stopped: careerbrew is not answering. No update since this page opened.")).toBeInTheDocument();
+    down = false;
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(screen.queryByText(/Live refresh stopped/)).toBeNull();
+    vi.useRealTimers();
+  });
+});
