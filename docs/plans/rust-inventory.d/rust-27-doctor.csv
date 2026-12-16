@@ -1,0 +1,2 @@
+xtask/src/bin/offline-doctor.rs,keep-native,rust-00,Offline compiler and dependency checks
+xtask/tests/offline_doctor.rs,keep-native,rust-00,Synthetic toolchain and metadata checks

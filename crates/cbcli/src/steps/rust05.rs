@@ -514,6 +514,14 @@ fn set_plan(settings: &Canon, key: &str, raw: &str) -> Option<SetPlan> {
     Some(SetPlan::Write(value, written))
 }
 
+/// Team defaults use the same validators as explicit settings.
+pub(super) fn valid_default(key: &str, raw: &str) -> bool {
+    matches!(
+        set_plan(&Canon::Map(vec![]), key, raw),
+        Some(SetPlan::Write(..))
+    )
+}
+
 /// The settings.yaml text for a written map, in `settings_yaml`'s subset.
 fn written_yaml(written: &Canon) -> Option<String> {
     let Canon::Map(items) = written else {

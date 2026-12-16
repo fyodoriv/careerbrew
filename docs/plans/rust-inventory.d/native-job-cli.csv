@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/rust19ops.rs,keep-native,rust-00,Native cached pay bands and career-ops checkout checks
+crates/cbcli/tests/step_rust19ops.rs,keep-native,rust-00,Synthetic career-ops CLI parity and machine guard controls

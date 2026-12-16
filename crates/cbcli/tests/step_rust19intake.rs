@@ -1,0 +1,58 @@
+mod common;
+use common::*;
+use std::fs;
+
+const CLAIM: &str = r#"{"claim":"Built a test suite!", "project":"Sample","date":"2026-11-19","status":"merged","role":"led","verdict":"pass","round":2}"#;
+const LINK: &str = r#"{"claim":"Published a demo","url":"https://EXAMPLE.com/demo/#demo","fetched_at":"2026-11-20T08:45:01Z"}"#;
+
+#[test]
+fn route302_new_proofs() {
+    strict("2026-11-20T09:00:00+00:00");
+    for files in [
+        &[
+            (".plaintext", ""),
+            (
+                "work/proofs/records.jsonl",
+                "{\"id\":\"p0000000000\",\"claim\":\"Older\",\"sources\":[]}\n",
+            ),
+        ][..],
+        &[],
+    ] {
+        let h = prepare_setup(&Setup {
+            id: "intake",
+            cli: &[],
+            files,
+        });
+        let dir = h._dir.path().join("cache");
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("b.jsonl"), format!("\n{LINK}\n")).unwrap();
+        fs::write(dir.join("a.jsonl"), format!("{CLAIM}\n")).unwrap();
+        let file = h._dir.path().join("save.json");
+        fs::write(&file, format!(r#"{{"proofs":[{CLAIM},{LINK}]}}"#)).unwrap();
+        let mut save = vec!["work", "proofs", "save", "--file", file.to_str().unwrap()];
+        let mut import = vec!["work", "proofs", "import", dir.to_str().unwrap()];
+        for args in [&mut save, &mut import] {
+            assert_same(&h, args, true, "proof summary");
+            args.push("--json");
+            assert_same(
+                &h,
+                args,
+                true,
+                if args[2] == "save" {
+                    "work.proofs.save"
+                } else {
+                    "work.proofs.import"
+                },
+            );
+        }
+        // A later row may need Python. The first one must not be written twice.
+        fs::write(&file, format!("[{CLAIM},{CLAIM}]")).unwrap();
+        assert!(!assert_same(&h, &save, false, "merge"));
+        fs::write(
+            dir.join("c.jsonl"),
+            r#"{"claim":"Read the file","file":"copy.txt"}"#,
+        )
+        .unwrap();
+        assert!(!assert_same(&h, &import, false, "snapshot"));
+    }
+}

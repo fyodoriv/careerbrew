@@ -1,0 +1,2 @@
+xtask/src/repository_checks.rs,keep-native,rust-00,Ignored xtask source check and policy crate IO guard
+xtask/tests/repository_checks.rs,keep-native,rust-00,Parity checks in synthetic repositories and the policy library
