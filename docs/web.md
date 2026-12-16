@@ -301,3 +301,14 @@ In Interviews, open **Tips and traps** to see the source links beside
 each piece of advice. **Open loop** checks alternate names even when
 the list filter has no matching display name.
 Link numbers follow the order of the Sources list. Hover over a number for the source title.
+
+### Native visual picture transport (#303)
+
+- **Hypothesis**: Rust can preserve hosted screenshot transfer, failure logs and inventory rows while rejecting bad checksums and untrusted paths before writing pictures. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-web --test visual_pictures` on temporary screenshots and stubbed GitHub and browser commands comparing statuses, output, inventory bytes and negative controls for paths, checksums, run origin and missing pictures.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/visual-pictures.sh`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
