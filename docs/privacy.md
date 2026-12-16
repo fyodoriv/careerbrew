@@ -341,3 +341,13 @@ key file when encryption is enabled. A missing key or unsupported store
 returns status 2. The command prints finding IDs only. It checks both
 staged PNG bytes and filtered scanlines, without OCR. Hooks continue to
 use the current script.
+
+### Native hook checks (#303)
+
+- **Hypothesis**: The opt-in native hook commands can preserve the order and rejection behavior of both Git hooks without invoking Python or printing remote arguments or matched terms.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test hook_checks --test push_context --test leak_check --test check_docs --test repository_checks` compares synthetic Git repositories, bounded push streams, staged and working tree content, scanner arguments, diagnostics and exit status. The native hook path has no Python on PATH.
+- **Success**: 100% agreement on supported cases, 0 missed rejections and 0 leaked canaries.
+- **Pivot**: 1 missed rejection, disclosed value or changed scan order blocks rollout. Keep installed hooks unchanged.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline d758b421251fce030087cd76cc736e8ba22d3cf0 uses the fallback paths in `hooks/pre-commit` and `hooks/pre-push`. Compare stdout and stderr without normalization. Missing keys and unusable tools must fail closed. CPU and RSS measurements wait for the hosted migration batch.
