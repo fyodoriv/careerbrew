@@ -296,7 +296,7 @@ def complete(step: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
     elif kind == "validate":
         decision = result.get("decision", "keep")
         if decision == "fix" and result.get("answer"):
-            cards.add(step["card"]["question"], result["answer"], step["card"].get("tags", []), deck=step["card"]["deck"])
+            cards.update(step["card"]["id"], result["answer"])
         s["validated_cards"] = sorted({*s.get("validated_cards", []), step["card"]["id"]})
         message, outcome = {"keep": "Validated.", "fix": "Fixed and validated.", "drop": "Dropped from your review."}.get(decision, "Validated."), decision
         if decision == "drop":
