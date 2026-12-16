@@ -1357,6 +1357,7 @@ pub const STEPS: &[Step] = &[
             "Cargo.lock",
             "crates/day/Cargo.toml",
             "crates/day/src/lib.rs",
+            "crates/day/src/done_elsewhere.rs",
             "crates/day/src/difflib.rs",
             "crates/day/src/results.rs",
             "crates/day/src/watch.rs",

@@ -3146,6 +3146,23 @@ between. Reading under the lock leaves no such gap. Other due forms
 (`20261123`, a week day), sealed folders and files in another shape still go
 to Python.
 
+#### Populated inbox and task writes (#929, 2026-12-15)
+
+- **Hypothesis**: Reusing task suggestions during regeneration and matching evidence to the requested action lets Rust refresh a populated inbox. The handler at 7a036b661 refuses every home with a task file.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust13` on synthetic task, evidence and inbox stores. Compare output, saved files, events and exit code with Python directly and through console dispatch. Force an inbox write failure after the task save.
+- **Success**: 100% agreement on supported inputs, 0 duplicate tasks and 0 automatic closures on weak evidence.
+- **Pivot**: At 1 mismatch, duplicate or mistaken closure, keep the unverified input on Python and revise the merge.
+- **Anchor**: [Python inbox merge (2026)](../src/careerbrew/day/inbox.py#L385-L420) and [completion evidence (2026)](../src/careerbrew/day/done_elsewhere.py#L159-L200).
+
+The plaintext inbox refresh reuses the proposal built by `work task`.
+It checks pull request references in a task title, links and reason.
+A matching merge can expire a request to merge. A reference only in the
+reason can suggest completion. It cannot expire the request. The owner
+can reopen an item and keep it. A review by the owner counts only after
+the request. Only the latest CI run for a reference counts. Grouped
+suggestions and feeds with owner decisions stay on Python. An error after opening the inbox lock ends
+the command so a second handler cannot append the same task again.
+
 #### Sent promise histories (#291, 2026-12-15)
 
 - **Hypothesis**: Replacing the one-bullet fixture writer with a project transaction preserves every prose promise and its receipt across edits and replays. At `b22bfec81` the component covers 0 of the 2 PM outcome fixtures. Its five-case Python baseline over 30 runs on macOS arm64 had CPU p95 825396 µs and peak RSS 81723392 bytes.
