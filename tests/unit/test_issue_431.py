@@ -16,24 +16,29 @@ def test_heap_reference_tolerates_one_slow_endpoint(monkeypatch):
 
 def test_quadratic_last_stone_weight_fails_scaling(monkeypatch):
     monkeypatch.delenv("CAREERBREW_EXERCISES", raising=False)
+    # 5 s of CPU keeps the test short. The n = 100,000 run alone needs over 20 s even at 1 ns per compared item.
+    monkeypatch.setattr(exercises, "SCALE_CPU_SECONDS", 5)
     ex = exercises.get("last-stone-weight")
-    # Removing the first element shifts the remaining list on each round.
+    # The naive answer scans the whole list for each of the two heaviest stones in every round.
+    # Issue #900: the old control (list.pop(0) plus insort) is quadratic only in memmove. A hosted Linux runner
+    # measured its slope at 1.59, under the 1.6 limit, so it flaked.
     code = """
-import bisect
-
 def last_stone_weight(stones):
-    heap = sorted(-s for s in stones)
-    while len(heap) > 1:
-        x, y = heap.pop(0), heap.pop(0)
+    stones = list(stones)
+    while len(stones) > 1:
+        x = max(stones)
+        stones.remove(x)
+        y = max(stones)
+        stones.remove(y)
         if x != y:
-            bisect.insort(heap, x - y)
-    return -heap[0] if heap else 0
+            stones.append(x - y)
+    return stones[0] if stones else 0
 """
     result = exercises.run(ex, code)
     assert all(case["ok"] for case in result["results"])
     cx = exercises._complexity(ex, result["scale"])
     assert cx and not cx["ok"], cx
     if cx["slope"] is None:
-        # A slow runner stops the quadratic run at its CPU or wall limit before a slope exists; that is a rejection too.
+        # The run stops at its CPU or wall limit before a slope exists; that is a rejection too.
         reasons = [row.get("reason", "") for row in result["scale"]]
         assert any("limit" in reason for reason in reasons), result["scale"]

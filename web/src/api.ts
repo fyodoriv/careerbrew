@@ -319,6 +319,15 @@ function view<T>(path: string): (() => Promise<T>) & { key: string } {
   return Object.assign(() => call<T>(path), { key: path });
 }
 
+// POST /api/actions/<name> answers 200 with `exit !== 0` when the command fails (issue #856).
+// A control that reloads only on success runs this inside `useAct().run`, so the failure shows in its alert.
+// The Actions runner keeps `runAction`, because it prints the exit code and output of every run itself.
+async function runActionOrThrow(name: string, values: Record<string, unknown>, confirm = false): Promise<ActionResult> {
+  const out = await api.runAction(name, values, confirm);
+  if (out.exit !== 0) throw new Error(out.output.trim().replace(/^error: /, "") || `${name.split(".").join(" ")} stopped with exit ${out.exit}`);
+  return out;
+}
+
 export interface DrillView { item: { id: string; topic: string; prompt: string; mode: string } | null; criteria: { id: string; text: string }[]; stt: boolean }
 // A voice answer's keyword grade is only a proposal (#770): nothing is recorded until the confirm call.
 export interface DrillVoiceReply { transcript: string; source: "audio" | "typed"; item: string; met: string[]; missed: string[]; recorded: false; feedback: string[] }
@@ -362,6 +371,7 @@ export const api = {
   sendPm: (text: string) => call<{ sent: { via: string; to: string; ts: string } }>("/api/pm/send", { method: "POST", body: JSON.stringify({ text }) }),
   actions: view<{ actions: Action[] }>("/api/actions"),
   runAction: (name: string, values: Record<string, unknown>, confirm = false) => call<ActionResult>(`/api/actions/${encodeURIComponent(name)}`, { method: "POST", body: JSON.stringify({ values, confirm }) }),
+  runActionOrThrow,
   notifications: view<Notifications>("/api/notifications"),
   notificationAct: (id: string, action: NotificationAction) => call<Notifications>(`/api/notifications/${encodeURIComponent(id)}/${action}`, { method: "POST", body: "{}" }),
   config: view<{ settings: Setting[] }>("/api/config"),

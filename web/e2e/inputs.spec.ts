@@ -510,6 +510,32 @@ async function showStep(page: Page, step: Record<string, unknown>) {
   await page.unroute("**/api/teach");
 }
 
+test("Teach me: a failed exercise draft save says Not saved with the fix, and the next keystroke saves it", async ({ page }) => {
+  await setGoals(page, [{ kind: "promotion", title: "Promotion packet", minutes_per_day: 90 }]);
+  const exercise = {
+    id: "draft-save-e2e", order: 1, pattern: "arrays", difficulty: "easy", title: "Draft save check",
+    statement: "Return the first item.", signature: "def first(items):", lesson: "",
+    starter: "def first(items):\n    pass\n", hints: [], tests: [],
+  };
+  await showStep(page, { kind: "exercise", title: "Draft save check", why: "synthetic draft save check", exercise });
+  let fail = true;
+  await page.route("**/api/teach/draft", async (route) => {
+    if (fail) await route.fulfill({ status: 500, json: { error: "synthetic broken drafts file" } });
+    else await route.fallback();
+  });
+  const editor = page.getByLabel("Your solution");
+  await editor.fill("def first(items):\n    return items[0]\n");
+  const alert = page.getByRole("alert").filter({ hasText: "Not saved:" });
+  await expect(alert).toContainText("synthetic broken drafts file");
+  await expect(alert).toContainText("Fix:");
+  await expect(editor).toHaveValue("def first(items):\n    return items[0]\n");
+  fail = false;
+  const saved = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/teach/draft" && r.request().method() === "POST" && r.ok());
+  await editor.fill("def first(items):\n    return items[0] or None\n");
+  await saved;
+  await expect(alert).toHaveCount(0);
+});
+
 test("Teach me: your own card: keep it, fix it, or drop it", async ({ page }) => {
   await setGoals(page, [{ kind: "promotion", title: "Promotion packet", minutes_per_day: 90 }]);
   const added = await action(page, "cards.add", { question: "What does an index cost on writes?", answer: "Nothing", tags: "databases", deck: "notion" });

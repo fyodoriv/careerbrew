@@ -1204,7 +1204,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._session("POST", url.path)
             except BAD_INPUT as exc:
                 return self._json(HTTPStatus.BAD_REQUEST, {"error": f"bad request: {exc}"[:300]})
-        t0, act, guarded = monotonic(), "error", False
+        # The reply goes out last, after web.act: a client that reads the event log once it has the reply sees the event (issue #1054).
+        t0, act, guarded, reply = monotonic(), "error", False, None
         try:
             self._guard(url.path)
             guarded = True  # a request the guard refuses (no token, a foreign page) is not the owner's click
@@ -1220,23 +1221,25 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 if url.path not in KEEPS_CACHE:
                     self.cache.clear()  # the owner acted: every view rebuilds on its next read, even one that runs before this reply arrives
+            reply = (HTTPStatus.OK, _encode(result))
             act = "ok"
-            self._json(HTTPStatus.OK, result)
         except ApiError as exc:
             act = "refused"
-            self._json(exc.status, {"error": str(exc)})
+            reply = (exc.status, _encode({"error": str(exc)}))
         except BAD_INPUT as exc:
             act = "refused"
-            self._json(HTTPStatus.BAD_REQUEST, {"error": f"bad request: {exc}"[:300]})
+            reply = (HTTPStatus.BAD_REQUEST, _encode({"error": f"bad request: {exc}"[:300]}))
         except Exception as exc:  # noqa: BLE001 (a broken data file or bug answers 500, never drops the socket; issue #840)
             act = "error"
             route = _act_route(url.path)
             events.emit("web.api", status="error", route=route, error=type(exc).__name__, ms=int((monotonic() - t0) * 1000))
             _log_view_error(route, exc, kind="post")
-            self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"server error: {exc}"[:300]})
+            reply = (HTTPStatus.INTERNAL_SERVER_ERROR, _encode({"error": f"server error: {exc}"[:300]}))
         finally:
             if guarded and _act_route(url.path) in telemetry.WEB_ACTS:  # a known control; never the timing beacon
                 events.emit("web.act", route=_act_route(url.path), status=act, ms=int((monotonic() - t0) * 1000))
+            if reply is not None:
+                self._send(*reply)
 
     def _static(self, path: str) -> None:
         rel = "index.html" if path in ("", "/") else path.lstrip("/")

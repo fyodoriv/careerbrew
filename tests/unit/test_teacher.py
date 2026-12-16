@@ -93,6 +93,21 @@ def test_approvals_come_first_and_only_the_decision_is_recorded(home):
         approvals.decide(a["id"], "rejected")
 
 
+def test_a_confirmed_lesson_keeps_the_explanation_encrypted(home):
+    """Issue #858: the required "explain it back" text was dropped on confirm."""
+    from careerbrew import store
+
+    s = teacher.next_step()
+    r = teacher.complete(s, {"confirmed": True, "explanation": "  A set gives O(1) membership,\n so one pass finds a repeat.  "})
+    assert "explanation is saved" in r["message"]
+    rows = teacher.explanations()
+    assert [(r["pattern"], r["text"]) for r in rows] == [("arrays and hashing", "A set gives O(1) membership, so one pass finds a repeat.")]
+    raw = teacher._explanations_path().read_bytes()
+    assert b"one pass" not in raw and store.read_jsonl(teacher._explanations_path()) == rows, "kept encrypted at rest"
+    teacher.complete(s, {"confirmed": True})
+    assert len(teacher.explanations()) == 1, "a confirm without text stores nothing"
+
+
 def test_lesson_not_yet_is_a_concept_mistake_and_comes_back(home):
     s = teacher.next_step()
     r = teacher.complete(s, {"confirmed": False})
