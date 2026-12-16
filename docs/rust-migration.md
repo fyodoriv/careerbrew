@@ -4454,6 +4454,22 @@ with redaction inputs or unsupported YAML.
     SIGKILL cleanup of the Python handler, and `Content-Length` whitespace
     (`token::py_int` trims Rust whitespace, which leaves out `\x1c` to
     `\x1f`, which Python's `int()` strips).
+- **POST body framing (rust-25, 2026-12-16, #1015):** pre-registered on
+  `4a8efac57e679b5c95eb39dbde0bed0923caf484`. The front drops the reply
+  when `read_exact` reaches EOF early. Python parses the bytes it has.
+  - **Hypothesis**: Reading up to Content-Length and relaying EOF will reduce dropped
+    replies for short POST bodies from 100% to 0% without weakening length limits.
+  - **Measurement**: Run `cargo test --locked -p careerbrew-web` and `uv run pytest -q
+    tests/unit/test_rust25_component.py` with tests/fixtures/web/rust25-cases.json. Add
+    short valid, empty and malformed sign-in bodies, a short ported POST, a short forwarded
+    POST and four separator controls. Keep rust-25 normalization unchanged.
+  - **Success**: 9/9 new cases match Python, 0 existing differences and 0 extra writes or
+    opens. Keep CPU p95 and peak RSS at most 1.10 times baseline in the hosted batch.
+  - **Pivot**: Keep Python as default and revisit framing for 1 or more mismatches, privacy
+    failures or duplicate effects, or either ratio above 1.10.
+  - **Anchor**: CPython 3.12 BufferedReader.read (2023),
+    https://docs.python.org/3.12/library/io.html#io.BufferedReader.read and Kalibera and
+    Jones (2013), doi:10.1145/2464157.2464160.
 
 ### rust-26: Complete native CLI coverage and default entry point
 
