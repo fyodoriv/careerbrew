@@ -3081,6 +3081,44 @@ lock followed by the feed lock. Missing locks, unsupported records and
 stale decisions that may need resolution go to Python. This slice leaves
 promise writes, production routing and retirement decisions unchanged.
 
+#### Encrypted day handoffs (#929, 2026-12-15)
+
+- **Hypothesis**: The existing vault can read, update and reseal both handoff actions without exposing the handoff text. At 7a036b661 Rust refuses both encrypted writes.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust16 day_handoff`. Compare decrypted synthetic handoffs, statuses, events and file inventories directly and through the console script.
+- **Success**: 2 of 2 actions match Python with 0 plaintext records and 0 fallback attempts after a write.
+- **Pivot**: Keep the affected action on Python at 1 discrepancy or leak.
+- **Anchor**: [Python handoff records (2026)](../src/careerbrew/day/handoff.py).
+
+#### Watch source checkpoints (#929, 2026-12-15)
+
+- **Hypothesis**: A Rust cycle with per-source checkpoints can retain successful results when another account fails. At 7a036b661 the watch adapter cannot run a cycle.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-day watch::` and `heavy-run cargo test --locked -p careerbrew-cli --test step_rust23` with synthetic sources, a fixed clock, a prior mail failure, a pause and a repeat.
+- **Success**: 100% of expected cursors and counts agree, 0 duplicate results and 0 source calls after pause.
+- **Pivot**: At 1 lost checkpoint, duplicate row or early retry keep the cycle on Python.
+- **Anchor**: [Python cycle (2026)](../src/careerbrew/day/watch.py#L327-L381).
+
+#### Stored cycle, plan and log records (#929, 2026-12-15)
+
+- **Hypothesis**: Reusing the focus planner and day results reader lets native commands report a populated day without printing business text. At 7a036b661 the handlers refuse current log generation, planning around stored tasks and cycle status with results.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust16 --test step_rust18 --test step_rust23 --test step_rust28c`. Compare output, status, files and event rows with Python directly and via console dispatch.
+- **Success**: 100% parity on supported records, 0 private titles in restricted output and 0 fallbacks after writes.
+- **Pivot**: At 1 mismatch, privacy leak or duplicate event, keep the affected path on Python.
+- **Anchor**: [Python daily commands (2026)](../src/careerbrew/cli.py#L2631-L2748).
+
+Handoff edits keep the stored record encrypted. A lock or save failure
+ends the invocation without starting a second writer.
+
+A task-only day can reuse the focus planner for `day plan`, `day next`
+and `day log`. The suggestion keeps a saved reason and logs the task id
+without the title. If a write fails after a plan save, the command exits
+with an error. Re-running the command in Python could repeat the write.
+
+`day watch status` reads the last cycle and today's result counts. The
+cycle component checkpoints each source independently and keeps the last
+successful mail window across partial failures. The CLI still uses Python
+for live cycles until the work-day and change providers pass together.
+Keep the 25 assertion sources for the full comparison.
+
 #### Native promise add (#291, 2026-12-15)
 
 - **Hypothesis**: The native `work promise add` can write the new promise

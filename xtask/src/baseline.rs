@@ -1359,6 +1359,7 @@ pub const STEPS: &[Step] = &[
             "crates/day/src/lib.rs",
             "crates/day/src/difflib.rs",
             "crates/day/src/results.rs",
+            "crates/day/src/watch.rs",
             "crates/day/src/handoff.rs",
             "crates/day/src/promises.rs",
             "crates/day/src/pm_learn.rs",
