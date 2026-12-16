@@ -4538,7 +4538,7 @@ with redaction inputs or unsupported YAML.
   - **Pivot**: Keep Python as default and revisit framing for 1 or more mismatches, privacy
     failures or duplicate effects, or either ratio above 1.10.
   - **Anchor**: CPython 3.12 BufferedReader.read (2023),
-    https://docs.python.org/3.12/library/io.html#io.BufferedReader.read and Kalibera and
+    https://docs.python.org/3.12/library/io.html and Kalibera and
     Jones (2013), doi:10.1145/2464157.2464160.
   - The Rust server now reads up to the allowed length. On clean EOF it
     parses the bytes received, including an empty body. On a read error it
