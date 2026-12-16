@@ -3333,8 +3333,8 @@ records. This does not retire Python or change the route list.
   - Port strategy, interview loops and prep gates. Job platform adapters,
     criteria, Want scores and LinkedIn alerts left careerbrew on 2026-12-03:
     career-ops scans, filters and scores jobs now (`docs/career-ops.md`).
-  - `jobs.strategy` reads no skill-gap queue since PR #553 (issue 706), so it
-    needs no `tutor.engine` provider. The teacher stays for `rust-21`.
+  - `jobs.strategy` reads core topic readiness through `tutor.engine`.
+    Its skill-gap list has been empty since PR #553 (issue 706).
   - Keep the corporate-role blocks, source terms and public-only research.
 - **Inputs:** `src/careerbrew/jobs/`, `interview.py`, `prep.py`, `research.py`;
   the job-board fixtures (owner map).
@@ -3363,7 +3363,32 @@ records. This does not retire Python or change the route list.
   or whitespace than a space or a tab, and for a `chosen.json` that is not
   a mapping or repeats a key. Parity: `jobs_choose_matches_python` and
   `jobs_unchoose_matches_python` in `crates/cbcli/tests/step_rust19.rs`.
-  Left on Python in rust-19: `jobs.strategy` and `jobs.levels`.
+- **Season strategy (2026-12-15, issue 906)**. `jobs.strategy` runs in
+  `crates/cbcli/src/steps/rust19_strategy.rs`. It joins scored reports to
+  saved picks, the application log, the tracker and its status history.
+  It uses interview cooldowns, pass rates and core topic readiness to plan
+  the season. The terminal lists report numbers and Want scores. The
+  `--json` output and the two files include company names.
+  The vault writes `jobs/strategy.json`. The Markdown plan stays in
+  `out/strategy.md`. The `jobs.strategy` event records the phase and status.
+  Python handles corporate and redaction inputs, ambiguous report formats,
+  non-ASCII company names or tracker data, complex or repeated liveness
+  checks, choices that need shell quoting, generated tutor items, and
+  staff or team-specific settings. The native handler validates inputs
+  before saving. See the `jobs_strategy` cases in
+  `crates/cbcli/tests/step_rust19.rs`. Only `jobs.levels` in this route
+  count still uses Python.
+- **Strategy prediction (2026-12-15, issue 906)**
+  - **Hypothesis**: Native planning preserves Python's output, files and event
+    for 100% of served synthetic cases with zero extra writes.
+  - **Measurement**: `cargo test --locked -p careerbrew-cli --test step_rust19`
+    and `grep -cE '^(jobs|interview|research|prep|mail)[^ ]* native$' config/native-routes.txt`.
+  - **Success**: All direct and console comparisons pass, every refusal
+    leaves files unchanged, and native routes rise from 16 to 17 of 18.
+  - **Pivot**: Defer uncertain float or percent formatting to Python.
+    Keep the route on Python at two or more mismatches.
+  - **Anchor**: [Python strategy at the baseline](../src/careerbrew/jobs/strategy.py#L244),
+    2026. Munafò et al. (2017), doi:10.1038/s41562-016-0021.
 
 ### rust-20: Port flashcards, FSRS and Notion import
 
