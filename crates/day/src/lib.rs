@@ -10,6 +10,7 @@ pub mod done_elsewhere;
 pub mod handoff;
 pub mod pm_checks;
 pub mod pm_learn;
+mod promise_target;
 pub mod promises;
 pub mod results;
 pub mod synthetic;

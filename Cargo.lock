@@ -216,6 +216,7 @@ dependencies = [
  "careerbrew-setup",
  "careerbrew-vault",
  "chrono",
+ "icu_casemap",
  "regex",
  "serde_json",
  "sha2",

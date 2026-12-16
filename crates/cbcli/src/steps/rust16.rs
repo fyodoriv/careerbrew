@@ -621,7 +621,7 @@ use super::rust14::{get, list};
 /// components' serde round trip, and `canon_json` spells it as Python
 /// does: text keys that never repeat, integers within i64, finite floats,
 /// and no YAML dates.
-fn plain_canon(value: &Canon) -> bool {
+pub(super) fn plain_canon(value: &Canon) -> bool {
     match value {
         Canon::Null | Canon::Bool(_) | Canon::Str(_) => true,
         Canon::Int(n) => n.to_string().parse::<i64>().is_ok(),
@@ -1440,7 +1440,7 @@ const UPDATE_MAX: usize = 200;
 const TITLE_MAX: usize = 200;
 const DEFAULT_STALE_DAYS: u32 = 7;
 
-fn ckey(name: &str) -> Canon {
+pub(super) fn ckey(name: &str) -> Canon {
     Canon::Str(name.to_owned())
 }
 
@@ -1463,7 +1463,7 @@ fn pget<'a>(pairs: &'a [(Canon, Canon)], key: &str) -> Result<Option<&'a Canon>,
 }
 
 /// `d[key] = value`: an existing key keeps its place, a new one goes last.
-fn pset(pairs: &mut Vec<(Canon, Canon)>, key: &str, value: Canon) {
+pub(super) fn pset(pairs: &mut Vec<(Canon, Canon)>, key: &str, value: Canon) {
     match pairs
         .iter_mut()
         .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
@@ -1518,7 +1518,7 @@ fn odd_projects_yaml(text: &str) -> bool {
 /// folder; None (refuse) for an encrypted folder, a file that is not
 /// exactly `safe_dump` of what it parses to, or any shape Python would read
 /// differently or fail on.
-fn projects_load(
+pub(super) fn projects_load(
     store: &careerbrew_vault::store::Store,
     path: &Path,
 ) -> Option<Vec<(Canon, Canon)>> {
@@ -1591,7 +1591,7 @@ fn promise_record(
 }
 
 /// `projects._now().isoformat(timespec="seconds")`: the instant in UTC.
-fn utc_stamp() -> String {
+pub(super) fn utc_stamp() -> String {
     let now = careerbrew_workday::now();
     format!("{}+00:00", now.naive_utc().format("%Y-%m-%dT%H:%M:%S"))
 }
