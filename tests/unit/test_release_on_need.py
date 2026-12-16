@@ -156,14 +156,13 @@ def _check(name, status="completed", conclusion="success", run_id=1):
 def _green_runs():
     return [
         _check("local-gate", run_id=1),
-        _check("gate (macos-15)", run_id=2),
         _check("public-readiness", run_id=3),
-        _check("macos-smoke", conclusion="skipped", run_id=4),
+        _check("e2e-1 (ubuntu-24.04) / part", conclusion="skipped", run_id=4),
         _check("checks (ubuntu-24.04) / part", run_id=5),
     ]
 
 
-def test_evaluate_checks_passes_when_required_checks_are_green_and_allows_skipped_smoke():
+def test_evaluate_checks_passes_when_required_checks_are_green_and_allows_a_skipped_part():
     status, detail = ron.evaluate_checks(_green_runs())
     assert status == "pass", detail
 
@@ -172,8 +171,8 @@ def test_evaluate_checks_passes_when_required_checks_are_green_and_allows_skippe
     "runs",
     [
         [r for r in _green_runs() if r["name"] != "public-readiness"],
-        _green_runs()[:2] + [_check("public-readiness", status="queued", conclusion=None, run_id=3)],
-        _green_runs()[:2] + [_check("public-readiness", status="in_progress", conclusion=None, run_id=3)],
+        _green_runs()[:1] + [_check("public-readiness", status="queued", conclusion=None, run_id=3)],
+        _green_runs()[:1] + [_check("public-readiness", status="in_progress", conclusion=None, run_id=3)],
         _green_runs() + [_check("extra-check", status="in_progress", conclusion=None, run_id=6)],
     ],
     ids=["missing-required", "required-queued", "required-in-progress", "extra-pending"],
@@ -188,9 +187,20 @@ def test_evaluate_checks_blocks_on_any_failed_or_cancelled_check(conclusion):
     runs = _green_runs() + [_check("extra-check", conclusion=conclusion, run_id=6)]
     status, detail = ron.evaluate_checks(runs)
     assert status == "blocked" and conclusion in detail
-    runs = _green_runs()[:1] + [_check("gate (macos-15)", conclusion=conclusion, run_id=2)] + _green_runs()[2:]
+    runs = [_check("local-gate", conclusion=conclusion, run_id=1)] + _green_runs()[1:]
     status, _ = ron.evaluate_checks(runs)
     assert status == "blocked"
+
+
+def test_the_fallback_required_checks_name_no_mac_and_are_reported_on_a_push():
+    # CI is Linux only (issue #880). A fallback that still named `gate (macos-15)`
+    # would wait forever for a check no push to main reports any more.
+    assert not [name for name in ron.DEFAULT_REQUIRED_CHECKS if "macos" in name.lower()]
+    reported = set()
+    for name in ("ci.yml", "public-readiness.yml"):
+        workflow = (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
+        reported |= {line.split("name:", 1)[1].strip() for line in workflow.splitlines() if line.startswith("    name:")}
+    assert set(ron.DEFAULT_REQUIRED_CHECKS) <= reported, reported
 
 
 def test_evaluate_checks_uses_the_latest_run_per_name():

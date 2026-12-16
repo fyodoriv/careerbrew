@@ -51,6 +51,7 @@ See the [ranked feature guide](docs/features.md) for what to use first, what eac
 - **Standup:** a report since the previous standup day, with short speaking bullets and evidence per row. The window is one context line below the title, with Copy beside it. Rows with no update are hidden; with live proofs, a row shows only when a fresh check backs it.
 - **Learning by doing:** `careerbrew learn` keeps a project's sources, concepts, and retests across days.
 - **Decisions that teach it:** what you dismiss sinks, questions you skip stop, and `careerbrew signals` says what changed.
+- **Scheduled plugin steps:** Use `careerbrew day active` to check whether today's work day is still open and within 14 hours of its latest start. [Plugin cycle commands](docs/plugins.md) can choose a shorter or longer window.
 - **GitHub connector repair:** after your explicit approval, `careerbrew day start --fix --yes` replaces an empty launchd header with connection-time authentication; [reconnect and verify it](docs/integrations.md#repair-an-empty-github-header-in-claude).
 - **Action catalog:** `careerbrew` starts the app. The Actions view and `careerbrew actions --json` list CLI commands and web-only actions. Agents can run a web-only action through its listed POST route.
 - **Notifications:** opt-in pop-ups for important events, with quiet hours and a daily cap.
@@ -190,11 +191,11 @@ uv run careerbrew init                 # create private/ files from profile/exam
 uv run careerbrew data edit profile.yaml   # open the profile in an editor
 uv run careerbrew data set profile.yaml --name "<your name>" --employer "<your employer>"  # replace the placeholders; no editor
 uv run careerbrew ops install         # career-ops, npm packages and Chromium download (a few minutes)
-uv run careerbrew ops run scan        # any career-ops script; `ops mode de` lists German prompts
+uv run careerbrew ops run scan        # find openings without starting the search clock. `ops mode de` lists German prompts
 uv run careerbrew config set jobs_scan_daily true   # the day watcher runs the scan once a day; `ops status` shows the last run
 uv run careerbrew jobs strategy        # the season plan from your career-ops reports -> private/out/strategy.md
 uv run careerbrew jobs choose 001 target   # you choose a career-ops report for a tier; careerbrew never chooses
-uv run careerbrew jobs search-start    # start today, or use --date YYYY-MM-DD for an earlier start; a start already set stays without --date
+uv run careerbrew jobs search-start    # start tracking today, or use --date YYYY-MM-DD for an earlier start. Omit --date to keep a saved start.
 # Optional, starter plan only: move 45 min of weekly card time to the first skill and 15 min to the lowest-converting stage.
 uv run careerbrew config set jobs_weakest_first coding,system-design,behavioral
 uv run careerbrew config set jobs_last_funnel 40,20,2,1  # synthetic counts: applied, screen, onsite, offer
@@ -373,7 +374,7 @@ To move the version in `pyproject.toml` (which `careerbrew --version` and teleme
 
 The docs map is [docs/README.md](docs/README.md). Agents start at [AGENTS.md](AGENTS.md). Privacy rules: [docs/privacy.md](docs/privacy.md).
 
-Tests run on hosted CI only ([docs/ci.md](docs/ci.md)).
+Tests run on hosted CI only ([docs/ci.md](docs/ci.md)). CI is Linux only; macOS coverage is the local gate and the nightly job.
 
 To let an agent work on careerbrew itself, run `/careerbrew-grind` in Claude Code. It runs the checkup, finishes open PRs and branches, and ships every open issue you filed and every unblocked task, one PR each. Issues by other people wait until you say yes.
 

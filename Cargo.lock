@@ -512,9 +512,13 @@ dependencies = [
  "careerbrew-vault",
  "libc",
  "regex",
+ "rustls",
  "serde_json",
  "sha2",
  "tempfile",
+ "ureq",
+ "url",
+ "webpki-roots 0.26.11",
 ]
 
 [[package]]

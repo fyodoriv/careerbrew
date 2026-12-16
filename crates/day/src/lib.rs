@@ -6,12 +6,14 @@
 //! Sent-Tomorrow promise writes go through the typed `PromiseRecorder` seam.
 
 pub mod difflib;
+pub mod done_elsewhere;
 pub mod handoff;
 pub mod pm_checks;
 pub mod pm_learn;
 pub mod promises;
 pub mod results;
 pub mod synthetic;
+pub mod watch;
 
 pub use careerbrew_feed::{FeedError as DayError, Result};
 use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime};

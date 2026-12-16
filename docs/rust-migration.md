@@ -3081,6 +3081,44 @@ lock followed by the feed lock. Missing locks, unsupported records and
 stale decisions that may need resolution go to Python. This slice leaves
 promise writes, production routing and retirement decisions unchanged.
 
+#### Encrypted day handoffs (#929, 2026-12-15)
+
+- **Hypothesis**: The existing vault can read, update and reseal both handoff actions without exposing the handoff text. At 7a036b661 Rust refuses both encrypted writes.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust16 day_handoff`. Compare decrypted synthetic handoffs, statuses, events and file inventories directly and through the console script.
+- **Success**: 2 of 2 actions match Python with 0 plaintext records and 0 fallback attempts after a write.
+- **Pivot**: Keep the affected action on Python at 1 discrepancy or leak.
+- **Anchor**: [Python handoff records (2026)](../src/careerbrew/day/handoff.py).
+
+#### Watch source checkpoints (#929, 2026-12-15)
+
+- **Hypothesis**: A Rust cycle with per-source checkpoints can retain successful results when another account fails. At 7a036b661 the watch adapter cannot run a cycle.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-day watch::` and `heavy-run cargo test --locked -p careerbrew-cli --test step_rust23` with synthetic sources, a fixed clock, a prior mail failure, a pause and a repeat.
+- **Success**: 100% of expected cursors and counts agree, 0 duplicate results and 0 source calls after pause.
+- **Pivot**: At 1 lost checkpoint, duplicate row or early retry keep the cycle on Python.
+- **Anchor**: [Python cycle (2026)](../src/careerbrew/day/watch.py#L327-L381).
+
+#### Stored cycle, plan and log records (#929, 2026-12-15)
+
+- **Hypothesis**: Reusing the focus planner and day results reader lets native commands report a populated day without printing business text. At 7a036b661 the handlers refuse current log generation, planning around stored tasks and cycle status with results.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust16 --test step_rust18 --test step_rust23 --test step_rust28c`. Compare output, status, files and event rows with Python directly and via console dispatch.
+- **Success**: 100% parity on supported records, 0 private titles in restricted output and 0 fallbacks after writes.
+- **Pivot**: At 1 mismatch, privacy leak or duplicate event, keep the affected path on Python.
+- **Anchor**: [Python daily commands (2026)](../src/careerbrew/cli.py#L2631-L2748).
+
+Handoff edits keep the stored record encrypted. A lock or save failure
+ends the invocation without starting a second writer.
+
+A task-only day can reuse the focus planner for `day plan`, `day next`
+and `day log`. The suggestion keeps a saved reason and logs the task id
+without the title. If a write fails after a plan save, the command exits
+with an error. Re-running the command in Python could repeat the write.
+
+`day watch status` reads the last cycle and today's result counts. The
+cycle component checkpoints each source independently and keeps the last
+successful mail window across partial failures. The CLI still uses Python
+for live cycles until the work-day and change providers pass together.
+Keep the 25 assertion sources for the full comparison.
+
 #### Native promise add (#291, 2026-12-15)
 
 - **Hypothesis**: The native `work promise add` can write the new promise
@@ -3107,6 +3145,23 @@ lock. Python's `add_promise` then refuses a name another writer took in
 between. Reading under the lock leaves no such gap. Other due forms
 (`20261123`, a week day), sealed folders and files in another shape still go
 to Python.
+
+#### Populated inbox and task writes (#929, 2026-12-15)
+
+- **Hypothesis**: Reusing task suggestions during regeneration and matching evidence to the requested action lets Rust refresh a populated inbox. The handler at 7a036b661 refuses every home with a task file.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust13` on synthetic task, evidence and inbox stores. Compare output, saved files, events and exit code with Python directly and through console dispatch. Force an inbox write failure after the task save.
+- **Success**: 100% agreement on supported inputs, 0 duplicate tasks and 0 automatic closures on weak evidence.
+- **Pivot**: At 1 mismatch, duplicate or mistaken closure, keep the unverified input on Python and revise the merge.
+- **Anchor**: [Python inbox merge (2026)](../src/careerbrew/day/inbox.py#L385-L420) and [completion evidence (2026)](../src/careerbrew/day/done_elsewhere.py#L159-L200).
+
+The plaintext inbox refresh reuses the proposal built by `work task`.
+It checks pull request references in a task title, links and reason.
+A matching merge can expire a request to merge. A reference only in the
+reason can suggest completion. It cannot expire the request. The owner
+can reopen an item and keep it. A review by the owner counts only after
+the request. Only the latest CI run for a reference counts. Grouped
+suggestions and feeds with owner decisions stay on Python. An error after opening the inbox lock ends
+the command so a second handler cannot append the same task again.
 
 #### Sent promise histories (#291, 2026-12-15)
 
@@ -3326,8 +3381,8 @@ records. This does not retire Python or change the route list.
 - **FSRS fuzz limit (2026-11-27):** the oracle turns off py-fsrs interval
   fuzzing (`Scheduler(enable_fuzzing=False)`), and the Rust port has no fuzz.
   Production Python fuzzes review intervals of 3 days or more. So the exact due
-  times hold only against the unfuzzed scheduler. Task `rust-followup-20`
-  ports the fuzz and compares fuzzed due times by range.
+  times hold only against the unfuzzed scheduler. Issue 295 ported the fuzz
+  and added the `fsrs-fuzz` case (see "Final-review gaps closed" below).
 - **Evidence limits:** HTTP, DATA and generic role contracts are explicitly
   scoped out of this component record; the domain's corporate-role refusal is
   covered. Python denial is environment-based. Cold differs only by missing
@@ -3365,6 +3420,51 @@ records. This does not retire Python or change the route list.
   redact. Parity: `import_notion_matches_python` in
   `crates/cbcli/tests/step_rust20.rs` (a fresh import, a rich bundle over
   existing stores, both imported twice, and five refusal controls).
+- **Final-review gaps closed (2026-12-15, issue 295):** the PR 232 review
+  listed 11 gaps the eight cases could not see. The differential now runs
+  17 cases: the eight domain cases and one case for each of gaps 1 to 9.
+  Each new case fails on the old Rust code and passes after its fix.
+  1. `fsrs-fuzz`: the tutor crate ports py-fsrs interval fuzzing
+     (`fsrs::fuzz`, `fuzz_range`, `fuzzed_days`). `cards::review` and
+     `engine::record` fuzz a Review interval of 3 days or more, like
+     `Scheduler()`. The fuzz source has process scope (`fsrs::FUZZ`): only
+     the synthetic transport sets it, as the oracle replaces `Scheduler`.
+     The case compares three fixed draws exactly, and 32 real random draws
+     by range (every interval inside the fixed-draw bounds, and more than
+     one interval seen). The random workspace is removed after reading.
+  2. `public-yaml-order`: `public::publish` writes deck files through the
+     shared PyYAML emitter (`crates/cbcli/src/pyyaml.rs`, now with a
+     `width`) at width 100, keys in Python's insertion order. The harness
+     compares every `public/*.yaml` file byte for byte, and the case
+     reports the file text.
+  3. `notion-missing-stage`: a job with no stage is listed as `None`.
+  4. `notion-role-guard`: the refusal names the `jobs` group.
+  5. `error-hints`: the suspended-card hint, the `drill list` hint and
+     Python's list repr of unknown criteria. The case compares the message
+     text, not only the error class.
+  6. `new-per-day-int`: `cards_new_per_day` follows Python's `int()` (a
+     float is truncated, a bool counts as 0 or 1, a string may hold spaces
+     and `_`).
+  7. `mistakes-timeout-tip`: a timeout with no error text says `time
+     limit`, and an empty pitfall tip takes the default.
+  8. `stats-since-microseconds`: the 30-day and 7-day bounds keep
+     microseconds.
+  9. `explain-queue-order`: `explain_queue` walks cards in deck-file order.
+  10. The baseline sources now bind `pyproject.toml`, `uv.lock`, the shared
+      PyYAML emitter, and every library module of `learn`, `depvec`,
+      `projects` and `policy`.
+  11. **Evidence limit:** `write_counts` still sees one write per path in a
+      phase. A phase is observed as a before/after snapshot, so a second
+      write of the same path inside one phase leaves no trace. Seeing it
+      needs a write log in both engines (the Python store and the Rust vault
+      store), which would add a test seam to the shared vault crate. The
+      phase write count, the extra/missing/duplicate controls and the event
+      row counts still hold.
+  Other limit: a public card loaded with a key outside the eight that
+  `publish` builds keeps that key after the eight, in sorted order. Python
+  keeps its file order there.
+  The rust-20 records above predate these cases and are stale; they rerun
+  in the batched hosted measurement job.
 
 ### rust-21: Port teacher, goals, practice and mistake tracking
 
@@ -3652,6 +3752,9 @@ records. This does not retire Python or change the route list.
   replies, NaN JSON, non-UTF-8 engine output, `--aloud` (`say`), the exact
   Python `repr` of float, list and dict evidence, the `evals/run.py`
   orchestration (`rust-27d`), and the native `Practice` provider (rust-21).
+  #299 closes the first six with six more cases (16 in all) and records
+  the rest as evidence limits; see "Parity gaps outside the component
+  cases" below.
 - **Change (#770, 2026-12-13):** the voice grade is a proposal. `voice.answer`
   records nothing, `voice.confirm` records the checked criteria, and the
   grader skips negated cues and reads a hyphen as a space (`voice.clauses`,
@@ -3685,11 +3788,74 @@ on the same synthetic inputs, including files and event rows. The component
 oracle also checks session model aliases. Judge tests cover cache keys,
 token budgets and the existing trust threshold of 85% on at least 20 labels.
 
-Corporate roles, redaction inputs, `--aloud` and unsupported settings stay
-on Python. After speech starts, an unexpected engine error ends the command
-with a generic error to avoid replaying the audio. Use
-`CAREERBREW_ROUTE_DRILL_SPEAK=python` for rollback. The transport and
-malformed-output gaps in #299 remain separate. No Python route is retired.
+Corporate roles, redaction inputs and unsupported settings stay on Python.
+`--aloud` is served natively since #299 (below). After speech starts, an
+unexpected engine error ends the command with a generic error to avoid
+replaying the audio. Use `CAREERBREW_ROUTE_DRILL_SPEAK=python` for rollback.
+No Python route is retired.
+
+#### Parity gaps outside the component cases (#299, 2026-12-15)
+
+Baseline at `7a036b661`: the native client speaks plain HTTP only, reads
+no chunked reply, follows no redirect, and refuses `NaN` in JSON. Judge
+evidence prints serde's number text and sorted dict keys. Engine output
+that is not UTF-8 fails with a made-up message, and `--aloud` hands the
+run to Python.
+
+- **Hypothesis**: one added differential case per gap fails on the
+  baseline Rust code and passes after the fix.
+- **Measurement**: `heavy-run cargo test --locked -p careerbrew-xtask --test
+  rust23` and `heavy-run cargo test --locked -p careerbrew-cli --test
+  step_rust21 drill_speak` on hosted CI.
+- **Success**: 16/16 component cases with exactly 8 float leaves and zero
+  violations. The 3 planted write controls still fail.
+- **Pivot**: a gap that the harness cannot observe is recorded below as an
+  evidence limit, not as a passing case.
+- **Anchor**: Basili, Caldiera and Rombach (1994), "The Goal Question
+  Metric Approach", Encyclopedia of Software Engineering.
+
+Six component cases cover the six observable gaps. Each case runs the same
+script on both sides against its own fixture server or fake engine:
+
+| Gap (#299 item) | Case | What both sides must print |
+|---|---|---|
+| 1. HTTPS transport | `https-transport` | A self-signed fixture made at run time by the system `openssl`: refused until `SSL_CERT_FILE` names it, then answered, for the judge and `models.complete` |
+| 2. Chunked and redirect replies | `http-replies` | A chunked answer; 302 and 303 followed as a GET; 307, a missing `Location` and a loop fail as urllib fails; the judge carries the token to another origin, and `models.complete` refuses that hop (connector policy) |
+| 3. Python `repr` of evidence | `judge-repr` | `str()` of floats (`1e+16`, `inf`, `nan`), big ints, lists, dicts in key order, repeated keys, escaped characters |
+| 4. NaN and Infinity in JSON | `json-nonfinite` | `NaN`, `Infinity`, repeated keys, a byte order mark and a big int in a reply |
+| 5. Non-UTF-8 engine output | `voice-decode` | Python's exact `UnicodeDecodeError` text for stdout, then stderr, before the exit code |
+| 6. `drill speak --aloud` | `drill-aloud` | `say` gets the question when it is on PATH; its exit code does not matter |
+
+What changed:
+
+- The client is `ureq` (rustls with ring, the same pinned crates as
+  `crates/sources`). It trusts the bundled Mozilla roots and the PEM file
+  in `SSL_CERT_FILE`. It follows redirects itself with urllib's rules:
+  301 to 303 turn a POST into a GET, 307 and 308 fail for a POST, and
+  4 repeats or 10 hops fail. `models.complete` adds the connector policy:
+  a corporate local route stays local, there is no HTTPS downgrade, and a
+  request with a token never moves to another origin.
+- Replies decode with the vault's `json.loads` port, so `NaN`, `Infinity`,
+  repeated keys and big ints read as in Python. Evidence prints through
+  `str()` over that decoded value.
+- The native `drill.speak` route runs `say` after the question line, as
+  Python does. The `step_rust21` test uses a silent fake `say`.
+
+Evidence limits (not observable as a differential case):
+
+- Item 7: the `evals/run.py` orchestration stays with `rust-27d` (its row in
+  the follow-up table).
+- Item 8: the component's `voice::Practice` still backs onto the rust-20
+  tutor engine. The production route already uses the rust-21 teacher, and
+  `step_rust21 drill_speak` compares it with Python.
+- Item 9: `write_counts` compares one snapshot before and one after each
+  phase, so a path written twice in one phase counts once. Event row counts
+  and the planted duplicate control still catch repeated writes that change
+  the file.
+- A non-finite float as the reply `content` itself has no
+  `serde_json::Value` form. The judge reads it as "no text", as Python does;
+  `models.complete` returns `null` where Python returns the float.
+- Like the old client, `ureq` here reads no `HTTP_PROXY` or `HTTPS_PROXY`.
 
 ### rust-24: Port reports, metrics, checkups and remaining domain helpers
 
@@ -3775,6 +3941,57 @@ drift apart. A shape the view leaves to Python (a plugin, a YAML date in a
 goal, a task in the old one-`link` form, a file the vault cannot read)
 refuses before any write. Production routes are unchanged:
 `checklist` was already routed native.
+
+#### Company and page pivots (#908, 2026-12-15)
+
+- **Hypothesis**: At 7a036b661 the native `changes` command hands every
+  difference to Python. With no evaluation reports to rebuild, it can
+  mark interview prep stale and log company and page changes itself.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust25 changes`.
+  Use the existing pinned clock and synthetic Python snapshot. Add, change
+  and remove companies, drop tracked pages with and without a known company,
+  and preserve an existing prep mark and log. Compare direct native and
+  routed runs to Python for exit, stdout, files and events with only the
+  shared test harness normalization. Check refusal with reports, a ladder
+  change or invalid marks before writes. Use the hosted rust-24 batch for
+  the component resource check (30 pairs).
+- **Success**: 100% agreement, zero extra writes or public fields. Component
+  CPU p95 and peak RSS must each stay at or below 1.10 times Python.
+- **Pivot**: Keep a case on Python on one discrepancy, one privacy violation
+  or either ratio above 1.10. The component benchmark alone does not prove
+  the CLI path's speed.
+- **Anchor**: [Python check and pivot (2026)](../src/careerbrew/changes.py)
+  and [prep marks](../src/careerbrew/prep.py) at 7a036b661.
+  Munafò et al. 2017, doi:10.1038/s41562-016-0021.
+
+**Encrypted folder extension (same base and thresholds)**. Predict that
+an existing encrypted snapshot supports the same five differences without
+creating a key. In the same suite, compare the three decrypted output files
+and require all three to stay sealed. Refuse an unreadable encrypted event
+log before any write. A single mismatch keeps sealed pivots on Python.
+
+**Compatibility finding (ea0f67240)**. The first comparison failed for both
+storage modes. Python removes the last letter of each section name. For
+`companies` that gives `companie`, so the CLI prints `noted` and writes no
+prep mark for that entry. Preserve this behavior until the reference changes.
+For the same five differences, require one snapshot write, one prep mark
+from the known page, five private rows and one count event. A repeat run
+must add zero writes. Also compare a company-only change with a report
+present. It must not rebuild strategy or touch prep. Keep the same suite,
+normalization and pivot thresholds.
+
+The existing native `changes` route lives in
+[`rust25.rs`](../crates/cbcli/src/steps/rust25.rs). It keeps the company
+records it hashes and uses the jobs reader to detect evaluation reports.
+In a plaintext or encrypted folder, it records company changes and marks
+prep stale for companies citing a removed page when no reports need a
+strategy rebuild. The private log holds the action text. The
+`changes.pivot` event carries only the count.
+
+Fetching pages, installed plugins, ladder or plugin changes, strategy
+rebuilds and first-time key setup still require Python. The handler checks these
+before replacing the snapshot. After writing starts, an I/O error stops the
+command so a second implementation cannot replay a partial update.
 
 ### rust-25: Replace the HTTP server behind the unchanged UI
 
@@ -4056,7 +4273,7 @@ refuses before any write. Production routes are unchanged:
   | `rust-27b` developer scripts, hooks and installers | 38 | `rust-00`; installers wait for `rust-26` | Move setup, doctor, the gate, checkup, batch gate, metrics and proof, leak checks and release packaging to `xtask`. Port the embedded Node and esbuild backend checker in `check-card-code.py`; the kept UI TypeScript is not an exception for this maintenance code. Check the syntax of Python teaching examples with a maintained native parser, checked against the current `compile()` oracle, with the invalid-code controls; never skip them silently. | clean install, doctor, fast and full gates pass without Python |
   | `rust-27c` e2e stories | 114 | the story's domain step; `lib.sh` and the 11 stories no domain step owns wait for `rust-26` | Port the story runner (`lib.sh`, `browser_story`, the seed helpers) to native test support. Each domain step ports its own stories on that runner. | every story id still has a native e2e test per case |
   | `rust-27d` evals | 39 | `rust-23` (judge adapters) | Port `evals/run.py` and `run.sh` orchestration. Keep the cases, the rubric and the owner labels as data. | eval agreement and owner-label checks match the Python run |
-  | `rust-27e` CI workflows | 3 | `rust-27a` to `rust-27d` | Switch the hosted jobs to the native commands. Keep the required check names `gate (ubuntu-24.04)`, `gate (macos-15)` and `public-readiness`. | the three hosted checks are green without Python |
+  | `rust-27e` CI workflows | 3 | `rust-27a` to `rust-27d` | Switch the hosted jobs to the native commands. Keep the required check names `gate (ubuntu-24.04)` and `public-readiness` (CI is Linux only since issue #880). | the two required hosted checks are green without Python |
 
 - **Component pre-registration (2026-11-27):** the native tools that
   already landed run behind their scripts, and one more tool is ported.
@@ -5029,7 +5246,7 @@ that adds a crate edits no shared table (#350). Read them all at once with
 - No crate ships: `scripts/rust-shipped-crates.txt` is empty. A crate whose
   "Production use" stops being "none" must be on that list, and setup must
   rebuild it after a pull (`tests/unit/test_rust_shipped_crates.py`).
-- The workspace pins Rust `1.100.0` (`rust-toolchain.toml`, minimal profile with
+- The workspace pins Rust `1.100.1` (`rust-toolchain.toml`, minimal profile with
   `clippy` and `rustfmt`).
 - `.cargo/config.toml` defines `cargo xtask` as
   `run --locked --offline --package careerbrew-xtask --`.
