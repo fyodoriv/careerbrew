@@ -289,6 +289,14 @@ the release with `GITHUB_TOKEN`. No repository secret is used.
 
 ### Offline manual release preview (#303)
 
+Run `cargo run -p careerbrew-xtask --bin manual-release -- <x.y.z>`
+on a clean release branch. It prints the proposed contents of
+`pyproject.toml`, `uv.lock` and `CHANGELOG.md` as a JSON object.
+The preview checks that the existing version fields agree and refuses
+new entries naming a private data path. It writes
+no files and creates no commits or tags. Use the existing release
+workflow for publication.
+
 - **Hypothesis**: A Rust preview can reject invalid manual versions and reproduce the proposed version files and changelog without committing, tagging or publishing. The metric is agreement with the current scripts.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test manual_release` on temporary histories with invalid versions, main, dirty branches, tagged and untagged changes comparing diagnostics and projected file contents against the script in an isolated checkout.
 - **Success**: 100% agreement and 0 lost negative controls.

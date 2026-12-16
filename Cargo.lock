@@ -585,13 +585,16 @@ dependencies = [
 name = "careerbrew-xtask"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-policy",
  "careerbrew-setup",
  "careerbrew-vault",
+ "chrono",
  "libc",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
+ "toml",
  "unicode-normalization",
 ]
 

@@ -216,6 +216,7 @@ __pycache__/
 !/xtask/src/baseline_verdict.rs
 !/xtask/src/decide.rs
 !/xtask/src/main.rs
+!/xtask/src/bin/manual-release.rs
 !/xtask/src/measure.rs
 !/xtask/src/inventory.rs
 !/xtask/src/toolchain_identity.rs
@@ -246,6 +247,7 @@ __pycache__/
 !/xtask/tests/rust11.rs
 !/xtask/tests/rust12.rs
 !/xtask/tests/rust25.rs
+!/xtask/tests/manual_release.rs
 !/xtask/tests/depvec.rs
 !/xtask/tests/vecdriver.rs
 !/xtask/tests/rust04_verify.rs
