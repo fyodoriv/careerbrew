@@ -67,3 +67,17 @@ def test_late_inbox_decision_cannot_reopen_a_completed_task(home):
     priorities.done(tid, 1)
     inbox._set_task_status(tid, "open")
     assert priorities.load()[0]["status"] == "done"
+
+
+def test_only_the_empty_task_lock_is_invisible_to_web_changes(home):
+    from careerbrew import server
+
+    lock = priorities.tasks_path().with_name(".tasks.yaml.lock")
+    before = server.files_version()
+    lock.touch()
+    assert server.files_version() == before
+    priorities.add("synthetic edit", 3, 3, 1, [])
+    after = server.files_version()
+    assert after != before
+    lock.write_text("unexpected content")
+    assert server.files_version() != after

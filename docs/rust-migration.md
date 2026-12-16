@@ -3180,7 +3180,9 @@ Python and Rust writers hold `work/.tasks.yaml.lock` from the task read
 through the save (#810). This includes tasks added or accepted from
 notifications. Writers allocate IDs above the highest numeric
 `t` suffix. When both locks are needed, take the inbox lock first.
-A late inbox decision cannot reopen a completed task.
+A late inbox decision cannot reopen a completed task. Both web servers
+ignore the empty task lock when computing `/api/changes`. Saving
+`tasks.yaml` still changes the version.
 
 #### Sent promise histories (#291, 2026-12-15)
 
