@@ -6272,3 +6272,15 @@ row stays, but it means the **dispatcher**, not the handlers:
 
 Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `scripts/release-on-need.py`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
+
+Run `cargo run --locked -p careerbrew-xtask --bin release-checks` with
+one JSON object on stdin. The `op` field selects a replay.
+
+- `workflow` takes `event`, `payload`, `candidate`, `main` and `ci` and returns a boolean and a reason.
+- `checks` takes `runs` and optional `required` names. It returns `pass`, `blocked` or `pending` and a reason.
+- `plan` takes `repo`, reachable `tags`, the optional project version `file` and `commits`
+  since the latest reachable version. Each commit has a subject and optional body.
+  It returns the version, tag, bump, previous tag and notes, or null for no release.
+
+This replay cannot fetch, tag or publish. The hosted workflow still verifies live
+state and rechecks the main branch before publishing.
