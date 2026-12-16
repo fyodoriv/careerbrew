@@ -123,6 +123,20 @@ def test_every_argument_free_action_runs_from_the_web_app(name, home, monkeypatc
     assert isinstance(r["exit"], int) and "Traceback" not in r["output"], (name, r["output"][-500:])
 
 
+def test_852_action_shows_the_slot_error(home):
+    result = actions.run("work.project.prd", {"name": "demo", "slot": "0"})
+    assert result["exit"] == 2
+    assert result["output"] == "error: --slot is the plan slot in dev weeks, more than 0 and at most 520 (got 0)\n"
+
+
+def test_852_argparse_keeps_its_own_error_output(home):
+    result = actions.run("work.project.list", {"active": True, "all": True})
+    assert result["exit"] == 2
+    assert result["output"].count("usage:") == 1
+    assert "error:" in result["output"]
+    assert "2" not in result["output"].splitlines()
+
+
 def test_840_an_escaped_action_exception_keeps_captured_output_and_exits_nonzero(home, monkeypatch, capsys):
     """Issue #840: ladder.import on a folder raises IsADirectoryError past cli.main; actions.run returns it."""
     from careerbrew import events
