@@ -6261,3 +6261,14 @@ row stays, but it means the **dispatcher**, not the handlers:
   it here before the code, with its reason.
 - Plain, short sentences. No private data, no machine paths, no old pull
   request numbers. Check with `uv run careerbrew privacy scan --file docs/rust-migration.md`.
+
+### Native release decisions (#303)
+
+- **Hypothesis**: The offline Rust gate can reproduce the release decision and subject-only notes without credentials or publishing The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test release_checks` on synthetic workflow triggers, stale tips, check reruns, missing and failed checks, version tags, breaking changes and escaped subjects (compare JSON values and exact notes).
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `scripts/release-on-need.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
