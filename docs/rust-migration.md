@@ -4134,8 +4134,8 @@ In a plaintext or encrypted folder, it records company changes and marks
 prep stale for companies citing a removed page. The private log holds the
 action text. The `changes.pivot` event carries only the count.
 
-Fetching pages, installed plugins, ladder or plugin changes and first-time
-key setup still require Python. The handler checks these
+Fetching pages, installed plugins, and ladder or plugin changes still
+require Python. The handler checks these
 before replacing the snapshot. After writing starts, an I/O error stops the
 command so a second implementation cannot replay a partial update.
 
@@ -4194,6 +4194,13 @@ refusal for page removals with reports in `apply_pivots`.
 - **Anchor**: [Python key setup (2026)](../src/careerbrew/keyfile.py) and
   [snapshot write](../src/careerbrew/changes.py) at 6d1395f50.
   Munafò et al. 2017, doi:10.1038/s41562-016-0021.
+
+In an encrypted folder, a run without pivots loads the key before it
+writes the snapshot. With no key and no sealed data, it creates the key
+at mode 0600, as Python does. A missing key with sealed data refuses
+before any write, and Python then reports the error. To roll back this
+case, restore the encrypted-folder refusal before the snapshot write in
+`changes`.
 
 #### Project activation and deactivation (#302)
 

@@ -817,13 +817,6 @@ fn changes_refuses_what_python_must_run() {
             "changes found a change",
         ),
         (
-            "changes-sealed-first",
-            &[],
-            &[],
-            &["changes"],
-            "changes sealed first run",
-        ),
-        (
             "changes-bad-ladder",
             &[],
             &[PLAIN, BAD_LADDER],
@@ -848,6 +841,68 @@ fn changes_refuses_what_python_must_run() {
     for (id, cli, files, args, label) in cases {
         refuses(&Setup { id, cli, files }, args, label);
     }
+}
+
+/// A sealed goal written first: the key exists before `changes` runs.
+const SEALED_GOAL: &[&[&str]] = &[&["indie", "goal", "--monthly", "1000", "--by", "2027-06-30"]];
+
+/// The decrypted snapshot and the key file mode after one run of `side`.
+fn sealed_baseline(home: &common::Home, side: Side) -> (Vec<u8>, u32) {
+    use std::os::unix::fs::PermissionsExt;
+    let seen = observe(home, &["changes"], &side);
+    assert_eq!(seen.code, Some(0));
+    let key = std::fs::read_to_string(&home.key).unwrap();
+    let mode = std::fs::metadata(&home.key).unwrap().permissions().mode() & 0o777;
+    let raw = std::fs::read(home.data.join("changes/snapshot.json")).unwrap();
+    assert!(raw.starts_with(careerbrew_vault::MAGIC));
+    (
+        careerbrew_vault::open(Some(key.trim()), &raw).unwrap(),
+        mode,
+    )
+}
+
+#[test]
+fn changes_sealed_baseline_matches_python() {
+    strict(NOW);
+    // Route key: "changes". No key yet, then a key from an earlier write.
+    for (id, cli) in [
+        ("changes-sealed-first", &[] as &[&[&str]]),
+        ("changes-sealed-keyed", SEALED_GOAL),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli,
+            files: &[],
+        });
+        assert_eq!(std::path::Path::new(&home.key).exists(), !cli.is_empty());
+        assert_same(&home, &["changes"], true, id);
+        let python = sealed_baseline(&home, Side::Python);
+        assert_eq!(python.1, 0o600);
+        assert_eq!(sealed_baseline(&home, Side::Native), python);
+    }
+}
+
+/// A lost key with sealed data: the native run refuses before any write.
+#[test]
+fn changes_sealed_baseline_refuses_without_the_key() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "changes-sealed-lost-key",
+        cli: SEALED_GOAL,
+        files: &[],
+    });
+    let snap = home._dir.path().join("snap");
+    std::fs::remove_file(snap.join("home/backup.key")).unwrap();
+    let data = snap.join("data");
+    let mut before = Vec::new();
+    common::walk(&data, &data, &mut before);
+    before.sort();
+    let native = observe(&home, &["changes"], &Side::Native);
+    assert_eq!(native.code, Some(64));
+    assert!(native.stdout.is_empty() && native.events.is_empty());
+    assert_eq!(native.files, before);
+    assert!(!std::path::Path::new(&home.key).exists());
+    assert_same(&home, &["changes"], false, "changes sealed lost key");
 }
 
 /// Negative control: a ladder added after the baseline is a change, so the
