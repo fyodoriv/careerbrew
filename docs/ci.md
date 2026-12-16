@@ -127,6 +127,17 @@ Resource measurements wait for the hosted migration batch.
 
 Baseline 326da8b3b uses script commands in the opt-in runner. The hosted migration batch measures CPU and RSS.
 
+The first comparison found that CLI coverage still depends on the actual
+arguments. The reference passed 67 CLI cases. The native runner completed
+45 and reported 23 failures, including unsupported invocations. Keep
+`CHECK_EVALS=1` on the current script unless the caller selects the probe.
+
+- **Hypothesis**: A separate `native-evals` step can expose missing CLI coverage without changing the default eval runner. Neither eval path can reuse a previous success when external inputs change.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test gate_steps` compares command selection, current-build artifacts, failure propagation and old cache entries on isolated fixtures. Run the probe with synthetic labels to confirm it reports the outstanding CLI failures.
+- **Success**: 0 hidden failures, 0 stale passes and 0 native builds on the reference path.
+- **Pivot**: 1 hidden failure or unintended dispatch blocks the probe. Keep both production entry points unchanged.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ### Native repository checks in the gate runner (#303)
 
 Run `CHECK_STEPS=sources,handbook,stories,rust-policy-io cargo xtask gate-steps fast`
