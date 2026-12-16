@@ -4169,6 +4169,32 @@ Unsupported strategy inputs and corporate runs with reports and removed
 pages return to Python before writes. To roll back this case, restore the
 refusal for page removals with reports in `apply_pivots`.
 
+#### Sealed baseline and key setup on first use (#962, 2026-12-16)
+
+- **Hypothesis**: At 6d1395f50 the native `changes` command refuses every
+  snapshot write without pivots in an encrypted data folder. That covers
+  the first run with no key yet and the first run with an existing key.
+  It can load the key, or create it as `keyfile.load_key(create=True)`
+  does, and then write the sealed baseline itself.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust25 changes`.
+  Use the shared pinned clock and harness normalization only. For a
+  folder with no key and a folder with an existing key, compare Python
+  and native exit, stdout, files and events. Also compare the decrypted
+  snapshot and the key file mode. Remove the key from a folder with
+  sealed data and check that the native run refuses (exit 64) before any
+  write. Run the hosted rust-24 component batch (verify, measure 30
+  pairs, decide) separately.
+- **Success**: 2/2 sealed first-run cases served with 100% agreement. Both
+  sides store the same decrypted snapshot, and both key files have mode
+  0600. The missing-key case writes 0 files. Component CPU p95 and peak
+  RSS each stay at or below 1.10 times Python.
+- **Pivot**: Keep sealed baselines on Python after one mismatch, one
+  privacy violation or either ratio above 1.10. Component timing does not
+  measure this CLI route.
+- **Anchor**: [Python key setup (2026)](../src/careerbrew/keyfile.py) and
+  [snapshot write](../src/careerbrew/changes.py) at 6d1395f50.
+  Munafò et al. 2017, doi:10.1038/s41562-016-0021.
+
 #### Project activation and deactivation (#302)
 
 - **Hypothesis**: Native project activation and deactivation preserve the status history and emit the same archive events as Python.
