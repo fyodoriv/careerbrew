@@ -243,3 +243,13 @@ Resource measurements wait for the hosted migration batch.
 - **Pivot**. Keep each Python module with one or more unmatched cases.
 - **Anchor**. [Munafò et al., 2017](https://doi.org/10.1038/s41562-016-0021)
   on registering tests before measuring outcomes.
+
+The gate now checks a fresh worktree twice, once with the shell script
+and once with the native runner. Missing web dependencies must produce
+the setup hint. With dependencies present the selected task check must
+pass. The health check gets ten seconds, including the failure case
+that prints all 200,000 input lines.
+
+The five Rust tests cover 15 checkup cases, 14 grind cases, 10 ownership
+cases, 3 health cases and 2 worktree cases. The base moved to `679fdc412`
+before retirement. The same five deletions take that base from 599 to 594.
