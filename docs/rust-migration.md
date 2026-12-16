@@ -4495,7 +4495,10 @@ with redaction inputs or unsupported YAML.
     against Python). Arguments arrive parsed by `crates/cbcli/src/args.rs`
     from the registry spec: exact `--flag` names, plain decimals and listed
     choices only, so an abbreviation, a `--flag=value` or a bad value
-    refuses with exit 64 and Python prints its own error. Native `report list`
+    refuses with exit 64 and Python prints its own error. Python also handles
+    an extra word after a multi-value option and a positional list split by
+    an option (#850). Put the project before `--match` and keep exercise
+    slugs together to stay on the native path. Native `report list`
     accepts a negative integer for `--top` and counts back from the end
     of the list, as Python does. Three-word keys
     (`work.priority.set`) route natively too (`console._native_action`). The
