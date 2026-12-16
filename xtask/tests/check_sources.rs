@@ -58,7 +58,7 @@ fn optional_knowledge_and_negative_controls() {
         &["knowledge", "sources-extra.yaml"].join("/"),
         "sources:\n  z: {title: Example}\n  broken: {checked: yesterday}\n",
     );
-    write("knowledge/companies-extra/second.yaml","sources: [missing]\nlocal_presence: {}\nremote_policy: {}\nloop: [{step: missing}]\nai_policy: {sources: [bad]}\ncompany_tips: [{}]\n");
+    write(&["knowledge", "companies-extra", "second.yaml"].join("/"),"sources: [missing]\nlocal_presence: {}\nremote_policy: {}\nloop: [{step: missing}]\nai_policy: {sources: [bad]}\ncompany_tips: [{}]\n");
     compare(repo, false, true);
     compare(repo, true, false);
     write("knowledge/strategy.yaml", "rules: [{id: missing}]");
