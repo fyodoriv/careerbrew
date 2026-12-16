@@ -227,6 +227,12 @@ not inherit `CHECK_STEPS` or `RUST_TEST_GROUP`. The combined
 - **Pivot**: 1 hidden failure or overwritten legacy entry blocks rollout. Keep the shell gate and revise the keys.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+Run `heavy-run cargo test -p careerbrew-xtask --test gate_cache_runtime`
+for the 31 cases moved from Python. Each case runs in two disposable
+repositories. One runs the shell gate with stub tools. The other runs
+the matching native steps. The tests also change the Git index, revision
+and working files during a check and simulate unavailable Git commands.
+
 The baseline is the shell gate and the runtime and type cache probes at d758b421251fce030087cd76cc736e8ba22d3cf0.
 
 ## Parallel parts
@@ -359,7 +365,7 @@ tree leaves that folder out, so `public-readiness` fails that pull request.
 
 ### Wait for a change in an upstream repository
 
-Run `scripts/watch-upstream.py OWNER/REPO --timeout 1800 --interval 60`
+Run `cargo run -p careerbrew-xtask --bin watch-upstream -- OWNER/REPO --timeout 1800 --interval 60`
 with an authenticated GitHub CLI. Both options take seconds. The first poll
 sets a silent baseline. After that, the helper prints one line per observed
 change to the default branch head or the update time of an open or closed
@@ -402,7 +408,7 @@ When the hosted checks are unavailable, export
 `CAREERBREW_ALLOW_LOCAL_TESTS=1` before the agent starts. Setting it inside a
 command does not work: the hook reads its own environment. The hook's own
 test is `bash hooks/block-local-tests.test.sh`
-(`tests/unit/test_block_local_tests_hook.py` runs it in the gate).
+(`xtask/tests/repo_controls.rs` runs it in the gate).
 
 agentbrew keys a hook by its event, matcher and agents. A later layered
 Agentfile (for example a company overlay) that declares its own PreToolUse /
@@ -910,10 +916,94 @@ smoke job per ready pull request and the full macOS matrix on every push to
 Linux Rust tests into the package groups that stay). #911 took macOS off
 pull requests; #880 takes it off pushes too.
 
+## Runner minutes per PR (#1028)
+
+One pull-request run used 144.4 runner minutes in its six Linux parts
+(run 49778617987, 2026-12-16). The owner decided on 2026-12-16: no paid
+runners; make the tests faster.
+
+| Part | Job minutes | `scripts/setup.sh` | Gate step | Largest cost in the gate step |
+|---|---:|---:|---:|---|
+| `native` | 52.2 | 4.2 | 47.5 | Rust test binaries: 43.2 |
+| `xtask` | 33.5 | 4.2 | 28.8 | Rust test binaries: 26.8 |
+| `new-user` | 15.6 | 3.2 | 12.0 | one test binary: 10.1 |
+| `e2e-1` | 15.5 | 3.7 | 11.1 | US-72 (one browser worker): 11.1 |
+| `checks` | 14.5 | 3.2 | 10.7 | `unit`: 10.0 with 2 workers |
+| `e2e-2` | 13.2 | 3.2 | 8.8 | 67 stories, 2 at a time |
+| **Total** | **144.4** | **21.7** | **118.9** | |
+
+What the logs showed:
+
+- Three test binaries used 31.3 of the 80.1 Rust test minutes:
+  `step_rust28c_ready` (693 s), `step_rust28b_newuser` (608 s) and
+  `step_rust29a` (579 s). Each one runs `machine ready` with a plugin's terms,
+  so the native privacy scan reads every tracked file.
+- The native scan ran from a dev build with no optimization. A test that runs
+  two Python scans with a plugin's terms ended in 41 s. In the slow tests, one
+  native scan took about 160 s or more.
+- `cargo test` runs one test binary at a time. While one slow scan ran, the
+  other CPUs of the runner had no work.
+- `scripts/setup.sh` builds the release CLI in every part: about 3.9 minutes
+  each time. This is the largest cost that this change leaves (issue #1040).
+- A new push already cancels the older run of the same pull request (the
+  `concurrency` group in `ci.yml`).
+
+What changed:
+
+- `Cargo.toml` builds `careerbrew-setup` (the scan) and `unicode-normalization`
+  with `opt-level = 2` in the dev profile. Every other registry crate builds
+  with `opt-level = 1` and no debug info. The test profile inherits all of it.
+  Debug assertions and overflow checks stay on, so the tests check the same
+  things. The first local build after this change compiles the registry crates
+  again, and a debugger shows no source lines inside a registry crate.
+
+What was tried in the first hosted run (49805143794) and removed:
+
+- Every registry crate at `opt-level = 2` with debug info. The compile steps of
+  the three Rust parts grew from 6.8 to 16.1 minutes (137% more). With
+  `opt-level = 1` and no debug info they took 9.6 minutes (41% more).
+- `UNIT_JOBS=4` on Linux. The unit step took 681 s in that one run. With 2
+  workers it took 600 s before the change, and 753 s and 1026 s after it. The
+  runs differ in runner speed and in the profile, so this is not a clean
+  comparison. 2 stays until issue #1040 measures it.
+
+`E2E_JOBS` stays 2: the browser stories assert load times.
+
+Result (run 49825431445, with its `checks` part from the second attempt):
+
+| Part | Minutes before | Minutes after | Change |
+|---|---:|---:|---:|
+| `native` | 52.2 | 24.7 | -53% |
+| `xtask` | 33.5 | 25.7 | -23% |
+| `new-user` | 15.6 | 8.0 | -49% |
+| `e2e-1` | 15.5 | 14.6 | -6% |
+| `checks` | 14.5 | 17.3 | +20% |
+| `e2e-2` | 13.2 | 13.0 | -1% |
+| **Total** | **144.4** | **103.3** | **-28%** |
+
+- The longest part fell from 52.2 to 25.7 minutes (51% less).
+- The three scan binaries took 38 s, 45 s and 27 s, with the same pass counts
+  (8, 6 and 10). All Rust test binaries fell from 80.1 to 35.8 minutes (55% less).
+- `checks` became slower. Its unit tests build single crates in the dev
+  profile, so they compile the registry crates with the new profile. Runner
+  speed is a part of it too: on other pull requests that day this part took
+  14.8 to 19.3 minutes. Issue #1040 holds the measurement.
+
+Pre-registered before the first hosted run of this change:
+
+- **Hypothesis**: Faster PR feedback for the same tests. The six parts fall from 144.4 to 115 runner minutes or less (20% or more), and the longest part from 52.2 to 36 minutes or less.
+- **Measurement**: `gh run view <run-id> --json jobs`; sum the six `part` jobs and read the longest. Compare the pass counts of the three scan binaries with the baseline log.
+- **Success**: sum of 115 minutes or less, longest part 36 minutes or less, and the same count of passed tests in `step_rust28c_ready` (8), `step_rust28b_newuser` (6) and `step_rust29a` (10).
+- **Pivot**: if one of the three scan binaries still takes over 300 s, the unoptimized scan is not the cause. Remove the profile lines and profile one scan first.
+- **Anchor**: The Cargo Book (2025), [Profiles: Overrides](https://doc.rust-lang.org/cargo/reference/profiles.html#overrides); baseline run 49778617987.
+
+The issue's target (60 minutes, longest part 20) needs more than this change.
+The next steps, with their measured sizes, are in issue #1040.
+
 ## PR runner time experiment (#911)
 
 - **Hypothesis**: Faster PR feedback. How much runner time does each push use? Removing duplicate setup and routing prose changes separately should cut median job-minutes per push by 30%.
-- **Measurement**: `python3 scripts/ci-minutes.py --before 2026-12-15T03:39:50Z` and `python3 scripts/ci-minutes.py --after MERGE_TIME` over 20 completed PR pushes per window. Include cancellations.
+- **Measurement**: `cargo run -p careerbrew-xtask --bin ci-plan -- minutes --before 2026-12-15T03:39:50Z` and `cargo run -p careerbrew-xtask --bin ci-plan -- minutes --after MERGE_TIME` over 20 completed PR pushes per window. Include cancellations.
 - **Success**: At least 30% below the 97.175 job-minute baseline with all tests retained.
 - **Pivot**: Below 10% savings, report the expensive jobs and stop. Reject any loss of test coverage.
 - **Anchor**: GitHub Actions (2026), `gh run view 49446322845 --json jobs`, job start and end times.
@@ -950,7 +1040,13 @@ at the repo root to check the optional isolated parser installation.
 The check reads manifests and probes tool versions without importing packages.
 `cargo run --locked -p careerbrew-xtask --bin wait-for-apt` waits on the
 Linux apt lists lock. Bound the binary with the existing 120-second timeout
-when integrating it. The doctor and hosted workflows still use the scripts.
+when integrating it. The hosted workflows still use `scripts/wait-for-apt.py`.
+Since issue #452, `CAREERBREW_CHECK_ARTIFACT_PREFLIGHT=1 scripts/doctor.sh`
+runs the native checker, and `scripts/check-artifact-preflight.py`,
+`scripts/ci-minutes.py` and `scripts/watch-upstream.py` are deleted. Their
+parity tests compare the native tools with the Python output recorded in
+`xtask/tests/fixtures/oracle/` (`install_checks`, `ci_planning` and
+`repo_monitor`).
 
 ### Native activation and learnings checks (#303)
 

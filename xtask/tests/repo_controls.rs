@@ -4,9 +4,12 @@ use std::{
     collections::BTreeSet,
     fs,
     io::Write,
+    os::unix::fs::PermissionsExt,
     path::Path,
     process::{Command, Stdio},
+    time::Duration,
 };
+use wait_timeout::ChildExt;
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
@@ -523,4 +526,194 @@ fn setup_health_line_survives_pipefail() {
                 .contains("FAIL: setup did not end healthy"))
         }
     }
+}
+
+/// Runs a command with a time limit and without the caller's shell startup files.
+/// Output goes to files, so a full pipe cannot block the child.
+fn run(command: &mut Command, seconds: u64) -> (Option<i32>, String, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let (out, err) = (dir.path().join("out"), dir.path().join("err"));
+    let mut child = command
+        .env_remove("BASH_ENV")
+        .env_remove("ENV")
+        .stdin(Stdio::null())
+        .stdout(fs::File::create(&out).unwrap())
+        .stderr(fs::File::create(&err).unwrap())
+        .spawn()
+        .unwrap();
+    let Some(status) = child.wait_timeout(Duration::from_secs(seconds)).unwrap() else {
+        child.kill().unwrap();
+        child.wait().unwrap();
+        panic!("no exit within {seconds} s");
+    };
+    let read = |path| String::from_utf8_lossy(&fs::read(path).unwrap()).into_owned();
+    (status.code(), read(out), read(err))
+}
+
+#[test]
+fn agent_guide_and_careerbrew_command_budgets() {
+    // The always-loaded agent guide stays within the repository budget (#532).
+    assert!(fs::metadata(root().join("AGENTS.md")).unwrap().len() < 16_000);
+    // agentbrew refuses a command above 8,000 bytes (#523).
+    let command = text("commands/careerbrew.md");
+    assert!(command.len() <= 8_000);
+    let flat = command.split_whitespace().collect::<Vec<_>>().join(" ");
+    contains_all(
+        &flat,
+        &[
+            "`telemetry on` only after they say yes",
+            "Never answer the consent question for them",
+        ],
+    );
+}
+
+#[test]
+fn speed_report_max_is_the_largest_number() {
+    // As text "97.0" sorts after "151.9", so a text compare showed a max below the average (2026-10-26).
+    let tmp = tempfile::tempdir().unwrap();
+    for dir in ["scripts", ".metrics"] {
+        fs::create_dir(tmp.path().join(dir)).unwrap();
+    }
+    fs::copy(
+        root().join("scripts/metrics.sh"),
+        tmp.path().join("scripts/metrics.sh"),
+    )
+    .unwrap();
+    let rows: String = [151.9, 97.0, 120.5]
+        .iter()
+        .map(|s| {
+            format!(r#"{{"event": "step", "name": "e2e", "seconds": {s:?}, "ok": true}}"#) + "\n"
+        })
+        .collect();
+    fs::write(tmp.path().join(".metrics/gate.jsonl"), rows).unwrap();
+    let (code, out, err) = run(
+        Command::new("bash")
+            .arg("scripts/metrics.sh")
+            .current_dir(tmp.path()),
+        60,
+    );
+    assert_eq!(code, Some(0), "{err}");
+    let row = out
+        .lines()
+        .skip(1)
+        .map(|line| line.split_whitespace().collect::<Vec<_>>())
+        .filter(|words| words.first() == Some(&"e2e"))
+        .last()
+        .expect("the report has an e2e row");
+    assert_eq!((row[1], row[3], row[4]), ("3", "151.9", "0"), "{out}");
+    assert!(row[2].parse::<f64>().unwrap() <= row[3].parse::<f64>().unwrap());
+}
+
+#[test]
+fn block_local_tests_hook_fixture_and_registration() {
+    contains_all(
+        &text("Agentfile.yaml"),
+        &["hooks/block-local-tests.sh", "event: PreToolUse"],
+    );
+    if Command::new("perl").args(["-e", "1"]).output().is_err() {
+        eprintln!("skip: the hook needs perl");
+        return;
+    }
+    // A hang guard, not a speed check (#668): the fixture makes 136 hook calls,
+    // 30 s alone at load 35, and passed 120 s in a fast gate shared with five others.
+    let (code, out, err) = run(
+        Command::new("bash")
+            .arg(root().join("hooks/block-local-tests.test.sh"))
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin:/usr/local/bin")
+            .env("HOME", root())
+            .env("TMPDIR", "/tmp"),
+        600,
+    );
+    assert_eq!(code, Some(0), "{out}{err}");
+    assert!(out.contains("block-local-tests: all passed"), "{out}");
+}
+
+#[test]
+fn daily_log_selections_read_a_large_inbox_and_keep_failures() {
+    let story = text("tests/e2e/us-52-daily-log.sh");
+    let selection = |name: &str| {
+        let start = format!("{name}=");
+        story
+            .lines()
+            .find(|line| line.starts_with(&start))
+            .unwrap_or_else(|| panic!("the story has no {start} line"))
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let inbox = tmp.path().join("inbox");
+    let head = "proposal task-done-synthetic task-done\nproposal goal-synthetic goal\n\
+                question competency-synthetic competency\nproposal plugin-synthetic plugin\n\
+                proposal task-done-later task-done\nproposal goal-later goal\n\
+                question competency-later competency\nproposal plugin-later plugin\n";
+    fs::write(
+        &inbox,
+        head.to_string() + &"filler synthetic row\n".repeat(100_000),
+    )
+    .unwrap();
+    for (name, first) in [
+        ("id", "task-done-synthetic"),
+        ("gid", "goal-synthetic"),
+        ("qid", "competency-synthetic"),
+        ("pid", "plugin-synthetic"),
+    ] {
+        let script = format!(
+            "set -euo pipefail\ninbox=\"$(cat \"$1\")\"\ninbox_path=\"$1\"\ncb() {{ cat \"$inbox_path\"; }}\n{}\nprintf \"%s\\n\" \"${{{name}}}\"\n",
+            selection(name)
+        );
+        let (code, out, err) = run(
+            Command::new("bash")
+                .args(["-c", &script, "synthetic"])
+                .arg(&inbox),
+            120,
+        );
+        assert_eq!(code, Some(0), "{name}: {err}");
+        assert_eq!(out.trim(), first, "{name}");
+    }
+    for name in ["qid", "pid"] {
+        let script = format!(
+            "set -euo pipefail\ncb() {{ printf \"question synthetic competency\\nproposal synthetic plugin\\n\"; return 7; }}\n{}\n",
+            selection(name)
+        );
+        let (code, _, err) = run(Command::new("bash").args(["-c", &script]), 60);
+        assert_eq!(code, Some(7), "{name}: {err}");
+    }
+}
+
+/// Runs scripts/open-prs.sh with a fake `gh` whose body is `gh_body`.
+fn open_prs(gh_body: &str) -> (Option<i32>, String) {
+    let tmp = tempfile::tempdir().unwrap();
+    let gh = tmp.path().join("gh");
+    fs::write(&gh, format!("#!/bin/sh\n{gh_body}")).unwrap();
+    fs::set_permissions(&gh, fs::Permissions::from_mode(0o755)).unwrap();
+    let (code, out, _) = run(
+        Command::new("bash")
+            .arg(root().join("scripts/open-prs.sh"))
+            .env("GH_BIN", &gh),
+        60,
+    );
+    (code, out)
+}
+
+#[test]
+fn open_prs_lists_next_steps_and_keeps_a_gh_failure_loud() {
+    let (code, out) = open_prs("exit 0\n");
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("no open pull requests"), "{out}");
+
+    let (code, out) =
+        open_prs("printf '1\\ttrue\\tCONFLICTING\\tdev/x\\t2026-10-19\\tfeat: big work\\n'\n");
+    assert_eq!(code, Some(1), "{out}");
+    contains_all(
+        &out,
+        &[
+            "OPEN  #1 feat: big work",
+            "draft, conflicts with main",
+            "merge main into dev/x and resolve the conflicts",
+            "mark it ready",
+        ],
+    );
+
+    let (code, out) = open_prs("echo 'tls: failed to verify certificate' >&2; exit 1\n");
+    assert_eq!(code, Some(2), "{out}");
+    assert!(out.contains("FAIL  could not list open PRs: tls"), "{out}");
 }

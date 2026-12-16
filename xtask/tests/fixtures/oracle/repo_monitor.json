@@ -1,0 +1,32 @@
+{
+  "upstream_failures_and_rate_limits#0": {
+    "code": 0,
+    "stderr": "GitHub rate limit. Retry in 300s if time remains.\n",
+    "stdout": ""
+  },
+  "upstream_failures_and_rate_limits#1": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "api\ngraphql\n--paginate\n--slurp\n-f\nquery=\nquery($owner: String!, $name: String!, $endCursor: String) {\n  repository(owner: $owner, name: $name) {\n    defaultBranchRef { name target { oid } }\n    issues(first: 100, after: $endCursor, orderBy: {field: CREATED_AT, direction: ASC}) {\n      nodes { number updatedAt }\n      pageInfo { hasNextPage endCursor }\n    }\n  }\n}\n\n-f\nowner=example\n-f\nname=core\n"
+  },
+  "upstream_failures_and_rate_limits#2": {
+    "code": 1,
+    "stderr": "Cannot read repository metadata. Check gh authentication and repository access.\n",
+    "stdout": ""
+  },
+  "upstream_failures_and_rate_limits#3": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "api\ngraphql\n--paginate\n--slurp\n-f\nquery=\nquery($owner: String!, $name: String!, $endCursor: String) {\n  repository(owner: $owner, name: $name) {\n    defaultBranchRef { name target { oid } }\n    issues(first: 100, after: $endCursor, orderBy: {field: CREATED_AT, direction: ASC}) {\n      nodes { number updatedAt }\n      pageInfo { hasNextPage endCursor }\n    }\n  }\n}\n\n-f\nowner=example\n-f\nname=core\n"
+  },
+  "upstream_failures_and_rate_limits#4": {
+    "code": 1,
+    "stderr": "Cannot read repository metadata. Check gh authentication and repository access.\n",
+    "stdout": ""
+  },
+  "upstream_failures_and_rate_limits#5": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "api\ngraphql\n--paginate\n--slurp\n-f\nquery=\nquery($owner: String!, $name: String!, $endCursor: String) {\n  repository(owner: $owner, name: $name) {\n    defaultBranchRef { name target { oid } }\n    issues(first: 100, after: $endCursor, orderBy: {field: CREATED_AT, direction: ASC}) {\n      nodes { number updatedAt }\n      pageInfo { hasNextPage endCursor }\n    }\n  }\n}\n\n-f\nowner=example\n-f\nname=core\n"
+  }
+}
