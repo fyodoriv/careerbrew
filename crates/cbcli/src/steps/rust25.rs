@@ -25,10 +25,11 @@
 //! - `web.rotate-token`: the confirm line without `--yes` (exit 1).
 //! - `changes`: the offline check (`changes.check`) hashes
 //!   the ladders and company files as Python does, writes the baseline
-//!   snapshot on a first run (plaintext data folder only) and prints the
-//!   no-change line. Company changes are noted. Removed source pages
-//!   mark stale prep and rebuild strategy when reports exist. Fetching pages,
-//!   installed plugins, re-planning and key setup stay on Python.
+//!   snapshot on a first run (sealed with the key, which it creates on
+//!   first use as Python does) and prints the no-change line. Company
+//!   changes are noted. Removed source pages mark stale prep and rebuild
+//!   strategy when reports exist. Fetching pages, installed plugins and
+//!   re-planning stay on Python.
 //!
 //! Every handler checks the files it reads first, in the vault's typed form
 //! (`Canon`), and refuses on any shape Python would read differently or
@@ -1832,8 +1833,11 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
         if !changes.is_empty() {
             return apply_pivots(ctx, files, &text, changes);
         }
+        // The first sealed write creates the key in Python; load (or create)
+        // it first so a key error refuses before the snapshot is written.
         if store.encryption_enabled() {
-            return None;
+            careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, true)
+                .ok()?;
         }
         std::fs::create_dir_all(&folder).ok()?;
         store.write_text(&path, &text).ok()?;

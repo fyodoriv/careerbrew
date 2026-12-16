@@ -90,6 +90,23 @@ pub fn links(task: &Value) -> Vec<Value> {
     out
 }
 
+/// All task writers share Python's sibling lock, including the native CLI and web routes.
+pub fn lock_tasks(root: &Path) -> std::io::Result<std::fs::File> {
+    let path = careerbrew_vault::lock::lock_path(&root.join("work/tasks.yaml"));
+    careerbrew_vault::lock::acquire_exact(&path)
+}
+
+/// Ignore unrelated legacy IDs. Refuse overflow instead of recycling a number.
+pub fn next_id<'a>(ids: impl Iterator<Item = &'a str>) -> Option<String> {
+    let mut highest = 0_u64;
+    for suffix in ids.filter_map(|id| id.strip_prefix('t')) {
+        if !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_digit()) {
+            highest = highest.max(suffix.parse().ok()?);
+        }
+    }
+    Some(format!("t{:03}", highest.checked_add(1)?))
+}
+
 pub fn load(root: &Path) -> Result<Vec<Value>> {
     let data = read_yaml(root, "work/tasks.yaml", json!({"tasks": []}))?;
     Ok(data["tasks"]
@@ -139,28 +156,37 @@ pub fn add(
     if let Some(due) = due {
         crate::date(due)?;
     }
-    let mut tasks = load(root)?;
-    let id = format!("t{:03}", tasks.len() + 1);
     let links = links_in
         .iter()
         .map(|value| parse_link(value))
         .filter(|link| !text(field(link, "url")).is_empty())
         .take(8)
         .collect::<Vec<_>>();
-    let task = json!({
-        "id": id,
-        "title": title,
-        "impact": impact,
-        "urgency": urgency,
-        "estimate_h": estimate_h,
-        "competencies": [],
-        "due": due,
-        "status": "open",
-        "source": "user",
-        "added_at": now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
-        "why": "",
-        "links": links,
-    });
+    insert_task(
+        root,
+        json!({
+            "title": title,
+            "impact": impact,
+            "urgency": urgency,
+            "estimate_h": estimate_h,
+            "competencies": [],
+            "due": due,
+            "status": "open",
+            "source": "user",
+            "added_at": now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
+            "why": "",
+            "links": links,
+        }),
+    )
+}
+
+/// Assign the ID and save in one transaction for direct and inbox additions.
+pub fn insert_task(root: &Path, mut task: Value) -> Result<Value> {
+    let _lock = lock_tasks(root)?;
+    let mut tasks = load(root)?;
+    let id = next_id(tasks.iter().filter_map(|task| task["id"].as_str()))
+        .ok_or_else(|| ProjectError::value("task ID too large"))?;
+    task["id"] = json!(id);
     tasks.push(task.clone());
     save(root, &tasks)?;
     Ok(task)
@@ -244,6 +270,7 @@ pub fn regrade(
         return Err(ProjectError::value("impact and urgency are 1 to 5"));
     }
     let checked = estimate_h.as_ref().map(hours).transpose()?;
+    let _lock = lock_tasks(root)?;
     let mut tasks = load(root)?;
     for task in &mut tasks {
         if text(field(task, "id")) != id {
@@ -364,6 +391,7 @@ pub fn record_impact(root: &Path, id: &str, input: ImpactInput<'_>) -> Result<Va
             "nothing to record: pass --expect, --who, --metric, --result, or --evidence",
         ));
     }
+    let _lock = lock_tasks(root)?;
     let mut tasks = load(root)?;
     for task in &mut tasks {
         if text(field(task, "id")) != id {
@@ -435,7 +463,16 @@ pub fn record_impact(root: &Path, id: &str, input: ImpactInput<'_>) -> Result<Va
 }
 
 pub fn done(root: &Path, id: &str, actual_h: Value) -> Result<Value> {
-    let actual_h = hours(&actual_h)?;
+    finish(root, id, Some(hours(&actual_h)?))
+}
+
+/// An inbox completion must use the estimate it reads under the task lock.
+pub fn done_at_estimate(root: &Path, id: &str) -> Result<Value> {
+    finish(root, id, None)
+}
+
+fn finish(root: &Path, id: &str, actual_h: Option<f64>) -> Result<Value> {
+    let _lock = lock_tasks(root)?;
     let mut tasks = load(root)?;
     for task in &mut tasks {
         if text(field(task, "id")) != id {
@@ -444,6 +481,10 @@ pub fn done(root: &Path, id: &str, actual_h: Value) -> Result<Value> {
         if text(field(task, "status")) == "done" {
             return Err(ProjectError::value("task is already done"));
         }
+        let actual_h = match actual_h {
+            Some(hours) => hours,
+            None => hours(&json!(estimate(task)))?,
+        };
         task["status"] = json!("done");
         task["actual_h"] = json!(actual_h);
         task["done_at"] = json!(stamp());
@@ -460,4 +501,19 @@ pub fn done(root: &Path, id: &str, actual_h: Value) -> Result<Value> {
         return Ok(answer);
     }
     Err(ProjectError::new("KeyError", "unknown task"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn next_id_skips_gaps_and_ignores_unrelated_ids() {
+        assert_eq!(next_id([].into_iter()).as_deref(), Some("t001"));
+        assert_eq!(
+            next_id(["t1000", "t003", "legacy", "t+5000"].into_iter()).as_deref(),
+            Some("t1001")
+        );
+        assert_eq!(next_id(["t18446744073709551615"].into_iter()), None);
+    }
 }

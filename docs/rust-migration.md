@@ -102,7 +102,7 @@ support contract.
 
 | Claim | Source of truth | Status |
 | --- | --- | --- |
-| The app entry point is Python 3.12 or later | `pyproject.toml`, `src/careerbrew/cli.py` (the `careerbrew` console script) | fact |
+| The app entry point is Python 3.12 or later | `pyproject.toml`, `src/careerbrew/console.py` (the `careerbrew` console script; it loads `src/careerbrew/cli.py` for every argv but `--version` and `where`) | fact |
 | The runtime uses cryptography, FSRS, YAML and calendar recurrence libraries | `pyproject.toml` | fact |
 | The UI is React and TypeScript, with browser tests | `web/package.json`, `web/src/`, `web/e2e/`, `web/visual/` | fact; the built UI calls the local HTTP server |
 | File transactions use advisory locks and encrypted storage | `src/careerbrew/store.py`, `src/careerbrew/vault.py` | fact; the key is kept apart from the data root |
@@ -3173,8 +3173,16 @@ A matching merge can expire a request to merge. A reference only in the
 reason can suggest completion. It cannot expire the request. The owner
 can reopen an item and keep it. A review by the owner counts only after
 the request. Only the latest CI run for a reference counts. Grouped
-suggestions and feeds with owner decisions stay on Python. An error after opening the inbox lock ends
-the command so a second handler cannot append the same task again.
+suggestions and feeds with owner decisions stay on Python. After a task write starts,
+an error ends the command so a second handler cannot append the same task again.
+
+Python and Rust writers hold `work/.tasks.yaml.lock` from the task read
+through the save (#810). This includes tasks added or accepted from
+notifications. Writers allocate IDs above the highest numeric
+`t` suffix. When both locks are needed, take the inbox lock first.
+A late inbox decision cannot reopen a completed task. Both web servers
+ignore the empty task lock when computing `/api/changes`. Saving
+`tasks.yaml` still changes the version.
 
 #### Sent promise histories (#291, 2026-12-15)
 
@@ -4134,8 +4142,8 @@ In a plaintext or encrypted folder, it records company changes and marks
 prep stale for companies citing a removed page. The private log holds the
 action text. The `changes.pivot` event carries only the count.
 
-Fetching pages, installed plugins, ladder or plugin changes and first-time
-key setup still require Python. The handler checks these
+Fetching pages, installed plugins, and ladder or plugin changes still
+require Python. The handler checks these
 before replacing the snapshot. After writing starts, an I/O error stops the
 command so a second implementation cannot replay a partial update.
 
@@ -4168,6 +4176,39 @@ The command prints only pivot lines. Company changes alone skip the build.
 Unsupported strategy inputs and corporate runs with reports and removed
 pages return to Python before writes. To roll back this case, restore the
 refusal for page removals with reports in `apply_pivots`.
+
+#### Sealed baseline and key setup on first use (#962, 2026-12-16)
+
+- **Hypothesis**: At 6d1395f50 the native `changes` command refuses every
+  snapshot write without pivots in an encrypted data folder. That covers
+  the first run with no key yet and the first run with an existing key.
+  It can load the key, or create it as `keyfile.load_key(create=True)`
+  does, and then write the sealed baseline itself.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust25 changes`.
+  Use the shared pinned clock and harness normalization only. For a
+  folder with no key and a folder with an existing key, compare Python
+  and native exit, stdout, files and events. Also compare the decrypted
+  snapshot and the key file mode. Remove the key from a folder with
+  sealed data and check that the native run refuses (exit 64) before any
+  write. Run the hosted rust-24 component batch (verify, measure 30
+  pairs, decide) separately.
+- **Success**: 2/2 sealed first-run cases served with 100% agreement. Both
+  sides store the same decrypted snapshot, and both key files have mode
+  0600. The missing-key case writes 0 files. Component CPU p95 and peak
+  RSS each stay at or below 1.10 times Python.
+- **Pivot**: Keep sealed baselines on Python after one mismatch, one
+  privacy violation or either ratio above 1.10. Component timing does not
+  measure this CLI route.
+- **Anchor**: [Python key setup (2026)](../src/careerbrew/keyfile.py) and
+  [snapshot write](../src/careerbrew/changes.py) at 6d1395f50.
+  Munafò et al. 2017, doi:10.1038/s41562-016-0021.
+
+In an encrypted folder, a run without pivots loads the key before it
+writes the snapshot. With no key and no sealed data, it creates the key
+at mode 0600, as Python does. A missing key with sealed data refuses
+before any write, and Python then reports the error. To roll back this
+case, restore the encrypted-folder refusal before the snapshot write in
+`changes`.
 
 #### Project activation and deactivation (#302)
 
@@ -4352,6 +4393,44 @@ with redaction inputs or unsupported YAML.
     line, and a body shorter than its `Content-Length` (Python answers from
     the short body). The front does not yet stop the Python handler when it
     is killed with SIGKILL.
+- **Headers as Python's email parser reads them (rust-25, 2026-12-16, issue
+  #972):** pre-registered before the code. The front reads the header lines
+  from the socket as before (a line ends at `\n`, the 65536-byte and
+  100-line limits stay), then parses them as `http.client.parse_headers`
+  does in Python 3.12 (the `email` feed parser, `compat32` policy): lines
+  split at `\r`, `\n` and `\r\n`; the first line that is not a header
+  (`headerRE`), a continuation or `From ` ends the headers; a folded line
+  joins its header with the line end kept; a name with a space, a line that
+  starts with `:` and a `From ` line are no header; the value loses leading
+  spaces and tabs and its trailing `\r` and `\n` only.
+  - Hypothesis: every new synthetic header shape gets the same answer from
+    the front as from the Python server (native and forwarded), and the
+    parser gives the same header list as Python for every row of a Python
+    3.12.16 truth table.
+  - Measurement: `cargo test --locked -p careerbrew-web` (the truth table
+    `tests/fixtures/web/headers-truth.txt`, with a planted wrong row as a
+    control) and `tests/unit/test_rust25_component.py` on hosted Linux (the
+    fixture cases through both servers).
+  - Success: 0 differing truth rows (at least 40) and 0 differing cases;
+    the native case count rises by the new cases; no existing case changes.
+  - Pivot: if a header shape still differs after two fixes, forward requests
+    with that shape to the Python handler (not `/api/session*`) and record
+    the gap here.
+  - Anchor: Python 3.12 `email.feedparser` and `http.client.parse_headers`
+    (https://github.com/python/cpython/blob/3.12/Lib/email/feedparser.py),
+    RFC 5322 section 2.2 (2008), Munafò et al. 2017,
+    doi:10.1038/s41562-016-0021.
+  - Code: `crates/web/src/http.rs` (`parse_headers`) and its Python 3.12.16
+    truth table `tests/fixtures/web/headers-truth.txt` (68 header blocks;
+    the old reader got 36 of them wrong). The fixture gains 10 native cases
+    and 2 forwarded cases: a case may set `raw_headers` (raw latin-1 header
+    lines, line ends included), sent before its `headers`. A forwarded
+    request carries only the headers Python would read; a folded value is
+    sent folded again.
+  - Still differs from Python: a body shorter than its `Content-Length`,
+    SIGKILL cleanup of the Python handler, and `Content-Length` whitespace
+    (`token::py_int` trims Rust whitespace, which leaves out `\x1c` to
+    `\x1f`, which Python's `int()` strips).
 
 ### rust-26: Complete native CLI coverage and default entry point
 
@@ -5295,7 +5374,7 @@ narrow case and refuses (exit 64) every other:
 | learn.replay.measure | every real run since rust-28b3: `git log`, `git show` per squash-merged PR, the shared clone in a temp folder, both test runs (`--python`, else the checkout's `.venv/bin/python`, as `sys.executable`), text or `--json`, and the `learn.replay` row | a git failure, a missing or `~` repo, no interpreter, test output that is not UTF-8 (each before any event) |
 | peer.status | the usual run (wide since 2026-12-01): the lessons of `CAREERBREW_PEER_ROOT` or of the checkout, a known, unknown or missing marker (the 30-day window), an open trial, the work-day history and each live indie bet's `git log` | a lessons file that is not plain ASCII, a record with a missing key or an odd type, a logged day not `YYYY-MM-DD`, a commit stamp that is not strict ISO |
 | day.run | the `work_steps` setting is set and neither empty nor a list: the `StepError` line, exit 2; since rust-28 (2026-12-02) the usual text run in a plain-text plan home (careerbrew's step and `work_steps` with no plugin, as `day check` reads it in `steps/rust15.rs`): the title and counts, the `about` warnings, each step's status, stage, origin, `[not installed here]`, overdue flag and source commit, the stage, question and handled counts | `--json` (its `start_of_day` runs the shell and MCP preflight); a plugin, a machine record or any other file the plan reads; business text that may show |
-| indie.run | the usual run (wide since 2026-12-01, `steps/rust28b2_indie.rs`): the scan of `indie_roots` (two levels, `git remote get-url origin`), every bet state, logged days and the UCB score, readings and the pivot hold, each bet's `git log` and `TASKS.md`, the goal, the run page or the text lines with `run_pages` off; and a word for `work_session_cap` with no records: `ValueError`, exit 2 | `--json`; a scan that would add a bet or move a bet's path (it writes `bets.yaml`); `indie_session_model` or `indie_session_effort` set; a setting, bet or record of an odd type; a root, folder or bet path that is not plain ASCII and absolute; a `TASKS.md` that is not UTF-8 or holds a rare line break; a commit stamp that is not strict ISO |
+| indie.run | the usual run (wide since 2026-12-01, `steps/rust28b2_indie.rs`): the scan of `indie_roots` (two levels, `git remote get-url origin`), every bet state, logged days and the UCB score, readings and the pivot hold, each bet's `git log` and `TASKS.md`, the goal, the run page or the text lines with `run_pages` off; and a word for `work_session_cap` with no records: `ValueError`, exit 2 | a corporate machine role (Python's `machine.guard` refuses, #849); `--json`; a scan that would add a bet or move a bet's path (it writes `bets.yaml`); `indie_session_model` or `indie_session_effort` set; a setting, bet or record of an odd type; a root, folder or bet path that is not plain ASCII and absolute; a `TASKS.md` that is not UTF-8 or holds a rare line break; a commit stamp that is not strict ISO |
 | work.collect | no plugin, connectors or evidence file, and the first source in `work/sources.yaml` has no `kind`: `KeyError`, exit 2 | every source run, evidence write and run page |
 
 Tests: `crates/cbcli/tests/step_rust28b2.rs`.

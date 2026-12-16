@@ -522,9 +522,16 @@ fn task_add(ctx: &Context, body: &Body) -> Option<Answer> {
     }
     let store = ctx.store();
     let path = sub(&ctx.root, TASKS)?;
+    let _lock = careerbrew_projects::priorities::lock_tasks(&ctx.root).ok()?;
     let mut tasks = task_list(&store, &path)?;
+    let id = careerbrew_projects::priorities::next_id(tasks.iter().filter_map(|task| {
+        match get(task, "id") {
+            Some(Canon::Str(id)) => Some(id.as_str()),
+            _ => None,
+        }
+    }))?;
     let task: Pairs = vec![
-        (text("id"), text(&format!("t{:03}", tasks.len() + 1))),
+        (text("id"), text(&id)),
         (text("title"), Canon::Str(title)),
         (text("impact"), Canon::Int(impact.into())),
         (text("urgency"), Canon::Int(urgency.into())),
@@ -602,6 +609,7 @@ fn task_done(ctx: &Context, id: &str, body: &Body) -> Option<Answer> {
     }
     let store = ctx.store();
     let path = sub(&ctx.root, TASKS)?;
+    let _lock = careerbrew_projects::priorities::lock_tasks(&ctx.root).ok()?;
     let mut tasks = task_list(&store, &path)?;
     let Some(index) = tasks
         .iter()

@@ -114,6 +114,8 @@ def request_bytes(case: dict[str, Any], port: int, token: str) -> bytes:
     # body_hex: raw body bytes (not UTF-8); request_line: a raw request line (latin-1).
     body = bytes.fromhex(case["body_hex"]) if "body_hex" in case else case.get("body", "").encode()
     head = f"{case['request_line']}\r\n" if "request_line" in case else f"{case['method']} {case['path']} HTTP/1.0\r\n"
+    # raw_headers: raw header lines (latin-1, line ends included) sent first.
+    head += case.get("raw_headers", "").replace("{port}", str(port)).replace("{token}", token)
     has_length = False
     for name, value in case.get("headers", []):
         has_length |= name.lower() == "content-length"

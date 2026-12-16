@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { startLiveRefresh } from "./live";
+import { startLiveRefresh, useLiveStatus } from "./live";
 import { useData } from "./useData";
 
 afterEach(() => {
@@ -8,6 +8,11 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+
+function StatusProbe() {
+  const s = useLiveStatus();
+  return <p data-testid="live">{s.stale ? (s.lastOk === null ? "stale, never ok" : "stale, was ok") : "live"}</p>;
+}
 
 function Probe({ live }: { live: boolean }) {
   const q = useData(() => fetch("/api/thing").then((r) => r.json() as Promise<{ n: number }>), [], { live });
@@ -103,6 +108,43 @@ describe("live refresh (issue #55)", () => {
     expect(listener).toHaveBeenCalledTimes(1);
     stop();
     window.removeEventListener("careerbrew:changed", listener);
+  });
+
+  it("reports the page stale after three failed polls in a row and clears on the next success (issue #842)", async () => {
+    vi.useFakeTimers();
+    // Each poll takes the next outcome: the first poll works, then one failure (a restart), then three in a row.
+    // A plain object, not a Response: its body resolves in microtasks, so each timer step is exactly one poll.
+    const outcomes = [true, false, true, false, false, false, true];
+    vi.stubGlobal("fetch", vi.fn(() => (outcomes.shift() ?? true)
+      ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ version: "a" }) })
+      : Promise.reject(new Error("offline"))));
+    render(<StatusProbe />);
+    const stop = startLiveRefresh(1000);
+    const tick = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(1000); }); };
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByTestId("live").textContent).toBe("live");
+    await tick();  // one failure during a restart: nothing shows
+    expect(screen.getByTestId("live").textContent).toBe("live");
+    await tick();  // a success resets the count
+    await tick();
+    await tick();
+    expect(screen.getByTestId("live").textContent).toBe("live");
+    await tick();  // the third failure in a row
+    expect(screen.getByTestId("live").textContent).toBe("stale, was ok");
+    await tick();  // the next success clears it
+    expect(screen.getByTestId("live").textContent).toBe("live");
+    stop();
+  });
+
+  it("reports stale with no last update when no poll ever worked, and stop clears it", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
+    render(<StatusProbe />);
+    const stop = startLiveRefresh(1000);
+    await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+    expect(screen.getByTestId("live").textContent).toBe("stale, never ok");
+    act(() => stop());
+    expect(screen.getByTestId("live").textContent).toBe("live");
   });
 
 });

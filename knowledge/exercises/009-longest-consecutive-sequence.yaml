@@ -24,7 +24,7 @@ scale:
   generator: |
     def make(n):
         return [list(range(n, 0, -1))]
-  sizes: [20000, 200000]
+  sizes: [2000, 6325, 20000, 63246, 200000]
   expected: O(n)
 hints:
   - Sorting works but costs O(n log n). Which structure lets you ask "is x + 1 present?" instantly?

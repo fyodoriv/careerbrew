@@ -554,6 +554,12 @@ pub fn public(question: &Value) -> Value {
             out.insert((*key).to_owned(), value.clone());
         }
     }
+    if !matches!(
+        text(out.get("closed")).as_str(),
+        "" | "answered" | "already done"
+    ) {
+        out.insert("closed".into(), json!("closed"));
+    }
     if text(out.get("source")).starts_with("plugin:") {
         out.insert("source".into(), json!("plugin"));
     }
