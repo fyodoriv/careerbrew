@@ -117,3 +117,18 @@ The [opt-in hook commands](privacy.md#native-hook-checks-303) share this
 validator. Their tests run a local Git dry run against an empty temporary
 remote. They verify the remote stays empty and check the complete ranges
 with a synthetic gitleaks rule. No public remote or live key is needed.
+
+### Push safety test retirement (#303, 2026-12-16)
+
+- **Hypothesis**. Rust can retain all 21 tests in the three push modules
+  at `b5a85750f` and lower the Python count from 585 to 582.
+- **Measurement**. Run `heavy-run cargo test -p careerbrew-xtask --test push_context --test hook_checks`
+  and `git ls-files '*.py' | wc -l`. Compare the verifier and the native
+  implementation in per-test repositories. Check raw output, statuses,
+  scanner calls, default roots and rejection before scans. Use real Git
+  and Lefthook with a disposable local remote for the eight push shapes.
+- **Success**. Cover 100% of cases with no exposed canaries and no missed
+  rejections, including a change older than 20 commits and a merge-only change.
+- **Pivot**. One missing rejection, leaked marker or lost case keeps the
+  corresponding Python test module.
+- **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
