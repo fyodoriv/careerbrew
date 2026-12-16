@@ -49,6 +49,22 @@ Python card checker also rejects duplicate parameters and misplaced
 returns, breaks and continues. It does not run the Python compiler.
 
 
+### Offline Rust doctor (#303)
+
+Run the built `target/debug/offline-doctor` from the root without a
+toolchain override. It checks installed tools and the locked Serde and
+hashlink declarations. Use `--toolchain-only` to omit Cargo metadata.
+Rustup auto-install stays off. Setup still runs the shell bootstrap.
+
+- **Hypothesis**: The native toolchain probe can reject incomplete Rust installations and incompatible direct dependencies without fetching tools. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test offline_doctor` on synthetic compiler directories, Rustup proxies, pins, overrides and Cargo metadata comparing status and diagnostics from the bootstrap and the native dependency section of doctor.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/rust-readiness.sh` and `scripts/doctor.sh`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Local gate queue
 
 When installed, `heavy-run` takes one slot per direct invocation of
