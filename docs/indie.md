@@ -135,7 +135,7 @@ The Indie view in the web app (`careerbrew open --view indie`) and `careerbrew i
 | Next goal | the bet's `--goal`, else `VISION.md` or `ROADMAP.md` | Unknown, with the `--goal` command |
 | Last commit, outcomes, agent hours | git, and `careerbrew indie end` | no commits; no session in 28 days |
 
-Users and MRR show their % change against the newest reading of an earlier day; revenue against the month before. Repo facts are cached for 6 hours, keyed by the repo's head, origin, and sources; **Refresh** (or `--refresh`) reads them again.
+Users and MRR show their % change against the newest reading of an earlier day; revenue against the month before. Repo facts are cached for 6 hours, keyed by the repo's head, origin, and sources; **Refresh** (or `--refresh`) reads them again. If a refresh fails, the Indie view shows the command's error and keeps the last board (issue #856).
 
 ## Privacy
 

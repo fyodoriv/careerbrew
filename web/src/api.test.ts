@@ -64,6 +64,28 @@ describe("sign-in across restarts (issue #141)", () => {
   });
 });
 
+describe("runActionOrThrow (issue #856)", () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => vi.unstubAllGlobals());
+  const reply = (body: unknown) => vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }));
+
+  it("returns the ActionResult when the command exits 0", async () => {
+    const body = { action: "indie.dashboard", argv: ["careerbrew", "indie", "dashboard"], exit: 0, output: "ok\n" };
+    vi.stubGlobal("fetch", reply(body));
+    await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).resolves.toEqual(body);
+  });
+
+  it("throws the command output without its error: prefix when the command exits non-zero", async () => {
+    vi.stubGlobal("fetch", reply({ action: "indie.dashboard", argv: [], exit: 2, output: "error: DashboardError: repo scan failed\n" }));
+    await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).rejects.toThrow("DashboardError: repo scan failed");
+  });
+
+  it("names the action and exit code when a failed command printed nothing", async () => {
+    vi.stubGlobal("fetch", reply({ action: "indie.dashboard", argv: [], exit: 2, output: "  \n" }));
+    await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).rejects.toThrow("indie dashboard stopped with exit 2");
+  });
+});
+
 describe("formatting", () => {
   it("formats times and percentages", () => {
     expect(hhmm("2026-10-19T09:30:00-04:00")).toBe("09:30");

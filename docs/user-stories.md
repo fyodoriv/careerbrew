@@ -2231,7 +2231,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a fact careerbrew cannot read (no source, no gh, no license file), when the page shows it, then it says Unknown, why, and the command that fills it.
   - Given a users command, a read-only Stripe key reference, or a value I typed, when the page shows users or MRR, then it names the source and the % change against the newest reading of an earlier day; last month's revenue comes from `careerbrew indie income` with its % change.
   - Given the task backend, when it is read, then the order is agentbrew's: `Agentfile.yaml`, `.agents/tasks.config.yaml`, `.tasksmd.json`, then `TASKS.md`.
-  - Given a second read within 6 hours, when the page opens, then gh, the users command, and Stripe are not called again; Refresh reads them again.
+  - Given a second read within 6 hours, when the page opens, then gh, the users command, and Stripe are not called again; Refresh reads them again, and a failed Refresh shows the command's error and keeps the last board (issue #856).
   - Given an agent (not a terminal, not the owner's browser), when it runs `careerbrew indie dashboard --json`, then user counts, MRR, revenue, and the bet's words show only as known or unknown; the event log holds only counts.
   - Given a corporate-role machine, when the page or the command runs, then it is refused and the view is hidden.
 - **Metric**: facts per project shown with a value or an unknown reason, out of 17. **Target**: 17 of 17 for every project, and 0 gh calls on a cached read.
