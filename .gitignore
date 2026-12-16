@@ -197,6 +197,7 @@ __pycache__/
 !/xtask/src/bin/resource_fixture.rs
 !/xtask/src/resources.rs
 !/xtask/src/rust05.rs
+!/xtask/src/bin/verify-push-context.rs
 !/xtask/src/rust06.rs
 !/xtask/src/rust07.rs
 !/xtask/src/rust08.rs
@@ -237,6 +238,7 @@ __pycache__/
 !/xtask/tests/decide.rs
 !/xtask/tests/measure.rs
 !/xtask/tests/verify.rs
+!/xtask/tests/push_context.rs
 !/xtask/tests/rust05.rs
 !/xtask/tests/rust06.rs
 !/xtask/tests/rust07.rs

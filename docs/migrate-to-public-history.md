@@ -96,3 +96,9 @@ Run them in the checkout (`careerbrew where` prints its folder).
 
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/verify-push-context.py`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
+
+The candidate `verify-push-context` binary reads the hook's framed input on
+standard input. It checks every local tip against the public root before
+calling the existing privacy scan and checking each pushed range with
+gitleaks. A shallow checkout still fails. The hook still runs the Python
+verifier during migration.
