@@ -587,6 +587,7 @@ version = "0.1.0"
 dependencies = [
  "careerbrew-setup",
  "careerbrew-vault",
+ "chrono",
  "libc",
  "serde",
  "serde_json",

@@ -208,3 +208,8 @@ display logic if any case fails. See US-05, US-17 and US-39.
 
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check-sources.py`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
+
+The migration check `cargo run -p careerbrew-xtask --bin check-sources`
+reports missing sources and unknown interview steps. It warns when a
+source was last checked more than 180 days ago. Set
+`CAREERBREW_EXTRA_KNOWLEDGE=0` to check only the public base set.
