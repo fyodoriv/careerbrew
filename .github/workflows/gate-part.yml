@@ -43,7 +43,6 @@ env:
   CAREERBREW_POSTHOG_KEY: ""
   # The Linux part compares the pictures drawn on its own image, the only approved set (docs/ci.md).
   CAREERBREW_VISUAL_PICTURES: hosted
-  # Not 4: on a 4-CPU Linux runner, 4 workers took 681 s and 2 took 600 s (docs/ci.md, "Runner minutes per PR").
   UNIT_JOBS: "2"
   E2E_JOBS: "2"
   GITLEAKS_VERSION: "8.30.1"

@@ -340,8 +340,7 @@ Without it, in a pull request on GitHub Actions, Playwright runs
 corporate rehearsal (US-40) then bundles a `main` that has no parents and
 cannot be cloned.
 
-The runners set `UNIT_JOBS=2` and `E2E_JOBS=2`. More unit workers did not help
-("Runner minutes per PR").
+The runners set `UNIT_JOBS=2` and `E2E_JOBS=2`: a standard runner has few CPUs.
 
 ## Work with the hosted checks
 
@@ -955,11 +954,34 @@ What changed:
 What was tried in the first hosted run (49805143794) and removed:
 
 - Every registry crate at `opt-level = 2` with debug info. The compile steps of
-  the three Rust parts grew from 6.8 to 16.1 minutes (137% more).
-- `UNIT_JOBS=4` on Linux. The unit tests took 681 s with 4 workers and 600 s
-  with 2 (13% more), so 2 stays.
+  the three Rust parts grew from 6.8 to 16.1 minutes (137% more). With
+  `opt-level = 1` and no debug info they took 9.6 minutes (41% more).
+- `UNIT_JOBS=4` on Linux. The unit step took 681 s in that one run. With 2
+  workers it took 600 s before the change, and 753 s and 1026 s after it. The
+  runs differ in runner speed and in the profile, so this is not a clean
+  comparison. 2 stays until issue #1040 measures it.
 
 `E2E_JOBS` stays 2: the browser stories assert load times.
+
+Result (run 49825431445, with its `checks` part from the second attempt):
+
+| Part | Minutes before | Minutes after | Change |
+|---|---:|---:|---:|
+| `native` | 52.2 | 24.7 | -53% |
+| `xtask` | 33.5 | 25.7 | -23% |
+| `new-user` | 15.6 | 8.0 | -49% |
+| `e2e-1` | 15.5 | 14.6 | -6% |
+| `checks` | 14.5 | 17.3 | +20% |
+| `e2e-2` | 13.2 | 13.0 | -1% |
+| **Total** | **144.4** | **103.3** | **-28%** |
+
+- The longest part fell from 52.2 to 25.7 minutes (51% less).
+- The three scan binaries took 38 s, 45 s and 27 s, with the same pass counts
+  (8, 6 and 10). All Rust test binaries fell from 80.1 to 35.8 minutes (55% less).
+- `checks` became slower. Its unit tests build single crates in the dev
+  profile, so they compile the registry crates with the new profile. Runner
+  speed is a part of it too: on other pull requests that day this part took
+  14.8 to 19.3 minutes. Issue #1040 holds the measurement.
 
 Pre-registered before the first hosted run of this change:
 
