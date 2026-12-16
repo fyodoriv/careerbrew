@@ -85,6 +85,16 @@ __pycache__/
 !/crates/memory/
 !/crates/learn/
 !/crates/web/
+!/crates/voice/
+/crates/voice/*
+!/crates/voice/src/
+/crates/voice/src/*
+!/crates/voice/src/bin/
+/crates/voice/src/bin/*
+!/crates/voice/src/bin/fake-judge.rs
+!/crates/voice/tests/
+/crates/voice/tests/*
+!/crates/voice/tests/fake_judge.rs
 !/crates/vault/
 /crates/vault/*
 !/crates/vault/Cargo.toml
