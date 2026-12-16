@@ -72,3 +72,13 @@ Please leave out secrets, tokens, and private paths.
 
 Run `agentbrew report --off`. Agents then stop offering reports on this
 machine. `agentbrew report --on` turns them back on.
+### Native repository checks (#303)
+
+- **Hypothesis**: Rust can preserve the pre-commit ignored-source check and policy I/O diagnostics while needing no Python process The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test repository_checks` on temporary ignored and tracked Rust paths including wildcard, Unicode and control filenames, the actual policy library, comments, strings, planted I/O, dependencies and build scripts (compare exact stdout, stderr and status).
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check-xtask-sources.py` and `scripts/policy-no-io.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
