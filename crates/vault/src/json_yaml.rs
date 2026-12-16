@@ -400,7 +400,8 @@ fn json_string(text: &str) -> Result<String, String> {
 pub(crate) type FloatWriter = fn(f64) -> Result<String, String>;
 
 /// Python `json.dumps`'s float spelling, shared by event JSON and digest keys.
-pub(crate) fn python_json_float(value: f64) -> String {
+/// A finite float has the same spelling as Python's `repr`.
+pub fn python_json_float(value: f64) -> String {
     if value.is_nan() {
         return "NaN".into();
     }
@@ -603,14 +604,34 @@ struct Builder {
     anchors: HashMap<usize, Canon>,
     docs: Vec<Canon>,
     error: Option<String>,
+    strict_documents: bool,
+    line: usize,
 }
 
 impl Builder {
     fn fail(&mut self, reason: &str) {
-        self.error.get_or_insert_with(|| reason.to_owned());
+        self.error.get_or_insert_with(|| {
+            if self.strict_documents {
+                format!("line {}: {reason}", self.line)
+            } else {
+                reason.to_owned()
+            }
+        });
     }
 
     fn node(&mut self, anchor: usize, value: Canon) {
+        if self.strict_documents {
+            if let Some(Frame::Map(_, pairs, None)) = self.stack.last() {
+                if !matches!(value, Canon::Str(_)) {
+                    self.fail("expected a text key");
+                    return;
+                }
+                if pairs.iter().any(|(k, _)| k == &value) {
+                    self.fail("found duplicate key");
+                    return;
+                }
+            }
+        }
         if anchor > 0 {
             self.anchors.insert(anchor, value.clone());
         }
@@ -634,11 +655,28 @@ impl Builder {
 }
 
 impl MarkedEventReceiver for Builder {
-    fn on_event(&mut self, event: Event, _mark: Marker) {
+    fn on_event(&mut self, event: Event, mark: Marker) {
+        self.line = mark.line();
         if self.error.is_some() {
             return;
         }
         match event {
+            Event::DocumentStart if self.strict_documents => self.anchors.clear(),
+            Event::Scalar(text, TScalarStyle::Plain, _, None)
+                if self.strict_documents && text == "<<" =>
+            {
+                // Strict documents allow only text keys. Reserve Null for an
+                // unquoted merge, keeping a quoted "<<" a normal text key.
+                if let Some(Frame::Map(_, pairs, key @ None)) = self.stack.last_mut() {
+                    if pairs.iter().any(|(k, _)| *k == Canon::Null) {
+                        self.fail("found duplicate key");
+                    } else {
+                        *key = Some(Canon::Null);
+                    }
+                } else {
+                    self.fail("invalid merge key");
+                }
+            }
             Event::Scalar(text, style, anchor, tag) => {
                 let value = match (tag, style) {
                     (Some(tag), _)
@@ -668,6 +706,12 @@ impl MarkedEventReceiver for Builder {
                 _ => self.fail("unbalanced sequence"),
             },
             Event::MappingEnd => match self.stack.pop() {
+                Some(Frame::Map(anchor, pairs, None)) if self.strict_documents => {
+                    match merge_fields(pairs) {
+                        Some(fields) => self.node(anchor, Canon::Map(fields)),
+                        None => self.fail("invalid merge source"),
+                    }
+                }
                 Some(Frame::Map(anchor, pairs, None)) => self.node(anchor, Canon::Map(pairs)),
                 _ => self.fail("unbalanced mapping"),
             },
@@ -677,6 +721,45 @@ impl MarkedEventReceiver for Builder {
             },
             _ => {}
         }
+    }
+}
+
+// Explicit keys override merged defaults, and earlier maps in a merge
+// sequence take precedence over later maps.
+fn merge_fields(mut pairs: Vec<(Canon, Canon)>) -> Option<Vec<(Canon, Canon)>> {
+    let Some(i) = pairs.iter().position(|(key, _)| *key == Canon::Null) else {
+        return Some(pairs);
+    };
+    let sources = match pairs.remove(i).1 {
+        m @ Canon::Map(_) => vec![m],
+        Canon::List(items) => items,
+        _ => return None,
+    };
+    let mut out = vec![];
+    for source in sources.into_iter().rev().chain([Canon::Map(pairs)]) {
+        let Canon::Map(entries) = source else {
+            return None;
+        };
+        for (k, v) in entries {
+            insert(&mut out, k, v);
+        }
+    }
+    Some(out)
+}
+
+/// Multi-document eval input with unique text keys. The single-document
+/// store reader below retains its existing duplicate and merge rules.
+pub fn strict_documents(text: &str) -> Result<Vec<Canon>, String> {
+    let mut builder = Builder {
+        strict_documents: true,
+        ..Default::default()
+    };
+    Parser::new_from_str(text)
+        .load(&mut builder, true)
+        .map_err(|e| format!("line {}: invalid YAML", e.marker().line()))?;
+    match builder.error {
+        Some(e) => Err(e),
+        None => Ok(builder.docs),
     }
 }
 

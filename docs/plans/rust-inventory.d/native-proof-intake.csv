@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/rust19intake.rs,keep-native,rust-00,Locked JSON proof intake for rust-19
+crates/cbcli/tests/step_rust19intake.rs,keep-native,rust-00,Proof save and cache import parity

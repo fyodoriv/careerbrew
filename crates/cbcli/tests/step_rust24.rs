@@ -2317,3 +2317,75 @@ fn the_wave9_comparison_detects_a_planted_difference() {
         "the comparison must see a changed line"
     );
 }
+
+#[test]
+fn route302_project_status() {
+    strict(NOW);
+    let home = shown_home(
+        "project-status",
+        r#"projects:
+  current:
+    created_at: '2026-01-10T10:30:00+00:00'
+  paused:
+    archived_at: '2026-03-12T11:00:00+00:00'
+    status: inactive
+    status_reason: waiting
+    status_since: '2026-03-12'
+  commitment:
+    kind: promise
+  training:
+    kind: prep
+"#,
+    );
+    for project in ["current", "paused", "missing", "commitment"] {
+        same(
+            &home,
+            &["work", "project", "activate", project],
+            "work.project.activate",
+        );
+        same(
+            &home,
+            &[
+                "work",
+                "project",
+                "deactivate",
+                project,
+                "--reason",
+                "  on hold  ",
+            ],
+            "work.project.deactivate",
+        );
+    }
+    for reason in ["  ", "two\nlines"] {
+        same(
+            &home,
+            &[
+                "work",
+                "project",
+                "deactivate",
+                "current",
+                "--reason",
+                reason,
+            ],
+            "invalid reason",
+        );
+    }
+    refused(
+        &home,
+        &[
+            "work",
+            "project",
+            "deactivate",
+            "training",
+            "--reason",
+            "pause",
+        ],
+        "prep gates",
+    );
+    let sealed = projects_home("encrypted-status");
+    same(
+        &sealed,
+        &["work", "project", "deactivate", "alpha", "--reason", "hold"],
+        "encrypted",
+    );
+}

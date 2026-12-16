@@ -85,3 +85,20 @@ Run them in the checkout (`careerbrew where` prints its folder).
   ```bash
   git diff refs/pre-public/main...refs/pre-public/<branch> | git apply --3way
   ```
+
+### Native push context verification (#303)
+
+- **Hypothesis**: Rust can validate bounded push records, reject unrelated history and scan the same commit ranges without disclosing remote data. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test push_context` on temporary Git repos comparing status, diagnostics and recorded privacy and secret checks for malformed records, new branches, deletions, wrong roots, scanner failures and updates.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/verify-push-context.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
+The candidate `verify-push-context` binary reads the hook's framed input on
+standard input. It checks every local tip against the public root before
+calling the existing privacy scan and checking each pushed range with
+gitleaks. A shallow checkout still fails. The hook still runs the Python
+verifier during migration.

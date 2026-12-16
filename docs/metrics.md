@@ -63,3 +63,22 @@ The share of goal capabilities with a passing e2e test. Measured by `scripts/met
 | 43 | Library view of imported pages and the Notion jobs board | `tests/e2e/us-38-notion-import.sh` |
 | 44 | Flashcards: FSRS, recall before reveal, interleaving, daily new cap, leeches, stats | `tests/e2e/us-39-flashcards.sh` |
 | 45 | Web Practice view with keyboard grading | `tests/e2e/us-39-flashcards.sh` |
+
+### Native story batches and capability coverage (#303)
+
+- **Hypothesis**: The Rust scheduler can preserve weighted shards, serial isolation, failure reporting and fresh capability results with 0 stale passes The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test story_batches` on temporary Git repos with shared, failing, weighted, serial, browser and input-changing stories (compare exit, diagnostics, saved JSON and story runs, ignoring elapsed seconds and parallel completion order).
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `scripts/e2e.sh` and `scripts/metrics.sh capability-coverage`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
+From the checkout root, `heavy-run cargo xtask e2e` schedules story
+files with `E2E_JOBS` and `E2E_SHARD`. Browser stories run first and
+serial stories run alone at the end. Only a complete, unsharded run
+with a stable input key writes the results file.
+`heavy-run cargo xtask capability-coverage` runs each distinct story
+again and reports one result per capability. Both commands still run
+the existing story files through Bash while the stories migrate.

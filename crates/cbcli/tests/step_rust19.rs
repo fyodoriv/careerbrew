@@ -1,5 +1,5 @@
 //! rust-19 native handlers: parity with the Python CLI in synthetic homes
-//! for "jobs.log", "jobs.choose", "jobs.unchoose", "prep.story",
+//! for "jobs.strategy", "jobs.log", "jobs.choose", "jobs.unchoose", "prep.story",
 //! "interview", "interview-patterns", "research.stale",
 //! "jobs.interview-gaps" and "prep.check".
 mod common;
@@ -727,4 +727,175 @@ fn the_choose_comparison_detects_a_planted_difference() {
     assert_eq!(a.code, Some(0));
     assert_ne!(a, b);
     assert!(a.stdout.starts_with("chosen: 7 as dream (1 job(s) chosen)"));
+}
+
+#[test]
+fn jobs_strategy_matches_python() {
+    strict(NOW);
+    let empty = prepare_setup(&Setup {
+        id: "season",
+        cli: &[],
+        files: &[],
+    });
+    same(&empty, &["jobs", "strategy"], "jobs.strategy empty");
+    same(
+        &empty,
+        &["jobs", "strategy", "--json"],
+        "jobs.strategy empty JSON",
+    );
+}
+
+#[test]
+fn jobs_strategy_reports_and_history() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "season-tracker",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("career-ops/reports/001-a.md", "# Evaluation: Example Tools Inc. — Developer\n**Score:** 4,2 / 5\n"),
+            ("career-ops/reports/2-b.md", "# Example Tools -- Lead\n**Score:** **４．７/５**\n"),
+            ("career-ops/reports/3-c.md", "# Demo Labs - Analyst\n**Score:** 5/5\n"),
+            ("career-ops/reports/4-d.md", "# Closed - Manager\n**URL:** https://example.org/jobs/4\n**Score:** 4.25/5\n"),
+            ("career-ops/reports/5-e.md", "# Next - Engineer\n**Score:** 3.75/5\n"),
+            ("career-ops/reports/05-f.md", "# Pending - Engineer\n**Score:** 4/50\n"),
+            ("career-ops/reports/10-g.md", "# Another - Engineer\n**Score:** 3.75/5\n"),
+            ("career-ops/data/liveness-checks.tsv", "http://EXAMPLE.org/jobs/4/\t2026-10-01\texpired\n"),
+            ("jobs/chosen.json", r#"{"4":"practice","1":"practice","3":"target","8":"dream","2":"dream"}"#),
+            ("career-ops/data/applications.md", "| # | Status | Company | Report | Date |\n|---|---|---|---|---|\n| 11 | Rejected | Alias | [#003] | 2026-10-05 |\n| 12 | Evaluated | Next | [5] | 2026-10-07 |\n"),
+            ("career-ops/data/status-log.tsv", "011\t2026-10-01\tApplied\tInterview\n"),
+            ("jobs/applications.jsonl", concat!(
+                "{\"company\":\"Other\",\"tier\":\"history\",\"origin\":\"notion\",\"stage\":\"rejected\",\"at\":\"2026-09-01\"}\n",
+                "{\"company\":\"Other LLC\",\"tier\":\"practice\",\"stage\":\"screen\",\"at\":\"2025-10-01\"}\n",
+                "{\"company\":\"Next\",\"tier\":\"practice\",\"stage\":\"offer\",\"at\":\"2024-11-01\"}\n")),
+        ]
+    });
+    same(
+        &home,
+        &["jobs", "strategy"],
+        "jobs.strategy tracker and stale choices",
+    );
+    same(
+        &home,
+        &["jobs", "strategy", "--json"],
+        "jobs.strategy scores, tiers and rates",
+    );
+}
+
+#[test]
+fn jobs_strategy_core_readiness() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "season-tutor",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "tutor/cards.json",
+                r#"{"arrays-two-pointers-1":{"card_id":1,"state":2,"step":null,"stability":6.5,"difficulty":4.2,"due":"2026-11-20T10:00:00+00:00", "last_review":"2026-11-10T10:00:00+00:00"}}"#,
+            ),
+            (
+                "tutor/attempts.jsonl",
+                "{\"item\":\"arrays-two-pointers-1\",\"score\":0.8}\n",
+            ),
+            (
+                "career-ops/reports/1-job.md",
+                "# Example — Engineer\n**Score:** 4.125/5\n",
+            ),
+            ("jobs/chosen.json", r#"{"1":"target"}"#),
+        ],
+    });
+    same(
+        &home,
+        &["jobs", "strategy", "--json"],
+        "jobs.strategy nonzero readiness",
+    );
+}
+
+#[test]
+fn jobs_strategy_refuses_before_writing() {
+    strict(NOW);
+    let args = ["jobs", "strategy"];
+    refused(&corporate("season-corp"), &args, "jobs.strategy corporate");
+    const CASES: &[&[(&str, &str)]] = &[
+        &[("career-ops/reports/1-a.md", "# Société — Engineer\n**Score:** 4/5\n")],
+        &[("career-ops/data/liveness-checks.tsv", "https://example.org/1\t2026-09-01\tactive\nhttps://example.org/1\t2026-09-02\texpired\n")],
+        &[("settings.yaml", "target_level: staff\n"), ("jobs/strategy.json", "{}"), ("out/strategy.md", "existing")],
+        &[("jobs/chosen.json", r#"{"two words":"dream"}"#)],
+    ];
+    for files in CASES {
+        let home = prepare_setup(&Setup {
+            id: "season-refuse",
+            cli: &[],
+            files,
+        });
+        let mut before = Vec::new();
+        walk(&home.data, &home.data, &mut before);
+        before.sort();
+        let direct = observe(&home, &args, &Side::Native);
+        assert_eq!(direct.code, Some(64));
+        assert_eq!(direct.files, before);
+        refused(&home, &args, files[0].0);
+    }
+}
+
+#[test]
+fn jobs_strategy_phase_gates() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "season-gates",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    // Each observation restores this same synthetic snapshot.
+    let data = home._dir.path().join("snap/data");
+    std::fs::create_dir_all(data.join("tutor")).unwrap();
+    std::fs::create_dir_all(data.join("jobs")).unwrap();
+    let mut cards = serde_json::json!({});
+    let mut attempts = String::new();
+    for (i, id) in [
+        "arrays-two-pointers-1",
+        "hashmap-counting-1",
+        "graphs-bfs-1",
+        "sd-url-shortener-1",
+        "sd-rate-limiter-1",
+        "beh-conflict-1",
+        "beh-impact-1",
+    ]
+    .iter()
+    .enumerate()
+    {
+        cards[*id] = serde_json::json!({
+            "card_id": i+1, "state": 2, "step": null, "stability": 6.5, "difficulty": 4.2,
+            "due": "2026-11-24T00:00:00+00:00", "last_review": "2026-11-21T00:00:00+00:00"
+        });
+        attempts.push_str(&format!("{{\"item\":\"{id}\",\"score\":0.8}}\n"));
+    }
+    std::fs::write(data.join("tutor/cards.json"), cards.to_string()).unwrap();
+    std::fs::write(data.join("tutor/attempts.jsonl"), attempts).unwrap();
+    let mut log = String::new();
+    for (phase, rows) in [
+        ("practice", &[][..]),
+        (
+            "target",
+            &[
+                ("A", "practice", "onsite"),
+                ("B", "practice", "offer"),
+                ("C", "practice", "screen"),
+            ][..],
+        ),
+        ("dream", &[("D", "target", "offer")][..]),
+    ] {
+        for (company, tier, stage) in rows {
+            log.push_str(&format!(
+                "{{\"company\":\"{company}\",\"tier\":\"{tier}\",\"stage\":\"{stage}\"}}\n"
+            ));
+        }
+        std::fs::write(data.join("jobs/applications.jsonl"), &log).unwrap();
+        let args = ["jobs", "strategy"];
+        same(&home, &args, phase);
+        assert!(observe(&home, &args, &Side::Native)
+            .stdout
+            .starts_with(&format!("phase: {phase}  readiness: 80%")));
+    }
 }

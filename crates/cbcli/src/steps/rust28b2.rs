@@ -48,6 +48,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.run" => day_run(ctx)
             .or_else(|| super::rust28b::day::run::day_run(args, ctx))
             .or_else(|| super::rust15::day_run(args, ctx)),
+        // `indie` is personal-only: on a corporate role Python's
+        // `machine.guard` refuses, so hand over before any write (#849).
+        "indie.run" if !super::rust19::personal(ctx) => None,
         "indie.run" => indie_run(ctx).or_else(|| super::rust28b2_indie::usual(args, ctx)),
         "work.collect" => work_collect(ctx).or_else(|| super::rust28b2_collect::work_collect(ctx)),
         _ => None,

@@ -145,6 +145,24 @@ fn coverage_includes_the_first_four_patterns_and_every_design_test() {
 }
 
 #[test]
+fn longest_consecutive_tolerates_one_slow_endpoint_but_rejects_quadratic_growth() {
+    let ex = exercise("longest-consecutive-sequence");
+    let sizes: Vec<i64> = serde_json::from_value(ex["scale"]["sizes"].clone()).unwrap();
+    let sizes = decide::scale_sizes(&sizes);
+    let largest = *sizes.last().unwrap();
+    let accepts = |cost: fn(f64, bool) -> f64| {
+        let rows: Vec<_> = sizes
+            .iter()
+            .map(|&n| serde_json::json!({"n": n, "ms": cost(n as f64, n == largest)}))
+            .collect();
+        decide::complexity(ex.get("scale"), &rows).unwrap()["ok"] == true
+    };
+    // A 5.5x slowdown at the largest size gives the original fit a slope of 1.74.
+    assert!(accepts(|n, last| n / 1000.0 * if last { 5.5 } else { 1.0 }));
+    assert!(!accepts(|n, _| (n / 1000.0).powi(2)));
+}
+
+#[test]
 fn every_native_reference_passes_its_exercise_content_check() {
     let catalog = catalog();
     let exercises: Vec<_> = reference::all()

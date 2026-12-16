@@ -13,7 +13,9 @@ YAML
 cb plugin add "$SCRATCH/plugin-ask" >/dev/null  # no --allow-exec: its rechecks never run
 touch "$SCRATCH/draft-open"
 expect "$(cb day question add /careerbrew 'Send the synthetic-canary-ask draft?' --option send --option hold --pick hold --recheck "test -f $SCRATCH/draft-open")" "saved for /careerbrew (command recheck)" "a step saves its question as a record"
-cb day question add /careerbrew 'Merge the synthetic PR?' --recheck "test -f $SCRATCH/pr-gone-already" >/dev/null
+touch "$SCRATCH/pr-open"
+cb day question add /careerbrew 'Merge the synthetic PR?' --recheck "test -f $SCRATCH/pr-open" >/dev/null
+rm "$SCRATCH/pr-open"
 export CAREERBREW_NOW="2026-10-28T08:30+00:00"
 cb day question add /careerbrew 'Review the synthetic link?' --recheck https://example.com/synthetic/1 >/dev/null
 cb day question add /synthetic-review 'Approve the synthetic step?' --recheck "touch $SCRATCH/plugin-ran" >/dev/null
@@ -38,6 +40,9 @@ expect "$out" "--allow-exec" "error case: a plugin's recheck does not run withou
 event_seen workday.recheck
 
 agent_id="$(cb day question recheck --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["agent"][0])')"
+expect "$(cb day question check-text 'Review the synthetic link?' 2>&1 || true)" "needs a fresh live stamp" "an unstamped link cannot reach the owner"
+expect "$(cb day question stamp "$agent_id" --evidence https://example.com/synthetic/1)" "live check recorded" "an agent records its evidence"
+expect "$(cb day question check-text 'Review the synthetic link?')" "question $agent_id is still open" "fresh evidence permits the ask"
 expect "$(cb day question close "$agent_id")" "question $agent_id closed" "an agent closes the link item it checked"
 expect "$(cb day question close "$agent_id" 2>&1 || true)" "no open question" "error case: closing it twice"
 rm "$SCRATCH/draft-open"

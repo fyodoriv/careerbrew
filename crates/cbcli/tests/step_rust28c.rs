@@ -325,6 +325,7 @@ fn a_home_with_tasks_is_served_for_the_pm_grade_and_send() {
             cli: &[],
             files: &[("work/tasks.yaml", DAY_TASKS)],
         });
+        assert_same(&home, &["day", "log", "--show"], true, "today with tasks");
         for args in DAY_FORMS {
             assert!(assert_same(&home, args, true, "rust28c-day"));
         }
