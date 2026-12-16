@@ -4390,6 +4390,12 @@ command so a second implementation cannot replay a partial update.
 - **Pivot**: Keep any case with one discrepancy, a privacy failure or a ratio above 1.10 on Python.
 - **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
 
+Native peer export and import handle plain ASCII work trial lines with
+decimal results. They use the public scrubber and suspect-name checks.
+Import takes the lesson directory lock and replaces the file only for new
+lines. Corporate imports, redaction inputs, unfamiliar rules and unsupported
+numbers go to Python before any lesson is written or printed.
+
 ### rust-28: Retire the old implementation and verify fresh-machine releases
 
 - **Depends on:** `rust-26`, `rust-27`.
