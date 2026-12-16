@@ -4393,6 +4393,44 @@ with redaction inputs or unsupported YAML.
     line, and a body shorter than its `Content-Length` (Python answers from
     the short body). The front does not yet stop the Python handler when it
     is killed with SIGKILL.
+- **Headers as Python's email parser reads them (rust-25, 2026-12-16, issue
+  #972):** pre-registered before the code. The front reads the header lines
+  from the socket as before (a line ends at `\n`, the 65536-byte and
+  100-line limits stay), then parses them as `http.client.parse_headers`
+  does in Python 3.12 (the `email` feed parser, `compat32` policy): lines
+  split at `\r`, `\n` and `\r\n`; the first line that is not a header
+  (`headerRE`), a continuation or `From ` ends the headers; a folded line
+  joins its header with the line end kept; a name with a space, a line that
+  starts with `:` and a `From ` line are no header; the value loses leading
+  spaces and tabs and its trailing `\r` and `\n` only.
+  - Hypothesis: every new synthetic header shape gets the same answer from
+    the front as from the Python server (native and forwarded), and the
+    parser gives the same header list as Python for every row of a Python
+    3.12.16 truth table.
+  - Measurement: `cargo test --locked -p careerbrew-web` (the truth table
+    `tests/fixtures/web/headers-truth.txt`, with a planted wrong row as a
+    control) and `tests/unit/test_rust25_component.py` on hosted Linux (the
+    fixture cases through both servers).
+  - Success: 0 differing truth rows (at least 40) and 0 differing cases;
+    the native case count rises by the new cases; no existing case changes.
+  - Pivot: if a header shape still differs after two fixes, forward requests
+    with that shape to the Python handler (not `/api/session*`) and record
+    the gap here.
+  - Anchor: Python 3.12 `email.feedparser` and `http.client.parse_headers`
+    (https://github.com/python/cpython/blob/3.12/Lib/email/feedparser.py),
+    RFC 5322 section 2.2 (2008), Munafò et al. 2017,
+    doi:10.1038/s41562-016-0021.
+  - Code: `crates/web/src/http.rs` (`parse_headers`) and its Python 3.12.16
+    truth table `tests/fixtures/web/headers-truth.txt` (68 header blocks;
+    the old reader got 36 of them wrong). The fixture gains 10 native cases
+    and 2 forwarded cases: a case may set `raw_headers` (raw latin-1 header
+    lines, line ends included), sent before its `headers`. A forwarded
+    request carries only the headers Python would read; a folded value is
+    sent folded again.
+  - Still differs from Python: a body shorter than its `Content-Length`,
+    SIGKILL cleanup of the Python handler, and `Content-Length` whitespace
+    (`token::py_int` trims Rust whitespace, which leaves out `\x1c` to
+    `\x1f`, which Python's `int()` strips).
 
 ### rust-26: Complete native CLI coverage and default entry point
 

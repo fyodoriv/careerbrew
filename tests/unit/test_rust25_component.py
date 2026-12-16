@@ -661,3 +661,28 @@ def test_bad_request_lines_and_sign_in_bodies_answer_like_python(candidate: Path
     assert answer["line-http09-refused"]["status"] == 0
     assert json.loads(answer["line-http09-refused"]["body"]["text"])["error"]
     assert answer["line-double-slash"]["status"] == answer["line-whitespace-1c"]["status"] == 200
+
+
+# rust-25 (#972): header lines read as Python's email parser reads them. A line that
+# is not a header hides every later one; `\r` alone ends a line; a folded value keeps its line end.
+HEADERS_SEEN = {"header-cr-splits-lines", "header-envelope-from", "header-leading-continuation", "header-empty-name"}
+HEADERS_HIDDEN = {"header-junk-line-first", "header-space-before-colon", "header-cr-blank-ends", "header-folded-token"}
+
+
+def test_header_lines_answer_like_python(candidate: Path, tmp_path: Path) -> None:
+    """#972: malformed and folded header lines, with no Python handler behind the front."""
+    cases = HEADERS_SEEN | HEADERS_HIDDEN | {"header-folded-length", "header-folded-length-spaces"}
+    assert cases <= NATIVE
+    assert {"forward-header-folded", "forward-header-cr-split"} <= FORWARDED
+    env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    assert sorted(case for case in cases if expected[case] != actual[case]) == []
+    answer = {case: json.loads(actual[case]) for case in cases}
+    for case in HEADERS_SEEN:  # Python reads the Host and token lines: the view answers
+        assert answer[case]["status"] == 200, case
+    for case in HEADERS_HIDDEN:  # Python never reads a good Host and token pair: refused
+        assert answer[case]["status"] in (401, 403), case
+    folded = answer["header-folded-length"]
+    assert (folded["status"], folded["body"]) == (400, {"error": "bad request: invalid literal for int() with base 10: '0\\r\\n 1'"})
+    assert answer["header-folded-length-spaces"]["opened"] == ["http://127.0.0.1:<port>/#/today&token=<token>"]

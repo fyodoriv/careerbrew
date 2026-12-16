@@ -244,7 +244,7 @@ pub fn read_request<R: BufRead>(reader: &mut R) -> Result<Option<Request>, ReadE
         return Ok(None);
     };
     let head = !http09;
-    let mut headers = Vec::new();
+    let mut block = Vec::new();
     // `http.client._read_headers`: every line read counts, the blank one too.
     let mut lines = 0;
     loop {
@@ -272,21 +272,93 @@ pub fn read_request<R: BufRead>(reader: &mut R) -> Result<Option<Request>, ReadE
         if raw.is_empty() || raw == b"\r\n" || raw == b"\n" {
             break;
         }
-        let text = latin1(&raw);
-        let text = text.trim_end_matches(['\r', '\n']);
-        if let Some((name, value)) = text.split_once(':') {
-            headers.push((
-                name.to_owned(),
-                value.trim_start_matches([' ', '\t']).to_owned(),
-            ));
-        }
+        block.extend_from_slice(&raw);
     }
     Ok(Some(Request {
         method,
         target,
-        headers,
+        headers: parse_headers(&latin1(&block)),
         http09,
     }))
+}
+
+/// Python's `email.feedparser.headerRE`: `From `, a name of printable ASCII
+/// but `:` (maybe empty) and a colon, or a leading space or tab.
+fn header_like(line: &str) -> bool {
+    if line.starts_with("From ") || line.starts_with([' ', '\t']) {
+        return true;
+    }
+    line.find(|c: char| !matches!(c, '!'..='9' | ';'..='~'))
+        .is_some_and(|i| line[i..].starts_with(':'))
+}
+
+/// `StringIO(newline="").readlines()`: lines end at `\r\n`, `\r` or `\n`,
+/// and each keeps its end.
+fn split_lines(text: &str) -> Vec<&str> {
+    let bytes = text.as_bytes();
+    let mut lines = Vec::new();
+    let mut start = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        let end = match bytes[i] {
+            b'\r' if bytes.get(i + 1) == Some(&b'\n') => Some(i + 2),
+            b'\r' | b'\n' => Some(i + 1),
+            _ => None,
+        };
+        if let Some(end) = end {
+            lines.push(&text[start..end]);
+            start = end;
+            i = end;
+        } else {
+            i += 1;
+        }
+    }
+    if start < text.len() {
+        lines.push(&text[start..]);
+    }
+    lines
+}
+
+/// `http.client.parse_headers` on the header lines (latin-1 text): the email
+/// feed parser with the `compat32` policy. The first line that is not a
+/// header ends the headers; a folded line joins its header, line end kept.
+pub fn parse_headers(text: &str) -> Vec<(String, String)> {
+    let lines: Vec<&str> = split_lines(text)
+        .into_iter()
+        .take_while(|l| header_like(l))
+        .collect();
+    let mut headers = Vec::new();
+    // `_parse_headers`: the source lines of the header being read.
+    let mut source: Vec<&str> = Vec::new();
+    let flush = |source: &mut Vec<&str>, headers: &mut Vec<(String, String)>| {
+        let Some((first, rest)) = source.split_first() else {
+            return;
+        };
+        // `header_source_parse`.
+        let (name, value) = first.split_once(':').unwrap_or((first, ""));
+        let mut value = value.trim_start_matches([' ', '\t']).to_owned();
+        value.extend(rest.iter().copied());
+        let value = value.trim_end_matches(['\r', '\n']).to_owned();
+        headers.push((name.to_owned(), value));
+        source.clear();
+    };
+    for line in lines {
+        if line.starts_with([' ', '\t']) {
+            // A continuation with no header before it is dropped.
+            if !source.is_empty() {
+                source.push(line);
+            }
+            continue;
+        }
+        flush(&mut source, &mut headers);
+        // A `From ` line (Unix envelope) and a line with no name are no header.
+        if line.starts_with("From ") || line.starts_with(':') {
+            continue;
+        }
+        source.push(line);
+    }
+    flush(&mut source, &mut headers);
+    headers
 }
 
 pub fn reason(status: u16) -> &'static str {
@@ -515,5 +587,52 @@ mod tests {
     fn an_http09_answer_is_the_body_alone() {
         assert_eq!(body_of(b"HTTP/1.0 200 OK\r\nA: b\r\n\r\nbody"), b"body");
         assert_eq!(body_of(b"no head"), b"no head");
+    }
+
+    /// Python 3.12.16 truth table: `hex | header list` lines from
+    /// `http.client.parse_headers` on the header block.
+    const HEADERS_TRUTH: &str = include_str!("../../../tests/fixtures/web/headers-truth.txt");
+
+    fn headers_of(block: &[u8]) -> Vec<(String, String)> {
+        let mut raw = b"GET / HTTP/1.0\r\n".to_vec();
+        raw.extend_from_slice(block);
+        read(&raw).unwrap().unwrap().headers
+    }
+
+    fn unhex(text: &str) -> Vec<u8> {
+        (0..text.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn every_header_block_reads_as_python_reads_it() {
+        let mut checked = 0;
+        for row in HEADERS_TRUTH
+            .lines()
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        {
+            let (input, expected) = row.split_once(" | ").expect("a truth row");
+            let expected: Vec<(String, String)> = serde_json::from_str(expected).unwrap();
+            assert_eq!(headers_of(&unhex(input)), expected, "input {input}");
+            checked += 1;
+        }
+        assert!(checked >= 40, "only {checked} truth rows");
+    }
+
+    #[test]
+    fn a_planted_wrong_header_list_fails_the_comparison() {
+        // The control: the old reader's answers are not Python's.
+        let pair = |n: &str, v: &str| (n.to_owned(), v.to_owned());
+        assert_ne!(
+            headers_of(b"Junk\r\nHost: h\r\n\r\n"),
+            vec![pair("Host", "h")]
+        );
+        assert_ne!(headers_of(b"X-A: 1\r\n 2\r\n\r\n"), vec![pair("X-A", "1")]);
+        assert_ne!(
+            headers_of(b"X-A: 1\rHost: h\r\n\r\n"),
+            vec![pair("X-A", "1\rHost: h")]
+        );
     }
 }
