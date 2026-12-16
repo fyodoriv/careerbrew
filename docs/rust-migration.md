@@ -3418,6 +3418,19 @@ and scan history also stay on Python.
   before saving. See the `jobs_strategy` cases in
   `crates/cbcli/tests/step_rust19.rs`. Only `jobs.levels` in this route
   count still uses Python.
+#### Proof intake (#302)
+
+- **Hypothesis**: Native save and import append new JSON proofs once, preserve existing records and return the same counts and identifiers as Python.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust19intake route302` compares stdout, status, stored files and normalized events with Python at 1c3718c4439ca235220f204453b908fc38e5e3c6. Use a fixed clock, synthetic JSON and JSONL, and a mixed batch that must fall back before writing.
+- **Success**: 2/2 actions agree on 100% of registered cases with zero duplicate or partial writes. Hosted CPU p95 and peak RSS each at most 1.10 times Python before activation.
+- **Pivot**: Leave any case with one mismatch, an uncertain write or a ratio above 1.10 on Python.
+- **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
+
+Proof save accepts JSON lists and `proofs` wrappers. Import reads JSONL
+files in name order. Both paths validate new claims and dated HTTPS sources
+before one locked write. A possible merge, a file reference, a snapshot or
+an unsupported field sends the entire batch to Python before any record changes.
+
 - **Strategy prediction (2026-12-15, issue 906)**
   - **Hypothesis**: Native planning preserves Python's output, files and event
     for 100% of served synthetic cases with zero extra writes.
