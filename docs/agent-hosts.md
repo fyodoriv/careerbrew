@@ -198,3 +198,14 @@ presence proves source resolution, not successful private service authorization.
 Load `careerbrew-best-practices` before a skill's first step. Keep its host
 contract before `## Iterate`, which remains the final section. The evaluator
 checks the published skill name and preserves that section-order rule.
+
+### Shared repository controls (#303)
+
+- **Hypothesis**: Native tests will preserve the installer, ownership, agent command, merge marker, setup health and hosted workflow checks. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test repo_controls` on tracked files and planted broken markers, failed health output and missing instructions, covering the clauses and order in the seven Python test modules.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `tests/unit/test_{install_prompt,ownership_docs,checkup_command,grind_command,no_conflict_markers,setup_story_health_check,hosted_ci}.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
