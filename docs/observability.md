@@ -271,3 +271,8 @@ the gate is over its budget, file a task to make it faster.
 
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/metrics.sh` and `scripts/proof.py`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
+
+From the repo root run `cargo xtask metrics` to summarize step timings.
+`cargo xtask proof check` verifies the required metric fields and the
+README proof block. `cargo xtask proof render` updates that block using
+the existing proof JSON. Neither command collects fresh measurements.

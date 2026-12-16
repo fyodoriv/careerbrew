@@ -200,6 +200,7 @@ __pycache__/
 !/xtask/src/rust06.rs
 !/xtask/src/rust07.rs
 !/xtask/src/rust08.rs
+!/xtask/src/metrics.rs
 !/xtask/src/rust09.rs
 !/xtask/src/rust10.rs
 !/xtask/src/rust11.rs
@@ -230,6 +231,7 @@ __pycache__/
 !/xtask/tests/
 /xtask/tests/*
 !/xtask/tests/activation_manifest.rs
+!/xtask/tests/proof_report.rs
 !/xtask/tests/capture_actions.rs
 !/xtask/tests/i01_fixture.rs
 !/xtask/tests/resources.rs
