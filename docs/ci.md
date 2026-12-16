@@ -408,7 +408,7 @@ When the hosted checks are unavailable, export
 `CAREERBREW_ALLOW_LOCAL_TESTS=1` before the agent starts. Setting it inside a
 command does not work: the hook reads its own environment. The hook's own
 test is `bash hooks/block-local-tests.test.sh`
-(`tests/unit/test_block_local_tests_hook.py` runs it in the gate).
+(`xtask/tests/repo_controls.rs` runs it in the gate).
 
 agentbrew keys a hook by its event, matcher and agents. A later layered
 Agentfile (for example a company overlay) that declares its own PreToolUse /
