@@ -8,7 +8,7 @@ use crate::{
 use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, Duration, FixedOffset, NaiveDate};
 use regex::Regex;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -41,18 +41,48 @@ fn meta_path() -> &'static str {
     "tutor/card-meta.json"
 }
 
+fn overrides_path() -> &'static str {
+    "tutor/card-overrides.json"
+}
+
 fn deck_path(name: &str) -> String {
     format!("tutor/decks/{}.yaml", slug(name))
 }
 
+/// Applies Teach me's answer override to one card of a rewritten deck; true when a stale override was dropped.
+fn apply_override(
+    overrides: &mut Map<String, Value>,
+    id: &str,
+    question: &str,
+    answer: &mut String,
+) -> bool {
+    let Some(ov) = overrides.get(id) else {
+        return false;
+    };
+    let previous = text(field(ov, "previous"));
+    let fixed = text(field(ov, "answer"));
+    if text(field(ov, "question")) == question && (answer == &previous || answer == &fixed) {
+        *answer = fixed;
+        false
+    } else {
+        overrides.remove(id);
+        true
+    }
+}
+
 pub fn write_deck(root: &Path, name: &str, deck: &[Value]) -> Result<usize> {
+    let saved = read_json(root, overrides_path(), json!({}))?;
+    let mut overrides = saved.as_object().cloned().unwrap_or_default();
+    let mut changed = false;
     let mut clean = Vec::new();
     for card in deck {
         let question = text(field(card, "question")).trim().to_owned();
-        let answer = text(field(card, "answer")).trim().to_owned();
+        let mut answer = text(field(card, "answer")).trim().to_owned();
         if question.is_empty() || answer.is_empty() {
             continue;
         }
+        let id = text(field(card, "id"));
+        changed |= apply_override(&mut overrides, &id, &question, &mut answer);
         let tags = strings(field(card, "tags"));
         let topic = text(field(card, "topic"));
         let topic = if topic.is_empty() {
@@ -61,7 +91,7 @@ pub fn write_deck(root: &Path, name: &str, deck: &[Value]) -> Result<usize> {
             topic
         };
         let mut row = json!({
-            "id": text(field(card, "id")),
+            "id": id,
             "question": question,
             "answer": answer,
             "topic": casefold(&topic),
@@ -74,7 +104,76 @@ pub fn write_deck(root: &Path, name: &str, deck: &[Value]) -> Result<usize> {
     }
     let count = clean.len();
     write_yaml(root, &deck_path(name), &json!({"cards": clean}))?;
+    if changed {
+        write_json(root, overrides_path(), &Value::Object(overrides))?;
+    }
     Ok(count)
+}
+
+/// `cards.update`: update one card's answer in place, keeping its id and FSRS state.
+pub fn update(root: &Path, card_id: &str, answer: &str) -> Result<Value> {
+    if answer.trim().is_empty() {
+        return Err(TutorError::value("a card needs an answer"));
+    }
+    let folder = root.join("tutor/decks");
+    let mut paths = std::fs::read_dir(&folder)
+        .ok()
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.ok().map(|e| e.path()))
+        .filter(|path| path.extension().is_some_and(|ext| ext == "yaml"))
+        .collect::<Vec<_>>();
+    paths.sort();
+    for path in paths {
+        let relative = format!(
+            "tutor/decks/{}",
+            path.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        );
+        let mut data = read_yaml(root, &relative, json!({"cards": []}))?;
+        let mut rows = field(&data, "cards")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let mut updated = None;
+        let mut previous = String::new();
+        for row in &mut rows {
+            if text(field(row, "id")) == card_id {
+                previous = text(field(row, "answer")).trim().to_owned();
+                row["answer"] = json!(answer.trim());
+                updated = Some(row.clone());
+            }
+        }
+        let Some(mut card) = updated else {
+            continue;
+        };
+        data["cards"] = Value::Array(rows);
+        write_yaml(root, &relative, &data)?;
+        let mut overrides = read_json(root, overrides_path(), json!({}))?
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        overrides.insert(
+            card_id.to_owned(),
+            json!({
+                "question": text(field(&card, "question")).trim(),
+                "previous": previous,
+                "answer": answer.trim(),
+            }),
+        );
+        write_json(root, overrides_path(), &Value::Object(overrides))?;
+        let deck = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        card["deck"] = json!(deck);
+        return Ok(card);
+    }
+    Err(TutorError::new(
+        "KeyError",
+        format!("unknown card {card_id}"),
+    ))
 }
 
 pub fn add(

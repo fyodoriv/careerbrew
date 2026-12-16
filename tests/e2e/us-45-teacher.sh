@@ -17,6 +17,22 @@ cb approvals show "$id" >/dev/null || fail "the owner's approval is readable by 
 cb teach feedback "hints should come sooner" --step exercise >/dev/null
 expect "$(cb teach improvements)" "[written] You wrote: hints should come sooner" "written feedback becomes a proposal"
 event_seen teach.feedback
+# #846: Save my fix on a Notion card updates it in place and survives a re-import
+mkdir -p "$CAREERBREW_HOME/imports"
+cp -R "$FIX/notion-bundle" "$CAREERBREW_HOME/imports/notion"
+printf 'cards_new_per_day: 0\n' | data_write settings.yaml
+cb import notion >/dev/null
+"$ROOT/.venv/bin/python" - <<'PY'
+from careerbrew import goals, notion_import, teacher
+from careerbrew.tutor import cards
+goals.set_upcoming({"kind": "promotion", "title": "Promo case", "minutes_per_day": 90})
+step = teacher.next_step()
+assert step["kind"] == "validate" and step["card"]["id"] == "notion-f1", step["kind"]
+teacher.complete(step, {"decision": "fix", "answer": "Append, then sift up."})
+notion_import.run()
+deck = [c for c in cards.all_cards().values() if c["deck"] == "notion"]
+assert len(deck) == 4 and deck[0]["answer"] == "Append, then sift up.", "the fix updates in place and survives a re-import"
+PY
 cd "$ROOT/web"
 # a fresh seeded data root: this script's goal must not leak into the web server (it starts with no goal)
 out="$(env -u CAREERBREW_HOME npx playwright test --reporter=line -g "Teach me: confirm a lesson|Teach me: runs a whole flashcard session" 2>&1)" || { echo "$out"; fail "web teacher flow"; }

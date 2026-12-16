@@ -1267,6 +1267,34 @@ fn import_notion_matches_python() {
         true,
         "import.notion rich again",
     );
+    // Teach me's saved fix survives a re-import; a stale fix is pruned (#846).
+    let mut fixed_files = with(&[(
+        "tutor/card-overrides.json",
+        r#"{
+  "notion-f1": {
+    "answer": "First in, first out, in O(1).",
+    "previous": "First in, first out.",
+    "question": "What is a queue?"
+  },
+  "notion-f2": {
+    "answer": "kept",
+    "previous": "old",
+    "question": "Blank in Notion?"
+  }
+}"#,
+    )]);
+    fixed_files.push(PLAIN);
+    let fixed = prepare_setup(&Setup {
+        id: "import-with-fixes",
+        cli: IMPORT,
+        files: Box::leak(fixed_files.into_boxed_slice()),
+    });
+    assert_same(
+        &fixed,
+        &["import", "notion"],
+        true,
+        "import.notion with fixes",
+    );
 
     // An encrypted folder seals every write: Python runs it.
     let sealed_files: &'static [(&str, &str)] = Box::leak(with(&[]).into_boxed_slice());

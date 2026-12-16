@@ -772,6 +772,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given no upcoming goal, when I open Teach me, then I see only a "Set a goal first" step, never a lesson.
   - Given an agent's approval request, when I open teacher mode, then it comes first, and the agent can act only after I approve it.
   - Given my written feedback or signals the teacher sees (slow steps, stuck exercises, repeated mistakes), when I run `careerbrew teach improvements`, then each becomes a proposal with a fix.
+  - Given my own or an imported Notion card to check, when I save a fix in Teach me, then the card is updated in place by its id (no second card, review schedule kept) and the fix survives a Notion re-import until the answer changes in Notion (issue #846, test: `test_issue_846.py`).
 - **Metric**: `teacher_steps_done` per day (event `teach.step`). **Target**: >= 8.
 - **Skill**: `skills/careerbrew-teacher`
 - **Web views**: Teach me
