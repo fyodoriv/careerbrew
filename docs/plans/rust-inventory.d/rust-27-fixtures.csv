@@ -1,0 +1,3 @@
+xtask/src/bin/synthetic-fixture.rs,keep-native,rust-00,Test command stand-ins for synthetic homes
+xtask/tests/support/synthetic_home.rs,keep-native,rust-00,Shared child environment and test data
+xtask/tests/synthetic_fixtures.rs,keep-native,rust-00,Differential fixture controls

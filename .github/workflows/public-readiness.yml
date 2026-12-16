@@ -56,13 +56,28 @@ jobs:
           rustup toolchain install "$pin" --profile minimal --no-self-update
           cargo fetch --locked
 
+      - name: Cache gitleaks release tarball
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/careerbrew/gitleaks
+          key: gitleaks-${{ runner.os }}-${{ runner.arch }}-${{ env.GITLEAKS_VERSION }}-${{ env.GITLEAKS_SHA256 }}
+
       - name: gitleaks (pinned release, checked SHA-256)
         run: |
-          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/gitleaks"
+          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/gitleaks" "$HOME/.cache/careerbrew/gitleaks"
           file="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/gitleaks/$file" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$file"
-          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks/$file" | shasum -a 256 -c -
-          tar -xzf "$RUNNER_TEMP/gitleaks/$file" -C "$RUNNER_TEMP/gitleaks" gitleaks
+          cached="$HOME/.cache/careerbrew/gitleaks/$file"
+          tarball="$RUNNER_TEMP/gitleaks/$file"
+          if [ -f "$cached" ]; then
+            cp "$cached" "$tarball"
+          else
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$tarball" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$file"
+          fi
+          echo "${GITLEAKS_SHA256}  $tarball" | shasum -a 256 -c -
+          if [ ! -f "$cached" ]; then
+            cp "$tarball" "$cached"
+          fi
+          tar -xzf "$tarball" -C "$RUNNER_TEMP/gitleaks" gitleaks
           mv "$RUNNER_TEMP/gitleaks/gitleaks" "$RUNNER_TEMP/bin/gitleaks"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 

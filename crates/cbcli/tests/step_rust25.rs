@@ -918,38 +918,49 @@ fn changes_company_and_page_pivots_match_python() {
             ("changes/events.jsonl", "{\"kind\": \"earlier\"}\n"),
         ],
     ] {
-        let mut home = pivot_home(true, files);
+        let home = pivot_home(true, files);
         assert_same(&home, &["changes"], true, "company and page pivots");
-        let trace = home._dir.path().join("writes");
-        common::with_env(
-            &mut home,
-            "CAREERBREW_RUST13_WRITE_TRACE",
-            trace.to_str().unwrap(),
-        );
-        let first = observe(&home, &["changes"], &Side::Native);
-        assert_eq!(first.code, Some(0));
-        assert!(first.stdout.contains("prep marked stale for Amazon;"));
-        assert!(first.stdout.contains("prep marked stale for no company;"));
-        let again = common::observe_current(&home, &["changes"], &Side::Native);
-        assert_eq!(again.code, Some(0));
-        assert!(again.stdout.starts_with("no changes"));
-        assert_eq!(first.files, again.files);
-        // The one known page marks prep once. Company entries only log.
-        let writes = std::fs::read_to_string(trace).unwrap();
-        let paths: Vec<_> = writes
-            .lines()
-            .map(|line| {
-                std::path::Path::new(line)
-                    .strip_prefix(&home.data)
-                    .unwrap()
-                    .to_str()
-                    .unwrap()
-            })
-            .collect();
-        assert_eq!(paths, ["changes/snapshot.json", "prep/stale.json"]);
+        check_pivot_writes(home, &["changes/snapshot.json", "prep/stale.json"], 0);
+    }
+}
+
+fn check_pivot_writes(mut home: common::Home, expected: &[&str], strategies: usize) {
+    let trace = home._dir.path().join("writes");
+    common::with_env(
+        &mut home,
+        "CAREERBREW_RUST13_WRITE_TRACE",
+        trace.to_str().unwrap(),
+    );
+    let first = observe(&home, &["changes"], &Side::Native);
+    assert_eq!(first.code, Some(0));
+    assert!(first.stdout.contains("prep marked stale for Amazon;"));
+    assert!(first.stdout.contains("prep marked stale for no company;"));
+    let again = common::observe_current(&home, &["changes"], &Side::Native);
+    assert_eq!(again.code, Some(0));
+    assert!(again.stdout.starts_with("no changes"));
+    assert_eq!(first.files, again.files);
+    let writes = std::fs::read_to_string(trace).unwrap();
+    let paths: Vec<_> = writes
+        .lines()
+        .map(|line| {
+            std::path::Path::new(line)
+                .strip_prefix(&home.data)
+                .unwrap()
+                .to_str()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(paths, expected);
+    for run in [first, again] {
         assert_eq!(
-            again
-                .events
+            run.events
+                .iter()
+                .filter(|e| e.contains("jobs.strategy"))
+                .count(),
+            strategies
+        );
+        assert_eq!(
+            run.events
                 .iter()
                 .filter(|e| e.contains("changes.pivot"))
                 .count(),
@@ -960,7 +971,7 @@ fn changes_company_and_page_pivots_match_python() {
 
 const REPORT: (&str, &str) = (
     "career-ops/reports/007-synthetic-co.md",
-    "# Evaluation: Synthetic Co — Staff Engineer\n",
+    "# Evaluation: Synthetic Co — Staff Engineer\n**Score:** 4/5\n",
 );
 
 #[test]
@@ -972,10 +983,40 @@ fn changes_company_only_matches_python_with_reports() {
 }
 
 #[test]
+fn changes_rebuilds_strategy_for_each_removed_page() {
+    strict(NOW);
+    let home = pivot_home(
+        true,
+        &[
+            PLAIN,
+            REPORT,
+            ("jobs/chosen.json", r#"{"7":"target"}"#),
+            ("jobs/strategy.json", "{}"),
+            ("out/strategy.md", "old"),
+        ],
+    );
+    assert_same(&home, &["changes"], true, "page pivots with a chosen job");
+    assert!(std::fs::read_to_string(home.data.join("out/strategy.md"))
+        .unwrap()
+        .contains("Synthetic Co"));
+    check_pivot_writes(
+        home,
+        &[
+            "changes/snapshot.json",
+            "jobs/strategy.json",
+            "prep/stale.json",
+            "jobs/strategy.json",
+        ],
+        2,
+    );
+}
+
+#[test]
 fn changes_pivot_refuses_before_updating_snapshot() {
     strict(NOW);
     for files in [
-        &[PLAIN, REPORT] as &[(&str, &str)],
+        &[PLAIN, REPORT, ("jobs/chosen.json", r#"{"7":"invalid"}"#)] as &[(&str, &str)],
+        &[PLAIN, REPORT, CORPORATE],
         &[PLAIN, ("prep/stale.json", "[1]")],
         &[],
     ] {
@@ -997,22 +1038,30 @@ fn changes_pivot_refuses_before_updating_snapshot() {
 #[test]
 fn changes_sealed_pivot_preserves_encryption_and_content() {
     strict(NOW);
-    let home = pivot_home(true, &[]);
-    assert_same(&home, &["changes"], true, "sealed changes");
-    let key = std::fs::read_to_string(&home.key).unwrap();
-    let read = |side| {
-        let seen = observe(&home, &["changes"], &side);
-        assert_eq!(seen.code, Some(0));
-        [
-            "changes/snapshot.json",
-            "prep/stale.json",
-            "changes/events.jsonl",
-        ]
-        .map(|rel| {
-            let raw = std::fs::read(home.data.join(rel)).unwrap();
-            assert!(raw.starts_with(careerbrew_vault::MAGIC));
-            careerbrew_vault::open(Some(key.trim()), &raw).unwrap()
-        })
-    };
-    assert_eq!(read(Side::Python), read(Side::Native));
+    for files in [&[] as &[(&str, &str)], &[REPORT]] {
+        let home = pivot_home(true, files);
+        assert_same(&home, &["changes"], true, "sealed changes");
+        let key = std::fs::read_to_string(&home.key).unwrap();
+        let read = |side| {
+            let seen = observe(&home, &["changes"], &side);
+            assert_eq!(seen.code, Some(0));
+            let mut paths = vec![
+                "changes/snapshot.json",
+                "prep/stale.json",
+                "changes/events.jsonl",
+            ];
+            if !files.is_empty() {
+                paths.push("jobs/strategy.json");
+            }
+            paths
+                .into_iter()
+                .map(|rel| {
+                    let raw = std::fs::read(home.data.join(rel)).unwrap();
+                    assert!(raw.starts_with(careerbrew_vault::MAGIC));
+                    careerbrew_vault::open(Some(key.trim()), &raw).unwrap()
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(read(Side::Python), read(Side::Native));
+    }
 }

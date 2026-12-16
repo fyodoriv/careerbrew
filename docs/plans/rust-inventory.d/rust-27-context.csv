@@ -1,0 +1,2 @@
+xtask/src/bin/verify-push-context.rs,keep-native,rust-00,Native push context and history validation
+xtask/tests/push_context.rs,keep-native,rust-00,Synthetic pre-push controls

@@ -50,6 +50,8 @@ use std::time::Instant;
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust15.rs`.
 pub const COMMANDS: &[&str] = &[
+    "day.active",
+    "work.session.pr-state",
     "work.session.handoff",
     "work.session.open",
     "work.session.ask",
@@ -75,6 +77,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     match name {
+        "day.active" => day_active(args, ctx),
+        "work.session.pr-state" => session_pr_state(args, ctx),
         "work.session.handoff" => handoff(args, ctx, started),
         "work.session.open" => session_open(args, ctx),
         "work.session.ask" => session_ask(args, ctx, started),
@@ -2010,4 +2014,63 @@ fn day_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ),
         0,
     ))
+}
+
+fn session_pr_state(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_sessions::sessions;
+    let target = args.text("id")?;
+    let state = args.text("state")?;
+    find(&ask_sessions(&ctx.root)?, target)?;
+    // Resolve again under the session lock. A reused id can also name an
+    // ended session, so match the exact row returned by find.
+    let changed = sessions::changing(&ctx.root, |data| {
+        let missing = || careerbrew_sessions::error("SessionError", "no open session");
+        let selected = sessions::find(data, target, true)
+            .ok_or_else(missing)?
+            .clone();
+        let row = data["sessions"]
+            .as_array_mut()
+            .and_then(|rows| rows.iter_mut().rev().find(|r| **r == selected))
+            .and_then(Value::as_object_mut)
+            .ok_or_else(missing)?;
+        if state == "none" {
+            row.remove("pr_state");
+        } else {
+            row.insert("pr_state".into(), Value::from(state));
+        }
+        Ok(())
+    });
+    if changed.is_err() {
+        return Some(cli_error(
+            ctx,
+            "work.session",
+            "sessionerror",
+            "could not record session PR state",
+        ));
+    }
+    Some(out(format!("session PR state recorded: {state}\n"), 0))
+}
+
+fn day_active(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let hours = args.int("window_hours")?;
+    if hours < 1 || ctx.team_defaults_present() {
+        return None;
+    }
+    pin_clock(&ctx.root)?;
+    let now = careerbrew_teacher::now_local(&ctx.root);
+    let day = now.date_naive();
+    let data = read_json(&ctx.root, &format!("day/work-{day}.json"))?;
+    let mut active = false;
+    if get(&data, "end").is_none() {
+        if let Some(at) = get(&data, "start").and_then(|s| string(s, "at")) {
+            // Leave other ISO forms to datetime.fromisoformat.
+            iso(at)??;
+            let start = chrono::DateTime::parse_from_rfc3339(at).ok()?;
+            let elapsed = now.signed_duration_since(start);
+            active = start.date_naive() == day
+                && elapsed >= chrono::Duration::zero()
+                && elapsed.num_hours() < hours;
+        }
+    }
+    Some(out(String::new(), i32::from(!active)))
 }
