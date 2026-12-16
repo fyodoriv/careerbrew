@@ -4229,6 +4229,19 @@ command so a second implementation cannot replay a partial update.
   - Anchor: Python 3.12 `http.server.BaseHTTPRequestHandler.parse_request`
     and `json.decoder` (https://github.com/python/cpython/blob/3.12/Lib/http/server.py),
     Munafò et al. 2017, doi:10.1038/s41562-016-0021.
+  - Code: `crates/web/src/http.rs` (`parse_request_line`, `Refusal`),
+    `crates/web/src/pyjson.rs` and its Python 3.12 truth table
+    `tests/fixtures/web/pyjson-truth.txt` (142 bodies). The fixture gains 38
+    native cases and 1 forwarded case: a case may set `request_line` (a raw
+    latin-1 line) and `body_hex` (raw body bytes). An answer with no status
+    line is compared as text, and each case line now also holds the sign-in
+    links the browser stub opened (`opened`, port and token replaced), so a
+    wrong view choice differs too.
+  - Still differs from Python: a header line that is not a header (Python's
+    email parser stops there and reads no later header), a folded header
+    line, and a body shorter than its `Content-Length` (Python answers from
+    the short body). The front does not yet stop the Python handler when it
+    is killed with SIGKILL.
 
 ### rust-26: Complete native CLI coverage and default entry point
 
