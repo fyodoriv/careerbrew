@@ -466,6 +466,9 @@ __pycache__/
 !/xtask/tests/fixtures/linux-observer/parent.py
 !/xtask/tests/fixtures/linux-observer/child.py
 !/xtask/src/bin/release-tree.rs
+!/xtask/src/bin/release-tree/
+!/xtask/src/bin/release-tree/audit.rs
+!/xtask/src/bin/release-tree/media.rs
 !/xtask/tests/release_tree.rs
 !/xtask/tests/fixtures/linux-observer/supervisor.py
 
