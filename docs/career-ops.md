@@ -191,6 +191,8 @@ Run these steps on the personal machine:
    files, and while the inbox holds postings its next action is "Evaluate N new
    postings", not another scan (the scan skips postings it has already seen).
    A scan that says `portals.yml not found` means step 5 did not finish.
+   If you type `careerbrew jobs search`, the CLI shows the scan command and
+   the tracking command from step 8. It exits with code 2 without running either.
 8. Start the search clock on the first day of prep or later. For a search
    that began on 2027-01-04, set week 1 and the baseline:
    `uv run careerbrew jobs search-start --date 2027-01-04 --baseline-hours <h> --baseline-weeks <w>`.
@@ -204,7 +206,14 @@ Run these steps on the personal machine:
    `jobs search-start --baseline-funnel 40,10,4,1` without a date. It keeps
    your start day. Without this entry, careerbrew uses
    application stages recorded before week 1.
-9. Write the dated week plan with `uv run careerbrew jobs plan` (it uses the start from step 8).
+9. Run `uv run careerbrew jobs plan`. A saved switch strategy supplies the
+   dates and hours. Without a strategy or a `jobs/preferences-2027.yaml`
+   file, the 13-week starter plan uses the start from step 8.
+
+   Even `{}` or income settings alone in that file disable the starter plan.
+   Keep the file. If you have no strategy page yet, ask your agent to
+   use `careerbrew-switch-strategy` to create a strategy and save dated
+   weeks with hours. Then rerun `uv run careerbrew jobs plan`.
 
 Run `careerbrew jobs week` to compare all nine weekly measures. The JSON
 field `comparisons` gives the baseline, target, pivot and line id for each.

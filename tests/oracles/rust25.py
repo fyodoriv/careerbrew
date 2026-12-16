@@ -111,15 +111,16 @@ def take_after(root: Path, case: dict[str, Any]) -> dict[str, str | None] | None
 
 
 def request_bytes(case: dict[str, Any], port: int, token: str) -> bytes:
-    body = case.get("body", "")
-    head = f"{case['method']} {case['path']} HTTP/1.0\r\n"
+    # body_hex: raw body bytes (not UTF-8); request_line: a raw request line (latin-1).
+    body = bytes.fromhex(case["body_hex"]) if "body_hex" in case else case.get("body", "").encode()
+    head = f"{case['request_line']}\r\n" if "request_line" in case else f"{case['method']} {case['path']} HTTP/1.0\r\n"
     has_length = False
     for name, value in case.get("headers", []):
         has_length |= name.lower() == "content-length"
         head += f"{name}: {value.replace('{port}', str(port)).replace('{token}', token)}\r\n"
     if body and not has_length:
-        head += f"Content-Length: {len(body.encode())}\r\n"
-    return (head + "\r\n").encode("latin-1") + body.encode()
+        head += f"Content-Length: {len(body)}\r\n"
+    return (head + "\r\n").encode("latin-1") + body
 
 
 def send_raw(port: int, data: bytes) -> bytes:
@@ -132,6 +133,8 @@ def send_raw(port: int, data: bytes) -> bytes:
 
 
 def normalize(case_id: str, raw: bytes, port: int) -> dict[str, Any]:
+    if not raw.startswith(b"HTTP/"):  # HTTP/0.9 or no answer: all body text
+        return {"case": case_id, "status": 0, "reason": "", "headers": [], "body": {"text": raw.decode("utf-8", "replace")}}
     split = raw.find(b"\r\n\r\n")
     split = len(raw) if split < 0 else split
     head, body = raw[:split].decode("utf-8", "replace"), raw[split + 4 :]
@@ -184,6 +187,18 @@ def events_since(root: Path, offset: int) -> list[dict[str, Any]]:
     return rows
 
 
+def opened_since(root: Path, offset: int, port: int, token: str) -> list[str]:
+    """The sign-in links the browser stub logged after `offset`, port and token replaced."""
+    log = root / f"{BROWSER}.log"
+    text = log.read_bytes()[offset:].decode("utf-8", "replace") if log.exists() else ""
+    return [link.replace(f"127.0.0.1:{port}", "127.0.0.1:<port>").replace(token, "<token>") for link in text.split("\n") if link]
+
+
+def browser_log_size(root: Path) -> int:
+    log = root / f"{BROWSER}.log"
+    return log.stat().st_size if log.exists() else 0
+
+
 def line(value: dict[str, Any]) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
@@ -205,7 +220,7 @@ def run_all() -> str:
             if case.get("owner") != "native":
                 continue
             apply_setup(root, case.get("setup"))
-            offset = log_size(root)
+            offset, opened_at = log_size(root), browser_log_size(root)
             try:
                 raw = send_raw(port, request_bytes(case, port, token))
                 files = take_after(root, case)
@@ -214,6 +229,8 @@ def run_all() -> str:
             answer = {**normalize(case["id"], raw, port), "events": events_since(root, offset)}
             if files is not None:
                 answer["files"] = files
+            if opened := opened_since(root, opened_at, port, token):
+                answer["opened"] = opened
             out.append(line(answer))
     finally:
         srv.shutdown()

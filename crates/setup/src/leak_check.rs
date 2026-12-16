@@ -2,13 +2,9 @@
 //! `scripts/leak-check.sh` (`careerbrew privacy scan [--staged]`,
 //! `privacy.scan_repo` and `cli.cmd_privacy_scan`).
 //!
-//! Scope of this slice: the scan engine and its output. The terms come from
-//! a supplied plaintext file (`--terms-file`), one term per line, read with
-//! the rules of `privacy._read_terms`. Reading the owner's encrypted terms,
-//! profile and plugin term files belongs to rust-04, rust-05 and rust-07, so
-//! the wrapper still runs the Python scan. Staged visual snapshot PNGs are
-//! refused as `scan-incomplete` here; their validated byte and pixel scan is
-//! a later slice. Output prints term ids, never a term.
+//! Inputs are an explicit terms file or a configured data root. Staged
+//! screenshots are checked as bounded PNG files and filtered scanlines.
+//! Output prints term ids, never a term.
 //!
 //! It lives in `careerbrew-setup` so the native `machine ready` (step
 //! `rust-28c_ready`) and `cargo xtask leak-check` share one engine.
@@ -41,11 +37,11 @@ const STAGED_DIFF: &[&str] = &[
 /// Parsed `leak-check` arguments.
 pub struct Args {
     pub repo: PathBuf,
-    pub terms_file: PathBuf,
+    pub terms_file: Option<PathBuf>,
     pub staged: bool,
 }
 
-/// `[--staged] [--repo <dir>] --terms-file <file>`; None is a usage error.
+/// `[--staged] [--repo <dir>] (--terms-file <file> | --configured)`; None is a usage error.
 pub fn parse(rest: &[String], default_repo: &Path) -> Option<Args> {
     let (mut repo, mut terms, mut staged) = (None, None, false);
     let mut it = rest.iter();
@@ -53,7 +49,8 @@ pub fn parse(rest: &[String], default_repo: &Path) -> Option<Args> {
         match flag.as_str() {
             "--staged" if !staged => staged = true,
             "--repo" if repo.is_none() => repo = Some(PathBuf::from(it.next()?)),
-            "--terms-file" if terms.is_none() => terms = Some(PathBuf::from(it.next()?)),
+            "--terms-file" if terms.is_none() => terms = Some(Some(PathBuf::from(it.next()?))),
+            "--configured" if terms.is_none() => terms = Some(None),
             _ => return None,
         }
     }
@@ -327,6 +324,7 @@ pub type Span = (usize, String, String);
 #[derive(Default)]
 pub struct Report {
     pub files_scanned: usize,
+    snapshots: Vec<String>,
     pub findings: Vec<(String, String)>,
     /// (path, term id) -> (line, how, matched text); the text is only a
     /// dedupe key like Python's span tuple, and is never printed.
@@ -383,6 +381,11 @@ impl Report {
                 }
                 _ => out.push(format!("LEAK  {path}: {why}")),
             }
+        }
+        for path in &self.snapshots {
+            out.push(format!(
+                "NOTE  {path}: validated visual snapshot; image pixels are not OCR-scanned"
+            ));
         }
         out.push(format!(
             "privacy scan: {} file(s), {} finding(s)",
@@ -570,6 +573,74 @@ fn staged_blob(repo: &Path, mode: &str, oid: &str) -> Result<Vec<u8>, Fail> {
     Ok(data)
 }
 
+// Only the bounded RGB8 format emitted by the visual tests. Keep the
+// original filtered scanlines: the oracle checks their bytes, without OCR.
+fn snapshot(data: &[u8]) -> Option<Vec<u8>> {
+    let mut rest = data.strip_prefix(b"\x89PNG\r\n\x1a\n")?;
+    let mut compressed = Vec::new();
+    let mut shape = None;
+    let word = |s: &[u8]| u32::from_be_bytes(s.try_into().unwrap());
+    while rest.len() >= 12 {
+        let size = word(&rest[..4]) as usize;
+        let end = size.checked_add(12)?;
+        let chunk = rest.get(..end)?;
+        rest = &rest[end..];
+        if crc32fast::hash(&chunk[4..end - 4]) != word(&chunk[end - 4..]) {
+            return None;
+        }
+        let payload = &chunk[8..end - 4];
+        match (&chunk[4..8], shape) {
+            (b"IHDR", None) if size == 13 && payload[8..] == [8, 2, 0, 0, 0] => {
+                let width = word(&payload[..4]) as usize;
+                let height = word(&payload[4..8]) as usize;
+                let stride = width.checked_mul(3)?.checked_add(1)?;
+                let len = stride.checked_mul(height)?;
+                if width == 0 || height == 0 || len > INDEX_LIMIT as usize {
+                    return None;
+                }
+                shape = Some((stride, len));
+            }
+            (b"IDAT", Some(_)) => compressed.extend_from_slice(payload),
+            (b"IEND", Some((stride, len)))
+                if size == 0 && rest.is_empty() && !compressed.is_empty() =>
+            {
+                let mut decoder = flate2::Decompress::new(true);
+                let mut pixels = vec![0; len + 1];
+                let status = decoder
+                    .decompress(&compressed, &mut pixels, flate2::FlushDecompress::Finish)
+                    .ok()?;
+                if status != flate2::Status::StreamEnd
+                    || decoder.total_in() != compressed.len() as u64
+                    || decoder.total_out() != len as u64
+                {
+                    return None;
+                }
+                pixels.truncate(len);
+                return pixels
+                    .chunks_exact(stride)
+                    .all(|row| row[0] <= 4)
+                    .then_some(pixels);
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+fn utf16_hit(lower: &[u8], term: &str) -> bool {
+    let norm = normalize(term);
+    for variant in [&norm, &norm.to_lowercase(), &norm.to_uppercase()] {
+        for encode in [u16::to_be_bytes, u16::to_le_bytes] {
+            let mut bytes: Vec<_> = variant.encode_utf16().flat_map(encode).collect();
+            bytes.make_ascii_lowercase();
+            if !bytes.is_empty() && lower.windows(bytes.len()).any(|window| window == bytes) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// `privacy.scan_repo` over supplied terms.
 pub fn scan_repo(repo: &Path, staged_only: bool, terms: &[String]) -> Report {
     let mut report = Report::default();
@@ -603,7 +674,34 @@ fn scan_into(
         }
         let data = staged_blob(repo, &mode, &oid)?;
         if rel.starts_with("web/visual/__screenshots__/") && rel.ends_with(".png") {
-            return Err("staged visual snapshots are not ported yet");
+            if mode != "100644" {
+                return Err("unsupported snapshot mode");
+            }
+            let pixels = snapshot(&data).ok_or("unsupported snapshot")?;
+            for (source, content) in [
+                ("staged snapshot bytes", &data),
+                ("staged snapshot pixels", &pixels),
+            ] {
+                if terms.is_empty() {
+                    break;
+                }
+                report.add_terms(&rel, &String::from_utf8_lossy(content), terms, source);
+                let lower = content.to_ascii_lowercase();
+                for term in terms.iter().filter(|t| utf16_hit(&lower, t)) {
+                    let key = (rel.clone(), term_id(term));
+                    if !report.spans.contains_key(&key) {
+                        report.findings.push(key.clone());
+                    }
+                    let span = (1, format!("{source}: UTF-16 literal"), term.clone());
+                    let list = report.spans.entry(key).or_default();
+                    if !list.contains(&span) {
+                        list.push(span);
+                    }
+                }
+            }
+            scanned.insert(name);
+            report.snapshots.push(rel);
+            continue;
         }
         let text = String::from_utf8(data).map_err(|_| "staged blob is not UTF-8")?;
         scanned.insert(name);
@@ -1419,6 +1517,27 @@ const PY_ALNUM: &[(u32, u32)] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn admits_the_visual_test_corpus() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/visual/__screenshots__");
+        let mut found = false;
+        for entry in glob::glob(&format!(
+            "{}/**/*.png",
+            glob::Pattern::escape(root.to_str().unwrap())
+        ))
+        .unwrap()
+        {
+            let path = entry.unwrap();
+            assert!(
+                snapshot(&std::fs::read(&path).unwrap()).is_some(),
+                "{}",
+                path.display()
+            );
+            found = true;
+        }
+        assert!(found);
+    }
 
     fn hits(term: &str, text: &str) -> usize {
         let chars: Vec<char> = normalize(text).chars().collect();

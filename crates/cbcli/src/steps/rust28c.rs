@@ -349,7 +349,7 @@ enum Plan {
     Missing,
     /// A non-empty map: `next_step` reads it and builds none. It holds the
     /// task ids of its schedule.
-    Kept(Vec<String>),
+    Kept(Vec<String>, Vec<Option<String>>),
 }
 
 struct Home {
@@ -739,6 +739,7 @@ fn home(
         return None;
     }
     let mut ids = Vec::new();
+    let mut reasons = Vec::new();
     for (key, value) in &pairs {
         if !matches!(key, Canon::Str(k) if k == "schedule") {
             continue;
@@ -759,7 +760,10 @@ fn home(
             let Some(Canon::Str(task)) = get("task") else {
                 return None;
             };
-            get("reason")?;
+            reasons.push(match get("reason")? {
+                Canon::Str(reason) => Some(reason.clone()),
+                _ => None,
+            });
             if task.starts_with("gate:") || task.starts_with("goal:") {
                 return None;
             }
@@ -767,7 +771,7 @@ fn home(
         }
     }
     Some(Home {
-        plan: Plan::Kept(ids),
+        plan: Plan::Kept(ids, reasons),
         tasks,
         metrics,
         yesterday,
@@ -787,6 +791,165 @@ struct Focus {
     week_first: Option<usize>,
     month_first: Option<usize>,
 }
+fn plan_time(root: &Path, wall: i64) -> Option<String> {
+    let zone = careerbrew_tutor::local_zone(root);
+
+    use chrono::{Offset, TimeZone};
+    let naive = chrono::DateTime::from_timestamp_micros(wall)?.naive_utc();
+    let secs = zone
+        .from_local_datetime(&naive)
+        .single()?
+        .offset()
+        .fix()
+        .local_minus_utc();
+    if secs % 60 != 0 {
+        return None;
+    }
+    let (sign, abs) = if secs < 0 { ('-', -secs) } else { ('+', secs) };
+    Some(format!(
+        "{}{sign}{:02}:{:02}",
+        naive.format("%Y-%m-%dT%H:%M"),
+        abs / 3600,
+        abs % 3600 / 60
+    ))
+}
+
+/// A standalone plan starts at work opening, even when requested later.
+pub(super) fn task_plan(ctx: &Ctx) -> Option<(String, Canon, usize)> {
+    if ctx.terminal()
+        || ctx.team_defaults_present()
+        || ctx.redact_inputs_present()
+        || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some()
+    {
+        return None;
+    }
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = context.store();
+    let root = &ctx.root;
+    if store.encryption_enabled()
+        || !matches!(
+            careerbrew_projects::read_yaml(root, "settings.yaml", serde_json::Value::Null)
+                .ok()?
+                .get("run_pages"),
+            Some(serde_json::Value::Bool(false))
+        )
+    {
+        return None;
+    }
+    let cfg = settings(&store, root, true)?;
+    let today = DayPlan::new(local_now(root)?, cfg.inputs.end_min);
+    let home = home(root, today.day, true, true, &|rel| rel == ".plaintext")?;
+    let planner = planner(ctx, &store, &today, &home, cfg.inputs, false)?;
+    let day = today.day.0;
+    let built = planner.build(day, day * DAY_US);
+    let plan = planner.plan_canon(day, &built, &|wall| plan_time(root, wall))?;
+    Some((today.day.to_string(), plan, built.schedule.len()))
+}
+
+fn today_focus(
+    ctx: &Ctx,
+    store: &Store,
+    plain: bool,
+) -> Option<(DayPlan, Home, plan::Planner, Focus)> {
+    if ctx.terminal()
+        || ctx.team_defaults_present()
+        || ctx.redact_inputs_present()
+        || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some()
+    {
+        return None;
+    }
+    let cfg = settings(store, &ctx.root, true)?;
+    let wall = match std::env::var("CAREERBREW_NOW")
+        .ok()
+        .and_then(|s| chrono::DateTime::parse_from_rfc3339(&s).ok())
+    {
+        Some(at) => at
+            .with_timezone(&careerbrew_tutor::local_zone(&ctx.root))
+            .naive_local()
+            .and_utc()
+            .timestamp_micros(),
+        None => local_now(&ctx.root)?,
+    };
+    let today = DayPlan::new(wall, cfg.inputs.end_min);
+    let home = home(&ctx.root, today.day, true, true, &|rel| rel == ".plaintext")?;
+    let planner = planner(ctx, store, &today, &home, cfg.inputs, plain)?;
+    let parts = focus_parts(&ctx.root, &planner, &today, &home.plan)?;
+    Some((today, home, planner, parts))
+}
+
+/// Use the saved reason even when the task's due date has since changed.
+pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = context.store();
+    let (today, home, planner, parts) = today_focus(ctx, &store, false)?;
+    let window = today.window();
+    let ri = parts.now_task?;
+    let ranked = &planner.ranked[ri];
+    let id = &planner.tasks[ranked.task].id;
+    let reason = match &home.plan {
+        Plan::Kept(ids, reasons) => {
+            let position = ids.iter().position(|task| task == id)?;
+            reasons.get(position)?.clone()?
+        }
+        Plan::Missing => {
+            let (record, _) = parts.kept.as_ref()?;
+            let plan = careerbrew_setup::value::from_canon(record);
+            plan["schedule"]
+                .as_array()?
+                .iter()
+                .find(|v| v["task"].as_str() == Some(id.as_str()))?["reason"]
+                .as_str()?
+                .to_owned()
+        }
+    };
+    let mut line = format!("next: Work on {id} now ({window} min free).\n");
+    if !reason.is_empty() {
+        line.push_str(&format!("why: {reason}\n"));
+    }
+    let row = Canon::Map(vec![
+        (
+            Canon::Str("at".into()),
+            Canon::Str(plan_time(&ctx.root, today.now)?),
+        ),
+        (Canon::Str("task".into()), Canon::Str(id.clone())),
+    ]);
+    let failure = || {
+        Some(super::rust16::out(
+            "error: could not save the suggestion (breaks US-24)\n".into(),
+            1,
+        ))
+    };
+    if let Some((record, count)) = &parts.kept {
+        let path = ctx.root.join(format!("day/plan-{}.json", today.day));
+        if store.write_json_if_changed(&path, record).is_err() {
+            return failure();
+        }
+        plan_event(ctx, *count);
+    }
+    if store
+        .append_jsonl(&ctx.root.join("day/suggestions.jsonl"), &[row])
+        .is_err()
+    {
+        return failure();
+    }
+    Some(super::rust16::out(line, 0))
+}
+
+pub(super) fn log_today(ctx: &Ctx) -> Option<(String, bool)> {
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = context.store();
+    let (today, home, planner, parts) = today_focus(ctx, &store, true)?;
+    let log = day_log(&planner, &today, &parts, &home.questions);
+    let line = format!(
+        "log for {}: 0 done, {} planned for {}, {} blocker(s), {} question(s)\n",
+        today.day,
+        log.planned,
+        log.tomorrow,
+        log.overdue.len(),
+        home.questions.len()
+    );
+    Some((line, save_core(ctx, &store, &today, &parts, &log).is_some()))
+}
 
 /// `focus.build(now)` with no writes: `next_step`, then the Today, This
 /// week and This month horizons.
@@ -798,27 +961,7 @@ fn focus_parts(
 ) -> Option<Focus> {
     let day = day_plan.day.0;
     let now = day_plan.now;
-    let zone = careerbrew_tutor::local_zone(root);
-    let offset = |wall: i64| -> Option<String> {
-        use chrono::{Offset, TimeZone};
-        let naive = chrono::DateTime::from_timestamp_micros(wall)?.naive_utc();
-        let secs = zone
-            .from_local_datetime(&naive)
-            .single()?
-            .offset()
-            .fix()
-            .local_minus_utc();
-        if secs % 60 != 0 {
-            return None;
-        }
-        let (sign, abs) = if secs < 0 { ('-', -secs) } else { ('+', secs) };
-        Some(format!(
-            "{}{sign}{:02}:{:02}",
-            naive.format("%Y-%m-%dT%H:%M"),
-            abs / 3600,
-            abs % 3600 / 60
-        ))
-    };
+    let offset = |wall| plan_time(root, wall);
 
     // Right now: `next_step`. With no meeting the window runs to work end.
     let window = day_plan.window();
@@ -827,7 +970,7 @@ fn focus_parts(
         None
     } else {
         let ids = match home_plan {
-            Plan::Kept(ids) => ids.clone(),
+            Plan::Kept(ids, _) => ids.clone(),
             Plan::Missing => {
                 let built = planner.build(day, now);
                 let canon = planner.plan_canon(day, &built, &offset)?;
@@ -997,7 +1140,7 @@ impl DayPlan {
     }
 }
 
-fn plan_event(ctx: &Ctx, tasks: usize) {
+pub(super) fn plan_event(ctx: &Ctx, tasks: usize) {
     emit(
         ctx,
         "day.plan",

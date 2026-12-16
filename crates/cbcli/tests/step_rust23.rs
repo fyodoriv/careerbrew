@@ -1,5 +1,5 @@
 //! rust-23 native handlers: parity with the Python CLI in synthetic homes
-//! for "day.watch" (the status action on a folder with no watcher state).
+//! for "day.watch" (status with and without saved watcher state).
 mod common;
 
 use common::*;
@@ -41,16 +41,16 @@ fn day_watch_status_with_an_old_lock_file() {
 }
 
 #[test]
-fn day_watch_refuses_saved_state_and_results() {
+fn day_watch_reports_saved_state_and_results() {
     strict(NOW);
     let h = home(
         "rust23-watch-state",
         &[ZONE, PLAIN, ("day/watch.json", "{\"state\": \"off\"}")],
     );
-    assert!(!assert_same(
+    assert!(assert_same(
         &h,
         &["day", "watch", "status"],
-        false,
+        true,
         "day.watch state"
     ));
     let h = home(
@@ -64,20 +64,41 @@ fn day_watch_refuses_saved_state_and_results() {
             ),
         ],
     );
-    assert!(!assert_same(
+    assert!(assert_same(
         &h,
         &["day", "watch", "status"],
-        false,
+        true,
         "day.watch results"
     ));
     let h = home(
         "rust23-watch-cursors",
         &[ZONE, PLAIN, ("day/cursors.json", "{}")],
     );
-    assert!(!assert_same(
+    assert!(assert_same(
         &h,
         &["day", "watch", "status"],
-        false,
+        true,
         "day.watch cursors"
     ));
+}
+
+#[test]
+fn saved_cycle_and_counts_keep_result_order() {
+    strict(NOW);
+    let h = home(
+        "cycle",
+        &[
+            ZONE,
+            PLAIN,
+            (
+                "day/watch.json",
+                r#"{"state":"paused","version":2,"pid":123,"reloads":2,"last_cycle":{"at":"2026-11-20T08:57:00","added":3,"cpu_ms":13,"rss_mb":11.5}}"#,
+            ),
+            (
+                "day/2026-11-20.jsonl",
+                "{\"kind\":\"pr\"}\n{\"kind\":\"mail\"}\n{\"kind\":\"pr\"}\n",
+            ),
+        ],
+    );
+    assert_same(&h, &["day", "watch", "status"], true, "stored cycle");
 }

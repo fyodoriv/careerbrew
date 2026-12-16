@@ -1,0 +1,2 @@
+crates/voice/src/bin/fake-judge.rs,keep-native,rust-00,Synthetic local US-66 judge
+crates/voice/tests/fake_judge.rs,keep-native,rust-00,Differential US-66 HTTP and request log controls
