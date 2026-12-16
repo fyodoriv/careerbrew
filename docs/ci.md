@@ -558,7 +558,7 @@ timestamps and cargo's `Finished` lines:
 - A cached test pass is not allowed: `rust-test` always runs (see "No gate
   cache between hosted runs").
 - The time goes to `cargo test --all` running its test binaries one after
-  another. Measure the parallel split in [#305](https://github.com/fyodoriv/careerbrew/issues/305)
+  another. Measure the parallel split in issue #305
   against the slower Rust job, so moving time out of `native` alone cannot
   count as a speedup. Use the nightly summary now that PRs run on Linux.
 
