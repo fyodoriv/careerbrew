@@ -130,7 +130,7 @@ pub fn checked_path(path: &Path) -> Result<PathBuf> {
 }
 
 /// `_read_resolved`: an O_NOFOLLOW read.
-fn read_resolved(resolved: &Path) -> Result<String> {
+pub fn read_resolved(resolved: &Path) -> Result<String> {
     let mut file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW)

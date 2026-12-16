@@ -1,0 +1,2 @@
+crates/voice/src/bin/eval-cases.rs,keep-native,rust-00,Native eval orchestration with isolated CLI inputs and owner commands
+crates/voice/tests/eval_cases.rs,keep-native,rust-00,Case parsing and orchestration differential controls
