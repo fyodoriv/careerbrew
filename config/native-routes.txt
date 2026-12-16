@@ -113,8 +113,8 @@ work.feed.transcript native
 work.feed.cycle native
 work.feed.mark native
 work.feed.rules native
-work.feed.pending python
-work.feed.analyze python
+work.feed.pending native
+work.feed.analyze native
 work.feed.retriage native
 work.feed.links native
 work.feed.research native
@@ -137,7 +137,7 @@ work.agent.show native
 work.session.open native
 work.session.list native
 work.session.ask native
-work.session.pr-state python
+work.session.pr-state native
 work.session.handoff native
 work.session.end native
 work.claim.take native
@@ -232,7 +232,7 @@ day.handoff native
 day.run native
 day.update native
 day.check native
-day.active python
+day.active native
 day.start native
 day.history native
 day.render native

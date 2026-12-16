@@ -4337,6 +4337,12 @@ command so a second implementation cannot replay a partial update.
 - **Pivot**: At one discrepancy or either ratio above 1.10 leave that case on Python.
 - **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
 
+The console tries native `work feed pending` (a count outside a terminal),
+`work feed analyze` (inline JSON), `work session pr-state` (open sessions)
+and `day active` (local day, elapsed hours). Redaction inputs, reviews from
+stdin, invalid reviews, missing sessions and unsupported timestamp formats
+still go to Python. The default entry point stays unchanged.
+
 ### rust-27: Port developer tools, test harnesses, installers and release checks
 
 - **Depends on:** `rust-00` to start. Each sub-step names what it waits for.
