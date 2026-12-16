@@ -404,6 +404,22 @@ black on purpose failed a compare-only run (43606807817: `1 failed`, `105
 pixels ... are different`). A drawing
 run takes about 3 to 5 minutes.
 
+### Native story and picture checks (#303)
+
+Run `cargo run -p careerbrew-xtask --bin check-stories` from the root.
+It reads declared command and skill sources, story criteria, goals,
+router labels, visual specs and the approved Linux picture names.
+Browser execution and picture approval still use the existing workflows.
+
+- **Hypothesis**: Rust can reject incomplete stories, missing visual evidence and undeclared or unsafe agent workflows with the existing diagnostics. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test check_stories` on the checkout plus temporary stories, declarations and Linux pictures comparing status and output for missing views, skills, pictures, tests and workflow contracts.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check-stories.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Batched migration measurement
 
 The owner decided on 2026-11-27 that the 30-run `baseline` and the paired

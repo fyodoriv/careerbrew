@@ -229,7 +229,9 @@ __pycache__/
 !/xtask/src/rust10.rs
 !/xtask/src/hosted_status.rs
 !/xtask/src/rust11.rs
+!/xtask/src/bin/check-stories.rs
 !/xtask/src/rust12.rs
+!/xtask/src/workflows.rs
 !/xtask/src/rust25.rs
 !/xtask/src/sites.rs
 !/xtask/src/sites_tests.rs
@@ -237,6 +239,7 @@ __pycache__/
 !/xtask/src/verify.rs
 !/xtask/src/depvec.rs
 !/xtask/src/vecdriver.rs
+!/xtask/src/bin/check-sources.rs
 !/xtask/src/noise_floor.rs
 !/xtask/src/normalize.rs
 !/xtask/src/repository_checks.rs
@@ -280,8 +283,10 @@ __pycache__/
 !/xtask/tests/rust11.rs
 !/xtask/tests/hosted_status.rs
 !/xtask/tests/rust12.rs
+!/xtask/tests/check_stories.rs
 !/xtask/tests/rust25.rs
 !/xtask/tests/depvec.rs
+!/xtask/tests/check_sources.rs
 !/xtask/tests/vecdriver.rs
 !/xtask/tests/repository_checks.rs
 !/xtask/tests/rust04_verify.rs
