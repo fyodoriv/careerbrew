@@ -611,7 +611,7 @@ export function TodayView() {
   return (
     <div className="stack">
       <PmCopyBar />
-      <FeedHealthNotice data={health.data} />
+      <FeedHealthNotice data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
       <ActiveNow onChange={q.reload} hideEmpty />
       <PmUpdate log={day.log} />
       <Section title="Next step" className="hero" block="next-step">

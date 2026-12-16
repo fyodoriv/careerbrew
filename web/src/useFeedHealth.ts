@@ -22,5 +22,5 @@ export function useFeedHealth() {
       document.removeEventListener("visibilitychange", visible);
     };
   }, [data, reload, loading, error]);
-  return { ...q, data: error ? null : data };
+  return q;
 }
