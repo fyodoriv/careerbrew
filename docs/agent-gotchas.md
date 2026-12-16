@@ -87,6 +87,11 @@ The optional `day start --fix --yes` repair changes Claude connector settings. R
 
 ## Gotchas
 
+When a native CLI step gains a helper source file, register its path in
+`docs/plans/rust-inventory.d/native-cli-steps.csv` (#906). Stage both files
+before running `cargo xtask migration inventory --check`. The check reads
+tracked paths and reports only “unassigned tracked source path” for an omission.
+
 When adding a console script to `pyproject.toml`, assign its name in
 `docs/plans/2026-11-17-rust-embedded-sites.csv` (#357). Stage both files.
 Run `cargo xtask migration inventory --check` before pushing. Use
