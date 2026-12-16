@@ -640,3 +640,21 @@ by 60. Queue time and manual measurements are outside this metric.
 The two workflow medians need not sum to the median per push. On a full
 ready PR without cancellations the count drops from 10 to 8. The six
 Linux parts remain. The old macOS smoke and its summary no longer run.
+
+### Native install and doctor checks (#303)
+
+- **Hypothesis**: Rust can preserve apt lock waiting and the optional artifact tool checks without a Python runtime. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test install_checks` on missing, free and writer-held locks (compare blocking and release), and isolated good, mismatched, missing and symlinked manifests with fake Node and npm versions (exact status and output).
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `scripts/wait-for-apt.py` and `scripts/check-artifact-preflight.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
+Run `cargo run --locked -p careerbrew-xtask --bin check-artifact-preflight`
+at the repo root to check the optional isolated parser installation.
+The check reads manifests and probes tool versions without importing packages.
+`cargo run --locked -p careerbrew-xtask --bin wait-for-apt` waits on the
+Linux apt lists lock. Bound the binary with the existing 120-second timeout
+when integrating it. The doctor and hosted workflows still use the scripts.
