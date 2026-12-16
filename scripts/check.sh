@@ -13,7 +13,7 @@
 # NO_CACHE=1 forces a full run (do it after a tool upgrade). CHECK_OFFLINE=1
 # skips steps that need the network.
 # The cache lives in .metrics/cache/<step>, one file per step, per checkout.
-# rust-tooling: builds or checks Rust on purpose and ships nothing (tests/unit/test_rust_shipped_crates.py).
+# rust-tooling: builds or checks Rust on purpose and ships nothing (xtask/tests/rust_layout.rs).
 set -euo pipefail
 if [[ "${1:-}" == --help ]]; then
   echo "Usage: scripts/check.sh [full|fast] or scripts/check.sh inputs [STEP ...]"
