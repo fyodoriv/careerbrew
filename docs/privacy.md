@@ -351,3 +351,17 @@ use the current script.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 Baseline d758b421251fce030087cd76cc736e8ba22d3cf0 uses the fallback paths in `hooks/pre-commit` and `hooks/pre-push`. Compare stdout and stderr without normalization. Missing keys and unusable tools must fail closed. CPU and RSS measurements wait for the hosted migration batch.
+
+Run `cargo xtask hook pre-commit` at the worktree root. It runs gitleaks on
+the index, checks staged data against the configured terms, checks docs,
+then rejects ignored xtask sources. It stops at the first failure.
+
+`cargo xtask hook pre-push` takes one stream on stdin, up to 1 MiB.
+Use the remote name, a NUL byte, the URL, a NUL byte, then Git's ref
+records. Keep remote arguments out of the command line. The command
+checks history before it scans tracked and staged data. It checks each
+pushed range with gitleaks, then the most recent 20 commits.
+
+Both commands need Git, gitleaks and the same data root and key as
+`leak-check --configured`. These commands exercise the fallback hooks.
+They do not install hooks or start the test suite.
