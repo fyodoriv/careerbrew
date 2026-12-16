@@ -73,6 +73,24 @@ set uses the same slot. Help and `scripts/check.sh inputs`
 run outside the queue. Without `heavy-run`, both scripts run directly.
 The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
 
+### Isolated native test fixtures (#303)
+
+Use `xtask/tests/support/synthetic_home.rs` in Rust integration tests.
+Each `Home::new()` owns a temporary directory. Its `command` starts
+with an empty environment and adds synthetic paths and test tools.
+Optional helpers copy the example plugin and career reports.
+The test binary answers as agentbrew, a ticket source, a speech engine,
+a notifier or the recorded MCP peer through links inside that home.
+
+- **Hypothesis**: A shared Rust child environment can isolate CLI tests and preserve the behavior of the synthetic deployment, speech, ticket, notifier and MCP helpers. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test synthetic_fixtures` on isolated child homes and synthetic commands comparing bytes, statuses, logs and JSON values after normalizing process IDs, including negative calls and peer crashes.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `tests/unit/conftest.py` and `tests/fixtures/`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## What runs
 
 | Check | Runner | Commands |

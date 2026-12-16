@@ -224,6 +224,7 @@ __pycache__/
 !/xtask/src/rust06.rs
 !/xtask/src/check_steps.rs
 !/xtask/src/rust07.rs
+!/xtask/src/bin/synthetic-fixture.rs
 !/xtask/src/rust08.rs
 !/xtask/src/metrics.rs
 !/xtask/src/rust09.rs
@@ -271,6 +272,7 @@ __pycache__/
 !/xtask/tests/i01_fixture.rs
 !/xtask/tests/resources.rs
 !/xtask/tests/baseline.rs
+!/xtask/tests/synthetic_fixtures.rs
 !/xtask/tests/decide.rs
 !/xtask/tests/release_checks.rs
 !/xtask/tests/measure.rs
@@ -433,6 +435,7 @@ __pycache__/
 !/xtask/tests/support/
 /xtask/tests/support/*
 !/xtask/tests/support/actions_controls.rs
+!/xtask/tests/support/synthetic_home.rs
 !/xtask/tests/support/http_controls.rs
 !/xtask/tests/support/owner_controls.rs
 !/xtask/tests/support/store_supervisor.rs
