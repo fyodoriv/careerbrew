@@ -4379,6 +4379,17 @@ with redaction inputs or unsupported YAML.
     (https://github.com/python/cpython/blob/3.12/Lib/email/feedparser.py),
     RFC 5322 section 2.2 (2008), Munafò et al. 2017,
     doi:10.1038/s41562-016-0021.
+  - Code: `crates/web/src/http.rs` (`parse_headers`) and its Python 3.12.16
+    truth table `tests/fixtures/web/headers-truth.txt` (68 header blocks;
+    the old reader got 36 of them wrong). The fixture gains 10 native cases
+    and 2 forwarded cases: a case may set `raw_headers` (raw latin-1 header
+    lines, line ends included), sent before its `headers`. A forwarded
+    request carries only the headers Python would read; a folded value is
+    sent folded again.
+  - Still differs from Python: a body shorter than its `Content-Length`,
+    SIGKILL cleanup of the Python handler, and `Content-Length` whitespace
+    (`token::py_int` trims Rust whitespace, which leaves out `\x1c` to
+    `\x1f`, which Python's `int()` strips).
 
 ### rust-26: Complete native CLI coverage and default entry point
 

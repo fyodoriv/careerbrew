@@ -253,6 +253,18 @@
     {"id": "session-open-surrogate-bytes", "owner": "native", "method": "POST", "path": "/api/session/open", "headers": [["Host", "127.0.0.1:{port}"], ["Sec-Fetch-Site", "same-origin"]], "body_hex": "7b2276696577223a22eda080227d"},
     {"id": "session-open-utf16", "owner": "native", "method": "POST", "path": "/api/session/open", "headers": [["Host", "127.0.0.1:{port}"], ["Sec-Fetch-Site", "same-origin"]], "body_hex": "7b002200760069006500770022003a00200022007700650065006b0022007d00"},
     {"id": "session-open-utf16-odd", "owner": "native", "method": "POST", "path": "/api/session/open", "headers": [["Host", "127.0.0.1:{port}"], ["Sec-Fetch-Site", "same-origin"]], "body_hex": "7b002200760069006500770022003a00200022007700650065006b0022007d0078"},
-    {"id": "session-open-utf32-out-of-range", "owner": "native", "method": "POST", "path": "/api/session/open", "headers": [["Host", "127.0.0.1:{port}"], ["Sec-Fetch-Site", "same-origin"]], "body_hex": "7b00000000001100"}
+    {"id": "session-open-utf32-out-of-range", "owner": "native", "method": "POST", "path": "/api/session/open", "headers": [["Host", "127.0.0.1:{port}"], ["Sec-Fetch-Site", "same-origin"]], "body_hex": "7b00000000001100"},
+    {"id": "header-junk-line-first", "owner": "native", "method": "GET", "path": "/api/notifications", "raw_headers": "Junk\r\n", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]},
+    {"id": "header-space-before-colon", "owner": "native", "method": "GET", "path": "/api/notifications", "raw_headers": "Host : 127.0.0.1:{port}\r\n", "headers": [["X-Careerbrew-Token", "{token}"]]},
+    {"id": "header-folded-token", "owner": "native", "method": "GET", "path": "/api/notifications", "raw_headers": "X-Careerbrew-Token: {token}\r\n x\r\n", "headers": [["Host", "127.0.0.1:{port}"]]},
+    {"id": "header-cr-splits-lines", "owner": "native", "method": "GET", "path": "/api/notifications", "raw_headers": "Host: 127.0.0.1:{port}\rX-Careerbrew-Token: {token}\r\n", "headers": []},
+    {"id": "header-cr-blank-ends", "owner": "native", "method": "GET", "path": "/api/notifications", "raw_headers": "X-A: 1\r\r\n", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]},
+    {"id": "header-envelope-from", "owner": "native", "method": "GET", "path": "/api/notifications", "raw_headers": "From a: b\r\n", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]},
+    {"id": "header-leading-continuation", "owner": "native", "method": "GET", "path": "/api/notifications", "raw_headers": " X-A: 1\r\n", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]},
+    {"id": "header-empty-name", "owner": "native", "method": "GET", "path": "/api/notifications", "raw_headers": ":x\r\n y\r\n", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]},
+    {"id": "header-folded-length", "owner": "native", "method": "POST", "path": "/api/session/open", "raw_headers": "Content-Length: 0\r\n 1\r\n", "headers": [["Host", "127.0.0.1:{port}"], ["Sec-Fetch-Site", "same-origin"]]},
+    {"id": "header-folded-length-spaces", "owner": "native", "method": "POST", "path": "/api/session/open", "raw_headers": "Content-Length: 0\r\n \r\n", "headers": [["Host", "127.0.0.1:{port}"], ["Sec-Fetch-Site", "same-origin"]]},
+    {"id": "forward-header-folded", "owner": "python", "method": "GET", "path": "/api/focus/no-such-block", "raw_headers": "X-Note: a\r\n b\r\n", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]},
+    {"id": "forward-header-cr-split", "owner": "python", "method": "GET", "path": "/api/focus/no-such-block", "raw_headers": "Host: 127.0.0.1:{port}\rX-Careerbrew-Token: {token}\r\n", "headers": []}
   ]
 }
