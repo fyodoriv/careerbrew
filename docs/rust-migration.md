@@ -4142,8 +4142,8 @@ In a plaintext or encrypted folder, it records company changes and marks
 prep stale for companies citing a removed page. The private log holds the
 action text. The `changes.pivot` event carries only the count.
 
-Fetching pages, installed plugins, ladder or plugin changes and first-time
-key setup still require Python. The handler checks these
+Fetching pages, installed plugins, and ladder or plugin changes still
+require Python. The handler checks these
 before replacing the snapshot. After writing starts, an I/O error stops the
 command so a second implementation cannot replay a partial update.
 
@@ -4176,6 +4176,39 @@ The command prints only pivot lines. Company changes alone skip the build.
 Unsupported strategy inputs and corporate runs with reports and removed
 pages return to Python before writes. To roll back this case, restore the
 refusal for page removals with reports in `apply_pivots`.
+
+#### Sealed baseline and key setup on first use (#962, 2026-12-16)
+
+- **Hypothesis**: At 6d1395f50 the native `changes` command refuses every
+  snapshot write without pivots in an encrypted data folder. That covers
+  the first run with no key yet and the first run with an existing key.
+  It can load the key, or create it as `keyfile.load_key(create=True)`
+  does, and then write the sealed baseline itself.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust25 changes`.
+  Use the shared pinned clock and harness normalization only. For a
+  folder with no key and a folder with an existing key, compare Python
+  and native exit, stdout, files and events. Also compare the decrypted
+  snapshot and the key file mode. Remove the key from a folder with
+  sealed data and check that the native run refuses (exit 64) before any
+  write. Run the hosted rust-24 component batch (verify, measure 30
+  pairs, decide) separately.
+- **Success**: 2/2 sealed first-run cases served with 100% agreement. Both
+  sides store the same decrypted snapshot, and both key files have mode
+  0600. The missing-key case writes 0 files. Component CPU p95 and peak
+  RSS each stay at or below 1.10 times Python.
+- **Pivot**: Keep sealed baselines on Python after one mismatch, one
+  privacy violation or either ratio above 1.10. Component timing does not
+  measure this CLI route.
+- **Anchor**: [Python key setup (2026)](../src/careerbrew/keyfile.py) and
+  [snapshot write](../src/careerbrew/changes.py) at 6d1395f50.
+  Munafò et al. 2017, doi:10.1038/s41562-016-0021.
+
+In an encrypted folder, a run without pivots loads the key before it
+writes the snapshot. With no key and no sealed data, it creates the key
+at mode 0600, as Python does. A missing key with sealed data refuses
+before any write, and Python then reports the error. To roll back this
+case, restore the encrypted-folder refusal before the snapshot write in
+`changes`.
 
 #### Project activation and deactivation (#302)
 
