@@ -70,3 +70,19 @@ act and refrain cases, setup and CLI output, bad output patterns and a
 blocked override of each synthetic safety variable. Keep only 100% agreement
 on the registered output and exits. A single missed refusal blocks activation.
 The CLI binary must cover all cases before the default runner can switch.
+
+Build the component with `cargo build --locked -p careerbrew-voice --bin eval-cases`.
+Run `target/debug/eval-cases --list` to read the public cases or
+`target/debug/eval-cases --cli target/debug/careerbrew-native` to check
+skills and run each CLI case with its own scratch data. A handoff fails the
+case. The component accepts the same `show`, `label` and `agreement`
+commands as the eval script. Only the owner supplies real labels.
+Keep the script as the default until the native CLI covers every case.
+
+US-66 clock control. The label flow currently panics once because the native
+clock requires seconds while the story pins a local minute.
+- **Hypothesis**: accepting the story's minute precision removes this panic and preserves the label date.
+- **Measurement**: `heavy-run cargo test -p careerbrew-voice --test eval_cases shown_answer_label_and_cached_agreement`.
+- **Success**: 0 panics, identical label and agreement output, and exactly 3 requests on each side including the repeated agreement.
+- **Pivot**: 1 panic, date mismatch or additional request blocks rollout.
+- **Anchor**: [US-66 clock fixture](../tests/e2e/us-66-llm-evals.sh) (2026).
