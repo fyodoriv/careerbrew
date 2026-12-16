@@ -117,6 +117,54 @@ It records the same step events. The workflow still uses `scripts/check.sh`.
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check.sh`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
 
+### Native repository checks in the gate runner (#303)
+
+Run `CHECK_STEPS=sources,handbook,stories,rust-policy-io cargo xtask gate-steps fast`
+from the checkout. The gate and the standalone commands share the same
+Rust checks. The first failure stops the remaining steps. The hosted shell
+gate keeps its existing commands.
+
+When `CAREERBREW_EXTRA_KNOWLEDGE=0`, a base source pass is valid for the
+same tree and local date. Otherwise the checker reads optional sources
+on every invocation because Git may ignore those files.
+
+- **Hypothesis**: Reusing four Rust checkers in the opt-in gate will remove all four Python launches for sources, handbook, stories and policy checks. Selecting extra knowledge will surface broken citations even after a clean base run.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test gate_steps --test check_sources --test handbook --test check_stories --test repository_checks` compares diagnostics and exit status on synthetic and repository inputs. Check selected steps, events, invalidation and early failure with Python absent from the runner path.
+- **Success**: 100% agreement for registered cases, 0 Python launches and 0 missed invalid inputs.
+- **Pivot**: 1 differing result or stale pass blocks rollout. Retain the hosted scripts and revise the gate integration.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline d758b421251fce030087cd76cc736e8ba22d3cf0 uses four calls through `uv` in `xtask/src/check_steps.rs`. Compare output bytes before the gate summary. Compare event names and outcomes without timing fields. Resource measurements wait for the hosted batch.
+
+#### Story scheduling through the opt-in gate (#303)
+
+`CHECK_STEPS=e2e cargo xtask gate-steps` schedules the batch in Rust.
+It runs the existing story files and uses the same shard, job and serial
+rules as `cargo xtask e2e`. Each invocation runs the selected stories again.
+The gate keeps its selection variables out of the child environment.
+
+- **Hypothesis**: The Rust gate can schedule every selected story through its native runner without a shell dispatcher. The metric is agreement with the script on selection, status, logs and receipts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test gate_steps --test story_batches` compares synthetic batches, weighted shards, failures and invalid requests against the scripts at d758b421251fce030087cd76cc736e8ba22d3cf0. Ignore elapsed seconds and parallel completion order only. Verify selection variables do not reach children.
+- **Success**: 100% agreement, 0 reused story passes and 0 leaked selection variables.
+- **Pivot**: 1 missing story, stale pass or diagnostic mismatch blocks rollout. Keep the hosted shell gate.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+#### External tool cache controls (#303)
+
+The native gate runs external format, lint, type, unit, Rust and story
+checks again even when an old pass matches the Git key. In a mixed project
+it runs the JavaScript type check before probing Pyright. Child tools do
+not inherit `CHECK_STEPS` or `RUST_TEST_GROUP`. The combined
+`xtask-new-user` group stops before the new-user tests if xtask fails.
+
+- **Hypothesis**: A passing cache entry cannot hide a new failure in an external checker. A JavaScript type check cannot mask a Python type error under the same step name.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test gate_steps --test synthetic_fixtures` runs the native and shell gates in temporary repositories. Seed old keys, change an external tool or runtime, stage an unassigned file and check ordering, exit status, failure diagnostics and cache file times.
+- **Success**: 0 stale passes and 100% agreement on the registered selected steps.
+- **Pivot**: 1 hidden failure or overwritten legacy entry blocks rollout. Keep the shell gate and revise the keys.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The baseline is the shell gate and the runtime and type cache probes at d758b421251fce030087cd76cc736e8ba22d3cf0.
+
 ## Parallel parts
 
 Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).

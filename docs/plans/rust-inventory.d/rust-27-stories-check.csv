@@ -1,3 +1,4 @@
-xtask/src/bin/check-stories.rs,keep-native,rust-00,Story and picture checks
+xtask/src/stories.rs,keep-native,rust-00,Story and picture checks
 xtask/src/workflows.rs,keep-native,rust-00,Checkout bounded workflow selection
 xtask/tests/check_stories.rs,keep-native,rust-00,Story diagnostics and invalid inputs
+xtask/src/bin/check-stories/main.rs,keep-native,rust-00,Standalone check-stories command
