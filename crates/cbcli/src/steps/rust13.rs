@@ -51,6 +51,8 @@ use std::path::{Path, PathBuf};
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust13.rs`.
 pub const COMMANDS: &[&str] = &[
+    "work.feed.analyze",
+    "work.feed.pending",
     "work.feed.rules",
     "work.feed.show",
     "work.feed.links",
@@ -86,6 +88,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     match name {
+        "work.feed.analyze" => feed_analyze(args, ctx),
+        "work.feed.pending" => feed_pending(ctx),
         "work.feed.rules" => rules(ctx),
         "work.feed.show" => no_events(ctx, NO_EVENTS),
         "work.feed.links" => no_events(
@@ -2020,4 +2024,101 @@ fn work_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     };
     cli_error(ctx, "work.promo", "laddererror", &message)
+}
+
+fn feed_pending(ctx: &Ctx) -> Option<Outcome> {
+    make_dirs(&ctx.root, &["work", "feed"])?;
+    let rows = vault_context()?
+        .store()
+        .read_jsonl(&ctx.root.join("work/feed/events.jsonl"), false)
+        .ok()?;
+    let mut pending = Vec::new();
+    for row in &rows {
+        if super::rust14::get(row, "agent_analysis").is_none() {
+            pending.push((cstr(row, "at")?, cstr(row, "id")?, row));
+        }
+    }
+    if hidden(ctx) {
+        return done(format!("{} pending event(s)\n", pending.len()));
+    }
+    pending.sort_by_key(|&(at, id, _)| (at, id));
+    let mut text = String::from("[");
+    for (i, (_, _, row)) in pending.iter().enumerate() {
+        if i != 0 {
+            text.push_str(", ");
+        }
+        text.push('{');
+        for key in ["id", "at", "source", "title"] {
+            if key != "id" {
+                text.push_str(", ");
+            }
+            crate::render::py_string(key, &mut text);
+            text.push_str(": ");
+            crate::render::py_string(cstr(row, key)?, &mut text);
+        }
+        text.push('}');
+    }
+    text.push_str("]\n");
+    done(text)
+}
+
+fn feed_analyze(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let id = args.text("id")?;
+    let mut review = careerbrew_vault::json_yaml::json_read(args.text("json")?).ok()?;
+    if !matches!(&review, Canon::Map(fields) if fields.len() == 3)
+        || !matches!(
+            super::rust14::get(&review, "needs_user"),
+            Some(Canon::Bool(_))
+        )
+    {
+        return None;
+    }
+    for (key, limit) in [("summary", 500), ("project", 120)] {
+        let value = cstr(&review, key)?;
+        let trimmed =
+            value.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c));
+        if value.chars().count() > limit || (key == "summary" && trimmed.is_empty()) {
+            return None;
+        }
+        let clean = ctext(trimmed);
+        let Canon::Map(fields) = &mut review else {
+            return None;
+        };
+        set_key(fields, key, clean);
+    }
+    let vault = vault_context()?;
+    let store = vault.store();
+    let path = ctx.root.join("work/feed/events.jsonl");
+    let lock_path = path.with_file_name(".lock");
+    if !plain_or_absent(&path) || !plain_or_absent(&lock_path) {
+        return None;
+    }
+    make_dirs(&ctx.root, &["work", "feed"])?;
+    careerbrew_vault::lock::with_exact_lock(&lock_path, || {
+        let mut rows = store.read_jsonl(&path, false).ok()?;
+        for row in &mut rows {
+            if cstr(row, "id")? != id {
+                continue;
+            }
+            // JSON object order does not affect equality in Python. Rewriting
+            // an identical review would also rotate the ciphertext.
+            let old = super::rust14::get(row, "agent_analysis");
+            let same = matches!(old, Some(Canon::Map(fields)) if fields.len() == 3)
+                && ["summary", "project", "needs_user"].iter().all(|key| {
+                    old.and_then(|v| super::rust14::get(v, key)) == super::rust14::get(&review, key)
+                });
+            if !same {
+                let Canon::Map(fields) = row else {
+                    return None;
+                };
+                set_key(fields, "agent_analysis", review);
+                if store.write_jsonl(&path, &rows).is_err() {
+                    return cli_error(ctx, "work.feed", "oserror", "cannot write feed analysis");
+                }
+            }
+            return done("analysis stored\n".into());
+        }
+        cli_error(ctx, "work.feed", "feederror", "unknown feed event")
+    })
+    .ok()?
 }

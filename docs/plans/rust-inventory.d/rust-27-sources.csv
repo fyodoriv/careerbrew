@@ -1,0 +1,2 @@
+xtask/src/bin/check-sources.rs,keep-native,rust-00,Knowledge source citation checks
+xtask/tests/check_sources.rs,keep-native,rust-00,Source check differential cases

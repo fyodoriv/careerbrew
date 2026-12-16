@@ -322,3 +322,22 @@ times. These retained snapshots do not measure filesystem access times.
 The pre-push hook checks bounded Git ref-record syntax, runs the strict leak scan, and then gitleaks. It runs no test: the hosted checks do ([ci.md](ci.md)). An empty record stream is valid for an up-to-date push and still runs the scan. It also stops a push whose history is not only the public history (an old checkout, a merge of both histories, a tag of a tree), and names `docs/migrate-to-public-history.md` (test: `test_pre_push_root_guard.py`). After the leak scan, gitleaks reads every commit the push adds: the range from the remote's old tip to the new one, or for a new ref every commit that no branch of that remote holds. A secret that a later commit removed, or that only a merge commit adds, still stops the push; a missing gitleaks or a range Git cannot read stops it too (test: `test_pre_push_secret_range.py`). Limits: a new ref skips commits that a local tracking ref of that remote already names, and a local `.gitleaksignore` or gitleaks configuration can hide a finding; the hosted gate scans again. The private-term leak scan reads the working tree only, not each pushed commit. This check does not verify the remote target; it grants no privacy exception. Remote arguments are not printed by the hook.
 
 The Indie planner reads open task issues from a declared GitHub repository through the signed-in GitHub CLI. Issue bodies stay in process memory. The plan shows the selected task ID, issue number and priority.
+
+### Native staged snapshot and configured term checks (#303)
+
+- **Hypothesis**: Rust can scan supported staged screenshots and configured synthetic encrypted terms with identical finding IDs, without printing a term The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test leak_check` on temporary Git indexes with valid, malformed, oversize, metadata-bearing, UTF-8 and UTF-16 PNGs and a synthetic encrypted profile (match scan results and status, no leaked values).
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `privacy.scan_repo` and `privacy.sensitive_terms`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
+`cargo xtask leak-check --configured [--staged]` reads sensitive terms,
+profile fields and installed plugin terms from the configured store.
+Select an existing absolute `CAREERBREW_HOME` and provide the existing
+key file when encryption is enabled. A missing key or unsupported store
+returns status 2. The command prints finding IDs only. It checks both
+staged PNG bytes and filtered scanlines, without OCR. Hooks continue to
+use the current script.

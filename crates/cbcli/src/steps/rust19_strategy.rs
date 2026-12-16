@@ -2,6 +2,7 @@
 use super::*;
 use crate::steps::rust28f::{company_key, py_round, tracker_paths};
 use careerbrew_career::when;
+use careerbrew_vault::{atomic::StoreError, transfer::Context};
 use std::collections::{BTreeMap, BTreeSet};
 
 struct Report {
@@ -59,9 +60,9 @@ fn score(text: &str) -> Option<Option<f64>> {
     )
 }
 
-fn reports(ctx: &Ctx) -> Option<Vec<Report>> {
+fn reports(ctx: &Ctx, files: Vec<ReportFile>) -> Option<Vec<Report>> {
     let mut rows = Vec::new();
-    for file in report_files(ctx)? {
+    for file in files {
         let mut want = None;
         let mut url = String::new();
         for line in file.text.lines().take(40) {
@@ -620,7 +621,58 @@ fn summary(
 }
 
 pub(super) fn run(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
-    let reports = reports(ctx)?;
+    let plan = prepare(ctx, io, report_files(ctx)?, Some(args))?;
+    if plan.save(ctx, io.ctx).is_err() {
+        return Some(crate::steps::rust14::cli_error(
+            ctx,
+            "jobs.strategy",
+            "OSError",
+            "could not save the job-search strategy",
+        ));
+    }
+    ok(plan.stdout, 0)
+}
+
+/// Refuse before changes.check writes its snapshot. With no evaluation
+/// reports Python skips the build entirely, including its settings reads.
+pub(in crate::steps) fn prepare_page_strategy(ctx: &Ctx, vault: &Context) -> Option<Option<Plan>> {
+    let files = report_files(ctx)?;
+    if files.is_empty() {
+        return Some(None);
+    }
+    if !personal(ctx) || !same_repo() {
+        return None;
+    }
+    prepare(ctx, &Io { ctx: vault }, files, None).map(Some)
+}
+
+pub(in crate::steps) struct Plan {
+    stored: Canon,
+    markdown: String,
+    phase: &'static str,
+    stdout: String,
+}
+
+impl Plan {
+    pub(in crate::steps) fn save(&self, ctx: &Ctx, vault: &Context) -> Result<(), StoreError> {
+        for dir in ["jobs", "out", "tutor"] {
+            std::fs::create_dir_all(ctx.root.join(dir))?;
+        }
+        vault
+            .store()
+            .write_json(&ctx.root.join("jobs/strategy.json"), &self.stored)?;
+        std::fs::write(ctx.root.join("out/strategy.md"), &self.markdown)?;
+        emit(
+            ctx,
+            "jobs.strategy",
+            &[("status", "ok"), ("tier", self.phase)],
+        );
+        Ok(())
+    }
+}
+
+fn prepare(ctx: &Ctx, io: &Io, files: Vec<ReportFile>, cli: Option<&Parsed>) -> Option<Plan> {
+    let reports = reports(ctx, files)?;
     let raw = io
         .store()
         .read_json(
@@ -774,25 +826,15 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
             return None;
         }
     }
-    let stdout = if args.flag("json") {
-        json + "\n"
-    } else {
-        summary(phase, &percent, &steps, &tiers, &suggested, path.to_str()?)?
+    let stdout = match cli {
+        Some(args) if args.flag("json") => json + "\n",
+        Some(_) => summary(phase, &percent, &steps, &tiers, &suggested, path.to_str()?)?,
+        None => String::new(),
     };
-    // After writes start, an I/O error must never trigger a second run in Python.
-    if io.sub(&["jobs", "strategy.json"]).is_none()
-        || io.sub(&["out", "strategy.md"]).is_none()
-        || io.sub(&["tutor", "cards.json"]).is_none()
-        || io.write_json(&snapshot, &stored).is_none()
-        || std::fs::write(path, markdown).is_err()
-    {
-        return Some(crate::steps::rust14::cli_error(
-            ctx,
-            "jobs.strategy",
-            "OSError",
-            "could not save the job-search strategy",
-        ));
-    }
-    emit(ctx, "jobs.strategy", &[("status", "ok"), ("tier", phase)]);
-    ok(stdout, 0)
+    Some(Plan {
+        stored,
+        markdown,
+        phase,
+        stdout,
+    })
 }
