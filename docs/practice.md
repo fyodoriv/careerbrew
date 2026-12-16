@@ -151,6 +151,10 @@ reused because validation and runtime inputs are not fully bound.
 For `last-stone-weight`, the grader fits CPU time across five sizes from 1,000
 to 100,000 stones. The wider range reduces the effect of a single slow timing
 on the fitted slope. The limit for an O(n log n) solution is 1.6.
+A quadratic solution whose extra work is only list shifts (`list.pop(0)`, then
+`bisect.insort`) can still pass on a fast machine. Its shifts copy memory so fast
+that a hosted Linux runner measured a slope of 1.59 (#900). A quadratic that scans
+the list each round fails at the CPU limit.
 
 For `longest-consecutive-sequence`, the grader uses five sizes from 2,000
 to 200,000 numbers. This gives a slow final sample less weight in the fit.
