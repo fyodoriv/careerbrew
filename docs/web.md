@@ -279,7 +279,7 @@ Every form, button, and inline answer shows a "working" note (Saving…, Sending
 
 ## Bad input
 
-The API returns 400 with an `error` message for bad input: a bad due date, hours that are not a number from 0.05 to 200 (NaN and Infinity included), a non-number `days`, a body that is not a JSON object, deeply nested JSON, or a bad `Content-Length`. An unknown task id answers 404. Responses are strict JSON: a non-finite number is sent as `null`. It never drops the connection.
+The API returns 400 with an `error` message for bad input: a bad due date, hours that are not a number from 0.05 to 200 (NaN and Infinity included), a non-number `days`, a body that is not a JSON object, deeply nested JSON, or a bad `Content-Length`. An unknown task id answers 404. A read (GET) takes no input but its query and path, so when a view fails on a broken data file or a code bug it answers 500 `server error: ...`, not 400: the page then says to check the server, not what you entered. That failure also writes a `web.api` event with `status: error` and the error class, and the class with its code frames (never the message) to the server's stderr, `private/logs/web.log` for a background server (issue #841). Responses are strict JSON: a non-finite number is sent as `null`. It never drops the connection.
 
 ## Test resources
 

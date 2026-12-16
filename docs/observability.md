@@ -132,7 +132,7 @@ reading user data. Built in from the first commit, not added later.
 | `work.proofs` | the proof store (US-129): a save, an import, a correction, a retirement or a use view | `action` (`save`, `import`, `correct`, `retire`, `view`) and numbers only: `added`, `merged`, `unchanged`, `skipped`, `snapshots`, `count`; never a claim, a project or a link |
 | `day.cycle`, `day.source.error`, `day.watch.start`, `day.watch.stop` | each watcher cycle and lifecycle; an invalid sent-message receipt is preserved and ignored with `source_kind: pm-receipt`, `error: InvalidReceipt` (never its contents) | `added`, `cpu_ms`, `rss_mb`, `source_kind`, `error`, `story` |
 | `day.plan` | daily plan built | `tasks`, `meetings` |
-| `web.api` | the web app's API answered a read | `status`, `route` (the view, such as `daylog` or `feed.asks`; a company, page name, or run page id in the path is never logged), `cached` (answered from memory), `ms` |
+| `web.api` | the web app's API answered a read, or a view failed on a broken file or a bug (`status: error`, answered 500, issue #841) | `status`, `error` (the error class, on a failure), `route` (the view, such as `daylog` or `feed.asks`; a company, page name, or run page id in the path is never logged), `cached` (answered from memory), `ms` |
 | `web.warm` | the web server built its warm views at start or after new data (issue #142) | `status` (`ok`, or `error` when a warm cycle failed), `views`, `rebuilt` (how many were not in memory yet), `ms` |
 | `calendar.error`, `mail.fetch`, `mail.error` | calendar and mail reads | `source_kind`, `messages`, `error` |
 | `prep.check` | preparation check run | `score`, `gaps` |

@@ -56,6 +56,24 @@ def test_week_view_does_not_write_future_plans(api, home):
     assert len(list((home / "day").glob("plan-*.json"))) == 0
 
 
+def test_a_broken_file_in_a_read_is_a_logged_500_not_a_400(api, monkeypatch, capsys):
+    """Issue #841: a read takes no input, so a corrupt data file is a server error, logged; a bad query stays 400."""
+    from careerbrew import events, paths, store
+
+    monkeypatch.setenv("CAREERBREW_EVENTS", "on")
+    store.write_text(paths.sub("jobs", "strategy.json"), '{"tiers": [CANARY-841')
+    status, body = api("/api/jobs")
+    assert status == 500, body
+    assert body["error"].startswith("server error: ") and "check what you entered" not in body["error"]
+    rows = [json.loads(line) for line in events.log_path().read_text(encoding="utf-8").splitlines()]
+    errors = [r for r in rows if r.get("status") == "error"]
+    assert [(r["event"], r["route"], r["error"]) for r in errors] == [("web.api", "jobs", "jsondecodeerror")]
+    err = capsys.readouterr().err
+    assert "view jobs failed: JSONDecodeError" in err and "CANARY-841" not in err, "the class and code frames, never the file's text"
+    assert api("/api/week?days=abc")[0] == 400, "a bad query value is still the caller's mistake"
+    assert api("/api/interviews/%20")[0] == 400, "a path that names no company is still the caller's mistake"
+
+
 def test_post_task_done_and_watch(api, monkeypatch):
     monkeypatch.setenv("CAREERBREW_NOTIFY", "off")
     status, data = api("/api/tasks", body={"title": "plan the migration", "hours": 2, "competencies": ["design"]})
