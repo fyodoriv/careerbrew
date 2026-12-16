@@ -149,6 +149,16 @@ The gate keeps its selection variables out of the child environment.
 - **Pivot**: 1 missing story, stale pass or diagnostic mismatch blocks rollout. Keep the hosted shell gate.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+#### External tool cache controls (#303)
+
+- **Hypothesis**: A passing cache entry cannot hide a new failure in an external checker. A JavaScript type check cannot mask a Python type error under the same step name.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test gate_steps --test synthetic_fixtures` runs the native and shell gates in temporary repositories. Seed old keys, change an external tool or runtime, stage an unassigned file and check ordering, exit status, failure diagnostics and cache file times.
+- **Success**: 0 stale passes and 100% agreement on the registered selected steps.
+- **Pivot**: 1 hidden failure or overwritten legacy entry blocks rollout. Keep the shell gate and revise the keys.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The baseline is the shell gate and the runtime and type cache probes at d758b421251fce030087cd76cc736e8ba22d3cf0.
+
 ## Parallel parts
 
 Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).
