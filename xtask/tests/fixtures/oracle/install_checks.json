@@ -1,0 +1,117 @@
+{
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#0": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok artifact preflight tooling manifests (no parser import or source qualification)\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#1": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (node-version) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#10": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (lock-identity) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#11": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (manifest) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#12": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (toolchain-policy) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#13": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (manifest) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#14": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok artifact preflight tooling manifests (no parser import or source qualification)\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#15": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (node-version) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#16": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (node-version) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#17": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (node-version) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#18": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (npm-version) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#19": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (npm-version) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#2": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (node-version) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#20": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (npm-version) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#21": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (package-version) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#22": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (lock-identity) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#3": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (node-version) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#4": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (npm-version) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#5": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (tooling-metadata) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#6": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (package-version) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#7": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (shared-tools) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#8": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (shared-tools) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  },
+  "doctor_matches_isolated_tooling_and_rejects_planted_faults#9": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL artifact preflight tooling (shared-tools) -> fix: select Node 24.15+ below 25 and npm 12.2.1, then install the reviewed isolated tools lock with npm ci --ignore-scripts\n"
+  }
+}

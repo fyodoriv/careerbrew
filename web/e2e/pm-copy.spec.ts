@@ -35,8 +35,18 @@ async function setVia(page: Page, via: "slack" | "email") {
 
 async function open(page: Page, view: "Today" | "Dashboard") {
   await page.goto(`/#token=${TOKEN}`);
+  await show(page, view);
+}
+
+// The day's heading can come from the page's cached day log (issue #142). On Today the PM card then shows an
+// "Updated hh:mm · refreshing…" note above the box; it goes when the fresh answer lands, and the Copy button
+// moves up. A click in that moment hits another element and copies nothing (issue #864), so wait for fresh blocks.
+async function show(page: Page, view: "Today" | "Dashboard") {
   await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: view, exact: true }).click();
   await expect(page.getByRole("heading", { level: 2, name: longDay(TODAY) })).toBeVisible();
+  for (const block of view === "Today" ? ["copy-update", "pm-update"] : ["copy-update"]) {
+    await expect(page.locator(`[data-block="${block}"]`)).toHaveAttribute("data-daylog-fresh", "true");
+  }
 }
 
 const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
@@ -266,6 +276,19 @@ async function saveFixtureDraft(page: Page, text: string) {
   const response = await page.request.post("/api/pm/draft", { headers: HEADERS, data: { day: TODAY, text } });
   expect(response.status(), "BLOCKED: fixture draft could not be saved").toBe(200);
 }
+
+test("Today opens with the PM box in its final place, after the cached day log is replaced (issue #864)", async ({ page }) => {
+  await page.goto(`/#token=${TOKEN}`);
+  await expect(page.locator('[data-block="copy-update"]')).toHaveAttribute("data-daylog-fresh", "true");  // Dashboard filled the cache
+  await page.route("**/api/daylog", async (route) => {
+    if (route.request().method() === "GET") await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  await show(page, "Today");
+  const block = page.locator('[data-block="pm-update"]');
+  expect(await block.getAttribute("data-daylog-fresh")).toBe("true");
+  expect(await block.locator(".updated").count()).toBe(0);  // no "refreshing…" note left to vanish above the box
+});
 
 test("PM rich Copy #376 P01 Today inline Copy preserves the parenthesized link", async ({ page }, info) => {
   const denied = await recordClipboard(page);
