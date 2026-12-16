@@ -102,3 +102,18 @@ standard input. It checks every local tip against the public root before
 calling the existing privacy scan and checking each pushed range with
 gitleaks. A shallow checkout still fails. The hook still runs the Python
 verifier during migration.
+
+### Native push range controls (#303)
+
+- **Hypothesis**: The candidate hook rejects mixed roots, unreadable ranges, non-commit tags and redacted findings outside the last 20 commits. It accepts clean long pushes and deletions.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test hook_checks --test push_context` compares synthetic push streams with the fallback and checks long and merged histories with gitleaks. Compare verdicts and redaction for the real scanner because its diagnostics contain timestamps.
+- **Success**: 100% expected verdicts, 0 rejected clean histories and 0 disclosed markers.
+- **Pivot**: 1 missed rejection, false alarm or exposed marker keeps the current hook in place.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The baseline at d758b421251fce030087cd76cc736e8ba22d3cf0 includes the Python root, secret range and context tests.
+
+The [opt-in hook commands](privacy.md#native-hook-checks-303) share this
+validator. Their tests run a local Git dry run against an empty temporary
+remote. They verify the remote stays empty and check the complete ranges
+with a synthetic gitleaks rule. No public remote or live key is needed.
