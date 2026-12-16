@@ -6,32 +6,32 @@
   },
   "class_decorator_and_boundary_checks#1": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-b.tsv:3: node cli.Handler.guard: src/careerbrew/cli.py must declare 'def guard(' once in class Handler; found nowhere\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-b.tsv:3: node cli.Handler.guard: src/careerbrew/cli.py must declare 'def guard(' once in class Handler; found nowhere\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "class_decorator_and_boundary_checks#2": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-b.tsv:2: node cli.run: src/careerbrew/cli.py must declare 'def run(' once at the left margin; found 2 times (lines 2, 12)\ndocs/plans/2026-11-04-rust-activation-b.tsv:3: node cli.Handler.guard: src/careerbrew/cli.py must declare 'def guard(' once in class Handler; found 2 times (lines 9, 19)\ncheck-activation-anchors: 2 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-b.tsv:2: node cli.run: src/careerbrew/cli.py must declare 'def run(' once at the left margin; found 2 times (lines 2, 12)\ndocs\/plans\/2026-11-04-rust-activation-b.tsv:3: node cli.Handler.guard: src/careerbrew/cli.py must declare 'def guard(' once in class Handler; found 2 times (lines 9, 19)\ncheck-activation-anchors: 2 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "class_decorator_and_boundary_checks#3": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-b.tsv:2: node cli.run: src/careerbrew/cli.py must declare 'def run(' once at the left margin; found nowhere\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-b.tsv:2: node cli.run: src/careerbrew/cli.py must declare 'def run(' once at the left margin; found nowhere\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "class_decorator_and_boundary_checks#4": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-a.tsv:4: cross cli.run: src/careerbrew/cli.py:5 is outside its function\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-a.tsv:4: cross cli.run: src/careerbrew/cli.py:5 is outside its function\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "class_decorator_and_boundary_checks#5": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-a.tsv:4: unresolved cli.run: src/careerbrew/cli.py:1 precedes cli.run without being its decorator\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-a.tsv:4: unresolved cli.run: src/careerbrew/cli.py:1 precedes cli.run without being its decorator\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "class_decorator_and_boundary_checks#6": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-a.tsv:4: data cli.run: src/careerbrew/cli.py:11 (offset 9 from the declaration at line 2) does not contain \"'x'\"\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-a.tsv:4: data cli.run: src/careerbrew/cli.py:11 (offset 9 from the declaration at line 2) does not contain \"'x'\"\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "decorators_methods_and_outside_anchors#0": {
@@ -41,17 +41,17 @@
   },
   "decorators_methods_and_outside_anchors#1": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-providers.tsv:2: unresolved cli.run: src/careerbrew/cli.py:1 precedes cli.run without being its decorator\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-providers.tsv:2: unresolved cli.run: src/careerbrew/cli.py:1 precedes cli.run without being its decorator\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "decorators_methods_and_outside_anchors#2": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-manifest.tsv:3: node cli.Handler.guard: src/careerbrew/cli.py must declare 'def guard(' once in class Handler; found nowhere\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-manifest.tsv:3: node cli.Handler.guard: src/careerbrew/cli.py must declare 'def guard(' once in class Handler; found nowhere\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "decorators_methods_and_outside_anchors#3": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-providers.tsv:2: cross cli.run: src/careerbrew/cli.py:8 is outside its function\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-providers.tsv:2: cross cli.run: src/careerbrew/cli.py:8 is outside its function\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "edits_and_hints_across_tables#0": {
@@ -66,12 +66,12 @@
   },
   "edits_and_hints_across_tables#2": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-a.tsv:2: cross cli.run: src/careerbrew/cli.py:3 (offset 1 from the declaration at line 2) does not contain 'call()' (expression is at src/careerbrew/cli.py:4: set the offset to 2)\ndocs/plans/2026-11-04-rust-activation-a.tsv:3: unresolved cli.run: src/careerbrew/cli.py:3 (offset 1 from the declaration at line 2) does not contain 'call()' (expression is at src/careerbrew/cli.py:4: set the offset to 2)\ndocs/plans/2026-11-04-rust-activation-a.tsv:4: data cli.run: src/careerbrew/cli.py:3 (offset 1 from the declaration at line 2) does not contain 'call()' (expression is at src/careerbrew/cli.py:4: set the offset to 2)\ncheck-activation-anchors: 3 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-a.tsv:2: cross cli.run: src/careerbrew/cli.py:3 (offset 1 from the declaration at line 2) does not contain 'call()' (expression is at src/careerbrew/cli.py:4: set the offset to 2)\ndocs\/plans\/2026-11-04-rust-activation-a.tsv:3: unresolved cli.run: src/careerbrew/cli.py:3 (offset 1 from the declaration at line 2) does not contain 'call()' (expression is at src/careerbrew/cli.py:4: set the offset to 2)\ndocs\/plans\/2026-11-04-rust-activation-a.tsv:4: data cli.run: src/careerbrew/cli.py:3 (offset 1 from the declaration at line 2) does not contain 'call()' (expression is at src/careerbrew/cli.py:4: set the offset to 2)\ncheck-activation-anchors: 3 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "edits_and_hints_across_tables#3": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-a.tsv:2: cross cli.run: src/careerbrew/cli.py:2 (offset 1 from the declaration at line 1) does not contain 'call()' (expression is at src/careerbrew/cli.py:1: set the offset to 0)\ndocs/plans/2026-11-04-rust-activation-a.tsv:3: unresolved cli.run: src/careerbrew/cli.py:2 (offset 1 from the declaration at line 1) does not contain 'call()' (expression is at src/careerbrew/cli.py:1: set the offset to 0)\ndocs/plans/2026-11-04-rust-activation-a.tsv:4: data cli.run: src/careerbrew/cli.py:2 (offset 1 from the declaration at line 1) does not contain 'call()' (expression is at src/careerbrew/cli.py:1: set the offset to 0)\ncheck-activation-anchors: 3 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-a.tsv:2: cross cli.run: src/careerbrew/cli.py:2 (offset 1 from the declaration at line 1) does not contain 'call()' (expression is at src/careerbrew/cli.py:1: set the offset to 0)\ndocs\/plans\/2026-11-04-rust-activation-a.tsv:3: unresolved cli.run: src/careerbrew/cli.py:2 (offset 1 from the declaration at line 1) does not contain 'call()' (expression is at src/careerbrew/cli.py:1: set the offset to 0)\ndocs\/plans\/2026-11-04-rust-activation-a.tsv:4: data cli.run: src/careerbrew/cli.py:2 (offset 1 from the declaration at line 1) does not contain 'call()' (expression is at src/careerbrew/cli.py:1: set the offset to 0)\ncheck-activation-anchors: 3 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "edits_outside_the_function_and_shifted_calls#0": {
@@ -86,7 +86,7 @@
   },
   "edits_outside_the_function_and_shifted_calls#2": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-providers.tsv:2: cross cli.run: src/careerbrew/cli.py:5 (offset 1 from the declaration at line 4) does not contain 'call()' (expression is at src/careerbrew/cli.py:6: set the offset to 2)\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-providers.tsv:2: cross cli.run: src/careerbrew/cli.py:5 (offset 1 from the declaration at line 4) does not contain 'call()' (expression is at src/careerbrew/cli.py:6: set the offset to 2)\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "edits_outside_the_function_and_shifted_calls#3": {
@@ -101,7 +101,7 @@
   },
   "edits_outside_the_function_and_shifted_calls#5": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-providers.tsv:2: unresolved cli.run: src/careerbrew/cli.py:5 (offset 1 from the declaration at line 4) does not contain 'call()' (expression is at src/careerbrew/cli.py:6: set the offset to 2)\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-providers.tsv:2: unresolved cli.run: src/careerbrew/cli.py:5 (offset 1 from the declaration at line 4) does not contain 'call()' (expression is at src/careerbrew/cli.py:6: set the offset to 2)\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "edits_outside_the_function_and_shifted_calls#6": {
@@ -116,102 +116,102 @@
   },
   "edits_outside_the_function_and_shifted_calls#8": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-providers.tsv:2: data cli.run: src/careerbrew/cli.py:5 (offset 1 from the declaration at line 4) does not contain 'call()' (expression is at src/careerbrew/cli.py:6: set the offset to 2)\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-providers.tsv:2: data cli.run: src/careerbrew/cli.py:5 (offset 1 from the declaration at line 4) does not contain 'call()' (expression is at src/careerbrew/cli.py:6: set the offset to 2)\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "invalid_rows_and_an_absolute_line_table_are_findings#0": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-manifest.tsv:2: node cli.run: src/careerbrew/cli.py must declare 'def run(' once at the left margin; found 2 times (lines 4, 12)\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-manifest.tsv:2: node cli.run: src/careerbrew/cli.py must declare 'def run(' once at the left margin; found 2 times (lines 4, 12)\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "invalid_rows_and_an_absolute_line_table_are_findings#1": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-manifest.tsv:2: node cli.run: src/careerbrew/cli.py must declare 'def run(' once at the left margin; found nowhere\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-manifest.tsv:2: node cli.run: src/careerbrew/cli.py must declare 'def run(' once at the left margin; found nowhere\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "invalid_rows_and_an_absolute_line_table_are_findings#2": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-manifest.tsv:2: node jobs.run: src/careerbrew/cli.py cannot own this symbol\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-manifest.tsv:2: node jobs.run: src/careerbrew/cli.py cannot own this symbol\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "invalid_rows_and_an_absolute_line_table_are_findings#3": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-manifest.tsv:2: invalid row\ndocs/plans/2026-11-04-rust-activation-providers.tsv:2: cross caller cli.run has no node row\ncheck-activation-anchors: 2 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-manifest.tsv:2: invalid row\ndocs\/plans\/2026-11-04-rust-activation-providers.tsv:2: cross caller cli.run has no node row\ncheck-activation-anchors: 2 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "invalid_rows_and_an_absolute_line_table_are_findings#4": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-providers.tsv:2: invalid cross row\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-providers.tsv:2: invalid cross row\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "invalid_rows_and_an_absolute_line_table_are_findings#5": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-providers.tsv:2: invalid cross row\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-providers.tsv:2: invalid cross row\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "invalid_rows_and_an_absolute_line_table_are_findings#6": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-providers.tsv:2: cross cli.run: src/careerbrew/cli.py:904 (offset 900 from the declaration at line 4) does not contain 'call()' (expression is at src/careerbrew/cli.py:5: set the offset to 1)\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-providers.tsv:2: cross cli.run: src/careerbrew/cli.py:904 (offset 900 from the declaration at line 4) does not contain 'call()' (expression is at src/careerbrew/cli.py:5: set the offset to 1)\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "invalid_rows_and_an_absolute_line_table_are_findings#7": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-manifest.tsv:1: invalid activation-manifest-v2 header\ndocs/plans/2026-11-04-rust-activation-providers.tsv:2: cross caller cli.run has no node row\ncheck-activation-anchors: 2 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-manifest.tsv:1: invalid activation-manifest-v2 header\ndocs\/plans\/2026-11-04-rust-activation-providers.tsv:2: cross caller cli.run has no node row\ncheck-activation-anchors: 2 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "malformed_rows_and_multiple_findings#0": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-a.tsv:1: invalid activation-manifest-v2 header\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-a.tsv:1: invalid activation-manifest-v2 header\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "malformed_rows_and_multiple_findings#1": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-a.tsv:1: invalid activation-manifest-v2 header\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-a.tsv:1: invalid activation-manifest-v2 header\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "malformed_rows_and_multiple_findings#10": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-a.tsv:2: invalid cross row\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-a.tsv:2: invalid cross row\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "malformed_rows_and_multiple_findings#2": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-a.tsv:1: invalid activation-manifest-v2 header\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-a.tsv:1: invalid activation-manifest-v2 header\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "malformed_rows_and_multiple_findings#3": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-a.tsv:3: invalid data row\ndocs/plans/2026-11-04-rust-activation-a.tsv:4: invalid local row\ndocs/plans/2026-11-04-rust-activation-a.tsv:5: invalid unresolved row\ndocs/plans/2026-11-04-rust-activation-a.tsv:9: invalid node row\ndocs/plans/2026-11-04-rust-activation-a.tsv:10: invalid row\ndocs/plans/2026-11-04-rust-activation-a.tsv:11: invalid row\ndocs/plans/2026-11-04-rust-activation-b.tsv:2: duplicate node cli.run (first in docs/plans/2026-11-04-rust-activation-a.tsv:2)\ndocs/plans/2026-11-04-rust-activation-a.tsv:7: node jobs.run: src/careerbrew/cli.py cannot own this symbol\ndocs/plans/2026-11-04-rust-activation-a.tsv:8: node cli.x.y: src/careerbrew/cli.py cannot own this symbol\ndocs/plans/2026-11-04-rust-activation-a.tsv:6: cross caller cli.missing has no node row\ncheck-activation-anchors: 10 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-a.tsv:3: invalid data row\ndocs\/plans\/2026-11-04-rust-activation-a.tsv:4: invalid local row\ndocs\/plans\/2026-11-04-rust-activation-a.tsv:5: invalid unresolved row\ndocs\/plans\/2026-11-04-rust-activation-a.tsv:9: invalid node row\ndocs\/plans\/2026-11-04-rust-activation-a.tsv:10: invalid row\ndocs\/plans\/2026-11-04-rust-activation-a.tsv:11: invalid row\ndocs\/plans\/2026-11-04-rust-activation-b.tsv:2: duplicate node cli.run (first in docs\/plans\/2026-11-04-rust-activation-a.tsv:2)\ndocs\/plans\/2026-11-04-rust-activation-a.tsv:7: node jobs.run: src/careerbrew/cli.py cannot own this symbol\ndocs\/plans\/2026-11-04-rust-activation-a.tsv:8: node cli.x.y: src/careerbrew/cli.py cannot own this symbol\ndocs\/plans\/2026-11-04-rust-activation-a.tsv:6: cross caller cli.missing has no node row\ncheck-activation-anchors: 10 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "malformed_rows_and_multiple_findings#4": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-a.tsv:2: invalid cross row\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-a.tsv:2: invalid cross row\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "malformed_rows_and_multiple_findings#5": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-a.tsv:2: invalid cross row\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-a.tsv:2: invalid cross row\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "malformed_rows_and_multiple_findings#6": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-a.tsv:2: invalid cross row\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-a.tsv:2: invalid cross row\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "malformed_rows_and_multiple_findings#7": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-a.tsv:2: cross cli.run: src/careerbrew/cli.py:902 (offset 900 from the declaration at line 2) does not contain 'call()' (expression is at src/careerbrew/cli.py:3: set the offset to 1)\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-a.tsv:2: cross cli.run: src/careerbrew/cli.py:902 (offset 900 from the declaration at line 2) does not contain 'call()' (expression is at src/careerbrew/cli.py:3: set the offset to 1)\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "malformed_rows_and_multiple_findings#8": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-a.tsv:2: cross cli.run: src/careerbrew/cli.py:-898 (offset -900 from the declaration at line 2) does not contain 'call()' (expression is at src/careerbrew/cli.py:3: set the offset to 1)\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-a.tsv:2: cross cli.run: src/careerbrew/cli.py:-898 (offset -900 from the declaration at line 2) does not contain 'call()' (expression is at src/careerbrew/cli.py:3: set the offset to 1)\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "malformed_rows_and_multiple_findings#9": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-a.tsv:2: cross cli.run: src/careerbrew/cli.py:9223372036854775809 (offset 9223372036854775807 from the declaration at line 2) does not contain 'call()' (expression is at src/careerbrew/cli.py:3: set the offset to 1)\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-a.tsv:2: cross cli.run: src/careerbrew/cli.py:9223372036854775809 (offset 9223372036854775807 from the declaration at line 2) does not contain 'call()' (expression is at src/careerbrew/cli.py:3: set the offset to 1)\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "repository_tables_and_usage#0": {
@@ -221,27 +221,27 @@
   },
   "unreadable_inputs_fail_closed#0": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-b.tsv:2: node cli.run: source file src/careerbrew/cli.py is missing or not UTF-8\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-b.tsv:2: node cli.run: source file src/careerbrew/cli.py is missing or not UTF-8\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "unreadable_inputs_fail_closed#1": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-b.tsv:2: node cli.run: source file src/careerbrew/cli.py is missing or not UTF-8\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-b.tsv:2: node cli.run: source file src/careerbrew/cli.py is missing or not UTF-8\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "unreadable_inputs_fail_closed#2": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-b.tsv:2: node cli.run: source file src/careerbrew/cli.py is missing or not UTF-8\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-b.tsv:2: node cli.run: source file src/careerbrew/cli.py is missing or not UTF-8\ncheck-activation-anchors: 1 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "unreadable_inputs_fail_closed#3": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-a.tsv: cannot read table (UnicodeDecodeError)\ndocs/plans/2026-11-04-rust-activation-b.tsv:2: node cli.run: source file src/careerbrew/cli.py is missing or not UTF-8\ncheck-activation-anchors: 2 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-a.tsv: cannot read table (UnicodeDecodeError)\ndocs\/plans\/2026-11-04-rust-activation-b.tsv:2: node cli.run: source file src/careerbrew/cli.py is missing or not UTF-8\ncheck-activation-anchors: 2 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   },
   "unreadable_inputs_fail_closed#4": {
     "code": 1,
-    "stderr": "docs/plans/2026-11-04-rust-activation-a.tsv: cannot read table (IsADirectoryError)\ndocs/plans/2026-11-04-rust-activation-b.tsv:2: node cli.run: source file src/careerbrew/cli.py is missing or not UTF-8\ncheck-activation-anchors: 2 finding(s); refresh the offsets in docs/plans/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
+    "stderr": "docs\/plans\/2026-11-04-rust-activation-a.tsv: cannot read table (IsADirectoryError)\ndocs\/plans\/2026-11-04-rust-activation-b.tsv:2: node cli.run: source file src/careerbrew/cli.py is missing or not UTF-8\ncheck-activation-anchors: 2 finding(s); refresh the offsets in docs\/plans\/2026-11-04-rust-activation-*.tsv (docs/rust-migration.md#source-map-refresh-rule)\n",
     "stdout": ""
   }
 }
