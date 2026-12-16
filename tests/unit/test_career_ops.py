@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from careerbrew import cli
+from careerbrew import actions, cli
 from careerbrew.jobs import career_ops as cops
 
 
@@ -238,6 +238,39 @@ def test_install_refuses_a_checkout_at_another_commit(tmp_path, monkeypatch):
 
     with pytest.raises(cops.CareerOpsError, match="not the pinned"):
         cops.install(runner)
+
+
+@pytest.mark.parametrize(("step", "diagnostic"), [("git fetch", "upstream unavailable"), ("npm install", "unsupported engine")])
+def test_web_install_shows_child_output_on_failure(tmp_path, monkeypatch, capfd, home, step, diagnostic):
+    home.mkdir(exist_ok=True)
+    (home / "sensitive-terms.txt").write_text("PROJECTZEBRA\n")
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(tmp_path / "code"))
+    monkeypatch.setenv("PATH", str(tmp_path))
+    fetch = 'echo "upstream unavailable" >&2; exit 1' if step == "git fetch" else "exit 0"
+    for name, body in {
+        "node": "echo v22.13.0",
+        "git": f"""case "$3" in
+            init) echo "starting checkout PROJECTZEBRA" ;;
+            fetch) {fetch} ;;
+            rev-parse) echo "{cops.manifest()["commit"]}" ;;
+        esac""",
+        "npm": 'echo "installing packages"; echo "unsupported engine" >&2; exit 1',
+    }.items():
+        tool = tmp_path / name
+        tool.write_text("#!/bin/sh\n" + body + "\n")
+        tool.chmod(0o755)
+
+    result = actions.run("ops.install", confirm=True)
+
+    assert result["exit"] == 2
+    assert f"{step} failed with exit 1" in result["output"]
+    assert result["output"].count(diagnostic) == 1
+    assert "starting checkout [REDACTED]" in result["output"]
+    assert "PROJECTZEBRA" not in result["output"]
+    assert ("installing packages" in result["output"]) == (step == "npm install")
+    out, err = capfd.readouterr()
+    assert diagnostic not in out + err
+    assert "starting checkout" not in out + err
 
 
 def test_install_turns_off_the_community_asks_and_needs_node_22(tmp_path, monkeypatch):
