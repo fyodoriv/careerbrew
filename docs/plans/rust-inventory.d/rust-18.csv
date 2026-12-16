@@ -1,5 +1,4 @@
 tests/oracles/rust18.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-18 differential gate
-tests/unit/test_rust18_component.py,keep-native,rust-00,rust-18 native evidence promotion ladder and LinkedIn assertions
 crates/career/Cargo.toml,keep-native,rust-00,Component-only career crate manifest
 crates/career/src/lib.rs,port,rust-18,Component-only storage settings clock and typed report boundary
 crates/career/src/py.rs,port,rust-18,Python text number and regular-expression spellings for the career modules
