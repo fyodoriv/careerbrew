@@ -357,6 +357,11 @@ run takes about 3 to 5 minutes.
 
 ### Native story and picture checks (#303)
 
+Run `cargo run -p careerbrew-xtask --bin check-stories` from the root.
+It reads declared command and skill sources, story criteria, goals,
+router labels, visual specs and the approved Linux picture names.
+Browser execution and picture approval still use the existing workflows.
+
 - **Hypothesis**: Rust can reject incomplete stories, missing visual evidence and undeclared or unsafe agent workflows with the existing diagnostics. The metric is agreement with the current scripts.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test check_stories` on the checkout plus temporary stories, declarations and Linux pictures comparing status and output for missing views, skills, pictures, tests and workflow contracts.
 - **Success**: 100% agreement and 0 lost negative controls.

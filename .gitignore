@@ -203,7 +203,9 @@ __pycache__/
 !/xtask/src/rust09.rs
 !/xtask/src/rust10.rs
 !/xtask/src/rust11.rs
+!/xtask/src/bin/check-stories.rs
 !/xtask/src/rust12.rs
+!/xtask/src/workflows.rs
 !/xtask/src/rust25.rs
 !/xtask/src/sites.rs
 !/xtask/src/sites_tests.rs
@@ -245,6 +247,7 @@ __pycache__/
 !/xtask/tests/rust10.rs
 !/xtask/tests/rust11.rs
 !/xtask/tests/rust12.rs
+!/xtask/tests/check_stories.rs
 !/xtask/tests/rust25.rs
 !/xtask/tests/depvec.rs
 !/xtask/tests/vecdriver.rs
