@@ -1080,7 +1080,7 @@ value exits 64, so Python runs and keeps its own behavior.
 #### Catalog successors
 
 After editing the CLI, regenerate its registry with `uv run python scripts/gen-registry.py`.
-Run `uv run python scripts/catalog-successor.py <name>` with a new lowercase name such as
+Run `cargo xtask catalog-successor <name>` with a new lowercase name such as
 `review-help-v17`. Review and commit the two JSON fixtures and `catalog-chain.in`.
 The first entry pins the current action and HTTP files, action count and Python source count.
 When only Python files change, update the first entry's last number to the count from
@@ -1092,13 +1092,35 @@ If another catalog change reaches main first, commit your branch work and run:
 
 ```sh
 git fetch origin main
-uv run python scripts/catalog-successor.py --rebase
+cargo xtask catalog-successor --rebase
 ```
 
 The command starts a merge from the fetched main and leaves it open for review.
 If feature files conflict, resolve the source edits, regenerate the registry and stage those resolutions.
 Leave the catalog chain conflicted, then rerun the same command. It rebuilds and stages only the branch's
 reference pair and the merged chain. Review the staged changes before committing the merge.
+
+The command is native since 2026-12-16 (#302). It replaced
+`scripts/catalog-successor.py` and starts no Python process. It writes the
+catalog from the `rows` of `crates/cbcli/registry/registry.json`, in the form
+`careerbrew actions --json` prints. The capture tests still compare the
+frozen file with the Python output.
+
+- **Hypothesis**: The native command writes the same bytes and gives the
+  same exit codes as the Python script, so the script and its Python test
+  can go. Tracked Python files fall by 2.
+- **Measurement**: run the script and the command on the same synthetic
+  two-branch repository (a refused name, two successors, a merge with a
+  chain conflict, a refused rebuild over an edited file, the rebuild, two
+  usage errors). Compare each exit code, each printed line and every file
+  in the fixture folder. Also write the committed pair back with the new
+  code and compare the bytes. `git ls-files '*.py' | wc -l` before and after.
+- **Success**: 9 of 9 exit codes and 3 of 3 printed lines equal; 7 of 7
+  fixture files byte-equal; the committed pair is written back with 0
+  changed bytes; the count falls by 2.
+- **Pivot**: 1 different byte or exit code keeps the script in the tree.
+- **Anchor**: McKeeman (1998),
+  [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 ### rust-04: Port privacy, policy and approval enforcement
 

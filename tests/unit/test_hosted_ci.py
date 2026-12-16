@@ -12,11 +12,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from .test_catalog_successor import current_revision, pair
-
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/gate-part.yml"  # each part of ci.yml runs this workflow
-_, REFERENCE = pair(ROOT, current_revision())
+# The first entry of the catalog chain names the current frozen pair.
+CHAIN = ROOT / "xtask/tests/fixtures/capture/catalog-chain.in"
+REVISION = CHAIN.read_text().split('"')[1]
+REFERENCE = CHAIN.with_name(f"http-reference-{REVISION}.json")
 
 
 def test_the_runner_python_is_the_one_in_the_frozen_http_reference():
