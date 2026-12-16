@@ -59,3 +59,14 @@ own call). Code: `src/careerbrew/judge.py`.
   is allowed when its target stays in that file's repository folder.
 - A missing model is an error that names the fix (for example
   `ollama pull <model>`, or a model you have for the `local` route).
+
+### Native US-66 judge fixture (#303)
+
+- **Hypothesis**: A loopback Rust fixture can replace the synthetic HTTP judge in isolation while preserving answer text, criterion grading and request logs The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-voice --test fake_judge` on US-66 answer, first-line criterion, extra message, PASS and FAIL requests (compare JSON responses and exact log bytes, ignoring ephemeral ports).
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `tests/e2e/fake-judge.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
