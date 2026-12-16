@@ -510,12 +510,42 @@ async function showStep(page: Page, step: Record<string, unknown>) {
   await page.unroute("**/api/teach");
 }
 
+test("Teach me: a failed exercise draft save says Not saved with the fix, and the next keystroke saves it", async ({ page }) => {
+  await setGoals(page, [{ kind: "promotion", title: "Promotion packet", minutes_per_day: 90 }]);
+  const exercise = {
+    id: "draft-save-e2e", order: 1, pattern: "arrays", difficulty: "easy", title: "Draft save check",
+    statement: "Return the first item.", signature: "def first(items):", lesson: "",
+    starter: "def first(items):\n    pass\n", hints: [], tests: [],
+  };
+  await showStep(page, { kind: "exercise", title: "Draft save check", why: "synthetic draft save check", exercise });
+  let fail = true;
+  await page.route("**/api/teach/draft", async (route) => {
+    if (fail) await route.fulfill({ status: 500, json: { error: "synthetic broken drafts file" } });
+    else await route.fallback();
+  });
+  const editor = page.getByLabel("Your solution");
+  await editor.fill("def first(items):\n    return items[0]\n");
+  const alert = page.getByRole("alert").filter({ hasText: "Not saved:" });
+  await expect(alert).toContainText("synthetic broken drafts file");
+  await expect(alert).toContainText("Fix:");
+  await expect(editor).toHaveValue("def first(items):\n    return items[0]\n");
+  fail = false;
+  const saved = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/teach/draft" && r.request().method() === "POST" && r.ok());
+  await editor.fill("def first(items):\n    return items[0] or None\n");
+  await saved;
+  await expect(alert).toHaveCount(0);
+});
+
 test("Teach me: your own card: keep it, fix it, or drop it", async ({ page }) => {
   await setGoals(page, [{ kind: "promotion", title: "Promotion packet", minutes_per_day: 90 }]);
-  const card = { id: "e2e-mine-1", question: "What does an index cost on writes?", answer: "Nothing", topic: "databases", tags: ["databases"], deck: "mine", mode: "new" };
+  const added = await action(page, "cards.add", { question: "What does an index cost on writes?", answer: "Nothing", tags: "databases", deck: "notion" });
+  expect(added.exit).toBe(0);
+  const view = await get<{ queue: { id: string; question: string; answer: string; topic: string; tags: string[]; deck: string }[]; stats: { total: number } }>(page, "/api/cards");
+  const found = view.queue.find((c) => c.question === "What does an index cost on writes?");
+  expect(found?.deck).toBe("notion");
+  const card = { ...found!, mode: "new" };
   const step = { kind: "validate", title: `Check your card: ${card.question}`, why: "cards you wrote are checked once", card };
-  const total = async () => (await get<{ stats: { total: number } }>(page, "/api/cards")).stats.total;
-  const before = await total();
+  const before = view.stats.total;
   for (const [button, said] of [["It is right: keep", "Validated."], ["Save my fix", "Fixed and validated."], ["Drop it", "Dropped from your review."]]) {
     await showStep(page, step);
     if (button === "Save my fix") {
@@ -526,8 +556,13 @@ test("Teach me: your own card: keep it, fix it, or drop it", async ({ page }) =>
     await page.getByRole("button", { name: button }).click();
     expect((body(await sent).step as { kind: string }).kind).toBe("validate");
     await expect(page.locator(".teacher-says")).toContainText(said);
+    if (button === "Save my fix") {
+      const fixed = await get<{ queue: { id: string; answer: string }[] }>(page, "/api/cards");
+      expect(fixed.queue.find((c) => c.id === card.id)?.answer).toBe("Every write also updates the index");
+    }
   }
-  expect(await total()).toBe(before + 1);  // the fix is a new card with your corrected answer
+  // #846: the fix updates the Notion card in place, never adding a second card
+  expect((await get<{ stats: { total: number } }>(page, "/api/cards")).stats.total).toBe(before);
 });
 
 test("Teach me: a chosen job's resume: I sent it, or Skip for now", async ({ page }) => {
@@ -680,6 +715,8 @@ test("Actions: generated fields of every kind reach the command: text, list, num
 
   // whole number and flag
   let form = await pick("cards.next");
+  await expect(form.getByLabel("count", { exact: true })).toHaveAttribute("step", "1");
+  await expect(form.getByLabel("count", { exact: true })).not.toHaveAttribute("inputmode", "decimal");
   await form.getByLabel("count", { exact: true }).fill("2");
   await form.getByLabel("json", { exact: true }).check();
   let r = await run(form);
@@ -697,6 +734,8 @@ test("Actions: generated fields of every kind reach the command: text, list, num
 
   // number and choice
   form = await pick("work.task");
+  await expect(form.getByLabel("hours", { exact: true })).toHaveAttribute("step", "any");
+  await expect(form.getByLabel("hours", { exact: true })).toHaveAttribute("inputmode", "decimal");
   await form.getByLabel("title", { exact: true }).fill("Size the e2e work");
   await form.getByLabel("hours", { exact: true }).fill("2.5");
   await form.getByLabel("source", { exact: true }).selectOption("agent");

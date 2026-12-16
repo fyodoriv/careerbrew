@@ -1,4 +1,5 @@
 import json
+import time
 import urllib.error
 import urllib.request
 
@@ -72,6 +73,62 @@ def test_a_broken_file_in_a_read_is_a_logged_500_not_a_400(api, monkeypatch, cap
     assert "view jobs failed: JSONDecodeError" in err and "CANARY-841" not in err, "the class and code frames, never the file's text"
     assert api("/api/week?days=abc")[0] == 400, "a bad query value is still the caller's mistake"
     assert api("/api/interviews/%20")[0] == 400, "a path that names no company is still the caller's mistake"
+
+
+def test_840_a_broken_yaml_file_in_a_read_answers_500_and_logs_one_error_event(api, home, monkeypatch, capsys):
+    """Issue #840: yaml.YAMLError is not in BAD_INPUT; a hand-edited projects.yaml must answer 500, not drop the socket."""
+    from careerbrew import events
+
+    monkeypatch.setenv("CAREERBREW_EVENTS", "on")
+    (home / "work").mkdir(parents=True, exist_ok=True)
+    (home / "work" / "projects.yaml").write_text("projects: [CANARY-840\n", encoding="utf-8")
+    status, body = api("/api/promises")
+    assert status == 500, body
+    assert body["error"].startswith("server error: ")
+    rows = [json.loads(line) for line in events.log_path().read_text(encoding="utf-8").splitlines()]
+    errors = [r for r in rows if r.get("status") == "error"]
+    assert [(r["event"], r["route"], r["error"]) for r in errors] == [("web.api", "promises", "parsererror")]
+    err = capsys.readouterr().err
+    assert "view promises failed: ParserError" in err and "CANARY-840" not in err
+
+
+def test_840_a_broken_data_file_in_a_post_answers_500_and_logs_error_events(api, home, monkeypatch, capsys):
+    """Issue #840: a POST whose handler hits a broken data file answers 500 and logs web.api and web.act errors."""
+    from careerbrew import events
+
+    monkeypatch.setenv("CAREERBREW_EVENTS", "on")
+    (home / "work").mkdir(parents=True, exist_ok=True)
+    (home / "work" / "projects.yaml").write_text("projects: [CANARY-840\n", encoding="utf-8")
+    status, body = api("/api/promises/p1/done", body={})
+    assert status == 500, body
+    assert body["error"].startswith("server error: ")
+    rows = [json.loads(line) for line in events.log_path().read_text(encoding="utf-8").splitlines()]
+    api_errors = [r for r in rows if r["event"] == "web.api" and r.get("status") == "error"]
+    assert [(r["route"], r["error"]) for r in api_errors] == [("promises.done", "parsererror")]
+    act_errors = [r for r in rows if r["event"] == "web.act"]
+    assert [(r["route"], r["status"]) for r in act_errors] == [("promises.done", "error")]
+    err = capsys.readouterr().err
+    assert "promises.done failed: ParserError" in err and "CANARY-840" not in err
+
+
+def test_1054_web_act_is_logged_before_the_post_reply(api, home, monkeypatch):
+    """Issue #1054: a slow web.act write still lands before the reply, so a client that reads the log after it sees the row."""
+    from careerbrew import events
+
+    monkeypatch.setenv("CAREERBREW_EVENTS", "on")
+    emit = events.emit
+
+    def slow_emit(event, **fields):
+        if event == "web.act":
+            time.sleep(0.5)
+        emit(event, **fields)
+
+    monkeypatch.setattr(events, "emit", slow_emit)
+    (home / "work").mkdir(parents=True, exist_ok=True)
+    (home / "work" / "projects.yaml").write_text("projects: [CANARY-1054\n", encoding="utf-8")
+    assert api("/api/promises/p1/done", body={})[0] == 500
+    rows = [json.loads(line) for line in events.log_path().read_text(encoding="utf-8").splitlines()]
+    assert [(r["route"], r["status"]) for r in rows if r["event"] == "web.act"] == [("promises.done", "error")]
 
 
 def test_post_task_done_and_watch(api, monkeypatch):

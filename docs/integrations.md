@@ -376,7 +376,7 @@ Resource measurements wait for the hosted migration batch.
 
 ## Notion
 
-careerbrew does not sync with Notion. The `notion-import` skill reads your Notion career pages through the agent's Notion connector, writes a bundle to `<data root>/imports/notion/`, and runs `careerbrew import notion`. Nothing is ever written to Notion. Re-run the skill after you edit Notion; the import replaces what the last import wrote and keeps your practice history.
+careerbrew does not sync with Notion. The `notion-import` skill reads your Notion career pages through the agent's Notion connector, writes a bundle to `<data root>/imports/notion/`, and runs `careerbrew import notion`. Nothing is ever written to Notion. Re-run the skill after you edit Notion; the import replaces what the last import wrote and keeps your practice history. Answer fixes you save in Teach me are reapplied on each import until you edit that card's answer in Notion ([practice.md](practice.md#checking-your-own-cards-in-teach-me)).
 
 | Notion | careerbrew |
 |---|---|

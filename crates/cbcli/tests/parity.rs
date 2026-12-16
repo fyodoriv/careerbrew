@@ -278,3 +278,40 @@ fn the_parity_comparison_detects_a_planted_difference() {
     assert!(python.stdout.contains("/backup.key"));
     assert!(!python.stdout.contains("//backup.key"));
 }
+
+fn assert_usage_error(args: &[&str]) {
+    // Let both write handlers run if the parser mistakenly accepts the input.
+    let mut home = prepare_setup(&Setup {
+        id: "ambiguous-lists",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00");
+    let before = vec![file_line(".plaintext", b"")];
+    let python = observe(&home, args, &Side::Python);
+    assert_eq!(python.code, Some(2));
+    assert_eq!(python.files, before);
+    let native = observe(&home, args, &Side::Native);
+    assert_eq!(native.code, Some(64));
+    assert_eq!(native.files, before);
+    let console = observe(&home, args, &Side::Console);
+    assert_eq!(console.code, python.code);
+    assert_eq!(console.files, python.files);
+}
+
+#[test]
+fn ambiguous_lists_project_after_match() {
+    assert_usage_error(&["work", "priority", "set", "--match", "x*", "acme"]);
+}
+
+#[test]
+fn ambiguous_lists_solved_across_option() {
+    assert_usage_error(&[
+        "exercises",
+        "sync",
+        "two-sum",
+        "--leetcode",
+        "",
+        "three-sum",
+    ]);
+}

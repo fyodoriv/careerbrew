@@ -139,6 +139,23 @@ fn synthetic_cli_setup_safety_and_failure_output() {
         assert_eq!(a.status.code(), Some(i32::from(!fault.is_empty())), "{a:?}");
         assert_eq!(a, b, "{fault}");
     }
+    for (pattern, text, expected) in [
+        (r"^\[\]$", "[]\\n", 0),
+        (r"^\[\]$", "[]", 0),
+        (r"^\[\]$", "[]\\n\\n", 1),
+        (r"^\[\]$", "[]\\nextra", 1),
+        (r"^cost\$$", "cost$\\n", 0),
+        (r"^cost\$", "cost\\n", 1),
+    ] {
+        let yaml = base
+            .replace("setup: [init]\n", "")
+            .replace(r"init\s+run", pattern);
+        fs::write(root.join("evals/cases/example.yaml"), yaml).unwrap();
+        fs::write(&stub, format!("#!/bin/sh\nprintf '{text}'\n")).unwrap();
+        let [a, b] = run(root, root, &["--cli", stub.to_str().unwrap()]);
+        assert_eq!(a.status.code(), Some(expected), "{pattern} {text:?}");
+        assert_eq!(b, a, "{pattern} {text:?}");
+    }
 }
 
 #[test]

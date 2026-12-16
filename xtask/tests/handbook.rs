@@ -1,3 +1,5 @@
+#[path = "support/repository_gate.rs"]
+mod repository_gate;
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -25,6 +27,9 @@ fn compare(root: &Path, gaps: bool, ok: bool) {
         .output()
         .unwrap();
     assert_eq!(reference.status.success(), ok, "{reference:?}");
+    if !gaps {
+        repository_gate::compare(root, "handbook", false, &reference);
+    }
     assert_eq!(
         native().current_dir(root).args(args).output().unwrap(),
         reference
@@ -64,6 +69,7 @@ fn coverage_controls() {
         )
     };
     save(&cov);
+    compare(dir, false, true);
     compare(dir, true, true);
     for field in [
         "id",

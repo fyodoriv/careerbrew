@@ -162,3 +162,208 @@ fn invalid_lists_and_unknown_commits() {
         assert!(!dir.join("absent").exists());
     }
 }
+
+fn fixture() -> tempfile::TempDir {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    init(dir);
+    fs::create_dir_all(dir.join("public/omit")).unwrap();
+    fs::write(dir.join("public/omit").join("excluded"), "excluded").unwrap();
+    fs::write(dir.join(LIST), "public/omit/\n").unwrap();
+    fs::write(
+        dir.join("pyproject.toml"),
+        "[project]\nname='fixture.tools'\n",
+    )
+    .unwrap();
+    symlink("outside", dir.join("public/link")).unwrap();
+    git(dir, &["add", "pyproject.toml"]);
+    commit(dir);
+    let tools = dir.join("tools");
+    fs::create_dir(&tools).unwrap();
+    symlink("/usr/bin/git", tools.join("git")).unwrap();
+    let scanner = tools.join("gitleaks");
+    fs::write(&scanner,r#"#!/bin/sh
+set -eu
+echo scanner-canary
+echo scanner-canary >&2
+[ -z "${GITLEAKS_CONFIG+x}${GITLEAKS_CONFIG_TOML+x}" ]
+[ "$*" = "detect --no-git --no-banner --redact --exit-code 0 --source $8 --ignore-gitleaks-allow --gitleaks-ignore-path ${11} --report-format json --report-path ${15}" ]
+[ -d "${11}" ]
+[ ! -e "$8/public/omit" ]
+[ -f "$8/public/link" ] && [ ! -L "$8/public/link" ] || exit 1
+case "$SCAN" in
+  error) exit 3 ;;
+  absent) exit 0 ;;
+  broken) printf 'broken' >"${15}" ;;
+  hits) printf '[{"value":"scanner-canary"},{}]' >"${15}" ;;
+  *) printf '[]' >"${15}" ;;
+esac
+"#).unwrap();
+    fs::set_permissions(scanner, fs::Permissions::from_mode(0o755)).unwrap();
+    tmp
+}
+
+fn audit(dir: &Path, mode: &str, code: i32) -> serde_json::Value {
+    let run_audit = |native| {
+        let mut cmd = if native {
+            let mut c = Command::new(env!("CARGO_BIN_EXE_release-tree"));
+            c.arg("--audit");
+            c
+        } else {
+            let mut c = Command::new(root().join(".venv/bin/python"));
+            c.arg("-c")
+                .arg(
+                    r#"
+import json,runpy,sys
+ref=runpy.run_path(sys.argv[1])
+tree=ref['Tree']('HEAD')
+assert not tree.problem
+n,note=ref['s7_inventory'](tree)
+out={'S7': ('fail',n,note) if n else ('unsigned',0,'inventory complete, review not signed')}
+for surface in ('s11','s13','s21'):
+    out[surface.upper()]=ref[surface](tree)
+print(json.dumps(out,sort_keys=True,separators=(',',':')))
+sys.exit(int(any(status in ('fail','error') for status,_,_ in out.values())))
+"#,
+                )
+                .arg(root().join("scripts/public-readiness.py"));
+            c
+        };
+        cmd.current_dir(dir)
+            .env_clear()
+            .env("HOME", dir)
+            .env("PATH", dir.join("tools"))
+            .env("SCAN", mode)
+            .env("GITLEAKS_CONFIG", "unused")
+            .env("GITLEAKS_CONFIG_TOML", "unused")
+            .output()
+            .unwrap()
+    };
+    let expected = run_audit(false);
+    let got = run_audit(true);
+    assert!(!format!("{got:?}").contains("scanner-canary"));
+    assert_eq!(got, expected);
+    assert_eq!(got.status.code(), Some(code), "{got:?}");
+    serde_json::from_slice(&got.stdout).unwrap()
+}
+
+#[test]
+fn machine_checks_only_report_counts_and_never_sign() {
+    let tmp = fixture();
+    let dir = tmp.path();
+    fs::write(dir.join("public/untracked"), "fixture.tools/pull/123").unwrap();
+    let clean = audit(dir, "clean", 0);
+    fs::remove_file(dir.join("public/untracked")).unwrap();
+    assert_eq!(clean["S7"][0], "unsigned");
+    assert_eq!(clean["S11"][0], "pass");
+    for mode in ["error", "absent", "broken"] {
+        assert_eq!(audit(dir, mode, 1)["S11"][0], "error");
+    }
+    assert_eq!(audit(dir, "hits", 1)["S11"][1], 2);
+    fs::write(
+        dir.join("public/guide.md"),
+        "[guide](omit/excluded)\nfixture.tools/issues/45 fixture.tools/pull/9",
+    )
+    .unwrap();
+    fs::write(dir.join("public/other"), "fixtureXtools/pull/9").unwrap();
+    fs::write(dir.join("public/.gitleaksignore"), "").unwrap();
+    commit(dir);
+    let dirty = audit(dir, "hits", 1);
+    for id in ["S11", "S13", "S21"] {
+        assert_eq!(dirty[id][1], 1)
+    }
+    fs::remove_file(dir.join("tools/gitleaks")).unwrap();
+    fs::write(dir.join("tools/gitleaks"), "not executable").unwrap();
+    fs::remove_file(dir.join("public/.gitleaksignore")).unwrap();
+    fs::write(dir.join("pyproject.toml"), "invalid").unwrap();
+    git(dir, &["add", "pyproject.toml"]);
+    commit(dir);
+    let errors = audit(dir, "", 1);
+    assert_eq!(errors["S13"][0], "error");
+    assert_eq!(errors["S11"][2], "gitleaks is not installed");
+    let target = dir.join("export");
+    assert_eq!(
+        run(dir, &["--audit", "--write-release-tree", "export"], true)
+            .status
+            .code(),
+        Some(2)
+    );
+    assert!(!target.exists());
+}
+
+fn binaries(dir: &Path, case: &str) {
+    let script = r#"
+from pathlib import Path
+import hashlib,struct,sys,zlib
+inventory=Path('docs/proof')/'public-readiness-binaries.d'
+inventory.mkdir(parents=True,exist_ok=True)
+def add(name,data,source='synthetic',generator='-',digest=None):
+    path=Path('public')/name
+    path.write_bytes(data)
+    if not source: return
+    row=inventory/(str(path)+'.tsv')
+    row.parent.mkdir(parents=True,exist_ok=True)
+    row.write_text(f'{source}\t{digest or hashlib.sha256(data).hexdigest()}\t{generator}\n')
+def chunk(key,body):
+    return struct.pack('>I',len(body))+key+body+struct.pack('>I',zlib.crc32(key+body))
+def png(extra=b'', pixels=zlib.compress(b'\0'*4),colour=2,width=1,height=1,interlace=0):
+    header=struct.pack('>IIBBBBB',width,height,8,colour,0,0,interlace)
+    return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',header)+extra+chunk(b'IDAT',pixels[:3])+chunk(b'IDAT',pixels[3:])+chunk(b'IEND',b'')
+def wave(part=b'data'):
+    payload=b'WAVE'+part+struct.pack('<I',3)+b'abc\0'
+    return b'RIFF'+struct.pack('<I',len(payload))+payload
+if sys.argv[1]=='good':
+    add('plain.PNG',png(),'generated','pyproject.toml')
+    add('interlace.png',png(interlace=1))
+    add('large.png',png(pixels=zlib.compress(bytes(3001*30)),width=1000,height=30))
+    add('palette.png',png(chunk(b'PLTE',bytes(3))+chunk(b'tRNS',b'\0'),zlib.compress(bytes(2)),3))
+    add('sound.wav',wave(),'own-recording')
+    add('other.jpg',b'opaque','third-party-licensed')
+elif sys.argv[1]=='bad':
+    add('metadata.png',png(chunk(b'tEXt',b'note')))
+    add('checksum.png',png()[:-1]+b'x')
+    add('extra.png',png()+b'x')
+    add('short.png',png(pixels=zlib.compress(bytes(3))))
+    add('two.png',png(pixels=zlib.compress(bytes(4))*2))
+    add('truncated.png',png(pixels=zlib.compress(bytes(4))[:-1]))
+    add('transparent.png',png(chunk(b'tRNS',b'\0')))
+    add('duplicate.png',png(chunk(b'PLTE',bytes(3))*2))
+    add('huge.png',png(width=0xffffffff))
+    add('note.wav',wave(b'LIST'))
+    add('tail.wav',wave()+b'x')
+else:
+    add('no-row',bytes(3),None)
+    add('unknown',bytes(3),'unknown')
+    add('bad-generator',bytes(3),'generated','missing')
+    add('future',bytes(3),'pending')
+    add('old',bytes(3),digest='different')
+    add('wide',b'\xff\xfeWide')
+    add('media',b'GIF8')
+    add('foreign',b'RIFFabcdWEBP')
+    add('removed',bytes(3))
+    Path('public/removed').unlink()
+    (inventory/'bad.tsv').write_text('two\tcells\n')
+    (inventory/'extra.tsv').write_text('three\tbut\tlines\n\n')
+    (inventory.parent/'public-readiness-binaries.tsv').write_text('obsolete')
+"#;
+    let result = Command::new(root().join(".venv/bin/python"))
+        .current_dir(dir)
+        .arg("-c")
+        .arg(script)
+        .arg(case)
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    git(dir, &["add", "docs"]);
+    commit(dir);
+}
+
+#[test]
+fn binary_inventory_verifies_provenance_and_payloads() {
+    for (case, count) in [("good", 0), ("bad", 11), ("inventory", 12)] {
+        let tmp = fixture();
+        binaries(tmp.path(), case);
+        let out = audit(tmp.path(), "clean", i32::from(count > 0));
+        assert_eq!(out["S7"][1], count, "{out}");
+    }
+}

@@ -220,7 +220,10 @@ __pycache__/
 !/xtask/src/resources.rs
 !/xtask/src/bin/offline-doctor.rs
 !/xtask/src/rust05.rs
-!/xtask/src/bin/verify-push-context.rs
+!/xtask/src/bin/verify-push-context/
+!/xtask/src/bin/verify-push-context/main.rs
+!/xtask/src/push_context.rs
+!/xtask/src/hook_checks.rs
 !/xtask/src/rust06.rs
 !/xtask/src/check_steps.rs
 !/xtask/src/rust07.rs
@@ -232,7 +235,9 @@ __pycache__/
 !/xtask/src/rust10.rs
 !/xtask/src/hosted_status.rs
 !/xtask/src/rust11.rs
-!/xtask/src/bin/check-stories.rs
+!/xtask/src/stories.rs
+!/xtask/src/bin/check-stories/
+!/xtask/src/bin/check-stories/main.rs
 !/xtask/src/rust12.rs
 !/xtask/src/workflows.rs
 !/xtask/src/rust25.rs
@@ -242,7 +247,9 @@ __pycache__/
 !/xtask/src/verify.rs
 !/xtask/src/depvec.rs
 !/xtask/src/vecdriver.rs
-!/xtask/src/bin/check-sources.rs
+!/xtask/src/sources.rs
+!/xtask/src/bin/check-sources/
+!/xtask/src/bin/check-sources/main.rs
 !/xtask/src/noise_floor.rs
 !/xtask/src/normalize.rs
 !/xtask/src/repository_checks.rs
@@ -261,12 +268,16 @@ __pycache__/
 !/xtask/src/leak_check.rs
 !/xtask/src/input_key.rs
 !/xtask/src/check_docs.rs
+!/xtask/src/activation_anchors.rs
 !/xtask/src/browser_test_receipts.rs
 !/xtask/src/learnings_table.rs
 !/xtask/src/exec_map.rs
-!/xtask/src/bin/handbook.rs
+!/xtask/src/handbook.rs
 !/xtask/src/bin/handbook/
-!/xtask/src/bin/handbook/manifest.rs
+!/xtask/src/bin/handbook/main.rs
+!/xtask/src/handbook/
+!/xtask/src/handbook/manifest.rs
+!/xtask/src/lib.rs
 !/xtask/tests/
 /xtask/tests/*
 !/xtask/tests/activation_manifest.rs
@@ -282,6 +293,7 @@ __pycache__/
 !/xtask/tests/ci_planning.rs
 !/xtask/tests/verify.rs
 !/xtask/tests/push_context.rs
+!/xtask/tests/hook_checks.rs
 !/xtask/tests/rust05.rs
 !/xtask/tests/stage_launcher.rs
 !/xtask/tests/rust06.rs
@@ -309,6 +321,7 @@ __pycache__/
 !/xtask/tests/leak_check.rs
 !/xtask/tests/input_key.rs
 !/xtask/tests/check_docs.rs
+!/xtask/tests/activation_anchors.rs
 !/xtask/tests/browser_test_receipts.rs
 !/xtask/tests/learnings_table.rs
 !/xtask/tests/install_checks.rs
@@ -440,6 +453,7 @@ __pycache__/
 /xtask/tests/support/*
 !/xtask/tests/support/actions_controls.rs
 !/xtask/tests/support/synthetic_home.rs
+!/xtask/tests/support/repository_gate.rs
 !/xtask/tests/support/http_controls.rs
 !/xtask/tests/support/owner_controls.rs
 !/xtask/tests/support/store_supervisor.rs
@@ -466,6 +480,9 @@ __pycache__/
 !/xtask/tests/fixtures/linux-observer/parent.py
 !/xtask/tests/fixtures/linux-observer/child.py
 !/xtask/src/bin/release-tree.rs
+!/xtask/src/bin/release-tree/
+!/xtask/src/bin/release-tree/audit.rs
+!/xtask/src/bin/release-tree/media.rs
 !/xtask/tests/release_tree.rs
 !/xtask/tests/fixtures/linux-observer/supervisor.py
 

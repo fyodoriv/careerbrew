@@ -25,9 +25,10 @@ function Field({ arg, value, set }: { arg: ActionArg; value: unknown; set: (v: u
     );
   }
   const event = arg.name === "event_on";
+  const numeric = arg.kind === "int" || arg.kind === "number";
   return (
     <label className="field">{label}
-      <input aria-label={arg.name} title={event ? arg.help : undefined} type={arg.kind === "int" || arg.kind === "number" ? "number" : "text"} value={String(value ?? "")} placeholder={event ? "YYYY-MM-DD[THH:MM]" : arg.many ? "comma-separated" : arg.help}
+      <input aria-label={arg.name} title={event ? arg.help : undefined} type={numeric ? "number" : "text"} step={arg.kind === "number" ? "any" : numeric ? 1 : undefined} inputMode={arg.kind === "number" ? "decimal" : undefined} value={String(value ?? "")} placeholder={event ? "YYYY-MM-DD[THH:MM]" : arg.many ? "comma-separated" : arg.help}
         onChange={(e) => set(arg.many ? e.target.value.split(",").map((x) => x.trim()).filter(Boolean) : e.target.value)} />
     </label>
   );
@@ -83,9 +84,10 @@ function Runner({ action }: { action: Action }) {
     if (busy || (action.confirm && !confirm)) return;
     if (action.confirm) setConfirm(false);
     setBusy(true);
+    setResult(null);
+    setError(null);
     try {
       setResult(await api.runAction(action.name, values, confirm));
-      setError(null);
     } catch (e) {
       setError(explain(e));
     } finally {
@@ -102,7 +104,8 @@ function Runner({ action }: { action: Action }) {
       {error && <p className="error" role="alert">{withCode(error)}</p>}
       {result && (
         <div aria-label="Result">
-          <p className="muted small">exit {result.exit} · <code>{result.argv.join(" ")}</code></p>
+          {result.exit !== 0 && <p className="error" role="alert">Failed: exit {result.exit}</p>}
+          <p className="muted small">{result.exit === 0 && "exit 0 · "}<code>{result.argv.join(" ")}</code></p>
           <pre className="page">{result.output || "(no output)"}</pre>
         </div>
       )}

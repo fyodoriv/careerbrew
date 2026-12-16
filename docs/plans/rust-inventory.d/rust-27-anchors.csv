@@ -1,0 +1,2 @@
+xtask/src/activation_anchors.rs,keep-native,rust-00,Native activation table checks
+xtask/tests/activation_anchors.rs,keep-native,rust-00,Activation anchor differential and boundary controls

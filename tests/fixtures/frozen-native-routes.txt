@@ -51,9 +51,11 @@ day.plan
 day.pm-grade
 day.pm-sent
 day.question.add
+day.question.check-text
 day.question.close
 day.question.list
 day.question.recheck
+day.question.stamp
 day.render
 day.reopen
 day.results

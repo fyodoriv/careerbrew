@@ -18,10 +18,11 @@ Storage (all under the data root):
 - tutor/decks/<deck>.yaml   cards, one file per deck (`mine`, `notion`, ...);
 - tutor/card-state.json     FSRS state per card id;
 - tutor/card-reviews.jsonl  one row per review;
-- tutor/card-meta.json      suspended (leech) card ids.
+- tutor/card-meta.json      suspended (leech) card ids;
+- tutor/card-overrides.json answer fixes from Teach me, kept across deck rewrites.
 State lives in these files only; nothing is kept in memory between calls.
 
-A learn project keeps the same four files under its own folder
+A learn project keeps the first four files under its own folder
 (`learn/<project>/srs/`): `deck_root(folder)` points every call inside it there.
 The override is a call-scoped ContextVar (`_root`), set and reset by that context
 manager only; a deck root never shows the public interview deck.
@@ -87,6 +88,16 @@ def _meta_path() -> Path:
     return _sub("card-meta.json")
 
 
+def _overrides_path() -> Path:
+    return _sub("card-overrides.json")
+
+
+def _overrides() -> dict[str, dict[str, Any]]:
+    if _root.get() is not None:
+        return {}
+    return store.read_json(_overrides_path(), {}) or {}
+
+
 def _day(value: datetime | str):
     """The local calendar day of a time (reviews are stored in UTC)."""
     dt = datetime.fromisoformat(value) if isinstance(value, str) else value
@@ -125,17 +136,60 @@ def with_explanation(card: dict[str, Any]) -> dict[str, Any]:
 
 
 def write_deck(name: str, deck: list[dict[str, Any]]) -> int:
-    """Replace one deck's cards. Review history and FSRS state are kept by card id."""
+    """Replace one deck's cards. Review history and FSRS state are kept by card id, and Teach me fixes survive."""
+    overrides = _overrides()
+    changed = False
     clean = []
     for c in deck:
         q, a = str(c.get("question", "")).strip(), str(c.get("answer", "")).strip()
         if not q or not a:
             continue
+        cid = str(c["id"])
+        if (ov := overrides.get(cid)) is not None:
+            if q == ov.get("question") and a in (ov.get("previous"), ov.get("answer")):
+                a = str(ov["answer"])
+            else:
+                # The source moved on (edited at the source, or refreshed): its new answer wins.
+                del overrides[cid]
+                changed = True
         tags = [str(t) for t in c.get("tags", [])]
         topic = str(c.get("topic") or (tags[0] if tags else "general")).casefold()
-        clean.append({"id": str(c["id"]), "question": q, "answer": a, "topic": topic, "tags": tags, **({"source": c["source"]} if c.get("source") else {})})
+        clean.append({"id": cid, "question": q, "answer": a, "topic": topic, "tags": tags, **({"source": c["source"]} if c.get("source") else {})})
     store.write_yaml(_decks_dir() / f"{_slug(name)}.yaml", {"cards": clean})
+    if changed:
+        store.write_json(_overrides_path(), overrides)
     return len(clean)
+
+
+def update(card_id: str, answer: str) -> dict[str, Any]:
+    """Update one card's answer in place, keeping its id, question, tags, and FSRS schedule.
+
+    The fix is also saved as an override (question, previous answer, new answer) so a
+    re-import that still carries the old answer keeps the fix, while an edit at the
+    source replaces it.
+    """
+    if not answer.strip():
+        raise ValueError("a card needs an answer")
+    folder = _decks_dir()
+    for path in sorted(folder.glob("*.yaml")) if folder.is_dir() else []:
+        data = store.read_yaml(path, {"cards": []}) or {"cards": []}
+        rows, updated, previous = [], None, ""
+        for c in data.get("cards", []):
+            if str(c.get("id")) == card_id:
+                updated = {**c, "answer": answer.strip()}
+                previous = str(c.get("answer", "")).strip()
+                rows.append(updated)
+            else:
+                rows.append(c)
+        if updated is None:
+            continue
+        store.write_yaml(path, {**data, "cards": rows})
+        if _root.get() is None:
+            overrides = _overrides()
+            overrides[card_id] = {"question": str(updated["question"]).strip(), "previous": previous, "answer": answer.strip()}
+            store.write_json(_overrides_path(), overrides)
+        return {**updated, "deck": path.stem}
+    raise KeyError(f"unknown card {card_id}")
 
 
 def add(question: str, answer: str, tags: list[str], deck: str = "mine") -> dict[str, Any]:

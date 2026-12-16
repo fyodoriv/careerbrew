@@ -96,6 +96,12 @@ rows after yours keeps your practice loops (issue 838). The native
 `crates/cbcli/src/steps/rust28e3.rs`. Tests: `tests/unit/test_issue_838.py`,
 `crates/cbcli/tests/step_rust28e3.rs`.
 
+The native `metrics weekly` also joins rows by `company_key`, so `Acme` and
+`acme` are one loop on both sides (issue 875). It refuses a non-ASCII company
+name, and Python serves that run. Code: `practice_pass_rate` in
+`crates/cbcli/src/steps/rust28e3.rs` with `company_key` from
+`crates/cbcli/src/steps/rust28f.rs`. Test: `crates/cbcli/tests/step_rust28e3.rs`.
+
 ## Evaluation reports
 
 careerbrew reads the company and the role from each report's first heading,
@@ -119,6 +125,8 @@ Code: `career_ops._score`. Tests: `tests/unit/test_career_ops.py`,
 
 Install Git and Node (which includes npm) before running `careerbrew ops install`.
 Allow a few minutes to download career-ops, its npm packages and Chromium.
+In the web Actions view, open the `ops.install` result to see Git and npm
+output. If a step fails, look just above its exit code for the cause.
 
 To find a prompt in a supported language, run `careerbrew ops mode <code>`.
 For example, `careerbrew ops mode de` lists German prompt paths, including

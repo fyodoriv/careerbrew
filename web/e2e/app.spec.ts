@@ -366,7 +366,7 @@ test("Teach me: confirm a lesson, then solve an exercise with tests, time, and a
   await expect(page.getByRole("heading", { name: /^Lesson: / })).toBeVisible();
   await page.getByLabel("Explain it back").fill("Use a hash set to check if I have seen a value in O(1).");
   await page.getByRole("button", { name: "I understand it" }).click();
-  await expect(page.getByRole("status")).toContainText("Confirmed");
+  await expect(page.getByRole("status")).toContainText("Confirmed. Your explanation is saved."); // #858: the text is kept, not dropped
   await expect(page.getByLabel("Your solution")).toBeVisible();
   await expect(page.getByLabel("Time on this step")).toBeVisible();
   await page.getByLabel("Your solution").fill("def contains_duplicate(nums):\n    return nums[0] in nums[1:]\n");

@@ -146,7 +146,7 @@ export function IndieView() {
   const q = useData(api.indie, []);
   const act = useAct();
   const refresh = async () => {
-    if (await act.run(() => api.runAction("indie.dashboard", { refresh: true }))) q.reload();
+    if (await act.run(() => api.runActionOrThrow("indie.dashboard", { refresh: true }))) q.reload();
   };
   const button = (
     <button type="button" className="secondary" disabled={act.busy} aria-busy={act.busy} onClick={refresh}>

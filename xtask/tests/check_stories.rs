@@ -1,3 +1,5 @@
+#[path = "support/repository_gate.rs"]
+mod repository_gate;
 use std::{fs, os::unix::fs::symlink, path::Path, process::Command};
 
 fn root() -> &'static Path {
@@ -12,6 +14,9 @@ fn compare(repo: &Path, ok: bool) {
         .output()
         .unwrap();
     assert_eq!(reference.status.success(), ok, "{reference:?}");
+    if repo != root() {
+        repository_gate::compare(repo, "stories", false, &reference);
+    }
     let result = Command::new(env!("CARGO_BIN_EXE_check-stories"))
         .current_dir(repo)
         .output()

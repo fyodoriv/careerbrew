@@ -1,3 +1,4 @@
+mod activation_anchors;
 mod baseline;
 mod baseline_verdict;
 mod browser_test_receipts;
@@ -10,6 +11,7 @@ mod check_steps;
 mod decide;
 mod depvec;
 mod exec_map;
+mod hook_checks;
 mod hosted_status;
 mod input_key;
 mod inventory;
@@ -20,6 +22,7 @@ mod metrics;
 mod noise_floor;
 mod normalize;
 mod observer_probe;
+mod push_context;
 mod repository_checks;
 mod resources;
 mod rust05;
@@ -104,6 +107,12 @@ fn main() -> ExitCode {
     if args.first().is_some_and(|a| a == "browser-test-receipts") {
         return browser_test_receipts::command(&args[1..]);
     }
+    if args
+        .first()
+        .is_some_and(|a| a == "check-activation-anchors")
+    {
+        return activation_anchors::command(&args[1..]);
+    }
     if args == ["check-xtask-sources"] {
         return repository_checks::ignored();
     }
@@ -112,6 +121,9 @@ fn main() -> ExitCode {
     }
     if args.first().is_some_and(|a| a == "check-docs") {
         return check_docs_command(&args[1..]);
+    }
+    if args.first().is_some_and(|a| a == "hook") {
+        return hook_checks::command(&args[1..]);
     }
     if args == ["hosted-gate"] {
         return hosted_status::gate();
@@ -406,6 +418,7 @@ fn main() -> ExitCode {
     }
     eprintln!("usage: cargo xtask migration self-test");
     eprintln!("       cargo xtask metrics | proof check | proof render");
+    eprintln!("       cargo xtask check-activation-anchors [<repo-root>]");
     eprintln!("       cargo xtask check-docs [--repo <dir>]");
     eprintln!("       cargo xtask e2e | capability-coverage");
     eprintln!("       cargo xtask input-key [--repo <dir>] [--] [pathspec...]");
@@ -414,6 +427,7 @@ fn main() -> ExitCode {
     eprintln!("       cargo xtask migration inventory --check");
     eprintln!("       cargo xtask hosted-gate | open-prs");
     eprintln!("       cargo xtask migration inventory --embedded-check");
+    eprintln!("       cargo xtask hook pre-commit | pre-push");
     eprintln!("       cargo xtask check-xtask-sources | policy-no-io [<crate-dir>]");
     eprintln!("       cargo xtask migration inventory --sites-check");
     eprintln!("       cargo xtask gate-steps [fast|full|inputs STEP ...]");
