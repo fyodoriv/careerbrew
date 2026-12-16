@@ -12,7 +12,12 @@ opt-level = 2
 # docs/ci.md, "Runner minutes per PR"). Debug assertions and overflow checks stay on.
 [profile.dev.package.careerbrew-setup]
 opt-level = 2
-# Every dependency from the registry (not a workspace member): hashing, Unicode
-# normalization and JSON are slow without optimization.
-[profile.dev.package."*"]
+# The scan normalizes every file's text with this crate.
+[profile.dev.package.unicode-normalization]
 opt-level = 2
+# Every other registry crate (not a workspace member): light optimization and no
+# debug info. Level 2 with debug info added about 3 minutes of compile time to
+# each Rust part.
+[profile.dev.package."*"]
+opt-level = 1
+debug = false

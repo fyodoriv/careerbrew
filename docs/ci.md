@@ -276,8 +276,8 @@ Without it, in a pull request on GitHub Actions, Playwright runs
 corporate rehearsal (US-40) then bundles a `main` that has no parents and
 cannot be cloned.
 
-The Linux parts set `UNIT_JOBS=4` and the macOS parts `UNIT_JOBS=2`; both set
-`E2E_JOBS=2` ("Runner minutes per PR" gives the reason).
+The runners set `UNIT_JOBS=2` and `E2E_JOBS=2`. More unit workers did not help
+("Runner minutes per PR").
 
 ## Work with the hosted checks
 
@@ -851,21 +851,28 @@ What the logs showed:
   native scan took about 160 s or more.
 - `cargo test` runs one test binary at a time. While one slow scan ran, the
   other CPUs of the runner had no work.
-- `scripts/setup.sh` builds the release CLI in every part: 3.9 minutes, of
-  which 28 s are registry crates. A cache of registry crates alone cannot pay
-  ("Dependency caches").
+- `scripts/setup.sh` builds the release CLI in every part: about 3.9 minutes
+  each time. This is the largest cost that this change leaves (issue #1040).
 - A new push already cancels the older run of the same pull request (the
   `concurrency` group in `ci.yml`).
 
 What changed:
 
-- `Cargo.toml` builds `careerbrew-setup` (the scan) and every registry crate
-  with `opt-level = 2` in the dev profile. The test profile inherits it. Debug
-  assertions and overflow checks stay on, so the tests check the same things.
-  The first local build after this change compiles the registry crates again.
-- The Linux parts run the unit tests with 4 workers (`UNIT_JOBS=4`): a
-  standard Linux runner has 4 CPUs. The macOS nightly parts keep 2. `E2E_JOBS`
-  stays 2: the browser stories assert load times.
+- `Cargo.toml` builds `careerbrew-setup` (the scan) and `unicode-normalization`
+  with `opt-level = 2` in the dev profile. Every other registry crate builds
+  with `opt-level = 1` and no debug info. The test profile inherits all of it.
+  Debug assertions and overflow checks stay on, so the tests check the same
+  things. The first local build after this change compiles the registry crates
+  again, and a debugger shows no source lines inside a registry crate.
+
+What was tried in the first hosted run (49805143794) and removed:
+
+- Every registry crate at `opt-level = 2` with debug info. The compile steps of
+  the three Rust parts grew from 6.8 to 16.1 minutes (137% more).
+- `UNIT_JOBS=4` on Linux. The unit tests took 681 s with 4 workers and 600 s
+  with 2 (13% more), so 2 stays.
+
+`E2E_JOBS` stays 2: the browser stories assert load times.
 
 Pre-registered before the first hosted run of this change:
 
