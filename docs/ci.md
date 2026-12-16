@@ -305,6 +305,10 @@ Keep every rule when you change a workflow.
 
 ### Native release tree (#303)
 
+From the repository root, try `cargo run -p careerbrew-xtask --bin release-tree -- --released --list-dangling` to list files that refer to excluded paths. Use `--tree <commit>` to select a committed snapshot. Omit `--released` only for an input that still contains excluded files.
+
+Other actions are `--tree-hash`, `--release-tree-id`, `--list-binaries` and `--write-release-tree <dir>`. Export needs a new or empty directory. The native tool refuses a symlink as the output folder and rejects non-UTF-8 paths. It never runs owner checks or publishes a release. Keep the existing readiness workflow for the full review.
+
 - **Hypothesis**: Rust can select and export the same release tree and preserve its review hash, binary inventory and dangling path list without reading the working copy. The metric is agreement with the current scripts.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test release_tree` on synthetic Git trees with stale and case-sensitive rules, keep exceptions, binary content, relative links, invalid refs, dirty files, released mode and occupied outputs.
 - **Success**: 100% agreement and 0 lost negative controls.
