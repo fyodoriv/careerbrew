@@ -1509,6 +1509,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given Active now, when I tap Up, Down, or Remove on a project, then the web app runs the same `work priority set` and `remove` actions as the CLI, the ranking changes, and the PM update, the plan, and Next step follow it; Put back sets a removed project again at its old rank with its old patterns (tests: `test_move_and_remove_from_the_web_run_work_priority_set_and_remove`, `web/src/views.test.tsx`).
   - Given the Projects list on Work, when it opens, then ranked projects come first in rank order with a `#rank` badge, and every other project stays listed in its usual order (test: `test_the_projects_list_puts_ranked_projects_first_with_their_rank`).
   - Given no ranking, when Active now shows, then it says how to rank a project and the Projects list keeps its order (test: `test_with_no_ranking_the_view_is_empty_and_the_projects_keep_their_order`); given an unknown project, `work priority remove` names the projects it has.
+  - Given Today's ranking request fails, when Active now loads, then the block shows its error and Retry instead of disappearing, and hides again once an empty ranking loads (test: `web/src/views.test.tsx`, issue #854).
 - **Metric**: taps from opening Today to moving a project up one rank. **Target**: 1.
 - **Skill**: `skills/careerbrew-work-companion`
 - **Web views**: Today, Work
