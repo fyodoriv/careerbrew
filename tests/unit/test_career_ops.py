@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import yaml
 
 from careerbrew import cli
 from careerbrew.jobs import career_ops as cops
@@ -312,6 +313,29 @@ def test_the_drift_workflow_compares_the_latest_release_with_the_lock():
     assert "schedule:" in wf and "releases/latest" in wf
     assert "careerbrew ops coverage" in wf or "ops coverage" in wf
     assert "--label tasks.md" in wf
+
+
+@pytest.mark.parametrize("same_release", [True, False], ids=["ahead-of-tag", "new-release"])
+def test_drift_checks_the_pin_until_a_new_release_appears(tmp_path, same_release):
+    manifest = cops.manifest()
+    tag = manifest["tag"] if same_release else "career-ops-v999.0.0"
+    workflow = cops.paths.REPO_ROOT / ".github/workflows/career-ops-drift.yml"
+    steps = yaml.safe_load(workflow.read_text())["jobs"]["drift"]["steps"]
+    # Run the checkout portion only. Record Git calls without contacting upstream.
+    checkout = next(step["run"] for step in steps if "releases/latest" in step.get("run", ""))
+    checkout = checkout.split("export CAREERBREW_HOME")[0]
+    result = subprocess.run(
+        ["bash", "-ec", 'gh() { echo "$LATEST"; }; git() { echo "$*"; }; ' + checkout],
+        cwd=cops.paths.REPO_ROOT,
+        env={**cops.os.environ, "RUNNER_TEMP": str(tmp_path), "LATEST": tag},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    expected = manifest["commit"] if same_release else f"refs/tags/{tag}"
+    calls = result.stdout.splitlines()
+    assert " fetch " in calls[-2] and calls[-2].endswith(f" {expected}")
+    assert " checkout " in calls[-1] and calls[-1].endswith(" FETCH_HEAD")
 
 
 def test_coverage_cli_exits_1_on_an_unmapped_checkout_feature(tmp_path):

@@ -83,6 +83,9 @@ CONFIRM = {
     "work.session.end": "archives each project session that wrote its handoff and releases its claims (an ended session is not reopened)",
     "indie.decide": "records the owner's decision on a bet: it starts, keeps, pauses, or ends the bet's agent time",
     "indie.measure": "records a value or runs the bet's measure command locally. Removing its latest reading requires --remove-last and --yes",
+    "day.question.add": "runs the proposed recheck before saving the ask",
+    "work.session.ask": "runs the proposed recheck before saving the session ask",
+    "day.question.check-text": "runs the matching question's live recheck on this machine",
     "day.question.recheck": "runs each open question's recheck command on this machine (a plugin's only with --allow-exec) and closes the ones it finds closed",
 }
 # An argument that passes its words on to another program (argparse.REMAINDER): its values may start with

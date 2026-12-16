@@ -1,4 +1,4 @@
-//! `careerbrew.tutor.voice` and `cli.cmd_drill_speak` without `--aloud`.
+//! `careerbrew.tutor.voice` and `cli.cmd_drill_speak`.
 //!
 //! Speech-to-text runs only the configured local command. The audio copy and
 //! its temporary folder are removed after each call. The transcript stays in memory.
@@ -187,6 +187,36 @@ pub fn whisper_command(model: &str) -> Result<String> {
 struct Ran {
     code: i32,
     stdout: Vec<u8>,
+    stderr: Vec<u8>,
+}
+
+/// `bytes.decode("utf-8")`, failing with Python's `UnicodeDecodeError` text.
+pub fn decode_utf8(bytes: Vec<u8>) -> Result<String> {
+    let error = match String::from_utf8(bytes) {
+        Ok(text) => return Ok(text),
+        Err(error) => error,
+    };
+    let bytes = error.as_bytes();
+    let start = error.utf8_error().valid_up_to();
+    let (length, reason) = match error.utf8_error().error_len() {
+        None => (bytes.len() - start, "unexpected end of data"),
+        Some(length) if matches!(bytes[start], 0x80..=0xC1 | 0xF5..=0xFF) => {
+            (length, "invalid start byte")
+        }
+        Some(length) => (length, "invalid continuation byte"),
+    };
+    let message = if length == 1 {
+        format!(
+            "'utf-8' codec can't decode byte 0x{:02x} in position {start}: {reason}",
+            bytes[start]
+        )
+    } else {
+        format!(
+            "'utf-8' codec can't decode bytes in position {start}-{}: {reason}",
+            start + length - 1
+        )
+    };
+    Err(Error::new("UnicodeDecodeError", message))
 }
 
 fn run(argv: &[String], limit: Duration) -> std::io::Result<Ran> {
@@ -224,12 +254,16 @@ fn run(argv: &[String], limit: Duration) -> std::io::Result<Ran> {
         std::thread::sleep(Duration::from_millis(5));
     };
     let stdout = out.join().unwrap_or_default();
-    let _ = err.join();
+    let stderr = err.join().unwrap_or_default();
     use std::os::unix::process::ExitStatusExt;
     let code = status
         .code()
         .unwrap_or_else(|| -status.signal().unwrap_or(0));
-    Ok(Ran { code, stdout })
+    Ok(Ran {
+        code,
+        stdout,
+        stderr,
+    })
 }
 
 fn suffix_lower(path: &Path) -> String {
@@ -296,7 +330,13 @@ pub fn transcribe_with(audio: &Path, command: &str) -> Result<String> {
             return Err(Error::new("IndexError", "list index out of range"));
         }
         match run(&argv, Duration::from_secs(300)) {
-            Ok(done) => done,
+            // `subprocess.run(text=True)` decodes stdout, then stderr, before
+            // the caller sees the exit code.
+            Ok(done) => {
+                let stdout = decode_utf8(done.stdout)?;
+                decode_utf8(done.stderr)?;
+                (done.code, stdout)
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 return Err(voice_error(format!(
                     "speech-to-text command not found: {} (check `careerbrew config`)",
@@ -307,14 +347,12 @@ pub fn transcribe_with(audio: &Path, command: &str) -> Result<String> {
         }
     };
     tmp.close()?;
-    if done.code != 0 {
+    let (code, stdout) = done;
+    if code != 0 {
         return Err(voice_error(format!(
-            "speech-to-text failed (exit {}); run the stt_command by hand to see why",
-            done.code
+            "speech-to-text failed (exit {code}); run the stt_command by hand to see why"
         )));
     }
-    let stdout = String::from_utf8(done.stdout)
-        .map_err(|_| Error::new("UnicodeDecodeError", "engine output is not UTF-8"))?;
     let bracket = regex::Regex::new(r"\[[^\]]*\]").expect("valid pattern");
     let joined = text::split(&bracket.replace_all(&stdout, " ")).join(" ");
     if joined.is_empty() {
@@ -564,13 +602,44 @@ pub fn confirm(
     Ok(json!({"row": row, "feedback": feedback}))
 }
 
-/// `cli.cmd_drill_speak` without `--aloud`: (exit code, printed text).
+/// `cli.cmd_drill_speak --aloud`: the system voice reads the question when
+/// `say` is on PATH. Its exit code does not matter (`check=False`); after
+/// 120 s the child is killed and the error is Python's `TimeoutExpired`.
+pub fn read_aloud(prompt: &str) -> Result<()> {
+    if which("say").is_none() {
+        return Ok(());
+    }
+    let mut child = Command::new("say").arg(prompt).spawn()?;
+    let start = Instant::now();
+    loop {
+        if child.try_wait()?.is_some() {
+            return Ok(());
+        }
+        if start.elapsed() > Duration::from_secs(120) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(Error::new(
+                "TimeoutExpired",
+                format!(
+                    "Command '[{}, {}]' timed out after 120 seconds",
+                    crate::py_repr_str("say"),
+                    crate::py_repr_str(prompt)
+                ),
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// `cli.cmd_drill_speak` without the worked-lesson view: (exit code,
+/// printed text).
 pub fn drill_speak(
     practice: &dyn Practice,
     item_id: &str,
     typed: Option<&str>,
     audio: Option<&str>,
     seconds: Option<i64>,
+    aloud: bool,
 ) -> Result<(i32, String)> {
     let terms = careerbrew_feed::sources::sensitive_terms(&data_root()?)?;
     let mut printed = String::new();
@@ -585,10 +654,11 @@ pub fn drill_speak(
         ));
         return Ok((1, printed));
     };
-    say(&format!(
-        "Question: {}",
-        field(item, "prompt").map(py_str).unwrap_or_default()
-    ));
+    let prompt = field(item, "prompt").map(py_str).unwrap_or_default();
+    say(&format!("Question: {prompt}"));
+    if aloud {
+        read_aloud(&prompt)?;
+    }
     let audio = audio.map(crate::expand_user);
     let out = match answer(practice, item_id, typed, audio.as_deref(), seconds) {
         Ok(out) => out,

@@ -955,6 +955,24 @@ fn work_task_refuses_what_it_cannot_repeat() {
 }
 
 #[test]
+fn work_task_keeps_sparse_ids_unique() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "task-sparse",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("work/tasks.yaml", "tasks:\n- id: t1000\n- id: t003\n"),
+        ],
+    });
+    let args = ["work", "task", "Next", "--why", "review"];
+    assert_same(&home, &args, true, "work.task sparse IDs");
+    assert!(observe(&home, &args, &Side::Native)
+        .stdout
+        .contains("t1001"));
+}
+
+#[test]
 fn a_second_task_gets_another_id() {
     strict(NOW);
     let none = plain("task-control-none", &[]);
@@ -1043,4 +1061,144 @@ fn another_level_gives_another_ladder_error() {
         &Side::Python,
     );
     assert_ne!(got.stdout, want.stdout);
+}
+
+#[test]
+fn task_proposals_survive_refresh_and_only_strong_evidence_expires_them() {
+    strict(NOW);
+    let home = plain(
+        "proposed",
+        &[&["work", "task", "Review sample/demo#7", "--why", "requested"]],
+    );
+    assert_same(&home, &["day", "inbox"], true, "refresh proposed task");
+    let home = prepare_setup(&Setup {
+        id: "merged",
+        files: &[
+            PLAIN,
+            (
+                "work/evidence.jsonl",
+                r#"{"kind":"pr","id":"pr:sample/demo#7","at":"2026-11-19T09:00:00+00:00","title":"Synthetic change","tags":[],"state":"merged"}
+"#,
+            ),
+        ],
+        cli: &[
+            &["work", "task", "Land sample/demo#7", "--why", "ready"],
+            &["work", "task", "Review sample/demo#7", "--why", "requested"],
+            &[
+                "work",
+                "task",
+                "Merge another change",
+                "--why",
+                "like sample/demo#7",
+            ],
+        ],
+    });
+    assert_same(&home, &["day", "inbox"], true, "merged and maybe done");
+    let got = observe(&home, &["day", "inbox"], &Side::Native);
+    assert!(got.stdout.contains("done elsewhere: 1"));
+    assert!(got.stdout.contains("agent-task t002") && got.stdout.contains("agent-task t003"));
+    assert!(!got.stdout.contains("sample/demo"));
+}
+
+#[test]
+fn failed_inbox_write_does_not_replay_the_task() {
+    use std::os::unix::fs::PermissionsExt;
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "no-inbox-write",
+        files: &[PLAIN, ("day/inbox.lock", "")],
+        cli: &[],
+    });
+    let day = home.data.join("day");
+    let original = day.metadata().unwrap().permissions();
+    std::fs::set_permissions(&day, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let mut cmd = python(&home, &["work", "task", "One task", "--why", "test"]);
+    let result = cmd.env("CAREERBREW_NATIVE_BIN", BIN).output().unwrap();
+    std::fs::set_permissions(&day, original).unwrap();
+    let tasks = std::fs::read_to_string(home.data.join("work/tasks.yaml")).unwrap();
+    assert_eq!(tasks.matches("title: One task").count(), 1);
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    let log = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
+    assert!(!log.contains("cli.native_unsupported"));
+}
+
+#[test]
+fn latest_check_for_the_same_pull_request_wins() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "last-ci",
+        files: &[
+            PLAIN,
+            (
+                "work/feed/events.jsonl",
+                concat!(
+                    r#"{"id":"a","at":"2026-11-21T10:00:00+00:00","title":"sample/demo#4","source":"github","kind":"ci","status":"green"}"#,
+                    "\n",
+                    r#"{"id":"b","at":"2026-11-21T11:00:00+00:00","title":"sample/demo#4","source":"github","kind":"ci","status":"failed"}"#,
+                    "\n",
+                    r#"{"id":"c","at":"2026-11-21T12:00:00+00:00","title":"sample/demo#5","source":"github","kind":"ci","status":"success"}"#,
+                    "\n"
+                ),
+            ),
+        ],
+        cli: &[
+            &["work", "task", "Fix CI sample/demo#4", "--why", "flaky"],
+            &["work", "task", "Fix CI sample/demo#5", "--why", "broken"],
+        ],
+    });
+    assert_same(&home, &["day", "inbox"], true, "only latest green counts");
+    let got = observe(&home, &["day", "inbox"], &Side::Native);
+    assert!(got.stdout.contains("done elsewhere: 1") && got.stdout.contains("agent-task t001"));
+}
+
+#[test]
+fn route302_feed_review() {
+    strict(NOW);
+    const ROWS: &str = concat!(
+        r#"{"id":"b","at":"09","source":"test","title":"beta"}"#,
+        "\n",
+        r#"{"id":"a","at":"09","source":"test","title":"alpha"}"#,
+        "\n",
+        r#"{"id":"c","at":"08","source":"test","title":"done","agent_analysis":{}}"#,
+        "\n"
+    );
+    let home = prepare_setup(&Setup {
+        id: "reviews",
+        cli: &[],
+        files: &[(".plaintext", ""), ("work/feed/events.jsonl", ROWS)],
+    });
+    let pending = &["work", "feed", "pending"];
+    assert_same(&home, pending, true, "work.feed.pending");
+    assert_same_tty(&home, pending, "work.feed.pending");
+    let review = r#"{"summary":"  done ","project":" demo ","needs_user":false}"#;
+    let unchanged = prepare_setup(&Setup {
+        id: "already-reviewed",
+        cli: &[],
+        files: &[(
+            "work/feed/events.jsonl",
+            r#"{"id":"a","agent_analysis":{"needs_user":false,"project":"demo","summary":"done"}}"#,
+        )],
+    });
+    assert_same(
+        &unchanged,
+        &["work", "feed", "analyze", "a", "--json", review],
+        true,
+        "no rewrite",
+    );
+    for id in ["a", "c", "missing"] {
+        assert_same(
+            &home,
+            &["work", "feed", "analyze", id, "--json", review],
+            true,
+            "work.feed.analyze",
+        );
+    }
+    for invalid in ["{}", r#"{"summary":"ok","project":"","needs_user":1}"#] {
+        assert!(!assert_same(
+            &home,
+            &["work", "feed", "analyze", "a", "--json", invalid],
+            false,
+            "invalid"
+        ));
+    }
 }

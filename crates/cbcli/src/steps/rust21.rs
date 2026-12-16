@@ -27,8 +27,8 @@
 //!   review intervals and computes in f64, so those writes stay in Python.
 //! - `drill.speak`: local audio and typed proposals use rust-23; a worked
 //!   lesson asked with no answer prints here and records nothing (#399).
-//!   Speaking aloud stays in Python. Never retry a started speech process in
-//!   Python.
+//!   `--aloud` runs `say` here (#299). Never retry a started speech
+//!   process in Python.
 //! - `drill.session`: only a count of 0 or less, and a closed input (stdin
 //!   is `/dev/null`) while no item has a card or an attempt: the first
 //!   question prints, input ends, and nothing is recorded. Any answer read
@@ -1319,13 +1319,11 @@ fn drill_speak(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Op
         );
     };
     let prompt = text(item, "prompt")?;
-    // Reading the question aloud runs the system voice: Python owns it.
-    if args.flag("aloud") {
-        return None;
-    }
+    let aloud = args.flag("aloud");
     if text(item, "stage") == Some("worked")
         && matches!(args.get("audio"), crate::args::Value::Missing)
         && answer.is_none()
+        && !aloud
     {
         let mut out = print_item(&repo, item_id, item)?;
         out.push_str(&format!(
@@ -1367,6 +1365,13 @@ fn drill_speak(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Op
         .collect();
     tutor_dir(vault)?;
     // From here a failure must be terminal. Exit 64 would run the engine twice.
+    // `--aloud` reads the question with the system voice, as Python does,
+    // after the question line and before the answer is read.
+    if aloud {
+        if let Err(error) = voice::read_aloud(prompt) {
+            return ok(format!("{stdout}error: {}\n", error.message), 1);
+        }
+    }
     let (said, source) = if let Some((path, cmd)) = engine {
         match cmd.and_then(|command| voice::transcribe_with(Path::new(&path), &command)) {
             Ok(said) => (said, "audio"),

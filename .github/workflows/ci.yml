@@ -4,6 +4,9 @@ name: CI
 # the same commands a contributor runs, split into parts that run in parallel
 # (gate-part.yml; docs/ci.md, "Parallel parts"). It runs on GitHub's standard runners,
 # which are free for a public repository. Read docs/ci.md before you change it.
+# Every job here runs on Linux (issue #880): no pull request or push waits for one
+# of the account's few macOS runners. macOS coverage is macos-nightly.yml and the
+# owner's local gate (tests/unit/test_gate_parts.py fails on a macOS runner here).
 #
 # Safety:
 # - No secrets are used. A fork pull request gets a read-only token.
@@ -78,32 +81,6 @@ jobs:
       cold: ${{ inputs.cold == true }}
       gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
-  macos:
-    if: github.event_name != 'pull_request'
-    name: ${{ matrix.part.name }} (macos-15)
-    strategy:
-      fail-fast: false
-      matrix:
-        part:
-          - name: checks
-            steps: docs activation-anchors learnings leaks sources handbook stories secrets tasks merges format lint types unit registry public-cards card-code web-types web-lint web-unit web-build
-          - name: native
-            steps: exercises rust-fmt rust-clippy rust-test rust-inventory rust-policy-io
-          - name: e2e-1
-            steps: e2e
-            shard: 1/2
-          - name: e2e-2
-            steps: e2e
-            shard: 2/2
-    uses: ./.github/workflows/gate-part.yml
-    with:
-      os: macos-15
-      steps: ${{ matrix.part.steps }}
-      shard: ${{ matrix.part.shard || '' }}
-      gitleaks_asset: darwin_arm64
-      cold: ${{ inputs.cold == true }}
-      gitleaks_sha256: b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
-
   gate-linux:
     name: local-gate
     needs: [readiness, linux]
@@ -126,15 +103,3 @@ jobs:
             esac
           fi
           [ "$RESULT" = success ]
-
-  gate-macos:
-    name: gate (macos-15)
-    needs: macos
-    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Every part passed
-        env:
-          FULL: ${{ needs.macos.result }}
-        run: '[ "$FULL" = success ]'

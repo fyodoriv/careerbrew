@@ -256,8 +256,13 @@ pub fn hostname(url: &str) -> Option<String> {
 }
 
 pub fn on_this_machine(route: &Route) -> bool {
+    local_url(&route.base_url)
+}
+
+/// `models._local_url`: the URL's host is this machine.
+pub fn local_url(url: &str) -> bool {
     matches!(
-        hostname(&route.base_url).as_deref(),
+        hostname(url).as_deref(),
         Some("localhost" | "127.0.0.1" | "::1")
     )
 }
@@ -293,45 +298,68 @@ pub fn allowed_routes(sensitivity: &str) -> Result<Vec<Route>> {
     Ok(out)
 }
 
-/// Python `obj[key]` over a decoded JSON reply.
-pub fn index_key(value: &Value, key: &str) -> std::result::Result<Value, TransportError> {
+fn type_name(value: &Canon) -> &'static str {
     match value {
-        Value::Object(map) => map
-            .get(key)
-            .cloned()
-            .ok_or_else(|| TransportError::Key(key.into())),
-        Value::Array(_) => Err(TransportError::Type(
-            "list indices must be integers or slices, not str".into(),
-        )),
-        Value::String(_) => Err(TransportError::Type(
-            "string indices must be integers, not 'str'".into(),
-        )),
-        _ => Err(TransportError::Type("object is not subscriptable".into())),
+        Canon::Null => "NoneType",
+        Canon::Bool(_) => "bool",
+        Canon::Int(_) => "int",
+        Canon::Float(_) => "float",
+        Canon::Str(_) | Canon::Date(_) | Canon::DateTime(_) => "str",
+        Canon::List(_) => "list",
+        Canon::Map(_) => "dict",
     }
 }
 
-pub fn index_first(value: &Value) -> std::result::Result<Value, TransportError> {
+fn not_subscriptable(value: &Canon) -> TransportError {
+    TransportError::Type(format!(
+        "'{}' object is not subscriptable",
+        type_name(value)
+    ))
+}
+
+/// Python `obj[key]` over a decoded JSON reply.
+pub fn index_key(value: &Canon, key: &str) -> std::result::Result<Canon, TransportError> {
     match value {
-        Value::Array(items) => items
+        Canon::Map(pairs) => pairs
+            .iter()
+            .find(|(name, _)| matches!(name, Canon::Str(name) if name == key))
+            .map(|(_, item)| item.clone())
+            .ok_or_else(|| TransportError::Key(key.into())),
+        Canon::List(_) => Err(TransportError::Type(
+            "list indices must be integers or slices, not str".into(),
+        )),
+        Canon::Str(_) => Err(TransportError::Type(
+            "string indices must be integers, not 'str'".into(),
+        )),
+        other => Err(not_subscriptable(other)),
+    }
+}
+
+/// Python `obj[0]` over a decoded JSON reply.
+pub fn index_first(value: &Canon) -> std::result::Result<Canon, TransportError> {
+    match value {
+        Canon::List(items) => items
             .first()
             .cloned()
             .ok_or_else(|| TransportError::Index("list index out of range".into())),
-        Value::Object(_) => Err(TransportError::Key("0".into())),
-        Value::String(text) => text
+        Canon::Map(_) => Err(TransportError::Key("0".into())),
+        Canon::Str(text) => text
             .chars()
             .next()
-            .map(|c| Value::String(c.into()))
+            .map(|c| Canon::Str(c.into()))
             .ok_or_else(|| TransportError::Index("string index out of range".into())),
-        _ => Err(TransportError::Type("object is not subscriptable".into())),
+        other => Err(not_subscriptable(other)),
     }
 }
 
-/// POST the payload (without `_api_key_env`) and decode the JSON reply.
+/// POST the payload (without `_api_key_env`) and decode the reply as
+/// `json.loads` does.
 pub fn post_payload(
     payload: &Value,
     url: &str,
     timeout: Duration,
-) -> std::result::Result<Value, TransportError> {
+    redirects: http::Redirects,
+) -> std::result::Result<Canon, TransportError> {
     let mut body = payload.clone();
     let key_env = body
         .as_object_mut()
@@ -343,18 +371,26 @@ pub fn post_payload(
         .flatten()
         .filter(|token| !token.is_empty())
         .map(|token| format!("Bearer {token}"));
-    let raw = http::post(url, &body, token.as_deref(), timeout)?;
-    serde_json::from_slice(&raw).map_err(|_| TransportError::Value("invalid JSON reply".into()))
+    let raw = http::post(url, &body, token.as_deref(), timeout, redirects)?;
+    crate::loads(&raw).map_err(TransportError::Value)
 }
 
-/// `models._http_transport`: no completion check.
+/// `models._http_transport`: no completion check. A redirect follows the
+/// connector policy: no HTTPS downgrade, no token to another origin, and a
+/// corporate local route stays on this machine.
 pub struct HttpTransport;
 
 impl Transport for HttpTransport {
     fn call(&mut self, payload: &Value, url: &str) -> std::result::Result<Value, TransportError> {
-        let body = post_payload(payload, url, Duration::from_secs(60))?;
+        // An unreadable role keeps the stricter corporate rule.
+        let corporate =
+            !matches!(careerbrew_setup::machine::role(), Ok(role) if role != "corporate");
+        let local_only = local_url(url) && corporate;
+        let redirects = http::Redirects::Policy { local_only };
+        let body = post_payload(payload, url, Duration::from_secs(60), redirects)?;
         let choice = index_first(&index_key(&body, "choices")?)?;
-        index_key(&index_key(&choice, "message")?, "content")
+        let content = index_key(&index_key(&choice, "message")?, "content")?;
+        Ok(crate::canon_value(&content))
     }
 }
 

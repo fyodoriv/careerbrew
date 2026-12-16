@@ -1,0 +1,2 @@
+xtask/src/check_steps.rs,keep-native,rust-00,Selected gate step runner
+xtask/tests/gate_steps.rs,keep-native,rust-00,Synthetic gate comparisons

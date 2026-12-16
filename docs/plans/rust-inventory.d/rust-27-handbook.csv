@@ -1,0 +1,3 @@
+xtask/src/bin/handbook.rs,keep-native,rust-00,Check pinned handbook decisions and evidence
+xtask/src/bin/handbook/manifest.rs,keep-native,rust-00,Render the handbook manifest from a saved tree
+xtask/tests/handbook.rs,keep-native,rust-00,Compare handbook coverage and manifest controls

@@ -6,7 +6,7 @@ use crate::{
 };
 use chrono::{DateTime, Duration, FixedOffset, TimeZone, Utc};
 use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -19,6 +19,16 @@ pub const CASES: &[&str] = &[
     "notion-idempotence",
     "notion-validation-and-partial-writes",
     "providers-and-mistakes",
+    // One case per gap from the PR 232 review (issue 295).
+    "fsrs-fuzz",
+    "public-yaml-order",
+    "notion-missing-stage",
+    "notion-role-guard",
+    "error-hints",
+    "new-per-day-int",
+    "mistakes-timeout-tip",
+    "stats-since-microseconds",
+    "explain-queue-order",
 ];
 const SECTIONS: &[&str] = &[
     "## In plain words",
@@ -112,6 +122,14 @@ fn error<T>(result: Result<T>) -> String {
         .map(|error| error.class)
         .unwrap_or("accepted")
         .to_owned()
+}
+
+/// The error class and its message text, as the oracle's `_failure` reports it.
+fn failure<T>(result: Result<T>) -> Value {
+    match result {
+        Ok(_) => json!("accepted"),
+        Err(error) => json!({"error": error.class, "message": error.message}),
+    }
 }
 
 fn depvec_fsrs(_base: &Path) -> Result<Value> {
@@ -870,6 +888,280 @@ fn providers_and_mistakes(base: &Path) -> Result<Value> {
     }))
 }
 
+fn three_reviews(ws: &Workspace, id: &str) -> Result<Value> {
+    cards::review(&ws.root, &ws.public, id, "good", t0(), None)?;
+    cards::review(
+        &ws.root,
+        &ws.public,
+        id,
+        "good",
+        t0() + Duration::minutes(10),
+        None,
+    )?;
+    cards::review(
+        &ws.root,
+        &ws.public,
+        id,
+        "good",
+        t0() + Duration::days(5),
+        None,
+    )
+}
+
+/// `(due - from).days` for a review row: whole days, floored.
+fn due_days(row: &Value, from: DateTime<FixedOffset>) -> Result<i64> {
+    let due = DateTime::parse_from_rfc3339(&text(field(row, "due")))
+        .map_err(|_| TutorError::value("invalid review due time"))?;
+    Ok(due
+        .signed_duration_since(from)
+        .num_seconds()
+        .div_euclid(fsrs::DAY))
+}
+
+/// Gap 1: py-fsrs fuzzes a Review interval of 3 days or more.
+fn fsrs_fuzz(base: &Path) -> Result<Value> {
+    let review_at = t0() + Duration::days(5);
+    // Real random draws: the dues differ by run, so this workspace is removed after reading.
+    let scratch = Workspace::new(base, "fuzz-random")?;
+    let randoms = (0..32)
+        .map(|number| card(&format!("r{number:02}"), "coding", number))
+        .collect::<Vec<_>>();
+    cards::write_deck(&scratch.root, "test", &randoms)?;
+    fsrs::set_fuzz(fsrs::Fuzz::Random);
+    let mut days = BTreeSet::new();
+    for row in &randoms {
+        let review = three_reviews(&scratch, &text(field(row, "id")))?;
+        days.insert(due_days(&review, review_at)?);
+    }
+    std::fs::remove_dir_all(&scratch.base)?;
+    let ws = Workspace::new(base, "fuzz")?;
+    let fixed = (0..3)
+        .map(|number| card(&format!("f{number}"), "coding", number))
+        .collect::<Vec<_>>();
+    cards::write_deck(&ws.root, "test", &fixed)?;
+    let mut exact = Map::new();
+    let mut bounds = Vec::new();
+    for (id, draw) in [("f0", 0.0), ("f1", 0.5), ("f2", 0.999_999_999_9)] {
+        fsrs::set_fuzz(fsrs::Fuzz::Draw(draw));
+        let review = three_reviews(&ws, id)?;
+        bounds.push(due_days(&review, review_at)?);
+        exact.insert(id.into(), json!(text(field(&review, "due"))));
+    }
+    fsrs::set_fuzz(fsrs::Fuzz::Off);
+    let (low, high) = (bounds[0], bounds[2]);
+    Ok(json!({
+        "exact_due": exact,
+        "range_days": [low, high],
+        "random_in_range": days.iter().all(|day| (low..=high).contains(day)),
+        "random_varies": days.len() > 1,
+    }))
+}
+
+/// Gap 2: deck files keep insertion key order and fold at 100 columns.
+fn public_yaml_order(base: &Path) -> Result<Value> {
+    let ws = Workspace::new(base, "public-order")?;
+    let answer = vec!["word"; 30].join(" ");
+    let published = public::publish(
+        &ws.root,
+        &ws.public,
+        &repo_root(),
+        &[public_card(
+            "What is a heap?",
+            json!({"answer": answer, "tags": ["heap", "tree"]}),
+        )],
+        false,
+    )?;
+    let mut paths = std::fs::read_dir(&ws.public)?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "yaml")
+        })
+        .collect::<Vec<_>>();
+    paths.sort();
+    let mut files = Map::new();
+    for path in paths {
+        files.insert(
+            path.file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            json!(std::fs::read_to_string(&path)?),
+        );
+    }
+    Ok(json!({"published": published, "files": files}))
+}
+
+/// Gap 3: a job with no stage is listed as the unmapped stage `None`.
+fn notion_missing_stage(base: &Path) -> Result<Value> {
+    let ws = Workspace::new(base, "notion-stage")?;
+    let bundle = ws.base.join("bundle");
+    copy_bundle(&bundle)?;
+    let mut jobs: Value =
+        serde_json::from_str(&std::fs::read_to_string(bundle.join("jobs.json"))?)?;
+    jobs[1]
+        .as_object_mut()
+        .ok_or_else(|| TutorError::value("fixture job is not a map"))?
+        .remove("stage");
+    std::fs::write(bundle.join("jobs.json"), serde_json::to_string(&jobs)?)?;
+    let result = notion::run(&ws.root, &bundle, &repo_root(), false)?;
+    Ok(json!({
+        "unmapped_stages": result["unmapped_stages"],
+        "applications": result["applications"],
+    }))
+}
+
+/// Gap 4: the corporate refusal names the `jobs` group.
+fn notion_role_guard(base: &Path) -> Result<Value> {
+    let corporate = Workspace::new(base, "notion-role")?;
+    careerbrew_setup::machine::set_role("corporate", "")?;
+    let refusal = failure(notion::run(
+        &corporate.root,
+        &fixture("tests/fixtures/rust20-notion-bundle"),
+        &repo_root(),
+        false,
+    ));
+    Ok(json!({"refusal": refusal, "writes": write_snapshot(&corporate.root)}))
+}
+
+/// Gap 5: error messages keep their hints and Python's list repr.
+fn error_hints(base: &Path) -> Result<Value> {
+    let ws = Workspace::new(base, "hints")?;
+    cards::write_deck(&ws.root, "test", &[card("h1", "coding", 0)])?;
+    cards::suspend(&ws.root, &ws.public, "h1")?;
+    engine::add_gap_items(&ws.root, &["Rust".into()])?;
+    let plugin_knowledge = engine::resources(&ws.root, &repo_root(), "knowledge")?
+        .into_iter()
+        .filter(|(origin, _)| origin != "base")
+        .collect::<Vec<_>>();
+    let rubric_resources = engine::resources(&ws.root, &repo_root(), "rubrics")?;
+    let suspended = failure(cards::review(
+        &ws.root,
+        &ws.public,
+        "h1",
+        "good",
+        t0(),
+        None,
+    ));
+    let unknown_item = failure(engine::record(
+        &ws.root,
+        &repo_root(),
+        &plugin_knowledge,
+        &rubric_resources,
+        "no-such-item",
+        &[],
+        engine::Attempt {
+            seconds: None,
+            at: t0(),
+            graded_by: "self",
+        },
+    ));
+    let unknown_criteria = failure(engine::record(
+        &ws.root,
+        &repo_root(),
+        &plugin_knowledge,
+        &rubric_resources,
+        "gap-rust-1",
+        &["zz-missing".into(), "aa-missing".into()],
+        engine::Attempt {
+            seconds: None,
+            at: t0(),
+            graded_by: "self",
+        },
+    ));
+    Ok(json!({
+        "suspended": suspended,
+        "unknown_item": unknown_item,
+        "unknown_criteria": unknown_criteria,
+    }))
+}
+
+/// Gap 6: `cards_new_per_day` follows Python's `int()`.
+fn new_per_day_int(base: &Path) -> Result<Value> {
+    let ws = Workspace::new(base, "new-per-day")?;
+    let deck = (0..25)
+        .map(|number| card(&format!("n{number:02}"), "coding", number))
+        .collect::<Vec<_>>();
+    cards::write_deck(&ws.root, "test", &deck)?;
+    let mut out = Map::new();
+    for (name, value) in [
+        ("float", json!(2.9)),
+        ("bool", json!(true)),
+        ("spaces", json!(" 3 ")),
+        ("underscore", json!("1_0")),
+        ("text", json!("many")),
+        ("negative", json!(-4)),
+        ("null", Value::Null),
+    ] {
+        write_yaml(
+            &ws.root,
+            "settings.yaml",
+            &json!({"cards_new_per_day": value}),
+        )?;
+        let stats = cards::stats(&ws.root, &ws.public, t0())?;
+        let queue = cards::queue(&ws.root, &ws.public, t0(), None, 50, &[])?;
+        out.insert(name.into(), json!([stats["new_per_day"], queue.len()]));
+    }
+    Ok(Value::Object(out))
+}
+
+/// Gap 7: a timeout with no error text says `time limit`; an empty tip takes the default.
+fn mistakes_timeout_tip(base: &Path) -> Result<Value> {
+    let ws = Workspace::new(base, "mistakes-timeout")?;
+    let exercise =
+        json!({"id": "ex-t", "pattern": "graphs", "pitfalls": {"timeout": ""}, "tests": []});
+    let found = mistakes::from_exercise(
+        &ws.root,
+        &ws.public,
+        &exercise,
+        &json!({"timeout": true}),
+        &json!({}),
+    )?;
+    Ok(json!({
+        "found": found
+            .iter()
+            .map(|row| json!({"kind": row["kind"], "detail": row["detail"], "tip": row["tip"], "repeat": row["repeat"]}))
+            .collect::<Vec<_>>(),
+    }))
+}
+
+/// Gap 8: the 30-day bound keeps microseconds, so a review in the same second is older.
+fn stats_since_microseconds(base: &Path) -> Result<Value> {
+    let ws = Workspace::new(base, "stats-since")?;
+    cards::write_deck(&ws.root, "test", &[card("s1", "coding", 0)])?;
+    let at = Utc
+        .with_ymd_and_hms(2026, 11, 18, 9, 0, 0)
+        .unwrap()
+        .fixed_offset()
+        + Duration::microseconds(500_000);
+    cards::review(
+        &ws.root,
+        &ws.public,
+        "s1",
+        "good",
+        at - Duration::days(30),
+        None,
+    )?;
+    let stats = cards::stats(&ws.root, &ws.public, at)?;
+    Ok(json!({"retention_30d": stats["retention_30d"], "by_topic": stats["by_topic"]}))
+}
+
+/// Gap 9: the first card of a shared question in deck-file order wins the dedupe.
+fn explain_queue_order(base: &Path) -> Result<Value> {
+    let ws = Workspace::new(base, "queue-order")?;
+    let shared = "Shared question?";
+    cards::write_deck(
+        &ws.root,
+        "mine",
+        &[
+            json!({"id": "zz-first", "question": shared, "answer": "first synthetic answer", "topic": "zeta topic", "tags": []}),
+            json!({"id": "aa-second", "question": shared, "answer": "second synthetic answer", "topic": "alpha topic", "tags": []}),
+        ],
+    )?;
+    Ok(json!({"queue": public::explain_queue(&ws.root, &ws.public, &repo_root(), None)?}))
+}
+
 fn call(cases: &mut Vec<Value>, name: &str, result: Result<Value>) {
     let value = match result {
         Ok(value) => value,
@@ -886,6 +1178,8 @@ pub fn run_all(selected: Option<&str>) -> Result<String> {
         if selected.is_some_and(|selected| selected != *name) {
             continue;
         }
+        // The oracle schedules without fuzz; only `fsrs-fuzz` changes the source, for its own reviews.
+        fsrs::set_fuzz(fsrs::Fuzz::Off);
         let result = match *name {
             "depvec-fsrs" => depvec_fsrs(&base),
             "fsrs-old-state" => fsrs_old_state(&base),
@@ -895,6 +1189,15 @@ pub fn run_all(selected: Option<&str>) -> Result<String> {
             "notion-idempotence" => notion_idempotence(&base),
             "notion-validation-and-partial-writes" => notion_validation_and_partial_writes(&base),
             "providers-and-mistakes" => providers_and_mistakes(&base),
+            "fsrs-fuzz" => fsrs_fuzz(&base),
+            "public-yaml-order" => public_yaml_order(&base),
+            "notion-missing-stage" => notion_missing_stage(&base),
+            "notion-role-guard" => notion_role_guard(&base),
+            "error-hints" => error_hints(&base),
+            "new-per-day-int" => new_per_day_int(&base),
+            "mistakes-timeout-tip" => mistakes_timeout_tip(&base),
+            "stats-since-microseconds" => stats_since_microseconds(&base),
+            "explain-queue-order" => explain_queue_order(&base),
             _ => Err(TutorError::value("unknown synthetic case")),
         };
         call(&mut cases, name, result);

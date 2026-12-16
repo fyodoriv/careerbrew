@@ -1,7 +1,7 @@
 //! Parity cases for the `rust-17` native handlers: "day.results",
 //! "work.promise.list", and (wave 8) the others named below.
 //!
-//! Both only read, so encrypted homes are compared too.
+//! Read cases include sealed homes. Confirmation cases use a pseudo-terminal.
 mod common;
 
 use common::*;
@@ -315,21 +315,73 @@ fn day_pm_sent_with_no_shown_draft_matches_python() {
 }
 
 #[test]
+fn shown_draft_learns_once_and_emits_only_counts() {
+    strict(NOW);
+    let home = prepare_setup(&PM_SHOWN);
+    let file = home.data.join("sent.txt").display().to_string();
+    let args = sent_args(&file, &[]);
+    let run = |side: &Side| {
+        let mut observed = observe(&home, &args, side);
+        assert_eq!(observed.code, Some(0), "{observed:?}");
+        let path = home.data.join("work/projects.yaml");
+        let load = || std::fs::read_to_string(&path).unwrap();
+        let before = load();
+        let data = careerbrew_vault::json_yaml::yaml_read(&before).unwrap();
+        let mut rows = careerbrew_setup::value::from_canon(&data);
+        let projects = rows["projects"].as_object_mut().unwrap();
+        assert_eq!(projects.len(), 1);
+        let id = projects.values_mut().next().unwrap()["incarnation_id"].take();
+        let id = id.as_str().unwrap();
+        assert!(
+            id.len() == 32
+                && id.as_bytes()[12] == b'4'
+                && b"89ab".contains(&id.as_bytes()[16])
+                && id.bytes().all(|c| c.is_ascii_hexdigit())
+        );
+        observed
+            .files
+            .retain(|f| !f.starts_with("work/projects.yaml "));
+        assert_eq!(
+            observed
+                .events
+                .iter()
+                .filter(|line| line.contains("work.promise"))
+                .count(),
+            1
+        );
+        assert!(observed.events.iter().all(|line| !line.contains("demo")));
+        let mut command = match side {
+            Side::Native => {
+                let mut cmd = std::process::Command::new(BIN);
+                base(&mut cmd, &home);
+                cmd.args(&args);
+                cmd
+            }
+            Side::Python | Side::Console => python(&home, &args),
+        };
+        match side {
+            Side::Python => command.env("CAREERBREW_NATIVE", "off"),
+            Side::Console => command.env("CAREERBREW_NATIVE_BIN", BIN),
+            Side::Native => &mut command,
+        };
+        let output = command.output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(load(), before);
+        let log = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
+        assert_eq!(log.matches("work.promise").count(), 1);
+        (observed, rows, output.stdout)
+    };
+    let expected = run(&Side::Python);
+    assert_eq!(run(&Side::Native), expected);
+    assert_eq!(run(&Side::Console), expected);
+}
+
+#[test]
 fn day_pm_sent_refuses_what_it_cannot_match() {
     strict(NOW);
     let label = "day.pm-sent";
-    // A shown draft: Python learns from it (history, promises, receipts),
-    // and two Python runs differ (a saved stamp), so only the native side
-    // is checked: it refuses and writes nothing.
     let shown = prepare_setup(&PM_SHOWN);
     let file = shown.data.join("sent.txt").display().to_string();
-    let mut before = Vec::new();
-    walk(&shown.data, &shown.data, &mut before);
-    before.sort();
-    let got = observe(&shown, &sent_args(&file, &[]), &Side::Native);
-    assert_eq!(got.code, Some(64), "{label}: a shown draft served");
-    assert!(got.stdout.is_empty() && got.events.is_empty(), "{label}");
-    assert_eq!(got.files, before, "{label}: a refusal wrote");
     // Another day of the same home has no shown draft: served.
     assert_same(
         &shown,
@@ -810,16 +862,147 @@ fn work_promise_accept_without_yes_matches_python() {
 }
 
 #[test]
+fn corrected_decision_options_are_bound_to_the_current_receipt() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "corrected",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            SENT_LOCK,
+            FEED_LOCK,
+            SAVED_PM,
+            RECEIPT,
+            BINDING,
+            (
+                "work/projects.yaml",
+                "projects:
+  original:
+    kind: promise
+    archived_at: '2026-11-19T14:00:00+00:00'
+    promise:
+      source: pm-update
+      pm_day: '2026-11-18'
+      identity_digest: synthetic
+      due: '2026-11-19'
+      closed: done
+      pm_decision:
+        day: '2026-11-19'
+        revision: ffffffffffffffffffffffffffffffff
+        state: done
+        due: ''
+        accepted_at: '2026-11-19T14:00:00+00:00'
+",
+            ),
+        ],
+    });
+    for args in [
+        &["work", "promise", "outcomes"][..],
+        &["work", "promise", "outcomes", "--json"],
+    ] {
+        assert_same(&home, args, true, "corrected decision");
+        let got = observe(&home, args, &Side::Native);
+        assert_eq!(got.stdout.matches("pm-resolution-").count(), 3);
+        if args.last() != Some(&"--json") {
+            continue;
+        }
+        let rows: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+        for choice in rows["outcomes"][0]["resolutions"].as_array().unwrap() {
+            let id = choice["id"].as_str().unwrap();
+            let confirm = ["work", "promise", "accept", id, "--yes"];
+            let run = |side| {
+                let mut result = observe_tty(&home, &confirm, side);
+                assert_eq!(result.code, Some(0), "{result:?}");
+                // The two YAML writers use different key orders. Compare
+                // every key and value, including the full decision history.
+                let text = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+                let data = careerbrew_vault::json_yaml::yaml_read(&text).unwrap();
+                let saved = careerbrew_setup::value::from_canon(&data);
+                assert_eq!(
+                    saved["projects"]["original"]["promise"]["pm_decision_history"][0]
+                        ["resolution"],
+                    choice["choice"]
+                );
+                result
+                    .files
+                    .retain(|f| !f.starts_with("work/projects.yaml "));
+                (result, saved)
+            };
+            let expected = run(&Side::Python);
+            assert_eq!(run(&Side::Native), expected);
+            assert_eq!(run(&Side::Console), expected);
+            assert_same(&home, &confirm, true, "a pipe cannot resolve a correction");
+        }
+    }
+}
+
+#[test]
+fn confirmed_outcomes_match_python_only_on_a_terminal() {
+    strict(NOW);
+    const FILE: (&str, &str) = (
+        "work/projects.yaml",
+        "projects:
+  sample:
+    kind: promise
+    promise:
+      due: '2026-11-19'
+      pm_observation:
+        day: '2026-11-19'
+        revision: 0123456789abcdef0123456789abcdef
+        state: done
+        due: ''
+  next:
+    kind: promise
+    promise:
+      due: '2026-11-19'
+      pm_observation:
+        day: '2026-11-19'
+        revision: 0123456789abcdef0123456789abcdef
+        state: moved
+        due: '2026-11-20'
+",
+    );
+    let home = prepare_setup(&Setup {
+        id: "confirmed",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            FILE,
+            SENT_LOCK,
+            FEED_LOCK,
+            SAVED_PM,
+            RECEIPT,
+            BINDING,
+        ],
+    });
+    let observed = observe(
+        &home,
+        &["work", "promise", "outcomes", "--json"],
+        &Side::Python,
+    );
+    let rows: serde_json::Value = serde_json::from_str(&observed.stdout).unwrap();
+    let rows = rows["outcomes"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    for row in rows {
+        let id = row["id"].as_str().unwrap();
+        assert!(id.starts_with("pm-outcome-"));
+        let args = ["work", "promise", "accept", id, "--yes"];
+        assert_eq!(observe_tty(&home, &args, &Side::Python).code, Some(0));
+        assert_same_tty(&home, &args, "confirmed proposal");
+        assert_same(&home, &args, true, "pipe cannot confirm");
+        assert_eq!(observe(&home, &args, &Side::Native).code, Some(2));
+    }
+    assert_same_tty(
+        &home,
+        &["work", "promise", "accept", "pm-outcome-stale", "--yes"],
+        "stale proposal",
+    );
+}
+
+#[test]
 fn work_promise_accept_refuses_what_it_cannot_match() {
     strict(NOW);
     let label = "work.promise.accept";
-    // With --yes Python checks for a terminal, which the child cannot see.
-    let home = prepare_setup(&DECISION_HOME);
-    refuses(
-        &home,
-        &["work", "promise", "accept", "pm-synthetic", "--yes"],
-        label,
-    );
     refuses(
         &prepare_setup(&REDACTION),
         &["work", "promise", "accept", "pm-synthetic"],

@@ -1,0 +1,2 @@
+xtask/src/bin/manual-release.rs,keep-native,rust-00,Manual release guard and file preview
+xtask/tests/manual_release.rs,keep-native,rust-00,Synthetic manual release differential checks

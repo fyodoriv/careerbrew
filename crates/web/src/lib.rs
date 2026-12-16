@@ -10,6 +10,7 @@ pub mod http;
 pub mod jobs_views;
 pub mod json;
 pub mod mime;
+pub mod pyjson;
 pub mod reads;
 pub mod server;
 pub mod token;

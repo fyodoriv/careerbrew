@@ -732,6 +732,7 @@ impl Know<'_> {
                 info.push((s("values"), Canon::List(Vec::new())));
                 info.push((s("sources"), Canon::List(Vec::new())));
                 info.push((s("ai_shared"), pt.shared.clone()));
+                info.push((s("checked"), Canon::Null));
                 ai_shared = Some(pt.shared);
             }
         }

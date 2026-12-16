@@ -599,15 +599,17 @@ impl State {
         if !(0..=1000).contains(&length) {
             return Err(Ok(api_error(400, "Content-Length must be 0 to 1000")));
         }
-        let body: serde_json::Value = if raw_body.is_empty() {
-            serde_json::Value::Object(Default::default())
+        // `json.loads(body or b"{}")`: its error text is the 400 answer.
+        let raw_body = if raw_body.is_empty() {
+            b"{}".as_slice()
         } else {
-            serde_json::from_slice(raw_body)
-                .map_err(|_| Err("the body is not valid JSON".into()))?
+            raw_body
         };
-        let view = body
-            .get("view")
-            .and_then(serde_json::Value::as_str)
+        let body = crate::pyjson::loads(raw_body).map_err(Err)?;
+        // `str(body.get("view", ""))` must be 1 to 20 letters a to z.
+        let word = body.get("view").and_then(crate::pyjson::PyJson::word);
+        let view = word
+            .as_deref()
             .filter(|v| (1..=20).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_lowercase()))
             .unwrap_or("today");
         let token = if self.tokens.pinned.is_empty() {
@@ -1024,12 +1026,10 @@ fn serve_one(state: &State, stream: TcpStream) {
     let mut stream = stream;
     let req = match http::read_request(&mut reader) {
         Ok(Some(req)) => req,
-        Ok(None) => return,
-        Err(_) => {
-            let _ = http::write_response(
-                &mut stream,
-                &send(400, b"bad request".to_vec(), "text/plain", &[]),
-            );
+        Ok(None) | Err(http::ReadError::Closed) => return,
+        Err(http::ReadError::Refused(refusal)) => {
+            let _ = stream.write_all(&refusal.bytes());
+            let _ = stream.shutdown(Shutdown::Both);
             return;
         }
     };
@@ -1039,7 +1039,7 @@ fn serve_one(state: &State, stream: TcpStream) {
     }
     match state.handle(&req, &body) {
         Outcome::Answer(response) => {
-            let _ = http::write_response(&mut stream, &response);
+            let _ = write_answer(&mut stream, &response, req.http09);
         }
         Outcome::Forward(_step) => {
             let port = state.backend.load(Ordering::SeqCst);
@@ -1050,10 +1050,15 @@ fn serve_one(state: &State, stream: TcpStream) {
             };
             match answer {
                 Ok(raw) => {
-                    let _ = stream.write_all(&raw);
+                    let raw = if req.http09 {
+                        http::body_of(&raw)
+                    } else {
+                        &raw
+                    };
+                    let _ = stream.write_all(raw);
                 }
                 Err(_) => {
-                    let _ = http::write_response(
+                    let _ = write_answer(
                         &mut stream,
                         &send_json(
                             502,
@@ -1062,12 +1067,22 @@ fn serve_one(state: &State, stream: TcpStream) {
                             )),
                             &[],
                         ),
+                        req.http09,
                     );
                 }
             }
         }
     }
     let _ = stream.shutdown(Shutdown::Both);
+}
+
+/// Write one answer; an HTTP/0.9 request gets the body alone, as from Python.
+fn write_answer(stream: &mut TcpStream, response: &Response, http09: bool) -> std::io::Result<()> {
+    if http09 {
+        stream.write_all(&response.body)
+    } else {
+        http::write_response(stream, response)
+    }
 }
 
 /// A listening socket on 127.0.0.1:`port` with `SO_REUSEADDR` (like Python's
