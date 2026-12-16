@@ -42,6 +42,20 @@ Implicit nested resources also stay inside the current resolved selected
 directory at the body read. Preserve explicitly selected aliases; do not apply
 the implicit directory restriction to canonical entries or old host roots.
 
+The watcher resource test installs its filesystem guard before it imports
+Careerbrew. Set its import path to the runtime, installed packages and source
+directories so package discovery scans only allowed directories. Cache verified
+read-only runtime directories only for the lifetime of that child. Check each
+leaf for symlinks. Resolve mutable scratch paths on each operation. The
+child loads the fixed `Etc/GMT+4` zone and UTC before it installs the guard and
+keeps both until it exits. A library can still open UTC by path on Linux.
+F01 checks both fixed files against the parent's bytes. The child pins their
+resolved targets inside the system zone directory before it installs the guard. Each
+watcher cycle also lists and reads the public `knowledge/companies` loops
+(`changes.current`); the guard allows that folder and its files. Run
+`tests/unit/test_watch_gate_child_boundary.py` and `tests/unit/test_day.py`
+on hosted CI when changing the guard.
+
 Signal-only watcher tests pin off-hours and use the default interval. An explicit
 interval forces work cycles and measures unrelated source latency. Wait for the
 child's started_at marker before signaling; a held lock alone is not readiness.

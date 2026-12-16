@@ -147,7 +147,8 @@ def test_watch_once_appends_today_evidence_and_is_cheap(home, pytestconfig):
     )
     assert child.returncode == 0 and not timed_out and not (root / "stderr.txt").read_bytes(), "watch child setup or cleanup failed"
     record = json.loads((root / "stdout.json").read_bytes())
-    assert (record["pid"], record["ppid"], record["pressure_mib"], record["denied"]) == (child.pid, os.getpid(), pressure, [])
+    # `refused` names each path the guard refused, so a hosted failure shows which read to allow.
+    assert (record["pid"], record["ppid"], record["pressure_mib"], record["denied"]) == (child.pid, os.getpid(), pressure, []), record["refused"]
     first, second = record["cycles"]
     assert first["added"] == 1 and first["cpu_ms"] < 500
     assert _watch_rss_within_budget(sys.platform, first["rss_mb"])
