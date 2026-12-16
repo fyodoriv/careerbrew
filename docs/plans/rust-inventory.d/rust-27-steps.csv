@@ -1,2 +1,4 @@
 xtask/src/check_steps.rs,keep-native,rust-00,Selected gate step runner
 xtask/tests/gate_steps.rs,keep-native,rust-00,Synthetic gate comparisons
+xtask/src/lib.rs,keep-native,rust-00,Shared gate and standalone checks
+xtask/tests/support/repository_gate.rs,keep-native,rust-00,Compare the isolated gate with direct reference checks

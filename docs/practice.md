@@ -42,6 +42,10 @@ For an unknown interview loop, ask the agent to run
 check that the model file exists and `whisper-cli` is on PATH. A custom
 `stt_command` takes precedence.
 
+### Checking your own cards in Teach me
+
+Teach me checks each card in your `mine` and `notion` decks once against its explanation before you memorise it. **Save my fix** updates the card in place by its id, so no second card is created and its review schedule stays. For a Notion card, the fix is also saved encrypted in `tutor/card-overrides.json` and reapplied when you re-import Notion; editing that card's answer in Notion replaces the local fix.
+
 ## Staff+ interview drills
 
 The drill bank (`knowledge/topics.yaml`, run with `careerbrew drill next` or `careerbrew drill session`) covers the staff+ loop. Each round has a binary rubric in `knowledge/rubrics/`.

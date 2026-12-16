@@ -25,7 +25,12 @@ fn inputs(name: &str) -> &'static [&'static str] {
 }
 
 fn text(tool: &str, args: &[&str]) -> Option<String> {
-    let out = Command::new(tool).args(args).output().ok()?;
+    let out = Command::new(tool)
+        .args(args)
+        .env_remove("CHECK_STEPS")
+        .env_remove("RUST_TEST_GROUP")
+        .output()
+        .ok()?;
     out.status
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).trim_end().to_owned())
@@ -38,6 +43,16 @@ fn run(program: &str, args: &[&str]) -> bool {
         .env_remove("RUST_TEST_GROUP")
         .status()
         .is_ok_and(|s| s.success())
+}
+
+fn check_result(result: io::Result<ExitCode>) -> bool {
+    match result {
+        Ok(code) => code == ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Error: {error:?}");
+            false
+        }
+    }
 }
 
 fn env_is_one(key: &str) -> bool {
@@ -65,6 +80,10 @@ impl Gate {
             "format" | "lint" | "types" | "registry" | "unit" | "exercises" | "web-types"
             | "e2e" | "merges" | "leaks" | "rust-fmt" | "rust-clippy" | "rust-test"
             | "rust-inventory" => None,
+            // Optional knowledge may be ignored by Git. Never reuse a pass
+            // for it. Base citations also change age at local midnight.
+            "sources" if env::var("CAREERBREW_EXTRA_KNOWLEDGE").as_deref() != Ok("0") => None,
+            "sources" => Some(format!("{all}-base-{}", chrono::Local::now().date_naive())),
             "secrets" => Some(format!("{all}-{}", text("git", &["rev-parse", "HEAD"])?)),
             _ if inputs(name).is_empty() => Some(all.clone()),
             _ => self
@@ -113,36 +132,23 @@ impl Gate {
     }
     fn execute(&mut self, fast: bool) -> io::Result<()> {
         self.cmd("docs", "scripts/check-docs.sh", &[])?;
-        self.cmd(
-            "activation-anchors",
-            "uv",
-            &[
-                "run",
-                "--quiet",
-                "python",
-                "-I",
-                "scripts/check-activation-anchors.py",
-            ],
-        )?;
-        self.cmd(
-            "learnings",
-            "uv",
-            &[
-                "run",
-                "--quiet",
-                "python",
-                "scripts/learnings-table.py",
-                "--check",
-            ],
-        )?;
+        self.step("activation-anchors", || {
+            crate::activation_anchors::command(&[]) == ExitCode::SUCCESS
+        })?;
+        self.step("learnings", || {
+            crate::learnings_table_command(&["--repo".into(), ".".into(), "--check".into()])
+                == ExitCode::SUCCESS
+        })?;
         self.cmd("leaks", "scripts/leak-check.sh", &[])?;
-        for (name, path) in [
-            ("sources", "scripts/check-sources.py"),
-            ("handbook", "scripts/check-handbook-coverage.py"),
-            ("stories", "scripts/check-stories.py"),
-        ] {
-            self.cmd(name, "uv", &["run", "--quiet", "python", path])?;
-        }
+        self.step("sources", || {
+            check_result(careerbrew_xtask::sources::check())
+        })?;
+        self.step("handbook", || {
+            careerbrew_xtask::handbook::command(&[]) == ExitCode::SUCCESS
+        })?;
+        self.step("stories", || {
+            check_result(careerbrew_xtask::stories::check())
+        })?;
         if env::split_paths(&env::var_os("PATH").unwrap_or_default())
             .any(|d| d.join("gitleaks").is_file())
             && text("git", &["rev-parse", "-q", "--verify", "HEAD"]).is_some()
@@ -246,11 +252,9 @@ impl Gate {
                 "cargo",
                 &["xtask", "migration", "inventory", "--check"],
             )?;
-            self.cmd(
-                "rust-policy-io",
-                "uv",
-                &["run", "--quiet", "python", "-I", "scripts/policy-no-io.py"],
-            )?;
+            self.step("rust-policy-io", || {
+                crate::repository_checks::policy(&[]) == ExitCode::SUCCESS
+            })?;
         }
         if Path::new("web/package.json").is_file() {
             for (name, target) in [
@@ -273,7 +277,9 @@ impl Gate {
             }
         }
         if !fast {
-            self.cmd("e2e", "scripts/e2e.sh", &[])?;
+            self.step("e2e", || {
+                crate::story_batches::command(true) == ExitCode::SUCCESS
+            })?;
         }
         if env_is_one("CHECK_EVALS") {
             if !Path::new("evals/run.sh").is_file() {
@@ -298,7 +304,12 @@ impl Gate {
 }
 
 fn rust_tests() -> bool {
-    match env::var("RUST_TEST_GROUP").unwrap_or_default().as_str() {
+    rust_group(&env::var("RUST_TEST_GROUP").unwrap_or_default())
+}
+
+fn rust_group(group: &str) -> bool {
+    match group {
+        "xtask-new-user" => rust_group("xtask") && rust_group("new-user"),
         "" => run("cargo", &["test", "--all"]),
         "xtask" => {
             run("cargo", &["build", "--workspace", "--bins"])

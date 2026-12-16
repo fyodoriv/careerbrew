@@ -133,6 +133,334 @@ fn compare(root: &Path, steps: &str, args: &[&str], fail: &str, ok: bool) -> Vec
     old.1
 }
 
+// Native stand-ins only. The shell and Rust gates must see the same
+// external state without running a compiler or suite in the fixture.
+struct Runners {
+    repo: tempfile::TempDir,
+    outside: tempfile::TempDir,
+}
+
+impl Runners {
+    fn new(files: &[&str]) -> Self {
+        let repo = fixture();
+        let outside = tempfile::tempdir().unwrap();
+        for tool in ["uv", "cargo", "npm", "pnpm"] {
+            std::os::unix::fs::symlink(
+                env!("CARGO_BIN_EXE_synthetic-fixture"),
+                outside.path().join(tool),
+            )
+            .unwrap();
+        }
+        for name in files {
+            fs::write(repo.path().join(name), "").unwrap();
+        }
+        fs::write(outside.path().join("fail"), "").unwrap();
+        Self { repo, outside }
+    }
+
+    fn command(&self, native: bool) -> Command {
+        let mut cmd = if native {
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"));
+            cmd.arg("gate-steps");
+            cmd
+        } else {
+            let mut cmd = Command::new("/bin/bash");
+            cmd.arg("scripts/check.sh");
+            cmd
+        };
+        cmd.current_dir(self.repo.path())
+            .env_clear()
+            .env(
+                "PATH",
+                format!("{}:/usr/bin:/bin", self.outside.path().display()),
+            )
+            .env("FAKE_GATE_LOG", self.outside.path().join("calls"))
+            .env("FAKE_GATE_FAILURE", self.outside.path().join("fail"))
+            .env("CAREERBREW_NATIVE_TOOLS", "0")
+            .env("HEAVY_RUN_HELD", "1")
+            .env("UNIT_JOBS", "0");
+        cmd
+    }
+
+    fn key(&self, step: &str) -> Vec<u8> {
+        let scope = self.command(true).args(["inputs", step]).output().unwrap();
+        assert!(scope.status.success());
+        let scope = String::from_utf8(scope.stdout).unwrap();
+        let spec = scope.strip_prefix(&format!("{step}\t")).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
+            .current_dir(self.repo.path())
+            .args(["input-key", "--repo", ".", "--"])
+            .args(spec.split_whitespace())
+            .output()
+            .unwrap();
+        assert!(out.status.success() && !out.stdout.is_empty(), "{out:?}");
+        out.stdout
+    }
+
+    fn cache(&self, native: bool, step: &str) -> std::path::PathBuf {
+        self.repo
+            .path()
+            .join(if native {
+                ".metrics/native-cache"
+            } else {
+                ".metrics/cache"
+            })
+            .join(step)
+    }
+
+    fn seed(&self, step: &str) -> Vec<u8> {
+        let key = self.key(step);
+        for native in [false, true] {
+            let path = self.cache(native, step);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, &key).unwrap();
+            fs::File::open(path)
+                .unwrap()
+                .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1))
+                .unwrap();
+        }
+        key
+    }
+
+    fn unchanged(&self, step: &str, key: &[u8]) {
+        assert_eq!(self.key(step), key);
+        for native in [false, true] {
+            let path = self.cache(native, step);
+            assert_eq!(fs::read(&path).unwrap(), key);
+            assert_eq!(
+                fs::metadata(path).unwrap().modified().unwrap(),
+                std::time::UNIX_EPOCH + std::time::Duration::from_secs(1)
+            );
+        }
+    }
+
+    fn compare(&self, step: &str, group: &str, failure: &str, fresh: bool, ok: bool) -> String {
+        let calls = self.outside.path().join("calls");
+        fs::write(self.outside.path().join("fail"), failure).unwrap();
+        let run = |native| {
+            fs::write(&calls, "").unwrap();
+            let out = self
+                .command(native)
+                .arg("fast")
+                .env("CHECK_STEPS", step)
+                .env("RUST_TEST_GROUP", group)
+                .env("NO_CACHE", if fresh { "1" } else { "0" })
+                .output()
+                .unwrap();
+            let trace = fs::read_to_string(&calls).unwrap();
+            assert_eq!(out.status.success(), ok, "{step}: {out:?} {trace}");
+            if !ok {
+                assert!(
+                    String::from_utf8_lossy(&out.stderr).contains(&format!("step '{step}' failed")),
+                    "{out:?}"
+                );
+            }
+            // check.sh probes Pyright even when other steps are selected.
+            let trace = if step == "types" {
+                trace
+            } else {
+                trace.replace("uv run --quiet pyright --version\n", "")
+            };
+            (out, trace)
+        };
+        let reference = run(false);
+        assert_eq!(run(true), reference, "{step}, group={group}");
+        reference.1
+    }
+}
+
+#[test]
+fn external_failures_override_legacy_passes() {
+    for (step, command) in [
+        ("format", "uv run ruff format --check ."),
+        ("lint", "uv run ruff check ."),
+        ("types", "uv run pyright"),
+        ("unit", "uv run pytest -q -n 0"),
+        ("web-types", "npm run --silent typecheck"),
+        ("rust-fmt", "cargo fmt --all --check"),
+        ("rust-clippy", "cargo clippy --all-targets -- -D warnings"),
+        ("rust-test", "cargo test --all"),
+        ("rust-inventory", "cargo xtask migration inventory --check"),
+    ] {
+        let tools = Runners::new(&["pyproject.toml"]);
+        tools.compare(step, "", "", false, true);
+        assert!(!tools.cache(true, step).exists());
+        let key = tools.seed(step);
+        for fresh in [false, true] {
+            let trace = tools.compare(step, "", command, fresh, false);
+            assert!(trace.lines().any(|line| line == command));
+        }
+        tools.unchanged(step, &key);
+    }
+}
+
+#[test]
+fn replacing_a_tool_outside_git_cannot_keep_a_pass() {
+    for (step, tool) in [
+        ("format", "uv"),
+        ("lint", "uv"),
+        ("unit", "uv"),
+        ("rust-test", "cargo"),
+        ("rust-clippy", "cargo"),
+        ("rust-fmt", "cargo"),
+        ("rust-inventory", "cargo"),
+        ("types", "npm"),
+    ] {
+        let inputs: &[&str] = if tool == "npm" {
+            &["package.json"]
+        } else {
+            &["pyproject.toml"]
+        };
+        let tools = Runners::new(inputs);
+        tools.compare(step, "", "", false, true);
+        let key = tools.seed(step);
+        let path = tools.outside.path().join(tool);
+        fs::remove_file(&path).unwrap();
+        std::os::unix::fs::symlink("/usr/bin/false", path).unwrap();
+        tools.compare(step, "", "", false, false);
+        tools.unchanged(step, &key);
+    }
+}
+
+#[test]
+fn changed_story_input_fails_with_a_matching_legacy_key() {
+    let tools = Runners::new(&[]);
+    let root = tools.repo.path();
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/e2e.sh"),
+        root.join("scripts/e2e.sh"),
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("tests/e2e")).unwrap();
+    fs::write(
+        root.join("tests/e2e/us-01-sample.sh"),
+        "echo run >> \"$FAKE_GATE_LOG\"\ntest ! -s \"$FAKE_GATE_FAILURE\"\n",
+    )
+    .unwrap();
+    let marker = tools.outside.path().join("fail");
+    let calls = tools.outside.path().join("calls");
+    let run = |native| {
+        tools
+            .command(native)
+            .env("CHECK_STEPS", "e2e")
+            .env("E2E_JOBS", "1")
+            .output()
+            .unwrap()
+    };
+    for native in [false, true] {
+        fs::write(&marker, "").unwrap();
+        fs::write(&calls, "").unwrap();
+        let first = run(native);
+        assert!(first.status.success(), "{first:?}");
+        let key = tools.seed("e2e");
+        fs::write(&marker, "broken").unwrap();
+        let bad = run(native);
+        assert!(!bad.status.success());
+        assert!(String::from_utf8(bad.stderr)
+            .unwrap()
+            .contains("step 'e2e' failed"));
+        assert_eq!(fs::read_to_string(&calls).unwrap(), "run\nrun\n");
+        tools.unchanged("e2e", &key);
+    }
+}
+
+#[test]
+fn type_checks_do_not_mask_each_other() {
+    let tools = Runners::new(&["package.json", "pyproject.toml"]);
+    let js = "npm run --if-present typecheck";
+    let probe = "uv run --quiet pyright --version";
+    let py = "uv run pyright";
+    let both = format!("{js}\n{probe}\n{py}\n");
+    assert_eq!(tools.compare("types", "", "", false, true), both);
+    assert!(!tools.cache(true, "types").exists());
+    let key = tools.seed("types");
+    for fresh in [false, true] {
+        assert_eq!(tools.compare("types", "", py, fresh, false), both);
+        assert_eq!(
+            tools.compare("types", "", js, fresh, false),
+            format!("{js}\n")
+        );
+        assert_eq!(
+            tools.compare("types", "", probe, fresh, true),
+            format!("{js}\n{probe}\n")
+        );
+    }
+    tools.unchanged("types", &key);
+    let js_only = Runners::new(&["package.json", "pnpm-lock.yaml"]);
+    assert_eq!(
+        js_only.compare("types", "", "", false, true),
+        "pnpm run --if-present typecheck\n"
+    );
+}
+
+#[test]
+fn staged_inventory_and_rust_groups_run_again() {
+    let tools = Runners::new(&[]);
+    tools.compare("rust-inventory", "", "", false, true);
+    fs::write(tools.repo.path().join("unassigned.rs"), "// synthetic").unwrap();
+    git(tools.repo.path(), &["add", "unassigned.rs"]);
+    tools.compare("rust-inventory", "", "", false, false);
+    for group in ["xtask", "new-user", "workspace-rest", "xtask-new-user"] {
+        let trace = tools.compare("rust-test", group, "", false, true);
+        assert!(trace.contains("cargo test"));
+        let first = trace.lines().next().unwrap();
+        assert_eq!(
+            tools.compare("rust-test", group, first, false, false),
+            format!("{first}\n")
+        );
+    }
+    tools.compare("rust-test", "unknown", "", false, false);
+}
+
+#[test]
+fn no_shell_dispatcher_or_reused_story_pass() {
+    let dir = fixture();
+    let root = dir.path();
+    fs::remove_file(root.join("scripts/e2e.sh")).unwrap();
+    fs::create_dir_all(root.join("tests/e2e")).unwrap();
+    fs::write(
+        root.join("tests/e2e/us-01-example.sh"),
+        "test -z \"$CHECK_STEPS$RUST_TEST_GROUP\" || exit 44\necho run >> .metrics/runs\n",
+    )
+    .unwrap();
+    let run = || invoke(root, true, "e2e", &[], "");
+    for _ in 0..2 {
+        let (out, rows) = run();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].get("cached").is_none());
+    }
+    assert_eq!(
+        fs::read_to_string(root.join(".metrics/runs")).unwrap(),
+        "run\nrun\n"
+    );
+}
+
+#[test]
+fn native_policy_check_rejects_io_and_invalidates_a_cached_pass() {
+    let dir = fixture();
+    let root = dir.path();
+    let policy = root.join("crates/policy");
+    fs::create_dir_all(policy.join("src")).unwrap();
+    fs::write(policy.join("Cargo.toml"), "[dependencies]\n").unwrap();
+    let src = policy.join("src/lib.rs");
+    fs::write(&src, "// std::fs\n").unwrap();
+    let run = || invoke(root, true, "rust-policy-io,web-unit", &["fast"], "");
+    let (first, rows) = run();
+    assert!(first.status.success(), "{first:?}");
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["name"], "rust-policy-io");
+    assert_eq!(run().1[0]["cached"], true);
+    fs::write(src, "use std::fs;\n").unwrap();
+    let (bad, rows) = run();
+    assert!(!bad.status.success());
+    assert!(String::from_utf8(bad.stdout)
+        .unwrap()
+        .contains("policy/src/lib.rs:1: std::fs"));
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["ok"], false);
+}
+
 #[test]
 fn selected_steps_cache_and_invalidation() {
     let dir = fixture();
@@ -215,4 +543,32 @@ fn replay_detects_a_dropped_clean_edit() {
     );
     git(root, &["update-ref", "refs/heads/topic", &dropped]);
     compare(root, "merges", &["fast"], "", false);
+}
+
+#[test]
+fn anchor_and_learning_steps_use_the_working_tree_without_uv() {
+    let dir = fixture();
+    let root = dir.path();
+    fs::create_dir_all(root.join("docs/plans")).unwrap();
+    let table = root
+        .join("docs/plans")
+        .join("2026-11-04-rust-activation-fixture.tsv");
+    fs::write(&table, "activation-manifest-v2\trev\tpartial\n").unwrap();
+    let run = || invoke(root, true, "activation-anchors,learnings", &["fast"], "");
+    let (first, events) = run();
+    assert!(first.status.success(), "{first:?}");
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0]["name"], "activation-anchors");
+    assert_eq!(events[1]["name"], "learnings");
+    assert!(run().1.iter().all(|row| row["cached"] == true));
+    fs::create_dir(root.join("docs/learnings")).unwrap();
+    fs::write(root.join("docs/learnings").join("bad.md"), "bad").unwrap();
+    let (bad, events) = run();
+    assert!(!bad.status.success());
+    assert_eq!(events[1]["ok"], false);
+    fs::write(table, "old header").unwrap();
+    let (stale, events) = run();
+    assert!(!stale.status.success());
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["ok"], false);
 }
