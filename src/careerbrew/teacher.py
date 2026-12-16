@@ -63,6 +63,15 @@ def _drafts_path() -> Path:
     return paths.sub("teach", "drafts.json")
 
 
+def _explanations_path() -> Path:
+    return paths.sub("teach", "explanations.jsonl")
+
+
+def explanations() -> list[dict[str, Any]]:
+    """The lessons the owner explained back in their own words, oldest first (encrypted at rest; issue #858)."""
+    return store.read_jsonl(_explanations_path())
+
+
 def save_draft(exercise_id: str, code: str) -> None:
     """Keep typed exercise code on disk (encrypted at rest), so a restart or reload does not lose it."""
     if not exercise_id or len(code) > 100_000:
@@ -262,7 +271,10 @@ def complete(step: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
     elif kind == "lesson":
         if result.get("confirmed"):
             s["confirmed_patterns"] = sorted({*s.get("confirmed_patterns", []), step["pattern"]})
-            message, outcome = "Confirmed. Now try it on a real problem.", "confirmed"
+            text = " ".join(str(result.get("explanation") or "").split())[:4000]
+            if text:  # the "explain it back" answer is kept, so a judge or the owner can check it later (issue #858)
+                store.append_jsonl(_explanations_path(), [{"at": calendar.now_utc().isoformat(timespec="seconds"), "pattern": step["pattern"], "text": text}])
+            message, outcome = "Confirmed." + (" Your explanation is saved." if text else "") + " Now try it on a real problem.", "confirmed"
         else:
             mistakes.record(f"lesson:{step['pattern']}", step["pattern"], "concept", "not yet confident after the lesson")
             message, outcome = "That is fine. Read it once more, then explain it in your own words; it will come back tomorrow.", "not-yet"

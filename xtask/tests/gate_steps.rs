@@ -27,15 +27,28 @@ fn git(root: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap().trim().into()
 }
 
+fn executable(path: &Path, body: &str) {
+    fs::write(path, body).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
 fn fixture() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     git(root, &["init", "-q", "-b", "main"]);
-    for d in ["scripts", "bin", "web/node_modules"] {
+    for d in [
+        "scripts",
+        "bin",
+        "web/node_modules",
+        "docs",
+        ".metrics/data",
+    ] {
         fs::create_dir_all(root.join(d)).unwrap();
     }
     fs::write(root.join(".gitignore"), ".metrics/\n").unwrap();
-    for name in ["check.sh", "input-key.sh"] {
+    fs::write(root.join("docs/README.md"), "(user-stories.md)\n").unwrap();
+    fs::write(root.join("docs/user-stories.md"), "").unwrap();
+    for name in ["check.sh", "input-key.sh", "check-docs.sh"] {
         fs::copy(
             Path::new(env!("CARGO_MANIFEST_DIR"))
                 .parent()
@@ -49,14 +62,19 @@ fn fixture() -> tempfile::TempDir {
     for file in ["Cargo.toml", "web/package.json", "notice file"] {
         fs::write(root.join(file), "base\n").unwrap();
     }
-    for cmd in [
-        "scripts/check-docs.sh",
-        "scripts/leak-check.sh",
-        "scripts/e2e.sh",
-        "bin/cargo",
-        "bin/npm",
-        "bin/gitleaks",
-    ] {
+    // Exercise the Python reference against the fixture, never the build checkout.
+    executable(
+        &root.join("scripts/leak-check.sh"),
+        r#"#!/bin/sh
+exec "$REFERENCE_PYTHON" -c '
+import os,sys
+from argparse import Namespace
+from careerbrew.cli import cmd_privacy_scan
+sys.exit(cmd_privacy_scan(Namespace(repo=os.getcwd(),files=[],show=False,staged=False)))
+'
+"#,
+    );
+    for cmd in ["scripts/e2e.sh", "bin/cargo", "bin/npm", "bin/gitleaks"] {
         let path = root.join(cmd);
         fs::write(&path,format!("#!/bin/sh\n[ -z \"$CHECK_STEPS$RUST_TEST_GROUP\" ] || exit 9\necho '{cmd}' \"$@\"\n[ \"$FAIL_CMD\" != '{cmd}' ]\n")).unwrap();
         fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
@@ -109,6 +127,15 @@ fn invoke(
         .env("CAREERBREW_NATIVE_TOOLS", "0")
         .env("CHECK_STEPS", steps)
         .env("FAIL_CMD", fail)
+        .env(
+            "REFERENCE_PYTHON",
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../.venv/bin/python"),
+        )
+        .env("HOME", root)
+        .env("CAREERBREW_HOME", root.join(".metrics/data"))
+        .env("CAREERBREW_KEY_FILE", root.join(".metrics/key"))
+        .env("CAREERBREW_ENCRYPT", "off")
+        .env("CAREERBREW_EVENTS", "off")
         .env("RUST_TEST_GROUP", "workspace-rest")
         .output()
         .unwrap();
@@ -503,13 +530,13 @@ fn step_inputs_and_fail_fast() {
         true,
     );
     compare(root, "docs,e2e,typo", &["fast"], "", false);
-    let rows = compare(
-        root,
-        "leaks,web-unit",
-        &["fast"],
-        "scripts/leak-check.sh",
-        false,
-    );
+    fs::write(root.join("notice file"), "qxzprivatefixture").unwrap();
+    fs::write(
+        root.join(".metrics/data/sensitive-terms.txt"),
+        "qxzprivatefixture",
+    )
+    .unwrap();
+    let rows = compare(root, "leaks,web-unit", &["fast"], "", false);
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["ok"], false);
     assert!(!invoke(root, true, "", &["fast"], "").0.status.success());
@@ -571,4 +598,176 @@ fn anchor_and_learning_steps_use_the_working_tree_without_uv() {
     assert!(!stale.status.success());
     assert_eq!(events.len(), 1);
     assert_eq!(events[0]["ok"], false);
+}
+
+#[test]
+fn changing_terms_or_docs_cannot_keep_a_pass() {
+    let dir = fixture();
+    let root = dir.path();
+    fs::write(root.join("notice file"), "qxzprivatefixture").unwrap();
+    let steps = "docs,leaks,web-unit";
+    compare(root, steps, &["fast"], "", true);
+    let terms = root.join(".metrics/data/sensitive-terms.txt");
+    fs::write(&terms, "qxzprivatefixture").unwrap();
+    let rows = compare(root, steps, &["fast"], "", false);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["cached"], true);
+    assert_eq!(rows[1]["name"], "leaks");
+    assert_eq!(rows[1]["ok"], false);
+    fs::write(&terms, "").unwrap();
+    fs::write(root.join("docs").join("orphan.md"), "").unwrap();
+    let rows = compare(root, steps, &["fast"], "", false);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["name"], "docs");
+    assert_eq!(rows[0]["ok"], false);
+}
+
+#[test]
+fn docs_and_leaks_work_without_wrappers_and_refuse_missing_keys() {
+    let r = Runners::new(&[]);
+    let root = r.repo.path();
+    for name in ["check-docs.sh", "leak-check.sh"] {
+        fs::remove_file(root.join("scripts").join(name)).unwrap();
+    }
+    let run = |mode: &str, folder: &str| {
+        r.command(true)
+            .current_dir(root.join(folder))
+            .env("CHECK_STEPS", "docs,leaks")
+            .env("CAREERBREW_HOME", root.join(".metrics/data"))
+            .env("CAREERBREW_ENCRYPT", mode)
+            .env("CAREERBREW_KEY_FILE", root.join(".metrics/key"))
+            .env("HOME", root)
+            .arg("fast")
+            .output()
+            .unwrap()
+    };
+    let ok = run("off", "");
+    assert!(ok.status.success(), "{ok:?}");
+    assert!(String::from_utf8(ok.stdout)
+        .unwrap()
+        .contains("0 finding(s)"));
+    let bad = run("on", "");
+    assert!(!bad.status.success());
+    assert!(String::from_utf8(bad.stderr)
+        .unwrap()
+        .contains("cannot read configured terms"));
+    assert!(!root.join(".metrics/key").exists());
+    assert!(!run("off", "docs").status.success());
+}
+
+#[test]
+fn evals_require_fresh_build_artifacts_and_recheck_external_state() {
+    let r = Runners::new(&[]);
+    let bin = r.outside.path();
+    let cargo = bin.join("cargo");
+    fs::remove_file(&cargo).unwrap();
+    executable(
+        &cargo,
+        r#"#!/bin/sh
+set -eu
+[ -z "${CHECK_STEPS-}${RUST_TEST_GROUP-}" ]
+[ "$*" = "build --locked --quiet --message-format=json-render-diagnostics -p careerbrew-cli -p careerbrew-voice --bin eval-cases --bin careerbrew-native" ]
+cat "$ARTIFACTS"
+[ "$MODE" != build ]
+"#,
+    );
+    let runner = bin.join("eval cases");
+    let cli = bin.join("native");
+    executable(
+        &runner,
+        r#"#!/bin/sh
+set -eu
+[ -z "${CHECK_STEPS-}${RUST_TEST_GROUP-}" ]
+[ "$1" = --cli ]
+[ "$2" = "$EXPECTED_CLI" ]
+echo called >>"$CALLS"
+"$2"
+"#,
+    );
+    executable(&cli, "#!/bin/sh\n[ \"$MODE\" != case ]\n");
+    let artifact = |name: &str, path: &Path| {
+        serde_json::json!({"reason":"compiler-artifact","target":{"kind":["bin"],"name":name},"executable":path}).to_string()
+    };
+    let first = artifact("eval-cases", &runner);
+    let complete = format!(
+        "{{\"reason\":\"build-script-executed\"}}\n{first}\n{}\n",
+        artifact("careerbrew-native", &cli)
+    );
+    let calls = bin.join("eval-calls");
+    let run = |mode: &str, artifacts: &str, enabled: &str| {
+        fs::write(bin.join("artifacts"), artifacts).unwrap();
+        fs::write(&calls, "").unwrap();
+        let out = r
+            .command(true)
+            .env("CHECK_STEPS", "native-evals")
+            .env("CHECK_EVALS", enabled)
+            .env("RUST_TEST_GROUP", "xtask")
+            .env("MODE", mode)
+            .env("ARTIFACTS", bin.join("artifacts"))
+            .env("CALLS", &calls)
+            .env("EXPECTED_CLI", &cli)
+            .arg("fast")
+            .output()
+            .unwrap();
+        (out, fs::read_to_string(&calls).unwrap())
+    };
+    fs::remove_dir(r.repo.path().join("web/node_modules")).unwrap();
+    let key = r.seed("native-evals");
+    let (ok, log) = run("clean", &complete, "1");
+    assert!(ok.status.success(), "{ok:?}");
+    assert_eq!(log, "called\n");
+    let (bad, log) = run("case", &complete, "1");
+    assert!(!bad.status.success());
+    assert_eq!(log, "called\n");
+    for (mode, artifacts, enabled) in [
+        ("build", complete.as_str(), "1"),
+        ("clean", &first, "1"),
+        ("clean", "invalid", "1"),
+        ("clean", &format!("{complete}{first}"), "1"),
+        ("clean", &complete, "0"),
+    ] {
+        let (out, log) = run(mode, artifacts, enabled);
+        assert!(!out.status.success(), "{out:?}");
+        assert!(log.is_empty());
+    }
+    r.unchanged("native-evals", &key);
+}
+
+#[test]
+fn ordinary_evals_use_the_reference_and_never_reuse_external_labels() {
+    let r = Runners::new(&[]);
+    let script = r.repo.path().join("evals/run.sh");
+    fs::create_dir(script.parent().unwrap()).unwrap();
+    let run = || {
+        r.command(true)
+            .env("CHECK_STEPS", "evals")
+            .env("CHECK_EVALS", "1")
+            .arg("fast")
+            .output()
+            .unwrap()
+    };
+    let absent = run();
+    assert!(!absent.status.success());
+    assert!(String::from_utf8(absent.stderr)
+        .unwrap()
+        .contains("evals/run.sh is missing"));
+    executable(
+        &script,
+        r#"#!/bin/sh
+set -eu
+[ -z "${CHECK_STEPS-}${RUST_TEST_GROUP-}" ]
+echo reference
+[ ! -s "$FAKE_GATE_FAILURE" ]
+"#,
+    );
+    let key = r.seed("evals");
+    let first = run();
+    assert!(first.status.success(), "{first:?}");
+    assert!(first.stdout.starts_with(b"reference\n"));
+    fs::write(r.outside.path().join("fail"), "new labels").unwrap();
+    let second = run();
+    assert!(!second.status.success());
+    assert!(second.stdout.starts_with(b"reference\n"));
+    assert!(!r.outside.path().join("calls").exists());
+    r.unchanged("evals", &key);
 }

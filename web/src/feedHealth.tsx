@@ -1,5 +1,6 @@
 // Health belongs to this mounted browser view. The server owns acquisition age.
 import type { FeedHealth, ResultRow, SourceHealthStatus } from "./api";
+import { withCode } from "./text";
 
 const messages: Record<SourceHealthStatus, string> = {
   healthy: "Work sources are current.", missing: "Work sources are not set up.",
@@ -19,17 +20,34 @@ function RepairRequest({ status }: { status: SourceHealthStatus }) {
   return <p>Recent work may be missing from Today and Standup. Ask Claude: “{request}”</p>;
 }
 
-export function FeedHealthNotice({ data }: { data: FeedHealth | null }) {
+export function FeedHealthNotice({ data, loading = false, error = null, onRetry }: { data: FeedHealth | null; loading?: boolean; error?: string | null; onRetry?: () => void }) {
+  const valid = data && data.version === 1 ? data : null;
+  if (!valid && loading) {
+    return <section className="callout feed-health" aria-label="Work source health" aria-busy="true"><p aria-live="polite"><strong>Checking work source freshness…</strong></p></section>;
+  }
+  // A failed health read is not an unknown source state: name the read error and its fix, never a source repair.
+  if (!valid && error && !loading) {
+    return <section className="callout callout-error feed-health" aria-label="Work source health">
+      <div className="block-error" role="alert">
+        <p>Could not check work source health: {withCode(error)}</p>
+        {onRetry && <button type="button" onClick={onRetry}>Retry</button>}
+      </div>
+    </section>;
+  }
   // A missing/invalid response must not look like a successful source check.
-  if (!data || data.version !== 1) return <section className="callout callout-warn feed-health" aria-label="Work source health"><p><strong>Work source freshness is unknown.</strong></p><RepairRequest status="unknown" /></section>;
-  const warning = data.status !== "healthy" || data.reason === "optional-gap";
+  if (!valid) return <section className="callout callout-warn feed-health" aria-label="Work source health"><p><strong>Work source freshness is unknown.</strong></p><RepairRequest status="unknown" /></section>;
+  const warning = valid.status !== "healthy" || valid.reason === "optional-gap";
   return <section className={`${warning ? "callout callout-warn" : "callout"} feed-health`} aria-label="Work source health">
-    <p><strong>{messages[data.status]}</strong>{data.mode === "direct" && <> Direct batch coverage: {data.healthy} of {data.required} required sources. Adapters {data.running ? "running" : "stopped"}.</>}</p>
-    {data.reason === "optional-gap" && <p>An optional source needs attention.</p>}
-    {warning && data.sources.length > 0 && <ul>{data.sources.slice(0, 4).map((source) => <li key={source.name}>{source.name}: {source.health}; acquired {age(source.age_seconds)}.</li>)}</ul>}
-    {warning && data.sources.length > 4 && <p>{data.sources.length - 4} more sources are included in this check.</p>}
-    {warning && <RepairRequest status={data.status} />}
-    {data.row_review.status !== "current" && <p>Row facts {data.row_review.status === "due" ? `were supplied ${age(data.row_review.age_seconds)}; review is due` : "have an unknown review time"}. Ask Claude to check the saved row facts before updating them. New activity does not review them.</p>}
+    {error && !loading && <div className="block-error" role="alert">
+      <p>Could not refresh work source health: {withCode(error)}</p>
+      {onRetry && <button type="button" onClick={onRetry}>Retry</button>}
+    </div>}
+    <p><strong>{messages[valid.status]}</strong>{valid.mode === "direct" && <> Direct batch coverage: {valid.healthy} of {valid.required} required sources. Adapters {valid.running ? "running" : "stopped"}.</>}</p>
+    {valid.reason === "optional-gap" && <p>An optional source needs attention.</p>}
+    {warning && valid.sources.length > 0 && <ul>{valid.sources.slice(0, 4).map((source) => <li key={source.name}>{source.name}: {source.health}; acquired {age(source.age_seconds)}.</li>)}</ul>}
+    {warning && valid.sources.length > 4 && <p>{valid.sources.length - 4} more sources are included in this check.</p>}
+    {warning && <RepairRequest status={valid.status} />}
+    {valid.row_review.status !== "current" && <p>Row facts {valid.row_review.status === "due" ? `were supplied ${age(valid.row_review.age_seconds)}; review is due` : "have an unknown review time"}. Ask Claude to check the saved row facts before updating them. New activity does not review them.</p>}
   </section>;
 }
 

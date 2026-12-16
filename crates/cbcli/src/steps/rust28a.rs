@@ -20,10 +20,10 @@
 //! checkout's Python with `CAREERBREW_NATIVE=off`, so the watcher and the
 //! checkup steps print live, to the same terminal, with the
 //! same exit code. The console script starts these routes with inherited
-//! streams (`cli.NATIVE_HANDOFF`). A missing Python refuses (exit 64).
+//! streams (`console.NATIVE_HANDOFF`). A missing Python refuses (exit 64).
 //!
 //! `serve` hands over the same way, but the console script `exec`s this
-//! binary in place (`cli.NATIVE_EXEC`), so the pid that
+//! binary in place (`console.NATIVE_EXEC`), so the pid that
 //! `server.start_background` records stays the pid that listens.
 use super::Ctx;
 use crate::args::Parsed;
