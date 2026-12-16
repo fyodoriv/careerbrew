@@ -3348,6 +3348,23 @@ records. This does not retire Python or change the route list.
   and the oracle went with them. The native CLI routes in
   `crates/cbcli/src/steps/rust19.rs` stay. Still to port: strategy, interview
   loops, the prep checklist and runs, research and the CLI handlers.
+
+**Cached pay bands and career-ops commands (#302)**
+
+- **Hypothesis**: Native cached pay bands and career-ops checks preserve the job-search guard, command output and checkout boundaries.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust19ops` against Python at 1c3718c4439ca235220f204453b908fc38e5e3c6 with synthetic checkouts, fake tools, fixed time and strict output, exit, file and event comparisons. Exercise a corporate home, a missing checkout, an installed mode, a skipped script, a pin mismatch and a cached band.
+- **Success**: 6/6 actions serve the registered cases with 100% agreement, zero unexpected network calls or writes. Hosted CPU p95 and peak RSS each at most 1.10 times Python before final activation.
+- **Pivot**: Leave any case with one mismatch or either ratio above 1.10 on Python.
+- **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
+
+Native `jobs levels` reads saved bands. Native `ops coverage` compares
+the pinned files, `ops status` checks an unconfigured scan, and `ops mode`
+resolves individual prompts. The native checks for `ops run` and
+`ops install` reject unknown or skipped scripts, missing dependencies or
+a mismatched checkout as applicable. Python still runs npm and fetches
+code. An npm exit of 64 must never trigger a second execution. Live pay
+lookups, language prompt sets and scan history also stay on Python.
+
 - **Chosen jobs (2026-12-14, issue 293):** `jobs.choose` and `jobs.unchoose`
   run native (`jobs_choose` and `jobs_unchoose` in
   `crates/cbcli/src/steps/rust19.rs`). They write the same
@@ -3389,14 +3406,6 @@ records. This does not retire Python or change the route list.
     Keep the route on Python at two or more mismatches.
   - **Anchor**: [Python strategy at the baseline](../src/careerbrew/jobs/strategy.py#L244),
     2026. Munafò et al. (2017), doi:10.1038/s41562-016-0021.
-
-#### Cached pay bands and career-ops commands (#302)
-
-- **Hypothesis**: Native cached pay bands and career-ops checks preserve the job-search guard, command output and checkout boundaries.
-- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust19ops` against Python at 1c3718c4439ca235220f204453b908fc38e5e3c6 with synthetic checkouts, fake tools, fixed time and strict output, exit, file and event comparisons. Exercise a corporate home, a missing checkout, an installed mode, a skipped script, a pin mismatch and a cached band.
-- **Success**: 6/6 actions serve the registered cases with 100% agreement, zero unexpected network calls or writes. Hosted CPU p95 and peak RSS each at most 1.10 times Python before final activation.
-- **Pivot**: Leave any case with one mismatch or either ratio above 1.10 on Python.
-- **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
 
 ### rust-20: Port flashcards, FSRS and Notion import
 
