@@ -411,6 +411,9 @@ __pycache__/
 
 !/xtask/src/observer_probe/transport.rs
 !/xtask/tests/observer_transport.rs
+!/xtask/src/bin/repo-checkup.rs
+!/xtask/src/bin/watch-upstream.rs
+!/xtask/tests/repo_monitor.rs
 !/xtask/tests/fixtures/linux-observer/export.py
 
 !/xtask/tests/fixtures/linux-observer-replay-v7/

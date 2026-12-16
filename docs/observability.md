@@ -256,6 +256,9 @@ their recorded run and are not qualified as fresh by this rule.
 
 ### Native repository monitoring (#303)
 
+- From the repository root, `cargo run -p careerbrew-xtask --bin repo-checkup` runs the eleven checkup sections. It checks hosted CI and refuses `CHECKUP_LOCAL_GATE=1`. Existing tools still provide health and repository reports. Python still handles run history, telemetry status and run pages. The checkup records its result in the same machine state file.
+- `cargo run -p careerbrew-xtask --bin watch-upstream -- OWNER/REPO` polls GitHub with `gh`. It reports changes after the first snapshot. Set `--interval` and `--timeout` in seconds. They default to 60 and 1800. A rate limit keeps the last complete snapshot and delays the next read by at least five minutes.
+
 - **Hypothesis**: Rust can report the same upstream changes and checkup verdicts without starting a local gate or reading real user data. The metric is agreement with the current scripts.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test repo_monitor --bin watch-upstream` on synthetic paginated responses, a virtual deadline and scratch checkouts with stub commands comparing text, page handoff and exit codes.
 - **Success**: 100% agreement and 0 lost negative controls.
