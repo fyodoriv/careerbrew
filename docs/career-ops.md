@@ -393,8 +393,10 @@ uv run careerbrew ops run liveness --no-fallback --no-record --file <data root>/
 ## Keep it integrated
 
 - `.github/workflows/career-ops-drift.yml` runs every Monday. It reads the
-  newest career-ops release, runs `careerbrew ops coverage --checkout <clone>`,
-  and files one `tasks.md` issue when the release adds or drops a feature.
+  latest release tag. If it matches the manifest tag, the job checks the exact
+  commit that `careerbrew ops install` fetches. Otherwise it checks the new tag.
+  It runs `careerbrew ops coverage --checkout <clone>` and files one `tasks.md`
+  issue when the selected revision adds or drops a feature.
 - Moving the pin is a normal PR:
   1. `git clone --depth 1 --branch <tag> https://github.com/career-ops-hq/career-ops.git <dir>`
   2. `uv run careerbrew ops coverage --checkout <dir> --write-lock`
