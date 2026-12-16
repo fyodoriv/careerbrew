@@ -3348,6 +3348,33 @@ records. This does not retire Python or change the route list.
   and the oracle went with them. The native CLI routes in
   `crates/cbcli/src/steps/rust19.rs` stay. Still to port: strategy, interview
   loops, the prep checklist and runs, research and the CLI handlers.
+
+**Cached pay bands and career-ops commands (#302)**
+
+- **Hypothesis**: Native cached pay bands and career-ops checks preserve the job-search guard, command output and checkout boundaries.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust19ops` against Python at 1c3718c4439ca235220f204453b908fc38e5e3c6 with synthetic checkouts, fake tools, fixed time and strict output, exit, file and event comparisons. Exercise a corporate home, a missing checkout, an installed mode, a skipped script, a pin mismatch and a cached band.
+- **Success**: 6/6 actions serve the registered cases with 100% agreement, zero unexpected network calls or writes. Hosted CPU p95 and peak RSS each at most 1.10 times Python before final activation.
+- **Pivot**: Leave any case with one mismatch or either ratio above 1.10 on Python.
+- **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
+
+**Installing the pinned dependencies (#302)**
+
+- **Hypothesis**: A pinned checkout can install dependencies once, even when npm returns the native fallback code.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust19ops route302` with synthetic pinned checkouts and fake git, node and npm. Compare the launch count, child environment, output, exit, events and file state with Python at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a.
+- **Success**: 100% agreement on success and failure with one invocation per install and zero network calls in the fixture. Keep the same 1.10 resource limits.
+- **Pivot**: Any replay, file mismatch, changed exit status or resource ratio above 1.10 blocks rollout.
+- **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
+
+Native `jobs levels` reads saved bands. Native `ops coverage` compares
+the pinned files, `ops status` checks an unconfigured scan, and `ops mode`
+resolves individual prompts. Native `ops install` checks the tools and
+the checkout pin before installing dependencies. An npm failure becomes
+a CLI error, even for exit 64. Python still fetches missing checkouts.
+Native `ops run` rejects unknown or skipped scripts and missing installs.
+Python runs accepted scripts because they return the raw exit code and
+64 could trigger a second run. Live pay lookups, language prompt sets
+and scan history also stay on Python.
+
 - **Chosen jobs (2026-12-14, issue 293):** `jobs.choose` and `jobs.unchoose`
   run native (`jobs_choose` and `jobs_unchoose` in
   `crates/cbcli/src/steps/rust19.rs`). They write the same

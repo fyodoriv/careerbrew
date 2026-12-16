@@ -23,7 +23,7 @@ checkup native
 jobs.choose native
 jobs.unchoose native
 jobs.interview-gaps native
-jobs.levels python
+jobs.levels native
 jobs.strategy native
 jobs.log native
 jobs.search-start native
@@ -263,11 +263,11 @@ indie.end native
 career.gain.add native
 career.gain.judge native
 career.gains native
-ops.install python
-ops.status python
-ops.coverage python
-ops.run python
-ops.mode python
+ops.install native
+ops.status native
+ops.coverage native
+ops.run native
+ops.mode native
 peer.export python
 peer.import python
 peer.status native

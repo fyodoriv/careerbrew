@@ -103,6 +103,7 @@ interview-patterns
 jobs.choose
 jobs.hours
 jobs.interview-gaps
+jobs.levels
 jobs.log
 jobs.metric
 jobs.plan
@@ -144,6 +145,11 @@ notify.list
 notify.open
 notify.status
 open
+ops.coverage
+ops.install
+ops.mode
+ops.run
+ops.status
 pair.init
 pair.join
 peer.experiment
