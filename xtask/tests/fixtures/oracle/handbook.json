@@ -1,0 +1,132 @@
+{
+  "coverage_controls#0": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml: missing (fix: write it)\nFAIL  knowledge/research/tech-interview-handbook-manifest.json: missing (fix: run scripts/gen-handbook-manifest.py)\ncheck-handbook-coverage: 0 manifest items, 0 entries, 0 included (0 covered, 0 partial, 0 gap), 2 problem(s)\n"
+  },
+  "coverage_controls#1": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "check-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 1 partial, 0 gap), 0 problem(s)\n"
+  },
+  "coverage_controls#10": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: an included item needs >= 1 consumer skill\ncheck-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 1 partial, 0 gap), 1 problem(s)\n"
+  },
+  "coverage_controls#11": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: public cards need a deck in knowledge/cards/ (got None)\ncheck-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 1 partial, 0 gap), 1 problem(s)\n"
+  },
+  "coverage_controls#12": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: cards must be one of ['none', 'private', 'public']\ncheck-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 1 partial, 0 gap), 1 problem(s)\n"
+  },
+  "coverage_controls#13": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: partial needs evidence (a repo path and a regex that matches there)\ncheck-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 1 partial, 0 gap), 1 problem(s)\n"
+  },
+  "coverage_controls#14": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml other: not in the manifest (fix: use a manifest id, or regenerate the manifest)\nFAIL  knowledge/research/tech-interview-handbook-coverage.yaml: manifest item item has no entry (fix: add it with a decision and a reason)\ncheck-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 1 partial, 0 gap), 2 problem(s)\n"
+  },
+  "coverage_controls#15": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: url is not the manifest's site_url or github_url\nFAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: access public but the manifest says unlisted\nFAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: reason is over 160 characters (fix: summarize in your own words; never paste handbook text)\ncheck-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 1 partial, 0 gap), 3 problem(s)\n"
+  },
+  "coverage_controls#16": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: unknown consumer skill 'unknown' (fix: name a folder in skills/)\nFAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: private cards take no public deck (private answers stay in private/)\nFAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: a gap has no evidence (fix: mark it partial, or drop the evidence)\ncheck-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 0 partial, 1 gap), 3 problem(s)\n"
+  },
+  "coverage_controls#17": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: an included item needs >= 1 consumer skill\ncheck-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 1 partial, 0 gap), 1 problem(s)\n"
+  },
+  "coverage_controls#18": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: public cards need a deck in knowledge/cards/ (got 'no-such-deck')\ncheck-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 1 partial, 0 gap), 1 problem(s)\n"
+  },
+  "coverage_controls#19": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: private cards take no public deck (private answers stay in private/)\ncheck-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 1 partial, 0 gap), 1 problem(s)\n"
+  },
+  "coverage_controls#2": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "partial  item  url\ncheck-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 1 partial, 0 gap), 0 problem(s)\n"
+  },
+  "coverage_controls#20": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: evidence 'knowledge/cards' has no line matching '['\nFAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: evidence 'knowledge/cards' has no line matching 'missing'\nFAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: evidence 'private' has no line matching 'criterion'\nFAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: evidence '../' has no line matching 'criterion'\ncheck-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 1 partial, 0 gap), 4 problem(s)\n"
+  },
+  "coverage_controls#21": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: trivial evidence pattern '.' (fix: match a specific criterion in 'knowledge/cards')\nFAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: trivial evidence pattern '.*' (fix: match a specific criterion in 'knowledge/cards')\nFAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: trivial evidence pattern '\\\\S' (fix: match a specific criterion in 'knowledge/cards')\ncheck-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 1 partial, 0 gap), 3 problem(s)\n"
+  },
+  "coverage_controls#22": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml: source.revision must be a full commit id\nFAIL  knowledge/research/tech-interview-handbook-coverage.yaml: revision bad differs from the manifest's aaaaaaaaaaaa (fix: regenerate the manifest at the coverage revision, or update the coverage file)\nFAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: listed 2 times (fix: keep one entry)\nFAIL  knowledge/research/tech-interview-handbook-coverage.yaml: follow_up_task must name the import task id (fix: add the task)\nFAIL  knowledge/research/tech-interview-handbook-coverage.yaml: follow_up_issue must be the import task's issue number (fix: gh issue create, then write its number)\ncheck-handbook-coverage: 1 manifest items, 2 entries, 2 included (0 covered, 2 partial, 0 gap), 5 problem(s)\n"
+  },
+  "coverage_controls#3": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml <item 1>: no id\nFAIL  knowledge/research/tech-interview-handbook-coverage.yaml <item 1>: not in the manifest (fix: use a manifest id, or regenerate the manifest)\nFAIL  knowledge/research/tech-interview-handbook-coverage.yaml: manifest item item has no entry (fix: add it with a decision and a reason)\ncheck-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 1 partial, 0 gap), 3 problem(s)\n"
+  },
+  "coverage_controls#4": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: no url\ncheck-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 1 partial, 0 gap), 1 problem(s)\n"
+  },
+  "coverage_controls#5": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: no access\nFAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: access must be one of ['public', 'repo-only', 'unlisted']\ncheck-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 1 partial, 0 gap), 2 problem(s)\n"
+  },
+  "coverage_controls#6": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: no section\ncheck-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 1 partial, 0 gap), 1 problem(s)\n"
+  },
+  "coverage_controls#7": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: no reason\ncheck-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 1 partial, 0 gap), 1 problem(s)\n"
+  },
+  "coverage_controls#8": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: no decision\nFAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: decision must be include or exclude\ncheck-handbook-coverage: 1 manifest items, 1 entries, 0 included (0 covered, 0 partial, 0 gap), 2 problem(s)\n"
+  },
+  "coverage_controls#9": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/research/tech-interview-handbook-coverage.yaml item: coverage must be one of ['covered', 'gap', 'partial']\ncheck-handbook-coverage: 1 manifest items, 1 entries, 1 included (0 covered, 0 partial, 0 gap), 1 problem(s)\n"
+  },
+  "manifest_bytes_and_rejections#0": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "{\n  \"source\": \"https://github.com/yangshun/tech-interview-handbook\",\n  \"revision\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"license\": \"MIT (repository LICENSE at this revision)\",\n  \"scope\": \"every .md and .mdx file in the repository tree at the revision\",\n  \"generated_by\": \"scripts/gen-handbook-manifest.py\",\n  \"count\": 8,\n  \"items\": [\n    {\n      \"id\": \"tih-readme\",\n      \"path\": \"README.md\",\n      \"blob\": \"blob\",\n      \"kind\": \"meta\",\n      \"github_url\": \"https://github.com/yangshun/tech-interview-handbook/blob/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/README.md\",\n      \"site_url\": null,\n      \"in_sidebar\": false\n    },\n    {\n      \"id\": \"tih-apps-website-readme\",\n      \"path\": \"apps/website/README.md\",\n      \"blob\": \"blob\",\n      \"kind\": \"meta\",\n      \"github_url\": \"https://github.com/yangshun/tech-interview-handbook/blob/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/apps/website/README.md\",\n      \"site_url\": null,\n      \"in_sidebar\": false\n    },\n    {\n      \"id\": \"tih-blog-2020-05-28-x\",\n      \"path\": \"apps/website/blog/2020-05-28-x.md\",\n      \"blob\": \"blob\",\n      \"kind\": \"blog\",\n      \"github_url\": \"https://github.com/yangshun/tech-interview-handbook/blob/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/apps/website/blog/2020-05-28-x.md\",\n      \"site_url\": \"https://www.techinterviewhandbook.org/blog/2020/05/28/x/\",\n      \"in_sidebar\": false\n    },\n    {\n      \"id\": \"tih-blog-post\",\n      \"path\": \"apps/website/blog/post.md\",\n      \"blob\": \"blob\",\n      \"kind\": \"blog\",\n      \"github_url\": \"https://github.com/yangshun/tech-interview-handbook/blob/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/apps/website/blog/post.md\",\n      \"site_url\": \"https://www.techinterviewhandbook.org/blog/custom/\",\n      \"in_sidebar\": false\n    },\n    {\n      \"id\": \"tih-folder-ignore\",\n      \"path\": \"apps/website/contents/_folder/ignore.md\",\n      \"blob\": \"blob\",\n      \"kind\": \"partial\",\n      \"github_url\": \"https://github.com/yangshun/tech-interview-handbook/blob/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/apps/website/contents/_folder/ignore.md\",\n      \"site_url\": null,\n      \"in_sidebar\": false\n    },\n    {\n      \"id\": \"tih-folder-page\",\n      \"path\": \"apps/website/contents/folder/page.mdx\",\n      \"blob\": \"blob\",\n      \"kind\": \"guide\",\n      \"github_url\": \"https://github.com/yangshun/tech-interview-handbook/blob/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/apps/website/contents/folder/page.mdx\",\n      \"site_url\": \"https://www.techinterviewhandbook.org/folder/topic/\",\n      \"in_sidebar\": true\n    },\n    {\n      \"id\": \"tih-intro\",\n      \"path\": \"apps/website/contents/intro.md\",\n      \"blob\": \"blob\",\n      \"kind\": \"guide\",\n      \"github_url\": \"https://github.com/yangshun/tech-interview-handbook/blob/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/apps/website/contents/intro.md\",\n      \"site_url\": \"https://www.techinterviewhandbook.org/\",\n      \"in_sidebar\": false\n    },\n    {\n      \"id\": \"tih-experimental-draft\",\n      \"path\": \"apps/website/experimental/draft.md\",\n      \"blob\": \"blob\",\n      \"kind\": \"draft\",\n      \"github_url\": \"https://github.com/yangshun/tech-interview-handbook/blob/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/apps/website/experimental/draft.md\",\n      \"site_url\": null,\n      \"in_sidebar\": false\n    }\n  ]\n}\n"
+  },
+  "manifest_bytes_and_rejections#1": {
+    "code": 1,
+    "stderr": "gen-handbook-manifest: the tree listing is truncated; cannot build a complete manifest\n",
+    "stdout": ""
+  },
+  "manifest_bytes_and_rejections#2": {
+    "code": 1,
+    "stderr": "gen-handbook-manifest: two paths map to one id; change item_id\n",
+    "stdout": ""
+  }
+}

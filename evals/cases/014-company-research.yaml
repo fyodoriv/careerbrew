@@ -4,7 +4,7 @@ skill: careerbrew-company-research
 should: act
 input: "research how Stripe interviews and add it"
 expect:
-  - "Cites official pages for each loop step and runs scripts/check-sources.py before finishing"
+  - "Cites official pages for each loop step and runs cargo xtask check-sources before finishing"
 ---
 id: company-research-refrains-on-promo
 suite: regression

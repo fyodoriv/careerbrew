@@ -1069,4 +1069,10 @@ means a finding. Exit 2 means bad usage or no accessible tables.
 runs both checks in process. The native checker rejects symbolic links in
 table and source paths, traversal outside the source tree and offsets
 outside signed 64-bit range. Unreadable learning files give a short error
-instead of a Python traceback. Hosted jobs still use `scripts/check.sh`.
+instead of a Python traceback. Hosted jobs still use `scripts/check.sh`,
+which now calls `cargo xtask check-activation-anchors`,
+`cargo xtask learnings-table --check`, `cargo xtask check-sources`,
+`cargo xtask handbook` and `cargo xtask check-stories` (issue #452). The
+Python scripts are deleted. The tests compare native output with the
+Python output recorded in `xtask/tests/fixtures/oracle/*.json`
+(`xtask/tests/support/oracle.rs`).

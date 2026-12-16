@@ -433,7 +433,8 @@ fn replaced_cargo_cannot_reuse_success() {
         ("fmt", "rust-fmt"),
         ("clippy", "rust-clippy"),
         ("test", "rust-test"),
-        ("xtask", "rust-inventory"),
+        // The content steps also run `cargo xtask` (#452); fail only the inventory command.
+        ("xtask migration", "rust-inventory"),
     ] {
         for repo in Repo::both(&["Cargo.toml"], RUST) {
             success(repo.fast());
@@ -448,7 +449,10 @@ fn replaced_cargo_cannot_reuse_success() {
                 assert!(!events[name]);
             }
             assert!(events["docs"]);
-            repo.tool("cargo", &format!(r#"test "$1" != {command}"#));
+            repo.tool(
+                "cargo",
+                &format!(r#"case "$*" in "{command}"*) exit 1;; esac"#),
+            );
             failed(repo.fast(), step);
         }
     }
@@ -467,7 +471,7 @@ fn cargo_observes_runtime_and_staged_sources() {
         fs::write(runtime, "bad\n").unwrap();
         failed(repo.fast(), "rust-test");
 
-        repo.tool("cargo", r#"if [ "$1" = xtask ] && git ls-files --error-unmatch unassigned.rs >/dev/null 2>&1; then
+        repo.tool("cargo", r#"if [ "$1 $2" = "xtask migration" ] && git ls-files --error-unmatch unassigned.rs >/dev/null 2>&1; then
   exit 1
 fi"#);
         success(repo.fast());

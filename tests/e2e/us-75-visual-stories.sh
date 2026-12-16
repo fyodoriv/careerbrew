@@ -12,7 +12,8 @@ platform="$(node -p process.platform)"
 [ -z "$(find visual/__screenshots__ -name '*.png' ! -name '*-linux.png' -print -quit)" ] || fail "no picture of another platform is kept (only *-linux.png)"
 
 # The story checker: a story with web views has a visual test and each picture it names at both widths.
-out="$("$ROOT/.venv/bin/python" "$ROOT/scripts/check-stories.py")" || { echo "$out"; fail "every story with web views has its pictures"; }
+check_stories="$(xtask_tool check-stories)"
+out="$(cd "$ROOT" && "$check_stories")" || { echo "$out"; fail "every story with web views has its pictures"; }
 expect "$out" "with web views and pictures, 0 problem(s)" "check-stories counts the stories with pictures"
 
 total="$(pw_total visual -c playwright.visual.config.ts)"

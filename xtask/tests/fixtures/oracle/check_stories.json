@@ -1,0 +1,282 @@
+{
+  "agent_workflows_need_the_host_contract#0": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  US-01: no **Host contract**: dual-host-shared-memory\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 1 problem(s)\n"
+  },
+  "agent_workflows_need_the_host_contract#1": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  commands/new.md: no dual-host/shared-memory host contract\nFAIL  commands/new.md: missing runtime host route (careerbrew where and docs/agent-hosts.md)\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 2 problem(s)\n"
+  },
+  "agent_workflows_need_the_host_contract#10": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  commands/future.md: unmapped host primitive mcp__unmapped_service__do_work\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 1 problem(s)\n"
+  },
+  "agent_workflows_need_the_host_contract#11": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  commands/future.md: unqualified sibling skill start-session\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 1 problem(s)\n"
+  },
+  "agent_workflows_need_the_host_contract#12": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  commands/future.md: unqualified sibling skill start-session\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 1 problem(s)\n"
+  },
+  "agent_workflows_need_the_host_contract#13": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  commands/future.md: unqualified sibling skill start-session\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 1 problem(s)\n"
+  },
+  "agent_workflows_need_the_host_contract#14": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  commands/future.md: unqualified sibling skill start-session\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 1 problem(s)\n"
+  },
+  "agent_workflows_need_the_host_contract#2": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  commands/new.md: missing runtime host route (careerbrew where and docs/agent-hosts.md)\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 1 problem(s)\n"
+  },
+  "agent_workflows_need_the_host_contract#3": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  skills/careerbrew-start-session/SKILL.md: no dual-host/shared-memory host contract\nFAIL  skills/careerbrew-start-session/SKILL.md: missing runtime host route (careerbrew where and docs/agent-hosts.md)\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 2 problem(s)\n"
+  },
+  "agent_workflows_need_the_host_contract#4": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  skills/careerbrew-start-session/SKILL.md: missing runtime host route (careerbrew where and docs/agent-hosts.md)\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 1 problem(s)\n"
+  },
+  "agent_workflows_need_the_host_contract#5": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  commands/x-reserved.md: missing runtime host route (careerbrew where and docs/agent-hosts.md)\nFAIL  commands/x-reserved.md: name is not native-safe; use a short lower-case hyphenated name or extend provenance-aware deployment checks first\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 2 problem(s)\n"
+  },
+  "agent_workflows_need_the_host_contract#6": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  commands/longlonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglong.md: missing runtime host route (careerbrew where and docs/agent-hosts.md)\nFAIL  commands/longlonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglong.md: name is not native-safe; use a short lower-case hyphenated name or extend provenance-aware deployment checks first\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 2 problem(s)\n"
+  },
+  "agent_workflows_need_the_host_contract#7": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  commands/MixedCase.md: missing runtime host route (careerbrew where and docs/agent-hosts.md)\nFAIL  commands/MixedCase.md: name is not native-safe; use a short lower-case hyphenated name or extend provenance-aware deployment checks first\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 2 problem(s)\n"
+  },
+  "agent_workflows_need_the_host_contract#8": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  commands/two--dashes.md: missing runtime host route (careerbrew where and docs/agent-hosts.md)\nFAIL  commands/two--dashes.md: name is not native-safe; use a short lower-case hyphenated name or extend provenance-aware deployment checks first\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 2 problem(s)\n"
+  },
+  "agent_workflows_need_the_host_contract#9": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  skills/unprefixed/SKILL.md: published skill namespace must use careerbrew- folder names\nFAIL  skill unprefixed is not named by any story\ncheck-stories: 1 stories (platform=1), 2 skills, 0 with web views and pictures, 2 problem(s)\n"
+  },
+  "approved_widths_named_and_dynamic#0": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  US-01: web views Today but no visual test web/visual/us-01-*.spec.ts (fix: write one, then draw it with `gh workflow run visual-pictures.yml --ref <branch>`, then `scripts/visual-pictures.sh fetch <run-id>`, and review it)\ncheck-stories: 1 stories (platform=1), 1 skills, 1 with web views and pictures, 1 problem(s)\n"
+  },
+  "approved_widths_named_and_dynamic#1": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  US-01: web/visual/us-01-example.spec.ts has no approved picture plan-desktop-linux.png (fix: draw it with `gh workflow run visual-pictures.yml --ref <branch>`, then `scripts/visual-pictures.sh fetch <run-id>`, and review it)\nFAIL  US-01: web/visual/us-01-example.spec.ts has no approved picture plan-phone-linux.png (fix: draw it with `gh workflow run visual-pictures.yml --ref <branch>`, then `scripts/visual-pictures.sh fetch <run-id>`, and review it)\ncheck-stories: 1 stories (platform=1), 1 skills, 1 with web views and pictures, 2 problem(s)\n"
+  },
+  "approved_widths_named_and_dynamic#2": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  US-01: web/visual/us-01-example.spec.ts has no approved picture plan-phone-linux.png (fix: draw it with `gh workflow run visual-pictures.yml --ref <branch>`, then `scripts/visual-pictures.sh fetch <run-id>`, and review it)\ncheck-stories: 1 stories (platform=1), 1 skills, 1 with web views and pictures, 1 problem(s)\n"
+  },
+  "approved_widths_named_and_dynamic#3": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "check-stories: 1 stories (platform=1), 1 skills, 1 with web views and pictures, 0 problem(s)\n"
+  },
+  "approved_widths_named_and_dynamic#4": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "check-stories: 1 stories (platform=1), 1 skills, 1 with web views and pictures, 0 problem(s)\n"
+  },
+  "approved_widths_named_and_dynamic#5": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  US-01: web/visual/us-01-example.spec.ts has no approved picture at phone width (fix: draw it with `gh workflow run visual-pictures.yml --ref <branch>`, then `scripts/visual-pictures.sh fetch <run-id>`, and review it)\ncheck-stories: 1 stories (platform=1), 1 skills, 1 with web views and pictures, 1 problem(s)\n"
+  },
+  "approved_widths_named_and_dynamic#6": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  US-01: web views Today but no visual test web/visual/us-01-*.spec.ts (fix: write one, then draw it with `gh workflow run visual-pictures.yml --ref <branch>`, then `scripts/visual-pictures.sh fetch <run-id>`, and review it)\nFAIL  web/visual/__screenshots__/us-01-example.spec.ts: pictures of a spec that does not exist (fix: delete the folder)\ncheck-stories: 1 stories (platform=1), 1 skills, 1 with web views and pictures, 2 problem(s)\n"
+  },
+  "declared_sources_need_the_contract#0": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  entrypoints/portable.md: no dual-host/shared-memory host contract\nFAIL  entrypoints/portable.md: missing runtime host route (careerbrew where and docs/agent-hosts.md)\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 2 problem(s)\n"
+  },
+  "declared_sources_need_the_contract#1": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  entrypoints/portable.md: no dual-host/shared-memory host contract\nFAIL  entrypoints/portable.md: missing runtime host route (careerbrew where and docs/agent-hosts.md)\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 2 problem(s)\n"
+  },
+  "declared_sources_need_the_contract#10": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  owning Agentfile workflow declarations are unreadable\nFAIL  US-01: skill does not exist in declared sources\ncheck-stories: 1 stories (platform=1), 0 skills, 0 with web views and pictures, 2 problem(s)\n"
+  },
+  "declared_sources_need_the_contract#2": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  agent-skills/unprefixed/SKILL.md: published skill namespace must use careerbrew- folder names\nFAIL  skill unprefixed is not named by any story\ncheck-stories: 1 stories (platform=1), 2 skills, 0 with web views and pictures, 2 problem(s)\n"
+  },
+  "declared_sources_need_the_contract#3": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  agent-skills/careerbrew-extra/SKILL.md: missing runtime host route (careerbrew where and docs/agent-hosts.md)\nFAIL  skill careerbrew-extra is not named by any story\ncheck-stories: 1 stories (platform=1), 2 skills, 0 with web views and pictures, 2 problem(s)\n"
+  },
+  "declared_sources_need_the_contract#4": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "check-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 0 problem(s)\n"
+  },
+  "declared_sources_need_the_contract#5": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  custom-workflows/careerbrew-role/SKILL.md: name is not native-safe; use a short lower-case hyphenated name or extend provenance-aware deployment checks first\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 1 problem(s)\n"
+  },
+  "declared_sources_need_the_contract#6": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  custom-workflows/careerbrew-role/SKILL.md: name is not native-safe; use a short lower-case hyphenated name or extend provenance-aware deployment checks first\nFAIL  skill careerbrew-role is not named by any story\ncheck-stories: 1 stories (platform=1), 2 skills, 0 with web views and pictures, 2 problem(s)\n"
+  },
+  "declared_sources_need_the_contract#7": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "check-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 0 problem(s)\n"
+  },
+  "declared_sources_need_the_contract#8": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "check-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 0 problem(s)\n"
+  },
+  "declared_sources_need_the_contract#9": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  owning Agentfile workflow declarations are unreadable\nFAIL  US-01: skill does not exist in declared sources\ncheck-stories: 1 stories (platform=1), 0 skills, 0 with web views and pictures, 2 problem(s)\n"
+  },
+  "declared_sources_never_read_outside_the_repo#0": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  declared workflow source is outside its owning checkout\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 1 problem(s)\n"
+  },
+  "declared_sources_never_read_outside_the_repo#1": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  declared workflow source is outside its owning checkout\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 1 problem(s)\n"
+  },
+  "declared_sources_never_read_outside_the_repo#2": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "check-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 0 problem(s)\n"
+  },
+  "declared_sources_never_read_outside_the_repo#3": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  declared workflow source is outside its owning checkout\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 1 problem(s)\n"
+  },
+  "none_needs_a_reason_and_pictures_need_views#0": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  US-01: says **Web views**: none but names the web app or a view; list its views, or say why in `none (...)`\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 1 problem(s)\n"
+  },
+  "none_needs_a_reason_and_pictures_need_views#1": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "check-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 0 problem(s)\n"
+  },
+  "none_needs_a_reason_and_pictures_need_views#2": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "check-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 0 problem(s)\n"
+  },
+  "none_needs_a_reason_and_pictures_need_views#3": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  web/visual/us-01-plan.spec.ts: US-01 says **Web views**: none (fix: list its views, or delete the spec and its pictures)\nFAIL  web/visual/__screenshots__/us-02-gone.spec.ts: pictures of a spec that does not exist (fix: delete the folder)\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 2 problem(s)\n"
+  },
+  "story_requirements_and_workflow_boundary#0": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "check-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 0 problem(s)\n"
+  },
+  "story_requirements_and_workflow_boundary#1": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "check-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 0 problem(s)\n"
+  },
+  "story_requirements_and_workflow_boundary#2": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  US-01: says **Web views**: none but names the web app or a view; list its views, or say why in `none (...)`\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 1 problem(s)\n"
+  },
+  "story_requirements_and_workflow_boundary#3": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  US-01: unknown web view Missing (views: Today, Sign-in page)\nFAIL  US-01: web views Missing but no visual test web/visual/us-01-*.spec.ts (fix: write one, then draw it with `gh workflow run visual-pictures.yml --ref <branch>`, then `scripts/visual-pictures.sh fetch <run-id>`, and review it)\ncheck-stories: 1 stories (platform=1), 1 skills, 1 with web views and pictures, 2 problem(s)\n"
+  },
+  "story_requirements_and_workflow_boundary#4": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  US-01: no **Host contract**: dual-host-shared-memory\nFAIL  US-01: no **Mode** (job search | job helper | platform)\nFAIL  US-01: no As / I want / so that line\nFAIL  US-01: needs >= 2 'Given ..., when ..., then ...' acceptance criteria (has 0)\nFAIL  US-01: no **Metric** with **Target**\nFAIL  US-01: no **Skill** naming a declared skill folder\nFAIL  US-01: no **Web views** (the views it shows, `all`, or `none`)\nFAIL  US-01: no e2e test row tests/e2e/us-01-*.sh\nFAIL  skill careerbrew-example is not named by any story\ncheck-stories: 1 stories (), 1 skills, 0 with web views and pictures, 9 problem(s)\n"
+  },
+  "story_requirements_and_workflow_boundary#5": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  US-01: tests/e2e/us-01-example.sh does not exist\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 1 problem(s)\n"
+  },
+  "story_requirements_and_workflow_boundary#6": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  cmd.md: no dual-host/shared-memory host contract\nFAIL  cmd.md: missing runtime host route (careerbrew where and docs/agent-hosts.md)\nFAIL  cmd.md: unmapped host primitive AskUserQuestion\nFAIL  US-01: skill does not exist in declared sources\nFAIL  US-01: tests/e2e/us-01-example.sh does not exist\ncheck-stories: 1 stories (platform=1), 0 skills, 0 with web views and pictures, 5 problem(s)\n"
+  },
+  "story_requirements_and_workflow_boundary#7": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  declared workflow source is outside its owning checkout\nFAIL  US-01: skill does not exist in declared sources\nFAIL  US-01: tests/e2e/us-01-example.sh does not exist\ncheck-stories: 1 stories (platform=1), 0 skills, 0 with web views and pictures, 3 problem(s)\n"
+  },
+  "web_views_need_their_pictures#0": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "check-stories: 1 stories (platform=1), 1 skills, 1 with web views and pictures, 0 problem(s)\n"
+  },
+  "web_views_need_their_pictures#1": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  US-01: web views Today but no visual test web/visual/us-01-*.spec.ts (fix: write one, then draw it with `gh workflow run visual-pictures.yml --ref <branch>`, then `scripts/visual-pictures.sh fetch <run-id>`, and review it)\ncheck-stories: 1 stories (platform=1), 1 skills, 1 with web views and pictures, 1 problem(s)\n"
+  },
+  "web_views_need_their_pictures#2": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  US-01: web/visual/us-01-plan.spec.ts has no approved picture plan-desktop-linux.png (fix: draw it with `gh workflow run visual-pictures.yml --ref <branch>`, then `scripts/visual-pictures.sh fetch <run-id>`, and review it)\ncheck-stories: 1 stories (platform=1), 1 skills, 1 with web views and pictures, 1 problem(s)\n"
+  },
+  "web_views_need_their_pictures#3": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  US-01: web/visual/us-01-plan.spec.ts has no approved picture plan-phone-linux.png (fix: draw it with `gh workflow run visual-pictures.yml --ref <branch>`, then `scripts/visual-pictures.sh fetch <run-id>`, and review it)\ncheck-stories: 1 stories (platform=1), 1 skills, 1 with web views and pictures, 1 problem(s)\n"
+  },
+  "web_views_need_their_pictures#4": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  US-01: web/visual/us-01-plan.spec.ts has no approved picture plan-desktop-linux.png (fix: draw it with `gh workflow run visual-pictures.yml --ref <branch>`, then `scripts/visual-pictures.sh fetch <run-id>`, and review it)\nFAIL  US-01: web/visual/us-01-plan.spec.ts has no approved picture plan-phone-linux.png (fix: draw it with `gh workflow run visual-pictures.yml --ref <branch>`, then `scripts/visual-pictures.sh fetch <run-id>`, and review it)\ncheck-stories: 1 stories (platform=1), 1 skills, 1 with web views and pictures, 2 problem(s)\n"
+  },
+  "web_views_need_their_pictures#5": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  US-01: no **Web views** (the views it shows, `all`, or `none`)\ncheck-stories: 1 stories (platform=1), 1 skills, 0 with web views and pictures, 1 problem(s)\n"
+  },
+  "web_views_need_their_pictures#6": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  US-01: unknown web view Todya (views: Job hunt, Today, Week, Sign-in page)\ncheck-stories: 1 stories (platform=1), 1 skills, 1 with web views and pictures, 1 problem(s)\n"
+  }
+}
