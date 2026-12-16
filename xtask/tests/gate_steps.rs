@@ -222,7 +222,9 @@ fn anchor_and_learning_steps_use_the_working_tree_without_uv() {
     let dir = fixture();
     let root = dir.path();
     fs::create_dir_all(root.join("docs/plans")).unwrap();
-    let table = root.join("docs/plans/2026-11-04-rust-activation-fixture.tsv");
+    let table = root
+        .join("docs/plans")
+        .join("2026-11-04-rust-activation-fixture.tsv");
     fs::write(&table, "activation-manifest-v2\trev\tpartial\n").unwrap();
     let run = || invoke(root, true, "activation-anchors,learnings", &["fast"], "");
     let (first, events) = run();

@@ -11,8 +11,8 @@ const NODE: &str = "node\tcli.run\trust-26\tsrc/careerbrew/cli.py\n";
 const SOURCE: &str = "@cache\ndef run():\n    call()\n\ndef call():\n    pass\n";
 const CALL: &str = "cross\tcli.run\thelper.call\t1\tcall()\n";
 const FILE: &str = "src/careerbrew/cli.py";
-const FIRST: &str = "docs/plans/2026-11-04-rust-activation-a.tsv";
-const SECOND: &str = "docs/plans/2026-11-04-rust-activation-b.tsv";
+const FIRST: &str = "2026-11-04-rust-activation-a.tsv";
+const SECOND: &str = "2026-11-04-rust-activation-b.tsv";
 
 fn repo() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
@@ -24,8 +24,16 @@ fn fixture() -> tempfile::TempDir {
     fs::create_dir_all(root.join("docs/plans")).unwrap();
     fs::create_dir_all(root.join("src/careerbrew")).unwrap();
     fs::write(root.join(FILE), SOURCE).unwrap();
-    fs::write(root.join(FIRST), format!("{HEADER}{CALL}")).unwrap();
-    fs::write(root.join(SECOND), format!("{HEADER}{NODE}")).unwrap();
+    fs::write(
+        root.join("docs/plans").join(FIRST),
+        format!("{HEADER}{CALL}"),
+    )
+    .unwrap();
+    fs::write(
+        root.join("docs/plans").join(SECOND),
+        format!("{HEADER}{NODE}"),
+    )
+    .unwrap();
     dir
 }
 
@@ -66,7 +74,7 @@ fn edits_and_hints_across_tables() {
     let dir = fixture();
     let root = dir.path();
     let rows = format!("{HEADER}{CALL}unresolved\tcli.run\t1\tcall()\tdynamic\ndata\tsnapshot\tread\tcli.run\t1\tcall()\nlocal\tcli.run\tcli.call\t0\tdef run(\n");
-    fs::write(root.join(FIRST), rows).unwrap();
+    fs::write(root.join("docs/plans").join(FIRST), rows).unwrap();
     compare(root, &[], 0);
     fs::write(
         root.join(FILE),
@@ -104,12 +112,12 @@ fn class_decorator_and_boundary_checks() {
     );
     fs::write(root.join(FILE), &sources).unwrap();
     fs::write(
-        root.join(SECOND),
+        root.join("docs/plans").join(SECOND),
         format!("{HEADER}{NODE}node\tcli.Handler.guard\trust-26\t{FILE}\n"),
     )
     .unwrap();
     let edges = format!("{HEADER}unresolved\tcli.run\t-1\t@cache\tcache\nlocal\tcli.Handler.guard\tcli.run\t1\trun()\n");
-    fs::write(root.join(FIRST), &edges).unwrap();
+    fs::write(root.join("docs/plans").join(FIRST), &edges).unwrap();
     compare(root, &[], 0);
     for bad in [
         sources.replace("Handler", "Other"),
@@ -125,7 +133,7 @@ fn class_decorator_and_boundary_checks() {
         "unresolved\tcli.run\t-1\tcache\tx",
         "data\ta\twrite\tcli.run\t9\t'x'",
     ] {
-        fs::write(root.join(FIRST), format!("{edges}{row}")).unwrap();
+        fs::write(root.join("docs/plans").join(FIRST), format!("{edges}{row}")).unwrap();
         compare(root, &[], 1);
     }
 }
@@ -139,7 +147,7 @@ fn malformed_rows_and_multiple_findings() {
         "activation-manifest-v1\trev\tpartial",
         "activation-manifest-v2\t \tpartial",
     ] {
-        fs::write(root.join(FIRST), bad).unwrap();
+        fs::write(root.join("docs/plans").join(FIRST), bad).unwrap();
         compare(root, &[], 1);
     }
     let bad = [
@@ -154,11 +162,15 @@ fn malformed_rows_and_multiple_findings() {
         "node\tcli.x\tx\tfile\t4",
     ]
     .join("\n");
-    fs::write(root.join(FIRST), format!("{HEADER}{NODE}{bad}")).unwrap();
+    fs::write(
+        root.join("docs/plans").join(FIRST),
+        format!("{HEADER}{NODE}{bad}"),
+    )
+    .unwrap();
     compare(root, &[], 1);
     for raw in ["+1", "01", "-0", "900", "-900", "9223372036854775807", "１"] {
         fs::write(
-            root.join(FIRST),
+            root.join("docs/plans").join(FIRST),
             format!("{HEADER}{}", CALL.replace('1', raw)),
         )
         .unwrap();
@@ -178,10 +190,10 @@ fn unreadable_inputs_fail_closed() {
     fs::write(root.join("other.py"), SOURCE).unwrap();
     symlink(root.join("other.py"), &file).unwrap();
     compare(root, &[], 1);
-    fs::write(root.join(FIRST), [255]).unwrap();
+    fs::write(root.join("docs/plans").join(FIRST), [255]).unwrap();
     compare(root, &[], 1);
-    fs::remove_file(root.join(FIRST)).unwrap();
-    fs::create_dir(root.join(FIRST)).unwrap();
+    fs::remove_file(root.join("docs/plans").join(FIRST)).unwrap();
+    fs::create_dir(root.join("docs/plans").join(FIRST)).unwrap();
     compare(root, &[], 1);
 }
 
@@ -194,9 +206,9 @@ fn reject_parent_symlinks_and_traversal_even_when_the_target_matches() {
         ("sub.cli.run", "sub/cli.py"),
         ("cli.run", "../careerbrew/cli.py"),
     ] {
-        fs::write(root.join(FIRST), HEADER).unwrap();
+        fs::write(root.join("docs/plans").join(FIRST), HEADER).unwrap();
         fs::write(
-            root.join(SECOND),
+            root.join("docs/plans").join(SECOND),
             format!("{HEADER}node\t{symbol}\tx\tsrc/careerbrew/{path}\n"),
         )
         .unwrap();
@@ -212,7 +224,7 @@ fn reject_parent_symlinks_and_traversal_even_when_the_target_matches() {
 fn a_link_cannot_supply_an_activation_table() {
     let dir = fixture();
     let root = dir.path();
-    fs::rename(root.join(FIRST), root.join("elsewhere")).unwrap();
-    symlink(root.join("elsewhere"), root.join(FIRST)).unwrap();
+    fs::rename(root.join("docs/plans").join(FIRST), root.join("elsewhere")).unwrap();
+    symlink(root.join("elsewhere"), root.join("docs/plans").join(FIRST)).unwrap();
     assert_eq!(native(root, &[]).status.code(), Some(1));
 }
