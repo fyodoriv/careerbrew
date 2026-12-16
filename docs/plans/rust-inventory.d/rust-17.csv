@@ -1,5 +1,4 @@
 tests/oracles/rust17.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-17 differential gate
-tests/unit/test_rust17_component.py,keep-native,rust-00,rust-17 native day results handoff sent-PM and lesson assertions
 crates/day/Cargo.toml,keep-native,rust-00,Component-only day crate manifest
 crates/day/src/lib.rs,port,rust-17,Component-only day storage clock text and identity helpers
 crates/day/src/difflib.rs,port,rust-17,CPython SequenceMatcher port for PM edit lessons
