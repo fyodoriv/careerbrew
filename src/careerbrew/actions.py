@@ -350,7 +350,7 @@ def argv_for(action: dict[str, Any], values: dict[str, Any]) -> list[str]:
 
 def run(name: str, values: dict[str, Any] | None = None, confirm: bool = False) -> dict[str, Any]:
     """Run a catalog action and return its output and exit code to the web client."""
-    from . import cli, machine
+    from . import cli, events, machine
 
     action = next((a for a in catalog() if a["name"] == name), None)
     if action is None:
@@ -381,6 +381,12 @@ def run(name: str, values: dict[str, Any] | None = None, confirm: bool = False) 
         raise ActionError(str(exc)) from None
     except SystemExit as e:  # argparse errors
         code = int(e.code or 0) if isinstance(e.code, int) else 2
+    except Exception as exc:  # noqa: BLE001 (a crash keeps what the command printed and exits nonzero; issue #840)
+        if web:  # cli.main already counted its own crash; a web handler has no cli.main around it
+            events.emit("cli.error", command=name, error=type(exc).__name__.lower(), via=cli.ran_via())
+        code = 2
+        detail = str(exc)[:500]
+        out.write(f"error: {type(exc).__name__}{f': {detail}' if detail else ''}\n")
     finally:
         _LOCAL.out = _LOCAL.inp = None
         OWNER_UI.reset(token)
