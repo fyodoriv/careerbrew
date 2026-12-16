@@ -196,6 +196,7 @@ __pycache__/
 !/xtask/src/bin/store_supervisor_fixture.rs
 !/xtask/src/bin/resource_fixture.rs
 !/xtask/src/resources.rs
+!/xtask/src/bin/offline-doctor.rs
 !/xtask/src/rust05.rs
 !/xtask/src/rust06.rs
 !/xtask/src/rust07.rs
@@ -240,6 +241,7 @@ __pycache__/
 !/xtask/tests/rust05.rs
 !/xtask/tests/rust06.rs
 !/xtask/tests/rust07.rs
+!/xtask/tests/offline_doctor.rs
 !/xtask/tests/rust08.rs
 !/xtask/tests/rust09.rs
 !/xtask/tests/rust10.rs
