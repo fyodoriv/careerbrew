@@ -426,6 +426,17 @@ a macOS minute on a private repository is billed as 10.
 - Runner labels of one run: `gh run view <run-id> --json jobs -q '.jobs[].labels'`. Only `ubuntu-24.04` and `macos-15` may appear.
 - Owner step, once after the first week: read the billing page and confirm 0 paid minutes. An agent cannot see that page.
 
+### Native CI planning checks (#303)
+
+- **Hypothesis**: Read-only native planning can preserve batch refusals and runner cost reports without starting gates or merging work. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test ci_planning` on synthetic GitHub replies and Git histories comparing runner reports and batch preflight refusals, including moved tips, draft and closed PRs, gate file renames, cancellations, incomplete pushes and truncated windows.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/ci-minutes.py` and the preflight section of `scripts/batch-gate.sh`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Dependency caches
 
 For #911, cache locked Cargo crate downloads and uv dependencies. Run
