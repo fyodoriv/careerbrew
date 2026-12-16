@@ -1,0 +1,2 @@
+xtask/src/story_batches.rs,keep-native,rust-00,Story batch scheduling and fresh capability coverage
+xtask/tests/story_batches.rs,keep-native,rust-00,Synthetic scheduling and capability comparisons
