@@ -4664,6 +4664,21 @@ Observed on a 15-run warm median (stub binary, `careerbrew actions`):
   | `rust-27d` evals | 39 | `rust-23` (judge adapters) | Port `evals/run.py` and `run.sh` orchestration. Keep the cases, the rubric and the owner labels as data. | eval agreement and owner-label checks match the Python run |
   | `rust-27e` CI workflows | 3 | `rust-27a` to `rust-27d` | Switch the hosted jobs to the native commands. Keep the required check names `gate (ubuntu-24.04)` and `public-readiness` (CI is Linux only since issue #880). | the two required hosted checks are green without Python |
 
+#### Gate cache controls (#303, 2026-12-16)
+
+- **Hypothesis**. Rust can cover all ten external runner and Git identity
+  test modules from `6d443c23b` and reduce tracked Python files from 614 to 604.
+- **Measurement**. Run `heavy-run cargo test -p careerbrew-xtask --test gate_cache_runtime`
+  and `git ls-files '*.py' | wc -l`. Use disposable Git repositories with
+  the real gate and input-key scripts. Change lint, format, unit, types,
+  web, e2e and Cargo inputs. Vary index, revision and worktree state.
+  Compare the original pass/fail predicates, diagnostics, call order,
+  cache bytes, timestamps and event flags. Ignore elapsed time only.
+- **Success**. Preserve 100% of the assertions with zero stale passes.
+- **Pivot**. Keep any module with even one unmatched control.
+- **Anchor**. [Munafò et al., 2017](https://doi.org/10.1038/s41562-016-0021)
+  on specifying tests before measuring results.
+
 - **Component pre-registration (2026-11-27):** the native tools that
   already landed run behind their scripts, and one more tool is ported.
   Hypothesis: every wrapper gives the same stdout, stderr and exit code
