@@ -219,6 +219,7 @@ __pycache__/
 !/xtask/src/resources.rs
 !/xtask/src/rust05.rs
 !/xtask/src/rust06.rs
+!/xtask/src/check_steps.rs
 !/xtask/src/rust07.rs
 !/xtask/src/rust08.rs
 !/xtask/src/metrics.rs
@@ -266,6 +267,7 @@ __pycache__/
 !/xtask/tests/verify.rs
 !/xtask/tests/rust05.rs
 !/xtask/tests/rust06.rs
+!/xtask/tests/gate_steps.rs
 !/xtask/tests/rust07.rs
 !/xtask/tests/rust08.rs
 !/xtask/tests/rust09.rs

@@ -66,6 +66,23 @@ The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
 | `release-on-need` | `ubuntu-24.04` | after a green `CI` or `public-readiness` run on `main` (or manual dispatch): tags `vX.Y.Z` and publishes a GitHub Release when a `feat`/`fix`/`perf`/breaking commit landed since the last `v*` tag (see "Automatic releases") |
 
+### Native gate step runner (#303)
+
+Use `cargo xtask gate-steps inputs docs web-unit` to see pathspecs.
+On a runner, `CHECK_STEPS=docs,tasks cargo xtask gate-steps fast` runs
+only those steps. An empty list fails. The native scheduler uses the
+current child commands and writes its own `.metrics/native-cache/`.
+It records the same step events. The workflow still uses `scripts/check.sh`.
+
+- **Hypothesis**: Rust can preserve step selection, cache invalidation and fail-fast reporting without running unrelated jobs. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test gate_steps` on temporary repos and stub commands comparing selected steps, ignored inputs, uncached checks, invalidation, missing names, failed commands and event fields except timestamps and durations.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check.sh`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Parallel parts
 
 Full macOS runs use the following four parallel parts

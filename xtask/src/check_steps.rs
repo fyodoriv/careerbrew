@@ -1,0 +1,470 @@
+//! Opt-in gate orchestration. Keep native cache entries separate from shell runs.
+use crate::input_key;
+use serde_json::json;
+use std::{
+    env,
+    ffi::OsString,
+    fs,
+    io::{self, Write},
+    path::Path,
+    process::{Command, ExitCode, Stdio},
+    time::Instant,
+};
+
+fn inputs(name: &str) -> &'static [&'static str] {
+    match name {
+        "format" | "lint" | "types" | "registry" | "public-cards" | "card-code" | "exercises"
+        | "e2e" => &[
+            ":(exclude)TASKS.md",
+            ":(exclude)RECURRING.md",
+            ":(exclude)docs/learnings/",
+        ],
+        web if web.starts_with("web-") => inputs("format"),
+        _ => &[],
+    }
+}
+
+fn text(tool: &str, args: &[&str]) -> Option<String> {
+    let out = Command::new(tool).args(args).output().ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim_end().to_owned())
+}
+
+fn run(program: &str, args: &[&str]) -> bool {
+    Command::new(program)
+        .args(args)
+        .env_remove("CHECK_STEPS")
+        .env_remove("RUST_TEST_GROUP")
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+fn env_is_one(key: &str) -> bool {
+    env::var(key).as_deref() == Ok("1")
+}
+
+fn hash(spec: &[&str]) -> Option<String> {
+    input_key::key(&input_key::Args {
+        repo: ".".into(),
+        pathspecs: spec.iter().map(OsString::from).collect(),
+    })
+}
+
+struct Gate {
+    requested: Vec<String>,
+    seen: Vec<&'static str>,
+    all: Option<String>,
+    subset: Option<Option<String>>,
+}
+
+impl Gate {
+    fn key(&mut self, name: &str) -> Option<String> {
+        let all = self.all.as_ref()?;
+        match name {
+            "format" | "lint" | "types" | "registry" | "unit" | "exercises" | "web-types"
+            | "e2e" | "merges" | "leaks" | "rust-fmt" | "rust-clippy" | "rust-test"
+            | "rust-inventory" => None,
+            "secrets" => Some(format!("{all}-{}", text("git", &["rev-parse", "HEAD"])?)),
+            _ if inputs(name).is_empty() => Some(all.clone()),
+            _ => self
+                .subset
+                .get_or_insert_with(|| hash(inputs(name)))
+                .clone(),
+        }
+    }
+    fn step(&mut self, name: &'static str, action: impl FnOnce() -> bool) -> io::Result<()> {
+        if !self.requested.contains(&name.to_owned()) {
+            return Ok(());
+        }
+        self.seen.push(name);
+        let path = Path::new(".metrics/native-cache").join(name);
+        let key = self.key(name);
+        let hit = key
+            .as_ref()
+            .is_some_and(|k| fs::read_to_string(&path).is_ok_and(|s| s.trim_end() == k));
+        let start = Instant::now();
+        let ok = hit || action();
+        let seconds = start.elapsed().as_secs();
+        let ts = text("date", &["-u", "+%Y-%m-%dT%H:%M:%SZ"])
+            .ok_or_else(|| io::Error::other("cannot read UTC time"))?;
+        let mut event = json!({"ts":ts,"event":"check.step","name":name,"seconds":seconds,"ok":ok});
+        if hit {
+            event["cached"] = true.into();
+            println!("check.sh: {name} cached (inputs unchanged)");
+        }
+        writeln!(
+            fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(".metrics/events.jsonl")?,
+            "{event}"
+        )?;
+        if !ok {
+            return Err(io::Error::other(format!("step '{name}' failed")));
+        }
+        if let Some(k) = key.filter(|_| !hit) {
+            fs::write(path, format!("{k}\n"))?
+        }
+        Ok(())
+    }
+    fn cmd(&mut self, name: &'static str, program: &str, args: &[&str]) -> io::Result<()> {
+        self.step(name, || run(program, args))
+    }
+    fn execute(&mut self, fast: bool) -> io::Result<()> {
+        self.cmd("docs", "scripts/check-docs.sh", &[])?;
+        self.cmd(
+            "activation-anchors",
+            "uv",
+            &[
+                "run",
+                "--quiet",
+                "python",
+                "-I",
+                "scripts/check-activation-anchors.py",
+            ],
+        )?;
+        self.cmd(
+            "learnings",
+            "uv",
+            &[
+                "run",
+                "--quiet",
+                "python",
+                "scripts/learnings-table.py",
+                "--check",
+            ],
+        )?;
+        self.cmd("leaks", "scripts/leak-check.sh", &[])?;
+        for (name, path) in [
+            ("sources", "scripts/check-sources.py"),
+            ("handbook", "scripts/check-handbook-coverage.py"),
+            ("stories", "scripts/check-stories.py"),
+        ] {
+            self.cmd(name, "uv", &["run", "--quiet", "python", path])?;
+        }
+        if env::split_paths(&env::var_os("PATH").unwrap_or_default())
+            .any(|d| d.join("gitleaks").is_file())
+            && text("git", &["rev-parse", "-q", "--verify", "HEAD"]).is_some()
+        {
+            self.cmd(
+                "secrets",
+                "gitleaks",
+                &[
+                    "git",
+                    "--no-banner",
+                    "--redact",
+                    "-l",
+                    "warn",
+                    "--log-opts=-20",
+                ],
+            )?;
+        }
+        self.step("tasks",||{
+            if !Path::new("TASKS.md").exists(){return true}
+            println!("TASKS.md found: tasks live in GitHub issues (label tasks.md). Move each task to an issue, then delete the file (AGENTS.md, Task Management)");
+            false
+        })?;
+        self.step("merges", check_merges)?;
+        if Path::new("package.json").is_file() {
+            let pm = if Path::new("pnpm-lock.yaml").is_file() {
+                "pnpm"
+            } else {
+                "npm"
+            };
+            self.cmd("lint", pm, &["run", "--if-present", "lint"])?;
+            self.cmd("types", pm, &["run", "--if-present", "typecheck"])?;
+            self.cmd("unit", pm, &["test"])?;
+        }
+        if Path::new("pyproject.toml").is_file() {
+            self.cmd("format", "uv", &["run", "ruff", "format", "--check", "."])?;
+            self.cmd("lint", "uv", &["run", "ruff", "check", "."])?;
+            if self.requested.iter().any(|v| v == "types")
+                && text("uv", &["run", "--quiet", "pyright", "--version"]).is_some()
+            {
+                self.cmd("types", "uv", &["run", "pyright"])?;
+            }
+            let jobs = env::var("UNIT_JOBS")
+                .ok()
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| "auto".into());
+            self.cmd("unit", "uv", &["run", "pytest", "-q", "-n", &jobs])?;
+            self.cmd(
+                "registry",
+                "uv",
+                &[
+                    "run",
+                    "--quiet",
+                    "python",
+                    "-I",
+                    "scripts/gen-registry.py",
+                    "--check",
+                ],
+            )?;
+            self.cmd(
+                "public-cards",
+                "env",
+                &[
+                    "-u",
+                    "CAREERBREW_PUBLIC_CARDS",
+                    "uv",
+                    "run",
+                    "careerbrew",
+                    "cards",
+                    "public-check",
+                ],
+            )?;
+        }
+        if Path::new("Cargo.toml").is_file() {
+            self.cmd(
+                "card-code",
+                "cargo",
+                &["run", "--locked", "--quiet", "--bin", "check-card-code"],
+            )?;
+            self.cmd(
+                "exercises",
+                "cargo",
+                &[
+                    "run",
+                    "--locked",
+                    "--quiet",
+                    "--bin",
+                    "exercise-reference-runner",
+                    "--",
+                    "--check",
+                ],
+            )?;
+            self.cmd("rust-fmt", "cargo", &["fmt", "--all", "--check"])?;
+            self.cmd(
+                "rust-clippy",
+                "cargo",
+                &["clippy", "--all-targets", "--", "-D", "warnings"],
+            )?;
+            self.step("rust-test", rust_tests)?;
+            self.cmd(
+                "rust-inventory",
+                "cargo",
+                &["xtask", "migration", "inventory", "--check"],
+            )?;
+            self.cmd(
+                "rust-policy-io",
+                "uv",
+                &["run", "--quiet", "python", "-I", "scripts/policy-no-io.py"],
+            )?;
+        }
+        if Path::new("web/package.json").is_file() {
+            for (name, target) in [
+                ("web-types", "typecheck"),
+                ("web-lint", "lint"),
+                ("web-unit", "test"),
+                ("web-build", "build"),
+            ] {
+                self.step(name, || {
+                    let mut cmd = Command::new("npm");
+                    cmd.current_dir("web")
+                        .env_remove("CHECK_STEPS")
+                        .env_remove("RUST_TEST_GROUP")
+                        .args(["run", "--silent", target]);
+                    if target == "build" {
+                        cmd.stdout(Stdio::null());
+                    }
+                    cmd.status().is_ok_and(|s| s.success())
+                })?;
+            }
+        }
+        if !fast {
+            self.cmd("e2e", "scripts/e2e.sh", &[])?;
+        }
+        if env_is_one("CHECK_EVALS") {
+            if !Path::new("evals/run.sh").is_file() {
+                return Err(io::Error::other(
+                    "CHECK_EVALS=1 but evals/run.sh is missing",
+                ));
+            }
+            self.cmd("evals", "evals/run.sh", &[])?;
+        }
+        let missing = self
+            .requested
+            .iter()
+            .filter(|s| !self.seen.contains(&s.as_str()))
+            .cloned()
+            .collect::<Vec<_>>();
+        if !missing.is_empty() {
+            return Err(io::Error::other(format!("CHECK_STEPS names step(s) that did not run: {} (a typo, or the step's tool is missing)",missing.join(" "))));
+        }
+        println!("check.sh: steps {} passed", self.requested.join(" "));
+        Ok(())
+    }
+}
+
+fn rust_tests() -> bool {
+    match env::var("RUST_TEST_GROUP").unwrap_or_default().as_str() {
+        "" => run("cargo", &["test", "--all"]),
+        "xtask" => {
+            run("cargo", &["build", "--workspace", "--bins"])
+                && run("cargo", &["test", "-p", "careerbrew-xtask"])
+        }
+        group @ ("new-user" | "workspace-rest") => {
+            let mut args = vec!["test", "--workspace", "--exclude", "careerbrew-xtask", "--"];
+            if group == "workspace-rest" {
+                args.push("--skip");
+            }
+            args.push("new_user");
+            run("cargo", &["build", "-p", "careerbrew-xtask", "--bins"]) && run("cargo", &args)
+        }
+        _ => {
+            eprintln!("Unknown RUST_TEST_GROUP");
+            false
+        }
+    }
+}
+
+fn check_merges() -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let main = "refs/remotes/origin/main";
+    let git = |args: &[&str]| {
+        Command::new("git")
+            .args(args)
+            .output()
+            .is_ok_and(|o| o.status.success())
+    };
+    if !git(&["rev-parse", "--verify", "--quiet", main])
+        || !git(&["rev-parse", "--verify", "--quiet", "HEAD"])
+    {
+        return true;
+    }
+    let Some(merges) = text("git", &["rev-list", "--merges", &format!("{main}..HEAD")]) else {
+        eprintln!("check.sh: cannot list merges against {main}");
+        return false;
+    };
+    let mut ok = true;
+    for merge in merges.lines() {
+        let Some(parents) = text("git", &["rev-list", "--parents", "-n", "1", merge]) else {
+            return false;
+        };
+        let parts = parents.split_whitespace().collect::<Vec<_>>();
+        if parts.len() != 3 {
+            continue;
+        }
+        let (mut branch, mut incoming) = (parts[1], parts[2]);
+        if git(&["merge-base", "--is-ancestor", branch, main])
+            && !git(&["merge-base", "--is-ancestor", incoming, main])
+        {
+            std::mem::swap(&mut branch, &mut incoming);
+        }
+        if !git(&["merge-base", branch, incoming]) {
+            continue;
+        }
+        let Ok(replay) = Command::new("git")
+            .args(["merge-tree", "--write-tree", "-X", "ours", branch, incoming])
+            .output()
+        else {
+            return false;
+        };
+        let stdout = String::from_utf8_lossy(&replay.stdout);
+        let tree = stdout.lines().next().unwrap_or_default();
+        if !matches!(replay.status.code(), Some(0 | 1)) || tree.is_empty() {
+            eprintln!("check.sh: cannot replay merge {merge} (git merge-tree failed)");
+            return false;
+        }
+        let Ok(diff) = Command::new("git")
+            .args(["diff", "--name-only", "-z", "--no-ext-diff", tree, merge])
+            .output()
+        else {
+            return false;
+        };
+        if !diff.status.success() {
+            return false;
+        }
+        for raw in diff.stdout.split(|b| *b == 0).filter(|s| !s.is_empty()) {
+            let path = std::ffi::OsStr::from_bytes(raw);
+            let mut object = OsString::from(format!("{branch}:"));
+            object.push(path);
+            if !Command::new("git")
+                .args(["rev-parse", "--verify", "--quiet"])
+                .arg(object)
+                .output()
+                .is_ok_and(|o| o.status.success())
+            {
+                continue;
+            }
+            let Ok(result) = Command::new("git")
+                .args([
+                    "--literal-pathspecs",
+                    "diff",
+                    "--quiet",
+                    "--no-ext-diff",
+                    branch,
+                    merge,
+                    "--",
+                ])
+                .arg(path)
+                .status()
+            else {
+                return false;
+            };
+            if result.success() {
+                eprintln!("check.sh: merge {} resolved {} as a whole file, dropping incoming edits git could merge cleanly",&merge[..12],path.to_string_lossy());
+                ok = false;
+            } else if result.code() != Some(1) {
+                return false;
+            }
+        }
+    }
+    ok
+}
+
+fn selected(fast: bool) -> io::Result<()> {
+    let requested = env::var("CHECK_STEPS")
+        .unwrap_or_default()
+        .replace(',', " ")
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    if requested.is_empty() {
+        return Err(io::Error::other(
+            "set CHECK_STEPS to select at least one gate step",
+        ));
+    }
+    let vars = text("git", &["rev-parse", "--local-env-vars"])
+        .ok_or_else(|| io::Error::other("cannot list git variables"))?;
+    // Single-threaded entry point. A hook must not redirect child Git commands.
+    for name in vars.lines() {
+        env::remove_var(name);
+    }
+    fs::create_dir_all(".metrics/native-cache")?;
+    if Path::new("web/package.json").is_file() && !Path::new("web/node_modules").is_dir() {
+        return Err(io::Error::other("web/node_modules is missing -> fix: scripts/setup.sh (or: cd web && npm ci && npm run build)"));
+    }
+    let all = if env_is_one("NO_CACHE") {
+        None
+    } else {
+        hash(&[])
+    };
+    Gate {
+        requested,
+        seen: vec![],
+        all,
+        subset: None,
+    }
+    .execute(fast)
+}
+
+pub fn command(args: &[OsString]) -> ExitCode {
+    if args.first().is_some_and(|a| a == "inputs") {
+        for name in &args[1..] {
+            let name = name.to_string_lossy();
+            println!("{name}\t{}", inputs(&name).join(" "));
+        }
+        return ExitCode::SUCCESS;
+    }
+    if !args.is_empty() && args != ["fast"] && args != ["full"] {
+        eprintln!("usage: cargo xtask gate-steps [fast|full|inputs STEP ...]");
+        return ExitCode::from(2);
+    }
+    if let Err(error) = selected(args == ["fast"]) {
+        eprintln!("check.sh: {error}");
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
