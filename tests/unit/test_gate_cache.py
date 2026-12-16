@@ -59,7 +59,8 @@ def repo(tmp_path):
         _stub(root / "scripts" / name)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    for tool in ("uv", "gitleaks"):
+    # cargo runs the native content checks (cargo xtask check-sources and others, #452).
+    for tool in ("uv", "gitleaks", "cargo"):
         _stub(bin_dir / tool)
     (root / ".gitignore").write_text(".metrics/\n")
     (root / "notes.txt").write_text("one\n")

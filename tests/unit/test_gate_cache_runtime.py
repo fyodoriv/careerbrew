@@ -54,7 +54,7 @@ def test_changed_external_runtime_file_cannot_reuse_a_pass(rust_repo, tmp_path):
 
 def test_gate_rejects_staged_unassigned_rust_source_after_pass(rust_repo):
     repo, cargo = rust_repo
-    _stub(cargo, 'if [ "$1" = xtask ] && git ls-files --error-unmatch unassigned.rs >/dev/null 2>&1; then exit 1; fi')
+    _stub(cargo, 'if [ "$1 $2" = "xtask migration" ] && git ls-files --error-unmatch unassigned.rs >/dev/null 2>&1; then exit 1; fi')
     assert repo.run("fast").returncode == 0
     (repo.root / "unassigned.rs").write_text("// synthetic source\n")
     repo.git("add", "unassigned.rs")
