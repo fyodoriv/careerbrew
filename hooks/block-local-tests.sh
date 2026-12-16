@@ -11,7 +11,9 @@
 # tests/e2e/*.sh, evals/run.sh, npm test, npm run test* and visual*, vitest,
 # playwright test, node --test and bun test. Also when started by heavy-run,
 # xargs, find -exec, npx, npm exec, pnpm dlx, yarn, bunx, bash -c or eval.
-# Allowed: lint, format, typecheck, build, one hook's own .test.sh, and any
+# Allowed: scripts/local-gate.sh <pr> (also through heavy-run: an optional full
+# gate of one PR in a scratch worktree that posts the `mac-gate` status, issue #885),
+# lint, format, typecheck, build, one hook's own .test.sh, and any
 # command outside a careerbrew checkout. A checkout is a folder (or a parent
 # of it) whose pyproject.toml says name = "careerbrew" and that holds
 # scripts/check.sh.
@@ -164,6 +166,8 @@ _is_test_run() {
   local word="${w[0]}" tool="${w[0]##*/}" a
   # Gate and story scripts, by their path in the repo.
   case "$word" in
+    # An optional full gate of one PR: its head merged with its base, in a scratch worktree.
+    *scripts/local-gate.sh) return 1 ;;
     *scripts/check.sh)
       # `scripts/check.sh inputs <step>` only prints a step's inputs.
       [ "${w[1]:-}" = inputs ] && return 1
@@ -333,6 +337,8 @@ Run lint, format or a type check locally (`uv run ruff check .`, `uv run pyright
 `npm run typecheck`). Then push the branch and read the hosted checks:
   gh pr checks <pr> --watch
   gh run view <run-id> --log-failed
+Optional Mac result for one PR (posts `mac-gate`, not a merge check):
+  heavy-run scripts/local-gate.sh <pr>
 Opt-out: export CAREERBREW_ALLOW_LOCAL_TESTS=1 before the agent starts.
 See docs/ci.md ("Tests run on hosted CI only").
 MSG

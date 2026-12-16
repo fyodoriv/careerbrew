@@ -249,3 +249,5 @@ agent-skill,skills/careerbrew-switch-strategy/SKILL.md,"skills/careerbrew-switch
 agent-skill,skills/careerbrew-company-shortlist/SKILL.md,"skills/careerbrew-company-shortlist/SKILL.md",rust-27
 agent-skill,skills/careerbrew-study-plan/SKILL.md,"skills/careerbrew-study-plan/SKILL.md",rust-27
 embedded,scripts/catalog-successor.py,"return subprocess.check_output([sys.executable, ""-c"", ""from careerbrew.cli import main; raise SystemExit(main(['actions', '--json']))""], cwd=ROOT, env=env)",rust-26
+embedded,hooks/block-local-tests.test.sh,"""bash -c 'scripts/local-gate.sh 12 && cargo test'""; do",rust-27
+embedded,scripts/local-gate.sh,"info=""$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d[""state""]); print(str(d[""isCrossRepository""]).lower()); print(d[""baseRefName""]); print(d[""headRefOid""]); print(""/"".join(d[""url""].split(""/"")[3:5]))' ""$logdir/pr.json"")"" \",rust-27

@@ -438,6 +438,35 @@ Run `cargo xtask open-prs` to list the next action on each PR. It exits
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/hosted-gate.sh` and `scripts/open-prs.sh`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
 
+## The Mac gate (optional)
+
+`heavy-run scripts/local-gate.sh <pr>` runs the full gate for one pull request
+on the owner's Mac and posts the result as the `mac-gate` commit status on the
+PR head (issue #885). It is not a merge check: branch protection requires only
+the hosted `local-gate` check, and no branch rule names `mac-gate`. Use it to
+see a macOS result before the merge without a hosted macOS job.
+
+1. It reads the PR with `gh` and refuses (exit 2, no status) a fork, a PR that
+   is not open, or a head that moved while it was read.
+2. In a new scratch worktree it merges the PR head into its base, as GitHub's
+   merge ref does. A conflict posts `failure`.
+3. It posts `pending`, then runs `scripts/setup.sh` and the full
+   `scripts/check.sh` there, through heavy-run.
+4. It posts `success` or `failure` with the gate's summary line (a step name,
+   never a log line). If the head moved during the run, the result still goes
+   on the gated sha and the script exits 3.
+5. It removes the scratch worktree and the fetched ref, also on an error. A
+   run stopped after `pending` posts `error`.
+
+Exit codes: 0 passed, 1 failed, 2 refused, 3 head moved, 130 stopped.
+`--no-post` runs everything and posts nothing. Logs go to
+`.metrics/local-gate/<stamp>/`. The hook above lets this one command through,
+also under heavy-run, and nothing chained after it.
+
+Who may run it: only on the owner's personal Mac, with a `gh` sign-in that can
+write commit statuses: the owner, the sprint coordinator, or a sprint worker
+for its own pull request. Never on a corporate machine, and never for a fork.
+
 ## Automatic releases
 
 [`.github/workflows/release-on-need.yml`](../.github/workflows/release-on-need.yml)
