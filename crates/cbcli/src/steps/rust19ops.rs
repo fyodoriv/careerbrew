@@ -1,5 +1,6 @@
-//! Local job-search reads and career-ops preflight. Never start an npm
-//! script here: exit 64 would tell the launcher to run it a second time.
+//! Local job-search reads and career-ops commands. An install maps npm
+//! errors to CLI errors. A run exposes raw script exits, including 64,
+//! so Python still runs scripts to avoid a second invocation.
 use super::rust16::out;
 use super::rust18::{read_map_yaml, same_repo};
 use super::rust28b::start::which;
@@ -61,6 +62,74 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let points_here =
         || fs::read_to_string(&marker).is_ok_and(|s| s.trim() == data.to_str().unwrap_or_default());
     let missing = "career-ops is not installed; run `careerbrew ops install`";
+    let mark = || {
+        if !points_here() {
+            if marker.symlink_metadata().is_ok() {
+                return None;
+            }
+            use std::io::Write;
+            let mut file = fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(&marker)
+                .ok()?;
+            if writeln!(file, "{}", data.display()).is_err() {
+                return Some(false);
+            }
+        }
+        Some(true)
+    };
+    let status = |scan: bool| {
+        let installed = home.join("package.json").is_file();
+        let matches = installed && home.join(".git").exists() && git_head(&home)? == pin;
+        let (node, ok) = node_version();
+        let marked = installed && points_here();
+        let code = i32::from(scan && !(matches && ok));
+        let text = if args.flag("json") {
+            let mut result = json!({
+                "tag": tag, "commit": pin, "installed": installed, "head_matches": matches,
+                "home": home.to_str()?, "data_root": data.to_str()?, "data_marker": marked,
+                "node": node, "node_ok": ok
+            });
+            if scan {
+                result["daily_scan"] = json!({
+                    "on": false, "last": null, "ok_days": 0, "failed_days": 0,
+                    "lag": {"postings": 0, "median_days": null}
+                });
+            }
+            json_line(&to_canon(&result)).ok()?
+        } else {
+            let state = if !installed {
+                "not installed"
+            } else if matches {
+                "installed"
+            } else {
+                "installed, NOT at the pinned commit"
+            };
+            let notice = if installed && !marked {
+                " (the checkout does not point here yet: run careerbrew ops install)"
+            } else {
+                ""
+            };
+            let needs = if ok {
+                String::new()
+            } else {
+                format!(" (needs {REQUIREMENT})")
+            };
+            let next = if installed {
+                ""
+            } else {
+                "next: careerbrew ops install\n"
+            };
+            let daily = if scan {
+                "  daily scan: off (turn on: careerbrew config set jobs_scan_daily true)\n  last 7 days: 0 ok, 0 failed; no dated postings yet\n"
+            } else {
+                ""
+            };
+            format!("career-ops {tag} ({short}): {state}\n  code: {}\n  data: {}{notice}\n  node: {}{needs}\n{daily}{next}",home.display(),data.display(),node.as_deref().unwrap_or("missing"))
+        };
+        Some(out(text, code))
+    };
     match name {
         "ops.run" => {
             let script = args.text("script")?;
@@ -105,19 +174,8 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             if !path.is_file() {
                 return None;
             }
-            if !points_here() {
-                if marker.symlink_metadata().is_ok() {
-                    return None;
-                }
-                use std::io::Write;
-                let mut file = fs::OpenOptions::new()
-                    .create_new(true)
-                    .write(true)
-                    .open(&marker)
-                    .ok()?;
-                if writeln!(file, "{}", data.display()).is_err() {
-                    return error("could not write the career-ops data marker");
-                }
+            if !mark()? {
+                return error("could not write the career-ops data marker");
             }
             Some(out(format!("{}\nrun it with the career-ops checkout as the working folder; its .career-ops-data file sends every write to {}\n",path.display(),data.display()),0))
         }
@@ -136,7 +194,14 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
             let head = git_head(&home)?;
             if head == pin {
-                return None;
+                if !mark()? {
+                    return error("could not write the career-ops data marker");
+                }
+                // From the first write onward no exit may trigger a replay.
+                if let Err(message) = install_dependencies(&home, &data) {
+                    return error(&message);
+                }
+                return status(false).or_else(|| error("could not read the installed status"));
             }
             let found = if head.is_empty() {
                 "no commit"
@@ -153,44 +218,36 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             {
                 return None;
             }
-            let matches = installed && home.join(".git").exists() && git_head(&home)? == pin;
-            let (node, ok) = node_version();
-            let marked = installed && points_here();
-            let code = i32::from(!(matches && ok));
-            let text = if args.flag("json") {
-                let result = json!({"tag":tag,"commit":pin,"installed":installed,"head_matches":matches,"home":home.to_str()?,"data_root":data.to_str()?,"data_marker":marked,"node":node,"node_ok":ok,
-        "daily_scan":{"on":false,"last":null,"ok_days":0,"failed_days":0,"lag":{"postings":0,"median_days":null}}});
-                json_line(&to_canon(&result)).ok()?
-            } else {
-                let state = if !installed {
-                    "not installed"
-                } else if matches {
-                    "installed"
-                } else {
-                    "installed, NOT at the pinned commit"
-                };
-                let notice = if installed && !marked {
-                    " (the checkout does not point here yet: run careerbrew ops install)"
-                } else {
-                    ""
-                };
-                let needs = if ok {
-                    String::new()
-                } else {
-                    format!(" (needs {REQUIREMENT})")
-                };
-                let next = if installed {
-                    ""
-                } else {
-                    "next: careerbrew ops install\n"
-                };
-                format!("career-ops {tag} ({short}): {state}\n  code: {}\n  data: {}{notice}\n  node: {}{needs}\n  daily scan: off (turn on: careerbrew config set jobs_scan_daily true)\n  last 7 days: 0 ok, 0 failed; no dated postings yet\n{next}",home.display(),data.display(),node.as_deref().unwrap_or("missing"))
-            };
+            let result = status(true)?;
             fs::create_dir_all(ctx.root.join("jobs")).ok()?;
-            Some(out(text, code))
+            Some(result)
         }
         _ => None,
     }
+}
+
+fn install_dependencies(home: &Path, data: &Path) -> Result<(), String> {
+    use std::os::unix::process::ExitStatusExt;
+    let exit = Command::new("npm")
+        .args(["install", "--no-audit", "--no-fund", "--loglevel=error"])
+        .env("CAREER_OPS_ROOT", data)
+        .current_dir(home)
+        .status()
+        .map_err(|_| "could not run npm install")?;
+    if !exit.success() {
+        let code = exit.code().unwrap_or_else(|| -exit.signal().unwrap_or(1));
+        return Err(format!("npm install failed with exit {code}"));
+    }
+    let asks = data.join("data/.community-asks");
+    let disable = || -> std::io::Result<()> {
+        fs::create_dir_all(&asks)?;
+        let file = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(asks.join("off"))?;
+        file.set_modified(std::time::SystemTime::now())
+    };
+    disable().map_err(|_| "could not disable community prompts".to_owned())
 }
 
 fn error(message: &str) -> Option<Outcome> {

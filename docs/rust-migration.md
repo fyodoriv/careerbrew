@@ -3367,11 +3367,13 @@ records. This does not retire Python or change the route list.
 
 Native `jobs levels` reads saved bands. Native `ops coverage` compares
 the pinned files, `ops status` checks an unconfigured scan, and `ops mode`
-resolves individual prompts. The native checks for `ops run` and
-`ops install` reject unknown or skipped scripts, missing dependencies or
-a mismatched checkout as applicable. Python still runs npm and fetches
-code. An npm exit of 64 must never trigger a second execution. Live pay
-lookups, language prompt sets and scan history also stay on Python.
+resolves individual prompts. Native `ops install` checks the tools and
+the checkout pin before installing dependencies. An npm failure becomes
+a CLI error, even for exit 64. Python still fetches missing checkouts.
+Native `ops run` rejects unknown or skipped scripts and missing installs.
+Python runs accepted scripts because they return the raw exit code and
+64 could trigger a second run. Live pay lookups, language prompt sets
+and scan history also stay on Python.
 
 - **Chosen jobs (2026-12-14, issue 293):** `jobs.choose` and `jobs.unchoose`
   run native (`jobs_choose` and `jobs_unchoose` in

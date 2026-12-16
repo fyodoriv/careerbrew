@@ -81,3 +81,38 @@ fn route302_pinned_ops() {
         assert_same(&installed, &["ops", "mode", mode], true, "ops.mode");
     }
 }
+
+#[test]
+fn route302_install_at_pin() {
+    let pin = include_str!("../../../config/career-ops.yaml")
+        .lines()
+        .find_map(|s| s.strip_prefix("commit: "))
+        .unwrap();
+    let mut h = setup(&[
+        ("checkout/package.json", "{}"),
+        ("checkout/.git/HEAD", "ref: refs/heads/main"),
+    ]);
+    for code in [0, 64] {
+        let npm = format!(
+            r#"
+            test "$CAREER_OPS_ROOT" = "$CAREERBREW_HOME/career-ops" || exit 11
+            test "$(cat .career-ops-data)" = "$CAREER_OPS_ROOT" || exit 12
+            test "$*" = "install --no-audit --no-fund --loglevel=error" || exit 13
+            echo npm >> launches
+            exit {code}
+        "#
+        );
+        fake_tools(&mut h, &[("git", &format!("echo {pin}")), ("npm", &npm)]);
+        for args in [&["ops", "install"][..], &["ops", "install", "--json"]] {
+            assert_same(&h, args, true, "pinned npm");
+            assert_eq!(
+                std::fs::read_to_string(h.data.join("checkout/launches")).unwrap(),
+                "npm\n"
+            );
+            assert_eq!(
+                h.data.join("career-ops/data/.community-asks/off").is_file(),
+                code == 0
+            );
+        }
+    }
+}
