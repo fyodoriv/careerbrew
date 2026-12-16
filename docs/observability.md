@@ -192,6 +192,13 @@ missing qualifier can change the number several times over.
 | Cost per run (tokens or money) | $0 (local route or fallback) | any paid call without an ADR | `grep '"route": "paid"' private/logs/events.jsonl \| wc -l` |
 | LLM judge agreement with the owner's labels (US-66) | >= 85% on >= 20 labels | < 70%: switch to code graders per criterion | `evals/run.sh agreement` |
 
+The US-23 CLI smoke test checks the 120 MB goal. The isolated watcher unit
+test measures peak RSS including shared library pages. Hosted Linux runners
+reported 160.1–161.1 MB (#893).
+That test requires less than 192 MB on Linux, 120 MB on macOS and 160 MB
+elsewhere. If Linux reaches 192 MB, profile imports and shared pages before
+raising the limit.
+
 Compare the main metrics with the closest competitor in `docs/VISION.md` → Prior art.
 
 ## Health check
