@@ -4339,8 +4339,8 @@ with redaction inputs or unsupported YAML.
   the unknown-action answer (issue #676). It runs
   `config.show`, `config.set`, `config.unset` and `approvals.list` in the
   native CLI (`careerbrew-native` next to the front, or
-  `CAREERBREW_NATIVE_BIN`), with `--yes` from the confirm, the output kept
-  to its last 20,000 characters, and `CAREERBREW_NATIVE_VIA=ui` so the
+  `CAREERBREW_NATIVE_BIN`), with `--yes` from the confirm, the first and last
+  10,000 characters and a count of any omitted characters for long output, and `CAREERBREW_NATIVE_VIA=ui` so the
   child's `cli.run` row says via `ui`. Every other action forwards after its
   checks: most read `OWNER_UI` or `may_show_business`, some log `saves`, and
   `start`, `checkup` and `serve` hand over. A value whose Python `str()` or
