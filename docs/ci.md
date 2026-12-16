@@ -145,8 +145,15 @@ that `rust-toolchain.toml` pins, gitleaks (a pinned release with a checked
 SHA-256), and Playwright's Chromium. Then it runs the same two commands a
 contributor runs.
 
-Both the gate parts and public-readiness retry a failed gitleaks download up to
-five times, waiting five seconds between attempts. This includes HTTP 618 errors.
+Both the gate parts and public-readiness cache the pinned gitleaks tarball with
+`actions/cache`, keyed by runner OS, architecture, `GITLEAKS_VERSION` and its
+SHA-256 (`-f cold=true` skips the cache in gate parts). Every install checks the
+tarball's SHA-256 before extracting it, whether the tarball came from the cache
+or from a fresh download. A tarball enters the cache only after that check
+passes, and a cached tarball that fails the check stops the job. On a cache
+miss, a failed download is retried up to five times, waiting five seconds
+between attempts (this covers HTTP 5xx such as 502). Restoring and checking the
+tarball takes about 1 to 3 seconds, well under the 20-second pivot in issue #315.
 
 The gate and visual-picture jobs give each Chromium install ten minutes and
 retry once. On Linux, a timed-out install can leave apt updating package lists.
