@@ -137,6 +137,7 @@ export interface InboxGroup {
   links: TaskLink[]; lands: { label: string; url: string } | null; project: string; priority: number | null; created_at: string; ids: string[];
 }
 export interface InboxView { inbox: InboxItem[]; groups?: InboxGroup[]; expired?: InboxItem[] }
+export interface InboxGroupResult { decided: number; failed: { id: string; error: string }[]; left: number }
 // Issue #268: a promise you made in a sent message, tracked as a project until done (`work promise list`).
 export interface PromiseRow { name: string; title: string; to: string; due: string; overdue: boolean; made_at: string; url: string; parent: string; next: "research" | "draft" | "status"; steps: Record<string, string>; closed: string }
 // US-119: every personal project on one page (`careerbrew indie dashboard`). Each fact names its source, or says why
@@ -351,7 +352,7 @@ export const api = {
   inbox: (id: string, action: "accept" | "dismiss" | "answer" | "reopen", text = "") => call<DayLogView>(`/api/inbox/${encodeURIComponent(id)}/${action}`, { method: "POST", body: JSON.stringify({ text }) }),
   // Accept all or Dismiss all of one group (issue #147): the page asks first, then sends yes and the ids it showed, so
   // rows that joined the group since stay open (`left`).
-  inboxGroup: (id: string, action: "accept" | "dismiss", ids: string[]) => call<DayLogView & { result: { decided: number; failed: { id: string; error: string }[]; left: number } }>(`/api/inbox-group/${encodeURIComponent(id)}/${action}`, { method: "POST", body: JSON.stringify({ yes: true, ids }) }),
+  inboxGroup: (id: string, action: "accept" | "dismiss", ids: string[]) => call<DayLogView & { result: InboxGroupResult }>(`/api/inbox-group/${encodeURIComponent(id)}/${action}`, { method: "POST", body: JSON.stringify({ yes: true, ids }) }),
   timeSaved: view<TimeSaved>("/api/time-saved"),
   promises: view<Promises>("/api/promises"),
   indie: view<IndieBoard>("/api/indie"),
