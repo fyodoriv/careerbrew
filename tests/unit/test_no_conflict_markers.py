@@ -28,7 +28,7 @@ def test_no_tracked_file_holds_a_conflict_marker():
 
 
 def test_the_learnings_page_has_no_union_merge():
-    # Each learning is its own file now (test_learnings_table.py). On the page itself, a union merge of a
+    # Each learning is its own file now (xtask/tests/learnings_table.rs). On the page itself, a union merge of a
     # branch from before the split silently brought back all 81 rows that had moved into their own files.
     attributes = ROOT / ".gitattributes"
     assert "merge=union" not in (attributes.read_text() if attributes.exists() else "")

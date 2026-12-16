@@ -2,7 +2,6 @@ path,task,anchor
 scripts/batch-gate.sh,rust-27,"info=""$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d[""state""]); print(str(d[""isDraft""]).lower()); print(d[""baseRefName""]); print(d[""headRefOid""]); print(""/"".join(d[""url""].split(""/"")[2:5]))' ""$logdir/pr-$n.json"")"" \"
 scripts/batch-gate.sh,rust-27,"(cd ""$wt"" && ${heavy[@]+""${heavy[@]}""} bash -c 'scripts/check.sh fast && for s in ""$@""; do [ ! -f ""$s"" ] || bash ""$s"" || exit 1; done' solo ${stories[$i]}); } >> ""$log"" 2>&1; then"
 scripts/batch-gate.sh,rust-27,"state=""$(gh pr view ""$n"" -R ""$slug"" --json state 2>> ""$logdir/merge-$n.log"" | python3 -c 'import json,sys; print(json.load(sys.stdin)[""state""])' 2>/dev/null)"" && [ -n ""$state"" ] && break"
-scripts/check-card-code.py,rust-27,"r = subprocess.run([""node"", ""-e"", ESBUILD, str(esbuild)], input=json.dumps(js), capture_output=True, text=True, check=True)  # noqa: S603, S607"
 scripts/check.sh,rust-27,"step web-types bash -c ""cd web && npm run --silent typecheck"""
 scripts/check.sh,rust-27,"step web-lint bash -c ""cd web && npm run --silent lint"""
 scripts/check.sh,rust-27,"step web-unit bash -c ""cd web && npm run --silent test"""

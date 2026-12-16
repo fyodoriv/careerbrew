@@ -408,7 +408,7 @@ When the hosted checks are unavailable, export
 `CAREERBREW_ALLOW_LOCAL_TESTS=1` before the agent starts. Setting it inside a
 command does not work: the hook reads its own environment. The hook's own
 test is `bash hooks/block-local-tests.test.sh`
-(`tests/unit/test_block_local_tests_hook.py` runs it in the gate).
+(`xtask/tests/repo_controls.rs` runs it in the gate).
 
 agentbrew keys a hook by its event, matcher and agents. A later layered
 Agentfile (for example a company overlay) that declares its own PreToolUse /
@@ -1069,4 +1069,10 @@ means a finding. Exit 2 means bad usage or no accessible tables.
 runs both checks in process. The native checker rejects symbolic links in
 table and source paths, traversal outside the source tree and offsets
 outside signed 64-bit range. Unreadable learning files give a short error
-instead of a Python traceback. Hosted jobs still use `scripts/check.sh`.
+instead of a Python traceback. Hosted jobs still use `scripts/check.sh`,
+which now calls `cargo xtask check-activation-anchors`,
+`cargo xtask learnings-table --check`, `cargo xtask check-sources`,
+`cargo xtask handbook` and `cargo xtask check-stories` (issue #452). The
+Python scripts are deleted. The tests compare native output with the
+Python output recorded in `xtask/tests/fixtures/oracle/*.json`
+(`xtask/tests/support/oracle.rs`).

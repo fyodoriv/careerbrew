@@ -174,7 +174,7 @@ To add a control:
 
 ## Visual tests: approved pictures of every story's screens
 
-US-75. Each user story with web views (its **Web views** line in `docs/user-stories.md`) has a visual test, `web/visual/us-NN-<slug>.spec.ts`. It opens the story's key screens and compares each one with its approved picture, `web/visual/__screenshots__/<spec>/<name>-<desktop|phone>-linux.png`, pixel for pixel. `scripts/check-stories.py` fails when a story with web views has no spec, or a picture the spec names is missing at either width. The gate runs them in `tests/e2e/us-75-visual-stories.sh`.
+US-75. Each user story with web views (its **Web views** line in `docs/user-stories.md`) has a visual test, `web/visual/us-NN-<slug>.spec.ts`. It opens the story's key screens and compares each one with its approved picture, `web/visual/__screenshots__/<spec>/<name>-<desktop|phone>-linux.png`, pixel for pixel. `cargo xtask check-stories` fails when a story with web views has no spec, or a picture the spec names is missing at either width. The gate runs them in `tests/e2e/us-75-visual-stories.sh`.
 
 The pictures are drawn and compared only on the hosted Linux runner, so a screen change needs no Mac and no local command. `npm run visual` (and `visual:update`) stops at once on any OS but Linux: a Mac draws fonts its own way, so it could only fail every picture, or overwrite the approved ones with pixels the runner never draws. Only listing the tests works there (`npx playwright test -c playwright.visual.config.ts --list`).
 

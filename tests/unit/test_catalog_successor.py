@@ -44,6 +44,14 @@ def assert_http_delta(before, after, actions):
     assert json.loads(after.read_bytes()) == expected
 
 
+def test_the_live_catalog_equals_the_latest_successor(tmp_path, monkeypatch):
+    from careerbrew import actions
+
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
+    latest, _ = pair(ROOT, current_revision())
+    assert json.loads(json.dumps(actions.catalog())) == json.loads(latest.read_bytes())
+
+
 def test_parallel_catalog_merge(tmp_path):
     root = tmp_path / "checkout"
     root.mkdir()

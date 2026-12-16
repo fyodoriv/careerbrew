@@ -11,7 +11,7 @@
 //! `work/access.py` (`access.rs`).
 //!
 //! No IO: no files, environment, processes, network, clock or randomness.
-//! The gate step `rust-policy-io` (`scripts/policy-no-io.py`) refuses any of
+//! The gate step `rust-policy-io` (`cargo xtask policy-no-io`) refuses any of
 //! them in this library. The caller supplies terms, texts and records.
 //! Production use: none.
 

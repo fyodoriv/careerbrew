@@ -109,7 +109,7 @@ support contract.
 | Voice calls `whisper-cli` and `ffmpeg` | `src/careerbrew/tutor/voice.py` | fact; bounded external processes |
 | The API timing tool reports timings, with no hard latency limits | `scripts/api-timing.py` | fact; cold and warm API calls, and the change-version probe |
 | Exercise checks run Python solutions and scale generators | `src/careerbrew/tutor/exercises.py` (`validate`, `run`, `_child`); `knowledge/exercises/*.yaml` | fact; the normal `exercises` gate step |
-| Card-code checks use `compile()` and an embedded Node and esbuild call | `scripts/check-card-code.py` | fact; the normal card-code gate step |
+| Card-code checks parse examples with Ruff's Python parser and Oxc | `crates/depvec/src/bin/check-card-code.rs` | fact; the normal card-code gate step; the Python script is deleted (rust-27b, #452) |
 | `cargo xtask migration measure --pairs` runs paired cold and warm trials | [Current state](#current-state) | built; `rust-02` has the first registered candidate, with four vector sets (clock, hash, paths, settings) |
 | No before and after Rust speed or memory result exists | each step records its own baseline | verify per step |
 
@@ -368,11 +368,10 @@ pass again at that closure.
 Three versioned data files hold the partial manifest. Each has a revision and
 coverage header in its first row. `cargo test -p careerbrew-xtask --test activation_manifest`
 checks them. The fast gate step `activation-anchors` runs
-`uv run python scripts/check-activation-anchors.py` before the Rust build: in
-under a second it finds the declaration of every node and checks every cross,
+`cargo xtask check-activation-anchors`: it finds the declaration of every node and checks every cross,
 local, unresolved and data anchor at its pinned offset from that declaration,
 and names the table, `path:line` and new offset of any row a Python edit
-shifted (`tests/unit/test_activation_anchors.py`).
+shifted (`xtask/tests/activation_anchors.rs`).
 
 The tables pin no file line (format `activation-manifest-v2`, issue #934). A
 node row names a function that its file declares exactly once: at the left
@@ -629,7 +628,7 @@ Arbitrary-precision JSON/YAML integer reads, JSON integer
 writes and YAML datetime writes now have vectors (rust-05f).
 
 **Set `code-parse` (33 vectors):** does a teaching example parse, as
-`scripts/check-card-code.py` decides it. `python-parse` (the oracle runs
+the retired `scripts/check-card-code.py` decided it. `python-parse` (the oracle runs
 `compile(code, id, "exec")` on Python 3.12: types, `match`, walrus, async,
 PEP 701 f-strings, type parameters, `except*`; and rejects a missing colon,
 bad indent, an open bracket, `print "x"`, assignment to a literal, an open
@@ -2033,7 +2032,7 @@ installs. Python still verifies signatures and installs signed releases.
   promises, lost owner edits, or false ticket matches on `UTF-8` or `ISO-8601`.
 - **Component pre-registration (2026-11-23):** source revision
   `6c40ef57b8a0d84c3f3ccc4f6a86f180314b224e`; Python oracle
-  `tests/oracles/rust09.py`; native assertion `tests/unit/test_rust09_component.py`;
+  `tests/oracles/rust09.py`; native assertion `xtask/tests/component_parity.rs`;
   fixtures `tests/fixtures/projects/cutline.json` and `team-goals.csv`. The six
   cases are `project-lifecycle`, `readiness-gates`, `priorities-tickets`,
   `promise-lifecycle`, `lock-and-team` and `cli-handlers`. They cover the four
@@ -2177,7 +2176,7 @@ installs. Python still verifies signatures and installs signed releases.
   stale claims or conflicting target saves in 1,000 interleaved operations.
 - **Component pre-registration (2026-11-23):** source revision
   `bd890013004e533d2c3b769a117b96ca3fec8f5e`; Python oracle
-  `tests/oracles/rust10.py`; native assertion `tests/unit/test_rust10_component.py`.
+  `tests/oracles/rust10.py`; native assertion `xtask/tests/component_parity.rs`.
   The six cases are `session-lifecycle`, `claims-and-drafts`, `agent-activity`,
   `reply-fit`, `prior-selection` and `cli-handlers`. They cover scope/claim checks,
   full-scope delivery instructions, activity restart/quiet/expiry, clear-save-
@@ -2402,7 +2401,7 @@ installs. Python still verifies signatures and installs signed releases.
   0 new data exits; 0 repeated computation for unchanged inputs.
 - **Component pre-registration (2026-11-24):** Python oracle
   `tests/oracles/rust12.py`; native assertion
-  `tests/unit/test_rust12_component.py`. Six fixed synthetic cases cover source
+  `xtask/tests/component_parity.rs`. Six fixed synthetic cases cover source
   staging, concept validation, learning/scheduling, replay, tours and
   explainer/PRD CLI handlers. Exact typed results and semantic write maps are
   compared per phase. Only owned paths, generated keys, sealed-record bytes,
@@ -3949,6 +3948,30 @@ unexpected engine error ends the command with a generic error to avoid
 replaying the audio. Use `CAREERBREW_ROUTE_DRILL_SPEAK=python` for rollback.
 No Python route is retired.
 
+#### Component parity checks in Rust (#302, 2026-12-16)
+
+Ten component tests in `tests/unit` compared a Python oracle with a Rust
+component binary and checked values in the shared report. The Rust test
+`xtask/tests/component_parity.rs` now owns them for steps `rust-06` to
+`rust-13`, `rust-15` and `rust-18`. Its data file
+`xtask/tests/fixtures/component-parity.json` holds 686 value checks, one row
+per original assertion, plus the environment and the leak markers of each step.
+The Python oracles stay: the parity run still needs them until `rust-28`.
+
+- **Hypothesis**: The Rust test keeps every assertion of the ten modules, so
+  deleting them loses no check. Tracked Python files fall from 614 to 604.
+- **Measurement**: `git ls-files '*.py' | wc -l`; the hosted `cargo test` run
+  of `component_parity` (11 tests); the count of assert statements per module
+  against the rows made from them; each row checked on the real oracle output
+  before the push.
+- **Success**: 11 of 11 tests pass on hosted CI; 635 of 635 assert statements
+  have a row or a harness step; 686 of 686 rows hold on the oracle output; the
+  count is 604.
+- **Pivot**: 1 assertion without a row, or 1 row that fails on the oracle
+  output, keeps its Python module in the tree.
+- **Anchor**: McKeeman (1998),
+  [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Parity gaps outside the component cases (#299, 2026-12-15)
 
 Baseline at `7a036b661`: the native client speaks plain HTTP only, reads
@@ -4639,6 +4662,46 @@ Observed on a 15-run warm median (stub binary, `careerbrew actions`):
 | Median time, run 1 | 139 ms | 66 ms | -53% |
 | Median time, run 2 (paired: `-m careerbrew.cli` vs `-m careerbrew`) | 174 ms | 114 ms | -34% |
 
+#### Catalog successor checks in Rust (#302)
+
+- **Hypothesis**: The 24 `tests/unit/test_*_reference_successor.py` files read
+  only frozen JSON fixtures. One Rust test file can carry all their
+  assertions. Then the 24 Python files can go, and the tracked Python count
+  falls from 614 to 590 (-3.9%).
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test catalog_successors`,
+  then `git ls-files '*.py' | wc -l`. Control: change one help text in
+  `actions-reference-feed-analysis-v17.json`; the run must fail.
+- **Success**: every test passes, the planted change fails at least one test,
+  and the count is 590.
+- **Pivot**: If one Python assertion has no Rust form, keep that Python file.
+- **Anchor**: DeMillo, Lipton and Sayward (1978), "Hints on test data
+  selection: help for the practicing programmer",
+  https://doi.org/10.1109/C-M.1978.218136.
+
+`xtask/tests/catalog_successors.rs` has one test for each retired file. Each
+test compares a frozen `actions-reference-*` catalog with its predecessor: the
+added, changed and removed actions, and their order. It also checks that the
+`http-reference-*` pair differs only in its two `GET /api/actions` answers. One
+table pins the SHA-256 of the 54 fixtures that the Python files pinned.
+
+The `content-length` check needs no Python. `python_json_len` counts the bytes
+that `json.dumps` writes: `, ` between items, `: ` after a key, and a
+`\uXXXX` escape for each character outside printable ASCII. A test compares
+this count with the header that Python recorded in each pinned HTTP fixture.
+
+One assertion stays in Python, because it reads the live Python catalog:
+`test_the_live_catalog_equals_the_latest_successor`. It moved to
+`tests/unit/test_catalog_successor.py`.
+
+Observed: 28 of 28 tests pass. The planted change fails
+`feed_analysis_changes_only_its_own_actions`.
+
+| Measure | Before | After | Change |
+| --- | --- | --- | --- |
+| Tracked Python files | 614 | 590 | -3.9% |
+| Successor test files in Python | 24 | 0 | -100% |
+| **Total Python files removed** | | **24** | |
+
 ### rust-27: Port developer tools, test harnesses, installers and release checks
 
 - **Depends on:** `rust-00` to start. Each sub-step names what it waits for.
@@ -4683,8 +4746,12 @@ Observed on a 15-run warm median (stub binary, `careerbrew actions`):
   `scripts/leak-check.sh` stays on Python: the native scan reads a
   plaintext terms file, and the terms live in encrypted data (rust-04,
   rust-05, rust-07). As of 2026-12-16 the opt-in `cargo xtask gate-steps`
-  runs `activation-anchors` and `learnings` in Rust. The hosted workflow
-  still uses the scripts. See [the parity checks](ci.md#native-activation-and-learnings-checks-303).
+  runs `activation-anchors` and `learnings` in Rust. Since issue #452
+  slice rust-27b, `scripts/check.sh` (and so the hosted gate) runs the
+  `activation-anchors`, `learnings`, `sources`, `handbook` and `stories`
+  steps as `cargo xtask` commands, and their Python scripts are deleted.
+  Recorded oracle output in `xtask/tests/fixtures/oracle/` keeps the
+  parity tests without Python. See [the parity checks](ci.md#native-activation-and-learnings-checks-303).
 - **Inputs:** `scripts/`, `hooks/`, `evals/run.py`, `evals/run.sh`,
   `tests/unit/`, `tests/e2e/`, `lefthook.yml`, `INSTALL.md`, the hosted CI
   workflows.
@@ -5670,7 +5737,7 @@ refresh the map in the **same** pull request:
 
 | When this changes | Do this | Then run |
 | --- | --- | --- |
-| a function that the activation tables name: a line is added or removed inside it above an anchor, or it is renamed, moved to another file or declared twice. An edit anywhere else in the file needs no refresh | set the offset cells of its rows in the three [activation tables](#the-activation-manifest-today) to the values the check prints, and the same offset in `xtask/tests/activation_manifest.rs` when the row is a deferred boundary | `uv run python scripts/check-activation-anchors.py`, then `cargo test -p careerbrew-xtask --test activation_manifest` |
+| a function that the activation tables name: a line is added or removed inside it above an anchor, or it is renamed, moved to another file or declared twice. An edit anywhere else in the file needs no refresh | set the offset cells of its rows in the three [activation tables](#the-activation-manifest-today) to the values the check prints, and the same offset in `xtask/tests/activation_manifest.rs` when the row is a deferred boundary | `cargo xtask check-activation-anchors`, then `cargo test -p careerbrew-xtask --test activation_manifest` |
 | a tracked source file is added (any executable mode, or a Python, shell, JavaScript, TypeScript or Rust extension) | add its row to a fragment in [`plans/rust-inventory.d/`](plans/rust-inventory.d/README.md) (`<name>.csv`, one per step, same columns, no header; the main [code inventory](plans/2026-11-01-rust-code-inventory.csv) stays as is, so parallel step PRs do not conflict): path, disposition (`port`, `keep-ui` or `keep-native`), task, reason; the task is empty for `keep-ui`, `rust-00` for `keep-native`, or the two-digit migration step for `port`; then add it to the [owner map](#every-module-has-an-owner-step) | `cargo xtask migration inventory --check` |
 | a reviewed interpreter call site in source moves | update its row in the [embedded anchors](plans/2026-11-04-rust-embedded-anchors.csv) | `cargo xtask migration inventory --embedded-check` |
 | an embedded code site (an interpreter with `-c` or `-e` in shell or argument-array form, an interpreter heredoc, an inline `<script>`) or a generated entry point (a pyproject script or entry point, a `package.json` script or bin, an Agentfile command, skill or hook, a git hook, a lefthook or workflow `run`) is added, changed or removed | add, change or remove its row in the [embedded sites](plans/2026-11-17-rust-embedded-sites.csv): kind, path, key (the trimmed line or the name; a repeated identical line in one file gets ` #2`, ` #3`), owner task. `--sites-list` prints every discovered site as a manifest row, with its current task or an empty task for a new site | `cargo xtask migration inventory --check` |
@@ -5745,7 +5812,7 @@ The tool has no `--help`. A wrong argument prints the usage and exits 2.
 | `cargo xtask input-key [--repo <dir>] [--] [pathspec...]` | rust-27 slice 2 (`xtask/src/input_key.rs`): the native port of `scripts/input-key.sh`, the gate step cache key. The same steps: refuse a folder outside a checkout, drop the variables `git rev-parse --local-env-vars` names, copy the index with its mtime, record modified and untracked non-ignored files with `update-index --info-only`, then print the first 16 hex characters of a SHA-1 over `git ls-files -s` (with pathspecs: the pathspecs one per line first, then the matching files). Exit 0 with the key, 1 with no output on any git error, 2 on usage. `--repo` replaces the script's own checkout. Gaps where the script's old code runs instead: the script's last pipeline can print a key and exit nonzero when the final `ls-files` fails, while the native command prints nothing; a pathspec starting with `--repo` or `--` must follow a `--`; a leading `--` is a separator natively, while the script hashes it as a pathspec line and passes it to git (`scripts/check.sh` never passes one; pinned by `a_leading_double_dash_is_a_separator_only_natively`). The default repo is the build checkout (`CARGO_MANIFEST_DIR/..`), so a copied binary needs `--repo`. Tests: `xtask/tests/input_key.rs`. Since 2026-11-27 `scripts/input-key.sh` runs it with `--repo` when `target/debug/careerbrew-xtask` is current (newer than `xtask/src`, `xtask/Cargo.toml`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `crates/{vault,setup,policy}` and, since 2026-12-12, the script itself), except for a leading `--`, which runs the script's old code; `CAREERBREW_NATIVE_TOOLS=0` forces the old code, and `CAREERBREW_XTASK_BIN` names another binary, which must pass the same check (issue #349). Parity and selection: `xtask/tests/native_dispatch.rs`. |
 | `cargo xtask check-docs [--repo <dir>]` | rust-27b slice 3 (`xtask/src/check_docs.rs`): the native port of `scripts/check-docs.sh`, the docs drift check. The same three checks and the same lines: each `docs/*.md` but `README.md` has a `(<name>)` link in `docs/README.md`; each `tests/e2e/us-*` path that `docs/user-stories.md` names exists; each regular file `tests/e2e/us-*` is named there and names its own story id. Exit 0 with `check-docs: docs match the code`, 1 on drift, 2 on usage. It reads files only. The script's `grep` patterns use the platform's POSIX basic regular expression engine, including `[`, `*`, `^`, `$` and backslash; names sort bytewise, like the script under `LC_ALL=C`. Missing-index and malformed-BRE grep diagnostics go to stderr. Tests compare exact stdout, stderr and exit status in synthetic repos, including unclosed `[` and a trailing backslash. The script stays the gate entry point; since 2026-11-27 it runs the native command with `--repo` when the built binary is current (the same rule as `input-key`). No production activation changes. The default repo is the build checkout, so a copied binary needs `--repo`. Tests: `xtask/tests/check_docs.rs`, `xtask/tests/native_dispatch.rs`. |
 | `cargo xtask browser-test-receipts <discovery.json> <execution.json>` | rust-27b slice 4 (`xtask/src/browser_test_receipts.rs`): the native component port of `scripts/browser-test-receipts.py`. It requires identical nonempty unique `(spec id, projectId)` sets (10,000 identities and 256 Python code points maximum), expected passed execution with exactly one passed result at retry 0, and the Python script's exact stdout, stderr and exit 0/1 behavior. A linear lexical adapter leaves valid surrogate pairs and literal non-BMP text to maintained serde_json, reversibly tags lone surrogates and sentinel literals, and rejects container nesting above 900 before parsing. Serde's `unbounded_depth` parser and recursive `Value` drop run on a 64 MiB worker stack; only flat identities cross the join. Identities compare and sort as Python code-point sequences. `CAREERBREW_BROWSER_RECEIPT` writes sorted version-1 identities with CPython `ensure_ascii` escaping (including lone surrogates and surrogate pairs) through a mode-0600 temporary file and atomic no-clobber hard link; existing files and symlinks stay untouched and temporary files are removed. Differential and filesystem controls include accepted depths 128/200/800 on both engines, native fail-closed refusal at 2,000 with hosted CPython acceptance, native-only hostile-input refusal at 20,000, native total-depth 900 acceptance and 901 refusal with CPython accepting both boundary inputs, lone and paired surrogates, literal non-BMP, sentinel/collision near-misses, sorting and exact receipt bytes: `xtask/tests/browser_test_receipts.rs`. US-72 calls `scripts/browser-test-receipts.sh` since 2026-11-27: it runs the native command when the built binary is current (the same rule as `input-key`) and the Python script otherwise; no product activation changes. |
-| `cargo xtask learnings-table [--repo <dir>] [--check]` | rust-27b slice 5 (`xtask/src/learnings_table.rs`): the native port of `scripts/learnings-table.py` without `--split`. The table mode prints every `docs/learnings/<date>-<slug>.md` file as one Markdown table, newest first, with skipped files on stderr; `--check` prints each format problem, the stray `docs/learnings.md` rows and a summary line, and exits 1 on a problem. It keeps Python's `splitlines` breaks, `strip` whitespace (U+001C to U+001F too), the name pattern's `$` before one final newline, the bare-pipe escape, `[:60]` in code points and the date-then-name sort. Both checkers report non-ASCII decimal digits in dates as date errors. A file that is not UTF-8, a non-UTF-8 name, or a folder with a learning's name prints one short stderr line natively where Python prints a traceback (stdout and exit code agree, pinned by a test). Differential controls over synthetic repos, with a planted script change that must fail: `xtask/tests/learnings_table.rs`. |
+| `cargo xtask learnings-table [--repo <dir>] [--check]` | rust-27b slice 5 (`xtask/src/learnings_table.rs`): the native port of the retired `scripts/learnings-table.py` without `--split`; the gate's `learnings` step runs it. The table mode prints every `docs/learnings/<date>-<slug>.md` file as one Markdown table, newest first, with skipped files on stderr; `--check` prints each format problem, the stray `docs/learnings.md` rows and a summary line, and exits 1 on a problem. It keeps Python's `splitlines` breaks, `strip` whitespace (U+001C to U+001F too), the name pattern's `$` before one final newline, the bare-pipe escape, `[:60]` in code points and the date-then-name sort. Both checkers report non-ASCII decimal digits in dates as date errors. A file that is not UTF-8, a non-UTF-8 name, or a folder with a learning's name prints one short stderr line natively where Python prints a traceback (stdout and exit code agree, pinned by a test). Differential controls over synthetic repos, with a planted script change that must fail: `xtask/tests/learnings_table.rs`. |
 | `cargo xtask migration self-test` | runs the 8 paired-verdict controls, the 6 trial-planner controls, the 3 planted slow-path decide controls and the 7 vector-step controls (5 compare, a planted home write, the step registry), all on synthetic data |
 | `cargo xtask migration inventory --check` | checks that every tracked direct code path in the staged Git index has exactly one row in the [code inventory](plans/2026-11-01-rust-code-inventory.csv) plus every staged fragment in [`plans/rust-inventory.d/`](plans/rust-inventory.d/README.md) (sorted by name, no header; a path in two files is refused), then runs the `--sites-check` below |
 | `cargo xtask migration inventory --sites-check` | discovers embedded code and generated entry points in the staged Git index and checks each against the [embedded sites](plans/2026-11-17-rust-embedded-sites.csv); an unassigned site, a row whose site is gone, a repeated row or a bad task is refused |
@@ -5835,7 +5902,7 @@ draft pull request are not on the public repository.
 | Action contract capture | 7 integration controls | `cargo test -p careerbrew-xtask --test capture_actions` |
 | HTTP contract capture | 13 control groups; 21 request cases in each of two fresh processes | `cargo test -p careerbrew-xtask --test capture_http` |
 | Data contract capture | 10 corpus cases in each of two fresh trials; 13 control groups | `cargo test -p careerbrew-xtask --test capture_data` |
-| Activation manifest | three partial slices; 20 of 20 controls; zero multi-function cycles; 387 source anchors checked in the fast gate (`scripts/check-activation-anchors.py`, with planted-shift controls in `tests/unit/test_activation_anchors.py`) | `uv run python scripts/check-activation-anchors.py`; `cargo test -p careerbrew-xtask --test activation_manifest` |
+| Activation manifest | three partial slices; 20 of 20 controls; zero multi-function cycles; 387 source anchors checked in the fast gate (`cargo xtask check-activation-anchors`, with planted-shift controls in `xtask/tests/activation_anchors.rs`) | `cargo xtask check-activation-anchors`; `cargo test -p careerbrew-xtask --test activation_manifest` |
 | Baseline record | 1 positive control (3 test-flag runs of `rust-03` write a valid record, no local path, no overwrite with the bytes unchanged); 5 refusals (unknown step, planted oracle that exits 7, empty `CAREERBREW_HOME`, 29 runs without the test flag, relative `--out`) | `cargo test -p careerbrew-xtask --test baseline` |
 | Paired measure record | 1 paired positive control (3 test-flag pairs of a `--test-candidate` script against the `rust-03` oracle write cold and warm regimes, and `orders` logs the executed order of every pair, no local path, no overwrite); 1 end-to-end control (`decide` reads a real 1-pair measure record and a real 1-run baseline record and keeps Python for `too-few-unique-pairs` and `baseline-below-protocol-minimum`, not `regime-missing`); 12 refusals (unknown step, candidate that exits 7, relative `--test-candidate`, relative `--python`, 29 pairs without the test flag, 0 pairs, relative `--out`, an existing `--out` before any run, empty `CAREERBREW_HOME`, test candidate without the test flag, old `--runs` flag, candidate change during the runs); 3 in-crate input-binding controls on a scratch copy of the inputs (a `measure.rs` or `trial_plan.rs` change, a fixture change, a candidate change) | `cargo test -p careerbrew-xtask --test measure`; `cargo test -p careerbrew-xtask --bin careerbrew-xtask measure::controls` |
 | Differential verify | 1 positive control (a test candidate that runs the oracle for the CLI and HTTP contracts passes all 47 `rust-03` cases under `--test-scope full` with all seven violation counts 0, no local path, no overwrite with the bytes unchanged); 5 planted defects (a different stdout fails and names `actions-json`; the same stdout with exit 3 fails; a wrong HTTP body that also prints the canary fails `http:ping` with contract, authorization and privacy counts; an extra entry in the synthetic home gives `side_effect` 1; a missing entry gives `missing_writes` 1); 2 refusals (unknown step, relative `--out`); in-crate, an unbuilt registered `rust-03` candidate is refused | `cargo test -p careerbrew-xtask --test verify` |
@@ -6282,9 +6349,9 @@ changes the code they describe updates them in the same pull request.
 | File | Read by | What it holds |
 | --- | --- | --- |
 | [code inventory](plans/2026-11-01-rust-code-inventory.csv) and its [fragments](plans/rust-inventory.d/README.md) | `xtask/src/inventory.rs` | path, disposition, owner task and reason for each executable file |
-| [activation manifest](plans/2026-11-04-rust-activation-manifest.tsv) | `xtask/tests/activation_manifest.rs`, `scripts/check-activation-anchors.py` | config, vault, approvals and role call graph rows; each anchor is an offset from the declaration of its function, so only an edit inside that function changes a row and parallel pull requests do not conflict (issue #934) |
-| [activation providers](plans/2026-11-04-rust-activation-providers.tsv) | `xtask/tests/activation_manifest.rs`, `scripts/check-activation-anchors.py` | changes, strategy, tutor and teacher call graph rows |
-| [activation workday](plans/2026-11-04-rust-activation-workday.tsv) | `xtask/tests/activation_manifest.rs`, `scripts/check-activation-anchors.py` | work-day start, end, clock and watcher call graph rows |
+| [activation manifest](plans/2026-11-04-rust-activation-manifest.tsv) | `xtask/tests/activation_manifest.rs`, `cargo xtask check-activation-anchors` | config, vault, approvals and role call graph rows; each anchor is an offset from the declaration of its function, so only an edit inside that function changes a row and parallel pull requests do not conflict (issue #934) |
+| [activation providers](plans/2026-11-04-rust-activation-providers.tsv) | `xtask/tests/activation_manifest.rs`, `cargo xtask check-activation-anchors` | changes, strategy, tutor and teacher call graph rows |
+| [activation workday](plans/2026-11-04-rust-activation-workday.tsv) | `xtask/tests/activation_manifest.rs`, `cargo xtask check-activation-anchors` | work-day start, end, clock and watcher call graph rows |
 | [embedded anchors](plans/2026-11-04-rust-embedded-anchors.csv) | `xtask/src/inventory.rs` | each embedded script, with its owner task and source anchor |
 | [embedded sites](plans/2026-11-17-rust-embedded-sites.csv) | `xtask/src/sites.rs` | each discovered embedded code line and generated entry point, with its kind, key and owner task |
 | [DATA bootstrap schema](plans/2026-11-05-rust-data-bootstrap-schema.json) | `xtask/src/capture_data.rs` | the DATA capture start-up contract |
@@ -6365,7 +6432,7 @@ The table records the original assignments. The lists below track retirements.
 | [`rust-24`](#rust-24-port-reports-metrics-checkups-and-remaining-domain-helpers) | 16 | 29 | 91 |
 | [`rust-25`](#rust-25-replace-the-http-server-behind-the-unchanged-ui) | 9 | 4 | 40 |
 | [`rust-26`](#rust-26-complete-native-cli-coverage-and-default-entry-point) | 12 | 0 | 0 |
-| [`rust-27`](#rust-27-port-developer-tools-test-harnesses-installers-and-release-checks) | 468 | 0 | 68 |
+| [`rust-27`](#rust-27-port-developer-tools-test-harnesses-installers-and-release-checks) | 466 | 0 | 66 |
 | [`rust-28`](#rust-28-retire-the-old-implementation-and-verify-fresh-machine-releases) | 4 | 0 | 0 |
 | **All steps** | **937 of 937** | **162 of 162** | **368 of 368** |
 
@@ -6441,7 +6508,7 @@ The table records the original assignments. The lists below track retirements.
 - `tests/fixtures/plugin-acme/ladders/` (1): `acme-eng.yaml`
 - CLI handlers it ports out of `cli.py` (11): `cmd_connectors_list`, `cmd_init`, `cmd_machine_set`, `cmd_machine_show`, `cmd_machine_split_plugin_evidence`, `cmd_pair_init`, `cmd_plugin_add`, `cmd_plugin_list`, `cmd_plugin_refresh`, `cmd_plugin_remove`, `cmd_plugin_verify`
 - Assertions it ports (9 test files, the files themselves are listed under `rust-27`): `test_data_show.py`, `test_gate_corporate.py`, `test_issue_183.py`, `test_issue_422.py`, `test_issue_423_metadata_temp.py`, `test_mcp_fix.py`, `test_plugin_commands.py`, `test_second_user.py`, `test_vault_plugins.py`
-- Native crate it adds (`keep-native` in the inventory): `crates/setup/` (`plugins.rs`, `machine.rs`, `oauth.rs`, `preflight.rs`, `cli.rs`, `synthetic.rs`, `value.rs`, `lib.rs` and `bin/setup-component.rs`), plus `tests/oracles/rust07.py`, `tests/unit/test_rust07_component.py`, `xtask/src/rust07.rs` and `xtask/tests/rust07.rs`.
+- Native crate it adds (`keep-native` in the inventory): `crates/setup/` (`plugins.rs`, `machine.rs`, `oauth.rs`, `preflight.rs`, `cli.rs`, `synthetic.rs`, `value.rs`, `lib.rs` and `bin/setup-component.rs`), plus `tests/oracles/rust07.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust07.rs` and `xtask/tests/rust07.rs`.
 
 #### rust-08: Port HTTP sources, calendar and mail (52 files)
 
@@ -6464,7 +6531,7 @@ The table records the original assignments. The lists below track retirements.
 - `tests/fixtures/http/www.googleapis.com/` (3): `drive_v3_files.json`, `drive_v3_files_doc-prd-1.json`, `drive_v3_files_doc-prd-1_comments.json`
 - CLI handlers it ports out of `cli.py` (1): `cmd_connect`
 - Assertions it ports (5 test files, the files themselves are listed under `rust-27`): `us-42-connect.sh`, `test_connect_wizard.py`, `test_issue_199.py`, `test_jira_connector.py`, `test_outlook_connector.py`
-- Native crate it adds (`keep-native` in the inventory): `crates/sources/` (`http.rs`, `connectors.rs`, `calendar.rs`, `mail.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/sources-component.rs`), plus `tests/oracles/rust08.py`, `tests/unit/test_rust08_component.py`, `xtask/src/rust08.rs` and `xtask/tests/rust08.rs`.
+- Native crate it adds (`keep-native` in the inventory): `crates/sources/` (`http.rs`, `connectors.rs`, `calendar.rs`, `mail.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/sources-component.rs`), plus `tests/oracles/rust08.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust08.rs` and `xtask/tests/rust08.rs`.
 
 #### rust-09: Port projects, priorities and promises (9 files)
 
@@ -6472,20 +6539,20 @@ The table records the original assignments. The lists below track retirements.
 - `tests/fixtures/projects/` (2): `cutline.json`, `team-goals.csv`
 - CLI handlers it ports out of `cli.py` (4): `cmd_work_done`, `cmd_work_impact`, `cmd_work_priority`, `cmd_work_task_set`
 - Assertions it ports (2 test files, the files themselves are listed under `rust-27`): `test_issue_230.py`, `test_issue_429.py`
-- Native crate it adds (`keep-native` in the inventory): `crates/projects/` (`projects.rs`, `priorities.rs`, `project_priority.rs`, `promises.rs`, `focus.rs`, `team.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/projects-component.rs`), plus `tests/oracles/rust09.py`, `tests/unit/test_rust09_component.py`, `xtask/src/rust09.rs` and `xtask/tests/rust09.rs`.
+- Native crate it adds (`keep-native` in the inventory): `crates/projects/` (`projects.rs`, `priorities.rs`, `project_priority.rs`, `promises.rs`, `focus.rs`, `team.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/projects-component.rs`), plus `tests/oracles/rust09.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust09.rs` and `xtask/tests/rust09.rs`.
 
 #### rust-10: Port sessions, claims, agents and reply drafts (4 files)
 
 - `src/careerbrew/work/` (4): `agents.py`, `drafts.py`, `prior_selection.py`, `sessions.py`
 - CLI handlers it ports out of `cli.py` (6): `cmd_draft_check`, `cmd_draft_fit`, `cmd_draft_replace`, `cmd_draft_show`, `cmd_work_agent`, `cmd_work_claim`
 - Assertions it ports (5 test files, the files themselves are listed under `rust-27`): `us-91-agent-activity.sh`, `us-98-reply-drafts.sh`, `test_issue_357_session_claim.py`, `test_issue_401.py`, `test_prior_session_selection.py`
-- Native crate it adds (`keep-native` in the inventory): `crates/sessions/` (`sessions.rs`, `agents.rs`, `drafts.rs`, `prior_selection.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/sessions-component.rs`), plus `tests/oracles/rust10.py`, `tests/unit/test_rust10_component.py`, `xtask/src/rust10.rs` and `xtask/tests/rust10.rs`.
+- Native crate it adds (`keep-native` in the inventory): `crates/sessions/` (`sessions.rs`, `agents.rs`, `drafts.rs`, `prior_selection.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/sessions-component.rs`), plus `tests/oracles/rust10.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust10.rs` and `xtask/tests/rust10.rs`.
 
 #### rust-11: Port project imports, exact source links and memory sync (3 files)
 
 - `src/careerbrew/work/` (3): `memory_sync.py`, `project_import.py`, `research.py`
 - Assertions it ports (6 test files, the files themselves are listed under `rust-27`): `test_issue_184.py`, `test_issue_309.py`, `test_memory_sync.py`, `test_project_import.py`, `test_project_research.py`, `test_project_since.py`
-- Native crate it adds (`keep-native` in the inventory): `crates/memory/` (`research.rs`, `project_import.rs`, `memory_sync.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/memory-component.rs`), plus `tests/oracles/rust11.py`, `tests/unit/test_rust11_component.py`, `xtask/src/rust11.rs` and `xtask/tests/rust11.rs`.
+- Native crate it adds (`keep-native` in the inventory): `crates/memory/` (`research.rs`, `project_import.rs`, `memory_sync.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/memory-component.rs`), plus `tests/oracles/rust11.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust11.rs` and `xtask/tests/rust11.rs`.
 
 #### rust-12: Port project learning, replay, tours and explainers (6 files)
 
@@ -6493,7 +6560,7 @@ The table records the original assignments. The lists below track retirements.
 - `src/careerbrew/work/` (2): `explain.py`, `prd.py`
 - CLI handlers it ports out of `cli.py` (14): `cmd_learn_answer`, `cmd_learn_concepts`, `cmd_learn_list`, `cmd_learn_next`, `cmd_learn_note`, `cmd_learn_replay_check`, `cmd_learn_replay_list`, `cmd_learn_replay_measure`, `cmd_learn_replay_start`, `cmd_learn_start`, `cmd_learn_status`, `cmd_learn_tour_add`, `cmd_learn_tour_approve`, `cmd_learn_tour_export`
 - Assertions it ports (5 test files, the files themselves are listed under `rust-27`): `us-80-learn-project.sh`, `us-83-learn-replay-tour.sh`, `test_issue_223.py`, `test_learn_replay_tour.py`, `test_project_explain.py`
-- Native crate it adds (`keep-native` in the inventory): `crates/learn/` (`project.rs`, `cards.rs`, `replay.rs`, `tour.rs`, `explain.rs`, `prd.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/learn-component.rs`), plus `crates/learn/tests/component.rs`, `tests/oracles/rust12.py`, `tests/unit/test_rust12_component.py`, `xtask/src/rust12.rs` and `xtask/tests/rust12.rs`.
+- Native crate it adds (`keep-native` in the inventory): `crates/learn/` (`project.rs`, `cards.rs`, `replay.rs`, `tour.rs`, `explain.rs`, `prd.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/learn-component.rs`), plus `crates/learn/tests/component.rs`, `tests/oracles/rust12.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust12.rs` and `xtask/tests/rust12.rs`.
 
 #### rust-13: Port feed ingestion and transcript normalization (23 files)
 
@@ -6509,7 +6576,7 @@ The table records the original assignments. The lists below track retirements.
 - `tests/fixtures/transcripts/feed-cycle/tool-results/` (1): `big.txt`
 - CLI handlers it ports out of `cli.py` (2): `cmd_work_feed`, `cmd_work_team`
 - Assertions it ports (7 test files, the files themselves are listed under `rust-27`): `us-63-today-open-asks.sh`, `us-78-team-feed.sh`, `test_issue_180.py`, `test_issue_228.py`, `test_issue_234.py`, `test_issue_316.py`, `test_issue_374_legacy_feed.py`
-- Native crate it adds (`keep-native` in the inventory): `crates/feed/` (`feed.rs`, `sources.rs`, `transcript.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/feed-component.rs`), plus `crates/feed/tests/component.rs`, `tests/oracles/rust13.py`, `tests/unit/test_rust13_component.py`, `xtask/src/rust13.rs` and `xtask/tests/rust13.rs`.
+- Native crate it adds (`keep-native` in the inventory): `crates/feed/` (`feed.rs`, `sources.rs`, `transcript.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/feed-component.rs`), plus `crates/feed/tests/component.rs`, `tests/oracles/rust13.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust13.rs` and `xtask/tests/rust13.rs`.
 
 #### rust-14: Port live listening, review asks and notifications (11 files)
 
@@ -6526,7 +6593,7 @@ The table records the original assignments. The lists below track retirements.
 - CLI handlers it ports out of `cli.py` (1): `cmd_work_session`
 - Assertions it ports (2 test files, the files themselves are listed under `rust-27`): `test_issue_311.py`, `test_issue_355_owner_steps.py`
 
-- Native crate it adds (`port` in the inventory): `crates/workday/` (`lib.rs`, `status.rs`, `questions.rs`, `steps.rs`, `stages.rs`, `work_session.rs`, `synthetic.rs` and `bin/workday-component.rs`), plus `crates/workday/tests/component.rs`, `tests/oracles/rust15.py`, `tests/unit/test_rust15_component.py`, `xtask/src/rust15.rs` and `xtask/tests/rust15.rs`. The canonical Agentfile adapter is `crates/setup/src/workflow.rs`.
+- Native crate it adds (`port` in the inventory): `crates/workday/` (`lib.rs`, `status.rs`, `questions.rs`, `steps.rs`, `stages.rs`, `work_session.rs`, `synthetic.rs` and `bin/workday-component.rs`), plus `crates/workday/tests/component.rs`, `tests/oracles/rust15.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust15.rs` and `xtask/tests/rust15.rs`. The canonical Agentfile adapter is `crates/setup/src/workflow.rs`.
 
 #### rust-16: Port work-day execution, scheduling and watch loops (7 files)
 
@@ -6548,7 +6615,7 @@ The table records the original assignments. The lists below track retirements.
 - CLI handlers it ports out of `cli.py` (9): `cmd_day_pm_grade`, `cmd_ladder_import`, `cmd_ladder_levels`, `cmd_ladder_list`, `cmd_work_gaps`, `cmd_work_linkedin`, `cmd_work_note`, `cmd_work_plan`, `cmd_work_standup`
 - Assertions it ports (24 test files, the files themselves are listed under `rust-27`): `us-10-plan.sh`, `us-23-day-watch.sh`, `us-28-ladder-import.sh`, `us-30-hot-reload.sh`, `us-95-standup-proofs.sh`, `test_connectors_machines.py`, `test_focus.py`, `test_hot_reload.py`, `test_issue_200.py`, `test_issue_214.py`, `test_issue_214_why.py`, `test_issue_216.py`, `test_issue_307.py`, `test_issue_315.py`, `test_issue_331.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_52.py`, `test_issue_72.py`, `test_issue_73.py`, `test_linkedin.py`, `test_pm_sent_reconciliation.py`, `test_promo_matching.py`, `test_split_plugin_evidence.py`
 
-- Native crate it adds (`port` in the inventory): `crates/career/` (`lib.rs`, `py.rs`, `when.rs`, `evidence.rs`, `promo.rs`, `ladder_grade.rs`, `linkedin.rs`, `standup.rs`, `synthetic.rs` and `bin/career-component.rs`), plus `tests/oracles/rust18.py`, `tests/unit/test_rust18_component.py`, `xtask/src/rust18.rs` and `xtask/tests/rust18.rs`. The standup CLI parity cases use both files in `tests/fixtures/standup/`.
+- Native crate it adds (`port` in the inventory): `crates/career/` (`lib.rs`, `py.rs`, `when.rs`, `evidence.rs`, `promo.rs`, `ladder_grade.rs`, `linkedin.rs`, `standup.rs`, `synthetic.rs` and `bin/career-component.rs`), plus `tests/oracles/rust18.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust18.rs` and `xtask/tests/rust18.rs`. The standup CLI parity cases use both files in `tests/fixtures/standup/`.
 
 #### rust-19: Port job search, interview prep and public research (5 files)
 
@@ -6626,7 +6693,7 @@ The table records the original assignments. The lists below track retirements.
   - `tests/fixtures/plugin-acme/bin/` (1): `tickets.py`
   - `tests/fixtures/voice/` (1): `fake-stt.sh`
   - `tests/safety/` (2): `test_issue_327_native.py`, `test_issue_327_native_cleanup.py`
-  - `tests/unit/` (247): `__init__.py`, `conftest.py`, `test_action_parity.py`, `test_activation_anchors.py`, `test_agent_skill_declaration.py`, `test_api_cache.py`, `test_batch_gate.py`, `test_browser_test_receipts.py`, `test_cards.py`, `test_check_stories.py`, `test_checkup.py`, `test_checkup_html.py`, `test_claim_audit.py`, `test_clock_reads.py`, `test_connect_wizard.py`, `test_connectors_machines.py`, `test_contributing.py`, `test_corporate_exits.py`, `test_corporate_ready.py`, `test_data_show.py`, `test_day.py`, `test_daylog.py`, `test_deployed_commands.py`, `test_doctor_rust_deps.py`, `test_drill_session_input_ends.py`, `test_e2e_lib.py`, `test_e2e_results.py`, `test_e2e_runner.py`, `test_e2e_us52_pipes.py`, `test_eval_case_loading.py`, `test_every_action_has_an_e2e.py`, `test_exercise_cache_runtime_probe.py`, `test_exercise_complexity.py`, `test_exercise_diagnostics.py`, `test_exercises_cache.py`, `test_focus.py`, `test_gate_cache.py`, `test_gate_corporate.py`, `test_gate_inputs.py`, `test_goals.py`, `test_grader_findings.py`, `test_hosted_ci.py`, `test_hot_reload.py`, `test_import_memory_questions.py`, `test_install_prompt.py`, `test_interview_prep.py`, `test_issue_101.py`, `test_issue_110.py`, `test_issue_118.py`, `test_issue_141.py`, `test_issue_145.py`, `test_issue_147.py`, `test_issue_172.py`, `test_issue_175.py`, `test_issue_180.py`, `test_issue_180_threads.py`, `test_issue_183.py`, `test_issue_184.py`, `test_issue_185_feed.py`, `test_issue_185_pm.py`, `test_issue_185_signals.py`, `test_issue_185_teach.py`, `test_issue_186.py`, `test_issue_198.py`, `test_issue_199.py`, `test_issue_200.py`, `test_issue_210.py`, `test_issue_214.py`, `test_issue_214_why.py`, `test_issue_216.py`, `test_issue_223.py`, `test_issue_226.py`, `test_issue_227.py`, `test_issue_228.py`, `test_issue_229.py`, `test_issue_230.py`, `test_issue_232.py`, `test_issue_234.py`, `test_issue_238.py`, `test_issue_239.py`, `test_issue_254.py`, `test_issue_258.py`, `test_issue_259.py`, `test_issue_260.py`, `test_issue_261.py`, `test_issue_263.py`, `test_issue_264.py`, `test_issue_265.py`, `test_issue_266.py`, `test_issue_267.py`, `test_issue_268.py`, `test_issue_269.py`, `test_issue_270.py`, `test_issue_271.py`, `test_issue_272.py`, `test_issue_274.py`, `test_issue_276.py`, `test_issue_280.py`, `test_issue_305.py`, `test_issue_307.py`, `test_issue_308.py`, `test_issue_309.py`, `test_issue_310.py`, `test_issue_311.py`, `test_issue_312.py`, `test_issue_313.py`, `test_issue_314.py`, `test_issue_315.py`, `test_issue_316.py`, `test_issue_327.py`, `test_issue_330.py`, `test_issue_331.py`, `test_issue_333.py`, `test_issue_334.py`, `test_issue_335_337.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_339.py`, `test_issue_355_owner_steps.py`, `test_issue_356.py`, `test_issue_357_session_claim.py`, `test_issue_366.py`, `test_issue_371.py`, `test_issue_372.py`, `test_issue_374_legacy_feed.py`, `test_issue_377_closed_today.py`, `test_issue_385.py`, `test_issue_389_baseline.py`, `test_issue_389_outcomes.py`, `test_issue_389_resolution.py`, `test_issue_395_skill.py`, `test_issue_401.py`, `test_issue_406.py`, `test_issue_408.py`, `test_issue_409.py`, `test_issue_412.py`, `test_issue_422.py`, `test_issue_423.py`, `test_issue_423_bundles.py`, `test_issue_423_eval_inputs.py`, `test_issue_423_eval_output.py`, `test_issue_423_keys.py`, `test_issue_423_metadata_temp.py`, `test_issue_423_metrics_output.py`, `test_issue_423_missing_key.py`, `test_issue_423_plugin_source.py`, `test_issue_426.py`, `test_issue_429.py`, `test_issue_432.py`, `test_issue_437.py`, `test_issue_438.py`, `test_issue_52.py`, `test_issue_58.py`, `test_issue_60.py`, `test_issue_68.py`, `test_issue_70.py`, `test_issue_71.py`, `test_issue_72.py`, `test_issue_73.py`, `test_issue_74.py`, `test_issues_38_39.py`, `test_issues_43_46.py`, `test_jira_connector.py`, `test_judge_completion.py`, `test_launcher.py`, `test_learn.py`, `test_learn_replay_tour.py`, `test_learnings_table.py`, `test_linkedin.py`, `test_live_health_seed.py`, `test_llm_evals.py`, `test_mail_linkedin.py`, `test_mcp_browser_fixture.py`, `test_mcp_fix.py`, `test_memory_sync.py`, `test_metrics_report.py`, `test_metrics_share.py`, `test_migrate_history.py`, `test_no_conflict_markers.py`, `test_notion_import.py`, `test_open_prs.py`, `test_open_work.py`, `test_outlook_connector.py`, `test_pinned_clock.py`, `test_playwright_server.py`, `test_plugin_commands.py`, `test_plugins_privacy.py`, `test_pm_history_concurrency.py`, `test_pm_send.py`, `test_pm_sent_cache.py`, `test_pm_sent_coverage.py`, `test_pm_sent_reconciliation.py`, `test_pre_push_root_guard.py`, `test_pre_push_secret_range.py`, `test_prior_session_selection.py`, `test_privacy_index.py`, `test_privacy_scan_file.py`, `test_project_explain.py`, `test_project_import.py`, `test_project_research.py`, `test_project_since.py`, `test_projects.py`, `test_promise_reference_successor.py`, `test_promo_matching.py`, `test_proof.py`, `test_public_cards.py`, `test_public_readiness.py`, `test_public_scrub.py`, `test_push_context.py`, `test_redirect_host_policy.py`, `test_regrade.py`, `test_regrade_notion.py`, `test_repo_health.py`, `test_rules_reference_successor.py`, `test_run_pages.py`, `test_rust_hash_experiment.py`, `test_rust_readiness.py`, `test_rust_vault_base64_parity.py`, `test_rust_vault_interop.py`, `test_second_user.py`, `test_server.py`, `test_slow_start.py`, `test_split_plugin_evidence.py`, `test_state_concurrency.py`, `test_story_metrics.py`, `test_task_labels.py`, `test_task_links.py`, `test_teacher.py`, `test_telemetry.py`, `test_tests_affected.py`, `test_time_saved.py`, `test_tutor.py`, `test_v2_grader.py`, `test_vault.py`, `test_vault_plugins.py`, `test_visual_pictures.py`, `test_voice.py`, `test_watch_idle.py`, `test_watch_mail_plan.py`, `test_watch_probe.py`, `test_web_blocks.py`, `test_web_grader.py`, `test_web_seed.py`, `test_wizard.py`, `test_work.py`, `test_workday.py`, `watch_gate_child.py`
+  - `tests/unit/` (245): `__init__.py`, `conftest.py`, `test_action_parity.py`, `test_activation_anchors.py`, `test_agent_skill_declaration.py`, `test_api_cache.py`, `test_batch_gate.py`, `test_browser_test_receipts.py`, `test_cards.py`, `test_check_stories.py`, `test_checkup.py`, `test_checkup_html.py`, `test_claim_audit.py`, `test_clock_reads.py`, `test_connect_wizard.py`, `test_connectors_machines.py`, `test_contributing.py`, `test_corporate_exits.py`, `test_corporate_ready.py`, `test_data_show.py`, `test_day.py`, `test_daylog.py`, `test_deployed_commands.py`, `test_doctor_rust_deps.py`, `test_drill_session_input_ends.py`, `test_e2e_lib.py`, `test_e2e_results.py`, `test_e2e_runner.py`, `test_e2e_us52_pipes.py`, `test_eval_case_loading.py`, `test_every_action_has_an_e2e.py`, `test_exercise_cache_runtime_probe.py`, `test_exercise_complexity.py`, `test_exercise_diagnostics.py`, `test_exercises_cache.py`, `test_focus.py`, `test_gate_cache.py`, `test_gate_corporate.py`, `test_gate_inputs.py`, `test_goals.py`, `test_grader_findings.py`, `test_hosted_ci.py`, `test_hot_reload.py`, `test_import_memory_questions.py`, `test_install_prompt.py`, `test_interview_prep.py`, `test_issue_101.py`, `test_issue_110.py`, `test_issue_118.py`, `test_issue_141.py`, `test_issue_145.py`, `test_issue_147.py`, `test_issue_172.py`, `test_issue_175.py`, `test_issue_180.py`, `test_issue_180_threads.py`, `test_issue_183.py`, `test_issue_184.py`, `test_issue_185_feed.py`, `test_issue_185_pm.py`, `test_issue_185_signals.py`, `test_issue_185_teach.py`, `test_issue_186.py`, `test_issue_198.py`, `test_issue_199.py`, `test_issue_200.py`, `test_issue_210.py`, `test_issue_214.py`, `test_issue_214_why.py`, `test_issue_216.py`, `test_issue_223.py`, `test_issue_226.py`, `test_issue_227.py`, `test_issue_228.py`, `test_issue_229.py`, `test_issue_230.py`, `test_issue_232.py`, `test_issue_234.py`, `test_issue_238.py`, `test_issue_239.py`, `test_issue_254.py`, `test_issue_258.py`, `test_issue_259.py`, `test_issue_260.py`, `test_issue_261.py`, `test_issue_263.py`, `test_issue_264.py`, `test_issue_265.py`, `test_issue_266.py`, `test_issue_267.py`, `test_issue_268.py`, `test_issue_269.py`, `test_issue_270.py`, `test_issue_271.py`, `test_issue_272.py`, `test_issue_274.py`, `test_issue_276.py`, `test_issue_280.py`, `test_issue_305.py`, `test_issue_307.py`, `test_issue_308.py`, `test_issue_309.py`, `test_issue_310.py`, `test_issue_311.py`, `test_issue_312.py`, `test_issue_313.py`, `test_issue_314.py`, `test_issue_315.py`, `test_issue_316.py`, `test_issue_327.py`, `test_issue_330.py`, `test_issue_331.py`, `test_issue_333.py`, `test_issue_334.py`, `test_issue_335_337.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_339.py`, `test_issue_355_owner_steps.py`, `test_issue_356.py`, `test_issue_357_session_claim.py`, `test_issue_366.py`, `test_issue_371.py`, `test_issue_372.py`, `test_issue_374_legacy_feed.py`, `test_issue_377_closed_today.py`, `test_issue_385.py`, `test_issue_389_baseline.py`, `test_issue_389_outcomes.py`, `test_issue_389_resolution.py`, `test_issue_395_skill.py`, `test_issue_401.py`, `test_issue_406.py`, `test_issue_408.py`, `test_issue_409.py`, `test_issue_412.py`, `test_issue_422.py`, `test_issue_423.py`, `test_issue_423_bundles.py`, `test_issue_423_eval_inputs.py`, `test_issue_423_eval_output.py`, `test_issue_423_keys.py`, `test_issue_423_metadata_temp.py`, `test_issue_423_metrics_output.py`, `test_issue_423_missing_key.py`, `test_issue_423_plugin_source.py`, `test_issue_426.py`, `test_issue_429.py`, `test_issue_432.py`, `test_issue_437.py`, `test_issue_438.py`, `test_issue_52.py`, `test_issue_58.py`, `test_issue_60.py`, `test_issue_68.py`, `test_issue_70.py`, `test_issue_71.py`, `test_issue_72.py`, `test_issue_73.py`, `test_issue_74.py`, `test_issues_38_39.py`, `test_issues_43_46.py`, `test_jira_connector.py`, `test_judge_completion.py`, `test_launcher.py`, `test_learn.py`, `test_learn_replay_tour.py`, `test_learnings_table.py`, `test_linkedin.py`, `test_live_health_seed.py`, `test_llm_evals.py`, `test_mail_linkedin.py`, `test_mcp_browser_fixture.py`, `test_mcp_fix.py`, `test_memory_sync.py`, `test_metrics_report.py`, `test_metrics_share.py`, `test_migrate_history.py`, `test_no_conflict_markers.py`, `test_notion_import.py`, `test_open_prs.py`, `test_open_work.py`, `test_outlook_connector.py`, `test_pinned_clock.py`, `test_playwright_server.py`, `test_plugin_commands.py`, `test_plugins_privacy.py`, `test_pm_history_concurrency.py`, `test_pm_send.py`, `test_pm_sent_cache.py`, `test_pm_sent_coverage.py`, `test_pm_sent_reconciliation.py`, `test_pre_push_root_guard.py`, `test_pre_push_secret_range.py`, `test_prior_session_selection.py`, `test_privacy_index.py`, `test_privacy_scan_file.py`, `test_project_explain.py`, `test_project_import.py`, `test_project_research.py`, `test_project_since.py`, `test_projects.py`, `test_promo_matching.py`, `test_proof.py`, `test_public_cards.py`, `test_public_readiness.py`, `test_public_scrub.py`, `test_push_context.py`, `test_redirect_host_policy.py`, `test_regrade.py`, `test_regrade_notion.py`, `test_repo_health.py`, `test_run_pages.py`, `test_rust_hash_experiment.py`, `test_rust_readiness.py`, `test_rust_vault_base64_parity.py`, `test_rust_vault_interop.py`, `test_second_user.py`, `test_server.py`, `test_slow_start.py`, `test_split_plugin_evidence.py`, `test_state_concurrency.py`, `test_story_metrics.py`, `test_task_labels.py`, `test_task_links.py`, `test_teacher.py`, `test_telemetry.py`, `test_tests_affected.py`, `test_time_saved.py`, `test_tutor.py`, `test_v2_grader.py`, `test_vault.py`, `test_vault_plugins.py`, `test_visual_pictures.py`, `test_voice.py`, `test_watch_idle.py`, `test_watch_mail_plan.py`, `test_watch_probe.py`, `test_web_blocks.py`, `test_web_grader.py`, `test_web_seed.py`, `test_wizard.py`, `test_work.py`, `test_workday.py`, `watch_gate_child.py`
   - `xtask/tests/fixtures/capture/` (2): `data_driver.py`, `http_driver.py`
   - `xtask/tests/fixtures/capture/observer/` (1): `sitecustomize.py`
   - `xtask/tests/fixtures/linux-observer/` (4): `child.py`, `export.py`, `parent.py`, `supervisor.py`
@@ -6642,7 +6709,7 @@ The table records the original assignments. The lists below track retirements.
   - `evals/cases/` (35): `001-start-session.yaml`, `002-job-hunt.yaml`, `003-interview-drill.yaml`, `004-work-companion.yaml`, `005-promo-research.yaml`, `006-corporate-setup.yaml`, `007-weekly-review.yaml`, `008-day-planner.yaml`, `009-day-watch.yaml`, `010-privacy-guard.yaml`, `011-linkedin-profile.yaml`, `012-interview-coach.yaml`, `013-inbox-triage.yaml`, `014-company-research.yaml`, `015-best-practices.yaml`, `016-browser-research.yaml`, `017-notion-import.yaml`, `018-card-explainer.yaml`, `018-corporate-plugin.yaml`, `019-teacher.yaml`, `020-learn-project.yaml`, `021-voice-practice.yaml`, `022-project-push.yaml`, `023-project-explainer.yaml`, `024-live-feed.yaml`, `024-work-day.yaml`, `025-promises.yaml`, `026-project-sessions.yaml`, `027-access-blockers.yaml`, `027-cross-host.yaml`, `027-work-mcp-repair.yaml`, `027-work-readiness.yaml`, `027-work-start-freshness.yaml`, `028-late-wrap-up.yaml`, `028-pm-content.yaml`
 - **rust-27e, CI workflows** (3 files):
   - `.github/workflows/` (3): `ci.yml`, `public-readiness.yml`, `visual-pictures.yml`
-- **Assertions left for rust-27** (54 test files with no domain owner): `us-01-setup.sh`, `us-27-stories-skills.sh`, `us-34-skill-practice.sh`, `us-35-web-app.sh`, `us-36-plan-ahead.sh`, `us-58-action-feedback.sh`, `us-66-llm-evals.sh`, `us-72-every-control.sh`, `us-73-page-order-and-paging.sh`, `us-75-visual-stories.sh`, `us-76-comfort-budget.sh`, `test_issue_327_native.py`, `test_issue_327_native_cleanup.py`, `test_activation_anchors.py`, `test_batch_gate.py`, `test_browser_test_receipts.py`, `test_check_stories.py`, `test_checkup_html.py`, `test_claim_audit.py`, `test_clock_reads.py`, `test_doctor_rust_deps.py`, `test_drill_session_input_ends.py`, `test_e2e_lib.py`, `test_e2e_results.py`, `test_e2e_runner.py`, `test_e2e_us52_pipes.py`, `test_gate_cache.py`, `test_gate_inputs.py`, `test_hosted_ci.py`, `test_install_prompt.py`, `test_issue_175.py`, `test_issue_280.py`, `test_issue_327.py`, `test_launcher.py`, `test_learnings_table.py`, `test_mcp_browser_fixture.py`, `test_metrics_report.py`, `test_migrate_history.py`, `test_no_conflict_markers.py`, `test_open_prs.py`, `test_open_work.py`, `test_playwright_server.py`, `test_pre_push_root_guard.py`, `test_pre_push_secret_range.py`, `test_promise_reference_successor.py`, `test_proof.py`, `test_public_readiness.py`, `test_push_context.py`, `test_rules_reference_successor.py`, `test_rust_hash_experiment.py`, `test_rust_readiness.py`, `test_tests_affected.py`, `test_visual_pictures.py`, `test_web_seed.py`
+- **Assertions left for rust-27** (52 test files with no domain owner): `us-01-setup.sh`, `us-27-stories-skills.sh`, `us-34-skill-practice.sh`, `us-35-web-app.sh`, `us-36-plan-ahead.sh`, `us-58-action-feedback.sh`, `us-66-llm-evals.sh`, `us-72-every-control.sh`, `us-73-page-order-and-paging.sh`, `us-75-visual-stories.sh`, `us-76-comfort-budget.sh`, `test_issue_327_native.py`, `test_issue_327_native_cleanup.py`, `test_activation_anchors.py`, `test_batch_gate.py`, `test_browser_test_receipts.py`, `test_check_stories.py`, `test_checkup_html.py`, `test_claim_audit.py`, `test_clock_reads.py`, `test_doctor_rust_deps.py`, `test_drill_session_input_ends.py`, `test_e2e_lib.py`, `test_e2e_results.py`, `test_e2e_runner.py`, `test_e2e_us52_pipes.py`, `test_gate_cache.py`, `test_gate_inputs.py`, `test_hosted_ci.py`, `test_install_prompt.py`, `test_issue_175.py`, `test_issue_280.py`, `test_issue_327.py`, `test_launcher.py`, `test_learnings_table.py`, `test_mcp_browser_fixture.py`, `test_metrics_report.py`, `test_migrate_history.py`, `test_no_conflict_markers.py`, `test_open_prs.py`, `test_open_work.py`, `test_playwright_server.py`, `test_pre_push_root_guard.py`, `test_pre_push_secret_range.py`, `test_proof.py`, `test_public_readiness.py`, `test_push_context.py`, `test_rust_hash_experiment.py`, `test_rust_readiness.py`, `test_tests_affected.py`, `test_visual_pictures.py`, `test_web_seed.py`
 
 #### rust-28: Retire the old implementation and verify fresh-machine releases (4 files)
 

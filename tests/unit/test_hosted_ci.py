@@ -31,7 +31,7 @@ def test_the_linux_pictures_are_the_only_set_and_are_compared_only_on_the_hosted
     off_linux = story.index('if [ "$platform" != linux ]; then')
     not_hosted = story.index('if [ "${CAREERBREW_VISUAL_PICTURES:-}" != hosted ]; then')
     # The story checker and the test count run on every OS; the comparison runs only on the hosted Linux runner.
-    assert story.index("check-stories.py") < off_linux and story.index("pw_total visual") < off_linux
+    assert story.index("xtask_tool check-stories") < off_linux and story.index("pw_total visual") < off_linux
     assert off_linux < not_hosted < story.index('--reporter=line 2>&1)" || {')
     assert "darwin" not in story
     assert "CAREERBREW_VISUAL_PICTURES: hosted" in WORKFLOW.read_text()

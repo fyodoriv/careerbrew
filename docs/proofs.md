@@ -125,4 +125,7 @@ Resource measurements wait for the hosted migration batch.
 The Rust integration test reads only the three pinned files in
 `tests/fixtures/claims/`. It compares all 84 derived attempts, four
 preservation records and the unsupported surface against the Python oracle.
+Since issue #452 the Python module and its unit test are deleted: the test
+reads what `claim_audit.py` returned, recorded in
+`crates/career/tests/fixtures/claim_audit_python.json`.
 Planted observations test integrity only. They never establish a baseline.
