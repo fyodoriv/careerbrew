@@ -590,12 +590,27 @@ impl Context {
 
     pub fn cmd_backup_create(&self) -> Result<String, TransferError> {
         std::fs::create_dir_all(&self.root)?;
-        let paths = backup::create(
-            &self.root,
-            &self.key_file,
-            &self.targets()?,
-            &backup_stamp(),
-        )?;
+        let targets = self.targets()?;
+        let paths = if targets.iter().any(|path| is_snapshot_target(path)) {
+            if !targets.iter().all(|path| is_snapshot_target(path)) {
+                return Err(TransferError::runtime(
+                    "configure all backup targets as dedicated restic repositories",
+                ));
+            }
+            let repositories = targets
+                .iter()
+                .map(|path| crate::restic::Repository::installed(path, &self.key_file))
+                .collect::<Result<Vec<_>, _>>()?;
+            let mut paths = Vec::new();
+            for (repository, target) in repositories.iter().zip(targets) {
+                let snapshot = repository.backup(&self.root)?;
+                repository.verify_and_retain(&snapshot, &std::env::temp_dir())?;
+                paths.push(target.join("snapshots").join(snapshot));
+            }
+            paths
+        } else {
+            backup::create(&self.root, &self.key_file, &targets, &backup_stamp())?
+        };
         let mut out = String::new();
         for path in &paths {
             out.push_str(&format!(
@@ -616,10 +631,28 @@ impl Context {
     pub fn cmd_backup_verify(&self, file: Option<&Path>) -> Result<String, TransferError> {
         let path = match file {
             Some(path) => path.to_path_buf(),
-            None => backup::latest(&self.targets()?)?.ok_or_else(|| {
-                TransferError::runtime("no backup found (run `careerbrew backup create`)")
-            })?,
+            None => {
+                let targets = self.targets()?;
+                let mut found = Vec::new();
+                for target in targets.iter().filter(|path| is_snapshot_target(path)) {
+                    let repository = crate::restic::Repository::installed(target, &self.key_file)?;
+                    if let Some((time, id)) = repository.latest()? {
+                        found.push((time, target.join("snapshots").join(id)));
+                    }
+                }
+                match found.into_iter().max() {
+                    Some((_, path)) => path,
+                    None => backup::latest(&targets)?.ok_or_else(|| {
+                        TransferError::runtime("no backup found (run `careerbrew backup create`)")
+                    })?,
+                }
+            }
         };
+        if let Some((repo, id)) = crate::restic::snapshot_reference(&path) {
+            let repository = crate::restic::Repository::installed(repo, &self.key_file)?;
+            let count = repository.verify(id, &std::env::temp_dir())?;
+            return Ok(format!("ok: {id} verified, {count} file(s)\n"));
+        }
         let count = backup::verify(&path, &self.key_file, &self.root, None)?;
         Ok(format!(
             "ok: {} decrypts, hash matches, {count} file(s)\n",
@@ -628,6 +661,14 @@ impl Context {
     }
 
     pub fn cmd_backup_restore(&self, file: &Path, dest: &Path) -> Result<String, TransferError> {
+        let count = self.restore_count(file, dest)?;
+        Ok(format!(
+            "restored {count} file(s) to {}\nthe machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`\n",
+            dest.display()
+        ))
+    }
+
+    pub fn restore_count(&self, file: &Path, dest: &Path) -> Result<usize, TransferError> {
         let role = self.role()?;
         if role == sync::Role::Corporate {
             let cloud = self.cloud_synced(dest);
@@ -637,7 +678,40 @@ impl Context {
                 )));
             }
         }
-        let count = backup::restore(file, dest, &self.key_file, &self.root, self.backup_role()?)?;
+        let count = if let Some((repo, id)) = crate::restic::snapshot_reference(file) {
+            let destination = keyfile::resolve(dest);
+            let repository = repo.canonicalize()?;
+            if destination.starts_with(&repository) || repository.starts_with(&destination) {
+                return Err(TransferError::runtime(
+                    "restore destination overlaps repository",
+                ));
+            }
+            if destination.try_exists()? {
+                return Err(TransferError::runtime("choose a new restore folder"));
+            }
+            let parent = destination
+                .parent()
+                .ok_or_else(|| TransferError::runtime("missing restore parent"))?;
+            let repository = crate::restic::Repository::installed(&repository, &self.key_file)?;
+            let scratch = tempfile::tempdir_in(parent)?;
+            let stage = scratch.path().join("restore");
+            repository.restore(id, &stage)?;
+            let key = backup::load_key(&self.root, &self.key_file, false)?;
+            let count = backup::validate_stage(&stage, &key, self.backup_role()?)?;
+            if role == sync::Role::Corporate {
+                let store = self.store();
+                let info = store.read_yaml(
+                    &self.root.join("machine.yaml"),
+                    Canon::Map(Vec::new()),
+                    true,
+                )?;
+                store.write_yaml(&stage.join("machine.yaml"), &info)?;
+            }
+            std::fs::rename(stage, destination)?;
+            count
+        } else {
+            backup::restore(file, dest, &self.key_file, &self.root, self.backup_role()?)?
+        };
         if role == sync::Role::Corporate && !keyfile::resolve(dest).join("machine.yaml").exists() {
             let store = self.store();
             let info = store.read_yaml(
@@ -654,10 +728,7 @@ impl Context {
                 (Canon::Str("files".into()), Canon::Int(count.into())),
             ]),
         )?;
-        Ok(format!(
-            "restored {count} file(s) to {}\nthe machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`\n",
-            dest.display()
-        ))
+        Ok(count)
     }
 
     pub fn cmd_pair_join(&self, key: &str) -> Result<String, TransferError> {
@@ -724,6 +795,10 @@ impl Context {
         }
         Ok(out)
     }
+}
+
+pub fn is_snapshot_target(path: &Path) -> bool {
+    path.join("config").is_file() && path.join("snapshots").is_dir()
 }
 
 fn encryption_env() -> bool {

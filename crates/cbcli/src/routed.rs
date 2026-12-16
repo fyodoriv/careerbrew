@@ -47,6 +47,14 @@ fn plain_path(path: &str) -> bool {
 /// The route-table key an argv names, when it is one of `COMMANDS` in its
 /// bare form (exactly two words, no flag).
 pub fn command_of(args: &[String]) -> Option<&'static str> {
+    if let [group, sub, file] = args {
+        if group == "backup"
+            && sub == "verify"
+            && careerbrew_vault::restic::snapshot_reference(std::path::Path::new(file)).is_some()
+        {
+            return Some("backup.verify");
+        }
+    }
     let [group, sub] = args else {
         return None;
     };
@@ -89,7 +97,7 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
             let out = if name == "data.status" {
                 ctx.cmd_data_status()
             } else {
-                ctx.cmd_backup_verify(None)
+                ctx.cmd_backup_verify(args.get(2).map(std::path::Path::new))
             };
             return Some(match out {
                 Ok(stdout) => Outcome {

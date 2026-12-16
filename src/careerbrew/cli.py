@@ -23,7 +23,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import __version__, backup, config, connectors, events, machine, paths, plugins, privacy, review, secrets, store, sync, vault
+from . import __version__, backup, config, connectors, events, keyfile, machine, paths, plugins, privacy, review, secrets, store, sync, vault
 from .charts import Report
 from .console import AGENT_ENV, _native_route  # the agent env vars and the rust-03 route prelude
 from .jobs import strategy
@@ -1950,7 +1950,7 @@ def cmd_day_pm_grade(a: argparse.Namespace) -> int:
 # ---------- data at rest ----------
 def cmd_data_status(_a: argparse.Namespace) -> int:
     st = vault.status()
-    say(f"encryption at rest: {'on' if st['enabled'] else 'off'} · {st['sealed']} of {st['files']} file(s) encrypted · key: {backup.key_path()}")
+    say(f"encryption at rest: {'on' if st['enabled'] else 'off'} · {st['sealed']} of {st['files']} file(s) encrypted · key: {keyfile.key_path()}")
     if st["enabled"] and st["plaintext"]:
         say(f"{st['plaintext']} file(s) still plaintext: run `careerbrew data encrypt`")
     return 0
@@ -1959,7 +1959,7 @@ def cmd_data_status(_a: argparse.Namespace) -> int:
 def cmd_data_encrypt(_a: argparse.Namespace) -> int:
     n = vault.encrypt_all()
     events.emit("data.encrypt", status="on", items=n)
-    say(f"encrypted {n} file(s); encryption at rest is on. Keep the key ({backup.key_path()}) in your password manager: without it the data cannot be opened")
+    say(f"encrypted {n} file(s); encryption at rest is on. Keep the key ({keyfile.key_path()}) in your password manager: without it the data cannot be opened")
     return 0
 
 

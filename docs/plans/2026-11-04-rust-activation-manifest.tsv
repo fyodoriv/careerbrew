@@ -43,9 +43,9 @@ cross	config._file	config_io.read_settings	1	config_io.read_settings(
 cross	config.set_value	config_io.write_settings	10	config_io.write_settings(
 cross	config.set_value	events.emit	11	events.emit("config.set"
 cross	config.unset	config_io.write_settings	4	config_io.write_settings(
-cross	vault._fernet	backup.load_key	3	backup.load_key(create=True)
-cross	vault._key	backup.key_path	3	backup.key_path()
-cross	vault.open_bytes	backup.key_path	14	backup.key_path()
+cross	vault._fernet	keyfile.load_key	3	keyfile.load_key(create=True)
+cross	vault._key	keyfile.key_path	3	keyfile.key_path()
+cross	vault.open_bytes	keyfile.key_path	14	keyfile.key_path()
 cross	approvals.load	store.read_json	1	store.read_json(
 cross	approvals.request	store.write_json	6	store.write_json(
 cross	approvals.request	events.emit	7	events.emit("approvals.request"

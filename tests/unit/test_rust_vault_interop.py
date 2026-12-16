@@ -12,10 +12,10 @@ import cryptography
 import pytest
 from cryptography.fernet import Fernet
 
-from careerbrew import backup, vault
+from careerbrew import keyfile, vault
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE_SHA = "ad3a2b1c726e8b4e88da815670d8e3bc36af363fffaa5b85f8a739e339b489a6"
+SOURCE_SHA = "8eb797d91a36eedde52dffc4cbced0a9802e89a32b86471bb258795070e711da"
 KEY = base64.urlsafe_b64encode(bytes(range(32)))
 WRONG_KEY = base64.urlsafe_b64encode(bytes(range(1, 33)))
 PAYLOADS = [b"", b"CBV1", b"CBV1X", "é😀".encode(), bytes(range(256)), *[b"x" * n for n in (15, 16, 17, 31, 32, 33)], b"z" * 4096]
@@ -71,7 +71,7 @@ def refused(result, case):
 @pytest.fixture
 def python_vault(home, monkeypatch, tmp_path):
     monkeypatch.setattr(vault, "_key", lambda: Fernet(KEY))
-    monkeypatch.setattr(backup, "key_path", lambda: tmp_path / "synthetic-key")
+    monkeypatch.setattr(keyfile, "key_path", lambda: tmp_path / "synthetic-key")
     return monkeypatch
 
 

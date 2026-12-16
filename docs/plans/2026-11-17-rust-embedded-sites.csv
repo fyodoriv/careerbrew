@@ -229,6 +229,9 @@ workflow-run,.github/workflows/release-on-need.yml,"run: |",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: | #3",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: | #4",rust-27
+workflow-run,.github/workflows/restic.yml,"run: cargo test --locked -p careerbrew-vault --test restic -- --ignored",rust-27
+workflow-run,.github/workflows/restic.yml,"run: |",rust-27
+workflow-run,.github/workflows/restic.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npm ci --no-audit --no-fund && npm run build",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium #2",rust-27

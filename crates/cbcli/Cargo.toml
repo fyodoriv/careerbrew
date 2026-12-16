@@ -1,5 +1,6 @@
 [package]
 name = "careerbrew-cli"
+default-run = "careerbrew-native"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
@@ -12,6 +13,10 @@ path = "src/lib.rs"
 [[bin]]
 name = "careerbrew-native"
 path = "src/main.rs"
+
+[[bin]]
+name = "careerbrew-restic"
+path = "src/bin/careerbrew-restic.rs"
 
 [dependencies]
 careerbrew-setup = { path = "../setup" }

@@ -56,6 +56,11 @@ macOS gate, and the two measurement workflows record per-OS numbers.
 A new PR push cancels the previous run for that PR number. Changing draft
 status does not repeat checks. Manual runs cannot cancel PR checks.
 
+The separate [restic check](../.github/workflows/restic.yml) runs on Linux
+for pull requests targeting `main`, pushes to `main` and manual runs. It
+compares a restored scratch vault with synthetic files and checks the
+corporate restore policy. A new push to the same PR cancels the older run.
+
 ## Native exercise and card checks
 
 Run `cargo run --locked --quiet --bin exercise-reference-runner -- --check`
