@@ -213,6 +213,7 @@ __pycache__/
 /xtask/src/bin/*
 !/xtask/src/bin/release-checks.rs
 !/xtask/src/bin/store_supervisor_fixture.rs
+!/xtask/src/bin/stage-launcher.rs
 !/xtask/src/bin/resource_fixture.rs
 !/xtask/src/bin/check-artifact-preflight.rs
 !/xtask/src/bin/wait-for-apt.rs
@@ -266,6 +267,7 @@ __pycache__/
 !/xtask/tests/measure.rs
 !/xtask/tests/verify.rs
 !/xtask/tests/rust05.rs
+!/xtask/tests/stage_launcher.rs
 !/xtask/tests/rust06.rs
 !/xtask/tests/gate_steps.rs
 !/xtask/tests/rust07.rs
