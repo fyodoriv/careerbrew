@@ -1,0 +1,2 @@
+xtask/src/bin/release-tree.rs,keep-native,rust-00,Select and inspect public release trees from Git objects
+xtask/tests/release_tree.rs,keep-native,rust-00,Compare release listings and exports in synthetic repositories

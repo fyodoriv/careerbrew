@@ -239,7 +239,15 @@ const PLAIN: &[(&str, &str)] = &[(".plaintext", "")];
 const ASKED_ONCE: &[&[&str]] = &[
     &["work", "project", "add", "synth-proj"],
     &["work", "session", "open", "synth-proj", "--id", "sess-1"],
-    &["work", "session", "ask", "sess-1", "an earlier question"],
+    &[
+        "work",
+        "session",
+        "ask",
+        "sess-1",
+        "an earlier question",
+        "--recheck",
+        "https://example.com/questions/an-earlier-question",
+    ],
 ];
 
 const QUIET: &[&[&str]] = &[
@@ -279,8 +287,18 @@ fn work_session_ask_saves_a_new_question_like_python() {
             "ask",
             "sess-1",
             "Which branch should I use?",
+            "--recheck",
+            "https://example.com/questions/which-branch-should-i-use",
         ][..],
-        &["work", "session", "ask", "synth-proj", "Merge now?"][..],
+        &[
+            "work",
+            "session",
+            "ask",
+            "synth-proj",
+            "Merge now?",
+            "--recheck",
+            "https://example.com/questions/merge-now",
+        ][..],
         &[
             "work",
             "session",
@@ -295,6 +313,8 @@ fn work_session_ask_saves_a_new_question_like_python() {
             " main ",
             "--pick",
             "dev",
+            "--recheck",
+            "https://example.com/questions/pick-a-base",
         ][..],
         &[
             "work",
@@ -310,11 +330,10 @@ fn work_session_ask_saves_a_new_question_like_python() {
             "session",
             "ask",
             "sess-1",
-            "Sign in again?",
+            "caf\u{e9} \u{2014} ok?",
             "--recheck",
-            "careerbrew:signin",
+            "https://example.com/questions/caf-u-e9---u-2014--ok",
         ][..],
-        &["work", "session", "ask", "sess-1", "caf\u{e9} \u{2014} ok?"][..],
     ] {
         assert_same(&home, argv, true, &format!("{ASK} new"));
     }
@@ -325,8 +344,16 @@ fn work_session_ask_saves_a_new_question_like_python() {
     });
     assert_same(
         &again,
-        &["work", "session", "ask", "sess-1", "a second question"],
-        true,
+        &[
+            "work",
+            "session",
+            "ask",
+            "sess-1",
+            "a second question",
+            "--recheck",
+            "https://example.com/questions/a-second-question",
+        ],
+        false,
         &format!("{ASK} second"),
     );
 }
@@ -407,13 +434,215 @@ fn work_session_ask_errors_match_python() {
     );
 }
 
+/// Saved asks of sess-1 (`questions.qid("session:sess-1", text)`) in
+/// carried days, as `questions.save` writes them: an open one two days back,
+/// a closed one three days back, and a closed one today.
+const CARRIED_ASKS: &[(&str, &str)] = &[
+    (".plaintext", ""),
+    (
+        "day/work-2026-11-18.json",
+        "{\"day\": \"2026-11-18\", \"handled\": {}, \"rows\": [], \"questions\": [{\"id\": \"q-8264f064\", \"step\": \"session:sess-1\", \"text\": \"carried question\", \"options\": [], \"pick\": \"\", \"createdAt\": \"2026-11-18T08:00:00+00:00\", \"recheck\": \"\", \"source\": \"agent\", \"closed\": \"\", \"closedAt\": \"\"}]}",
+    ),
+    (
+        "day/work-2026-11-17.json",
+        "{\"day\": \"2026-11-17\", \"handled\": {}, \"rows\": [], \"questions\": [{\"id\": \"q-aceb8a9b\", \"step\": \"session:sess-1\", \"text\": \"closed question\", \"options\": [], \"pick\": \"\", \"createdAt\": \"2026-11-17T08:00:00+00:00\", \"recheck\": \"\", \"source\": \"agent\", \"closed\": \"answered\", \"closedAt\": \"2026-11-17T09:00:00+00:00\"}]}",
+    ),
+    (
+        "day/work-2026-11-20.json",
+        "{\"day\": \"2026-11-20\", \"handled\": {}, \"rows\": [], \"questions\": [{\"id\": \"q-8d7f114a\", \"step\": \"session:sess-1\", \"text\": \"an earlier question\", \"options\": [], \"pick\": \"\", \"createdAt\": \"2026-11-20T08:00:00+00:00\", \"recheck\": \"https://example.com/pr/1\", \"source\": \"agent\", \"closed\": \"answered\", \"closedAt\": \"2026-11-20T08:30:00+00:00\"}]}",
+    ),
+];
+
+/// Today's closed record carries the ask's id with other text (an edited
+/// file): `save` replaces it with the new ask.
+const CLOSED_OTHER_TEXT: &[(&str, &str)] = &[
+    (".plaintext", ""),
+    (
+        "day/work-2026-11-20.json",
+        "{\"day\": \"2026-11-20\", \"handled\": {\"synth\": \"/careerbrew\"}, \"rows\": [], \"questions\": [{\"id\": \"q-8d7f114a\", \"step\": \"session:sess-1\", \"text\": \"other text\", \"options\": [], \"pick\": \"\", \"createdAt\": \"2026-11-20T08:00:00+00:00\", \"recheck\": \"\", \"source\": \"agent\", \"closed\": \"answered\", \"closedAt\": \"2026-11-20T08:30:00+00:00\"}, {\"id\": \"q-other001\", \"step\": \"/careerbrew\", \"text\": \"keep me\", \"options\": [], \"pick\": \"\", \"createdAt\": \"2026-11-20T07:00:00+00:00\", \"recheck\": \"\", \"source\": \"agent\", \"closed\": \"\", \"closedAt\": \"\"}]}",
+    ),
+];
+
+/// Two records with one id in a day: `_find` and `save` pick different ones.
+const TWO_OF_ONE_ID: &[(&str, &str)] = &[
+    (".plaintext", ""),
+    (
+        "day/work-2026-11-18.json",
+        "{\"day\": \"2026-11-18\", \"handled\": {}, \"rows\": [], \"questions\": [{\"id\": \"q-8264f064\", \"step\": \"session:sess-1\", \"text\": \"carried question\", \"options\": [], \"pick\": \"\", \"createdAt\": \"2026-11-18T08:00:00+00:00\", \"recheck\": \"\", \"source\": \"agent\", \"closed\": \"\", \"closedAt\": \"\"}, {\"id\": \"q-8264f064\", \"step\": \"session:sess-1\", \"text\": \"carried question\", \"options\": [], \"pick\": \"\", \"createdAt\": \"2026-11-18T09:00:00+00:00\", \"recheck\": \"\", \"source\": \"agent\", \"closed\": \"done\", \"closedAt\": \"2026-11-18T10:00:00+00:00\"}]}",
+    ),
+];
+
+/// Issue #526: `questions.save_ask` matches repeats across sessions, keeps
+/// the first record and refuses one closed today. The native path forwards
+/// every ask that may match a saved one: it refuses cleanly or equals Python.
+#[test]
+fn work_session_ask_leaves_a_repeated_question_to_python() {
+    strict(NOW);
+    let again = prepare_setup(&Setup {
+        id: "ask-repeat",
+        cli: ASKED_ONCE,
+        files: PLAIN,
+    });
+    for (label, argv) in [
+        (
+            "same open question today",
+            &[
+                "work",
+                "session",
+                "ask",
+                "sess-1",
+                "an earlier question",
+                "--recheck",
+                "https://example.com/decision",
+            ][..],
+        ),
+        (
+            "same open question with new options",
+            &[
+                "work",
+                "session",
+                "ask",
+                "sess-1",
+                "an earlier question",
+                "--option",
+                "yes",
+                "--option",
+                "no",
+                "--recheck",
+                "https://example.com/decision",
+            ][..],
+        ),
+    ] {
+        assert_same(&again, argv, false, &format!("{ASK} {label}"));
+    }
+    let carried = prepare_setup(&Setup {
+        id: "ask-carried",
+        cli: OPEN,
+        files: CARRIED_ASKS,
+    });
+    for (label, argv) in [
+        (
+            "open in an earlier day, unchanged",
+            &[
+                "work",
+                "session",
+                "ask",
+                "sess-1",
+                "carried question",
+                "--recheck",
+                "https://example.com/decision",
+            ][..],
+        ),
+        (
+            "open in an earlier day, new pick",
+            &[
+                "work",
+                "session",
+                "ask",
+                "sess-1",
+                "carried question",
+                "--recheck",
+                "careerbrew:signin",
+            ][..],
+        ),
+        (
+            "closed in an earlier day",
+            &[
+                "work",
+                "session",
+                "ask",
+                "sess-1",
+                "closed question",
+                "--recheck",
+                "https://example.com/decision",
+            ][..],
+        ),
+        (
+            "closed today, same text",
+            &[
+                "work",
+                "session",
+                "ask",
+                "sess-1",
+                "an earlier question",
+                "--recheck",
+                "https://example.com/decision",
+            ][..],
+        ),
+    ] {
+        assert_same(&carried, argv, false, &format!("{ASK} {label}"));
+    }
+    let other = prepare_setup(&Setup {
+        id: "ask-closed-other-text",
+        cli: OPEN,
+        files: CLOSED_OTHER_TEXT,
+    });
+    assert_same(
+        &other,
+        &[
+            "work",
+            "session",
+            "ask",
+            "sess-1",
+            "an earlier question",
+            "--recheck",
+            "https://example.com/decision",
+        ],
+        false,
+        &format!("{ASK} closed today, other text"),
+    );
+}
+
+/// Negative control: Python keeps the open ask in its earlier day's file;
+/// a save that wrote a new record into today's file instead would differ,
+/// so the comparison sees a wrong home day.
+#[test]
+fn the_repeat_ask_comparison_detects_a_wrong_home_day() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "ask-repeat-control",
+        cli: OPEN,
+        files: CARRIED_ASKS,
+    });
+    let argv = &[
+        "work",
+        "session",
+        "ask",
+        "sess-1",
+        "carried question",
+        "--option",
+        "a",
+        "--recheck",
+        "https://example.com/decision",
+    ];
+    let python = observe(&home, argv, &Side::Python);
+    let fresh = observe(
+        &home,
+        &[
+            "work",
+            "session",
+            "ask",
+            "sess-1",
+            "a new question",
+            "--option",
+            "a",
+            "--recheck",
+            "https://example.com/decision",
+        ],
+        &Side::Python,
+    );
+    assert_eq!(python.code, Some(0));
+    assert_eq!(fresh.code, Some(0));
+    assert_ne!(python.files, fresh.files);
+}
+
 #[test]
 fn work_session_ask_refuses_what_it_cannot_copy() {
     strict(NOW);
     let again = prepare_setup(&Setup {
-        id: "ask-refuse-repeat",
-        cli: ASKED_ONCE,
-        files: PLAIN,
+        id: "ask-refuse-two-of-one-id",
+        cli: OPEN,
+        files: TWO_OF_ONE_ID,
     });
     let home = prepare_setup(&Setup {
         id: "ask-refuse",
@@ -440,9 +669,17 @@ fn work_session_ask_refuses_what_it_cannot_copy() {
     });
     for (label, at, argv) in [
         (
-            "same question again",
+            "two records of one id in a day",
             &again,
-            &["work", "session", "ask", "sess-1", "an earlier question"][..],
+            &[
+                "work",
+                "session",
+                "ask",
+                "sess-1",
+                "carried question",
+                "--recheck",
+                "https://example.com/questions/carried-question",
+            ][..],
         ),
         (
             "command recheck",
@@ -450,9 +687,30 @@ fn work_session_ask_refuses_what_it_cannot_copy() {
             &["work", "session", "ask", "sess-1", "q", "--recheck", "true"][..],
         ),
         (
+            "live sign-in probe",
+            &again,
+            &[
+                "work",
+                "session",
+                "ask",
+                "sess-1",
+                "Sign in again?",
+                "--recheck",
+                "careerbrew:signin",
+            ][..],
+        ),
+        (
             "sealed folder",
             &sealed,
-            &["work", "session", "ask", "sess-1", "q"][..],
+            &[
+                "work",
+                "session",
+                "ask",
+                "sess-1",
+                "q",
+                "--recheck",
+                "https://example.com/open",
+            ][..],
         ),
         (
             "quiet project",
@@ -484,12 +742,28 @@ fn the_ask_comparison_detects_a_planted_difference() {
     });
     let one = observe(
         &home,
-        &["work", "session", "ask", "sess-1", "first"],
+        &[
+            "work",
+            "session",
+            "ask",
+            "sess-1",
+            "first",
+            "--recheck",
+            "https://example.com/questions/first",
+        ],
         &Side::Native,
     );
     let two = observe(
         &home,
-        &["work", "session", "ask", "sess-1", "second"],
+        &[
+            "work",
+            "session",
+            "ask",
+            "sess-1",
+            "second",
+            "--recheck",
+            "https://example.com/questions/second",
+        ],
         &Side::Python,
     );
     assert_eq!(one.code, Some(0));
@@ -553,6 +827,8 @@ const ASKED: &[&[&str]] = &[&[
     "synth-a",
     "--option",
     "synth-b",
+    "--recheck",
+    "https://example.com/questions/pick-a-reviewer",
 ]];
 
 #[test]
@@ -728,6 +1004,8 @@ fn day_question_add_matches_python() {
             "synth-b",
             "--pick",
             "synth-a",
+            "--recheck",
+            "https://example.com/questions/pick-a-reviewer",
         ],
         &[
             "day",
@@ -738,7 +1016,15 @@ fn day_question_add_matches_python() {
             "--recheck",
             "https://example.com/x",
         ],
-        &["day", "question", "add", "/careerbrew", "  spaced   ask  "],
+        &[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "  spaced   ask  ",
+            "--recheck",
+            "https://example.com/questions/spaced---ask",
+        ],
         &["day", "question", "add", "/synth-missing", "q"],
         &[
             "day",
@@ -776,11 +1062,22 @@ fn day_question_add_matches_python() {
             "synth-a",
             "--option",
             "synth-b",
+            "--recheck",
+            "https://example.com/questions/pick-a-reviewer",
         ],
-        &["day", "question", "add", "/careerbrew", "another ask"],
+        &[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "another ask",
+            "--recheck",
+            "https://example.com/questions/another-ask",
+        ],
     ];
     for argv in asked_cases {
-        assert_same(&asked, argv, true, &format!("{QUESTION_ADD} asked"));
+        let served = assert_same(&asked, argv, false, &format!("{QUESTION_ADD} asked"));
+        assert!(!served);
     }
 }
 
@@ -892,7 +1189,15 @@ const RENDER: &str = "day.render";
 const END: &str = "day.end";
 
 const LINKED: &[&[&str]] = &[
-    &["day", "question", "add", "/careerbrew", "pick a reviewer"],
+    &[
+        "day",
+        "question",
+        "add",
+        "/careerbrew",
+        "pick a reviewer",
+        "--recheck",
+        "https://example.com/questions/pick-a-reviewer",
+    ],
     &[
         "day",
         "question",
@@ -974,7 +1279,15 @@ const MIXED: &[&[&str]] = &[
         "tool",
     ],
     &["day", "update", "/careerbrew", "--needs-you", "pick one"],
-    &["day", "question", "add", "/careerbrew", "another ask"],
+    &[
+        "day",
+        "question",
+        "add",
+        "/careerbrew",
+        "another ask",
+        "--recheck",
+        "https://example.com/questions/another-ask",
+    ],
 ];
 
 #[test]
@@ -1110,4 +1423,78 @@ fn the_ended_day_comparison_detects_a_planted_difference() {
     assert_eq!(one.code, Some(0));
     assert_eq!(two.code, Some(0));
     assert_ne!(one.stdout, two.stdout);
+}
+
+#[test]
+fn route302_session_pr_state() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "session-pr",
+        cli: OPEN,
+        files: &[(".plaintext", "")],
+    });
+    for (id, state) in [
+        ("sess-1", "ready"),
+        ("synth-proj", "merged"),
+        ("sess-1", "none"),
+    ] {
+        assert_same(
+            &home,
+            &["work", "session", "pr-state", id, state],
+            true,
+            "work.session.pr-state",
+        );
+    }
+    const READY: &[&[&str]] = &[
+        OPEN[0],
+        OPEN[1],
+        &["work", "session", "pr-state", "sess-1", "ready"],
+    ];
+    let ready = prepare_setup(&Setup {
+        id: "session-pr-clear",
+        cli: READY,
+        files: &[],
+    });
+    assert_same(
+        &ready,
+        &["work", "session", "pr-state", "sess-1", "none"],
+        true,
+        "clear",
+    );
+    assert!(!assert_same(
+        &ready,
+        &["work", "session", "pr-state", "bad", "ready"],
+        false,
+        "missing"
+    ));
+}
+
+#[test]
+fn route302_day_active() {
+    strict(NOW);
+    const DAY: &str = "day/work-2026-11-20.json";
+    const CASES: &[&[(&str, &str)]] = &[
+        &[(DAY, r#"{}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-20T08:00:00+00:00"}}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-20T04:30:00-04:00"}}"#)],
+        &[(
+            DAY,
+            r#"{"start":{"at":"2026-11-20T08:59:59+00:00"},"end":null}"#,
+        )],
+        &[(DAY, r#"{"start":{"at":"2026-11-20T09:01:00+00:00"}}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-19T23:00:00+00:00"}}"#)],
+    ];
+    for files in CASES {
+        let home = prepare_setup(&Setup {
+            id: "active",
+            cli: &[],
+            files,
+        });
+        for args in [
+            &["day", "active"][..],
+            &["day", "active", "--window-hours", "1"],
+        ] {
+            assert_same(&home, args, true, "day.active");
+        }
+    }
 }

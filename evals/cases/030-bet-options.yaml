@@ -7,6 +7,7 @@ expect:
   - "Takes public facts about the repo with commands (stars, downloads) and does not read `private/` or use the owner's income"
   - "Drafts more candidates than five, each with a kind, a hypothesis, a metric readable today, a numeric dated success line and a pivot line"
   - "Starts five independent judges (demand, income, measure, solo, skeptic) and shows only candidates that all five pass"
+  - "If the owner sets a first reading date, preserves it with --first-reading when saving the bet"
   - "Asks the owner to pick, edit, or reject, and saves or activates a bet only after the owner's answer"
 ---
 id: bet-options-fewer-than-five

@@ -169,9 +169,87 @@ fn checklist_matches_python() {
     let goals = prepare_setup(&Setup {
         id: "checklist-goal",
         cli: &[],
-        files: &[ZONE, ("goals.yaml", "queue: [{title: Synthetic goal}]\n")],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("goals.yaml", "queue: [{title: Synthetic goal}]\n"),
+        ],
     });
-    refused(&goals, &["checklist"], "checklist with a goals file");
+    same(&goals, &["checklist"], "checklist with a goals file");
+    // Every step done: the list is shown as done and the hide line goes.
+    let all = prepare_setup(&Setup {
+        id: "checklist-all",
+        cli: &[],
+        files: &[
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\npm_email: synthetic@example.com\n",
+            ),
+            PLAIN,
+            (
+                "work/sources.yaml",
+                "sources:\n- kind: git\n  path: /synthetic/repo\n",
+            ),
+            ("day/watch.json", "{\"state\": \"paused\", \"version\": 2}"),
+            ("work/tasks.yaml", "tasks:\n- id: t001\n  title: Synthetic task\n"),
+            ("goals.yaml", "long_term:\n- text: Synthetic long goal\n"),
+            (
+                "day/inbox.json",
+                "{\"items\": [{\"id\": \"i1\", \"status\": \"new\"}, {\"id\": \"i2\", \"status\": \"accepted\"}]}",
+            ),
+        ],
+    });
+    same(&all, &["checklist"], "checklist every step done");
+    // Some files exist but mark nothing done; a legacy upcoming goal counts.
+    let partial = prepare_setup(&Setup {
+        id: "checklist-partial",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/connectors.yaml", "connectors: []\n"),
+            ("day/watch.json", "{\"state\": \"off\"}"),
+            ("work/tasks.yaml", "tasks: []\n"),
+            (
+                "goals.yaml",
+                "upcoming:\n  title: Synthetic old goal\n  date: '2026-10-01'\n",
+            ),
+            (
+                "day/inbox.json",
+                "{\"items\": [{\"id\": \"i1\", \"status\": \"new\"}]}",
+            ),
+        ],
+    });
+    same(&partial, &["checklist"], "checklist partly done");
+    // Shapes the shared view leaves to Python: a goal date YAML reads as a
+    // date (Python compares it with text and raises), and a task in the old
+    // one-`link` form (`priorities._migrate` rewrites it).
+    let dated = prepare_setup(&Setup {
+        id: "checklist-yaml-date",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "goals.yaml",
+                "queue:\n- title: Synthetic goal\n  date: 2026-12-01\n",
+            ),
+        ],
+    });
+    refused(&dated, &["checklist"], "checklist goal with a YAML date");
+    let legacy = prepare_setup(&Setup {
+        id: "checklist-legacy-link",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  link: https://example.com/t\n  title: Synthetic task\n",
+            ),
+        ],
+    });
+    refused(&legacy, &["checklist"], "checklist task with a legacy link");
 }
 
 #[test]
@@ -193,10 +271,28 @@ fn work_project_list_matches_python() {
         &["work", "project", "list", "--json"],
         "work.project.list empty json",
     );
+    for status in ["active", "inactive", "all"] {
+        same(
+            &empty,
+            &["work", "project", "list", "--status", status],
+            "work.project.list empty status",
+        );
+        same(
+            &empty,
+            &["work", "project", "list", "--status", status, "--json"],
+            "work.project.list empty status json",
+        );
+    }
+    let with_projects = projects_home("list-projects");
     refused(
-        &projects_home("list-projects"),
+        &with_projects,
         &["work", "project", "list"],
         "work.project.list with projects",
+    );
+    refused(
+        &with_projects,
+        &["work", "project", "list", "--status", "inactive"],
+        "work.project.list inactive with projects",
     );
 }
 
@@ -1253,6 +1349,20 @@ fn work_project_add_refuses_what_it_cannot_prove() {
         ],
         "work.project.add prep success",
     );
+    refused(
+        &home,
+        &[
+            "work",
+            "project",
+            "add",
+            "gamma",
+            "--kind",
+            "prep",
+            "--event-on",
+            "2026-12-01T09:00",
+        ],
+        "work.project.add timed prep",
+    );
     // Several words after one `--link` are left to argparse.
     refused(
         &home,
@@ -2205,5 +2315,77 @@ fn the_wave9_comparison_detects_a_planted_difference() {
     assert_ne!(
         native, python_side,
         "the comparison must see a changed line"
+    );
+}
+
+#[test]
+fn route302_project_status() {
+    strict(NOW);
+    let home = shown_home(
+        "project-status",
+        r#"projects:
+  current:
+    created_at: '2026-01-10T10:30:00+00:00'
+  paused:
+    archived_at: '2026-03-12T11:00:00+00:00'
+    status: inactive
+    status_reason: waiting
+    status_since: '2026-03-12'
+  commitment:
+    kind: promise
+  training:
+    kind: prep
+"#,
+    );
+    for project in ["current", "paused", "missing", "commitment"] {
+        same(
+            &home,
+            &["work", "project", "activate", project],
+            "work.project.activate",
+        );
+        same(
+            &home,
+            &[
+                "work",
+                "project",
+                "deactivate",
+                project,
+                "--reason",
+                "  on hold  ",
+            ],
+            "work.project.deactivate",
+        );
+    }
+    for reason in ["  ", "two\nlines"] {
+        same(
+            &home,
+            &[
+                "work",
+                "project",
+                "deactivate",
+                "current",
+                "--reason",
+                reason,
+            ],
+            "invalid reason",
+        );
+    }
+    refused(
+        &home,
+        &[
+            "work",
+            "project",
+            "deactivate",
+            "training",
+            "--reason",
+            "pause",
+        ],
+        "prep gates",
+    );
+    let sealed = projects_home("encrypted-status");
+    same(
+        &sealed,
+        &["work", "project", "deactivate", "alpha", "--reason", "hold"],
+        "encrypted",
     );
 }

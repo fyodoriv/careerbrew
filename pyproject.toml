@@ -30,7 +30,8 @@ dev = [
 ]
 
 [project.scripts]
-careerbrew = "careerbrew.cli:main"
+careerbrew = "careerbrew.console:main"
+careerbrew-sponsors-count = "careerbrew.indie:sponsors_count_command"
 
 [tool.ruff]
 line-length = 240

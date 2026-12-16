@@ -12,7 +12,8 @@
 //! equals PyYAML's `safe_dump`. The corporate role (which deletes folders)
 //! and anything else go to Python.
 //!
-//! `plugin refresh` and `machine split-plugin-evidence [--dry-run]` are
+//! `plugin refresh` also handles one local plugin through `plugin_install`.
+//! The empty refresh and `machine split-plugin-evidence [--dry-run]` are
 //! served only with no plugin installed: no `plugins.lock.json` (which is
 //! also a redaction input) and no agent command fragment. Python then
 //! reinstalls nothing, runs no deployer and edits no plugin file; the
@@ -37,6 +38,8 @@ use std::path::{Path, PathBuf};
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust07.rs`.
 pub const COMMANDS: &[&str] = &[
+    "plugin.update",
+    "settings.team",
     "init",
     "machine.set",
     "plugin.refresh",
@@ -55,10 +58,13 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
+        "plugin.update" => check_release(ctx, args.text("name")?),
+        "settings.team" => select_team(ctx, args.text("name")?),
         "init" => init(ctx),
         "machine.set" => machine_set(args.text("role")?, args, ctx),
         "plugin.refresh" => plugin_refresh(ctx),
         "machine.split-plugin-evidence" => split_plugin_evidence(args.flag("dry_run"), ctx),
+        "plugin.add" if args.text("signer").is_some() => None,
         "plugin.add" => {
             plugin_add(args, ctx).or_else(|| super::plugin_install::serve_add(args, ctx))
         }
@@ -452,7 +458,9 @@ fn no_plugins(ctx: &Ctx) -> Option<()> {
 }
 
 fn plugin_refresh(ctx: &Ctx) -> Option<Outcome> {
-    no_plugins(ctx)?;
+    if no_plugins(ctx).is_none() {
+        return refresh_installed(ctx);
+    }
     Some(Outcome {
         stdout: "refreshed 0 plugin(s): none installed\n".to_owned(),
         stderr: String::new(),
@@ -820,11 +828,10 @@ fn plain_plugin_home(ctx: &Ctx) -> Option<careerbrew_vault::transfer::Context> {
 /// prior entry, if any.
 type Entry = Vec<(Canon, Canon)>;
 
-fn plugin_lock(
+fn single_plugin(
     store: &careerbrew_vault::store::Store,
     root: &Path,
-    name: &str,
-) -> Option<Option<Entry>> {
+) -> Option<Option<(String, Entry)>> {
     let path = root.join("plugins.lock.json");
     match kind(&path)? {
         Kind::Absent => return Some(None),
@@ -847,9 +854,6 @@ fn plugin_lock(
     let Some((Canon::Str(installed), Canon::Map(entry))) = plugins.first() else {
         return if plugins.is_empty() { Some(None) } else { None };
     };
-    if installed != name {
-        return None;
-    }
     let mut seen: Vec<&str> = Vec::new();
     for (key, value) in entry {
         let Canon::Str(key) = key else {
@@ -863,7 +867,19 @@ fn plugin_lock(
             return None;
         }
     }
-    Some(Some(entry.clone()))
+    Some(Some((installed.clone(), entry.clone())))
+}
+
+fn plugin_lock(
+    store: &careerbrew_vault::store::Store,
+    root: &Path,
+    name: &str,
+) -> Option<Option<Entry>> {
+    match single_plugin(store, root)? {
+        None => Some(None),
+        Some((installed, entry)) if installed == name => Some(Some(entry)),
+        _ => None,
+    }
 }
 
 fn entry_get<'a>(entry: &'a [(Canon, Canon)], key: &str) -> Option<&'a Canon> {
@@ -871,6 +887,66 @@ fn entry_get<'a>(entry: &'a [(Canon, Canon)], key: &str) -> Option<&'a Canon> {
         .iter()
         .find(|(name, _)| matches!(name, Canon::Str(name) if name == key))
         .map(|(_, value)| value)
+}
+
+/// Refresh only a single local installation. Check the old copy before
+/// replacing it: an edited tree or a legacy command needs Python's checks.
+fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
+    if !env_is_plain() || !super::unowned::review_clock_ok() {
+        return None;
+    }
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != ctx.root {
+        return None;
+    }
+    let store = vault.store();
+    let (name, entry) = single_plugin(&store, &ctx.root)??;
+    let text = |key| match entry_get(&entry, key)? {
+        Canon::Str(value) => Some(value.as_str()),
+        _ => None,
+    };
+    if !plugin_name(&name)
+        || text("name")? != name
+        || text("source")? != "local-folder"
+        || !matches!(entry_get(&entry, "extends")?, Canon::Null)
+        || !matches!(entry_get(&entry, "commands")?, Canon::List(items) if items.is_empty())
+    {
+        return None;
+    }
+    let Canon::Bool(allow_exec) = entry_get(&entry, "exec_allowed")? else {
+        return None;
+    };
+    let first = text("first_installed_at")?;
+    let source = text("local_path")?;
+    let plugins = ctx.root.join("plugins");
+    let dest = plugins.join(&name);
+    if first.is_empty()
+        || !first.is_ascii()
+        || !source.starts_with('/')
+        || !matches!(kind(&plugins)?, Kind::Dir)
+        || !matches!(kind(&dest)?, Kind::Dir)
+        || !removable_tree(&dest)?
+        || careerbrew_setup::plugins::tree_hash(&dest).ok()? != text("tree_sha256")?
+    {
+        return None;
+    }
+    let old = store
+        .read_yaml(
+            &dest.join(careerbrew_setup::plugins::MANIFEST),
+            Canon::Null,
+            false,
+        )
+        .ok()?;
+    let old = careerbrew_setup::value::from_canon(&old);
+    if old.get("name")?.as_str()? != name
+        || old
+            .get("provides")
+            .and_then(|v| v.get("commands"))
+            .is_some()
+    {
+        return None;
+    }
+    super::plugin_install::serve_refresh(ctx, &store, &name, source, *allow_exec, first)
 }
 
 /// `plugins.add(source, allow_exec)` for a local folder holding a plain
@@ -1077,4 +1153,137 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         code: 0,
         emit_event: true,
     })
+}
+
+fn plugin_error(ctx: &Ctx, command: &str, class: &str, message: &str) -> Outcome {
+    super::rust04::error_row(ctx, command, class);
+    Outcome {
+        stdout: format!("error: {message}\n"),
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
+    }
+}
+
+/// Both commands print through the redactor. Only handle manifests with
+/// no sensitive terms, after rechecking each installed plugin.
+fn checked_plugins(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<Vec<careerbrew_setup::plugins::Installed>> {
+    use careerbrew_setup::plugins;
+    if vault.root != ctx.root
+        || !absent(&ctx.root.join("profile.yaml"))?
+        || !absent(&ctx.root.join("sensitive-terms.txt"))?
+    {
+        return None;
+    }
+    let lock = plugins::lock(vault).ok()?;
+    for (key, entry) in lock["plugins"].as_object()? {
+        if !plugin_name(key) || !entry.is_object() {
+            return None;
+        }
+    }
+    let installed = plugins::installed().ok()?;
+    for p in &installed {
+        if p.manifest.get("sensitive_terms").is_some() || p.entry["name"].as_str() != Some(&p.name)
+        {
+            return None;
+        }
+    }
+    Some(installed)
+}
+
+fn check_release(ctx: &Ctx, name: &str) -> Option<Outcome> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let installed = checked_plugins(ctx, &vault)?;
+    if installed
+        .iter()
+        .any(|p| p.name == name && p.entry.get("tag").is_some())
+    {
+        // Python verifies the release signature and the pinned object id.
+        return None;
+    }
+    Some(plugin_error(
+        ctx,
+        "plugin.update",
+        "pluginerror",
+        "plugin has no signed release (fix: install it with --signer first)",
+    ))
+}
+
+fn supported_defaults(values: &serde_json::Value) -> Option<()> {
+    for (key, raw) in values.as_object()? {
+        let text = match raw {
+            serde_json::Value::String(s) => s.clone(),
+            v if v.is_i64() => v.to_string(),
+            _ => return None,
+        };
+        if !matches!(
+            key.as_str(),
+            "work_start"
+                | "work_end"
+                | "work_wrap_minutes"
+                | "target_level"
+                | "ladder"
+                | "feed_ask_overdue_hours"
+        ) || !super::rust05::valid_default(key, &text)
+        {
+            return None;
+        }
+    }
+    Some(())
+}
+
+fn select_team(ctx: &Ctx, name: &str) -> Option<Outcome> {
+    let started = std::time::Instant::now();
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let settings = ctx.root.join("settings.yaml");
+    careerbrew_vault::lock::with_lock(&settings, || {
+        let mut matches = 0;
+        for p in checked_plugins(ctx, &vault)? {
+            let Some(relative) = p.manifest.get("team_settings") else {
+                continue;
+            };
+            if let Some(defaults) = p.manifest.get("settings_defaults") {
+                supported_defaults(defaults)?;
+            }
+            let file = p.root.join(relative.as_str()?).canonicalize().ok()?;
+            if !file.starts_with(p.root.canonicalize().ok()?) {
+                return None;
+            }
+            let teams =
+                careerbrew_setup::value::yaml_read(&std::fs::read_to_string(file).ok()?).ok()?;
+            if let Some(values) = teams.as_object()?.get(name) {
+                supported_defaults(values)?;
+                matches += 1;
+            }
+        }
+        if matches != 1 {
+            let message = concat!(
+                "team name must match exactly one installed plugin ",
+                "(fix: choose a unique team from the plugin's team settings file)"
+            );
+            return Some(plugin_error(ctx, "settings", "valueerror", message));
+        }
+        let store = vault.store();
+        let mut fields = super::rust24::read_map(&store, &settings)?;
+        super::rust24::put(&mut fields, "selected_team", Canon::Str(name.into()));
+        let yaml = crate::pyyaml::safe_dump(&Canon::Map(fields))?;
+        if store.write_text(&settings, &yaml).is_err() {
+            return Some(plugin_error(
+                ctx,
+                "settings",
+                "oserror",
+                "could not save the selected team",
+            ));
+        }
+        Some(super::rust14::written(
+            ctx,
+            "settings",
+            started,
+            "Team settings selected.\n".into(),
+        ))
+    })
+    .ok()?
 }

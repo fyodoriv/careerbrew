@@ -23,6 +23,7 @@
 //! so this writes what PyYAML writes for data without shared objects.
 use careerbrew_vault::canon::Canon;
 
+/// PyYAML's default `width`.
 const WIDTH: usize = 80;
 const INDENT: usize = 2;
 const MAX_DEPTH: usize = 64;
@@ -33,8 +34,14 @@ const SPACE_OR_BREAK: [char; 8] = [
 
 /// `yaml.safe_dump(value, sort_keys=False, allow_unicode=True)`, or None.
 pub fn safe_dump(value: &Canon) -> Option<String> {
+    safe_dump_width(value, WIDTH)
+}
+
+/// `yaml.safe_dump(value, sort_keys=False, allow_unicode=True, width=width)`,
+/// or None. PyYAML keeps its default of 80 for a width of `2 * indent` or less.
+pub fn safe_dump_width(value: &Canon, width: usize) -> Option<String> {
     let node = node(value, 0)?;
-    let mut e = Emitter::new();
+    let mut e = Emitter::new(if width > INDENT * 2 { width } else { WIDTH });
     e.node(&node, Ctx::Root)?;
     // expect_document_end, then the stream end.
     e.write_indent();
@@ -599,6 +606,8 @@ enum Ctx {
 
 struct Emitter {
     out: String,
+    /// PyYAML's `best_width`: where plain and quoted scalars fold.
+    width: usize,
     column: usize,
     whitespace: bool,
     indention: bool,
@@ -608,9 +617,10 @@ struct Emitter {
 }
 
 impl Emitter {
-    fn new() -> Emitter {
+    fn new(width: usize) -> Emitter {
         Emitter {
             out: String::new(),
+            width,
             column: 0,
             whitespace: true,
             indention: true,
@@ -761,7 +771,7 @@ impl Emitter {
             let ch = text.get(end).copied();
             if spaces {
                 if ch != Some(' ') {
-                    if start + 1 == end && self.column > WIDTH && split {
+                    if start + 1 == end && self.column > self.width && split {
                         self.write_indent();
                         self.whitespace = false;
                         self.indention = false;
@@ -803,7 +813,7 @@ impl Emitter {
             if spaces {
                 if ch != Some(' ') {
                     if start + 1 == end
-                        && self.column > WIDTH
+                        && self.column > self.width
                         && split
                         && start != 0
                         && end != text.len()
@@ -891,7 +901,7 @@ impl Emitter {
             if 0 < end
                 && end + 1 < text.len()
                 && (ch == Some(' ') || start >= end)
-                && self.column as isize + end as isize - start as isize > WIDTH as isize
+                && self.column as isize + end as isize - start as isize > self.width as isize
                 && split
             {
                 if start < end {
@@ -970,6 +980,31 @@ mod tests {
         for (value, want) in cases {
             assert_eq!(safe_dump(&value).as_deref(), Some(want), "{value:?}");
         }
+    }
+
+    #[test]
+    fn width_moves_the_fold_like_pyyaml() {
+        // PyYAML 6 `safe_dump(..., sort_keys=False, allow_unicode=True[, width=100])`.
+        let words = vec!["word"; 30].join(" ");
+        let value = map(vec![(
+            "cards",
+            Canon::List(vec![map(vec![
+                ("id", s("kb-1")),
+                ("question", s("Q?")),
+                ("explanation", s(&words)),
+            ])]),
+        )]);
+        let head = "cards:\n- id: kb-1\n  question: Q?\n  explanation:";
+        let fold = |first: usize| {
+            format!(
+                "{head} {}\n    {}\n",
+                vec!["word"; first].join(" "),
+                vec!["word"; 30 - first].join(" ")
+            )
+        };
+        assert_eq!(safe_dump(&value), Some(fold(14)));
+        assert_eq!(safe_dump_width(&value, 100), Some(fold(18)));
+        assert_eq!(safe_dump_width(&value, 4), Some(fold(14)));
     }
 
     #[test]

@@ -451,6 +451,9 @@ fn stored_settings(store: &Store) -> Option<Canon> {
 }
 
 fn config_show(ctx: &Ctx, store: &Store) -> Option<Outcome> {
+    if ctx.team_defaults_present() {
+        return None;
+    }
     let started = std::time::Instant::now();
     let settings = stored_settings(store)?;
     let Canon::List(rows) = settings_op("effective", &settings, "")? else {
@@ -509,6 +512,14 @@ fn set_plan(settings: &Canon, key: &str, raw: &str) -> Option<SetPlan> {
     let value = map_get(&answer, "value")?.clone();
     let written = map_get(&answer, "written")?.clone();
     Some(SetPlan::Write(value, written))
+}
+
+/// Team defaults use the same validators as explicit settings.
+pub(super) fn valid_default(key: &str, raw: &str) -> bool {
+    matches!(
+        set_plan(&Canon::Map(vec![]), key, raw),
+        Some(SetPlan::Write(..))
+    )
 }
 
 /// The settings.yaml text for a written map, in `settings_yaml`'s subset.

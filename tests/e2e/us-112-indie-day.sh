@@ -15,6 +15,9 @@ for r in alpha beta gamma; do
   mkdir -p "$SCRATCH/apps/$r"
   repo_git "$r" init -q
   printf '# Tasks\n\n## P1\n\n- [ ] A blocked one\n  - **ID**: blocked-1\n  - **Blocked**: owner step\n\n- [ ] The first open one\n  - **ID**: open-%s\n' "$r" >"$SCRATCH/apps/$r/TASKS.md"
+  if [[ "$r" == alpha ]]; then
+    printf '\n## P2\n\n- [ ] Sample\n  - **ID**: sample\n  - **Bet**: alpha\n' >>"$SCRATCH/apps/$r/TASKS.md"
+  fi
   repo_git "$r" add -f TASKS.md
 done
 commit alpha "2026-11-18T15:00+00:00" "feat: a synthetic feature"
@@ -53,11 +56,14 @@ refute "$(cb indie bet alpha)$(cb indie bet alpha --json)$(cb indie run --json)"
 cb config set work_session_cap 2 >/dev/null
 plan="$(cb indie run --json)"
 expect "$plan" '"sessions": ["alpha", "gamma"]' "untried bets: the one with recent outcomes first"
-expect "$plan" '"id": "open-alpha"' "the next action is the first unblocked task"
+expect "$plan" '"id": "sample"' "the active bet gets its own unblocked task first"
+expect "$plan" '"id": "open-beta"' "a bet without a match keeps queue order"
 refute "$plan" '"id": "blocked-1"' "a blocked task is never the next action"
 expect "$(cb work session open alpha --id sess-alpha)" "session sess-alpha opened" "the bet's session is a project session"
-cb work session ask sess-alpha "Ship the synthetic change?" >/dev/null
-cb work session handoff sess-alpha "Shipped the synthetic change; next: measure" >/dev/null
+cb work session ask sess-alpha "Ship the synthetic change?" --recheck https://example.com/decision >/dev/null
+jq -e '.session_start.model_id == "claude-opus-5-5" and .session_start.effort == "low"' <<<"$plan" >/dev/null
+cb work session handoff sess-alpha "Shipped the synthetic change; next: measure" --actual-model claude-sonnet-5-5 --actual-effort medium >/dev/null
+cb work session list --json | jq -e '.sessions[] | select(.id == "sess-alpha") | .session_start_actual == {"model":"claude-sonnet-5-5","effort":"medium"}' >/dev/null
 export CAREERBREW_NOW="2026-11-19T12:00+00:00"
 expect "$(cb indie end --hours beta=2)" "indie day recorded: 2 bet(s), 4.0 agent-hour(s), 1 ask(s)" "the day's hours and asks are recorded"
 plan="$(cb indie run --json)"
@@ -72,6 +78,10 @@ plan="$(cb indie run --json)"
 expect "$plan" '"sessions": ["alpha", "beta"]' "the held bet loses its session"
 expect "$plan" "careerbrew indie decide gamma persevere|pivot|kill --yes" "the plan asks the owner to decide"
 expect "$(cb indie decide gamma kill --yes)" "bet gamma: killed" "the owner ends the bet"
+cb indie bet beta --first-reading 2026-11-20 >/dev/null
+expect "$(cb indie measure beta --value 2 2>&1 || true)" "first reading is due 2026-11-20" "too early to measure"
+expect "$(cb indie measure alpha --remove-last 2>&1 || true)" "add --yes" "removal needs confirmation"
+expect "$(cb indie measure alpha --remove-last --yes)" "removed latest reading" "undo a wrong reading"
 event_seen indie.measure
 
 # 6. The weekly review: outcomes and what each one cost.
@@ -82,4 +92,17 @@ expect "$(cb indie review)" "indie-review: " "the review ends with a run page"
 expect "$(cb report latest)" "Week to 2026-11-19: 2 outcome(s)" "the page lists each week"
 expect "$(cb indie run)" "indie-day: " "the day ends with a run page"
 event_seen indie.review
+# 7. Use the installed helper and a synthetic GitHub CLI without reading any account.
+cat >"$SCRATCH/bin/gh" <<'GH'
+#!/bin/sh
+echo '{"data":{"viewer":{"sponsorshipsAsMaintainer":{"totalCount":13}}}}'
+GH
+chmod +x "$SCRATCH/bin/gh"
+export PATH="$ROOT/.venv/bin:$PATH"
+unset CAREERBREW_HTTP_FIXTURES
+cb indie bet alpha --kind sponsors --measure careerbrew-sponsors-count >/dev/null
+expect "$(cb indie measure alpha)" "bet alpha: KEEP" "a sponsors bet reads a count without a typed value"
+echo '#!/bin/sh
+exit 1' >"$SCRATCH/bin/gh"
+expect "$(cb indie measure alpha 2>&1 || true)" "no reading recorded" "failed GitHub reads do not become zero"
 echo "ok US-112"

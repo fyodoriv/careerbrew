@@ -171,7 +171,9 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Job search · Rank 15.** `careerbrew jobs strategy`, `careerbrew jobs week`, `careerbrew jobs metric`. [Workflow guide](web.md).
 
-**Setup (2/5)** — Personal role, goals, a target and regular search inputs.
+`careerbrew jobs search` shows how to find openings or start tracking. It leaves the search clock unchanged.
+
+**Setup (2/5)** — Personal role, goals, a target and regular search inputs. With a preferences file, [save dated weeks](career-ops.md) before running `jobs plan`.
 
 - **Actions** — `jobs.strategy`, `jobs.log`, `jobs.search-start`, `jobs.hours`, `jobs.metric`, `jobs.week`, `jobs.plan`
 - **Stories** — `US-04`, `US-116`
@@ -181,7 +183,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Work · Rank 15.** `careerbrew work project next`, `careerbrew work project gate`, `careerbrew work project sync`. [Workflow guide](integrations.md).
 
-**Setup (3/5)** — A tracked project, source links and any memory file or gate.
+**Setup (3/5)** — A tracked project, source links and any memory file or gate. Include the event's local start time for same-day prep.
 
 - **Actions** — `work.project.reference`, `work.project.absorb`, `work.project.memory`, `work.project.rules`, `work.project.rules-set`, `work.project.sync`, `work.project.next`, `work.project.gate`, `work.project.quiz`, `work.project.update`
 - **Stories** — `US-51`, `US-68`, `US-69`, `US-93`
@@ -307,7 +309,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Setup (4/5)** — Personal projects, income goal, signals and active bets.
 
-- **Actions** — `indie.goal`, `indie.income`, `indie.scan`, `indie.bets`, `indie.bet`, `indie.decide`, `indie.measure`, `indie.review`, `indie.run`, `indie.end`, `peer.status`, `peer.experiment`
+- **Actions** — `indie.goal`, `indie.income`, `indie.scan`, `indie.bets`, `indie.bet`, `indie.decide`, `indie.measure`, `indie.review`, `indie.run`, `indie.end`, `peer.status`, `peer.experiment`, `peer.export`, `peer.import`
 - **Stories** — `US-112`, `US-113`, `US-114`
 - **Skills** — `careerbrew-indie`, `careerbrew-bet-options`
 

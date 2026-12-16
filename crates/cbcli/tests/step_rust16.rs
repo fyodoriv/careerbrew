@@ -1,8 +1,9 @@
 //! Parity cases for the `rust-16` native handlers: "day.wrap",
-//! "day.question.list", "day.question.close", "day.loop" (status, add and
-//! stop), "day.history", "work.promise.done", "work.promise.dropped",
+//! "day.question.list", "day.question.close", "day.loop",
+//! "day.history", "work.promise.done", "work.promise.dropped",
 //! "work.promise.step", "work.promise.scan" (nothing new) and
-//! "work.promise.add" (its errors), and the day inbox: "day.accept",
+//! "work.promise.add" (its errors, and new records with a masked random
+//! id), and the day inbox: "day.accept",
 //! "day.dismiss", "day.answer", "day.reopen", "day.suggest",
 //! "day.suggestions", "day.accept-all" and "day.dismiss-all" (the cases
 //! that touch only the inbox), and the next-day handoff: "day.handoff"
@@ -423,6 +424,145 @@ fn day_loop_matches_python() {
 }
 
 #[test]
+fn day_loop_shutdown_matches_python() {
+    strict(NOW);
+    let services = Setup {
+        id: "services",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/loops.json",
+                r#"{"loops":[
+                {"kind":"watch","id":"day-loop","day":"2026-11-20","started":"2026-11-20T08:30","step":"","stopped":""},
+                {"kind":"live-feed","id":"live-feed","day":"2026-11-20","started":"2026-11-20T08:31","step":"","stopped":""},
+                {"kind":"day-watcher","id":"day-watcher","day":"2026-11-20","started":"2026-11-20T08:32","step":"","stopped":""},
+                {"kind":"monitor","id":"other","day":"2026-11-20","started":"2026-11-20T08:33","step":"/check","stopped":""}
+            ]}"#,
+            ),
+            (
+                "work/live/state.json",
+                r#"{"running":true,"cycles":7,"cursors":{"chat":"cursor"}}"#,
+            ),
+            ("day/watch.json", r#"{"state":"on","reloads":4}"#),
+            (
+                "work/sessions.json",
+                r#"{"claims":[],"sessions":[{"id":"agent1","project":"demo","day":"2026-11-20","started":"2026-11-20T08:00:00+00:00","ended":""}]}"#,
+            ),
+        ],
+    };
+    for setup in [&PLAIN, &LOOPS, &services] {
+        let home = prepare_setup(setup);
+        for args in [
+            &["day", "loop", "end"][..],
+            &["day", "loop", "end", "--json"],
+        ] {
+            assert_same(&home, args, true, "day.loop");
+        }
+    }
+}
+
+#[test]
+fn day_loop_active_watcher_refuses_before_marking_stopped() {
+    strict(NOW);
+    const ACTIVE: &str = r#"{"loops":[{"kind":"day-watcher","id":"day-watcher","day":"2026-11-20","started":"2026-11-20T08:30","step":"","stopped":""}]}"#;
+    let home = prepare_setup(&Setup {
+        id: "active",
+        cli: &[],
+        files: &[(".plaintext", ""), ("day/loops.json", ACTIVE)],
+    });
+    let holder = std::fs::File::create(home.data.join("day/watch.lock")).unwrap();
+    holder.lock().unwrap();
+    let got = observe_current(&home, &["day", "loop", "end"], &Side::Native);
+    assert_eq!(got.code, Some(64));
+    assert!(got.events.is_empty() && got.stdout.is_empty());
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("day/loops.json")).unwrap(),
+        ACTIVE
+    );
+    assert!(!home.data.join("day/watch.json").exists());
+}
+
+#[test]
+fn day_loop_catch_up_checks_the_five_minute_boundary() {
+    strict(NOW);
+    let boundary = Setup {
+        id: "boundary",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/loops.json", r#"{"next_at":"2026-11-20T08:55"}"#),
+        ],
+    };
+    let ended = Setup {
+        id: "ended",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/loops.json",
+                r#"{"next_at":"2026-11-20T08:00","ended":"2026-11-20T08:50"}"#,
+            ),
+        ],
+    };
+    let held = Setup {
+        id: "held",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"wrap_control":{"at":"08:00","hold":true}}"#,
+            ),
+        ],
+    };
+    for setup in [&PLAIN, &LOOPS, &boundary, &ended, &held] {
+        let mut home = prepare_setup(setup);
+        // The saved next_at is in UTC. Keep the naive test clock in that zone.
+        with_env(&mut home, "TZ", "Etc/UTC");
+        for args in [
+            &["day", "loop", "catch-up"][..],
+            &["day", "loop", "catch-up", "--json"],
+        ] {
+            assert_same(&home, args, true, "day.loop");
+        }
+    }
+    let late = prepare_setup(&Setup {
+        id: "late",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/loops.json", r#"{"next_at":"2026-11-20T08:54:59"}"#),
+        ],
+    });
+    assert_refused(&late, &["day", "loop", "catch-up"], "day.loop");
+    assert!(!late.data.join("day/.loops.json.lock").exists());
+}
+
+#[test]
+fn day_loop_busy_pass_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&PLAIN);
+    for args in [
+        &["day", "loop", "pass"][..],
+        &["day", "loop", "pass", "--json"],
+    ] {
+        let busy = |side| {
+            restore(&home);
+            let _holder = careerbrew_workexec::watch::try_pass_lock(&home.data)
+                .unwrap()
+                .unwrap();
+            observe_current(&home, args, &side)
+        };
+        let expected = busy(Side::Python);
+        assert_eq!(expected.code, Some(0));
+        assert!(expected.stdout.contains("skipped"));
+        assert_eq!(busy(Side::Native), expected);
+        assert_eq!(busy(Side::Console), expected);
+    }
+}
+
+#[test]
 fn day_loop_refuses_what_it_cannot_match() {
     strict(NOW);
     let home = prepare_setup(&PLAIN);
@@ -437,9 +577,6 @@ fn day_loop_refuses_what_it_cannot_match() {
             got.stdout.is_empty() && got.events.is_empty(),
             "day.loop: {args:?}"
         );
-    }
-    for action in ["end", "catch-up"] {
-        refuses(&home, &["day", "loop", action], "day.loop");
     }
     // An id or step whose Python repr this handler does not spell.
     refuses(
@@ -892,16 +1029,192 @@ fn work_promise_add_refuses_what_it_cannot_match() {
         &["work", "promise", "add", "x", "--parent", "missing-proj"],
         label,
     );
-    // Valid adds write a record with a random `incarnation_id`.
-    let home = prepare_setup(&PROMISES);
-    for args in [
-        &["work", "promise", "add", "send the synthetic report"][..],
-        &["work", "promise", "add", "x", "--due", "2026-11-23"],
+    // A due form other than `YYYY-MM-DD`, and a sealed folder: Python
+    // writes a record with a random `incarnation_id` there.
+    native_refuses(
+        &prepare_setup(&PROMISES),
         &["work", "promise", "add", "x", "--due", "20261123"],
-        &["work", "promise", "add", "x", "--parent", "synthetic-proj"],
+        label,
+    );
+    native_refuses(
+        &prepare_setup(&PROMISES_SEALED),
+        &["work", "promise", "add", "send the synthetic report"],
+        label,
+    );
+    native_refuses(
+        &prepare_setup(&SEALED_EMPTY),
+        &["work", "promise", "add", "send the synthetic report"],
+        label,
+    );
+}
+
+/// The saved `work/projects.yaml` with each 32-hex `incarnation_id` masked:
+/// a new record holds a fresh `uuid4().hex` on every side.
+fn masked_projects(home: &Home) -> String {
+    let text = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap_or_default();
+    text.lines()
+        .map(
+            |line| match line.trim_start().strip_prefix("incarnation_id: ") {
+                Some(id) if id.trim_matches('\'').len() == 32 => "    incarnation_id: <id>",
+                _ => line,
+            },
+        )
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The `incarnation_id` values in the saved file, in file order.
+fn identities(home: &Home) -> Vec<String> {
+    let text = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap_or_default();
+    text.lines()
+        .filter_map(|line| line.trim_start().strip_prefix("incarnation_id: "))
+        .map(|id| id.trim_matches('\'').to_owned())
+        .collect()
+}
+
+/// A Python or console run, then its masked file text and identities.
+fn add_run(home: &Home, args: &[&str], side: &Side) -> (Observed, String, Vec<String>) {
+    let got = observe(home, args, side);
+    (got, masked_projects(home), identities(home))
+}
+
+/// Each file's name (its digest differs where a random id was written).
+fn file_names(o: &Observed) -> Vec<String> {
+    o.files
+        .iter()
+        .map(|f| f.split(' ').next().unwrap().to_owned())
+        .collect()
+}
+
+/// A `uuid4().hex`: 32 lowercase hex digits, version 4, RFC 4122 variant.
+fn uuid4_hex(id: &str) -> bool {
+    id.len() == 32
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        && id.as_bytes()[12] == b'4'
+        && matches!(id.as_bytes()[16], b'8' | b'9' | b'a' | b'b')
+}
+
+/// Setup for the same text added twice in one second: the second add takes
+/// the next name (`manual:<made_at>:<title>:1`).
+const PROMISE_ADDED: Setup = Setup {
+    id: "promise-added",
+    cli: &[&["work", "promise", "add", "send the synthetic report"]],
+    files: &[(".plaintext", "")],
+};
+
+/// The same adds in a non-UTC zone: `made_at` keeps the local offset,
+/// `created_at` is UTC.
+const PROMISE_ZONE: Setup = Setup {
+    id: "promise-zone",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        ("settings.yaml", "timezone: America/New_York\n"),
+    ],
+};
+
+/// Valid adds (#291): the native binary writes the record itself. Every
+/// output matches Python's once the new random `incarnation_id` is masked;
+/// the console script matches too.
+#[test]
+fn work_promise_add_writes_natively() {
+    strict(NOW);
+    let label = "work.promise.add";
+    let long = "a".repeat(230);
+    // Words past 80 columns: `safe_dump` folds the title over lines.
+    let words = "send the synthetic weekly report ".repeat(8);
+    let cases: Vec<Vec<&str>> = vec![
+        vec!["work", "promise", "add", "send the synthetic report"],
+        vec![
+            "work",
+            "promise",
+            "add",
+            "  send   the\tsynthetic  report  ",
+        ],
+        vec!["work", "promise", "add", "x", "--due", "2026-11-23"],
+        vec!["work", "promise", "add", "x", "--due", " 2026-11-23 "],
+        vec!["work", "promise", "add", "x", "--parent", "synthetic-proj"],
+        vec![
+            "work",
+            "promise",
+            "add",
+            "review the plan",
+            "--to",
+            "  Sam   Lee ",
+            "--link",
+            "https://example.com/t/9",
+            "--due",
+            "2026-12-01",
+            "--parent",
+            "synthetic-proj",
+        ],
+        vec!["work", "promise", "add", "café résumé ✓"],
+        vec!["work", "promise", "add", &long],
+        vec!["work", "promise", "add", &words],
+    ];
+    // Only PROMISES holds `synthetic-proj`, the parent some cases name.
+    for (setup, parent) in [
+        (&PROMISES, true),
+        (&PLAIN, false),
+        (&PROMISE_ADDED, false),
+        (&PROMISE_ZONE, false),
     ] {
-        native_refuses(&home, args, label);
+        let home = prepare_setup(setup);
+        let before = identities(&home);
+        for args in cases.iter().filter(|a| parent || !a.contains(&"--parent")) {
+            let (want, want_text, want_ids) = add_run(&home, args, &Side::Python);
+            let (got, got_text, got_ids) = add_run(&home, args, &Side::Native);
+            assert_eq!(got.code, Some(0), "{label}: {args:?} natively");
+            assert_eq!(got.code, want.code, "{label}: {args:?}");
+            assert_eq!(got.stdout, want.stdout, "{label}: {args:?}");
+            assert_eq!(got.events, want.events, "{label}: {args:?}");
+            assert_eq!(file_names(&got), file_names(&want), "{label}: {args:?}");
+            assert_eq!(got_text, want_text, "{label}: {args:?}");
+            // One new record, with a fresh uuid4 identity on each side.
+            assert_eq!(got_ids.len(), before.len() + 1, "{label}: {args:?}");
+            let (new_got, new_want) = (got_ids.last().unwrap(), want_ids.last().unwrap());
+            assert!(uuid4_hex(new_got), "{label}: {args:?}: {new_got}");
+            assert_ne!(new_got, new_want, "{label}: {args:?}");
+            assert_eq!(got_ids[..before.len()], before[..], "{label}: {args:?}");
+            let (console, console_text, _) = add_run(&home, args, &Side::Console);
+            assert_eq!(console.code, want.code, "{label}: {args:?} console");
+            assert_eq!(console.stdout, want.stdout, "{label}: {args:?} console");
+            assert_eq!(console.events, want.events, "{label}: {args:?} console");
+            assert_eq!(console_text, want_text, "{label}: {args:?} console");
+        }
     }
+}
+
+/// Negative control: the masked comparison sees another title, another
+/// recipient, and a second add of the same text (another name).
+#[test]
+fn the_promise_add_comparison_detects_a_planted_difference() {
+    strict(NOW);
+    let home = prepare_setup(&PROMISES);
+    let (x, x_text, _) = add_run(&home, &["work", "promise", "add", "x"], &Side::Native);
+    let (y, y_text, _) = add_run(&home, &["work", "promise", "add", "y"], &Side::Python);
+    assert_ne!(x.stdout, y.stdout);
+    assert_ne!(x_text, y_text);
+    let (_, to_text, _) = add_run(
+        &home,
+        &["work", "promise", "add", "x", "--to", "Sam"],
+        &Side::Native,
+    );
+    assert_ne!(x_text, to_text);
+    let again = prepare_setup(&PROMISE_ADDED);
+    let (first, _, _) = add_run(
+        &prepare_setup(&PLAIN),
+        &["work", "promise", "add", "send the synthetic report"],
+        &Side::Native,
+    );
+    let (second, _, _) = add_run(
+        &again,
+        &["work", "promise", "add", "send the synthetic report"],
+        &Side::Native,
+    );
+    assert_ne!(first.stdout, second.stdout);
 }
 
 /// Negative control: two add errors print different lines, a blank text
@@ -1470,16 +1783,32 @@ fn day_handoff_done_closes_a_promise_like_python() {
 }
 
 #[test]
-fn day_handoff_refuses_what_it_cannot_match() {
+fn day_handoff_encrypted_changes_match_after_decryption() {
     strict(NOW);
-    let label = "day.handoff";
-    // A sealed write differs on every run.
+    let home = prepare_setup(&HANDOFF_SEALED);
     for args in [
         &["day", "handoff", "add", "prs", "PR two"][..],
         &["day", "handoff", "done", "h-79b62677"],
     ] {
-        native_refuses(&prepare_setup(&HANDOFF_SEALED), args, label);
+        let run = |side| {
+            let result = observe(&home, args, side);
+            assert_eq!(result.code, Some(0));
+            let bytes = std::fs::read(home.data.join("day/handoff-2026-11-20.json")).unwrap();
+            assert!(bytes.starts_with(careerbrew_vault::MAGIC));
+            let key = std::fs::read_to_string(&home.key).unwrap();
+            let plain = careerbrew_vault::open(Some(key.trim()), &bytes).unwrap();
+            (result, plain)
+        };
+        let expected = run(&Side::Python);
+        assert_eq!(run(&Side::Native), expected);
+        assert_eq!(run(&Side::Console), expected);
     }
+}
+
+#[test]
+fn day_handoff_refuses_what_it_cannot_match() {
+    strict(NOW);
+    let label = "day.handoff";
     // A promise in a sealed project file.
     native_refuses(
         &prepare_setup(&PROMISES_SEALED),
@@ -1727,6 +2056,28 @@ const PLAN_SEALED: Setup = Setup {
 #[test]
 fn day_next_matches_python() {
     strict(NOW);
+    assert_same(
+        &prepare_setup(&PLAN_TASKS),
+        &["day", "next"],
+        true,
+        "suggest a scheduled task",
+    );
+    let kept = prepare_setup(&Setup {
+        id: "kept-suggestion",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t1\n  title: synthetic task\n  estimate_h: 1\n",
+            ),
+            (
+                "day/plan-2026-11-20.json",
+                r#"{"schedule":[{"task":"t1","reason":"due today","title":"synthetic task"}]}"#,
+            ),
+        ],
+    });
+    assert_same(&kept, &["day", "next"], true, "preserve the stored reason");
     let label = "day.next";
     for setup in [
         &PLAIN,
@@ -1756,7 +2107,6 @@ fn day_next_refuses_what_it_cannot_match() {
     let label = "day.next";
     for setup in [
         &REDACTION,
-        &PLAN_TASKS,
         &PLAN_SCHEDULED,
         &PLAN_OTHER_SETTING,
         &PLAN_SEXAGESIMAL,
@@ -1770,6 +2120,12 @@ fn day_next_refuses_what_it_cannot_match() {
 #[test]
 fn day_plan_matches_python() {
     strict(NOW);
+    assert_same(
+        &prepare_setup(&PLAN_TASKS),
+        &["day", "plan"],
+        true,
+        "scheduled task",
+    );
     let label = "day.plan";
     for setup in [
         &PLAN_PAGES_OFF,
@@ -1800,9 +2156,7 @@ fn day_plan_refuses_what_it_cannot_match() {
     // Run pages on (the default): the page holds the run's lines.
     native_refuses(&prepare_setup(&PLAIN), &["day", "plan"], label);
     native_refuses(&prepare_setup(&PLAN_SEALED), &["day", "plan"], label);
-    for setup in [&PLAN_TASKS, &PLAN_OTHER_SETTING] {
-        refuses(&prepare_setup(setup), &["day", "plan"], label);
-    }
+    refuses(&prepare_setup(&PLAN_OTHER_SETTING), &["day", "plan"], label);
     let zone = prepare_setup(&PLAN_ZONE);
     refuses(&zone, &["day", "plan", "--date", "2026-11-23"], label);
     // `date.fromisoformat` reads a basic form; an impossible day raises.

@@ -14,11 +14,16 @@ import io
 import json
 import os
 import re
+import shutil
 import socket
+import ssl
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
+import urllib.request
 from argparse import Namespace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -38,6 +43,12 @@ CASES = (
     "agreement-run",
     "voice-transcribe",
     "voice-answer",
+    "judge-repr",
+    "json-nonfinite",
+    "http-replies",
+    "https-transport",
+    "voice-decode",
+    "drill-aloud",
 )
 ROOT = Path(__file__).resolve().parents[2]
 VOICE = ROOT / "tests" / "fixtures" / "voice"
@@ -169,9 +180,13 @@ def _route(r: models.Route) -> dict[str, Any]:
 
 
 class Fixture:
-    """Scripted chat-completion server on 127.0.0.1 and a free OS port."""
+    """Scripted chat-completion server on 127.0.0.1 and a free OS port.
 
-    def __init__(self, replies: list[tuple[int, bytes]]):
+    A reply is a (status, JSON body) pair, or whole raw reply bytes in which
+    `{port}` names the fixture's own port. With `tls` (certificate, key) the
+    server speaks HTTPS."""
+
+    def __init__(self, replies: list[tuple[int, bytes] | bytes], tls: tuple[Path, Path] | None = None):
         self.replies = list(replies)
         self.seen: list[dict[str, Any]] = []
         fixture = self
@@ -186,6 +201,7 @@ class Fixture:
                     parsed = None
                 fixture.seen.append(
                     {
+                        "method": self.command,
                         "path": self.path,
                         "auth": self.headers.get("Authorization") == f"Bearer {TOKEN}",
                         "auth_present": self.headers.get("Authorization") is not None,
@@ -193,24 +209,36 @@ class Fixture:
                         "body": parsed,
                     }
                 )
-                status, reply = fixture.replies.pop(0) if fixture.replies else (500, b"{}")
+                reply = fixture.replies.pop(0) if fixture.replies else (500, b"{}")
+                if isinstance(reply, bytes):
+                    self.close_connection = True
+                    self.wfile.write(reply.replace(b"{port}", str(fixture.port).encode()))
+                    return
+                status, data = reply
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(reply)))
+                self.send_header("Content-Length", str(len(data)))
                 self.send_header("Connection", "close")
                 self.end_headers()
-                self.wfile.write(reply)
+                self.wfile.write(data)
+
+            do_GET = do_POST  # noqa: N815 (http.server API): a followed redirect arrives as a GET
 
             def log_message(self, *_args: Any) -> None:
                 return None
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.port = self.server.server_address[1]
+        self.tls = tls is not None
+        if tls is not None:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(str(tls[0]), str(tls[1]))
+            self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
 
     def url(self) -> str:
-        return f"http://127.0.0.1:{self.port}/v1"
+        return f"{'https' if self.tls else 'http'}://127.0.0.1:{self.port}/v1"
 
     def close(self) -> None:
         self.server.shutdown()
@@ -275,7 +303,8 @@ def _routes_config(base: Path) -> dict[str, Any]:
     os.environ["RUST23_ACCOUNT"] = "acct-7"
     synth = [_route(r) for r in models.routes()]
     os.environ.pop("RUST23_ACCOUNT")
-    ws.models_yaml("judge: {route: local}\n")
+    ws.models_yaml("session_models: {' first ': ' synth-one ', ' ': ignored, empty: ' ', invalid: 7, 12: ignored}\n")
+    aliases = models.session_models()
     no_routes = [_route(r) for r in models.routes()]
     missing = ws.config / "models.yaml"
     missing.unlink()
@@ -285,7 +314,7 @@ def _routes_config(base: Path) -> dict[str, Any]:
     hosts = {}
     for url in ("http://LOCALHOST:1/v1", "http://127.0.0.1/v1", "http://[::1]/v1", "http://user@localhost:9/", "localhost:11434/v1", "", "http://localhost.example.invalid/v1", "https://127.0.0.2/v1"):
         hosts[url] = models._on_this_machine(models.Route("h", "p", "m", True, base_url=url))
-    return {"real_unset": real_unset, "real_set": real_set, "synthetic": synth, "no_routes": no_routes, "missing_file": missing_file, "nameless": nameless, "hosts": hosts}
+    return {"aliases": aliases, "real_unset": real_unset, "real_set": real_set, "synthetic": synth, "no_routes": no_routes, "missing_file": missing_file, "nameless": nameless, "hosts": hosts}
 
 
 def _allowed_names(sensitivity: str) -> Any:
@@ -677,8 +706,11 @@ def _voice_transcribe(base: Path) -> dict[str, Any]:
     out["no-engine-cmd"] = voice.stt_command()
     out["no-engine"] = _outcome(lambda: voice.transcribe(audio))
     _settings(ws, {"stt_model": "~/models/ggml base.bin"})
-    out["model-without-whisper"] = voice.stt_command()
+    out["model-without-whisper"] = _outcome(lambda: voice.transcribe(audio))
     ws.script("whisper-cli", f'/bin/echo "$@" > "{log}"\n/bin/echo "[00:00.000 --> 00:01.000]  whisper says hi"\n')
+    out["missing-model"] = _outcome(lambda: voice.transcribe(audio))
+    (ws.base / "home/models").mkdir(parents=True, exist_ok=True)
+    (ws.base / "home/models/ggml base.bin").write_bytes(b"synthetic")
     out["model-with-whisper"] = voice.stt_command()
     out["whisper-run"] = _outcome(lambda: voice.transcribe(audio))
     out["whisper-args"] = log.read_text(encoding="utf-8").replace(str(ws.base), "<ws>")
@@ -808,6 +840,256 @@ def _voice_answer(base: Path) -> dict[str, Any]:
     }
 
 
+# --- #299: parity gaps outside the component cases ------------------------------
+
+
+def _judge_repr(base: Path) -> dict[str, Any]:
+    """Item 3 and 4: `str()` of float, list and dict evidence, NaN and Infinity."""
+    replies = [
+        r'{"verdict": "PASS", "evidence": 1.50}',
+        r'{"verdict": "PASS", "evidence": 1e16}',
+        r'{"verdict": "PASS", "evidence": 12345678901234567.0}',
+        r'{"verdict": "PASS", "evidence": 0.0001}',
+        r'{"verdict": "PASS", "evidence": 1E-5}',
+        r'{"verdict": "PASS", "evidence": -0.0}',
+        r'{"verdict": "PASS", "evidence": -0}',
+        r'{"verdict": "PASS", "evidence": 1e400}',
+        r'{"verdict": "PASS", "evidence": NaN}',
+        r'{"verdict": "FAIL", "evidence": -Infinity}',
+        r'{"verdict": "PASS", "evidence": 123456789012345678901234567890}',
+        r"""{"verdict": "PASS", "evidence": [1, 2.50, "it's", null, true, {"k": "v"}]}""",
+        r'{"verdict": "PASS", "evidence": {"zeta": 1, "alpha": [0.5, "a\"b"]}}',
+        r'{"verdict": "PASS", "evidence": {"dup": 1, "other": 2, "dup": 3}}',
+        r'{"verdict": "PASS", "evidence": ["\u00a0nbsp", "\u0007bell", "tab\tend", "\u2028line", "\ud83d\ude00"]}',
+        r'{"verdict": NaN, "evidence": "not a verdict"}',
+        r'{"verdict": ["PASS"], "evidence": 1}',
+        r'{"verdict": "PASS", "verdict": "FAIL", "evidence": "last verdict wins"}',
+    ]
+    return {"parsed": [[judge.parse_verdict(r).verdict, judge.parse_verdict(r).evidence] for r in replies]}
+
+
+def _drop_cache(folder: Path) -> int:
+    """Count the judge cache, then remove it: its file names hash the fixture port."""
+    count = len(list(folder.iterdir())) if folder.exists() else 0
+    shutil.rmtree(folder, ignore_errors=True)
+    return count
+
+
+def _port_free(row: Any, port: int) -> Any:
+    if isinstance(row, dict) and "message" in row:
+        row["message"] = row["message"].replace(str(port), "<port>")
+    return row
+
+
+def _json_nonfinite(base: Path) -> dict[str, Any]:
+    """Item 4: replies with NaN, Infinity, repeated keys, a byte order mark and a big int."""
+    ws = Workspace(base, "json-nonfinite")
+    finished = '{"message": {"content": "%s"}, "finish_reason": "stop"}'
+    replies: list[tuple[int, bytes] | bytes] = [
+        (200, (b'{"choices": [{"message": {"content": "finite text"}, "finish_reason": "stop", "logprobs": NaN}], "usage": {"cost": Infinity, "floor": -Infinity}}')),
+        (200, b'{"choices": [{"message": {"content": NaN}, "finish_reason": "stop"}]}'),
+        (200, b'{"choices": [NaN]}'),
+        (200, ('{"choices": [' + finished % "first" + '], "choices": [' + finished % "last wins" + "]}").encode()),
+        (200, b"\xef\xbb\xbf" + ('{"choices": [' + finished % "after a byte order mark" + "]}").encode()),
+        (200, ('{"choices": [' + finished % "big usage" + '], "usage": 123456789012345678901234567890}').encode()),
+        (200, b'{"choices": [{"message": {"content": "via complete"}}], "usage": NaN}'),
+        (200, b'{"choices": [{"message": {"content": "lower case"}}], "usage": nan}'),
+    ]
+    fixture = Fixture(replies)
+    try:
+        ws.models_yaml(SYNTH_ROUTES)
+        os.environ["EVALS_LLM_URL"] = fixture.url()
+        j = judge.Judge.from_config(cache=ws.base / "cache")
+        results = [_port_free(_outcome(lambda n=n: j.answer({"skill": "rust23-none", "input": f"nonfinite {n}"})), fixture.port) for n in range(6)]
+        os.environ.pop("EVALS_LLM_URL")
+        ws.models_yaml(f"routes:\n  - name: fixture\n    provider: ollama\n    base_url: {fixture.url()}\n    model: synth\n    private_data: true\n")
+        complete = [_outcome(lambda: list(models.complete("synthetic prompt", "personal", lambda: "fallback"))) for _ in range(2)]
+    finally:
+        fixture.close()
+        os.environ.pop("EVALS_LLM_URL", None)
+    # The fixture port is random: leave port-free routes behind.
+    ws.models_yaml(SYNTH_ROUTES)
+    return {"results": results, "complete": complete, "cached": _drop_cache(ws.base / "cache"), "events": _events(ws)}
+
+
+def _raw(status: str, headers: list[str], body: bytes = b"") -> bytes:
+    head = f"HTTP/1.1 {status}\r\n" + "".join(f"{h}\r\n" for h in headers) + "Connection: close\r\n\r\n"
+    return head.encode() + body
+
+
+def _chunked(body: bytes, size: int) -> bytes:
+    parts = [body[i : i + size] for i in range(0, len(body), size)]
+    return b"".join(b"%x\r\n%s\r\n" % (len(p), p) for p in parts) + b"0\r\n\r\n"
+
+
+def _moved(status: str, location: str) -> bytes:
+    return _raw(status, [f"Location: {location}", "Content-Length: 0"])
+
+
+def _http_replies(base: Path) -> dict[str, Any]:
+    """Item 2: a chunked reply and urllib's redirect rules, with the connector policy for models."""
+    ws = Workspace(base, "http-replies")
+    replies: list[tuple[int, bytes] | bytes] = [
+        _raw("200 OK", ["Content-Type: application/json", "Transfer-Encoding: chunked"], _chunked(_completion("chunked answer"), 7)),
+        _moved("302 Found", "/v1/moved"),
+        (200, _completion("after 302")),
+        _moved("303 See Other", "http://127.0.0.1:{port}/v1/other"),
+        (200, _completion("after 303")),
+        _moved("307 Temporary Redirect", "/v1/again"),
+        _raw("302 Found", ["Content-Length: 0"]),
+        *[_moved("302 Found", "/v1/loop")] * 5,
+        _moved("302 Found", "http://localhost:{port}/v1/cross"),
+        (200, _completion("cross origin")),
+        _moved("302 Found", "http://localhost:{port}/v1/cross"),
+        _moved("302 Found", "http://localhost:{port}/v1/cross"),
+        (200, _completion("plain follows")),
+    ]
+    fixture = Fixture(replies)
+    try:
+        ws.models_yaml(SYNTH_ROUTES.replace("    model: synth-local:1b\n", "    model: synth-local:1b\n    api_key_env: RUST23_TOKEN\n"))
+        os.environ["RUST23_TOKEN"] = TOKEN
+        os.environ["EVALS_LLM_URL"] = fixture.url()
+        j = judge.Judge.from_config(cache=ws.base / "cache")
+        results = [_port_free(_outcome(lambda n=n: j.answer({"skill": "rust23-none", "input": f"replies {n}"})), fixture.port) for n in range(7)]
+        os.environ.pop("EVALS_LLM_URL")
+        url = fixture.url()
+        ws.models_yaml(
+            "routes:\n"
+            f"  - name: token\n    provider: ollama\n    base_url: {url}\n    model: synth\n    api_key_env: RUST23_TOKEN\n    private_data: true\n"
+            f"  - name: plain\n    provider: ollama\n    base_url: {url}\n    model: synth\n    private_data: true\n"
+        )
+        complete = _outcome(lambda: list(models.complete("synthetic prompt", "personal", lambda: "fallback")))
+        seen = fixture.seen
+    finally:
+        fixture.close()
+        os.environ.pop("EVALS_LLM_URL", None)
+    # The fixture port is random: leave port-free routes behind.
+    ws.models_yaml(SYNTH_ROUTES)
+    return {"results": results, "complete": complete, "seen": seen, "cached": _drop_cache(ws.base / "cache"), "events": _events(ws)}
+
+
+OPENSSL_CONFIG = """[req]
+distinguished_name = dn
+x509_extensions = ext
+prompt = no
+[dn]
+CN = 127.0.0.1
+[ext]
+subjectAltName = IP:127.0.0.1
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature,keyEncipherment
+extendedKeyUsage = serverAuth
+"""
+OPENSSL = ("/usr/bin/openssl", "/opt/homebrew/bin/openssl", "/usr/local/bin/openssl")
+
+
+def _certificate(folder: Path) -> tuple[Path, Path]:
+    """A fresh self-signed certificate for 127.0.0.1, made with the system `openssl`."""
+    config = folder / "openssl.cnf"
+    config.write_text(OPENSSL_CONFIG, encoding="utf-8")
+    cert, key = folder / "cert.pem", folder / "key.pem"
+    tool = next(p for p in OPENSSL if Path(p).exists())
+    argv = [tool, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-config", str(config), "-keyout", str(key), "-out", str(cert)]
+    subprocess.run(argv, check=True, capture_output=True, env={"PATH": "/usr/bin:/bin", "HOME": str(folder)})
+    return cert, key
+
+
+def _https_transport(base: Path) -> dict[str, Any]:
+    """Item 1: HTTPS to a local fixture, refused until SSL_CERT_FILE trusts its certificate."""
+    ws = Workspace(base, "https-transport")
+    os.environ.pop("SSL_CERT_FILE", None)
+    with tempfile.TemporaryDirectory(prefix="rust23-tls-") as folder:
+        cert, key = _certificate(Path(folder))
+        fixture = Fixture([(200, _completion("HTTPS answer")), (200, _completion("HTTPS complete"))], tls=(cert, key))
+        try:
+            ws.models_yaml(SYNTH_ROUTES)
+            os.environ["EVALS_LLM_URL"] = fixture.url()
+            # Since Python 3.13 the default `urlopen` opener fixes its TLS
+            # context when it is built. A process reads SSL_CERT_FILE once at
+            # start, so each trust change here starts from a fresh opener.
+            urllib.request.install_opener(None)
+            untrusted = _outcome(lambda: judge.Judge.from_config(cache=ws.base / "cache").answer({"skill": "rust23-none", "input": "https untrusted"}))
+            if "error" in untrusted:
+                untrusted["message"] = untrusted["message"].replace(str(fixture.port), "<port>").split(" (", 1)[0]
+            os.environ["SSL_CERT_FILE"] = str(cert)
+            urllib.request.install_opener(None)
+            trusted = _outcome(lambda: judge.Judge.from_config(cache=ws.base / "cache").answer({"skill": "rust23-none", "input": "https trusted"}))
+            os.environ.pop("EVALS_LLM_URL")
+            ws.models_yaml(f"routes:\n  - name: tls\n    provider: ollama\n    base_url: {fixture.url()}\n    model: synth\n    private_data: true\n")
+            complete = _outcome(lambda: list(models.complete("synthetic prompt", "personal", lambda: "fallback")))
+            os.environ.pop("SSL_CERT_FILE")
+            complete_untrusted = _outcome(lambda: list(models.complete("synthetic prompt", "personal", lambda: "fallback")))
+            seen = fixture.seen
+        finally:
+            fixture.close()
+            os.environ.pop("SSL_CERT_FILE", None)
+            os.environ.pop("EVALS_LLM_URL", None)
+            urllib.request.install_opener(None)
+    # The fixture port is random: leave port-free routes behind.
+    ws.models_yaml(SYNTH_ROUTES)
+    return {
+        "untrusted": untrusted,
+        "trusted": trusted,
+        "complete": complete,
+        "complete_untrusted": complete_untrusted,
+        "seen": seen,
+        "cached": _drop_cache(ws.base / "cache"),
+        "events": _events(ws),
+    }
+
+
+DECODE_ENGINE = """case "$2" in
+  start) printf 'ok \\377 tail\\n' ;;
+  continuation) printf 'ab\\342\\050\\241' ;;
+  prefix) printf '\\360\\220\\050' ;;
+  truncated) printf 'hi \\342\\202' ;;
+  stderr) printf 'fine words\\n'; printf '\\377' >&2 ;;
+  failing) printf '\\377'; exit 4 ;;
+  surrogate) printf '\\355\\240\\200' ;;
+  overlong) printf '\\300\\257' ;;
+  newlines) printf 'line one\\r\\nline two\\r' ;;
+esac
+"""
+DECODE_MODES = ("start", "continuation", "prefix", "truncated", "stderr", "failing", "surrogate", "overlong", "newlines")
+
+
+def _voice_decode(base: Path) -> dict[str, Any]:
+    """Item 5: engine output that is not UTF-8 fails as Python's text-mode `subprocess.run` does."""
+    ws = Workspace(base, "voice-decode")
+    audio = ws.base / "answer.wav"
+    audio.write_bytes((VOICE / "behavioral-answer.wav").read_bytes())
+    engine = ws.script("decode-engine", DECODE_ENGINE)
+    out: dict[str, Any] = {}
+    for mode in DECODE_MODES:
+        _settings(ws, {"stt_command": f"{engine} {{audio}} {mode}"})
+        out[mode] = _outcome(lambda: voice.transcribe(audio))
+    tmp = Path(os.environ.get("TMPDIR") or "/tmp")
+    out["temp-dirs-left"] = len([p for p in tmp.iterdir() if p.name.startswith("careerbrew-voice-")]) if tmp.exists() else 0
+    return out
+
+
+def _drill_aloud(base: Path) -> dict[str, Any]:
+    """Item 6: `drill speak --aloud` runs `say` with the question when it is on PATH."""
+    ws = Workspace(base, "drill-aloud")
+    log = ws.base / "say.log"
+    typed = "Clarify edge cases first. Brute force is O(n^2), two pointers is O(n)."
+
+    def speak(item: str) -> dict[str, Any]:
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = cli.cmd_drill_speak(Namespace(item=item, text=typed, audio=None, seconds=None, aloud=True))
+        return {"code": code, "stdout": buffer.getvalue()}
+
+    printed = {"no-say": speak("arrays-two-pointers-1")}
+    ws.script("say", f'/bin/echo "$#:$1" >> "{log}"\n')
+    printed["say"] = speak("arrays-two-pointers-1")
+    printed["unknown"] = speak("rust23-unknown")
+    ws.script("say", f'/bin/echo "exit 3" >> "{log}"\nexit 3\n')
+    printed["say-fails"] = speak("arrays-two-pointers-1")
+    # The `tutor.voice` rows carry float scores; the events file is compared as a write.
+    return {"printed": printed, "said": log.read_text(encoding="utf-8").splitlines()}
+
+
 def run_all(selected: str | None = None) -> dict[str, Any]:
     base = Path(os.environ["CAREERBREW_HOME"]) / "rust23-workload"
     base.mkdir(parents=True, exist_ok=True)
@@ -822,6 +1104,12 @@ def run_all(selected: str | None = None) -> dict[str, Any]:
         "agreement-run": _agreement_run,
         "voice-transcribe": _voice_transcribe,
         "voice-answer": _voice_answer,
+        "judge-repr": _judge_repr,
+        "json-nonfinite": _json_nonfinite,
+        "http-replies": _http_replies,
+        "https-transport": _https_transport,
+        "voice-decode": _voice_decode,
+        "drill-aloud": _drill_aloud,
     }
     cases: list[dict[str, Any]] = []
     for name in CASES:

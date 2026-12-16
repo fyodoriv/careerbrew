@@ -121,6 +121,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/interviews", Python("rust-19")),
     get_prefix("/api/interviews/", Python("rust-19")),
     get("/api/work", Python("rust-18")),
+    get("/api/work/projects", Python("rust-25")),
     get("/api/standup", Python("rust-18")),
     get("/api/priority", Ported("rust-09")),
     get("/api/focus", Python("rust-09")),
@@ -138,15 +139,15 @@ pub const ROUTES: &[Route] = &[
     get("/api/config", Ported("rust-02")),
     get("/api/actions", Ported("rust-26")),
     get("/api/setup", Python("rust-07")),
-    get("/api/cards", Python("rust-20")),
-    get("/api/library", Python("rust-20")),
-    get_prefix("/api/library/", Python("rust-20")),
+    get("/api/cards", Ported("rust-20")),
+    get("/api/library", Ported("rust-20")),
+    get_prefix("/api/library/", Ported("rust-20")),
     get("/api/teach", Python("rust-21")),
-    get("/api/teach/improvements", Python("rust-21")),
+    get("/api/teach/improvements", Ported("rust-21")),
     get("/api/drill", Python("rust-21")),
-    get("/api/goals", Python("rust-21")),
-    get("/api/mistakes", Python("rust-21")),
-    get("/api/exercises", Python("rust-22")),
+    get("/api/goals", Ported("rust-21")),
+    get("/api/mistakes", Ported("rust-21")),
+    get("/api/exercises", Ported("rust-22")),
     get("/api/indie", Ported("rust-24")),
     post_prefix("/api/inbox/", Python("rust-17")),
     post_prefix("/api/inbox-group/", Python("rust-17")),
@@ -169,7 +170,7 @@ pub const ROUTES: &[Route] = &[
     post("/api/jobs/unchoose", Python("rust-19")),
     post_prefix("/api/approvals/", Ported("rust-04")),
     post_prefix("/api/cards/", Python("rust-20")),
-    post_prefix("/api/explanations/", Python("rust-20")),
+    post_prefix("/api/explanations/", Ported("rust-20")),
 ];
 
 /// The owner of `method path`: an exact route first, then the longest prefix.
@@ -229,6 +230,7 @@ pub const VIEW_ROUTES: &[&str] = &[
     "daylog",
     "daylog.day",
     "work",
+    "work.projects",
     "priority",
     "agents",
     "jobs",
@@ -597,15 +599,17 @@ impl State {
         if !(0..=1000).contains(&length) {
             return Err(Ok(api_error(400, "Content-Length must be 0 to 1000")));
         }
-        let body: serde_json::Value = if raw_body.is_empty() {
-            serde_json::Value::Object(Default::default())
+        // `json.loads(body or b"{}")`: its error text is the 400 answer.
+        let raw_body = if raw_body.is_empty() {
+            b"{}".as_slice()
         } else {
-            serde_json::from_slice(raw_body)
-                .map_err(|_| Err("the body is not valid JSON".into()))?
+            raw_body
         };
-        let view = body
-            .get("view")
-            .and_then(serde_json::Value::as_str)
+        let body = crate::pyjson::loads(raw_body).map_err(Err)?;
+        // `str(body.get("view", ""))` must be 1 to 20 letters a to z.
+        let word = body.get("view").and_then(crate::pyjson::PyJson::word);
+        let view = word
+            .as_deref()
             .filter(|v| (1..=20).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_lowercase()))
             .unwrap_or("today");
         let token = if self.tokens.pinned.is_empty() {
@@ -746,6 +750,9 @@ impl State {
     /// A ported GET view: `native_get`, or a read-only view of `reads`
     /// (which may answer an API error). None forwards the request.
     fn native_read(&self, path: &str) -> Option<crate::reads::Answer> {
+        if let Some(answer) = crate::tutor_views::read(&self.ctx, &self.dist, path) {
+            return Some(answer);
+        }
         if crate::work_views::serves(path) {
             return crate::work_views::get(&self.ctx, path);
         }
@@ -860,7 +867,8 @@ impl State {
             "/api/config" => crate::views::config_post(&self.ctx, &parsed)?,
             p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, p)?,
             p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed)?,
-            _ => crate::acts::post(&self.ctx, path, &parsed)?,
+            _ => crate::tutor_views::act(&self.ctx, &self.dist, path, &parsed)
+                .or_else(|| crate::acts::post(&self.ctx, path, &parsed))?,
         };
         // Python clears its response cache in a `finally`, after any answer,
         // except for a route that changes no view (`KEEPS_CACHE`).
@@ -1013,12 +1021,10 @@ fn serve_one(state: &State, stream: TcpStream) {
     let mut stream = stream;
     let req = match http::read_request(&mut reader) {
         Ok(Some(req)) => req,
-        Ok(None) => return,
-        Err(_) => {
-            let _ = http::write_response(
-                &mut stream,
-                &send(400, b"bad request".to_vec(), "text/plain", &[]),
-            );
+        Ok(None) | Err(http::ReadError::Closed) => return,
+        Err(http::ReadError::Refused(refusal)) => {
+            let _ = stream.write_all(&refusal.bytes());
+            let _ = stream.shutdown(Shutdown::Both);
             return;
         }
     };
@@ -1028,7 +1034,7 @@ fn serve_one(state: &State, stream: TcpStream) {
     }
     match state.handle(&req, &body) {
         Outcome::Answer(response) => {
-            let _ = http::write_response(&mut stream, &response);
+            let _ = write_answer(&mut stream, &response, req.http09);
         }
         Outcome::Forward(_step) => {
             let port = state.backend.load(Ordering::SeqCst);
@@ -1039,10 +1045,15 @@ fn serve_one(state: &State, stream: TcpStream) {
             };
             match answer {
                 Ok(raw) => {
-                    let _ = stream.write_all(&raw);
+                    let raw = if req.http09 {
+                        http::body_of(&raw)
+                    } else {
+                        &raw
+                    };
+                    let _ = stream.write_all(raw);
                 }
                 Err(_) => {
-                    let _ = http::write_response(
+                    let _ = write_answer(
                         &mut stream,
                         &send_json(
                             502,
@@ -1051,12 +1062,22 @@ fn serve_one(state: &State, stream: TcpStream) {
                             )),
                             &[],
                         ),
+                        req.http09,
                     );
                 }
             }
         }
     }
     let _ = stream.shutdown(Shutdown::Both);
+}
+
+/// Write one answer; an HTTP/0.9 request gets the body alone, as from Python.
+fn write_answer(stream: &mut TcpStream, response: &Response, http09: bool) -> std::io::Result<()> {
+    if http09 {
+        stream.write_all(&response.body)
+    } else {
+        http::write_response(stream, response)
+    }
 }
 
 /// A listening socket on 127.0.0.1:`port` with `SO_REUSEADDR` (like Python's
@@ -1120,7 +1141,7 @@ mod tests {
         assert_eq!(owner("GET", "/api/focus"), Some(Python("rust-09")));
         assert_eq!(
             owner("GET", "/api/teach/improvements"),
-            Some(Python("rust-21"))
+            Some(Ported("rust-21"))
         );
         assert_eq!(owner("GET", "/api/nope"), None);
         assert_eq!(owner("POST", "/api/nope"), Some(Python("rust-25")));

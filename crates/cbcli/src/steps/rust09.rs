@@ -58,7 +58,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.done" => done(args, ctx),
         "work.impact" => impact::run(args, ctx),
         "work.feed.pull" => no_sources::feed_pull(ctx),
-        "work.review-ask" => no_sources::review_ask(args, ctx),
+        "work.review-ask" => {
+            super::rust14::recorded_review(args, ctx).or_else(|| no_sources::review_ask(args, ctx))
+        }
         "work.priority.show" | "work.priority.set" | "work.priority.remove" => {
             priority::run(name, args, ctx)
         }
@@ -255,6 +257,7 @@ fn task_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             );
         }
     }
+    let _lock = careerbrew_projects::priorities::lock_tasks(&ctx.root).ok()?;
     let mut tasks = load(ctx)?;
     let Some(at) = tasks.tasks.iter().position(|t| is_task(t, id)) else {
         return unknown_task(ctx, "work.task-set", id);
@@ -317,6 +320,7 @@ fn done(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Ok(h) => h,
         Err(message) => return cli_error(ctx, "work.done", "valueerror", &message),
     };
+    let _lock = careerbrew_projects::priorities::lock_tasks(&ctx.root).ok()?;
     let mut tasks = load(ctx)?;
     let Some(at) = tasks.tasks.iter().position(|t| is_task(t, id)) else {
         return unknown_task(ctx, "work.done", id);
@@ -497,6 +501,7 @@ mod impact {
                 "nothing to record: pass --expect, --who, --metric, --result, or --evidence",
             );
         }
+        let _lock = careerbrew_projects::priorities::lock_tasks(&ctx.root).ok()?;
         let mut tasks = load(ctx)?;
         let Some(at) = tasks.tasks.iter().position(|t| is_task(t, id)) else {
             return fail(&format!("unknown task {id} (see `careerbrew work plan`)"));

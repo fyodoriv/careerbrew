@@ -170,7 +170,10 @@ dependencies = [
  "careerbrew-vault",
  "chrono",
  "chrono-tz",
+ "percent-encoding",
+ "regex",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -215,6 +218,7 @@ dependencies = [
  "careerbrew-setup",
  "careerbrew-vault",
  "chrono",
+ "icu_casemap",
  "regex",
  "serde_json",
  "sha2",
@@ -237,6 +241,7 @@ dependencies = [
  "oxc_parser",
  "oxc_semantic",
  "oxc_span",
+ "regex",
  "rlimit",
  "rrule",
  "ruff_python_ast",
@@ -251,10 +256,15 @@ dependencies = [
 name = "careerbrew-exercises"
 version = "0.1.0"
 dependencies = [
+ "hashlink",
  "libc",
+ "num-bigint",
+ "rand_mt",
  "regex",
+ "serde",
  "serde_json",
  "tempfile",
+ "yaml-rust2",
 ]
 
 [[package]]
@@ -412,6 +422,8 @@ name = "careerbrew-setup"
 version = "0.1.0"
 dependencies = [
  "careerbrew-vault",
+ "crc32fast",
+ "flate2",
  "glob",
  "libc",
  "serde_json",
@@ -440,6 +452,7 @@ dependencies = [
 name = "careerbrew-teacher"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-exercises",
  "careerbrew-policy",
  "careerbrew-projects",
  "careerbrew-setup",
@@ -504,9 +517,13 @@ dependencies = [
  "careerbrew-vault",
  "libc",
  "regex",
+ "rustls",
  "serde_json",
  "sha2",
  "tempfile",
+ "ureq",
+ "url",
+ "webpki-roots 0.26.11",
 ]
 
 [[package]]
@@ -514,11 +531,13 @@ name = "careerbrew-web"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "careerbrew-learn",
  "careerbrew-memory",
  "careerbrew-policy",
  "careerbrew-projects",
  "careerbrew-purevec",
  "careerbrew-reports",
+ "careerbrew-tutor",
  "careerbrew-vault",
  "chrono",
  "chrono-tz",
@@ -551,6 +570,7 @@ dependencies = [
 name = "careerbrew-workexec"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-live",
  "careerbrew-projects",
  "careerbrew-sessions",
  "careerbrew-setup",
@@ -569,14 +589,19 @@ dependencies = [
 name = "careerbrew-xtask"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-policy",
  "careerbrew-setup",
  "careerbrew-vault",
+ "chrono",
  "libc",
+ "regex",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
+ "toml",
  "unicode-normalization",
+ "wait-timeout",
 ]
 
 [[package]]
@@ -1934,6 +1959,12 @@ dependencies = [
  "num-traits",
  "rand",
 ]
+
+[[package]]
+name = "rand_mt"
+version = "6.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ab79b42e3c44cf58883b476bbcfa5750130c28cb0c6a9bcbc76ad820aed05873"
 
 [[package]]
 name = "rawpointer"

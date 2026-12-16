@@ -118,7 +118,8 @@ def check(
     lost = []
     for agentfile in agentfiles:
         try:
-            data = yaml.safe_load(read_workflow_bytes(agentfile, agentfile.parent)) or {}
+            # Resolve only the parent (macOS /var -> /private/var, #899): a missing file stays FileNotFoundError, an outside symlink stays flagged.
+            data = yaml.safe_load(read_workflow_bytes(agentfile.parent.resolve() / agentfile.name, agentfile.parent)) or {}
             legacy = data.get("workSteps", []) if isinstance(data, dict) else []
             if not isinstance(legacy, list):
                 lost.append("invalid workSteps")

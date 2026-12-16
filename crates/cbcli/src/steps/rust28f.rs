@@ -12,10 +12,14 @@
 //!   hours and practice numbers through the tutor modules, which stay
 //!   Python. With no tutor file both clocks are empty and both practice
 //!   numbers are 0.
+//! - plans with owner drill or funnel settings, and the funnel comparison metric;
 //! - every error path (a bad date or number, a cap under the plan's week),
 //!   a corporate machine, and any value Python would read or print in a way
 //!   this module does not copy byte for byte (a non-ISO date Python still
 //!   parses, a non-ASCII company, a float outside the plain `repr` range).
+//! - `jobs plan` with no start set and no `--start` (a preview that writes
+//!   nothing, issue 764), and `jobs hours` for a day before a set start (a
+//!   note says no total counts it, issue 767).
 //! - a folder with a saved job-switch plan (`out/reports/job-switch-*.json`):
 //!   its weeks set the hours and weeks target (issue 534), and reading that
 //!   plan stays Python (`center.switch`). Without one the target is 3x the
@@ -76,43 +80,6 @@ const STAGES: &[&str] = &[
     "rejected",
     "withdrawn",
 ];
-const EARLY_LINES: &[(&str, i64, &str)] = &[
-    (
-        "over-cap",
-        1,
-        "two weeks in a row over 8 h: cut scope, do not add hours",
-    ),
-    (
-        "few-screens",
-        6,
-        "by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals",
-    ),
-    (
-        "no-onsite",
-        10,
-        "by week 10, no onsite: change the target list or the loop prep",
-    ),
-    (
-        "past-target",
-        14,
-        "past week 13 with no offer: the 3x target is missed",
-    ),
-    (
-        "past-pivot",
-        20,
-        "past week 19.5 with no offer: under 2x better, pivot the approach",
-    ),
-    (
-        "past-target-hours",
-        1,
-        "over 78 h with no offer: the 3x hours target is missed",
-    ),
-    (
-        "past-pivot-hours",
-        1,
-        "over 117 h with no offer: under 2x better, pivot the approach",
-    ),
-];
 const PIVOT_LINES: &[&str] = &["past-pivot", "past-pivot-hours"];
 const METRICS: &[(&str, &str, &str)] = &[
     ("hours-per-offer", "hours", "hours of job-search work per offer; with no offer yet, hours so far (a lower bound)"),
@@ -162,7 +129,7 @@ const PHASES: &[(i64, i64, &str, &str, &[Block])] = &[
             (
                 1.0,
                 "first staff system design drill with the worked example",
-                "careerbrew drill next",
+                "careerbrew drill speak sd-staff-feed-1-worked",
             ),
             (
                 0.5,
@@ -234,7 +201,7 @@ const PHASES: &[(i64, i64, &str, &str, &[Block])] = &[
         "every screen and onsite prepped; one timed mock a week; drill score rising",
         &[
             (
-                1.5,
+                1.0,
                 "prep the next loop step for each live company",
                 "careerbrew prep check <company>",
             ),
@@ -244,9 +211,9 @@ const PHASES: &[(i64, i64, &str, &str, &[Block])] = &[
                 "careerbrew drill session",
             ),
             (
-                1.0,
-                "project deep-dive and behavioral drills (staff signals)",
-                "careerbrew drill next",
+                1.5,
+                "attend interviews and log the actual time",
+                "careerbrew jobs hours <hours> --kind interview",
             ),
             (
                 0.75,
@@ -630,7 +597,8 @@ fn py_day(text: &str) -> Option<Parsed2> {
 
 fn today(ctx: &Ctx) -> Option<i64> {
     let now = py_now(ctx)?;
-    day_number(&when::iso_seconds(&now)[..10])
+    let local = when::into(&now, when::zone(&zone_name(ctx)?).ok()?);
+    day_number(&when::iso_seconds(&local)[..10])
 }
 
 /// `_local_day(stamp)`: the local day of a stored time, None-in-Python as
@@ -701,6 +669,10 @@ fn settings(io: &Io) -> Option<Settings> {
         Canon::Map(pairs) => pairs,
         _ => Vec::new(),
     };
+    // The Python handler validates and preserves aggregate historical counts.
+    if get(&pairs, "baseline_funnel").is_some() {
+        return None;
+    }
     let num = |key: &str, default: f64| -> Option<f64> {
         let Some(value) = get(&pairs, key) else {
             return Some(default);
@@ -760,7 +732,9 @@ fn log_rows(io: &Io) -> Option<Vec<LogRow>> {
             Some(Canon::Float(x)) => *x,
             _ => return None,
         };
-        out.push(LogRow { day, hours });
+        if (0.05..=16.0).contains(&hours) {
+            out.push(LogRow { day, hours });
+        }
     }
     Some(out)
 }
@@ -820,7 +794,7 @@ const LEGAL: &[&str] = &[
 
 /// `strategy.company_key` for an ASCII name: lowercased, spaces folded, a
 /// trailing legal form dropped ("Acme Inc." is "acme").
-fn company_key(name: &str) -> String {
+pub(super) fn company_key(name: &str) -> String {
     let mut key = name
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -853,14 +827,19 @@ fn drop_legal(key: &str) -> &str {
     key
 }
 
+/// Career-ops prefers the tracker under data/ over the legacy path.
+pub(super) fn tracker_paths(ctx: &Ctx) -> [PathBuf; 2] {
+    let dir = ctx.root.join("career-ops");
+    [
+        dir.join("data/applications.md"),
+        dir.join("applications.md"),
+    ]
+}
+
 /// A folder with a career-ops tracker: its rows join the funnel through
 /// `career_ops.applications`, which stays Python.
 fn tracker_blank(ctx: &Ctx) -> Option<()> {
-    let dir = ctx.root.join("career-ops");
-    for file in [
-        dir.join("data").join("applications.md"),
-        dir.join("applications.md"),
-    ] {
+    for file in tracker_paths(ctx) {
         if file.exists() {
             return None;
         }
@@ -899,6 +878,47 @@ fn funnel(apps: &[App], since: Option<i64>, before: Option<i64>) -> [i64; 4] {
     for (_, flags) in &reached {
         for (i, f) in flags.iter().enumerate() {
             out[i] += i64::from(*f);
+        }
+    }
+    out
+}
+
+/// `_first_reached(since)`: per company, the first day on or after `since`
+/// it reached each funnel stage, a later stage counting as reaching the
+/// earlier ones. Issue 830: a week row counts a stage only in that week.
+fn first_reached(apps: &[App], since: i64) -> Vec<[Option<i64>; 4]> {
+    let mut first: Vec<(&str, [Option<i64>; 4])> = Vec::new();
+    for a in apps {
+        let Some(d) = a.day else { continue };
+        let Some(stage) = a.stage.as_deref() else {
+            continue;
+        };
+        if d < since || a.company.is_empty() || !STAGES.contains(&stage) {
+            continue;
+        }
+        let at = match first.iter().position(|(c, _)| *c == a.company) {
+            Some(i) => i,
+            None => {
+                first.push((&a.company, [None; 4]));
+                first.len() - 1
+            }
+        };
+        let upto = FUNNEL.iter().position(|s| *s == stage).unwrap_or(0);
+        for slot in first[at].1.iter_mut().take(upto + 1) {
+            if slot.is_none_or(|old| d < old) {
+                *slot = Some(d);
+            }
+        }
+    }
+    first.into_iter().map(|(_, days)| days).collect()
+}
+
+/// The week row's counts: companies that first reached each stage in [lo, hi).
+fn week_funnel(first: &[[Option<i64>; 4]], lo: i64, hi: i64) -> [i64; 4] {
+    let mut out = [0i64; 4];
+    for days in first {
+        for (i, d) in days.iter().enumerate() {
+            out[i] += i64::from(d.is_some_and(|d| lo <= d && d < hi));
         }
     }
     out
@@ -973,17 +993,18 @@ fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
     let rows: Vec<(i64, f64)> = logs
         .iter()
         .filter_map(|r| Some((r.day?, r.hours)))
-        .filter(|(d, h)| *d >= since && h.is_finite() && *h > 0.0 && *d <= today)
+        .filter(|(d, _)| *d >= since && *d <= today)
         .collect();
     let total = sum_round(rows.iter().map(|r| r.1), 2);
     let week = sum_round(rows.iter().filter(|r| r.0 > today - 7).map(|r| r.1), 2);
     let apps = applications(ctx, io)?;
-    let f = funnel(&apps, Some(since), None);
+    let before = today + 1;
+    let f = funnel(&apps, Some(since), Some(before));
     let offer_day = apps
         .iter()
-        .filter(|a| a.stage.as_deref() == Some("offer"))
+        .filter(|a| a.stage.as_deref() == Some("offer") && !a.company.is_empty())
         .filter_map(|a| a.day)
-        .filter(|d| *d >= since)
+        .filter(|d| *d >= since && *d < before)
         .min();
     let weeks_elapsed = py_round((today - since + 1).max(0) as f64 / 7.0, 2);
     let weeks_to_offer = match offer_day {
@@ -999,10 +1020,11 @@ fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
     let n_weeks = if span <= 0 { 0 } else { (span + 6) / 7 };
     let mut weeks = Vec::new();
     let mut week_hours = Vec::new();
+    let first = first_reached(&apps, since);
     for i in 0..n_weeks {
         let lo = since + 7 * i;
-        let hi = lo + 7;
-        let wf = funnel(&apps, Some(lo), Some(hi));
+        let hi = (lo + 7).min(before);
+        let wf = week_funnel(&first, lo, hi);
         let hours = sum_round(
             rows.iter().filter(|r| lo <= r.0 && r.0 < hi).map(|r| r.1),
             2,
@@ -1031,35 +1053,109 @@ fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
     ]);
     let (bh, bw) = (s.baseline_hours, s.baseline_weeks);
     let has_offer = offer_day.is_some();
-    let n = n_weeks as f64;
+    let target_weeks = py_round(bw / TARGET_FACTOR, 1);
+    let pivot_weeks = py_round(bw / PIVOT_FACTOR, 1);
+    let target_hours = py_round(bh / TARGET_FACTOR, 1);
+    let pivot_hours = py_round(bh / PIVOT_FACTOR, 1);
     let whole = &week_hours[..week_hours.len().saturating_sub(1)];
     let over: Vec<bool> = whole.iter().map(|h| *h > s.cap_hours_week).collect();
     let hours = total.num();
-    let tripped = |id: &str| -> bool {
-        match id {
-            "over-cap" => over.windows(2).any(|w| w[0] && w[1]),
-            "few-screens" => n_weeks >= 6 && f[0] >= 10 && f[1] * 5 < f[0],
-            "no-onsite" => n_weeks >= 10 && f[2] == 0,
-            "past-target" => !has_offer && n > bw / TARGET_FACTOR,
-            "past-pivot" => !has_offer && n > bw / PIVOT_FACTOR,
-            "past-target-hours" => !has_offer && hours > bh / TARGET_FACTOR,
-            "past-pivot-hours" => !has_offer && hours > bh / PIVOT_FACTOR,
-            _ => false,
-        }
-    };
+    let rules = [
+        ("over-cap", 1, format!("two weeks in a row over {} h: cut scope, do not add hours", fmt_g(s.cap_hours_week)?), over.windows(2).any(|w| w[0] && w[1])),
+        ("few-screens", 6, "by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals".into(), n_weeks >= 6 && f[0] >= 10 && f[1] * 5 < f[0]),
+        ("no-onsite", 10, "by week 10, no onsite: change the target list or the loop prep".into(), n_weeks >= 10 && f[2] == 0),
+        ("past-target", target_weeks as i64 + 1, format!("past week {} with no offer: the 3x target is missed", fmt_g(target_weeks)?), !has_offer && weeks_elapsed > target_weeks),
+        ("past-pivot", pivot_weeks as i64 + 1, format!("past week {} with no offer: under 2x better, pivot the approach", fmt_g(pivot_weeks)?), !has_offer && weeks_elapsed > pivot_weeks),
+        ("past-target-hours", 1, format!("over {} h with no offer: the 3x hours target is missed", fmt_g(target_hours)?), !has_offer && hours > target_hours),
+        ("past-pivot-hours", 1, format!("over {} h with no offer: under 2x better, pivot the approach", fmt_g(pivot_hours)?), !has_offer && hours > pivot_hours),
+    ];
     let mut lines = Vec::new();
     let mut any = false;
     let mut pivot = false;
-    for (id, from, rule) in EARLY_LINES {
-        let t = tripped(id);
-        any |= t;
-        pivot |= t && PIVOT_LINES.contains(id);
+    for (id, from, rule, crossed) in rules {
+        any |= crossed;
+        pivot |= crossed && PIVOT_LINES.contains(&id);
         lines.push(J::map(vec![
             ("id", J::str(id)),
-            ("from_week", J::Int(*from)),
-            ("rule", J::str(rule)),
-            ("tripped", J::Bool(t)),
+            ("from_week", J::Int(from)),
+            ("rule", J::Str(rule)),
+            ("tripped", J::Bool(crossed)),
         ]));
+    }
+    let comparison = |base: J, target: f64, pivot: f64, line: &str| {
+        J::map(vec![
+            ("baseline", base),
+            ("target", J::Float(target)),
+            ("pivot", J::Float(pivot)),
+            ("line", J::str(line)),
+        ])
+    };
+    let cost = comparison(
+        J::Float(bh),
+        py_round(bh / TARGET_FACTOR, 1),
+        py_round(bh / PIVOT_FACTOR, 1),
+        "past-pivot-hours",
+    );
+    let mut comparisons = vec![
+        ("hours-total", cost.clone()),
+        ("hours-per-offer", cost),
+        (
+            "weeks-to-offer",
+            comparison(
+                J::Float(bw),
+                py_round(bw / TARGET_FACTOR, 1),
+                py_round(bw / PIVOT_FACTOR, 1),
+                "past-pivot",
+            ),
+        ),
+        (
+            "hours-week",
+            comparison(
+                J::Float(py_round(bh / bw, 3)),
+                s.hours_per_week,
+                s.cap_hours_week,
+                "over-cap",
+            ),
+        ),
+    ];
+    let prior = funnel(&apps, None, Some(since.min(before)));
+    for (name, index, target, pivot, id) in [
+        ("applied-to-screen", Some(0usize), 0.25, 0.2, "few-screens"),
+        (
+            "screen-to-onsite",
+            Some(1),
+            0.5,
+            0.25,
+            "low-screen-to-onsite",
+        ),
+        ("onsite-to-offer", Some(2), 0.5, 0.25, "low-onsite-to-offer"),
+        ("drill-score", None, 0.7, 0.3, "low-drill-score"),
+        ("card-retention", None, 0.8, 0.6, "low-card-retention"),
+    ] {
+        let base = index
+            .filter(|&i| prior[i] > 0)
+            .map_or(J::Null, |i| J::Float(ratio(prior[i + 1], prior[i])));
+        let mut measure = comparison(base, target, pivot, id);
+        if let J::Map(fields) = &mut measure {
+            fields.push(("samples".into(), J::Int(index.map_or(0, |i| f[i]))));
+        }
+        comparisons.push((name, measure));
+        if id != "few-screens" {
+            let crossed =
+                n_weeks >= 6 && index.is_some_and(|i| f[i] > 0 && ratio(f[i + 1], f[i]) < pivot);
+            any |= crossed;
+            lines.push(J::map(vec![
+                ("id", J::str(id)),
+                ("from_week", J::Int(6)),
+                (
+                    "rule",
+                    J::Str(format!(
+                        "from week 6, {name} below {pivot} with observations"
+                    )),
+                ),
+                ("tripped", J::Bool(crossed)),
+            ]));
+        }
     }
     let status = if has_offer {
         "offer"
@@ -1096,11 +1192,9 @@ fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
         ),
         ("offers", J::Int(f[3])),
         ("funnel", funnel_json(f)),
-        (
-            "baseline_funnel",
-            funnel_json(funnel(&apps, None, Some(since))),
-        ),
+        ("baseline_funnel", funnel_json(prior)),
         ("values", values),
+        ("comparisons", J::map(comparisons)),
         (
             "baseline",
             J::map(vec![
@@ -1118,7 +1212,14 @@ fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
             J::map(vec![
                 ("hours-per-offer", change(hours_per_offer.num())),
                 ("weeks-to-offer", weeks_change),
-                ("hours-week", J::Float(pct(week.num(), bh / bw))),
+                (
+                    "hours-week",
+                    if span >= 7 {
+                        J::Float(pct(week.num(), bh / bw))
+                    } else {
+                        J::Null
+                    },
+                ),
             ]),
         ),
         (
@@ -1216,8 +1317,17 @@ fn start_values(
     bw: Option<&str>,
     hpw: Option<&str>,
 ) -> Option<Start> {
+    let today = today(ctx)?;
     let cur = settings(io)?;
-    let started = arg_day(day, today(ctx)?)?;
+    // Without `--date`, a start already set stays (issue 827).
+    let started = match (day, cur.started) {
+        (None, Some(d)) => d,
+        _ => arg_day(day, today)?,
+    };
+    // A start in the future is refused (issue 399); Python prints the refusal.
+    if day.is_some() && started > today {
+        return None;
+    }
     let bh = number(bh, 1.0, 5000.0)?.unwrap_or(cur.baseline_hours);
     let bw = number(bw, 1.0, 260.0)?.unwrap_or(cur.baseline_weeks);
     let hpw = number(hpw, 0.5, CAP_HOURS_WEEK)?.unwrap_or(cur.hours_per_week);
@@ -1263,6 +1373,10 @@ fn write_start(ctx: &Ctx, io: &Io, s: &Start) -> Option<()> {
 }
 
 fn search_start(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
+    if args.text("baseline_funnel").is_some() {
+        return None;
+    }
+    let kept = args.text("date").is_none() && settings(io)?.started.is_some();
     let s = start_values(
         ctx,
         io,
@@ -1272,9 +1386,16 @@ fn search_start(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         args.text("hours_per_week"),
     )?;
     let st = &s.settings;
+    let head = if kept {
+        format!(
+            "search start kept {} (move it with --date)",
+            civil(s.started)
+        )
+    } else {
+        format!("search started {}", civil(s.started))
+    };
     let line = format!(
-        "search started {}: baseline {} h over {} weeks; plan {} h a week (cap {})\n",
-        civil(s.started),
+        "{head}: baseline {} h over {} weeks; plan {} h a week (cap {})\n",
         fmt_g(st.baseline_hours)?,
         fmt_g(st.baseline_weeks)?,
         fmt_g(st.hours_per_week)?,
@@ -1291,7 +1412,12 @@ fn hours(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     }
     let h = number(Some(args.text("hours")?), 0.05, 16.0)??;
     let h = py_round(h, 2);
-    let day = civil(arg_day(args.text("date"), today(ctx)?)?);
+    let day = arg_day(args.text("date"), today(ctx)?)?;
+    // A day before a set start prints a note (issue 767), which stays Python.
+    if settings(io)?.started.is_some_and(|s| day < s) {
+        return None;
+    }
+    let day = civil(day);
     let at = when::iso_seconds(&py_now_utc(ctx)?);
     let line = format!("logged {} h {kind} on {day}\n", fmt_g(h)?);
     float_repr(h)?;
@@ -1326,6 +1452,7 @@ fn metric(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
             ("metric", J::str(name)),
             ("value", J::Float(value)),
             ("unit", J::str(unit)),
+            ("comparison", data.get("comparisons")?.get(name)?.clone()),
             ("baseline", data.get("baseline")?.clone()),
             ("change_pct", change),
             ("started", data.get("started")?.clone()),
@@ -1377,11 +1504,18 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     if io.jobs("preferences-2027.yaml")?.try_exists().ok()? {
         return None;
     }
+    let preferences = read_map_yaml(&ctx.root.join("settings.yaml"))?;
+    if preferences.contains_key("jobs_weakest_first")
+        || preferences.contains_key("jobs_last_funnel")
+    {
+        return None; // Python allocates the configured practice time before writing the plan.
+    }
     let cur = settings(io)?;
-    // `start()` runs with `--start`, or when no start day is set yet.
+    // `start()` runs with `--start`. With no start day set yet the plan is a
+    // preview that writes nothing (issue 764), which stays Python.
     let start = match args.text("start") {
         Some(day) => Some(start_values(ctx, io, Some(day), None, None, None)?),
-        None if cur.started.is_none() => Some(start_values(ctx, io, None, None, None, None)?),
+        None if cur.started.is_none() => return None,
         None => None,
     };
     let s = start.as_ref().map_or(&cur, |st| &st.settings);

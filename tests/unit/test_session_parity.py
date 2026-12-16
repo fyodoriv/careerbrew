@@ -115,7 +115,7 @@ def test_a_session_goes_soon_working_now_then_done(session):
     assert session()["attention"] == "soon"  # open, no ask, no running event: idle with open work
     sessions.take("pr:example/app#1", "sess-a")
     assert session()["attention"] == "working"  # it holds a claim: busy, nothing needed from the owner
-    q = sessions.ask("sess-a", "Merge the synthetic PR?")
+    q = sessions.ask("sess-a", "Merge the synthetic PR?", recheck="https://example.com/decision")
     assert session()["attention"] == "now"  # an open ask beats everything
     from careerbrew.workday import questions
 
@@ -126,6 +126,33 @@ def test_a_session_goes_soon_working_now_then_done(session):
     sessions.release("pr:example/app#1", "sess-a")
     assert session()["attention"] == "done"
     assert sessions.title(session()) == "⚪ alpha"
+
+
+@pytest.mark.parametrize(
+    ("pr_state", "has_handoff", "emoji"),
+    [
+        ("ready", True, "🟡"),
+        ("merged", True, "⚪"),
+        ("merged", False, "🟡"),
+    ],
+)
+def test_pr_attention_with_no_work_in_flight(session, pr_state, has_handoff, emoji):
+    if has_handoff:
+        sessions.write_handoff("sess-a", "Synthetic handoff")
+    assert cli.main(["work", "session", "pr-state", "sess-a", pr_state]) == 0
+    assert session()["pr_state"] == pr_state
+    assert sessions.title(session()) == f"{emoji} alpha"
+
+
+def test_pr_review_respects_active_work_and_can_be_cleared(session):
+    sessions.write_handoff("sess-a", "Synthetic handoff")
+    sessions.record_pr_state("sess-a", "ready")
+    sessions.take("pr:example/app#2", "sess-a")
+    assert session()["attention"] == "working"
+    sessions.ask("sess-a", "Synthetic question?", recheck="https://example.com/decision")
+    assert session()["attention"] == "now"
+    sessions.record_pr_state("sess-a", "none")
+    assert "pr_state" not in session()
 
 
 def test_a_running_agent_event_is_working(session):
@@ -159,3 +186,11 @@ def test_the_public_row_keeps_the_attention_and_no_name(session, monkeypatch, ca
 def test_every_state_has_one_emoji_and_meaning():
     assert list(sessions.ATTENTION) == ["now", "soon", "working", "done"]
     assert len({v["emoji"] for v in sessions.ATTENTION.values()}) == 4 and all(v["means"] for v in sessions.ATTENTION.values())
+
+
+def test_session_pr_catalog_only_adds_pr_state():
+    fixtures = ROOT / "xtask/tests/fixtures/capture"
+    previous = json.loads((fixtures / "actions-reference-signed-releases-v19.json").read_text())
+    current = json.loads((fixtures / "actions-reference-session-pr-v20.json").read_text())
+    assert [a for a in current if a["name"] != "work.session.pr-state"] == previous
+    assert sum(a["name"] == "work.session.pr-state" for a in current) == 1

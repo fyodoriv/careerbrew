@@ -204,11 +204,14 @@ def test_bad_claims_are_refused_with_the_fix():
 # 4. One question queue.
 
 
-def test_session_questions_land_in_the_one_batched_ask(capsys):
+def test_session_questions_land_in_the_one_batched_ask(tmp_path):
     sessions.open_session("billing", "sess-q")
     sessions.open_session("ledger", "sess-r")
     assert cli.main(["work", "session", "ask", "sess-q", "Merge the synthetic PR?", "--option", "merge", "--option", "wait", "--pick", "wait", "--recheck", "true"]) == 0
-    cli.main(["work", "session", "ask", "sess-r", "Reply in the synthetic thread?", "--recheck", "false"])
+    marker = tmp_path / "open"
+    marker.touch()
+    assert cli.main(["work", "session", "ask", "sess-r", "Reply in the synthetic thread?", "--recheck", f"test -f {marker}"]) == 0
+    marker.unlink()
     questions.add("/careerbrew", "A main-session ask")
     got = questions.recheck()
     assert sorted(q["step"] for q in got["ask"]) == ["/careerbrew", "session:sess-q"], "every session's open asks are in the main session's one ask"
@@ -220,7 +223,7 @@ def test_a_session_ask_keeps_the_day_files_other_keys():
     config.set_value("work_checkouts", "")
     cli.main(["day", "update", "/careerbrew", "--status", "running", "--handled", "pr:example/app#1"])
     sessions.open_session("billing", "sess-k")
-    sessions.ask("sess-k", "kept?")
+    sessions.ask("sess-k", "kept?", recheck="https://example.com/decision")
     data = store.read_json(status.path_for(date(2026, 10, 28)))
     assert data["rows"] and data["handled"] == {"pr:example/app#1": "/careerbrew"}, "a session's question keeps rows and handled"
 
@@ -321,7 +324,7 @@ def test_projects_handoffs_and_claims_show_only_when_business_may_show(monkeypat
 
 def test_the_work_day_page_lists_a_sessions_question():
     sessions.open_session("billing", "sess-pg")
-    sessions.ask("sess-pg", "Send it?")
+    sessions.ask("sess-pg", "Send it?", recheck="https://example.com/decision")
     page = runs.work_day(plan.build())
     assert "Question from session:sess-pg (0 min old)" in [i.label for i in page.next], "the main session's page lists each session's ask with its age"
 

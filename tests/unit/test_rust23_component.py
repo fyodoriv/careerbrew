@@ -24,6 +24,12 @@ CASES = [
     "agreement-run",
     "voice-transcribe",
     "voice-answer",
+    "judge-repr",
+    "json-nonfinite",
+    "http-replies",
+    "https-transport",
+    "voice-decode",
+    "drill-aloud",
 ]
 MARKERS = (b"RUST23CANARYTERM", b"rust23-synthetic-token")
 # The autouse home fixture changes HOME between tests. Keep Cargo's real registry
@@ -89,6 +95,8 @@ def test_routes_judge_and_voice_contracts_match_python(candidate, tmp_path):
         assert [row["id"] for row in report["cases"]] == CASES
         assert all("error" not in row["result"] for row in report["cases"])
         texts.append(done.stdout)
+
+        assert case(report, "routes-config")["aliases"] == {"first": "synth-one"}
 
         # Local route first: the first route that answers wins, and it is local.
         first = case(report, "complete-routing")["first-answers"]

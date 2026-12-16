@@ -1,7 +1,7 @@
-//! `careerbrew.tutor.voice` and `cli.cmd_drill_speak` without `--aloud`.
+//! `careerbrew.tutor.voice` and `cli.cmd_drill_speak`.
 //!
 //! Speech-to-text runs only the configured local command. The audio copy and
-//! the transcript stay in a temp folder that is removed after each call.
+//! its temporary folder are removed after each call. The transcript stays in memory.
 //! Practice records go through the [`Practice`] seam (rust-21 owns the native
 //! teacher; the default backs onto the rust-20 tutor engine).
 
@@ -163,20 +163,60 @@ pub fn stt_command() -> Result<String> {
     if !command.is_empty() {
         return Ok(command);
     }
-    let model = setting("stt_model")?;
-    if !model.is_empty() && which("whisper-cli").is_some() {
-        let expanded = crate::pure_path(&crate::expand_user(&model).to_string_lossy());
-        return Ok(format!(
-            "whisper-cli -nt -np -m {} -f {{audio}}",
-            shlex::quote(&expanded)
-        ));
+    whisper_command(&setting("stt_model")?)
+}
+
+pub fn whisper_command(model: &str) -> Result<String> {
+    if model.is_empty() {
+        return Ok(String::new());
     }
-    Ok(String::new())
+    if which("whisper-cli").is_none() {
+        return Err(voice_error("whisper-cli is not on PATH. Install whisper.cpp (brew install whisper-cpp) or fix PATH."));
+    }
+    let path = crate::expand_user(model);
+    if !path.is_file() {
+        return Err(voice_error("stt_model must point to an existing model file. Run `careerbrew config set stt_model <file>`."));
+    }
+    let expanded = crate::pure_path(&path.to_string_lossy());
+    Ok(format!(
+        "whisper-cli -nt -np -m {} -f {{audio}}",
+        shlex::quote(&expanded)
+    ))
 }
 
 struct Ran {
     code: i32,
     stdout: Vec<u8>,
+    stderr: Vec<u8>,
+}
+
+/// `bytes.decode("utf-8")`, failing with Python's `UnicodeDecodeError` text.
+pub fn decode_utf8(bytes: Vec<u8>) -> Result<String> {
+    let error = match String::from_utf8(bytes) {
+        Ok(text) => return Ok(text),
+        Err(error) => error,
+    };
+    let bytes = error.as_bytes();
+    let start = error.utf8_error().valid_up_to();
+    let (length, reason) = match error.utf8_error().error_len() {
+        None => (bytes.len() - start, "unexpected end of data"),
+        Some(length) if matches!(bytes[start], 0x80..=0xC1 | 0xF5..=0xFF) => {
+            (length, "invalid start byte")
+        }
+        Some(length) => (length, "invalid continuation byte"),
+    };
+    let message = if length == 1 {
+        format!(
+            "'utf-8' codec can't decode byte 0x{:02x} in position {start}: {reason}",
+            bytes[start]
+        )
+    } else {
+        format!(
+            "'utf-8' codec can't decode bytes in position {start}-{}: {reason}",
+            start + length - 1
+        )
+    };
+    Err(Error::new("UnicodeDecodeError", message))
 }
 
 fn run(argv: &[String], limit: Duration) -> std::io::Result<Ran> {
@@ -214,12 +254,16 @@ fn run(argv: &[String], limit: Duration) -> std::io::Result<Ran> {
         std::thread::sleep(Duration::from_millis(5));
     };
     let stdout = out.join().unwrap_or_default();
-    let _ = err.join();
+    let stderr = err.join().unwrap_or_default();
     use std::os::unix::process::ExitStatusExt;
     let code = status
         .code()
         .unwrap_or_else(|| -status.signal().unwrap_or(0));
-    Ok(Ran { code, stdout })
+    Ok(Ran {
+        code,
+        stdout,
+        stderr,
+    })
 }
 
 fn suffix_lower(path: &Path) -> String {
@@ -258,7 +302,11 @@ fn to_wav(src: &Path, tmp: &Path) -> Result<PathBuf> {
 }
 
 pub fn transcribe(audio: &Path) -> Result<String> {
-    let command = stt_command()?;
+    transcribe_with(audio, &stt_command()?)
+}
+
+/// Use the command validated by the caller before starting any child.
+pub fn transcribe_with(audio: &Path, command: &str) -> Result<String> {
     if command.is_empty() {
         return Err(voice_error("no local speech-to-text engine: install whisper.cpp and run `careerbrew config set stt_model <path to ggml model>`, or type your answer with --text"));
     }
@@ -274,7 +322,7 @@ pub fn transcribe(audio: &Path) -> Result<String> {
     let done = {
         let wav = to_wav(audio, tmp.path())?;
         let wav = wav.to_string_lossy().into_owned();
-        let argv = shlex::split(&command)?
+        let argv = shlex::split(command)?
             .into_iter()
             .map(|part| part.replace("{audio}", &wav))
             .collect::<Vec<_>>();
@@ -282,7 +330,13 @@ pub fn transcribe(audio: &Path) -> Result<String> {
             return Err(Error::new("IndexError", "list index out of range"));
         }
         match run(&argv, Duration::from_secs(300)) {
-            Ok(done) => done,
+            // `subprocess.run(text=True)` decodes stdout, then stderr, before
+            // the caller sees the exit code.
+            Ok(done) => {
+                let stdout = decode_utf8(done.stdout)?;
+                decode_utf8(done.stderr)?;
+                (done.code, stdout)
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 return Err(voice_error(format!(
                     "speech-to-text command not found: {} (check `careerbrew config`)",
@@ -293,14 +347,12 @@ pub fn transcribe(audio: &Path) -> Result<String> {
         }
     };
     tmp.close()?;
-    if done.code != 0 {
+    let (code, stdout) = done;
+    if code != 0 {
         return Err(voice_error(format!(
-            "speech-to-text failed (exit {}); run the stt_command by hand to see why",
-            done.code
+            "speech-to-text failed (exit {code}); run the stt_command by hand to see why"
         )));
     }
-    let stdout = String::from_utf8(done.stdout)
-        .map_err(|_| Error::new("UnicodeDecodeError", "engine output is not UTF-8"))?;
     let bracket = regex::Regex::new(r"\[[^\]]*\]").expect("valid pattern");
     let joined = text::split(&bracket.replace_all(&stdout, " ")).join(" ");
     if joined.is_empty() {
@@ -440,16 +492,19 @@ fn criteria(rubric: &Value) -> Vec<Value> {
 
 pub fn grade(practice: &dyn Practice, item_id: &str, answer: &str) -> Result<Vec<String>> {
     let rubric = rubric(practice, item_id)?;
+    Ok(grade_criteria(&criteria(&rubric), answer))
+}
+
+fn grade_criteria(all: &[Value], answer: &str) -> Vec<String> {
     let parts = clauses(answer);
-    Ok(criteria(&rubric)
-        .iter()
+    all.iter()
         .filter(|c| {
             cues(c)
                 .iter()
                 .any(|cue| parts.iter().any(|part| affirms(part, cue)))
         })
         .map(|c| field(c, "id").map(py_str).unwrap_or_default())
-        .collect())
+        .collect()
 }
 
 /// `answer`: a proposed grade for one spoken or typed answer; nothing is
@@ -471,21 +526,30 @@ pub fn answer(
         ));
     };
     let all = criteria(&rubric(practice, item_id)?);
-    let met = grade(practice, item_id, &said)?;
+    let (out, fields) = proposal(&all, item_id, said, source, seconds);
+    careerbrew_tutor::emit(&data_root()?, "tutor.voice", fields)?;
+    Ok(out)
+}
+
+/// Invocation-only answer and the content-free fields for its one event.
+pub fn proposal(
+    all: &[Value],
+    item_id: &str,
+    said: String,
+    source: &'static str,
+    seconds: Option<i64>,
+) -> (Value, Vec<(&'static str, Canon)>) {
+    let met = grade_criteria(all, &said);
     let missed = all
         .iter()
         .filter(|c| !met.contains(&field(c, "id").map(py_str).unwrap_or_default()))
         .collect::<Vec<_>>();
     let score = careerbrew_projects::python_round(met.len() as f64 / all.len() as f64, 3);
-    careerbrew_tutor::emit(
-        &data_root()?,
-        "tutor.voice",
-        vec![
-            ("status", Canon::Str(source.into())),
-            ("words", Canon::Int(text::split(&said).len().into())),
-            ("score", Canon::Float(score)),
-        ],
-    )?;
+    let fields = vec![
+        ("status", Canon::Str(source.into())),
+        ("words", Canon::Int(text::split(&said).len().into())),
+        ("score", Canon::Float(score)),
+    ];
     let missed_ids = missed
         .iter()
         .map(|c| field(c, "id").map(py_str).unwrap_or_default())
@@ -499,10 +563,13 @@ pub fn answer(
             )
         })
         .collect::<Vec<_>>();
-    Ok(json!({
-        "transcript": said, "source": source, "item": item_id, "met": met,
-        "missed": missed_ids, "seconds": seconds, "recorded": false, "feedback": feedback,
-    }))
+    (
+        json!({
+            "transcript": said, "source": source, "item": item_id, "met": met,
+            "missed": missed_ids, "seconds": seconds, "recorded": false, "feedback": feedback,
+        }),
+        fields,
+    )
 }
 
 /// `record_command`: the command that records a checked proposal.
@@ -535,13 +602,44 @@ pub fn confirm(
     Ok(json!({"row": row, "feedback": feedback}))
 }
 
-/// `cli.cmd_drill_speak` without `--aloud`: (exit code, printed text).
+/// `cli.cmd_drill_speak --aloud`: the system voice reads the question when
+/// `say` is on PATH. Its exit code does not matter (`check=False`); after
+/// 120 s the child is killed and the error is Python's `TimeoutExpired`.
+pub fn read_aloud(prompt: &str) -> Result<()> {
+    if which("say").is_none() {
+        return Ok(());
+    }
+    let mut child = Command::new("say").arg(prompt).spawn()?;
+    let start = Instant::now();
+    loop {
+        if child.try_wait()?.is_some() {
+            return Ok(());
+        }
+        if start.elapsed() > Duration::from_secs(120) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(Error::new(
+                "TimeoutExpired",
+                format!(
+                    "Command '[{}, {}]' timed out after 120 seconds",
+                    crate::py_repr_str("say"),
+                    crate::py_repr_str(prompt)
+                ),
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// `cli.cmd_drill_speak` without the worked-lesson view: (exit code,
+/// printed text).
 pub fn drill_speak(
     practice: &dyn Practice,
     item_id: &str,
     typed: Option<&str>,
     audio: Option<&str>,
     seconds: Option<i64>,
+    aloud: bool,
 ) -> Result<(i32, String)> {
     let terms = careerbrew_feed::sources::sensitive_terms(&data_root()?)?;
     let mut printed = String::new();
@@ -556,10 +654,11 @@ pub fn drill_speak(
         ));
         return Ok((1, printed));
     };
-    say(&format!(
-        "Question: {}",
-        field(item, "prompt").map(py_str).unwrap_or_default()
-    ));
+    let prompt = field(item, "prompt").map(py_str).unwrap_or_default();
+    say(&format!("Question: {prompt}"));
+    if aloud {
+        read_aloud(&prompt)?;
+    }
     let audio = audio.map(crate::expand_user);
     let out = match answer(practice, item_id, typed, audio.as_deref(), seconds) {
         Ok(out) => out,
@@ -569,6 +668,11 @@ pub fn drill_speak(
         }
         Err(error) => return Err(error),
     };
+    print_proposal(&out, item_id, seconds, say);
+    Ok((0, printed))
+}
+
+pub fn print_proposal(out: &Value, item_id: &str, seconds: Option<i64>, mut say: impl FnMut(&str)) {
     if out["source"] == "audio" {
         say(&format!("Transcript: {}", py_str(&out["transcript"])));
     }
@@ -589,5 +693,4 @@ pub fn drill_speak(
     }
     say("Not recorded: the keyword grade is a proposal. Check each criterion, then record it:");
     say(&format!("  {}", record_command(item_id, &met, seconds)));
-    Ok((0, printed))
 }

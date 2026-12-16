@@ -2,13 +2,19 @@
 //!
 //! The sent-day transaction calls `PromiseRecorder::record` while it holds
 //! the canonical sent-day lock; a recorder takes the project-file lock next.
-//! The full promise identity, observation and decision port is a recorded
-//! rust-followup item. The synthetic provider supports only texts with no
-//! Tomorrow bullets: it takes the project lock like Python and writes nothing,
-//! and it refuses any text whose promises it would have to write.
+//! Each invocation reads configured sources and project priorities.
+//! Production dispatch stays with the existing CLI adapters.
 
-use crate::{splitlines, strip, words, DayError, Result};
+mod resolution;
+use crate::promise_target::{identity, promise_name, Parents};
+use crate::{splitlines, strip, truthy, words, Result};
+use careerbrew_projects::{projects, ProjectError, Result as ProjectResult};
+use careerbrew_vault::{canon::Canon, helpers::digest};
+use chrono::{Datelike, Duration, NaiveDate};
 use regex::Regex;
+pub use resolution::review;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -75,18 +81,352 @@ pub trait PromiseRecorder {
     fn record(&self, root: &Path, day: &str, text: &str, revision: &str) -> Result<()>;
 }
 
-/// Synthetic provider: project lock only, for texts with no Tomorrow bullets.
-pub struct LockOnlyPromises;
+/// Invocation-scoped writer for sent promises.
+pub struct ProsePromises;
 
-impl PromiseRecorder for LockOnlyPromises {
-    fn record(&self, root: &Path, _day: &str, text: &str, _revision: &str) -> Result<()> {
-        careerbrew_projects::projects::with_lock(root, || Ok(()))?;
-        if !bullets(text).is_empty() {
-            return Err(DayError::new(
-                "PromiseSeamUnsupported",
-                "sent-Tomorrow promise writes are not native yet",
+fn unsupported() -> ProjectError {
+    ProjectError::new("PromiseSeamUnsupported", "unsupported PM promise input")
+}
+
+fn today_bullets(text: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut active = false;
+    for line in splitlines(text) {
+        if heading(&line) == "today" {
+            active = true;
+        } else if active && !strip(&line).is_empty() {
+            if !BULLET.is_match(&line)
+                && (lines.is_empty() || !line.starts_with(crate::is_py_space))
+            {
+                break;
+            }
+            lines.push(line);
+        }
+    }
+    bullets(&format!("Tomorrow\n{}", lines.join("\n")))
+}
+
+fn workday(day: NaiveDate, settings: &Value, direction: i64) -> ProjectResult<String> {
+    for offset in 1..=7 {
+        let date = day
+            .checked_add_signed(Duration::days(direction * offset))
+            .ok_or_else(unsupported)?;
+        let weekday = date.weekday().num_days_from_monday();
+        let active = match settings.get("work_days") {
+            Some(Value::Array(days)) => days.contains(&json!(weekday)),
+            None => weekday < 5,
+            _ => return Err(unsupported()),
+        };
+        if active {
+            return Ok(date.to_string());
+        }
+    }
+    Err(unsupported())
+}
+
+fn candidate(
+    parents: &Parents,
+    every: &Value,
+    day: &str,
+    name: &str,
+    title: &str,
+    id: &str,
+    due: &str,
+) -> Value {
+    let mut links = json!({});
+    parents.attach(every, title, &mut links);
+    json!({"name":name,"title":title,"parent":crate::text(links.get("parent")),
+        "link":links["sources"][0]["ref"].as_str().unwrap_or_default(),
+        "promise":{"source":"pm-update","pm_day":day,"identity_digest":id,
+        "event":format!("pm-update:{day}:{name}"),"due":due,"weight":100,
+        "to":"","made_at":format!("{day}T00:00:00"),"steps":{}}})
+}
+
+fn record_from(candidate: &Value) -> Value {
+    let mut row = projects::new_record();
+    row["kind"] = json!("promise");
+    row["title"] = json!(strip(&careerbrew_projects::chars(
+        candidate["title"].as_str().unwrap(),
+        200
+    )));
+    row["promise"] = candidate["promise"].clone();
+    if truthy(candidate.get("parent")) {
+        row["parent"] = candidate["parent"].clone();
+    }
+    if truthy(candidate.get("link")) {
+        row["sources"] = json!([{"kind":"url","ref":candidate["link"],"checked_at":null,"status":"","reference":true}]);
+    }
+    row
+}
+
+struct SentDay<'a> {
+    day: &'a str,
+    revision: &'a str,
+    prior: String,
+    due: String,
+    today: BTreeSet<String>,
+    tomorrow: BTreeMap<String, String>,
+}
+
+impl SentDay<'_> {
+    // A repeated commitment moves only when it identifies exactly one earlier promise.
+    fn observe(&self, every: &mut Value) -> ProjectResult<BTreeSet<String>> {
+        let mut suppressed = BTreeSet::new();
+        if self.revision.is_empty() {
+            return Ok(suppressed);
+        }
+        let mut same_day = BTreeSet::new();
+        let mut eligible = BTreeMap::<String, Vec<String>>::new();
+        for (name, row) in every.as_object().ok_or_else(unsupported)? {
+            let p = &row["promise"];
+            if p["source"] != "pm-update" || truthy(row.get("archived_at")) {
+                continue;
+            }
+            let Some(id) = p["identity_digest"].as_str().filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            let source_day = p["pm_day"].as_str().ok_or_else(unsupported)?;
+            if source_day == self.day {
+                same_day.insert(id.to_owned());
+            } else if source_day < self.day
+                && (source_day == self.prior
+                    || p["due"] == self.day
+                    || self.today.contains(id)
+                    || self.tomorrow.contains_key(id))
+            {
+                eligible.entry(id.into()).or_default().push(name.clone());
+            }
+        }
+        for (id, names) in eligible {
+            let today = self.today.contains(&id);
+            let tomorrow = self.tomorrow.contains_key(&id);
+            let state = if !today && !tomorrow {
+                "not-mentioned"
+            } else if today && tomorrow || names.len() != 1 || same_day.contains(&id) {
+                "ambiguous"
+            } else if today {
+                "done"
+            } else {
+                suppressed.insert(id);
+                "moved"
+            };
+            let due = if state == "moved" {
+                self.due.as_str()
+            } else {
+                ""
+            };
+            for name in names {
+                let p = &mut every[name]["promise"];
+                if ["pm_observation", "pm_decision"]
+                    .iter()
+                    .any(|k| p[*k]["day"].as_str().unwrap_or_default() > self.day)
+                {
+                    continue;
+                }
+                p["pm_observation"] =
+                    json!({"day":self.day,"revision":self.revision,"state":state,"due":due});
+            }
+        }
+        Ok(suppressed)
+    }
+
+    fn sync(&self, every: &mut Value, parents: &Parents) -> ProjectResult<usize> {
+        let suppressed = self.observe(every)?;
+        let records = every.as_object().ok_or_else(unsupported)?;
+        let mut pending = BTreeSet::new();
+        for row in records.values() {
+            let p = &row["promise"];
+            if p["source"] == "pm-update"
+                && p["pm_decision"]["day"] == self.day
+                && (self.revision.is_empty() || p["pm_decision"]["revision"] != self.revision)
+            {
+                if let Some(id) = p["identity_digest"].as_str() {
+                    pending.insert(id);
+                }
+            }
+        }
+        let mut wanted = BTreeMap::new();
+        for (id, title) in &self.tomorrow {
+            let name = promise_name(every, self.day, title, id)?;
+            if pending.contains(id.as_str()) && !records.contains_key(&name)
+                || !pending.contains(id.as_str()) && suppressed.contains(id)
+            {
+                continue;
+            }
+            if wanted.insert(name, (id, title)).is_some() {
+                return Err(unsupported());
+            }
+        }
+        for (name, row) in every.as_object_mut().ok_or_else(unsupported)? {
+            let p = &row["promise"];
+            if p["source"] != "pm-update" || p["pm_day"] != self.day {
+                continue;
+            }
+            if !wanted.contains_key(name) && !truthy(row.get("archived_at")) {
+                row["promise"]["closed"] = json!("dropped");
+                row["promise"]["pm_removed"] = json!(true);
+                row["archived_at"] = json!(careerbrew_projects::stamp());
+            } else if wanted.contains_key(name)
+                && p["pm_removed"] == true
+                && p["closed"] == "dropped"
+            {
+                let promise = row["promise"].as_object_mut().ok_or_else(unsupported)?;
+                promise.remove("closed");
+                promise.remove("pm_removed");
+                row.as_object_mut()
+                    .ok_or_else(unsupported)?
+                    .remove("archived_at");
+            }
+        }
+        let count = wanted.len();
+        for (name, (id, title)) in wanted {
+            if every.get(&name).is_some() {
+                continue;
+            }
+            every[&name] = record_from(&candidate(
+                parents, every, self.day, &name, title, id, &self.due,
             ));
+        }
+        Ok(count)
+    }
+}
+
+/// Writer called under the project lock. CLI callers use their PyYAML
+/// serializer so their next read can check the same bytes.
+pub type SaveProjects = fn(&Path, &Value) -> ProjectResult<()>;
+
+pub struct WithWriter(pub SaveProjects);
+
+impl PromiseRecorder for ProsePromises {
+    fn record(&self, root: &Path, day: &str, text: &str, revision: &str) -> Result<()> {
+        WithWriter(projects::save).record(root, day, text, revision)
+    }
+}
+
+impl PromiseRecorder for WithWriter {
+    fn record(&self, root: &Path, day: &str, text: &str, revision: &str) -> Result<()> {
+        let date = crate::iso_day(day)?;
+        let settings = careerbrew_feed::read_yaml(root, "settings.yaml", json!({}))?;
+        let mut tomorrow = BTreeMap::new();
+        for title in bullets(text) {
+            tomorrow.entry(identity(&title)?).or_insert(title);
+        }
+        let sent = SentDay {
+            day,
+            revision,
+            prior: workday(date, &settings, -1)?,
+            due: workday(date, &settings, 1)?,
+            today: today_bullets(text)
+                .iter()
+                .map(|title| identity(title))
+                .collect::<ProjectResult<_>>()?,
+            tomorrow,
+        };
+        let parents = Parents::load(root)?;
+        let changed = projects::with_lock(root, || {
+            let original = projects::load(root)?;
+            let mut every = original.clone();
+            let count = sent.sync(&mut every, &parents)?;
+            if every == original {
+                return Ok(None);
+            }
+            (self.0)(root, &every)?;
+            Ok(Some(count))
+        })?;
+        if let Some(count) = changed {
+            careerbrew_feed::emit(
+                root,
+                "work.promise",
+                vec![
+                    ("status", Canon::Str("ok".into())),
+                    ("action", Canon::Str("pm-update".into())),
+                    ("count", Canon::Int(count.into())),
+                ],
+            )?;
         }
         Ok(())
     }
+}
+
+pub(crate) fn proposal_id(name: &str, promise: &Value) -> ProjectResult<String> {
+    let hash = digest(&[
+        Canon::Str(name.into()),
+        careerbrew_setup::value::to_canon(promise),
+    ])?;
+    Ok(format!("pm-outcome-{hash}"))
+}
+
+fn stale() -> ProjectError {
+    ProjectError::project("PM promise proposal is no longer current")
+}
+
+/// Apply a confirmed observation or correction. Callers own confirmation.
+pub fn accept(root: &Path, proposal: &str) -> Result<()> {
+    accept_with(root, proposal, projects::save)
+}
+
+pub fn accept_with(root: &Path, proposal: &str, save: SaveProjects) -> Result<()> {
+    use crate::pm_learn;
+    let records = projects::load(root)?;
+    for (name, row) in records.as_object().ok_or_else(unsupported)? {
+        let p = &row["promise"];
+        if proposal.starts_with("pm-resolution-") {
+            if let Some(day) = p["pm_decision"]["day"]
+                .as_str()
+                .filter(|day| crate::iso_day(day).is_ok())
+            {
+                let options = resolution::review_with(root, name, day, Some(proposal), save)?;
+                if options.iter().any(|o| o["id"] == proposal) {
+                    return Ok(());
+                }
+            }
+            continue;
+        }
+        let obs = &p["pm_observation"];
+        if !obs.is_object() || proposal_id(name, p)? != proposal {
+            continue;
+        }
+        let day = obs["day"].as_str().ok_or_else(stale)?;
+        return pm_learn::with_sent_lock(root, day, || {
+            let feed_lock = careerbrew_feed::feed::feed_dir(root).join(".lock");
+            careerbrew_vault::lock::with_exact_lock(&feed_lock, || {
+                let revision = pm_learn::outcome_revision_locked(root, day)?;
+                if revision.is_empty() {
+                    return Err(stale().into());
+                }
+                projects::with_lock(root, || {
+                    let mut every = projects::load(root)?;
+                    let row = every.get_mut(name).ok_or_else(stale)?;
+                    let p = &row["promise"];
+                    let observed = &p["pm_observation"];
+                    if truthy(row.get("archived_at"))
+                        || observed["revision"] != revision
+                        || !matches!(observed["state"].as_str(), Some("done" | "moved"))
+                        || proposal_id(name, p)? != proposal
+                        || p["pm_decision"]["revision"] == revision
+                    {
+                        return Err(stale());
+                    }
+                    let mut decision = observed.clone();
+                    let stamp = careerbrew_projects::stamp();
+                    decision["accepted_at"] = json!(stamp);
+                    if decision["state"] == "moved" {
+                        let p = &mut row["promise"];
+                        if p.get("original_due").is_none() {
+                            p["original_due"] = p.get("due").ok_or_else(unsupported)?.clone();
+                        }
+                        p["due"] = decision["due"].clone();
+                        p["pm_moved"] = json!(true);
+                    } else {
+                        row["promise"]["closed"] = json!("done");
+                        row["archived_at"] = json!(stamp);
+                    }
+                    row["promise"]["pm_decision"] = decision;
+                    save(root, &every)
+                })?;
+                Ok(())
+            })?
+        });
+    }
+    Err(stale().into())
 }

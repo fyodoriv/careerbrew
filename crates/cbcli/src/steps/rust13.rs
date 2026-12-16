@@ -51,6 +51,8 @@ use std::path::{Path, PathBuf};
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust13.rs`.
 pub const COMMANDS: &[&str] = &[
+    "work.feed.analyze",
+    "work.feed.pending",
     "work.feed.rules",
     "work.feed.show",
     "work.feed.links",
@@ -86,6 +88,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     match name {
+        "work.feed.analyze" => feed_analyze(args, ctx),
+        "work.feed.pending" => feed_pending(ctx),
         "work.feed.rules" => rules(ctx),
         "work.feed.show" => no_events(ctx, NO_EVENTS),
         "work.feed.links" => no_events(
@@ -1121,10 +1125,8 @@ const CHECKED: [&str; 3] = ["agent-task", "plugin", "new-task"];
 /// The files `inbox.candidates`, `done_elsewhere.signals`, `signals` and
 /// `inbox.Context` read besides the inbox, the settings and the ladders.
 /// Any of them present sends the command to Python. `{day}` is today.
-const INBOX_ABSENT: [&str; 13] = [
+const INBOX_ABSENT: [&str; 10] = [
     "day/{day}.jsonl",
-    "work/tasks.yaml",
-    "work/feed/events.jsonl",
     "work/feed-rules.yaml",
     "day/notifications.json",
     "day/suggestions.jsonl",
@@ -1132,7 +1134,6 @@ const INBOX_ABSENT: [&str; 13] = [
     "work/connectors.yaml",
     "work/projects.yaml",
     "goals.yaml",
-    "work/evidence.jsonl",
     "day/signal-resets.json",
     "plugins",
 ];
@@ -1344,14 +1345,68 @@ fn goal_item(gap: Gap, when: String) -> Option<Goal> {
     Some((id, text, why, data))
 }
 
-/// `day inbox [--group G]` (`cmd_day_inbox`: `inbox.regenerate()`, then
-/// `_say_inbox`) when names are hidden, the data folder is plaintext, and
-/// every input but the inbox, the settings and the ladders is absent (see
-/// `INBOX_ABSENT`). Then the only fresh candidate is the goal proposal for
-/// the top promotion gap (`goals.yaml` is absent, so no goal is upcoming),
-/// no question is asked, no task is open, and `done_elsewhere.check` has
-/// no signal and no open ask to look at. At most one item is open, so the
-/// signal weights cannot reorder anything, and a goal never joins a group.
+fn complete_proposals(
+    store: &Store,
+    root: &Path,
+    items: &mut [Canon],
+    proposed: &[(String, Canon)],
+    created: &str,
+) -> Option<(usize, usize)> {
+    use careerbrew_setup::value::{from_canon, to_canon};
+    let feed = careerbrew_feed::feed::load(root).ok()?;
+    if feed.iter().any(|r| {
+        r["id"].as_str().is_none()
+            || ["agent_analysis", "ask_mark", "marked"]
+                .iter()
+                .any(|key| r.get(*key).is_some())
+    }) {
+        return None;
+    }
+    if proposed.is_empty() {
+        return Some((0, 0));
+    }
+    let evidence = store
+        .read_jsonl(&root.join("work/evidence.jsonl"), true)
+        .ok()?
+        .iter()
+        .map(from_canon)
+        .collect::<Vec<_>>();
+    let signals = careerbrew_day::done_elsewhere::Signals::load(&evidence, &feed)?;
+    let now = chrono::DateTime::parse_from_rfc3339(created)
+        .ok()?
+        .with_timezone(&chrono::Utc)
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+    let (mut expired, mut maybe) = (0, 0);
+    for item in items {
+        if cstr(item, "status")? != "open" || cstr(item, "kind") != Some("agent-task") {
+            continue;
+        }
+        match super::rust14::get(item, "keep") {
+            Some(Canon::Bool(true)) => continue,
+            Some(Canon::Bool(false)) | None => {}
+            _ => return None,
+        }
+        let id = cstr(item, "id")?;
+        let (_, task) = proposed.iter().find(|(key, _)| key == id)?;
+        let signal = signals.completion(&from_canon(task), cstr(item, "created_at")?, &now)?;
+        let Canon::Map(fields) = item else {
+            return None;
+        };
+        fields.retain(|(key, _)| *key != ctext("maybe_done"));
+        if let Some(reason) = signal.get("expired") {
+            set_key(fields, "status", ctext("expired"));
+            set_key(fields, "expired", to_canon(reason));
+            expired += 1;
+        } else if let Some(reason) = signal.get("maybe_done") {
+            set_key(fields, "maybe_done", to_canon(reason));
+            maybe += 1;
+        }
+    }
+    Some((expired, maybe))
+}
+
+/// Refresh the promotion goal and ungrouped agent proposals in a plaintext
+/// inbox. Leave unsupported sources, grouping and learned order to Python.
 fn day_inbox(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !hidden(ctx) || !super::rust18::same_repo() {
         return None;
@@ -1383,62 +1438,79 @@ fn day_inbox(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     for _ in 0..90 {
         when = when.succ_opt()?;
     }
-    let fresh = match top_gap(ctx, &at)? {
-        None => None,
-        Some(gap) => Some(goal_item(gap, when.to_string())?),
-    };
-    // `_merge`: decided items stay, open items stay only when fresh.
-    let mut items: Vec<Canon> = Vec::new();
-    let mut known = false;
-    for item in &stored {
-        let id = cstr(item, "id")?;
-        let open = cstr(item, "status")? == "open";
-        let is_fresh = fresh.as_ref().is_some_and(|(fid, ..)| fid == id);
-        known |= is_fresh;
-        if !open {
-            items.push(item.clone());
-            continue;
+    let created = careerbrew_career::when::iso_seconds(&at);
+    let mut fresh = Vec::new();
+    let mut reasons = std::collections::BTreeSet::new();
+    let mut ids = std::collections::BTreeSet::new();
+    let mut proposed = Vec::new();
+    for task in task_list(&store, &root.join("work/tasks.yaml"))? {
+        let task = Canon::Map(task);
+        match cstr(&task, "status")? {
+            "done" | "dropped" => continue,
+            "proposed" => {}
+            _ => return None,
         }
-        if !is_fresh {
-            continue;
-        }
-        // Updated in place: `open_items` reads its `type`, and a stored
-        // `group` would put it in a group.
-        if cstr(item, "type") != Some("proposal")
-            || cstr(item, "kind") != Some("goal")
-            || super::rust14::get(item, "group").is_some()
+        let tid = cstr(&task, "id")?;
+        let title = cstr(&task, "title")?;
+        let why = cstr(&task, "why")?;
+        if cstr(&task, "source")? != "agent"
+            || !tid
+                .strip_prefix('t')
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+            || !reasons.insert(one_line(why).chars().take(500).collect::<String>())
+            || !ids.insert(tid.to_owned())
         {
             return None;
         }
-        let Canon::Map(mut pairs) = item.clone() else {
-            return None;
-        };
-        let (_, text, why, data) = fresh.as_ref()?;
-        set_key(&mut pairs, "text", Canon::Str(text.clone()));
-        set_key(&mut pairs, "why", Canon::Str(why.clone()));
-        set_key(&mut pairs, "data", data.clone());
-        items.push(Canon::Map(pairs));
+        let (id, item) = agent_task_item(tid, title, why)?;
+        proposed.push((id.clone(), task));
+        fresh.push((id, item));
     }
-    if let (Some((id, text, why, data)), false) = (&fresh, known) {
-        items.push(Canon::Map(vec![
-            (ctext("id"), Canon::Str(id.clone())),
-            (ctext("type"), ctext("proposal")),
-            (ctext("kind"), ctext("goal")),
-            (ctext("text"), Canon::Str(text.clone())),
-            (ctext("why"), Canon::Str(why.clone())),
-            (ctext("data"), data.clone()),
-            (ctext("status"), ctext("open")),
-            (
-                ctext("created_at"),
-                Canon::Str(careerbrew_career::when::iso_seconds(&at)),
-            ),
-        ]));
+    if let Some(gap) = top_gap(ctx, &at)? {
+        let (id, text, why, data) = goal_item(gap, when.to_string())?;
+        fresh.push((
+            id.clone(),
+            vec![
+                (ctext("id"), ctext(&id)),
+                (ctext("type"), ctext("proposal")),
+                (ctext("kind"), ctext("goal")),
+                (ctext("text"), ctext(&text)),
+                (ctext("why"), ctext(&why)),
+                (ctext("data"), data),
+            ],
+        ));
     }
-    let open: Vec<&str> = items
+    let mut items = Vec::new();
+    for item in stored {
+        let id = cstr(&item, "id")?;
+        let status = cstr(&item, "status")?;
+        if status != "open" {
+            // Prior decisions can reorder the fresh candidates.
+            if !proposed.is_empty() && matches!(status, "accepted" | "dismissed") {
+                return None;
+            }
+            items.push(item);
+        } else if let Some((_, fields)) = fresh.iter().find(|(key, _)| key == id) {
+            if cstr(&item, "type") != Some("proposal")
+                || cstr(&item, "kind") != cstr(&Canon::Map(fields.clone()), "kind")
+                || super::rust14::get(&item, "group").is_some()
+            {
+                return None;
+            }
+            items.push(item);
+        }
+    }
+    for (id, fields) in fresh {
+        (items, _) = offer(&items, &fields, &id, created.clone())?;
+    }
+    let (expired_now, maybe) = complete_proposals(&store, root, &mut items, &proposed, &created)?;
+    let open: Vec<_> = items
         .iter()
-        .filter(|i| cstr(i, "status") == Some("open"))
-        .map(|i| cstr(i, "id"))
-        .collect::<Option<_>>()?;
+        .filter(|item| cstr(item, "status") == Some("open"))
+        .collect();
+    if open.len() > 100 {
+        return None;
+    }
     let expired = items
         .iter()
         .filter(|i| cstr(i, "status") == Some("expired"))
@@ -1457,8 +1529,14 @@ fn day_inbox(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "no open group {group} (see: careerbrew day inbox)\n"
         )),
         None => {
-            for id in &open {
-                stdout.push_str(&format!("proposal {id:<20} goal  (accept or dismiss)\n"));
+            for item in &open {
+                let id = cstr(item, "id")?;
+                let label = if let Some((_, task)) = proposed.iter().find(|(key, _)| key == id) {
+                    format!("agent-task {}", cstr(task, "id")?)
+                } else {
+                    "goal".to_owned()
+                };
+                stdout.push_str(&format!("proposal {id:<20} {label}  (accept or dismiss)\n"));
             }
             if expired > 0 {
                 stdout.push_str(&format!(
@@ -1473,14 +1551,19 @@ fn day_inbox(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `paths.sub` makes each folder the reads touch.
     make_dirs(root, &["day"])?;
     make_dirs(root, &["work", "feed"])?;
-    careerbrew_vault::lock::with_exact_lock(&lock, || {
+    let saved = careerbrew_vault::lock::with_exact_lock(&lock, || {
         let again = store.read_text(&path, None, true).ok()?;
         if again != before {
             return None;
         }
         store.write_text(&path, &body).ok()
-    })
-    .ok()??;
+    });
+    if !matches!(saved, Ok(Some(()))) {
+        return done_code(
+            "error: could not update the inbox (breaks US-74)\n".into(),
+            1,
+        );
+    }
     emit(
         ctx,
         "day.inbox",
@@ -1489,6 +1572,18 @@ fn day_inbox(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ("status", Field::Id("ok")),
         ],
     );
+    if expired_now + maybe > 0 {
+        emit(
+            ctx,
+            "day.inbox.expire",
+            &[
+                ("expired", Field::Int(expired_now)),
+                ("maybe", Field::Int(maybe)),
+                ("status", Field::Id("ok")),
+                ("story", Field::Id("us-74")),
+            ],
+        );
+    }
     done(stdout)
 }
 
@@ -1650,6 +1745,45 @@ fn done_code(stdout: String, code: i32) -> Option<Outcome> {
     })
 }
 
+fn agent_task_item(tid: &str, title: &str, why: &str) -> Option<(String, Pairs)> {
+    // `inbox._agent_task_item(t)`: `_full` is one line, at most 500 chars.
+    let short = |text: &str| -> String { one_line(text).chars().take(500).collect() };
+    let why_full = short(why);
+    let why_full = if why_full.is_empty() {
+        "no reason given".to_owned()
+    } else {
+        why_full
+    };
+    let digest = careerbrew_vault::helpers::digest(&[ctext("agent-task"), ctext(tid)]).ok()?;
+    let iid = format!("agent-task-{}", digest.get(..8)?);
+    let item = vec![
+        (ctext("id"), ctext(&iid)),
+        (ctext("type"), ctext("proposal")),
+        (ctext("kind"), ctext("agent-task")),
+        (
+            ctext("text"),
+            Canon::Str(format!(
+                "Plan {tid}: {} (added by agent: {why_full})",
+                short(title)
+            )),
+        ),
+        (
+            ctext("why"),
+            Canon::Str(format!("an agent added it: {why_full}")),
+        ),
+        (
+            ctext("data"),
+            Canon::Map(vec![
+                (ctext("task"), ctext(tid)),
+                (ctext("title"), Canon::Str(short(title))),
+                (ctext("source"), ctext("agent")),
+                (ctext("why"), Canon::Str(why_full.clone())),
+            ]),
+        ),
+    ];
+    Some((iid, item))
+}
+
 /// `work task TITLE ...` (`cmd_work_task`) when the caller is not the
 /// owner (stdin is not a terminal, no `CAREERBREW_TEST_OWNER=1`): an agent
 /// proposal (`priorities.add` with `source="agent"`, then
@@ -1723,7 +1857,6 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if std::fs::symlink_metadata(&tasks_path).is_ok_and(|m| !m.is_file()) {
         return None;
     }
-    let mut tasks = task_list(&store, &tasks_path)?;
     let why = why.trim_matches(' ');
     if why.is_empty() {
         make_dirs(root, &["work"])?;
@@ -1741,7 +1874,23 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let settings = work::read_map_yaml(&store, &root.join("settings.yaml"))?;
     let added_at = careerbrew_career::when::iso_seconds(&work::clock(&settings)?.at);
-    let tid = format!("t{:03}", tasks.len() + 1);
+    let inbox = root.join("day/inbox.json");
+    let lock = root.join("day/inbox.lock");
+    if !plain_or_absent(&lock) {
+        return None;
+    }
+    inbox_items(&store, &inbox)?;
+    // Inbox decisions also take the inbox lock first, then the task lock.
+    let _inbox_lock = careerbrew_vault::lock::acquire_exact(&lock).ok()?;
+    let _task_lock = careerbrew_projects::priorities::lock_tasks(root).ok()?;
+    let mut tasks = task_list(&store, &tasks_path)?;
+    let tid =
+        careerbrew_projects::priorities::next_id(tasks.iter().filter_map(|task| match work::get(
+            task, "id",
+        ) {
+            Some(Canon::Str(id)) => Some(id.as_str()),
+            _ => None,
+        }))?;
     let why: String = why.chars().take(300).collect();
     let link_list: Vec<Canon> = links
         .iter()
@@ -1775,54 +1924,10 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ctext("tasks"),
         Canon::List(tasks.into_iter().map(Canon::Map).collect()),
     )]))?;
-    // `inbox._agent_task_item(t)`: `_full` is one line, at most 500 chars.
-    let short = |text: &str| -> String { one_line(text).chars().take(500).collect() };
-    let why_full = short(&why);
-    let why_full = if why_full.is_empty() {
-        "no reason given".to_owned()
-    } else {
-        why_full
-    };
-    let digest = careerbrew_vault::helpers::digest(&[ctext("agent-task"), ctext(&tid)]).ok()?;
-    let iid = format!("agent-task-{}", digest.get(..8)?);
-    let item = vec![
-        (ctext("id"), ctext(&iid)),
-        (ctext("type"), ctext("proposal")),
-        (ctext("kind"), ctext("agent-task")),
-        (
-            ctext("text"),
-            Canon::Str(format!(
-                "Plan {tid}: {} (added by agent: {why_full})",
-                short(title)
-            )),
-        ),
-        (
-            ctext("why"),
-            Canon::Str(format!("an agent added it: {why_full}")),
-        ),
-        (
-            ctext("data"),
-            Canon::Map(vec![
-                (ctext("task"), ctext(&tid)),
-                (ctext("title"), Canon::Str(short(title))),
-                (ctext("source"), ctext("agent")),
-                (ctext("why"), Canon::Str(why_full.clone())),
-            ]),
-        ),
-    ];
-    let inbox = root.join("day/inbox.json");
-    let lock = root.join("day/inbox.lock");
-    if !plain_or_absent(&lock) {
-        return None;
-    }
-    inbox_items(&store, &inbox)?;
+    let (iid, item) = agent_task_item(&tid, title, &why)?;
     let web_links = links.iter().filter(|l| l.2).count();
-    make_dirs(root, &["work"])?;
-    make_dirs(root, &["day"])?;
-    // The inbox is read and checked again under its lock before the task
-    // is saved, so a changed inbox Python could not read refuses with no
-    // write but the lock file (which Python makes too).
-    let status = careerbrew_vault::lock::with_exact_lock(&lock, || -> Option<&'static str> {
+    // Never retry in Python after writing the task, even if the inbox write fails.
+    let result = (|| -> Option<&'static str> {
         let (_, stored) = inbox_items(&store, &inbox)?;
         let created = careerbrew_career::when::iso_seconds(&work::clock(&settings)?.at);
         let (items, status) = offer(&stored, &item, &iid, created)?;
@@ -1847,8 +1952,13 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             store.write_text(&inbox, &body).ok()?;
         }
         Some(status)
-    })
-    .ok()??;
+    })();
+    let Some(status) = result else {
+        return done_code(
+            "error: could not save the task and inbox (breaks US-70)\n".into(),
+            1,
+        );
+    };
     emit(
         ctx,
         "day.inbox.suggest",
@@ -1920,4 +2030,101 @@ fn work_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     };
     cli_error(ctx, "work.promo", "laddererror", &message)
+}
+
+fn feed_pending(ctx: &Ctx) -> Option<Outcome> {
+    make_dirs(&ctx.root, &["work", "feed"])?;
+    let rows = vault_context()?
+        .store()
+        .read_jsonl(&ctx.root.join("work/feed/events.jsonl"), false)
+        .ok()?;
+    let mut pending = Vec::new();
+    for row in &rows {
+        if super::rust14::get(row, "agent_analysis").is_none() {
+            pending.push((cstr(row, "at")?, cstr(row, "id")?, row));
+        }
+    }
+    if hidden(ctx) {
+        return done(format!("{} pending event(s)\n", pending.len()));
+    }
+    pending.sort_by_key(|&(at, id, _)| (at, id));
+    let mut text = String::from("[");
+    for (i, (_, _, row)) in pending.iter().enumerate() {
+        if i != 0 {
+            text.push_str(", ");
+        }
+        text.push('{');
+        for key in ["id", "at", "source", "title"] {
+            if key != "id" {
+                text.push_str(", ");
+            }
+            crate::render::py_string(key, &mut text);
+            text.push_str(": ");
+            crate::render::py_string(cstr(row, key)?, &mut text);
+        }
+        text.push('}');
+    }
+    text.push_str("]\n");
+    done(text)
+}
+
+fn feed_analyze(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let id = args.text("id")?;
+    let mut review = careerbrew_vault::json_yaml::json_read(args.text("json")?).ok()?;
+    if !matches!(&review, Canon::Map(fields) if fields.len() == 3)
+        || !matches!(
+            super::rust14::get(&review, "needs_user"),
+            Some(Canon::Bool(_))
+        )
+    {
+        return None;
+    }
+    for (key, limit) in [("summary", 500), ("project", 120)] {
+        let value = cstr(&review, key)?;
+        let trimmed =
+            value.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c));
+        if value.chars().count() > limit || (key == "summary" && trimmed.is_empty()) {
+            return None;
+        }
+        let clean = ctext(trimmed);
+        let Canon::Map(fields) = &mut review else {
+            return None;
+        };
+        set_key(fields, key, clean);
+    }
+    let vault = vault_context()?;
+    let store = vault.store();
+    let path = ctx.root.join("work/feed/events.jsonl");
+    let lock_path = path.with_file_name(".lock");
+    if !plain_or_absent(&path) || !plain_or_absent(&lock_path) {
+        return None;
+    }
+    make_dirs(&ctx.root, &["work", "feed"])?;
+    careerbrew_vault::lock::with_exact_lock(&lock_path, || {
+        let mut rows = store.read_jsonl(&path, false).ok()?;
+        for row in &mut rows {
+            if cstr(row, "id")? != id {
+                continue;
+            }
+            // JSON object order does not affect equality in Python. Rewriting
+            // an identical review would also rotate the ciphertext.
+            let old = super::rust14::get(row, "agent_analysis");
+            let same = matches!(old, Some(Canon::Map(fields)) if fields.len() == 3)
+                && ["summary", "project", "needs_user"].iter().all(|key| {
+                    old.and_then(|v| super::rust14::get(v, key)) == super::rust14::get(&review, key)
+                });
+            if !same {
+                let Canon::Map(fields) = row else {
+                    return None;
+                };
+                set_key(fields, "agent_analysis", review);
+                if store.write_jsonl(&path, &rows).is_err() {
+                    return cli_error(ctx, "work.feed", "oserror", "cannot write feed analysis");
+                }
+            }
+            return done("analysis stored\n".into());
+        }
+        cli_error(ctx, "work.feed", "feederror", "unknown feed event")
+    })
+    .ok()?
 }

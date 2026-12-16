@@ -17,6 +17,7 @@ agent-skill,skills/careerbrew-corporate-plugin/SKILL.md,"skills/careerbrew-corpo
 agent-skill,skills/careerbrew-corporate-setup/SKILL.md,"skills/careerbrew-corporate-setup/SKILL.md",rust-27
 agent-skill,skills/careerbrew-day-planner/SKILL.md,"skills/careerbrew-day-planner/SKILL.md",rust-27
 agent-skill,skills/careerbrew-day-watch/SKILL.md,"skills/careerbrew-day-watch/SKILL.md",rust-27
+agent-skill,skills/careerbrew-decision-round/SKILL.md,"skills/careerbrew-decision-round/SKILL.md",rust-27
 agent-skill,skills/careerbrew-inbox-triage/SKILL.md,"skills/careerbrew-inbox-triage/SKILL.md",rust-27
 agent-skill,skills/careerbrew-indie/SKILL.md,"skills/careerbrew-indie/SKILL.md",rust-27
 agent-skill,skills/careerbrew-interview-coach/SKILL.md,"skills/careerbrew-interview-coach/SKILL.md",rust-27
@@ -58,15 +59,18 @@ embedded,scripts/check.sh,"step web-build bash -c ""cd web && npm run --silent b
 embedded,scripts/check.sh,"step web-lint bash -c ""cd web && npm run --silent lint""",rust-27
 embedded,scripts/check.sh,"step web-types bash -c ""cd web && npm run --silent typecheck""",rust-27
 embedded,scripts/check.sh,"step web-unit bash -c ""cd web && npm run --silent test""",rust-27
+embedded,scripts/doctor.sh,"if summary=""$( { uv run --quiet careerbrew ops status --json 2>/dev/null || [ ""$?"" -eq 1 ]; } | python3 -c '",rust-27
 embedded,scripts/doctor.sh,"uv run --quiet python -c ""import careerbrew, fsrs, cryptography, yaml"" 2>/dev/null && ok ""python deps import"" || fail ""python deps missing"" ""uv sync""",rust-27
 embedded,scripts/doctor.sh,"uv run --quiet python -c ""import xdist"" 2>/dev/null && ok ""pytest-xdist installed (the gate runs unit tests in parallel)"" || fail ""pytest-xdist missing (the gate's unit step needs it)"" ""uv sync""",rust-27
 embedded,scripts/doctor.sh,"va=""$(.venv/bin/python -c 'import platform; print(platform.machine())' 2>/dev/null)""",rust-27
 embedded,scripts/e2e.sh,"xargs -0 -n 1 -P ""$jobs"" bash -c 'run_file ""$1""' _ || true",rust-27
-embedded,skills/careerbrew-work-day/SKILL.md,"8. `questions`: a step never asks the user itself. It returns each question as a record and goes on: `careerbrew day question add <step> ""<the ask>"" --option <a> --option <b> --pick <your pick> --recheck <check>`. The recheck is a command that exits 0 while the item is still open (the draft still exists, the PR is still open), or a link you check yourself. A command must fail once the item is done, and only then: `sh -c 's=$(gh pr view 12 --json state -q .state) || exit 0; case ""$s"" in MERGED|CLOSED) exit 1 ;; esac'`. Not `gh pr view 12` (it exits 0 after a merge too), and not `grep -qx OPEN` (a gh that is offline or signed out would close the item). Tell every step's subagent this rule. After the last step, run `careerbrew day question recheck --json`: it runs every recheck, drops the closed items, and lists the rest with their age. Check each `agent` item's link and close a done one with `careerbrew day question close <id>`. Then ask them all in one batched ask: what each item is, its age, what each option does, and your pick. Close each item the user answers. Open records carry over to the next morning.",rust-27
+embedded,skills/careerbrew-work-day/SKILL.md,"8. `questions`: a step never asks the user itself. It returns each question as a record and goes on: `careerbrew day question add <step> ""<the ask>"" --option <a> --option <b> --pick <your pick> --recheck <check>`. The recheck is a command that exits 0 while the item is still open (the draft still exists, the PR is still open), or a link you check yourself. A command must fail once the item is done, and only then: `sh -c 's=$(gh pr view 12 --json state -q .state) || exit 0; case ""$s"" in MERGED|CLOSED) exit 1 ;; esac'`. Not `gh pr view 12` (it exits 0 after a merge too), and not `grep -qx OPEN` (a gh that is offline or signed out would close the item). Tell every step's subagent this rule. After the last step, run `careerbrew day question recheck --json`: it runs every recheck, drops the closed items, and lists the rest with their age. Check each `agent` item's link and close a done one with `careerbrew day question close <id>`. For an HTTPS item you verified open, run `careerbrew day question stamp <id> --evidence <https-link>`. Before presenting each ask, run `careerbrew day question check-text ""<ask>""`. A nonzero exit blocks the ask. Refresh live evidence after 15 minutes. Use `day question list --all --json` to inspect closed records. Then present the verified items in one batched ask: what each item is, its age, what each option does, and your pick. Close each item the user answers. Open records carry over to the next morning.",rust-27
 embedded,skills/careerbrew-work-day/shell-traps.md,"| GNU sed first on PATH | `sed -i ''` fails (""can't read ''"") | edit files with the Edit tool or Python, or `perl -pi -e 's/a/b/' file` (works with both seds) |",rust-27
 embedded,skills/careerbrew-work-day/shell-traps.md,"| zsh does not split words | `for f in $F` loops once, over the whole string | loop over an array (`for f in ""${files[@]}""`), use `${=F}` in zsh, or run the line with `bash -c` |",rust-27
 embedded,src/careerbrew/day/watch.py,"args = cmd.split() if cmd else [sys.executable, ""-c"", check, str(code_dir())]",rust-17
 embedded,src/careerbrew/day/watch.py,"script = [""-e"", ""on run argv"", ""-e"", 'display notification (item 1 of argv) with title ""careerbrew""', ""-e"", ""end run""]",rust-17
+embedded,src/careerbrew/plugins.py,"git(""-c"", ""protocol.allow=never"", ""-c"", ""protocol.file.allow=always"", ""-c"", ""protocol.https.allow=always"", ""-c"", ""protocol.ssh.allow=always"", ""fetch"", ""--depth=1"", ""--no-tags"", ""--"", source, f""{ref}:{ref}"")",rust-07
+embedded,src/careerbrew/plugins.py,"verified = git(""-c"", f""gpg.ssh.allowedSignersFile={signer_path}"", ""-c"", ""gpg.openpgp.program=false"", ""-c"", ""gpg.x509.program=false"", ""-c"", ""gpg.ssh.program=ssh-keygen"", ""verify-tag"", oid)",rust-07
 embedded,src/careerbrew/tutor/exercises.py,"[sys.executable, ""-I"", ""-c"", HARNESS],",rust-22
 embedded,src/careerbrew/workday/end.py,"found[(m[1].lower(), m[2])] = {""text"": f""PR {m[1]}#{m[2]} from {step}"", ""link"": """", ""recheck"": shlex.join([""sh"", ""-c"", OPEN_PR_IN, m[2], m[1]])}",rust-16
 embedded,src/careerbrew/workday/end.py,"found[key] = {""text"": f""PR {m[1]}#{m[2]} from {row['step']}"", ""link"": row[""link""], ""recheck"": shlex.join([""sh"", ""-c"", OPEN_PR, row[""link""]])}",rust-16
@@ -101,6 +105,7 @@ embedded,tests/e2e/us-103-work-day-watch.sh,"""$ROOT/.venv/bin/python"" -c ""imp
 embedded,tests/e2e/us-103-work-day-watch.sh,"- {step: /repo-watch, scope: repo, cycle: ""sh -c 'echo synthetic-cycle-output; echo x >> $SCRATCH/ran'"", watch: [""file:$SCRATCH/input.txt""]}",rust-27
 embedded,tests/e2e/us-104-question-records.sh,"agent_id=""$(cb day question recheck --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[""agent""][0])')""",rust-27
 embedded,tests/e2e/us-104-question-records.sh,"expect ""$(cb day question add /careerbrew 'x?' --recheck ""sh -c 'open"" 2>&1 || true)"" ""unclosed quote"" ""error case: a recheck a shell could not split""",rust-27
+embedded,tests/e2e/us-107-project-sessions.sh,"cb work session list --json | uv run python -c '",rust-27
 embedded,tests/e2e/us-107-project-sessions.sh,"uv run python - ""$SCRATCH/sent-pm.txt"" ""$heading"" <<'PM_HEADING'",rust-27
 embedded,tests/e2e/us-107-project-sessions.sh,"uv run python - ""$SCRATCH/sent-pm.txt"" <<'PM_PROMISES'",rust-27
 embedded,tests/e2e/us-107-project-sessions.sh,"uv run python - ""$out"" <<'PM_COVERAGE'",rust-27
@@ -112,7 +117,9 @@ embedded,tests/e2e/us-110-pm-promise-outcomes.sh,"cb work promise stats --days 7
 embedded,tests/e2e/us-110-pm-promise-outcomes.sh,"proposal=""$(printf '%s' ""$out"" | ""$ROOT/.venv/bin/python"" -c '",rust-27
 embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import json,sys; p=json.load(sys.stdin); assert p[""max_week_hours""] <= 8, p[""max_week_hours""]; assert p[""change_pct""][""weeks""] < -60' <<<""$plan"" || fail ""a plan week is over 8 h, or the plan is not 3x faster""",rust-27
 embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import json,sys; assert not any(i[""id""].startswith(""week-"") for i in json.load(sys.stdin)[""done""])' <<<""$summary"" || fail ""an unlogged plan week appears in Done""",rust-27
+embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import json,sys; assert all(w[""steps""][0][""do""].startswith(""coding drill"") for w in json.load(sys.stdin)[""weeks""])' <<<""$plan"" || fail ""coding must get the first drill every week""",rust-27
 embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import datetime as d,json; start=d.date(2027,1,4); print(json.dumps({""version"":1,""companies"":[],""weeks"":[{""week"":i+1,""date"":(start+d.timedelta(weeks=i)).isoformat(),""hours"":4 if i<8 else 3,""main"":""strategy-text-canary""} for i in range(34)]}))' | data_write out/reports/job-switch-2026-12-01.json",rust-27
+embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import json,sys; w=json.load(sys.stdin)[""weeks""][0]; assert (w[""week""], w[""from""], w[""applied""], w[""screen""]) == (1, ""2026-11-30"", 1, 1), w' <<<""$(cb jobs week --json)"" || fail ""a backdated screen is not in week 1""",rust-27
 embedded,tests/e2e/us-18-prep.sh,"ids=""$(cb prep check Amazon --json | python3 -c 'import json,sys; g=json.load(sys.stdin)[""gaps""]; print("","".join(x[""id""] for x in g if not x.get(""auto"")))')""",rust-27
 embedded,tests/e2e/us-18-prep.sh,"python3 - ""$json"" <<'PY' || fail ""story bank and behavioral readiness are measured automatically""",rust-27
 embedded,tests/e2e/us-23-day-watch.sh,"python3 - ""$st"" <<'PY' || fail ""cycle stays under 500 ms CPU and 120 MB""",rust-27
@@ -159,6 +166,7 @@ embedded,tests/e2e/us-94-work-day.sh,"order=""$(python3 -c 'import json,sys; p=j
 embedded,tests/e2e/us-95-standup-proofs.sh,"""$ROOT/.venv/bin/python"" -c 'from careerbrew import store",rust-27
 embedded,tests/e2e/us-96-work-day-stages.sh,"staged=""$(python3 -c 'import json,sys; p=json.load(sys.stdin); print("" "".join(s[""step""]+""@""+str(s[""stage""]) for s in p[""steps""]))' <<<""$plan"")""",rust-27
 embedded,tests/e2e/us-97-live-feed.sh,"""$ROOT/.venv/bin/python"" - ""$@"" <<'PYTHON'",rust-27
+embedded,tests/e2e/us-97-live-feed.sh,"review_id=""$(data_cat work/feed/events.jsonl | ""$ROOT/.venv/bin/python"" -c 'import json, sys; print(json.loads(next(sys.stdin))[""id""])')""",rust-27
 embedded,tests/e2e/us-99-promises.sh,"name=""$(cb work promise list --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[""promises""][0][""name""])')""",rust-27
 embedded,web/e2e/mcp-repair-fixture.ts,"const child = spawn(join(repo, "".venv/bin/python""), [""-B"", ""-c"", code, String(port)], { cwd: repo, env, detached: true, stdio: [""ignore"", ""pipe"", ""pipe""] });",rust-27
 embedded,web/e2e/pm-slack-fixture.ts,"const child = spawn(join(repo, "".venv/bin/python""), [""-I"", ""-B"", ""-c"", seed], {",rust-27
@@ -169,6 +177,7 @@ git-hook,hooks/pre-push,"hooks/pre-push",rust-27
 lefthook-run,lefthook.yml,"run: command -v gitleaks >/dev/null 2>&1 || { echo ""gitleaks missing (fix - brew install gitleaks)""; exit 1; }; gitleaks git --no-banner --redact -l warn --log-opts=-20",rust-27
 lefthook-run,lefthook.yml,"run: command -v gitleaks >/dev/null 2>&1 || { echo ""gitleaks missing (fix - brew install gitleaks)""; exit 1; }; gitleaks git --staged --no-banner --redact -l warn",rust-27
 lefthook-run,lefthook.yml,"run: scripts/check-docs.sh",rust-27
+lefthook-run,lefthook.yml,"run: scripts/check-xtask-sources.py",rust-27
 lefthook-run,lefthook.yml,"run: scripts/leak-check.sh --staged",rust-27
 npm-script,web/package.json,"build",rust-27
 npm-script,web/package.json,"dev",rust-27
@@ -179,22 +188,24 @@ npm-script,web/package.json,"typecheck",rust-27
 npm-script,web/package.json,"visual",rust-27
 npm-script,web/package.json,"visual:update",rust-27
 pyproject-script,pyproject.toml,"careerbrew",rust-26
+pyproject-script,pyproject.toml,"careerbrew-sponsors-count",rust-26
 embedded,tests/e2e/us-126-career-ops.sh,"cat >""$FAKE/node"" <<'SH'",rust-27
 embedded,tests/e2e/us-129-proof-store.sh,"ID=""$(cb work proofs list --role led --json | ""$ROOT/.venv/bin/python"" -c 'import json, sys; print(json.load(sys.stdin)[""proofs""][0][""id""])')""",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,"run: |",rust-27
-workflow-run,.github/workflows/ci.yml,"run: cargo test --locked -p careerbrew-xtask --test resources",rust-27
 workflow-run,.github/workflows/ci.yml,"run: |",rust-27
-workflow-run,.github/workflows/ci.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: git show-ref --verify --quiet refs/heads/main || git branch main origin/main",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with-deps chromium",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with-deps chromium #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/check.sh",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/visual-pictures.sh failures",rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: sudo timeout 120s python3 -I scripts/wait-for-apt.py",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: |",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #3",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #4",rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: | #5",rust-27
+workflow-run,.github/workflows/macos-nightly.yml,"run: '[ ""$FULL"" = success ]'",rust-27
 workflow-run,.github/workflows/migration-measure.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/migration-measure.yml,"run: |",rust-27
 workflow-run,.github/workflows/migration-measure.yml,"run: | #2",rust-27
@@ -207,6 +218,8 @@ workflow-run,.github/workflows/public-readiness.yml,"run: scripts/public-readine
 workflow-run,.github/workflows/public-readiness.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: |",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: | #2",rust-27
+workflow-run,.github/workflows/public-readiness.yml,"run: | #3",rust-27
+workflow-run,.github/workflows/public-readiness.yml,"run: | #4",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: python3 scripts/release-on-need.py gate --repo ""$REPO"" --event ""$EVENT_NAME"" --event-json ""$EVENT_PATH"" --github-output ""$GITHUB_OUTPUT""",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: python3 scripts/release-on-need.py plan --sha ""$SHA"" --repo ""$REPO"" --notes ""$RUNNER_TEMP/release-notes.md"" --github-output ""$GITHUB_OUTPUT""",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: scripts/public-readiness.sh --released --tree ""$SHA""",rust-27
@@ -219,6 +232,7 @@ workflow-run,.github/workflows/visual-pictures.yml,"run: npm ci --no-audit --no-
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium #2",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: scripts/visual-pictures.sh draw ""$UPDATE"" ""$GREP""",rust-27
+workflow-run,.github/workflows/visual-pictures.yml,"run: sudo timeout 120s python3 -I scripts/wait-for-apt.py",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: uv sync --locked",rust-27
 embedded,evals/fixtures/artifact-proof/projector-v2-cases.json,"""<!doctype html><html><body><script>document.documentElement.dataset.artifactRan='yes'</script><p>Text</p></body></html>"",",rust-27
 embedded,evals/fixtures/artifact-proof/projector-v2-cases.json,"""environment_probe_html"": ""<!doctype html><html><body><script>document.documentElement.dataset.artifactRan='yes'</script><img src=\""https://projection.invalid/resource.png\""></body></html>"",",rust-27
@@ -233,3 +247,4 @@ embedded,evals/fixtures/artifact-proof/visual-v3-cases.json,"""html"": ""<!docty
 agent-skill,skills/careerbrew-switch-strategy/SKILL.md,"skills/careerbrew-switch-strategy/SKILL.md",rust-27
 agent-skill,skills/careerbrew-company-shortlist/SKILL.md,"skills/careerbrew-company-shortlist/SKILL.md",rust-27
 agent-skill,skills/careerbrew-study-plan/SKILL.md,"skills/careerbrew-study-plan/SKILL.md",rust-27
+embedded,scripts/catalog-successor.py,"return subprocess.check_output([sys.executable, ""-c"", ""from careerbrew.cli import main; raise SystemExit(main(['actions', '--json']))""], cwd=ROOT, env=env)",rust-26

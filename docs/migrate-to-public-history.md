@@ -64,6 +64,7 @@ Run them in the checkout (`careerbrew where` prints its folder).
 - It saves every branch, tag and stash in one bundle file under `~/.local/state/careerbrew-cutover/`.
 - It moves each old branch to `refs/pre-public/<name>` and each old tag to `refs/pre-public-tags/<name>` in the same clone. `git push` and `git push --tags` do not send those. A branch that merged both histories counts as old.
 - It keeps your stashes, and a copy of each one under `refs/pre-public-stash/`.
+- For a branch on public history, it checks the roots of all reflog entries in one Git walk. If the public commit is their only root, the branch needs no recovery.
 - It saves an old branch tip that only the reflog still holds. This happens when a scheduled job or an agent ran `git pull --rebase` and moved `main` onto the public history before the script ran. It saves the newest such tip as `refs/pre-public/<branch>` (or `refs/pre-public/<branch>-reflog` when that name is taken). If both names are blocked, it saves the tip at `refs/pre-public-reflog/<stamp>/<branch>`. It puts it in the bundle, and prints `recovered old <branch> tip from the reflog`.
 - It puts `main` on the public history and sets its upstream. A local `main` that is already on the public history stays as it is.
 - A second run finishes a move that stopped half way.
@@ -84,3 +85,20 @@ Run them in the checkout (`careerbrew where` prints its folder).
   ```bash
   git diff refs/pre-public/main...refs/pre-public/<branch> | git apply --3way
   ```
+
+### Native push context verification (#303)
+
+- **Hypothesis**: Rust can validate bounded push records, reject unrelated history and scan the same commit ranges without disclosing remote data. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test push_context` on temporary Git repos comparing status, diagnostics and recorded privacy and secret checks for malformed records, new branches, deletions, wrong roots, scanner failures and updates.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/verify-push-context.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
+The candidate `verify-push-context` binary reads the hook's framed input on
+standard input. It checks every local tip against the public root before
+calling the existing privacy scan and checking each pushed range with
+gitleaks. A shallow checkout still fails. The hook still runs the Python
+verifier during migration.

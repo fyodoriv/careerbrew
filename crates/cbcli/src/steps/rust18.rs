@@ -13,7 +13,7 @@
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
-use careerbrew_career::{evidence, ladder_grade, promo, py, when};
+use careerbrew_career::{evidence, ladder_grade, promo, py, standup, when};
 use careerbrew_vault::canon::Canon;
 use std::io::Write;
 use std::path::Path;
@@ -921,13 +921,8 @@ fn emit_counts(ctx: &Ctx, event: &str, texts: &[(&str, &str)], counts: &[(&str, 
 
 // ---------- work standup ----------
 //
-// `work standup` (issue #110) in the cases where Python's report holds no
-// action of yours: no `--rows`, `--talk`, `--extra` or `--proof` input, no
-// agent notes file, and no evidence or work-feed event inside the standup
-// window. Then every saved row is hidden and the page is the empty report.
-// Any other case (an action in the window, a time this reader cannot read
-// as `datetime.fromisoformat` does, a setting of another shape, a terminal)
-// goes to Python, before anything is written.
+// Build reports for non-terminal callers. Inputs outside the JSON subset and
+// cases that could display business text stay with Python.
 
 /// `standup.CSS`, byte for byte.
 const STANDUP_CSS: &str = r#"
@@ -957,9 +952,6 @@ footer { margin-top: 32px; font-size: 0.85rem; }
 const STANDUP_HIDDEN: &str =
     "titles hidden: stdout is not a terminal and no plugin policy allows agents to read business data";
 
-/// Conversations and calendar entries are not actions (`FEED_SKIP_KINDS`).
-const FEED_SKIP_KINDS: [&str; 5] = ["dm", "mention", "message", "mail", "meeting"];
-
 /// The standup settings `standup.window` reads, in the forms served here.
 struct StandupCfg {
     days: Vec<i64>,
@@ -968,14 +960,13 @@ struct StandupCfg {
     minutes: i64,
     mode: &'static str,
     tz: String,
+    proof_minutes: i64,
+    me: Vec<String>,
 }
 
 /// The window `standup.window` returns, as the report prints it.
 struct StandupWindow {
-    start_naive: StandupNaive,
-    end_naive: StandupNaive,
-    start_ts: i64,
-    end_ts: i64,
+    range: standup::Window,
     end_day: String,
     since: String,
     until: String,
@@ -983,63 +974,11 @@ struct StandupWindow {
     tz_name: String,
 }
 
-/// A wall time as `(seconds of the naive time read as UTC)`: Python
-/// compares two datetimes that share one `tzinfo` by their wall times.
-type StandupNaive = i64;
-
-/// The saved rows `standup.load_rows` reads: None when none were passed.
-struct StandupRows {
-    count: usize,
-    saved_at: String,
-}
-
 /// Text that is printable ASCII only, so every Python string operation on
 /// it (`split`, `strip`, `\d`, `json.dumps`, `yaml.safe_load`) agrees with
 /// the byte operations here.
 fn printable(text: &str) -> bool {
     text.bytes().all(|b| (0x20..0x7f).contains(&b))
-}
-
-/// Python truthiness of a stored value; None for a float (refused).
-fn standup_truthy(value: Option<&Canon>) -> Option<bool> {
-    Some(match value {
-        None | Some(Canon::Null) => false,
-        Some(Canon::Bool(b)) => *b,
-        Some(Canon::Int(n)) => n.to_string() != "0",
-        Some(Canon::Float(_)) => return None,
-        Some(Canon::Str(s) | Canon::Date(s) | Canon::DateTime(s)) => !s.is_empty(),
-        Some(Canon::List(items)) => !items.is_empty(),
-        Some(Canon::Map(pairs)) => !pairs.is_empty(),
-    })
-}
-
-/// A map's value for `key`, or None (refuse) when the map holds a key that
-/// is not a string or holds `key` twice (`json.loads` keeps the last one).
-fn standup_get<'a>(pairs: &'a [(Canon, Canon)], key: &str) -> Option<Option<&'a Canon>> {
-    let mut found = None;
-    for (k, v) in pairs {
-        let Canon::Str(name) = k else {
-            return None;
-        };
-        if name == key {
-            if found.is_some() {
-                return None;
-            }
-            found = Some(v);
-        }
-    }
-    Some(found)
-}
-
-/// Every string in `value` is printable ASCII and no number is a float.
-fn plain_canon(value: &Canon) -> bool {
-    match value {
-        Canon::Null | Canon::Bool(_) | Canon::Int(_) => true,
-        Canon::Float(_) | Canon::Date(_) | Canon::DateTime(_) => false,
-        Canon::Str(s) => printable(s),
-        Canon::List(items) => items.iter().all(plain_canon),
-        Canon::Map(pairs) => pairs.iter().all(|(k, v)| plain_canon(k) && plain_canon(v)),
-    }
 }
 
 /// True when `pathlib.Path` prints `path` unchanged.
@@ -1102,20 +1041,17 @@ fn standup_cfg(ctx: &Ctx) -> Option<StandupCfg> {
             _ => return None,
         }
     };
-    // Read on every build: `int(...)` and the `standup_me` and
-    // `project_priority` loops must not raise.
-    if let Some(value) = settings.get("standup_proof_minutes") {
-        if value.is_boolean() || value.as_i64().is_none() {
-            return None;
-        }
-    }
-    for key in ["standup_me", "project_priority"] {
-        let value = settings.get(key);
-        if careerbrew_career::truthy(value)
-            && !value.is_some_and(|v| v.is_array() || v.is_string() || v.is_object())
-        {
-            return None;
-        }
+    let proof_minutes = match settings.get("standup_proof_minutes") {
+        None => 60,
+        Some(v) => v.as_i64()?,
+    };
+    let me = if falsy("standup_me") {
+        vec![]
+    } else {
+        strings(settings.get("standup_me"))?
+    };
+    if !falsy("project_priority") {
+        strings(settings.get("project_priority"))?;
     }
     let tz = if falsy("standup_tz") {
         zone_name(ctx)?
@@ -1136,6 +1072,8 @@ fn standup_cfg(ctx: &Ctx) -> Option<StandupCfg> {
         minutes,
         mode,
         tz,
+        proof_minutes,
+        me,
     })
 }
 
@@ -1169,10 +1107,12 @@ fn standup_window(ctx: &Ctx, cfg: &StandupCfg) -> Option<StandupWindow> {
                 }
                 let label = "%a %b %d, %H:%M";
                 return Some(StandupWindow {
-                    start_naive: start_wall,
-                    end_naive: end_wall,
-                    start_ts: start.timestamp(),
-                    end_ts: end.timestamp(),
+                    range: standup::Window {
+                        start,
+                        end,
+                        zone: tz,
+                        minutes: cfg.proof_minutes,
+                    },
                     end_day: end.date_naive().to_string(),
                     since: when::strftime(&start, label),
                     until: when::strftime(&end, label),
@@ -1186,38 +1126,9 @@ fn standup_window(ctx: &Ctx, cfg: &StandupCfg) -> Option<StandupWindow> {
     None
 }
 
-/// Some(()) when `standup.parse_at(value)` is None or a time outside the
-/// window for sure; None (refuse) for a time inside it, within a second of
-/// its end (the clock here has whole seconds), or a form this reader does
-/// not read as `datetime.fromisoformat` does.
-fn standup_outside(value: Option<&Canon>, w: &StandupWindow) -> Option<()> {
-    let text = match value {
-        Some(Canon::Str(text)) => text,
-        other if !standup_truthy(other)? => return Some(()),
-        _ => return None,
-    };
-    if !printable(text) {
-        return None;
-    }
-    let text = text.trim_matches(' ').replace('Z', "+00:00");
-    if text.is_empty() {
-        return Some(());
-    }
-    let (naive, offset) = when::parse(&text).ok()?;
-    let (at, start, end) = match offset {
-        Some(offset) => (when::fixed(naive, offset).timestamp(), w.start_ts, w.end_ts),
-        None => (naive.and_utc().timestamp(), w.start_naive, w.end_naive),
-    };
-    if at < start || at > end + 1 {
-        Some(())
-    } else {
-        None
-    }
-}
-
 /// The rows of a JSONL store file, or None when a line break, a read or a
 /// row could read another way in Python.
-fn standup_jsonl(path: &Path) -> Option<Vec<Canon>> {
+fn standup_jsonl(path: &Path) -> Option<Vec<Value>> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let text = store
@@ -1239,170 +1150,14 @@ fn standup_jsonl(path: &Path) -> Option<Vec<Canon>> {
     }) {
         return None;
     }
-    store.read_jsonl(path, true).ok()
-}
-
-/// No evidence item and no own feed event inside the window (what
-/// `standup.copies` returns is empty), or None.
-fn standup_no_copies(ctx: &Ctx, w: &StandupWindow) -> Option<()> {
-    let feed = standup_jsonl(&ctx.root.join("work/feed/events.jsonl"))?;
-    for row in &feed {
-        let Canon::Map(pairs) = row else {
-            return None;
-        };
-        // `feed.personal_ids()` reads ids and aliases of personal events.
-        if standup_truthy(standup_get(pairs, "personal")?)? {
-            return None;
-        }
-    }
-    for row in standup_jsonl(&ctx.root.join("work/evidence.jsonl"))? {
-        let Canon::Map(pairs) = &row else {
-            return None;
-        };
-        if standup_truthy(standup_get(pairs, "personal")?)? {
-            continue;
-        }
-        if matches!(
-            standup_get(pairs, "id")?,
-            Some(Canon::List(_) | Canon::Map(_))
-        ) {
-            return None; // `in set()` raises on an unhashable id
-        }
-        standup_outside(standup_get(pairs, "at")?, w)?;
-    }
-    for row in &feed {
-        let Canon::Map(pairs) = row else {
-            return None;
-        };
-        if !matches!(standup_get(pairs, "actor")?, Some(Canon::Str(a)) if a == "me") {
-            continue;
-        }
-        match standup_get(pairs, "kind")? {
-            Some(Canon::List(_) | Canon::Map(_)) => return None,
-            Some(Canon::Str(kind)) if FEED_SKIP_KINDS.contains(&kind.as_str()) => continue,
-            _ => {}
-        }
-        standup_outside(standup_get(pairs, "at")?, w)?;
-    }
-    Some(())
-}
-
-/// `" ".join(x.split())[:limit]` for printable ASCII.
-fn fold_ascii(text: &str, limit: usize) -> String {
-    let folded = text
-        .split(' ')
-        .filter(|p| !p.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
-    folded.chars().take(limit).collect()
-}
-
-/// `standup._words`: the folded words, or None when Python raises.
-fn standup_words(value: Option<&Canon>) -> Option<Vec<String>> {
-    let items: Vec<&str> = match value {
-        None | Some(Canon::Null) => return Some(Vec::new()),
-        Some(Canon::Str(s)) => vec![s],
-        Some(Canon::List(items)) => items
-            .iter()
-            .map(|x| match x {
-                Canon::Str(s) => Some(s.as_str()),
-                _ => None,
-            })
-            .collect::<Option<_>>()?,
-        Some(_) => return None,
-    };
     Some(
-        items
-            .into_iter()
-            .filter(|x| !x.trim_matches(' ').is_empty())
-            .map(|x| fold_ascii(x, 120))
+        store
+            .read_jsonl(path, true)
+            .ok()?
+            .iter()
+            .map(careerbrew_setup::value::from_canon)
             .collect(),
     )
-}
-
-/// `^[A-Za-z][A-Za-z0-9]+` then (for a key) `-\d+`, on ASCII text.
-fn standup_prefix(text: &str) -> bool {
-    let b = text.as_bytes();
-    b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1..].iter().all(u8::is_ascii_alphanumeric)
-}
-
-fn standup_key(text: &str) -> bool {
-    let Some((prefix, number)) = text.rsplit_once('-') else {
-        return false;
-    };
-    standup_prefix(prefix) && !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
-}
-
-/// `standup._row` raises nothing for this row.
-fn standup_row_ok(row: &Canon) -> Option<()> {
-    let Canon::Map(pairs) = row else {
-        return None;
-    };
-    let Some(Canon::Str(title)) = standup_get(pairs, "title")? else {
-        return None;
-    };
-    if !title.bytes().any(|b| b.is_ascii_alphanumeric()) {
-        return None;
-    }
-    if !matches!(standup_get(pairs, "mine")?, None | Some(Canon::Bool(_))) {
-        return None;
-    }
-    let mut keys = standup_words(standup_get(pairs, "keys")?)?;
-    keys.extend(standup_words(standup_get(pairs, "key")?)?);
-    if !keys.iter().all(|k| standup_key(k)) {
-        return None;
-    }
-    for key in ["repos", "repo", "aliases"] {
-        standup_words(standup_get(pairs, key)?)?;
-    }
-    Some(())
-}
-
-/// Outcome of reading `work/standup.json` as `standup.load_rows` does:
-/// Some(None) when it gives `{}`, Some(Some(rows)) for saved rows, and None
-/// when Python could raise or read it another way.
-fn standup_rows(ctx: &Ctx) -> Option<Option<StandupRows>> {
-    let path = ctx.root.join("work/standup.json");
-    if std::fs::symlink_metadata(&path).is_err() {
-        return Some(None);
-    }
-    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let data = context.store().read_json(&path, Canon::Null, true).ok()?;
-    if !plain_canon(&data) {
-        return None;
-    }
-    let Canon::Map(pairs) = &data else {
-        return Some(None);
-    };
-    let Some(Canon::List(rows)) = standup_get(pairs, "rows")? else {
-        // Python checks the key once more: a dict whose "rows" is not a
-        // list reads as no rows.
-        return Some(None);
-    };
-    if rows.len() > 300 {
-        return None;
-    }
-    let groups = standup_get(pairs, "groups")?;
-    if standup_truthy(groups)? {
-        return None; // groups are not served
-    }
-    for prefix in standup_words(standup_get(pairs, "ticket_projects")?)? {
-        if !standup_prefix(&prefix) {
-            return None;
-        }
-    }
-    for row in rows {
-        standup_row_ok(row)?;
-    }
-    let saved_at = match standup_get(pairs, "saved_at")? {
-        Some(Canon::Str(text)) => text.clone(),
-        other if !standup_truthy(other)? => String::new(),
-        _ => return None,
-    };
-    Some(Some(StandupRows {
-        count: rows.len(),
-        saved_at,
-    }))
 }
 
 /// `standup.updated(saved_at, w)`, for a saved time with an offset.
@@ -1480,29 +1235,81 @@ fn work_standup(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn standup_report(args: &Parsed, ctx: &Ctx) -> Option<(String, i32)> {
-    // Inputs, and a terminal (titles may show), go to Python. (A `-` value
-    // never reaches here: the shared parser sends it to Python.)
-    let inputs = ["rows", "talk", "extra", "proof"]
-        .iter()
-        .any(|k| given(args, k).is_some());
-    if inputs || ctx.terminal() {
+    if ctx.terminal() {
         return None;
     }
+    let mut inputs = serde_json::json!({});
+    for key in ["rows", "talk", "extra", "proof"] {
+        if let Some(name) = given(args, key) {
+            if name.starts_with('~') || !Path::new(name).is_file() {
+                return None;
+            }
+            let text = std::fs::read_to_string(name).ok()?;
+            let data: Value = serde_json::from_str(&text).ok()?;
+            // The reference loader is YAML, even on a JSON file.
+            if careerbrew_setup::value::yaml_read(&text).ok()? != data {
+                return None;
+            }
+            inputs[key] = data;
+        }
+    }
+    let save_notes = ["talk", "extra", "proof"]
+        .iter()
+        .any(|key| inputs.get(*key).is_some());
     let root = ctx.root.to_str()?;
     if !plain_root(root) {
         return None;
     }
     let cfg = standup_cfg(ctx)?;
     let w = standup_window(ctx, &cfg)?;
-    let rows = standup_rows(ctx)?;
-    if std::fs::symlink_metadata(ctx.root.join("work/standup-notes.json")).is_ok() {
+    let stamp = when::iso_seconds(&py_now(ctx)?);
+    let rows_path = ctx.root.join("work/standup.json");
+    let saved = match inputs.get("rows") {
+        Some(data) => standup::parse_rows(data, &stamp)?,
+        None => careerbrew_career::read_json(&rows_path, Value::Null).ok()?,
+    };
+    let rows = saved["rows"].as_array();
+    if !saved.is_null() && rows.is_none() {
         return None;
     }
-    standup_no_copies(ctx, &w)?;
-    let updated = match &rows {
-        Some(saved) => standup_updated(&saved.saved_at, &w, &cfg)?,
-        None => String::new(),
+    let updated = standup_updated(
+        match saved.get("saved_at") {
+            None | Some(Value::Null) => "",
+            Some(v) => v.as_str()?,
+        },
+        &w,
+        &cfg,
+    )?;
+    let notes_path = ctx.root.join("work/standup-notes.json");
+    let current = careerbrew_career::read_json(&notes_path, Value::Null).ok()?;
+    let notes = if save_notes {
+        standup::parse_notes(&w.range, &saved, &current, &inputs, &stamp)?
+    } else {
+        current
     };
+    if save_notes || std::fs::symlink_metadata(&notes_path).is_ok() {
+        // Python owns deletion of expired notes. Do not bypass that write.
+        if notes["window"] != when::iso(&w.range.start)
+            || (!careerbrew_career::truthy(notes.get("talk"))
+                && !careerbrew_career::truthy(notes.get("extra"))
+                && !notes["proof"].is_object())
+            || (!notes["talk"].is_null() && !notes["talk"].is_object())
+            || (!notes["proof"].is_null() && !notes["proof"].is_object())
+        {
+            return None;
+        }
+    }
+    let report = standup::build(
+        &w.range,
+        standup::Inputs {
+            saved: &saved,
+            notes: &notes,
+            evidence: &standup_jsonl(&ctx.root.join("work/evidence.jsonl"))?,
+            feed: &standup_jsonl(&ctx.root.join("work/feed/events.jsonl"))?,
+            ranked: &careerbrew_projects::project_priority::entries(&ctx.root).ok()?,
+            me: &cfg.me,
+        },
+    )?;
     for dir in ["work", "work/feed", "out"] {
         standup_dir_ok(&ctx.root.join(dir))?;
     }
@@ -1514,9 +1321,20 @@ fn standup_report(args: &Parsed, ctx: &Ctx) -> Option<(String, i32)> {
     }
     let page_text = page.to_str()?.to_owned();
 
-    let hidden = rows.as_ref().map_or(0, |r| r.count);
-    let has_rows = hidden > 0;
-    let cleared = rows.as_ref().is_some_and(|r| r.count == 0);
+    let standup::Report {
+        sections,
+        actions,
+        on_rows,
+        shown,
+        yours,
+        hidden,
+        gated,
+        failed,
+        groups,
+    } = report;
+    let has_rows = rows.is_some_and(|r| !r.is_empty());
+    let cleared = rows.is_some_and(Vec::is_empty) || (gated && shown == 0 && !failed.is_empty());
+    let passed = if gated { shown } else { 0 };
 
     let mut html: Vec<String> = vec![
         "<!doctype html>".to_owned(),
@@ -1527,11 +1345,12 @@ fn standup_report(args: &Parsed, ctx: &Ctx) -> Option<(String, i32)> {
         ),
         "<h1>Standup</h1>".to_owned(),
         format!(
-            "<p class=\"window\">Compares against the {} standup: since {} until {} ({}) \u{b7} 0 actions of yours{}</p>",
+            "<p class=\"window\">Compares against the {} standup: since {} until {} ({}) \u{b7} {actions} action{} of yours{}</p>",
             html_escape(&w.compares),
             html_escape(&w.since),
             html_escape(&w.until),
             html_escape(&w.tz_name),
+            if actions==1{""}else{"s"},
             if updated.is_empty() {
                 String::new()
             } else {
@@ -1544,6 +1363,7 @@ fn standup_report(args: &Parsed, ctx: &Ctx) -> Option<(String, i32)> {
     } else if !has_rows {
         html.push("<p class=\"note\">No rows to report on yet: a plugin or an agent passes them with <code>careerbrew work standup --rows &lt;file.json|-&gt;</code>.</p>".to_owned());
     }
+    html.extend(sections);
     if hidden > 0 {
         html.push(format!(
             "<p class=\"note\">{hidden} row{} with no update hidden.</p>",
@@ -1553,10 +1373,32 @@ fn standup_report(args: &Parsed, ctx: &Ctx) -> Option<(String, i32)> {
     html.push("<footer>Made by careerbrew from your local evidence and work feed. It holds business data: keep it on this machine, and delete it when you are done.</footer></main></body></html>".to_owned());
     let html = html.join("\n") + "\n";
 
-    let mut out = format!(
+    let mut out = String::new();
+    let mut note_fields = vec![];
+    if save_notes {
+        let talk = notes["talk"].as_object()?.len();
+        let extra = notes["extra"].as_array()?.len();
+        let checks = notes["proof"].as_object().map_or(0, |p| p.len());
+        let plural = |n: usize| if n == 1 { "" } else { "s" };
+        let proofs = if gated {
+            format!(", {checks} proof check{}", plural(checks))
+        } else {
+            String::new()
+        };
+        out.push_str(&format!("agent notes: {talk} talking point{}, {extra} extra action{}{proofs} (kept until the next standup)\n",plural(talk),plural(extra)));
+        note_fields = vec![
+            ("event", "\"work.standup.notes\"".into()),
+            ("status", "\"ok\"".into()),
+            ("talk", talk.to_string()),
+            ("extra", extra.to_string()),
+            ("gated", gated.to_string()),
+            ("proofs", checks.to_string()),
+        ];
+    }
+    out.push_str(&format!(
         "standup since {} ({}), until {}; compares against the {} standup (standup_window {})\n",
         w.since, w.tz_name, w.until, w.compares, cfg.mode
-    );
+    ));
     let tail = |sep: &str, close: &str| {
         if updated.is_empty() {
             String::new()
@@ -1566,9 +1408,16 @@ fn standup_report(args: &Parsed, ctx: &Ctx) -> Option<(String, i32)> {
     };
     if has_rows {
         out.push_str(&format!(
-            "rows: 0 shown (0 yours, 0 matched by your work), {hidden} with no update hidden{}\n",
+            "rows: {shown} shown ({yours} yours, {} matched by your work), {hidden} with no update hidden{}\n",
+            shown-yours,
             tail(", ", "")
         ));
+    }
+    if gated {
+        out.push_str(&format!("proof check: {passed} passed, {} failed (failed rows stay off the page; standup_proof_minutes {})\n",failed.len(),cfg.proof_minutes));
+        for message in &failed {
+            out.push_str(message);
+        }
     }
     if cleared {
         out.push_str(&format!(
@@ -1578,7 +1427,11 @@ fn standup_report(args: &Parsed, ctx: &Ctx) -> Option<(String, i32)> {
     } else if !has_rows {
         out.push_str("no rows to report on yet: a plugin or an agent passes them with careerbrew work standup --rows <file.json|-> (title, status, owner, keys; see docs/plugins.md)\n");
     }
-    out.push_str("your actions: 0 (0 on rows)\n");
+    out.push_str(&format!("your actions: {actions} ({on_rows} on rows"));
+    for (label, n) in groups {
+        out.push_str(&format!(", {n} in {label}"));
+    }
+    out.push_str(")\n");
     out.push_str(&format!(
         "page: {page_text} (or the Standup view in the web app)\n"
     ));
@@ -1587,23 +1440,49 @@ fn standup_report(args: &Parsed, ctx: &Ctx) -> Option<(String, i32)> {
         out.push('\n');
     }
 
-    // Every check has passed: the writes Python makes, in its order.
+    let mut row_fields = vec![];
+    if inputs.get("rows").is_some() {
+        row_fields = vec![
+            ("event", "\"work.standup.rows\"".into()),
+            ("status", "\"ok\"".into()),
+            ("rows", rows?.len().to_string()),
+            ("groups", saved["groups"].as_array()?.len().to_string()),
+        ];
+    }
+    for path in [&rows_path, &notes_path] {
+        if std::fs::symlink_metadata(path).is_ok_and(|m| !m.is_file()) {
+            return None;
+        }
+    }
     for dir in ["work", "work/feed", "out"] {
         std::fs::create_dir_all(ctx.root.join(dir)).ok()?;
     }
-    std::fs::write(&page, html).ok()?;
-    // The `work.standup` row of a report with no action and no proof.
+    // After a successful save, never restart the transaction in Python.
+    for (path, value, fields) in [
+        (&rows_path, &saved, row_fields),
+        (&notes_path, &notes, note_fields),
+    ] {
+        if !fields.is_empty() {
+            if careerbrew_career::write_json(path, value).is_err() {
+                return Some(("error: could not save standup data\n".into(), 1));
+            }
+            standup_emit(ctx, fields);
+        }
+    }
+    if std::fs::write(&page, html).is_err() {
+        return Some(("error: could not write standup page\n".into(), 1));
+    }
     standup_emit(
         ctx,
         vec![
-            ("actions", "0".to_owned()),
+            ("actions", actions.to_string()),
             ("event", "\"work.standup\"".to_owned()),
-            ("failed", "0".to_owned()),
-            ("gated", "false".to_owned()),
+            ("failed", failed.len().to_string()),
+            ("gated", gated.to_string()),
             ("hidden", hidden.to_string()),
-            ("on_rows", "0".to_owned()),
-            ("passed", "0".to_owned()),
-            ("rows", "0".to_owned()),
+            ("on_rows", on_rows.to_string()),
+            ("passed", passed.to_string()),
+            ("rows", shown.to_string()),
             ("status", "\"ok\"".to_owned()),
         ],
     );
@@ -1739,6 +1618,20 @@ fn day_log(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         out.push('\n');
         out
+    } else if args.text("date").is_none() {
+        let (mut line, saved) = super::rust28c::log_today(ctx)?;
+        if !saved {
+            return Some(Outcome {
+                stdout: "error: could not save today's log (breaks US-59)\n".into(),
+                stderr: String::new(),
+                code: 1,
+                emit_event: true,
+            });
+        }
+        if args.flag("show") {
+            line.push_str("log text hidden: stdout is not a terminal and no plugin policy allows agents to read business data (open it in the web app)\n");
+        }
+        line
     } else {
         let date = args.text("date")?;
         iso_day(date)?;
@@ -1757,8 +1650,10 @@ fn day_log(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             String::new()
         }
     };
-    // The last refusal is above: `paths.sub` makes the folder from here on.
-    std::fs::create_dir_all(&dir).ok()?;
+    // A new log already created the folder. Never refuse after saving it.
+    if args.flag("list") || args.text("date").is_some() {
+        std::fs::create_dir_all(&dir).ok()?;
+    }
     let quote = |text: &str| {
         let mut out = String::new();
         crate::render::py_string(text, &mut out);

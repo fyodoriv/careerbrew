@@ -12,8 +12,11 @@
 //! Wave 6 adds `work session ask` for a new question: the session errors
 //! (no open session, a session from an earlier day), the record's
 //! `ValueError`s, and a first save of a question id in a plain-text data
-//! folder. Every other case (an id already saved, a command recheck, a
-//! quiet project) stays with Python.
+//! folder. Issue #289 adds an id already saved in a carried day: an open
+//! record updates in place and keeps its first `createdAt`, a closed one of
+//! today with the same text stays closed, and a closed one of an earlier day
+//! opens again today. A command recheck, a quiet project and a day with two
+//! records of one id stay with Python.
 //!
 //! Wave 8 adds `day check`, `day update` and `day question add` over the
 //! `careerbrew_workday` and `careerbrew_workexec` components. Each one needs
@@ -47,6 +50,8 @@ use std::time::Instant;
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust15.rs`.
 pub const COMMANDS: &[&str] = &[
+    "day.active",
+    "work.session.pr-state",
     "work.session.handoff",
     "work.session.open",
     "work.session.ask",
@@ -72,6 +77,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     match name {
+        "day.active" => day_active(args, ctx),
+        "work.session.pr-state" => session_pr_state(args, ctx),
         "work.session.handoff" => handoff(args, ctx, started),
         "work.session.open" => session_open(args, ctx),
         "work.session.ask" => session_ask(args, ctx, started),
@@ -86,6 +93,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `MAX_TEXT` in `day/handoff.py`.
+const MISSING_RECHECK: &str =
+    "supply --recheck so the ask can be checked before it reaches the owner";
 const MAX_TEXT: usize = 200;
 
 /// Characters Python's `str.split()` treats as whitespace and Rust's
@@ -117,7 +126,7 @@ fn plain_day(day: &str) -> bool {
 
 /// One saved session as Python's `_load` accepts it and the crate reads it
 /// the same way.
-fn session_ok(session: &Canon) -> bool {
+pub(super) fn session_ok(session: &Canon) -> bool {
     if !matches!(session, Canon::Map(_))
         || ["id", "project", "day", "started", "ended"]
             .iter()
@@ -134,7 +143,7 @@ fn session_ok(session: &Canon) -> bool {
 
 /// One saved claim as Python's `_load` accepts it; an aware `until`, so
 /// `_prune` compares it the same way.
-fn claim_ok(claim: &Canon) -> bool {
+pub(super) fn claim_ok(claim: &Canon) -> bool {
     matches!(claim, Canon::Map(_))
         && ["resource", "session", "until"]
             .iter()
@@ -181,6 +190,9 @@ fn day_file_ok(root: &Path, day: &str) -> bool {
 }
 
 fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
+    if args.text("actual_model").is_some() || args.text("actual_effort").is_some() {
+        return None;
+    }
     let root = &ctx.root;
     let target = args.text("id")?;
     let raw = args.text("text")?;
@@ -540,6 +552,32 @@ fn plain_repr(text: &str) -> Option<String> {
     (printable(text) && !text.contains('\'') && !text.contains('\\')).then(|| format!("'{text}'"))
 }
 
+/// Leave reference matching, Unicode folding, and strong word overlap to Python.
+/// Two plain ASCII asks with fewer than three shared words cannot overlap strongly.
+fn clearly_distinct(q: &Canon, text: &str, recheck: &str) -> bool {
+    let Some(old) = string(q, "text") else {
+        return false;
+    };
+    let plain = |line: &str| {
+        line.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b' ' || b == b'?')
+    };
+    if !plain(old) || !plain(text) || old.eq_ignore_ascii_case(text) {
+        return false;
+    }
+    if !recheck.is_empty() && string(q, "recheck").is_some_and(|v| !v.is_empty()) {
+        return false;
+    }
+    let words = |line: &str| {
+        line.to_ascii_lowercase()
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(str::to_owned)
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    words(old).intersection(&words(text)).count() < 3
+}
+
 /// `work session ask`: `sessions.ask` under `projects.locked()`, then
 /// `questions.add` for a question id no carried day holds yet.
 fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
@@ -588,12 +626,19 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             return Some(cli_error(ctx, "work.session", "valueerror", &message));
         }
     };
-    // `check_recheck`: only an empty recheck, the sign-in probe, or a link
-    // with no space in it; a command (shlex) or a PR recheck stays with Python.
+    if recheck.is_empty() {
+        let _lock = lock_beside(root, "work", "projects.yaml")?;
+        return Some(cli_error(
+            ctx,
+            "work.session",
+            "valueerror",
+            MISSING_RECHECK,
+        ));
+    }
+    // Only a link can be saved without a live probe.
+    // Python owns command, sign-in and PR probes.
     let kind = careerbrew_workday::questions::kind(recheck);
-    if !(recheck.is_empty()
-        || (matches!(kind.as_str(), "url" | "signin") && !recheck.chars().any(char::is_whitespace)))
-    {
+    if kind != "url" || recheck.chars().any(char::is_whitespace) {
         return None;
     }
     // A sealed write differs on every run.
@@ -605,8 +650,10 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let qid = careerbrew_workday::questions::qid(&step, &text);
     // `save` -> `_find`: a record with this id in a carried day takes
     // another branch; it stays with Python.
+    // `save_ask` matches under `projects.locked()` and takes the day lock
+    // only in `save`, so a repeated ask leaves no day lock file behind.
+    let _projects = lock_beside(root, "work", "projects.yaml")?;
     let base = day_number(&today)?;
-    let mut data = Canon::Map(Vec::new());
     for n in 0..=CARRY_DAYS {
         let d = day_text(base - n)?;
         let rel = format!("day/work-{d}.json");
@@ -618,13 +665,21 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             Some(Canon::List(items)) => &items[..],
             _ => &[][..],
         };
-        if saved.iter().any(|q| string(q, "id") == Some(qid.as_str())) {
+        if saved
+            .iter()
+            .any(|q| string(q, "id") == Some(qid.as_str()) || !clearly_distinct(q, &text, recheck))
+        {
             return None;
         }
-        if n == 0 {
-            data = file;
-        }
     }
+    let name = format!("work-{today}.json");
+    let _day = lock_beside(root, "day", &name)?;
+    let rel = format!("day/{name}");
+    let data = if root.join(&rel).exists() {
+        read_json(root, &rel)?
+    } else {
+        Canon::Map(Vec::new())
+    };
     let Canon::Map(mut pairs) = data else {
         return None;
     };
@@ -675,9 +730,6 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let mut body = String::new();
     dump_sorted(&Canon::Map(pairs), 0, &mut body);
     let options_count = Canon::Int((opts.len() as u64).into());
-    let _projects = lock_beside(root, "work", "projects.yaml")?;
-    let name = format!("work-{today}.json");
-    let _day = lock_beside(root, "day", &name)?;
     context
         .store()
         .write_text(&root.join("day").join(&name), &body)
@@ -760,6 +812,9 @@ fn plan_file_ok(rel: &str) -> bool {
             | "settings.yaml"
             | ".settings.yaml.lock"
             | "work/feed/.lock"
+            // `questions.save_ask` serializes asks under `projects.locked()`;
+            // the plan never reads this lock file.
+            | "work/.projects.yaml.lock"
             | "day/work-history.json"
             | "day/.work-history.json.lock"
     ) {
@@ -1591,8 +1646,28 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Err(error) if error.class == "ValueError" => return fail(error.message),
         Err(_) => return None,
     }
+    if kind == "none" {
+        return fail(MISSING_RECHECK.to_owned());
+    }
     let day = careerbrew_workday::today();
     plan_locks(root, &plan)?;
+    let _projects = lock_beside(root, "work", "projects.yaml")?;
+    let base = day_number(&day.to_string())?;
+    for n in 0..=CARRY_DAYS {
+        let d = day_text(base - n)?;
+        let rel = format!("day/work-{d}.json");
+        if root.join(&rel).exists() {
+            let file = read_json(root, &rel)?;
+            if let Some(Canon::List(saved)) = get(&file, "questions") {
+                if saved
+                    .iter()
+                    .any(|q| !clearly_distinct(q, &one_line(raw), recheck))
+                {
+                    return None;
+                }
+            }
+        }
+    }
     let q = careerbrew_workday::questions::add(
         root,
         &step,
@@ -1939,4 +2014,63 @@ fn day_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ),
         0,
     ))
+}
+
+fn session_pr_state(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_sessions::sessions;
+    let target = args.text("id")?;
+    let state = args.text("state")?;
+    find(&ask_sessions(&ctx.root)?, target)?;
+    // Resolve again under the session lock. A reused id can also name an
+    // ended session, so match the exact row returned by find.
+    let changed = sessions::changing(&ctx.root, |data| {
+        let missing = || careerbrew_sessions::error("SessionError", "no open session");
+        let selected = sessions::find(data, target, true)
+            .ok_or_else(missing)?
+            .clone();
+        let row = data["sessions"]
+            .as_array_mut()
+            .and_then(|rows| rows.iter_mut().rev().find(|r| **r == selected))
+            .and_then(Value::as_object_mut)
+            .ok_or_else(missing)?;
+        if state == "none" {
+            row.remove("pr_state");
+        } else {
+            row.insert("pr_state".into(), Value::from(state));
+        }
+        Ok(())
+    });
+    if changed.is_err() {
+        return Some(cli_error(
+            ctx,
+            "work.session",
+            "sessionerror",
+            "could not record session PR state",
+        ));
+    }
+    Some(out(format!("session PR state recorded: {state}\n"), 0))
+}
+
+fn day_active(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let hours = args.int("window_hours")?;
+    if hours < 1 || ctx.team_defaults_present() {
+        return None;
+    }
+    pin_clock(&ctx.root)?;
+    let now = careerbrew_teacher::now_local(&ctx.root);
+    let day = now.date_naive();
+    let data = read_json(&ctx.root, &format!("day/work-{day}.json"))?;
+    let mut active = false;
+    if get(&data, "end").is_none() {
+        if let Some(at) = get(&data, "start").and_then(|s| string(s, "at")) {
+            // Leave other ISO forms to datetime.fromisoformat.
+            iso(at)??;
+            let start = chrono::DateTime::parse_from_rfc3339(at).ok()?;
+            let elapsed = now.signed_duration_since(start);
+            active = start.date_naive() == day
+                && elapsed >= chrono::Duration::zero()
+                && elapsed.num_hours() < hours;
+        }
+    }
+    Some(out(String::new(), i32::from(!active)))
 }

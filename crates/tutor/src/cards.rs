@@ -115,6 +115,25 @@ pub fn add(
 }
 
 pub fn all_cards(root: &Path, public_dir: &Path) -> Result<BTreeMap<String, Value>> {
+    load_cards(root, public_dir, |_| {})
+}
+
+/// Python dict iteration keeps the first position and the last value of each id.
+/// The review queue still uses sorted ids from `all_cards`.
+pub fn ordered_cards(root: &Path, public_dir: &Path) -> Result<Vec<Value>> {
+    let mut order = Vec::new();
+    let mut cards = load_cards(root, public_dir, |id| order.push(id.to_owned()))?;
+    Ok(order
+        .into_iter()
+        .filter_map(|id| cards.remove(&id))
+        .collect())
+}
+
+fn load_cards(
+    root: &Path,
+    public_dir: &Path,
+    mut first: impl FnMut(&str),
+) -> Result<BTreeMap<String, Value>> {
     let folder = root.join("tutor/decks");
     let mut files = std::fs::read_dir(&folder)
         .ok()
@@ -138,6 +157,9 @@ pub fn all_cards(root: &Path, public_dir: &Path) -> Result<BTreeMap<String, Valu
         {
             let id = text(field(&card, "id"));
             card["deck"] = json!(path.file_stem().unwrap_or_default().to_string_lossy());
+            if !out.contains_key(&id) {
+                first(&id);
+            }
             out.insert(id, card);
         }
     }
@@ -150,6 +172,9 @@ pub fn all_cards(root: &Path, public_dir: &Path) -> Result<BTreeMap<String, Valu
         matches.push(crate::public::qhash(&text(field(&card, "question"))));
         if matches.iter().all(|hash| !mine.contains(hash)) {
             let id = text(field(&card, "id"));
+            if !out.contains_key(&id) {
+                first(&id);
+            }
             out.insert(
                 id,
                 json!({
@@ -202,18 +227,51 @@ pub fn reviews(root: &Path) -> Result<Vec<Value>> {
     read_jsonl(root, reviews_path())
 }
 
+/// Python `int(text)` for a str: surrounding whitespace, one sign, and
+/// ASCII digits with single `_` between them.
+fn python_int_text(text: &str) -> Option<i64> {
+    let trimmed = text.trim_matches(|c: char| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c));
+    let (negative, digits) = match trimmed.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, trimmed.strip_prefix('+').unwrap_or(trimmed)),
+    };
+    let valid = !digits.is_empty()
+        && !digits.starts_with('_')
+        && !digits.ends_with('_')
+        && !digits.contains("__")
+        && digits.chars().all(|c| c.is_ascii_digit() || c == '_');
+    if !valid {
+        return None;
+    }
+    let number = digits.replace('_', "").parse::<i64>().ok()?;
+    Some(if negative { -number } else { number })
+}
+
+/// `max(0, int(settings.get("cards_new_per_day", 20)))`, and 20 when
+/// `int()` raises `TypeError` or `ValueError`. Like Python, a float is
+/// truncated, a bool counts as 0 or 1, and a string may carry spaces.
 fn new_per_day(root: &Path) -> Result<i64> {
     let settings = read_yaml(root, "settings.yaml", json!({}))?;
-    let value = field(&settings, "cards_new_per_day");
-    let parsed = value
-        .and_then(Value::as_i64)
-        .or_else(|| {
-            value
-                .and_then(Value::as_str)
-                .and_then(|text| text.parse().ok())
-        })
-        .unwrap_or(DEFAULT_NEW_PER_DAY);
-    Ok(parsed.max(0))
+    let parsed = match field(&settings, "cards_new_per_day") {
+        None => Some(DEFAULT_NEW_PER_DAY),
+        Some(Value::Bool(flag)) => Some(i64::from(*flag)),
+        Some(Value::Number(number)) => match number.as_i64() {
+            Some(whole) => Some(whole),
+            None => match number.as_f64() {
+                Some(float) if float.is_infinite() => {
+                    return Err(TutorError::new(
+                        "OverflowError",
+                        "cannot convert float infinity to integer",
+                    ))
+                }
+                Some(float) if float.is_finite() => Some(float.trunc() as i64),
+                _ => None,
+            },
+        },
+        Some(Value::String(text)) => python_int_text(text),
+        Some(_) => None,
+    };
+    Ok(parsed.unwrap_or(DEFAULT_NEW_PER_DAY).max(0))
 }
 
 fn interleave(rows: &[Value]) -> Vec<Value> {
@@ -350,7 +408,7 @@ pub fn review(
         .ok_or_else(|| TutorError::new("KeyError", format!("unknown card {id}")))?;
     if suspended(root)?.contains(id) {
         return Err(TutorError::value(format!(
-            "card {id} is suspended as a leech"
+            "card {id} is suspended as a leech; rewrite it, then `careerbrew cards unsuspend {id}`"
         )));
     }
     let mut states = states(root)?;
@@ -368,7 +426,7 @@ pub fn review(
             Some(&initial)
         }
     };
-    let next = fsrs::next_state(old, rating_number, at)?;
+    let next = fsrs::fuzz(fsrs::next_state(old, rating_number, at)?, at)?;
     states.insert(id.to_owned(), next);
     write_json(root, state_path(), &fsrs::states_json(&states))?;
     let old_reviews = reviews(root)?;
@@ -482,7 +540,8 @@ pub fn stats(root: &Path, public_dir: &Path, at: DateTime<FixedOffset>) -> Resul
     let states = states(root)?;
     let suspended = suspended(root)?;
     let reviews = reviews(root)?;
-    let since = stamp_at(at - Duration::days(30));
+    // `isoformat()` keeps microseconds, so the bounds do too.
+    let since = crate::stamp_state(at - Duration::days(30));
     let recent = reviews
         .iter()
         .filter(|row| {
@@ -490,7 +549,7 @@ pub fn stats(root: &Path, public_dir: &Path, at: DateTime<FixedOffset>) -> Resul
         })
         .cloned()
         .collect::<Vec<_>>();
-    let week_since = stamp_at(at - Duration::days(7));
+    let week_since = crate::stamp_state(at - Duration::days(7));
     let week = recent
         .iter()
         .filter(|row| {

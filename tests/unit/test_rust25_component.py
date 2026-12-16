@@ -294,6 +294,8 @@ ACT_EVENTS = {
         {"event": "teach.feedback", "status": "written"},
         {"event": "web.act", "route": "teach.feedback", "status": "ok"},
     ],
+    "explanations-flag-ok": [{"event": "web.act", "route": "explanations.flag", "status": "ok"}],
+    "explanations-flag-unknown": [{"event": "web.act", "route": "explanations.flag", "status": "refused"}],
 }
 
 
@@ -469,6 +471,12 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
             ("report-page-latest", "reports.page"),
             ("overview-fresh", "overview"),
             ("daylog-day-kept", "daylog.day"),
+            ("mistakes-empty", "mistakes"),
+            ("goals-empty", "goals"),
+            ("exercises-catalog", "exercises"),
+            ("library-list", "library"),
+            ("library-page-public", "library.page"),
+            ("cards-public", "cards"),
             ("priority-empty", "priority"),
             ("promises-empty", "promises"),
             ("checklist-empty", "checklist"),
@@ -518,6 +526,66 @@ def test_day_views_answer_and_lock_like_python_with_no_python_at_all(candidate: 
     assert body["daylog-day-bad"] == body["daylog-day-bad-date"] == {"error": "use a date like 2026-10-20"}
 
 
+# rust-29e: the tutor views and the explanation flag the native front answers itself (crates/web/src/tutor_views.rs).
+TUTOR_CASES = {
+    "mistakes-empty": 200,
+    "mistakes-stored": 200,
+    "goals-empty": 200,
+    "goals-stored": 200,
+    "goals-undated-custom": 200,
+    "goals-legacy-promotion": 200,
+    "goals-interview-no-company": 200,
+    "exercises-catalog": 200,
+    "library-list": 200,
+    "library-page-public": 200,
+    "library-page-private": 200,
+    "library-page-notion": 200,
+    "library-page-missing": 404,
+    "teach-improvements-empty": 200,
+    "teach-improvements-stored": 200,
+    "cards-public": 200,
+    "cards-stored": 200,
+    "explanations-flag-ok": 200,
+    "explanations-flag-private-no-note": 200,
+    "explanations-flag-unknown": 404,
+}
+
+
+def test_tutor_views_answer_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """rust-29e: each tutor view and the explanation flag answer and write like Python, with no Python on hand."""
+    assert set(TUTOR_CASES) <= NATIVE
+    env = synthetic_env(tmp_path)
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    for case, status in TUTOR_CASES.items():
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["status"] == status, case
+    body = {case: json.loads(actual[case])["body"] for case in TUTOR_CASES}
+    assert body["mistakes-empty"] == {"total": 0, "repeat_rate": None, "top": [], "recent": []}
+    assert body["mistakes-stored"]["top"] == [["two pointers: off-by-one", 3], ["trees: null-check", 1]]
+    assert body["mistakes-stored"]["repeat_rate"] == 0.5
+    goals = body["goals-stored"]
+    assert (goals["upcoming"]["id"], goals["days_left"], goals["focus"]["patterns"], goals["focus"]["card_topics"]) == ("learn-graphs", 11, ["graphs"], ["caching"])
+    assert body["goals-legacy-promotion"]["days_left"] == 0
+    assert body["goals-interview-no-company"]["focus"]["why"] == "the interview loop"
+    rows = {row["id"]: row for row in body["exercises-catalog"]["exercises"]}
+    kept = ("attempts", "solved", "best", "best_seconds", "synced")
+    assert {k: rows["contains-duplicate"][k] for k in kept} == {"attempts": 3, "solved": True, "best": 1.0, "best_seconds": 200, "synced": True}
+    assert rows["valid-anagram"]["synced"] is True and rows["valid-anagram"]["attempts"] == 0
+    assert body["library-page-notion"]["markdown"] == "# Synthetic notes\n\nA made-up page.\n"
+    assert body["library-page-missing"] == {"error": "no such library page"}
+    signals = [row["signal"] for row in body["teach-improvements-stored"]["improvements"]]
+    assert signals == ["slow-step", "stuck-exercise", "repeat-mistake", "skipped", "low-confirm", "card-leech", "written", "written"]
+    stats = body["cards-stored"]["stats"]
+    assert (stats["reviewed_today"], stats["streak_days"], stats["suspended"], stats["new_per_day"]) == (1, 2, ["mine-ccc"], 3)
+    assert [row["mode"] for row in body["cards-stored"]["queue"]] == ["review", "new", "new"]
+    assert body["explanations-flag-ok"]["flag"] == {"note": "the example is wrong", "at": "2026-11-20T10:00:00+00:00"}
+    flags = json.loads(json.loads(actual["explanations-flag-ok"])["files"]["tutor/explanation-flags.json"])
+    assert set(flags) == {"kb-older", "kb-b34d21ae5816"}
+    assert body["explanations-flag-private-no-note"]["flag"]["note"] == "unclear or wrong"
+    assert body["explanations-flag-unknown"] == {"error": "unknown explanation no-such-card"}
+
+
 def test_the_native_view_routes_are_the_python_view_routes() -> None:
     """rust-28i: `server::VIEW_ROUTES` (which views write `web.view`) is `telemetry.VIEW_ROUTES`."""
     from careerbrew import telemetry
@@ -527,3 +595,94 @@ def test_the_native_view_routes_are_the_python_view_routes() -> None:
     names = [part.strip().strip('"') for part in block.split(",") if part.strip()]
     assert len(names) == len(set(names))
     assert set(names) == set(telemetry.VIEW_ROUTES)
+
+
+# rust-25 (#301): request lines Python's `parse_request` refuses or reads oddly, and
+# `/api/session/open` bodies `json.loads(bytes)` reads or refuses.
+SIGN_IN_VIEWS = {
+    "session-open-no-body": "today",
+    "session-open-nan-view": "nan",
+    "session-open-infinity-view": "inf",
+    "session-open-overflow-view": "inf",
+    "session-open-escaped-view": "week",
+    "session-open-last-view-wins": "month",
+    "session-open-array": "today",
+    "session-open-utf8-bom": "week",
+    "session-open-surrogate-bytes": "today",
+    "session-open-utf16": "week",
+}
+SIGN_IN_ERRORS = {
+    "session-open-not-json": "Expecting value: line 1 column 1 (char 0)",
+    "session-open-trailing-comma": "Expecting property name enclosed in double quotes: line 1 column 17 (char 16)",
+    "session-open-extra-data": "Extra data: line 3 column 2 (char 18)",
+    "session-open-bad-escape": "Invalid \\escape: line 1 column 12 (char 11)",
+    "session-open-short-unicode-escape": "Invalid \\uXXXX escape: line 1 column 18 (char 17)",
+    "session-open-control-char": "Invalid control character at: line 1 column 13 (char 12)",
+    "session-open-unterminated": "Unterminated string starting at: line 1 column 10 (char 9)",
+    "session-open-bad-utf8": "'utf-8' codec can't decode byte 0xff in position 0: invalid start byte",
+    "session-open-cut-utf8": "'utf-8' codec can't decode bytes in position 2-4: unexpected end of data",
+    "session-open-utf16-odd": "'utf-16-le' codec can't decode byte 0x78 in position 32: truncated data",
+    "session-open-utf32-out-of-range": "'utf-32-le' codec can't decode bytes in position 4-7: code point not in range(0x110000)",
+}
+LINE_PAGES = {
+    "line-one-word": "Message: Bad request syntax ('GARBAGE').",
+    "line-bad-version": "Message: Bad request version ('FOO/1.0').",
+    "line-short-version": "Message: Bad request version ('HTTP/1').",
+    "line-version-letters": "Message: Bad request version ('HTTP/1.x').",
+    "line-version-latin1": "Message: Bad request version ('HTTP/1.é').",
+    "line-version-control": "Message: Bad request version ('\\x01').",
+    "line-version-html": "Message: Bad request version ('&lt;x&gt;&amp;').",
+    "line-http2": "Message: Invalid HTTP version (2.0).",
+    "line-http09-post": "Message: Bad HTTP/0.9 request type ('POST').",
+}
+
+
+def test_bad_request_lines_and_sign_in_bodies_answer_like_python(candidate: Path, tmp_path: Path) -> None:
+    """#301: Python's request-line pages and sign-in body errors, with no Python handler behind the front."""
+    cases = set(SIGN_IN_VIEWS) | set(SIGN_IN_ERRORS) | set(LINE_PAGES) | {"line-four-words", "line-http09-static", "line-http09-refused", "line-double-slash", "line-whitespace-1c"}
+    assert cases <= NATIVE
+    env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    assert sorted(case for case in cases if expected[case] != actual[case]) == []
+    answer = {case: json.loads(actual[case]) for case in cases}
+    for case, view in SIGN_IN_VIEWS.items():
+        assert answer[case]["status"] == 200, case
+        assert answer[case]["opened"] == [f"http://127.0.0.1:<port>/#/{view}&token=<token>"], case
+    for case, message in SIGN_IN_ERRORS.items():
+        assert (answer[case]["status"], answer[case]["body"]) == (400, {"error": f"bad request: {message}"}), case
+        assert "opened" not in answer[case], case
+        assert answer[case]["events"] == [], case
+    for case, message in LINE_PAGES.items():  # Python had read no version: the page alone, no head
+        assert answer[case]["status"] == 0, case
+        assert f"<p>{message}</p>" in answer[case]["body"]["text"], case
+    assert (answer["line-four-words"]["status"], answer["line-four-words"]["reason"]) == (400, "Bad request syntax ('GET / x HTTP/1.0')")
+    assert answer["line-http09-static"]["body"]["text"] == '<svg xmlns="http://www.w3.org/2000/svg"></svg>\n'
+    assert answer["line-http09-refused"]["status"] == 0
+    assert json.loads(answer["line-http09-refused"]["body"]["text"])["error"]
+    assert answer["line-double-slash"]["status"] == answer["line-whitespace-1c"]["status"] == 200
+
+
+# rust-25 (#972): header lines read as Python's email parser reads them. A line that
+# is not a header hides every later one; `\r` alone ends a line; a folded value keeps its line end.
+HEADERS_SEEN = {"header-cr-splits-lines", "header-envelope-from", "header-leading-continuation", "header-empty-name"}
+HEADERS_HIDDEN = {"header-junk-line-first", "header-space-before-colon", "header-cr-blank-ends", "header-folded-token"}
+
+
+def test_header_lines_answer_like_python(candidate: Path, tmp_path: Path) -> None:
+    """#972: malformed and folded header lines, with no Python handler behind the front."""
+    cases = HEADERS_SEEN | HEADERS_HIDDEN | {"header-folded-length", "header-folded-length-spaces"}
+    assert cases <= NATIVE
+    assert {"forward-header-folded", "forward-header-cr-split"} <= FORWARDED
+    env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    assert sorted(case for case in cases if expected[case] != actual[case]) == []
+    answer = {case: json.loads(actual[case]) for case in cases}
+    for case in HEADERS_SEEN:  # Python reads the Host and token lines: the view answers
+        assert answer[case]["status"] == 200, case
+    for case in HEADERS_HIDDEN:  # Python never reads a good Host and token pair: refused
+        assert answer[case]["status"] in (401, 403), case
+    folded = answer["header-folded-length"]
+    assert (folded["status"], folded["body"]) == (400, {"error": "bad request: invalid literal for int() with base 10: '0\\r\\n 1'"})
+    assert answer["header-folded-length-spaces"]["opened"] == ["http://127.0.0.1:<port>/#/today&token=<token>"]

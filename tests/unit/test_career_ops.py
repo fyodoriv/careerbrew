@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import yaml
 
 from careerbrew import cli
 from careerbrew.jobs import career_ops as cops
@@ -314,6 +315,29 @@ def test_the_drift_workflow_compares_the_latest_release_with_the_lock():
     assert "--label tasks.md" in wf
 
 
+@pytest.mark.parametrize("same_release", [True, False], ids=["ahead-of-tag", "new-release"])
+def test_drift_checks_the_pin_until_a_new_release_appears(tmp_path, same_release):
+    manifest = cops.manifest()
+    tag = manifest["tag"] if same_release else "career-ops-v999.0.0"
+    workflow = cops.paths.REPO_ROOT / ".github/workflows/career-ops-drift.yml"
+    steps = yaml.safe_load(workflow.read_text())["jobs"]["drift"]["steps"]
+    # Run the checkout portion only. Record Git calls without contacting upstream.
+    checkout = next(step["run"] for step in steps if "releases/latest" in step.get("run", ""))
+    checkout = checkout.split("export CAREERBREW_HOME")[0]
+    result = subprocess.run(
+        ["bash", "-ec", 'gh() { echo "$LATEST"; }; git() { echo "$*"; }; ' + checkout],
+        cwd=cops.paths.REPO_ROOT,
+        env={**cops.os.environ, "RUNNER_TEMP": str(tmp_path), "LATEST": tag},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    expected = manifest["commit"] if same_release else f"refs/tags/{tag}"
+    calls = result.stdout.splitlines()
+    assert " fetch " in calls[-2] and calls[-2].endswith(f" {expected}")
+    assert " checkout " in calls[-1] and calls[-1].endswith(" FETCH_HEAD")
+
+
 def test_coverage_cli_exits_1_on_an_unmapped_checkout_feature(tmp_path):
     root = _checkout(tmp_path, ["brand-new-script"], [])
     r = subprocess.run(
@@ -344,6 +368,18 @@ def test_reports_read_number_company_role_and_score_from_career_ops_reports():
     }
     assert cops.parse_report("notes.md", "# Evaluation: A — B\n") is None, "a report needs its number"
     assert cops.parse_report("004-x.md", "**Score:** N/A\n") is None, "a report needs a company"
+
+
+@pytest.mark.parametrize(
+    ("score", "want"),
+    [("4.2/5", 4.2), ("4,2/5", 4.2), ("3,9 / 5", 3.9), ("2,5/5", 2.5), ("**4,6/5**", 4.6), ("4/5", 4.0), ("N/A", None), ("4.2/50", None)],
+)
+def test_a_decimal_comma_score_reads_as_career_ops_wrote_it(score, want):
+    """Issue 832: career-ops writes `4,2/5` in its nl, de and fr modes; reading it as 2/5 sank a strong job to practice."""
+    row = cops.parse_report("004-x.md", f"# Evaluation: Synthetic Co — Staff Engineer\n\n**Score:** {score}\n")
+    assert row is not None and row["score"] == want
+    tracked = cops.parse_tracker(f"| # | Company | Score |\n|---|---|---|\n| 4 | Synthetic Co | {score} |\n")
+    assert tracked[0]["score"] == want
 
 
 def test_padding_is_not_identity_for_report_and_tracker_numbers():
@@ -574,7 +610,7 @@ def test_install_names_the_missing_tool_before_creating_checkout(tmp_path, monke
     checkout = tmp_path / "checkout"
     monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(checkout))
     monkeypatch.setattr(cops.shutil, "which", lambda name: None if name == tool else "/bin/" + name)
-    monkeypatch.setattr(cops, "node_version", lambda runner: cops.MIN_NODE)
+    monkeypatch.setattr(cops, "node_version", lambda runner: (22, 13))
     with pytest.raises(cops.CareerOpsError, match=rf"{tool}.*brew install {package}"):
         cops.install(lambda *args, **kwargs: pytest.fail("started a subprocess"))
     assert not checkout.exists()
@@ -596,7 +632,7 @@ def test_each_reachable_mode_opens_its_prompts(tmp_path, monkeypatch):
 
 
 def test_ops_action_metadata_matches_the_frozen_successor():
-    # The live catalog is checked against the newest successor (test_ops_run_args_reference_successor.py).
+    # The live catalog is checked against the newest successor (test_action_registry.py).
     fixtures = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
     current = json.loads((fixtures / "actions-reference-ops-install-v16.json").read_text())
     previous = json.loads((fixtures / "actions-reference-proof-store-v15.json").read_text())

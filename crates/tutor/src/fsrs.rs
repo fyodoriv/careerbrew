@@ -8,6 +8,8 @@ use chrono::{DateTime, Duration, FixedOffset, Utc};
 use fsrs::{MemoryState, FSRS, FSRS6_DEFAULT_PARAMETERS};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::io::Read;
+use std::sync::{Mutex, PoisonError};
 
 pub const DESIRED_RETENTION: f32 = 0.9;
 pub const LEARNING_STEPS: [i64; 2] = [60, 600];
@@ -17,6 +19,91 @@ pub const STABILITY_MIN: f32 = 0.001;
 pub const DAY: i64 = 86_400;
 const RETRIEVABILITY_FACTOR: f64 = 0.9803464944134797;
 const RETRIEVABILITY_DECAY: f64 = -0.1542;
+/// py-fsrs `FUZZ_RANGES`: (start, end, factor).
+const FUZZ_RANGES: [(f64, f64, f64); 3] = [
+    (2.5, 7.0, 0.15),
+    (7.0, 20.0, 0.1),
+    (20.0, f64::INFINITY, 0.05),
+];
+
+/// Where `cards::review` and `engine::record` take py-fsrs's fuzz draw.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Fuzz {
+    /// py-fsrs's default `Scheduler()`: one `random()` draw per Review interval.
+    Random,
+    /// `Scheduler(enable_fuzzing=False)`, as the fixed differential vectors use.
+    Off,
+    /// One fixed draw in `[0, 1)` for every Review interval (a synthetic control).
+    Draw(f64),
+}
+
+/// Process-scope fuzz source. Only the rust-20 synthetic transport changes
+/// it, for its own invocation, as the Python oracle replaces `Scheduler`
+/// for its process. Every other process keeps `Random` until it exits.
+static FUZZ: Mutex<Fuzz> = Mutex::new(Fuzz::Random);
+
+/// Set the process-scope fuzz source (see `FUZZ`).
+pub fn set_fuzz(fuzz: Fuzz) {
+    *FUZZ.lock().unwrap_or_else(PoisonError::into_inner) = fuzz;
+}
+
+fn fuzz_source() -> Fuzz {
+    *FUZZ.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A uniform draw in `[0, 1)` with 53 random bits, like Python's `random()`.
+fn random_unit() -> Result<f64> {
+    let mut bytes = [0u8; 8];
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut source| source.read_exact(&mut bytes))
+        .map_err(|_| TutorError::new("OSError", "no random source for FSRS fuzz"))?;
+    Ok((u64::from_le_bytes(bytes) >> 11) as f64 / (1u64 << 53) as f64)
+}
+
+/// py-fsrs `_get_fuzz_range`: the whole-day bounds around `days`.
+pub fn fuzz_range(days: i64) -> (i64, i64) {
+    let mut delta = 1.0;
+    for (start, end, factor) in FUZZ_RANGES {
+        delta += factor * ((days as f64).min(end) - start).max(0.0);
+    }
+    let max_ivl = ((days as f64 + delta).round_ties_even() as i64).min(MAXIMUM_INTERVAL);
+    let min_ivl = ((days as f64 - delta).round_ties_even() as i64).max(2);
+    (min_ivl.min(max_ivl), max_ivl)
+}
+
+/// py-fsrs `_get_fuzzed_interval` in whole days. An interval under 2.5 days
+/// stays as it is. A draw near 1 can round to `max + 1`, as in py-fsrs.
+pub fn fuzzed_days(days: i64, draw: f64) -> i64 {
+    if (days as f64) < 2.5 {
+        return days;
+    }
+    let (min_ivl, max_ivl) = fuzz_range(days);
+    let value = draw * (max_ivl - min_ivl + 1) as f64 + min_ivl as f64;
+    (value.round_ties_even() as i64).min(MAXIMUM_INTERVAL)
+}
+
+/// py-fsrs's fuzz step: a state that ends in Review gets its interval from
+/// `at` fuzzed with the process-scope source (see `FUZZ`).
+pub fn fuzz(mut state: CardState, at: DateTime<FixedOffset>) -> Result<CardState> {
+    if state.phase != Phase::Review {
+        return Ok(state);
+    }
+    let draw = match fuzz_source() {
+        Fuzz::Off => return Ok(state),
+        Fuzz::Draw(draw) => draw,
+        Fuzz::Random => random_unit()?,
+    };
+    // `timedelta.days` floors; a Review interval is whole days anyway.
+    let days = state
+        .due
+        .signed_duration_since(at)
+        .num_seconds()
+        .div_euclid(DAY);
+    if (days as f64) >= 2.5 {
+        state.due = at + Duration::days(fuzzed_days(days, draw));
+    }
+    Ok(state)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
@@ -253,6 +340,24 @@ pub fn next_state(
     rating: u32,
     at: DateTime<FixedOffset>,
 ) -> Result<CardState> {
+    schedule(old, rating, at, &LEARNING_STEPS, &RELEARNING_STEPS)
+}
+
+pub(crate) fn next_drill_state(
+    old: Option<&CardState>,
+    rating: u32,
+    at: DateTime<FixedOffset>,
+) -> Result<CardState> {
+    schedule(old, rating, at, &[], &[])
+}
+
+fn schedule(
+    old: Option<&CardState>,
+    rating: u32,
+    at: DateTime<FixedOffset>,
+    learning: &[i64],
+    relearning: &[i64],
+) -> Result<CardState> {
     let model =
         FSRS::new(&FSRS6_DEFAULT_PARAMETERS).map_err(|_| TutorError::value("no FSRS model"))?;
     let mut phase = old.map_or(Phase::Learning, |state| state.phase);
@@ -265,9 +370,9 @@ pub fn next_state(
     let wait = match phase {
         Phase::Learning | Phase::Relearning => {
             let steps: &[i64] = if phase == Phase::Learning {
-                &LEARNING_STEPS
+                learning
             } else {
-                &RELEARNING_STEPS
+                relearning
             };
             let current = step.unwrap_or(0);
             let graduates = (current >= steps.len() && rating >= 2)
@@ -293,10 +398,10 @@ pub fn next_state(
                 }
             }
         }
-        Phase::Review if rating == 1 => {
+        Phase::Review if rating == 1 && !relearning.is_empty() => {
             phase = Phase::Relearning;
             step = Some(0);
-            RELEARNING_STEPS[0]
+            relearning[0]
         }
         Phase::Review => review_wait,
     };

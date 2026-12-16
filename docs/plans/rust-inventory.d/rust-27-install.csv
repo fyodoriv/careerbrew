@@ -1,0 +1,3 @@
+xtask/src/bin/check-artifact-preflight.rs,keep-native,rust-00,Native doctor check for isolated tool manifests
+xtask/src/bin/wait-for-apt.rs,keep-native,rust-00,Native POSIX lock wait for the browser install retry
+xtask/tests/install_checks.rs,keep-native,rust-00,Install and doctor differential controls

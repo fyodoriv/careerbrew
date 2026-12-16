@@ -13,7 +13,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 ORACLE = ROOT / "tests" / "oracles" / "rust17.py"
-CASES = {"difflib-vectors", "results-records", "handoff-records", "pm-sent-receipts", "pm-lessons"}
+CASES = {"difflib-vectors", "results-records", "handoff-records", "pm-sent-receipts", "pm-lessons", "promise-histories"}
 MARKERS = (b"SYNTHCANARY", b"private-name")
 
 
@@ -109,6 +109,67 @@ def test_day_records_handoff_sent_pm_and_lessons_match_python(candidate, tmp_pat
         assert promise["title"] == "Review the checklist"
         assert promise["promise"]["pm_day"] == "2026-11-02" and promise["promise"]["due"] == "2026-11-03"
         assert sent["sealed"] is True and sent["plain_absent"] is True
+
+        histories = case(report, "promise-histories")
+        expected = {"O01": "done", "O02": "moved", "O03": "not-mentioned", "O04": "ambiguous", "edit": "done", "gap": "moved", "ambiguous": "ambiguous"}
+        expected["linked"] = "done"
+        corrections = {"keep": "done", "reopen": None, "drop": "dropped", "keep-moved": None}
+        assert set(histories) == set(expected) | set(corrections) | {"O05", "unrelated", "no-receipt"}
+        for name, history in histories.items():
+            assert history["sealed"] and history["replay_writes"] == i(0)
+            rows = history["rows"]
+            original = rows[history["original"]]["promise"]
+            assert original.get("original_due", original["due"]) == "2026-11-02"
+            assert all("text" not in item for item in history["restricted"])
+            assert history["restricted"] == [{key: value for key, value in item.items() if key != "text"} for item in history["live"]]
+            stale = "PM promise proposal is no longer current"
+            if name in {"O01", "O02", "gap"}:
+                assert history["decisions"] == ["accepted", stale]
+                assert original["pm_decision"]["revision"] is True
+                if name == "O01":
+                    assert original["closed"] == "done"
+                    assert all(item["id"] != history["original"] for item in history["live"])
+                else:
+                    assert original["pm_moved"] and original["due"] == original["pm_observation"]["due"]
+                    assert [item["id"] for item in history["live"]] == [history["original"]]
+            if name == "edit":
+                assert history["decisions"] == [stale, stale]
+                assert "pm_decision" not in original
+            if name == "linked":
+                promises = [row for row in rows.values() if "promise" in row]
+                parents = {row["title"]: row.get("parent") for row in promises}
+                assert len(promises) == len(parents) == 8
+                assert parents["Straße https://EXAMPLE.test/Über?A#"] == "ledger"
+                assert parents["Straße https://example.test/über?A#"] is None
+                assert parents["Straße https://example.test/Über?A"] is None
+                assert parents["Review https://github.com/demo/sample/issues/2"] == "atlas"
+                assert parents["Check https://github.com.example.test/demo/sample"] is None
+                assert parents["Check Atlas and Ledger"] is None
+                assert parents["Review Ledger"] == "ledger"
+                assert parents["Καλημέρα κόσμε"] is None
+            if name in corrections:
+                choice = name.removesuffix("-moved")
+                assert history["decisions"] == [choice, stale]
+                (prior,) = original["pm_decision_history"]
+                assert prior["resolution"] == choice and prior["revision"] is True
+                assert prior["state"] == ("moved" if name == "keep-moved" else "done")
+                assert "pm_decision" not in original and original.get("closed") == corrections[name]
+                assert original["due"] == ("2026-11-03" if name == "keep-moved" else "2026-11-02")
+                assert (history["original"] in {item["id"] for item in history["live"]}) == (corrections[name] is None)
+            assert all(row["incarnation_id"] for row in rows.values())
+            if name in expected:
+                obs = original["pm_observation"]
+                assert obs["state"] == expected[name] and obs["revision"] is True
+                if obs["state"] == "moved":
+                    assert len(rows) == 1
+                    assert obs["due"] == ("2026-11-04" if name == "gap" else "2026-11-03")
+            else:
+                assert "pm_observation" not in original
+            if name == "O05":
+                assert original["closed"] == "dropped"
+            if name == "ambiguous":
+                assert len(rows) == 3
+                assert sum(row["promise"].get("pm_observation", {}).get("state") == "ambiguous" for row in rows.values()) == 2
 
         lessons = case(report, "pm-lessons")
         assert lessons["after_one"]["cut"] == [] and lessons["after_two"]["cut"] == ["Ops"]

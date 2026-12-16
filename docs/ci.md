@@ -5,20 +5,65 @@ runners ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
 **The hosted checks are the merge gate.** A pull request merges when
 they are green. Nobody waits for a full gate on their own machine.
 
-Draft PRs run Linux only. A ready PR adds one macOS smoke job. It runs the
-native resource-accounting integration tests on Darwin, including child peak
-memory in bytes and process-tree sampling. It skips browser and Python setup.
-The required macOS gate reports skipped on drafts. A green `gate (macos-15)`
-on a pull request therefore proves only the smoke job. For a change to
-macOS-specific behavior, start the full matrix on the branch before the merge:
-`gh workflow run ci.yml --ref <branch>`.
+PRs use Linux only. The required check is called `local-gate` for compatibility
+with branch protection. GitHub Actions runs it. It requires public readiness
+and the six Linux parts. A failed readiness check stops the matrix.
 
-Main pushes, nightly CI (04:23 UTC), and manual CI runs exercise the full
-four-part macOS matrix. Each push has its own run. A failed macOS part fails
-the push workflow that `scripts/hosted-gate.sh` checks for the current main tip.
-Each workflow cancels superseded runs for the same PR, including when a PR
-becomes a draft. Manual runs share the branch group with PR runs, so a newer
-run replaces an older one. Nightly runs have a separate group.
+For a PR that only changes Markdown under `docs/` or the root README,
+CONTRIBUTING, RECURRING or INSTALL Markdown files, readiness also runs the
+documentation, source, story, leak, secret, task and merge checks. Only then
+can the matrix be skipped. The filter reads the entire NUL-separated diff
+from the event base to the tested merge, including both sides of a rename.
+An empty diff runs everything. A missing decision fails the gate.
+
+**CI is Linux only; macOS coverage is the local gate and the nightly job.**
+No job on a `pull_request`, `push` or `merge_group` trigger uses a macOS
+runner (issue #880, owner decision 2026-12-13): the account has 5 macOS slots
+for all its repos, a macOS minute counts 10 times, and on 2026-12-13 about 300
+runs queued for hours behind them.
+[`macos-nightly.yml`](../.github/workflows/macos-nightly.yml) runs the full
+five-part macOS matrix, including Darwin resource accounting, at 04:23 UTC and
+on demand. Its summary, `nightly (macos-15)`, is never a required check. For a
+change to macOS-specific behavior, run it on the branch before the merge:
+`gh workflow run macos-nightly.yml --ref <branch>`.
+`tests/unit/test_gate_parts.py` fails when a workflow with a `pull_request`,
+`push` or `merge_group` trigger names a macOS runner anywhere: `runs-on`, a
+matrix, the `with` inputs of a called workflow, or a remote reusable workflow.
+A new PR push cancels the previous run for that PR number. Changing draft
+status does not repeat checks. Manual runs cannot cancel PR checks.
+
+## Native exercise and card checks
+
+Run `cargo run --locked --quiet --bin exercise-reference-runner -- --check`
+from the repository root to validate the public curriculum. The command
+returns an error if it cannot read the catalog or any check fails. The gate reads
+the YAML tests, comparison modes and scale sizes. Each reference runs in a
+fresh child with CPU, memory and wall limits. Add a Rust reference and a
+typed generator for each new scaled exercise. The Python examples remain
+available for practice. The gate does not evaluate their source strings.
+
+Run `cargo run --locked --quiet --bin check-card-code` to parse fenced
+examples. Ruff parses Python and Oxc parses JavaScript and TypeScript,
+including multi-file examples. A script can redeclare a function. The
+Python card checker also rejects duplicate parameters and misplaced
+returns, breaks and continues. It does not run the Python compiler.
+
+
+### Offline Rust doctor (#303)
+
+Run the built `target/debug/offline-doctor` from the root without a
+toolchain override. It checks installed tools and the locked Serde and
+hashlink declarations. Use `--toolchain-only` to omit Cargo metadata.
+Rustup auto-install stays off. Setup still runs the shell bootstrap.
+
+- **Hypothesis**: The native toolchain probe can reject incomplete Rust installations and incompatible direct dependencies without fetching tools. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test offline_doctor` on synthetic compiler directories, Rustup proxies, pins, overrides and Cargo metadata comparing status and diagnostics from the bootstrap and the native dependency section of doctor.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/rust-readiness.sh` and `scripts/doctor.sh`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
 
 ## Local gate queue
 
@@ -28,35 +73,70 @@ set uses the same slot. Help and `scripts/check.sh inputs`
 run outside the queue. Without `heavy-run`, both scripts run directly.
 The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
 
+### Isolated native test fixtures (#303)
+
+Use `xtask/tests/support/synthetic_home.rs` in Rust integration tests.
+Each `Home::new()` owns a temporary directory. Its `command` starts
+with an empty environment and adds synthetic paths and test tools.
+Optional helpers copy the example plugin and career reports.
+The test binary answers as agentbrew, a ticket source, a speech engine,
+a notifier or the recorded MCP peer through links inside that home.
+
+- **Hypothesis**: A shared Rust child environment can isolate CLI tests and preserve the behavior of the synthetic deployment, speech, ticket, notifier and MCP helpers. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test synthetic_fixtures` on isolated child homes and synthetic commands comparing bytes, statuses, logs and JSON values after normalizing process IDs, including negative calls and peer crashes.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `tests/unit/conftest.py` and `tests/fixtures/`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## What runs
 
 | Check | Runner | Commands |
 |---|---|---|
-| `gate (ubuntu-24.04)` | `ubuntu-24.04` | green when all six parts of the Linux gate passed (see "Parallel parts") |
-| `gate (macos-15)` | `ubuntu-24.04` | aggregates the macOS smoke on ready PRs or all four macOS parts on full runs |
+| `local-gate` | `ubuntu-24.04` | checks the selected Linux jobs and PR readiness |
+| `nightly (macos-15)` | `ubuntu-24.04` | in `macos-nightly.yml` only: aggregates the five macOS parts; never required |
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
 | `release-on-need` | `ubuntu-24.04` | after a green `CI` or `public-readiness` run on `main` (or manual dispatch): tags `vX.Y.Z` and publishes a GitHub Release when a `feat`/`fix`/`perf`/breaking commit landed since the last `v*` tag (see "Automatic releases") |
 
+### Native gate step runner (#303)
+
+Use `cargo xtask gate-steps inputs docs web-unit` to see pathspecs.
+On a runner, `CHECK_STEPS=docs,tasks cargo xtask gate-steps fast` runs
+only those steps. An empty list fails. The native scheduler uses the
+current child commands and writes its own `.metrics/native-cache/`.
+It records the same step events. The workflow still uses `scripts/check.sh`.
+
+- **Hypothesis**: Rust can preserve step selection, cache invalidation and fail-fast reporting without running unrelated jobs. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test gate_steps` on temporary repos and stub commands comparing selected steps, ignored inputs, uncached checks, invalidation, missing names, failed commands and event fields except timestamps and durations.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check.sh`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Parallel parts
 
-Full macOS runs use the following four parallel parts
-([`gate-part.yml`](../.github/workflows/gate-part.yml), called by `ci.yml`).
-Each part runs `scripts/setup.sh`, then `scripts/check.sh` with
-`CHECK_STEPS`, the list of gate steps it runs:
+Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).
+Each part runs `scripts/setup.sh`, then `scripts/check.sh` with `CHECK_STEPS`.
+The nightly macOS gate uses five parts to fit the account's five macOS slots.
 
-| Part | `CHECK_STEPS` | Usual time (macOS) |
+| Part | Steps | Rust tests |
 |---|---|---|
-| `checks` | `docs`, `activation-anchors`, `learnings` to `tasks`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | about 10 min |
-| `native` | `exercises` and the five Rust steps | about 10 min |
-| `e2e-1` | `e2e` with `E2E_SHARD=1/2` | about 13 min |
-| `e2e-2` | `e2e` with `E2E_SHARD=2/2` | about 9 min |
+| `checks` | `docs`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
+| `native` | `exercises` and the five Rust steps | macOS runs `xtask` and `new-user`. Linux runs `workspace-rest`. |
+| `native-2` (macOS only) | `rust-test` | `workspace-rest` |
+| `xtask` and `new-user` (Linux only) | `rust-test` | One group per job |
+| `e2e-1` and `e2e-2` | `e2e` with `E2E_SHARD=1/2` and `2/2` respectively | None |
 
-Linux splits the native part across three jobs. One runs the xtask package.
-The other two run the remaining workspace packages with complementary Rust
-test-name filters. One selects `new_user`, and the other skips that same string.
-Those setup tests took 12m 03s in run `48985509022`. Every group builds the
-companion binaries its integration tests call. The local full gate runs
-`cargo test --all`.
+Both systems run the same three Rust groups. The `xtask` group runs the
+`careerbrew-xtask` package, including Darwin resource tests on macOS.
+The other two exclude that package. The `new-user` group selects tests whose
+names contain `new_user`. The `workspace-rest` group skips that same string.
+Each group builds the companion binaries its integration tests call.
+Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
 
 - `web-types` runs `npm run typecheck` in `web/`. It checks the app, Vite config,
   and Playwright specs and helpers in `e2e/`, `visual/`, and `issue373/`.
@@ -68,28 +148,68 @@ companion binaries its integration tests call. The local full gate runs
   means 10). The heaviest story goes first, each to the share with the least
   weight so far. US-72 (the whole browser suite, about 12 minutes) is the
   longest part, so it has a share almost to itself.
-- For a US-72 sign-in timeout, inspect the macOS e2e job log for the failed
+- For a US-72 sign-in timeout, inspect the e2e job log for the failed
   attempt. The final Today visit starts in a new tab and refuses session
   restore before the first navigation. Its 15 s assertion reports the last
   observed sign-in state. To include earlier failures in a green rerun, use
   `gh run view <run-id> --attempt <number> --log-failed`.
 - `tests/unit/test_gate_parts.py` fails when the parts do not run every gate
-  step, when a package group or story shard is missing, or when a ready PR
-  could allocate a second macOS runner. Add a new gate step to one part in `ci.yml` (both lists).
-- The required checks `gate (ubuntu-24.04)` and `gate (macos-15)` are small
-  jobs that wait for their OS's parts. Cancelling the workflow also cancels
-  its summaries so the next branch run can start. A part that fails, is cancelled, or is skipped makes
-  its OS's check red when that OS is required to run.
+  step, when a package group or story shard is missing, or when a pull-request
+  or push job could ask for a macOS runner. Add a new gate step to one part in
+  `ci.yml` and one part in `macos-nightly.yml`.
+- The summary checks `local-gate` (in `ci.yml`) and `nightly (macos-15)` (in
+  `macos-nightly.yml`, never required) are small jobs that wait for their OS's
+  parts. Cancelling the workflow also cancels its summary so the next run can
+  start. A part that fails, is cancelled, or is skipped makes the summary red.
 - When a story becomes much slower or faster, change its weight line to the
   time in the log line `e2e: ok <file> (<s> s)`.
+
+### Whole-file merge resolutions (`merges`)
+
+Resolving a conflicted file with `git checkout --ours <file>` (or merging with
+`-s ours`) takes the branch's whole file and silently drops incoming edits
+from `main` that git could have merged cleanly (issue #379). The `merges` step
+in `scripts/check.sh` refuses that:
+
+- It replays every two-parent merge commit in `origin/main..HEAD` with
+  `git merge-tree --write-tree -X ours <branch> <incoming>`. `-X ours` resolves
+  only conflicting hunks to the branch and keeps every clean incoming edit.
+- A file fails when the merge commit kept the branch's whole file unchanged
+  (same content and mode), while the replay kept an incoming edit the merge
+  dropped. Resolving a conflicted hunk by hand, taking `--ours` when every
+  incoming hunk conflicted, or keeping a file deleted on a modify/delete
+  conflict all pass.
+- On a hosted pull-request checkout, GitHub's synthetic merge commit has
+  `origin/main` as parent 1 and the branch as parent 2. The step finds the
+  parent on `origin/main` instead of assuming parent 1 is the branch.
+- It reads git refs and history rather than file content, so it never reuses a
+  cached pass. With no merge commits it finishes in a few milliseconds.
+
+When it fails, restore the incoming edits git could merge cleanly in each named
+file (keep only the conflicting hunks resolved to your side) before committing
+the merge, or amend the merge commit before pushing. Do not use `-s ours` to
+sync a branch with `main`; use `git merge origin/main` (or `git merge -X ours
+origin/main`).
 
 Each part installs the tools a new machine lacks: uv, Node 24, the Rust version
 that `rust-toolchain.toml` pins, gitleaks (a pinned release with a checked
 SHA-256), and Playwright's Chromium. Then it runs the same two commands a
 contributor runs.
 
-Both the gate parts and public-readiness retry a failed gitleaks download up to
-five times, waiting five seconds between attempts. This includes HTTP 618 errors.
+Both the gate parts and public-readiness cache the pinned gitleaks tarball with
+`actions/cache`, keyed by runner OS, architecture, `GITLEAKS_VERSION` and its
+SHA-256 (`-f cold=true` skips the cache in gate parts). Every install checks the
+tarball's SHA-256 before extracting it, whether the tarball came from the cache
+or from a fresh download. A tarball enters the cache only after that check
+passes, and a cached tarball that fails the check stops the job. On a cache
+miss, a failed download is retried up to five times, waiting five seconds
+between attempts (this covers HTTP 5xx such as 502). Restoring and checking the
+tarball takes about 1 to 3 seconds, well under the 20-second pivot in issue #315.
+
+The gate and visual-picture jobs give each Chromium install ten minutes and
+retry once. On Linux, a timed-out install can leave apt updating package lists.
+Before the retry, the job waits up to two minutes for apt to release its lock.
+If apt still holds it, the wait step fails. The macOS retry starts immediately.
 
 The uv step pins the exact Python version, because the frozen HTTP reference
 of the Rust capture tests holds it in a `Server` header
@@ -119,7 +239,7 @@ The runners set `UNIT_JOBS=2` and `E2E_JOBS=2`: a standard runner has few CPUs.
    commit the push adds. It runs no test.
 3. Open the pull request. Wait with `gh run watch <run-id> --interval 30` in
    the background and do other work.
-4. Merge when `gh pr checks <pr>` shows all three checks green.
+4. Merge when `gh pr checks <pr>` shows the required check and all selected jobs green.
 
 The lesson of a change goes in the pull request body (Predicted / Observed /
 Lesson). Do not add a file to the learnings folder under `docs/`: the public
@@ -142,6 +262,18 @@ The watcher reads all issue pages. Several edits to one issue between polls
 appear as one update. The timeout includes API calls and sleeps. Expiry
 exits with status 0. A rate limit prints a notice to stderr and delays the
 next poll by at least five minutes. Other read failures exit with status 1.
+
+## Ignored xtask sources
+
+Before commit, the hook checks for ignored, untracked Rust files under
+`xtask/src` and `xtask/tests`. A hosted checkout cannot see a file Git
+left behind. To run the same check by hand, use
+`scripts/check-xtask-sources.py` from the repository root.
+
+For a new source file, add its printed `!/` line to the root
+`.gitignore`, then stage the rule and the source together. For a new
+subdirectory, follow the existing `xtask/src/bin` pattern: allow the
+directory, ignore its contents, then allow each intended source file.
 
 ## Tests run on hosted CI only
 
@@ -178,6 +310,22 @@ Only the first one is green. A green run for an older commit never counts.
 `CHECKUP_LOCAL_GATE=1 scripts/checkup.sh` runs the full gate on this machine
 instead.
 
+### Native hosted status and open PR checks (#303)
+
+Run `cargo xtask hosted-gate` from the repo root to check both push
+workflows on the current tip. Use `HOSTED_GATE_BRANCH` for another branch.
+Run `cargo xtask open-prs` to list the next action on each PR. It exits
+0 for an empty list, 1 for unfinished work and 2 if the lookup fails.
+
+- **Hypothesis**: Native status checks will only pass both workflows on the exact branch tip and will preserve each open PR action. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test hosted_status` on synthetic GitHub responses for failed, missing, pending, cancelled, skipped and successful runs, drafts, conflicts and lookup errors.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/hosted-gate.sh` and `scripts/open-prs.sh`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Automatic releases
 
 [`.github/workflows/release-on-need.yml`](../.github/workflows/release-on-need.yml)
@@ -191,8 +339,8 @@ notice:
 
 1. **Safe gate** (`scripts/release-on-need.py gate`): the `CI` push run on the
    head SHA succeeded, that SHA is still `origin/main`, and every required check
-   from branch protection (read live, defaulting to `gate (ubuntu-24.04)`,
-   `gate (macos-15)` and `public-readiness`) plus every other check run on that
+   from branch protection (read live, defaulting to `local-gate` and
+   `public-readiness`; no macOS check, since no push runs one) plus every other check run on that
    SHA completed with no failure or cancellation. A still-running check is polled
    for up to 3 minutes, so a late `public-readiness` run still releases.
 2. **Need gate** (`scripts/release-on-need.py plan`): since the highest reachable
@@ -213,6 +361,25 @@ Permissions: workflow-level `actions: read`, `checks: read`, `contents: read`;
 only the `release` job gets `contents: write` so it can push the tag and create
 the release with `GITHUB_TOKEN`. No repository secret is used.
 
+### Offline manual release preview (#303)
+
+Run `cargo run -p careerbrew-xtask --bin manual-release -- <x.y.z>`
+on a clean release branch. It prints the proposed contents of
+`pyproject.toml`, `uv.lock` and `CHANGELOG.md` as a JSON object.
+The preview checks that the existing version fields agree and refuses
+new entries naming a private data path. It writes
+no files and creates no commits or tags. Use the existing release
+workflow for publication.
+
+- **Hypothesis**: A Rust preview can reject invalid manual versions and reproduce the proposed version files and changelog without committing, tagging or publishing. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test manual_release` on temporary histories with invalid versions, main, dirty branches, tagged and untagged changes comparing diagnostics and projected file contents against the script in an isolated checkout.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/release.sh` and `tests/unit/test_version.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Safety rules
 
 Keep every rule when you change a workflow.
@@ -229,6 +396,21 @@ Keep every rule when you change a workflow.
 - Pin every action to a full 40-character commit SHA, with the version in a trailing comment.
 - Install a tool from a release only with a pinned version and a checked SHA-256. Never `curl | sh`.
 
+### Native release tree (#303)
+
+From the repository root, try `cargo run -p careerbrew-xtask --bin release-tree -- --released --list-dangling` to list files that refer to excluded paths. Use `--tree <commit>` to select a committed snapshot. Omit `--released` only for an input that still contains excluded files.
+
+Other actions are `--tree-hash`, `--release-tree-id`, `--list-binaries` and `--write-release-tree <dir>`. Export needs a new or empty directory. The native tool refuses a symlink as the output folder and rejects non-UTF-8 paths. It never runs owner checks or publishes a release. Keep the existing readiness workflow for the full review.
+
+- **Hypothesis**: Rust can select and export the same release tree and preserve its review hash, binary inventory and dangling path list without reading the working copy. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test release_tree` on synthetic Git trees with stale and case-sensitive rules, keep exceptions, binary content, relative links, invalid refs, dirty files, released mode and occupied outputs.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/public-readiness.sh` and `tests/unit/test_public_readiness.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## What the hosted gate cannot check
 
 One check stays local.
@@ -239,15 +421,15 @@ still runs the repo's own privacy scan (`scripts/leak-check.sh`) and gitleaks.
 
 ## Approved pictures on the Linux runner
 
-`gate (ubuntu-24.04)` compares every screen of the visual tests (US-75) with
+`local-gate` compares every screen of the visual tests (US-75) with
 its `*-linux.png` picture, with no pixel of slack (`maxDiffPixels: 0`). The
 workflow sets `CAREERBREW_VISUAL_PICTURES=hosted` for that. The pictures are
 drawn on the same runner image, so the same fonts draw and compare. They are
 the only approved set: no Mac draws or compares a picture. A hosted macOS
 runner draws each screen 50 to 160 pixels off (run 43493131555: 176 of 196
-visual tests failed that way), so the full macOS run (main push, nightly,
-manual) checks only that every story has its pictures and that Playwright
-lists every visual test. No macOS job runs these checks on a pull request. The darwin set
+visual tests failed that way), so the nightly macOS run checks only that
+every story has its pictures and that Playwright lists every visual test. No
+macOS job runs on a pull request or a push. The darwin set
 that a developer Mac used to draw was removed on 2026-12-02 (issue #494).
 
 - **Draw or redraw them**: the manual workflow
@@ -280,6 +462,22 @@ runner machines drew the same pixels for all 196 visual tests (runs
 black on purpose failed a compare-only run (43606807817: `1 failed`, `105
 pixels ... are different`). A drawing
 run takes about 3 to 5 minutes.
+
+### Native story and picture checks (#303)
+
+Run `cargo run -p careerbrew-xtask --bin check-stories` from the root.
+It reads declared command and skill sources, story criteria, goals,
+router labels, visual specs and the approved Linux picture names.
+Browser execution and picture approval still use the existing workflows.
+
+- **Hypothesis**: Rust can reject incomplete stories, missing visual evidence and undeclared or unsafe agent workflows with the existing diagnostics. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test check_stories` on the checkout plus temporary stories, declarations and Linux pictures comparing status and output for missing views, skills, pictures, tests and workflow contracts.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check-stories.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
 
 ## Batched migration measurement
 
@@ -320,6 +518,21 @@ them for many steps at once.
   edit. `tests/unit/test_migration_records.py` checks that the list equals the
   steps with a candidate in `xtask/src/baseline.rs`.
 
+### Native migration records (#303)
+
+From the repository root, `cargo xtask migration records steps` lists registered candidates. Use `matrix "rust-14 rust-15" false` after `records` for a Linux job matrix. The runner command `run <step> <pairs> <absolute-new-directory>` still needs the Python reference.
+
+Use `fetch <run-id>` for a manual measurement run from this repository or `fetch --dir <folder>` for downloaded artifacts. It checks artifact names, file types, schemas and step ids before replacing that artifact’s records in `.metrics/migration/`. A partial artifact removes stale records for its own step and platform.
+
+- **Hypothesis**: Rust can select the same jobs, keep failures visible and import only validated measurement records. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test migration_records` on the current registry, disposable output directories, synthetic artifacts and stubbed GitHub and Cargo processes checking command order, summaries and rejection behavior.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/migration-records.sh` and `tests/unit/test_migration_records.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Read a failed run
 
 1. Find the run: `gh pr checks <pr>` or `gh run list --workflow ci.yml --limit 5`.
@@ -352,7 +565,32 @@ a macOS minute on a private repository is billed as 10.
 - Runner labels of one run: `gh run view <run-id> --json jobs -q '.jobs[].labels'`. Only `ubuntu-24.04` and `macos-15` may appear.
 - Owner step, once after the first week: read the billing page and confirm 0 paid minutes. An agent cannot see that page.
 
+### Native CI planning checks (#303)
+
+Run `cargo run -p careerbrew-xtask --bin ci-plan -- batch <pr>...`
+to fetch main and the requested heads, reject ineligible PRs and list
+the changed stories as JSON. This preflight stops before trial merges
+or gates. It updates Git fetch metadata only. Use
+`minutes --after <UTC timestamp> --count 20` in place of `batch <pr>...`
+to measure a complete sample of pushes, or `--before` for the earlier window.
+
+- **Hypothesis**: Read-only native planning can preserve batch refusals and runner cost reports without starting gates or merging work. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test ci_planning` on synthetic GitHub replies and Git histories comparing runner reports and batch preflight refusals, including moved tips, draft and closed PRs, gate file renames, cancellations, incomplete pushes and truncated windows.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/ci-minutes.py` and the preflight section of `scripts/batch-gate.sh`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Dependency caches
+
+For #911, cache locked Cargo crate downloads and uv dependencies. Run
+Chromium setup only for e2e shards. Link the restored uv cache to its default
+path because the offline Rust bootstrap clears the environment. Never restore build outputs or a test
+verdict. The measurements below predate this change. They compared npm
+plus uv and a compiled Rust cache. Recheck the smaller caches separately.
+
 
 Measured on 2026-11-16 with `workflow_dispatch` runs of `ci.yml`: a warm arm
 (caches on) and a cold arm (caches off). Each number is the mean seconds per
@@ -382,7 +620,7 @@ Limits of this measurement:
 - The ubuntu uv + npm and Playwright warm rows leave out run 43992355392: its
   e2e-2 part failed at gitleaks and skipped those steps, so its sums were partial.
 - The ubuntu Rust warm row leaves out run 43992362019: its native gate failed
-  early at the Python `exercises` step, not at a Rust step.
+  early at the then-Python `exercises` step, not at a Rust step.
 - Some other warm runs failed on steps that were not timed. Their timed steps count.
 - Whether each warm restore was a hit or a miss was not recorded.
 - The arms were not interleaved: all warm runs started first, the cold runs
@@ -392,8 +630,7 @@ Re-measure:
 
 1. On a branch, restore what a cache needs:
    - Playwright: nothing; `-f cold=true` skips its cache step.
-   - uv: `enable-cache: true` on setup-uv, and the guarded step that links
-     `$UV_CACHE_DIR` to `~/.cache/uv` (it exits early when `UV_CACHE_DIR` is empty).
+   - uv and Cargo downloads: `-f cold=true` skips both in gate-part.
    - npm: `cache: npm` and `cache-dependency-path: web/package-lock.json` on setup-node.
    - Rust: the trial step "Cache Rust build (trial)" in `gate-part.yml` at
      commit f3441ceff5fd, the head of warm run 43992340679
@@ -459,7 +696,7 @@ Question (2026-11-27): can the hosted gate use a shared build cache, like the
 Nx remote cache, for $0? Answer: yes, it can, but it would not make the gate
 faster. Nothing was added.
 
-The critical path is the `native (macos-15)` part. In four green pull-request
+The critical path was the `native (macos-15)` part. In four green pull-request
 runs (45896537107, 45836895295, 45570876782, 45562329058) it took 1394 to
 1995 s. Every other macOS part ended under 830 s. Its gate step, from the log
 timestamps and cargo's `Finished` lines:
@@ -478,8 +715,9 @@ timestamps and cargo's `Finished` lines:
 - A cached test pass is not allowed: `rust-test` always runs (see "No gate
   cache between hosted runs").
 - The time goes to `cargo test --all` running its test binaries one after
-  another. The fix is to run them in parallel: task `ci-rust-test-parallel`
-  (a task issue).
+  another. Measure the parallel split in issue #305
+  against the slower Rust job, so moving time out of `native` alone cannot
+  count as a speedup. Use the nightly summary now that PRs run on Linux.
 
 The free options, scored:
 
@@ -503,34 +741,12 @@ compare with the time from the first `Running` line to the last
 
 ## Branch rule on `main`
 
-`main` requires the three checks. The owner approved this rule on 2026-11-13.
-This call sets it (an administrator of the repository runs it):
-
-```bash
-gh api -X PUT repos/{owner}/{repo}/branches/main/protection --input - <<'JSON'
-{
-  "required_status_checks": {
-    "strict": false,
-    "checks": [
-      {"context": "gate (ubuntu-24.04)"},
-      {"context": "gate (macos-15)"},
-      {"context": "public-readiness"}
-    ]
-  },
-  "enforce_admins": false,
-  "required_pull_request_reviews": null,
-  "restrictions": null,
-  "allow_force_pushes": false,
-  "allow_deletions": false
-}
-JSON
-```
-
-- Read it: `gh api repos/{owner}/{repo}/branches/main/protection --jq '.required_status_checks.checks[].context'`.
-- Remove it: `gh api -X DELETE repos/{owner}/{repo}/branches/main/protection`.
-- `enforce_admins` is `false`, so the owner can still merge when GitHub itself
-  is down. Agents never use that path: a red check is read and fixed.
-- If a check name changes in a workflow, change it here in the same pull request.
+On 2026-12-14 GitHub listed only `local-gate` as required; `gate (macos-15)`
+was removed from branch protection that day (issue #880). Never make
+`nightly (macos-15)` required. Verify with
+`gh api repos/{owner}/{repo}/branches/main/protection/required_status_checks --jq .contexts`.
+Keep this check on every PR, including docs-only changes. The release
+workflow still checks the main push and all reported jobs.
 
 ## Action updates
 
@@ -545,10 +761,58 @@ Get the commit of a release tag, then replace the SHA and the comment:
 gh api repos/<owner>/<action>/commits/<tag> --jq .sha
 ```
 
-## Runner allocation experiment (2026-12-12)
+## Runner allocation: Linux only (issue #880, 2026-12-15)
 
-- Hypothesis: one focused Darwin resource-accounting smoke test per ready PR reduces macOS demand by 75%. Running the Linux Rust package groups concurrently reduces Linux gate wall time by at least 10%.
-- Measurement: use `gh api --paginate repos/{owner}/{repo}/actions/runs/<id>/jobs`. Count started jobs with a macOS runner label. Measure elapsed time from the earliest Linux matrix part start to completion of the Linux gate.
-- Success: one macOS runner on ready PRs, zero on drafts, all four parts on main pushes, nightly and manual runs, and Linux at or below 48m 47s.
-- Pivot: correct any runner count or missing check before delivery. Revisit Linux grouping if the first comparable green run exceeds 48m 47s.
-- Anchor: baseline PR run `48939121131` (inspect with `gh run view 48939121131`) used four macOS jobs. Linux took 54m 13s. Linux Rust tests spent about 28 minutes before the xtask package and 17 minutes in xtask.
+- Hypothesis: when no job on a `pull_request`, `push` or `merge_group` trigger asks for a macOS runner, pull-request runs never queue on the account's 5 macOS slots, and the time from push to all checks finished drops below 15 minutes at the median.
+- Measurement: `tests/unit/test_gate_parts.py::test_no_pr_or_push_job_names_a_macos_runner` (0 offending jobs); the runner labels of a pull-request or push run (`gh run view <run-id> --json jobs -q '.jobs[].labels'`); `gh api -X GET repos/{owner}/{repo}/actions/runs -f status=queued --jq .total_count` in a busy hour.
+- Success: 0 macOS jobs on the pull-request and push path; queued runs stay under 20 with 10 pull requests open; no required check names a macOS runner.
+- Pivot: if the nightly job catches a macOS-only regression on `main` more than once a week, add a narrow Darwin test to the local gate. Do not put macOS back on the pull-request or push path.
+- Anchor: GitHub Docs, "Usage limits, billing, and administration" for GitHub Actions, 2025, https://docs.github.com/en/actions/administering-github-actions/usage-limits-billing-and-administration (macOS: 5 concurrent jobs, 10x minute multiplier).
+
+It finishes two earlier steps. The 2026-12-12 experiment kept one Darwin
+smoke job per ready pull request and the full macOS matrix on every push to
+`main` (baseline run `48939121131` used four macOS jobs; it also split the
+Linux Rust tests into the package groups that stay). #911 took macOS off
+pull requests; #880 takes it off pushes too.
+
+## PR runner time experiment (#911)
+
+- **Hypothesis**: Faster PR feedback. How much runner time does each push use? Removing duplicate setup and routing prose changes separately should cut median job-minutes per push by 30%.
+- **Measurement**: `python3 scripts/ci-minutes.py --before 2026-12-15T03:39:50Z` and `python3 scripts/ci-minutes.py --after MERGE_TIME` over 20 completed PR pushes per window. Include cancellations.
+- **Success**: At least 30% below the 97.175 job-minute baseline with all tests retained.
+- **Pivot**: Below 10% savings, report the expensive jobs and stop. Reject any loss of test coverage.
+- **Anchor**: GitHub Actions (2026), `gh run view 49446322845 --json jobs`, job start and end times.
+
+Replace MERGE_TIME with the UTC merge timestamp. Run the second command
+once the first 20 pushes finish, within 200 PR workflow runs. The baseline
+uses the last 20 completed pushes as of the snapshot, including cancelled
+work. Group each branch and head SHA once, summing repeat events. Count
+jobs with steps, excluding skips. Sum elapsed job seconds before dividing
+by 60. Queue time and manual measurements are outside this metric.
+
+| Workflow | Median jobs before | Median minutes before | Scheduled jobs after (code / docs) |
+|---|---:|---:|---:|
+| CI | 8 | 96.417 | 8 / 2 |
+| public-readiness | 1 | 0.750 | 0 / 0 (included in CI) |
+
+The two workflow medians need not sum to the median per push. On a full
+ready PR without cancellations the count drops from 10 to 8. The six
+Linux parts remain. The old macOS smoke and its summary no longer run.
+
+### Native install and doctor checks (#303)
+
+- **Hypothesis**: Rust can preserve apt lock waiting and the optional artifact tool checks without a Python runtime. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test install_checks` on missing, free and writer-held locks (compare blocking and release), and isolated good, mismatched, missing and symlinked manifests with fake Node and npm versions (exact status and output).
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `scripts/wait-for-apt.py` and `scripts/check-artifact-preflight.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
+Run `cargo run --locked -p careerbrew-xtask --bin check-artifact-preflight`
+at the repo root to check the optional isolated parser installation.
+The check reads manifests and probes tool versions without importing packages.
+`cargo run --locked -p careerbrew-xtask --bin wait-for-apt` waits on the
+Linux apt lists lock. Bound the binary with the existing 120-second timeout
+when integrating it. The doctor and hosted workflows still use the scripts.

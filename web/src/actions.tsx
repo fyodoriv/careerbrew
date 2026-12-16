@@ -24,9 +24,10 @@ function Field({ arg, value, set }: { arg: ActionArg; value: unknown; set: (v: u
       </label>
     );
   }
+  const event = arg.name === "event_on";
   return (
     <label className="field">{label}
-      <input aria-label={arg.name} type={arg.kind === "int" || arg.kind === "number" ? "number" : "text"} value={String(value ?? "")} placeholder={arg.many ? "comma-separated" : arg.help}
+      <input aria-label={arg.name} title={event ? arg.help : undefined} type={arg.kind === "int" || arg.kind === "number" ? "number" : "text"} value={String(value ?? "")} placeholder={event ? "YYYY-MM-DD[THH:MM]" : arg.many ? "comma-separated" : arg.help}
         onChange={(e) => set(arg.many ? e.target.value.split(",").map((x) => x.trim()).filter(Boolean) : e.target.value)} />
     </label>
   );
@@ -77,6 +78,10 @@ function Runner({ action }: { action: Action }) {
     return <p className="callout">Terminal only: {action.terminal_only}. Run <code>{action.command}</code> in your terminal.</p>;
   }
   const run = async () => {
+    // Each run of a hard-to-undo action needs its own fresh tick, as the CLI's --yes does per call (#845).
+    // A submit can reach here without an enabled Run (a script, or a second submit before React re-renders), so check here too.
+    if (busy || (action.confirm && !confirm)) return;
+    if (action.confirm) setConfirm(false);
     setBusy(true);
     try {
       setResult(await api.runAction(action.name, values, confirm));

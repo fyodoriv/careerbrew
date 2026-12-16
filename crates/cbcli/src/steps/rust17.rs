@@ -2,17 +2,16 @@
 //! results-of-the-day count (`day results`) and the promise list (`work
 //! promise list`).
 //!
-//! Wave 8 adds the paths that read no sent-day text: `day pm-sent` with no
-//! draft shown, `work promise outcomes` and `stats` when no record holds a
-//! sent-day observation or decision to check, and `work promise accept`
-//! without `--yes`.
+//! Promise outcomes and stats read committed observations under the
+//! sent-day and feed locks. Corrections recheck the original project.
+//! Terminal decisions require --yes.
 //!
-//! All only read. They refuse (exit 64, Python runs it) when Python could
+//! Readers refuse (exit 64, Python runs it) when Python could
 //! show business text or redact (see `rust16::business_hidden`), when the
 //! clock is a form the two sides read differently (`rust16::pin_clock`),
 //! and when a stored value has a type or shape Python would print, sort or
 //! fail on differently. The promise writers (`add`, `done`, `dropped`,
-//! `step`) stay in Python: their YAML rewrite is not byte-identical yet.
+//! `step`) are served by `rust16`.
 use super::rust16::{business_hidden, day_form, logged, out, pin_clock, Canon};
 use super::Ctx;
 use crate::args::Parsed;
@@ -147,6 +146,19 @@ fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         None => careerbrew_workday::today().to_string(),
     };
+    let (count, summary) = summary(root, &day)?;
+    let mut stdout = format!(
+        "results of {day}: {} item(s): {}\n",
+        count,
+        if summary.is_empty() { "none" } else { &summary }
+    );
+    if args.flag("show") {
+        stdout.push_str("titles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n");
+    }
+    Some(out(stdout, 0))
+}
+
+pub(super) fn summary(root: &std::path::Path, day: &str) -> Option<(usize, String)> {
     let context = store_of()?;
     let store = context.store();
     let path = root.join(format!("day/{day}.jsonl"));
@@ -178,15 +190,7 @@ fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .map(|(k, n)| format!("{k}={n}"))
         .collect::<Vec<_>>()
         .join(", ");
-    let mut stdout = format!(
-        "results of {day}: {} item(s): {}\n",
-        rows.len(),
-        if summary.is_empty() { "none" } else { &summary }
-    );
-    if args.flag("show") {
-        stdout.push_str("titles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n");
-    }
-    Some(out(stdout, 0))
+    Some((rows.len(), summary))
 }
 
 // ---------- work promise list ----------
@@ -466,12 +470,27 @@ fn promise_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     Some(out(stdout, 0))
 }
 
-// ---------- day pm-sent (no draft shown) ----------
+// ---------- day pm-sent ----------
 
-/// `cmd_day_pm_sent` when no draft was shown for the day: it reads the
-/// file, finds no shown draft, prints one line and writes nothing. A shown
-/// draft (the learning path writes history, promises and receipts)
-/// refuses before any write.
+fn save_pm_projects(
+    root: &std::path::Path,
+    every: &serde_json::Value,
+) -> careerbrew_projects::Result<()> {
+    let data = Canon::Map(vec![(
+        Canon::Str("projects".into()),
+        careerbrew_setup::value::to_canon(every),
+    )]);
+    let text = crate::pyyaml::safe_dump(&data)
+        .ok_or_else(|| careerbrew_projects::ProjectError::value("unsupported project record"))?;
+    let context = careerbrew_vault::transfer::Context::from_env()?;
+    context
+        .store()
+        .write_text(&root.join("work/projects.yaml"), &text)?;
+    Ok(())
+}
+
+/// Check the input and store before the first lock. Once the sent-day
+/// transaction starts, an error ends this invocation without a retry.
 fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if ctx.redact_inputs_present() {
         return None;
@@ -492,7 +511,7 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `Path.read_text(encoding="utf-8")`: a read or decode error is
     // Python's to report.
     let bytes = std::fs::read(file).ok()?;
-    String::from_utf8(bytes).ok()?;
+    let body = String::from_utf8(bytes).ok()?;
     let context = store_of()?;
     let shown = context
         .store()
@@ -503,7 +522,39 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         )
         .ok()?;
     if truthy(Some(&shown))? {
-        return None;
+        use careerbrew_day::{pm_learn, promises::WithWriter};
+        let fields = map_or_empty(Some(&shown))?;
+        plain_keys(fields)?;
+        for key in ["raw", "shown"] {
+            stored_text(lookup(fields, key).ok()?)?;
+        }
+        if context.store().encryption_enabled()
+            || careerbrew_day::iso_day(&day).is_err()
+            || day.starts_with("0000")
+        {
+            return None;
+        }
+        let path = root.join("work/projects.yaml");
+        if path.exists() {
+            let initial = super::rust16::projects_load(&context.store(), &path)?;
+            if !super::rust16::plain_canon(&Canon::Map(initial)) {
+                return None;
+            }
+        }
+        let body = body.replace("\r\n", "\n").replace('\r', "\n");
+        let writer = WithWriter(save_pm_projects);
+        let result = pm_learn::with_sent_lock(root, &day, || {
+            pm_learn::save_sent_locked(root, &day, &body, None, &writer)?;
+            pm_learn::learn_sent_locked(root, &day, &writer)
+        });
+        return Some(match result {
+            Ok(true) => out(format!("learned from the sent update for {day}\n"), 0),
+            Ok(false) => out(format!("the sent update is already learned for {day}\n"), 0),
+            Err(_) => out(
+                "error: could not record the sent update (breaks US-59)\n".into(),
+                1,
+            ),
+        });
     }
     // `paths.sub` makes the day folder (no file) before the read.
     std::fs::create_dir_all(root.join("day")).ok()?;
@@ -582,22 +633,37 @@ fn safe_day(value: Option<&Canon>) -> Option<String> {
     })
 }
 
-/// One `decision-needs-review` row whose decision day is not a safe day,
-/// so Python reads no sent text and offers no resolutions.
-struct Review {
+struct PromiseOutcome {
     promise: String,
+    id: String,
+    state: String,
+    due: String,
+    review: Option<Review>,
+}
+
+struct Review {
     prior_state: &'static str,
     current_state: String,
     prior_due: String,
     current_due: String,
+    resolutions: Vec<serde_json::Value>,
 }
 
-/// `pm_promises.outcomes()` when it reads no sent-day text: every truthy
-/// decision has no safe day, and every observation either has no safe day
-/// or sits on an archived record. Anything else refuses: Python would take
-/// the sent-day and feed locks (creating lock files) and compare receipt
-/// revisions.
-fn outcomes_of(every: &[(String, Canon)]) -> Option<Vec<Review>> {
+/// One invocation shares one committed revision per source day. Never
+/// reuse a revision after the command returns, even in the same process.
+fn outcomes_of(root: &std::path::Path, every: &[(String, Canon)]) -> Option<Vec<PromiseOutcome>> {
+    use std::collections::btree_map::Entry;
+    let mut revisions = std::collections::BTreeMap::<String, String>::new();
+    let mut current = |day: &str| -> Option<String> {
+        let slot = revisions.entry(day.to_owned());
+        Some(match slot {
+            Entry::Occupied(entry) => entry.get().clone(),
+            Entry::Vacant(entry) => {
+                let revision = careerbrew_day::pm_learn::outcome_revision(root, day).ok()?;
+                entry.insert(revision).clone()
+            }
+        })
+    };
     let mut rows = Vec::new();
     for (name, row) in every {
         let Canon::Map(row) = row else {
@@ -610,10 +676,22 @@ fn outcomes_of(every: &[(String, Canon)]) -> Option<Vec<Review>> {
         let observed = map_or_empty(pget("pm_observation"))?;
         let decision = map_or_empty(pget("pm_decision"))?;
         let dget = |key: &str| lookup(decision, key).ok().flatten();
-        if !decision.is_empty() {
-            if !safe_day(dget("day"))?.is_empty() {
+        let decision_day = safe_day(dget("day"))?;
+        let review = if decision_day.is_empty() {
+            !decision.is_empty()
+        } else {
+            let revision = current(&decision_day)?;
+            if revision.is_empty() {
                 return None;
             }
+            revision != stored_text(dget("revision"))?
+        };
+        if review {
+            let resolutions = if decision_day.is_empty() {
+                Vec::new()
+            } else {
+                careerbrew_day::promises::review(root, name, &decision_day, None).ok()?
+            };
             let state = dget("state");
             let prior_state = if is_str(state, "done") {
                 "done"
@@ -630,24 +708,59 @@ fn outcomes_of(every: &[(String, Canon)]) -> Option<Vec<Review>> {
             } else {
                 "open".to_owned()
             };
-            rows.push(Review {
+            rows.push(PromiseOutcome {
                 promise: name.clone(),
-                prior_state,
-                current_state,
-                prior_due: if prior_state == "moved" {
-                    safe_day(dget("due"))?
-                } else {
-                    String::new()
-                },
-                current_due: safe_day(pget("due"))?,
+                id: String::new(),
+                state: "decision-needs-review".into(),
+                due: String::new(),
+                review: Some(Review {
+                    prior_state,
+                    current_state,
+                    resolutions,
+                    prior_due: if prior_state == "moved" {
+                        safe_day(dget("due"))?
+                    } else {
+                        String::new()
+                    },
+                    current_due: safe_day(pget("due"))?,
+                }),
             });
             continue;
         }
         let oget = |key: &str| lookup(observed, key).ok().flatten();
-        if safe_day(oget("day"))?.is_empty() || truthy(get("archived_at"))? {
+        let day = safe_day(oget("day"))?;
+        if day.is_empty() || truthy(get("archived_at"))? {
             continue;
         }
-        return None;
+        let Some(Canon::Str(expected)) = oget("revision") else {
+            return None;
+        };
+        let revision = current(&day)?;
+        if revision.is_empty() || revision != *expected || is_str(dget("revision"), &revision) {
+            continue;
+        }
+        let (Some(Canon::Str(state)), Some(Canon::Str(due))) = (oget("state"), oget("due")) else {
+            return None;
+        };
+        let id = match state.as_str() {
+            "done" | "moved" => {
+                let digest = careerbrew_vault::helpers::digest(&[
+                    Canon::Str(name.clone()),
+                    get("promise")?.clone(),
+                ])
+                .ok()?;
+                format!("pm-outcome-{digest}")
+            }
+            "ambiguous" | "not-mentioned" => String::new(),
+            _ => return None,
+        };
+        rows.push(PromiseOutcome {
+            promise: name.clone(),
+            id,
+            state: state.clone(),
+            due: due.clone(),
+            review: None,
+        });
     }
     rows.sort_by(|a, b| a.promise.cmp(&b.promise));
     Some(rows)
@@ -658,7 +771,7 @@ fn outcomes_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let every = records(ctx.root.as_path())?;
-    let rows = outcomes_of(&every)?;
+    let rows = outcomes_of(&ctx.root, &every)?;
     let mut s = String::new();
     if args.flag("json") {
         s.push_str("{\"outcomes\": [");
@@ -666,9 +779,19 @@ fn outcomes_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             if i > 0 {
                 s.push_str(", ");
             }
-            s.push_str("{\"id\": \"\", \"promise\": ");
+            s.push_str("{\"id\": ");
+            crate::render::py_string(&r.id, &mut s);
+            s.push_str(", \"promise\": ");
             crate::render::py_string(&r.promise, &mut s);
-            s.push_str(", \"state\": \"decision-needs-review\", \"due\": \"\", \"prior_state\": ");
+            s.push_str(", \"state\": ");
+            crate::render::py_string(&r.state, &mut s);
+            s.push_str(", \"due\": ");
+            crate::render::py_string(&r.due, &mut s);
+            let Some(r) = &r.review else {
+                s.push('}');
+                continue;
+            };
+            s.push_str(", \"prior_state\": ");
             crate::render::py_string(r.prior_state, &mut s);
             s.push_str(", \"current_state\": ");
             crate::render::py_string(&r.current_state, &mut s);
@@ -676,14 +799,39 @@ fn outcomes_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             crate::render::py_string(&r.prior_due, &mut s);
             s.push_str(", \"current_due\": ");
             crate::render::py_string(&r.current_due, &mut s);
-            s.push_str(", \"resolutions\": []}");
+            s.push_str(", \"resolutions\": [");
+            for (i, option) in r.resolutions.iter().enumerate() {
+                if i > 0 {
+                    s.push_str(", ");
+                }
+                s.push('{');
+                for (index, key) in ["choice", "id", "due", "separate_due", "separate_existing"]
+                    .iter()
+                    .enumerate()
+                {
+                    if index > 0 {
+                        s.push_str(", ");
+                    }
+                    crate::render::py_string(key, &mut s);
+                    s.push_str(": ");
+                    s.push_str(&option[*key].to_string());
+                }
+                s.push('}');
+            }
+            s.push_str("]}");
         }
         s.push_str("]}\n");
         return Some(out(s, 0));
     }
     s.push_str(&format!("PM promise outcomes: {}\n", rows.len()));
     for r in &rows {
-        s.push_str(&format!("  {} decision-needs-review\n", r.promise));
+        s.push_str(&format!("  {} {}", r.promise, r.state));
+        if !r.id.is_empty() {
+            s.push(' ');
+            s.push_str(&r.id);
+        }
+        s.push('\n');
+        let Some(r) = &r.review else { continue };
         let due = |d: &str| {
             if d.is_empty() {
                 String::new()
@@ -698,6 +846,21 @@ fn outcomes_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             r.current_state,
             due(&r.current_due)
         ));
+        for option in &r.resolutions {
+            let choice = option["choice"].as_str()?;
+            let id = option["id"].as_str()?;
+            s.push_str(&format!("    {choice}{}", due(option["due"].as_str()?)));
+            let separate = option["separate_due"].as_str()?;
+            if !separate.is_empty() {
+                let verb = if option["separate_existing"] == true {
+                    "keep"
+                } else {
+                    "create"
+                };
+                s.push_str(&format!("; {verb} a separate promise due {separate}"));
+            }
+            s.push_str(&format!(": {id}\n"));
+        }
     }
     Some(out(s, 0))
 }
@@ -795,10 +958,12 @@ fn stats_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let today = ordinal_of(&careerbrew_workday::today().to_string())?;
     let start = today - (days - 1);
     let every = records(root)?;
-    let invalid: Vec<String> = outcomes_of(&every)?
-        .into_iter()
-        .map(|r| r.promise)
+    let outcomes = outcomes_of(root, &every)?;
+    let states: std::collections::BTreeMap<_, _> = outcomes
+        .iter()
+        .map(|r| (&r.promise, r.state.as_str()))
         .collect();
+    let mut not_mentioned = 0;
     let (mut made, mut on_time, mut late, mut moved, mut dropped) = (0u64, 0u64, 0u64, 0u64, 0u64);
     let mut durations: Vec<i64> = Vec::new();
     for (name, row) in &every {
@@ -818,7 +983,11 @@ fn stats_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if !(start <= made_day && made_day <= today) || truthy(pget("pm_removed"))? {
             continue;
         }
-        let is_invalid = invalid.contains(name);
+        let state = states.get(name).copied();
+        let is_invalid = state == Some("decision-needs-review");
+        if state == Some("not-mentioned") {
+            not_mentioned += 1;
+        }
         made += 1;
         if truthy(pget("pm_moved"))? && !is_invalid {
             moved += 1;
@@ -828,10 +997,11 @@ fn stats_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             dropped += 1;
         }
         if is_str(pget("closed"), "done") && archived && !is_invalid {
-            // A truthy decision makes the record invalid (`outcomes_of`),
-            // so the decision branch never runs here.
+            let decision = map_or_empty(pget("pm_decision"))?;
             let kept = if truthy(pget("manual_kept_day"))? {
                 plain_day(stored_text(pget("manual_kept_day"))?)?
+            } else if is_str(lookup(decision, "state").ok()?, "done") {
+                plain_day(stored_text(lookup(decision, "day").ok()?)?)?
             } else {
                 stamp_day(stored_text(get("archived_at"))?, root)?
             };
@@ -871,7 +1041,7 @@ fn stats_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ("kept_late", late),
         ("moved", moved),
         ("dropped", dropped),
-        ("not_mentioned", 0),
+        ("not_mentioned", not_mentioned),
     ];
     let mut s = String::new();
     if args.flag("json") {
@@ -895,19 +1065,128 @@ fn stats_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     Some(out(s, 0))
 }
 
-/// `work promise accept` without `--yes`: Python refuses before it reads
-/// anything. With `--yes` it checks that stdin and stdout are terminals,
-/// which this child cannot see under the console script, so it refuses.
+/// With --yes, both file descriptors must be real terminals. The console
+/// passes them through for this action. The display flag is not authority.
 fn accept_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() || args.flag("yes") {
+    use super::rust16::{ckey, projects_load, pset, utc_stamp};
+    use std::io::IsTerminal;
+    if ctx.redact_inputs_present() {
         return None;
     }
-    Some(out(
-        "PM promise acceptance needs owner confirmation\n".to_owned(),
-        2,
-    ))
+    if !args.flag("yes") || !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+        return Some(out(
+            "PM promise acceptance needs owner confirmation\n".into(),
+            2,
+        ));
+    }
+    let proposal = args.text("proposal_id")?;
+    let stale = || {
+        out(
+            "error: PM promise proposal is no longer current (breaks US-99)\n".into(),
+            2,
+        )
+    };
+    pin_clock(&ctx.root)?;
+    let context = store_of()?;
+    let store = context.store();
+    let path = ctx.root.join("work/projects.yaml");
+    let initial = projects_load(&store, &path)?;
+    if proposal.starts_with("pm-resolution-") {
+        if !super::rust16::plain_canon(&Canon::Map(initial)) {
+            return None;
+        }
+        return Some(
+            match careerbrew_day::promises::accept_with(&ctx.root, proposal, save_pm_projects) {
+                Ok(()) => out("PM promise outcome accepted\n".into(), 0),
+                Err(error) if error.message == "PM promise proposal is no longer current" => {
+                    stale()
+                }
+                Err(_) => out(
+                    "error: could not resolve the promise (breaks US-99)\n".into(),
+                    1,
+                ),
+            },
+        );
+    }
+    let mut updated = initial.clone();
+    for (name, record) in &mut updated {
+        let Canon::Map(row) = record else {
+            return None;
+        };
+        plain_keys(row)?;
+        let Some(promise) = lookup(row, "promise").ok()? else {
+            continue;
+        };
+        let mut fields = map_or_empty(Some(promise))?.to_vec();
+        let obs = map_or_empty(lookup(&fields, "pm_observation").ok()?)?;
+        if obs.is_empty() {
+            continue;
+        }
+        let digest = careerbrew_vault::helpers::digest(&[name.clone(), promise.clone()]).ok()?;
+        if proposal != format!("pm-outcome-{digest}") {
+            continue;
+        }
+        let day = safe_day(lookup(obs, "day").ok()?)?;
+        if day.is_empty() {
+            return Some(stale());
+        }
+        let sent = std::fs::File::open(ctx.root.join(format!("day/.pm-sent-{day}.lock"))).ok()?;
+        sent.lock().ok()?;
+        let feed = std::fs::File::open(ctx.root.join("work/feed/.lock")).ok()?;
+        feed.lock().ok()?;
+        let revision = careerbrew_day::pm_learn::outcome_revision_locked(&ctx.root, &day).ok()?;
+        let decision = map_or_empty(lookup(&fields, "pm_decision").ok()?)?;
+        let state = stored_text(lookup(obs, "state").ok()?)?.to_owned();
+        if revision.is_empty()
+            || !is_str(lookup(obs, "revision").ok()?, &revision)
+            || is_str(lookup(decision, "revision").ok()?, &revision)
+            || truthy(lookup(row, "archived_at").ok()?)?
+            || !matches!(state.as_str(), "done" | "moved")
+        {
+            return Some(stale());
+        }
+        let due = lookup(obs, "due").ok()??.clone();
+        let stamp = utc_stamp();
+        let accepted = Canon::Map(vec![
+            (ckey("revision"), ckey(&revision)),
+            (ckey("state"), ckey(&state)),
+            (ckey("day"), ckey(&day)),
+            (ckey("due"), due.clone()),
+            (ckey("accepted_at"), ckey(&stamp)),
+        ]);
+        pset(&mut fields, "pm_decision", accepted);
+        if state == "moved" {
+            if lookup(&fields, "original_due").ok()?.is_none() {
+                let original = lookup(&fields, "due").ok()??.clone();
+                pset(&mut fields, "original_due", original);
+            }
+            pset(&mut fields, "due", due);
+            pset(&mut fields, "pm_moved", Canon::Bool(true));
+        } else {
+            pset(&mut fields, "closed", ckey("done"));
+            pset(row, "archived_at", ckey(&stamp));
+        }
+        pset(row, "promise", Canon::Map(fields));
+        let text =
+            crate::pyyaml::safe_dump(&Canon::Map(vec![(ckey("projects"), Canon::Map(updated))]))?;
+        // From the first possible file creation, return a final status even
+        // if a later store operation fails. A second writer must never run.
+        let result = careerbrew_vault::lock::with_lock(&path, || {
+            if projects_load(&store, &path).as_ref() != Some(&initial) {
+                return Some(stale());
+            }
+            store.write_text(&path, &text).ok()?;
+            Some(out("PM promise outcome accepted\n".into(), 0))
+        });
+        return Some(result.ok().flatten().unwrap_or_else(|| {
+            out(
+                "error: could not save the promise (breaks US-99)\n".into(),
+                1,
+            )
+        }));
+    }
+    Some(stale())
 }
-
 // ---------- wave 10: learn answer, start, tour add, replay errors ----------
 
 /// Wave 10 (`src/careerbrew/learn/`): `learn answer` for a pretest (no

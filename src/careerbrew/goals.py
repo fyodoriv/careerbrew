@@ -219,7 +219,10 @@ def focus(goal: dict[str, Any] | None = None) -> dict[str, Any]:
             activities.append("behavioural")
         activities += ["cards", "mistakes"]
         card_topics = ["system design"] * ("system-design" in study) + ["behavioural", "leadership"]
-        return {"patterns": [p for p in all_patterns if p in topics] or all_patterns, "card_topics": card_topics + topics, "activities": activities, "loop": steps, "why": f"{goal.get('company') or 'the'} interview loop"}
+        why = f"{goal.get('company') or 'the'} interview loop"
+        if info.get("known") is False:
+            why = f"shared default loop for {goal['company']}. Ask the careerbrew-company-research skill to research this company."
+        return {"patterns": [p for p in all_patterns if p in topics] or all_patterns, "card_topics": card_topics + topics, "activities": activities, "loop": steps, "why": why}
     if goal["kind"] == "learn":
         pats = [p for p in all_patterns if p in topics]
         return {"patterns": pats or all_patterns, "card_topics": [t for t in topics if t not in pats], "activities": (["exercise"] if pats else []) + ["lesson", "cards", "mistakes"], "why": "your learning topics"}

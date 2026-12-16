@@ -120,8 +120,9 @@ def job_search() -> dict[str, Any]:
 def jobs() -> dict[str, Any]:
     """The season strategy (tiers from career-ops reports, docs/career-ops.md) and the Notion jobs board."""
     from . import notion_import
+    from .jobs import strategy
 
-    plan = store.read_json(paths.sub("jobs", "strategy.json"), {}) or {}
+    plan = strategy.current()
     board = [{k: j.get(k) for k in ("id", "company", "role", "stage", "want", "salary", "location", "remote", "url", "reason_no", "last_their_contact", "created")} for j in notion_import.jobs_board()]
     return {"strategy": plan, "board": board}
 
@@ -173,12 +174,12 @@ def _drill_voice(body: dict[str, Any]) -> dict[str, Any]:
 
 def drill_view() -> dict[str, Any]:
     """The next drill item for voice practice, its rubric, and whether local speech-to-text is set up."""
-    from .jobs import strategy
     from .tutor import engine, voice
 
-    it = engine.next_item(strategy.CORE_TOPICS)
-    rubric = engine.rubrics().get(it["rubric"], {}) if it else {}
-    return {"item": it, "criteria": [{"id": c["id"], "text": c["text"]} for c in rubric.get("criteria", [])], "stt": bool(voice.stt_command())}
+    it = engine.next_item(engine.target_topics())
+    criteria = engine.criteria(it) if it else []
+    stt = voice.available()
+    return {"item": it, "criteria": criteria, "stt": stt}
 
 
 def goals_view() -> dict[str, Any]:
@@ -250,11 +251,13 @@ def interviews() -> dict[str, Any]:
 def interview_detail(company: str) -> dict[str, Any]:
     from . import interview, prep
 
+    if not company.strip():  # the path names no company: the caller's mistake, not a broken file (issue #841)
+        raise ApiError(HTTPStatus.BAD_REQUEST, "bad request: name a company, e.g. careerbrew interview Stripe")
     info = interview.loop_for(company)
     src = interview.sources()
     ids = {i for s in info["loop"] for i in s.get("company_sources", []) + s.get("sources", [])} | set(info.get("sources", []))
     ids |= {i for p in info.get("ai_shared", []) for i in p.get("sources", [])}
-    # By title, then id: `ids` is a set, whose order changed with every server start (US-75 visual review).
+    ids.update(i for s in info["loop"] for kind in ("tips", "traps") for advice in s.get(kind, []) for i in advice.get("sources", []))
     info["source_list"] = {k: src[k] for k in sorted((i for i in ids if i in src), key=lambda i: (str(src[i].get("title", "")).casefold(), i))}
     info["stale"] = prep.stale_mark(info["company"])
     return info
@@ -292,7 +295,7 @@ def _ranked_first(rows: list[dict[str, Any]], rank: dict[str, int]) -> list[dict
 def work() -> dict[str, Any]:
     from .work import evidence, priorities, project_priority, projects, promo
 
-    s = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
+    s = config.workflow_settings()
     try:
         asm = promo.assess(s.get("ladder", "generic-swe"), s.get("target_level", "senior"))
         gaps = promo.gaps(asm)
@@ -314,6 +317,31 @@ def work() -> dict[str, Any]:
         "watched": projects.watch_list(active=True, business=True),
         "evidence": [{k: e.get(k) for k in ("id", "kind", "title", "at", "tags", "origin")} for e in ev],
     }
+
+
+def work_projects() -> dict[str, Any]:
+    """Every project once, grouped by status (issue #520): Active and Inactive, with why and since when for inactive ones."""
+    from .work import projects
+
+    rows = []
+    for row in projects.watch_list(active=False, business=True):
+        latest = row.get("latest_update") or {}
+        rows.append(
+            {
+                "name": row["name"],
+                "title": row.get("title", ""),
+                "group": row.get("group", ""),
+                "parent": row.get("parent", ""),
+                "status": row["status"],
+                "status_reason": row["status_reason"],
+                "status_since": row["status_since"],
+                "last_update": latest.get("at") or row.get("last_checked_at"),
+                "sources": len(row["sources"]),
+                "stale": row["stale"],
+                **({"prep": row["prep"]} if row.get("prep") else {}),
+            }
+        )
+    return {"projects": rows}
 
 
 def priority_view() -> dict[str, Any]:
@@ -588,6 +616,8 @@ def _row(e: os.DirEntry[str], prefix: str, rows: list[str]) -> None:
         return
     if prefix == "day/" and st.st_size == 0 and (e.name == ".pm-edits.jsonl.lock" or re.fullmatch(r"\.pm-sent-[0-9]{4}-[0-9]{2}-[0-9]{2}\.lock", e.name)):
         return  # an empty PM history or sent-day lock contains no view input
+    if prefix == "work/" and e.name == ".tasks.yaml.lock" and st.st_size == 0:
+        return  # only saving the task list changes the view
     if prefix == "work/feed/" and e.name == ".lock" and st.st_size == 0:
         return  # the feed's empty lock contains no view input
     rows.append(f"{prefix}{e.name}:{st.st_ino}:{st.st_size}:{st.st_mtime_ns}\n")  # a rewrite is a new inode, even within one mtime tick
@@ -608,6 +638,7 @@ CACHED_VIEWS = {
     "/api/week": "minute",
     "/api/daylog": "minute",
     "/api/work": "day",
+    "/api/work/projects": "day",
     "/api/priority": "minute",
     "/api/agents": "minute",
     "/api/jobs": "day",
@@ -805,6 +836,14 @@ def respond(cache: ResponseCache, url: SplitResult) -> tuple[bytes, str | None]:
         return body, "miss"
 
 
+def _query_int(raw: str) -> int:
+    """A whole-number query value; anything else is the caller's mistake, a 400 (issue #841)."""
+    try:
+        return int(raw)
+    except ValueError as exc:
+        raise ApiError(HTTPStatus.BAD_REQUEST, f"bad request: {exc}"[:300]) from None
+
+
 def view(url: SplitResult, cache: ResponseCache | None = None) -> Any:
     """The data of one GET view, built fresh."""
     q = parse_qs(url.query)
@@ -815,6 +854,7 @@ def view(url: SplitResult, cache: ResponseCache | None = None) -> Any:
         "/api/jobs/search": job_search,
         "/api/interviews": interviews,
         "/api/work": work,
+        "/api/work/projects": work_projects,
         "/api/priority": priority_view,
         "/api/agents": agents_view,
         "/api/focus": focus,
@@ -845,9 +885,9 @@ def view(url: SplitResult, cache: ResponseCache | None = None) -> Any:
         "/api/indie": indie_view,
     }
     if url.path == "/api/week":
-        return week(int(q.get("days", ["7"])[0]))
+        return week(_query_int(q.get("days", ["7"])[0]))
     if url.path == "/api/feed/asks" and (count := q.get("limit", [""])[0]).isdigit():
-        return feed_asks(int(count))
+        return feed_asks(_query_int(count))
     if url.path.startswith("/api/focus/"):
         return focus_block(unquote(url.path.split("/api/focus/", 1)[1]), cache)
     if url.path.startswith("/api/library/"):
@@ -1136,7 +1176,11 @@ class Handler(BaseHTTPRequestHandler):
         except ApiError as exc:
             self._json(exc.status, {"error": str(exc)})
         except BAD_INPUT as exc:
-            self._json(HTTPStatus.BAD_REQUEST, {"error": f"bad request: {exc}"[:300]})
+            # A read takes no input but its query, and a view raises ApiError(400) for a bad query on purpose.
+            # Anything else here is a broken data file or a bug: a server error, logged (issue #841).
+            events.emit("web.api", status="error", route=_route(url.path), error=type(exc).__name__, ms=int((monotonic() - t0) * 1000))
+            _log_view_error(_route(url.path), exc)
+            self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"server error: {exc}"[:300]})
 
     def do_POST(self) -> None:  # noqa: N802
         url = urlsplit(self.path)
@@ -1181,6 +1225,18 @@ class Handler(BaseHTTPRequestHandler):
         if not f.exists():
             return self._send(HTTPStatus.NOT_FOUND, b"web app not built: cd web && npm ci && npm run build", "text/plain")
         self._send(HTTPStatus.OK, f.read_bytes(), mimetypes.guess_type(str(f))[0] or "application/octet-stream")
+
+
+def _log_view_error(route: str, exc: BaseException) -> None:
+    """One stderr line and the code frames for a GET view that failed (issue #841).
+
+    Only the error class and code locations: the message can quote a data file, so it stays out of the log.
+    """
+    import sys
+    import traceback
+
+    frames = "".join(traceback.format_tb(exc.__traceback__))
+    print(f"careerbrew serve: view {route} failed: {type(exc).__name__}\n{frames}", end="", file=sys.stderr, flush=True)
 
 
 def _act_route(path: str) -> str:
@@ -1272,7 +1328,7 @@ def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(values, dict):
             raise ApiError(HTTPStatus.BAD_REQUEST, "send {values: {...}, confirm: true|false}")
         try:
-            return actions.run(unquote(path.split("/api/actions/", 1)[1]), values, confirm=bool(body.get("confirm")))
+            return actions.run(unquote(path.split("/api/actions/", 1)[1]), values, confirm=body.get("confirm", False))
         except actions.ActionError as exc:
             raise ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from None
     if path == "/api/timing":

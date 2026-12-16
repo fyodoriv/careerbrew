@@ -141,12 +141,23 @@ pub fn request_bytes(case: &Value, port: u16, token: &str) -> Vec<u8> {
         s.replace("{port}", &port.to_string())
             .replace("{token}", token)
     };
-    let body = text(case, "body");
-    let mut head = format!(
-        "{} {} HTTP/1.0\r\n",
-        text(case, "method"),
-        text(case, "path")
-    );
+    // `body_hex`: raw body bytes (not UTF-8); otherwise the `body` text.
+    let body = case
+        .get("body_hex")
+        .and_then(Value::as_str)
+        .map_or_else(|| text(case, "body").as_bytes().to_vec(), unhex);
+    // `request_line`: a raw request line (latin-1), otherwise `method path HTTP/1.0`.
+    let mut head = match case.get("request_line").and_then(Value::as_str) {
+        Some(line) => format!("{line}\r\n"),
+        None => format!(
+            "{} {} HTTP/1.0\r\n",
+            text(case, "method"),
+            text(case, "path")
+        ),
+    };
+    // `raw_headers`: raw header lines (latin-1, line ends included) sent
+    // first, so a case can send a folded or malformed header.
+    head.push_str(&fill(text(case, "raw_headers")));
     let mut has_length = false;
     for pair in case["headers"].as_array().into_iter().flatten() {
         let name = pair[0].as_str().unwrap_or("");
@@ -160,14 +171,28 @@ pub fn request_bytes(case: &Value, port: u16, token: &str) -> Vec<u8> {
         head.push_str(&format!("Content-Length: {}\r\n", body.len()));
     }
     head.push_str("\r\n");
-    let mut bytes = head.into_bytes();
-    bytes.extend_from_slice(body.as_bytes());
+    let mut bytes = head
+        .chars()
+        .map(|c| u8::try_from(u32::from(c)).unwrap_or(b'?'))
+        .collect::<Vec<_>>();
+    bytes.extend_from_slice(&body);
     bytes
 }
 
+fn unhex(text: &str) -> Vec<u8> {
+    (0..text.len() / 2)
+        .filter_map(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16).ok())
+        .collect()
+}
+
 /// One normalized line for a raw HTTP answer: status, reason, every header but
-/// Server and Date in order, and the body (parsed JSON, or text).
+/// Server and Date in order, and the body (parsed JSON, or text). An answer
+/// with no status line (HTTP/0.9, or none at all) is all body text.
 pub fn normalize(id: &str, raw: &[u8], port: u16) -> Value {
+    if !raw.starts_with(b"HTTP/") {
+        let body = json!({"text": String::from_utf8_lossy(raw)});
+        return json!({"case": id, "status": 0, "reason": "", "headers": [], "body": body});
+    }
     let split = raw
         .windows(4)
         .position(|w| w == b"\r\n\r\n")
@@ -260,6 +285,28 @@ pub fn events_since(root: &Path, offset: u64) -> Vec<Value> {
         .collect()
 }
 
+/// The sign-in links the browser stub logged after `offset`, with the port
+/// and the token replaced, so a native view choice differs from Python too.
+pub fn opened_since(root: &Path, offset: u64, port: u16, token: &str) -> Vec<Value> {
+    let bytes = std::fs::read(root.join(format!("{BROWSER}.log"))).unwrap_or_default();
+    let start = usize::try_from(offset)
+        .unwrap_or(usize::MAX)
+        .min(bytes.len());
+    String::from_utf8_lossy(&bytes[start..])
+        .lines()
+        .map(|link| {
+            Value::String(
+                link.replace(&format!("127.0.0.1:{port}"), "127.0.0.1:<port>")
+                    .replace(token, "<token>"),
+            )
+        })
+        .collect()
+}
+
+fn browser_log_size(root: &Path) -> u64 {
+    std::fs::metadata(root.join(format!("{BROWSER}.log"))).map_or(0, |m| m.len())
+}
+
 pub fn send_raw(port: u16, bytes: &[u8]) -> std::io::Result<Vec<u8>> {
     let mut stream = TcpStream::connect(("127.0.0.1", port))?;
     stream.set_read_timeout(Some(Duration::from_secs(30)))?;
@@ -299,6 +346,7 @@ pub fn run_all() -> Result<String, String> {
         let setup = case.get("setup").cloned().unwrap_or(Value::Null);
         apply_setup(&ctx, &setup)?;
         let offset = log_size(&root);
+        let opened_at = browser_log_size(&root);
         let raw = send_raw(port, &request_bytes(case, port, &token));
         let files = take_after(&ctx, case);
         clear_setup(&root, &setup);
@@ -308,6 +356,10 @@ pub fn run_all() -> Result<String, String> {
             answer["files"] = files;
         }
         answer["events"] = Value::Array(events_since(&root, offset));
+        let opened = opened_since(&root, opened_at, port, &token);
+        if !opened.is_empty() {
+            answer["opened"] = Value::Array(opened);
+        }
         out.push_str(&line(&answer));
         out.push('\n');
     }

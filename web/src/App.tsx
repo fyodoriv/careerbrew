@@ -2,11 +2,12 @@ import { Fragment, useEffect, useState } from "react";
 import { ActionsView } from "./actions";
 import { IndieView } from "./indie";
 import { api, captureToken } from "./api";
-import { startLiveRefresh } from "./live";
+import { startLiveRefresh, useLiveStatus } from "./live";
 import { ReportsView } from "./reports";
 import { JobSearchView } from "./search";
 import { followLink, isBlocked, navGroups, personalOnly, type Role, useRoute, VIEWS } from "./router";
 import { NotificationsView } from "./notifications";
+import { ProjectsView } from "./projects";
 import { useSession } from "./session";
 import { SignInPage } from "./signin";
 import { StandupView } from "./standup";
@@ -24,10 +25,16 @@ export default function App() {
     if (signedIn) api.overview().then((o) => setRole(o.role)).catch(() => setRole(null));
   }, [signedIn, session.epoch]);
   useEffect(() => (signedIn ? startLiveRefresh() : undefined), [signedIn]);
+  const live = useLiveStatus();
   const current = VIEWS.find((v) => v.id === route.view)!;
+  const projectsPage = route.view === "work" && route.param === "projects";
+  const title = projectsPage ? "Projects" : current.label;
+  const hint = projectsPage
+    ? "Every project in one place: what is active now, and what is inactive with why and since when."
+    : current.hint;
   useEffect(() => {
-    document.title = `${current.label} · careerbrew`;
-  }, [current.label]);
+    document.title = `${title} · careerbrew`;
+  }, [title]);
   // On a phone the views sit behind one Menu button (comfort budget, goal 2026-10-22); opening a view closes it.
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => setMenuOpen(false), [route.view, route.param]);
@@ -45,7 +52,7 @@ export default function App() {
     practice: <PracticeView />,
     library: <LibraryView pageId={route.param} />,
     indie: <IndieView />,
-    work: <WorkView />,
+    work: projectsPage ? <ProjectsView /> : <WorkView />,
     review: <ReviewView />,
     reports: <ReportsView id={route.param} />,
     setup: <SetupView />,
@@ -74,11 +81,17 @@ export default function App() {
       </aside>
       <main>
         {!(route.view === "standup" && session.state === "ok" && !blocked) && <header className="page-head">
-          <h1>{current.label}</h1>
-          <p className="muted">{current.hint}</p>
+          <h1>{title}</h1>
+          <p className="muted">{hint}</p>
         </header>}
         {/* One gap between every stacked block of every view (issue #142). */}
         <div className="stack view">
+          {signedIn && live.stale && (
+            // Issue #842: live views keep their last answer while the server does not answer; say so once for the page.
+            <p className="callout callout-warn live-stale" role="status">
+              Live refresh stopped: careerbrew is not answering. {live.lastOk === null ? "No update since this page opened." : `Last update ${new Date(live.lastOk).toTimeString().slice(0, 5)}.`}
+            </p>
+          )}
           {session.state === "checking" ? (
             <Loading label="your sign-in" />
           ) : session.state !== "ok" ? (

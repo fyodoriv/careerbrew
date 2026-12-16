@@ -23,17 +23,18 @@
 //! - `peer.experiment`: the trial list, and the errors `--start` and
 //!   `--close` raise before they measure or write.
 //! - `web.rotate-token`: the confirm line without `--yes` (exit 1).
-//! - `changes`: the run that finds no change (`changes.check`): it hashes
+//! - `changes`: the offline check (`changes.check`) hashes
 //!   the ladders and company files as Python does, writes the baseline
-//!   snapshot on a first run (plaintext data folder only) and prints the
-//!   no-change line. `--fetch` (network), an installed plugin, a found
-//!   change (the pivot re-plans) and a sealed write all refuse.
+//!   snapshot on a first run (sealed with the key, which it creates on
+//!   first use as Python does) and prints the no-change line. Company
+//!   changes are noted. Removed source pages mark stale prep and rebuild
+//!   strategy when reports exist. Fetching pages, installed plugins and
+//!   re-planning stay on Python.
 //!
 //! Every handler checks the files it reads first, in the vault's typed form
 //! (`Canon`), and refuses on any shape Python would read differently or
 //! crash on, on a corporate role for `indie`, and on a redaction input. A
-//! refusal always comes before a write: the only write here is the empty
-//! folder Python's `paths.sub` makes when it reads.
+//! refusal always comes before a write.
 //!
 //! Left in Python, with the reason:
 //! - `start`: the whole start-up (watcher, web server, refresh, run page).
@@ -98,7 +99,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     match name {
         "peer.experiment" => peer_experiment(args, &files),
-        "changes" => changes(args, &files),
+        "changes" => changes(args, ctx, &files),
         _ => {
             files.personal()?;
             match name {
@@ -773,13 +774,35 @@ fn held(ident: &str, b: &Canon, rows: &[Canon]) -> Option<bool> {
     )
 }
 
+/// The non-baseline readings of a bet dated before its first reading date (issue #353).
+fn early_readings(ident: &str, b: &Canon, rows: &[Canon]) -> Option<usize> {
+    let first = match get(b, "first_reading") {
+        None => "",
+        Some(Canon::Str(day)) => day.as_str(),
+        Some(_) => return None,
+    };
+    let mut count = 0;
+    for row in rows.iter().filter(|r| bet_is(r, ident)) {
+        if get(row, "baseline").is_some_and(|value| !falsy(value)) {
+            continue;
+        }
+        let day: String = text(row, "at")?.chars().take(10).collect();
+        if day.as_str() < first {
+            count += 1;
+        }
+    }
+    Some(count)
+}
+
 struct BetRow {
     bet: String,
     state: String,
     kind: String,
     lacks: Vec<String>,
     held: bool,
+    early: usize,
     status: String,
+    last_read_day: Option<String>,
 }
 
 fn indie_bets(args: &Parsed, files: &Files) -> Option<Outcome> {
@@ -798,7 +821,17 @@ fn indie_bets(args: &Parsed, files: &Files) -> Option<Outcome> {
             Some(_) => return None,
         };
         let mut status = "no-data".to_owned();
+        let mut last_read_day = None;
         for row in rows.iter().filter(|r| bet_is(r, ident)) {
+            last_read_day = text(row, "at")
+                .and_then(|at| at.get(..10))
+                .filter(|day| {
+                    day.bytes().enumerate().all(|(i, b)| match i {
+                        4 | 7 => b == b'-',
+                        _ => b.is_ascii_digit(),
+                    })
+                })
+                .map(str::to_owned);
             status = text(row, "status")?.to_owned();
         }
         out.push(BetRow {
@@ -807,7 +840,9 @@ fn indie_bets(args: &Parsed, files: &Files) -> Option<Outcome> {
             kind,
             lacks: ready(b),
             held: held(ident, b, &rows)?,
+            early: early_readings(ident, b, &rows)?,
             status,
+            last_read_day,
         });
     }
     files.touch("indie")?;
@@ -816,13 +851,18 @@ fn indie_bets(args: &Parsed, files: &Files) -> Option<Outcome> {
             .iter()
             .map(|r| {
                 format!(
-                    "{{\"bet\": {}, \"state\": {}, \"kind\": {}, \"lacks\": {}, \"held\": {}, \"metric_status\": {}}}",
+                    "{{\"bet\": {}, \"state\": {}, \"kind\": {}, \"lacks\": {}, \"held\": {}, \"early_readings\": {}, \"metric_status\": {}, \"last_read_day\": {}}}",
                     json_str(&r.bet),
                     json_str(&r.state),
                     json_str(&r.kind),
                     json_list(&r.lacks),
                     r.held,
-                    json_str(&r.status)
+                    r.early,
+                    json_str(&r.status),
+                    r.last_read_day
+                        .as_deref()
+                        .map(json_str)
+                        .unwrap_or_else(|| "null".into())
                 )
             })
             .collect();
@@ -1416,7 +1456,7 @@ fn ladder_hashes(files: &Files) -> Option<Vec<(String, String)>> {
 }
 
 /// `{cid: _h(...)}` over `interview.companies()` with no plugin.
-fn company_hashes() -> Option<Vec<(String, String)>> {
+fn company_hashes() -> Option<Companies> {
     let base = knowledge();
     // `plugins.resources("knowledge")` also lists this base folder.
     if base.join("knowledge").symlink_metadata().is_ok() {
@@ -1435,7 +1475,7 @@ fn company_hashes() -> Option<Vec<(String, String)>> {
     }
     // `sorted(...)` over the paths of both folders: by folder, then name.
     found.sort();
-    let mut out = Vec::new();
+    let mut out = Companies::default();
     for (_, path) in found {
         let raw = std::fs::read(&path).ok()?;
         if raw.starts_with(b"CBV1\n") || raw.starts_with(b"gAAAAA") {
@@ -1476,13 +1516,244 @@ fn company_hashes() -> Option<Vec<(String, String)>> {
                 )
             })
             .collect();
+        let id = id.to_ascii_lowercase();
         assign(
-            &mut out,
-            id.to_ascii_lowercase(),
+            &mut out.hashes,
+            id.clone(),
             input_hash(&Canon::Map(picked))?,
         );
+        out.records.insert(id, data);
     }
     Some(out)
+}
+
+/// Retain the same company records used to hash the snapshot for prep pivots.
+#[derive(Default)]
+struct Companies {
+    hashes: Vec<(String, String)>,
+    records: std::collections::BTreeMap<String, Canon>,
+}
+
+fn company_name<'a>(id: &'a str, data: &'a Canon) -> Option<&'a str> {
+    match get(data, "name") {
+        None => Some(id),
+        Some(Canon::Str(name)) if !name.chars().any(char::is_control) => Some(name),
+        _ => None,
+    }
+}
+
+/// `changes.companies_for_source` includes policy, interview and tip citations.
+fn cites(data: &Canon, source: &str) -> Option<bool> {
+    let mut parts = vec![data];
+    for field in ["ai_policy", "remote_policy", "local_presence"] {
+        if let Some(value) = get(data, field).filter(|v| !falsy(v)) {
+            parts.push(value);
+        }
+    }
+    for field in ["loop", "company_tips"] {
+        if let Some(value) = get(data, field) {
+            let Canon::List(entries) = value else {
+                return None;
+            };
+            parts.extend(entries);
+        }
+    }
+    let mut found = false;
+    for part in parts {
+        if !matches!(part, Canon::Map(_)) {
+            return None;
+        }
+        if let Some(value) = get(part, "sources") {
+            let Canon::List(ids) = value else { return None };
+            found |= ids
+                .iter()
+                .any(|id| matches!(id, Canon::Str(s) if s == source));
+        }
+    }
+    Some(found)
+}
+
+struct Pivot<'a> {
+    kind: &'static str,
+    id: &'a str,
+    change: &'static str,
+    names: Vec<&'a str>,
+}
+
+/// New and changed entries follow knowledge order. Removals follow snapshot order.
+fn pivots<'a>(prev: &'a Canon, companies: &'a Companies) -> Option<Vec<Pivot<'a>>> {
+    let mut out = Vec::new();
+    let empty = Canon::Map(Vec::new());
+    let old = get(prev, "companies").unwrap_or(&empty);
+    if !plain_map(old) {
+        return None;
+    }
+    // changes.check uses kind[:-1]. "companie" falls through to "noted".
+    const COMPANY: &str = "companie";
+    for (id, hash) in &companies.hashes {
+        let change = match get(old, id) {
+            Some(Canon::Str(have)) if have == hash => continue,
+            Some(_) => "changed",
+            None => "added",
+        };
+        out.push(Pivot {
+            kind: COMPANY,
+            id,
+            change,
+            names: Vec::new(),
+        });
+    }
+    for (key, kind) in [("companies", COMPANY), ("pages", "page")] {
+        let Some(section) = get(prev, key) else {
+            continue;
+        };
+        if !plain_map(section) {
+            return None;
+        }
+        let Canon::Map(pairs) = section else {
+            return None;
+        };
+        for (id, _) in pairs {
+            let Canon::Str(id) = id else { return None };
+            if id.chars().any(char::is_control) {
+                return None;
+            }
+            let mut names = Vec::new();
+            if kind == COMPANY {
+                if companies.records.contains_key(id) {
+                    continue;
+                }
+            } else {
+                for (cid, data) in &companies.records {
+                    if cites(data, id)? {
+                        names.push(company_name(cid, data)?);
+                    }
+                }
+                names.sort();
+            }
+            out.push(Pivot {
+                kind,
+                id,
+                change: "removed",
+                names,
+            });
+        }
+    }
+    Some(out)
+}
+
+/// No handover after a write. Resolve all dependencies before updating the
+/// snapshot, then follow Python's mark order and append one batch of rows.
+fn apply_pivots(
+    ctx: &Ctx,
+    files: &Files,
+    snapshot: &str,
+    changes: Vec<Pivot<'_>>,
+) -> Option<Outcome> {
+    use careerbrew_setup::value::to_canon;
+    use serde_json::json;
+
+    let strategy = if changes.iter().any(|c| c.kind == "page") {
+        super::rust19::prepare_page_strategy(ctx, files.vault)?
+    } else {
+        None
+    };
+    clock_ok(files)?;
+    let at = careerbrew_tutor::stamp_at(careerbrew_tutor::now());
+    let store = files.vault.store();
+    let stale = files.root.join("prep/stale.json");
+    let log = files.root.join("changes/events.jsonl");
+    // Do not follow redirected output paths or replace a non-file.
+    for (path, directory) in [
+        ("changes", true),
+        ("prep", true),
+        ("changes/snapshot.json", false),
+        ("changes/.events.jsonl.lock", false),
+        ("changes/events.jsonl", false),
+        ("prep/stale.json", false),
+    ] {
+        match files.root.join(path).symlink_metadata() {
+            Ok(meta) if directory && meta.is_dir() => {}
+            Ok(meta) if !directory && meta.is_file() => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            _ => return None,
+        }
+    }
+    if store.encryption_enabled() {
+        // An encrypted append reads the previous log before rewriting it.
+        careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, false)
+            .ok()?;
+        store.read_text(&log, None, false).ok()?;
+    }
+    let mut marks = Canon::Map(Vec::new());
+    if changes.iter().any(|c| !c.names.is_empty()) {
+        let old = store.read_json(&stale, Canon::Null, false).ok()?;
+        if !falsy(&old) {
+            if !plain_map(&old) {
+                return None;
+            }
+            marks = old;
+        }
+    }
+    let mut stdout = String::new();
+    let mut rows = Vec::new();
+    for Pivot {
+        kind,
+        id,
+        change,
+        names,
+    } in &changes
+    {
+        let action = if *kind == "page" {
+            let affected = if names.is_empty() {
+                "no company".to_owned()
+            } else {
+                names.join(", ")
+            };
+            format!("job strategy rebuilt; prep marked stale for {affected}; re-check sources")
+        } else {
+            "noted".to_owned()
+        };
+        stdout.push_str(&format!("{change}: {kind} {id} -> {action}\n"));
+        rows.push(to_canon(
+            &json!({"kind":kind, "id":id, "change":change, "action":action, "at":at}),
+        ));
+    }
+    let write = || -> Result<(), careerbrew_vault::atomic::StoreError> {
+        store.write_text(&files.root.join("changes/snapshot.json"), snapshot)?;
+        for Pivot {
+            kind,
+            change,
+            names,
+            ..
+        } in changes
+        {
+            // Python saves once per page, even when no company cites it.
+            if let ("page", Some(plan)) = (kind, &strategy) {
+                plan.save(ctx, files.vault)?;
+            }
+            for name in names {
+                let mark = to_canon(
+                    &json!({"company":name, "reason":format!("{kind} {change}"), "at":&at[..10]}),
+                );
+                if let Canon::Map(pairs) = &mut marks {
+                    careerbrew_vault::canon::insert(
+                        pairs,
+                        Canon::Str(careerbrew_learn::casefold(name)),
+                        mark,
+                    );
+                }
+                store.write_json(&stale, &marks)?;
+            }
+        }
+        store.append_jsonl(&log, &rows)?;
+        Ok(())
+    };
+    if write().is_err() {
+        return ok("error: could not save changes and prep marks\n".into(), 2);
+    }
+    emit_counts(ctx, "changes.pivot", &[("items", rows.len())]);
+    ok(stdout, 0)
 }
 
 /// True when the stored snapshot section `old` equals `items` (no change).
@@ -1514,8 +1785,8 @@ fn section(items: &[(String, String)]) -> Canon {
     )
 }
 
-/// `changes.check(fetch=False)` when nothing changed.
-fn changes(args: &Parsed, files: &Files) -> Option<Outcome> {
+/// `changes.check(fetch=False)` without promotion rebuilds.
+fn changes(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     if args.flag("fetch") {
         return None;
     }
@@ -1530,7 +1801,7 @@ fn changes(args: &Parsed, files: &Files) -> Option<Outcome> {
     let now: [(&str, &[(String, String)]); 4] = [
         ("ladders", &ladders),
         ("plugins", &none),
-        ("companies", &companies),
+        ("companies", &companies.hashes),
         ("pages", &none),
     ];
     let folder = files.root.join("changes");
@@ -1541,17 +1812,17 @@ fn changes(args: &Parsed, files: &Files) -> Option<Outcome> {
         None => Canon::Null,
         Some(text) => careerbrew_vault::json_yaml::json_read(text).ok()?,
     };
-    if prev != Canon::Null {
-        if !plain_map(&prev) {
+    let changes = if prev == Canon::Null {
+        Vec::new()
+    } else {
+        if !plain_map(&prev)
+            || !same_section(get(&prev, "ladders"), &ladders)?
+            || !same_section(get(&prev, "plugins"), &none)?
+        {
             return None;
         }
-        for (kind, items) in &now {
-            if !same_section(get(&prev, kind), items)? {
-                // A change: Python pivots (re-assesses, re-plans).
-                return None;
-            }
-        }
-    }
+        pivots(&prev, &companies)?
+    };
     let snapshot = Canon::Map(
         now.iter()
             .map(|(kind, items)| (Canon::Str((*kind).to_owned()), section(items)))
@@ -1559,9 +1830,14 @@ fn changes(args: &Parsed, files: &Files) -> Option<Outcome> {
     );
     let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
     if old_text.as_deref() != Some(text.as_str()) {
+        if !changes.is_empty() {
+            return apply_pivots(ctx, files, &text, changes);
+        }
+        // The first sealed write creates the key in Python; load (or create)
+        // it first so a key error refuses before the snapshot is written.
         if store.encryption_enabled() {
-            // A sealed write differs on every run.
-            return None;
+            careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, true)
+                .ok()?;
         }
         std::fs::create_dir_all(&folder).ok()?;
         store.write_text(&path, &text).ok()?;

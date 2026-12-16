@@ -5,10 +5,11 @@ use crate::models::{
     self, index_first, index_key, on_this_machine, post_payload, Route, Transport, TransportError,
 };
 use crate::{
-    data_root, dumps, dumps_unicode, field, py_repr_str, py_str, repo_root, resolve, sha16, truthy,
-    Error, Result,
+    data_root, dumps, dumps_unicode, field, http, py_repr_str, py_str, py_str_canon, repo_root,
+    resolve, sha16, truthy, Error, Result,
 };
 use careerbrew_policy::text;
+use careerbrew_vault::canon::Canon;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -129,7 +130,7 @@ pub fn checked_path(path: &Path) -> Result<PathBuf> {
 }
 
 /// `_read_resolved`: an O_NOFOLLOW read.
-fn read_resolved(resolved: &Path) -> Result<String> {
+pub fn read_resolved(resolved: &Path) -> Result<String> {
     let mut file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW)
@@ -226,12 +227,19 @@ pub fn parse_verdict(reply: &str) -> Verdict {
     let body = unthink(reply);
     if let (Some(start), Some(end)) = (body.find('{'), body.rfind('}')) {
         if start < end {
-            if let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(&body[start..=end]) {
-                let raw = obj.get("verdict").map(py_str).unwrap_or_default();
-                let verdict = text::strip(&raw).to_uppercase();
+            // `json.loads`, then `str()` of each field: dict key order,
+            // float `repr`, `NaN` and `Infinity` follow Python.
+            if let Ok(Canon::Map(obj)) = careerbrew_vault::json_yaml::json_read(&body[start..=end])
+            {
+                let get = |key: &str| {
+                    obj.iter()
+                        .find(|(name, _)| matches!(name, Canon::Str(name) if name == key))
+                        .map(|(_, value)| py_str_canon(value))
+                        .unwrap_or_default()
+                };
+                let verdict = text::strip(&get("verdict")).to_uppercase();
                 if VERDICTS.contains(&verdict.as_str()) {
-                    let evidence = obj.get("evidence").map(py_str).unwrap_or_default();
-                    return Verdict::new(&verdict, &collapse(&evidence));
+                    return Verdict::new(&verdict, &collapse(&get("evidence")));
                 }
             }
         }
@@ -316,17 +324,24 @@ pub struct CompleteHttpTransport;
 
 impl Transport for CompleteHttpTransport {
     fn call(&mut self, payload: &Value, url: &str) -> std::result::Result<Value, TransportError> {
-        let body = post_payload(payload, url, Duration::from_secs(TIMEOUT_S))?;
+        // `urllib.request.urlopen`: every redirect the default handler takes.
+        let body = post_payload(
+            payload,
+            url,
+            Duration::from_secs(TIMEOUT_S),
+            http::Redirects::Default,
+        )?;
         let choice = index_first(&index_key(&body, "choices")?)?;
-        if !choice.is_object() {
+        if !matches!(choice, Canon::Map(_)) {
             return Err(TransportError::Llm(
                 "model completion has an invalid response shape".into(),
             ));
         }
-        if choice.get("finish_reason").and_then(Value::as_str) != Some("stop") {
+        if index_key(&choice, "finish_reason").ok() != Some(Canon::Str("stop".into())) {
             return Err(TransportError::Llm("model completion is incomplete or has no completion reason; rerun with a complete response".into()));
         }
-        index_key(&index_key(&choice, "message")?, "content")
+        let content = index_key(&index_key(&choice, "message")?, "content")?;
+        Ok(crate::canon_value(&content))
     }
 
     fn verified_http(&self) -> bool {
@@ -905,4 +920,55 @@ pub fn show_text(
     ));
     lines.push(format!("labels: {}/{MIN_LABELS}", done.len()));
     Ok(lines.join("\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn agreement_requires_enough_current_labels_and_includes_the_boundary() {
+        for (total, matched, decision, trusted) in [
+            (19, 19, "COLLECT", false),
+            (20, 13, "PIVOT", false),
+            (20, 14, "CALIBRATE", false),
+            (20, 16, "CALIBRATE", false),
+            (20, 17, "KEEP", true),
+        ] {
+            let agreement = Agreement {
+                rows: (0..total)
+                    .map(|i| {
+                        let verdict = if i < matched { "pass" } else { "fail" };
+                        (format!("synthetic-{i}"), "pass".into(), verdict.into())
+                    })
+                    .collect(),
+                stale: vec!["old".into()],
+            };
+            assert_eq!(agreement.trusted(), trusted);
+            assert!(agreement.decision().starts_with(decision));
+        }
+    }
+
+    #[test]
+    fn cache_separates_endpoint_and_token_budget_without_storing_prompt_in_name() {
+        let route = Route::new("local", "ollama", "synthetic", true, "http://localhost:1");
+        let judge = Judge::new(
+            route.clone(),
+            route.clone(),
+            Box::new(CompleteHttpTransport),
+            PathBuf::new(),
+        );
+        let messages = json!([{"role":"user","content":"synthetic-canary"}]);
+        let payload = Judge::payload(&route, &messages, ANSWER_TOKENS);
+        assert_eq!(payload["max_tokens"], 1024);
+        assert_eq!(payload["reasoning_effort"], "none");
+        let key = judge.path(&route, &payload);
+        assert!(!key.to_string_lossy().contains("synthetic-canary"));
+        let grading = Judge::payload(&route, &messages, JUDGE_TOKENS);
+        assert_eq!(grading["max_tokens"], 256);
+        assert_ne!(key, judge.path(&route, &grading));
+        let mut other = route.clone();
+        other.base_url = "http://localhost:2".into();
+        assert_ne!(key, judge.path(&other, &payload));
+    }
 }

@@ -16,7 +16,7 @@ on:
         type: string
         required: true
       rust_group:
-        description: Linux Rust package group (empty runs the full workspace)
+        description: Rust test group (empty runs the full workspace)
         type: string
         default: ""
       shard:
@@ -30,7 +30,7 @@ on:
         type: string
         required: true
       cold:
-        description: skip the Playwright cache, to re-measure its gain (docs/ci.md, "Dependency caches")
+        description: skip dependency caches, to re-measure its gain (docs/ci.md, "Dependency caches")
         type: boolean
         default: false
 
@@ -67,16 +67,32 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          # No uv cache: it cost more than it saved (docs/ci.md, "Dependency caches").
-          enable-cache: false
+          enable-cache: ${{ !inputs.cold }}
+          cache-dependency-glob: uv.lock
           # The frozen HTTP reference (xtask/tests/fixtures/capture) holds this exact
           # version in its Server header; tests/unit/test_hosted_ci.py keeps them equal.
           python-version: "3.12.16"
+
+      # The offline Rust bootstrap asks uv for its cache with a cleared environment.
+      - name: Expose the restored cache at the default uv path
+        if: ${{ !inputs.cold }}
+        run: |
+          default="$(env -i HOME="$HOME" PATH="$PATH" uv --no-config cache dir)"
+          mkdir -p "$UV_CACHE_DIR" "$(dirname "$default")"
+          [ -e "$default" ] || ln -s "$UV_CACHE_DIR" "$default"
+          [ "$default" -ef "$UV_CACHE_DIR" ]
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           # No npm cache: it cost more than it saved (docs/ci.md, "Dependency caches").
+
+      - name: Cache locked Cargo downloads
+        if: ${{ !inputs.cold }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/registry/cache
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
 
       - name: Rust toolchain (the pin in rust-toolchain.toml)
         run: |
@@ -88,21 +104,37 @@ jobs:
           dirname "$(rustup which --toolchain "$pin" rustc)" >> "$GITHUB_PATH"
           rustc --version
 
+      - name: Cache gitleaks release tarball
+        if: ${{ !inputs.cold }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/careerbrew/gitleaks
+          key: gitleaks-${{ runner.os }}-${{ runner.arch }}-${{ env.GITLEAKS_VERSION }}-${{ inputs.gitleaks_sha256 }}
+
       - name: gitleaks (pinned release, checked SHA-256)
         env:
           ASSET: ${{ inputs.gitleaks_asset }}
           SHA256: ${{ inputs.gitleaks_sha256 }}
         run: |
-          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/gitleaks"
+          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/gitleaks" "$HOME/.cache/careerbrew/gitleaks"
           file="gitleaks_${GITLEAKS_VERSION}_${ASSET}.tar.gz"
-          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/gitleaks/$file" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$file"
-          echo "${SHA256}  $RUNNER_TEMP/gitleaks/$file" | shasum -a 256 -c -
-          tar -xzf "$RUNNER_TEMP/gitleaks/$file" -C "$RUNNER_TEMP/gitleaks" gitleaks
+          cached="$HOME/.cache/careerbrew/gitleaks/$file"
+          tarball="$RUNNER_TEMP/gitleaks/$file"
+          if [ -f "$cached" ]; then
+            cp "$cached" "$tarball"
+          else
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$tarball" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$file"
+          fi
+          echo "${SHA256}  $tarball" | shasum -a 256 -c -
+          if [ ! -f "$cached" ]; then
+            cp "$tarball" "$cached"
+          fi
+          tar -xzf "$tarball" -C "$RUNNER_TEMP/gitleaks" gitleaks
           mv "$RUNNER_TEMP/gitleaks/gitleaks" "$RUNNER_TEMP/bin/gitleaks"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: Cache Playwright browsers
-        if: ${{ !inputs.cold }}
+        if: ${{ !inputs.cold && inputs.steps == 'e2e' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -119,14 +151,19 @@ jobs:
       # A hung apt or download once held a gate part for its whole 60-minute
       # limit. Each try gets 10 minutes; a failed or stuck first try runs once more.
       - name: Playwright browser (Chromium)
+        if: inputs.steps == 'e2e'
         id: browser
         working-directory: web
         timeout-minutes: 10
         continue-on-error: true
         run: npx playwright install --with-deps chromium
 
+      - name: Wait for apt to release its package-list lock
+        if: runner.os == 'Linux' && steps.browser.outcome != 'success'
+        run: sudo timeout 120s python3 -I scripts/wait-for-apt.py
+
       - name: Playwright browser (Chromium), second try
-        if: steps.browser.outcome != 'success'
+        if: steps.browser.outcome != 'success' && inputs.steps == 'e2e'
         working-directory: web
         timeout-minutes: 10
         run: npx playwright install --with-deps chromium

@@ -11,6 +11,15 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+/// Python `repr` of a list of str, as `f"{sorted(bad)}"` prints it.
+fn python_list(items: &[String]) -> String {
+    let items = items
+        .iter()
+        .map(|item| careerbrew_policy::approvals::py_repr(item))
+        .collect::<Vec<_>>();
+    format!("[{}]", items.join(", "))
+}
+
 pub fn now() -> DateTime<FixedOffset> {
     crate::now()
 }
@@ -307,9 +316,12 @@ pub fn record(
         graded_by,
     } = attempt;
     let items = items(root, repo_root, plugin_knowledge)?;
-    let item = items
-        .get(item_id)
-        .ok_or_else(|| TutorError::new("KeyError", format!("unknown item {item_id}")))?;
+    let item = items.get(item_id).ok_or_else(|| {
+        TutorError::new(
+            "KeyError",
+            format!("unknown item {item_id} (see `careerbrew drill list`)"),
+        )
+    })?;
     let rubrics = rubrics(root, repo_root, plugin_rubrics)?;
     let rubric_id = text(field(item, "rubric"));
     let rubric = rubrics
@@ -329,7 +341,9 @@ pub fn record(
         .collect::<Vec<_>>();
     if !bad.is_empty() {
         return Err(TutorError::value(format!(
-            "unknown criteria {bad:?}; this rubric has {ids:?}"
+            "unknown criteria {}; this rubric has {}",
+            python_list(&bad),
+            python_list(&ids)
         )));
     }
     let score = careerbrew_projects::python_round(met_set.len() as f64 / ids.len() as f64, 3);
@@ -343,7 +357,7 @@ pub fn record(
             Some(&initial)
         }
     };
-    let next = fsrs::next_state(old, rating, at)?;
+    let next = fsrs::fuzz(fsrs::next_drill_state(old, rating, at)?, at)?;
     cards.insert(item_id.to_owned(), next);
     save_cards(root, &cards)?;
     let row = json!({
@@ -367,7 +381,33 @@ pub fn record(
         "origin": field(item, "origin").cloned().unwrap_or_else(|| json!("base")),
     });
     append_jsonl(root, attempts_path(), std::slice::from_ref(&row))?;
-    let readiness = readiness(root, repo_root, plugin_knowledge, plugin_rubrics, &[], at)?;
+    let settings = read_yaml(root, "settings.yaml", json!({}))?;
+    let mut topics = vec![
+        "data structures".into(),
+        "system design".into(),
+        "behavioral".into(),
+    ];
+    let level = text(field(&settings, "target_level")).to_lowercase();
+    if level.split([' ', '-', '_']).any(|part| {
+        matches!(
+            part,
+            "staff" | "staff+" | "principal" | "distinguished" | "fellow"
+        )
+    }) {
+        topics.extend([
+            "staff system design".to_owned(),
+            "staff behavioral".to_owned(),
+            "project deep-dive".to_owned(),
+        ]);
+    }
+    let readiness = readiness(
+        root,
+        repo_root,
+        plugin_knowledge,
+        plugin_rubrics,
+        &topics,
+        at,
+    )?;
     append_jsonl(
         root,
         "tutor/readiness.jsonl",
@@ -476,7 +516,12 @@ pub fn feedback(
         "Score {:.0}% -> {}; next review {}.",
         score * 100.0,
         text(field(row, "rating")),
-        chars(&text(field(row, "due")), 10)
+        DateTime::parse_from_rfc3339(&text(field(row, "due")))
+            .map(|due| due
+                .with_timezone(&crate::local_zone(root))
+                .date_naive()
+                .to_string())
+            .unwrap_or_else(|_| chars(&text(field(row, "due")), 10))
     )];
     for id in crate::strings(field(row, "missed")) {
         let criterion = criteria

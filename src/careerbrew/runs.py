@@ -628,11 +628,11 @@ def day_sessions(model: dict[str, Any], day: str, before_merged: int | None = No
     if before_merged:  # % change only where a before number exists (the last page of an earlier day)
         r.counts["merged_change_pct"] = round(100 * (len(merged) - before_merged) / before_merged)
         change = f" ({r.counts['merged_change_pct']:+d}% vs {before_merged})"
-    names = {s["id"]: s["title"] for s in model["sessions"]}
+    names = {f"session:{s['id']}": s["title"] for s in model["sessions"]}
     asks = []
     for q in model["asks"]:
         step = str(q.get("step", ""))
-        who = names.get(step.removeprefix("session:"), step)
+        who = names.get(step, step)
         asks.append([q.get("text", ""), who, f"careerbrew day question close {q.get('id', '')} (after you answer)"])
     r.tables.append(Table("Needed from you", ["Ask", "From", "Where to act"], asks, empty="Nothing needs you now."))
     rows = []
@@ -655,6 +655,8 @@ def day_sessions(model: dict[str, Any], day: str, before_merged: int | None = No
     r.tables.append(Table("Sessions", ["Session", "Repo", "Branch and CI", "PR", "Doing now", "Waits on (deadline)", "Open ask"], rows, foot if rows else [], empty="No sessions today."))
     done = [[m["repo"], (f"#{m['number']}", m["url"]), m["kind"]] for m in sorted(merged, key=lambda m: (m["repo"].lower(), m["number"]))]
     r.tables.append(Table("Done today", ["Repo", "PR", "Kind"], done, [f"{len({m['repo'] for m in merged})} repo(s)", f"{len(merged)} PR(s)", ""] if done else [], empty="No feat, fix or perf PR merged today."))
+    if model.get("messages"):
+        r.tables.append(Table("Session messages", ["From", "To", "Sent", "Read"], [[m["from"], m["to"], m["sent"], m["read"] or "Unread"] for m in model["messages"]]))
     r.tables.append(Table("Decisions", ["Decision"], [[d] for d in model["decisions"]], empty="No decisions recorded today."))
     if c["now"]:
         r.verdict = f"{c['now']} session(s) need you now"
@@ -667,6 +669,8 @@ def search_week(got: dict[str, Any]) -> Run:
     """The weekly job-search page (US-116): each week's hours and funnel, the two primary numbers against the baseline, and the pivot lines."""
     r = Run("job-search-week", "Job search: this week against the last search")
     b, v, pct = got["baseline"], got["values"], got["change_pct"]
+    from .jobs import search
+
     used = got["used_pct"]
     source = " from the saved plan" if b.get("target_source") == "plan" else ""
     hours_vs = f"{pct['hours-per-offer']:+.1f}% against the baseline" if pct["hours-per-offer"] is not None else f"no offer yet: {used['hours']:g}% of the baseline's hours used"
@@ -679,7 +683,9 @@ def search_week(got: dict[str, Any]) -> Run:
         )
     )
     r.done.append(Item(f"Weeks so far: {v['weeks-to-offer']} (baseline {b['weeks']:g}, target {b['target_weeks']:g}{source}, pivot over {b['pivot_weeks']:g})", id="weeks", evidence=weeks_vs))
-    r.done.append(Item(f"This week: {v['hours-week']} h (plan {got['pace']['plan']:g}, cap {got['pace']['cap']:g})", id="pace", evidence=f"{pct['hours-week']:+.1f}% against the baseline's {b['hours'] / b['weeks']:.1f} h a week"))
+    pace_change = pct["hours-week"]
+    pace_evidence = "Weekly comparison starts after seven search days" if pace_change is None else f"{pace_change:+.1f}% against the baseline's {b['hours'] / b['weeks']:.1f} h a week"
+    r.done.append(Item(f"This week: {v['hours-week']} h (plan {got['pace']['plan']:g}, cap {got['pace']['cap']:g})", id="pace", evidence=pace_evidence))
     f = got["funnel"]
     r.done.append(
         Item(
@@ -689,6 +695,8 @@ def search_week(got: dict[str, Any]) -> Run:
         )
     )
     r.done.append(Item(f"Practice: drill score {v['drill-score']:.0%} (14 days), card retention {v['card-retention']:.0%} (30 days)", id="practice", command="careerbrew drill progress"))
+    for name in search.RATIO_LIMITS:
+        r.done.append(Item(search.comparison_text(name, got), id=name))
     week_columns = ("week", "from", "hours", "applied", "screen", "onsite", "offer")
     r.tables.append(Table("Weekly activity", ["Week", "From", "Logged hours", "Applied", "Screens", "Onsites", "Offers"], [[str(w[k]) for k in week_columns] for w in got["weeks"]]))
     for line in got["lines"]:
@@ -722,6 +730,9 @@ def search_plan(plan: dict[str, Any]) -> Run:
     r.counts = {"weeks": len(plan["weeks"]), "hours": plan["total_hours"], "max_week_hours": plan["max_week_hours"]}
     r.headline = f"job search plan from {plan['started']}: {len(plan['weeks'])} weeks ({pct['weeks']:+.1f}%), {plan['total_hours']:g} h ({pct['hours']:+.1f}%) against the baseline; at most {plan['max_week_hours']:g} h a week"
     r.commands = ["careerbrew jobs plan", "careerbrew jobs week"]
+    if plan.get("preview"):  # issue 764: no start yet, so nothing was saved
+        r.headline = "preview, nothing saved: " + r.headline
+        r.next.insert(0, Item("Save the plan and start the search clock on week 1's Monday", id="start", command="careerbrew jobs plan --start <YYYY-MM-DD>"))
     return r
 
 
