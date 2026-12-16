@@ -249,6 +249,7 @@ __pycache__/
 !/xtask/src/decide.rs
 !/xtask/src/bin/ci-plan.rs
 !/xtask/src/main.rs
+!/xtask/src/bin/manual-release.rs
 !/xtask/src/measure.rs
 !/xtask/src/ci_minutes.rs
 !/xtask/src/inventory.rs
@@ -292,6 +293,7 @@ __pycache__/
 !/xtask/tests/rust12.rs
 !/xtask/tests/check_stories.rs
 !/xtask/tests/rust25.rs
+!/xtask/tests/manual_release.rs
 !/xtask/tests/depvec.rs
 !/xtask/tests/check_sources.rs
 !/xtask/tests/vecdriver.rs
